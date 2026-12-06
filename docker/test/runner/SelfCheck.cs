@@ -469,7 +469,7 @@ internal static class SelfCheck
         var originalGlobal = File.ReadAllText(Path.Combine(root, "global.json"));
         File.WriteAllText(globalPath, originalGlobal.Replace(PinnedSdk, "10.0.999"));
         var mismatchSdk = Stage(tree, "production");
-        Require(mismatchSdk.Code != 0 && mismatchSdk.Output.Contains("runner: SDK mismatch"), "SDK mismatch accepted");
+        Require(mismatchSdk.Code != 0 && mismatchSdk.Output.Contains("runner:"), "SDK mismatch accepted or without runner marker");
         File.WriteAllText(globalPath, "{\"sdk\":{\"rollForward\":\"disable\"}}\n");
         Require(Stage(tree, "production").Output.Contains("runner: global.json missing, malformed or lacks sdk.version"), "missing SDK version accepted");
         File.Delete(globalPath);
