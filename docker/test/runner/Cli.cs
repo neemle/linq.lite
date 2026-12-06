@@ -7,6 +7,7 @@ namespace LinqRunner;
 internal static class Cli
 {
     private static string? cleanupDirectory;
+    private static volatile bool interrupted;
 
     internal static int Run(string[] args)
     {
@@ -103,6 +104,7 @@ internal static class Cli
             var command = new List<string> { "dotnet", "run", "/tool/RunnerTools.cs", "--", "stage", stage };
             if (exchange) command.Add(resultsDestination);
             var (status, output) = DockerClient.Stream(Core.ContainerArgv(Pin.ImageRef, mounts, command, interactive: false));
+            if (interrupted) { Cleanup(); return 130; }
             if (status is 125 or 126 or 127 && !output.StartsWith("RUNNER-STAGE-START", StringComparison.Ordinal) && !output.Contains("\nRUNNER-STAGE-START"))
                 Console.Error.WriteLine($"runner: docker run failed (exit {status})");
             if (status == 0 && exchange)
@@ -121,6 +123,7 @@ internal static class Cli
     private static void OnSignal(PosixSignalContext context)
     {
         context.Cancel = true;
+        interrupted = true;
         if (DockerClient.Running is { HasExited: false } process) kill(process.Id, 15);
         Cleanup();
         Environment.Exit(130);
