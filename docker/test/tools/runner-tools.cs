@@ -40,6 +40,9 @@ try
             {
                 if ((File.GetAttributes(file) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
                     throw new FormatException("TRX entry is a directory or symlink");
+                using (var depthReader = XmlReader.Create(file, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }))
+                    while (depthReader.Read())
+                        if (depthReader.Depth > 64) throw new FormatException("TRX nesting exceeds 64 levels");
                 using var reader = XmlReader.Create(file, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
                 var doc = XDocument.Load(reader);
                 var counters = doc.Descendants().Where(e => e.Name.LocalName == "ResultSummary")

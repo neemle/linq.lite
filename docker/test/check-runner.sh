@@ -309,6 +309,8 @@ sh "$root/docker/test/check-runner.sh" --trx-directory-check >"$tmp/out" 2>&1 ||
 grep -q 'TRX entry is a directory or symlink' "$tmp/out" || fail 'TRX directory rejection reason'
 run_container /bin/sh -c 'mkdir -p /tmp/tools /tmp/results; cp /source/docker/test/tools/runner-tools.cs /tmp/tools/; cp /source/docker/test/fixtures/passed/*.trx /tmp/results/ok.trx; ln -s ok.trx /tmp/results/link.trx; cd /tmp/tools; dotnet run runner-tools.cs -- trx /tmp/results' >"$tmp/out" 2>&1 && fail 'TRX symlink accepted'
 grep -q 'TRX entry is a directory or symlink' "$tmp/out" || fail 'TRX symlink rejection reason'
+run_container /bin/sh -c 'mkdir -p /tmp/tools /tmp/results; cp /source/docker/test/tools/runner-tools.cs /tmp/tools/; awk '\''BEGIN { for (i=0;i<200000;i++) printf "<x>"; for (i=0;i<200000;i++) printf "</x>" }'\'' > /tmp/results/deep.trx; cd /tmp/tools; dotnet run runner-tools.cs -- trx /tmp/results' >"$tmp/out" 2>&1 && fail 'deep TRX accepted'
+grep -q 'TRX nesting exceeds 64 levels' "$tmp/out" || fail 'deep TRX did not hit depth limit'
 run_container /bin/sh -c 'mkdir /tmp/tools; sed "s/executed == 0 || failed != 0/failed != 0/" /source/docker/test/tools/runner-tools.cs > /tmp/tools/runner-tools.cs; cd /tmp/tools; dotnet run runner-tools.cs -- trx /source/docker/test/fixtures/zero' >"$tmp/out" 2>&1 || fail 'TRX zero-count mutant was not detected'
 pass 'TRX fixtures'
 # Mutate only copies of the tree and compare the restored result to the live baseline.
