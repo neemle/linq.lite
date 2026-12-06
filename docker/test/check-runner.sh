@@ -49,6 +49,24 @@ pass 'unit zero tests'
 # Probe through the exact shared run flags; only the image and command differ from a stage.
 . "$root/docker/test/lib.sh"
 prepare_image
+case $image in
+    sha256:*) image_hex=${image#sha256:} ;;
+    *) fail 'built image reference is not sha256:<hex>' ;;
+esac
+case $image_hex in
+    ''|*[!0123456789abcdefABCDEF]*) fail 'built image reference is not sha256:<hex>' ;;
+esac
+pass 'built image reference is an image ID'
+if docker image inspect alpine:latest >/dev/null 2>&1 || docker pull alpine:latest >/dev/null 2>&1; then
+    docker tag alpine:latest linq-lite-test:10.0.100 || fail 'could not create legacy tag'
+    legacy_status=0
+    run_container /bin/sh -c '. /etc/os-release; [ "$ID" = ubuntu ]' >"$tmp/out" 2>&1 || legacy_status=$?
+    docker rmi linq-lite-test:10.0.100 >/dev/null || fail 'could not remove legacy tag'
+    [ "$legacy_status" -eq 0 ] || fail 'legacy retag changed the image used by the runner'
+    pass 'legacy retag cannot change the built image'
+else
+    echo 'SKIP: legacy retag isolation: alpine:latest could not be obtained'
+fi
 mkdir "$tmp/writable"
 if docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
     --pids-limit 512 --memory 4g \

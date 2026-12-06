@@ -4,6 +4,8 @@ Run `docker/test/run.sh <stage>` with exactly one of `lint`, `unit`, `integratio
 
 The base image is `mcr.microsoft.com/dotnet/sdk:10.0.100` pinned to the multi-architecture digest in the Dockerfile. The runner compares the container SDK with `global.json`; update both the SDK and digest together through a recorded decision. Infrastructure errors carry a `runner:` prefix; all nonzero exits mean the stage did not pass.
 
+Each build is untagged and the runner starts the resulting image by its immutable ID. Untagged images accumulate in Docker; running `docker image prune` is the operator's call (LINQ-18).
+
 - `lint`: build with warnings as errors, then format verification.
 - `unit`: `dotnet test` plus TRX executed-count verification. The current P0 tree has no test projects and must fail with `NO-TESTS-EXECUTED`.
 - `integration`: build the compiler host and run the POC checks.
