@@ -56,10 +56,22 @@ STUB
     if [ -e "$root/docker/test/Dockerfile" ] || grep -Eq 'docker (build|buildx|commit|load|import)|--network (bridge|host|default)' "$root/docker/test/lib.sh" "$root/docker/test/run.sh" "$root/docker/test/stage.sh" "$root/docker/test/tools/runner-tools.cs" || grep 'docker pull ' "$root/docker/test/lib.sh" | grep -vq 'docker pull -q "\$IMAGE_REF"' || ! grep -Eq "^IMAGE_REF='[a-z0-9./-]+:10\.0\.100@sha256:[0-9a-f]{64}'$" "$root/docker/test/lib.sh" || [ -z "$pin" ] || ! grep -Fq "$pin" "$root/docker/test/README.md"; then
         echo 'RED V1: build or Dockerfile present'; result=1
     fi
+    if in_container sh -c 'grep -hEo -- "--network[ =][^[:space:]]+" "$@" | grep -vEx -- "--network[ =]none"' sh "$root/docker/test/lib.sh" "$root/docker/test/run.sh" "$root/docker/test/stage.sh" "$root/docker/test/tools/runner-tools.cs" >/dev/null; then
+        echo 'RED V1: non-isolated network value'; result=1
+    fi
+    if in_container sh -c 'grep -hE "docker pull " "$@" | grep -vF '\''docker pull -q "$IMAGE_REF"'\''' sh "$root/docker/test/run.sh" "$root/docker/test/stage.sh" "$root/docker/test/tools/runner-tools.cs" >/dev/null; then
+        echo 'RED V1: foreign pull'; result=1
+    fi
     if grep -Eq '^(build|buildx|commit|load|import) ' "$probe/log" || ! grep '^run ' "$probe/log" | grep -q -- '--network none.*--pull never.*--cap-drop ALL' || [ -z "$pin" ] || ! grep '^run ' "$probe/log" | grep -Fq "$pin" || grep -q 'FAKE_SECRET' "$probe/log"; then
         echo 'RED V2: build used or pull-never missing'; result=1
     fi
-    if [ -e "$root/eng/scripts/verify.py" ] || [ -e "$root/docker/test/check-trx.py" ] || [ -e "$root/docker/test/count-packages.py" ] || grep -qi python "$root/docker/test/stage.sh" "$root/docker/test/lib.sh" "$root/docker/test/run.sh" "$root/docker/test/tools/runner-tools.cs" "$root/eng/scripts/Verify.cs" || find "$root/docker" "$root/eng" -name '*.py' -print | grep -q .; then
+    python_files=0
+    if git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        if git -C "$root" ls-files -co --exclude-standard | grep -Eq '^(docker|eng)/.*\.py$'; then python_files=1; fi
+    elif find "$root/docker" "$root/eng" -name '*.py' -print | grep -q .; then
+        python_files=1
+    fi
+    if [ "$python_files" -ne 0 ] || grep -qi python "$root/docker/test/stage.sh" "$root/docker/test/lib.sh" "$root/docker/test/run.sh" "$root/docker/test/tools/runner-tools.cs" "$root/eng/scripts/Verify.cs"; then
         echo 'RED V3: Python runner path present'; result=1
     fi
     if ! grep -q '^IMAGE: ref=' "$probe/out"; then
@@ -127,6 +139,9 @@ if sh "$copy/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1; then fai
 cp "$root/docker/test/lib.sh" "$copy/docker/test/lib.sh"
 printf '\n# --network bridge\n' >> "$copy/docker/test/lib.sh"
 if sh "$copy/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1; then fail 'V1 network mutant accepted'; fi
+cp "$root/docker/test/lib.sh" "$copy/docker/test/lib.sh"
+printf '\n# --network custom\n' >> "$copy/docker/test/lib.sh"
+if sh "$copy/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1; then fail 'V1 custom network mutant accepted'; fi
 cp "$root/docker/test/lib.sh" "$copy/docker/test/lib.sh"
 printf '\ndocker pull alpine\n' >> "$copy/docker/test/lib.sh"
 if sh "$copy/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1; then fail 'V1 foreign pull mutant accepted'; fi
