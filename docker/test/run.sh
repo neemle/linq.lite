@@ -6,7 +6,8 @@ case "$1" in
     lint|unit|integration|production|security) stage=$1 ;;
     *) usage ;;
 esac
-root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+script_path=$(command -v "$0")
+root=$(CDPATH= cd -- "${script_path%/*}/../.." && pwd)
 . "$root/docker/test/lib.sh"
 prepare_image
 status=0
