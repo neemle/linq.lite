@@ -58,7 +58,7 @@ internal static class RewriteCommand
                 if (query == null) continue;
                 var lowered = QuerySyntaxLowering.Lower(query, compilation.GetSemanticModel(tree));
                 var outer = query.Ancestors().OfType<InvocationExpressionSyntax>().TakeWhile(i => i.Expression is MemberAccessExpressionSyntax m && m.Expression.Span.Contains(query.Span)).LastOrDefault();
-                if (lowered == null || outer == null && (query.Parent is not ForEachStatementSyntax each || each.Expression != query)) continue;
+                if (lowered == null || outer == null && (query.Parent is not ForEachStatementSyntax each || each.Expression != query) && (query.Parent is not ArgumentSyntax argument || argument.Expression != query)) continue;
                 ExpressionSyntax target = (ExpressionSyntax?)outer ?? query;
                 var marker = new SyntaxAnnotation();
                 var candidate = (outer == null ? lowered : outer.ReplaceNode(query, lowered.WithTriviaFrom(query))).WithAdditionalAnnotations(marker);

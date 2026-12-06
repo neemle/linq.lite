@@ -25,7 +25,42 @@ internal static class QueryPlanner
         return type.TypeKind == TypeKind.Enum || type.SpecialType is SpecialType.System_Boolean or SpecialType.System_Char or SpecialType.System_Byte or SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64 or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal or SpecialType.System_String or SpecialType.System_DateTime || type.ToDisplayString() is "System.Guid" or "System.DateTimeOffset" or "System.TimeSpan";
     }
     private sealed record Step(IMethodSymbol Method, InvocationExpressionSyntax Node, ITypeSymbol Input, ITypeSymbol Output, SeparatedSyntaxList<ArgumentSyntax> Args, IParameterSymbol[] Parameters);
+    private static readonly string[] Terminals = { "Any", "All", "Count", "First", "FirstOrDefault", "Single", "Contains", "ToArray", "ToList", "Sum", "Min", "Max", "Average", "Aggregate", "ToDictionary" };
+    // Source text of chain bases that were already rewritten as nested terminal queries.
+    [ThreadStatic] internal static Dictionary<SyntaxNode, string>? Overrides;
+    internal static string SourceText(ExpressionSyntax node) => Overrides != null && Overrides.TryGetValue(node, out var text) ? text : node.ToString();
+    internal static bool IsOverridden(SyntaxNode node) => Overrides != null && Overrides.ContainsKey(node);
+
+    // A terminal operator in the middle of a chain (for example ToDictionary followed by OrderBy) is rewritten as
+    // its own query; the rest of the chain then treats its result as the source.
     internal static bool TryRewrite(InvocationExpressionSyntax root, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
+    {
+        replacement = null; helper = null; reason = "unsupported query shape or overload";
+        ExpressionSyntax walk = root;
+        InvocationExpressionSyntax? nested = null;
+        while (true)
+        {
+            if (walk is ParenthesizedExpressionSyntax paren) { walk = paren.Expression; continue; }
+            if (walk is not InvocationExpressionSyntax call || model.GetSymbolInfo(call).Symbol is not IMethodSymbol m || !IsLinq(m) || m.ContainingType.ToDisplayString() != "System.Linq.Enumerable") break;
+            if (call != root && Terminals.Contains(m.Name)) { nested = call; break; }
+            if (m.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax access) walk = access.Expression;
+            else if (m.ReducedFrom == null && call.ArgumentList.Arguments.Count > 0) walk = call.ArgumentList.Arguments[0].Expression;
+            else break;
+        }
+        if (nested == null) return TryRewriteCore(root, model, id, out replacement, out helper, out reason);
+        if (!TryRewriteCore(nested, model, id + 100000, out var innerExpression, out var innerHelper, out reason)) return false;
+        var saved = Overrides;
+        Overrides = new Dictionary<SyntaxNode, string>(saved ?? new Dictionary<SyntaxNode, string>()) { [nested] = innerExpression!.ToString() };
+        try
+        {
+            if (!TryRewriteCore(root, model, id, out replacement, out helper, out reason)) return false;
+        }
+        finally { Overrides = saved; }
+        helper = innerHelper + "\n" + helper;
+        return true;
+    }
+
+    private static bool TryRewriteCore(InvocationExpressionSyntax root, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
     {
         replacement = null; helper = null; reason = "unsupported query shape or overload";
         foreach (var lambda in root.Ancestors().OfType<LambdaExpressionSyntax>())
@@ -36,7 +71,7 @@ internal static class QueryPlanner
         while (true)
         {
             if (cursor is ParenthesizedExpressionSyntax parentheses) { cursor = parentheses.Expression; continue; }
-            if (cursor is not InvocationExpressionSyntax call || model.GetSymbolInfo(call).Symbol is not IMethodSymbol method || !IsLinq(method)) break;
+            if (cursor is not InvocationExpressionSyntax call || IsOverridden(call) || model.GetSymbolInfo(call).Symbol is not IMethodSymbol method || !IsLinq(method)) break;
             if (method.ContainingType.ToDisplayString() != "System.Linq.Enumerable" || call.Expression is not MemberAccessExpressionSyntax member) return false;
             var reduced = method.ReducedFrom != null;
             if (!reduced && call.ArgumentList.Arguments.Count == 0) return false;
@@ -54,11 +89,10 @@ internal static class QueryPlanner
         if (sourceType == null || !UsableType(sourceType)) return false;
         if (root.Ancestors().Any(a => a is CheckedExpressionSyntax || a is CheckedStatementSyntax)) { reason = "checked context is not yet supported"; return false; }
         var terminal = steps[^1].Method.Name;
-        var terminals = new[] { "Any", "All", "Count", "First", "FirstOrDefault", "Single", "Contains", "ToArray", "ToList", "Sum", "Min", "Max", "Average", "Aggregate", "ToDictionary" };
-        if (!terminals.Contains(terminal)) return DeferredPlanner.TryRewrite(root, model, id, out replacement, out helper, out reason);
+        if (!Terminals.Contains(terminal)) return DeferredPlanner.TryRewrite(root, model, id, out replacement, out helper, out reason);
         if (steps.Count == 1 && (terminal is "Any" or "Count") && steps[0].Args.Count == 0 && sourceType is INamedTypeSymbol sourceEnumerable && sourceEnumerable.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
         { reason = "source may be a LINQ iterator with optimized count behavior"; return false; }
-        if (terminal == "ToDictionary" && (steps.Count != 1 || sourceType is not IArrayTypeSymbol))
+        if (terminal == "ToDictionary" && sourceType is not IArrayTypeSymbol)
         { reason = "dictionary creation is limited to direct array sources"; return false; }
         var manyCount = steps.Count(s => s.Method.Name == "SelectMany");
         if (manyCount != 0 && (manyCount != 1 || steps[0].Method.Name != "SelectMany" || steps.Any(s => s.Method.Name == "Take")))
@@ -130,7 +164,7 @@ internal static class QueryPlanner
             return named.ConstructedFrom.ToDisplayString(TypeFormat.WithGenericsOptions(SymbolDisplayGenericsOptions.None)) + "<" + string.Join(", ", named.TypeArguments.Select(TypeName)) + ">";
         }
         var parameters = new List<string> { $"{TypeName(sourceType)} __source" };
-        var arguments = new List<string> { cursor.ToString() };
+        var arguments = new List<string> { SourceText(cursor) };
         var init = new StringBuilder("global::System.ArgumentNullException.ThrowIfNull(__source, \"source\");\n");
         var operations = new StringBuilder();
         var prefixOperations = new StringBuilder();

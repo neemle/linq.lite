@@ -7,7 +7,7 @@ internal static partial class Program
 {
     static void Line<T>(string name, IEnumerable<T> values) => Console.WriteLine(name + ":" + string.Join(",", values));
     static void Value(string name, object value) => Console.WriteLine(name + ":" + Convert.ToString(value, CultureInfo.InvariantCulture));
-    static void Error(string name, Action action) { try { action(); Console.WriteLine(name + ":none"); } catch (Exception e) { Console.WriteLine(name + ":" + (e switch { ArgumentNullException => nameof(ArgumentNullException), InvalidOperationException => nameof(InvalidOperationException), OverflowException => nameof(OverflowException), _ => throw new InvalidOperationException("Unexpected exception", e) })); } }
+    static void Error(string name, Action action) { try { action(); Console.WriteLine(name + ":none"); } catch (Exception e) { Console.WriteLine(name + ":" + (e switch { ArgumentNullException => nameof(ArgumentNullException), ArgumentException => nameof(ArgumentException), InvalidOperationException => nameof(InvalidOperationException), OverflowException => nameof(OverflowException), _ => throw new InvalidOperationException("Unexpected exception", e) })); } }
     static IEnumerable<int> Deferred(List<int> source, int min) => source.Where(x => x > min).Select(x => x * 3);
     static partial void Extra()
     {
@@ -109,5 +109,17 @@ internal static partial class Program
         Value("empty-double-sum", Array.Empty<double>().Sum());
         Error("empty-decimal-average", () => Array.Empty<decimal>().Average());
         Line("effects", a.Where(x => { Console.WriteLine("predicate:" + x); return x > 2; }).Select(x => { Console.WriteLine("selector:" + x); return x * 2; }).Take(2));
+        string[] keys = { "k1", null, "k2", "k1" };
+        Line("join-dup", a.Join(new[] { 4, 4, 1 }, x => x, y => y, (x, y) => x * 10 + y));
+        Line("join-empty-inner", from x in a join y in Array.Empty<int>() on x equals y select x);
+        Line("join-null-keys", keys.Join(new[] { "k1", null, "k2" }, x => x, y => y, (x, y) => x + "/" + y));
+        Line("join-where-after", from x in a join y in new[] { 1, 2, 4 } on x equals y where y > 1 select x + y);
+        Line("let-orderby", from x in a let y = x % 3 orderby y descending, x select x + ":" + y);
+        Line("let-let", from x in a let y = x * 2 let z = y + 1 where z > 4 select z);
+        Line("order-nan", new[] { 2.0, double.NaN, -1.0, 2.0 }.OrderBy(x => x));
+        Line("group-sel", a.GroupBy(x => x % 2).Select(g => g.Key + ":" + string.Join(",", g)));
+        Value("dictionary-two-step", a.Where(x => x > 1).Distinct().ToDictionary(x => x, x => x + 1).Count);
+        Error("dictionary-dup", () => a.ToDictionary(x => x, x => x));
+        int n2 = 1; var held = a.Select(x => x + n2); n2 = 100; Line("held-local", held);
     }
 }

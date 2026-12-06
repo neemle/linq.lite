@@ -59,7 +59,6 @@ internal static class QuerySyntaxLowering
                     tuple = true;
                     break;
                 case JoinClauseSyntax join:
-                {
                     var inner = join.Identifier.Text;
                     var last = i == clauses.Count - 1;
                     string resultSelector;
@@ -71,9 +70,7 @@ internal static class QuerySyntaxLowering
                     tuple = true;
                     if (last) return SyntaxFactory.ParseExpression(text.ToString());
                     break;
-                }
                 case OrderByClauseSyntax order:
-                {
                     var first = true;
                     foreach (var key in order.Orderings)
                     {
@@ -83,7 +80,6 @@ internal static class QuerySyntaxLowering
                         first = false;
                     }
                     break;
-                }
             }
         }
         text.Append(".Select(").Append(Lambda(select.Expression.ToString())).Append(')');

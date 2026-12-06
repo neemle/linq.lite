@@ -38,6 +38,7 @@ internal static class DeferredPlanner
     {
         if (root.Parent is ForEachStatementSyntax foreachNode && foreachNode.Expression == root) return true;
         if (IsJoinConsumer(root, model)) return true;
+        if (root.Parent is LambdaExpressionSyntax { ExpressionBody: var lambdaBody } lambda && lambdaBody == root && lambda.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax outerCall } } && model.GetSymbolInfo(outerCall).Symbol is IMethodSymbol { Name: "SelectMany" } selectMany && QueryPlanner.IsLinq(selectMany) && selectMany.ContainingType.ToDisplayString() == "System.Linq.Enumerable") return true;
         if (root.Parent is not EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax declarator } || declarator.Parent is not VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax declaration } || declaration.Modifiers.Count != 0) return false;
         if (model.GetDeclaredSymbol(declarator) is not ILocalSymbol local || local.Type is not INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Collections_Generic_IEnumerable_T } || declaration.Parent is not BlockSyntax block) return false;
         var uses = block.DescendantNodes().OfType<IdentifierNameSyntax>().Where(n => SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(n).Symbol, local)).ToArray();
@@ -53,7 +54,7 @@ internal static class DeferredPlanner
         reason = "deferred shape is not proven";
         var calls = new List<(IMethodSymbol Method, InvocationExpressionSyntax Call, ExpressionSyntax Source, SeparatedSyntaxList<ArgumentSyntax> Args)>();
         ExpressionSyntax cursor = root;
-        while (cursor is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && QueryPlanner.IsLinq(method))
+        while (cursor is InvocationExpressionSyntax call && !QueryPlanner.IsOverridden(call) && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && QueryPlanner.IsLinq(method))
         {
             if (method.ContainingType.ToDisplayString() != "System.Linq.Enumerable" || call.Expression is not MemberAccessExpressionSyntax member) return false;
             bool reduced = method.ReducedFrom != null;
@@ -75,7 +76,7 @@ internal static class DeferredPlanner
         bool Valid(ITypeSymbol t) => !t.IsRefLikeType && t.TypeKind is not (TypeKind.Error or TypeKind.Dynamic) &&
             (t is not INamedTypeSymbol n || n.TypeArguments.All(Valid)) && (t is not IArrayTypeSymbol a || Valid(a.ElementType));
         bool Anonymous(ITypeSymbol t) => t.IsAnonymousType || t is IArrayTypeSymbol a && Anonymous(a.ElementType) || t is INamedTypeSymbol n && n.TypeArguments.Any(Anonymous);
-        var expression = cursor.ToString();
+        var expression = QueryPlanner.SourceText(cursor);
         var parts = new List<string>();
         for (int i = 0; i < calls.Count; i++)
         {
@@ -83,7 +84,7 @@ internal static class DeferredPlanner
             var name = method.Name;
             if (name is "OrderBy" or "OrderByDescending")
             {
-                if (calls.Take(i).Any(s => s.Method.Name is not ("Where" or "Select")) || model.GetTypeInfo(cursor).Type is not IArrayTypeSymbol || method.TypeArguments.Length != 2 || Anonymous(method.TypeArguments[0])) return false;
+                if (calls.Take(i).Any(s => s.Method.Name is not ("Where" or "Select")) || (model.GetTypeInfo(cursor).Type is not IArrayTypeSymbol && !QueryPlanner.IsOverridden(cursor)) || method.TypeArguments.Length != 2 || Anonymous(method.TypeArguments[0])) return false;
                 int end = i + 1;
                 while (end < calls.Count && calls[end].Method.Name is "ThenBy" or "ThenByDescending") end++;
                 var order = calls.GetRange(i, end - i);
@@ -106,13 +107,29 @@ internal static class DeferredPlanner
             var rewrittenArgs = args.Select(a => a.Expression).ToArray();
             for (int a = 0; a < args.Count; a++)
             {
-                var nested = args[a].Expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Where(n => QueryPlanner.IsLinq(model.GetSymbolInfo(n).Symbol)).ToArray();
-                if (nested.Length == 0) continue;
-                if (nested.Length != 1 || args[a].Expression is not LambdaExpressionSyntax || nested[0].Ancestors().TakeWhile(n => n != args[a].Expression).OfType<LambdaExpressionSyntax>().Any() || model.GetSymbolInfo(nested[0]).Symbol is not IMethodSymbol nestedMethod || nestedMethod.Name != "Any" || nestedMethod.ReducedFrom == null || nestedMethod.ContainingType.ToDisplayString() != "System.Linq.Enumerable" || nested[0].Expression is not MemberAccessExpressionSyntax nestedMember || model.GetTypeInfo(nestedMember.Expression).Type is not IArrayTypeSymbol || nested[0].ArgumentList.Arguments.Count != 1 || nested[0].ArgumentList.Arguments[0].Expression is not LambdaExpressionSyntax || nested[0].ArgumentList.Arguments[0].NameColon != null) return false;
-                string nestedName = $"NestedAny{id}_{i}_{a}";
-                parts.Add($"internal static bool {nestedName}<T>(T[] s, global::System.Func<T,bool> predicate) {{ global::System.ArgumentNullException.ThrowIfNull(s, \"source\"); global::System.ArgumentNullException.ThrowIfNull(predicate, \"predicate\"); foreach (var value in s) if (predicate(value)) return true; return false; }}");
-                var nestedReplacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.{nestedName}({nestedMember.Expression}, {nested[0].ArgumentList.Arguments[0].Expression})");
-                rewrittenArgs[a] = rewrittenArgs[a].ReplaceNode(nested[0], nestedReplacement);
+                if (name == "SelectMany" && args[a].Expression is LambdaExpressionSyntax { ExpressionBody: InvocationExpressionSyntax innerChain } && QueryPlanner.IsLinq(model.GetSymbolInfo(innerChain).Symbol))
+                {
+                    // The selector's sequence is only enumerated by this SelectMany, so the inner chain is rewritten as its own pipeline.
+                    if (!QueryPlanner.TryRewrite(innerChain, model, id + 200000 + i, out var innerReplacement, out var innerHelper, out reason)) return false;
+                    rewrittenArgs[a] = rewrittenArgs[a].ReplaceNode(innerChain, innerReplacement!);
+                    parts.Add(innerHelper!);
+                    continue;
+                }
+                // Linq calls inside a lambda argument are rewritten as their own queries (terminal queries evaluate where the call was);
+                // a nested sequence that nothing proves consumed makes the whole pipeline fall back.
+                if (args[a].Expression is not LambdaExpressionSyntax) { if (args[a].Expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(n => QueryPlanner.IsLinq(model.GetSymbolInfo(n).Symbol))) return false; continue; }
+                var lambdaBody = args[a].Expression;
+                var nestedRoots = lambdaBody.DescendantNodes().OfType<InvocationExpressionSyntax>().Where(n => QueryPlanner.IsLinq(model.GetSymbolInfo(n).Symbol) &&
+                    !n.Ancestors().TakeWhile(x => x != lambdaBody).Any(x => x is InvocationExpressionSyntax inv && QueryPlanner.IsLinq(model.GetSymbolInfo(inv).Symbol))).ToArray();
+                if (nestedRoots.Length == 0) continue;
+                var nestedReplacements = new Dictionary<SyntaxNode, ExpressionSyntax>();
+                for (var k = 0; k < nestedRoots.Length; k++)
+                {
+                    if (nestedRoots[k].Ancestors().TakeWhile(x => x != lambdaBody).OfType<LambdaExpressionSyntax>().Any() || !QueryPlanner.TryRewrite(nestedRoots[k], model, id + 300000 + i * 1000 + a * 100 + k, out var nestedReplacement, out var nestedHelper, out reason)) return false;
+                    nestedReplacements[nestedRoots[k]] = nestedReplacement!;
+                    parts.Add(nestedHelper!);
+                }
+                rewrittenArgs[a] = rewrittenArgs[a].ReplaceNodes(nestedReplacements.Keys, (old, _) => nestedReplacements[old]);
             }
             var ps = method.ReducedFrom != null ? method.Parameters : method.Parameters.RemoveAt(0);
             string n = $"Deferred{id}_{i}";
@@ -155,6 +172,12 @@ internal static class DeferredPlanner
             {
                 if (method.TypeArguments.Length != 1 || args.Count != 1 || ps.Length != 1) return false;
                 body = $"internal static global::System.Collections.Generic.IEnumerable<T> {n}<T>(global::System.Collections.Generic.IEnumerable<T> s, global::System.Collections.Generic.IEnumerable<T> second) {{ global::System.ArgumentNullException.ThrowIfNull(s, \"first\"); global::System.ArgumentNullException.ThrowIfNull(second, \"second\"); return Iterator(); global::System.Collections.Generic.IEnumerable<T> Iterator() {{ foreach (var x in s) yield return x; foreach (var x in second) yield return x; }} }}";
+            }
+            else if (name == "GroupBy")
+            {
+                if (method.TypeArguments.Length != 2 || args.Count != 1 || ps.Length != 1 || args[0].Expression is not LambdaExpressionSyntax || method.TypeArguments[1].SpecialType is not (SpecialType.System_Int32 or SpecialType.System_Int64) || Anonymous(method.TypeArguments[0])) return false;
+                // Non-null keys only (int/long): groups appear in first-key order, elements in encounter order, built on the first MoveNext.
+                body = $"internal static global::System.Collections.Generic.IEnumerable<global::System.Linq.IGrouping<K,T>> {n}<T,K>(global::System.Collections.Generic.IEnumerable<T> s, global::System.Func<T,K> f) where K : notnull {{ global::System.ArgumentNullException.ThrowIfNull(s, \"source\"); global::System.ArgumentNullException.ThrowIfNull(f, \"keySelector\"); return Iterator(); global::System.Collections.Generic.IEnumerable<global::System.Linq.IGrouping<K,T>> Iterator() {{ var groups = new global::System.Collections.Generic.List<global::LinqLiteGroup<K,T>>(); var lookup = new global::System.Collections.Generic.Dictionary<K, global::LinqLiteGroup<K,T>>(); foreach (var v in s) {{ var k = f(v); if (!lookup.TryGetValue(k, out var g)) {{ g = new global::LinqLiteGroup<K,T>(k); lookup.Add(k, g); groups.Add(g); }} g.Add(v); }} foreach (var g in groups) yield return g; }} }}";
             }
             else if (name == "Join")
             {
