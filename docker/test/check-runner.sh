@@ -165,6 +165,25 @@ pass 'Docker run failures and stage exit codes'
 mkdir "$tmp/tree"
 (cd "$root" && git ls-files -co --exclude-standard | while IFS= read -r file; do [ ! -f "$file" ] || printf "%s\n" "$file"; done | tar -T - -cf -) | (cd "$tmp/tree" && tar -xf -)
 copy=$tmp/tree
+mkdir "$copy/docker/test/fixtures/forged"
+cat > "$copy/docker/test/fixtures/forged/forged.csproj" <<'EOF'
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <Target Name="VSTest">
+    <MakeDir Directories="$(VSTestResultsDirectory)" />
+    <WriteLinesToFile File="$(VSTestResultsDirectory)/forged.trx" Overwrite="true" Lines="&lt;TestRun&gt;&lt;ResultSummary&gt;&lt;Counters executed='1' failed='0' /&gt;&lt;/ResultSummary&gt;&lt;/TestRun&gt;" />
+  </Target>
+</Project>
+EOF
+printf '%s\n' '<Solution><Project Path="docker/test/fixtures/forged/forged.csproj" /></Solution>' > "$copy/Linq.Lite.slnx"
+code=0
+sh "$copy/docker/test/run.sh" unit > "$tmp/forged-output" 2>&1 || code=$?
+[ "$code" -ne 0 ] || fail 'forged TRX with zero tests turned unit green'
+grep -Eq 'NO-TESTS-EXECUTED|runner:.*mismatch' "$tmp/forged-output" || fail 'forged TRX rejected for an unrelated reason'
+pass 'forged TRX with zero tests rejected'
+cp "$root/Linq.Lite.slnx" "$copy/Linq.Lite.slnx"
 sh "$root/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1 || fail 'V1/V2/V3, image and pull controls'
 printf '\ndocker build -q .\n' >> "$copy/docker/test/lib.sh"
 if sh "$copy/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1; then fail 'V1 build mutant accepted'; fi
