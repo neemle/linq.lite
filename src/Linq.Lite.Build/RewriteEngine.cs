@@ -1,0 +1,132 @@
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+// The one rewrite loop shared by the fixture host (Program.cs) and the MSBuild host (RewriteCommand.cs):
+// lower query syntax, plan every outermost LINQ chain, trial-compile each replacement, record every site.
+internal sealed class RewriteEngine
+{
+    private readonly CSharpParseOptions parse;
+    private readonly bool baseline;
+    private readonly string mode;
+    private readonly Dictionary<string, string> queryReasons = new(StringComparer.Ordinal);
+
+    internal RewriteEngine(CSharpCompilation compilation, CSharpParseOptions parse, string mode)
+    {
+        Compilation = compilation; this.parse = parse; this.mode = mode; baseline = mode == "Baseline";
+    }
+
+    internal CSharpCompilation Compilation { get; set; }
+    internal List<string> Helpers { get; } = new();
+    internal List<object> Records { get; } = new();
+    internal HashSet<string> RewrittenPaths { get; } = new(StringComparer.Ordinal);
+
+    internal string GeneratedSource(IEnumerable<string> emitted)
+    {
+        var parts = emitted.ToArray();
+        return GeneratedSupport.For(parts) + " internal static class LinqLiteGenerated { " + string.Join("\n", parts) + " }";
+    }
+
+    private static string Location(SyntaxTree tree, SyntaxNode node) => $"{tree.FilePath}:{node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}";
+
+    // A replacement is accepted only if the rewritten tree and the generated helpers bind without errors; otherwise the site stays original.
+    private bool Compiles(CSharpCompilation basis, SyntaxTree tree, SyntaxNode newRoot, string helper)
+    {
+        var rewritten = tree.WithRootAndOptions(newRoot, tree.Options);
+        var generated = CSharpSyntaxTree.ParseText(GeneratedSource(Helpers.Append(helper)), parse, "LinqLiteTrial.g.cs", Encoding.UTF8);
+        var candidate = basis.ReplaceSyntaxTree(tree, rewritten).AddSyntaxTrees(generated);
+        return !candidate.GetSemanticModel(rewritten).GetDiagnostics().Concat(candidate.GetSemanticModel(generated).GetDiagnostics()).Any(d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    internal void Run()
+    {
+        if (!baseline) foreach (var original in Compilation.SyntaxTrees.ToArray()) LowerQueries(original);
+        foreach (var original in Compilation.SyntaxTrees.ToArray()) RewriteRoots(original);
+    }
+
+    private void LowerQueries(SyntaxTree original)
+    {
+        var tree = original;
+        // Work from the end so changing one query cannot invalidate earlier source spans.
+        var spans = tree.GetRoot().DescendantNodes().OfType<QueryExpressionSyntax>().Select(q => q.Span).OrderByDescending(s => s.Start).ToArray();
+        foreach (var span in spans)
+        {
+            var root = tree.GetRoot();
+            var query = root.FindNode(span, getInnermostNodeForTie: true).AncestorsAndSelf().OfType<QueryExpressionSyntax>().FirstOrDefault(n => n.Span == span);
+            if (query == null) continue;
+            var key = Location(tree, query);
+            var lowered = QuerySyntaxLowering.Lower(query, Compilation.GetSemanticModel(tree));
+            if (lowered == null) { queryReasons[key] = "query clause shape is not lowered"; continue; }
+            var outer = query.Ancestors().OfType<InvocationExpressionSyntax>().TakeWhile(i => i.Expression is MemberAccessExpressionSyntax m && m.Expression.Span.Contains(query.Span)).LastOrDefault();
+            if (outer == null && (query.Parent is not ForEachStatementSyntax each || each.Expression != query) && (query.Parent is not ArgumentSyntax argument || argument.Expression != query)) continue;
+            ExpressionSyntax target = (ExpressionSyntax?)outer ?? query;
+            var marker = new SyntaxAnnotation();
+            var candidate = (outer == null ? lowered : outer.ReplaceNode(query, lowered.WithTriviaFrom(query))).WithAdditionalAnnotations(marker);
+            var candidateTree = tree.WithRootAndOptions(root.ReplaceNode(target, candidate), tree.Options);
+            var candidateCompilation = Compilation.ReplaceSyntaxTree(tree, candidateTree);
+            var candidateRoot = candidateTree.GetRoot().GetAnnotatedNodes(marker).OfType<InvocationExpressionSyntax>().Single();
+            if (!QueryPlanner.TryRewrite(candidateRoot, candidateCompilation.GetSemanticModel(candidateTree), Helpers.Count, out var expression, out var helper, out var reason)) { queryReasons[key] = reason; continue; }
+            var rewrittenRoot = candidateTree.GetRoot().ReplaceNode(candidateRoot, expression!.WithTriviaFrom(target));
+            if (!Compiles(candidateCompilation, candidateTree, rewrittenRoot, helper!)) { queryReasons[key] = "lowered query helper could not be compiled"; continue; }
+            var rewritten = candidateTree.WithRootAndOptions(rewrittenRoot, candidateTree.Options);
+            Compilation = candidateCompilation.ReplaceSyntaxTree(candidateTree, rewritten);
+            tree = rewritten;
+            Helpers.Add(helper!);
+            RewrittenPaths.Add(tree.FilePath);
+            Records.Add(new { location = key, status = "Compiled", reason, allocation = "GeneratedLoop", rule = "FUSED-LOOP" });
+        }
+    }
+
+    private void RewriteRoots(SyntaxTree original)
+    {
+        var tree = original;
+        var model = Compilation.GetSemanticModel(tree);
+        var invocations = tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>().Where(i => QueryPlanner.IsLinq(model.GetSymbolInfo(i).Symbol)).ToArray();
+        var roots = invocations.Where(i => !i.Ancestors().OfType<InvocationExpressionSyntax>().Any(a => invocations.Contains(a) && a.Expression is MemberAccessExpressionSyntax m && (m.Expression.Span.Contains(i.Span) || a.ArgumentList.Arguments.Count != 0 && a.ArgumentList.Arguments[0].Expression.Span.Contains(i.Span) && model.GetSymbolInfo(a).Symbol is IMethodSymbol method && method.ReducedFrom == null))).ToArray();
+        // Each candidate is checked against the actual earlier rewrites, so sites are processed one at a time from the end of the file.
+        foreach (var span in roots.Select(x => x.Span).OrderByDescending(s => s.Start))
+        {
+            var root = tree.GetRoot();
+            var node = root.FindNode(span, getInnermostNodeForTie: true).AncestorsAndSelf().OfType<InvocationExpressionSyntax>().FirstOrDefault(n => n.Span == span);
+            if (node == null) continue;
+            model = Compilation.GetSemanticModel(tree);
+            var supported = QueryPlanner.TryRewrite(node, model, Helpers.Count, out var expression, out var helper, out var reason);
+            var rewrittenRoot = supported ? root.ReplaceNode(node, expression!.WithTriviaFrom(node)) : root;
+            if (supported && !baseline && !Compiles(Compilation, tree, rewrittenRoot, helper!)) { supported = false; reason = "generated helper could not be compiled"; }
+            var status = baseline ? "Baseline" : supported ? "Compiled" : mode == "Strict" ? "Error" : "Fallback";
+            Records.Add(new { location = Location(tree, node), status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none" });
+            if (!supported || baseline) continue;
+            var rewritten = tree.WithRootAndOptions(rewrittenRoot, tree.Options);
+            Compilation = Compilation.ReplaceSyntaxTree(tree, rewritten);
+            tree = rewritten;
+            Helpers.Add(helper!);
+            RewrittenPaths.Add(tree.FilePath);
+        }
+        model = Compilation.GetSemanticModel(tree);
+        foreach (var query in tree.GetRoot().DescendantNodes().OfType<QueryExpressionSyntax>())
+            Records.Add(new { location = Location(tree, query), status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = queryReasons.GetValueOrDefault(Location(tree, query)) ?? "query-expression lowering is not supported", allocation = "ExternalUnknown", rule = "none" });
+        foreach (var expression in MethodGroups(tree, model))
+            Records.Add(new { location = Location(tree, expression), status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = "LINQ method group cannot be rewritten", allocation = "ExternalUnknown", rule = "none" });
+    }
+
+    private static IEnumerable<ExpressionSyntax> MethodGroups(SyntaxTree tree, SemanticModel model) =>
+        tree.GetRoot().DescendantNodes().OfType<ExpressionSyntax>().Where(expression => (expression is MemberAccessExpressionSyntax || expression is IdentifierNameSyntax) && expression.Parent is not MemberAccessExpressionSyntax &&
+            !(expression.Parent is InvocationExpressionSyntax call && call.Expression == expression) && QueryPlanner.IsLinq(model.GetSymbolInfo(expression).Symbol));
+
+    // Final audit (FR-013, AC-14, AC-20): any bound LINQ call, query expression or method group left in the final trees is a Strict error.
+    internal List<string> StrictFailures()
+    {
+        var failures = new List<string>();
+        foreach (var tree in Compilation.SyntaxTrees)
+        {
+            var model = Compilation.GetSemanticModel(tree);
+            var groups = MethodGroups(tree, model).ToHashSet();
+            foreach (var node in tree.GetRoot().DescendantNodes())
+                if (node is QueryExpressionSyntax || node is InvocationExpressionSyntax invocation && QueryPlanner.IsLinq(model.GetSymbolInfo(invocation).Symbol) ||
+                    node is ExpressionSyntax expression && groups.Contains(expression))
+                    failures.Add($"{Location(tree, node)}: error LL9002: unrewritten LINQ operation or method group");
+        }
+        return failures;
+    }
+}

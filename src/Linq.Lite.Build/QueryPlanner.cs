@@ -25,7 +25,7 @@ internal static class QueryPlanner
         return type.TypeKind == TypeKind.Enum || type.SpecialType is SpecialType.System_Boolean or SpecialType.System_Char or SpecialType.System_Byte or SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64 or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal or SpecialType.System_String or SpecialType.System_DateTime || type.ToDisplayString() is "System.Guid" or "System.DateTimeOffset" or "System.TimeSpan";
     }
     private sealed record Step(IMethodSymbol Method, InvocationExpressionSyntax Node, ITypeSymbol Input, ITypeSymbol Output, SeparatedSyntaxList<ArgumentSyntax> Args, IParameterSymbol[] Parameters);
-    private static readonly string[] Terminals = { "Any", "All", "Count", "First", "FirstOrDefault", "Last", "LastOrDefault", "Single", "Contains", "ToArray", "ToList", "Sum", "Min", "Max", "Average", "Aggregate", "ToDictionary" };
+    private static readonly string[] Terminals = { "Any", "All", "Count", "First", "FirstOrDefault", "Last", "LastOrDefault", "LongCount", "ElementAt", "ElementAtOrDefault", "ToHashSet", "Single", "Contains", "ToArray", "ToList", "Sum", "Min", "Max", "Average", "Aggregate", "ToDictionary" };
     // Source text of chain bases that were already rewritten as nested terminal queries.
     [ThreadStatic] internal static Dictionary<SyntaxNode, string>? Overrides;
     internal static string SourceText(ExpressionSyntax node) => Overrides != null && Overrides.TryGetValue(node, out var text) ? text : node.ToString();
@@ -88,7 +88,10 @@ internal static class QueryPlanner
         var sourceType = model.GetTypeInfo(cursor).Type;
         if (sourceType == null || !UsableType(sourceType)) return false;
         if (root.Ancestors().Any(a => a is CheckedExpressionSyntax || a is CheckedStatementSyntax)) { reason = "checked context is not yet supported"; return false; }
-        var terminal = steps[^1].Method.Name;
+        var longCount = steps[^1].Method.Name == "LongCount";
+        var terminal = longCount ? "Count" : steps[^1].Method.Name;
+        if (terminal is "ElementAt" or "ElementAtOrDefault" && steps.Take(steps.Count - 1).Any(p => p.Method.Name != "Where")) { reason = "BCL ElementAt may skip selector or partition work after other operators"; return false; }
+        if (terminal == "ToHashSet" && !PureDefaultKey(steps[^1].Input)) { reason = "default equality may have observable side effects"; return false; }
         if (!Terminals.Contains(terminal)) return DeferredPlanner.TryRewrite(root, model, id, out replacement, out helper, out reason);
         if (steps.Count == 1 && (terminal is "Any" or "Count") && steps[0].Args.Count == 0 && sourceType is INamedTypeSymbol sourceEnumerable && sourceEnumerable.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
         { reason = "source may be a LINQ iterator with optimized count behavior"; return false; }
@@ -178,7 +181,7 @@ internal static class QueryPlanner
         {
             if (bufferCount != 0 && i == bufferStart) { prefixCurrent = current; current = "__item"; }
             var step = steps[i];
-            var name = step.Method.Name;
+            var name = step.Method.Name == "LongCount" ? "Count" : step.Method.Name;
             if (!UsableType(step.Input) || !UsableType(step.Output) || !UsableType(step.Method.ReturnType)) return false;
             var args = step.Args;
             if (args.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return false;
@@ -206,19 +209,25 @@ internal static class QueryPlanner
             {
                 if (args.Count != 2 || step.Parameters.Length != 2 || args[1].Expression is not LambdaExpressionSyntax || step.Parameters[1].Type is not INamedTypeSymbol zipSelector || zipSelector.DelegateInvokeMethod?.Parameters.Length != 2) return false;
             }
+            else if (name is "ElementAt" or "ElementAtOrDefault") { if (args.Count != 1 || step.Parameters[0].Type.SpecialType != SpecialType.System_Int32) return false; }
             else if (args.Count != 0) return false;
             for (var a = 0; a < args.Count; a++)
             {
                 var p = step.Parameters[a];
                 if (!UsableType(p.Type)) return false;
                 // Non-lambda argument expressions can change the timing of source validation.
-                if (args[a].Expression is not LambdaExpressionSyntax && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax) return false;
+                if (args[a].Expression is not LambdaExpressionSyntax && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax }) return false;
                 if (args[a].Expression is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier).Symbol is not (ILocalSymbol or IParameterSymbol)) return false;
                 parameters.Add($"{TypeName(p.Type)} __arg{i}_{a}");
                 arguments.Add(args[a].Expression.ToString());
             }
             if (name == "SkipWhile") init.AppendLine($"bool __skipping{i} = true;");
             if (name == "TakeWhile") takeCount++;
+            if (name is "ElementAt" or "ElementAtOrDefault")
+            {
+                init.AppendLine($"int __elementIndex = __arg{i}_0;");
+                init.AppendLine(name == "ElementAt" ? "if (__elementIndex < 0) throw new global::System.ArgumentOutOfRangeException(\"index\");" : "if (__elementIndex < 0) return default!;");
+            }
             if (name == "Distinct") init.AppendLine($"var __set{i} = new global::System.Collections.Generic.HashSet<{TypeName(step.Input)}>();");
             var indexed = name is "Where" or "Select" && step.Parameters[0].Type is INamedTypeSymbol dt && dt.DelegateInvokeMethod!.Parameters.Length == 2;
             if (indexed) init.AppendLine($"int __index{i} = -1;");
@@ -273,7 +282,8 @@ internal static class QueryPlanner
         if (terminal == "ToArray") body.AppendLine($"var __result = new global::LinqLiteArrayBuilder<{elementType}>();");
         else if (terminal == "ToList") body.AppendLine($"var __result = new global::System.Collections.Generic.List<{elementType}>();");
         else if (terminal == "ToDictionary") body.AppendLine($"var __result = new {resultType}();");
-        else if (terminal == "Count") body.AppendLine("int __result = 0;");
+        else if (terminal == "ToHashSet") body.AppendLine($"var __result = new global::System.Collections.Generic.HashSet<{elementType}>();");
+        else if (terminal == "Count") body.AppendLine(longCount ? "long __result = 0;" : "int __result = 0;");
         else if (terminal == "Aggregate") body.AppendLine($"{resultType} __result = __arg{steps.Count - 1}_0;");
         else if (numericType != null)
         {
@@ -297,6 +307,8 @@ internal static class QueryPlanner
             body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{elementType}> __genericCollection) return {(terminal == "Any" ? "__genericCollection.Count != 0" : "__genericCollection.Count")}; ");
             body.AppendLine($"if ((object)__source is global::System.Collections.ICollection __collection) return {(terminal == "Any" ? "__collection.Count != 0" : "__collection.Count")}; ");
         }
+        if (steps.Count == 1 && terminal is "ElementAt" or "ElementAtOrDefault")
+            body.AppendLine($"if ((object)__source is global::System.Collections.Generic.IList<{elementType}> __elementList) {{ if ((uint)__elementIndex >= (uint)__elementList.Count) {(terminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\")" : "return default!")}; return __elementList[__elementIndex]; }}");
         if (steps.Count == 1 && terminal == "Contains") body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{elementType}> __containsCollection) return __containsCollection.Contains(__arg0_0);");
         if (steps.Count == 1 && last.Args.Count == 0 && terminal is "First" or "FirstOrDefault" or "Single")
         {
@@ -395,6 +407,8 @@ internal static class QueryPlanner
             case "Single": body.AppendLine($"if (__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains more than one matching element" : "Sequence contains more than one element")}\"); __found = true; __result = {current};"); break;
             case "Contains": body.AppendLine($"if (global::System.Collections.Generic.EqualityComparer<{elementType}>.Default.Equals({current}, __arg{ix}_0)) return true;"); break;
             case "ToArray": case "ToList": body.AppendLine($"__result.Add({current});"); break;
+            case "ToHashSet": body.AppendLine($"__result.Add({current});"); break;
+            case "ElementAt": case "ElementAtOrDefault": body.AppendLine($"if (__elementIndex-- == 0) return {current};"); break;
         }
         body.AppendLine("__next:;");
         for (var j = bufferCount == 0 ? 0 : bufferStart + bufferCount; j < steps.Count - 1; j++) if (steps[j].Method.Name == "Take") body.AppendLine($"if (__remaining{j} <= 0) break;");
@@ -406,6 +420,8 @@ internal static class QueryPlanner
         switch (terminal)
         {
             case "Any": case "Contains": body.AppendLine("return false;"); break;
+            case "ElementAt": body.AppendLine("throw new global::System.ArgumentOutOfRangeException(\"index\");"); break;
+            case "ElementAtOrDefault": body.AppendLine("return default!;"); break;
             case "All": body.AppendLine("return true;"); break;
             case "First": body.AppendLine($"throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\");"); break;
             case "FirstOrDefault": body.AppendLine("return default!;"); break;

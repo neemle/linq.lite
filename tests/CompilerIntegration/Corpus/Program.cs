@@ -182,5 +182,26 @@ internal static partial class Program
         Line("list-window-take-skip", list.Take(3).Skip(1).Take(5).Reverse());
         Line("list-window-negative", list.Skip(-3).Take(-1).Reverse());
         Line("array-window", a.Skip(2).Take(100).Reverse().ToArray());
+        Value("longcount", a.LongCount());
+        Value("longcount-predicate", a.LongCount(x => x > 1));
+        Value("longcount-list-where", list.Where(x => x > 1).LongCount());
+        Error("longcount-null", () => ((int[])null).LongCount());
+        Value("elementat", a.ElementAt(2));
+        Value("elementat-list", list.ElementAt(1));
+        Value("elementat-where", a.Where(x => x > 1).ElementAt(2));
+        Value("elementatordefault", a.ElementAtOrDefault(99));
+        Value("elementatordefault-negative", a.ElementAtOrDefault(-1));
+        Value("elementatordefault-where", a.Where(x => x > 1).ElementAtOrDefault(1));
+        Value("elementat-hashset", hashSet.ElementAt(1));
+        Error("elementat-out-of-range", () => a.ElementAt(99));
+        Error("elementat-negative", () => a.ElementAt(-1));
+        Error("elementat-where-out-of-range", () => a.Where(x => x > 1).ElementAt(99));
+        Value("elementat-effects", a.Where(x => { Console.WriteLine("ea-probe:" + x); return x > 1; }).ElementAt(1));
+        Value("elementat-negative-effects", a.Where(x => { Console.WriteLine("ean-probe:" + x); return x > 1; }).ElementAtOrDefault(-1));
+        Value("tohashset", a.ToHashSet().Count);
+        Value("tohashset-where-select", a.Where(x => x > 1).Select(x => x % 2).ToHashSet().Count);
+        Line("tohashset-order", a.Select(x => x * 7).ToHashSet());
+        Line("tohashset-strings", strings.ToHashSet().Select(x => x ?? "<null>"));
+        Error("tohashset-null", () => ((int[])null).ToHashSet());
     }
 }
