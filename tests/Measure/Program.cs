@@ -55,6 +55,11 @@ internal static class Program
         Report("escaping-where-select-sum", N, () => Escaping(data, limit).Sum());
         Report("foreach-three-stages", N, () => { long s = 0; foreach (var v in data.Where(x => x > limit).Select(x => x * 2).Where(x => x % 3 == 0)) s += v; return s; });
         Report("let-query-foreach", N, () => { long s = 0; foreach (var v in from x in data let y = x * 2 where y > limit select y + 1) s += v; return s; });
+        Report("longcount-where", N, () => data.Where(x => x > limit).LongCount());
+        Report("elementat-where", N, () => data.Where(x => x > limit).ElementAt(40_000));
+        Report("elementat-array", N, () => data.ElementAt(77_777));
+        Report("tohashset-where", 20, () => data.Where(x => x % 7 == 0).ToHashSet().Count);
+        Report("last-array", N, () => data.Last());
         Console.WriteLine("SINK " + sink);
     }
 }
