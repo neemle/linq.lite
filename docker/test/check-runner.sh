@@ -4,19 +4,34 @@ script_path=$(command -v "$0")
 root=$(CDPATH= cd -- "${script_path%/*}/../.." && pwd)
 tool_image='mcr.microsoft.com/dotnet/sdk:10.0.100@sha256:c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71'
 # Keep the host surface to shell, git and Docker; utilities run offline in the SDK image.
+# Temporary files live under ${TMPDIR:-/tmp}, the same base run.sh uses, so the self-check works where /private/tmp does not exist.
+tmp_base=${TMPDIR:-/tmp}
+tmp_base=${tmp_base%/}
+case $tmp_base in
+    /*) ;;
+    *) echo "FAIL: TMPDIR must be an absolute path, got [$tmp_base]" >&2; exit 1 ;;
+esac
+# Utility containers act as the invoking user, so files they create in the shared temporary directory stay usable by the host shell on native Linux, where a root-owned file would not be.
+invoker=$(id -u):$(id -g)
 in_container() {
-    docker run --rm --network none --pull never \
+    docker run --rm --network none --pull never --user "$invoker" \
         --mount "type=bind,src=$root,dst=$root,readonly" \
-        --mount 'type=bind,src=/private/tmp,dst=/private/tmp' \
+        --mount "type=bind,src=$tmp_base,dst=$tmp_base" \
         --workdir "$PWD" "$tool_image" "$@"
 }
 pipe_container() {
-    docker run --rm -i --network none --pull never \
+    docker run --rm -i --network none --pull never --user "$invoker" \
         --mount "type=bind,src=$root,dst=$root,readonly" \
-        --mount 'type=bind,src=/private/tmp,dst=/private/tmp' \
+        --mount "type=bind,src=$tmp_base,dst=$tmp_base" \
         --workdir "$PWD" "$tool_image" "$@"
 }
-mktemp() { in_container mktemp -d /private/tmp/linq12.XXXXXX; }
+# Root is needed only where the probe runs dotnet, which wants a writable home.
+root_container() {
+    docker run --rm --network none --pull never \
+        --mount "type=bind,src=$root,dst=$root,readonly" \
+        --workdir "$PWD" "$tool_image" "$@"
+}
+mktemp() { in_container mktemp -d "$tmp_base/linq12.XXXXXX"; }
 mkdir() { in_container mkdir "$@"; }
 rm() { in_container rm "$@"; }
 cp() { in_container cp "$@"; }
@@ -32,7 +47,7 @@ tail() { in_container tail "$@"; }
 head() { if [ "$#" -gt 0 ] && [ -f "$1" ]; then in_container head "$@"; else pipe_container head "$@"; fi; }
 cmp() { in_container cmp "$@"; }
 if [ "${1-}" = --trx-directory-check ]; then
-    in_container sh -c 'mkdir -p /tmp/tools /tmp/results/x.trx; cp "$1/docker/test/tools/runner-tools.cs" /tmp/tools/; cp "$1/docker/test/fixtures/passed/"*.trx /tmp/results/ok.trx; cd /tmp/tools; if dotnet run runner-tools.cs -- trx /tmp/results; then echo "FAIL: directory named x.trx accepted" >&2; exit 1; fi' sh "$root"
+    root_container sh -c 'mkdir -p /tmp/tools /tmp/results/x.trx; cp "$1/docker/test/tools/runner-tools.cs" /tmp/tools/; cp "$1/docker/test/fixtures/passed/"*.trx /tmp/results/ok.trx; cd /tmp/tools; if dotnet run runner-tools.cs -- trx /tmp/results; then echo "FAIL: directory named x.trx accepted" >&2; exit 1; fi' sh "$root"
     exit $?
 fi
 if [ "${1-}" = --red-first ]; then
@@ -97,6 +112,9 @@ STUB
     fi
     exit "$result"
 fi
+# The utility containers never pull (--pull never); the runner's own image preparation, which pulls only the pinned digest and only when it is absent, makes a fresh machine work.
+. "$root/docker/test/lib.sh"
+prepare_image > /dev/null || { echo 'FAIL: pinned SDK image unavailable' >&2; exit 1; }
 runner=$root/docker/test/run.sh
 tmp=$(mktemp -d)
 private_tag=
@@ -105,6 +123,7 @@ trap 'exit 130' HUP INT TERM
 shared_tag=mcr.microsoft.com/dotnet/sdk:10.0.100
 shared_before=$(docker image inspect --format '{{.Id}}' "$shared_tag" 2>/dev/null || :)
 fail() { echo "FAIL: $*" >&2; exit 1; }
+case $(cd "$tmp/.." && pwd -P) in "$(cd "${TMPDIR:-/tmp}" && pwd -P)") ;; *) fail "self-check temporary directory [$tmp] is not under TMPDIR [${TMPDIR:-/tmp}]" ;; esac
 scope_check() { grep -q 'CHECKED:' "$1" && grep -q 'NOT CHECKED:' "$1"; }
 assertions=0
 skipped=0
