@@ -1,6 +1,36 @@
 #!/bin/sh
 set -eu
-root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+script_path=$(command -v "$0")
+root=$(CDPATH= cd -- "${script_path%/*}/../.." && pwd)
+tool_image='mcr.microsoft.com/dotnet/sdk:10.0.100@sha256:c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71'
+# Keep the host surface to shell, git and Docker; utilities run offline in the SDK image.
+in_container() {
+    docker run --rm --network none --pull never \
+        --mount "type=bind,src=$root,dst=$root,readonly" \
+        --mount 'type=bind,src=/private/tmp,dst=/private/tmp' \
+        --workdir "$PWD" "$tool_image" "$@"
+}
+pipe_container() {
+    docker run --rm -i --network none --pull never \
+        --mount "type=bind,src=$root,dst=$root,readonly" \
+        --mount 'type=bind,src=/private/tmp,dst=/private/tmp' \
+        --workdir "$PWD" "$tool_image" "$@"
+}
+mktemp() { in_container mktemp -d /private/tmp/linq12.XXXXXX; }
+mkdir() { in_container mkdir "$@"; }
+rm() { in_container rm "$@"; }
+cp() { in_container cp "$@"; }
+chmod() { in_container chmod "$@"; }
+cat() { if [ "$#" -eq 0 ]; then pipe_container cat; else in_container cat "$@"; fi; }
+grep() { for arg do if [ -f "$arg" ]; then in_container grep "$@"; return; fi; done; pipe_container grep "$@"; }
+sed() { in_container sed "$@"; }
+find() { in_container find "$@"; }
+sort() { pipe_container sort "$@"; }
+xargs() { pipe_container xargs "$@"; }
+tar() { pipe_container tar "$@"; }
+tail() { in_container tail "$@"; }
+head() { if [ "$#" -gt 0 ] && [ -f "$1" ]; then in_container head "$@"; else pipe_container head "$@"; fi; }
+cmp() { in_container cmp "$@"; }
 if [ "${1-}" = --red-first ]; then
     # These independent probes must reject the pre-R2 runner before it is changed.
     result=0
@@ -21,14 +51,15 @@ exit 1
 STUB
     chmod +x "$probe/bin/docker"
     PROBE_LOG=$probe/log; PROBE_STATE=$probe/state; export PROBE_LOG PROBE_STATE
+    pin=$(sed -n "s/^IMAGE_REF='\(.*\)'$/\1/p" "$root/docker/test/lib.sh")
     PATH="$probe/bin:$PATH" sh "$root/docker/test/run.sh" security > "$probe/out" 2>&1 || :
-    if [ -e "$root/docker/test/Dockerfile" ] || grep -Eq 'docker (build|buildx|commit|load|import)' "$root/docker/test/lib.sh"; then
+    if [ -e "$root/docker/test/Dockerfile" ] || grep -Eq 'docker (build|buildx|commit|load|import)|--network (bridge|host|default)' "$root/docker/test/lib.sh" "$root/docker/test/run.sh" "$root/docker/test/stage.sh" "$root/docker/test/tools/runner-tools.cs" || grep 'docker pull ' "$root/docker/test/lib.sh" | grep -vq 'docker pull -q "\$IMAGE_REF"' || ! grep -Eq "^IMAGE_REF='[a-z0-9./-]+:10\.0\.100@sha256:[0-9a-f]{64}'$" "$root/docker/test/lib.sh" || [ -z "$pin" ] || ! grep -Fq "$pin" "$root/docker/test/README.md"; then
         echo 'RED V1: build or Dockerfile present'; result=1
     fi
-    if grep -q '^build ' "$probe/log" || ! grep '^run ' "$probe/log" | grep -q -- '--network none.*--pull never'; then
+    if grep -Eq '^(build|buildx|commit|load|import) ' "$probe/log" || ! grep '^run ' "$probe/log" | grep -q -- '--network none.*--pull never.*--cap-drop ALL' || [ -z "$pin" ] || ! grep '^run ' "$probe/log" | grep -Fq "$pin" || grep -q 'FAKE_SECRET' "$probe/log"; then
         echo 'RED V2: build used or pull-never missing'; result=1
     fi
-    if [ -e "$root/eng/scripts/verify.py" ] || [ -e "$root/docker/test/check-trx.py" ] || [ -e "$root/docker/test/count-packages.py" ] || grep -q python "$root/docker/test/stage.sh"; then
+    if [ -e "$root/eng/scripts/verify.py" ] || [ -e "$root/docker/test/check-trx.py" ] || [ -e "$root/docker/test/count-packages.py" ] || grep -qi python "$root/docker/test/stage.sh" "$root/docker/test/lib.sh" "$root/docker/test/run.sh" "$root/docker/test/tools/runner-tools.cs" "$root/eng/scripts/Verify.cs" || find "$root/docker" "$root/eng" -name '*.py' -print | grep -q .; then
         echo 'RED V3: Python runner path present'; result=1
     fi
     if ! grep -q '^IMAGE: ref=' "$probe/out"; then
@@ -39,7 +70,7 @@ STUB
     fi
     : > "$probe/log"
     PROBE_ABSENT=1 PATH="$probe/bin:$PATH" sh "$root/docker/test/run.sh" security > "$probe/out" 2>&1 || :
-    if ! grep -q '^pull -q ' "$probe/log" || ! grep -q '^run ' "$probe/log"; then
+    if [ "$(grep -c '^pull ' "$probe/log")" -ne 1 ] || ! grep -Fxq "pull -q $pin" "$probe/log" || ! grep -q '^run ' "$probe/log"; then
         echo 'RED PULL-SUCCESS: absent image was not pulled before run'; result=1
     fi
     rm -f "$PROBE_STATE"
@@ -55,7 +86,11 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 130' HUP INT TERM
 fail() { echo "FAIL: $*" >&2; exit 1; }
-pass() { echo "PASS: $*"; }
+scope_check() { grep -q 'CHECKED:' "$1" && grep -q 'NOT CHECKED:' "$1"; }
+assertions=0
+skipped=0
+pass() { assertions=$((assertions + 1)); echo "PASS: $*"; }
+skip() { skipped=$((skipped + 1)); echo "SKIP: $*"; }
 # Capture both ignored files and contents, without relying on git's tracked-only view.
 snapshot() {
     (cd "$root" && git status --porcelain --ignored && find . -type f ! -path './.git/*' -print0 | sort -z | xargs -0 shasum -a 256) > "$1"
@@ -86,35 +121,120 @@ pass 'unavailable daemon'
 mkdir "$tmp/tree"
 (cd "$root" && git ls-files -co --exclude-standard | while IFS= read -r file; do [ ! -f "$file" ] || printf "%s\n" "$file"; done | tar -T - -cf -) | (cd "$tmp/tree" && tar -xf -)
 copy=$tmp/tree
+sh "$root/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1 || fail 'V1/V2/V3, image and pull controls'
+printf '\ndocker build -q .\n' >> "$copy/docker/test/lib.sh"
+if sh "$copy/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1; then fail 'V1 build mutant accepted'; fi
+cp "$root/docker/test/lib.sh" "$copy/docker/test/lib.sh"
+printf '\n# --network bridge\n' >> "$copy/docker/test/lib.sh"
+if sh "$copy/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1; then fail 'V1 network mutant accepted'; fi
+cp "$root/docker/test/lib.sh" "$copy/docker/test/lib.sh"
+printf '\ndocker pull alpine\n' >> "$copy/docker/test/lib.sh"
+if sh "$copy/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1; then fail 'V1 foreign pull mutant accepted'; fi
+cp "$root/docker/test/lib.sh" "$copy/docker/test/lib.sh"
+sed 's/@sha256:[0-9a-f]*//' "$root/docker/test/lib.sh" > "$copy/docker/test/lib.sh"
+if sh "$copy/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1; then fail 'tag-only pin mutant accepted'; fi
+cp "$root/docker/test/lib.sh" "$copy/docker/test/lib.sh"
+sed 's/-e DOTNET_NOLOGO=1/-e DOTNET_NOLOGO=1 -e FAKE_SECRET/' "$root/docker/test/lib.sh" > "$copy/docker/test/lib.sh"
+if sh "$copy/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1; then fail 'V2 secret environment mutant accepted'; fi
+cp "$root/docker/test/lib.sh" "$copy/docker/test/lib.sh"
+sed 's/--cap-drop ALL //' "$root/docker/test/lib.sh" > "$copy/docker/test/lib.sh"
+if sh "$copy/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1; then fail 'V2 capability mutant accepted'; fi
+cp "$root/docker/test/lib.sh" "$copy/docker/test/lib.sh"
+printf '\npython3 -c x\n' >> "$copy/docker/test/stage.sh"
+if sh "$copy/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1; then fail 'V3 Python mutant accepted'; fi
+cp "$root/docker/test/stage.sh" "$copy/docker/test/stage.sh"
+printf '# forbidden file\n' > "$copy/eng/probe.py"
+if sh "$copy/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1; then fail 'V3 extra script mutant accepted'; fi
+rm "$copy/eng/probe.py"
+sed 's/c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/' "$root/docker/test/lib.sh" > "$copy/docker/test/lib.sh"
+sed 's/c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/' "$root/docker/test/README.md" > "$copy/docker/test/README.md"
+sh "$copy/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1 || fail 'second checkout pin was not used'
+cp "$root/docker/test/lib.sh" "$copy/docker/test/lib.sh"
+cp "$root/docker/test/README.md" "$copy/docker/test/README.md"
+pass 'red-first controls and build/Python mutants'
+mkdir "$tmp/forward"
+cat > "$tmp/forward/docker" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" >> "$DOCKER_LOG"
+PATH=$ORIGINAL_PATH; export PATH
+docker "$@"
+STUB
+chmod +x "$tmp/forward/docker"
+ORIGINAL_PATH=$PATH; DOCKER_LOG=$tmp/docker-log; export ORIGINAL_PATH DOCKER_LOG
+PATH="$tmp/forward:$PATH" sh "$runner" security > "$tmp/forward-out" 2>&1 || fail 'forwarded security stage'
+if grep -Eq '^(build|buildx|commit|load|import) ' "$DOCKER_LOG" || grep '^run ' "$DOCKER_LOG" | grep -v -- '--network none.*--pull never' || grep -q 'FAKE_SECRET' "$DOCKER_LOG"; then fail 'V2 Docker invocation policy'; fi
+[ "$(grep -c '^run ' "$DOCKER_LOG")" -eq 1 ] || fail 'V2 run count'
+in_container sh -c 'awk '\''/^run / { for (i=1; i<=NF; i++) if ($i == "-e" && $(i+1) !~ /^DOTNET_[A-Z_]+=./) exit 1 }'\'' "$1"' sh "$DOCKER_LOG" || fail 'V2 environment allowlist'
+grep '^run ' "$DOCKER_LOG" | grep -Fq 'mcr.microsoft.com/dotnet/sdk:10.0.100@sha256:c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71' || fail 'V2 image reference'
+if grep -q '^pull ' "$DOCKER_LOG"; then fail 'V2 unexpected pull of present image'; fi
+[ "$(grep -c '^IMAGE: ref=' "$tmp/forward-out")" -eq 1 ] || fail 'IMAGE line count'
+if grep -q '^runner:' "$tmp/forward-out"; then fail 'green run reported infrastructure error'; fi
+pass 'forwarded Docker invocation and image line'
+mkdir "$tmp/host-shims"
+for name in dotnet python python3; do
+    printf '#!/bin/sh\necho called >> "%s"\nexit 127\n' "$tmp/host-tool-called" > "$tmp/host-shims/$name"
+    chmod +x "$tmp/host-shims/$name"
+done
+PATH="$tmp/host-shims:$PATH" sh "$runner" production >"$tmp/out" 2>&1 || fail 'host-tool shim production'
+[ ! -e "$tmp/host-tool-called" ] || fail 'host tool was invoked'
+{ printf 'dotnet --version\n'; cat "$root/docker/test/run.sh"; } > "$copy/docker/test/run.sh"
+PATH="$tmp/host-shims:$PATH" sh "$copy/docker/test/run.sh" invalid >"$tmp/out" 2>&1 || :
+[ -e "$tmp/host-tool-called" ] || fail 'host-tool detector mutant'
+cp "$root/docker/test/run.sh" "$copy/docker/test/run.sh"
+pass 'no host SDK or interpreter invocation'
 for stage in lint unit integration production security; do
     code=0
     sh "$runner" "$stage" >"$tmp/base-$stage" 2>&1 || code=$?
     printf '%s\n' "$code" > "$tmp/code-$stage"
     printf 'BASELINE %s exit=%s\n' "$stage" "$code"
     tail -n 5 "$tmp/base-$stage"
+    scope_check "$tmp/base-$stage" || fail "$stage scope output"
 done
+for stage in lint integration production security; do
+    [ "$(cat "$tmp/code-$stage")" -eq 0 ] || fail "$stage baseline"
+done
+grep -q 'resolved packages: 0' "$tmp/base-security" && grep -q 'not a security audit pass' "$tmp/base-security" || fail 'security scope output'
+if grep -qi 'security passed' "$tmp/base-security"; then fail 'security audit overclaim'; fi
+sed '/NOT CHECKED:/d' "$tmp/base-security" > "$tmp/no-scope"
+if scope_check "$tmp/no-scope"; then fail 'scope detector mutant'; fi
+pass 'stage scope output'
 [ "$(cat "$tmp/code-unit")" -ne 0 ] && grep -q NO-TESTS-EXECUTED "$tmp/base-unit" || fail 'unit did not reject zero executed tests'
 pass 'unit zero tests'
-# Probe through the exact shared run flags; only the image and command differ from a stage.
+# Probe through the exact shared run flags; only the command differs from a stage.
 . "$root/docker/test/lib.sh"
-prepare_image
-case $image in
-    sha256:*) image_hex=${image#sha256:} ;;
-    *) fail 'built image reference is not sha256:<hex>' ;;
-esac
-case $image_hex in
-    ''|*[!0123456789abcdefABCDEF]*) fail 'built image reference is not sha256:<hex>' ;;
-esac
-pass 'built image reference is an image ID'
-if docker image inspect alpine:latest >/dev/null 2>&1 || docker pull alpine:latest >/dev/null 2>&1; then
-    docker tag alpine:latest linq-lite-test:10.0.100 || fail 'could not create legacy tag'
-    legacy_status=0
-    run_container /bin/sh -c '. /etc/os-release; [ "$ID" = ubuntu ]' >"$tmp/out" 2>&1 || legacy_status=$?
-    docker rmi linq-lite-test:10.0.100 >/dev/null || fail 'could not remove legacy tag'
-    [ "$legacy_status" -eq 0 ] || fail 'legacy retag changed the image used by the runner'
-    pass 'legacy retag cannot change the built image'
+prepare_image > "$tmp/image"
+independent=$(docker image inspect --format '{{.Id}}' "$IMAGE_REF")
+[ "$(cat "$tmp/image")" = "IMAGE: ref=$IMAGE_REF id=$independent" ] || fail 'image identity line'
+pass 'digest image identity line'
+run_container /bin/sh -c 'command -v sh >/dev/null && ! command -v python >/dev/null && ! command -v python3 >/dev/null' >"$tmp/out" 2>&1 || fail 'image interpreter probe'
+pass 'base image has shell and no Python'
+run_container /bin/sh -c 'grep -Eq "^CapEff:[[:space:]]*0+$" /proc/self/status && grep -Eq "^NoNewPrivs:[[:space:]]*1$" /proc/self/status' >"$tmp/out" 2>&1 || fail 'capabilities or no-new-privileges'
+pass 'container privilege restrictions'
+for fixture in missing missing-version malformed empty list string number null version-number version-null; do
+    code=0
+    run_container /bin/sh -c 'mkdir /tmp/tools; cp /source/docker/test/tools/runner-tools.cs /tmp/tools/; cd /tmp/tools; dotnet run runner-tools.cs -- sdk-version "/source/docker/test/fixtures/global/$1.json"' sh "$fixture" >"$tmp/out" 2>&1 || code=$?
+    [ "$code" -ne 0 ] && grep -q '^runner:' "$tmp/out" || fail "global fixture $fixture"
+done
+pass 'invalid global.json fixtures'
+run_container /bin/sh -c 'mkdir -p /tmp/tools /tmp/assets/obj; cp /source/docker/test/tools/runner-tools.cs /tmp/tools/; printf "{\"libraries\":{}}" > /tmp/assets/obj/project.assets.json; cd /tmp/tools; for mode in sdk-version trx packages; do case "$mode" in sdk-version) target=/source/global.json;; trx) target=/source/docker/test/fixtures/passed;; packages) target=/tmp/assets;; esac; start=$(date +%s); dotnet run runner-tools.cs -- "$mode" "$target" >/dev/null || exit 1; end=$(date +%s); echo "TIMING: $mode $((end-start))s"; done' || fail 'tool timing probe'
+if docker image inspect mcr.microsoft.com/dotnet/sdk:10.0.302 >/dev/null 2>&1; then
+    decoy=$(docker image inspect --format '{{.Id}}' mcr.microsoft.com/dotnet/sdk:10.0.302)
+    if [ "$decoy" != "$independent" ]; then
+        trap 'docker tag "$independent" mcr.microsoft.com/dotnet/sdk:10.0.100 >/dev/null; rm -rf "$tmp"' EXIT
+        docker tag "$decoy" mcr.microsoft.com/dotnet/sdk:10.0.100 || fail 'could not set decoy tag'
+        code=0
+        sh "$runner" production > "$tmp/retag" 2>&1 || code=$?
+        docker tag "$independent" mcr.microsoft.com/dotnet/sdk:10.0.100 || fail 'could not restore SDK tag'
+        trap 'rm -rf "$tmp"' EXIT
+        [ "$(docker image inspect --format '{{.Id}}' mcr.microsoft.com/dotnet/sdk:10.0.100)" = "$independent" ] || fail 'SDK tag restore'
+        [ "$code" -eq 0 ] && grep -Fxq "IMAGE: ref=$IMAGE_REF id=$independent" "$tmp/retag" || fail 'decoy changed digest run'
+        if docker tag "$decoy" "$IMAGE_REF" >"$tmp/out" 2>&1; then fail 'digest tag accepted'; fi
+        pass 'digest identity survives decoy tag'
+    else
+        skip 'digest identity: local decoy has the pinned ID'
+    fi
 else
-    echo 'SKIP: legacy retag isolation: alpine:latest could not be obtained'
+    skip 'digest identity: no local decoy image'
 fi
 mkdir "$tmp/writable"
 if docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
@@ -122,7 +242,7 @@ if docker run --rm --network none --cap-drop ALL --security-opt no-new-privilege
     -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 \
     --mount "type=bind,src=$root,dst=/source,readonly" \
     --mount "type=bind,src=$tmp/writable,dst=/source/docker/test/fixtures/passed" \
-    "$image" /bin/sh /source/docker/test/stage.sh production >"$tmp/out" 2>&1; then fail 'writable submount accepted'; fi
+    --pull never "$IMAGE_REF" /bin/sh /source/docker/test/stage.sh production >"$tmp/out" 2>&1; then fail 'writable submount accepted'; fi
 grep -q '^runner: writable mount under /source: /source/docker/test/fixtures/passed$' "$tmp/out" || fail 'writable submount lacks runner marker'
 if grep -q 'dotnet build' "$tmp/out"; then fail 'build ran after writable submount'; fi
 pass 'writable submount stops stage'
@@ -131,32 +251,54 @@ if mkdir "$tmp/a:b" 2>/dev/null; then
     sh "$tmp/a:b/docker/test/run.sh" security >"$tmp/out" 2>&1 || fail 'colon path security stage'
     pass 'colon path security stage'
 else
-    pass 'skip colon path: filesystem cannot create directory with colon'
+    skip 'colon path: filesystem cannot create directory with colon'
 fi
 if run_container /bin/sh -c 'mkdir /tmp/stub; printf "#!/bin/sh\nexit 3\n" > /tmp/stub/tar; chmod +x /tmp/stub/tar; PATH=/tmp/stub:$PATH /bin/sh /source/docker/test/stage.sh production' >"$tmp/out" 2>&1; then fail 'source copy failure accepted'; fi
 grep -q '^runner: source copy failed$' "$tmp/out" || fail 'source copy failure lacks runner marker'
 if grep -q 'dotnet build' "$tmp/out"; then fail 'build ran after source copy failure'; fi
 if grep -q '^CHECKED:' "$tmp/out"; then fail 'stage ran after source copy failure'; fi
 pass 'source copy failure stops stage'
+run_container /bin/sh -c 'mkdir /tmp/stub; printf "#!/bin/sh\nexit 3\n" > /tmp/stub/cp; chmod +x /tmp/stub/cp; PATH=/tmp/stub:$PATH /bin/sh /source/docker/test/stage.sh production' >"$tmp/out" 2>&1 && fail 'tools copy failure accepted'
+grep -q '^runner: tools copy failed$' "$tmp/out" || fail 'tools copy failure lacks marker'
+pass 'tools copy failure stops stage'
+run_container /bin/sh -c 'mkdir /tmp/tools; cp /source/docker/test/tools/runner-tools.cs /tmp/tools/; printf "\nthis is invalid C sharp\n" >> /tmp/tools/runner-tools.cs; cd /tmp/tools; dotnet run runner-tools.cs -- sdk-version /source/global.json' >"$tmp/out" 2>&1 && fail 'broken tools compiled'
+grep -q 'error CS' "$tmp/out" || fail 'tool compiler error hidden'
+printf '\nthis is invalid C sharp\n' >> "$copy/docker/test/tools/runner-tools.cs"
+sh "$copy/docker/test/run.sh" production >"$tmp/out" 2>&1 && fail 'stage accepted broken tool'
+grep -q 'error CS' "$tmp/out" || fail 'stage hid tool compiler error'
+if grep -q '^runner: global.json missing' "$tmp/out"; then fail 'tool compiler error misreported as global.json'; fi
+cp "$root/docker/test/tools/runner-tools.cs" "$copy/docker/test/tools/runner-tools.cs"
+pass 'tool compiler failure visible'
+run_container /bin/sh -c 'mkdir /tmp/tools; sed "/PublishAot=false/d" /source/docker/test/tools/runner-tools.cs > /tmp/tools/runner-tools.cs; cd /tmp/tools; dotnet run runner-tools.cs -- sdk-version /source/global.json' >"$tmp/out" 2>&1 && fail 'AOT-default mutant unexpectedly succeeded'
+grep -q 'NU1301' "$tmp/out" || fail 'AOT-default mutant failed for another reason'
+pass 'offline file-based tool requires AOT override'
 FAKE_SECRET=linq12-secret; export FAKE_SECRET
-run_container /bin/sh -c '[ -z "${FAKE_SECRET+x}" ] && [ ! -S /var/run/docker.sock ] && ! touch /source/.linq12-probe && ! python3 -c "import socket; socket.create_connection((\"1.1.1.1\", 53), 3)"' >"$tmp/probe" 2>&1 || fail 'network/env/read-only/socket probe'
+run_container /bin/sh -c '[ -z "${FAKE_SECRET+x}" ] && [ ! -S /var/run/docker.sock ] && ! touch /source/.linq12-probe || exit 1; curl -sS --max-time 3 http://1.1.1.1 >/dev/null 2>&1; code=$?; [ "$code" -eq 7 ] || [ "$code" -eq 28 ]' >"$tmp/probe" 2>&1 || fail 'network/env/read-only/socket probe'
+code=0
+run_container /bin/sh -c 'linq12-nonexistent-probe' >"$tmp/out" 2>&1 || code=$?
+[ "$code" -eq 127 ] || fail 'network probe invalid-command control'
 pass 'network, environment, source and socket isolation'
-for fixture in passed zero malformed failed missing; do
+for fixture in passed zero malformed failed missing trx-error trx-timeout trx-aborted trx-notexecuted; do
     code=0
-    run_container python3 /source/docker/test/check-trx.py "/source/docker/test/fixtures/$fixture" >"$tmp/out" 2>&1 || code=$?
+    run_container /bin/sh -c 'mkdir /tmp/tools /tmp/missing; cp /source/docker/test/tools/runner-tools.cs /tmp/tools/; cd /tmp/tools; if [ "$1" = missing ]; then set -- /tmp/missing; else set -- "/source/docker/test/fixtures/$1"; fi; dotnet run runner-tools.cs -- trx "$1"' sh "$fixture" >"$tmp/out" 2>&1 || code=$?
     if [ "$fixture" = passed ]; then [ "$code" -eq 0 ] || fail 'passing TRX fixture'; else [ "$code" -ne 0 ] || fail "$fixture TRX fixture"; fi
 done
+run_container /bin/sh -c 'mkdir /tmp/tools; sed "s/executed == 0 || failed != 0/failed != 0/" /source/docker/test/tools/runner-tools.cs > /tmp/tools/runner-tools.cs; cd /tmp/tools; dotnet run runner-tools.cs -- trx /source/docker/test/fixtures/zero' >"$tmp/out" 2>&1 || fail 'TRX zero-count mutant was not detected'
 pass 'TRX fixtures'
 # Mutate only copies of the tree and compare the restored result to the live baseline.
-sed "s/assert 'null:source' in outputs\[0\]/assert 'LINQ12-impossible' in outputs[0]/" "$root/eng/scripts/verify.py" > "$copy/eng/scripts/verify.py"
+sed 's/null:source/LINQ12-impossible/' "$root/eng/scripts/Verify.cs" > "$copy/eng/scripts/Verify.cs"
 code=0
 sh "$copy/docker/test/run.sh" integration >"$tmp/mutant" 2>&1 || code=$?
-[ "$code" -ne 0 ] && grep -q AssertionError "$tmp/mutant" || fail 'integration mutant'
-cp "$root/eng/scripts/verify.py" "$copy/eng/scripts/verify.py"
+[ "$code" -eq 1 ] && grep -q AssertionError "$tmp/mutant" || fail 'integration mutant'
+cp "$root/eng/scripts/Verify.cs" "$copy/eng/scripts/Verify.cs"
 code=0
 sh "$copy/docker/test/run.sh" integration >"$tmp/restored" 2>&1 || code=$?
 [ "$code" -eq "$(cat "$tmp/code-integration")" ] || fail 'integration restore differs from baseline'
 pass 'integration mutant red and restored baseline'
+sed '/^if (args.Length == 2/i\Console.Error.Write(new string('\''x'\'', 131072));' "$root/src/Linq.Lite.Build/Program.cs" > "$copy/src/Linq.Lite.Build/Program.cs"
+sh "$copy/docker/test/run.sh" integration >"$tmp/out" 2>&1 || fail 'large stderr probe'
+cp "$root/src/Linq.Lite.Build/Program.cs" "$copy/src/Linq.Lite.Build/Program.cs"
+pass 'subprocess drains large stderr'
 # The copied tree has no .git; select a source file directly.
 source_file=$(cd "$copy" && find src -name '*.cs' | head -n 1)
 cp "$copy/$source_file" "$tmp/source-original"
@@ -189,3 +331,4 @@ cp "$root/global.json" "$copy/global.json"
 snapshot "$tmp/after"
 cmp -s "$tmp/before" "$tmp/after" || fail 'host tree changed'
 pass 'host tree unchanged'
+printf 'SELF-CHECK: exit 0, %s assertions, %s skipped\n' "$assertions" "$skipped"

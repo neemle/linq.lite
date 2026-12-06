@@ -1,6 +1,6 @@
 # Container test runner
 
-Run `docker/test/run.sh <stage>` with exactly one of `lint`, `unit`, `integration`, `production`, or `security`. The host needs shell, Docker, git and core utilities; builds and tests run in Docker. Stages run with `--network none --pull never`, with source mounted read-only and copied into the container. No Docker socket or host environment secrets are passed through.
+Run `docker/test/run.sh <stage>` with exactly one of `lint`, `unit`, `integration`, `production`, or `security`. The host needs shell, Docker and git; builds, tests and self-check utilities run in Docker. Stages run with `--network none --pull never`, with source mounted read-only and copied into the container. No Docker socket or host environment secrets are passed through.
 
 The image reference in `lib.sh` is `mcr.microsoft.com/dotnet/sdk:10.0.100@sha256:c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71`. The runner inspects it locally and, only if absent, asks the daemon to pull that digest. Operators may pre-pull the same reference. Each run prints `IMAGE: ref=<ref> id=<id>`; the stage uses the digest reference, not a mutable tag. Review any pin change and update the SDK and digest together through a recorded decision. The container SDK must match `global.json`. Infrastructure errors carry a `runner:` prefix; every nonzero exit means the stage did not pass.
 
@@ -23,3 +23,4 @@ The empty local feed is sufficient only for the current package-free tree. Befor
 - The whole repository root, including ignored files, is mounted and copied; LINQ-17 tracks replacing that boundary.
 - Validation has covered aarch64 and the containerd image store only; amd64, native Linux and hosted CI remain unchecked.
 - The two file-based C# tools are not style-checked by `lint`.
+- The network isolation probe has an invalid-command control, but no network-enabled positive control.

@@ -22,10 +22,11 @@ if ! cp /source/docker/test/tools/runner-tools.cs /tmp/tools/; then
     echo 'runner: tools copy failed' >&2
     exit 1
 fi
-expected=$(cd /tmp/tools && dotnet run runner-tools.cs -- sdk-version /work/global.json) || {
-    echo 'runner: global.json missing, malformed or lacks sdk.version' >&2
+if ! (cd /tmp/tools && dotnet run runner-tools.cs -- sdk-version /work/global.json > /tmp/sdk-version-output); then
+    cat /tmp/sdk-version-output >&2
     exit 1
-}
+fi
+expected=$(cat /tmp/sdk-version-output)
 [ -n "$expected" ] || { echo 'runner: global.json missing, malformed or lacks sdk.version' >&2; exit 1; }
 cd /work
 actual=$(dotnet --version) || { echo 'runner: unable to determine SDK version' >&2; exit 1; }

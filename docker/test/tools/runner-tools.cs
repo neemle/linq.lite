@@ -47,7 +47,7 @@ try
                 {
                     var value = (string?)e.Attribute(name) ?? throw new FormatException("missing " + name);
                     if (value.Length > 4300) throw new FormatException("counter too long");
-                    return BigInteger.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture);
+                    return BigInteger.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
                 }
                 var count = Count(counters, "executed"); var failures = Count(counters, "failed");
                 if (count < 0 || failures < 0 || failures > count) throw new FormatException("invalid counters");
