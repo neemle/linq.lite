@@ -2,7 +2,14 @@
 set -eu
 mkdir -p /work
 cd /source
-tar --exclude='./.git' --exclude='./.claude' --exclude='./artifacts' --exclude='bin' --exclude='obj' -cf - . | tar --no-same-owner -xf - -C /work
+if ! tar --exclude='./.git' --exclude='./.claude' --exclude='./artifacts' --exclude='bin' --exclude='obj' -cf /tmp/source.tar .; then
+    echo 'runner: source copy failed' >&2
+    exit 1
+fi
+if ! tar --no-same-owner -xf /tmp/source.tar -C /work; then
+    echo 'runner: source copy failed' >&2
+    exit 1
+fi
 cd /work
 expected=$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])' 2>/dev/null) || {
     echo 'runner: global.json missing, malformed or lacks sdk.version' >&2

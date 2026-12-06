@@ -49,6 +49,11 @@ pass 'unit zero tests'
 # Probe through the exact shared run flags; only the image and command differ from a stage.
 . "$root/docker/test/lib.sh"
 prepare_image
+if run_container /bin/sh -c 'mkdir /tmp/stub; printf "#!/bin/sh\nexit 3\n" > /tmp/stub/tar; chmod +x /tmp/stub/tar; PATH=/tmp/stub:$PATH /bin/sh /source/docker/test/stage.sh production' >"$tmp/out" 2>&1; then fail 'source copy failure accepted'; fi
+grep -q '^runner: source copy failed$' "$tmp/out" || fail 'source copy failure lacks runner marker'
+if grep -q 'dotnet build' "$tmp/out"; then fail 'build ran after source copy failure'; fi
+if grep -q '^CHECKED:' "$tmp/out"; then fail 'stage ran after source copy failure'; fi
+pass 'source copy failure stops stage'
 FAKE_SECRET=linq12-secret; export FAKE_SECRET
 run_container /bin/sh -c '[ -z "${FAKE_SECRET+x}" ] && [ ! -S /var/run/docker.sock ] && ! touch /source/.linq12-probe && ! python3 -c "import socket; socket.create_connection((\"1.1.1.1\", 53), 3)"' >"$tmp/probe" 2>&1 || fail 'network/env/read-only/socket probe'
 pass 'network, environment, source and socket isolation'
