@@ -121,5 +121,24 @@ internal static partial class Program
         Value("dictionary-two-step", a.Where(x => x > 1).Distinct().ToDictionary(x => x, x => x + 1).Count);
         Error("dictionary-dup", () => a.ToDictionary(x => x, x => x));
         int n2 = 1; var held = a.Select(x => x + n2); n2 = 100; Line("held-local", held);
+        var hashSet = new HashSet<int>(a);
+        Value("last", a.Last());
+        Value("last-predicate", a.Last(x => x < 4));
+        Value("last-default", empty.LastOrDefault());
+        Value("last-default-predicate", a.LastOrDefault(x => x > 99));
+        Value("last-list", list.Last(x => x % 2 == 0));
+        Value("last-hashset", hashSet.Last(x => x > 1));
+        Value("last-effects", a.Last(x => { Console.WriteLine("last-probe:" + x); return x == 1; }));
+        Value("last-effects-hashset", hashSet.Last(x => { Console.WriteLine("last-probe-set:" + x); return x == 1; }));
+        Error("last-empty", () => empty.Last());
+        Error("last-missing", () => a.Last(x => x > 99));
+        Line("takewhile", a.TakeWhile(x => x > 0 && x < 4 || x == 4));
+        Line("skipwhile", a.SkipWhile(x => x > 2));
+        Line("takewhile-select", a.Select(x => x * 2).TakeWhile(x => x < 7).Select(x => x + 1));
+        Value("takewhile-count", a.TakeWhile(x => x != 3).Count());
+        Line("skipwhile-array", a.SkipWhile(x => x != 3).ToArray());
+        Line("skipwhile-effects", a.SkipWhile(x => { Console.WriteLine("skip-probe:" + x); return x != 3; }));
+        Line("takewhile-effects", a.TakeWhile(x => { Console.WriteLine("take-probe:" + x); return x != 3; }));
+        Line("takewhile-then-sort", a.TakeWhile(x => x != 2).OrderBy(x => x).ToArray());
     }
 }

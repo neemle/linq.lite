@@ -179,6 +179,12 @@ internal static class DeferredPlanner
                 // Non-null keys only (int/long): groups appear in first-key order, elements in encounter order, built on the first MoveNext.
                 body = $"internal static global::System.Collections.Generic.IEnumerable<global::System.Linq.IGrouping<K,T>> {n}<T,K>(global::System.Collections.Generic.IEnumerable<T> s, global::System.Func<T,K> f) where K : notnull {{ global::System.ArgumentNullException.ThrowIfNull(s, \"source\"); global::System.ArgumentNullException.ThrowIfNull(f, \"keySelector\"); return Iterator(); global::System.Collections.Generic.IEnumerable<global::System.Linq.IGrouping<K,T>> Iterator() {{ var groups = new global::System.Collections.Generic.List<global::LinqLiteGroup<K,T>>(); var lookup = new global::System.Collections.Generic.Dictionary<K, global::LinqLiteGroup<K,T>>(); foreach (var v in s) {{ var k = f(v); if (!lookup.TryGetValue(k, out var g)) {{ g = new global::LinqLiteGroup<K,T>(k); lookup.Add(k, g); groups.Add(g); }} g.Add(v); }} foreach (var g in groups) yield return g; }} }}";
             }
+            else if (name is "TakeWhile" or "SkipWhile")
+            {
+                if (method.TypeArguments.Length != 1 || args.Count != 1 || ps.Length != 1 || args[0].Expression is not LambdaExpressionSyntax || ps[0].Type is not INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 }) return false;
+                string loop = name == "TakeWhile" ? "foreach (var x in s) { if (!f(x)) yield break; yield return x; }" : "bool skipping = true; foreach (var x in s) { if (skipping && f(x)) continue; skipping = false; yield return x; }";
+                body = $"internal static global::System.Collections.Generic.IEnumerable<T> {n}<T>(global::System.Collections.Generic.IEnumerable<T> s, global::System.Func<T,bool> f) {{ global::System.ArgumentNullException.ThrowIfNull(s, \"source\"); global::System.ArgumentNullException.ThrowIfNull(f, \"predicate\"); return Iterator(); global::System.Collections.Generic.IEnumerable<T> Iterator() {{ {loop} }} }}";
+            }
             else if (name == "Join")
             {
                 if (method.TypeArguments.Length != 4 || args.Count != 4 || ps.Length != 4 || !SafeSortKey(method.TypeArguments[2]) || args.Skip(1).Any(a => a.Expression is not LambdaExpressionSyntax)) return false;
