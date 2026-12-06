@@ -14,10 +14,20 @@ root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
 . "$root/docker/test/lib.sh"
 prepare_image
 if [ "$stage" = unit ] || [ "$stage" = security ]; then
-    results=$(mktemp -d "${TMPDIR:-/tmp}/linq12.XXXXXXXX") || { echo 'runner: cannot create results directory' >&2; exit 1; }
-    trap 'rm -rf "$results"' EXIT
+    # Container 1 runs as root with every capability dropped, so it has no CAP_DAC_OVERRIDE and can use only a directory it is permitted
+    # to as an ordinary user. The invoker may be a non-root user (hosted Linux runners), for whom mktemp's own 0700 directory is unusable by
+    # container root. Only the LEAF mounted into the container is mode 0777; it sits inside a 0700 parent owned by the invoker, which no other
+    # local user can enter, create in, or pre-create, and the container sees nothing above the leaf.
+    results_parent=$(mktemp -d "${TMPDIR:-/tmp}/linq12.XXXXXXXX") || { echo 'runner: cannot create results directory' >&2; exit 1; }
+    cleanup_results() {
+        rm -rf "$results_parent" 2> /dev/null || :
+        if [ -e "$results_parent" ]; then echo "runner: results directory not removed: $results_parent" >&2; fi
+    }
+    trap cleanup_results EXIT
     trap 'exit 130' HUP INT TERM
-    results_path=/tmp/results-${results##*/}
+    results=$results_parent/results
+    mkdir -m 0777 "$results" || { echo 'runner: cannot create results directory' >&2; exit 1; }
+    results_path=/tmp/results-${results_parent##*/}
 fi
 status=0
 if [ "$stage" = unit ] || [ "$stage" = security ]; then

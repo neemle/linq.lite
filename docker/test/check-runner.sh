@@ -118,7 +118,8 @@ prepare_image > /dev/null || { echo 'FAIL: pinned SDK image unavailable' >&2; ex
 runner=$root/docker/test/run.sh
 tmp=$(mktemp -d)
 private_tag=
-trap '[ -z "$private_tag" ] || docker rmi "$private_tag" >/dev/null 2>&1 || :; rm -rf "$tmp"' EXIT
+emu_volume=
+trap '[ -z "$private_tag" ] || docker rmi "$private_tag" >/dev/null 2>&1 || :; [ -z "$emu_volume" ] || docker volume rm -f "$emu_volume" >/dev/null 2>&1 || :; rm -rf "$tmp"' EXIT
 trap 'exit 130' HUP INT TERM
 shared_tag=mcr.microsoft.com/dotnet/sdk:10.0.100
 shared_before=$(docker image inspect --format '{{.Id}}' "$shared_tag" 2>/dev/null || :)
@@ -320,6 +321,67 @@ cp "$root/Linq.Lite.slnx" "$copy/Linq.Lite.slnx"
 in_container sh -c 'awk '\''/^run / { n++; if (n == 2 && ($0 ~ /dst=\/source/ || $0 !~ /dst=\/results,readonly/ || $0 !~ /--network none/ || $0 !~ /--cap-drop ALL/)) exit 1 } END { if (n != 2) exit 1 }'\'' "$1"' sh "$DOCKER_LOG" || fail 'unit checker mount isolation'
 in_container sh -c 'awk '\''/^run / { for (i=1; i<=NF; i++) if ($i == "-e" && $(i+1) !~ /^DOTNET_[A-Z_]+=./) exit 1 }'\'' "$1"' sh "$DOCKER_LOG" || fail 'unit environment allowlist'
 pass 'unit uses two containers with an isolated checker'
+# Native Linux with a non-root invoker (hosted runners) cannot run here, and Docker Desktop hides bind-mount ownership, so ownership is emulated: for the
+# runner's results mount ONLY, a shim substitutes a named-volume subpath that has the SAME modes as the directory the real run.sh just created, owned by
+# uid 1000 like a runner user's temporary directory. run.sh, stage.sh, both containers, their flags and the checker are the real code.
+# This proves the mechanism on a Linux kernel with Docker's own permission checks; it does not replace the first run on a native Linux host.
+emu_volume=linq12-selfcheck-$$-${tmp##*/}
+if docker volume create "$emu_volume" > /dev/null 2>&1 \
+    && docker run --rm --network none --pull never --mount "type=volume,src=$emu_volume,dst=/v" "$tool_image" /bin/sh -c 'mkdir /v/p' > /dev/null 2>&1 \
+    && docker run --rm --network none --pull never --mount "type=volume,src=$emu_volume,dst=/p,volume-subpath=p" "$tool_image" true > /dev/null 2>&1; then
+    mkdir "$tmp/emu"
+    cat > "$tmp/emu/docker" <<'STUB'
+#!/bin/sh
+if [ "$1" = run ]; then
+    n=$#
+    while [ "$n" -gt 0 ]; do
+        a=$1; shift; n=$((n - 1))
+        case $a in
+            type=bind,src=*,dst=/tmp/results-*|type=bind,src=*,dst=/results,readonly)
+                rest=${a#type=bind,src=}
+                src=${rest%%,dst=*}
+                if [ ! -s "$EMU_MODES" ]; then
+                    PATH=$ORIGINAL_PATH
+                    docker run --rm --network none --pull never --mount "type=bind,src=$EMU_BASE,dst=$EMU_BASE,readonly" "$EMU_IMAGE" find "$src" "$src/.." -maxdepth 0 -printf '%m\n' > "$EMU_MODES" || exit 99
+                    { read leaf; read parent; } < "$EMU_MODES"
+                    docker run --rm --network none --pull never --mount "type=volume,src=$EMU_VOLUME,dst=/v" "$EMU_IMAGE" /bin/sh -c 'rm -rf /v/p && mkdir -m "$1" /v/p && mkdir -m "$2" /v/p/r && chown -R 1000:1000 /v/p' sh "$parent" "$leaf" || exit 99
+                fi
+                a="type=volume,src=$EMU_VOLUME,volume-subpath=p/r,dst=${rest#*,dst=}"
+                ;;
+        esac
+        set -- "$@" "$a"
+    done
+fi
+PATH=$ORIGINAL_PATH; export PATH
+exec docker "$@"
+STUB
+    chmod +x "$tmp/emu/docker"
+    emu_docker() { docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges --mount "type=volume,src=$emu_volume,dst=/v" "$@"; }
+    emu_check() {
+        : > "$tmp/emu-modes"
+        if [ "$1" = unit ]; then
+            printf '%s\n' '<Solution><Project Path="docker/test/fixtures/real/real.csproj" /></Solution>' > "$copy/Linq.Lite.slnx"
+            emu_runner=$copy/docker/test/run.sh
+        else
+            emu_runner=$runner
+        fi
+        code=0
+        EMU_BASE=$tmp_base EMU_IMAGE=$tool_image EMU_VOLUME=$emu_volume EMU_MODES=$tmp/emu-modes PATH="$tmp/emu:$PATH" sh "$emu_runner" "$1" > "$tmp/emu-out" 2>&1 || code=$?
+        cp "$root/Linq.Lite.slnx" "$copy/Linq.Lite.slnx"
+        [ "$code" -eq 0 ] || { cat "$tmp/emu-out"; fail "$1 stage with a results directory owned by a non-root user"; }
+        if [ "$1" = unit ]; then grep -q 'Executed 1 tests; failed 0\.' "$tmp/emu-out" || fail 'unit verdict with a non-root-owned results directory'; else grep -q 'resolved packages: 0' "$tmp/emu-out" || fail 'security verdict with a non-root-owned results directory'; fi
+        { read emu_leaf; read emu_parent; } < "$tmp/emu-modes"
+        [ "$emu_leaf" = 777 ] && [ "$emu_parent" = 700 ] || fail "$1 results directory modes: leaf [$emu_leaf] inside parent [$emu_parent], expected 777 inside 700"
+        emu_docker --user 1000:1000 "$tool_image" /bin/sh -c '[ -n "$(ls -A /v/p/r)" ]' || fail "$1 container left nothing in the results directory"
+        emu_docker --user 2000:2000 "$tool_image" /bin/sh -c '! ls /v/p > /dev/null 2>&1 && ! ls /v/p/r > /dev/null 2>&1' || fail "$1 results directory reachable by another user"
+        emu_docker --user 1000:1000 "$tool_image" /bin/sh -c 'rm -rf /v/p/r && [ ! -e /v/p/r ]' || fail "$1 results written by the container are not removable by the invoking user"
+    }
+    emu_check security
+    emu_check unit
+    pass 'results exchange works for a non-root invoker (emulated on a Docker volume)'
+else
+    skip 'results exchange for a non-root invoker: Docker lacks volume subpath mounts'
+fi
 mkdir "$tmp/host-shims"
 for name in dotnet python python3; do
     printf '#!/bin/sh\necho called >> "%s"\nexit 127\n' "$tmp/host-tool-called" > "$tmp/host-shims/$name"

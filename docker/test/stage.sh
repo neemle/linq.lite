@@ -47,6 +47,8 @@ case "$1" in
         ;;
     unit)
         echo 'CHECKED: unit tests and executed count. NOT CHECKED: integration, advisory audit.'
+        # Everything this container writes into the results directory must stay removable by the invoking user, who is not root.
+        umask 000
         dotnet test Linq.Lite.slnx --logger trx --results-directory "$2"
         find /work -type f -path '*/bin/*' -name '*.dll' -printf '%f\n' > "$2/assemblies.txt"
         ;;
@@ -63,6 +65,7 @@ case "$1" in
         echo 'CHECKED: offline dependency resolution consistency.'
         echo 'NOT CHECKED: vulnerability advisories, license inventory, SAST, secret scan (host-side in ci.sh), memory-leak audit.'
         echo 'A successful exit is not a security audit pass.'
+        umask 000
         mkdir -p /tmp/local-nuget-source
         dotnet restore Linq.Lite.slnx --source /tmp/local-nuget-source -p:NuGetAudit=false --no-cache
         find . -name project.assets.json -path '*/obj/*' -exec sh -c 'dest=$1; shift; for f do mkdir -p "$dest/$(dirname "$f")"; cp "$f" "$dest/$f"; done' sh "$2" {} +
