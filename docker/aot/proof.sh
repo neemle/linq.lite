@@ -40,7 +40,16 @@ if grep -i libcoreclr /tmp/ldd.out; then echo 'managed runtime dependency found'
 provider_status=0
 if publish tests/ProviderContracts/ProviderContracts.csproj /tmp/provider.log; then
   if grep -Ei '(warning|error)[[:space:]]+(IL[23][0-9]{3}|NETSDK[0-9]+)' /tmp/provider.log; then provider_status=1; fi
-  if ! "tests/ProviderContracts/bin/Release/net10.0/$rid/publish/ProviderContracts"; then provider_status=1; fi
+  provider_binary="tests/ProviderContracts/bin/Release/net10.0/$rid/publish/ProviderContracts"
+  if [ ! -x "$provider_binary" ]; then
+    echo "ProviderContracts native binary missing" >&2; provider_status=1
+  else
+    printf "ProviderContracts native output:\n"
+    if ! "$provider_binary"; then provider_status=1; fi
+    ldd "$provider_binary" > /tmp/provider-ldd.out
+    cat /tmp/provider-ldd.out
+    if grep -i libcoreclr /tmp/provider-ldd.out; then echo "managed runtime dependency found" >&2; provider_status=1; fi
+  fi
 else
   provider_status=1
 fi

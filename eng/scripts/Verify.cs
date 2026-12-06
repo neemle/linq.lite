@@ -164,11 +164,20 @@ try
     Assert(badQueries.Any(q => q.GetProperty("status").GetString() == "Fallback"), badReport.RootElement.ToString());
     Assert(badQueries.Any(q => q.GetProperty("status").GetString() == "Compiled"), badReport.RootElement.ToString());
     Run(0, "build", Path.Combine(root, "tests/ProviderContracts/ProviderContracts.csproj"));
+    Run(0, "build", Path.Combine(root, "tests/ProviderContracts.Tree/ProviderContracts.Tree.csproj"));
     Run(0, "build", Path.Combine(root, "tests/ConsumerSample/ConsumerSample.csproj"));
     var assemblyPaths = new[] { "Linq.Lite", "Linq.Lite.Contracts", "Linq.Lite.Providers.InMemory.Plans", "Linq.Lite.Providers.InMemory" }
         .Select(name => Directory.EnumerateFiles(Path.Combine(root, "tests"), name + ".dll", SearchOption.AllDirectories)
             .FirstOrDefault(path => path.Contains("/bin/Debug/net10.0/", StringComparison.Ordinal))
             ?? throw new AssertionException("missing shipped assembly " + name)).ToArray();
+    const string treeName = "Linq.Lite.Providers.InMemory.Tree";
+    foreach (var path in assemblyPaths)
+        Assert(!ReflectionGate.ReferencesAssembly(path, treeName), $"controlled assembly depends on excluded tree assembly: {path}");
+    var treePath = Path.Combine(root, "tests/ProviderContracts.Tree/bin/Debug/net10.0", treeName + ".dll");
+    Assert(File.Exists(treePath), "missing excluded tree assembly");
+    var treeBanned = ReflectionGate.ScanAssembly(treePath);
+    Console.WriteLine($"REFLECTION-GATE EXCLUDED: {treeName}: JIT-only IQueryable compatibility uses Expression/Queryable; banned-references={treeBanned}");
+    Assert(treeBanned == 0, "tree assembly contains banned reflection member discovery");
     var banned = assemblyPaths.Sum(ReflectionGate.ScanAssembly);
     var generatedFiles = Directory.EnumerateFiles(artifacts, "*.rewritten.cs", SearchOption.AllDirectories)
         .Concat(Directory.EnumerateFiles(Path.Combine(root, "tests/ConsumerSample/obj"), "*.rewritten.cs", SearchOption.AllDirectories)).ToArray();
@@ -222,6 +231,14 @@ static class ReflectionGate
         (type.StartsWith("System.Linq.Expressions.", StringComparison.Ordinal) && member == "Compile") ||
         type.StartsWith("Microsoft.CSharp.RuntimeBinder.", StringComparison.Ordinal) ||
         (type is "System.Delegate" or "System.MulticastDelegate" && member == "DynamicInvoke");
+
+    public static bool ReferencesAssembly(string path, string name)
+    {
+        using var stream = File.OpenRead(path);
+        using var pe = new PEReader(stream);
+        var reader = pe.GetMetadataReader();
+        return reader.AssemblyReferences.Any(handle => reader.GetString(reader.GetAssemblyReference(handle).Name) == name);
+    }
 
     public static int ScanAssembly(string path)
     {

@@ -31,8 +31,18 @@ True
 5
 ```
 
-- The full run exited 1: ProviderContracts publish failed with IL2026 and IL3050 at `InMemoryQueryable.cs:31`, on `Queryable.AsQueryable`. Its native allocation checks therefore did not run. The consumer result proves the controlled sample path only; it does not establish an analyzer-clean NativeAOT publish of all shipped runtime projects. The rewrite host is built normally first, because it is a build tool, then the consumer is published with `LinqLiteUseExistingHost=true` so the host is not incorrectly AOT-analyzed as part of the application.
+- After splitting the tree compatibility path into a JIT-only assembly, `sh docker/aot/run.sh` exited 0; both ConsumerSample and ProviderContracts published with exit 0 and ran natively. Both `ldd` outputs listed libc, libm and the loader, with no libcoreclr. ProviderContracts ran natively and printed:
+
+```text
+PASS equivalence
+PASS allocation
+PASS 2 checks
+```
+
+The allocation check covers direct and constrained generic struct plan calls after warm-up; parameter boundary values and default context are exercised by equivalence. The JIT-only ProviderContracts.Tree retains the tree allocation controls, expression reference scans and provider validation. The rewrite host is built normally first because it is a build tool, then the consumer is published with `LinqLiteUseExistingHost=true`.
+
+A prior invocation exited 2 after the script was edited while its shell was reading it; the fresh run above used the finished script.
 
 Neither amd64 nor any other OS was verified. The current LINQ-24 item has no canonical Speck or Architecture Decision, and is not ready for an agent claim; the authorized owner must create those records with the intake and network exception. Full dependency-tree license review and apt integrity pinning remain outstanding.
-- The negative-control ProviderContracts publish exited 1 and specifically reported IL3050 for `AotNegativeControl.cs` (`Type.MakeGenericType`), in addition to the existing provider errors. The mutation was made only in `/work` and removed afterward. The final `./docker/aot/run.sh` exited 1 as intended while the provider remains failing. `ConsumerSample.csproj` has no direct references to the shipped runtime projects; ProviderContracts is the separate exercise of those projects.
+- The negative-control ProviderContracts publish exited 1 with IL3050 for `AotNegativeControl.cs` (`Type.MakeGenericType`); the mutation exists only in `/work` and is removed afterward.
 - An intermediate run that propagated `PublishAot` to the build host failed with IL2026/IL3050 in its JSON serialization; building that non-shipped host normally and reusing it resolved that separate tool-boundary issue.

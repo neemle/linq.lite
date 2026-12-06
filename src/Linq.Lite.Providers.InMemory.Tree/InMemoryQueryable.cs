@@ -1,10 +1,13 @@
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using Linq.Lite.Providers.InMemory.Plans;
 
 namespace Linq.Lite.Providers.InMemory;
 
 /// <summary>TreeFallback: standard IQueryable operations allocate expression trees and delegate to LINQ to Objects.</summary>
+[RequiresUnreferencedCode("Expression-tree execution through LINQ to Objects is not trim safe.")]
+[RequiresDynamicCode("Expression-tree execution through LINQ to Objects may require runtime code generation.")]
 public sealed class InMemoryQueryable<T> : IQueryable<T>, IInMemoryRoot
 {
     private readonly InMemoryQueryProvider provider;
@@ -34,6 +37,8 @@ public sealed class InMemoryQueryable<T> : IQueryable<T>, IInMemoryRoot
 internal interface IInMemoryRoot { IQueryable AsQueryable(); }
 
 /// <summary>TreeFallback: executes expression trees through LINQ to Objects, with allocations.</summary>
+[RequiresUnreferencedCode("Expression-tree execution through LINQ to Objects is not trim safe.")]
+[RequiresDynamicCode("Expression-tree execution through LINQ to Objects may require runtime code generation.")]
 public sealed class InMemoryQueryProvider : IQueryProvider
 {
     private readonly IInMemoryRoot root;
@@ -43,7 +48,7 @@ public sealed class InMemoryQueryProvider : IQueryProvider
     public IQueryable CreateQuery(Expression expression)
     {
         ArgumentNullException.ThrowIfNull(expression);
-        throw new NotSupportedException("Non-generic CreateQuery is unsupported on the AOT path; use CreateQuery<TElement>.");
+        throw new NotSupportedException("Non-generic CreateQuery is unsupported; use CreateQuery<TElement>.");
     }
 
     public IQueryable<TElement> CreateQuery<TElement>(Expression expression)
