@@ -14,5 +14,15 @@ root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
 . "$root/docker/test/lib.sh"
 prepare_image
 status=0
-run_container /bin/sh /source/docker/test/stage.sh "$stage" || status=$?
+output=$(run_container /bin/sh /source/docker/test/stage.sh "$stage") || status=$?
+[ -z "$output" ] || printf '%s\n' "$output"
+case "$status" in
+    125|126|127)
+        case "$output" in
+            RUNNER-STAGE-START|"RUNNER-STAGE-START
+"*) ;;
+            *) echo "runner: docker run failed (exit $status)" >&2 ;;
+        esac
+        ;;
+esac
 exit "$status"

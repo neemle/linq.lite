@@ -139,6 +139,28 @@ pass 'runner from docker/test cwd'
 if DOCKER_HOST=unix:///nonexistent sh "$runner" lint >"$tmp/out" 2>&1; then fail 'unavailable daemon accepted'; fi
 grep -q 'runner:' "$tmp/out" || fail 'daemon error lacks runner marker'
 pass 'unavailable daemon'
+mkdir "$tmp/run-failure"
+cat > "$tmp/run-failure/docker" <<'STUB'
+#!/bin/sh
+if [ "$1" = run ]; then
+    [ "${SHIM_STARTED-0}" = 0 ] || echo RUNNER-STAGE-START
+    exit "$SHIM_EXIT"
+fi
+PATH=$ORIGINAL_PATH; export PATH
+exec docker "$@"
+STUB
+chmod +x "$tmp/run-failure/docker"
+ORIGINAL_PATH=$PATH; export ORIGINAL_PATH
+for code in 125 126 127; do
+    actual=0
+    SHIM_EXIT=$code PATH="$tmp/run-failure:$PATH" sh "$runner" production >"$tmp/out" 2>&1 || actual=$?
+    [ "$actual" -eq "$code" ] && grep -Fxq "runner: docker run failed (exit $code)" "$tmp/out" || fail "Docker run failure $code marker"
+    actual=0
+    SHIM_STARTED=1 SHIM_EXIT=$code PATH="$tmp/run-failure:$PATH" sh "$runner" production >"$tmp/out" 2>&1 || actual=$?
+    [ "$actual" -eq "$code" ] || fail "stage exit $code propagation"
+    if grep -q '^runner: docker run failed' "$tmp/out"; then fail "stage exit $code misreported"; fi
+done
+pass 'Docker run failures and stage exit codes'
 # The copy includes tracked and non-ignored untracked files, including current edits.
 mkdir "$tmp/tree"
 (cd "$root" && git ls-files -co --exclude-standard | while IFS= read -r file; do [ ! -f "$file" ] || printf "%s\n" "$file"; done | tar -T - -cf -) | (cd "$tmp/tree" && tar -xf -)
@@ -292,6 +314,7 @@ grep -q 'error CS' "$tmp/out" || fail 'tool compiler error hidden'
 printf '\nthis is invalid C sharp\n' >> "$copy/docker/test/tools/runner-tools.cs"
 sh "$copy/docker/test/run.sh" production >"$tmp/out" 2>&1 && fail 'stage accepted broken tool'
 grep -q 'error CS' "$tmp/out" || fail 'stage hid tool compiler error'
+grep -Fxq 'runner: tool build failed' "$tmp/out" || fail 'tool compiler failure lacks runner marker'
 if grep -q '^runner: global.json missing' "$tmp/out"; then fail 'tool compiler error misreported as global.json'; fi
 cp "$root/docker/test/tools/runner-tools.cs" "$copy/docker/test/tools/runner-tools.cs"
 pass 'tool compiler failure visible'

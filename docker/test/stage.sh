@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+echo 'RUNNER-STAGE-START'
 awk '
     ($5 == "/source" || index($5, "/source/") == 1) && ("," $6 "," !~ /,ro,/) {
         print "runner: writable mount under /source: " $5 > "/dev/stderr"
@@ -22,7 +23,11 @@ if ! cp /source/docker/test/tools/runner-tools.cs /tmp/tools/; then
     echo 'runner: tools copy failed' >&2
     exit 1
 fi
-if ! (cd /tmp/tools && dotnet run runner-tools.cs -- sdk-version /work/global.json > /tmp/sdk-version-output); then
+if ! (cd /tmp/tools && dotnet build runner-tools.cs); then
+    echo 'runner: tool build failed' >&2
+    exit 1
+fi
+if ! (cd /tmp/tools && dotnet run --no-build runner-tools.cs -- sdk-version /work/global.json > /tmp/sdk-version-output); then
     cat /tmp/sdk-version-output >&2
     exit 1
 fi
