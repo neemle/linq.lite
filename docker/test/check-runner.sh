@@ -183,6 +183,25 @@ sh "$copy/docker/test/run.sh" unit > "$tmp/forged-output" 2>&1 || code=$?
 [ "$code" -ne 0 ] || fail 'forged TRX with zero tests turned unit green'
 grep -Eq 'NO-TESTS-EXECUTED|runner:.*mismatch' "$tmp/forged-output" || fail 'forged TRX rejected for an unrelated reason'
 pass 'forged TRX with zero tests rejected'
+sed '/<MakeDir/i\    <WriteLinesToFile File="/tmp/tools/runner-tools.cs" Overwrite="true" Lines="tampered" />' "$copy/docker/test/fixtures/forged/forged.csproj" > "$tmp/tamper.csproj"
+cp "$tmp/tamper.csproj" "$copy/docker/test/fixtures/forged/forged.csproj"
+code=0
+sh "$copy/docker/test/run.sh" unit > "$tmp/tamper-output" 2>&1 || code=$?
+[ "$code" -ne 0 ] && grep -Eq 'NO-TESTS-EXECUTED|runner:.*mismatch' "$tmp/tamper-output" || fail 'tampered checker changed verdict'
+pass 'first-container checker tampering rejected'
+printf '%s\n' '<Solution><Project Path="docker/test/fixtures/real/real.csproj" /></Solution>' > "$copy/Linq.Lite.slnx"
+sed '/<Exec Command=/i\    <WriteLinesToFile File="/tmp/tools/runner-tools.cs" Overwrite="true" Lines="tampered" />' "$root/docker/test/fixtures/real/real.csproj" > "$copy/docker/test/fixtures/real/real.csproj"
+sh "$copy/docker/test/run.sh" unit > "$tmp/real-output" 2>&1 || { cat "$tmp/real-output"; fail 'real test positive control'; }
+pass 'real test positive control survives helper tampering'
+sed 's/Passed: 1/Passed: 2/' "$root/docker/test/fixtures/real/Program.cs" > "$copy/docker/test/fixtures/real/Program.cs"
+sh "$copy/docker/test/run.sh" unit > "$tmp/mismatch-output" 2>&1 && fail 'console mismatch accepted'
+grep -q 'runner:.*mismatch' "$tmp/mismatch-output" || fail 'console mismatch reason'
+sed 's/real.dll/missing.dll/' "$root/docker/test/fixtures/real/Program.cs" > "$copy/docker/test/fixtures/real/Program.cs"
+sh "$copy/docker/test/run.sh" unit > "$tmp/mismatch-output" 2>&1 && fail 'missing test assembly accepted'
+grep -q 'runner:.*test assembly' "$tmp/mismatch-output" || fail 'missing test assembly reason'
+pass 'console mismatch and missing assembly rejected'
+cp "$root/docker/test/fixtures/real/Program.cs" "$copy/docker/test/fixtures/real/Program.cs"
+cp "$root/docker/test/fixtures/real/real.csproj" "$copy/docker/test/fixtures/real/real.csproj"
 cp "$root/Linq.Lite.slnx" "$copy/Linq.Lite.slnx"
 sh "$root/docker/test/check-runner.sh" --red-first >"$tmp/out" 2>&1 || fail 'V1/V2/V3, image and pull controls'
 printf '\ndocker build -q .\n' >> "$copy/docker/test/lib.sh"
@@ -229,7 +248,8 @@ chmod +x "$tmp/forward/docker"
 ORIGINAL_PATH=$PATH; DOCKER_LOG=$tmp/docker-log; export ORIGINAL_PATH DOCKER_LOG
 PATH="$tmp/forward:$PATH" sh "$runner" security > "$tmp/forward-out" 2>&1 || fail 'forwarded security stage'
 if grep -Eq '^(build|buildx|commit|load|import) ' "$DOCKER_LOG" || grep '^run ' "$DOCKER_LOG" | grep -v -- '--network none.*--pull never' || grep -q 'FAKE_SECRET' "$DOCKER_LOG"; then fail 'V2 Docker invocation policy'; fi
-[ "$(grep -c '^run ' "$DOCKER_LOG")" -eq 1 ] || fail 'V2 run count'
+[ "$(grep -c '^run ' "$DOCKER_LOG")" -eq 2 ] || fail 'V2 run count'
+in_container sh -c 'awk '\''/^run / { n++; if (n == 2 && ($0 ~ /dst=\/source/ || $0 !~ /dst=\/results,readonly/)) exit 1 } END { if (n != 2) exit 1 }'\'' "$1"' sh "$DOCKER_LOG" || fail 'checker mount isolation'
 in_container sh -c 'awk '\''/^run / { for (i=1; i<=NF; i++) if ($i == "-e" && $(i+1) !~ /^DOTNET_[A-Z_]+=./) exit 1 }'\'' "$1"' sh "$DOCKER_LOG" || fail 'V2 environment allowlist'
 grep '^run ' "$DOCKER_LOG" | grep -Fq 'mcr.microsoft.com/dotnet/sdk:10.0.100@sha256:c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71' || fail 'V2 image reference'
 if grep -q '^pull ' "$DOCKER_LOG"; then fail 'V2 unexpected pull of present image'; fi

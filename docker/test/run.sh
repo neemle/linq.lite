@@ -13,8 +13,18 @@ esac
 root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
 . "$root/docker/test/lib.sh"
 prepare_image
+if [ "$stage" = unit ] || [ "$stage" = security ]; then
+    results=$(mktemp -d "${TMPDIR:-/tmp}/linq12.XXXXXXXX") || { echo 'runner: cannot create results directory' >&2; exit 1; }
+    trap 'rm -rf "$results"' EXIT
+    trap 'exit 130' HUP INT TERM
+    results_path=/tmp/results-${results##*/}
+fi
 status=0
-output=$(run_container /bin/sh /source/docker/test/stage.sh "$stage") || status=$?
+if [ "$stage" = unit ] || [ "$stage" = security ]; then
+    output=$(run_results_container /bin/sh /source/docker/test/stage.sh "$stage" "$results_path") || status=$?
+else
+    output=$(run_container /bin/sh /source/docker/test/stage.sh "$stage") || status=$?
+fi
 [ -z "$output" ] || printf '%s\n' "$output"
 case "$status" in
     125|126|127)
@@ -25,4 +35,10 @@ case "$status" in
         esac
         ;;
 esac
+if [ "$status" -eq 0 ]; then
+    case "$stage" in
+        unit) check_results trx-verified || { status=$?; echo 'runner: result verification failed' >&2; } ;;
+        security) check_results packages || { status=$?; echo 'runner: result verification failed' >&2; } ;;
+    esac
+fi
 exit "$status"

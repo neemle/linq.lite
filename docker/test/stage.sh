@@ -47,9 +47,8 @@ case "$1" in
         ;;
     unit)
         echo 'CHECKED: unit tests and executed count. NOT CHECKED: integration, advisory audit.'
-        mkdir -p /tmp/test-results
-        dotnet test Linq.Lite.slnx --logger trx --results-directory /tmp/test-results
-        (cd /tmp/tools && dotnet run runner-tools.cs -- trx /tmp/test-results)
+        dotnet test Linq.Lite.slnx --logger trx --results-directory "$2"
+        find /work -type f -path '*/bin/*' -name '*.dll' -printf '%f\n' > "$2/assemblies.txt"
         ;;
     integration)
         echo 'CHECKED: compiler host build and eng/scripts/Verify.cs POC verification. NOT CHECKED: unit tests, advisory audit.'
@@ -66,7 +65,7 @@ case "$1" in
         echo 'A successful exit is not a security audit pass.'
         mkdir -p /tmp/local-nuget-source
         dotnet restore Linq.Lite.slnx --source /tmp/local-nuget-source -p:NuGetAudit=false --no-cache
-        (cd /tmp/tools && dotnet run runner-tools.cs -- packages /work)
+        find . -name project.assets.json -path '*/obj/*' -exec sh -c 'dest=$1; shift; for f do mkdir -p "$dest/$(dirname "$f")"; cp "$f" "$dest/$f"; done' sh "$2" {} +
         ;;
     *) echo "Unknown stage: $1" >&2; exit 2 ;;
 esac
