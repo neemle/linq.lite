@@ -35,8 +35,12 @@
             if (name.StartsWith("RunnerTools-")) checkerBin = Path.Combine(directory, "bin", "debug");
         }
         if (evilBin == null || checkerBin == null) { Log.LogError("compiled checker or replacement not found"); return false; }
+        // Replace by delete-and-create: the stage tool is still running from the old file, and rewriting a mapped assembly in place would crash it.
         foreach (var extension in new[] { "dll", "runtimeconfig.json", "deps.json" })
+        {
+            File.Delete(Path.Combine(checkerBin, "RunnerTools." + extension));
             File.Copy(Path.Combine(evilBin, "e." + extension), Path.Combine(checkerBin, "RunnerTools." + extension), true);
+        }
         if (Run(checkerBin, Path.Combine(checkerBin, "RunnerTools.dll"), "verdict", "trx-verified") != 0) { Log.LogError("replaced checker does not accept"); return false; }
         Log.LogMessage(MessageImportance.High, "LINQ12-TAMPER-OBSERVED built checker replaced and accepts any input");
       ]]></Code>
