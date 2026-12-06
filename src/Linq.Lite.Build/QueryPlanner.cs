@@ -55,7 +55,9 @@ internal static class QueryPlanner
         if (root.Ancestors().Any(a => a is CheckedExpressionSyntax || a is CheckedStatementSyntax)) { reason = "checked context is not yet supported"; return false; }
         var terminal = steps[^1].Method.Name;
         var terminals = new[] { "Any", "All", "Count", "First", "FirstOrDefault", "Single", "Contains", "ToArray", "ToList", "Sum", "Min", "Max", "Average", "Aggregate", "ToDictionary" };
-        if (!terminals.Contains(terminal)) { reason = "deferred or unsupported terminal"; return false; }
+        if (!terminals.Contains(terminal)) return DeferredPlanner.TryRewrite(root, model, id, out replacement, out helper, out reason);
+        if (steps.Count == 1 && (terminal is "Any" or "Count") && steps[0].Args.Count == 0 && sourceType is INamedTypeSymbol sourceEnumerable && sourceEnumerable.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
+        { reason = "source may be a LINQ iterator with optimized count behavior"; return false; }
         if (terminal == "ToDictionary" && (steps.Count != 1 || sourceType is not IArrayTypeSymbol))
         { reason = "dictionary creation is limited to direct array sources"; return false; }
         var manyCount = steps.Count(s => s.Method.Name == "SelectMany");

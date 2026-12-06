@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Linq.Lite.props" />
+  <PropertyGroup><OutputType>Exe</OutputType><LinqLiteMode>Soft</LinqLiteMode></PropertyGroup>
+  <Import Project="../../build/Linq.Lite.targets" />
+  <Target Name="VerifyConsumerOutput" AfterTargets="Build">
+    <MSBuild Projects="../ConsumerSampleBaseline/ConsumerSampleBaseline.csproj" Targets="Restore;Build" Properties="Configuration=$(Configuration)" />
+    <Exec Command="dotnet &quot;$(TargetPath)&quot; &gt; &quot;$(IntermediateOutputPath)consumer.out&quot;" />
+    <Exec Command="dotnet &quot;$(MSBuildThisFileDirectory)../ConsumerSampleBaseline/bin/$(Configuration)/$(TargetFramework)/ConsumerSampleBaseline.dll&quot; &gt; &quot;$(IntermediateOutputPath)baseline.out&quot;" />
+    <Exec Command="grep -q &apos;&quot;status&quot;: &quot;Compiled&quot;&apos; &quot;$(IntermediateOutputPath)linqlite/report.json&quot;" />
+    <Exec Command="diff &quot;$(IntermediateOutputPath)baseline.out&quot; &quot;$(IntermediateOutputPath)consumer.out&quot;" />
+    <Message Importance="high" Text="Linq.Lite consumer output matches baseline." />
+  </Target>
+</Project>

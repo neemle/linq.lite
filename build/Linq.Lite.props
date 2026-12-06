@@ -1,6 +1,11 @@
 <Project>
   <PropertyGroup>
     <LinqLiteMode Condition="'$(LinqLiteMode)' == ''">Soft</LinqLiteMode>
-    <LinqLiteEnabled Condition="'$(LinqLiteEnabled)' == ''">false</LinqLiteEnabled>
+    <LinqLiteEnabled Condition="'$(LinqLiteEnabled)' == ''">true</LinqLiteEnabled>
+    <LinqLiteHostProject Condition="'$(LinqLiteHostProject)' == ''">$(MSBuildThisFileDirectory)../src/Linq.Lite.Build/Linq.Lite.Build.csproj</LinqLiteHostProject>
+    <LinqLiteHostDll Condition="'$(LinqLiteHostDll)' == ''">$(MSBuildThisFileDirectory)../src/Linq.Lite.Build/bin/$(Configuration)/net10.0/Linq.Lite.Build.dll</LinqLiteHostDll>
   </PropertyGroup>
+  <ItemGroup Condition="'$(LinqLiteEnabled)' == 'true' and '$(LinqLiteUseExistingHost)' != 'true'">
+    <ProjectReference Include="$(LinqLiteHostProject)" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
 </Project>

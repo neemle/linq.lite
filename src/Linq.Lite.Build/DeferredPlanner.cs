@@ -1,0 +1,154 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+// Each operator has its own iterator: this preserves the streaming order and
+// gives every enumeration fresh counters and sets. Validation stays outside
+// the iterator, as it does in Enumerable's public entry points.
+internal static class DeferredPlanner
+{
+    private static bool SafeSortKey(ITypeSymbol type)
+    {
+        if (type is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T) return SafeSortKey(n.TypeArguments[0]);
+        return type.TypeKind == TypeKind.Enum || type.SpecialType is SpecialType.System_Boolean or SpecialType.System_Char or SpecialType.System_Byte or SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64 or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal or SpecialType.System_String or SpecialType.System_DateTime || type.ToDisplayString() is "System.Guid" or "System.DateTimeOffset" or "System.TimeSpan";
+    }
+
+    private static bool IsJoinConsumer(InvocationExpressionSyntax root, SemanticModel model)
+    {
+        if (model.GetTypeInfo(root).Type is not INamedTypeSymbol resultType || resultType.OriginalDefinition.ToDisplayString() != "System.Collections.Generic.IEnumerable<T>") return false;
+        if (root.Parent is not ArgumentSyntax argument || argument.NameColon != null || argument.Parent is not ArgumentListSyntax list || list.Arguments.Any(a => a.NameColon != null) || list.Parent is not InvocationExpressionSyntax call || model.GetSymbolInfo(call).Symbol is not IMethodSymbol consumer || consumer.ReducedFrom != null) return false;
+        var index = list.Arguments.IndexOf(argument);
+        if (index < 0 || index >= consumer.Parameters.Length || consumer.IsAsync || consumer.IsVirtual || consumer.IsAbstract || consumer.IsOverride || consumer.Parameters.Any(p => p.IsOptional || p.IsParams || p.RefKind != RefKind.None) || consumer.DeclaringSyntaxReferences.Length != 1 || consumer.DeclaringSyntaxReferences[0].GetSyntax() is not MethodDeclarationSyntax declaration || declaration.Modifiers.Any(SyntaxKind.AsyncKeyword)) return false;
+        var body = (SyntaxNode?)declaration.Body ?? declaration.ExpressionBody?.Expression;
+        if (body == null || body.DescendantNodes().Any(n => n is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or YieldStatementSyntax)) return false;
+        var sourceModel = model.Compilation.GetSemanticModel(declaration.SyntaxTree);
+        var parameter = consumer.OriginalDefinition.Parameters[index];
+        var references = body.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Where(n => SymbolEqualityComparer.Default.Equals(sourceModel.GetSymbolInfo(n).Symbol, parameter)).ToArray();
+        if (references.Length != 1 || references[0].Parent is not ArgumentSyntax joinArgument || joinArgument.Expression != references[0] || joinArgument.Parent is not ArgumentListSyntax joinList || joinList.Parent is not InvocationExpressionSyntax join || sourceModel.GetSymbolInfo(join).Symbol is not IMethodSymbol joinMethod || joinMethod.Name != "Join" || joinMethod.ContainingType.SpecialType != SpecialType.System_String) return false;
+        var joinIndex = joinList.Arguments.IndexOf(joinArgument);
+        if (joinIndex < 0 || joinIndex >= joinMethod.Parameters.Length) return false;
+        var type = joinMethod.Parameters[joinIndex].Type as INamedTypeSymbol;
+        return type?.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>";
+    }
+
+    internal static bool TryRewrite(InvocationExpressionSyntax root, SemanticModel model, int id,
+        out ExpressionSyntax? replacement, out string? helper, out string reason)
+    {
+        replacement = null; helper = null; reason = "escaping deferred sequence may expose LINQ terminal optimizations";
+        if ((root.Parent is not ForEachStatementSyntax foreachNode || foreachNode.Expression != root) && !IsJoinConsumer(root, model)) return false;
+        reason = "deferred shape is not proven";
+        var calls = new List<(IMethodSymbol Method, InvocationExpressionSyntax Call, ExpressionSyntax Source, SeparatedSyntaxList<ArgumentSyntax> Args)>();
+        ExpressionSyntax cursor = root;
+        while (cursor is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && QueryPlanner.IsLinq(method))
+        {
+            if (method.ContainingType.ToDisplayString() != "System.Linq.Enumerable" || call.Expression is not MemberAccessExpressionSyntax member) return false;
+            bool reduced = method.ReducedFrom != null;
+            if (!reduced && call.ArgumentList.Arguments.Count == 0) return false;
+            var source = reduced ? member.Expression : call.ArgumentList.Arguments[0].Expression;
+            var args = reduced ? call.ArgumentList.Arguments : SyntaxFactory.SeparatedList(call.ArgumentList.Arguments.Skip(1));
+            calls.Add((method, call, source, args));
+            cursor = source;
+        }
+        calls.Reverse();
+        if (calls.Where((c, i) => c.Method.Name == "Skip" && calls.Take(i).Any(p => p.Method.Name == "Select")).Any())
+        { reason = "Skip can bypass an earlier Select in BCL partitions"; return false; }
+        if (calls.Where((c, i) => (c.Method.Name is "Skip" or "Take") && calls.Take(i).Any(p => p.Method.Name is "Concat" or "Zip" or "SelectMany" or "Distinct" or "Reverse")).Any())
+        { reason = "partitioning a compound iterator is not proven"; return false; }
+        if (calls.Any(c => c.Method.Name is "Skip" or "Take") && model.GetTypeInfo(cursor).Type is not IArrayTypeSymbol)
+        { reason = "partition enumeration of non-array sources is not proven"; return false; }
+        if (calls.Count == 0 || root.Ancestors().Any(a => a is CheckedExpressionSyntax or CheckedStatementSyntax)) return false;
+        string Type(ITypeSymbol t) => t.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        bool Valid(ITypeSymbol t) => !t.IsRefLikeType && t.TypeKind is not (TypeKind.Error or TypeKind.Dynamic) &&
+            (t is not INamedTypeSymbol n || n.TypeArguments.All(Valid)) && (t is not IArrayTypeSymbol a || Valid(a.ElementType));
+        bool Anonymous(ITypeSymbol t) => t.IsAnonymousType || t is IArrayTypeSymbol a && Anonymous(a.ElementType) || t is INamedTypeSymbol n && n.TypeArguments.Any(Anonymous);
+        var expression = cursor.ToString();
+        var parts = new List<string>();
+        for (int i = 0; i < calls.Count; i++)
+        {
+            var (method, _, _, args) = calls[i];
+            var name = method.Name;
+            if (name is "OrderBy" or "OrderByDescending")
+            {
+                if (calls.Take(i).Any(s => s.Method.Name is not ("Where" or "Select")) || model.GetTypeInfo(cursor).Type is not IArrayTypeSymbol || method.TypeArguments.Length != 2 || Anonymous(method.TypeArguments[0])) return false;
+                int end = i + 1;
+                while (end < calls.Count && calls[end].Method.Name is "ThenBy" or "ThenByDescending") end++;
+                var order = calls.GetRange(i, end - i);
+                if (order.Any(s => s.Method.TypeArguments.Length != 2 || !SafeSortKey(s.Method.TypeArguments[1]) || !Valid(s.Method.TypeArguments[1]) || s.Args.Count != 1 || s.Args[0].Expression is not LambdaExpressionSyntax || s.Args[0].NameColon != null || s.Args[0].Expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(n => QueryPlanner.IsLinq(model.GetSymbolInfo(n).Symbol)))) return false;
+                string sortName = $"Deferred{id}_{i}";
+                var types = new[] { Type(method.TypeArguments[0]) }.Concat(order.Select(s => Type(s.Method.TypeArguments[1])));
+                var genericSort = "<" + string.Join(", ", types) + ">";
+                var genericDeclaration = "<T," + string.Join(",", Enumerable.Range(0, order.Count).Select(j => "K" + j)) + ">";
+                var selectorParams = string.Join(", ", Enumerable.Range(0, order.Count).Select(j => $"global::System.Func<T,K{j}> f{j}"));
+                var validations = string.Join(" ", Enumerable.Range(0, order.Count).Select(j => $"global::System.ArgumentNullException.ThrowIfNull(f{j}, \"keySelector\");"));
+                var keys = string.Join(" ", Enumerable.Range(0, order.Count).Select(j => $"var k{j} = new K{j}[buffer.Length]; for (int t = 0; t < buffer.Length; t++) k{j}[t] = f{j}(buffer[t]);"));
+                var comparers = string.Join(" ", Enumerable.Range(0, order.Count).Select(j => order[j].Method.TypeArguments[1].SpecialType == SpecialType.System_String ? $"var c{j} = (global::System.Collections.Generic.IComparer<K{j}>)(object)global::System.StringComparer.CurrentCulture;" : $"var c{j} = global::System.Collections.Generic.Comparer<K{j}>.Default;"));
+                var comparisons = string.Join(" ", Enumerable.Range(0, order.Count).Select(j => $"int cmp{j} = c{j}.Compare(k{j}[{(order[j].Method.Name.EndsWith("Descending", StringComparison.Ordinal) ? "b" : "a")}], k{j}[{(order[j].Method.Name.EndsWith("Descending", StringComparison.Ordinal) ? "a" : "b")}]); if (cmp{j} != 0) return cmp{j};"));
+                parts.Add($"internal static global::System.Collections.Generic.IEnumerable<T> {sortName}{genericDeclaration}(global::System.Collections.Generic.IEnumerable<T> s, {selectorParams}) {{ global::System.ArgumentNullException.ThrowIfNull(s, \"source\"); {validations} return Iterator(); global::System.Collections.Generic.IEnumerable<T> Iterator() {{ var buffer = new global::System.Collections.Generic.List<T>(s).ToArray(); {comparers} {keys} var indices = new int[buffer.Length]; for (int t = 0; t < indices.Length; t++) indices[t] = t; global::System.Array.Sort(indices, (a,b) => {{ {comparisons} return a.CompareTo(b); }}); foreach (int index in indices) yield return buffer[index]; }} }}");
+                expression = $"global::LinqLiteGenerated.{sortName}{genericSort}({expression}, {string.Join(", ", order.Select(s => s.Args[0].Expression.ToString()))})";
+                i = end - 1;
+                continue;
+            }
+            if (method.TypeArguments.Length == 0 || method.TypeArguments.Any(t => !Valid(t)) || args.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return false;
+            var rewrittenArgs = args.Select(a => a.Expression).ToArray();
+            for (int a = 0; a < args.Count; a++)
+            {
+                var nested = args[a].Expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Where(n => QueryPlanner.IsLinq(model.GetSymbolInfo(n).Symbol)).ToArray();
+                if (nested.Length == 0) continue;
+                if (nested.Length != 1 || args[a].Expression is not LambdaExpressionSyntax || nested[0].Ancestors().TakeWhile(n => n != args[a].Expression).OfType<LambdaExpressionSyntax>().Any() || model.GetSymbolInfo(nested[0]).Symbol is not IMethodSymbol nestedMethod || nestedMethod.Name != "Any" || nestedMethod.ReducedFrom == null || nestedMethod.ContainingType.ToDisplayString() != "System.Linq.Enumerable" || nested[0].Expression is not MemberAccessExpressionSyntax nestedMember || model.GetTypeInfo(nestedMember.Expression).Type is not IArrayTypeSymbol || nested[0].ArgumentList.Arguments.Count != 1 || nested[0].ArgumentList.Arguments[0].Expression is not LambdaExpressionSyntax || nested[0].ArgumentList.Arguments[0].NameColon != null) return false;
+                string nestedName = $"NestedAny{id}_{i}_{a}";
+                parts.Add($"internal static bool {nestedName}<T>(T[] s, global::System.Func<T,bool> predicate) {{ global::System.ArgumentNullException.ThrowIfNull(s, \"source\"); global::System.ArgumentNullException.ThrowIfNull(predicate, \"predicate\"); foreach (var value in s) if (predicate(value)) return true; return false; }}");
+                var nestedReplacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.{nestedName}({nestedMember.Expression}, {nested[0].ArgumentList.Arguments[0].Expression})");
+                rewrittenArgs[a] = rewrittenArgs[a].ReplaceNode(nested[0], nestedReplacement);
+            }
+            var ps = method.ReducedFrom != null ? method.Parameters : method.Parameters.RemoveAt(0);
+            string n = $"Deferred{id}_{i}";
+            string generic = method.TypeArguments.Any(Anonymous) ? "" : "<" + string.Join(", ", method.TypeArguments.Select(Type)) + ">";
+            string parameter, body, validation = "";
+            if (name is "Where" or "Select" or "SelectMany")
+            {
+                if (args.Count != 1 || args[0].Expression is not LambdaExpressionSyntax || ps.Length != 1 || ps[0].Type is not INamedTypeSymbol d || d.DelegateInvokeMethod == null) return false;
+                int arity = d.DelegateInvokeMethod.Parameters.Length;
+                if (arity is not (1 or 2) || arity == 2 && (name == "SelectMany" || d.DelegateInvokeMethod.Parameters[1].Type.SpecialType != SpecialType.System_Int32)) return false;
+                if (name == "Where" && method.TypeArguments.Length != 1 || name != "Where" && method.TypeArguments.Length != 2) return false;
+                string result = name == "Where" ? "T" : "R";
+                string delegateResult = name == "Where" ? "bool" : name == "SelectMany" ? "global::System.Collections.Generic.IEnumerable<R>" : "R";
+                string fn = arity == 1 ? $"global::System.Func<T,{delegateResult}>" : $"global::System.Func<T,int,{delegateResult}>";
+                string invoke = arity == 1 ? "f(x)" : "f(x, checked(++index))";
+                parameter = $"{fn} f";
+                validation = $"global::System.ArgumentNullException.ThrowIfNull(f, \"{(name == "Where" ? "predicate" : "selector")}\");";
+                string iteration = name == "Where" ? $"if ({invoke}) yield return x;" : name == "Select" ? $"yield return {invoke};" : $"foreach (var y in {invoke}) yield return y;";
+                body = $"internal static global::System.Collections.Generic.IEnumerable<{result}> {n}<{(name == "Where" ? "T" : "T,R")}>(global::System.Collections.Generic.IEnumerable<T> s, {parameter}) {{ global::System.ArgumentNullException.ThrowIfNull(s, \"source\"); {validation} return Iterator(); global::System.Collections.Generic.IEnumerable<{result}> Iterator() {{ {(arity == 2 ? "int index = -1;" : "")} foreach (var x in s) {{ {iteration} }} }} }}";
+            }
+            else if (name is "Skip" or "Take")
+            {
+                if (method.TypeArguments.Length != 1 || args.Count != 1 || ps.Length != 1 || ps[0].Type.SpecialType != SpecialType.System_Int32) return false;
+                string loop = name == "Skip" ? "if (remaining > 0) { remaining--; continue; } yield return x;" : "yield return x; if (--remaining == 0) yield break;";
+                body = $"internal static global::System.Collections.Generic.IEnumerable<T> {n}<T>(global::System.Collections.Generic.IEnumerable<T> s, int count) {{ global::System.ArgumentNullException.ThrowIfNull(s, \"source\"); return Iterator(); global::System.Collections.Generic.IEnumerable<T> Iterator() {{ int remaining = count; {(name == "Take" ? "if (remaining <= 0) yield break;" : "")} foreach (var x in s) {{ {loop} }} }} }}";
+            }
+            else if (name is "Distinct" or "Reverse")
+            {
+                if (method.TypeArguments.Length != 1 || args.Count != 0) return false;
+                if (name == "Distinct" && !SafeSortKey(method.TypeArguments[0])) { reason = "default equality may have observable side effects"; return false; }
+                string loop = name == "Distinct" ? "var seen = new global::System.Collections.Generic.HashSet<T>(); foreach (var x in s) if (seen.Add(x)) yield return x;" : "var items = new global::System.Collections.Generic.List<T>(s); for (int j = items.Count - 1; j >= 0; j--) yield return items[j];";
+                body = $"internal static global::System.Collections.Generic.IEnumerable<T> {n}<T>(global::System.Collections.Generic.IEnumerable<T> s) {{ global::System.ArgumentNullException.ThrowIfNull(s, \"source\"); return Iterator(); global::System.Collections.Generic.IEnumerable<T> Iterator() {{ {loop} }} }}";
+            }
+            else if (name == "Zip")
+            {
+                if (i != 0 || model.GetTypeInfo(cursor).Type is not IArrayTypeSymbol || method.TypeArguments.Length != 3 || args.Count != 2 || model.GetTypeInfo(args[0].Expression).Type is not IArrayTypeSymbol || ps.Length != 2 || args[1].Expression is not LambdaExpressionSyntax || ps[1].Type is not INamedTypeSymbol selector || selector.DelegateInvokeMethod?.Parameters.Length != 2) return false;
+                body = $"internal static global::System.Collections.Generic.IEnumerable<R> {n}<T,U,R>(global::System.Collections.Generic.IEnumerable<T> s, global::System.Collections.Generic.IEnumerable<U> second, global::System.Func<T,U,R> f) {{ global::System.ArgumentNullException.ThrowIfNull(s, \"first\"); global::System.ArgumentNullException.ThrowIfNull(second, \"second\"); global::System.ArgumentNullException.ThrowIfNull(f, \"resultSelector\"); return Iterator(); global::System.Collections.Generic.IEnumerable<R> Iterator() {{ using var a = s.GetEnumerator(); using var b = second.GetEnumerator(); while (a.MoveNext() && b.MoveNext()) yield return f(a.Current, b.Current); }} }}";
+            }
+            else if (name == "Concat")
+            {
+                if (method.TypeArguments.Length != 1 || args.Count != 1 || ps.Length != 1) return false;
+                body = $"internal static global::System.Collections.Generic.IEnumerable<T> {n}<T>(global::System.Collections.Generic.IEnumerable<T> s, global::System.Collections.Generic.IEnumerable<T> second) {{ global::System.ArgumentNullException.ThrowIfNull(s, \"first\"); global::System.ArgumentNullException.ThrowIfNull(second, \"second\"); return Iterator(); global::System.Collections.Generic.IEnumerable<T> Iterator() {{ foreach (var x in s) yield return x; foreach (var x in second) yield return x; }} }}";
+            }
+            else return false;
+            expression = $"global::LinqLiteGenerated.{n}{generic}({expression}{(args.Count == 0 ? "" : ", " + string.Join(", ", rewrittenArgs.Select(a => a.ToString())))})";
+            parts.Add(body);
+        }
+        replacement = SyntaxFactory.ParseExpression(expression);
+        helper = string.Join("\n", parts);
+        reason = "deferred iterator pipeline";
+        return true;
+    }
+}

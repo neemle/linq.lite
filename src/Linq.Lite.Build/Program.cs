@@ -6,6 +6,8 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Emit;
 
+if (args.Length > 0 && args[0] == "rewrite") return RewriteCommand.Run(args[1..]);
+
 if (args.Length == 2 && args[0] == "pdb")
 {
     using var stream = File.OpenRead(args[1]);
@@ -65,7 +67,7 @@ string GeneratedSource(IEnumerable<string> emitted)
 }
 bool CompilesWithHelper(CSharpCompilation current, SyntaxTree currentTree, SyntaxNode newRoot, string helper)
 {
-    if (!helper.Contains("__LinqLiteAnon", StringComparison.Ordinal)) return true;
+    if (!helper.Contains("__LinqLiteAnon", StringComparison.Ordinal) && !helper.Contains(" Deferred", StringComparison.Ordinal)) return true;
     var rewritten = currentTree.WithRootAndOptions(newRoot, currentTree.Options);
     var generated = CSharpSyntaxTree.ParseText(GeneratedSource(helpers.Append(helper)), parse, "LinqLiteTrial.g.cs", Encoding.UTF8);
     return !current.ReplaceSyntaxTree(currentTree, rewritten).AddSyntaxTrees(generated).GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error);
@@ -87,14 +89,15 @@ if (mode != "Baseline")
             var lowered = QuerySyntaxLowering.Lower(query, model);
             if (lowered == null) continue;
             var outer = query.Ancestors().OfType<InvocationExpressionSyntax>().TakeWhile(i => i.Expression is MemberAccessExpressionSyntax m && m.Expression.Span.Contains(query.Span)).LastOrDefault();
-            if (outer == null) continue;
+            if (outer == null && (query.Parent is not ForEachStatementSyntax each || each.Expression != query) && (query.Parent is not ArgumentSyntax argument || argument.Expression != query)) continue;
+            ExpressionSyntax target = (ExpressionSyntax?)outer ?? query;
             var marker = new SyntaxAnnotation();
-            var candidate = outer.ReplaceNode(query, lowered.WithTriviaFrom(query)).WithAdditionalAnnotations(marker);
-            var candidateTree = currentTree.WithRootAndOptions(rootNode.ReplaceNode(outer, candidate), currentTree.Options);
+            var candidate = (outer == null ? lowered : outer.ReplaceNode(query, lowered.WithTriviaFrom(query))).WithAdditionalAnnotations(marker);
+            var candidateTree = currentTree.WithRootAndOptions(rootNode.ReplaceNode(target, candidate), currentTree.Options);
             var candidateCompilation = compilation.ReplaceSyntaxTree(currentTree, candidateTree);
             var candidateRoot = candidateTree.GetRoot().GetAnnotatedNodes(marker).OfType<InvocationExpressionSyntax>().Single();
             if (!QueryPlanner.TryRewrite(candidateRoot, candidateCompilation.GetSemanticModel(candidateTree), helpers.Count, out var expression, out var helper, out var reason)) continue;
-            var rewrittenRoot = candidateTree.GetRoot().ReplaceNode(candidateRoot, expression!.WithTriviaFrom(outer));
+            var rewrittenRoot = candidateTree.GetRoot().ReplaceNode(candidateRoot, expression!.WithTriviaFrom(target));
             if (!CompilesWithHelper(candidateCompilation, candidateTree, rewrittenRoot, helper!)) continue;
             var rewrittenTree = candidateTree.WithRootAndOptions(rewrittenRoot, candidateTree.Options);
             compilation = candidateCompilation.ReplaceSyntaxTree(candidateTree, rewrittenTree);
@@ -115,7 +118,7 @@ foreach (var tree in compilation.SyntaxTrees.ToArray())
     {
         var supported = QueryPlanner.TryRewrite(node, model, helpers.Count, out var expression, out var helper, out var reason);
         if (supported && mode != "Baseline" && !CompilesWithHelper(compilation, tree, tree.GetRoot().ReplaceNode(node, expression!.WithTriviaFrom(node)), helper!))
-        { supported = false; reason = "anonymous type inference could not be proven"; }
+        { supported = false; reason = "generated helper could not be compiled"; }
         var status = mode == "Baseline" ? "Baseline" : supported ? "Compiled" : mode == "Strict" ? "Error" : "Fallback";
         records.Add(new { location = $"{tree.FilePath}:{node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}", status, reason, allocation = supported && mode != "Baseline" ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none" });
         if (mode != "Baseline" && supported) { replacements[node] = expression!.WithTriviaFrom(node); helpers.Add(helper!); }

@@ -1,6 +1,21 @@
 <Project>
-  <Target Name="LinqLiteValidateConfiguration" BeforeTargets="CoreCompile" Condition="'$(LinqLiteEnabled)' == 'true'">
+  <Target Name="LinqLitePrepare" DependsOnTargets="ResolveReferences" Condition="'$(LinqLiteEnabled)' == 'true'">
     <Error Condition="'$(LinqLiteMode)' != 'Soft' and '$(LinqLiteMode)' != 'Strict'" Text="LL9001: LinqLiteMode must be Soft or Strict." />
-    <Error Text="LL9001: Automatic source integration is not implemented. Run the Linq.Lite host manually; see build/NOTES-C.md." />
+    <PropertyGroup><_LinqLiteDir>$(IntermediateOutputPath)linqlite/</_LinqLiteDir></PropertyGroup>
+    <MakeDir Directories="$(_LinqLiteDir)" />
+    <WriteLinesToFile File="$(_LinqLiteDir)references.txt" Lines="@(ReferencePathWithRefAssemblies->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(_LinqLiteDir)inputs.txt" Lines="@(Compile->'%(FullPath)');$(LinqLiteMode);$(DefineConstants)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ReadLinesFromFile File="$(_LinqLiteDir)sources.txt" Condition="Exists('$(_LinqLiteDir)sources.txt')"><Output TaskParameter="Lines" ItemName="_LinqLitePreviousSources" /></ReadLinesFromFile>
+  </Target>
+  <Target Name="LinqLiteRewrite" DependsOnTargets="LinqLitePrepare" Condition="'$(LinqLiteEnabled)' == 'true'" Inputs="@(Compile);@(ReferencePathWithRefAssemblies);$(_LinqLiteDir)references.txt;$(_LinqLiteDir)inputs.txt;$(LinqLiteHostDll);$(MSBuildThisFileFullPath)" Outputs="$(_LinqLiteDir)sources.txt;@(_LinqLitePreviousSources)">
+    <Exec Command="dotnet &quot;$(LinqLiteHostDll)&quot; rewrite &quot;$(LinqLiteMode)&quot; &quot;$(_LinqLiteDir)&quot; &quot;$(_LinqLiteDir)references.txt&quot; &quot;$(DefineConstants)&quot; @(Compile->'&quot;%(FullPath)&quot;', ' ')" />
+  </Target>
+  <Target Name="LinqLiteUseRewrittenSources" BeforeTargets="CoreCompile" DependsOnTargets="LinqLiteRewrite" Condition="'$(LinqLiteEnabled)' == 'true'">
+    <ReadLinesFromFile File="$(_LinqLiteDir)sources.txt"><Output TaskParameter="Lines" ItemName="_LinqLiteSources" /></ReadLinesFromFile>
+    <ItemGroup>
+      <Compile Remove="@(Compile)" />
+      <Compile Include="@(_LinqLiteSources)" />
+      <FileWrites Include="@(_LinqLiteSources);$(_LinqLiteDir)references.txt;$(_LinqLiteDir)inputs.txt;$(_LinqLiteDir)sources.txt;$(_LinqLiteDir)report.json" />
+    </ItemGroup>
   </Target>
 </Project>
