@@ -7,7 +7,7 @@ artifacts/runner/linq-runner aot-bootstrap
 artifacts/runner/linq-runner aot-proof
 ```
 
-(The former shell launchers were replaced by these C# runner commands, LINQ-12 v5; the runner binary is built by the bootstrap in `docker/test/README.md`. The port of the proof script is `docker/test/runner/tools/AotProof.cs`; it was not re-run after the port at the time of writing unless a later line says so.)
+(The former shell launchers were replaced by these C# runner commands, LINQ-12 v5; the runner binary is built by the bootstrap in `docker/test/README.md`. The port of the proof script is `docker/test/runner/tools/AotProof.cs`; it was re-run after the port on 2026-12-07 with `artifacts/runner/linq-runner aot-proof` against image `sha256:f28de40940e1...`: exit 0, consumer and ProviderContracts published native and ran, negative control failed with IL3050 as required.)
 
 Bootstrap writes the immutable image ID to `docker/aot/obj/image-id`; this is machine-local, untracked state and must not be committed. The proof uses that exact ID with `--pull never`. Bootstrap is the network exception authorized on 2026-12-06, in the same class as the LINQ-16 lock-update; no checkout recipe has network access during the proof. Apt packages are unpinned; their changing versions and transitive dependencies are an accepted reproducibility residual tracked by LINQ-20. The image ID fixes the actual image for subsequent runs, but rebuilding it later may resolve different apt packages.
 
