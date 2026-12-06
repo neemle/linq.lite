@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+echo 'RUNNER-STAGE-START'
 awk '
     ($5 == "/source" || index($5, "/source/") == 1) && ("," $6 "," !~ /,ro,/) {
         print "runner: writable mount under /source: " $5 > "/dev/stderr"
@@ -22,7 +23,11 @@ if ! cp /source/docker/test/tools/runner-tools.cs /tmp/tools/; then
     echo 'runner: tools copy failed' >&2
     exit 1
 fi
-if ! (cd /tmp/tools && dotnet run runner-tools.cs -- sdk-version /work/global.json > /tmp/sdk-version-output); then
+if ! (cd /tmp/tools && dotnet build runner-tools.cs); then
+    echo 'runner: tool build failed' >&2
+    exit 1
+fi
+if ! (cd /tmp/tools && dotnet run --no-build runner-tools.cs -- sdk-version /work/global.json > /tmp/sdk-version-output); then
     cat /tmp/sdk-version-output >&2
     exit 1
 fi
@@ -42,9 +47,10 @@ case "$1" in
         ;;
     unit)
         echo 'CHECKED: unit tests and executed count. NOT CHECKED: integration, advisory audit.'
-        mkdir -p /tmp/test-results
-        dotnet test Linq.Lite.slnx --logger trx --results-directory /tmp/test-results
-        (cd /tmp/tools && dotnet run runner-tools.cs -- trx /tmp/test-results)
+        # Everything this container writes into the results directory must stay removable by the invoking user, who is not root.
+        umask 000
+        dotnet test Linq.Lite.slnx --logger trx --results-directory "$2"
+        find /work -type f -path '*/bin/*' -name '*.dll' -printf '%f\n' > "$2/assemblies.txt"
         ;;
     integration)
         echo 'CHECKED: compiler host build and eng/scripts/Verify.cs POC verification. NOT CHECKED: unit tests, advisory audit.'
@@ -59,9 +65,10 @@ case "$1" in
         echo 'CHECKED: offline dependency resolution consistency.'
         echo 'NOT CHECKED: vulnerability advisories, license inventory, SAST, secret scan (host-side in ci.sh), memory-leak audit.'
         echo 'A successful exit is not a security audit pass.'
+        umask 000
         mkdir -p /tmp/local-nuget-source
         dotnet restore Linq.Lite.slnx --source /tmp/local-nuget-source -p:NuGetAudit=false --no-cache
-        (cd /tmp/tools && dotnet run runner-tools.cs -- packages /work)
+        find . -name project.assets.json -path '*/obj/*' -exec sh -c 'dest=$1; shift; for f do mkdir -p "$dest/$(dirname "$f")"; cp "$f" "$dest/$f"; done' sh "$2" {} +
         ;;
     *) echo "Unknown stage: $1" >&2; exit 2 ;;
 esac

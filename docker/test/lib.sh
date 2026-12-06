@@ -28,3 +28,37 @@ run_container() {
         -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 \
         --mount "type=bind,src=$root,dst=/source,readonly" "$IMAGE_REF" "$@"
 }
+run_results_container() {
+    docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+        --pids-limit 512 --memory 4g \
+        -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 \
+        --mount "type=bind,src=$root,dst=/source,readonly" \
+        --mount "type=bind,src=$results,dst=$results_path" "$IMAGE_REF" "$@"
+}
+check_results() {
+    {
+        while IFS= read -r line || [ -n "$line" ]; do printf '%s\n' "$line"; done < "$root/docker/test/tools/runner-tools.cs"
+        printf '%s\n' 'RUNNER-END-OF-TOOL'
+        printf '%s\n' "$output"
+    } | docker run --rm -i --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+        --pids-limit 512 --memory 4g \
+        -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 \
+        --mount "type=bind,src=$results,dst=/results,readonly" "$IMAGE_REF" \
+        /bin/sh -c '
+            set -eu
+            awk '\''($5 == "/results" || index($5, "/results/") == 1) && ("," $6 "," !~ /,ro,/) { bad=1 } END { if (bad) exit 1 }'\'' /proc/self/mountinfo || { echo "runner: writable results mount" >&2; exit 1; }
+            mkdir /tmp/tools
+            while IFS= read -r line; do
+                [ "$line" = RUNNER-END-OF-TOOL ] && break
+                printf "%s\n" "$line"
+            done > /tmp/tools/runner-tools.cs
+            cat > /tmp/console
+            chmod 444 /tmp/tools/runner-tools.cs
+            if ( : >> /tmp/tools/runner-tools.cs ) 2>/dev/null; then
+                echo "runner: checker tool is writable" >&2
+                exit 1
+            fi
+            cd /tmp/tools
+            dotnet run runner-tools.cs -- "$1" /results /tmp/console
+        ' sh "$1"
+}
