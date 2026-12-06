@@ -183,15 +183,27 @@ sh "$copy/docker/test/run.sh" unit > "$tmp/forged-output" 2>&1 || code=$?
 [ "$code" -ne 0 ] || fail 'forged TRX with zero tests turned unit green'
 grep -Eq 'NO-TESTS-EXECUTED|runner:.*mismatch' "$tmp/forged-output" || fail 'forged TRX rejected for an unrelated reason'
 pass 'forged TRX with zero tests rejected'
-sed '/<MakeDir/i\    <WriteLinesToFile File="/tmp/tools/runner-tools.cs" Overwrite="true" Lines="tampered" />' "$copy/docker/test/fixtures/forged/forged.csproj" > "$tmp/tamper.csproj"
+# The payload also reads the file back and prints a marker, so a payload that never took effect fails the self-check instead of passing it.
+sed -e '/<MakeDir/i\    <WriteLinesToFile File="/tmp/tools/runner-tools.cs" Overwrite="true" Lines="tampered" />' -e '/<MakeDir/i\    <Exec Command="grep -qx tampered /tmp/tools/runner-tools.cs" />' -e '/<MakeDir/i\    <Message Importance="high" Text="LINQ12-TAMPER-OBSERVED" />' "$copy/docker/test/fixtures/forged/forged.csproj" > "$tmp/tamper.csproj"
 cp "$tmp/tamper.csproj" "$copy/docker/test/fixtures/forged/forged.csproj"
 code=0
 sh "$copy/docker/test/run.sh" unit > "$tmp/tamper-output" 2>&1 || code=$?
+grep -q 'LINQ12-TAMPER-OBSERVED' "$tmp/tamper-output" || fail 'checker source overwrite was not applied in the first container'
 [ "$code" -ne 0 ] && grep -Eq 'NO-TESTS-EXECUTED|runner:.*mismatch' "$tmp/tamper-output" || fail 'tampered checker changed verdict'
 pass 'first-container checker tampering rejected'
+# The first container also replaces the PRE-BUILT checker with a program that accepts anything; only a checker that never runs in that container survives.
+printf '%s\n' '<Solution><Project Path="docker/test/fixtures/tamper/tamper.csproj" /></Solution>' > "$copy/Linq.Lite.slnx"
+code=0
+sh "$copy/docker/test/run.sh" unit > "$tmp/built-tamper-output" 2>&1 || code=$?
+grep -q 'LINQ12-TAMPER-OBSERVED source replaced' "$tmp/built-tamper-output" || fail 'checker source replacement was not applied in the first container'
+grep -q 'LINQ12-TAMPER-OBSERVED built checker replaced and accepts any input' "$tmp/built-tamper-output" || fail 'pre-built checker replacement was not applied in the first container'
+[ "$code" -ne 0 ] || fail 'replacing the pre-built checker in the first container turned unit green'
+grep -Fq 'runner: NO-TESTS-EXECUTED or invalid/failing TRX: missing passed' "$tmp/built-tamper-output" || fail 'pre-built checker replacement was not rejected by the second-container checker'
+pass 'first-container pre-built checker replacement rejected'
 printf '%s\n' '<Solution><Project Path="docker/test/fixtures/real/real.csproj" /></Solution>' > "$copy/Linq.Lite.slnx"
-sed '/<Exec Command=/i\    <WriteLinesToFile File="/tmp/tools/runner-tools.cs" Overwrite="true" Lines="tampered" />' "$root/docker/test/fixtures/real/real.csproj" > "$copy/docker/test/fixtures/real/real.csproj"
+sed -e '/<Exec Command=/i\    <WriteLinesToFile File="/tmp/tools/runner-tools.cs" Overwrite="true" Lines="tampered" />' -e '/<Exec Command=/i\    <Exec Command="grep -qx tampered /tmp/tools/runner-tools.cs" />' -e '/<Exec Command=/i\    <Message Importance="high" Text="LINQ12-TAMPER-OBSERVED" />' "$root/docker/test/fixtures/real/real.csproj" > "$copy/docker/test/fixtures/real/real.csproj"
 sh "$copy/docker/test/run.sh" unit > "$tmp/real-output" 2>&1 || { cat "$tmp/real-output"; fail 'real test positive control'; }
+grep -q 'LINQ12-TAMPER-OBSERVED' "$tmp/real-output" || fail 'positive control: checker source overwrite was not applied in the first container'
 pass 'real test positive control survives helper tampering'
 sed 's/Passed: 1/Passed: 2/' "$root/docker/test/fixtures/real/Program.cs" > "$copy/docker/test/fixtures/real/Program.cs"
 sh "$copy/docker/test/run.sh" unit > "$tmp/mismatch-output" 2>&1 && fail 'console mismatch accepted'
@@ -265,6 +277,15 @@ if grep -q '^pull ' "$DOCKER_LOG"; then fail 'V2 unexpected pull of present imag
 [ "$(grep -c '^IMAGE: ref=' "$tmp/forward-out")" -eq 1 ] || fail 'IMAGE line count'
 if grep -q '^runner:' "$tmp/forward-out"; then fail 'green run reported infrastructure error'; fi
 pass 'forwarded Docker invocation and image line'
+# `unit` is the other verdict-bearing stage: it must also use two containers, the second without the repository and with a read-only results mount.
+printf '%s\n' '<Solution><Project Path="docker/test/fixtures/real/real.csproj" /></Solution>' > "$copy/Linq.Lite.slnx"
+: > "$DOCKER_LOG"
+PATH="$tmp/forward:$PATH" sh "$copy/docker/test/run.sh" unit > "$tmp/forward-unit-out" 2>&1 || { cat "$tmp/forward-unit-out"; fail 'forwarded unit stage'; }
+cp "$root/Linq.Lite.slnx" "$copy/Linq.Lite.slnx"
+[ "$(grep -c '^run ' "$DOCKER_LOG")" -eq 2 ] || fail 'unit run count'
+in_container sh -c 'awk '\''/^run / { n++; if (n == 2 && ($0 ~ /dst=\/source/ || $0 !~ /dst=\/results,readonly/ || $0 !~ /--network none/ || $0 !~ /--cap-drop ALL/)) exit 1 } END { if (n != 2) exit 1 }'\'' "$1"' sh "$DOCKER_LOG" || fail 'unit checker mount isolation'
+in_container sh -c 'awk '\''/^run / { for (i=1; i<=NF; i++) if ($i == "-e" && $(i+1) !~ /^DOTNET_[A-Z_]+=./) exit 1 }'\'' "$1"' sh "$DOCKER_LOG" || fail 'unit environment allowlist'
+pass 'unit uses two containers with an isolated checker'
 mkdir "$tmp/host-shims"
 for name in dotnet python python3; do
     printf '#!/bin/sh\necho called >> "%s"\nexit 127\n' "$tmp/host-tool-called" > "$tmp/host-shims/$name"
