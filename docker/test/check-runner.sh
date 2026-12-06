@@ -88,6 +88,15 @@ sed 's/10\.0\.100/10.0.999/' "$root/global.json" > "$copy/global.json"
 if sh "$copy/docker/test/run.sh" production >"$tmp/out" 2>&1; then fail 'SDK mismatch accepted'; fi
 grep -q 'runner:' "$tmp/out" || fail 'SDK mismatch lacks runner marker'
 pass 'SDK mismatch'
+printf '%s\n' '{"sdk":{"rollForward":"disable"}}' > "$copy/global.json"
+if sh "$copy/docker/test/run.sh" production >"$tmp/out" 2>&1; then fail 'missing SDK version accepted'; fi
+grep -q 'runner:' "$tmp/out" || fail 'missing SDK version lacks runner marker'
+pass 'missing SDK version'
+rm "$copy/global.json"
+if sh "$copy/docker/test/run.sh" production >"$tmp/out" 2>&1; then fail 'missing global.json accepted'; fi
+grep -q 'runner:' "$tmp/out" || fail 'missing global.json lacks runner marker'
+pass 'missing global.json'
+cp "$root/global.json" "$copy/global.json"
 snapshot "$tmp/after"
 cmp -s "$tmp/before" "$tmp/after" || fail 'host tree changed'
 pass 'host tree unchanged'

@@ -13,3 +13,9 @@ The base image is `mcr.microsoft.com/dotnet/sdk:10.0.100` pinned to the multi-ar
 Run `docker/test/check-runner.sh` for argument, mutant, isolation, SDK mismatch and tree-integrity checks. Its TRX fixtures are hand-authored from the TRX counters schema; they prove the checker, not execution of a real test. Reassess the checker for Microsoft.Testing.Platform when the first test framework is added. A real positive unit run remains to be demonstrated then.
 
 The empty local feed is sufficient only for the current package-free tree. Before adding a package, introduce the architecture's separate restore-only phase, named volume and committed lockfile; never enable network in stage containers. The Python apt layer is not version-pinned. `docs/p0-report.md` is updated separately under LINQ-15.
+
+## Residuals
+
+- An OOM kill or Docker daemon death after a successful build may have no `runner:` marker; any nonzero exit means not passed.
+- `check-trx.py` does not yet reject nonzero error, timeout, aborted or notExecuted counters; `dotnet test` fails first. This is tracked in LINQ-16.
+- `stage.sh` copies the mounted repo root, including ignored files. A follow-up must replace the whole-root mount with a `git ls-files` snapshot, amending architecture D5.

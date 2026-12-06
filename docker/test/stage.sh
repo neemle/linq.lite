@@ -4,7 +4,10 @@ mkdir -p /work
 cd /source
 tar --exclude='./.git' --exclude='./.claude' --exclude='./artifacts' --exclude='bin' --exclude='obj' -cf - . | tar --no-same-owner -xf - -C /work
 cd /work
-expected=$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')
+expected=$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])' 2>/dev/null) || {
+    echo 'runner: global.json missing, malformed or lacks sdk.version' >&2
+    exit 1
+}
 actual=$(dotnet --version) || { echo 'runner: unable to determine SDK version' >&2; exit 1; }
 if [ "$actual" != "$expected" ]; then
     echo "runner: SDK mismatch: expected $expected, got $actual" >&2
