@@ -130,6 +130,9 @@ for mode in missing extra; do
 done
 [ ! -e "$tmp/docker-called" ] || fail 'invalid arguments called Docker'
 pass 'argument validation precedes Docker'
+(cd "$root/docker/test" && sh run.sh security >"$tmp/cwd-out" 2>&1) || fail 'runner from docker/test cwd'
+grep -q '^IMAGE: ref=' "$tmp/cwd-out" || fail 'cwd runner did not reach Docker'
+pass 'runner from docker/test cwd'
 if DOCKER_HOST=unix:///nonexistent sh "$runner" lint >"$tmp/out" 2>&1; then fail 'unavailable daemon accepted'; fi
 grep -q 'runner:' "$tmp/out" || fail 'daemon error lacks runner marker'
 pass 'unavailable daemon'
