@@ -12,7 +12,7 @@ internal static class Tripwire
     internal sealed record Entry(string Path, string? Text);
 
     // Files that must name the banned tokens as data (this scan's own rules and the self-check's planted samples and probes).
-    private static readonly string[] NamesTheTokens = ["docker/test/runner/Tripwire.cs", "docker/test/runner/SelfCheck.cs", "docker/test/runner/tools/Probe.cs", "docker/test/runner/DockerStub.cs"];
+    private static readonly string[] NamesTheTokens = ["docker/test/runner/Tripwire.cs", "docker/test/runner/Workflow.cs", "docker/test/runner/SelfCheck.cs", "docker/test/runner/tools/Probe.cs", "docker/test/runner/DockerStub.cs"];
     // docker/aot/Dockerfile is the operator-initiated AOT toolchain image of LINQ-24 (its own decision); it is a build recipe, not a script.
     private static readonly string[] DockerfileException = ["docker/aot/Dockerfile"];
     private static readonly string[] Executable = [".cs", ".csproj", ".props", ".targets", ".json", ".yml", ".yaml", ".slnx"];
@@ -64,6 +64,9 @@ internal static class Tripwire
         var files = TrackedFiles(root);
         if (files == null) { Console.Error.WriteLine("runner: git ls-files failed (the tripwire needs git and a checkout)"); return 1; }
         var violations = Scan(files);
+        var readme = File.Exists(Path.Combine(root, "docker", "test", "README.md")) ? File.ReadAllText(Path.Combine(root, "docker", "test", "README.md")) : string.Empty;
+        foreach (var workflow in files.Where(f => f.Path.StartsWith(".github/workflows/", StringComparison.Ordinal) && f.Text != null))
+            violations.AddRange(Workflow.Check(workflow.Path, workflow.Text!, Workflow.CanonicalBootstrap(readme)));
         foreach (var violation in violations) Console.Error.WriteLine("TRIPWIRE: " + violation);
         Console.WriteLine($"TRIPWIRE: {files.Count} tracked files scanned, {violations.Count} violations. A detector of accidents, not a proof that no hidden interpreter exists.");
         return violations.Count == 0 ? 0 : 1;
