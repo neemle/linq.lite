@@ -7,7 +7,7 @@ internal static partial class Program
 {
     static void Line<T>(string name, IEnumerable<T> values) => Console.WriteLine(name + ":" + string.Join(",", values));
     static void Value(string name, object value) => Console.WriteLine(name + ":" + Convert.ToString(value, CultureInfo.InvariantCulture));
-    static void Error(string name, Action action) { try { action(); Console.WriteLine(name + ":none"); } catch (Exception e) { Console.WriteLine(name + ":" + e.GetType().Name); } }
+    static void Error(string name, Action action) { try { action(); Console.WriteLine(name + ":none"); } catch (Exception e) { Console.WriteLine(name + ":" + (e switch { ArgumentNullException => nameof(ArgumentNullException), InvalidOperationException => nameof(InvalidOperationException), OverflowException => nameof(OverflowException), _ => throw new InvalidOperationException("Unexpected exception", e) })); } }
     static IEnumerable<int> Deferred(List<int> source, int min) => source.Where(x => x > min).Select(x => x * 3);
     static partial void Extra()
     {

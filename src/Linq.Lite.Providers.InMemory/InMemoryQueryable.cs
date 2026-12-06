@@ -43,14 +43,8 @@ public sealed class InMemoryQueryProvider : IQueryProvider
     public IQueryable CreateQuery(Expression expression)
     {
         ArgumentNullException.ThrowIfNull(expression);
-        var queryType = expression.Type.GetInterfaces().Append(expression.Type)
-            .FirstOrDefault(t => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(IQueryable<>));
-        if (queryType is null) throw new ArgumentException("Expression must be queryable.", nameof(expression));
-        var method = typeof(InMemoryQueryProvider).GetMethod(nameof(CreateQueryCore), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        return (IQueryable)method.MakeGenericMethod(queryType.GetGenericArguments()[0]).Invoke(this, new object[] { expression })!;
+        throw new NotSupportedException("Non-generic CreateQuery is unsupported on the AOT path; use CreateQuery<TElement>.");
     }
-
-    private IQueryable CreateQueryCore<T>(Expression expression) => CreateQuery<T>(expression);
 
     public IQueryable<TElement> CreateQuery<TElement>(Expression expression)
     {

@@ -1,6 +1,9 @@
 #:property PublishAot=false
 #:property NuGetAudit=false
 using System.Diagnostics;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 
 try
@@ -160,6 +163,32 @@ try
     var badQueries = badReport.RootElement.GetProperty("queries").EnumerateArray().ToArray();
     Assert(badQueries.Any(q => q.GetProperty("status").GetString() == "Fallback"), badReport.RootElement.ToString());
     Assert(badQueries.Any(q => q.GetProperty("status").GetString() == "Compiled"), badReport.RootElement.ToString());
+    Run(0, "build", Path.Combine(root, "tests/ProviderContracts/ProviderContracts.csproj"));
+    Run(0, "build", Path.Combine(root, "tests/ConsumerSample/ConsumerSample.csproj"));
+    var assemblyPaths = new[] { "Linq.Lite", "Linq.Lite.Contracts", "Linq.Lite.Providers.InMemory.Plans", "Linq.Lite.Providers.InMemory" }
+        .Select(name => Directory.EnumerateFiles(Path.Combine(root, "tests"), name + ".dll", SearchOption.AllDirectories)
+            .FirstOrDefault(path => path.Contains("/bin/Debug/net10.0/", StringComparison.Ordinal))
+            ?? throw new AssertionException("missing shipped assembly " + name)).ToArray();
+    var banned = assemblyPaths.Sum(ReflectionGate.ScanAssembly);
+    var generatedFiles = Directory.EnumerateFiles(artifacts, "*.rewritten.cs", SearchOption.AllDirectories)
+        .Concat(Directory.EnumerateFiles(Path.Combine(root, "tests/ConsumerSample/obj"), "*.rewritten.cs", SearchOption.AllDirectories)).ToArray();
+    Assert(generatedFiles.Length > 0, "no rewritten sources found");
+    banned += generatedFiles.Sum(ReflectionGate.ScanSource);
+    Console.WriteLine($"REFLECTION-GATE: scanned={assemblyPaths.Length} banned-references={banned}");
+    Assert(banned == 0, "reflection gate found banned references");
+
+    var mutant = Path.Combine(Path.GetTempPath(), "linqlite-reflection-mutant-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        Directory.CreateDirectory(mutant);
+        File.WriteAllText(Path.Combine(mutant, "Mutant.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup></Project>");
+        File.WriteAllText(Path.Combine(mutant, "Mutant.cs"), "public class Mutant { public object M() => typeof(string).GetMethod(\"ToString\"); }");
+        Run(0, "build", Path.Combine(mutant, "Mutant.csproj"));
+        var mutantBanned = ReflectionGate.ScanAssembly(Path.Combine(mutant, "bin/Debug/net10.0/Mutant.dll"));
+        Console.WriteLine($"REFLECTION-GATE NEGATIVE CONTROL: banned-references={mutantBanned}");
+        Assert(mutantBanned > 0, "reflection gate failed to catch mutant");
+    }
+    finally { Directory.Delete(mutant, true); }
     Console.WriteLine("PASS: corpus differential output, status table, Strict set and rejection, allocation");
     Console.WriteLine($"verify: {assertions} assertions, {statuses} process-status checks");
     return 0;
@@ -168,3 +197,89 @@ catch (AssertionException e) { Console.Error.WriteLine("AssertionError: " + e.Me
 catch (Exception e) { Console.Error.WriteLine("Error: " + e); return 1; }
 
 sealed class AssertionException(string message) : Exception(message);
+
+static class ReflectionGate
+{
+    // SDK-generated assembly identity attributes only; none perform member discovery.
+    private static readonly HashSet<string> AssemblyAttributes = new(StringComparer.Ordinal)
+    {
+        "AssemblyCompanyAttribute", "AssemblyConfigurationAttribute", "AssemblyFileVersionAttribute",
+        "AssemblyInformationalVersionAttribute", "AssemblyProductAttribute", "AssemblyTitleAttribute",
+        "AssemblyVersionAttribute", "AssemblyMetadataAttribute"
+    };
+    private static readonly HashSet<string> TypeDiscovery = new(StringComparer.Ordinal)
+    {
+        "GetType", "MakeGenericType", "GetMethod", "GetMethods", "GetField", "GetFields", "GetProperty", "GetProperties",
+        "InvokeMember", "GetInterfaces", "GetInterface", "GetGenericTypeDefinition", "GetGenericArguments",
+        "GetMember", "GetMembers", "GetConstructor", "GetConstructors", "GetNestedType", "GetNestedTypes"
+    };
+    private static bool Banned(string type, string member) =>
+        (type.StartsWith("System.Reflection.", StringComparison.Ordinal) &&
+         !(member == ".ctor" && AssemblyAttributes.Contains(type["System.Reflection.".Length..]))) ||
+        type == "System.Activator" ||
+        (type == "System.Object" && member == "GetType") ||
+        (type == "System.Type" && TypeDiscovery.Contains(member)) ||
+        (type.StartsWith("System.Linq.Expressions.", StringComparison.Ordinal) && member == "Compile") ||
+        type.StartsWith("Microsoft.CSharp.RuntimeBinder.", StringComparison.Ordinal) ||
+        (type is "System.Delegate" or "System.MulticastDelegate" && member == "DynamicInvoke");
+
+    public static int ScanAssembly(string path)
+    {
+        using var stream = File.OpenRead(path);
+        using var pe = new PEReader(stream);
+        var reader = pe.GetMetadataReader();
+        var count = 0;
+        foreach (var handle in reader.MemberReferences)
+        {
+            var reference = reader.GetMemberReference(handle);
+            var type = TypeName(reader, reference.Parent);
+            var member = reader.GetString(reference.Name);
+            if (!Banned(type, member)) continue;
+            Console.Error.WriteLine($"REFLECTION-GATE: {path}: {type}::{member}");
+            count++;
+        }
+        return count;
+    }
+
+    private static string TypeName(MetadataReader reader, EntityHandle handle)
+    {
+        if (handle.Kind == HandleKind.TypeReference)
+        {
+            var type = reader.GetTypeReference((TypeReferenceHandle)handle);
+            return reader.GetString(type.Namespace) + "." + reader.GetString(type.Name);
+        }
+        if (handle.Kind == HandleKind.TypeSpecification)
+            return reader.GetTypeSpecification((TypeSpecificationHandle)handle).DecodeSignature(new TypeNames(), (object?)null);
+        return "";
+    }
+
+    public static int ScanSource(string path)
+    {
+        var text = File.ReadAllText(path);
+        // Namespace imports and SDK-generated identity annotations do not perform reflection.
+        text = Regex.Replace(text, @"(?m)^\s*(?:global\s+)?using\s+System\.Reflection\s*;\s*$", "");
+        text = Regex.Replace(text, @"\[assembly:\s*(?:global::)?System\.Reflection\.Assembly(?:Company|Configuration|FileVersion|InformationalVersion|Product|Title|Version|Metadata)Attribute\([^\r\n]*\)\]", "");
+        var pattern = @"\b(?:System\s*\.\s*Reflection|System\s*\.\s*Activator|Activator\s*\.|(?:Assembly|MethodInfo|PropertyInfo|FieldInfo|ConstructorInfo|BindingFlags)\s*\.|dynamic\b|(?:GetType|MakeGenericType|MakeGenericMethod|GetMethod|GetMethods|GetField|GetFields|GetProperty|GetProperties|InvokeMember|GetInterfaces|GetGenericTypeDefinition|GetGenericArguments|DynamicInvoke|Compile)\s*\()";
+        var count = Regex.Matches(text, pattern).Count;
+        foreach (Match match in Regex.Matches(text, pattern)) Console.Error.WriteLine($"REFLECTION-GATE: {path}: {text.Substring(Math.Max(0, match.Index - 50), Math.Min(text.Length - Math.Max(0, match.Index - 50), 160))}");
+        return count;
+    }
+
+    private sealed class TypeNames : ISignatureTypeProvider<string, object?>
+    {
+        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => TypeName(reader, handle);
+        public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => "";
+        public string GetTypeFromSpecification(MetadataReader reader, object? context, TypeSpecificationHandle handle, byte rawTypeKind) => TypeName(reader, handle);
+        public string GetGenericInstantiation(string genericType, System.Collections.Immutable.ImmutableArray<string> arguments) => genericType;
+        public string GetArrayType(string elementType, ArrayShape shape) => elementType;
+        public string GetByReferenceType(string elementType) => elementType;
+        public string GetPointerType(string elementType) => elementType;
+        public string GetSZArrayType(string elementType) => elementType;
+        public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => unmodifiedType;
+        public string GetPinnedType(string elementType) => elementType;
+        public string GetGenericMethodParameter(object? context, int index) => "";
+        public string GetGenericTypeParameter(object? context, int index) => "";
+        public string GetFunctionPointerType(MethodSignature<string> signature) => "";
+        public string GetPrimitiveType(PrimitiveTypeCode typeCode) => "";
+    }
+}

@@ -105,11 +105,11 @@ static void Validation()
     Throws<ArgumentNullException>(() => provider.CreateQuery<int>(null!));
     Throws<ArgumentNullException>(() => provider.Execute(null!));
     Throws<ArgumentNullException>(() => provider.Execute<bool>(null!));
-    Throws<ArgumentException>(() => provider.CreateQuery(Expression.Constant(1)));
+    Throws<NotSupportedException>(() => provider.CreateQuery(Expression.Constant(1)));
     Throws<ArgumentException>(() => provider.CreateQuery<string>(Expression.Constant(new[] { 1 }.AsQueryable())));
     var root = new InMemoryQueryable<int>(new[] { 1, 2, 3 });
     var filtered = root.Where(x => x > 1);
     Require(filtered.SequenceEqual(new[] { 2, 3 }), "enumeration mismatch");
     Require(((InMemoryQueryable<int>)filtered).Context.Rows.Span.Length == 3, "root context lost");
-    Require(provider.CreateQuery(filtered.Expression).ElementType == typeof(int), "non-generic query");
+    Throws<NotSupportedException>(() => provider.CreateQuery(filtered.Expression));
 }

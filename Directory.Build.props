@@ -1,1 +1,17 @@
-<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><Deterministic>true</Deterministic></PropertyGroup></Project>
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <LinqLiteAotAnalyzers Condition="'$(LinqLiteAotAnalyzers)' == ''">false</LinqLiteAotAnalyzers>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(LinqLiteAotAnalyzers)' == 'true' And ('$(MSBuildProjectName)' == 'Linq.Lite' Or '$(MSBuildProjectName)' == 'Linq.Lite.Contracts' Or '$(MSBuildProjectName)' == 'Linq.Lite.Providers.InMemory.Plans' Or '$(MSBuildProjectName)' == 'Linq.Lite.Providers.InMemory' Or '$(MSBuildProjectName)' == 'ConsumerSample')">
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>
