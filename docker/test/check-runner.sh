@@ -49,6 +49,23 @@ pass 'unit zero tests'
 # Probe through the exact shared run flags; only the image and command differ from a stage.
 . "$root/docker/test/lib.sh"
 prepare_image
+mkdir "$tmp/writable"
+if docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+    --pids-limit 512 --memory 4g \
+    -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 \
+    --mount "type=bind,src=$root,dst=/source,readonly" \
+    --mount "type=bind,src=$tmp/writable,dst=/source/docker/test/fixtures/passed" \
+    "$image" /bin/sh /source/docker/test/stage.sh production >"$tmp/out" 2>&1; then fail 'writable submount accepted'; fi
+grep -q '^runner: writable mount under /source: /source/docker/test/fixtures/passed$' "$tmp/out" || fail 'writable submount lacks runner marker'
+if grep -q 'dotnet build' "$tmp/out"; then fail 'build ran after writable submount'; fi
+pass 'writable submount stops stage'
+if mkdir "$tmp/a:b" 2>/dev/null; then
+    (cd "$root" && git ls-files | tar -T - -cf -) | (cd "$tmp/a:b" && tar -xf -)
+    sh "$tmp/a:b/docker/test/run.sh" security >"$tmp/out" 2>&1 || fail 'colon path security stage'
+    pass 'colon path security stage'
+else
+    pass 'skip colon path: filesystem cannot create directory with colon'
+fi
 if run_container /bin/sh -c 'mkdir /tmp/stub; printf "#!/bin/sh\nexit 3\n" > /tmp/stub/tar; chmod +x /tmp/stub/tar; PATH=/tmp/stub:$PATH /bin/sh /source/docker/test/stage.sh production' >"$tmp/out" 2>&1; then fail 'source copy failure accepted'; fi
 grep -q '^runner: source copy failed$' "$tmp/out" || fail 'source copy failure lacks runner marker'
 if grep -q 'dotnet build' "$tmp/out"; then fail 'build ran after source copy failure'; fi

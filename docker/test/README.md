@@ -16,9 +16,10 @@ The empty local feed is sufficient only for the current package-free tree. Befor
 
 ## Residuals
 
-- Image builds use the default Docker build network; this is an accepted P0 residual and the build context is `docker/test` only.
+- Image builds have an empty context. The networked apt Python installation remains an accepted residual; its unpinned layer is tracked in LINQ-20.
 - The `CHECKED` line appears before stage commands and states scope, not success; check the exit code and output for the result.
-- On Linux kernels older than 5.12, read-only recursive bind mounts may leave nested mounts writable.
+- The stage checks at runtime that `/source` and every nested mount are read-only, including on kernels where recursive read-only binds are not enforced.
+- LINQ-18 covers the remaining runner hygiene work.
 - An OOM kill or Docker daemon death after a successful build may have no `runner:` marker; any nonzero exit means not passed.
 - `check-trx.py` does not yet reject nonzero error, timeout, aborted or notExecuted counters; `dotnet test` fails first. This is tracked in LINQ-16.
 - `stage.sh` copies the mounted repo root, including ignored files. A follow-up must replace the whole-root mount with a `git ls-files` snapshot, amending architecture D5.

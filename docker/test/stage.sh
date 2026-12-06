@@ -1,5 +1,12 @@
 #!/bin/sh
 set -eu
+awk '
+    ($5 == "/source" || index($5, "/source/") == 1) && ("," $6 "," !~ /,ro,/) {
+        print "runner: writable mount under /source: " $5 > "/dev/stderr"
+        bad = 1
+    }
+    END { if (bad) exit 1 }
+' /proc/self/mountinfo
 mkdir -p /work
 cd /source
 if ! tar --exclude='./.git' --exclude='./.claude' --exclude='./artifacts' --exclude='bin' --exclude='obj' -cf /tmp/source.tar .; then
