@@ -19,6 +19,8 @@ internal static class Cli
         return word switch
         {
             "tripwire" => Tripwire.Run(root),
+            "aot-bootstrap" => Aot.Bootstrap(root),
+            "aot-proof" => Aot.Proof(root),
             "self-check" => SelfCheck.Run(root, full: true),
             "self-check-core" => SelfCheck.Run(root, full: false),
             _ => RunStage(root, word),
@@ -85,9 +87,12 @@ internal static class Cli
                 File.SetUnixFileMode(results, (UnixFileMode)0b111_111_111);
                 Directory.CreateDirectory(tool);
                 File.SetUnixFileMode(tool, (UnixFileMode)0b111_101_101);
-                var embedded = StaleBinary.Read("runner/tools/RunnerTools.cs") ?? throw new InvalidOperationException("tool missing");
-                File.WriteAllBytes(Path.Combine(tool, "RunnerTools.cs"), embedded);
-                File.SetUnixFileMode(Path.Combine(tool, "RunnerTools.cs"), (UnixFileMode)0b110_100_100);
+                foreach (var name in StaleBinary.Names("runner/tools/"))
+                {
+                    var path = Path.Combine(tool, name["runner/tools/".Length..]);
+                    File.WriteAllBytes(path, StaleBinary.Read(name) ?? throw new InvalidOperationException("tool missing"));
+                    File.SetUnixFileMode(path, (UnixFileMode)0b110_100_100);
+                }
             }
             catch (Exception) { Console.Error.WriteLine("runner: cannot create results directory"); return 1; }
 

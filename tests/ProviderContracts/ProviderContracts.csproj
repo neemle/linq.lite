@@ -8,7 +8,9 @@
     <ProjectReference Include="../../src/Linq.Lite.Providers.InMemory/Linq.Lite.Providers.InMemory.csproj" />
   </ItemGroup>
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="../../build/Linq.Lite.Tasks.targets" />
   <Target Name="VSTest" DependsOnTargets="Build">
-    <Exec Command="dotnet &quot;$(TargetPath)&quot; --trx &quot;$(VSTestResultsDirectory)&quot;" />
+    <ItemGroup><_RunArg Include="$(TargetPath);--trx;$(VSTestResultsDirectory)" /></ItemGroup>
+    <LinqLiteRun File="dotnet" Arguments="@(_RunArg)" />
   </Target>
 </Project>

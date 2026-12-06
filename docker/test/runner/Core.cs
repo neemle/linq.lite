@@ -7,8 +7,8 @@ namespace LinqRunner;
 internal static class Core
 {
     internal static readonly string[] Stages = ["lint", "unit", "integration", "production", "security"];
-    internal static readonly string[] Extras = ["self-check", "self-check-core", "tripwire"];
-    internal const string Usage = "Usage: linq-runner {lint|unit|integration|production|security|self-check|self-check-core|tripwire}";
+    internal static readonly string[] Extras = ["self-check", "self-check-core", "tripwire", "aot-bootstrap", "aot-proof"];
+    internal const string Usage = "Usage: linq-runner {lint|unit|integration|production|security|self-check|self-check-core|tripwire|aot-bootstrap|aot-proof}";
 
     // Closed vocabulary, exactly one argument, checked before any process is started.
     internal static bool TryValidate(string[] args, out string word)

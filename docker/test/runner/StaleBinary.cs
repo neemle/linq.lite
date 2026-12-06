@@ -8,6 +8,8 @@ internal static class StaleBinary
 {
     private const string Prefix = "runner/";
 
+    internal static IEnumerable<string> Names(string prefix) => Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(n => n.StartsWith(prefix, StringComparison.Ordinal));
+
     internal static byte[]? Read(string name)
     {
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name);

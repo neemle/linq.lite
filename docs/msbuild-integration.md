@@ -14,4 +14,4 @@ Before compilation the target supplies resolved reference assemblies, defines an
 
 The host currently assumes C# 14 for its proof step; custom language versions, analyzers/source generators added later in compilation, unusual compiler options, project-specific reference aliases and multi-targeting require further validation. The planner supports a subset of LINQ, recorded in the report; Soft is the appropriate mode when fallback is acceptable. Paths passed to the command must not contain shell metacharacters or quotes. This is checkout integration, not a packaged build asset.
 
-`sh docker/test/run.sh production` builds the sample and its linked baseline, runs both and compares stdout. The sample is POSIX-container oriented because the comparison target uses `diff`.
+`artifacts/runner/linq-runner production` (the C# runner; see docker/test/README.md) builds the sample and its linked baseline, runs both and compares stdout. The sample is POSIX-container oriented because the comparison target uses `diff`.
