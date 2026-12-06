@@ -1,6 +1,55 @@
 #!/bin/sh
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+if [ "${1-}" = --red-first ]; then
+    # These independent probes must reject the pre-R2 runner before it is changed.
+    result=0
+    probe=$(mktemp -d)
+    trap 'rm -rf "$probe"' EXIT
+    mkdir "$probe/bin"
+    cat > "$probe/bin/docker" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" >> "$PROBE_LOG"
+case "$1" in
+    info) exit 0 ;;
+    build) printf 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'; exit 0 ;;
+    image) [ "${PROBE_ABSENT-0}" = 0 ] || [ -e "$PROBE_STATE" ] || exit 1; printf 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'; exit 0 ;;
+    pull) [ "${PROBE_PULL_EXIT-0}" = 0 ] || exit "$PROBE_PULL_EXIT"; : > "$PROBE_STATE"; exit 0 ;;
+    run) exit 0 ;;
+esac
+exit 1
+STUB
+    chmod +x "$probe/bin/docker"
+    PROBE_LOG=$probe/log; PROBE_STATE=$probe/state; export PROBE_LOG PROBE_STATE
+    PATH="$probe/bin:$PATH" sh "$root/docker/test/run.sh" security > "$probe/out" 2>&1 || :
+    if [ -e "$root/docker/test/Dockerfile" ] || grep -Eq 'docker (build|buildx|commit|load|import)' "$root/docker/test/lib.sh"; then
+        echo 'RED V1: build or Dockerfile present'; result=1
+    fi
+    if grep -q '^build ' "$probe/log" || ! grep '^run ' "$probe/log" | grep -q -- '--network none.*--pull never'; then
+        echo 'RED V2: build used or pull-never missing'; result=1
+    fi
+    if [ -e "$root/eng/scripts/verify.py" ] || [ -e "$root/docker/test/check-trx.py" ] || [ -e "$root/docker/test/count-packages.py" ] || grep -q python "$root/docker/test/stage.sh"; then
+        echo 'RED V3: Python runner path present'; result=1
+    fi
+    if ! grep -q '^IMAGE: ref=' "$probe/out"; then
+        echo 'RED IMAGE: identity line missing'; result=1
+    fi
+    if grep -q '^pull ' "$probe/log" || grep -q '^build ' "$probe/log" || ! grep -q '^image inspect ' "$probe/log"; then
+        echo 'RED PULL-PRESENT: image inspection or no-pull policy missing'; result=1
+    fi
+    : > "$probe/log"
+    PROBE_ABSENT=1 PATH="$probe/bin:$PATH" sh "$root/docker/test/run.sh" security > "$probe/out" 2>&1 || :
+    if ! grep -q '^pull -q ' "$probe/log" || ! grep -q '^run ' "$probe/log"; then
+        echo 'RED PULL-SUCCESS: absent image was not pulled before run'; result=1
+    fi
+    rm -f "$PROBE_STATE"
+    : > "$probe/log"
+    PROBE_ABSENT=1 PROBE_PULL_EXIT=1 PATH="$probe/bin:$PATH" sh "$root/docker/test/run.sh" security > "$probe/out" 2>&1 || :
+    if ! grep -q '^pull -q ' "$probe/log" || grep -q '^run ' "$probe/log" || ! grep -q 'runner: image pull failed' "$probe/out"; then
+        echo 'RED PULL: conditional digest pull missing'; result=1
+    fi
+    exit "$result"
+fi
 runner=$root/docker/test/run.sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
