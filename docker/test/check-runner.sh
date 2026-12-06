@@ -99,8 +99,11 @@ STUB
 fi
 runner=$root/docker/test/run.sh
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+private_tag=
+trap '[ -z "$private_tag" ] || docker rmi "$private_tag" >/dev/null 2>&1 || :; rm -rf "$tmp"' EXIT
 trap 'exit 130' HUP INT TERM
+shared_tag=mcr.microsoft.com/dotnet/sdk:10.0.100
+shared_before=$(docker image inspect --format '{{.Id}}' "$shared_tag" 2>/dev/null || :)
 fail() { echo "FAIL: $*" >&2; exit 1; }
 scope_check() { grep -q 'CHECKED:' "$1" && grep -q 'NOT CHECKED:' "$1"; }
 assertions=0
@@ -242,13 +245,14 @@ run_container /bin/sh -c 'mkdir -p /tmp/tools /tmp/assets/obj; cp /source/docker
 if docker image inspect mcr.microsoft.com/dotnet/sdk:10.0.302 >/dev/null 2>&1; then
     decoy=$(docker image inspect --format '{{.Id}}' mcr.microsoft.com/dotnet/sdk:10.0.302)
     if [ "$decoy" != "$independent" ]; then
-        trap 'docker tag "$independent" mcr.microsoft.com/dotnet/sdk:10.0.100 >/dev/null; rm -rf "$tmp"' EXIT
-        docker tag "$decoy" mcr.microsoft.com/dotnet/sdk:10.0.100 || fail 'could not set decoy tag'
+        candidate=linq-lite-selfcheck-decoy/sdk:$$-${tmp##*/}
+        if docker image inspect "$candidate" >/dev/null 2>&1; then fail 'private decoy tag already exists'; fi
+        docker tag "$decoy" "$candidate" || fail 'could not set private decoy tag'
+        private_tag=$candidate
+        [ "$(docker image inspect --format '{{.Id}}' "$private_tag")" = "$decoy" ] || fail 'private decoy identity'
+        [ "$(docker run --rm --network none --pull never "$private_tag" dotnet --version)" = '10.0.302' ] || fail 'private tag did not run decoy'
         code=0
         sh "$runner" production > "$tmp/retag" 2>&1 || code=$?
-        docker tag "$independent" mcr.microsoft.com/dotnet/sdk:10.0.100 || fail 'could not restore SDK tag'
-        trap 'rm -rf "$tmp"' EXIT
-        [ "$(docker image inspect --format '{{.Id}}' mcr.microsoft.com/dotnet/sdk:10.0.100)" = "$independent" ] || fail 'SDK tag restore'
         [ "$code" -eq 0 ] && grep -Fxq "IMAGE: ref=$IMAGE_REF id=$independent" "$tmp/retag" || fail 'decoy changed digest run'
         if docker tag "$decoy" "$IMAGE_REF" >"$tmp/out" 2>&1; then fail 'digest tag accepted'; fi
         pass 'digest identity survives decoy tag'
@@ -359,4 +363,7 @@ cp "$root/global.json" "$copy/global.json"
 snapshot "$tmp/after"
 cmp -s "$tmp/before" "$tmp/after" || fail 'host tree changed'
 pass 'host tree unchanged'
+shared_after=$(docker image inspect --format '{{.Id}}' "$shared_tag" 2>/dev/null || :)
+[ "$shared_before" = "$shared_after" ] || fail 'operator SDK tag changed'
+pass 'operator SDK tag unchanged'
 printf 'SELF-CHECK: exit 0, %s assertions, %s skipped\n' "$assertions" "$skipped"
