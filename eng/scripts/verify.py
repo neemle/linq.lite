@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """P0 fixture checks; no test framework or network dependencies."""
-import json, pathlib, subprocess, sys
+import json, os, pathlib, subprocess, sys
 root = pathlib.Path(__file__).resolve().parents[2]
 host = root/'src/Linq.Lite.Build/bin/Debug/net10.0/Linq.Lite.Build.dll'
 fixture = root/'tests/CompilerIntegration/Fixture'
@@ -45,7 +45,7 @@ print('baseline', outputs[0][-1], 'optimized', outputs[1][-1])
 # Differential corpus: the original program itself is the semantic oracle.
 def corpus_build(name, mode, scenario, expect_success=True):
     directory = root/'tests/CompilerIntegration'/name
-    out = artifacts/(name+'-'+mode)
+    out = artifacts/(name.replace('/', '-')+'-'+mode)
     result = subprocess.run(('dotnet', str(host), mode, str(directory), str(out), scenario),
                             cwd=root, text=True, capture_output=True)
     if (result.returncode == 0) != expect_success:
@@ -54,7 +54,7 @@ def corpus_build(name, mode, scenario, expect_success=True):
         for filename in ('Fixture.dll', 'Fixture.pdb', 'Fixture.runtimeconfig.json', 'report.json'):
             assert (out/filename).is_file(), (name, mode, filename)
     else:
-        assert not (out/'Fixture.dll').exists(), (name, mode, 'stale assembly')
+        assert not any(out.iterdir()), (name, mode, 'Strict left output', list(out.iterdir()))
     return out
 
 def corpus_output(directory):
@@ -64,17 +64,50 @@ def separate_allocation(lines):
     allocations = [int(line.partition(':')[2]) for line in lines if line.startswith('allocation:')]
     return [line for line in lines if not line.startswith('allocation:')], allocations
 
-corpus = [corpus_build('Corpus', mode, 'supported') for mode in ('Baseline', 'Soft', 'Strict')]
-for directory in corpus[1:]:
-    queries = json.loads((directory/'report.json').read_text())['queries']
-    assert len(queries) >= 60 and all(query['status'] == 'Compiled' for query in queries), queries
+corpus = [corpus_build('Corpus', mode, 'supported') for mode in ('Baseline', 'Soft')]
+queries = json.loads((corpus[1]/'report.json').read_text())['queries']
+corpus_dir = root/'tests/CompilerIntegration/Corpus'
+entries = []
+for query in queries:
+    location = query['location']
+    filename, line = location.rsplit(':', 1)
+    source = corpus_dir/filename
+    assert source.is_file(), ('unexpected query location', location)
+    shape = source.read_text().splitlines()[int(line)-1].strip()
+    entries.append(location + ' ' + query['status'] + ' ' + shape)
+compiled = sum(q['status'] == 'Compiled' for q in queries)
+fallback = sum(q['status'] == 'Fallback' for q in queries)
+print('COVERAGE: compiled=%d fallback=%d of %d' % (compiled, fallback, len(queries)), flush=True)
+assert compiled + fallback == len(queries) and len(queries) >= 80, queries
 corpus_results = [separate_allocation(corpus_output(p)) for p in corpus]
-assert corpus_results[0][0] == corpus_results[1][0] == corpus_results[2][0], corpus_results
+assert corpus_results[0][0] == corpus_results[1][0], (corpus_results[0][0], corpus_results[1][0])
 assert all(len(result[1]) == 1 for result in corpus_results), corpus_results
-baseline_allocation, soft_allocation, strict_allocation = (result[1][0] for result in corpus_results)
-print('corpus allocation: baseline', baseline_allocation, 'soft', soft_allocation, 'strict', strict_allocation)
+baseline_allocation, soft_allocation = (result[1][0] for result in corpus_results)
+print('corpus allocation: baseline', baseline_allocation, 'soft', soft_allocation)
 assert soft_allocation <= baseline_allocation, (baseline_allocation, soft_allocation)
-assert strict_allocation <= baseline_allocation, (baseline_allocation, strict_allocation)
+
+status_file = corpus_dir/'expected-status.txt'
+actual_status = '\n'.join(entries) + '\n'
+if os.environ.get('CORPUS_UPDATE_STATUS') == '1':
+    status_file.write_text(actual_status)
+    print('STATUS TABLE BEGIN\n' + actual_status + 'STATUS TABLE END', flush=True)
+else:
+    expected_status = status_file.read_text().splitlines()
+    actual_lines = actual_status.splitlines()
+    for index in range(max(len(expected_status), len(actual_lines))):
+        expected = expected_status[index] if index < len(expected_status) else '<missing>'
+        actual = actual_lines[index] if index < len(actual_lines) else '<missing>'
+        assert expected == actual, ('corpus status changed at entry %d: expected %s; actual %s; engine owner: review and update expected-status.txt' % (index + 1, expected, actual))
+
+strict_queries = [q for q in queries if q['location'].startswith('strict-set/')]
+assert strict_queries, 'strict-set must contain reported query sites'
+assert all(q['status'] == 'Compiled' for q in strict_queries), strict_queries
+strict = corpus_build('Corpus/strict-set', 'Strict', 'supported')
+strict_baseline = corpus_build('Corpus/strict-set', 'Baseline', 'supported')
+strict_results = [separate_allocation(corpus_output(p)) for p in (strict_baseline, strict)]
+assert strict_results[0][0] == strict_results[1][0], strict_results
+assert len(strict_results[0][1]) == len(strict_results[1][1]) == 1, strict_results
+assert strict_results[1][1][0] <= strict_results[0][1][0], strict_results
 
 bad_baseline = corpus_build('CorpusUnsupported', 'Baseline', 'unsupported')
 bad_soft = corpus_build('CorpusUnsupported', 'Soft', 'unsupported')
@@ -84,4 +117,4 @@ assert expected == actual, (expected, actual)
 report = json.loads((bad_soft/'report.json').read_text())
 assert any(query['status'] == 'Fallback' for query in report['queries']), report
 assert any(query['status'] == 'Compiled' for query in report['queries']), report
-print('PASS: corpus differential output, mixed Soft fallback, Strict rejection and allocation')
+print('PASS: corpus differential output, status table, Strict set and rejection, allocation')
