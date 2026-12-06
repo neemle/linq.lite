@@ -9,6 +9,10 @@ internal static partial class Program
     static void Value(string name, object value) => Console.WriteLine(name + ":" + Convert.ToString(value, CultureInfo.InvariantCulture));
     static void Error(string name, Action action) { try { action(); Console.WriteLine(name + ":none"); } catch (Exception e) { Console.WriteLine(name + ":" + (e switch { ArgumentNullException => nameof(ArgumentNullException), ArgumentException => nameof(ArgumentException), InvalidOperationException => nameof(InvalidOperationException), OverflowException => nameof(OverflowException), _ => throw new InvalidOperationException("Unexpected exception", e) })); } }
     static IEnumerable<int> Deferred(List<int> source, int min) => source.Where(x => x > min).Select(x => x * 3);
+    static IEnumerable<int> EscapeArray(int[] source, int min) => source.Where(x => x > min).Select(x => x * 3 + 1);
+    static IEnumerable<int> EscapeList(List<int> source, int min) { return source.Where(x => x > min).Select(x => x * 2); }
+    static IEnumerable<int> EscapeNull() => ((int[])null).Where(x => x > 0).Select(x => x);
+    static IEnumerable<int> EscapeIndexed(int[] source) => source.Where((x, i) => i > 0).Select((x, i) => x + i);
     static partial void Extra()
     {
         int[] a = { 4, 1, 3, 1, 2, 4 };
@@ -140,5 +144,43 @@ internal static partial class Program
         Line("skipwhile-effects", a.SkipWhile(x => { Console.WriteLine("skip-probe:" + x); return x != 3; }));
         Line("takewhile-effects", a.TakeWhile(x => { Console.WriteLine("take-probe:" + x); return x != 3; }));
         Line("takewhile-then-sort", a.TakeWhile(x => x != 2).OrderBy(x => x).ToArray());
+        Line("list-skip-take", list.Skip(1).Take(2).Reverse());
+        Line("list-skip-orderby", list.Skip(1).OrderByDescending(x => x));
+        Line("list-take-skip-reverse", list.Take(5).Skip(2).Reverse());
+        Line("takewhile-sort-effects", a.TakeWhile(x => { Console.WriteLine("tws:" + x); return x != 3; }).OrderBy(x => x).Select(x => x * 10).ToArray());
+        Line("skipwhile-sort", a.SkipWhile(x => x > 3).OrderByDescending(x => x).ToList());
+        Line("fused-where-select", a.Where(x => x > 1).Select(x => x * 3));
+        foreach (var fused in a.Where((x, i) => i != 2).Select((x, i) => x * 10 + i).Where(x => x > 5)) Console.WriteLine("fused:" + fused);
+        foreach (var fusedAnon in items.Where(x => x.Group == 1).Select(x => new { x.Name, Twice = x.Value * 2 })) Console.WriteLine("fused-anon:" + fusedAnon.Name + fusedAnon.Twice);
+        foreach (var fusedQuery in from x in a where x % 2 == 0 select x + 1) Console.WriteLine("fused-query:" + fusedQuery);
+        foreach (var none in empty.Where(x => x > 0).Select(x => x)) Console.WriteLine("fused-none:" + none);
+        Error("fused-null-source", () => { foreach (var x in ((int[])null).Where(y => y > 0).Select(y => y)) Console.WriteLine(x); });
+        Error("fused-null-predicate", () => { foreach (var x in a.Where((Func<int, bool>)null).Select(y => y)) Console.WriteLine(x); });
+        Line("escape-array", EscapeArray(a, limit));
+        var escapeTwice = EscapeList(list, 1); Line("escape-first", escapeTwice); list.Add(99); Line("escape-second", escapeTwice);
+        var escapeEnumerators = EscapeArray(a, 0).GetEnumerator(); var escapeEnumerators2 = EscapeArray(a, 0).GetEnumerator(); escapeEnumerators.MoveNext(); escapeEnumerators.MoveNext(); escapeEnumerators2.MoveNext();
+        Value("escape-independent", escapeEnumerators.Current * 100 + escapeEnumerators2.Current);
+        Value("escape-count", EscapeArray(a, 1).Count());
+        Value("escape-skip", EscapeArray(a, 0).Skip(2).First());
+        Error("escape-null", () => EscapeNull());
+        Error("escape-mutate", () => { foreach (var x in EscapeList(list, 0)) list.Add(x); });
+        Value("escape-index", EscapeIndexed(a).Sum());
+        Line("effects-select-skip", a.Select(x => { Console.WriteLine("sel:" + x); return x; }).Skip(1).Take(2));
+        foreach (var simdLength in new[] { 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 33, 100 })
+        {
+            var simdInts = new int[simdLength]; var simdLongs = new long[simdLength];
+            for (var i = 0; i < simdLength; i++) { simdInts[i] = (i * 37) % 11 - 5; simdLongs[i] = (i * 53L) % 13 - 6 + (i == simdLength - 1 ? long.MinValue / 2 : 0); }
+            Value("simd-min-int-" + simdLength, simdInts.Min()); Value("simd-max-int-" + simdLength, simdInts.Max());
+            Value("simd-min-long-" + simdLength, simdLongs.Min()); Value("simd-max-long-" + simdLength, simdLongs.Max());
+            simdInts[simdLength - 1] = int.MinValue; Value("simd-min-tail-" + simdLength, simdInts.Min());
+            simdInts[0] = int.MaxValue; Value("simd-max-head-" + simdLength, simdInts.Max());
+        }
+        Error("simd-min-empty", () => new int[0].Min());
+        Error("simd-max-empty-long", () => new long[0].Max());
+        Line("list-window", list.Skip(1).Take(2).Reverse());
+        Line("list-window-skip-beyond", list.Skip(100).Take(2).Reverse());
+        Line("list-window-take-skip", list.Take(3).Skip(1).Take(5).Reverse());
+        Line("list-window-negative", list.Skip(-3).Take(-1).Reverse());
+        Line("array-window", a.Skip(2).Take(100).Reverse().ToArray());
     }
 }

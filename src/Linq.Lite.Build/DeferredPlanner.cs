@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 // Each operator has its own iterator: this preserves the streaming order and
 // gives every enumeration fresh counters and sets. Validation stays outside
 // the iterator, as it does in Enumerable's public entry points.
-internal static class DeferredPlanner
+internal static partial class DeferredPlanner
 {
     private static bool SafeSortKey(ITypeSymbol type)
     {
@@ -50,7 +50,7 @@ internal static class DeferredPlanner
         out ExpressionSyntax? replacement, out string? helper, out string reason)
     {
         replacement = null; helper = null; reason = "escaping deferred sequence may expose LINQ terminal optimizations";
-        if (!IsKnownConsumer(root, model)) return false;
+        var escaping = !IsKnownConsumer(root, model);
         reason = "deferred shape is not proven";
         var calls = new List<(IMethodSymbol Method, InvocationExpressionSyntax Call, ExpressionSyntax Source, SeparatedSyntaxList<ArgumentSyntax> Args)>();
         ExpressionSyntax cursor = root;
@@ -65,12 +65,18 @@ internal static class DeferredPlanner
             cursor = source;
         }
         calls.Reverse();
+        if (escaping) return TryEscaping(root, calls, cursor, model, id, out replacement, out helper, out reason);
+        if (root.Parent is ForEachStatementSyntax fused && fused.Expression == root && !root.Ancestors().Any(a => a is CheckedExpressionSyntax or CheckedStatementSyntax) && TryFused(calls, cursor, model, id, out replacement, out helper)) { reason = "foreach over a Where/Select chain: struct enumerator, no heap allocation"; return true; }
         if (calls.Where((c, i) => c.Method.Name == "Skip" && calls.Take(i).Any(p => p.Method.Name == "Select")).Any())
         { reason = "Skip can bypass an earlier Select in BCL partitions"; return false; }
         if (calls.Where((c, i) => (c.Method.Name is "Skip" or "Take") && calls.Take(i).Any(p => p.Method.Name is "Concat" or "Zip" or "SelectMany" or "Distinct" or "Reverse")).Any())
         { reason = "partitioning a compound iterator is not proven"; return false; }
-        if (calls.Any(c => c.Method.Name is "Skip" or "Take") && model.GetTypeInfo(cursor).Type is not IArrayTypeSymbol)
-        { reason = "partition enumeration of non-array sources is not proven"; return false; }
+        // BCL partitions of a List/IList read the live list without version checks; a foreach would check them. The two can only differ if user code
+        // runs between two source reads. A lambda-free Skip/Take prefix that is consumed whole by Reverse/OrderBy (which buffer before any user code) cannot be interleaved.
+        var lastPartition = calls.FindLastIndex(c => c.Method.Name is "Skip" or "Take");
+        if (lastPartition >= 0 && model.GetTypeInfo(cursor).Type is not IArrayTypeSymbol && !QueryPlanner.IsOverridden(cursor) &&
+            !(calls.Take(lastPartition + 1).All(c => c.Method.Name is "Skip" or "Take") && lastPartition + 1 < calls.Count && calls[lastPartition + 1].Method.Name is "Reverse" or "OrderBy" or "OrderByDescending"))
+        { reason = "partition enumeration of non-array sources is not proven (NFR-010 collection mutation: user code could run between source reads)"; return false; }
         if (calls.Count == 0 || root.Ancestors().Any(a => a is CheckedExpressionSyntax or CheckedStatementSyntax)) return false;
         string Type(ITypeSymbol t) => t.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         bool Valid(ITypeSymbol t) => !t.IsRefLikeType && t.TypeKind is not (TypeKind.Error or TypeKind.Dynamic) &&
@@ -84,7 +90,7 @@ internal static class DeferredPlanner
             var name = method.Name;
             if (name is "OrderBy" or "OrderByDescending")
             {
-                if (calls.Take(i).Any(s => s.Method.Name is not ("Where" or "Select")) || (model.GetTypeInfo(cursor).Type is not IArrayTypeSymbol && !QueryPlanner.IsOverridden(cursor)) || method.TypeArguments.Length != 2 || Anonymous(method.TypeArguments[0])) return false;
+                if (calls.Take(i).Any(s => s.Method.Name is not ("Where" or "Select" or "Skip" or "Take")) || (model.GetTypeInfo(cursor).Type is not IArrayTypeSymbol and not INamedTypeSymbol { OriginalDefinition.MetadataName: "List`1", ContainingNamespace.Name: "Generic" } && !QueryPlanner.IsOverridden(cursor)) || method.TypeArguments.Length != 2 || Anonymous(method.TypeArguments[0])) return false;
                 int end = i + 1;
                 while (end < calls.Count && calls[end].Method.Name is "ThenBy" or "ThenByDescending") end++;
                 var order = calls.GetRange(i, end - i);

@@ -94,6 +94,8 @@ internal static class QueryPlanner
         { reason = "source may be a LINQ iterator with optimized count behavior"; return false; }
         if (terminal == "ToDictionary" && sourceType is not IArrayTypeSymbol)
         { reason = "dictionary creation is limited to direct array sources"; return false; }
+        if (steps.Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsOverridden(cursor) && steps.Any(s => s.Args.Any(a => a.Expression is LambdaExpressionSyntax)))
+        { reason = "partition of a non-array source with user code in the chain: BCL partitions skip List version checks (NFR-010 collection mutation)"; return false; }
         var manyCount = steps.Count(s => s.Method.Name == "SelectMany");
         if (manyCount != 0 && (manyCount != 1 || steps[0].Method.Name != "SelectMany" || steps.Any(s => s.Method.Name is "Take" or "TakeWhile")))
         { reason = "SelectMany shape requires unsupported nested control flow"; return false; }
@@ -123,7 +125,6 @@ internal static class QueryPlanner
             bufferCount = 1;
             while (bufferStart + bufferCount < steps.Count && steps[bufferStart + bufferCount].Method.Name is "ThenBy" or "ThenByDescending") bufferCount++;
         }
-        if (bufferCount != 0 && steps.Take(bufferStart).Any(s => s.Method.Name == "TakeWhile")) { reason = "TakeWhile before a buffering operator is not proven"; return false; }
         if (terminal is "Last" or "LastOrDefault" && steps.Count != 1) { reason = "BCL Last may use a different evaluation strategy after other operators"; return false; }
         var directOrderedCount = bufferStart == 0 && bufferCount == 1 && steps.Count == 2 && sourceType is IArrayTypeSymbol && terminal is "Any" or "Count" && steps[^1].Args.Count == 0;
         var directOrderedFirst = bufferStart == 0 && bufferCount == 1 && steps.Count == 2 && sourceType is IArrayTypeSymbol && terminal is "First" or "FirstOrDefault" && steps[^1].Args.Count == 0 &&
@@ -233,7 +234,7 @@ internal static class QueryPlanner
                 case "Where": target.AppendLine($"if (!__arg{i}_0({valueArgs})) goto {next};"); break;
                 case "Select": target.AppendLine($"var __value{i} = __arg{i}_0({valueArgs});"); current = $"__value{i}"; break;
                 case "SelectMany": target.AppendLine($"foreach (var __many{i} in __arg{i}_0({current})) {{"); current = $"__many{i}"; break;
-                case "TakeWhile": target.AppendLine($"if (!__arg{i}_0({current})) goto __done;"); break;
+                case "TakeWhile": target.AppendLine($"if (!__arg{i}_0({current})) goto {(ReferenceEquals(target, prefixOperations) ? "__prefix_break" : "__done")};"); break;
                 case "SkipWhile": target.AppendLine($"if (__skipping{i}) {{ if (__arg{i}_0({current})) goto {next}; __skipping{i} = false; }}"); break;
                 case "Distinct": target.AppendLine($"if (!__set{i}.Add({current})) goto {next};"); break;
                 case "Skip": target.AppendLine($"if (__remaining{i} > 0) {{ __remaining{i}--; goto {next}; }}"); break;
@@ -258,6 +259,13 @@ internal static class QueryPlanner
             if (numericType is INamedTypeSymbol nt && nt.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
             { nullableNumeric = true; numericType = nt.TypeArguments[0]; }
             if (numericType.SpecialType is not (SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal)) return false;
+        }
+        if (terminal is "Min" or "Max" && steps.Count == 1 && last.Args.Count == 0 && !nullableNumeric && numericType!.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 && sourceType is IArrayTypeSymbol { Rank: 1 })
+        {
+            helper = $"internal static {TypeName(last.Method.ReturnType)} Query{id}({TypeName(sourceType)} __source) {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); return global::LinqLiteSimd.{terminal}(__source); }}";
+            replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({SourceText(cursor)})");
+            reason = "vectorized reduction with scalar tail (spec 15.4), BCL-equal result";
+            return true;
         }
         var resultType = TypeName(last.Method.ReturnType);
         var elementType = TypeName(last.Input);
@@ -310,18 +318,31 @@ internal static class QueryPlanner
             if (bufferStart == 0)
             {
                 body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{inputType}> __bufferCollection) {{ __buffer = new {inputType}[__bufferCollection.Count]; if (__buffer.Length != 0) __bufferCollection.CopyTo(__buffer, 0); }}");
-                body.AppendLine($"else {{ var __items = new global::System.Collections.Generic.List<{inputType}>(); foreach (var __value in __source) __items.Add(__value); __buffer = __items.ToArray(); }}");
+                body.AppendLine($"else {{ var __items = new global::LinqLiteArrayBuilder<{inputType}>(); foreach (var __value in __source) __items.Add(__value); __buffer = __items.ToArray(); }}");
+            }
+            else if (steps.Take(bufferStart).All(p => p.Method.Name is "Skip" or "Take") && (sourceType is IArrayTypeSymbol { Rank: 1 } || sourceType is INamedTypeSymbol { OriginalDefinition.MetadataName: "List`1" }))
+            {
+                // Lambda-free Skip/Take window consumed whole: nothing can mutate the source between reads, so one range copy is equivalent (and exact-size).
+                body.AppendLine($"int __start = 0; int __count = {(sourceType is IArrayTypeSymbol ? "__source.Length" : "__source.Count")};");
+                for (var j = 0; j < bufferStart; j++)
+                    body.AppendLine(steps[j].Method.Name == "Skip"
+                        ? $"{{ int __n = __arg{j}_0; if (__n > 0) {{ if (__n > __count) __n = __count; __start += __n; __count -= __n; }} }}"
+                        : $"{{ int __n = __arg{j}_0; if (__n < 0) __n = 0; if (__n < __count) __count = __n; }}");
+                body.AppendLine(sourceType is IArrayTypeSymbol
+                    ? $"__buffer = new {inputType}[__count]; global::System.Array.Copy(__source, __start, __buffer, 0, __count);"
+                    : $"__buffer = new {inputType}[__count]; __source.CopyTo(__start, __buffer, 0, __count);");
             }
             else
             {
-                body.AppendLine($"var __items = new global::System.Collections.Generic.List<{inputType}>(); foreach (var __item in __source) {{");
+                body.AppendLine($"var __items = new global::LinqLiteArrayBuilder<{inputType}>(); foreach (var __item in __source) {{");
                 body.Append(prefixOperations);
                 body.AppendLine($"__items.Add({prefixCurrent}); __prefix_next:;");
                 for (var j = 0; j < bufferStart; j++) if (steps[j].Method.Name == "Take") body.AppendLine($"if (__remaining{j} <= 0) break;");
-                body.AppendLine("} __buffer = __items.ToArray();");
+                body.AppendLine("} __prefix_break:; __buffer = __items.ToArray();");
             }
             body.AppendLine("int __bn = __buffer.Length;");
             if (steps[bufferStart].Method.Name == "Reverse") body.AppendLine("global::System.Array.Reverse(__buffer);");
+            if (steps[bufferStart].Method.Name == "Reverse" && terminal == "ToArray" && steps.Count == bufferStart + 2) body.AppendLine("return __buffer;");
             else
             {
                 for (var j = 0; j < bufferCount; j++)

@@ -8,6 +8,8 @@ internal static class Program
     private const int Size = 100_000;
     private static long sink;
 
+    private static IEnumerable<int> Escaping(int[] source, int minimum) => source.Where(x => x > minimum).Select(x => x * 2);
+
     private static void Report(string name, int iterations, Func<long> body)
     {
         sink += body(); // warm-up: JIT, static lambda caches
@@ -46,6 +48,13 @@ internal static class Program
         Report("items-orderby-thenby-select-toarray", 50, () => items.OrderBy(x => x.Group).ThenBy(x => x.Value).Select(x => x.Value).ToArray().Length);
         Report("foreach-where-select", N, () => { long s = 0; foreach (var v in data.Where(x => x > limit).Select(x => x + 1)) s += v; return s; });
         Report("query-syntax-foreach", N, () => { long s = 0; foreach (var v in from x in data where x > limit select x * 2) s += v; return s; });
+        var dataList = new List<int>(data);
+        Report("takewhile-orderby-toarray", 10, () => data.TakeWhile(x => x != 12345).OrderBy(x => x).ToArray().Length);
+        Report("list-skip-take-reverse-toarray", 200, () => dataList.Skip(10).Take(1000).Reverse().ToArray().Length);
+        Report("escaping-where-select-foreach", N, () => { long s = 0; foreach (var v in Escaping(data, limit)) s += v; return s; });
+        Report("escaping-where-select-sum", N, () => Escaping(data, limit).Sum());
+        Report("foreach-three-stages", N, () => { long s = 0; foreach (var v in data.Where(x => x > limit).Select(x => x * 2).Where(x => x % 3 == 0)) s += v; return s; });
+        Report("let-query-foreach", N, () => { long s = 0; foreach (var v in from x in data let y = x * 2 where y > limit select y + 1) s += v; return s; });
         Console.WriteLine("SINK " + sink);
     }
 }
