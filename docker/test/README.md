@@ -18,12 +18,18 @@ The empty local feed is sufficient only for the current package-free tree. Befor
 
 ## Residuals
 
-- The verdict is evidence about accidents, not adversaries: a hostile test project that reports matching success can forge the console, TRX and built assembly evidence. The offline positive control uses a small executable test and writes its own test report.
+- A consistent forgery turns `unit` green. A project that makes `dotnet test` exit 0, executes no test, and writes a TRX with matching counters, prints one VSTest-shaped summary line and leaves one file whose name the TRX cites (a one-line file under `bin/` is enough) gets `Executed 1 tests; failed 0.` with zero tests run; this was reproduced during QA with a few MSBuild lines. The checker therefore rejects forgeries that are inconsistent, each arm being tested on its own (passed counter, executed and failed counters, console summary present, console versus TRX, assembly name), but not a consistent one: every input of the cross-check is project-controlled. The requirement that a forged TRX must not turn `unit` green holds for those inconsistent forgeries only. Closing the gap needs the tests to run under a harness the runner owns (T17 in the Architecture Decision); that is not designed. `security` has the same limit: forged `obj/project.assets.json` files give any package count.
+- The verdict is evidence about accidents, not adversaries. A single matching assembly name in a single TRX satisfies the assembly arm for the whole run; there is no per-project expectation (LINQ-16).
+- The results path is handed to project code as its results directory, so it is visible to it and is not an integrity control; the random suffix only avoids collisions.
+- The helper that checks the results is read by the host from the checkout and piped to the second container. It is separate from project code in the first container, but not from a hostile checkout, which is out of scope.
+- The positive control, `fixtures/real`, is a console program that writes its own TRX and prints a VSTest-shaped line. It is not a test-framework run: it shows that a run which executes and reports consistently passes offline and that each checker arm can fail, not that VSTest, MSTest or xUnit output parses (LINQ-16).
+- There is no results quota. Project code can write to the results directory, which is host temporary storage, until the disk is full or `run.sh` exits.
+- `kill -9` of `run.sh` skips its cleanup: the results directory stays, and so does the running container (random name, no label, no timeout). `run.sh` also exits on HUP, INT and TERM only after the foreground container returns, so a hung or hostile stage defers the cleanup indefinitely. Neither container has a timeout, name or label (LINQ-18).
 - Base-image advisories are not checked (LINQ-20); review of changes to the digest is the pin control.
 - The `CHECKED` line states scope before commands run, not success; use the exit code and output for the result.
 - The stage checks `/source` and nested mounts are read-only. Kernels older than 5.12 were only simulated with a writable submount.
 - An OOM kill or daemon death after startup may have no `runner:` marker; any nonzero exit means not passed.
 - The whole repository root, including ignored files, is mounted and copied; LINQ-17 tracks replacing that boundary.
-- Validation has covered aarch64 and the containerd image store only; amd64, native Linux and hosted CI remain unchecked.
+- Validation has covered aarch64 and the containerd image store on Docker Desktop for macOS only; amd64, native Linux and hosted CI remain unchecked. In particular the non-root results exchange and the self-check's use of `${TMPDIR:-/tmp}`, its invoking-user utility containers and its pull of the pinned digest were emulated or run on macOS, not on Linux; the first GitHub-hosted run is their real test.
 - The two file-based C# tools are not style-checked by `lint`.
 - The network isolation probe has an invalid-command control, but no network-enabled positive control.

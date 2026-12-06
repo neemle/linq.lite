@@ -222,9 +222,9 @@ grep -Fq 'runner: NO-TESTS-EXECUTED or invalid/failing TRX: missing passed' "$tm
 pass 'first-container pre-built checker replacement rejected'
 printf '%s\n' '<Solution><Project Path="docker/test/fixtures/real/real.csproj" /></Solution>' > "$copy/Linq.Lite.slnx"
 sed -e '/<Exec Command=/i\    <WriteLinesToFile File="/tmp/tools/runner-tools.cs" Overwrite="true" Lines="tampered" />' -e '/<Exec Command=/i\    <Exec Command="grep -qx tampered /tmp/tools/runner-tools.cs" />' -e '/<Exec Command=/i\    <Message Importance="high" Text="LINQ12-TAMPER-OBSERVED" />' "$root/docker/test/fixtures/real/real.csproj" > "$copy/docker/test/fixtures/real/real.csproj"
-sh "$copy/docker/test/run.sh" unit > "$tmp/real-output" 2>&1 || { cat "$tmp/real-output"; fail 'real test positive control'; }
+sh "$copy/docker/test/run.sh" unit > "$tmp/real-output" 2>&1 || { cat "$tmp/real-output"; fail 'offline executable positive control'; }
 grep -q 'LINQ12-TAMPER-OBSERVED' "$tmp/real-output" || fail 'positive control: checker source overwrite was not applied in the first container'
-pass 'real test positive control survives helper tampering'
+pass 'offline executable positive control (a console program that writes its own TRX, not a test-framework run) survives helper tampering'
 sed 's/Passed: 1/Passed: 2/' "$root/docker/test/fixtures/real/Program.cs" > "$copy/docker/test/fixtures/real/Program.cs"
 sh "$copy/docker/test/run.sh" unit > "$tmp/mismatch-output" 2>&1 && fail 'console mismatch accepted'
 grep -q 'runner:.*mismatch' "$tmp/mismatch-output" || fail 'console mismatch reason'

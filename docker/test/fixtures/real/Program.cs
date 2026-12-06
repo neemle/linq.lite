@@ -1,3 +1,4 @@
+// Offline positive control: a console program that writes its own TRX and prints a VSTest-shaped summary line. It is not a test-framework run.
 using System;
 using System.IO;
 
