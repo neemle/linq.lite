@@ -13,9 +13,9 @@ internal static class DeferredPlanner
         return type.TypeKind == TypeKind.Enum || type.SpecialType is SpecialType.System_Boolean or SpecialType.System_Char or SpecialType.System_Byte or SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64 or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal or SpecialType.System_String or SpecialType.System_DateTime || type.ToDisplayString() is "System.Guid" or "System.DateTimeOffset" or "System.TimeSpan";
     }
 
-    private static bool IsJoinConsumer(InvocationExpressionSyntax root, SemanticModel model)
+    private static bool IsJoinConsumer(ExpressionSyntax root, SemanticModel model)
     {
-        if (model.GetTypeInfo(root).Type is not INamedTypeSymbol resultType || resultType.OriginalDefinition.ToDisplayString() != "System.Collections.Generic.IEnumerable<T>") return false;
+        if (model.GetTypeInfo(root).ConvertedType is not INamedTypeSymbol resultType || resultType.OriginalDefinition.ToDisplayString() != "System.Collections.Generic.IEnumerable<T>") return false;
         if (root.Parent is not ArgumentSyntax argument || argument.NameColon != null || argument.Parent is not ArgumentListSyntax list || list.Arguments.Any(a => a.NameColon != null) || list.Parent is not InvocationExpressionSyntax call || model.GetSymbolInfo(call).Symbol is not IMethodSymbol consumer || consumer.ReducedFrom != null) return false;
         var index = list.Arguments.IndexOf(argument);
         if (index < 0 || index >= consumer.Parameters.Length || consumer.IsAsync || consumer.IsVirtual || consumer.IsAbstract || consumer.IsOverride || consumer.Parameters.Any(p => p.IsOptional || p.IsParams || p.RefKind != RefKind.None) || consumer.DeclaringSyntaxReferences.Length != 1 || consumer.DeclaringSyntaxReferences[0].GetSyntax() is not MethodDeclarationSyntax declaration || declaration.Modifiers.Any(SyntaxKind.AsyncKeyword)) return false;
@@ -31,11 +31,25 @@ internal static class DeferredPlanner
         return type?.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>";
     }
 
+    // The sequence is consumed in place by a foreach or a string.Join-style
+    // IEnumerable parameter, or it is held by a single-use IEnumerable<T> local
+    // whose only reference is such a consumer (the lambdas stay closures).
+    private static bool IsKnownConsumer(InvocationExpressionSyntax root, SemanticModel model)
+    {
+        if (root.Parent is ForEachStatementSyntax foreachNode && foreachNode.Expression == root) return true;
+        if (IsJoinConsumer(root, model)) return true;
+        if (root.Parent is not EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax declarator } || declarator.Parent is not VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax declaration } || declaration.Modifiers.Count != 0) return false;
+        if (model.GetDeclaredSymbol(declarator) is not ILocalSymbol local || local.Type is not INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Collections_Generic_IEnumerable_T } || declaration.Parent is not BlockSyntax block) return false;
+        var uses = block.DescendantNodes().OfType<IdentifierNameSyntax>().Where(n => SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(n).Symbol, local)).ToArray();
+        if (uses.Length != 1 || model.GetTypeInfo(root).Type is not INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Collections_Generic_IEnumerable_T }) return false;
+        return uses[0].Parent is ForEachStatementSyntax each && each.Expression == uses[0] || IsJoinConsumer(uses[0], model);
+    }
+
     internal static bool TryRewrite(InvocationExpressionSyntax root, SemanticModel model, int id,
         out ExpressionSyntax? replacement, out string? helper, out string reason)
     {
         replacement = null; helper = null; reason = "escaping deferred sequence may expose LINQ terminal optimizations";
-        if ((root.Parent is not ForEachStatementSyntax foreachNode || foreachNode.Expression != root) && !IsJoinConsumer(root, model)) return false;
+        if (!IsKnownConsumer(root, model)) return false;
         reason = "deferred shape is not proven";
         var calls = new List<(IMethodSymbol Method, InvocationExpressionSyntax Call, ExpressionSyntax Source, SeparatedSyntaxList<ArgumentSyntax> Args)>();
         ExpressionSyntax cursor = root;
@@ -141,6 +155,13 @@ internal static class DeferredPlanner
             {
                 if (method.TypeArguments.Length != 1 || args.Count != 1 || ps.Length != 1) return false;
                 body = $"internal static global::System.Collections.Generic.IEnumerable<T> {n}<T>(global::System.Collections.Generic.IEnumerable<T> s, global::System.Collections.Generic.IEnumerable<T> second) {{ global::System.ArgumentNullException.ThrowIfNull(s, \"first\"); global::System.ArgumentNullException.ThrowIfNull(second, \"second\"); return Iterator(); global::System.Collections.Generic.IEnumerable<T> Iterator() {{ foreach (var x in s) yield return x; foreach (var x in second) yield return x; }} }}";
+            }
+            else if (name == "Join")
+            {
+                if (method.TypeArguments.Length != 4 || args.Count != 4 || ps.Length != 4 || !SafeSortKey(method.TypeArguments[2]) || args.Skip(1).Any(a => a.Expression is not LambdaExpressionSyntax)) return false;
+                // Mirrors the BCL join iterator: the first outer element is pulled before the inner lookup is built,
+                // an empty lookup ends the sequence without evaluating any outer key, and null keys never match.
+                body = $"internal static global::System.Collections.Generic.IEnumerable<R> {n}<O,I,K,R>(global::System.Collections.Generic.IEnumerable<O> outer, global::System.Collections.Generic.IEnumerable<I> inner, global::System.Func<O,K> ok, global::System.Func<I,K> ik, global::System.Func<O,I,R> rs) {{ global::System.ArgumentNullException.ThrowIfNull(outer, \"outer\"); global::System.ArgumentNullException.ThrowIfNull(inner, \"inner\"); global::System.ArgumentNullException.ThrowIfNull(ok, \"outerKeySelector\"); global::System.ArgumentNullException.ThrowIfNull(ik, \"innerKeySelector\"); global::System.ArgumentNullException.ThrowIfNull(rs, \"resultSelector\"); return Iterator(); global::System.Collections.Generic.IEnumerable<R> Iterator() {{ using var e = outer.GetEnumerator(); if (!e.MoveNext()) yield break; var lookup = new global::System.Collections.Generic.Dictionary<K, global::System.Collections.Generic.List<I>>(); foreach (var i in inner) {{ var k = ik(i); if (k is null) continue; if (!lookup.TryGetValue(k, out var bucket)) {{ bucket = new global::System.Collections.Generic.List<I>(); lookup.Add(k, bucket); }} bucket.Add(i); }} if (lookup.Count == 0) yield break; do {{ var o = e.Current; var k = ok(o); if (k is not null && lookup.TryGetValue(k, out var matches)) foreach (var m in matches) yield return rs(o, m); }} while (e.MoveNext()); }} }}";
             }
             else return false;
             expression = $"global::LinqLiteGenerated.{n}{generic}({expression}{(args.Count == 0 ? "" : ", " + string.Join(", ", rewrittenArgs.Select(a => a.ToString())))})";

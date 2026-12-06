@@ -118,6 +118,8 @@ try
     var compiled = queries.Count(q => q.GetProperty("status").GetString() == "Compiled");
     var fallback = queries.Count(q => q.GetProperty("status").GetString() == "Fallback");
     Console.WriteLine($"COVERAGE: compiled={compiled} fallback={fallback} of {queries.Length}");
+    foreach (var query in queries.Where(q => q.GetProperty("status").GetString() == "Fallback"))
+        Console.WriteLine("FALLBACK-REASON: " + query.GetProperty("location").GetString() + ": " + query.GetProperty("reason").GetString());
     Assert(compiled + fallback == queries.Length && queries.Length >= 80, corpusReport.RootElement.ToString());
     var corpusResults = corpus.Select(p => SeparateAllocation(CorpusOutput(p))).ToArray();
     Assert(corpusResults[0].Lines.SequenceEqual(corpusResults[1].Lines), "corpus differential output changed");
@@ -138,6 +140,7 @@ try
     {
         var expectedStatus = Lines(File.ReadAllText(statusFile));
         var actualLines = Lines(actualStatus);
+        if (!expectedStatus.SequenceEqual(actualLines)) Console.WriteLine("STATUS TABLE ACTUAL BEGIN\n" + actualStatus + "STATUS TABLE ACTUAL END");
         for (var index = 0; index < Math.Max(expectedStatus.Length, actualLines.Length); index++)
         {
             var expected = index < expectedStatus.Length ? expectedStatus[index] : "<missing>";

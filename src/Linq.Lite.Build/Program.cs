@@ -57,6 +57,7 @@ var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSev
 if (errors.Length != 0) { foreach (var e in errors) Console.Error.WriteLine(e); return 1; }
 var records = new List<object>();
 var helpers = new List<string>();
+var queryReasons = new Dictionary<string, string>(StringComparer.Ordinal);
 string GeneratedSource(IEnumerable<string> emitted)
 {
     var parts = emitted.ToArray();
@@ -83,11 +84,11 @@ if (mode != "Baseline")
         foreach (var span in spans)
         {
             var rootNode = currentTree.GetRoot();
-            var query = rootNode.FindNode(span) as QueryExpressionSyntax;
+            var query = rootNode.FindNode(span, getInnermostNodeForTie: true).AncestorsAndSelf().OfType<QueryExpressionSyntax>().FirstOrDefault(n => n.Span == span);
             if (query == null) continue;
             var model = compilation.GetSemanticModel(currentTree);
             var lowered = QuerySyntaxLowering.Lower(query, model);
-            if (lowered == null) continue;
+            if (lowered == null) { queryReasons[$"{currentTree.FilePath}:{query.GetLocation().GetLineSpan().StartLinePosition.Line + 1}"] = "query clause shape is not lowered"; continue; }
             var outer = query.Ancestors().OfType<InvocationExpressionSyntax>().TakeWhile(i => i.Expression is MemberAccessExpressionSyntax m && m.Expression.Span.Contains(query.Span)).LastOrDefault();
             if (outer == null && (query.Parent is not ForEachStatementSyntax each || each.Expression != query) && (query.Parent is not ArgumentSyntax argument || argument.Expression != query)) continue;
             ExpressionSyntax target = (ExpressionSyntax?)outer ?? query;
@@ -96,9 +97,9 @@ if (mode != "Baseline")
             var candidateTree = currentTree.WithRootAndOptions(rootNode.ReplaceNode(target, candidate), currentTree.Options);
             var candidateCompilation = compilation.ReplaceSyntaxTree(currentTree, candidateTree);
             var candidateRoot = candidateTree.GetRoot().GetAnnotatedNodes(marker).OfType<InvocationExpressionSyntax>().Single();
-            if (!QueryPlanner.TryRewrite(candidateRoot, candidateCompilation.GetSemanticModel(candidateTree), helpers.Count, out var expression, out var helper, out var reason)) continue;
+            if (!QueryPlanner.TryRewrite(candidateRoot, candidateCompilation.GetSemanticModel(candidateTree), helpers.Count, out var expression, out var helper, out var reason)) { queryReasons[$"{currentTree.FilePath}:{query.GetLocation().GetLineSpan().StartLinePosition.Line + 1}"] = reason; continue; }
             var rewrittenRoot = candidateTree.GetRoot().ReplaceNode(candidateRoot, expression!.WithTriviaFrom(target));
-            if (!CompilesWithHelper(candidateCompilation, candidateTree, rewrittenRoot, helper!)) continue;
+            if (!CompilesWithHelper(candidateCompilation, candidateTree, rewrittenRoot, helper!)) { queryReasons[$"{currentTree.FilePath}:{query.GetLocation().GetLineSpan().StartLinePosition.Line + 1}"] = "lowered query helper could not be compiled"; continue; }
             var rewrittenTree = candidateTree.WithRootAndOptions(rewrittenRoot, candidateTree.Options);
             compilation = candidateCompilation.ReplaceSyntaxTree(candidateTree, rewrittenTree);
             currentTree = rewrittenTree;
@@ -124,7 +125,7 @@ foreach (var tree in compilation.SyntaxTrees.ToArray())
         if (mode != "Baseline" && supported) { replacements[node] = expression!.WithTriviaFrom(node); helpers.Add(helper!); }
     }
     foreach (var query in tree.GetRoot().DescendantNodes().OfType<QueryExpressionSyntax>())
-        records.Add(new { location = $"{tree.FilePath}:{query.GetLocation().GetLineSpan().StartLinePosition.Line + 1}", status = mode == "Baseline" ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = "query-expression lowering is not supported", allocation = "ExternalUnknown", rule = "none" });
+        records.Add(new { location = $"{tree.FilePath}:{query.GetLocation().GetLineSpan().StartLinePosition.Line + 1}", status = mode == "Baseline" ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = queryReasons.GetValueOrDefault($"{tree.FilePath}:{query.GetLocation().GetLineSpan().StartLinePosition.Line + 1}") ?? "query-expression lowering is not supported", allocation = "ExternalUnknown", rule = "none" });
     foreach (var expression in tree.GetRoot().DescendantNodes().OfType<ExpressionSyntax>().Where(expression =>
         (expression is MemberAccessExpressionSyntax || expression is IdentifierNameSyntax) && expression.Parent is not MemberAccessExpressionSyntax &&
         !(expression.Parent is InvocationExpressionSyntax call && call.Expression == expression) && QueryPlanner.IsLinq(model.GetSymbolInfo(expression).Symbol)))
