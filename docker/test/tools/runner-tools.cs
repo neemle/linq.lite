@@ -89,8 +89,9 @@ try
                     consoleFailed += f;
                     consolePassed += p;
                 }
-                if (summaries.Count == 0 || consolePassed != passed || consoleFailed != failed || consolePassed + consoleFailed != executed)
-                    throw new FormatException("console/TRX mismatch or missing test summary");
+                if (summaries.Count == 0) throw new FormatException("missing console test summary");
+                if (consolePassed != passed || consoleFailed != failed || consolePassed + consoleFailed != executed)
+                    throw new FormatException("console/TRX mismatch");
             }
             Console.WriteLine($"Executed {executed} tests; failed {failed}.");
         }

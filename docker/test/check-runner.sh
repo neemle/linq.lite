@@ -221,6 +221,21 @@ sh "$copy/docker/test/run.sh" unit > "$tmp/mismatch-output" 2>&1 || code=$?
 grep -Fq 'Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1' "$tmp/mismatch-output" || fail 'consistent console summary missing from the 5-versus-1 case'
 grep -Fq 'invalid/failing TRX: console/TRX mismatch' "$tmp/mismatch-output" || fail 'TRX 5 versus console 1 not rejected by the TRX-versus-console comparison'
 pass 'TRX count differing from a consistent console summary rejected by the comparison arm'
+# Each remaining checker arm gets its own case, with every other arm satisfied: the assembly name, the executed count and the console line stay consistent.
+sed 's/ passed=\\"1\\"//' "$root/docker/test/fixtures/real/Program.cs" > "$copy/docker/test/fixtures/real/Program.cs"
+if grep -Fq 'passed=' "$copy/docker/test/fixtures/real/Program.cs"; then fail 'TRX without a passed counter fixture was not built'; fi
+code=0
+sh "$copy/docker/test/run.sh" unit > "$tmp/mismatch-output" 2>&1 || code=$?
+[ "$code" -ne 0 ] || fail 'TRX without a passed counter accepted'
+grep -Fq 'invalid/failing TRX: missing passed' "$tmp/mismatch-output" || fail 'TRX without a passed counter not rejected by the passed-counter arm'
+pass 'TRX without a passed counter rejected by the passed-counter arm'
+sed '/Console.WriteLine/d' "$root/docker/test/fixtures/real/Program.cs" > "$copy/docker/test/fixtures/real/Program.cs"
+if grep -Fq 'Console.WriteLine' "$copy/docker/test/fixtures/real/Program.cs"; then fail 'no-console-summary fixture was not built'; fi
+code=0
+sh "$copy/docker/test/run.sh" unit > "$tmp/mismatch-output" 2>&1 || code=$?
+[ "$code" -ne 0 ] || fail 'run without a console test summary accepted'
+grep -Fq 'invalid/failing TRX: missing console test summary' "$tmp/mismatch-output" || fail 'run without a console summary not rejected by the missing-summary arm'
+pass 'run without a console test summary rejected by the missing-summary arm'
 cp "$root/docker/test/fixtures/real/Program.cs" "$copy/docker/test/fixtures/real/Program.cs"
 cp "$root/docker/test/fixtures/real/real.csproj" "$copy/docker/test/fixtures/real/real.csproj"
 cp "$root/Linq.Lite.slnx" "$copy/Linq.Lite.slnx"
