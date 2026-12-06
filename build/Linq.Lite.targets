@@ -1,0 +1,6 @@
+<Project>
+  <Target Name="LinqLiteValidateConfiguration" BeforeTargets="CoreCompile" Condition="'$(LinqLiteEnabled)' == 'true'">
+    <Error Condition="'$(LinqLiteMode)' != 'Soft' and '$(LinqLiteMode)' != 'Strict'" Text="LL9001: LinqLiteMode must be Soft or Strict." />
+    <Error Text="LL9001: Automatic source integration is not implemented. Run the Linq.Lite host manually; see build/NOTES-C.md." />
+  </Target>
+</Project>

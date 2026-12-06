@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <LinqLiteMode Condition="'$(LinqLiteMode)' == ''">Soft</LinqLiteMode>
+    <LinqLiteEnabled Condition="'$(LinqLiteEnabled)' == ''">false</LinqLiteEnabled>
+  </PropertyGroup>
+</Project>
