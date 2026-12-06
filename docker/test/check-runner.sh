@@ -200,6 +200,15 @@ sed 's/real.dll/missing.dll/' "$root/docker/test/fixtures/real/Program.cs" > "$c
 sh "$copy/docker/test/run.sh" unit > "$tmp/mismatch-output" 2>&1 && fail 'missing test assembly accepted'
 grep -q 'runner:.*test assembly' "$tmp/mismatch-output" || fail 'missing test assembly reason'
 pass 'console mismatch and missing assembly rejected'
+# The console line stays internally consistent (Passed: 1, Total: 1), so the per-line arithmetic arm cannot fire; only the TRX-versus-console comparison can reject this.
+sed 's/executed=\\"1\\" passed=\\"1\\"/executed=\\"5\\" passed=\\"5\\"/' "$root/docker/test/fixtures/real/Program.cs" > "$copy/docker/test/fixtures/real/Program.cs"
+grep -Fq 'executed=\"5\" passed=\"5\"' "$copy/docker/test/fixtures/real/Program.cs" || fail 'TRX 5-versus-console 1 fixture was not built'
+code=0
+sh "$copy/docker/test/run.sh" unit > "$tmp/mismatch-output" 2>&1 || code=$?
+[ "$code" -ne 0 ] || fail 'TRX count differing from a consistent console summary accepted'
+grep -Fq 'Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1' "$tmp/mismatch-output" || fail 'consistent console summary missing from the 5-versus-1 case'
+grep -Fq 'invalid/failing TRX: console/TRX mismatch' "$tmp/mismatch-output" || fail 'TRX 5 versus console 1 not rejected by the TRX-versus-console comparison'
+pass 'TRX count differing from a consistent console summary rejected by the comparison arm'
 cp "$root/docker/test/fixtures/real/Program.cs" "$copy/docker/test/fixtures/real/Program.cs"
 cp "$root/docker/test/fixtures/real/real.csproj" "$copy/docker/test/fixtures/real/real.csproj"
 cp "$root/Linq.Lite.slnx" "$copy/Linq.Lite.slnx"
