@@ -1,18 +1,93 @@
 #!/bin/sh
 set -eu
-runner=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/run.sh
-if "$runner" unknown; then
-    echo 'FAIL: unknown stage succeeded' >&2
-    exit 1
-fi
-if LINQ_RUNNER_TEST_FAIL=1 "$runner" production; then
-    echo 'FAIL: deliberately failing stage succeeded' >&2
-    exit 1
-else
-    status=$?
-    if [ "$status" -ne 42 ]; then
-        echo "FAIL: expected intentional failure 42, got $status" >&2
-        exit 1
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+runner=$root/docker/test/run.sh
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' HUP INT TERM
+fail() { echo "FAIL: $*" >&2; exit 1; }
+pass() { echo "PASS: $*"; }
+# Capture both ignored files and contents, without relying on git's tracked-only view.
+snapshot() {
+    (cd "$root" && git status --porcelain --ignored && find . -type f ! -path './.git/*' -print0 | sort -z | xargs -0 shasum -a 256) > "$1"
+}
+snapshot "$tmp/before"
+# A fake Docker proves invalid arguments are rejected before even a preflight call.
+mkdir "$tmp/bin"
+printf '#!/bin/sh\necho called >> "%s"\nexit 99\n' "$tmp/docker-called" > "$tmp/bin/docker"
+chmod +x "$tmp/bin/docker"
+for arg in unknown '' 'integration; x' '../x' Integration --help curl ui; do
+    if PATH="$tmp/bin:$PATH" sh "$runner" "$arg" >"$tmp/out" 2>&1; then fail "argument [$arg] accepted"; fi
+    grep -q 'Usage:' "$tmp/out" || fail "no usage for [$arg]"
+done
+for mode in missing extra; do
+    if [ "$mode" = missing ]; then
+        if PATH="$tmp/bin:$PATH" sh "$runner" >"$tmp/out" 2>&1; then fail 'missing argument accepted'; fi
+    else
+        if PATH="$tmp/bin:$PATH" sh "$runner" lint unit >"$tmp/out" 2>&1; then fail 'extra argument accepted'; fi
     fi
-fi
-echo 'PASS: unknown and intentionally failing stages returned non-zero'
+    grep -q 'Usage:' "$tmp/out" || fail "no usage for $mode"
+done
+[ ! -e "$tmp/docker-called" ] || fail 'invalid arguments called Docker'
+pass 'argument validation precedes Docker'
+if DOCKER_HOST=unix:///nonexistent sh "$runner" lint >"$tmp/out" 2>&1; then fail 'unavailable daemon accepted'; fi
+grep -q 'runner:' "$tmp/out" || fail 'daemon error lacks runner marker'
+pass 'unavailable daemon'
+# The copy includes tracked and non-ignored untracked files, including current edits.
+mkdir "$tmp/tree"
+(cd "$root" && git ls-files -co --exclude-standard | while IFS= read -r file; do [ ! -f "$file" ] || printf "%s\n" "$file"; done | tar -T - -cf -) | (cd "$tmp/tree" && tar -xf -)
+copy=$tmp/tree
+for stage in lint unit integration production security; do
+    code=0
+    sh "$runner" "$stage" >"$tmp/base-$stage" 2>&1 || code=$?
+    printf '%s\n' "$code" > "$tmp/code-$stage"
+    printf 'BASELINE %s exit=%s\n' "$stage" "$code"
+    tail -n 5 "$tmp/base-$stage"
+done
+[ "$(cat "$tmp/code-unit")" -ne 0 ] && grep -q NO-TESTS-EXECUTED "$tmp/base-unit" || fail 'unit did not reject zero executed tests'
+pass 'unit zero tests'
+# Probe through the exact shared run flags; only the image and command differ from a stage.
+. "$root/docker/test/lib.sh"
+prepare_image
+FAKE_SECRET=linq12-secret; export FAKE_SECRET
+run_container /bin/sh -c '[ -z "${FAKE_SECRET+x}" ] && [ ! -S /var/run/docker.sock ] && ! touch /source/.linq12-probe && ! python3 -c "import socket; socket.create_connection((\"1.1.1.1\", 53), 3)"' >"$tmp/probe" 2>&1 || fail 'network/env/read-only/socket probe'
+pass 'network, environment, source and socket isolation'
+for fixture in passed zero malformed failed missing; do
+    code=0
+    run_container python3 /source/docker/test/check-trx.py "/source/docker/test/fixtures/$fixture" >"$tmp/out" 2>&1 || code=$?
+    if [ "$fixture" = passed ]; then [ "$code" -eq 0 ] || fail 'passing TRX fixture'; else [ "$code" -ne 0 ] || fail "$fixture TRX fixture"; fi
+done
+pass 'TRX fixtures'
+# Mutate only copies of the tree and compare the restored result to the live baseline.
+sed "s/assert 'null:source' in outputs\[0\]/assert 'LINQ12-impossible' in outputs[0]/" "$root/eng/scripts/verify.py" > "$copy/eng/scripts/verify.py"
+code=0
+sh "$copy/docker/test/run.sh" integration >"$tmp/mutant" 2>&1 || code=$?
+[ "$code" -ne 0 ] && grep -q AssertionError "$tmp/mutant" || fail 'integration mutant'
+cp "$root/eng/scripts/verify.py" "$copy/eng/scripts/verify.py"
+code=0
+sh "$copy/docker/test/run.sh" integration >"$tmp/restored" 2>&1 || code=$?
+[ "$code" -eq "$(cat "$tmp/code-integration")" ] || fail 'integration restore differs from baseline'
+pass 'integration mutant red and restored baseline'
+# The copied tree has no .git; select a source file directly.
+source_file=$(cd "$copy" && find src -name '*.cs' | head -n 1)
+cp "$copy/$source_file" "$tmp/source-original"
+printf '\nthis is not valid C sharp syntax\n' >> "$copy/$source_file"
+for stage in production lint; do
+    code=0
+    sh "$copy/docker/test/run.sh" "$stage" >"$tmp/mutant" 2>&1 || code=$?
+    [ "$code" -ne 0 ] || fail "$stage compile mutant"
+done
+cp "$tmp/source-original" "$copy/$source_file"
+for stage in production lint; do
+    code=0
+    sh "$copy/docker/test/run.sh" "$stage" >"$tmp/restored" 2>&1 || code=$?
+    [ "$code" -eq "$(cat "$tmp/code-$stage")" ] || fail "$stage restore differs from baseline"
+done
+pass 'compile mutant red and restored baselines'
+sed 's/10\.0\.100/10.0.999/' "$root/global.json" > "$copy/global.json"
+if sh "$copy/docker/test/run.sh" production >"$tmp/out" 2>&1; then fail 'SDK mismatch accepted'; fi
+grep -q 'runner:' "$tmp/out" || fail 'SDK mismatch lacks runner marker'
+pass 'SDK mismatch'
+snapshot "$tmp/after"
+cmp -s "$tmp/before" "$tmp/after" || fail 'host tree changed'
+pass 'host tree unchanged'

@@ -2,33 +2,42 @@
 set -eu
 mkdir -p /work
 cd /source
-tar --exclude='./.git' --exclude='./.claude' --exclude='./artifacts' --exclude='bin' --exclude='obj' -cf - . | tar -xf - -C /work
+tar --exclude='./.git' --exclude='./.claude' --exclude='./artifacts' --exclude='bin' --exclude='obj' -cf - . | tar --no-same-owner -xf - -C /work
 cd /work
-export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
-if [ "${LINQ_RUNNER_TEST_FAIL:-0}" = 1 ]; then
-    echo 'Intentional runner test failure' >&2
-    exit 42
+expected=$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')
+actual=$(dotnet --version) || { echo 'runner: unable to determine SDK version' >&2; exit 1; }
+if [ "$actual" != "$expected" ]; then
+    echo "runner: SDK mismatch: expected $expected, got $actual" >&2
+    exit 1
 fi
 case "$1" in
     lint)
+        echo 'CHECKED: warning-as-error build and format. NOT CHECKED: tests, dependency advisories.'
         dotnet build Linq.Lite.slnx -warnaserror
         dotnet format Linq.Lite.slnx --verify-no-changes --no-restore
         ;;
     unit)
-        python3 docker/test/test-projects.py
-        dotnet test Linq.Lite.slnx
+        echo 'CHECKED: unit tests and executed count. NOT CHECKED: integration, advisory audit.'
+        mkdir -p /tmp/test-results
+        dotnet test Linq.Lite.slnx --logger trx --results-directory /tmp/test-results
+        python3 docker/test/check-trx.py /tmp/test-results
         ;;
     integration)
+        echo 'CHECKED: compiler host build and POC verification. NOT CHECKED: unit tests, advisory audit.'
         dotnet build src/Linq.Lite.Build/Linq.Lite.Build.csproj
         python3 eng/scripts/verify.py
         ;;
     production)
+        echo 'CHECKED: Release build. NOT CHECKED: deployment, tests, advisory audit.'
         dotnet build Linq.Lite.slnx -c Release
         ;;
     security)
-        mkdir -p /tmp/empty-nuget-source
-        dotnet restore Linq.Lite.slnx --source /tmp/empty-nuget-source -p:NuGetAudit=false --no-cache
-        echo 'Offline dependency resolution passed; vulnerability advisories were not checked.'
+        echo 'CHECKED: offline dependency resolution consistency.'
+        echo 'NOT CHECKED: vulnerability advisories, license inventory, SAST, secret scan (host-side in ci.sh), memory-leak audit.'
+        echo 'A successful exit is not a security audit pass.'
+        mkdir -p /tmp/local-nuget-source
+        dotnet restore Linq.Lite.slnx --source /tmp/local-nuget-source -p:NuGetAudit=false --no-cache
+        python3 docker/test/count-packages.py
         ;;
     *) echo "Unknown stage: $1" >&2; exit 2 ;;
 esac

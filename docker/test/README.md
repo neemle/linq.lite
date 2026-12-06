@@ -1,11 +1,15 @@
 # Container test runner
 
-Run `docker/test/run.sh <stage>` from any directory. Docker must be running; the first invocation builds a local image from SDK 10.0.100 and installs Python in that image, which requires network access. Each stage runs with networking disabled against a disposable copy of the checkout; generated files do not modify the checkout. The SDK version matches `global.json`.
+Run `docker/test/run.sh <stage>` with exactly one of `lint`, `unit`, `integration`, `production`, or `security`. The host needs shell, Docker, git and core utilities; builds, tests and Python run only in Docker. The first image build needs network access to pull the pinned SDK and install Python. Every stage runs with `--network none`, with source mounted read-only and copied into the container. No Docker socket or host environment secrets are passed through.
 
-- `lint`: Debug solution build with warnings treated as errors, then `dotnet format --verify-no-changes`.
-- `unit`: requires a declared test project and runs `dotnet test`; reports `NO-TESTS-FOUND` and fails if none is declared. Projects must declare `IsTestProject=true` or reference `Microsoft.NET.Test.Sdk` directly.
-- `integration`: builds the compiler host and runs `eng/scripts/verify.py`.
-- `production`: builds the solution in Release configuration.
-- `security`: resolves dependencies against an empty local source with networking disabled. This detects dependencies unavailable in the clean container, not vulnerable packages, secrets, or malicious code; vulnerability advisory auditing requires a separate network-enabled process.
+The base image is `mcr.microsoft.com/dotnet/sdk:10.0.100` pinned to the multi-architecture digest in the Dockerfile. The runner compares the container SDK with `global.json`; update both the SDK and digest together through a recorded decision. Infrastructure errors carry a `runner:` prefix; all nonzero exits mean the stage did not pass.
 
-Stages stop on the first failure and propagate a non-zero exit status. Run `docker/test/check-runner.sh` to check rejection of unknown stages and propagation of a deliberate container failure. Its `LINQ_RUNNER_TEST_FAIL` flag is for that self-check only and forces a non-zero exit before the selected stage runs.
+- `lint`: build with warnings as errors, then format verification.
+- `unit`: `dotnet test` plus TRX executed-count verification. The current P0 tree has no test projects and must fail with `NO-TESTS-EXECUTED`.
+- `integration`: build the compiler host and run the POC checks.
+- `production`: Release build.
+- `security`: offline dependency resolution consistency and resolved package count. This is not a security audit. It does not check vulnerability advisories, licenses, SAST, secrets, or memory leaks.
+
+Run `docker/test/check-runner.sh` for argument, mutant, isolation, SDK mismatch and tree-integrity checks. Its TRX fixtures are hand-authored from the TRX counters schema; they prove the checker, not execution of a real test. Reassess the checker for Microsoft.Testing.Platform when the first test framework is added. A real positive unit run remains to be demonstrated then.
+
+The empty local feed is sufficient only for the current package-free tree. Before adding a package, introduce the architecture's separate restore-only phase, named volume and committed lockfile; never enable network in stage containers. The Python apt layer is not version-pinned. `docs/p0-report.md` is updated separately under LINQ-15.
