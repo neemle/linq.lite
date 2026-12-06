@@ -17,11 +17,17 @@ if ! tar --no-same-owner -xf /tmp/source.tar -C /work; then
     echo 'runner: source copy failed' >&2
     exit 1
 fi
-cd /work
-expected=$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])' 2>/dev/null) || {
+mkdir /tmp/tools
+if ! cp /source/docker/test/tools/runner-tools.cs /tmp/tools/; then
+    echo 'runner: tools copy failed' >&2
+    exit 1
+fi
+expected=$(cd /tmp/tools && dotnet run runner-tools.cs -- sdk-version /work/global.json) || {
     echo 'runner: global.json missing, malformed or lacks sdk.version' >&2
     exit 1
 }
+[ -n "$expected" ] || { echo 'runner: global.json missing, malformed or lacks sdk.version' >&2; exit 1; }
+cd /work
 actual=$(dotnet --version) || { echo 'runner: unable to determine SDK version' >&2; exit 1; }
 if [ "$actual" != "$expected" ]; then
     echo "runner: SDK mismatch: expected $expected, got $actual" >&2
@@ -37,12 +43,12 @@ case "$1" in
         echo 'CHECKED: unit tests and executed count. NOT CHECKED: integration, advisory audit.'
         mkdir -p /tmp/test-results
         dotnet test Linq.Lite.slnx --logger trx --results-directory /tmp/test-results
-        python3 docker/test/check-trx.py /tmp/test-results
+        (cd /tmp/tools && dotnet run runner-tools.cs -- trx /tmp/test-results)
         ;;
     integration)
-        echo 'CHECKED: compiler host build and POC verification. NOT CHECKED: unit tests, advisory audit.'
+        echo 'CHECKED: compiler host build and eng/scripts/Verify.cs POC verification. NOT CHECKED: unit tests, advisory audit.'
         dotnet build src/Linq.Lite.Build/Linq.Lite.Build.csproj
-        python3 eng/scripts/verify.py
+        dotnet run eng/scripts/Verify.cs -- /work
         ;;
     production)
         echo 'CHECKED: Release build. NOT CHECKED: deployment, tests, advisory audit.'
@@ -54,7 +60,7 @@ case "$1" in
         echo 'A successful exit is not a security audit pass.'
         mkdir -p /tmp/local-nuget-source
         dotnet restore Linq.Lite.slnx --source /tmp/local-nuget-source -p:NuGetAudit=false --no-cache
-        python3 docker/test/count-packages.py
+        (cd /tmp/tools && dotnet run runner-tools.cs -- packages /work)
         ;;
     *) echo "Unknown stage: $1" >&2; exit 2 ;;
 esac
