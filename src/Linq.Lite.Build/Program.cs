@@ -44,7 +44,8 @@ var parse = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.CShar
 var source = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(fixture, "Program.cs")), parse, "Program.cs", Encoding.UTF8);
 var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
     .Select(p => MetadataReference.CreateFromFile(p));
-var compilation = CSharpCompilation.Create("Fixture", [source], references,
+var providerSource = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.GetFullPath(Path.Combine(fixture, "../../../src/Linq.Lite/Provider.cs"))), parse, "Provider.cs", Encoding.UTF8);
+var compilation = CSharpCompilation.Create("Fixture", [source, providerSource], references,
     new CSharpCompilationOptions(OutputKind.ConsoleApplication, optimizationLevel: OptimizationLevel.Release, deterministic: true));
 GeneratorDriver driver = CSharpGeneratorDriver.Create([new FixtureGenerator(File.ReadAllText(Path.Combine(fixture, "GeneratedQueries.cs")))], parseOptions: parse);
 driver.RunGeneratorsAndUpdateCompilation(compilation, out var generatedCompilation, out var generatorDiagnostics);
@@ -67,14 +68,23 @@ foreach (var tree in compilation.SyntaxTrees.ToArray())
         var symbol = (IMethodSymbol)model.GetSymbolInfo(node).Symbol!;
         // Exact syntactic pattern PLUS bound symbols and input type, deliberately narrower than an optimizer.
         var text = node.WithoutTrivia().NormalizeWhitespace().ToFullString();
-        var matched = text == "numbers.Where(x => x > 10).Select(x => x * 2).Any(x => x > 100)" &&
+        var matched = !node.Ancestors().Any(a => a is CheckedExpressionSyntax || a is CheckedStatementSyntax) &&
+            text == "numbers.Where(x => x > 10).Select(x => x * 2).Any(x => x > 100)" &&
             symbol.ContainingType.ToDisplayString() == "System.Linq.Enumerable" &&
             model.GetTypeInfo(node.DescendantNodes().OfType<IdentifierNameSyntax>().First(x => x.Identifier.ValueText == "numbers")).Type?.ToDisplayString() == "int[]" &&
             node.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().All(i => model.GetSymbolInfo(i).Symbol is IMethodSymbol s && s.ContainingType.ToDisplayString() == "System.Linq.Enumerable");
-        var status = mode == "Baseline" ? "Baseline" : matched ? "Compiled" : mode == "Strict" ? "Error" : "Fallback";
+        var arrayTerminal = node.Expression is MemberAccessExpressionSyntax member &&
+            member.Expression is IdentifierNameSyntax && node.ArgumentList.Arguments.Count == 0 &&
+            model.GetTypeInfo(member.Expression).Type is IArrayTypeSymbol { Rank: 1 } &&
+            symbol.ContainingType.ToDisplayString() == "System.Linq.Enumerable" &&
+            (symbol.Name == "Any" || symbol.Name == "Count");
+        var supported = matched || arrayTerminal;
+        var status = mode == "Baseline" ? "Baseline" : supported ? "Compiled" : mode == "Strict" ? "Error" : "Fallback";
         var location = tree.FilePath.EndsWith("Program.cs", StringComparison.Ordinal) ? "Program.cs" : "GeneratedQueries.cs";
-        records.Add(new { location, status, reason = matched ? "exact fixture rule" : "LL1004 or unsupported query", allocation = matched && mode != "Baseline" ? "ZeroInfrastructure; ColdInitialization not measured" : "ExternalUnknown", rule = matched ? "POC-ARRAY-001" : "none" });
-        if (matched && mode != "Baseline") replacements[node] = SyntaxFactory.ParseExpression("global::PocKernel.Execute(numbers)").WithTriviaFrom(node);
+        records.Add(new { location, status, reason = matched ? "exact fixture rule" : arrayTerminal ? "array terminal" : "LL1004 or unsupported query", allocation = supported && mode != "Baseline" ? "ZeroInfrastructure; ColdInitialization not measured" : "ExternalUnknown", rule = matched ? "POC-ARRAY-001" : arrayTerminal ? "ARRAY-TERMINAL-001" : "none" });
+        if (mode != "Baseline" && matched) replacements[node] = SyntaxFactory.ParseExpression("global::PocKernel.Execute(numbers)").WithTriviaFrom(node);
+        else if (mode != "Baseline" && arrayTerminal && node.Expression is MemberAccessExpressionSyntax access)
+            replacements[node] = SyntaxFactory.ParseExpression($"global::PocKernel.{symbol.Name}({access.Expression})").WithTriviaFrom(node);
     }
     if (replacements.Count > 0)
     {
@@ -85,6 +95,8 @@ foreach (var tree in compilation.SyntaxTrees.ToArray())
 }
 if (mode != "Baseline") compilation = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("""
 internal static class PocKernel {
+    internal static bool Any<T>(T[] source) { global::System.ArgumentNullException.ThrowIfNull(source, "source"); return source.Length != 0; }
+    internal static int Count<T>(T[] source) { global::System.ArgumentNullException.ThrowIfNull(source, "source"); return source.Length; }
     internal static bool Execute(int[] numbers) {
         global::System.ArgumentNullException.ThrowIfNull(numbers, "source");
         foreach (int x in numbers) if (x > 10 && unchecked(x * 2) > 100) return true;
@@ -96,10 +108,36 @@ var report = new { schema = 1, sdk = "10.0.100", mode, scenario = args[3], audit
 File.WriteAllText(Path.Combine(output, "report.json"), JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }) + "\n");
 if (mode == "Strict")
 {
-    if (records.Any(r => r.ToString()!.Contains("Error")))
-        Console.Error.WriteLine("LL1004: unsupported LINQ query");
-    Console.Error.WriteLine("LL9002: final audit incomplete; Strict build rejected");
-    return 1;
+    // Audit the final trees, including generator output, after all replacements.
+    var remaining = compilation.SyntaxTrees.SelectMany(tree =>
+    {
+        var model = compilation.GetSemanticModel(tree);
+        return tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
+            .Where(node => model.GetSymbolInfo(node).Symbol is IMethodSymbol method &&
+                (method.ContainingType.ToDisplayString() == "System.Linq.Enumerable" ||
+                 method.ContainingType.ToDisplayString() == "System.Linq.Queryable"))
+            .ToArray();
+    }).Any();
+    var opaque = compilation.SyntaxTrees.Any(tree =>
+    {
+        var root = tree.GetRoot();
+        if (root.DescendantNodes().OfType<QueryExpressionSyntax>().Any()) return true;
+        var model = compilation.GetSemanticModel(tree);
+        return root.DescendantNodes().OfType<ExpressionSyntax>().Any(expression =>
+        {
+            if (expression is not MemberAccessExpressionSyntax && expression is not IdentifierNameSyntax) return false;
+            if (expression.Parent is MemberAccessExpressionSyntax ||
+                expression.Parent is InvocationExpressionSyntax invocation && invocation.Expression == expression) return false;
+            return model.GetSymbolInfo(expression).Symbol is IMethodSymbol method &&
+                (method.ContainingType.ToDisplayString() == "System.Linq.Enumerable" ||
+                 method.ContainingType.ToDisplayString() == "System.Linq.Queryable");
+        });
+    });
+    if (remaining || opaque)
+    {
+        Console.Error.WriteLine("LL1004: unsupported LINQ query remains in final compilation");
+        return 1;
+    }
 }
 using var pe = File.Create(Path.Combine(output, "Fixture.dll"));
 using var pdb = File.Create(Path.Combine(output, "Fixture.pdb"));

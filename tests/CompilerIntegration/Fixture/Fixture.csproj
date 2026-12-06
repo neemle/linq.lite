@@ -1,1 +1,1 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><DebugType>portable</DebugType></PropertyGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><DebugType>portable</DebugType></PropertyGroup><ItemGroup><ProjectReference Include="../../../src/Linq.Lite/Linq.Lite.csproj" /></ItemGroup></Project>

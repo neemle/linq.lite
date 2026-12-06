@@ -13,18 +13,18 @@ def run(*args, expected=0):
 
 def build(mode, scenario='supported'):
     out = artifacts/(mode+'-'+scenario)
-    run('dotnet',str(host),mode,str(fixture),str(out),scenario,expected=1 if mode == 'Strict' else 0)
+    run('dotnet',str(host),mode,str(fixture),str(out),scenario,expected=1 if mode == 'Strict' and scenario == 'unsupported' else 0)
     return out
 baseline, soft, strict = (build(m) for m in ['Baseline','Soft','Strict'])
-outputs = [run('dotnet',str(p/'Fixture.dll')).splitlines() for p in (baseline,soft)]
-assert outputs[0][:-1] == outputs[1][:-1], outputs
-assert outputs[1][-1] == 'allocation:0', outputs
+outputs = [run('dotnet',str(p/'Fixture.dll')).splitlines() for p in (baseline,soft,strict)]
+assert outputs[0][:-1] == outputs[1][:-1] == outputs[2][:-1], outputs
+assert outputs[1][-1] == outputs[2][-1] == 'allocation:0', outputs
 assert 'null:source' in outputs[0]
 assert 'typed:True' in outputs[0]
-assert not (strict/'Fixture.dll').exists()
-for p in (soft,):
+assert (strict/'Fixture.dll').exists()
+for p in (soft, strict):
     report = json.loads((p/'report.json').read_text())
-    assert [q['status'] for q in report['queries']] == ['Compiled','Compiled'], report
+    assert len(report['queries']) == 4 and all(q['status'] == 'Compiled' for q in report['queries']), report
     assert 'PocKernel.Execute(numbers)' in (p/'Program.rewritten.cs').read_text()
     assert 'PocKernel.Execute(numbers)' in (p/'GeneratedQueries.rewritten.cs').read_text()
     pdb = run('dotnet',str(host),'pdb',str(p/'Fixture.pdb'))
