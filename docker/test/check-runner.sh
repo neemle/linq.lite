@@ -31,6 +31,10 @@ tar() { pipe_container tar "$@"; }
 tail() { in_container tail "$@"; }
 head() { if [ "$#" -gt 0 ] && [ -f "$1" ]; then in_container head "$@"; else pipe_container head "$@"; fi; }
 cmp() { in_container cmp "$@"; }
+if [ "${1-}" = --trx-directory-check ]; then
+    in_container sh -c 'mkdir -p /tmp/tools /tmp/results/x.trx; cp "$1/docker/test/tools/runner-tools.cs" /tmp/tools/; cp "$1/docker/test/fixtures/passed/"*.trx /tmp/results/ok.trx; cd /tmp/tools; if dotnet run runner-tools.cs -- trx /tmp/results; then echo "FAIL: directory named x.trx accepted" >&2; exit 1; fi' sh "$root"
+    exit $?
+fi
 if [ "${1-}" = --red-first ]; then
     # These independent probes must reject the pre-R2 runner before it is changed.
     result=0
@@ -298,6 +302,10 @@ for fixture in passed zero malformed failed missing trx-error trx-timeout trx-ab
     run_container /bin/sh -c 'mkdir /tmp/tools /tmp/missing; cp /source/docker/test/tools/runner-tools.cs /tmp/tools/; cd /tmp/tools; if [ "$1" = missing ]; then set -- /tmp/missing; else set -- "/source/docker/test/fixtures/$1"; fi; dotnet run runner-tools.cs -- trx "$1"' sh "$fixture" >"$tmp/out" 2>&1 || code=$?
     if [ "$fixture" = passed ]; then [ "$code" -eq 0 ] || fail 'passing TRX fixture'; else [ "$code" -ne 0 ] || fail "$fixture TRX fixture"; fi
 done
+sh "$root/docker/test/check-runner.sh" --trx-directory-check >"$tmp/out" 2>&1 || fail 'TRX directory entry accepted'
+grep -q 'TRX entry is a directory or symlink' "$tmp/out" || fail 'TRX directory rejection reason'
+run_container /bin/sh -c 'mkdir -p /tmp/tools /tmp/results; cp /source/docker/test/tools/runner-tools.cs /tmp/tools/; cp /source/docker/test/fixtures/passed/*.trx /tmp/results/ok.trx; ln -s ok.trx /tmp/results/link.trx; cd /tmp/tools; dotnet run runner-tools.cs -- trx /tmp/results' >"$tmp/out" 2>&1 && fail 'TRX symlink accepted'
+grep -q 'TRX entry is a directory or symlink' "$tmp/out" || fail 'TRX symlink rejection reason'
 run_container /bin/sh -c 'mkdir /tmp/tools; sed "s/executed == 0 || failed != 0/failed != 0/" /source/docker/test/tools/runner-tools.cs > /tmp/tools/runner-tools.cs; cd /tmp/tools; dotnet run runner-tools.cs -- trx /source/docker/test/fixtures/zero' >"$tmp/out" 2>&1 || fail 'TRX zero-count mutant was not detected'
 pass 'TRX fixtures'
 # Mutate only copies of the tree and compare the restored result to the live baseline.

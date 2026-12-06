@@ -33,11 +33,13 @@ try
     {
         try
         {
-            var files = Directory.GetFiles(args[1]).Where(p => p.EndsWith(".trx", StringComparison.Ordinal)).ToArray();
+            var files = Directory.GetFileSystemEntries(args[1]).Where(p => p.EndsWith(".trx", StringComparison.Ordinal)).ToArray();
             if (files.Length == 0) throw new FormatException("no TRX results");
             BigInteger executed = 0, failed = 0;
             foreach (var file in files)
             {
+                if ((File.GetAttributes(file) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                    throw new FormatException("TRX entry is a directory or symlink");
                 using var reader = XmlReader.Create(file, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
                 var doc = XDocument.Load(reader);
                 var counters = doc.Descendants().Where(e => e.Name.LocalName == "ResultSummary")
