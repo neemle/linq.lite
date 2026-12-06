@@ -37,8 +37,7 @@ internal static class RewriteCommand
         string GeneratedSource(IEnumerable<string> emitted)
         {
             var parts = emitted.ToArray();
-            var grouping = parts.Any(h => h.Contains("global::LinqLiteGroup<", StringComparison.Ordinal))
-                ? "internal sealed class LinqLiteGroup<K,V> : global::System.Linq.IGrouping<K,V> { private readonly global::System.Collections.Generic.List<V> values = new(); public K Key { get; } internal LinqLiteGroup(K key) { Key = key; } internal void Add(V value) => values.Add(value); public global::System.Collections.Generic.IEnumerator<V> GetEnumerator() => values.GetEnumerator(); global::System.Collections.IEnumerator global::System.Collections.IEnumerable.GetEnumerator() => GetEnumerator(); }" : "";
+            var grouping = GeneratedSupport.For(parts);
             return grouping + " internal static class LinqLiteGenerated { " + string.Join("\n", parts) + " }";
         }
         bool Compiles(SyntaxTree tree, SyntaxNode root, string helper)

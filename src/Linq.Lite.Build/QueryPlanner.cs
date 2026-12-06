@@ -262,7 +262,8 @@ internal static class QueryPlanner
         var resultType = TypeName(last.Method.ReturnType);
         var elementType = TypeName(last.Input);
         var body = new StringBuilder();
-        if (terminal is "ToArray" or "ToList") body.AppendLine($"var __result = new global::System.Collections.Generic.List<{elementType}>();");
+        if (terminal == "ToArray") body.AppendLine($"var __result = new global::LinqLiteArrayBuilder<{elementType}>();");
+        else if (terminal == "ToList") body.AppendLine($"var __result = new global::System.Collections.Generic.List<{elementType}>();");
         else if (terminal == "ToDictionary") body.AppendLine($"var __result = new {resultType}();");
         else if (terminal == "Count") body.AppendLine("int __result = 0;");
         else if (terminal == "Aggregate") body.AppendLine($"{resultType} __result = __arg{steps.Count - 1}_0;");
@@ -319,6 +320,7 @@ internal static class QueryPlanner
                 for (var j = 0; j < bufferStart; j++) if (steps[j].Method.Name == "Take") body.AppendLine($"if (__remaining{j} <= 0) break;");
                 body.AppendLine("} __buffer = __items.ToArray();");
             }
+            body.AppendLine("int __bn = __buffer.Length;");
             if (steps[bufferStart].Method.Name == "Reverse") body.AppendLine("global::System.Array.Reverse(__buffer);");
             else
             {
@@ -331,10 +333,10 @@ internal static class QueryPlanner
                 for (var j = 0; j < bufferCount; j++)
                 {
                     var keyType = TypeName(steps[bufferStart + j].Method.TypeArguments[1]);
-                    body.AppendLine($"var __keys{j} = new {keyType}[__buffer.Length]; for (int __i = 0; __i < __buffer.Length; __i++) __keys{j}[__i] = __arg{bufferStart + j}_0(__buffer[__i]);");
+                    body.AppendLine($"var __keys{j} = global::System.Buffers.ArrayPool<{keyType}>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __keys{j}[__i] = __arg{bufferStart + j}_0(__buffer[__i]);");
                 }
-                body.AppendLine("var __indexes = new int[__buffer.Length]; for (int __i = 0; __i < __indexes.Length; __i++) __indexes[__i] = __i;");
-                body.AppendLine("global::System.Array.Sort(__indexes, (int __a, int __b) => {");
+                body.AppendLine("var __indexes = global::System.Buffers.ArrayPool<int>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __indexes[__i] = __i;");
+                body.AppendLine("global::System.MemoryExtensions.Sort(new global::System.Span<int>(__indexes, 0, __bn), (int __a, int __b) => {");
                 for (var j = 0; j < bufferCount; j++)
                 {
                     var keyType = TypeName(steps[bufferStart + j].Method.TypeArguments[1]);
@@ -342,12 +344,13 @@ internal static class QueryPlanner
                     body.AppendLine($"int __cmp{j} = __comparer{j}.Compare(__keys{j}[{(descending ? "__b" : "__a")}], __keys{j}[{(descending ? "__a" : "__b")}]); if (__cmp{j} != 0) return __cmp{j};");
                 }
                 body.AppendLine("return __a.CompareTo(__b); });");
-                body.AppendLine($"var __sorted = new {inputType}[__buffer.Length]; for (int __i = 0; __i < __indexes.Length; __i++) __sorted[__i] = __buffer[__indexes[__i]]; __buffer = __sorted;");
+                for (var j = 0; j < bufferCount; j++) body.AppendLine($"global::System.Buffers.ArrayPool<{TypeName(steps[bufferStart + j].Method.TypeArguments[1])}>.Shared.Return(__keys{j}, global::System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<{TypeName(steps[bufferStart + j].Method.TypeArguments[1])}>());");
             }
         }
         if (concat) body.AppendLine($"foreach (var __segment in new global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>[] {{ __source, __arg0_0 }}) {{");
         if (zip) body.AppendLine("for (int __z = 0; __z < __source.Length && __z < __second.Length; __z++) { var __item = __arg0_1(__source[__z], __second[__z]);");
-        else body.AppendLine($"foreach (var __item in {(group ? "__groups" : concat ? "__segment" : bufferCount == 0 ? "__source" : "__buffer")}) {{");
+        else if (bufferCount != 0) body.AppendLine($"for (int __bi = 0; __bi < __bn; __bi++) {{ var __item = __buffer[{(steps[bufferStart].Method.Name == "Reverse" ? "__bi" : "__indexes[__bi]")}];");
+        else body.AppendLine($"foreach (var __item in {(group ? "__groups" : concat ? "__segment" : "__source")}) {{");
         body.Append(operations);
         var ix = steps.Count - 1;
         if (last.Args.Count == 1 && terminal is "Any" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "Single") body.AppendLine($"if (!__arg{ix}_0({current})) goto __next;");
@@ -378,6 +381,7 @@ internal static class QueryPlanner
         body.AppendLine("}");
         if (concat) body.AppendLine("}");
         if (takeCount != 0) body.AppendLine("__done:;");
+        if (bufferCount != 0 && steps[bufferStart].Method.Name != "Reverse") body.AppendLine("global::System.Buffers.ArrayPool<int>.Shared.Return(__indexes);");
         switch (terminal)
         {
             case "Any": case "Contains": body.AppendLine("return false;"); break;
