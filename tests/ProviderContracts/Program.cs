@@ -38,14 +38,14 @@ static void Equivalence()
     int[][] cases = [[], [0], [-1], [1], [int.MinValue, int.MaxValue], [-10, 0, 10]];
     int[] thresholds = [int.MinValue, -1, 0, 1, int.MaxValue];
     foreach (var values in cases)
-    foreach (var threshold in thresholds)
-    {
-        var expected = values.Where(x => x > threshold).Any();
-        var parameters = new ThresholdParameters(threshold);
-        var plan = new WhereGreaterThanAnyPlan();
-        Require(plan.Execute(new(values), in parameters) == expected, "plan mismatch");
-        Require(new InMemoryQueryable<int>(values).Where(x => x > threshold).Any() == expected, "tree mismatch");
-    }
+        foreach (var threshold in thresholds)
+        {
+            var expected = values.Where(x => x > threshold).Any();
+            var parameters = new ThresholdParameters(threshold);
+            var plan = new WhereGreaterThanAnyPlan();
+            Require(plan.Execute(new(values), in parameters) == expected, "plan mismatch");
+            Require(new InMemoryQueryable<int>(values).Where(x => x > threshold).Any() == expected, "tree mismatch");
+        }
     var p = new ThresholdParameters(int.MinValue);
     Require(!WhereGreaterThanAnyPlan.Run(default, in p), "default context");
 }

@@ -245,8 +245,8 @@ internal static class QueryPlanner
         }
         if (steps.Count == 1 && last.Args.Count == 0 && terminal is "Any" or "Count")
         {
-            body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{elementType}> __genericCollection) return { (terminal == "Any" ? "__genericCollection.Count != 0" : "__genericCollection.Count") }; ");
-            body.AppendLine($"if ((object)__source is global::System.Collections.ICollection __collection) return { (terminal == "Any" ? "__collection.Count != 0" : "__collection.Count") }; ");
+            body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{elementType}> __genericCollection) return {(terminal == "Any" ? "__genericCollection.Count != 0" : "__genericCollection.Count")}; ");
+            body.AppendLine($"if ((object)__source is global::System.Collections.ICollection __collection) return {(terminal == "Any" ? "__collection.Count != 0" : "__collection.Count")}; ");
         }
         if (steps.Count == 1 && terminal == "Contains") body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{elementType}> __containsCollection) return __containsCollection.Contains(__arg0_0);");
         if (steps.Count == 1 && last.Args.Count == 0 && terminal is "First" or "FirstOrDefault" or "Single")

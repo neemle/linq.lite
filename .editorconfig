@@ -1,0 +1,8 @@
+root = true
+
+# Build intermediates and rewritten sources are generated, not maintained by hand.
+[**/obj/**/*.cs]
+generated_code = true
+
+[*.rewritten.cs]
+generated_code = true
