@@ -1,0 +1,123 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace LinqRunner;
+
+internal static class Cli
+{
+    private static string? cleanupDirectory;
+
+    internal static int Run(string[] args)
+    {
+        if (!Core.TryValidate(args, out var word)) { Console.Error.WriteLine(Core.Usage); return 2; }
+        var root = FindRoot();
+        if (root == null) { Console.Error.WriteLine("runner: cannot locate the checkout (the binary must live in artifacts/runner of a checkout)"); return 1; }
+        if (!Core.PathIsMountable(root)) { Console.Error.WriteLine("runner: unsupported checkout path (must be absolute, without commas or line breaks)"); return 1; }
+        var stale = StaleBinary.Check(root);
+        if (stale != null) { Console.Error.WriteLine(stale); return 1; }
+        return word switch
+        {
+            "tripwire" => Tripwire.Run(root),
+            "self-check" => SelfCheck.Run(root, full: true),
+            "self-check-core" => SelfCheck.Run(root, full: false),
+            _ => RunStage(root, word),
+        };
+    }
+
+    // The binary is built into <checkout>/artifacts/runner; the checkout is the directory two levels up.
+    internal static string? FindRoot()
+    {
+        var directory = Path.GetDirectoryName(Environment.ProcessPath);
+        for (var i = 0; i < 6 && directory != null; i++, directory = Path.GetDirectoryName(directory))
+            if (File.Exists(Path.Combine(directory, "docker", "test", "runner", "Pin.cs"))) return directory;
+        return null;
+    }
+
+    internal static string TempBase() => (Environment.GetEnvironmentVariable("TMPDIR") is { Length: > 0 } t ? t : "/tmp").TrimEnd('/') is { Length: > 0 } b ? b : "/tmp";
+
+    // Image preparation: daemon reachable, image present (the ONLY pull is of the pinned digest, only when absent), identity line printed.
+    internal static bool PrepareImage()
+    {
+        if (DockerClient.Capture("info").Code != 0) { Console.Error.WriteLine("runner: Docker daemon unavailable"); return false; }
+        if (DockerClient.Capture("image", "inspect", Pin.ImageRef).Code != 0 && DockerClient.Capture("pull", "-q", Pin.ImageRef).Code != 0)
+        { Console.Error.WriteLine("runner: image pull failed"); return false; }
+        var inspect = DockerClient.Capture("image", "inspect", "--format", "{{.Id}}", Pin.ImageRef);
+        if (inspect.Code != 0) { Console.Error.WriteLine("runner: image inspect failed"); return false; }
+        var id = inspect.Out.TrimEnd('\n');
+        if (!Core.IsImageId(id)) { Console.Error.WriteLine("runner: unexpected image reference"); return false; }
+        Console.WriteLine($"IMAGE: ref={Pin.ImageRef} id={id}");
+        return true;
+    }
+
+    private static void Cleanup()
+    {
+        var directory = Interlocked.Exchange(ref cleanupDirectory, null);
+        if (directory == null) return;
+        try { Directory.Delete(directory, true); } catch (Exception) { }
+        if (Directory.Exists(directory)) Console.Error.WriteLine($"runner: results directory not removed: {directory}");
+    }
+
+    [DllImport("libc", SetLastError = true)] private static extern int kill(int pid, int signal);
+
+    private static int RunStage(string root, string stage)
+    {
+        // HUP, INT and TERM stop the running container (the docker client forwards TERM) and remove the results directory.
+        using var hup = PosixSignalRegistration.Create(PosixSignal.SIGHUP, OnSignal);
+        using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, OnSignal);
+        using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, OnSignal);
+        try
+        {
+            if (!PrepareImage()) return 1;
+            var parent = Path.Combine(TempBase(), "linq12." + Guid.NewGuid().ToString("N")[..8]);
+            if (!Core.PathIsMountable(parent)) { Console.Error.WriteLine("runner: cannot create results directory"); return 1; }
+            string results, tool;
+            try
+            {
+                // The parent is private (0700, owned by the invoker). Only the LEAF mounted writable into container 1 is world-writable: container
+                // 1 runs as root without CAP_DAC_OVERRIDE, and a non-root invoker's private directory would be unusable for it. The tool directory is a
+                // sibling that is mounted read-only, never inside the writable leaf.
+                Directory.CreateDirectory(parent, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                cleanupDirectory = parent;
+                results = Path.Combine(parent, "results");
+                tool = Path.Combine(parent, "tool");
+                Directory.CreateDirectory(results);
+                File.SetUnixFileMode(results, (UnixFileMode)0b111_111_111);
+                Directory.CreateDirectory(tool);
+                File.SetUnixFileMode(tool, (UnixFileMode)0b111_101_101);
+                var embedded = StaleBinary.Read("runner/tools/RunnerTools.cs") ?? throw new InvalidOperationException("tool missing");
+                File.WriteAllBytes(Path.Combine(tool, "RunnerTools.cs"), embedded);
+                File.SetUnixFileMode(Path.Combine(tool, "RunnerTools.cs"), (UnixFileMode)0b110_100_100);
+            }
+            catch (Exception) { Console.Error.WriteLine("runner: cannot create results directory"); return 1; }
+
+            var exchange = stage is "unit" or "security";
+            var resultsDestination = "/tmp/results-" + Path.GetFileName(parent);
+            var mounts = new List<string> { Core.Mount(root, "/source", true), Core.Mount(tool, "/tool", true) };
+            if (exchange) mounts.Add(Core.Mount(results, resultsDestination, false));
+            var command = new List<string> { "dotnet", "run", "/tool/RunnerTools.cs", "--", "stage", stage };
+            if (exchange) command.Add(resultsDestination);
+            var (status, output) = DockerClient.Stream(Core.ContainerArgv(Pin.ImageRef, mounts, command, interactive: false));
+            if (status is 125 or 126 or 127 && !output.StartsWith("RUNNER-STAGE-START", StringComparison.Ordinal) && !output.Contains("\nRUNNER-STAGE-START"))
+                Console.Error.WriteLine($"runner: docker run failed (exit {status})");
+            if (status == 0 && exchange)
+            {
+                // A fresh second container: no repository, no network, results and the same embedded tool both READ-ONLY, console on stdin.
+                var verdict = Core.ContainerArgv(Pin.ImageRef, [Core.Mount(results, "/results", true), Core.Mount(tool, "/tool", true)],
+                    ["dotnet", "run", "/tool/RunnerTools.cs", "--", "verdict", stage == "unit" ? "trx-verified" : "packages"], interactive: true);
+                var (check, _) = DockerClient.Stream(verdict, output);
+                if (check != 0) { status = check; Console.Error.WriteLine("runner: result verification failed"); }
+            }
+            return status;
+        }
+        finally { Cleanup(); }
+    }
+
+    private static void OnSignal(PosixSignalContext context)
+    {
+        context.Cancel = true;
+        if (DockerClient.Running is { HasExited: false } process) kill(process.Id, 15);
+        Cleanup();
+        Environment.Exit(130);
+    }
+}

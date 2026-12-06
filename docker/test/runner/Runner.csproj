@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built by the one bootstrap command in docker/test/README.md with only this directory mounted: it must not depend on the repository root
+       (Directory.Build.props, NuGet.config, global.json) and carries no package reference, no custom target and no custom task. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>linq-runner</AssemblyName>
+    <RootNamespace>LinqRunner</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <!-- Every file of this directory is embedded byte-exact: the stale-binary check compares the embedded copy with the checkout (R4.6),
+         and tools/RunnerTools.cs is the program delivered to the stage and verdict containers (R4.4). -->
+    <EmbeddedResource Include="**/*" Exclude="bin/**;obj/**" LogicalName="runner/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
