@@ -30,15 +30,19 @@ internal static class SelfCheck
 
     [DllImport("libc")] private static extern int kill(int pid, int signal);
 
-    internal static int Run(string rootPath, bool full)
+    internal enum Slice { Core, Verdict, Full }
+
+    internal static int Run(string rootPath, Slice slice)
     {
         root = rootPath;
         tmp = Path.Combine(Cli.TempBase(), "linq12-selfcheck." + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(tmp);
+        var full = slice == Slice.Full;
         var before = full ? Snapshot() : string.Empty;
         try
         {
-            Core_();
+            if (slice != Slice.Verdict) Core_();
+            if (slice == Slice.Verdict) EngineVerdict();
             if (full)
             {
                 Engine();
@@ -46,7 +50,7 @@ internal static class SelfCheck
                 Pass("host tree unchanged");
             }
             foreach (var item in Owed) Console.WriteLine("OWED: " + item);
-            Console.WriteLine($"SELF-CHECK: exit 0, {assertions} assertions, {skipped} skipped, {Owed.Length} owed ({(full ? "full" : "core slice, no engine")})");
+            Console.WriteLine($"SELF-CHECK: exit 0, {assertions} assertions, {skipped} skipped, {Owed.Length} owed ({(full ? "full" : slice == Slice.Verdict ? "verdict slice, engine" : "core slice, no engine")})");
             return 0;
         }
         catch (Failure failure) { Console.Error.WriteLine("FAIL: " + failure.Message); return 1; }
@@ -339,6 +343,105 @@ internal static class SelfCheck
     private static void UseSolution(string tree, string project) =>
         File.WriteAllText(Path.Combine(tree, "Linq.Lite.slnx"), $"<Solution><Project Path=\"{project}\" /></Solution>\n");
 
+    // The container checker (RunnerTools verdict arms): fixtures, red-first controls, and the mount refusals. Needs the engine and the pinned image.
+    private static void Verdict(string tool)
+    {
+        // global.json and TRX fixtures through the container checker
+        foreach (var fixture in Directory.EnumerateFiles(Path.Combine(root, "docker", "test", "fixtures", "global"), "*.json").Select(Path.GetFileName))
+        {
+            var (code, output) = InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "sdk-version", "/source/docker/test/fixtures/global/" + fixture]);
+            Require(code != 0 && output.Contains("runner:"), $"global fixture {fixture}");
+        }
+        Pass("invalid global.json fixtures");
+        foreach (var fixture in new[] { "passed", "zero", "malformed", "failed", "trx-error", "trx-timeout", "trx-aborted", "trx-notexecuted" })
+        {
+            var (code, _) = InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx", "/source/docker/test/fixtures/" + fixture]);
+            Require(fixture == "passed" ? code == 0 : code != 0, $"{fixture} TRX fixture");
+        }
+        var missing = Path.Combine(tmp, "empty-results");
+        Directory.CreateDirectory(missing);
+        Require(InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx", "/results"], [Core.Mount(missing, "/results", true)]).Code != 0, "missing TRX directory accepted");
+        var shaped = Path.Combine(tmp, "shaped-results");
+        Directory.CreateDirectory(Path.Combine(shaped, "x.trx"));
+        File.Copy(Path.Combine(root, "docker", "test", "fixtures", "passed", "result.trx"), Path.Combine(shaped, "ok.trx"));
+        var directoryEntry = InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx", "/results"], [Core.Mount(shaped, "/results", true)]);
+        Require(directoryEntry.Code != 0 && directoryEntry.Output.Contains("TRX entry is a directory or symlink"), "TRX directory entry accepted");
+        var linked = Path.Combine(tmp, "linked-results");
+        Directory.CreateDirectory(linked);
+        File.Copy(Path.Combine(root, "docker", "test", "fixtures", "passed", "result.trx"), Path.Combine(linked, "ok.trx"));
+        File.CreateSymbolicLink(Path.Combine(linked, "link.trx"), "ok.trx");
+        var symlink = InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx", "/results"], [Core.Mount(linked, "/results", true)]);
+        Require(symlink.Code != 0 && symlink.Output.Contains("TRX entry is a directory or symlink"), "TRX symlink accepted");
+        var deep = Path.Combine(tmp, "deep-results");
+        Directory.CreateDirectory(deep);
+        File.WriteAllText(Path.Combine(deep, "deep.trx"), string.Concat(Enumerable.Repeat("<x>", 2000)) + string.Concat(Enumerable.Repeat("</x>", 2000)));
+        var depth = InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx", "/results"], [Core.Mount(deep, "/results", true)]);
+        Require(depth.Code != 0 && depth.Output.Contains("TRX nesting exceeds 64 levels"), "deep TRX did not hit the depth limit");
+        Pass("TRX fixtures, directory entry, symlink, deep nesting");
+
+        // Counters and console text can be coherent while the TRX itself records a failure: the checker must also read the per-result and summary outcomes.
+        (int Code, string Output) VerifiedTrx(string name, string results, string summaryOutcome)
+        {
+            var directory = Path.Combine(tmp, "verified-" + name);
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "case.trx"),
+                $"<TestRun><Results>{results}</Results><TestDefinitions><UnitTest name=\"Fixture\" storage=\"Fixture.dll\" /></TestDefinitions>" +
+                $"<ResultSummary{summaryOutcome}><Counters total=\"1\" executed=\"1\" passed=\"1\" failed=\"0\" /></ResultSummary></TestRun>");
+            File.WriteAllText(Path.Combine(directory, "assemblies.txt"), "Fixture.dll\n");
+            File.WriteAllText(Path.Combine(directory, "console.txt"), "Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1\n");
+            return InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx-verified", "/results", "/results/console.txt"], [Core.Mount(directory, "/results", true)]);
+        }
+        const string PassedRow = "<UnitTestResult testName=\"Fixture\" outcome=\"Passed\" />";
+        var coherent = VerifiedTrx("control", PassedRow, " outcome=\"Completed\"");
+        Require(coherent.Code == 0 && coherent.Output.Contains("Executed 1 tests; failed 0."), "coherent verified TRX control rejected: " + coherent.Output);
+        foreach (var (name, results, summary, message) in new[]
+        {
+            ("failed-row", "<UnitTestResult testName=\"Fixture\" outcome=\"Failed\" />", " outcome=\"Completed\"", "result outcome 'Failed'"),
+            ("notexecuted-row", "<UnitTestResult testName=\"Fixture\" outcome=\"NotExecuted\" />", " outcome=\"Completed\"", "result outcome 'NotExecuted'"),
+            ("failed-summary", PassedRow, " outcome=\"Failed\"", "summary outcome 'Failed'"),
+            ("missing-summary-outcome", PassedRow, "", "summary outcome missing"),
+            ("missing-row-outcome", "<UnitTestResult testName=\"Fixture\" />", " outcome=\"Completed\"", "result without an outcome"),
+            ("no-rows", "", " outcome=\"Completed\"", "passed result rows (0) differ from the passed counter (1)"),
+        })
+        {
+            var rejected = VerifiedTrx(name, results, summary);
+            Require(rejected.Code != 0 && rejected.Output.Contains("runner: NO-TESTS-EXECUTED or invalid/failing TRX: " + message), $"verified TRX {name} accepted or misreported: {rejected.Code} {rejected.Output}");
+        }
+        (int Code, string Output) Assets(string name, string json)
+        {
+            var directory = Path.Combine(tmp, "assets-" + name);
+            Directory.CreateDirectory(Path.Combine(directory, "project", "obj"));
+            File.WriteAllText(Path.Combine(directory, "project", "obj", "project.assets.json"), json);
+            return InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "packages", "/results"], [Core.Mount(directory, "/results", true)]);
+        }
+        var restored = Assets("control", "{\"version\":3,\"targets\":{\"net10.0\":{}},\"libraries\":{\"Example/1.0.0\":{\"type\":\"package\"}}}");
+        Require(restored.Code == 0 && restored.Output.Contains("resolved packages: 1"), "restore assets control rejected: " + restored.Output);
+        foreach (var (name, json) in new[] { ("bare-libraries", "{\"libraries\":{}}"), ("no-targets", "{\"version\":3,\"targets\":{},\"libraries\":{}}"), ("wrong-version", "{\"version\":2,\"targets\":{\"net10.0\":{}},\"libraries\":{}}") })
+        {
+            var rejected = Assets(name, json);
+            Require(rejected.Code != 0 && rejected.Output.Contains("Assets file is not a version 3 restore result with a target graph"), $"assets file {name} accepted: {rejected.Code} {rejected.Output}");
+        }
+        Pass("verified TRX rejects failed, not-executed and missing outcomes despite passing counters; assets files without a target graph are rejected (coherent controls pass)");
+
+        // the checker refuses to run with a writable results or tool mount
+        var writableResults = Path.Combine(tmp, "writable-results");
+        Directory.CreateDirectory(writableResults);
+        var writableCheck = Core.ContainerArgv(Pin.ImageRef, [Core.Mount(writableResults, "/results", false), Core.Mount(tool, "/tool", true)], ["dotnet", "run", "/tool/RunnerTools.cs", "--", "verdict", "packages"], true);
+        var (writableCode, _, writableError) = DockerClient.Capture(writableCheck.ToArray());
+        Require(writableCode != 0 && writableError.Contains("runner: writable results mount"), "writable results mount accepted by the checker");
+        var writableTool = Core.ContainerArgv(Pin.ImageRef, [Core.Mount(writableResults, "/results", true), Core.Mount(tool, "/tool", false)], ["dotnet", "run", "/tool/RunnerTools.cs", "--", "verdict", "packages"], true);
+        var (toolCode, _, toolError) = DockerClient.Capture(writableTool.ToArray());
+        Require(toolCode != 0 && toolError.Contains("runner: checker tool is writable"), "writable tool mount accepted by the checker");
+        Pass("verdict container fails closed on a writable results mount or a writable tool mount");
+    }
+
+    private static void EngineVerdict()
+    {
+        Require(DockerClient.Capture("info").Code == 0, "the engine is unreachable: start Docker");
+        Require(Cli.PrepareImage(), "pinned SDK image unavailable");
+        Verdict(ToolDirectory("tool"));
+    }
+
     private static void Engine()
     {
         Require(DockerClient.Capture("info").Code == 0, "the engine is unreachable: run the core slice (self-check-core) or start Docker");
@@ -432,49 +535,7 @@ internal static class SelfCheck
         Require(InContainer(tool, ["linq12-nonexistent-probe"]).Code == 127, "probe invalid-command control");
         Pass("network, environment, source and socket isolation (with invalid-command control)");
 
-        // global.json and TRX fixtures through the container checker
-        foreach (var fixture in Directory.EnumerateFiles(Path.Combine(root, "docker", "test", "fixtures", "global"), "*.json").Select(Path.GetFileName))
-        {
-            var (code, output) = InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "sdk-version", "/source/docker/test/fixtures/global/" + fixture]);
-            Require(code != 0 && output.Contains("runner:"), $"global fixture {fixture}");
-        }
-        Pass("invalid global.json fixtures");
-        foreach (var fixture in new[] { "passed", "zero", "malformed", "failed", "trx-error", "trx-timeout", "trx-aborted", "trx-notexecuted" })
-        {
-            var (code, _) = InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx", "/source/docker/test/fixtures/" + fixture]);
-            Require(fixture == "passed" ? code == 0 : code != 0, $"{fixture} TRX fixture");
-        }
-        var missing = Path.Combine(tmp, "empty-results");
-        Directory.CreateDirectory(missing);
-        Require(InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx", "/results"], [Core.Mount(missing, "/results", true)]).Code != 0, "missing TRX directory accepted");
-        var shaped = Path.Combine(tmp, "shaped-results");
-        Directory.CreateDirectory(Path.Combine(shaped, "x.trx"));
-        File.Copy(Path.Combine(root, "docker", "test", "fixtures", "passed", "result.trx"), Path.Combine(shaped, "ok.trx"));
-        var directoryEntry = InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx", "/results"], [Core.Mount(shaped, "/results", true)]);
-        Require(directoryEntry.Code != 0 && directoryEntry.Output.Contains("TRX entry is a directory or symlink"), "TRX directory entry accepted");
-        var linked = Path.Combine(tmp, "linked-results");
-        Directory.CreateDirectory(linked);
-        File.Copy(Path.Combine(root, "docker", "test", "fixtures", "passed", "result.trx"), Path.Combine(linked, "ok.trx"));
-        File.CreateSymbolicLink(Path.Combine(linked, "link.trx"), "ok.trx");
-        var symlink = InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx", "/results"], [Core.Mount(linked, "/results", true)]);
-        Require(symlink.Code != 0 && symlink.Output.Contains("TRX entry is a directory or symlink"), "TRX symlink accepted");
-        var deep = Path.Combine(tmp, "deep-results");
-        Directory.CreateDirectory(deep);
-        File.WriteAllText(Path.Combine(deep, "deep.trx"), string.Concat(Enumerable.Repeat("<x>", 2000)) + string.Concat(Enumerable.Repeat("</x>", 2000)));
-        var depth = InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx", "/results"], [Core.Mount(deep, "/results", true)]);
-        Require(depth.Code != 0 && depth.Output.Contains("TRX nesting exceeds 64 levels"), "deep TRX did not hit the depth limit");
-        Pass("TRX fixtures, directory entry, symlink, deep nesting");
-
-        // the checker refuses to run with a writable results or tool mount
-        var writableResults = Path.Combine(tmp, "writable-results");
-        Directory.CreateDirectory(writableResults);
-        var writableCheck = Core.ContainerArgv(Pin.ImageRef, [Core.Mount(writableResults, "/results", false), Core.Mount(tool, "/tool", true)], ["dotnet", "run", "/tool/RunnerTools.cs", "--", "verdict", "packages"], true);
-        var (writableCode, _, writableError) = DockerClient.Capture(writableCheck.ToArray());
-        Require(writableCode != 0 && writableError.Contains("runner: writable results mount"), "writable results mount accepted by the checker");
-        var writableTool = Core.ContainerArgv(Pin.ImageRef, [Core.Mount(writableResults, "/results", true), Core.Mount(tool, "/tool", false)], ["dotnet", "run", "/tool/RunnerTools.cs", "--", "verdict", "packages"], true);
-        var (toolCode, _, toolError) = DockerClient.Capture(writableTool.ToArray());
-        Require(toolCode != 0 && toolError.Contains("runner: checker tool is writable"), "writable tool mount accepted by the checker");
-        Pass("verdict container fails closed on a writable results mount or a writable tool mount");
+        Verdict(tool);
 
         // writable submount under /source stops the stage before it builds
         var submount = Path.Combine(tmp, "writable-submount");

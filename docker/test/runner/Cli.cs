@@ -22,8 +22,9 @@ internal static class Cli
             "tripwire" => Tripwire.Run(root),
             "aot-bootstrap" => Aot.Bootstrap(root),
             "aot-proof" => Aot.Proof(root),
-            "self-check" => SelfCheck.Run(root, full: true),
-            "self-check-core" => SelfCheck.Run(root, full: false),
+            "self-check" => SelfCheck.Run(root, SelfCheck.Slice.Full),
+            "self-check-core" => SelfCheck.Run(root, SelfCheck.Slice.Core),
+            "self-check-verdict" => SelfCheck.Run(root, SelfCheck.Slice.Verdict),
             _ => RunStage(root, word),
         };
     }

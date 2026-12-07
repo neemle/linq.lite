@@ -11,17 +11,18 @@ var checks = new (string Name, Action Run)[]
     ("validation", Validation)
 };
 var failed = 0;
+var outcomes = new List<(string Name, string Outcome)>();
 foreach (var (name, run) in checks)
 {
-    try { run(); Console.WriteLine($"PASS {name}"); }
-    catch (Exception ex) { failed++; Console.Error.WriteLine($"FAIL {name}: {ex}"); }
+    try { run(); outcomes.Add((name, "Passed")); Console.WriteLine($"PASS {name}"); }
+    catch (Exception ex) { failed++; outcomes.Add((name, "Failed")); Console.Error.WriteLine($"FAIL {name}: {ex}"); }
 }
 Console.WriteLine("PROVIDER-ATTRIBUTION: NOT PROVEN (host provider attribution not verified)");
 Console.WriteLine($"{(failed == 0 ? "Passed!" : "Failed!")}  - Failed: {failed}, Passed: {checks.Length - failed}, Skipped: 0, Total: {checks.Length}");
 if (args.Length == 2 && args[0] == "--trx" && !string.IsNullOrWhiteSpace(args[1]))
 {
     Directory.CreateDirectory(args[1]);
-    new XDocument(new XElement("TestRun", new XElement("TestDefinitions", new XElement("UnitTest", new XAttribute("storage", System.Reflection.Assembly.GetExecutingAssembly().GetName().Name + ".dll"))), new XElement("ResultSummary", new XElement("Counters",
+    new XDocument(new XElement("TestRun", new XElement("Results", outcomes.Select(o => new XElement("UnitTestResult", new XAttribute("testName", o.Name), new XAttribute("outcome", o.Outcome)))), new XElement("TestDefinitions", new XElement("UnitTest", new XAttribute("storage", System.Reflection.Assembly.GetExecutingAssembly().GetName().Name + ".dll"))), new XElement("ResultSummary", new XAttribute("outcome", failed == 0 ? "Completed" : "Failed"), new XElement("Counters",
         new XAttribute("total", checks.Length), new XAttribute("executed", checks.Length),
         new XAttribute("passed", checks.Length - failed), new XAttribute("failed", failed),
         new XAttribute("error", 0), new XAttribute("timeout", 0), new XAttribute("aborted", 0), new XAttribute("notExecuted", 0)))))

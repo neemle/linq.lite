@@ -11,6 +11,8 @@ using System.Runtime.InteropServices;
 
 [DllImport("libc")] static extern uint umask(uint mask);
 
+static string Clip(string value) => value.Length <= 32 ? value : value[..32] + "...";
+
 static int RunProcess(string workdir, string file, params string[] arguments)
 {
     var start = new ProcessStartInfo(file) { UseShellExecute = false, WorkingDirectory = workdir };
@@ -180,10 +182,23 @@ try
                     if (value.Length > 4300) throw new FormatException("counter too long");
                     return BigInteger.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
                 }
+                var summary = counters.Parent!;
+                var summaryOutcome = (string?)summary.Attribute("outcome");
+                if (summaryOutcome == null ? verified : !(summaryOutcome.Equals("Completed", StringComparison.OrdinalIgnoreCase) || summaryOutcome.Equals("Passed", StringComparison.OrdinalIgnoreCase)))
+                    throw new FormatException("summary outcome " + (summaryOutcome == null ? "missing" : "'" + Clip(summaryOutcome) + "'"));
+                var passedRows = BigInteger.Zero;
+                foreach (var row in doc.Descendants().Where(e => e.Name.LocalName == "UnitTestResult"))
+                {
+                    var rowOutcome = (string?)row.Attribute("outcome");
+                    if (rowOutcome == null) { if (verified) throw new FormatException("result without an outcome"); continue; }
+                    if (!rowOutcome.Equals("Passed", StringComparison.OrdinalIgnoreCase)) throw new FormatException("result outcome '" + Clip(rowOutcome) + "'");
+                    passedRows++;
+                }
                 var count = Count(counters, "executed"); var failures = Count(counters, "failed");
                 var passes = verified ? Count(counters, "passed") : count - failures;
                 if (count < 0 || failures < 0 || failures > count) throw new FormatException("invalid counters");
                 if (passes < 0 || passes + failures != count) throw new FormatException("invalid passed counter");
+                if (verified && passedRows != passes) throw new FormatException($"passed result rows ({passedRows}) differ from the passed counter ({passes})");
                 if (verified)
                     foreach (var attribute in doc.Descendants().Where(e => e.Name.LocalName is "UnitTest" or "UnitTestResult" or "TestMethod")
                                  .Attributes().Where(a => a.Name.LocalName is "storage" or "codeBase"))
@@ -227,6 +242,10 @@ try
         foreach (var file in files)
         {
             using var json = JsonDocument.Parse(File.ReadAllBytes(file));
+            // A restore writes a version 3 assets file with at least one target graph; a bare libraries object is not evidence of a restore.
+            if (!json.RootElement.TryGetProperty("version", out var assetsVersion) || assetsVersion.ValueKind != JsonValueKind.Number || assetsVersion.GetInt32() != 3
+                || !json.RootElement.TryGetProperty("targets", out var targets) || targets.ValueKind != JsonValueKind.Object || !targets.EnumerateObject().Any())
+                throw new InvalidOperationException("Assets file is not a version 3 restore result with a target graph: " + file);
             foreach (var item in json.RootElement.GetProperty("libraries").EnumerateObject())
                 if (item.Value.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String && type.GetString() == "package") packages.Add(item.Name);
         }
