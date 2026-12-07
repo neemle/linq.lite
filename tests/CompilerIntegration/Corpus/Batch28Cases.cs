@@ -5,8 +5,8 @@ using System.Linq;
 
 // Batch 28: operators the matrix listed without a designed reason, and the sources of Skip and Take. Every row prints what System.Linq computes; the differential (Baseline against Soft) is the only claim.
 // AsEnumerable in the middle of a chain returns its argument itself, so the BCL operators after it look at the runtime object (an array stays an array, a traced source is enumerated once): the rows
-// cover arrays, lists, a traced source, null, a repeated AsEnumerable and the static call form. CountBy, AggregateBy and Shuffle stay on the BCL with a reason of their own; the rows print their values
-// and their exceptions. The Skip and Take rows over lists are the observable differences that make the BCL partition different from an enumerator loop (a list that changes while the query runs, a list
+// cover arrays, lists, a traced source, null, a repeated AsEnumerable and the static call form. CountBy and AggregateBy are compiled as deferred producers (Batch29Cases.cs); Shuffle stays on the BCL with a reason
+// of its own; the rows print their values and their exceptions. The Skip and Take rows over lists are the observable differences that make the BCL partition different from an enumerator loop (a list that changes while the query runs, a list
 // subclass that reimplements the IList<T> members): they must be equal in both builds, whatever the rewrite decides.
 internal sealed class Scaled28 : List<int>, IList<int>
 {
