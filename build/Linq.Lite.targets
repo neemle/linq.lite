@@ -25,4 +25,13 @@
       <FileWrites Include="@(_LinqLiteSources);$(_LinqLiteDir)references.txt;$(_LinqLiteDir)inputs.txt;$(_LinqLiteDir)sources.txt;$(_LinqLiteDir)report.json" />
     </ItemGroup>
   </Target>
+  <!-- Final audit of the emitted assembly (ARCHITECT decision f91c3aec): runs after CoreCompile whatever produced the syntax trees (generators, unbound symbols), reads the
+       compiled metadata for references to the four framework LINQ classes, and has no Inputs/Outputs so incrementality can never skip it. On a Strict failure the host deletes
+       the intermediate assembly, its PDB and the previous output, so no stale successful result remains. -->
+  <Target Name="LinqLiteFinalAudit" AfterTargets="CoreCompile" BeforeTargets="CopyFilesToOutputDirectory" DependsOnTargets="LinqLitePrepare" Condition="'$(LinqLiteEnabled)' == 'true'">
+    <ItemGroup>
+      <_LinqLiteAuditArg Include="$(LinqLiteHostDll);audit;$(LinqLiteMode);@(IntermediateAssembly->'%(FullPath)');$(_LinqLiteDir)report.json;$(TargetFramework);$(TargetPath)" />
+    </ItemGroup>
+    <LinqLiteRun File="dotnet" Arguments="@(_LinqLiteAuditArg)" />
+  </Target>
 </Project>

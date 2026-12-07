@@ -57,7 +57,9 @@ DictionaryCases.cs:42 Compiled Value("todictionary-array-key-element", Pairs(row
 DictionaryCases.cs:41 Compiled Value("todictionary-array-key", Pairs(rows.ToDictionary(x => x.Name)));
 FamilyCases.cs:409 Fallback Line("query-join-into", from x in a join y in b on x equals y into ys select x + ":" + ys.Count()); // fallback
 FamilyCases.cs:408 Compiled Line("query-group-into", from x in a group x by x % 2 into g orderby g.Key select g.Key + ":" + g.Count()); // fallback
-FamilyCases.cs:401 Compiled Line("plinq-ordered", a.AsParallel().AsOrdered().Select(x => x * 2).AsSequential().ToArray());
+FamilyCases.cs:403 Fallback Value("plinq-options", a.AsParallel().WithDegreeOfParallelism(2).WithExecutionMode(ParallelExecutionMode.ForceParallelism).WithMergeOptions(ParallelMergeOptions.FullyBuffered).WithCancellation(System.Threading.CancellationToken.None).Count()); // fallback
+FamilyCases.cs:402 Fallback Value("plinq-unordered", a.AsParallel().AsUnordered().Where(x => x > 1).Sum()); // fallback
+FamilyCases.cs:401 Fallback Line("plinq-ordered", a.AsParallel().AsOrdered().Select(x => x * 2).AsSequential().ToArray()); // fallback
 FamilyCases.cs:400 Fallback Value("sequenceequal", ((IEnumerable<int>)a).SequenceEqual(b)); // fallback
 FamilyCases.cs:399 Fallback Line("asqueryable", a.AsQueryable().Where(x => x > 1).ToArray()); // fallback
 FamilyCases.cs:398 Fallback Line("asenumerable", a.AsEnumerable().Where(x => x > 1).ToArray()); // fallback
@@ -853,6 +855,9 @@ ReviewCases.cs:78 Fallback var alternateAny = alternateSource.Any(value => alter
 ReviewCases.cs:73 Fallback var splitAny = split.Any(value => split.Matches(value)); // fallback
 Round6Support.cs:65 Compiled try { source.OrderBy(x => x == 9 ? throw new ReviewProbe() : (short)(x + 1000)).ToArray(); }
 Round6Support.cs:58 Compiled int Count(int[] values) => values.Where(x => x > 1).Count();
-strict-set/Program.cs:19 Compiled static bool Probe(int[] values) => values.Where(x => x > 10).Select(x => x * 2).Any(x => x > 100);
+Round6Support.cs:52 Fallback var list = await source.ToAsyncEnumerable().Where(x => x > 1).Select(x => x * 2).ToListAsync(); // fallback
+strict-set/Program.cs:22 Compiled static bool Probe(int[] values) => values.Where(x => x > 10).Select(x => x * 2).Any(x => x > 100);
+strict-set/Program.cs:13 Compiled Console.WriteLine("strict-todictionary-list:" + new System.Collections.Generic.List<int>(values).ToDictionary(x => x, strictComparer).Count);
+strict-set/Program.cs:11 Compiled Console.WriteLine("strict-todictionary:" + values.ToDictionary(x => x, x => x * 2).Count);
 strict-set/Program.cs:10 Compiled Console.WriteLine("strict-count:" + values.Count());
 strict-set/Program.cs:9 Compiled Console.WriteLine("strict-any:" + values.Any());

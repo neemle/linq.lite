@@ -6,19 +6,16 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 internal static class QueryPlanner
 {
     private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat;
-    // Framework LINQ is identified by the resolved symbol: the type System.Linq.Enumerable or Queryable from the referenced framework assembly (name and
-    // the Microsoft public key token of the .NET libraries), never by its display name, so a type a project defines with the same name is its own code.
-    // IsFrameworkLinq is the audit predicate (FR-013: Generation is LINQ too, so Strict must flag Range, Repeat and Empty, called or used as method groups);
-    // IsLinq is the planner predicate: generators have no sequence to take part in a chain, so the planner treats them as sources.
-    private static readonly string[] FrameworkLinqAssemblies = ["System.Linq", "System.Linq.Queryable", "System.Core"];
-    private static readonly byte[] FrameworkKeyToken = [0xb0, 0x3f, 0x5f, 0x7f, 0x11, 0xd5, 0x0a, 0x3a];
-
+    // Framework LINQ is identified by the resolved symbol (FrameworkLinq: namespace, one of four classes, framework assembly, Microsoft key token), never by its display name,
+    // so a type a project defines with the same name is its own code. IsFrameworkLinq is the audit predicate (FR-013: Generation, PLINQ, async and Queryable are LINQ too, called
+    // or used as method groups); IsLinq is the planner predicate: generators have no sequence to take part in a chain, so the planner treats them as sources.
     internal static bool IsFrameworkLinq(ISymbol? symbol)
     {
-        if (symbol is not IMethodSymbol { ContainingType: { Name: "Enumerable" or "Queryable" } type }) return false;
-        if (type.ContainingNamespace is not { Name: "Linq", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } }) return false;
-        return type.ContainingAssembly?.Identity is { } identity && FrameworkLinqAssemblies.Contains(identity.Name) && identity.PublicKeyToken.AsSpan().SequenceEqual(FrameworkKeyToken);
+        if (symbol is not IMethodSymbol { ContainingType: { } type } || type.ContainingNamespace is not { Name: "Linq", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } }) return false;
+        return type.ContainingAssembly?.Identity is { } identity && FrameworkLinq.IsFramework(FrameworkLinq.Namespace, type.Name, identity.Name, identity.PublicKeyToken.AsSpan());
     }
+
+    internal static string Family(IMethodSymbol method) => FrameworkLinq.Family(method.ContainingType.Name);
 
     private static bool IsEqualityComparer(ITypeSymbol type) => type is INamedTypeSymbol { OriginalDefinition.MetadataName: "IEqualityComparer`1" };
 
@@ -518,8 +515,8 @@ internal static class QueryPlanner
         }
         var dictionaryComparer = terminal == "ToDictionary" && last.Args.Count > 1 && IsEqualityComparer(last.Parameters[^1].Type) ? $"__arg{steps.Count - 1}_{last.Args.Count - 1}" : string.Empty;
         var dictionaryElement = terminal == "ToDictionary" && last.Args.Count - (dictionaryComparer.Length == 0 ? 0 : 1) == 2;
-        // ToDictionary straight on a source: the BCL decides by the runtime type. It asks TryGetNonEnumeratedCount (ICollection<T>, a cheap iterator count or a non-generic ICollection; an empty
-        // one returns before anything else is read) and sizes the table with it, reads an array by index, a List<T> as a span (no version check) and anything else through its enumerator.
+        // ToDictionary straight on a source: the BCL decides by the runtime type. It sizes the table from Count (ICollection<T> or the non-generic ICollection, as TryGetNonEnumeratedCount does; the generated code must not call LINQ itself, so the cheap count of a BCL iterator is not replicated and such a source only grows its table; an empty
+        // collection returns before anything else is read) and sizes the table with it, reads an array by index, a List<T> as a span (no version check) and anything else through its enumerator.
         if (terminal == "ToDictionary" && steps.Count == 1)
         {
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
@@ -528,14 +525,14 @@ internal static class QueryPlanner
             var dictionary = TypeName(last.Method.ReturnType);
             var comparerSuffix = dictionaryComparer.Length == 0 ? string.Empty : ", " + dictionaryComparer;
             string Add(string item) => $"__result.Add(__arg0_0({item}), {(dictionaryElement ? $"__arg0_1({item})" : item)});";
-            helper = $"internal static {dictionary} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); int __capacity; " +
-                $"if (global::System.Linq.Enumerable.TryGetNonEnumeratedCount(__source, out __capacity) && __capacity == 0) return new {dictionary}({dictionaryComparer}); " +
+            helper = $"internal static {dictionary} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); int __capacity = 0; " +
+                $"bool __sized = false; if ((object)__source is global::System.Collections.Generic.ICollection<{element}> __collection) {{ __capacity = __collection.Count; __sized = true; }} else if ((object)__source is global::System.Collections.ICollection __plain) {{ __capacity = __plain.Count; __sized = true; }} if (__sized && __capacity == 0) return new {dictionary}({dictionaryComparer}); " +
                 $"var __result = new {dictionary}(__capacity{comparerSuffix}); " +
                 $"if ((object)__source is {ArrayOf(last.Input)} __array) {{ foreach (var __item in __array) {Add("__item")} }} " +
                 $"else if ((object)__source is global::System.Collections.Generic.List<{element}> __list) {{ foreach (var __item in global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(__list)) {Add("__item")} }} " +
                 $"else {{ foreach (var __item in __source) {Add("__item")} }} return __result; }}";
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
-            reason = "ToDictionary by the runtime type of the source: capacity from TryGetNonEnumeratedCount, array by index, List<T> as a span, otherwise the enumerator";
+            reason = "ToDictionary by the runtime type of the source: capacity from Count, array by index, List<T> as a span, otherwise the enumerator";
             return true;
         }
         if (directOrderedCount)

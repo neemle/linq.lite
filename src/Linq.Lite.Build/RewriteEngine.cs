@@ -76,7 +76,7 @@ internal sealed class RewriteEngine
             tree = rewritten;
             Helpers.Add(helper!);
             RewrittenPaths.Add(tree.FilePath);
-            Records.Add(new { location = key, status = "Compiled", reason, allocation = "GeneratedLoop", rule = "FUSED-LOOP", operators, clauses = Clauses(query), context });
+            Records.Add(new { location = key, status = "Compiled", reason, allocation = "GeneratedLoop", rule = "FUSED-LOOP", family = "sync", operators, clauses = Clauses(query), context });
         }
     }
 
@@ -87,7 +87,7 @@ internal sealed class RewriteEngine
         var invocations = tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>().Where(i => QueryPlanner.IsLinq(model.GetSymbolInfo(i).Symbol)).ToArray();
         var roots = invocations.Where(i => !i.Ancestors().OfType<InvocationExpressionSyntax>().Any(a => invocations.Contains(a) && a.Expression is MemberAccessExpressionSyntax m && (m.Expression.Span.Contains(i.Span) || a.ArgumentList.Arguments.Count != 0 && a.ArgumentList.Arguments[0].Expression.Span.Contains(i.Span) && model.GetSymbolInfo(a).Symbol is IMethodSymbol method && method.ReducedFrom == null))).ToArray();
         // What the report says about a site is read from the original tree: a site that contains another site (a LINQ call inside its lambda or its second operand) has a different span once the inner one was rewritten.
-        var originals = roots.ToDictionary(x => x.Span, x => (Location: Location(tree, x), Operators: QueryPlanner.Operators(x, model), Context: Context(x, model)));
+        var originals = roots.ToDictionary(x => x.Span, x => (Location: Location(tree, x), Operators: QueryPlanner.Operators(x, model), Context: Context(x, model), Family: FamilyOf(x, model)));
         // Each candidate is checked against the actual earlier rewrites, so sites are processed one at a time from the end of the file.
         foreach (var span in roots.Select(x => x.Span).OrderByDescending(s => s.Start))
         {
@@ -97,16 +97,19 @@ internal sealed class RewriteEngine
             {
                 // The outer site is not planned again after an inner site changed it: it stays original, and the report must still list it (FR-050).
                 var lost = originals[span];
-                Records.Add(new { location = lost.Location, status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = "an inner query inside this site was rewritten first; the outer site is not planned again (BCL)", allocation = "ExternalUnknown", rule = "none", operators = lost.Operators, clauses = Array.Empty<string>(), context = lost.Context });
+                Records.Add(new { location = lost.Location, status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = "an inner query inside this site was rewritten first; the outer site is not planned again (BCL)", allocation = "ExternalUnknown", rule = "none", family = lost.Family, operators = lost.Operators, clauses = Array.Empty<string>(), context = lost.Context });
                 continue;
             }
             model = Compilation.GetSemanticModel(tree);
             var operators = QueryPlanner.Operators(node, model);
             var supported = QueryPlanner.TryRewrite(node, model, Helpers.Count, out var expression, out var helper, out var reason);
+            var family = FamilyOf(node, model);
+            // A family without a lowering (Queryable, PLINQ, async): Soft keeps the call, Strict refuses it (LL1001); the planner is not asked to explain it.
+            if (!supported && family != "sync") reason = "family-not-lowered";
             var rewrittenRoot = supported ? root.ReplaceNode(node, expression!.WithTriviaFrom(node)) : root;
             if (supported && !baseline && !Compiles(Compilation, tree, rewrittenRoot, helper!)) { supported = false; reason = "generated helper could not be compiled"; }
             var status = baseline ? "Baseline" : supported ? "Compiled" : mode == "Strict" ? "Error" : "Fallback";
-            Records.Add(new { location = Location(tree, node), status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none", operators, clauses = Array.Empty<string>(), context = Context(node, model) });
+            Records.Add(new { location = Location(tree, node), status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none", family, operators, clauses = Array.Empty<string>(), context = Context(node, model) });
             if (!supported || baseline) continue;
             var rewritten = tree.WithRootAndOptions(rewrittenRoot, tree.Options);
             Compilation = Compilation.ReplaceSyntaxTree(tree, rewritten);
@@ -116,9 +119,20 @@ internal sealed class RewriteEngine
         }
         model = Compilation.GetSemanticModel(tree);
         foreach (var query in tree.GetRoot().DescendantNodes().OfType<QueryExpressionSyntax>())
-            Records.Add(new { location = Location(tree, query), status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = queryReasons.GetValueOrDefault(Location(tree, query)) ?? "query-expression lowering is not supported", allocation = "ExternalUnknown", rule = "none", operators = Array.Empty<string>(), clauses = Clauses(query), context = Context(query, model) });
+            Records.Add(new { location = Location(tree, query), status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = queryReasons.GetValueOrDefault(Location(tree, query)) ?? "query-expression lowering is not supported", allocation = "ExternalUnknown", rule = "none", family = "sync", operators = Array.Empty<string>(), clauses = Clauses(query), context = Context(query, model) });
         foreach (var expression in MethodGroups(tree, model))
-            Records.Add(new { location = Location(tree, expression), status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = "LINQ method group cannot be rewritten", allocation = "ExternalUnknown", rule = "none", operators = model.GetSymbolInfo(expression).Symbol is IMethodSymbol group ? new[] { QueryPlanner.Signature(group) } : Array.Empty<string>(), clauses = Array.Empty<string>(), context = Context(expression, model) });
+            Records.Add(new { location = Location(tree, expression), status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = "LINQ method group cannot be rewritten", allocation = "ExternalUnknown", rule = "none", family = FamilyOf(expression, model), operators = model.GetSymbolInfo(expression).Symbol is IMethodSymbol group ? new[] { QueryPlanner.Signature(group) } : Array.Empty<string>(), clauses = Array.Empty<string>(), context = Context(expression, model) });
+    }
+
+    // The family of a site: sync unless the chain holds a call of another framework LINQ class (a PLINQ or async link below a sync tail makes the whole site not lowered).
+    private static string FamilyOf(SyntaxNode node, SemanticModel model)
+    {
+        if (node is InvocationExpressionSyntax)
+        {
+            var foreign = QueryPlanner.Operators((ExpressionSyntax)node, model).FirstOrDefault(o => !o.StartsWith("Enumerable.", StringComparison.Ordinal));
+            return foreign == null ? "sync" : FrameworkLinq.Family(foreign[..foreign.IndexOf('.')]);
+        }
+        return model.GetSymbolInfo(node).Symbol is IMethodSymbol method && QueryPlanner.IsFrameworkLinq(method) ? QueryPlanner.Family(method) : "sync";
     }
 
     // Language context of a site (FR-021), for the conformance matrix: how the query is written and where it sits.
@@ -170,7 +184,12 @@ internal sealed class RewriteEngine
             foreach (var node in tree.GetRoot().DescendantNodes())
                 if (node is QueryExpressionSyntax || node is InvocationExpressionSyntax invocation && QueryPlanner.IsFrameworkLinq(model.GetSymbolInfo(invocation).Symbol) ||
                     node is ExpressionSyntax expression && groups.Contains(expression))
-                    failures.Add($"{Location(tree, node)}: error LL9002: unrewritten LINQ operation or method group");
+                {
+                    var method = (node is InvocationExpressionSyntax call ? model.GetSymbolInfo(call).Symbol : model.GetSymbolInfo(node).Symbol) as IMethodSymbol;
+                    failures.Add(method != null && QueryPlanner.Family(method) != "sync"
+                        ? $"{Location(tree, node)}: error LL1001: unsupported operator {method.ContainingType.Name}.{method.Name}: family-not-lowered ({QueryPlanner.Family(method)}); an unchanged PLINQ, async or Queryable call is not a compiled query"
+                        : $"{Location(tree, node)}: error LL9002: unrewritten LINQ operation or method group{(method == null ? "" : $" ({method.ContainingType.Name}.{method.Name})")}");
+                }
         }
         return failures;
     }

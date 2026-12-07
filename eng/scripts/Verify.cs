@@ -194,11 +194,20 @@ try
         string Token(string path) => Convert.ToHexString(System.Reflection.AssemblyName.GetAssemblyName(path).GetPublicKeyToken() ?? []).ToLowerInvariant();
         var runtimeDirectory = System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory();
         var dotnetRoot = Path.GetFullPath(Path.Combine(runtimeDirectory, "..", "..", ".."));
+        // The identity the host compares is its own constant (FrameworkLinq, shared by the source audit and the final audit); the pinned SDK must agree with it for every assembly it lists.
+        var identityType = System.Reflection.Assembly.LoadFrom(host).GetType("FrameworkLinq", throwOnError: true)!;
+        var hostToken = Convert.ToHexString((byte[])identityType.GetField("KeyToken", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!).ToLowerInvariant();
+        var hostAssemblies = (string[])identityType.GetField("Assemblies", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
+        foreach (var listed in hostAssemblies.Where(a => a != "System.Core"))
+        {
+            var listedPath = Directory.EnumerateFiles(Path.Combine(dotnetRoot, "packs"), listed + ".dll", SearchOption.AllDirectories).FirstOrDefault(p => p.Contains("Microsoft.NETCore.App.Ref", StringComparison.Ordinal));
+            Assert(listedPath != null && Token(listedPath) == hostToken, $"framework LINQ assembly {listed}: key token {(listedPath == null ? "missing" : Token(listedPath))} differs from the host constant {hostToken}");
+        }
         var implementation = Path.Combine(runtimeDirectory, "System.Linq.dll");
         var reference = Directory.EnumerateFiles(Path.Combine(dotnetRoot, "packs"), "System.Linq.dll", SearchOption.AllDirectories).FirstOrDefault(p => p.Contains("Microsoft.NETCore.App.Ref", StringComparison.Ordinal));
         var coreLib = Path.Combine(runtimeDirectory, "System.Private.CoreLib.dll");
         Console.WriteLine($"FRAMEWORK-KEY: System.Linq implementation={Token(implementation)} reference={(reference == null ? "missing" : Token(reference))} System.Private.CoreLib={Token(coreLib)}");
-        Assert(reference != null && Token(implementation) == "b03f5f7f11d50a3a" && Token(reference) == "b03f5f7f11d50a3a", "System.Linq public key token differs from the one the planner compares");
+        Assert(reference != null && Token(implementation) == hostToken && Token(reference) == hostToken, "System.Linq public key token differs from the one the planner compares");
     }
     // A project-defined System.Linq.Enumerable is the project's own code: identical output, and no query site may be rewritten.
     var ownBaseline = CorpusBuild("CorpusSourceDefined", "Baseline", "supported");
@@ -216,6 +225,119 @@ try
         var generatorStrict = ProcessDotnet(host, "Strict", Path.Combine(root, "tests/CompilerIntegration", name), Path.Combine(artifacts, name + "-Strict"), "supported");
         var audit = Lines(generatorStrict.Stderr).Where(line => line.Contains("LL9002", StringComparison.Ordinal)).ToArray();
         Assert(generatorStrict.ExitCode != 0 && audit.Length == expectedUses, $"{name} Strict: exit {generatorStrict.ExitCode}, {audit.Length} LL9002 lines, expected {expectedUses}\n{generatorStrict.Stdout}\n{generatorStrict.Stderr}");
+    }
+    // Final audit of the emitted assembly (ARCHITECT decision f91c3aec on LINQ-13, Strict scope floor e81e9fc1 on LINQ-8). Each proof builds a fixture project through the real MSBuild targets.
+    {
+        var auditRoot = Path.Combine(root, "tests/StrictAudit");
+        string Obj(string project) => Path.Combine(auditRoot, project, "obj/Debug/net10.0");
+        void CleanProject(string project) { foreach (var directory in new[] { "obj", "bin" }) if (Directory.Exists(Path.Combine(auditRoot, project, directory))) Directory.Delete(Path.Combine(auditRoot, project, directory), true); }
+        (int ExitCode, string Output) AuditBuild(string project, string mode, string buildDir = "", string hostDll = "")
+        {
+            var arguments = new List<string> { "build", Path.Combine(auditRoot, project, project + ".csproj"), "-nologo", "-p:LinqLiteMode=" + mode, "-p:LinqLiteUseExistingHost=true", "-p:LinqLiteHostDll=" + (hostDll.Length == 0 ? host : hostDll) };
+            if (buildDir.Length != 0) arguments.Add("-p:LinqLiteBuildDir=" + buildDir);
+            var result = ProcessDotnet(arguments.ToArray());
+            statuses++;
+            return (result.ExitCode, result.Stdout + "\n" + result.Stderr);
+        }
+        (int ExitCode, string Output, long Milliseconds) AuditRun(string hostDll, params string[] arguments)
+        {
+            var watch = Stopwatch.StartNew();
+            var result = ProcessDotnet([hostDll, "audit", .. arguments]);
+            statuses++;
+            return (result.ExitCode, result.Stdout + "\n" + result.Stderr, watch.ElapsedMilliseconds);
+        }
+        string ReportField(string project, string name)
+        {
+            var path = Path.Combine(Obj(project), "linqlite/report.json");
+            if (!File.Exists(path)) return "<no report>";
+            using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+            return document.RootElement.TryGetProperty(name, out var value) ? value.ToString() : "<absent>";
+        }
+        string MutantRoot(string name) => Path.Combine(Path.GetTempPath(), "linqlite-" + name + "-" + Guid.NewGuid().ToString("N"));
+        string BuildMutantHost(string directory, string file, string from, string to)
+        {
+            Directory.CreateDirectory(directory);
+            File.Copy(Path.Combine(root, "Directory.Build.props"), Path.Combine(directory, "Directory.Build.props"));
+            foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "src/Linq.Lite.Build"), "*.cs").Concat(Directory.EnumerateFiles(Path.Combine(root, "src/Linq.Lite.Build"), "*.csproj")))
+                File.Copy(path, Path.Combine(directory, Path.GetFileName(path)));
+            var mutated = File.ReadAllText(Path.Combine(directory, file));
+            if (!mutated.Contains(from, StringComparison.Ordinal)) throw new AssertionException($"mutant source {file} does not contain {from}");
+            File.WriteAllText(Path.Combine(directory, file), mutated.Replace(from, to, StringComparison.Ordinal));
+            var built = ProcessDotnet("build", Path.Combine(directory, "Linq.Lite.Build.csproj"), "-nologo");
+            statuses++;
+            if (built.ExitCode != 0) throw new AssertionException("mutant host did not build\n" + built.Stdout);
+            return Path.Combine(directory, "bin/Debug/net10.0/Linq.Lite.Build.dll");
+        }
+        var proofs = new List<(string Name, bool Passed, string Detail)>();
+        void Prove(string name, bool passed, string detail) { proofs.Add((name, passed, passed ? "" : detail)); Console.WriteLine($"STRICT-AUDIT {name}: {(passed ? "PASS" : "FAIL")}"); }
+
+        foreach (var project in new[] { "GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "DirectCall" }) CleanProject(project);
+        CleanProject("Generator");
+        // R1 and R2: LINQ that only the emitted assembly holds (written by a generator; on a type that exists only in generator output).
+        var r1 = AuditBuild("GeneratorLinq", "Strict");
+        Prove("R1 generator-emitted LINQ fails Strict with LL9002", r1.ExitCode != 0 && r1.Output.Contains("LL9002", StringComparison.Ordinal) && r1.Output.Contains("Enumerable", StringComparison.Ordinal), $"exit {r1.ExitCode}\n{r1.Output}");
+        var r2 = AuditBuild("GeneratorType", "Strict");
+        Prove("R2 LINQ on a type that exists only in generator output fails Strict with LL9002", r2.ExitCode != 0 && r2.Output.Contains("LL9002", StringComparison.Ordinal), $"exit {r2.ExitCode}\n{r2.Output}");
+        // R7: a failed Strict build leaves no assembly, and a second build cannot succeed from a stale one.
+        Prove("R7 Strict failure leaves no intermediate assembly and the second build fails again", !File.Exists(Path.Combine(Obj("GeneratorLinq"), "GeneratorLinq.dll")) && !File.Exists(Path.Combine(Obj("GeneratorLinq"), "GeneratorLinq.pdb")) && AuditBuild("GeneratorLinq", "Strict") is { ExitCode: not 0 } && !File.Exists(Path.Combine(Obj("GeneratorLinq"), "GeneratorLinq.dll")), "assembly present after a Strict failure");
+        // R3 and R6: nothing to find.
+        var rDirect = AuditBuild("DirectCall", "Strict");
+        Prove("a compiled ToDictionary passes Strict (its helper holds no LINQ), a direct TryGetNonEnumeratedCount in user code is still LL9002 and is the only error", rDirect.ExitCode != 0 && rDirect.Output.Contains("TryGetNonEnumeratedCount", StringComparison.Ordinal) && Regex.Matches(rDirect.Output, "error LL9002").Count == 1 && rDirect.Output.Contains("Program.cs:6", StringComparison.Ordinal) && !rDirect.Output.Contains("Program.cs:4", StringComparison.Ordinal) && !rDirect.Output.Contains("Program.cs:5", StringComparison.Ordinal), $"exit {rDirect.ExitCode}\n{rDirect.Output}");
+        var r3 = AuditBuild("Supported", "Strict");
+        Prove("R3 a fully lowered project builds under Strict, finalAudit complete, zero references", r3.ExitCode == 0 && ReportField("Supported", "finalAudit") == "complete" && ReportField("Supported", "finalAuditReferences") == "0", $"exit {r3.ExitCode} finalAudit={ReportField("Supported", "finalAudit")} refs={ReportField("Supported", "finalAuditReferences")}\n{r3.Output}");
+        var r6 = AuditBuild("OwnType", "Strict");
+        Prove("R6 a project's own System.Linq.Enumerable is not flagged", r6.ExitCode == 0 && ReportField("OwnType", "finalAudit") == "complete" && ReportField("OwnType", "finalAuditReferences") == "0", $"exit {r6.ExitCode} finalAudit={ReportField("OwnType", "finalAudit")} refs={ReportField("OwnType", "finalAuditReferences")}\n{r6.Output}");
+        // R5: Queryable, ParallelEnumerable and AsyncEnumerable. Source audit under Strict, report under Soft, and the metadata audit on the Soft assembly.
+        var r5Strict = AuditBuild("Families", "Strict");
+        Prove("R5 Strict source audit refuses Queryable, PLINQ and async LINQ with LL1001 family-not-lowered", r5Strict.ExitCode != 0 && new[] { "Queryable", "ParallelEnumerable", "AsyncEnumerable" }.All(t => r5Strict.Output.Contains(t, StringComparison.Ordinal)) && r5Strict.Output.Contains("LL1001", StringComparison.Ordinal) && r5Strict.Output.Contains("family-not-lowered", StringComparison.Ordinal), $"exit {r5Strict.ExitCode}\n{r5Strict.Output}");
+        CleanProject("Families");
+        var r5Soft = AuditBuild("Families", "Soft");
+        var familiesReport = Path.Combine(Obj("Families"), "linqlite/report.json");
+        var familiesAssembly = Path.Combine(Obj("Families"), "Families.dll");
+        Prove("R5 Soft keeps the calls, records family-not-lowered and the metadata audit completes", r5Soft.ExitCode == 0 && ReportField("Families", "finalAudit") == "complete" && File.ReadAllText(familiesReport).Contains("family-not-lowered", StringComparison.Ordinal), $"exit {r5Soft.ExitCode} finalAudit={ReportField("Families", "finalAudit")}\n{r5Soft.Output}");
+        var softAudit = AuditRun(host, "Soft", familiesAssembly, familiesReport, "net10.0");
+        Console.WriteLine($"STRICT-AUDIT timing: Soft metadata audit of the {new FileInfo(familiesAssembly).Length} byte assembly took {softAudit.Milliseconds} ms (process start included)");
+        var strictAudit = AuditRun(host, "Strict", familiesAssembly, familiesReport, "net10.0");
+        Prove("R5 metadata audit names Queryable, ParallelEnumerable and AsyncEnumerable under Strict", strictAudit.ExitCode != 0 && new[] { "System.Linq.Queryable", "System.Linq.ParallelEnumerable", "System.Linq.AsyncEnumerable" }.All(t => strictAudit.Output.Contains(t, StringComparison.Ordinal)) && strictAudit.Output.Contains("LL9002", StringComparison.Ordinal) && !File.Exists(familiesAssembly), $"exit {strictAudit.ExitCode}\n{strictAudit.Output}");
+        // Fail closed and the TFM rule.
+        var supportedAssembly = Path.Combine(Obj("Supported"), "Supported.dll");
+        var supportedReport = Path.Combine(Obj("Supported"), "linqlite/report.json");
+        var facade = AuditRun(host, "Strict", supportedAssembly, supportedReport, "net8.0");
+        Prove("Strict on a target framework other than net10.0 is LL9003 and leaves no assembly", facade.ExitCode != 0 && facade.Output.Contains("LL9003", StringComparison.Ordinal) && !File.Exists(supportedAssembly), $"exit {facade.ExitCode}\n{facade.Output}");
+        var missing = AuditRun(host, "Strict", Path.Combine(Obj("Supported"), "Missing.dll"), supportedReport, "net10.0");
+        var unreadableReport = AuditRun(host, "Soft", Path.Combine(Obj("OwnType"), "OwnType.dll"), Path.Combine(Obj("OwnType"), "linqlite/missing.json"), "net10.0");
+        var notAssembly = Path.Combine(Obj("OwnType"), "linqlite/inputs.txt");
+        var garbage = AuditRun(host, "Soft", notAssembly, Path.Combine(Obj("OwnType"), "linqlite/report.json"), "net10.0");
+        Prove("the audit fails closed: missing assembly, unreadable report, a file that is no assembly", missing.ExitCode != 0 && unreadableReport.ExitCode != 0 && garbage.ExitCode != 0 && missing.Output.Contains("LL9002", StringComparison.Ordinal) && garbage.Output.Contains("LL9002", StringComparison.Ordinal), $"{missing.ExitCode}/{unreadableReport.ExitCode}/{garbage.ExitCode}\n{missing.Output}\n{unreadableReport.Output}\n{garbage.Output}");
+        // R4: mutants. Each must make a proof go green-wrong.
+        var mutantDirectory = MutantRoot("auditmutant");
+        try
+        {
+            Directory.CreateDirectory(mutantDirectory);
+            foreach (var file in new[] { "Linq.Lite.props", "Linq.Lite.targets", "Linq.Lite.Tasks.targets" }) File.Copy(Path.Combine(root, "build", file), Path.Combine(mutantDirectory, file));
+            var targets = File.ReadAllText(Path.Combine(mutantDirectory, "Linq.Lite.targets"));
+            var mutated = Regex.Replace(targets, "<Target Name=\"LinqLiteFinalAudit\".*?</Target>", "", RegexOptions.Singleline);
+            if (mutated == targets) throw new AssertionException("the audit target was not found in build/Linq.Lite.targets");
+            File.WriteAllText(Path.Combine(mutantDirectory, "Linq.Lite.targets"), mutated);
+            foreach (var project in new[] { "GeneratorLinq", "GeneratorType" }) CleanProject(project);
+            var noTarget1 = AuditBuild("GeneratorLinq", "Strict", mutantDirectory + "/");
+            var noTarget2 = AuditBuild("GeneratorType", "Strict", mutantDirectory + "/");
+            Prove("R4 mutant without the audit target: R1 and R2 go green-wrong (and the report says the audit is pending)", noTarget1.ExitCode == 0 && noTarget2.ExitCode == 0 && ReportField("GeneratorLinq", "finalAudit") == "pending", $"{noTarget1.ExitCode}/{noTarget2.ExitCode} finalAudit={ReportField("GeneratorLinq", "finalAudit")}");
+            var tokenHost = BuildMutantHost(Path.Combine(mutantDirectory, "token-host"), "FrameworkLinq.cs", "0xb0, 0x3f", "0xb1, 0x3f");
+            foreach (var project in new[] { "GeneratorLinq", "GeneratorType" }) CleanProject(project);
+            var token1 = AuditBuild("GeneratorLinq", "Strict", hostDll: tokenHost);
+            var token2 = AuditBuild("GeneratorType", "Strict", hostDll: tokenHost);
+            Prove("R4 mutant with a wrong framework key token: R1 and R2 go green-wrong", token1.ExitCode == 0 && token2.ExitCode == 0, $"{token1.ExitCode}/{token2.ExitCode}");
+            var narrowHost = BuildMutantHost(Path.Combine(mutantDirectory, "narrow-host"), "FrameworkLinq.cs", "[\"Enumerable\", \"Queryable\", \"ParallelEnumerable\", \"AsyncEnumerable\"]", "[\"Enumerable\"]");
+            CleanProject("Families");
+            var narrowSoft = AuditBuild("Families", "Soft", hostDll: narrowHost);
+            var narrowAudit = AuditRun(narrowHost, "Strict", familiesAssembly, familiesReport, "net10.0");
+            Prove("R4 mutant that restricts the identity to Enumerable: the metadata audit of the PLINQ/async/Queryable assembly goes green-wrong", narrowSoft.ExitCode == 0 && narrowAudit.ExitCode == 0, $"{narrowSoft.ExitCode}/{narrowAudit.ExitCode}\n{narrowSoft.Output}\n{narrowAudit.Output}");
+        }
+        catch (AssertionException e) { Prove("R4 mutants could be built and run", false, e.Message); }
+        finally { if (Directory.Exists(mutantDirectory)) Directory.Delete(mutantDirectory, true); }
+        foreach (var project in new[] { "GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "Generator", "DirectCall" }) CleanProject(project);
+        Assert(proofs.All(p => p.Passed), "final audit proofs failed:\n" + string.Join("\n", proofs.Where(p => !p.Passed).Select(p => p.Name + "\n" + p.Detail)));
     }
     Run(0, "build", Path.Combine(root, "tests/ProviderContracts/ProviderContracts.csproj"));
     Run(0, "build", Path.Combine(root, "tests/ProviderContracts.Tree/ProviderContracts.Tree.csproj"));
@@ -428,7 +550,7 @@ static class SpecMatrix
         var parallel = Overloads(typeof(ParallelEnumerable)).ToList();
         var asyncType = Type.GetType("System.Linq.AsyncEnumerable, System.Linq.AsyncEnumerable");
         var asyncOverloads = Overloads(asyncType).ToList();
-        var known = enumerable.Select(o => o.Signature).Concat(queryable.Select(o => o.Signature)).ToHashSet(StringComparer.Ordinal);
+        var known = enumerable.Concat(queryable).Concat(parallel).Concat(asyncOverloads).Select(o => o.Signature).ToHashSet(StringComparer.Ordinal);
         foreach (var site in sites)
             foreach (var signature in site.Operators.Where(s => !known.Contains(s)).Distinct())
                 failures.Add($"{site.Location}: the report names {signature}, which is no overload of the pinned System.Linq (signature format drift)");
@@ -463,16 +585,18 @@ static class SpecMatrix
                 counts["operators"]++;
                 if (inParallel)
                 {
-                    var rowsOfPlinq = CorpusMentions(name, @"AsParallel\s*\(");
-                    if (!rowsOfPlinq) { failures.Add($"spec operator {name} ({family}) has no corpus row"); counts["absent"]++; }
+                    var plinqSites = sites.Where(s => s.Operators.Any(o => o.StartsWith("ParallelEnumerable.", StringComparison.Ordinal) && OperatorOf(o) == name)).ToList();
+                    if (plinqSites.Count == 0) { failures.Add($"spec operator {name} ({family}) has no corpus row"); counts["absent"]++; }
                     else counts["missing"]++;
-                    operatorRows.Add($"| {family} | {name} | ParallelEnumerable: {parallel.Count(o => o.Name == name)} | {(rowsOfPlinq ? "case line, no planner site" : "none")} | - | - | - | - | Missing (ParallelEnumerable is neither planned nor audited by Strict) | - | - |");
+                    var plinqCovered = parallel.Count(o => o.Name == name && plinqSites.Any(s => s.Operators.Contains(o.Signature)));
+                    operatorRows.Add($"| {family} | {name} | ParallelEnumerable: {parallel.Count(o => o.Name == name)} | {plinqCovered} | {plinqSites.Count} | - | {plinqSites.Count(s => s.Status == "Fallback")} | - | {(plinqSites.Count == 0 ? "NO CORPUS ROW" : "Fallback-by-design (Strict: LL1001 family-not-lowered)")} | - | {(plinqSites.Count == 0 ? "-" : "family-not-lowered")} |");
                     continue;
                 }
                 var overloads = enumerable.Where(o => o.Name == name).ToList();
                 var queryableOverloads = queryable.Count(o => o.Name == name);
-                var mine = sites.Where(s => s.Operators.Any(o => OperatorOf(o) == name)).ToList();
-                foreach (var signature in mine.SelectMany(s => s.Operators).Where(o => OperatorOf(o) == name)) covered.Add(signature);
+                bool Sync(string o) => o.StartsWith("Enumerable.", StringComparison.Ordinal) || o.StartsWith("Queryable.", StringComparison.Ordinal);
+                var mine = sites.Where(s => s.Operators.Any(o => Sync(o) && OperatorOf(o) == name)).ToList();
+                foreach (var signature in mine.SelectMany(s => s.Operators).Where(o => Sync(o) && OperatorOf(o) == name)) covered.Add(signature);
                 var coveredCount = overloads.Count(o => mine.Any(s => s.Operators.Contains(o.Signature)));
                 var compiledSites = mine.Where(s => s.Status == "Compiled").ToList();
                 // A fallback site is attributed to every operator of its chain; the reason belongs to this operator only when it names it, has no designed text, or the chain is this operator alone.
@@ -552,11 +676,11 @@ static class SpecMatrix
         text.AppendLine();
         text.AppendLine("Gate: the integration stage fails when a listed operator has no corpus row, when the report names an overload the pinned System.Linq does not have, or when this file differs from the generated text. To regenerate after a deliberate change, copy the text between `SPEC MATRIX ACTUAL BEGIN` and `END` from the integration output.");
         text.AppendLine();
-        text.AppendLine($"Corpus sites: {sites.Count} ({sites.Count(s => s.Status == "Compiled")} Compiled, {sites.Count(s => s.Status == "Fallback")} Fallback). Operators of FR-020 checked: {counts["operators"]}: {counts["compiled"]} Compiled, {counts["mixed"]} Compiled with fallback-by-design shapes, {counts["fallback"]} Fallback-by-design only, {counts["unexplained"]} Unsupported without a designed reason, {counts["missing"]} Missing (not Enumerable), {counts["absent"]} without a corpus row.");
+        text.AppendLine($"Corpus sites: {sites.Count} ({sites.Count(s => s.Status == "Compiled")} Compiled, {sites.Count(s => s.Status == "Fallback")} Fallback). Operators of FR-020 checked: {counts["operators"]}: {counts["compiled"]} Compiled, {counts["mixed"]} Compiled with fallback-by-design shapes, {counts["fallback"]} Fallback-by-design only, {counts["unexplained"]} Unsupported without a designed reason, {counts["missing"]} PLINQ operators not lowered (Strict LL1001), {counts["absent"]} without a corpus row.");
         text.AppendLine();
         text.AppendLine("A fallback site is attributed to every operator in its chain: the own-reason column counts the sites whose reason names the operator (or has no designed text, or whose chain is the operator alone), the other column counts the sites declined for a neighbour's reason.");
         text.AppendLine();
-        text.AppendLine("Status words: **Compiled** every corpus row of the operator is compiled; **Compiled + fallback-by-design** some shapes compile and others stay on the BCL for a stated reason; **Fallback-by-design** every row stays on the BCL for a stated reason; **Unsupported (no designed reason)** the planner has no reason text for the rows it declines, so the shape is simply not handled; **Missing** the operator is outside the planner and the Strict audit; **NO CORPUS ROW** fails the gate.");
+        text.AppendLine("Status words: **Compiled** every corpus row of the operator is compiled; **Compiled + fallback-by-design** some shapes compile and others stay on the BCL for a stated reason; **Fallback-by-design** every row stays on the BCL for a stated reason; **Unsupported (no designed reason)** the planner has no reason text for the rows it declines, so the shape is simply not handled; **Fallback-by-design (Strict: LL1001 family-not-lowered)** the operator belongs to a family without a lowering (PLINQ, async, Queryable): Soft keeps the call, Strict refuses it; **NO CORPUS ROW** fails the gate.");
         text.AppendLine();
         text.AppendLine("## Operators (FR-020)");
         text.AppendLine();
@@ -566,15 +690,15 @@ static class SpecMatrix
         text.AppendLine();
         text.AppendLine("## Async family (FR-020)");
         text.AppendLine();
-        var asyncMentioned = asyncOverloads.Select(o => o.Name).Distinct().Count(n => CorpusMentions(n, @"ToAsyncEnumerable|IAsyncEnumerable"));
+        var asyncMentioned = sites.SelectMany(s => s.Operators).Where(o => o.StartsWith("AsyncEnumerable.", StringComparison.Ordinal)).Select(OperatorOf).Distinct().Count();
         if (asyncType == null) text.AppendLine("`System.Linq.AsyncEnumerable` is not part of the pinned SDK.");
         else
         {
-            text.AppendLine($"`System.Linq.AsyncEnumerable` has {asyncOverloads.Count} public overloads of {asyncNames.Count} operators in the pinned SDK; {asyncMentioned} of the operator names are used on a corpus line that starts from ToAsyncEnumerable(). No Async operator is planned or audited by Strict: status **Missing**.");
+            text.AppendLine($"`System.Linq.AsyncEnumerable` has {asyncOverloads.Count} public overloads of {asyncNames.Count} operators in the pinned SDK; {asyncMentioned} of the operators have a corpus site. No Async operator is lowered: Soft keeps the call, Strict refuses it (LL1001, `family-not-lowered`), and the metadata audit of the emitted assembly sees it as well.");
             if (asyncMentioned == 0) failures.Add("the Async family of FR-020 has no corpus row");
         }
         text.AppendLine();
-        text.AppendLine($"Other PLINQ operators beyond the eight the specification names: {parallelNames.Count} operators in `ParallelEnumerable`, {parallelNames.Count(n => CorpusMentions(n, @"AsParallel\s*\("))} used on a corpus line that starts from AsParallel().");
+        text.AppendLine($"Other PLINQ operators beyond the eight the specification names: {parallelNames.Count} operators in `ParallelEnumerable`, {sites.SelectMany(s => s.Operators).Where(o => o.StartsWith("ParallelEnumerable.", StringComparison.Ordinal)).Select(OperatorOf).Distinct().Count()} have a corpus site.");
         text.AppendLine();
         text.AppendLine("## Overload families required by FR-020");
         text.AppendLine();
