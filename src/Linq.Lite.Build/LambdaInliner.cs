@@ -2,22 +2,32 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 // Inlining of the lambda arguments of a compiled query (LINQ-97, batch 24). The planner used to hand every lambda to its generated helper as a Func<> and invoke it once per element; here the body of
-// a lambda that can be moved exactly becomes a local function of the helper (`__arg0_0(item)` keeps its spelling, so no emitter changes) and the helper takes the values of the variables the lambda
-// reads from its enclosing method as arguments. A lambda that cannot be moved exactly keeps the delegate.
+// a lambda that passes the rules below becomes a local function of the helper (`__arg0_0(item)` keeps its spelling, so no emitter changes) and the helper takes the values of the variables the lambda
+// reads from its enclosing method as arguments. A lambda that does not pass keeps the delegate.
 //
-// Exactness rules (each one is a reason to keep the delegate):
+// The rule set (each one is a reason to keep the delegate; when a rule cannot be made exact the delegate stays, and the report says so in its `lambdas` field):
 //  - The body is built only from a closed list of syntax: literals, operators, casts, conditionals, member reads, calls of accessible static methods and of instance methods, array and indexer reads,
 //    `new` of an accessible type, null tests, and in a block: locals declared in the lambda, assignments to them, if, return, throw. Nothing that resolves names through the enclosing type or the file
 //    (`this`, implicit instance members, extension methods, local functions, nested lambdas, LINQ, generic methods with explicit type arguments, interpolation, switch, loops, await, yield).
 //  - Every name is bound by the compiler's own symbol and written back fully qualified (`global::System.Math.Abs`), so a helper in another class binds to the same symbol; a symbol the helper class
 //    cannot access (private members, private types) keeps the delegate.
-//  - A variable of the enclosing method that the lambda reads is passed by value at the call of the helper, which is where the BCL starts the query. The BCL reads it at each invocation, so the values
-//    must be equal at every invocation: while the query runs only the lambdas (and what they call) execute, so the variable must never be written by any lambda or local function of the enclosing
-//    member (an assignment, increment, ref/out/address-of argument, deconstruction), and its type must be one whose value cannot change through a member call (a primitive, an enum, a string, a
-//    readonly struct, a reference type: the reference is copied, the object is shared). Writes in the straight-line code of the method cannot happen while the query runs.
-//  - The call order, the call count and the exceptions are those of the lambda: the local function is called exactly where the delegate was invoked.
+//  - A constant local of the enclosing method keeps the delegate (a constant has static-type and constant-expression semantics (overload resolution, implicit constant conversions, constant folding)
+//    that neither a literal nor a parameter reproduces).
+//  - A call that omits an optional argument supplied by a caller-info attribute (CallerMemberName, CallerLineNumber, CallerFilePath, CallerArgumentExpression) keeps the delegate: the compiler would
+//    supply the facts of the helper, not of the consumer.
+//  - A lambda under an active `#pragma warning disable`, or in an obsolete member or type, keeps the delegate: the moved body would warn where the original did not, and a project that treats
+//    warnings as errors would stop building.
+//  - A variable of the enclosing method that the lambda reads is passed by value at the call of the helper, after every other argument (the BCL reads it when a lambda runs, which is after all arguments
+//    of the call were evaluated). The BCL reads it at each invocation, so the value must be equal at every invocation. That holds when no lambda, anonymous method or local function of the enclosing
+//    member writes it or exposes its storage (an assignment, increment, ref/out/in argument, an argument passed by an implicit `in`/`ref` parameter, a ref extension receiver, deconstruction, address-of
+//    anywhere), when it is not a parameter of a primary constructor (other members of the type can write it), and when its type is one whose value cannot change through a member call (a primitive,
+//    an enum, a string, a readonly struct, a reference type: the reference is copied, the object is shared). Writes in the straight-line code of the method happen before the call or between calls
+//    of the query, not while it runs.
+//  - The call order, the call count and the exceptions are those of the lambda: the local function is called exactly where the delegate was invoked. What is NOT preserved: the debugger and stack
+//    trace show the generated file for the body (no #line mapping), and the lambda is not a closure object any more.
 internal sealed class LambdaInliner
 {
     private readonly SemanticModel model;
@@ -75,13 +85,14 @@ internal sealed class LambdaInliner
         if (parameters.Any(p => p.Modifiers.Count != 0 || p.Default != null || p.Identifier.ValueText == "_" || p.Identifier.ValueText.StartsWith("__", StringComparison.Ordinal))) return null;
         if (invoke.Parameters.Any(p => p.RefKind != RefKind.None || Exotic(p.Type)) || Exotic(invoke.ReturnType)) return null;
         if (lambda.Body is not (ExpressionSyntax or BlockSyntax)) return null;
+        if (WarningsSuppressedAt(lambda) || InObsoleteContext(lambda)) return null;
         var scope = lambda.Ancestors().FirstOrDefault(n => n is MemberDeclarationSyntax and not GlobalStatementSyntax) ?? lambda.SyntaxTree.GetRoot();
         if (lambda.Body.DescendantTrivia().Any(t => t.Kind() is SyntaxKind.SingleLineCommentTrivia or SyntaxKind.MultiLineCommentTrivia or SyntaxKind.SingleLineDocumentationCommentTrivia or SyntaxKind.MultiLineDocumentationCommentTrivia || t.IsDirective)) return null;
         var pending = new Dictionary<ISymbol, string>(SymbolEqualityComparer.Default);
         var qualifier = new Qualifier(this, lambda, scope, pending);
         var body = qualifier.Visit(lambda.Body);
         if (qualifier.Failed || body == null) return null;
-        var signature = string.Join(", ", parameters.Select((p, i) => typeName(invoke.Parameters[i].Type) + " " + p.Identifier.ValueText));
+        var signature = string.Join(", ", parameters.Select((p, i) => typeName(invoke.Parameters[i].Type) + " " + p.Identifier.Text));
         var attribute = "[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] ";
         var text = body is BlockSyntax block
             ? $"{attribute}{typeName(invoke.ReturnType)} {name}({signature}) {block.ToFullString().Trim()}"
@@ -94,6 +105,44 @@ internal sealed class LambdaInliner
         localFunctions.Add((name, text));
         return text;
     }
+
+    // True when a `#pragma warning disable` is active at the lambda: the moved body would not be under it. A tree without directives costs nothing.
+    private static bool WarningsSuppressedAt(SyntaxNode node)
+    {
+        var all = false;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var root = node.SyntaxTree.GetRoot();
+        if (!root.ContainsDirectives) return false;
+        foreach (var directive in root.DescendantTrivia(new Microsoft.CodeAnalysis.Text.TextSpan(0, node.SpanStart), descendIntoTrivia: false).Where(t => t.IsKind(SyntaxKind.PragmaWarningDirectiveTrivia)).Select(t => t.GetStructure()).OfType<PragmaWarningDirectiveTriviaSyntax>())
+        {
+            var names = directive.ErrorCodes.Select(code => code.ToString().Trim()).ToArray();
+            if (directive.DisableOrRestoreKeyword.IsKind(SyntaxKind.DisableKeyword))
+            {
+                if (names.Length == 0) all = true; else ids.UnionWith(names);
+            }
+            else if (names.Length == 0) { all = false; ids.Clear(); }
+            else ids.ExceptWith(names);
+        }
+        return all || ids.Count != 0;
+    }
+
+    // True when the lambda is inside an obsolete member or type: calling an obsolete member there does not warn, the generated helper is not obsolete. Only an enclosing declaration that names an Obsolete attribute is asked
+    // the semantic model.
+    private bool InObsoleteContext(SyntaxNode node)
+    {
+        if (!node.Ancestors().Any(a => a.ChildNodes().OfType<AttributeListSyntax>().Any(list => list.Attributes.Any(attribute => attribute.Name.ToString().Contains("Obsolete", StringComparison.Ordinal))))) return false;
+        for (var symbol = model.GetEnclosingSymbol(node.SpanStart); symbol != null; symbol = symbol.ContainingSymbol)
+            if (symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.ObsoleteAttribute")) return true;
+        return false;
+    }
+
+    // True when a parameter the call leaves out is filled in by the compiler from the call site (caller-info attributes).
+    private static bool OmitsCallerInfo(IEnumerable<IParameterSymbol> parameters, int supplied) =>
+        parameters.Skip(supplied).Any(p => p.GetAttributes().Any(a => a.AttributeClass is { Name: "CallerMemberNameAttribute" or "CallerLineNumberAttribute" or "CallerFilePathAttribute" or "CallerArgumentExpressionAttribute" } c && c.ContainingNamespace.ToDisplayString() == "System.Runtime.CompilerServices"));
+
+    // A parameter of a primary constructor is a field-like capture of the whole type: any member can write it.
+    private static bool IsPrimaryConstructorParameter(ISymbol symbol) =>
+        symbol is IParameterSymbol && symbol.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is ParameterSyntax { Parent: ParameterListSyntax { Parent: TypeDeclarationSyntax } });
 
     private static ITypeSymbol CapturedType(ISymbol symbol) => symbol is ILocalSymbol local ? local.Type : ((IParameterSymbol)symbol).Type;
 
@@ -120,20 +169,31 @@ internal sealed class LambdaInliner
 
     private bool Accessible(ISymbol symbol) => model.Compilation.IsSymbolAccessibleWithin(symbol, model.Compilation.Assembly);
 
-    // True when any lambda, anonymous method or local function of the enclosing member writes the variable (or passes it by reference, or takes its address).
+    // True when any lambda, anonymous method or local function of the enclosing member writes the variable, passes it by reference or takes its address, or when its address is taken anywhere in the member.
     private bool WrittenByNestedFunction(ISymbol symbol, SyntaxNode scope)
     {
         foreach (var id in scope.DescendantNodes().OfType<IdentifierNameSyntax>())
         {
             if (id.Identifier.ValueText != symbol.Name) continue;
-            if (!id.Ancestors().TakeWhile(a => a != scope).Any(a => a is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)) continue;
+            var nested = id.Ancestors().TakeWhile(a => a != scope).Any(a => a is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax);
+            if (!nested && !IsAddressTaken(id)) continue;
             if (!SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(id).Symbol, symbol)) continue;
-            if (IsWriteContext(id)) return true;
+            if (nested ? IsWriteContext(id) : IsAddressTaken(id)) return true;
         }
         return false;
     }
 
-    private static bool IsWriteContext(SyntaxNode node)
+    private static bool IsAddressTaken(SyntaxNode node)
+    {
+        for (var current = node; current.Parent != null; current = current.Parent)
+        {
+            if (current.Parent is PrefixUnaryExpressionSyntax prefix && prefix.IsKind(SyntaxKind.AddressOfExpression)) return true;
+            if (current.Parent is not (ParenthesizedExpressionSyntax or CastExpressionSyntax)) break;
+        }
+        return false;
+    }
+
+    private bool IsWriteContext(SyntaxNode node)
     {
         for (var current = node; current.Parent != null; current = current.Parent)
         {
@@ -141,12 +201,32 @@ internal sealed class LambdaInliner
             if (parent is AssignmentExpressionSyntax assignment && assignment.Left == current) return true;
             if (parent is PrefixUnaryExpressionSyntax prefix && prefix.Kind() is SyntaxKind.PreIncrementExpression or SyntaxKind.PreDecrementExpression or SyntaxKind.AddressOfExpression) return true;
             if (parent is PostfixUnaryExpressionSyntax postfix && postfix.Kind() is SyntaxKind.PostIncrementExpression or SyntaxKind.PostDecrementExpression) return true;
-            if (parent is ArgumentSyntax argument && argument.RefKindKeyword.Kind() is SyntaxKind.RefKeyword or SyntaxKind.OutKeyword) return true;
+            if (parent is ArgumentSyntax argument && (argument.RefKindKeyword.Kind() is SyntaxKind.RefKeyword or SyntaxKind.OutKeyword or SyntaxKind.InKeyword || PassedByReference(argument))) return true;
             if (parent is RefExpressionSyntax || parent is DeclarationExpressionSyntax) return true;
+            // The receiver of a call of an extension method whose first parameter is ref or in: `value.Bump()`.
+            if (parent is MemberAccessExpressionSyntax access && access.Expression == current && access.Parent is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol { ReducedFrom: { } reduced } && reduced.Parameters.Length != 0 && reduced.Parameters[0].RefKind != RefKind.None) return true;
             if (parent is ArgumentSyntax or TupleExpressionSyntax or ParenthesizedExpressionSyntax) continue;
             break;
         }
         return false;
+    }
+
+    // The argument is bound to a ref, out or in parameter (with or without the keyword at the call): the callee holds a reference to the variable. An argument that cannot be resolved counts as passed by reference.
+    private bool PassedByReference(ArgumentSyntax argument)
+    {
+        var owner = argument.Parent?.Parent;
+        if (owner == null) return true;
+        var operation = model.GetOperation(owner);
+        IEnumerable<IArgumentOperation>? arguments = operation switch
+        {
+            IInvocationOperation invocation => invocation.Arguments,
+            IObjectCreationOperation creation => creation.Arguments,
+            IPropertyReferenceOperation property => property.Arguments,
+            IArrayElementReferenceOperation => Array.Empty<IArgumentOperation>(),
+            _ => null,
+        };
+        if (arguments == null) return owner is InvocationExpressionSyntax or ObjectCreationExpressionSyntax or ElementAccessExpressionSyntax or ImplicitObjectCreationExpressionSyntax;
+        return arguments.Any(a => a.Parameter is { RefKind: not RefKind.None } && (a.Syntax == argument || a.Value.Syntax == argument.Expression));
     }
 
     private sealed class Qualifier(LambdaInliner owner, LambdaExpressionSyntax lambda, SyntaxNode scope, Dictionary<ISymbol, string> pending) : CSharpSyntaxRewriter
@@ -187,14 +267,11 @@ internal sealed class LambdaInliner
                 case null: return Fail(node);
                 case ILocalSymbol local when Inside(local): return node;
                 case IParameterSymbol parameter when Inside(parameter): return node;
-                case ILocalSymbol { IsConst: true } constant:
-                    if (constant.ConstantValue is not { } value || constant.Type.TypeKind == TypeKind.Enum || constant.Type.SpecialType == SpecialType.None) return Fail(node);
-                    var literal = SymbolDisplay.FormatPrimitive(value, quoteStrings: true, useHexadecimalNumbers: false);
-                    return literal == null ? Fail(node) : SyntaxFactory.ParseExpression(literal).WithTriviaFrom(node);
+                case ILocalSymbol { IsConst: true }: return Fail(node);
                 case ILocalSymbol or IParameterSymbol:
                     {
                         var type = CapturedType(symbol);
-                        if (symbol is ILocalSymbol { RefKind: not RefKind.None } or IParameterSymbol { RefKind: not RefKind.None } || !CopyIsExact(type) || owner.WrittenByNestedFunction(symbol, scope)) return Fail(node);
+                        if (symbol is ILocalSymbol { RefKind: not RefKind.None } or IParameterSymbol { RefKind: not RefKind.None } || !CopyIsExact(type) || owner.WrittenByNestedFunction(symbol, scope) || IsPrimaryConstructorParameter(symbol)) return Fail(node);
                         if (!pending.TryGetValue(symbol, out var parameterName) && !owner.captured.TryGetValue(symbol, out parameterName))
                         {
                             parameterName = "__c" + (owner.captured.Count + pending.Count);
@@ -251,6 +328,7 @@ internal sealed class LambdaInliner
             if (Model.GetSymbolInfo(node).Symbol is not IMethodSymbol method) return Fail(node);
             if (QueryPlanner.IsFrameworkLinq(method) || method.IsExtensionMethod && method.ReducedFrom != null || method.MethodKind is MethodKind.LocalFunction or MethodKind.AnonymousFunction or MethodKind.FunctionPointerSignature) return Fail(node);
             if (!owner.Accessible(method) && method.MethodKind != MethodKind.DelegateInvoke) return Fail(node);
+            if (OmitsCallerInfo(method.Parameters, node.ArgumentList.Arguments.Count)) return Fail(node);
             return base.VisitInvocationExpression(node);
         }
 
@@ -263,8 +341,12 @@ internal sealed class LambdaInliner
         public override SyntaxNode? VisitObjectCreationExpression(ObjectCreationExpressionSyntax node)
         {
             if (node.Initializer != null || Model.GetSymbolInfo(node).Symbol is not IMethodSymbol constructor || !owner.Accessible(constructor)) return Fail(node);
+            if (OmitsCallerInfo(constructor.Parameters, node.ArgumentList?.Arguments.Count ?? 0)) return Fail(node);
             return base.VisitObjectCreationExpression(node);
         }
+
+        public override SyntaxNode? VisitElementAccessExpression(ElementAccessExpressionSyntax node) =>
+            Model.GetSymbolInfo(node).Symbol is IPropertySymbol indexer && OmitsCallerInfo(indexer.Parameters, node.ArgumentList.Arguments.Count) ? Fail(node) : base.VisitElementAccessExpression(node);
 
         public override SyntaxNode? VisitConstantPattern(ConstantPatternSyntax node) =>
             node.Expression is LiteralExpressionSyntax ? base.VisitConstantPattern(node) : Fail(node);

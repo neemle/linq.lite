@@ -193,8 +193,14 @@ internal static class QueryPlanner
 
     // A terminal operator in the middle of a chain (for example ToDictionary followed by OrderBy) is rewritten as
     // its own query; the rest of the chain then treats its result as the source.
-    // The lambdas of a compiled query become local functions of its helper when they can be moved exactly (LambdaInliner). The rewrite loop switches this off to retry a site whose inlined helper did not compile.
+    // The lambdas of a compiled query become local functions of its helper when they pass the rules of LambdaInliner. The rewrite loop switches this off to retry a site whose inlined helper did not compile.
     internal static bool InlineLambdas { get; set; } = true;
+
+    // What became of the lambda arguments of the helpers planned since the last reset (the report field `lambdas`): none, inlined (every one moved into its helper), delegate (every one kept as a delegate), partial.
+    [ThreadStatic] private static int lambdaArguments;
+    [ThreadStatic] private static int lambdasInlined;
+    internal static void ResetLambdaStrategy() { lambdaArguments = 0; lambdasInlined = 0; }
+    internal static string LambdaStrategy => lambdaArguments == 0 ? "none" : lambdasInlined == lambdaArguments ? "inlined" : lambdasInlined == 0 ? "delegate" : "partial";
 
     internal static bool TryRewrite(InvocationExpressionSyntax root, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
     {
@@ -269,7 +275,11 @@ internal static class QueryPlanner
         { reason = "public GetEnumerator differs from the IEnumerable<T> implementation: BCL enumerates the interface"; return false; }
         if (terminal == "ToLookup" || steps.Any(s => s.Method.Name == "ToLookup"))
         { reason = "ToLookup returns the lookup itself: its groups are held by user code, which can observe the BCL's grouping type (BCL fallback)"; return false; }
-        if (!Terminals.Contains(terminal)) return DeferredPlanner.TryRewrite(root, model, id, out replacement, out helper, out reason);
+        if (!Terminals.Contains(terminal))
+        {
+            lambdaArguments += steps.Sum(step => step.Args.Count(argument => argument.Expression is LambdaExpressionSyntax));
+            return DeferredPlanner.TryRewrite(root, model, id, out replacement, out helper, out reason);
+        }
         // A bare Sum, Average, Min or Max has no stage and no delegate to fuse: the BCL already runs one loop over the span or the sequence, vectorized for int and long,
         // and a generated loop is not faster (indicative runs on a loaded host: 0.4x to 0.8x of the BCL for int and long, parity for the others). The stages and selector forms are where the generated loop wins.
         if (steps.Count == 1 && IsNumericTerminal(terminal) && steps[0].Args.Count == 0)
@@ -419,6 +429,9 @@ internal static class QueryPlanner
         var arguments = new List<string> { SourceText(cursor) };
         var inliner = new LambdaInliner(model, TypeName);
         var inlinedCaptures = 0;
+        // The captured variables follow every other argument of the helper: the BCL reads a captured variable when a lambda runs, which is after all arguments of the call were evaluated.
+        var captureParameters = new List<string>();
+        var captureArguments = new List<string>();
         var firstName = steps[0].Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" ? "outer" : steps[0].Method.Name is "Concat" or "Zip" or "Union" or "UnionBy" or "Intersect" or "Except" or "IntersectBy" or "ExceptBy" ? "first" : "source";
         var init = new StringBuilder($"global::System.ArgumentNullException.ThrowIfNull(__source, \"{firstName}\");\n");
         var operations = new StringBuilder();
@@ -543,9 +556,11 @@ internal static class QueryPlanner
                 // A hoisted argument is converted when the helper is called, ahead of every check an earlier stage performs; the BCL converts it only when its own call is reached. A user-defined conversion can have effects, so it stays on the BCL path.
                 if (args[a].Expression is IdentifierNameSyntax && model.GetConversion(args[a].Expression).IsUserDefined)
                 { reason = "a local argument needs a user-defined implicit conversion, which the BCL runs only when its own call is reached (BCL fallback)"; return false; }
+                if (args[a].Expression is LambdaExpressionSyntax) lambdaArguments++;
                 if (InlineLambdas && args[a].Expression is LambdaExpressionSyntax lambdaArgument && p.Type is INamedTypeSymbol { DelegateInvokeMethod: { } delegateInvoke } && inliner.TryInline(lambdaArgument, delegateInvoke, $"__arg{i}_{a}") != null)
                 {
-                    for (; inlinedCaptures < inliner.CapturedParameters.Count; inlinedCaptures++) { parameters.Add(inliner.CapturedParameters[inlinedCaptures].Parameter); arguments.Add(inliner.CapturedParameters[inlinedCaptures].Argument); }
+                    lambdasInlined++;
+                    for (; inlinedCaptures < inliner.CapturedParameters.Count; inlinedCaptures++) { captureParameters.Add(inliner.CapturedParameters[inlinedCaptures].Parameter); captureArguments.Add(inliner.CapturedParameters[inlinedCaptures].Argument); }
                     continue;
                 }
                 parameters.Add($"{TypeName(p.Type)} __arg{i}_{a}");
@@ -692,6 +707,8 @@ internal static class QueryPlanner
                 case "Take": target.AppendLine($"__remaining{i}--;"); break;
             }
         }
+        parameters.AddRange(captureParameters);
+        arguments.AddRange(captureArguments);
         var last = steps[^1];
         // Order() and OrderDescending() of an integral array: equal elements are indistinguishable, so an unstable in-place sort of one exact-size copy is the BCL result.
         if (bufferStart == 0 && bufferCount == 1 && steps.Count == 2 && steps[0].Method.Name is "Order" or "OrderDescending" && terminal == "ToArray" &&
