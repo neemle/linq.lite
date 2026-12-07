@@ -26,7 +26,8 @@ internal static class Audit
             var reportPath = Path.GetFullPath(args[2]);
             stale.Add(assembly);
             stale.Add(Path.ChangeExtension(assembly, ".pdb"));
-            stale.AddRange(args.Skip(4).Select(Path.GetFullPath));
+            // The previous output to invalidate (the MSBuild target passes its output assembly) goes with its PDB, as the intermediate assembly does.
+            foreach (var previous in args.Skip(4).Select(Path.GetFullPath)) { stale.Add(previous); stale.Add(Path.ChangeExtension(previous, ".pdb")); }
             // A Strict result is never produced from a configuration the audit cannot vouch for: LINQ resolved through a facade (netstandard, System.Core) is not seen by the identity rule.
             if (strict && args[3] != "net10.0")
             {
@@ -40,6 +41,7 @@ internal static class Audit
                 foreach (var use in uses) Console.Error.WriteLine($"{assembly}: error LL9002: final audit: the emitted assembly references {use.Name}; a framework LINQ use remains that the rewrite did not remove (generator output, an unbound symbol or an unlowered operator)");
                 return Fail(stale);
             }
+            Validate(report);
             Record(report, uses, Path.GetFileName(assembly));
             File.WriteAllText(reportPath, report.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
             return 0;
@@ -52,17 +54,46 @@ internal static class Audit
         }
     }
 
-    // A failed Strict audit must not leave an assembly a later build could take for a successful result (spec 12.3 step 9).
-    private static int Fail(List<string> stale)
+    // A failed Strict audit must not leave an assembly a later build could take for a successful result (spec 12.3 step 9). Always exit 1.
+    private static int Fail(IEnumerable<string> stale)
     {
-        foreach (var path in stale) if (File.Exists(path)) File.Delete(path);
+        Invalidate(stale);
         return 1;
     }
 
+    // Best effort and never throwing: one locked or missing path must not stop the others, and a failure to delete must not replace the diagnostic the caller is about to report.
+    internal static void Invalidate(IEnumerable<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            try { if (File.Exists(path)) File.Delete(path); }
+            catch (Exception ex) { try { Console.Error.WriteLine($"warning LL9002: could not delete {path}: {ex.Message}"); } catch { } }
+        }
+    }
+
     // The report keeps what the source audit saw; the audit adds the final-assembly view. Uses whose operator no report site names are recorded as Fallback (Soft keeps them).
+    // The inventory the audit certifies must be the one the rewrite wrote: a report of another shape (missing or wrong-kind fields) is not a zero-query build. Fails closed.
+    internal static void Validate(JsonObject report)
+    {
+        static InvalidDataException Bad(string what) => new($"the build report is not valid: {what}");
+        if (report["schema"] is not JsonValue schema || !schema.TryGetValue<int>(out var version) || version != 1) throw Bad("schema must be 1");
+        if (report["mode"] is not JsonValue mode || !mode.TryGetValue<string>(out var modeName) || modeName is not ("Soft" or "Strict")) throw Bad("mode must be Soft or Strict");
+        if (report["finalAudit"] is not JsonValue state || !state.TryGetValue<string>(out var stateName) || stateName is not ("pending" or "complete")) throw Bad("finalAudit must be pending or complete");
+        if (report["queries"] is not JsonArray queries) throw Bad("queries must be an array");
+        for (var i = 0; i < queries.Count; i++)
+        {
+            if (queries[i] is not JsonObject query) throw Bad($"queries[{i}] is not an object");
+            foreach (var name in new[] { "location", "status", "reason", "allocation", "rule", "family" })
+                if (query[name] is not JsonValue text || !text.TryGetValue<string>(out var value) || (value.Length == 0 && name != "reason")) throw Bad($"queries[{i}].{name} must be a string");
+            if ((string)query["status"]! is not ("Compiled" or "Fallback" or "Baseline" or "Error")) throw Bad($"queries[{i}].status is not a known status");
+            foreach (var name in new[] { "operators", "clauses", "context" })
+                if (query[name] is not JsonArray items || items.Any(item => item is not JsonValue element || !element.TryGetValue<string>(out _))) throw Bad($"queries[{i}].{name} must be an array of strings");
+        }
+    }
+
     private static void Record(JsonObject report, SortedSet<Use> uses, string assemblyName)
     {
-        var queries = report["queries"] as JsonArray ?? new JsonArray();
+        var queries = (JsonArray)report["queries"]!;
         for (var i = queries.Count - 1; i >= 0; i--) if (queries[i] is JsonObject q && (string?)q["origin"] == "final-assembly") queries.RemoveAt(i);
         var named = queries.OfType<JsonObject>().SelectMany(q => q["operators"] is JsonArray operators ? operators.Select(o => (string?)o ?? "") : []).ToHashSet(StringComparer.Ordinal);
         foreach (var use in uses)
@@ -95,18 +126,30 @@ internal static class Audit
         if (!pe.HasMetadata) throw new BadImageFormatException($"{assemblyPath} is not a managed assembly");
         var reader = pe.GetMetadataReader();
         var uses = new SortedSet<Use>(Comparer<Use>.Create((a, b) => string.CompareOrdinal(a.Name, b.Name)));
+        // Every member of one declaring type shares the answer: decode and classify the parent once.
+        var framework = new Dictionary<TypeReferenceHandle, string?>();
         foreach (var handle in reader.MemberReferences)
         {
             var member = reader.GetMemberReference(handle);
             if (member.Parent.Kind != HandleKind.TypeReference) continue;
-            var type = reader.GetTypeReference((TypeReferenceHandle)member.Parent);
-            if (type.ResolutionScope.Kind != HandleKind.AssemblyReference) continue;
-            var scope = reader.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope);
-            var token = reader.GetBlobBytes(scope.PublicKeyOrToken);
-            if ((scope.Flags & System.Reflection.AssemblyFlags.PublicKey) != 0) token = SHA1.HashData(token).TakeLast(8).Reverse().ToArray();
-            var typeName = reader.GetString(type.Name);
-            if (FrameworkLinq.IsFramework(reader.GetString(type.Namespace), typeName, reader.GetString(scope.Name), token)) uses.Add(new Use(typeName, reader.GetString(member.Name)));
+            var parent = (TypeReferenceHandle)member.Parent;
+            if (!framework.TryGetValue(parent, out var typeName)) framework[parent] = typeName = FrameworkType(reader, parent);
+            if (typeName != null) uses.Add(new Use(typeName, reader.GetString(member.Name)));
         }
         return uses;
+    }
+
+    // The name of the framework LINQ class a type reference denotes, or null. The cheap tests (scope kind, assembly name) come before the key is copied or hashed.
+    private static string? FrameworkType(MetadataReader reader, TypeReferenceHandle handle)
+    {
+        var type = reader.GetTypeReference(handle);
+        if (type.ResolutionScope.Kind != HandleKind.AssemblyReference) return null;
+        var scope = reader.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope);
+        var assemblyName = reader.GetString(scope.Name);
+        if (!FrameworkLinq.Assemblies.Contains(assemblyName)) return null;
+        var token = reader.GetBlobBytes(scope.PublicKeyOrToken);
+        if ((scope.Flags & System.Reflection.AssemblyFlags.PublicKey) != 0) token = SHA1.HashData(token).TakeLast(8).Reverse().ToArray();
+        var typeName = reader.GetString(type.Name);
+        return FrameworkLinq.IsFramework(reader.GetString(type.Namespace), typeName, assemblyName, token) ? typeName : null;
     }
 }

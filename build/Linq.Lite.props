@@ -2,6 +2,8 @@
   <PropertyGroup>
     <LinqLiteMode Condition="'$(LinqLiteMode)' == ''">Soft</LinqLiteMode>
     <LinqLiteEnabled Condition="'$(LinqLiteEnabled)' == ''">true</LinqLiteEnabled>
+    <!-- Upper bound for one run of the rewrite or audit host (milliseconds); a host that hangs is stopped and the build fails. Set 0 to wait without limit. -->
+    <LinqLiteHostTimeoutMs Condition="'$(LinqLiteHostTimeoutMs)' == ''">600000</LinqLiteHostTimeoutMs>
     <LinqLiteHostProject Condition="'$(LinqLiteHostProject)' == ''">$(MSBuildThisFileDirectory)../src/Linq.Lite.Build/Linq.Lite.Build.csproj</LinqLiteHostProject>
     <LinqLiteHostDll Condition="'$(LinqLiteHostDll)' == ''">$(MSBuildThisFileDirectory)../src/Linq.Lite.Build/bin/$(Configuration)/net10.0/Linq.Lite.Build.dll</LinqLiteHostDll>
   </PropertyGroup>

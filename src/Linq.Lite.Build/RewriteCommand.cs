@@ -9,7 +9,24 @@ internal static class RewriteCommand
     internal static int Run(string[] args)
     {
         try { return Rewrite(args); }
-        catch (Exception ex) { Console.Error.WriteLine($"LL9001: rewrite failed: {ex.Message}"); return 1; }
+        catch (Exception ex) { Console.Error.WriteLine($"LL9001: rewrite failed: {ex.Message}"); Invalidate(args); return 1; }
+    }
+
+    // A Strict build that fails here must not leave anything a later build could take for a successful result: the manifest, the report, and the build products the MSBuild target
+    // listed in stale.txt (the intermediate assembly and the output assembly, each with its PDB). Best effort, never throws (the same cleanup as the final audit).
+    private static void Invalidate(string[] args)
+    {
+        if (args.Length < 2 || args[0] != "Strict") return;
+        try
+        {
+            var output = Path.GetFullPath(args[1]);
+            var paths = new List<string> { Path.Combine(output, "sources.txt"), Path.Combine(output, "report.json") };
+            var list = Path.Combine(output, "stale.txt");
+            if (File.Exists(list))
+                foreach (var line in File.ReadAllLines(list).Where(l => !string.IsNullOrWhiteSpace(l))) { paths.Add(line); paths.Add(Path.ChangeExtension(line, ".pdb")); }
+            Audit.Invalidate(paths);
+        }
+        catch (Exception ex) { Console.Error.WriteLine($"warning LL9001: could not invalidate previous results: {ex.Message}"); }
     }
 
     private static int Rewrite(string[] args)
@@ -40,7 +57,7 @@ internal static class RewriteCommand
         if (args[0] == "Strict")
         {
             var failures = engine.StrictFailures();
-            if (failures.Count != 0) { foreach (var failure in failures) Console.Error.WriteLine(failure); return 1; }
+            if (failures.Count != 0) { foreach (var failure in failures) Console.Error.WriteLine(failure); Invalidate(args); return 1; }
         }
         var resultPaths = new List<string>();
         var index = 0;

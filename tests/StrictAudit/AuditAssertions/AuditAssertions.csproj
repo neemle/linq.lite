@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Direct assertions on the final-audit code: it compiles the host's own Audit.cs and FrameworkLinq.cs (or the mutated copies named by AuditSourceDirectory) and feeds them metadata-only
+       assembly fixtures built with System.Reflection.Metadata, so each rule of the audit is exercised without MSBuild and without a compiler in the loop. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <NuGetAudit>false</NuGetAudit>
+    <TieredCompilation>false</TieredCompilation>
+    <AuditSourceDirectory Condition="'$(AuditSourceDirectory)' == ''">$(MSBuildThisFileDirectory)../../../src/Linq.Lite.Build/</AuditSourceDirectory>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs;MetadataFixture.cs;ScanAllocation.cs" />
+    <Compile Include="$(AuditSourceDirectory)Audit.cs" Link="Audit.cs" />
+    <Compile Include="$(AuditSourceDirectory)FrameworkLinq.cs" Link="FrameworkLinq.cs" />
+  </ItemGroup>
+</Project>

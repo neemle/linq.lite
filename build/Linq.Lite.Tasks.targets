@@ -7,6 +7,8 @@
       <Arguments ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
       <WorkingDirectory ParameterType="System.String" />
       <StdoutFile ParameterType="System.String" />
+      <!-- Milliseconds the process may run before it is stopped and the task fails; 0 or less waits without limit (the default for callers that do not set it). -->
+      <TimeoutMilliseconds ParameterType="System.Int32" />
     </ParameterGroup>
     <Task>
       <Using Namespace="System.Diagnostics" />
@@ -19,8 +21,15 @@
         using (var process = Process.Start(start))
         {
             var stderr = process.StandardError.ReadToEndAsync();
-            var stdout = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            // Both streams are read asynchronously so the wait below, not a blocked read, decides when a hung process is stopped.
+            if (!process.WaitForExit(TimeoutMilliseconds > 0 ? TimeoutMilliseconds : -1))
+            {
+                try { process.Kill(); } catch (System.InvalidOperationException) { }
+                process.WaitForExit();
+                Log.LogError("{0} did not finish within {1} ms and was stopped", File, TimeoutMilliseconds);
+            }
+            var stdout = stdoutTask.Result;
             if (!string.IsNullOrEmpty(StdoutFile)) System.IO.File.WriteAllText(StdoutFile, stdout);
             else if (stdout.Length != 0) Log.LogMessage(MessageImportance.High, stdout.TrimEnd());
             if (stderr.Result.Length != 0) Log.LogMessage(MessageImportance.High, stderr.Result.TrimEnd());
