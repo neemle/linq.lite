@@ -54,12 +54,22 @@ internal static class Cli
         return true;
     }
 
+    // The signal thread and the main thread both clean up. The second caller must WAIT for the first to finish removing, otherwise the signal handler
+    // (or Main returning) ends the process while the other thread is still deleting and leaves the directory behind.
+    private static readonly object cleanupLock = new();
+
     private static void Cleanup()
     {
-        var directory = Interlocked.Exchange(ref cleanupDirectory, null);
-        if (directory == null) return;
-        try { Directory.Delete(directory, true); } catch (Exception) { }
-        if (Directory.Exists(directory)) Console.Error.WriteLine($"runner: results directory not removed: {directory}");
+        lock (cleanupLock)
+        {
+            var directory = cleanupDirectory;
+            cleanupDirectory = null;
+            if (directory == null) return;
+            // Test seam for the self-check: a slow removal makes the signal thread and the main thread overlap deterministically.
+            if (int.TryParse(Environment.GetEnvironmentVariable("LINQ_RUNNER_TEST_CLEANUP_DELAY_MS"), out var delay) && delay > 0) Thread.Sleep(delay);
+            try { Directory.Delete(directory, true); } catch (Exception) { }
+            if (Directory.Exists(directory)) Console.Error.WriteLine($"runner: results directory not removed: {directory}");
+        }
     }
 
     [DllImport("libc", SetLastError = true)] private static extern int kill(int pid, int signal);
@@ -81,8 +91,8 @@ internal static class Cli
                 // The parent is private (0700, owned by the invoker). Only the LEAF mounted writable into container 1 is world-writable: container
                 // 1 runs as root without CAP_DAC_OVERRIDE, and a non-root invoker's private directory would be unusable for it. The tool directory is a
                 // sibling that is mounted read-only, never inside the writable leaf.
+                cleanupDirectory = parent; // armed before the directory exists, so a signal at any point removes what was created
                 Directory.CreateDirectory(parent, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-                cleanupDirectory = parent;
                 results = Path.Combine(parent, "results");
                 tool = Path.Combine(parent, "tool");
                 Directory.CreateDirectory(results);

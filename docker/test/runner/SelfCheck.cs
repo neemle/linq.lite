@@ -213,6 +213,7 @@ internal static class SelfCheck
         Pass("stale-binary check fails closed before any container starts (changed file, extra file)");
 
         AotRecordChecks();
+        SignalChecks();
         StaticScans();
         TripwireChecks();
         WorkflowChecks();
@@ -472,6 +473,52 @@ internal static class SelfCheck
         Verdict(ToolDirectory("tool"));
     }
 
+    // Signal handling: a stage interrupted mid-run exits 130 and has removed its results directory by then, however slow the removal is.
+    // The delayed run injects 1.5 s into the removal (LINQ_RUNNER_TEST_CLEANUP_DELAY_MS) so that the signal thread and the main thread overlap deterministically.
+    private static void SignalChecks()
+    {
+        var tree = MakeTree("signal-tree");
+        foreach (var delay in new[] { 0, 1500 })
+        {
+            var tempBase = Path.Combine(tmp, "signal-tmp-" + delay);
+            Directory.CreateDirectory(tempBase);
+            var sleeper = MakeStub("stub-sleeper-" + delay, "sleep=60");
+            var start = new ProcessStartInfo(Path.Combine(tree, "artifacts", "runner", "linq-runner"), "unit") { UseShellExecute = false, WorkingDirectory = tree, RedirectStandardOutput = true, RedirectStandardError = true };
+            start.Environment["PATH"] = sleeper + ":" + Environment.GetEnvironmentVariable("PATH");
+            start.Environment["TMPDIR"] = tempBase;
+            if (delay != 0) start.Environment["LINQ_RUNNER_TEST_CLEANUP_DELAY_MS"] = delay.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            using var process = Process.Start(start)!;
+            var output = new StringBuilder();
+            process.OutputDataReceived += (_, e) => { lock (output) output.AppendLine("stdout: " + e.Data); };
+            process.ErrorDataReceived += (_, e) => { lock (output) output.AppendLine("stderr: " + e.Data); };
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            string Diagnostics(string what)
+            {
+                var exited = process.HasExited;
+                string listing;
+                try { listing = string.Join(", ", Directory.EnumerateFileSystemEntries(tempBase, "*", SearchOption.AllDirectories).Select(p => Path.GetRelativePath(tempBase, p))); }
+                catch (Exception e) { listing = "unreadable: " + e.Message; }
+                string tail;
+                lock (output) tail = string.Join("\n", output.ToString().Split('\n').TakeLast(20));
+                return $"{what} (delay {delay} ms; exited={exited}; exit code {(exited ? process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture) : "running")}; tempBase [{tempBase}] holds [{listing}]; runner output tail:\n{tail})";
+            }
+            try
+            {
+                var wait = Stopwatch.StartNew();
+                while (!File.Exists(Path.Combine(sleeper, "sleeping")) && wait.Elapsed < TimeSpan.FromSeconds(30)) Thread.Sleep(100);
+                Require(File.Exists(Path.Combine(sleeper, "sleeping")), Diagnostics("runner did not reach the container start"));
+                Require(Directory.GetDirectories(tempBase).Length == 1, Diagnostics("results directory missing while running"));
+                kill(process.Id, 15);
+                Require(process.WaitForExit(30_000), Diagnostics("runner did not exit on SIGTERM"));
+                process.WaitForExit();
+                Require(process.ExitCode == 130 && Directory.GetFileSystemEntries(tempBase).Length == 0, Diagnostics("SIGTERM left the results directory or a wrong exit code"));
+            }
+            finally { if (!process.HasExited) process.Kill(true); }
+        }
+        Pass("SIGTERM stops the running container client and removes the results directory before the runner exits 130 (also with a slow removal)");
+    }
+
     private static void Engine()
     {
         Require(DockerClient.Capture("info").Code == 0, "the engine is unreachable: run the core slice (self-check-core) or start Docker");
@@ -664,25 +711,6 @@ internal static class SelfCheck
             finally { DockerClient.Capture("rmi", candidate); }
         }
         else Skip("digest identity: no distinct local decoy image");
-
-        // signal handling: a stage interrupted mid-run removes its results directory
-        var tempBase = Path.Combine(tmp, "signal-tmp");
-        Directory.CreateDirectory(tempBase);
-        var sleeper = MakeStub("stub-sleeper", "sleep=60");
-        var start = new ProcessStartInfo(Path.Combine(tree, "artifacts", "runner", "linq-runner"), "unit") { UseShellExecute = false, WorkingDirectory = tree, RedirectStandardOutput = true, RedirectStandardError = true };
-        start.Environment["PATH"] = sleeper + ":" + Environment.GetEnvironmentVariable("PATH");
-        start.Environment["TMPDIR"] = tempBase;
-        using (var process = Process.Start(start)!)
-        {
-            var wait = Stopwatch.StartNew();
-            while (!File.Exists(Path.Combine(sleeper, "sleeping")) && wait.Elapsed < TimeSpan.FromSeconds(30)) Thread.Sleep(100);
-            Require(File.Exists(Path.Combine(sleeper, "sleeping")), "runner did not reach the container start");
-            Require(Directory.GetDirectories(tempBase).Length == 1, "results directory missing while running");
-            kill(process.Id, 15);
-            Require(process.WaitForExit(20_000), "runner did not exit on SIGTERM");
-            Require(process.ExitCode == 130 && Directory.GetDirectories(tempBase).Length == 0, "SIGTERM left the results directory or a wrong exit code");
-        }
-        Pass("SIGTERM stops the running container client and removes the results directory (exit 130)");
 
         var sharedAfter = DockerClient.Capture("image", "inspect", "--format", "{{.Id}}", sharedTag).Out;
         Require(sharedBefore == sharedAfter, "operator SDK tag changed");
