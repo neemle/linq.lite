@@ -6,6 +6,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `Lookup.cs`, `Grouping` (the lookup behind `GroupBy`, `Join`, `GroupJoin`, `LeftJoin`, `RightJoin`): `GeneratedSupport.cs` (`LinqLiteLookup`, `LinqLiteGrouping`, `LinqLiteGroup`).
 - `CountBy.cs` and `AggregateBy.cs` (the iterators and the dictionary fill): `KeyedProducerPlanner.cs` (the generated `Query<id>`, `Query<id>Iterate` and `Query<id>Fill` methods).
 - `Shuffle.cs` and `Shuffle.SpeedOpt.cs` (`ToArray` and `ToList` of the shuffle iterator: take the array or list of the source, shuffle it with `Random.Shared`): `QueryPlanner.cs` (the generated `Shuffled<id>` methods).
+- `Skip.cs`, `Take.cs`, `Skip.SpeedOpt.cs`, `Take.SpeedOpt.cs`, `SkipTake.SpeedOpt.cs` (`IListSkipTakeIterator`), `Select.SpeedOpt.cs` (`IListSkipTakeSelectIterator`) and the `First`, `Last`, `ElementAt`, `Single`, `Count`, `Any`, `ToArray`, `ToList` answers of those iterators (window arithmetic, the MoveNext condition, `Fill`): `QueryPlanner.ListPartition.cs` and the partition loop of `QueryPlanner.cs`.
 
 ## .NET runtime license
 

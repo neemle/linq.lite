@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-internal static class QueryPlanner
+internal static partial class QueryPlanner
 {
     private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat;
     // Framework LINQ is identified by the resolved symbol (FrameworkLinq: namespace, one of four classes, framework assembly, Microsoft key token), never by its display name,
@@ -359,6 +359,23 @@ internal static class QueryPlanner
         if (root.Ancestors().Any(a => a is CheckedExpressionSyntax || a is CheckedStatementSyntax)) { reason = "checked context is not yet supported"; return false; }
         var longCount = steps[^1].Method.Name == "LongCount";
         var terminal = longCount ? "Count" : steps[^1].Method.Name;
+        // A List<T> source whose chain starts with Skip or Take: the leading run of Skip, Take and Select is the BCL's IList partition iterator (QueryPlanner.ListPartition.cs).
+        var runLength = 0;
+        if (IsListType(sourceType) && steps[0].Method.Name is "Skip" or "Take")
+            while (runLength < steps.Count - 1 && IsPartitionStep(steps[runLength])) runLength++;
+        if (runLength > 0)
+        {
+            if (steps.Count - 1 == runLength && !longCount && PartitionTerminals.Contains(terminal))
+            {
+                if (TryRewriteListPartition(steps, runLength, cursor, sourceType!, model, id, out replacement, out helper, out reason)) return true;
+                if (reason.Length != 0) return false;
+            }
+            var other = steps.Skip(runLength).Take(steps.Count - 1 - runLength).FirstOrDefault(x => x.Method.Name is not ("Where" or "Select" or "Skip" or "Take"));
+            if (other != null)
+            { reason = $"{other.Method.Name} after a Skip, Take and Select run over a List<T>: the BCL asks the partition iterator for its count (TryGetNonEnumeratedCount, GetCount) or copies from it before it enumerates (BCL fallback)"; return false; }
+            if (steps.Count - 1 == runLength && (longCount || terminal is "Contains" or "ToHashSet" or "ToDictionary"))
+            { reason = $"{(longCount ? "LongCount" : terminal)} directly after a Skip, Take and Select run over a List<T> is answered by the BCL from the partition iterator (ICollection.Contains and IndexOf, the HashSet and Dictionary capacity from Count): not ported yet (BCL fallback)"; return false; }
+        }
         // FirstOrDefault, LastOrDefault and SingleOrDefault take an optional predicate and an optional default value (a last parameter that is not a delegate).
         var terminalStep = steps[^1];
         var defaultAt = terminal is "FirstOrDefault" or "LastOrDefault" or "SingleOrDefault" && terminalStep.Parameters.Length != 0 && terminalStep.Parameters[^1].Type.TypeKind != TypeKind.Delegate ? terminalStep.Parameters.Length - 1 : -1;
@@ -388,14 +405,16 @@ internal static class QueryPlanner
         { reason = "source may be a LINQ iterator with optimized count behavior"; return false; }
         if (terminal == "ToDictionary" && steps.Take(steps.Count - 1).Any(s => CheapCountOperators.Contains(s.Method.Name)))
         { reason = "ToDictionary after a stage whose BCL iterator reports a cheap count (partition, concatenation, ordering, ...): the BCL reads the count of the source first and sizes the table with it (BCL fallback)"; return false; }
-        if (steps.Where((s, i) => s.Method.Name is "Skip" or "SkipLast" or "TakeLast" && steps.Take(i).Any(p => p.Method.Name == "Select")).Any())
+        if (steps.Where((s, i) => i >= runLength && s.Method.Name is "Skip" or "SkipLast" or "TakeLast" && steps.Skip(runLength).Take(i - runLength).Any(p => p.Method.Name == "Select")).Any())
         { reason = "Skip, SkipLast and TakeLast can bypass an earlier Select in BCL partitions"; return false; }
         if (steps[0].Method.Name == "Distinct" && steps[0].Args.Count == 1 && sourceType is not IArrayTypeSymbol)
         { reason = "Distinct with a comparer over a non-array source: BCL builds the set from the source, and a HashSet source with the same comparer is copied without calling it (BCL fallback)"; return false; }
         // A Skip or Take over anything but an array: the BCL partition reads the source as an IList<T> through its interface members (count, indexer, CopyTo) and skips List version checks,
         // where the generated loop enumerates it. A runtime List<T> subclass that reimplements those members, a user collection or a traced list sees the difference, and the static type
         // does not tell which one it is (a List<T> variable can hold a subclass), so every terminal falls back; only an array, or the result of a query this planner generated, is known.
-        if (steps.Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsOverridden(cursor))
+        // A Skip or Take after a Where (or another Skip or Take) over a List<T> is the base iterator's IEnumerable partition over that iterator: the counters below are its MoveNext.
+        var partitionOverIterator = IsListType(sourceType) && steps.Select((s, i) => (s, i)).Where(t => t.i >= runLength && t.s.Method.Name is "Skip" or "Take").All(t => t.i > 0 && steps[t.i - 1].Method.Name is "Where" or "Skip" or "Take");
+        if (steps.Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsOverridden(cursor) && !partitionOverIterator)
         { reason = "Skip or Take over a source that is not an array: the BCL partition reads an IList<T> through its interface members and skips List version checks where the generated loop enumerates it (BCL fallback)"; return false; }
         // Append, Prepend, DefaultIfEmpty and Chunk emit outside the source loop. Directly before ToArray or ToList the emitted element goes straight
         // into the result, so that tail is exact; anywhere else the downstream operators would have to run for an element that is not in the loop.
@@ -715,9 +734,10 @@ internal static class QueryPlanner
             }
             var indexed = name is "Where" or "Select" && step.Parameters[0].Type is INamedTypeSymbol dt && dt.DelegateInvokeMethod!.Parameters.Length == 2;
             if (indexed) init.AppendLine($"int __index{i} = -1;");
-            if (name is "Skip" or "Take") init.AppendLine($"int __remaining{i} = __arg{i}_0;");
+            if (i == 0 && runLength > 0) init.AppendLine($"global::System.Collections.Generic.IList<{TypeName(steps[0].Input)}> __plist = __source;\n{PartitionWindow(steps, runLength)}");
+            if (name is "Skip" or "Take" && i >= runLength) init.AppendLine($"int __remaining{i} = __arg{i}_0;");
             // The jump over an empty Take comes after every eager validation (BCL validates all arguments when the chain is built) and after the prepended elements.
-            if (name == "Take") { takeJumps.AppendLine($"if (__remaining{i} <= 0) goto __done;"); takeCount++; }
+            if (name == "Take" && i >= runLength) { takeJumps.AppendLine($"if (__remaining{i} <= 0) goto __done;"); takeCount++; }
             if (i == steps.Count - 1) break;
             var target = bufferCount != 0 && i < bufferStart ? prefixOperations : operations;
             var next = bufferCount != 0 && i < bufferStart ? "__prefix_next" : "__next";
@@ -803,8 +823,9 @@ internal static class QueryPlanner
                         break;
                     }
                 case "TakeLast": target.AppendLine($"if (__queue{i}.Count >= __takeLast{i}) __queue{i}.Dequeue(); __queue{i}.Enqueue({current});"); break;
-                case "Skip": target.AppendLine($"if (__remaining{i} > 0) {{ __remaining{i}--; goto {next}; }}"); break;
-                case "Take": target.AppendLine($"__remaining{i}--;"); break;
+                case "Skip" when i >= runLength: target.AppendLine($"if (__remaining{i} > 0) {{ __remaining{i}--; goto {next}; }}"); break;
+                case "Take" when i >= runLength: target.AppendLine($"__remaining{i}--;"); break;
+                case "Skip" or "Take": break;
             }
         }
         parameters.AddRange(captureParameters);
@@ -1091,6 +1112,7 @@ internal static class QueryPlanner
         if (concat) body.AppendLine($"for (int __seg = 0; __seg < 2; __seg++) {{ {ArrayOf(steps[0].Input)} __arr = __seg == 0 ? __source : ({ArrayOf(steps[0].Input)})__arg0_0;");
         if (zip) body.AppendLine("for (int __z = 0; __z < __source.Length && __z < __second.Length; __z++) { var __item = __arg0_1(__source[__z], __second[__z]);");
         else if (bufferCount != 0) body.AppendLine($"for (int __bi = 0; __bi < __bn; __bi++) {{ var __item = __buffer[{(steps[bufferStart].Method.Name == "Reverse" ? "__bi" : compositeKey ? "unchecked((int)__keys0[__bi])" : "__indexes[__bi]")}];");
+        else if (runLength > 0) body.AppendLine($"for (int __pi = 0; !__pempty && (uint)__pi <= (uint)(__pmax - __pmin) && __pi < __plist.Count - __pmin; __pi++) {{ {TypeName(steps[0].Input)} __item = __plist[__pmin + __pi];");
         else body.AppendLine($"{(groupBy ? "foreach (var __item in __lookup) {" : concat ? $"for (int __ci = 0; __ci < __arr.Length; __ci++) {{ {TypeName(steps[0].Input)} __item = __arr[__ci];" : joinHeader.Length != 0 ? joinHeader : "foreach (var __item in __source) {")}");
         body.Append(joinBuild);
         body.Append(joinOpen);
@@ -1131,7 +1153,7 @@ internal static class QueryPlanner
         }
         body.AppendLine("__next:;");
         if (joinClose.Length != 0) body.AppendLine(joinClose);
-        for (var j = bufferCount == 0 ? 0 : bufferStart + bufferCount; j < steps.Count - 1; j++) if (steps[j].Method.Name == "Take") body.AppendLine($"if (__remaining{j} <= 0) break;");
+        for (var j = bufferCount == 0 ? runLength : bufferStart + bufferCount; j < steps.Count - 1; j++) if (steps[j].Method.Name == "Take") body.AppendLine($"if (__remaining{j} <= 0) break;");
         if (manyCount != 0) body.AppendLine("}");
         body.AppendLine(loopClose);
         if (concat) body.AppendLine("}");
