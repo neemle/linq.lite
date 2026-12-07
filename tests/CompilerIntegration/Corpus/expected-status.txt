@@ -24,7 +24,7 @@ Batch16Cases.cs:101 Compiled Value("sum-nint-only-null-selector", onlyNulls.Sum(
 Batch16Cases.cs:101 Compiled Value("sum-nint-only-null-selector", onlyNulls.Sum(x => x.NI)); Value("sum-nlong-only-null-selector", onlyNulls.Sum(x => x.NL)); Value("sum-ndecimal-only-null-selector", onlyNulls.Sum(x => x.NM));
 Batch16Cases.cs:101 Compiled Value("sum-nint-only-null-selector", onlyNulls.Sum(x => x.NI)); Value("sum-nlong-only-null-selector", onlyNulls.Sum(x => x.NL)); Value("sum-ndecimal-only-null-selector", onlyNulls.Sum(x => x.NM));
 Batch16Cases.cs:97 Compiled Value("average-skip-array", new[] { 1, 2, 4 }.Skip(1).Average());
-Batch16Cases.cs:96 Compiled Value("average-skip-list", skipList.Skip(1).Average());
+Batch16Cases.cs:96 Fallback Value("average-skip-list", skipList.Skip(1).Average()); // fallback
 Batch16Cases.cs:94 Fallback Value("max-skip-take-traced", skipSource.Skip(1).Take(1).Max()); Value("max-skip-take-traced-log", FamilyLog.Take()); // fallback
 Batch16Cases.cs:93 Fallback Value("sum-take-traced", skipSource.Take(2).Sum()); Value("sum-take-traced-log", FamilyLog.Take()); // fallback
 Batch16Cases.cs:92 Fallback Value("average-skip-traced", skipSource.Skip(1).Average()); Value("average-skip-traced-log", FamilyLog.Take()); // fallback
@@ -62,6 +62,38 @@ Batch16Cases.cs:34 Compiled Value("where-list-dictionary", Pairs(traced.Where(x 
 Batch16Cases.cs:33 Compiled Value("select-select-list-dictionary", Pairs(traced.Select(x => x + 5).Select(x => x * 2).ToDictionary(x => x))); Value("select-select-list-dictionary-log", FamilyLog.Take());
 Batch16Cases.cs:32 Compiled Value("select-list-dictionary-element", Pairs(traced.Select(x => x + 5).ToDictionary(x => x, x => x * 2))); Value("select-list-dictionary-element-log", FamilyLog.Take());
 Batch16Cases.cs:31 Compiled Value("select-list-dictionary", Pairs(traced.Select(x => x + 5).ToDictionary(x => x))); Value("select-list-dictionary-log", FamilyLog.Take());
+Batch17Cases.cs:103 Compiled Value("sum-decimal-negative-zeros-bits", decimal.GetBits(new[] { negativeZeroDecimal, negativeZeroDecimal }.Sum(x => x))[3]);
+Batch17Cases.cs:102 Compiled Value("sum-decimal-negative-zero-bits", decimal.GetBits(decimalZero.Sum(x => x))[3]);
+Batch17Cases.cs:101 Compiled Value("average-decimal-negative-zero-then-positive-bits", decimal.GetBits(new[] { negativeZeroDecimal, 0m }.Average(x => x))[3]);
+Batch17Cases.cs:100 Compiled Value("average-decimal-negative-zeros-bits", decimal.GetBits(new[] { negativeZeroDecimal, negativeZeroDecimal }.Average(x => x))[3]);
+Batch17Cases.cs:99 Compiled Value("average-decimal-negative-zero-nullable-bits", decimal.GetBits(nullableDecimalZero.Average(x => x).Value)[3]);
+Batch17Cases.cs:98 Compiled Value("average-decimal-negative-zero-bits", decimal.GetBits(decimalZero.Average(x => x))[3]);
+Batch17Cases.cs:92 Compiled Value("repeat-select-dictionary-capacity", Enumerable.Repeat(3, 1).Select(x => x + 1).ToDictionary(x => x).EnsureCapacity(0));
+Batch17Cases.cs:91 Compiled Value("repeat-select-dictionary", Pairs(Enumerable.Repeat(3, 1).Select(x => x + 1).ToDictionary(x => x)));
+Batch17Cases.cs:90 Compiled Value("range-select-empty-dictionary-capacity", Enumerable.Range(0, 0).Select(x => x).ToDictionary(x => x).EnsureCapacity(0));
+Batch17Cases.cs:89 Compiled Value("range-dictionary-capacity", Enumerable.Range(0, 8).ToDictionary(x => x).EnsureCapacity(0));
+Batch17Cases.cs:88 Compiled Value("range-select-dictionary-element-capacity", Enumerable.Range(0, 8).Select(x => x + 1).ToDictionary(x => x, x => x).EnsureCapacity(0));
+Batch17Cases.cs:87 Compiled Value("range-select-dictionary-capacity", Enumerable.Range(0, 8).Select(x => x).ToDictionary(x => x).EnsureCapacity(0));
+Batch17Cases.cs:84 Compiled Value("array-take-toarray", new[] { 1, 2, 4 }.Take(2).ToArray().Length);
+Batch17Cases.cs:83 Compiled Value("array-skip-count", new[] { 1, 2, 4 }.Skip(1).Count());
+Batch17Cases.cs:81 Fallback Value("own-list-skip-average", own.Skip(1).Average()); Value("own-list-skip-average-log", FamilyLog.Take()); // fallback
+Batch17Cases.cs:78 Fallback Value("skip-select-count-traced", skipSource.Skip(1).Select(x => x * 2).Count()); Value("skip-select-count-traced-log", FamilyLog.Take()); // fallback
+Batch17Cases.cs:77 Fallback Value("skip-any-traced", skipSource.Skip(1).Any()); Value("skip-any-traced-log", FamilyLog.Take()); // fallback
+Batch17Cases.cs:76 Fallback Value("take-tolist-traced", skipSource.Take(2).ToList().Count); Value("take-tolist-traced-log", FamilyLog.Take()); // fallback
+Batch17Cases.cs:75 Fallback Value("skip-toarray-traced", skipSource.Skip(1).ToArray().Length); Value("skip-toarray-traced-log", FamilyLog.Take()); // fallback
+Batch17Cases.cs:74 Fallback Value("skip-first-traced", skipSource.Skip(1).First()); Value("skip-first-traced-log", FamilyLog.Take()); // fallback
+Batch17Cases.cs:73 Fallback Value("skip-count-traced", skipSource.Skip(1).Count()); Value("skip-count-traced-log", FamilyLog.Take()); // fallback
+Batch17Cases.cs:69 Fallback Value("ienumerable-skip-sum", sequenceView.Skip(1).Sum()); Value("ienumerable-skip-sum-log", FamilyLog.Take()); // fallback
+Batch17Cases.cs:68 Fallback Value("ilist-skip-sum", listView.Skip(1).Sum()); Value("ilist-skip-sum-log", FamilyLog.Take()); // fallback
+Batch17Cases.cs:65 Fallback Value("subclass-take-toarray", view.Take(2).ToArray().Length); Value("subclass-take-toarray-log", FamilyLog.Take()); // fallback
+Batch17Cases.cs:64 Fallback Value("subclass-skip-first", view.Skip(1).First()); Value("subclass-skip-first-log", FamilyLog.Take()); // fallback
+Batch17Cases.cs:63 Fallback Value("subclass-skip-count", view.Skip(1).Count()); Value("subclass-skip-count-log", FamilyLog.Take()); // fallback
+Batch17Cases.cs:62 Fallback Value("subclass-skip-average", view.Skip(1).Average()); Value("subclass-skip-average-log", FamilyLog.Take()); // fallback
+Batch17Cases.cs:61 Compiled Value("subclass-direct-dictionary", Pairs(view.ToDictionary(x => x))); Value("subclass-direct-dictionary-log", FamilyLog.Take());
+Batch17Cases.cs:60 Compiled Value("subclass-select-dictionary", Pairs(view.Select(x => x).ToDictionary(x => x))); Value("subclass-select-dictionary-log", FamilyLog.Take());
+Batch17Cases.cs:55 Compiled Value("direct-struct-list-dictionary", Pairs(new CountAwareList().ToDictionary(x => x)));
+Batch17Cases.cs:54 Compiled Value("select-struct-list-dictionary-element", Pairs(new CountAwareList().Select(x => x + 1).ToDictionary(x => x, x => x)));
+Batch17Cases.cs:53 Compiled Value("select-struct-list-dictionary", Pairs(new CountAwareList().Select(x => x).ToDictionary(x => x)));
 DictionaryCases.cs:97 Compiled Outcome("todictionary-queue-selector-throws", () => rowQueue.ToDictionary(x => x.Group == 2 ? throw new ReviewProbe() : x.Name));
 DictionaryCases.cs:96 Compiled Outcome("todictionary-array-selector-throws", () => rows.ToDictionary(x => x.Group == 2 ? throw new ReviewProbe() : x.Name));
 DictionaryCases.cs:95 Compiled Outcome("todictionary-view-selector-mutation", () => { var changing = new List<Item>(rows); IEnumerable<Item> view = changing; return view.ToDictionary(x => { if (x.Name == "a") changing.Add(new Item("z", 9, 9)); return x.Name; }).Count; });
@@ -272,7 +304,7 @@ FamilyCases.cs:187 Compiled Error("cast-null-value", () => withNull.Cast<int>().
 FamilyCases.cs:185 Compiled Line("distinct-ordinal-ignore-case", words.Distinct(ignoreCase).ToArray());
 FamilyCases.cs:184 Compiled Line("order-where-select", a.Where(x => x > 1).Order().Select(x => x * 2).ToArray());
 FamilyCases.cs:183 Compiled Value("skiplast-first-traced", early.SkipLast(2).First()); Value("skiplast-first-traced-log", FamilyLog.Take());
-FamilyCases.cs:182 Compiled Line("skiplast-take-traced", early.SkipLast(1).Take(2).ToArray()); Value("skiplast-take-traced-log", FamilyLog.Take());
+FamilyCases.cs:182 Fallback Line("skiplast-take-traced", early.SkipLast(1).Take(2).ToArray()); Value("skiplast-take-traced-log", FamilyLog.Take()); // fallback
 FamilyCases.cs:181 Compiled Value("except-any-traced", early.Except(second).Any(x => x > 2)); Value("except-any-traced-log", FamilyLog.Take());
 FamilyCases.cs:180 Compiled Value("intersect-first-traced", early.Intersect(second).First()); Value("intersect-first-traced-log", FamilyLog.Take());
 FamilyCases.cs:179 Fallback Line("distinctby-take-traced", early.DistinctBy(x => x % 3).Take(2).ToArray()); Value("distinctby-take-traced-log", FamilyLog.Take()); // fallback
@@ -370,7 +402,7 @@ NumericCases.cs:382 Fallback Value("average-int-fraction", new[] { 1, 2 }.Averag
 NumericCases.cs:381 Fallback Value("average-float-rounding", new[] { 1f, 2f, 2f }.Average()); // fallback
 NumericCases.cs:380 Fallback Value("average-decimal-repeating", new[] { 1m, 2m, 2m }.Average()); // fallback
 NumericCases.cs:379 Fallback Value("sum-decimal-scale", new[] { 1.10m, 2.205m }.Sum()); // fallback
-NumericCases.cs:378 Compiled Value("average-skip-int", intList.Skip(1).Average());
+NumericCases.cs:378 Fallback Value("average-skip-int", intList.Skip(1).Average()); // fallback
 NumericCases.cs:377 Compiled Value("sum-take-ndecimal", nums.Take(4).Sum(x => x.NM));
 NumericCases.cs:376 Compiled Value("max-where-nullable-double", numList.Where(x => x.I > 0).Max(x => x.ND));
 NumericCases.cs:375 Compiled Value("min-select-float", numQueue.Select(x => x.F * 2).Min());
@@ -771,7 +803,7 @@ Program.cs:173 Fallback Value("simd-min-int-" + simdLength, simdInts.Min()); Val
 Program.cs:173 Fallback Value("simd-min-int-" + simdLength, simdInts.Min()); Value("simd-max-int-" + simdLength, simdInts.Max()); // fallback
 Program.cs:168 Fallback Line("effects-select-skip", a.Select(x => { Console.WriteLine("sel:" + x); return x; }).Skip(1).Take(2)); // fallback
 Program.cs:167 Fallback Value("escape-index", EscapeIndexed(a).Sum()); // fallback
-Program.cs:164 Compiled Value("escape-skip", EscapeArray(a, 0).Skip(2).First());
+Program.cs:164 Fallback Value("escape-skip", EscapeArray(a, 0).Skip(2).First()); // fallback
 Program.cs:163 Fallback Value("escape-count", EscapeArray(a, 1).Count()); // fallback
 Program.cs:158 Fallback Error("fused-null-predicate", () => { foreach (var x in a.Where((Func<int, bool>)null).Select(y => y)) Console.WriteLine(x); }); // fallback
 Program.cs:157 Compiled Error("fused-null-source", () => { foreach (var x in ((int[])null).Where(y => y > 0).Select(y => y)) Console.WriteLine(x); });

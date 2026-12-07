@@ -179,7 +179,7 @@ internal static partial class Program
         Line("distinctby-take-traced", early.DistinctBy(x => x % 3).Take(2).ToArray()); Value("distinctby-take-traced-log", FamilyLog.Take()); // fallback
         Value("intersect-first-traced", early.Intersect(second).First()); Value("intersect-first-traced-log", FamilyLog.Take());
         Value("except-any-traced", early.Except(second).Any(x => x > 2)); Value("except-any-traced-log", FamilyLog.Take());
-        Line("skiplast-take-traced", early.SkipLast(1).Take(2).ToArray()); Value("skiplast-take-traced-log", FamilyLog.Take());
+        Line("skiplast-take-traced", early.SkipLast(1).Take(2).ToArray()); Value("skiplast-take-traced-log", FamilyLog.Take()); // fallback
         Value("skiplast-first-traced", early.SkipLast(2).First()); Value("skiplast-first-traced-log", FamilyLog.Take());
         Line("order-where-select", a.Where(x => x > 1).Order().Select(x => x * 2).ToArray());
         Line("distinct-ordinal-ignore-case", words.Distinct(ignoreCase).ToArray());
