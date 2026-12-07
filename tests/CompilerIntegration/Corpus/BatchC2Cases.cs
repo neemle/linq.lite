@@ -110,6 +110,23 @@ internal static partial class Program
         Outcome("c2-seq-groupjoin", () => Show(a.GroupJoin(b, x => T("ok", x), y => T("ik", y), (x, ys) => T("rs", x * 10 + ys.Count())).SequenceEqual(new[] { 42, 11 }))); Value("c2-seq-groupjoin-log", TakeLog());
         Outcome("c2-seq-leftjoin", () => Show(a.LeftJoin(b, x => x, y => y, (x, y) => x * 100 + y).SequenceEqual(new[] { 404 }))); Value("c2-seq-leftjoin-log", TakeLog());
         Outcome("c2-seq-rightjoin", () => Show(a.RightJoin(b, x => x, y => y, (x, y) => x * 100 + y).SequenceEqual(new[] { 101 }))); Value("c2-seq-rightjoin-log", TakeLog());
+        // ToDictionary sizes its table from the cheap count of the iterator in front of it: Select and the ordering stages pass the count of an array or List on, a Where hides it.
+        Outcome("c2-todict-orderby", () => Show(a.Distinct().OrderBy(x => T("ok", x)).ToDictionary(v => T("dk", v)).EnsureCapacity(0))); Value("c2-todict-orderby-log", TakeLog());
+        Outcome("c2-todict-orderby-array", () => Show(a.OrderBy(x => T("ok", x)).Select(x => x).ToDictionary(v => T("dk", v), v => T("de", v)).Count)); Value("c2-todict-orderby-array-log", TakeLog());
+        Outcome("c2-todict-orderby-capacity", () => Show(b.OrderBy(x => x).ToDictionary(v => v * 10 + 1).EnsureCapacity(0))); Value("c2-todict-orderby-capacity-log", TakeLog());
+        Outcome("c2-todict-orderby-list-capacity", () => Show(new List<int> { 5, 3, 9 }.OrderByDescending(x => x).ToDictionary(v => v).EnsureCapacity(0)));
+        Outcome("c2-todict-order-capacity", () => Show(b.Distinct().Order().ToDictionary(v => v).EnsureCapacity(0)));
+        Outcome("c2-todict-reverse-capacity", () => Show(b.Reverse().ToDictionary(v => v * 100 + v).EnsureCapacity(0)));
+        Outcome("c2-todict-select-orderby-capacity", () => Show(b.Select(x => x * 3).OrderBy(x => x).ToDictionary(v => v).EnsureCapacity(0)));
+        Outcome("c2-todict-orderby-select-capacity", () => Show(b.OrderBy(x => x).Select(x => x * 3).ToDictionary(v => v).EnsureCapacity(0)));
+        Outcome("c2-todict-orderby-thenby-capacity", () => Show(b.OrderBy(x => x % 2).ThenBy(x => x).ToDictionary(v => v).EnsureCapacity(0)));
+        Outcome("c2-todict-orderby-where-capacity", () => Show(b.OrderBy(x => x).Where(x => x > 1).ToDictionary(v => v).EnsureCapacity(0))); Value("c2-todict-orderby-where-capacity-log", TakeLog());
+        Outcome("c2-todict-where-orderby-capacity", () => Show(b.Where(x => x > 1).OrderBy(x => x).ToDictionary(v => v).EnsureCapacity(0)));
+        Outcome("c2-todict-orderby-empty", () => Show(none.OrderBy(x => T("ok", x)).ToDictionary(v => T("dk", v)).Count)); Value("c2-todict-orderby-empty-log", TakeLog());
+        Outcome("c2-todict-orderby-empty-list", () => Show(lnone.OrderBy(x => T("ok", x)).ToDictionary(v => T("dk", v)).EnsureCapacity(0)));
+        Outcome("c2-todict-orderby-duplicate", () => Show(a.OrderBy(x => x).ToDictionary(v => v)));
+        Outcome("c2-todict-orderby-comparer", () => Show(b.OrderBy(x => x).ToDictionary(v => v, comparer).Count)); Value("c2-todict-orderby-comparer-log", TakeLog());
+        Outcome("c2-todict-orderby-null", () => Show(((int[])null!).OrderBy(x => x).ToDictionary(v => v).Count));
         // The group iterator as the head: its own Count is the lookup's, a Select over it takes the first, last or indexed group first and selects that one.
         Outcome("c2-gb-select-last", () => Show(a.GroupBy(x => T("k", x % 3)).Select(g => T("sel", g.Key)).Last())); Value("c2-gb-select-last-log", TakeLog());
         Outcome("c2-gb-select-last-pred", () => Show(a.GroupBy(x => T("k", x % 3)).Select(g => T("sel", g.Key)).Last(v => T("p", v) > 0))); Value("c2-gb-select-last-pred-log", TakeLog());
