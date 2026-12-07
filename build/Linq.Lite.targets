@@ -6,6 +6,8 @@
     <MakeDir Directories="$(_LinqLiteDir)" />
     <WriteLinesToFile File="$(_LinqLiteDir)references.txt" Lines="@(ReferencePathWithRefAssemblies->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <WriteLinesToFile File="$(_LinqLiteDir)inputs.txt" Lines="@(Compile->'%(FullPath)');$(LinqLiteMode);$(DefineConstants)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <!-- What a failed Strict rewrite or audit deletes so no earlier successful result survives: the intermediate assembly and the output assembly (their PDBs are derived). -->
+    <WriteLinesToFile File="$(_LinqLiteDir)stale.txt" Lines="@(IntermediateAssembly->'%(FullPath)');$(TargetPath)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ReadLinesFromFile File="$(_LinqLiteDir)sources.txt" Condition="Exists('$(_LinqLiteDir)sources.txt')"><Output TaskParameter="Lines" ItemName="_LinqLitePreviousSources" /></ReadLinesFromFile>
   </Target>
   <Target Name="LinqLiteRewrite" DependsOnTargets="LinqLitePrepare" Condition="'$(LinqLiteEnabled)' == 'true'" Inputs="@(Compile);@(ReferencePathWithRefAssemblies);$(_LinqLiteDir)references.txt;$(_LinqLiteDir)inputs.txt;$(LinqLiteHostDll);$(MSBuildThisFileFullPath)" Outputs="$(_LinqLiteDir)sources.txt;@(_LinqLitePreviousSources)">
@@ -15,14 +17,14 @@
       <_LinqLiteHostArg Include="LINQLITE_NO_DEFINES" Condition="'$(DefineConstants)' == ''" />
       <_LinqLiteHostArg Include="@(Compile->'%(FullPath)')" />
     </ItemGroup>
-    <LinqLiteRun File="dotnet" Arguments="@(_LinqLiteHostArg)" />
+    <LinqLiteRun File="dotnet" Arguments="@(_LinqLiteHostArg)" TimeoutMilliseconds="$(LinqLiteHostTimeoutMs)" />
   </Target>
   <Target Name="LinqLiteUseRewrittenSources" BeforeTargets="CoreCompile" DependsOnTargets="LinqLiteRewrite" Condition="'$(LinqLiteEnabled)' == 'true'">
     <ReadLinesFromFile File="$(_LinqLiteDir)sources.txt"><Output TaskParameter="Lines" ItemName="_LinqLiteSources" /></ReadLinesFromFile>
     <ItemGroup>
       <Compile Remove="@(Compile)" />
       <Compile Include="@(_LinqLiteSources)" />
-      <FileWrites Include="@(_LinqLiteSources);$(_LinqLiteDir)references.txt;$(_LinqLiteDir)inputs.txt;$(_LinqLiteDir)sources.txt;$(_LinqLiteDir)report.json" />
+      <FileWrites Include="@(_LinqLiteSources);$(_LinqLiteDir)references.txt;$(_LinqLiteDir)inputs.txt;$(_LinqLiteDir)stale.txt;$(_LinqLiteDir)sources.txt;$(_LinqLiteDir)report.json" />
     </ItemGroup>
   </Target>
   <!-- Final audit of the emitted assembly (ARCHITECT decision f91c3aec): runs after CoreCompile whatever produced the syntax trees (generators, unbound symbols), reads the
@@ -32,6 +34,6 @@
     <ItemGroup>
       <_LinqLiteAuditArg Include="$(LinqLiteHostDll);audit;$(LinqLiteMode);@(IntermediateAssembly->'%(FullPath)');$(_LinqLiteDir)report.json;$(TargetFramework);$(TargetPath)" />
     </ItemGroup>
-    <LinqLiteRun File="dotnet" Arguments="@(_LinqLiteAuditArg)" />
+    <LinqLiteRun File="dotnet" Arguments="@(_LinqLiteAuditArg)" TimeoutMilliseconds="$(LinqLiteHostTimeoutMs)" />
   </Target>
 </Project>
