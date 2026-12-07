@@ -262,6 +262,19 @@ internal static class SelfCheck
         Require(Bench.Report(library!, plain!, noCounts, noStatic, new Dictionary<string, string>(), []).Contains(": PASS"), "the report of a passing gate does not say PASS");
         Pass("benchmark: parsing, the allocation gate (failing on more bytes or a different result) and a report that states unavailable counters and labels dynamic against static");
 
+        // The build report decides which rows are compiled and which stay on the BCL; a compiled row that runs more instructions than plain LINQ fails the deterministic gate.
+        var demoSource = "x\n            new(\"a\", \"f\", () => 1),\n            new(\"b\", \"f\", () => 2),\n            new(\"c\", \"f\", () => 3),\n";
+        var reportJson = "{\"queries\":[{\"location\":\"Program.cs:2\",\"status\":\"Compiled\",\"reason\":\"fused\"},{\"location\":\"/src/samples/LinqLiteDemo/Program.cs:3\",\"status\":\"Fallback\",\"reason\":\"designed\"},{\"location\":\"/src/Other.cs:4\",\"status\":\"Compiled\",\"reason\":\"x\"}]}";
+        var statuses = Bench.Statuses(demoSource, reportJson);
+        Require(statuses["a"].Status == "Compiled" && statuses["b"].Status == "Fallback" && statuses["b"].Reason == "designed" && statuses["c"].Status == "not reported", "the build report was attributed to the wrong workloads");
+        var ir = new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 1060, ["b"] = 5000 }, new Dictionary<string, double> { ["a"] = 1000, ["b"] = 1000 });
+        var irFailures = Bench.InstructionGate(library!, ir, statuses);
+        Require(irFailures.Count == 1 && irFailures[0].StartsWith("a:", StringComparison.Ordinal), "the instruction gate must fail a compiled row above the tolerance and ignore a row kept on the BCL");
+        Require(Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 1040 }, new Dictionary<string, double> { ["a"] = 1000 }), statuses).Count == 0, "the instruction gate failed within the tolerance");
+        var statusReport = Bench.Report(library!, plain!, noCounts, noStatic, new Dictionary<string, string>(), [], statuses);
+        Require(statusReport.Contains("| library status |") && statusReport.Contains("- b: Fallback (designed)"), "the report does not show which workloads stay on the BCL");
+        Pass("benchmark: the build report names compiled, fallback and unreported workloads, the instruction gate fails a compiled row above the tolerance and ignores fallback rows, and the report lists the rows that are not faster");
+
         var counted = Aot.CountInstructions("0000000000001000 0000000000000010 t LinqLiteGenerated__Query1\n0000000000002000 0000000000000008 t other\n0000000000003000 0000000000000020 T LinqLiteLookup_Add\n", "    1000:\tmov\n    1004:\tret\n    2000:\tnop\n    3000:\tnop\n    3004:\tnop\n    4000:\tnop\n", n => n.Contains("LinqLite"));
         Require(counted.Instructions == 4 && counted.Symbols == 2 && counted.PerSymbol.Count == 2, "static instruction counting attributed instructions to the wrong symbols");
         Pass("static counting attributes disassembled instructions to the selected symbols only");
@@ -390,13 +403,13 @@ internal static class SelfCheck
             ("action pinned by tag", text.Replace(sha, "v7")), ("action pinned by short sha", text.Replace(sha, sha[..12])),
             ("second action", text.Replace("  lint:\n", "  lint:\n    # x\n").Replace("      - name: lint\n", "      - uses: actions/setup-dotnet@" + sha + " # v1.0.0\n      - name: lint\n")),
             ("no permissions block", text.Replace("permissions:\n  contents: read\n", string.Empty)), ("write token", text.Replace("contents: read", "contents: write")),
-            ("job-level permissions", text.Replace("    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    steps:\n      - uses", "    permissions: write-all\n    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    steps:\n      - uses")),
+            ("job-level permissions", text.Replace("    runs-on: ubuntu-24.04\n    timeout-minutes: 10\n    steps:\n      - uses", "    permissions: write-all\n    runs-on: ubuntu-24.04\n    timeout-minutes: 10\n    steps:\n      - uses")),
             ("pull_request_target", text.Replace("  workflow_dispatch:\n", "  pull_request_target:\n  workflow_dispatch:\n")), ("schedule trigger", text.Replace("  workflow_dispatch:\n", "  schedule:\n    - cron: '0 0 * * *'\n  workflow_dispatch:\n")),
             ("secret", text.Replace("      - name: lint\n        run: |\n", "      - name: lint\n        env:\n          X: secrets.TOKEN\n        run: |\n")),
             ("persist-credentials true", text.Replace("persist-credentials: false", "persist-credentials: true")),
             ("expression in a run block", text.Replace("          uname -r\n", "          echo ${{ github.head_ref }}\n")), ("github.head_ref anywhere", text + "# ${{ github.head_ref }}\n"),
-            ("missing timeout", text.Replace("    timeout-minutes: 45\n", string.Empty)), ("self-hosted", text.Replace("runs-on: ubuntu-24.04", "runs-on: self-hosted")),
-            ("ubuntu-latest", text.Replace("runs-on: ubuntu-24.04", "runs-on: ubuntu-latest")), ("continue-on-error", text.Replace("    timeout-minutes: 15\n", "    timeout-minutes: 15\n    continue-on-error: true\n")),
+            ("missing timeout", text.Replace("    timeout-minutes: 25\n", string.Empty)), ("self-hosted", text.Replace("runs-on: ubuntu-24.04", "runs-on: self-hosted")),
+            ("ubuntu-latest", text.Replace("runs-on: ubuntu-24.04", "runs-on: ubuntu-latest")), ("continue-on-error", text.Replace("    timeout-minutes: 10\n", "    timeout-minutes: 10\n    continue-on-error: true\n")),
             ("cache action", text + "      - uses: actions/cache@" + sha + " # v1.0.0\n"), ("upload-artifact", text + "      - uses: actions/upload-artifact@" + sha + " # v1.0.0\n"),
             ("cancel-in-progress always", text.Replace("${{ github.event_name == 'pull_request' }}", "true")), ("concurrency without github.ref", text.Replace("ci-${{ github.ref }}", "ci")),
             ("condition on a job", text.Replace("    needs: lint\n", "    needs: lint\n    if: always()\n")), ("broken needs chain", text.Replace("    needs: lint\n", string.Empty)),
@@ -428,7 +441,7 @@ internal static class SelfCheck
             ("publish job runs the plain benchmark", InJob("benchmark-publish", "linq-runner bench-publish", "linq-runner bench")),
             ("aot-demo with an inline docker build", InJob("aot-demo", "          uname -r\n", "          uname -r\n          docker build -t x .\n")),
             ("benchmark with an inline docker run", InJob("benchmark", "          uname -r\n", "          uname -r\n          docker run --rm alpine\n")),
-            ("aot-demo timeout raised", InJob("aot-demo", "timeout-minutes: 30", "timeout-minutes: 360")),
+            ("aot-demo timeout raised", InJob("aot-demo", "timeout-minutes: 15", "timeout-minutes: 360")),
             ("aot-demo job removed", WithoutJob("aot-demo", "benchmark")),
             ("benchmark job removed", WithoutJob("benchmark", "benchmark-publish")),
             ("publish job removed", WithoutJob("benchmark-publish", "runner-self-check")),
@@ -461,7 +474,7 @@ internal static class SelfCheck
             ("gate job removed", WithoutJob("integration-gate", "production")),
             ("audit job removed", WithoutJob("audit", "integration-gate")),
             ("old combined integration job re-added", text.Replace("  production:\n", "  integration:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 30\n    needs: unit\n    steps:\n      - name: x\n  production:\n")),
-            ("shard timeout raised", InJob("integration-2", "timeout-minutes: 20", "timeout-minutes: 60")),
+            ("shard timeout raised", InJob("integration-2", "timeout-minutes: 10", "timeout-minutes: 60")),
             ("shard job runs the gate command", InJob("integration-1", "linq-runner integration-1", "linq-runner integration-gate")),
             ("shard job runs another shard", InJob("integration-4", "linq-runner integration-4", "linq-runner integration-3")),
             ("gate runs the one-process stage", InJob("integration-gate", "linq-runner integration-gate", "linq-runner integration")),
