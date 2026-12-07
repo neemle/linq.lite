@@ -8,6 +8,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `Shuffle.cs` and `Shuffle.SpeedOpt.cs` (`ToArray` and `ToList` of the shuffle iterator: take the array or list of the source, shuffle it with `Random.Shared`): `QueryPlanner.cs` (the generated `Shuffled<id>` methods).
 - `Skip.cs`, `Take.cs`, `Skip.SpeedOpt.cs`, `Take.SpeedOpt.cs`, `SkipTake.SpeedOpt.cs` (`IListSkipTakeIterator`), `Select.SpeedOpt.cs` (`IListSkipTakeSelectIterator`) and the `First`, `Last`, `ElementAt`, `Single`, `Count`, `Any`, `ToArray`, `ToList` answers of those iterators (window arithmetic, the MoveNext condition, `Fill`): `QueryPlanner.ListPartition.cs` and the partition loop of `QueryPlanner.cs`.
 - `AppendPrepend.cs` (`AppendPrependIterator`, `AppendPrepend1Iterator`, `AppendPrependN`: the prepended items, the source enumerator created when they are used up and disposed when it ends, the appended items): the three-phase loop of `QueryPlanner.cs` (`MidRunHeader` in `QueryPlanner.ListPartition.cs`).
+- `DefaultIfEmpty.cs` (`DefaultIfEmptyIterator`: the enumerator created by the first MoveNext, the default value of an empty source, the enumerator kept until the next MoveNext) and `Chunk.cs` (`EnumerableChunkIterator` and `ArrayChunkIterator`: the initial `min(size, 4)` buffer, doubling up to the size, a full chunk yielded at once, the trimmed last chunk): the phase loops of `QueryPlanner.cs` (`MidRunHeader` in `QueryPlanner.ListPartition.cs`).
 
 ## .NET runtime license
 

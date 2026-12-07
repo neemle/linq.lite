@@ -381,18 +381,22 @@ internal static partial class QueryPlanner
         // and whose stages after it are Where, Skip and Take (and Select when the terminal only consumes): those iterators enumerate through MoveNext.
         var midRunStart = -1; var midRunEnd = -1;
         {
-            var first = steps.FindIndex(s => s.Method.Name is "Append" or "Prepend");
+            var first = steps.FindIndex(s => s.Method.Name is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk");
             if (first >= 0 && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType) || first == 0) && runLength == 0 && !longCount)
             {
                 var end = first;
-                while (end < steps.Count - 1 && steps[end].Method.Name is "Append" or "Prepend") end++;
+                if (steps[first].Method.Name is "DefaultIfEmpty" or "Chunk") end = first + 1;
+                else while (end < steps.Count - 1 && steps[end].Method.Name is "Append" or "Prepend") end++;
                 var downstream = steps.Skip(end).Take(Math.Max(steps.Count - 1 - end, 0)).ToList();
                 var upstreamOnly = steps.Take(first).All(x => x.Method.Name is "Where" or "Select");
                 var consumesAll = terminal is "Sum" or "Min" or "Max" or "Average" or "Aggregate" or "All";
                 var predicateTerminal = terminal is "Count" or "Any" or "First" or "FirstOrDefault" or "Single" or "SingleOrDefault" && steps[^1].Parameters.Length > 0 && steps[^1].Parameters[0].Type.TypeKind == TypeKind.Delegate;
-                var plainTerminal = terminal is "ToArray" or "ToList" && downstream.All(x => x.Method.Name != "Select")
+                // A Select directly after an iterator (Append, Prepend, DefaultIfEmpty) is the BCL's IteratorSelectIterator, which presizes from the count; after a Where it is fused into it, and after a Chunk (a C# iterator) it is plain.
+                var kindIsChunk = steps[first].Method.Name == "Chunk";
+                bool SelectsOk() => kindIsChunk || downstream.Count == 0 || downstream.Select((x, k) => x.Method.Name != "Select" || k > 0 && downstream[0].Method.Name == "Where").All(ok => ok);
+                var plainTerminal = terminal is "ToArray" or "ToList" && SelectsOk()
                     || terminal is "Count" or "Any" or "First" or "FirstOrDefault" or "Single" or "SingleOrDefault" && steps[^1].Args.Count == 0 && downstream.All(x => x.Method.Name == "Where");
-                var downstreamOnly = downstream.All(x => x.Method.Name is "Where" or "Skip" or "Take" || x.Method.Name == "Select" && (consumesAll || predicateTerminal));
+                var downstreamOnly = downstream.All(x => x.Method.Name is "Where" or "Skip" or "Take" || x.Method.Name == "Select" && (consumesAll || predicateTerminal || SelectsOk()));
                 var noneElse = !steps.Where((x, i) => (i < first || i >= end) && x.Method.Name is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk").Any();
                 if (end < steps.Count - 1 && upstreamOnly && downstreamOnly && noneElse && (consumesAll || predicateTerminal || plainTerminal)) { midRunStart = first; midRunEnd = end; }
             }
@@ -435,7 +439,7 @@ internal static partial class QueryPlanner
         // where the generated loop enumerates it. A runtime List<T> subclass that reimplements those members, a user collection or a traced list sees the difference, and the static type
         // does not tell which one it is (a List<T> variable can hold a subclass), so every terminal falls back; only an array, or the result of a query this planner generated, is known.
         // A Skip or Take after a Where (or another Skip or Take) over a List<T> is the base iterator's IEnumerable partition over that iterator: the counters below are its MoveNext.
-        var partitionOverIterator = (IsListType(sourceType) || midRun) && steps.Select((s, i) => (s, i)).Where(t => t.i >= runLength && t.s.Method.Name is "Skip" or "Take").All(t => t.i > 0 && steps[t.i - 1].Method.Name is "Where" or "Skip" or "Take" or "Append" or "Prepend");
+        var partitionOverIterator = (IsListType(sourceType) || midRun) && steps.Select((s, i) => (s, i)).Where(t => t.i >= runLength && t.s.Method.Name is "Skip" or "Take").All(t => t.i > 0 && steps[t.i - 1].Method.Name is "Where" or "Skip" or "Take" or "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk");
         if (steps.Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsOverridden(cursor) && !partitionOverIterator)
         { reason = "Skip or Take over a source that is not an array: the BCL partition reads an IList<T> through its interface members and skips List version checks where the generated loop enumerates it (BCL fallback)"; return false; }
         // Append, Prepend, DefaultIfEmpty and Chunk emit outside the source loop. Directly before ToArray or ToList the emitted element goes straight
@@ -735,12 +739,14 @@ internal static partial class QueryPlanner
             }
             if (name == "Prepend" && !midRun) tailPrepends.Insert(0, $"__result.Add(__arg{i}_0);\n");
             if (name == "Append" && !midRun) tailAppends.AppendLine($"__result.Add(__arg{i}_0);");
-            if (name == "DefaultIfEmpty")
+            if (name == "DefaultIfEmpty" && !midRun)
             {
                 tailDecls.AppendLine($"bool __any{i} = false;");
                 tailAppends.AppendLine($"if (!__any{i}) __result.Add({(args.Count == 1 ? $"__arg{i}_0" : "default!")});");
             }
-            if (name == "Chunk")
+            if (name == "Chunk" && midRun)
+                init.AppendLine($"int __chunkSize{i} = __arg{i}_0; if (__chunkSize{i} < 1) throw new global::System.ArgumentOutOfRangeException(\"size\");");
+            if (name == "Chunk" && !midRun)
             {
                 chunkTail = true;
                 // Declared ahead of the validations: a Take(0) jump to the end of the loop must not skip them.
@@ -788,8 +794,8 @@ internal static partial class QueryPlanner
                     target.AppendLine($"{TypeName(step.Input)} __kept{i}; if (__skipLast{i} > 0) {{ if (__queue{i}.Count == __skipLast{i}) {{ __kept{i} = __queue{i}.Dequeue(); __queue{i}.Enqueue({current}); }} else {{ __queue{i}.Enqueue({current}); goto {next}; }} }} else __kept{i} = {current};");
                     current = $"__kept{i}";
                     break;
-                case "DefaultIfEmpty": target.AppendLine($"__any{i} = true;"); break;
-                case "Chunk":
+                case "DefaultIfEmpty" when !midRun: target.AppendLine($"__any{i} = true;"); break;
+                case "Chunk" when !midRun:
                     target.AppendLine($"if (__chunk{i} == null) {{ __chunk{i} = {NewArray(step.Input, $"__chunkCapacity{i}")}; __chunkCount{i} = 0; }} else if (__chunkCount{i} == __chunk{i}.Length) {{ __chunkCapacity{i} = (int)global::System.Math.Min((uint)__chunkSize{i}, 2 * (uint)__chunk{i}.Length); global::System.Array.Resize(ref __chunk{i}, __chunkCapacity{i}); }} __chunk{i}[__chunkCount{i}++] = {current}; if (__chunkCount{i} == __chunkSize{i}) {{ __result.Add(__chunk{i}); __chunk{i} = null!; }}");
                     break;
                 case "GroupBy":
@@ -1137,7 +1143,7 @@ internal static partial class QueryPlanner
         if (concat) body.AppendLine($"for (int __seg = 0; __seg < 2; __seg++) {{ {ArrayOf(steps[0].Input)} __arr = __seg == 0 ? __source : ({ArrayOf(steps[0].Input)})__arg0_0;");
         if (zip) body.AppendLine("for (int __z = 0; __z < __source.Length && __z < __second.Length; __z++) { var __item = __arg0_1(__source[__z], __second[__z]);");
         else if (bufferCount != 0) body.AppendLine($"for (int __bi = 0; __bi < __bn; __bi++) {{ var __item = __buffer[{(steps[bufferStart].Method.Name == "Reverse" ? "__bi" : compositeKey ? "unchecked((int)__keys0[__bi])" : "__indexes[__bi]")}];");
-        else if (midRun) body.AppendLine(MidRunHeader(steps, midRunStart, midRunEnd, operations.ToString()[..midBeforeLength], midBeforeCurrent, TypeName(steps[midRunStart].Input), TypeName(sourceType), TypeName(steps[0].Input)));
+        else if (midRun) body.AppendLine(MidRunHeader(steps, midRunStart, midRunEnd, operations.ToString()[..midBeforeLength], midBeforeCurrent, TypeName(steps[midRunEnd - 1].Output), TypeName(steps[0].Input), midRunStart > 0, TypeName(steps[midRunStart].Input)));
         else if (runLength > 0) body.AppendLine($"for (int __pi = 0; !__pempty && (uint)__pi <= (uint)(__pmax - __pmin) && __pi < __plist.Count - __pmin; __pi++) {{ {TypeName(steps[0].Input)} __item = __plist[__pmin + __pi];");
         else body.AppendLine($"{(groupBy ? "foreach (var __item in __lookup) {" : concat ? $"for (int __ci = 0; __ci < __arr.Length; __ci++) {{ {TypeName(steps[0].Input)} __item = __arr[__ci];" : joinHeader.Length != 0 ? joinHeader : "foreach (var __item in __source) {")}");
         body.Append(joinBuild);

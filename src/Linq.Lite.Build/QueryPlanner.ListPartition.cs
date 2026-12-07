@@ -198,23 +198,57 @@ internal static partial class QueryPlanner
 
     // The loop of a chain with one Append/Prepend run in the middle (AppendPrepend.cs, AppendPrependN: prepended items, then the source enumerated through GetEnumerator when they are used up, disposed when it ends,
     // then the appended items). The stages before the run see only the source's items (phase 1); every stage after it sees the merged item.
-    private static string MidRunHeader(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceType, string sourceElement)
+    private static string MidRunHeader(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType)
     {
+        var kind = steps[start].Method.Name;
+        if (kind == "Chunk") mergedType = itemType + "[]";
+        var header = new StringBuilder();
+        header.AppendLine($"global::System.Collections.Generic.IEnumerator<{sourceElement}> __en = null!; int __ph = 0, __pn = 0;");
+        if (kind == "Chunk") header.AppendLine($"{itemType}[] __chunk = null!; int __cn = 0; int __cap = global::System.Math.Min(__chunkSize{start}, 4);");
+        header.AppendLine("try {");
+        header.AppendLine("for (;;) {");
+        header.AppendLine($"{mergedType} __merged;");
+        // The stages before the stage take only the items of the source that pass them; an upstream iterator disposes the source enumerator when it ends, a source taken directly is held until the stage is done with it.
+        var release = upstream ? "__en.Dispose(); __en = null!; " : string.Empty;
+        if (kind == "DefaultIfEmpty")
+        {
+            // DefaultIfEmpty.cs: the enumerator is created by the first MoveNext; an empty source yields the default value and keeps the enumerator until the next MoveNext.
+            var value = steps[start].Args.Count == 1 ? $"__arg{start}_0" : "default!";
+            header.AppendLine($"if (__ph == 0) {{ __en = ((global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source).GetEnumerator(); __ph = 1; continue; }}");
+            header.AppendLine("if (__ph == 1) {");
+            header.AppendLine($"if (!__en.MoveNext()) {{ if (__pn != 0) goto __end; {release}__pn = 1; __ph = 2; __merged = {value}; }}");
+            header.AppendLine("else {");
+            header.AppendLine("var __item = __en.Current;");
+            header.Append(beforeOperations);
+            header.AppendLine($"__pn = 1; __merged = {beforeCurrent}; }} }}");
+            header.AppendLine("else goto __end;");
+            return header.ToString();
+        }
+        if (kind == "Chunk")
+        {
+            // Chunk.cs (EnumerableChunkIterator): the first element allocates min(size, 4), a full chunk is yielded at once (before the next MoveNext), the last partial chunk is trimmed and yielded when the source ends.
+            var chunkElement = itemType;
+            header.AppendLine($"if (__ph == 0) {{ __en = ((global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source).GetEnumerator(); __ph = 1; continue; }}");
+            header.AppendLine("if (__ph == 1) {");
+            header.AppendLine($"if (!__en.MoveNext()) {{ if (__cn == 0) goto __end; {release}global::System.Array.Resize(ref __chunk, __cn); __merged = __chunk; __cn = 0; __ph = 2; }}");
+            header.AppendLine("else {");
+            header.AppendLine("var __item = __en.Current;");
+            header.Append(beforeOperations);
+            header.AppendLine($"if (__cn == 0) __chunk = new {chunkElement}[__cap]; else if (__cn == __chunk.Length) {{ __cap = (int)global::System.Math.Min((uint)__chunkSize{start}, 2 * (uint)__chunk.Length); global::System.Array.Resize(ref __chunk, __cap); }}");
+            header.AppendLine($"__chunk[__cn++] = {beforeCurrent}; if (__cn < __chunkSize{start}) goto __next; __merged = __chunk; __cn = 0; }} }}");
+            header.AppendLine("else goto __end;");
+            return header.ToString();
+        }
         var prepends = new List<string>();
         var appends = new List<string>();
         for (var i = start; i < end; i++)
             if (steps[i].Method.Name == "Prepend") prepends.Insert(0, $"__arg{i}_0"); else appends.Add($"__arg{i}_0");
-        var header = new StringBuilder();
-        header.AppendLine($"global::System.Collections.Generic.IEnumerator<{sourceElement}> __en = null!; int __ph = 0, __pn = 0;");
-        header.AppendLine("try {");
-        header.AppendLine("for (;;) {");
-        header.AppendLine($"{mergedType} __merged;");
         header.AppendLine("if (__ph == 0) { switch (__pn++) {");
         for (var k = 0; k < prepends.Count; k++) header.AppendLine($"case {k}: __merged = {prepends[k]}; break;");
         header.AppendLine($"default: __ph = 1; __en = ((global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source).GetEnumerator(); continue; }} }}");
         header.AppendLine("else if (__ph == 1) {");
-        header.AppendLine("if (!__en!.MoveNext()) { __en.Dispose(); __en = null; __ph = 2; __pn = 0; continue; }");
-        header.AppendLine($"var __item = __en.Current;");
+        header.AppendLine("if (!__en.MoveNext()) { __en.Dispose(); __en = null!; __ph = 2; __pn = 0; continue; }");
+        header.AppendLine("var __item = __en.Current;");
         header.Append(beforeOperations);
         header.AppendLine($"__merged = {beforeCurrent}; }}");
         header.AppendLine("else { switch (__pn++) {");
