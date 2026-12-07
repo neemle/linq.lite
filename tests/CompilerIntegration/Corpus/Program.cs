@@ -16,6 +16,7 @@ internal static partial class Program
     static partial void Extra()
     {
         Core();
+        BatchC1();
         Review();
         Families();
         Numeric();

@@ -52,7 +52,9 @@ if (!ReferenceEquals(first, Grouping(negative, 1, false))) return Fail("a negati
 
 // The order of the comparer calls (hash, then equality in chain order, re-bucketing on growth) is the BCL's: compare with GroupBy over the same keys.
 Log.Clear();
-var bclGroups = keys.GroupBy(x => x, new Negative()).ToArray();
+// The reference must be the framework's own GroupBy: the query is built as an expression tree (the rewriter never touches a query inside one) and compiled, so it calls System.Linq.
+System.Linq.Expressions.Expression<Func<IGrouping<int, int>[]>> bclQuery = () => keys.GroupBy(x => x, new Negative()).ToArray();
+var bclGroups = bclQuery.Compile()();
 var viaBcl = bclGroups.Length;
 var bclLog = Log.Join(";");
 Log.Clear();
