@@ -1,50 +1,39 @@
-# NativeAOT proof
+# NativeAOT demo and proof (LINQ-97; replaces the LINQ-24 apt-based proof image)
 
-The operator explicitly bootstraps the toolchain with network access, outside the runner stages. The Dockerfile has no repository `COPY`: Docker receives an empty build context via stdin. It starts with the SDK digest pinned in `docker/test/runner/Pin.cs` (the Dockerfile repeats the digest), installs clang and zlib development headers, and publishes a tiny NativeAOT/analyzer seed for the image architecture. Its NuGet cache and a local feed of the downloaded packages are baked into the image. The subsequent proof uses `--network none`, a read-only source mount and a checked tar copy to `/work`; it restores only from that baked feed. It publishes with warnings as errors, compares the native consumer's output to the normal baseline, checks `ldd`, runs ProviderContracts, and injects an AOT-unsafe call into a temporary copy as a negative control.
+Requirement of the user (recorded on LINQ-97): the library result is real NativeAOT; a demo application that uses the library is built on Linux into ONE statically linked native file and shipped in an image built `FROM scratch` that holds only that file (no libc, no runtime, no shell); the AOT toolchain (clang, zlib, the ILCompiler packages) may be used in a build stage as long as everything the application needs is linked into the binary; all of it is built and run in GitHub CI only.
 
-```text
-artifacts/runner/linq-runner aot-bootstrap
-artifacts/runner/linq-runner aot-proof
-```
+## Design
 
-(The former shell launchers were replaced by these C# runner commands, LINQ-12 v5; the runner binary is built by the bootstrap in `docker/test/README.md`. The port of the proof script is `docker/test/runner/tools/AotProof.cs`; it was re-run after the port on 2026-12-07 with `artifacts/runner/linq-runner aot-proof` against image `sha256:f28de40940e1...`: exit 0, consumer and ProviderContracts published native and ran, negative control failed with IL3050 as required.)
+- Demo: `samples/LinqLiteDemo` (rewritten by the Linq.Lite build host, Soft) and its twin `samples/LinqLiteDemoBaseline` (the same `Program.cs` through plain System.Linq). 19 workloads over the compiled operator families; `Program.cs` also holds the benchmark mode (`bench`) and an instruction-counting mode (`instr`). The negative control `samples/AotNegative` builds a generic type from a runtime type and must fail to publish.
+- Recipe: `docker/aot/Dockerfile`, one multi-stage file, the only Dockerfile of the tree (a recorded exception of the tripwire; the previous apt-based Dockerfile, `aot-bootstrap`, `aot-proof` and the machine-local image record are gone). The build context is the repository root filtered by `docker/aot/Dockerfile.dockerignore` (only `global.json`, `Directory.Build.props`, `build/`, `src/Linq.Lite.Build/`, `samples/`).
+- Build stage image (verified to exist, not assumed): `mcr.microsoft.com/dotnet/sdk:10.0.100-alpine3.22-aot@sha256:cef9de08b4c93f6c6ae0aca4e5297432827ec2c6c36d4610a40b27161dbcb026` (the multi-architecture index digest; linux/amd64 `a646fd85...`, linux/arm64 `41e2aebb...`). It is the Alpine (musl) NativeAOT variant of the SDK pinned in `global.json` (10.0.100, `rollForward: disable`); its image history shows `apk add build-base clang zlib-dev`, and `readelf`, `objdump` and `nm` (binutils) are present. The digest is the constant `Pin.AotImageRef` in `docker/test/runner/Pin.cs`, repeated in the Dockerfile; the self-check asserts that the two agree and that the final stages are `FROM scratch`.
+- Static linking: a glibc executable cannot be linked fully statically by the NativeAOT toolchain, so the runtime identifier is `linux-musl-x64` (`linux-musl-arm64` on an arm64 docker host) with `-p:PublishAot=true -p:StaticExecutable=true`. The ILCompiler and runtime packs come from nuget.org in the build stage (the network use of the build stage; `NuGetAudit` is off for the demo projects because the advisory feed flags `Microsoft.DotNet.ILCompiler 10.0.0`; the same package was already part of the LINQ-24 intake). The rewrite host is built normally first and reused by the AOT publish (`LinqLiteUseExistingHost`), as before.
+- Warnings: the publish runs with `TreatWarningsAsErrors=true`: any IL2xxx/IL3xxx warning in the library's generated code or the demo fails the build (AC-002 "zero library-caused AOT warnings").
+- Final stages `lib` and `baseline`: `FROM scratch`, `COPY --from=... /out/<binary> /linq-lite-demo`, `USER 65532:65532`, `ENTRYPOINT ["/linq-lite-demo"]`; no `RUN`, `ADD` or `ENV`. A `instr` stage (valgrind and binutils, both binaries with their debug files) exists only for the measurements and is never shipped; its `apk add valgrind` is unpinned (Alpine 3.22 repository) and is a measurement tool, recorded as such.
 
-Bootstrap writes the immutable image ID to `docker/aot/obj/image-id`; this is machine-local, untracked state and must not be committed. The proof uses that exact ID with `--pull never`. Bootstrap is the network exception authorized on 2026-12-06, in the same class as the LINQ-16 lock-update; no checkout recipe has network access during the proof. Apt packages are unpinned; their changing versions and transitive dependencies are an accepted reproducibility residual tracked by LINQ-20. The image ID fixes the actual image for subsequent runs, but rebuilding it later may resolve different apt packages.
+## What the runner proves (`artifacts/runner/linq-runner aot-demo`, CI job `aot-demo`)
 
-Toolchain intake: the SDK comes from Microsoft Container Registry, pinned by digest in the Dockerfile. Ubuntu's apt repositories provide clang (LLVM, Apache-2.0 with LLVM exceptions) and zlib1g-dev (zlib license); Microsoft.NET.ILLink.Tasks and Microsoft.DotNet.ILCompiler plus its RID-specific runtime pack come from NuGet.org (MIT, as far as known). These are build tools needed for native code generation and trimming, not newly shipped library dependencies. Microsoft documents clang and zlib development packages as Linux prerequisites: https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/. The image build runs package installation scripts in an isolated Docker build; apt versions and the full transitive tree are not locked. The canonical LINQ-24 Speck and Architecture Decision still require their authorized intake and exception amendments; this document is evidence for that update, not a replacement for them.
+1. Negative control: building target `negative` must fail and the output must name IL3050.
+2. Both images build; both run with `--network none --read-only --cap-drop ALL`; the exit codes are 0 and the two outputs are equal and not empty.
+3. The binary is copied out (`docker create` / `docker cp`) and parsed as an ELF file in C#: little-endian ELF64, no `PT_INTERP`, no `DT_NEEDED`. The image must have exactly one layer.
+4. Image size, binary size, layer count and the ELF verdict are printed in the job log. That the container runs at all from `FROM scratch` is the proof that the file needs nothing else.
 
-## Observed on 2026-12-06
+## Evidence
 
-- `BUILDX_CONFIG=/tmp/linq-aot-buildx ./docker/aot/bootstrap.sh`: exit 0. Image ID `sha256:f28de40940e17563b053ee15afe178834dfdb84f3230c6a5a1e4e5d5b3bf2173`. An initial direct bootstrap exited 1 because the sandbox denied Buildx writes under `~/.docker/buildx/activity`; using `BUILDX_CONFIG` resolved it. An initial restore-only seed omitted the NativeAOT runtime pack and the corresponding proof exited 1 with NU1101; the current seed publishes and includes the pack.
-- `./docker/aot/run.sh`: consumer publish exit 0 on Ubuntu 24.04 `linux-arm64` with `PublishAot`, `LinqLiteAotAnalyzers`, and `TreatWarningsAsErrors` true, and no IL2xxx, IL3xxx, or NETSDK warnings. The .NET SDK was 10.0.100, host/runtime 10.0.0, clang `Ubuntu clang version 18.1.3 (1ubuntu1)`; apt `clang` was `1:18.0-59~exp2`, `zlib1g-dev` was `1:1.3.dfsg-3.1ubuntu2.3`. NuGet resolved `Microsoft.DotNet.ILCompiler`, `runtime.linux-arm64.Microsoft.DotNet.ILCompiler`, `Microsoft.NET.ILLink.Tasks` and `Microsoft.NETCore.App.Runtime.NativeAOT.linux-arm64` version 10.0.0. The native executable was 1,320,648 bytes, exited 0, matched the baseline byte-for-byte, and `ldd` listed libc, libm and the loader, with no libcoreclr. Output:
-
-```text
-True
-5
-3
-30
-True
-1
-True
-2
-3,4,5
-True
-4
-5
-```
-
-- After splitting the tree compatibility path into a JIT-only assembly, `sh docker/aot/run.sh` exited 0; both ConsumerSample and ProviderContracts published with exit 0 and ran natively. Both `ldd` outputs listed libc, libm and the loader, with no libcoreclr. ProviderContracts ran natively and printed:
+Local run on an arm64 docker host (Docker Desktop, 2026-12-07), `linux-musl-arm64`, from a checkout of `berserk-run`:
 
 ```text
-PASS equivalence
-PASS allocation
-PASS 2 checks
+AOT-DEMO: negative control failed to publish with IL3050 as required
+AOT-DEMO: the library image and the plain image print the same 21 lines
+AOT-DEMO: library image 2173146 bytes, binary 1452568 bytes, layers 1, ELF: aarch64: no PT_INTERP, no DT_NEEDED
+AOT-DEMO: plain image 2257346 bytes, binary 1518840 bytes, layers 1, ELF: aarch64: no PT_INTERP, no DT_NEEDED
+AOT-DEMO: PASS (static native binary, FROM scratch, output equal to the plain build)
 ```
 
-The allocation check covers direct and constrained generic struct plan calls after warm-up; parameter boundary values and default context are exercised by equivalence. The JIT-only ProviderContracts.Tree retains the tree allocation controls, expression reference scans and provider validation. The rewrite host is built normally first because it is a build tool, then the consumer is published with `LinqLiteUseExistingHost=true`.
+The whole `aot-demo` run took about one minute with the base image already pulled. The amd64 result (`linux-musl-x64`, the hosted runner) is recorded by the CI job `aot-demo`; AC-15 (the NativeAOT proof) is satisfied on arm64 by the run above and on amd64 by that job. The earlier arm64 glibc proof of ConsumerSample and ProviderContracts (LINQ-24, 2026-12-06) is superseded; the ProviderContracts native run is no longer part of the proof (residual).
 
-A prior invocation exited 2 after the script was edited while its shell was reading it; the fresh run above used the finished script.
+The first local benchmark (`artifacts/runner/linq-runner bench`, arm64, 8 logical processors) printed the report described in `docs/benchmarks.md`; it also caught a real finding, recorded as a residual: `Union(...).ToArray()` over two int arrays allocated 62752 bytes against 62720 for plain LINQ (32 bytes more); the workload is therefore not in the demo until the planner path is fixed, and the efficiency fixtures of `Verify.cs` (which use other sizes) did not see it.
 
-Neither amd64 nor any other OS was verified. The current LINQ-24 item has no canonical Speck or Architecture Decision, and is not ready for an agent claim; the authorized owner must create those records with the intake and network exception. Full dependency-tree license review and apt integrity pinning remain outstanding.
-- The negative-control ProviderContracts publish exited 1 with IL3050 for `AotNegativeControl.cs` (`Type.MakeGenericType`); the mutation exists only in `/work` and is removed afterward.
-- An intermediate run that propagated `PublishAot` to the build host failed with IL2026/IL3050 in its JSON serialization; building that non-shipped host normally and reusing it resolved that separate tool-boundary issue.
+## Toolchain intake
+
+The base image comes from the Microsoft Container Registry, pinned by digest. clang/LLVM (Apache-2.0 with LLVM exceptions), musl (MIT), zlib (zlib licence), binutils (GPL, build tool only) and valgrind (GPL, measurement stage only) are in the build and measurement stages and are not shipped; the shipped file contains the NativeAOT runtime (MIT), musl's static libc parts and the demo code. NuGet packages of the build stage: `Microsoft.DotNet.ILCompiler`, `runtime.linux-musl-*.Microsoft.DotNet.ILCompiler`, `Microsoft.NET.ILLink.Tasks` (10.0.0 as resolved by the pinned SDK); their hashes are not committed (LINQ-16 restore phase and the committed hash manifest of the earlier decision remain future work, now for a build stage rather than an offline proof).
