@@ -243,6 +243,13 @@ internal static class QueryPlanner
             if (cursor is not InvocationExpressionSyntax call || IsOverridden(call) || model.GetSymbolInfo(call).Symbol is not IMethodSymbol method || !IsLinq(method)) break;
             if (method.ContainingType.ToDisplayString() != "System.Linq.Enumerable" || call.Expression is not MemberAccessExpressionSyntax member) return false;
             var reduced = method.ReducedFrom != null;
+            // AsEnumerable returns its argument itself and the BCL operators downstream look at the runtime type of that object, never at the static type AsEnumerable gave it: in the middle of a chain it is transparent, so the chain
+            // is planned from the expression it was called on. As the whole site (the root) there is nothing to fuse; that is reported below.
+            if (method.Name == "AsEnumerable" && call != root && method.TypeArguments.Length == 1 && call.ArgumentList.Arguments.Count == (reduced ? 0 : 1))
+            {
+                cursor = reduced ? member.Expression : call.ArgumentList.Arguments[0].Expression;
+                continue;
+            }
             if (!reduced && call.ArgumentList.Arguments.Count == 0) return false;
             var definition = method.ReducedFrom ?? method;
             var input = method.Name is "OfType" or "Cast" ? model.Compilation.GetSpecialType(SpecialType.System_Object) : method.TypeArguments.Length != 0 ? method.TypeArguments[0] : ((INamedTypeSymbol)definition.Parameters[0].Type).TypeArguments[0];
@@ -253,7 +260,17 @@ internal static class QueryPlanner
             cursor = reduced ? member.Expression : call.ArgumentList.Arguments[0].Expression;
         }
         steps.Reverse();
-        if (steps.Count == 0) return false;
+        if (steps.Count == 0)
+        {
+            if (model.GetSymbolInfo(root).Symbol is IMethodSymbol { Name: "AsEnumerable" }) reason = "AsEnumerable returns its source unchanged: there is nothing to fuse, and the operators downstream see the runtime type of that object (BCL fallback)";
+            return false;
+        }
+        // Operators whose BCL implementation is an iterator of its own that a generated loop would have to copy exactly (or cannot reproduce at all): a designed reason, so none of them is reported as unsupported without one.
+        var kept = steps.Select(s => s.Method.Name).FirstOrDefault(name => name is "CountBy" or "AggregateBy" or "Shuffle");
+        if (kept is "CountBy" or "AggregateBy")
+        { reason = $"{kept} returns a deferred sequence that the BCL fills from a Dictionary on its first MoveNext (its enumeration order, null-key and comparer handling, checked counting): a generated loop would copy that iterator, so it stays on the BCL (BCL fallback)"; return false; }
+        if (kept == "Shuffle")
+        { reason = "Shuffle returns a random order drawn from the framework's random source: a generated loop can neither reproduce nor be compared with it (BCL fallback)"; return false; }
         var sourceType = model.GetTypeInfo(cursor).Type;
         if (sourceType == null || !UsableType(sourceType)) return false;
         if (root.Ancestors().Any(a => a is CheckedExpressionSyntax || a is CheckedStatementSyntax)) { reason = "checked context is not yet supported"; return false; }
