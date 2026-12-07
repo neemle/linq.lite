@@ -152,6 +152,11 @@ internal static class Program
         Report("groupby-select-key-toarray", 100, () => data.GroupBy(x => x % 97).Select(g => g.Key).ToArray().Length);
         Report("groupby-element-select-key-toarray", 100, () => data.GroupBy(x => x % 97, x => x * 2).Select(g => g.Key).ToArray().Length);
         Report("groupby-result-toarray", 100, () => data.GroupBy(x => x % 97, (k, g) => k).ToArray().Length);
+        var emptyJoinOuter = Array.Empty<int>(); var nonemptyJoinInner = new[] { 1 };
+        Report("join-empty-outer-toarray", 1000, () => emptyJoinOuter.Join(nonemptyJoinInner, static x => x, static y => y, static (x, y) => x + y).ToArray().Length);
+        Report("groupjoin-empty-outer-toarray", 1000, () => emptyJoinOuter.GroupJoin(nonemptyJoinInner, static x => x, static y => y, static (x, ys) => x).ToArray().Length);
+        var words = new string[1000]; for (var i = 0; i < words.Length; i++) words[i] = "w" + (i % 37);
+        Report("groupby-result-group-join-toarray", 100, () => words.GroupBy(x => x, (k, g) => string.Join("+", g)).ToArray().Length);
         Console.WriteLine("SINK " + sink);
     }
 }

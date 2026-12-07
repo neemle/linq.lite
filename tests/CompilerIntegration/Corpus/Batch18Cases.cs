@@ -158,14 +158,15 @@ internal static partial class Program
         // Pool: every exit returns what it rented exactly once
         using var pool = new PoolWatch();
         pool.Begin(); var probeBuffer = System.Buffers.ArrayPool<int>.Shared.Rent(16); System.Buffers.ArrayPool<int>.Shared.Return(probeBuffer); pool.End();
+        Value("pool-listener-batch18", pool.Rents == 1 && pool.Returns == 1);
         Value("pool-join-success", Pooled(pool, () => string.Join(",", a.Join(b, x => x, y => y, (x, y) => x * 100 + y).ToArray())));
-        Value("pool-join-throw", Pooled(pool, () => a.Join(b, x => x, y => y, (x, y) => y == 4 ? throw new ReviewProbe() : x + y).ToArray().Length));
-        Value("pool-leftjoin-throw", Pooled(pool, () => a.LeftJoin(b, x => x, y => y, (x, y) => x == 3 ? throw new ReviewProbe() : x + y).ToArray().Length));
-        Value("pool-rightjoin-throw", Pooled(pool, () => a.RightJoin(b, x => x, y => y, (x, y) => y == 7 ? throw new ReviewProbe() : x + y).ToArray().Length));
-        Value("pool-groupjoin-throw", Pooled(pool, () => a.GroupJoin(b, x => x, y => y, (x, ys) => x == 3 ? throw new ReviewProbe() : x).ToArray().Length));
+        Value("pool-join-throw", Pooled(pool, () => a.Join(b, x => x, y => y, (x, y) => x == 14 || x == 2 ? throw new ReviewProbe() : x + y).ToArray().Length));
+        Value("pool-leftjoin-throw", Pooled(pool, () => a.LeftJoin(b, x => x, y => y, (x, y) => x == 14 ? throw new ReviewProbe() : x + y).ToArray().Length));
+        Value("pool-rightjoin-throw", Pooled(pool, () => a.RightJoin(b, x => x, y => y, (x, y) => y == 2 ? throw new ReviewProbe() : x + y).ToArray().Length));
+        Value("pool-groupjoin-throw", Pooled(pool, () => a.GroupJoin(b, x => x, y => y, (x, ys) => x == 14 ? throw new ReviewProbe() : x).ToArray().Length));
         Value("pool-groupby-success", Pooled(pool, () => string.Join(",", a.GroupBy(x => x % 3).Select(g => g.Key).ToArray())));
-        Value("pool-groupby-throw", Pooled(pool, () => a.GroupBy(x => x % 3).Select(g => g.Key == 1 ? throw new ReviewProbe() : g.Key).ToArray().Length));
-        Value("pool-groupby-key-throw", Pooled(pool, () => a.GroupBy(x => x == 14 ? throw new ReviewProbe() : x).Select(g => g.Key).ToArray().Length));
+        Value("pool-groupby-throw", Pooled(pool, () => a.GroupBy(x => x % 3).Select(g => g.Key == 2 ? throw new ReviewProbe() : g.Key).ToArray().Length));
+        Value("pool-groupby-key-throw", Pooled(pool, () => a.GroupBy(x => x == 14 ? throw new ReviewProbe() : x).Select(g => g.Key).ToArray().Length)); // the key selector throws on the last element, after groups exist
     }
 
     static IEnumerable<int> Deferred17(IEnumerable<int> outer, IEnumerable<int> inner) => outer.Join(inner, x => x, y => y, (x, y) => x + y); // fallback

@@ -350,6 +350,19 @@ try
             Prove($"AuditAssertions {mode}", assertionsResult.ExitCode == 0 && assertionsResult.Output.Contains("PASS", StringComparison.Ordinal), assertionsResult.Output);
             if (mode == "allocation") Console.WriteLine("STRICT-AUDIT " + assertionsResult.Output.Trim().Split('\n')[0]);
         }
+        // SupportProbe: the support types the rewrite emits compile clean in a nullable-enabled project with every warning an error (through the real targets), and the lookup's arithmetic
+        // (table sizes, element arrays, hash mask, comparer order) is the BCL's.
+        CleanProject("SupportProbe");
+        var probeBuild = AuditBuild("SupportProbe", "Soft");
+        (int ExitCode, string Output) ProbeRun()
+        {
+            var result = ProcessDotnet(Path.Combine(Bin("SupportProbe"), "SupportProbe.dll"));
+            statuses++;
+            return (result.ExitCode, result.Stdout + "\n" + result.Stderr);
+        }
+        Prove("SupportProbe builds with nullable annotations and warnings as errors", probeBuild.ExitCode == 0, probeBuild.Output);
+        var probeRun = probeBuild.ExitCode == 0 ? ProbeRun() : (ExitCode: 1, Output: "not built");
+        Prove("SupportProbe: lookup table sizes, element arrays, hash mask and comparer order are the BCL's", probeRun.ExitCode == 0 && probeRun.Output.Contains("PASS", StringComparison.Ordinal), probeRun.Output);
         // R4: mutants. Each must make a proof go green-wrong.
         var mutantDirectory = MutantRoot("auditmutant");
         try
@@ -409,10 +422,32 @@ try
                 var killed = Assertions(copy, amutant.Mode);
                 Prove($"AuditAssertions kills the mutant: {amutant.Name} ({amutant.Mode})", killed.ExitCode != 0 && killed.Output.Contains("FAIL", StringComparison.Ordinal), $"the mutant passed {amutant.Mode}: {killed.Output}");
             }
+            // Mutants of the emitted support text: each is a host built from a copy of GeneratedSupport.cs, SupportProbe is rebuilt with it, and the probe must fail.
+            var supportMutants = new (string Name, string From, string To)[]
+            {
+                ("initial table of eight slots", "groupings = new LinqLiteGrouping<K,V>?[7];", "groupings = new LinqLiteGrouping<K,V>?[8];"),
+                ("table grows to 2n instead of 2n+1", "checked(count * 2 + 1)", "checked(count * 2)"),
+                ("hash not masked", " & 0x7FFFFFFF", ""),
+                ("element array starts at two", "internal V[] elements = new V[1];", "internal V[] elements = new V[2];"),
+                ("element array triples", "global::System.Array.Resize(ref elements, checked(count * 2)); elements[count]", "global::System.Array.Resize(ref elements, checked(count * 3)); elements[count]"),
+                ("new group at the tail of its chain", "created.hashNext = groupings[index]; groupings[index] = created;", "if (groupings[index] == null) groupings[index] = created; else { var tail = groupings[index]!; while (tail.hashNext != null) tail = tail.hashNext; tail.hashNext = created; }"),
+                ("re-bucket appends to the chain", "g.hashNext = newGroupings[index]; newGroupings[index] = g;", "g.hashNext = null; if (newGroupings[index] == null) newGroupings[index] = g; else { var tail = newGroupings[index]!; while (tail.hashNext != null) tail = tail.hashNext; tail.hashNext = g; }"),
+                ("equality called with the arguments swapped", "comparer.Equals(g.key, key)", "comparer.Equals(key, g.key)"),
+            };
+            for (var i = 0; i < supportMutants.Length; i++)
+            {
+                var smutant = supportMutants[i];
+                var supportHost = BuildMutantHost(Path.Combine(mutantDirectory, "support-host-" + i), "GeneratedSupport.cs", smutant.From, smutant.To);
+                CleanProject("SupportProbe");
+                var mutantBuild = AuditBuild("SupportProbe", "Soft", hostDll: supportHost);
+                var mutantRun = mutantBuild.ExitCode == 0 ? ProbeRun() : (ExitCode: 0, Output: "the probe did not build with the mutant host\n" + mutantBuild.Output);
+                Prove($"SupportProbe kills the mutant: {smutant.Name}", mutantRun.ExitCode == 1 && mutantRun.Output.Contains("FAIL:", StringComparison.Ordinal), mutantRun.Output);
+            }
+            CleanProject("SupportProbe");
         }
         catch (AssertionException e) { Prove("R4 mutants could be built and run", false, e.Message); }
         finally { if (Directory.Exists(mutantDirectory)) Directory.Delete(mutantDirectory, true); }
-        foreach (var project in new[] { "GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "Generator", "DirectCall", "AuditAssertions" }) CleanProject(project);
+        foreach (var project in new[] { "GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "Generator", "DirectCall", "AuditAssertions", "SupportProbe" }) CleanProject(project);
         Assert(proofs.All(p => p.Passed), "final audit proofs failed:\n" + string.Join("\n", proofs.Where(p => !p.Passed).Select(p => p.Name + "\n" + p.Detail)));
     }
     Run(0, "build", Path.Combine(root, "tests/ProviderContracts/ProviderContracts.csproj"));

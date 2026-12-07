@@ -31,12 +31,19 @@ internal sealed class RewriteEngine
     private static string Location(SyntaxTree tree, SyntaxNode node) => $"{tree.FilePath}:{node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}";
 
     // A replacement is accepted only if the rewritten tree and the generated helpers bind without errors; otherwise the site stays original.
+    // What the last failed trial compilation reported (empty after a success): the reason of a site that falls back for it.
+    private string TrialFailure = "";
+
     private bool Compiles(CSharpCompilation basis, SyntaxTree tree, SyntaxNode newRoot, string helper)
     {
         var rewritten = tree.WithRootAndOptions(newRoot, tree.Options);
         var generated = CSharpSyntaxTree.ParseText(GeneratedSource(Helpers.Append(helper)), parse, "LinqLiteTrial.g.cs", Encoding.UTF8);
         var candidate = basis.ReplaceSyntaxTree(tree, rewritten).AddSyntaxTrees(generated);
-        return !candidate.GetSemanticModel(rewritten).GetDiagnostics().Concat(candidate.GetSemanticModel(generated).GetDiagnostics()).Any(d => d.Severity == DiagnosticSeverity.Error);
+        // Errors anywhere, and nullable warnings (CS86xx) in the generated tree: its support types are nullable-enabled, and a warning there would fail a project that treats warnings as errors.
+        var diagnostics = candidate.GetSemanticModel(rewritten).GetDiagnostics().Concat(candidate.GetSemanticModel(generated).GetDiagnostics());
+        var failures = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error || d.Severity == DiagnosticSeverity.Warning && d.Id.StartsWith("CS86", StringComparison.Ordinal) && d.Location.SourceTree == generated).ToArray();
+        TrialFailure = failures.Length == 0 ? "" : ": " + string.Join("; ", failures.Take(3).Select(d => d.Id + " " + d.GetMessage()));
+        return failures.Length == 0;
     }
 
     internal void Run()
@@ -107,7 +114,7 @@ internal sealed class RewriteEngine
             // A family without a lowering (Queryable, PLINQ, async): Soft keeps the call, Strict refuses it (LL1001); the planner is not asked to explain it.
             if (!supported && family != "sync") reason = "family-not-lowered";
             var rewrittenRoot = supported ? root.ReplaceNode(node, expression!.WithTriviaFrom(node)) : root;
-            if (supported && !baseline && !Compiles(Compilation, tree, rewrittenRoot, helper!)) { supported = false; reason = "generated helper could not be compiled"; }
+            if (supported && !baseline && !Compiles(Compilation, tree, rewrittenRoot, helper!)) { supported = false; reason = "generated helper could not be compiled" + (TrialFailure.Contains("CS86", StringComparison.Ordinal) ? TrialFailure : ""); }
             var status = baseline ? "Baseline" : supported ? "Compiled" : mode == "Strict" ? "Error" : "Fallback";
             Records.Add(new { location = Location(tree, node), status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none", family, operators, clauses = Array.Empty<string>(), context = Context(node, model) });
             if (!supported || baseline) continue;
