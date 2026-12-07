@@ -6,8 +6,20 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 internal static class QueryPlanner
 {
     private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat;
-    internal static bool IsLinq(ISymbol? symbol) => symbol is IMethodSymbol m &&
-        (m.ContainingType.ToDisplayString() == "System.Linq.Enumerable" || m.ContainingType.ToDisplayString() == "System.Linq.Queryable");
+    // Framework LINQ is identified by the resolved symbol: the type System.Linq.Enumerable or Queryable from the referenced framework assembly (name and
+    // ECMA public key token), never by its display name, so a type a project defines with the same name is its own code. Generators (Range, Repeat,
+    // Empty) are sources, not chain operators: an operator takes a sequence as its first parameter.
+    private static readonly string[] FrameworkLinqAssemblies = ["System.Linq", "System.Linq.Queryable", "System.Core"];
+    private static readonly byte[] FrameworkKeyToken = [0xb0, 0x3f, 0x5f, 0x7f, 0x11, 0xd5, 0x0a, 0x3a];
+
+    internal static bool IsLinq(ISymbol? symbol)
+    {
+        if (symbol is not IMethodSymbol { ContainingType: { Name: "Enumerable" or "Queryable" } type } method) return false;
+        if (type.ContainingNamespace is not { Name: "Linq", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } }) return false;
+        if (type.ContainingAssembly?.Identity is not { } identity || !FrameworkLinqAssemblies.Contains(identity.Name) || !identity.PublicKeyToken.AsSpan().SequenceEqual(FrameworkKeyToken)) return false;
+        var definition = method.ReducedFrom ?? method;
+        return definition.Parameters.Length > 0 && (definition.Parameters[0].Type is INamedTypeSymbol { TypeArguments.Length: > 0 } || definition.Parameters[0].Type.SpecialType == SpecialType.System_Collections_IEnumerable);
+    }
     private static bool UsableType(ITypeSymbol type)
     {
         if (type is IArrayTypeSymbol array) return UsableType(array.ElementType);
@@ -137,10 +149,16 @@ internal static class QueryPlanner
         { reason = "Distinct with a comparer over a non-array source: BCL builds the set from the source, and a HashSet source with the same comparer is copied without calling it (BCL fallback)"; return false; }
         if (steps.Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsOverridden(cursor) && steps.Any(s => s.Args.Any(a => a.Expression is LambdaExpressionSyntax)))
         { reason = "partition of a non-array source with user code in the chain: BCL partitions skip List version checks (NFR-010 collection mutation)"; return false; }
-        if (steps.Any(s => s.Method.Name is "Append" or "Prepend" or "DefaultIfEmpty"))
-        { reason = "Append, Prepend and DefaultIfEmpty emit an element outside the source loop, so the downstream operators would have to be emitted twice (BCL fallback)"; return false; }
-        if (steps.Any(s => s.Method.Name == "Chunk"))
-        { reason = "Chunk emits a partial last chunk after the source ends and its elements are arrays, so the downstream operators would have to be emitted twice (BCL fallback)"; return false; }
+        // Append, Prepend, DefaultIfEmpty and Chunk emit outside the source loop. Directly before ToArray or ToList the emitted element goes straight
+        // into the result, so that tail is exact; anywhere else the downstream operators would have to run for an element that is not in the loop.
+        var tailStart = steps.Count - 1;
+        if (terminal is "ToArray" or "ToList" && steps.Count >= 2)
+        {
+            while (tailStart > 0 && steps[tailStart - 1].Method.Name is "Append" or "Prepend") tailStart--;
+            if (tailStart == steps.Count - 1 && steps[^2].Method.Name is "DefaultIfEmpty" or "Chunk") tailStart = steps.Count - 2;
+        }
+        if (steps.Where((s, i) => i < tailStart && s.Method.Name is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk").Any())
+        { reason = "Append, Prepend, DefaultIfEmpty and Chunk are compiled only directly before ToArray or ToList (one DefaultIfEmpty or Chunk, or a run of Append/Prepend); elsewhere the downstream operators would have to be emitted for an element outside the source loop (BCL fallback)"; return false; }
         if (steps.Any(s => s.Parameters.Any(p => p.Type.Name is "Index" or "Range" && p.Type.ContainingNamespace.ToDisplayString() == "System")))
         { reason = "Index and Range arguments need the source count or the BCL partition strategy (BCL fallback)"; return false; }
         var takeLastAt = steps.FindIndex(s => s.Method.Name == "TakeLast");
@@ -186,7 +204,7 @@ internal static class QueryPlanner
         if (bufferCount != 0 && terminal is not ("ToArray" or "ToList") && !directOrderedCount && !directOrderedFirst &&
             !(terminal is "Any" or "Count" && (steps[^1].Args.Count == 1 || steps.Skip(bufferStart + bufferCount).Take(steps.Count - bufferStart - bufferCount - 1).Any(s => s.Method.Name == "Where"))))
         { reason = "ordered terminal may use a different BCL evaluation strategy"; return false; }
-        if (steps.Take(steps.Count - 1).Where((s, i) => bufferCount == 0 || i < bufferStart || i >= bufferStart + bufferCount).Any(s => !new[] { "Where", "Select", "SelectMany", "Concat", "Zip", "GroupBy", "Skip", "Take", "Distinct", "TakeWhile", "SkipWhile", "DistinctBy", "Intersect", "Except", "IntersectBy", "ExceptBy", "Union", "UnionBy", "OfType", "Cast", "SkipLast", "TakeLast" }.Contains(s.Method.Name))) return false;
+        if (steps.Take(steps.Count - 1).Where((s, i) => bufferCount == 0 || i < bufferStart || i >= bufferStart + bufferCount).Any(s => !new[] { "Where", "Select", "SelectMany", "Concat", "Zip", "GroupBy", "Skip", "Take", "Distinct", "TakeWhile", "SkipWhile", "DistinctBy", "Intersect", "Except", "IntersectBy", "ExceptBy", "Union", "UnionBy", "OfType", "Cast", "SkipLast", "TakeLast", "Append", "Prepend", "DefaultIfEmpty", "Chunk" }.Contains(s.Method.Name))) return false;
         if ((manyCount != 0 || concat || zip || group) && bufferCount != 0 || steps.Skip(1).Any(s => s.Method.Name is "Concat" or "Zip" or "GroupBy" or "Union" or "UnionBy")) return false;
         var typeParameters = new Dictionary<string, ITypeParameterSymbol>(StringComparer.Ordinal);
         var anonymousTypes = new Dictionary<ITypeSymbol, string>(SymbolEqualityComparer.Default);
@@ -230,6 +248,10 @@ internal static class QueryPlanner
         var current = "__item";
         var takeCount = 0;
         var takeLastTail = false;
+        var chunkTail = false;
+        var tailPrepends = new StringBuilder();
+        var tailAppends = new StringBuilder();
+        var tailDecls = new StringBuilder();
         var setBuilding = new StringBuilder();
         for (var i = 0; i < steps.Count; i++)
         {
@@ -287,6 +309,9 @@ internal static class QueryPlanner
                 if (name == "OfType" && step.Output is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T }) return false;
             }
             else if (name is "SkipLast" or "TakeLast") { if (args.Count != 1 || step.Parameters[0].Type.SpecialType != SpecialType.System_Int32) return false; }
+            else if (name is "Append" or "Prepend") { if (args.Count != 1) return false; }
+            else if (name == "DefaultIfEmpty") { if (args.Count > 1) return false; }
+            else if (name == "Chunk") { if (args.Count != 1 || step.Parameters[0].Type.SpecialType != SpecialType.System_Int32) return false; }
             else if (args.Count != 0) return false;
             for (var a = 0; a < args.Count; a++)
             {
@@ -316,6 +341,21 @@ internal static class QueryPlanner
                 init.AppendLine($"global::System.ArgumentNullException.ThrowIfNull(__arg{i}_0, \"second\");");
                 // The outermost stage reads its second sequence first (BCL: each iterator reads its own on its first MoveNext, outermost first).
                 setBuilding.Insert(0, $"var __set{i} = new {setOf}(__arg{i}_0{(comparer.Length == 0 ? string.Empty : ", " + comparer)});\n");
+            }
+            if (name == "Prepend") tailPrepends.Insert(0, $"__result.Add(__arg{i}_0);\n");
+            if (name == "Append") tailAppends.AppendLine($"__result.Add(__arg{i}_0);");
+            if (name == "DefaultIfEmpty")
+            {
+                tailDecls.AppendLine($"bool __any{i} = false;");
+                tailAppends.AppendLine($"if (!__any{i}) __result.Add({(args.Count == 1 ? $"__arg{i}_0" : "default!")});");
+            }
+            if (name == "Chunk")
+            {
+                chunkTail = true;
+                // Declared ahead of the validations: a Take(0) jump to the end of the loop must not skip them.
+                tailDecls.AppendLine($"int __chunkSize{i} = __arg{i}_0; {TypeName(step.Input)}[] __chunk{i} = null!; int __chunkCount{i} = 0; int __chunkCapacity{i} = global::System.Math.Min(__chunkSize{i}, 4);");
+                init.AppendLine($"if (__chunkSize{i} < 1) throw new global::System.ArgumentOutOfRangeException(\"size\");");
+                tailAppends.AppendLine($"if (__chunk{i} != null) {{ if (__chunkCount{i} != __chunk{i}.Length) global::System.Array.Resize(ref __chunk{i}, __chunkCount{i}); __result.Add(__chunk{i}); }}");
             }
             if (name == "SkipLast")
             {
@@ -354,6 +394,10 @@ internal static class QueryPlanner
                 case "SkipLast":
                     target.AppendLine($"{TypeName(step.Input)} __kept{i}; if (__skipLast{i} > 0) {{ if (__queue{i}.Count == __skipLast{i}) {{ __kept{i} = __queue{i}.Dequeue(); __queue{i}.Enqueue({current}); }} else {{ __queue{i}.Enqueue({current}); goto {next}; }} }} else __kept{i} = {current};");
                     current = $"__kept{i}";
+                    break;
+                case "DefaultIfEmpty": target.AppendLine($"__any{i} = true;"); break;
+                case "Chunk":
+                    target.AppendLine($"if (__chunk{i} == null) {{ __chunk{i} = new {TypeName(step.Input)}[__chunkCapacity{i}]; __chunkCount{i} = 0; }} else if (__chunkCount{i} == __chunk{i}.Length) {{ __chunkCapacity{i} = (int)global::System.Math.Min((uint)__chunkSize{i}, 2 * (uint)__chunk{i}.Length); global::System.Array.Resize(ref __chunk{i}, __chunkCapacity{i}); }} __chunk{i}[__chunkCount{i}++] = {current}; if (__chunkCount{i} == __chunkSize{i}) {{ __result.Add(__chunk{i}); __chunk{i} = null!; }}");
                     break;
                 case "TakeLast": target.AppendLine($"if (__queue{i}.Count >= __takeLast{i}) __queue{i}.Dequeue(); __queue{i}.Enqueue({current});"); break;
                 case "Skip": target.AppendLine($"if (__remaining{i} > 0) {{ __remaining{i}--; goto {next}; }}"); break;
@@ -434,8 +478,10 @@ internal static class QueryPlanner
         else if (terminal is "Single" or "Last" or "LastOrDefault") body.AppendLine($"bool __found = false; {elementType} __result = default!;");
         else if (terminal is "MinBy" or "MaxBy") body.AppendLine($"bool __found = false; {elementType} __result = default!; {TypeName(last.Method.TypeArguments[1])} __bestKey = default!;");
         var releaseGuard = terminal == "ToArray" && takeLastAt < 0 ? body.Length : -1;
+        body.Append(tailDecls);
         body.Append(init);
         body.Append(setBuilding);
+        body.Append(tailPrepends);
         if (zip) body.AppendLine($"var __second = ({TypeName(zipSecondType!)})__arg0_0;");
         if (group)
         {
@@ -555,7 +601,7 @@ internal static class QueryPlanner
             case "Last": case "LastOrDefault": body.AppendLine("__found = true; __result = " + current + ";"); break;
             case "Single": body.AppendLine($"if (__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains more than one matching element" : "Sequence contains more than one element")}\"); __found = true; __result = {current};"); break;
             case "Contains": body.AppendLine($"if (global::System.Collections.Generic.EqualityComparer<{elementType}>.Default.Equals({current}, __arg{ix}_0)) return true;"); break;
-            case "ToArray": case "ToList": if (!takeLastTail) body.AppendLine($"__result.Add({current});"); break;
+            case "ToArray": case "ToList": if (!takeLastTail && !chunkTail) body.AppendLine($"__result.Add({current});"); break;
             case "MinBy":
             case "MaxBy":
                 body.AppendLine($"{{ var __key = __arg{ix}_0({current}); if (!__found) {{ __found = true; __result = {current}; __bestKey = __key; }} else if (global::System.Collections.Generic.Comparer<{TypeName(last.Method.TypeArguments[1])}>.Default.Compare(__key, __bestKey) {(terminal == "MinBy" ? "<" : ">")} 0) {{ __bestKey = __key; __result = {current}; }} }}");
@@ -574,6 +620,7 @@ internal static class QueryPlanner
             body.AppendLine($"}} finally {{ {returns}if (__indexes != null) global::System.Buffers.ArrayPool<int>.Shared.Return(__indexes); }}");
         }
         if (takeCount != 0) body.AppendLine("__done:;");
+        body.Append(tailAppends);
         switch (terminal)
         {
             case "Any": case "Contains": body.AppendLine("return false;"); break;

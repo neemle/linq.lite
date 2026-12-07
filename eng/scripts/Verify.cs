@@ -166,6 +166,13 @@ try
     var badQueries = badReport.RootElement.GetProperty("queries").EnumerateArray().ToArray();
     Assert(badQueries.Any(q => q.GetProperty("status").GetString() == "Fallback"), badReport.RootElement.ToString());
     Assert(badQueries.Any(q => q.GetProperty("status").GetString() == "Compiled"), badReport.RootElement.ToString());
+    // A project-defined System.Linq.Enumerable is the project's own code: identical output, and no query site may be rewritten.
+    var ownBaseline = CorpusBuild("CorpusSourceDefined", "Baseline", "supported");
+    var ownSoft = CorpusBuild("CorpusSourceDefined", "Soft", "supported");
+    Assert(CorpusOutput(ownBaseline).SequenceEqual(CorpusOutput(ownSoft)), "source-defined System.Linq.Enumerable output changed");
+    Assert(CorpusOutput(ownSoft).Contains("minby:7") && CorpusOutput(ownSoft).Contains("explicit:7"), "source-defined System.Linq.Enumerable was not called: " + string.Join("|", CorpusOutput(ownSoft)));
+    using var ownReport = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(ownSoft, "report.json")));
+    Assert(!ownReport.RootElement.GetProperty("queries").EnumerateArray().Any(q => q.GetProperty("status").GetString() == "Compiled"), "a project-defined LINQ call was compiled: " + ownReport.RootElement);
     Run(0, "build", Path.Combine(root, "tests/ProviderContracts/ProviderContracts.csproj"));
     Run(0, "build", Path.Combine(root, "tests/ProviderContracts.Tree/ProviderContracts.Tree.csproj"));
     Run(0, "build", Path.Combine(root, "tests/ConsumerSample/ConsumerSample.csproj"));

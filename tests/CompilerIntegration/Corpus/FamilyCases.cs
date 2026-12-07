@@ -256,6 +256,49 @@ internal static partial class Program
         Value("pool-orderby-prefix-throw", Pooled(pool, () => a.Where(x => x == 3 ? throw new ReviewProbe() : true).OrderBy(x => x).ToArray().Length));
         Value("pool-reverse-select", Pooled(pool, () => string.Join(",", a.Reverse().Select(x => x + 1).ToArray())));
 
+        // Append, Prepend, DefaultIfEmpty and Chunk directly before ToArray/ToList (compiled); anywhere else they stay on the BCL
+        IEnumerable<int> tailTraced = new TracedSource<int>("tail", 1, 2, 3, 4, 5);
+        Line("tail-append", a.Append(9).ToArray());
+        Line("tail-prepend", a.Prepend(9).ToArray());
+        Line("tail-append-prepend-run", a.Where(x => x > 1).Append(9).Prepend(8).Append(7).Prepend(6).ToList());
+        Line("tail-append-select", a.Select(x => x * 2).Append(-1).ToArray());
+        Line("tail-append-empty", empty.Append(5).ToArray());
+        Line("tail-prepend-take", a.Take(2).Prepend(0).ToArray());
+        Line("tail-append-traced", tailTraced.Where(x => x > 2).Append(0).ToArray()); Value("tail-append-traced-log", FamilyLog.Take());
+        Line("tail-prepend-after-set", a.Except(b).Prepend(100).ToArray());
+        ErrorP("tail-append-null", () => ((int[])null).Append(1).ToArray());
+        ErrorP("tail-prepend-null", () => ((IEnumerable<int>)null).Prepend(1).ToList());
+        int fill = 42;
+        Line("tail-defaultifempty-empty", empty.DefaultIfEmpty().ToArray());
+        Line("tail-defaultifempty-value", empty.DefaultIfEmpty(fill).ToList());
+        Line("tail-defaultifempty-filtered", a.Where(x => x > 100).DefaultIfEmpty(fill).ToArray());
+        Line("tail-defaultifempty-nonempty", a.Where(x => x > 3).DefaultIfEmpty(fill).ToArray());
+        Line("tail-defaultifempty-take0", a.Take(0).DefaultIfEmpty(fill).ToArray());
+        Line("tail-defaultifempty-reference", words.Where(x => x == "zz").DefaultIfEmpty().Select(x => x ?? "<null>").ToArray());
+        Line("tail-defaultifempty-traced", tailTraced.Where(x => x > 9).DefaultIfEmpty(-1).ToArray()); Value("tail-defaultifempty-traced-log", FamilyLog.Take());
+        ErrorP("tail-defaultifempty-null", () => ((int[])null).DefaultIfEmpty().ToArray());
+        int[][] chunks3 = a.Chunk(3).ToArray();
+        Line("tail-chunk-3", chunks3.Select(c => string.Join("+", c)));
+        Line("tail-chunk-exact", a.Take(6).Chunk(3).ToArray().Select(c => string.Join("+", c)));
+        Line("tail-chunk-1", a.Chunk(1).ToList().Select(c => string.Join("+", c)));
+        Line("tail-chunk-large", a.Chunk(100).ToArray().Select(c => string.Join("+", c)));
+        Line("tail-chunk-5-grow", Enumerable.Range(0, 23).ToArray().Chunk(10).ToArray().Select(c => c.Length.ToString()));
+        Line("tail-chunk-empty", empty.Chunk(3).ToArray().Select(c => string.Join("+", c)));
+        Line("tail-chunk-where", a.Where(x => x > 1).Chunk(2).ToArray().Select(c => string.Join("+", c)));
+        Line("tail-chunk-traced", tailTraced.Chunk(2).ToArray().Select(c => string.Join("+", c))); Value("tail-chunk-traced-log", FamilyLog.Take());
+        int zeroSize = 0;
+        ErrorP("tail-chunk-zero", () => a.Chunk(zeroSize).ToArray());
+        ErrorP("tail-chunk-negative", () => a.Chunk(-1).ToArray());
+        ErrorP("tail-chunk-null", () => ((int[])null).Chunk(2).ToArray());
+        Value("tail-chunk-identity", chunks3[0] != chunks3[1]);
+
+        // Generators are sources, not operators (Enumerable.Range used to crash the host when it was the base of a chain)
+        Line("range-select-toarray", Enumerable.Range(1, 6).Select(y => y * 2).ToArray());
+        Line("range-where-tolist", Enumerable.Range(0, 10).Where(y => y % 3 == 0).ToList());
+        Line("repeat-take-toarray", Enumerable.Repeat(7, 5).Where(y => y > 0).ToArray());
+        foreach (var rangeValue in Enumerable.Range(1, 4).Where(y => y > 2).Select(y => y + 100)) Console.WriteLine("range-foreach:" + rangeValue);
+        Value("empty-count", Enumerable.Empty<int>().Select(y => y).Count());
+
         // Shapes that stay on the BCL (documented fallbacks): re-entering the loop after the source ended, or index/range arguments
         Line("append", a.Append(9).ToArray());
         Line("prepend", a.Prepend(9).Select(x => x + 1).ToArray());
