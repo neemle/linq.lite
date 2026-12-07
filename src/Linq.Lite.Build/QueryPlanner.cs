@@ -136,7 +136,7 @@ internal static class QueryPlanner
         found.Reverse();
         return found.ToArray();
     }
-    private static bool UsableType(ITypeSymbol type)
+    internal static bool UsableType(ITypeSymbol type)
     {
         if (type is IArrayTypeSymbol array) return UsableType(array.ElementType);
         if (type is ITypeParameterSymbol tp) return !tp.HasReferenceTypeConstraint && !tp.HasValueTypeConstraint && !tp.HasUnmanagedTypeConstraint && !tp.HasNotNullConstraint && !tp.HasConstructorConstraint && tp.ConstraintTypes.Length == 0;
@@ -200,11 +200,33 @@ internal static class QueryPlanner
     [ThreadStatic] private static int lambdaArguments;
     [ThreadStatic] private static int lambdasInlined;
     internal static void ResetLambdaStrategy() { lambdaArguments = 0; lambdasInlined = 0; }
+    internal static void CountLambdaArgument() => lambdaArguments++;
+    internal static void CountLambdaInlined() => lambdasInlined++;
     internal static string LambdaStrategy => lambdaArguments == 0 ? "none" : lambdasInlined == lambdaArguments ? "inlined" : lambdasInlined == 0 ? "delegate" : "partial";
 
     internal static bool TryRewrite(InvocationExpressionSyntax root, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
     {
         replacement = null; helper = null; reason = "unsupported query shape or overload";
+        // CountBy and AggregateBy anywhere in the chain are replaced first by a generated method that reproduces the BCL iterator (KeyedProducerPlanner); the rest of the chain is then planned over that call.
+        var producer = FindProducer(root, model);
+        if (producer != null)
+        {
+            if (!KeyedProducerPlanner.TryRewrite(producer, model, id + 500000, out var producerExpression, out var producerHelper, out reason)) return false;
+            if (producer == root) { replacement = producerExpression; helper = producerHelper; return true; }
+            var savedOverrides = Overrides;
+            Overrides = new Dictionary<SyntaxNode, string>(savedOverrides ?? new Dictionary<SyntaxNode, string>()) { [producer] = producerExpression!.ToString() };
+            try
+            {
+                if (!TryRewrite(root, model, id, out replacement, out helper, out reason))
+                {
+                    if (reason == "unsupported query shape or overload") reason = $"{producer.Expression} is compiled only when the rest of the chain is compiled with it: this chain is not (BCL fallback)";
+                    return false;
+                }
+            }
+            finally { Overrides = savedOverrides; }
+            helper = producerHelper + "\n" + helper;
+            return true;
+        }
         ExpressionSyntax walk = root;
         InvocationExpressionSyntax? nested = null;
         while (true)
@@ -227,6 +249,21 @@ internal static class QueryPlanner
         finally { Overrides = saved; }
         helper = innerHelper + "\n" + helper;
         return true;
+    }
+
+    // The first CountBy or AggregateBy call on the receiver spine of the chain (outermost first), not looking into arguments and not past a call that was already replaced.
+    private static InvocationExpressionSyntax? FindProducer(InvocationExpressionSyntax root, SemanticModel model)
+    {
+        ExpressionSyntax cursor = root;
+        while (true)
+        {
+            if (cursor is ParenthesizedExpressionSyntax paren) { cursor = paren.Expression; continue; }
+            if (cursor is not InvocationExpressionSyntax call || IsOverridden(call) || model.GetSymbolInfo(call).Symbol is not IMethodSymbol method || !IsLinq(method)) return null;
+            if (KeyedProducerPlanner.IsProducer(method)) return call;
+            if (method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax access) cursor = access.Expression;
+            else if (method.ReducedFrom == null && call.ArgumentList.Arguments.Count > 0) cursor = call.ArgumentList.Arguments[0].Expression;
+            else return null;
+        }
     }
 
     private static bool TryRewriteCore(InvocationExpressionSyntax root, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
@@ -268,7 +305,7 @@ internal static class QueryPlanner
         // Operators whose BCL implementation is an iterator of its own that a generated loop would have to copy exactly (or cannot reproduce at all): a designed reason, so none of them is reported as unsupported without one.
         var kept = steps.Select(s => s.Method.Name).FirstOrDefault(name => name is "CountBy" or "AggregateBy" or "Shuffle");
         if (kept is "CountBy" or "AggregateBy")
-        { reason = $"{kept} returns a deferred sequence that the BCL fills from a Dictionary on its first MoveNext (its enumeration order, null-key and comparer handling, checked counting): a generated loop would copy that iterator, so it stays on the BCL (BCL fallback)"; return false; }
+        { reason = $"{kept} is compiled as a deferred producer that reproduces the BCL iterator, in a chain that starts with it over a source that is not a query; this shape is not that (BCL fallback)"; return false; }
         if (kept == "Shuffle")
         { reason = "Shuffle returns a random order drawn from the framework's random source: a generated loop can neither reproduce nor be compared with it (BCL fallback)"; return false; }
         var sourceType = model.GetTypeInfo(cursor).Type;
