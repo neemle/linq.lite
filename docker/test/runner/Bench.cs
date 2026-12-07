@@ -152,6 +152,8 @@ internal static class Bench
             else if (status.Status == "Compiled" && designed) failures.Add($"{row.Name}: is a designed fallback but now compiles: move it to the compiled rows on purpose");
         }
         foreach (var name in designedFallbacks) if (!library.Rows.Any(r => r.Name == name)) failures.Add($"{name}: a designed fallback is not measured");
+        // The other direction: every workload the demo source declares must be measured. If both builds drop the same workloads (a shared filter or reporting regression) nothing else would compare them.
+        foreach (var name in statuses.Keys.OrderBy(n => n, StringComparer.Ordinal)) if (library.Rows.All(r => r.Name != name)) failures.Add($"{name}: declared in the demo source but not measured (both builds are missing it)");
         return failures;
     }
 
@@ -160,35 +162,42 @@ internal static class Bench
     internal sealed record PreviousRow(double? Speedup, double? BytesLibrary, double? IrRatio);
     internal sealed record Previous(string Commit, string Run, Dictionary<string, PreviousRow> Rows);
 
-    private static double? Number(string cell) => double.TryParse(cell.Trim().TrimEnd('x'), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
+    private static double? Number(string cell) => double.TryParse(cell.Trim().TrimEnd('x'), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) ? value : null;
 
-    // Reads the numbers the next report compares against from the Markdown of the last one (the time table by its header names, the instruction table by its first column). Anything unreadable gives null:
-    // the delta section then says there is no previous report, it never guesses.
+    // Reads the numbers the next report compares against from the Markdown of the last one (the time table and the instruction table both by their header names). Anything unreadable gives null: the delta section then
+    // says there is no previous report, it never guesses. The text comes from outside this run, so every value is validated before it can reach the Markdown of this report: a workload name must look like one
+    // (lower case letters, digits, hyphens), the commit and the run must look like ids, numbers must be finite. The section is informational and feeds no gate.
     internal static Previous? ParsePrevious(string markdown)
     {
         var lines = markdown.Replace("\r", string.Empty).Split('\n');
         var facts = lines.Select(l => Regex.Match(l, @"^- (commit|run): (.*)$")).Where(m => m.Success).GroupBy(m => m.Groups[1].Value).ToDictionary(g => g.Key, g => g.First().Groups[2].Value.Trim());
-        string Fact(string key) => facts.GetValueOrDefault(key, "unknown");
+        string Fact(string key, string pattern) => facts.TryGetValue(key, out var value) && Regex.IsMatch(value, pattern) ? value : "unknown";
         var rows = new Dictionary<string, PreviousRow>(StringComparer.Ordinal);
         var header = Array.FindIndex(lines, l => l.StartsWith("| workload | family |", StringComparison.Ordinal));
         if (header < 0) return null;
         var names = lines[header].Split('|').Select(c => c.Trim()).ToArray();
         int speed = Array.IndexOf(names, "speedup (median)"), bytes = Array.IndexOf(names, "bytes/op (lib)");
         if (speed < 0 || bytes < 0) return null;
+        static bool WorkloadName(string name) => Regex.IsMatch(name, "^[a-z0-9-]{1,64}$");
         for (var i = header + 2; i < lines.Length && lines[i].StartsWith("| ", StringComparison.Ordinal); i++)
         {
             var cells = lines[i].Split('|').Select(c => c.Trim()).ToArray();
-            if (cells.Length <= Math.Max(speed, bytes)) continue;
+            if (cells.Length <= Math.Max(speed, bytes) || !WorkloadName(cells[1])) continue;
             rows[cells[1]] = new PreviousRow(Number(cells[speed]), Number(cells[bytes]), null);
         }
-        var irHeader = Array.FindIndex(lines, l => l.StartsWith("| workload | Ir/op (lib) |", StringComparison.Ordinal));
+        var irHeader = Array.FindIndex(lines, l => l.StartsWith("| workload |", StringComparison.Ordinal) && l.Contains("| Ir/op (lib) |", StringComparison.Ordinal) && l.Contains("| ratio (plain / lib) |", StringComparison.Ordinal));
         if (irHeader >= 0)
-            for (var i = irHeader + 2; i < lines.Length && lines[i].StartsWith("| ", StringComparison.Ordinal); i++)
-            {
-                var cells = lines[i].Split('|').Select(c => c.Trim()).ToArray();
-                if (cells.Length > 4 && rows.TryGetValue(cells[1], out var row)) rows[cells[1]] = row with { IrRatio = Number(cells[4]) };
-            }
-        return rows.Count == 0 ? null : new Previous(Fact(nameof(Previous.Commit).ToLowerInvariant()), Fact(nameof(Previous.Run).ToLowerInvariant()), rows);
+        {
+            var irNames = lines[irHeader].Split('|').Select(c => c.Trim()).ToArray();
+            var ratio = Array.IndexOf(irNames, "ratio (plain / lib)");
+            if (ratio > 0)
+                for (var i = irHeader + 2; i < lines.Length && lines[i].StartsWith("| ", StringComparison.Ordinal); i++)
+                {
+                    var cells = lines[i].Split('|').Select(c => c.Trim()).ToArray();
+                    if (cells.Length > ratio && rows.TryGetValue(cells[1], out var row)) rows[cells[1]] = row with { IrRatio = Number(cells[ratio]) };
+                }
+        }
+        return rows.Count == 0 ? null : new Previous(Fact(nameof(Previous.Commit).ToLowerInvariant(), "^[0-9a-f]{6,64}$"), Fact(nameof(Previous.Run).ToLowerInvariant(), @"^[0-9]{1,20}( \(attempt [0-9]{1,3}\))?$"), rows);
     }
 
     private static string Delta(double? before, double? now, string suffix, int digits) => (before is { } b ? F(b, digits) + suffix : "-") + " -> " + (now is { } n ? F(n, digits) + suffix : "-");
@@ -205,7 +214,8 @@ internal static class Bench
             if (!previous.Rows.TryGetValue(lib.Name, out var before)) { result.Add($"| {lib.Name} | new row | {Delta(null, ir, "x", 2)} | {Delta(null, lib.Bytes, "", 3)} |"); continue; }
             result.Add($"| {lib.Name} | {Delta(before.Speedup, speed, "x", 2)} | {Delta(before.IrRatio, ir, "x", 2)} | {Delta(before.BytesLibrary, lib.Bytes, "", 3)} |");
         }
-        foreach (var gone in previous.Rows.Keys.Where(name => library.Rows.All(r => r.Name != name))) result.Add($"| {gone} | removed since the previous report | - | - |");
+        var current = library.Rows.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var gone in previous.Rows.Keys.Where(name => !current.Contains(name))) result.Add($"| {gone} | removed since the previous report | - | - |");
         return result;
     }
 

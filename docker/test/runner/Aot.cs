@@ -177,6 +177,10 @@ internal static class Aot
         return (per.Sum(), ranges.Count, ranges.Select((r, i) => (r.Name, per[i])).Where(x => x.Item2 != 0).ToList());
     }
 
+    // The symbols of the generated query helpers and of the support types the rewriter emits (LinqLiteGenerated, LinqLiteGroup, LinqLiteGrouping, LinqLiteLookup, LinqLiteArrayBuilder); never the demo's own code, whose
+    // namespace and type names start with LinqLiteDemo.
+    internal static bool IsGeneratedSymbol(string name) => Regex.IsMatch(name, @"(?<![A-Za-z0-9])LinqLite(Generated|Grouping|Group|Lookup|ArrayBuilder)(?![A-Za-z])");
+
     private static Bench.StaticCounts Static()
     {
         string Tool(string binary, params string[] tool)
@@ -190,7 +194,7 @@ internal static class Aot
         var plainCode = Tool("/measure/baseline", "objdump", "-d", "--no-show-raw-insn");
         if (libraryDebug.Length == 0 || plainDebug.Length == 0 || libraryCode.Length == 0 || plainCode.Length == 0)
             return new Bench.StaticCounts("unavailable: nm or objdump could not read the binaries", 0, 0, 0, 0, []);
-        var lib = CountInstructions(libraryDebug, libraryCode, name => name.Contains("LinqLite", StringComparison.Ordinal));
+        var lib = CountInstructions(libraryDebug, libraryCode, IsGeneratedSymbol);
         var bcl = CountInstructions(plainDebug, plainCode, name => name.Contains("System_Linq_", StringComparison.Ordinal));
         return new Bench.StaticCounts("measured", lib.Instructions, lib.Symbols, bcl.Instructions, bcl.Symbols, lib.PerSymbol.OrderByDescending(x => x.Instructions).Take(40).ToList());
     }
@@ -209,10 +213,12 @@ internal static class Aot
     {
         try
         {
+            var inActions = Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
+            // A local comparison file is for a local run only: inside GitHub Actions a file of the checked-out tree must never stand in for the published report.
             var local = Path.Combine(root, "artifacts", "bench", "previous.md");
-            if (File.Exists(local)) return File.ReadAllText(local);
+            if (!inActions && File.Exists(local)) return File.ReadAllText(local);
             var repository = Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") ?? string.Empty;
-            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" || !Regex.IsMatch(repository, @"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")) return null;
+            if (!inActions || !Regex.IsMatch(repository, @"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")) return null;
             var directory = Path.Combine(Cli.TempBase(), "linq-bench-previous." + Guid.NewGuid().ToString("N")[..8]);
             Directory.CreateDirectory(directory);
             try
