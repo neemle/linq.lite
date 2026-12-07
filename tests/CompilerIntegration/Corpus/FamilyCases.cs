@@ -393,8 +393,8 @@ internal static partial class Program
         Value("shuffle-count", a.Shuffle().Count()); // fallback
         Line("tolookup", a.ToLookup(x => x % 2).OrderBy(g => g.Key).Select(g => g.Key + ":" + string.Join("+", g)).ToArray()); // fallback
         Line("groupjoin", a.GroupJoin(b, x => x, y => y, (x, ys) => x + ":" + ys.Count()).ToArray()); // fallback
-        Line("leftjoin", a.LeftJoin(b, x => x, y => y, (x, y) => x * 100 + y).ToArray()); // fallback
-        Line("rightjoin", b.RightJoin(a, x => x, y => y, (x, y) => x * 100 + y).ToArray()); // fallback
+        Line("leftjoin", a.LeftJoin(b, x => x, y => y, (x, y) => x * 100 + y).ToArray());
+        Line("rightjoin", b.RightJoin(a, x => x, y => y, (x, y) => x * 100 + y).ToArray());
         Line("asenumerable", a.AsEnumerable().Where(x => x > 1).ToArray()); // fallback
         Line("asqueryable", a.AsQueryable().Where(x => x > 1).ToArray()); // fallback
         Value("sequenceequal", ((IEnumerable<int>)a).SequenceEqual(b)); // fallback

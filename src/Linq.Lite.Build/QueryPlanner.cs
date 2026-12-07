@@ -29,6 +29,45 @@ internal static class QueryPlanner
         return (parameters.Length - (comparer < 0 ? 0 : 1), comparer);
     }
 
+    // GroupBy overloads: the key selector first, then an optional element selector (one parameter) and an optional result selector (key and group), then an optional comparer.
+    private static (int Element, int Result, int Comparer)? GroupByShape(IParameterSymbol[] parameters)
+    {
+        var comparer = parameters.Length > 1 && IsEqualityComparer(parameters[^1].Type) ? parameters.Length - 1 : -1;
+        var lambdas = parameters.Length - (comparer < 0 ? 0 : 1);
+        if (lambdas is < 1 or > 3) return null;
+        int element = -1, result = -1;
+        for (var k = 1; k < lambdas; k++)
+        {
+            if (parameters[k].Type is not INamedTypeSymbol { DelegateInvokeMethod: { } invoke }) return null;
+            if (invoke.Parameters.Length == 1 && element < 0 && result < 0) element = k;
+            else if (invoke.Parameters.Length == 2 && result < 0) result = k;
+            else return null;
+        }
+        return (element, result, comparer);
+    }
+
+    // A group object (the IGrouping of a Select or Where stage, or the group of a GroupJoin) is the BCL's own grouping type; the generated code hands user code its own class. That is invisible only
+    // when the lambda cannot keep, return or inspect the group: every use of the parameter is its Key (when allowed) or the IEnumerable<T> argument of string.Join or string.Concat. A GroupBy result selector
+    // is not held to this: it gets the exact-length element array, as in the BCL.
+    private static bool GroupSafe(LambdaExpressionSyntax lambda, int index, SemanticModel model, bool allowKey)
+    {
+        if (lambda.Body is not (ExpressionSyntax or BlockSyntax)) return false;
+        var parameter = lambda switch { SimpleLambdaExpressionSyntax simple when index == 0 => simple.Parameter, ParenthesizedLambdaExpressionSyntax parenthesized when index < parenthesized.ParameterList.Parameters.Count => parenthesized.ParameterList.Parameters[index], _ => null };
+        if (parameter == null || model.GetDeclaredSymbol(parameter) is not { } symbol) return false;
+        foreach (var use in lambda.Body.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Where(n => SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(n).Symbol, symbol)))
+        {
+            if (allowKey && use.Parent is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Key" } access && access.Expression == use) continue;
+            if (use.Parent is ArgumentSyntax { NameColon: null } argument && argument.Parent is ArgumentListSyntax { Parent: InvocationExpressionSyntax call } list && model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsStatic: true, Name: "Join" or "Concat", ContainingType.SpecialType: SpecialType.System_String } method)
+            {
+                // Only an overload that takes the group as its IEnumerable<T> parameter: the group never meets object.ToString, a params array or a boxing conversion.
+                var position = list.Arguments.IndexOf(argument);
+                if (position >= 0 && position < method.Parameters.Length && method.Parameters[position] is { IsParams: false, Type: INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Collections_Generic_IEnumerable_T } } && list.Arguments.All(x => x.NameColon == null)) continue;
+            }
+            return false;
+        }
+        return true;
+    }
+
     // Operators whose BCL iterator reports a cheap count to ToDictionary (partitions, concatenations, ordering, ...): the BCL sizes the table from it and reads the source count first.
     private static readonly string[] CheapCountOperators = ["Skip", "Take", "SkipLast", "TakeLast", "Concat", "Zip", "Append", "Prepend", "DefaultIfEmpty", "Chunk", "Reverse", "Order", "OrderDescending", "OrderBy", "OrderByDescending", "ThenBy", "ThenByDescending", "Cast", "OfType", "GroupBy"];
 
@@ -163,7 +202,7 @@ internal static class QueryPlanner
             if (!reduced && call.ArgumentList.Arguments.Count == 0) return false;
             var definition = method.ReducedFrom ?? method;
             var input = method.Name is "OfType" or "Cast" ? model.Compilation.GetSpecialType(SpecialType.System_Object) : method.TypeArguments.Length != 0 ? method.TypeArguments[0] : ((INamedTypeSymbol)definition.Parameters[0].Type).TypeArguments[0];
-            var output = method.Name is "OfType" or "Cast" ? method.TypeArguments[0] : method.Name is "Select" or "SelectMany" && method.TypeArguments.Length == 2 ? method.TypeArguments[1] : method.Name == "Zip" && method.TypeArguments.Length == 3 ? method.TypeArguments[2] : method.Name == "GroupBy" && method.ReturnType is INamedTypeSymbol groupReturn && groupReturn.TypeArguments.Length == 1 ? groupReturn.TypeArguments[0] : input;
+            var output = method.Name is "OfType" or "Cast" ? method.TypeArguments[0] : method.Name is "Select" or "SelectMany" && method.TypeArguments.Length == 2 ? method.TypeArguments[1] : method.Name == "Zip" && method.TypeArguments.Length == 3 ? method.TypeArguments[2] : method.Name == "GroupBy" && method.ReturnType is INamedTypeSymbol groupReturn && groupReturn.TypeArguments.Length == 1 ? groupReturn.TypeArguments[0] : method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" && method.TypeArguments.Length == 4 ? method.TypeArguments[3] : input;
             var args = reduced ? call.ArgumentList.Arguments : SyntaxFactory.SeparatedList(call.ArgumentList.Arguments.Skip(1));
             var stepParameters = reduced ? method.Parameters.ToArray() : method.Parameters.Skip(1).ToArray();
             steps.Add(new Step(method, call, input, output, args, stepParameters));
@@ -180,6 +219,8 @@ internal static class QueryPlanner
         if (terminal == "ToHashSet" && !PureDefaultKey(steps[^1].Input)) { reason = "default equality may have observable side effects"; return false; }
         if (!EnumeratesThroughOneSequence(sourceType, model.Compilation))
         { reason = "public GetEnumerator differs from the IEnumerable<T> implementation: BCL enumerates the interface"; return false; }
+        if (terminal == "ToLookup" || steps.Any(s => s.Method.Name == "ToLookup"))
+        { reason = "ToLookup returns the lookup itself: its groups are held by user code, which can observe the BCL's grouping type (BCL fallback)"; return false; }
         if (!Terminals.Contains(terminal)) return DeferredPlanner.TryRewrite(root, model, id, out replacement, out helper, out reason);
         // A bare Sum, Average, Min or Max has no stage and no delegate to fuse: the BCL already runs one loop over the span or the sequence, vectorized for int and long,
         // and a generated loop is not faster (indicative runs on a loaded host: 0.4x to 0.8x of the BCL for int and long, parity for the others). The stages and selector forms are where the generated loop wins.
@@ -234,12 +275,20 @@ internal static class QueryPlanner
         var zipSecondType = zip && steps[0].Args.Count == 2 ? model.GetTypeInfo(steps[0].Args[0].Expression).Type as IArrayTypeSymbol : null;
         if (zip && (sourceType is not IArrayTypeSymbol || zipSecondType == null || steps[0].Method.TypeArguments.Length != 3 || terminal is not ("ToArray" or "ToList") || steps.Any(s => s.Method.Name is "Take" or "TakeWhile")))
         { reason = "Zip shape requires unproven enumeration behavior"; return false; }
-        var group = steps[0].Method.Name == "GroupBy";
-        if (group && model.Compilation.GetTypeByMetadataName("LinqLiteGroup`2") != null) return false;
-        if (group && (sourceType is not IArrayTypeSymbol || steps[0].Method.TypeArguments.Length != 2 || steps[0].Method.TypeArguments[1].SpecialType is not (SpecialType.System_Int32 or SpecialType.System_Int64) || terminal is not ("ToArray" or "ToList") || steps.Any(s => s.Method.Name is "Take" or "TakeWhile")))
-        { reason = "GroupBy shape requires unproven key or enumeration behavior"; return false; }
-        if (group && (steps.Count != 3 || steps[1].Method.Name != "Select" || steps[1].Args.Count != 1 || steps[1].Args[0].Expression is not SimpleLambdaExpressionSyntax projection || projection.Body is not MemberAccessExpressionSyntax property || property.Expression is not IdentifierNameSyntax parameter || parameter.Identifier.ValueText != projection.Parameter.Identifier.ValueText || property.Name.Identifier.ValueText != "Key"))
-        { reason = "group objects may escape or be observed by the selector"; return false; }
+        // Join, GroupJoin, LeftJoin, RightJoin and GroupBy are compiled as the first stage with the BCL's own lookup (LinqLiteLookup is a port of System.Linq.Lookup: same hashing,
+        // comparer calls, first-occurrence group order and per-key element order). ToLookup returns the lookup to the caller, so its groups are held by user code (checked above, before dispatch).
+        var joinKind = steps[0].Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" ? steps[0].Method.Name : null;
+        var groupBy = steps[0].Method.Name == "GroupBy";
+        var groupShape = groupBy ? GroupByShape(steps[0].Parameters) : null;
+        if (groupBy && groupShape == null) return false;
+        if (steps.Skip(1).Any(s => s.Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" or "GroupBy"))
+        { reason = "Join, GroupJoin, LeftJoin, RightJoin and GroupBy are compiled only as the first stage of a chain (BCL fallback)"; return false; }
+        if (joinKind != null || groupBy)
+        {
+            if (model.Compilation.GetTypeByMetadataName("LinqLiteLookup`2") != null || model.Compilation.GetTypeByMetadataName("LinqLiteGrouping`2") != null) return false;
+            if (terminal is not ("ToArray" or "ToList") || steps.Any(s => s.Method.Name is "Take" or "TakeWhile"))
+            { reason = $"{steps[0].Method.Name} is compiled before ToArray or ToList without Take or TakeWhile (BCL fallback)"; return false; }
+        }
         if (terminal is "Any" or "Count" && steps[^1].Args.Count == 0 && steps.Any(s => s.Method.Name == "Select"))
         {
             reason = "BCL may skip selector evaluation for this terminal";
@@ -260,8 +309,8 @@ internal static class QueryPlanner
         if (bufferCount != 0 && terminal is not ("ToArray" or "ToList") && !directOrderedCount && !directOrderedFirst &&
             !(terminal is "Any" or "Count" && (steps[^1].Args.Count == 1 || steps.Skip(bufferStart + bufferCount).Take(steps.Count - bufferStart - bufferCount - 1).Any(s => s.Method.Name == "Where"))))
         { reason = "ordered terminal may use a different BCL evaluation strategy"; return false; }
-        if (steps.Take(steps.Count - 1).Where((s, i) => bufferCount == 0 || i < bufferStart || i >= bufferStart + bufferCount).Any(s => !new[] { "Where", "Select", "SelectMany", "Concat", "Zip", "GroupBy", "Skip", "Take", "Distinct", "TakeWhile", "SkipWhile", "DistinctBy", "Intersect", "Except", "IntersectBy", "ExceptBy", "Union", "UnionBy", "OfType", "Cast", "SkipLast", "TakeLast", "Append", "Prepend", "DefaultIfEmpty", "Chunk" }.Contains(s.Method.Name))) return false;
-        if ((manyCount != 0 || concat || zip || group) && bufferCount != 0 || steps.Skip(1).Any(s => s.Method.Name is "Concat" or "Zip" or "GroupBy" or "Union" or "UnionBy")) return false;
+        if (steps.Take(steps.Count - 1).Where((s, i) => bufferCount == 0 || i < bufferStart || i >= bufferStart + bufferCount).Any(s => !new[] { "Where", "Select", "SelectMany", "Concat", "Zip", "GroupBy", "Join", "GroupJoin", "LeftJoin", "RightJoin", "Skip", "Take", "Distinct", "TakeWhile", "SkipWhile", "DistinctBy", "Intersect", "Except", "IntersectBy", "ExceptBy", "Union", "UnionBy", "OfType", "Cast", "SkipLast", "TakeLast", "Append", "Prepend", "DefaultIfEmpty", "Chunk" }.Contains(s.Method.Name))) return false;
+        if ((manyCount != 0 || concat || zip || groupBy || joinKind != null) && bufferCount != 0 || steps.Skip(1).Any(s => s.Method.Name is "Concat" or "Zip" or "Union" or "UnionBy")) return false;
         var typeParameters = new Dictionary<string, ITypeParameterSymbol>(StringComparer.Ordinal);
         var anonymousTypes = new Dictionary<ITypeSymbol, string>(SymbolEqualityComparer.Default);
         bool AddTypeParameters(ITypeSymbol type)
@@ -311,12 +360,15 @@ internal static class QueryPlanner
         }
         var parameters = new List<string> { $"{TypeName(sourceType)} __source" };
         var arguments = new List<string> { SourceText(cursor) };
-        var firstName = steps[0].Method.Name is "Concat" or "Zip" or "Union" or "UnionBy" or "Intersect" or "Except" or "IntersectBy" or "ExceptBy" ? "first" : "source";
+        var firstName = steps[0].Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" ? "outer" : steps[0].Method.Name is "Concat" or "Zip" or "Union" or "UnionBy" or "Intersect" or "Except" or "IntersectBy" or "ExceptBy" ? "first" : "source";
         var init = new StringBuilder($"global::System.ArgumentNullException.ThrowIfNull(__source, \"{firstName}\");\n");
         var operations = new StringBuilder();
         var prefixOperations = new StringBuilder();
         string prefixCurrent = "__item";
         var current = "__item";
+        // A group object handed to a stage's lambda must not escape: while the current value is still a group only Where, Select and Skip follow, their lambdas use the group through Key or string.Join/Concat, and a Select ends it.
+        var groupCurrent = groupBy && groupShape!.Value.Result < 0;
+        string joinBuild = "", joinOpen = "", joinClose = "", joinHeader = "", loopClose = "}";
         var takeCount = 0;
         var takeLastTail = false;
         var chunkTail = false;
@@ -333,8 +385,14 @@ internal static class QueryPlanner
             if (!UsableType(step.Input) || !UsableType(step.Output) || !UsableType(step.Method.ReturnType)) return false;
             var args = step.Args;
             if (args.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return false;
+            if (groupCurrent && i > 0)
+            {
+                if (i == steps.Count - 1 || name is not ("Where" or "Select" or "Skip") || name != "Skip" && (args.Count != 1 || args[0].Expression is not LambdaExpressionSyntax groupLambda || !GroupSafe(groupLambda, 0, model, allowKey: true)))
+                { reason = "group objects reach user code other than through Key, string.Join or string.Concat, or are returned (BCL fallback)"; return false; }
+                if (name == "Select") groupCurrent = false;
+            }
             bool KeyLambda(int k) => args[k].Expression is LambdaExpressionSyntax && step.Parameters[k].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 };
-            if (name is "Where" or "Select" or "SelectMany" or "GroupBy" or "TakeWhile" or "SkipWhile" or "All" or "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" || (name is "Any" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "Single" or "Sum" or "Min" or "Max" or "Average") && args.Count == 1)
+            if (name is "Where" or "Select" or "SelectMany" or "TakeWhile" or "SkipWhile" or "All" or "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" || (name is "Any" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "Single" or "Sum" or "Min" or "Max" or "Average") && args.Count == 1)
             {
                 if (args.Count != 1 || args[0].Expression is not LambdaExpressionSyntax || step.Parameters.Length != 1 || step.Parameters[0].Type is not INamedTypeSymbol delegateType || delegateType.DelegateInvokeMethod == null) return false;
                 var arity = delegateType.DelegateInvokeMethod.Parameters.Length;
@@ -385,13 +443,29 @@ internal static class QueryPlanner
             else if (name is "Append" or "Prepend") { if (args.Count != 1) return false; }
             else if (name == "DefaultIfEmpty") { if (args.Count > 1) return false; }
             else if (name == "Chunk") { if (args.Count != 1 || step.Parameters[0].Type.SpecialType != SpecialType.System_Int32) return false; }
+            else if (name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin")
+            {
+                // (inner, outerKey, innerKey, result) and the same with a comparer: the three selectors are lambdas, the inner sequence any expression, the comparer a local, a parameter or null.
+                if (i != 0 || args.Count is not (4 or 5) || step.Parameters.Length != args.Count || args[0].Expression is LambdaExpressionSyntax || step.Parameters[0].Type is not INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Collections_Generic_IEnumerable_T }) return false;
+                for (var k = 1; k <= 3; k++)
+                    if (args[k].Expression is not LambdaExpressionSyntax || step.Parameters[k].Type is not INamedTypeSymbol { DelegateInvokeMethod: { } invoke } || invoke.Parameters.Length != (k == 3 ? 2 : 1)) return false;
+                if (args.Count == 5 && !IsEqualityComparer(step.Parameters[4].Type)) return false;
+                if (name == "GroupJoin" && !GroupSafe((LambdaExpressionSyntax)args[3].Expression, 1, model, allowKey: false))
+                { reason = "the group of a GroupJoin result selector is used other than through string.Join or string.Concat, so it can escape to user code (BCL fallback)"; return false; }
+            }
+            else if (name == "GroupBy")
+            {
+                if (i != 0 || GroupByShape(step.Parameters) is not { } shape || args.Count != step.Parameters.Length || args.Take(shape.Comparer < 0 ? args.Count : args.Count - 1).Any(a => a.Expression is not LambdaExpressionSyntax)) return false;
+            }
             else if (args.Count != 0) return false;
             for (var a = 0; a < args.Count; a++)
             {
                 var p = step.Parameters[a];
                 if (!UsableType(p.Type)) return false;
                 // Non-lambda argument expressions can change the timing of source validation.
-                if (args[a].Expression is not LambdaExpressionSyntax && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax }) return false;
+                // The inner sequence and the comparer of a join or a GroupBy are evaluated as arguments of that call, in order after the source, exactly where the BCL evaluates them (the call is the first stage, so no earlier stage can throw before them): any expression without LINQ in it.
+                var innerOperand = i == 0 && (joinKind != null || groupBy) && args[a].Expression is not LambdaExpressionSyntax && !args[a].Expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(n => IsFrameworkLinq(model.GetSymbolInfo(n).Symbol));
+                if (!innerOperand && args[a].Expression is not LambdaExpressionSyntax && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax }) return false;
                 if (args[a].Expression is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier).Symbol is not (ILocalSymbol or IParameterSymbol)) return false;
                 // A hoisted argument is converted when the helper is called, ahead of every check an earlier stage performs; the BCL converts it only when its own call is reached. A user-defined conversion can have effects, so it stays on the BCL path.
                 if (args[a].Expression is IdentifierNameSyntax && model.GetConversion(args[a].Expression).IsUserDefined)
@@ -399,6 +473,7 @@ internal static class QueryPlanner
                 parameters.Add($"{TypeName(p.Type)} __arg{i}_{a}");
                 arguments.Add(args[a].Expression.ToString());
             }
+            if (i == 0 && joinKind != null) init.AppendLine("global::System.ArgumentNullException.ThrowIfNull(__arg0_0, \"inner\");");
             if (name == "SkipWhile") init.AppendLine($"bool __skipping{i} = true;");
             if (name == "TakeWhile") takeCount++;
             if (name is "ElementAt" or "ElementAtOrDefault")
@@ -479,6 +554,59 @@ internal static class QueryPlanner
                 case "Chunk":
                     target.AppendLine($"if (__chunk{i} == null) {{ __chunk{i} = {NewArray(step.Input, $"__chunkCapacity{i}")}; __chunkCount{i} = 0; }} else if (__chunkCount{i} == __chunk{i}.Length) {{ __chunkCapacity{i} = (int)global::System.Math.Min((uint)__chunkSize{i}, 2 * (uint)__chunk{i}.Length); global::System.Array.Resize(ref __chunk{i}, __chunkCapacity{i}); }} __chunk{i}[__chunkCount{i}++] = {current}; if (__chunkCount{i} == __chunkSize{i}) {{ __result.Add(__chunk{i}); __chunk{i} = null!; }}");
                     break;
+                case "GroupBy":
+                    if (groupShape is { Result: >= 0 } resultShape) { target.AppendLine($"__item.Trim(); var __value{i} = __arg{i}_{resultShape.Result}(__item.Key, __item.elements);"); current = $"__value{i}"; }
+                    break;
+                case "Join":
+                case "GroupJoin":
+                case "LeftJoin":
+                case "RightJoin":
+                    {
+                        var outerName = TypeName(step.Method.TypeArguments[0]); var innerName = TypeName(step.Method.TypeArguments[1]); var keyName = TypeName(step.Method.TypeArguments[2]);
+                        var comparerText = args.Count == 5 ? "__arg0_4" : "null";
+                        var right = name == "RightJoin";
+                        var joinKey = step.Method.TypeArguments[2];
+                        // A key that cannot be null (a non-nullable value type) has no null test: the BCL's test is a no-op there, and a pattern test of such a struct does not compile for every struct.
+                        var keyCanBeNull = !(joinKey.IsValueType && joinKey is not INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T });
+                        // The lookup holds the inner elements (the outer ones for RightJoin) and skips null keys (a pattern test, never the key's operators). The BCL moves the driving enumerator once, then builds the
+                        // lookup, then (for Join, only when the lookup holds a group) reads Current: a driving sequence that is not an array is driven through IEnumerable<T> and an explicit enumerator the same way.
+                        var lookupElement = right ? outerName : innerName;
+                        var buildKey = right ? "__arg0_1" : "__arg0_2";
+                        var probeKey = right ? "__arg0_2" : "__arg0_1";
+                        var driveName = right ? innerName : outerName;
+                        var driveIsArray = !right && sourceType is IArrayTypeSymbol;
+                        var buildSequence = right ? (sourceType is IArrayTypeSymbol ? "__source" : $"(global::System.Collections.Generic.IEnumerable<{outerName}>)__source") : "__arg0_0";
+                        var lookupType = $"global::LinqLiteLookup<{keyName}, {lookupElement}>";
+                        var build = $"__lookup = new {lookupType}({comparerText}); foreach (var __x in {buildSequence}) {{ var __k = {buildKey}(__x); {(keyCanBeNull ? "if (__k is not null) " : "")}__lookup.GetGrouping(__k, true)!.Add(__x); }}";
+                        if (driveIsArray)
+                        {
+                            // An array has no enumerator to reimplement and none is allocated; the lookup is allocated when the first element exists (an empty outer array allocates nothing).
+                            tailDecls.AppendLine($"{lookupType} __lookup = null!; bool __built = false;");
+                            joinBuild = $"if (!__built) {{ __built = true; {build} {(name == "Join" ? "if (__lookup.Count == 0) break;" : "")} }}\n";
+                            joinHeader = "foreach (var __item in __source) {";
+                        }
+                        else
+                        {
+                            tailDecls.AppendLine($"{lookupType} __lookup = null!;");
+                            joinHeader = $"using (var __e = ((global::System.Collections.Generic.IEnumerable<{driveName}>){(right ? "__arg0_0" : "__source")}).GetEnumerator()) {{ if (__e.MoveNext()) {{ {build} {(name == "Join" ? "if (__lookup.Count != 0) " : "")}do {{ var __item = __e.Current;";
+                            loopClose = "} while (__e.MoveNext()); } }";
+                        }
+                        var grouping = $"var __grouping = __lookup.GetGrouping({probeKey}(__item), false);\n";
+                        if (name == "GroupJoin")
+                            joinOpen = grouping + $"var __value0 = __arg0_3(__item, __grouping != null ? (global::System.Collections.Generic.IEnumerable<{innerName}>)__grouping : global::System.Array.Empty<{innerName}>());\n";
+                        else if (name == "Join")
+                        {
+                            joinOpen = grouping + $"if (__grouping != null) {{ int __n = __grouping.count; var __els = __grouping.elements; for (int __j = 0; __j != __n; ++__j) {{ var __value0 = __arg0_3(__item, __els[__j]);\n";
+                            joinClose = "} }";
+                        }
+                        else
+                        {
+                            joinOpen = grouping + $"{{ int __n = __grouping == null ? 1 : __grouping.count; var __els = __grouping?.elements; for (int __j = 0; __j != __n; ++__j) {{ var __match = __grouping == null ? default! : __els![__j]; var __value0 = {(right ? "__arg0_3(__match, __item)" : "__arg0_3(__item, __match)")};\n";
+                            joinClose = "} }";
+                        }
+                        current = "__value0";
+                        break;
+                    }
                 case "TakeLast": target.AppendLine($"if (__queue{i}.Count >= __takeLast{i}) __queue{i}.Dequeue(); __queue{i}.Enqueue({current});"); break;
                 case "Skip": target.AppendLine($"if (__remaining{i} > 0) {{ __remaining{i}--; goto {next}; }}"); break;
                 case "Take": target.AppendLine($"__remaining{i}--;"); break;
@@ -577,11 +705,14 @@ internal static class QueryPlanner
         }
         var resultType = TypeName(last.Method.ReturnType);
         var elementType = TypeName(last.Input);
+        // The BCL builds the list of a GroupBy that only projects (result selector, or Select stages) with the lookup's group count as its capacity.
+        var groupCapacity = groupBy && terminal == "ToList" && steps.Skip(1).Take(steps.Count - 2).All(x => x.Method.Name == "Select" && x.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 });
         var body = new StringBuilder();
         // Distinct().ToList()/ToArray(): the set already holds the elements in encounter order (nothing is removed), so the result is built once with its exact size.
         var distinctList = steps.Count == 2 && steps[0].Method.Name == "Distinct" && terminal is "ToList" or "ToArray" && !distinctFirstOnly;
         if (takeLastAt >= 0 || distinctList) { /* the queue or the set is the result: no builder or list */ }
         else if (terminal == "ToArray") body.AppendLine($"var __result = new global::LinqLiteArrayBuilder<{elementType}>();");
+        else if (terminal == "ToList" && groupCapacity) body.AppendLine($"global::System.Collections.Generic.List<{elementType}> __result = null!;");
         else if (terminal == "ToList") body.AppendLine($"var __result = new global::System.Collections.Generic.List<{elementType}>();");
         else if (terminal == "ToDictionary" && dictionaryProbe)
             // Only Select stages before the terminal: the BCL asks the source of the projection for its count before enumerating (a runtime List<T> through its concrete Count, any other IList<T> or array through the interface), sizes the table with it and
@@ -606,12 +737,15 @@ internal static class QueryPlanner
         body.Append(tailPrepends);
         body.Append(takeJumps);
         if (zip) body.AppendLine($"var __second = ({TypeName(zipSecondType!)})__arg0_0;");
-        if (group)
+        if (groupBy)
         {
-            var keyType = TypeName(steps[0].Method.TypeArguments[1]);
-            var valueType = TypeName(steps[0].Input);
-            body.AppendLine($"var __groups = new global::System.Collections.Generic.List<global::LinqLiteGroup<{keyType}, {valueType}>>(); var __lookup = new global::System.Collections.Generic.Dictionary<{keyType}, global::LinqLiteGroup<{keyType}, {valueType}>>();");
-            body.AppendLine($"foreach (var __value in __source) {{ var __key = __arg0_0(__value); if (!__lookup.TryGetValue(__key, out var __group)) {{ __group = new global::LinqLiteGroup<{keyType}, {valueType}>(__key); __lookup.Add(__key, __group); __groups.Add(__group); }} __group.Add(__value); }}");
+            var shape = groupShape!.Value;
+            var groupKey = TypeName(steps[0].Method.TypeArguments[1]);
+            var groupElement = shape.Element >= 0 ? TypeName(steps[0].Method.TypeArguments[2]) : TypeName(steps[0].Input);
+            var groupComparer = shape.Comparer >= 0 ? $"__arg0_{shape.Comparer}" : "null";
+            // The BCL (Lookup.Create) reads the whole source on the first MoveNext: the key selector, the group lookup or creation (hashing, comparer calls), then the element selector, per element.
+            var groupSequence = sourceType is IArrayTypeSymbol ? "__source" : $"(global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>)__source";
+            body.AppendLine($"var __lookup = new global::LinqLiteLookup<{groupKey}, {groupElement}>({groupComparer}); foreach (var __value in {groupSequence}) {{ __lookup.GetGrouping(__arg0_0(__value), true)!.Add({(shape.Element >= 0 ? $"__arg0_{shape.Element}(__value)" : "__value")}); }}{(groupCapacity ? $" __result = new global::System.Collections.Generic.List<{elementType}>(__lookup.Count);" : "")}");
         }
         if (steps.Count == 1 && last.Args.Count == 0 && terminal is "Any" or "Count")
         {
@@ -701,7 +835,9 @@ internal static class QueryPlanner
         if (concat) body.AppendLine($"foreach (var __segment in new global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>[] {{ __source, __arg0_0 }}) {{");
         if (zip) body.AppendLine("for (int __z = 0; __z < __source.Length && __z < __second.Length; __z++) { var __item = __arg0_1(__source[__z], __second[__z]);");
         else if (bufferCount != 0) body.AppendLine($"for (int __bi = 0; __bi < __bn; __bi++) {{ var __item = __buffer[{(steps[bufferStart].Method.Name == "Reverse" ? "__bi" : "__indexes[__bi]")}];");
-        else body.AppendLine($"foreach (var __item in {(group ? "__groups" : concat ? "__segment" : "__source")}) {{");
+        else body.AppendLine($"{(groupBy ? "foreach (var __item in __lookup) {" : concat ? "foreach (var __item in __segment) {" : joinHeader.Length != 0 ? joinHeader : "foreach (var __item in __source) {")}");
+        body.Append(joinBuild);
+        body.Append(joinOpen);
         body.Append(operations);
         var ix = steps.Count - 1;
         if (last.Args.Count == 1 && terminal is "Any" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "Single") body.AppendLine($"if (!__arg{ix}_0({current})) goto __next;");
@@ -737,9 +873,10 @@ internal static class QueryPlanner
             case "ElementAt": case "ElementAtOrDefault": body.AppendLine($"if (__elementIndex-- == 0) return {current};"); break;
         }
         body.AppendLine("__next:;");
+        if (joinClose.Length != 0) body.AppendLine(joinClose);
         for (var j = bufferCount == 0 ? 0 : bufferStart + bufferCount; j < steps.Count - 1; j++) if (steps[j].Method.Name == "Take") body.AppendLine($"if (__remaining{j} <= 0) break;");
         if (manyCount != 0) body.AppendLine("}");
-        body.AppendLine("}");
+        body.AppendLine(loopClose);
         if (concat) body.AppendLine("}");
         if (sortedBuffer)
         {

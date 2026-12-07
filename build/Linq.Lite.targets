@@ -5,7 +5,7 @@
     <PropertyGroup><_LinqLiteDir>$(IntermediateOutputPath)linqlite/</_LinqLiteDir></PropertyGroup>
     <MakeDir Directories="$(_LinqLiteDir)" />
     <WriteLinesToFile File="$(_LinqLiteDir)references.txt" Lines="@(ReferencePathWithRefAssemblies->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <WriteLinesToFile File="$(_LinqLiteDir)inputs.txt" Lines="@(Compile->'%(FullPath)');$(LinqLiteMode);$(DefineConstants)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(_LinqLiteDir)inputs.txt" Lines="@(Compile->'%(FullPath)');$(LinqLiteMode);$(DefineConstants);$(Nullable)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <!-- What a failed Strict rewrite or audit deletes so no earlier successful result survives: the intermediate assembly and the output assembly (their PDBs are derived). -->
     <WriteLinesToFile File="$(_LinqLiteDir)stale.txt" Lines="@(IntermediateAssembly->'%(FullPath)');$(TargetPath)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ReadLinesFromFile File="$(_LinqLiteDir)sources.txt" Condition="Exists('$(_LinqLiteDir)sources.txt')"><Output TaskParameter="Lines" ItemName="_LinqLitePreviousSources" /></ReadLinesFromFile>
@@ -13,6 +13,7 @@
   <Target Name="LinqLiteRewrite" DependsOnTargets="LinqLitePrepare" Condition="'$(LinqLiteEnabled)' == 'true'" Inputs="@(Compile);@(ReferencePathWithRefAssemblies);$(_LinqLiteDir)references.txt;$(_LinqLiteDir)inputs.txt;$(LinqLiteHostDll);$(MSBuildThisFileFullPath)" Outputs="$(_LinqLiteDir)sources.txt;@(_LinqLitePreviousSources)">
     <ItemGroup>
       <_LinqLiteHostArg Include="$(LinqLiteHostDll);rewrite;$(LinqLiteMode);$(_LinqLiteDir);$(_LinqLiteDir)references.txt" />
+      <_LinqLiteHostArg Include="NULLABLE=$(Nullable)" />
       <_LinqLiteHostArg Include="$([System.String]::Copy('$(DefineConstants)').Replace(';', ','))" Condition="'$(DefineConstants)' != ''" />
       <_LinqLiteHostArg Include="LINQLITE_NO_DEFINES" Condition="'$(DefineConstants)' == ''" />
       <_LinqLiteHostArg Include="@(Compile->'%(FullPath)')" />

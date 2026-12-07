@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built through the real targets with nullable annotations and every warning an error: the support types the rewrite emits (lookup, grouping, array builder) must compile clean in a
+       nullable-enabled project. The program then reads their internal state by reflection (this project is not a shipped assembly and is not scanned by the reflection gate). -->
+  <PropertyGroup><LinqLiteBuildDir Condition="'$(LinqLiteBuildDir)' == ''">$(MSBuildThisFileDirectory)../../../build/</LinqLiteBuildDir></PropertyGroup>
+  <Import Project="$(LinqLiteBuildDir)Linq.Lite.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <LinqLiteMode>Soft</LinqLiteMode>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningLevel>9999</WarningLevel>
+  </PropertyGroup>
+  <Import Project="$(LinqLiteBuildDir)Linq.Lite.targets" />
+</Project>

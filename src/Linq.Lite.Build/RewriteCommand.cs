@@ -31,9 +31,9 @@ internal static class RewriteCommand
 
     private static int Rewrite(string[] args)
     {
-        if (args.Length < 5 || args[0] is not ("Soft" or "Strict"))
+        if (args.Length < 6 || !args[3].StartsWith("NULLABLE=", StringComparison.Ordinal) || args[0] is not ("Soft" or "Strict"))
         {
-            Console.Error.WriteLine("Usage: rewrite Soft|Strict output-directory refs-file defines source...");
+            Console.Error.WriteLine("Usage: rewrite Soft|Strict output-directory refs-file NULLABLE=setting defines source...");
             return 2;
         }
         var output = Path.GetFullPath(args[1]);
@@ -42,8 +42,8 @@ internal static class RewriteCommand
         var manifest = Path.Combine(output, "sources.txt");
         File.Delete(manifest);
         var parse = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.CSharp14)
-            .WithPreprocessorSymbols(args[3].Split(new[] { ';', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries));
-        var paths = args.Skip(4).Select(Path.GetFullPath).Distinct(StringComparer.Ordinal).ToArray();
+            .WithPreprocessorSymbols(args[4].Split(new[] { ';', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries));
+        var paths = args.Skip(5).Select(Path.GetFullPath).Distinct(StringComparer.Ordinal).ToArray();
         var trees = paths.Select(p => CSharpSyntaxTree.ParseText(File.ReadAllText(p), parse, p, Encoding.UTF8)).ToArray();
         var references = File.ReadAllLines(args[2]).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.Ordinal)
             .Select(p => MetadataReference.CreateFromFile(p)).ToArray();
@@ -59,6 +59,8 @@ internal static class RewriteCommand
             var failures = engine.StrictFailures();
             if (failures.Count != 0) { foreach (var failure in failures) Console.Error.WriteLine(failure); Invalidate(args); return 1; }
         }
+        // The consumer's own nullable setting, stated in the file: a rewritten source lives under obj/ and the compiler can treat it as generated code, whose nullable context is disabled, so a user's `?` annotation would warn (CS8669, an error with warnings as errors) without it.
+        var nullableHeader = args[3]["NULLABLE=".Length..].Trim().ToLowerInvariant() switch { "enable" => "#nullable enable\n", "annotations" => "#nullable enable annotations\n", "warnings" => "#nullable enable warnings\n", _ => "" };
         var resultPaths = new List<string>();
         var index = 0;
         foreach (var tree in compilation.SyntaxTrees)
@@ -66,7 +68,7 @@ internal static class RewriteCommand
             var path = Path.Combine(output, $"source{index++:D4}.rewritten.cs");
             // #line maps consumer source to the original document; generated helpers retain their own document.
             var originalPath = tree.FilePath.Replace("\\", "\\\\").Replace("\"", "\\\"");
-            File.WriteAllText(path, $"#line 1 \"{originalPath}\"\n" + tree.GetRoot().ToFullString(), new UTF8Encoding(false));
+            File.WriteAllText(path, nullableHeader + $"#line 1 \"{originalPath}\"\n" + tree.GetRoot().ToFullString(), new UTF8Encoding(false));
             resultPaths.Add(path);
         }
         var generatedPath = Path.Combine(output, "LinqLiteGenerated.rewritten.cs");
