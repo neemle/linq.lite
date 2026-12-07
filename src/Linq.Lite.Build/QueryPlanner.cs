@@ -422,6 +422,10 @@ internal static class QueryPlanner
         var current = "__item";
         // A group object handed to a stage's lambda must not escape: while the current value is still a group only Where, Select and Skip follow, their lambdas use the group through Key or string.Join/Concat, and a Select ends it.
         var groupCurrent = groupBy && groupShape!.Value.Result < 0;
+        // GroupBy(key).Count() with a key type whose default equality nobody can observe: only the distinct keys matter, so a set of keys replaces the lookup (no group objects, no element storage). The key selector is
+        // still called once per element in source order, and the BCL's answer is the number of groups of its lookup.
+        var groupKeysOnly = groupBy && !longCount && terminal == "Count" && steps.Count == 2 && steps[^1].Args.Count == 0 && groupShape!.Value.Element < 0 && groupShape.Value.Result < 0 && groupShape.Value.Comparer < 0
+            && steps[0].Method.TypeArguments[1].SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_Int16 or SpecialType.System_SByte or SpecialType.System_Byte or SpecialType.System_UInt16 or SpecialType.System_UInt32 or SpecialType.System_UInt64 or SpecialType.System_Char or SpecialType.System_Boolean or SpecialType.System_String;
         string joinBuild = "", joinOpen = "", joinClose = "", joinHeader = "", loopClose = "}";
         var takeCount = 0;
         var takeLastTail = false;
@@ -641,7 +645,9 @@ internal static class QueryPlanner
                         var driveIsArray = !right && sourceType is IArrayTypeSymbol;
                         var buildSequence = right ? (sourceType is IArrayTypeSymbol ? "__source" : $"(global::System.Collections.Generic.IEnumerable<{outerName}>)__source") : "__arg0_0";
                         var lookupType = $"global::LinqLiteLookup<{keyName}, {lookupElement}>";
-                        var build = $"__lookup = new {lookupType}({comparerText}); foreach (var __x in {buildSequence}) {{ var __k = {buildKey}(__x); {(keyCanBeNull ? "if (__k is not null) " : "")}__lookup.GetGrouping(__k, true)!.Add(__x); }}";
+                        // An array is read by index (the enumerator of an array reads the elements live in the same order, and allocates; the hosted benchmark shows the interface calls of the enumerator in the join rows).
+                        var buildStep = $"var __k = {buildKey}(__x); {(keyCanBeNull ? "if (__k is not null) " : "")}__lookup.GetGrouping(__k, true)!.Add(__x);";
+                        var build = $"__lookup = new {lookupType}({comparerText}); if ((object){buildSequence} is {TypeName(step.Method.TypeArguments[right ? 0 : 1])}[] __xs) {{ for (int __xi = 0; __xi < __xs.Length; __xi++) {{ var __x = __xs[__xi]; {buildStep} }} }} else foreach (var __x in {buildSequence}) {{ {buildStep} }}";
                         if (driveIsArray)
                         {
                             // An array has no enumerator to reimplement and none is allocated; the lookup is allocated when the first element exists (an empty outer array allocates nothing).
@@ -829,7 +835,8 @@ internal static class QueryPlanner
             var groupComparer = shape.Comparer >= 0 ? $"__arg0_{shape.Comparer}" : "null";
             // The BCL (Lookup.Create) reads the whole source on the first MoveNext: the key selector, the group lookup or creation (hashing, comparer calls), then the element selector, per element.
             var groupSequence = sourceType is IArrayTypeSymbol ? "__source" : $"(global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>)__source";
-            body.AppendLine($"var __lookup = new global::LinqLiteLookup<{groupKey}, {groupElement}>({groupComparer}); foreach (var __value in {groupSequence}) {{ __lookup.GetGrouping(__arg0_0(__value), true)!.Add({(shape.Element >= 0 ? $"__arg0_{shape.Element}(__value)" : "__value")}); }}{(groupCapacity ? $" __result = new global::System.Collections.Generic.List<{elementType}>(__lookup.Count);" : "")}");
+            if (groupKeysOnly) body.AppendLine($"var __keySet = new global::System.Collections.Generic.HashSet<{groupKey}>(); foreach (var __value in {groupSequence}) {{ __keySet.Add(__arg0_0(__value)); }}");
+            else body.AppendLine($"var __lookup = new global::LinqLiteLookup<{groupKey}, {groupElement}>({groupComparer}); foreach (var __value in {groupSequence}) {{ __lookup.GetGrouping(__arg0_0(__value), true)!.Add({(shape.Element >= 0 ? $"__arg0_{shape.Element}(__value)" : "__value")}); }}{(groupCapacity ? $" __result = new global::System.Collections.Generic.List<{elementType}>(__lookup.Count);" : "")}");
         }
         if (steps.Count == 1 && last.Args.Count == 0 && terminal is "Any" or "Count")
         {
@@ -855,7 +862,15 @@ internal static class QueryPlanner
         }
         ITypeSymbol KeySymbol(int j) => steps[bufferStart + j].Method.Name is "Order" or "OrderDescending" ? steps[bufferStart + j].Method.TypeArguments[0] : steps[bufferStart + j].Method.TypeArguments[1];
         string KeyOf(int j, string element) => steps[bufferStart + j].Method.Name is "Order" or "OrderDescending" ? element : $"__arg{bufferStart + j}_0({element})";
+        // A count over an array or a List<T> through stages that never produce more elements than they read cannot pass int.MaxValue (a long count cannot pass long.MaxValue), so the increment needs no overflow check;
+        // the BCL's span path does not check either, and the check cost the hosted benchmark one compare per element (count-predicate 0.87x).
+        var boundedCount = longCount || groupKeysOnly || !concat && !groupBy && joinKind == null && manyCount == 0 && (sourceType is IArrayTypeSymbol || sourceType is INamedTypeSymbol { OriginalDefinition.MetadataName: "List`1" })
+            && steps.Take(steps.Count - 1).All(s => s.Method.Name is "Where" or "Select" or "Skip" or "Take" or "TakeWhile" or "SkipWhile" or "Reverse" or "Distinct" or "DistinctBy" or "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" or "Order" or "OrderDescending" or "Cast" or "OfType" or "Except" or "Intersect" or "ExceptBy" or "IntersectBy");
         var sortedBuffer = bufferCount != 0 && steps[bufferStart].Method.Name != "Reverse";
+        // One key of an integral type with the default comparer: the stable order is the order of (key, index), so one 64-bit value per element ((key << 32) | index) sorted as a primitive span gives the same
+        // permutation without a comparison delegate (the BCL sorts the index map with a delegate; measured against it in docs/benchmarks.md).
+        var compositeKey = sortedBuffer && bufferCount == 1 && KeySymbol(0).SpecialType is SpecialType.System_Int32 or SpecialType.System_Int16 or SpecialType.System_SByte or SpecialType.System_Byte or SpecialType.System_UInt16 or SpecialType.System_Char or SpecialType.System_UInt32;
+        string KeysType(int j) => compositeKey ? (KeySymbol(0).SpecialType == SpecialType.System_UInt32 ? "ulong" : "long") : TypeName(KeySymbol(j));
         if (bufferCount != 0)
         {
             var inputType = TypeName(steps[bufferStart].Input);
@@ -891,36 +906,51 @@ internal static class QueryPlanner
             else if (steps[bufferStart].Method.Name != "Reverse")
             {
                 // Every rented array is owned by this try block and returned exactly once on every exit: normal end, early return, Take exit, exception.
-                for (var j = 0; j < bufferCount; j++) body.AppendLine($"{TypeName(KeySymbol(j))}[] __keys{j} = null!;");
+                for (var j = 0; j < bufferCount; j++) body.AppendLine($"{KeysType(j)}[] __keys{j} = null!;");
                 body.AppendLine("int[] __indexes = null!;");
                 body.AppendLine("try {");
-                for (var j = 0; j < bufferCount; j++)
+                if (compositeKey)
                 {
-                    var key = KeySymbol(j);
-                    var keyType = TypeName(key);
-                    body.AppendLine(key.SpecialType == SpecialType.System_String ? $"var __comparer{j} = global::System.StringComparer.CurrentCulture;" : $"var __comparer{j} = global::System.Collections.Generic.Comparer<{keyType}>.Default;");
+                    var descendingKey = steps[bufferStart].Method.Name.EndsWith("Descending", StringComparison.Ordinal);
+                    var unsignedKey = KeySymbol(0).SpecialType == SpecialType.System_UInt32;
+                    var keyValue = unsignedKey ? (descendingKey ? $"~{KeyOf(0, "__buffer[__i]")}" : KeyOf(0, "__buffer[__i]")) : (descendingKey ? $"~(int){KeyOf(0, "__buffer[__i]")}" : $"(int){KeyOf(0, "__buffer[__i]")}");
+                    var wide = unsignedKey ? "ulong" : "long";
+                    body.AppendLine($"__keys0 = global::System.Buffers.ArrayPool<{wide}>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __keys0[__i] = (({wide})({keyValue}) << 32) | (uint)__i;");
+                    body.AppendLine("global::System.MemoryExtensions.Sort(new global::System.Span<" + wide + ">(__keys0, 0, __bn));");
+                    body.AppendLine("__indexes = global::System.Buffers.ArrayPool<int>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __indexes[__i] = unchecked((int)__keys0[__i]);");
+                    body.AppendLine($"global::System.Buffers.ArrayPool<{wide}>.Shared.Return(__keys0); __keys0 = null!;");
                 }
-                for (var j = 0; j < bufferCount; j++)
+                else
                 {
-                    var keyType = TypeName(KeySymbol(j));
-                    body.AppendLine($"__keys{j} = global::System.Buffers.ArrayPool<{keyType}>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __keys{j}[__i] = {KeyOf(j, "__buffer[__i]")};");
+                    for (var j = 0; j < bufferCount; j++)
+                    {
+                        var key = KeySymbol(j);
+                        var keyType = TypeName(key);
+                        body.AppendLine(key.SpecialType == SpecialType.System_String ? $"var __comparer{j} = global::System.StringComparer.CurrentCulture;" : $"var __comparer{j} = global::System.Collections.Generic.Comparer<{keyType}>.Default;");
+                    }
+                    for (var j = 0; j < bufferCount; j++)
+                    {
+                        var keyType = TypeName(KeySymbol(j));
+                        body.AppendLine($"__keys{j} = global::System.Buffers.ArrayPool<{keyType}>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __keys{j}[__i] = {KeyOf(j, "__buffer[__i]")};");
+                    }
+                    body.AppendLine("__indexes = global::System.Buffers.ArrayPool<int>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __indexes[__i] = __i;");
+                    body.AppendLine("global::System.MemoryExtensions.Sort(new global::System.Span<int>(__indexes, 0, __bn), (int __a, int __b) => {");
+                    for (var j = 0; j < bufferCount; j++)
+                    {
+                        var keyType = TypeName(KeySymbol(j));
+                        var descending = steps[bufferStart + j].Method.Name.EndsWith("Descending", StringComparison.Ordinal);
+                        body.AppendLine($"int __cmp{j} = __comparer{j}.Compare(__keys{j}[{(descending ? "__b" : "__a")}], __keys{j}[{(descending ? "__a" : "__b")}]); if (__cmp{j} != 0) return __cmp{j};");
+                    }
+                    body.AppendLine("return __a.CompareTo(__b); });");
+                    for (var j = 0; j < bufferCount; j++) body.AppendLine($"global::System.Buffers.ArrayPool<{TypeName(KeySymbol(j))}>.Shared.Return(__keys{j}, global::System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<{TypeName(KeySymbol(j))}>()); __keys{j} = null!;");
                 }
-                body.AppendLine("__indexes = global::System.Buffers.ArrayPool<int>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __indexes[__i] = __i;");
-                body.AppendLine("global::System.MemoryExtensions.Sort(new global::System.Span<int>(__indexes, 0, __bn), (int __a, int __b) => {");
-                for (var j = 0; j < bufferCount; j++)
-                {
-                    var keyType = TypeName(KeySymbol(j));
-                    var descending = steps[bufferStart + j].Method.Name.EndsWith("Descending", StringComparison.Ordinal);
-                    body.AppendLine($"int __cmp{j} = __comparer{j}.Compare(__keys{j}[{(descending ? "__b" : "__a")}], __keys{j}[{(descending ? "__a" : "__b")}]); if (__cmp{j} != 0) return __cmp{j};");
-                }
-                body.AppendLine("return __a.CompareTo(__b); });");
-                for (var j = 0; j < bufferCount; j++) body.AppendLine($"global::System.Buffers.ArrayPool<{TypeName(KeySymbol(j))}>.Shared.Return(__keys{j}, global::System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<{TypeName(KeySymbol(j))}>()); __keys{j} = null!;");
             }
         }
-        if (concat) body.AppendLine($"foreach (var __segment in new global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>[] {{ __source, __arg0_0 }}) {{");
+        // Both operands are arrays: read by index. The earlier shape enumerated an IEnumerable<T>[] of the two operands, which allocated the segment array and an enumerator per operand (32 bytes more than the BCL on Union.ToArray).
+        if (concat) body.AppendLine($"for (int __seg = 0; __seg < 2; __seg++) {{ {TypeName(steps[0].Input)}[] __arr = __seg == 0 ? __source : ({TypeName(steps[0].Input)}[])__arg0_0;");
         if (zip) body.AppendLine("for (int __z = 0; __z < __source.Length && __z < __second.Length; __z++) { var __item = __arg0_1(__source[__z], __second[__z]);");
         else if (bufferCount != 0) body.AppendLine($"for (int __bi = 0; __bi < __bn; __bi++) {{ var __item = __buffer[{(steps[bufferStart].Method.Name == "Reverse" ? "__bi" : "__indexes[__bi]")}];");
-        else body.AppendLine($"{(groupBy ? "foreach (var __item in __lookup) {" : concat ? "foreach (var __item in __segment) {" : joinHeader.Length != 0 ? joinHeader : "foreach (var __item in __source) {")}");
+        else body.AppendLine($"{(groupBy ? (groupKeysOnly ? "foreach (var __item in __keySet) {" : "foreach (var __item in __lookup) {") : concat ? $"for (int __ci = 0; __ci < __arr.Length; __ci++) {{ {TypeName(steps[0].Input)} __item = __arr[__ci];" : joinHeader.Length != 0 ? joinHeader : "foreach (var __item in __source) {")}");
         body.Append(joinBuild);
         body.Append(joinOpen);
         body.Append(operations);
@@ -935,7 +965,7 @@ internal static class QueryPlanner
         {
             case "Any": body.AppendLine("return true;"); break;
             case "All": body.AppendLine($"if (!__arg{ix}_0({current})) return false;"); break;
-            case "Count": body.AppendLine("checked { __result++; }"); break;
+            case "Count": body.AppendLine(boundedCount ? "unchecked { __result++; }" : "checked { __result++; }"); break;
             case "Aggregate" when last.Args.Count == 1: body.AppendLine($"if (__found) __result = __arg{ix}_0(__result, {current}); else {{ __found = true; __result = {current}; }}"); break;
             case "Aggregate": body.AppendLine($"__result = __arg{ix}_1(__result, {current});"); break;
             case "ToDictionary": body.AppendLine($"__result.Add(__arg{ix}_0({current}), {(dictionaryElement ? $"__arg{ix}_1({current})" : current)});"); break;
@@ -968,7 +998,7 @@ internal static class QueryPlanner
         {
             // The keys are returned and nulled right after the sort on the normal path, so this finally only still holds them when the query was abandoned while they were being filled
             // (a throwing key selector): they are cleared then, because they hold values of the caller's elements that no later renter of the pool may see.
-            var returns = string.Concat(Enumerable.Range(0, bufferCount).Select(j => $"if (__keys{j} != null) global::System.Buffers.ArrayPool<{TypeName(KeySymbol(j))}>.Shared.Return(__keys{j}, true); "));
+            var returns = string.Concat(Enumerable.Range(0, bufferCount).Select(j => $"if (__keys{j} != null) global::System.Buffers.ArrayPool<{KeysType(j)}>.Shared.Return(__keys{j}, true); "));
             body.AppendLine($"}} finally {{ {returns}if (__indexes != null) global::System.Buffers.ArrayPool<int>.Shared.Return(__indexes); }}");
         }
         if (takeCount != 0) body.AppendLine("__done:;");
