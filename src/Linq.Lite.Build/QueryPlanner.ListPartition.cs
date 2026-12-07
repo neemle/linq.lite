@@ -204,6 +204,7 @@ internal static partial class QueryPlanner
         if (kind == "Chunk") mergedType = itemType + "[]";
         var header = new StringBuilder();
         header.AppendLine($"global::System.Collections.Generic.IEnumerator<{sourceElement}> __en = null!; int __ph = 0, __pn = 0;");
+        if (kind == "Concat") header.AppendLine($"global::System.Collections.Generic.IEnumerator<{mergedType}> __en2 = null!;");
         if (kind == "Chunk") header.AppendLine($"{itemType}[] __chunk = null!; int __cn = 0; int __cap = global::System.Math.Min(__chunkSize{start}, 4);");
         header.AppendLine("try {");
         header.AppendLine("for (;;) {");
@@ -237,6 +238,22 @@ internal static partial class QueryPlanner
             header.AppendLine($"if (__cn == 0) __chunk = new {chunkElement}[__cap]; else if (__cn == __chunk.Length) {{ __cap = (int)global::System.Math.Min((uint)__chunkSize{start}, 2 * (uint)__chunk.Length); global::System.Array.Resize(ref __chunk, __cap); }}");
             header.AppendLine($"__chunk[__cn++] = {beforeCurrent}; if (__cn < __chunkSize{start}) goto __next; __merged = __chunk; __cn = 0; }} }}");
             header.AppendLine("else goto __end;");
+            return header.ToString();
+        }
+        if (kind == "Concat")
+        {
+            // Concat.cs (Concat2Iterator, ConcatNIterator, ConcatIterator.MoveNext): the first sequence is enumerated, disposed when it ends, then each next operand in turn; every enumerator is created when the previous one is done.
+            header.AppendLine($"if (__ph == 0) {{ __en = ((global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source).GetEnumerator(); __ph = 1; continue; }}");
+            header.AppendLine("else if (__ph == 1) {");
+            header.AppendLine("if (!__en.MoveNext()) { __en.Dispose(); __en = null!; __ph = 2; __pn = 0; continue; }");
+            header.AppendLine("var __item = __en.Current;");
+            header.Append(beforeOperations);
+            header.AppendLine($"__merged = {beforeCurrent}; }}");
+            header.AppendLine("else {");
+            header.AppendLine("if (__en2 != null && __en2.MoveNext()) __merged = __en2.Current;");
+            header.AppendLine("else { if (__en2 != null) { __en2.Dispose(); __en2 = null!; } switch (__pn++) {");
+            for (var i = start; i < end; i++) header.AppendLine($"case {i - start}: __en2 = ((global::System.Collections.Generic.IEnumerable<{mergedType}>)__arg{i}_0).GetEnumerator(); break;");
+            header.AppendLine("default: goto __end; } continue; } }");
             return header.ToString();
         }
         var prepends = new List<string>();
