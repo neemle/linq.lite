@@ -346,6 +346,35 @@ internal static partial class Program
         Outcome("b1-elementat-index-list-far", () => Show(la.ElementAt(farIndex)));
         Outcome("b1-elementatordefault-index-list", () => Show(la.ElementAtOrDefault(^3)));
         Outcome("b1-elementatordefault-index-list-far", () => Show(la.ElementAtOrDefault(farIndex)));
+        // Take(Range) with bounds from the end on an array and a List<T> held in a variable (countable: the bounds are turned into indexes with the count).
+        int[]? nullArray = null;
+        Outcome("b1-take-range-end-last3", () => Show(a.Take(^3..).ToArray()));
+        Outcome("b1-take-range-end-skip2", () => Show(a.Take(..^2).ToArray()));
+        Outcome("b1-take-range-end-mid", () => Show(a.Take(1..^1).ToList()));
+        Outcome("b1-take-range-end-both", () => Show(a.Take(^4..^1).ToArray()));
+        Outcome("b1-take-range-end-all", () => Show(a.Take(0..).ToArray()));
+        Outcome("b1-take-range-end-full", () => Show(a.Take(..).ToArray()));
+        Outcome("b1-take-range-end-zero-start", () => Show(a.Take(^0..).ToArray()));
+        Outcome("b1-take-range-end-empty-bounds", () => Show(a.Take(^2..^3).ToArray()));
+        Outcome("b1-take-range-end-far-start", () => Show(a.Take(^50..).ToArray()));
+        Outcome("b1-take-range-end-far-end", () => Show(a.Take(2..^50).ToArray()));
+        Outcome("b1-take-range-end-start-beyond", () => Show(a.Take(50..^0).ToArray()));
+        Outcome("b1-take-range-end-count", () => Show(a.Take(^5..).Count()));
+        Outcome("b1-take-range-end-sum", () => Show(a.Take(1..^2).Sum()));
+        Outcome("b1-take-range-end-select", () => Show(a.Take(^4..).Select(x => T("s", x) + 1).ToArray())); Value("b1-take-range-end-select-log", TakeLog());
+        Outcome("b1-take-range-end-where", () => Show(a.Take(..^1).Where(x => T("w", x) > 1).ToList())); Value("b1-take-range-end-where-log", TakeLog());
+        Outcome("b1-take-range-end-list", () => Show(la.Take(^3..).ToArray()));
+        Outcome("b1-take-range-end-list-mid", () => Show(la.Take(1..^2).Select(x => x * 2).ToList()));
+        Outcome("b1-take-range-end-empty-array", () => Show(new int[0].Take(^2..).ToArray()));
+        Outcome("b1-take-range-end-null-source", () => Show(nullArray!.Take(^2..).ToArray()));
+        Outcome("b1-take-range-end-null-source-open", () => Show(nullArray!.Take(1..^1).Count()));
+        // Take(Range) after Where: Take(end) then Skip(start) over the first matches.
+        Outcome("b1-take-range-where-array", () => Show(a.Where(x => T("w", x) > 1).Take(1..3).ToArray())); Value("b1-take-range-where-array-log", TakeLog());
+        Outcome("b1-take-range-where-open", () => Show(a.Where(x => T("w", x) > 1).Take(..2).ToList())); Value("b1-take-range-where-open-log", TakeLog());
+        Outcome("b1-take-range-where-empty", () => Show(a.Where(x => T("w", x) > 1).Take(2..2).ToArray())); Value("b1-take-range-where-empty-log", TakeLog());
+        Outcome("b1-take-range-where-count", () => Show(a.Where(x => T("w", x) > 1).Take(1..4).Count())); Value("b1-take-range-where-count-log", TakeLog());
+        Outcome("b1-take-range-where-two", () => Show(a.Where(x => T("w1", x) > 1).Where(x => T("w2", x) < 10).Take(2..4).ToArray())); Value("b1-take-range-where-two-log", TakeLog());
+        Outcome("b1-take-range-where-select", () => Show(a.Where(x => T("w", x) > 1).Take(1..3).Select(x => T("s", x) * 2).ToArray())); Value("b1-take-range-where-select-log", TakeLog());
     }
 }
 

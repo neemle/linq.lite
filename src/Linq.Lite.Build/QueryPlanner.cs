@@ -112,7 +112,7 @@ internal static partial class QueryPlanner
     // The overload as the report names it: the declaring definition (a reduced extension call names the static method), type parameters left open, no namespaces.
     // Verify reads the same form from the System.Linq assemblies of the pinned SDK to build the conformance matrix.
     private static readonly SymbolDisplayFormat SignatureFormat = new(typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypes,
-        genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters, miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
+        genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters, miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes | SymbolDisplayMiscellaneousOptions.ExpandValueTuple);
 
     internal static string Signature(IMethodSymbol method)
     {
@@ -304,6 +304,15 @@ internal static partial class QueryPlanner
     private static ExpressionSyntax? ReceiverOf(InvocationExpressionSyntax call, IMethodSymbol method) =>
         method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax access ? access.Expression : method.ReducedFrom == null && call.ArgumentList.Arguments.Count > 0 ? call.ArgumentList.Arguments[0].Expression : null;
 
+    // One bound of a range expression: absent (the start is 0, the end is ^0), an int literal, or ^ an int literal.
+    private static bool RangeBound(ExpressionSyntax? bound, int absentValue, out int value, out bool fromEnd, bool absentFromEnd = false)
+    {
+        value = absentValue; fromEnd = absentFromEnd;
+        if (bound == null) return true;
+        if (bound is LiteralExpressionSyntax { Token.Value: int literal and >= 0 }) { value = literal; fromEnd = false; return true; }
+        if (bound is PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.IndexExpression, Operand: LiteralExpressionSyntax { Token.Value: int fromEndLiteral and >= 0 } }) { value = fromEndLiteral; fromEnd = true; return true; }
+        return false;
+    }
     private static ExpressionSyntax Unparenthesized(ExpressionSyntax expression)
     {
         while (expression is ParenthesizedExpressionSyntax paren) expression = paren.Expression;
@@ -386,20 +395,51 @@ internal static partial class QueryPlanner
         if (root.Ancestors().Any(a => a is CheckedExpressionSyntax || a is CheckedStatementSyntax)) { reason = "checked context is not yet supported"; return false; }
         var longCount = steps[^1].Method.Name == "LongCount";
         var terminal = longCount ? "Count" : steps[^1].Method.Name;
-        // Take(a..b) with literal bounds from the start, directly on an array or a List<T> (Take.cs, Take.SpeedOpt.cs, v10.0.0): `a >= b` is the empty sequence; otherwise SpeedOptimizedTakeRangeIterator builds the IList skip-take partition
-        // of [a, b), which is what Skip(a) followed by Take(b - a) builds, so the step is planned as those two.
+        var syntheticArguments = new HashSet<SyntaxNode>();
+        // Take(range) directly on an array or a List<T>, with literal bounds (a, ^a, or none) (Take.cs, Take.SpeedOpt.cs, v10.0.0): a range that is empty by its bounds is the empty sequence; two bounds from the start are the IList skip-take partition of [a, b),
+        // which is what Skip(a) followed by Take(b - a) builds; a bound from the end is turned into an index with the count of the source (an array or a List is countable: TryGetNonEnumeratedCount), as TakeRangeFromEndIterator does
+        // when it enumerates, and then it is the same partition. The count is read from the source variable, which has no effect; a null source is refused by the helper before the arguments are read.
         if (steps[0].Method.Name == "Take" && steps[0].Parameters.Length == 1 && steps[0].Parameters[0].Type is { Name: "Range" } rangeType && rangeType.ContainingNamespace.ToDisplayString() == "System" && steps[0].Args.Count == 1
-            && steps[0].Args[0].Expression is RangeExpressionSyntax { RightOperand: LiteralExpressionSyntax { Token.Value: int rangeEnd } } range && (range.LeftOperand == null || range.LeftOperand is LiteralExpressionSyntax { Token.Value: int }) && steps.Count > 1
-            && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)))
+            && steps[0].Args[0].Expression is RangeExpressionSyntax range && steps.Count > 1 && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType))
+            && RangeBound(range.LeftOperand, 0, out var rangeStart, out var startFromEnd) && RangeBound(range.RightOperand, 0, out var rangeEnd, out var endFromEnd, absentFromEnd: true))
         {
-            var rangeStart = range.LeftOperand is LiteralExpressionSyntax { Token.Value: int startValue } ? startValue : 0;
             var enumerable = model.Compilation.GetTypeByMetadataName("System.Linq.Enumerable")!;
             IMethodSymbol Constructed(string operatorName) => enumerable.GetMembers(operatorName).OfType<IMethodSymbol>().First(m => m.Parameters.Length == 2 && m.Parameters[1].Type.SpecialType == SpecialType.System_Int32).Construct(steps[0].Input);
-            Step Literal(IMethodSymbol method, int value) => new Step(method, steps[0].Node, steps[0].Input, steps[0].Output, SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(value)))), method.Parameters.Skip(1).ToArray());
+            Step Counted(IMethodSymbol method, string expression)
+            {
+                var argument = SyntaxFactory.ParseExpression(expression);
+                syntheticArguments.Add(argument);
+                return new Step(method, steps[0].Node, steps[0].Input, steps[0].Output, SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(argument)), method.Parameters.Skip(1).ToArray());
+            }
             var take = Constructed("Take");
-            var replacementSteps = rangeStart >= rangeEnd ? new List<Step> { Literal(take, 0) } : rangeStart == 0 ? new List<Step> { Literal(take, rangeEnd) } : new List<Step> { Literal(Constructed("Skip"), rangeStart), Literal(take, rangeEnd - rangeStart) };
-            steps.RemoveAt(0);
-            steps.InsertRange(0, replacementSteps);
+            List<Step>? replacementSteps = null;
+            if (startFromEnd ? rangeStart == 0 || endFromEnd && rangeEnd >= rangeStart : !endFromEnd && rangeStart >= rangeEnd) replacementSteps = [Counted(take, "0")];
+            else if (!startFromEnd && !endFromEnd) replacementSteps = rangeStart == 0 ? [Counted(take, rangeEnd.ToString(System.Globalization.CultureInfo.InvariantCulture))] : [Counted(Constructed("Skip"), rangeStart.ToString(System.Globalization.CultureInfo.InvariantCulture)), Counted(take, (rangeEnd - rangeStart).ToString(System.Globalization.CultureInfo.InvariantCulture))];
+            else if (Unparenthesized(cursor) is IdentifierNameSyntax sourceVariable && model.GetSymbolInfo(sourceVariable).Symbol is ILocalSymbol or IParameterSymbol)
+            {
+                var count = $"({sourceVariable.Identifier.ValueText} == null ? 0 : {sourceVariable.Identifier.ValueText}.{(sourceType is IArrayTypeSymbol ? "Length" : "Count")})";
+                var from = $"global::System.Math.Max(0, {(startFromEnd ? $"{count} - {rangeStart}" : rangeStart.ToString(System.Globalization.CultureInfo.InvariantCulture))})";
+                var to = $"global::System.Math.Min({count}, {(endFromEnd ? $"{count} - {rangeEnd}" : rangeEnd.ToString(System.Globalization.CultureInfo.InvariantCulture))})";
+                replacementSteps = [Counted(Constructed("Skip"), from), Counted(take, $"global::System.Math.Max(0, {to} - {from})")];
+            }
+            if (replacementSteps != null)
+            {
+                steps.RemoveAt(0);
+                steps.InsertRange(0, replacementSteps);
+            }
+        }
+        // Take(a..b) after Where stages (an iterator): the BCL takes the range of an iterator as Take(b) followed by Skip(a) (TakeIteratorRange), over the same first b elements of the Where, whatever the source is.
+        var rangeAt = steps.FindIndex(s => s.Method.Name == "Take" && s.Parameters.Length == 1 && s.Parameters[0].Type is { Name: "Range" } rt && rt.ContainingNamespace.ToDisplayString() == "System");
+        if (rangeAt > 0 && steps.Take(rangeAt).All(s => s.Method.Name == "Where") && steps[rangeAt].Args.Count == 1 && steps[rangeAt].Args[0].Expression is RangeExpressionSyntax laterRange && rangeAt < steps.Count - 1
+            && RangeBound(laterRange.LeftOperand, 0, out var laterStart, out var laterStartFromEnd) && RangeBound(laterRange.RightOperand, 0, out var laterEnd, out var laterEndFromEnd, absentFromEnd: true) && !laterStartFromEnd && !laterEndFromEnd)
+        {
+            var enumerable = model.Compilation.GetTypeByMetadataName("System.Linq.Enumerable")!;
+            IMethodSymbol Constructed(string operatorName) => enumerable.GetMembers(operatorName).OfType<IMethodSymbol>().First(m => m.Parameters.Length == 2 && m.Parameters[1].Type.SpecialType == SpecialType.System_Int32).Construct(steps[rangeAt].Input);
+            Step Literal(IMethodSymbol method, int value) => new Step(method, steps[rangeAt].Node, steps[rangeAt].Input, steps[rangeAt].Output, SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(value)))), method.Parameters.Skip(1).ToArray());
+            syntheticArguments.Add(steps[rangeAt].Node);
+            var laterSteps = laterStart >= laterEnd ? [Literal(Constructed("Take"), 0)] : laterStart == 0 ? [Literal(Constructed("Take"), laterEnd)] : new List<Step> { Literal(Constructed("Take"), laterEnd), Literal(Constructed("Skip"), laterStart) };
+            steps.RemoveAt(rangeAt);
+            steps.InsertRange(rangeAt, laterSteps);
         }
         // A List<T> source whose chain starts with Skip or Take: the leading run of Skip, Take and Select is the BCL's IList partition iterator (QueryPlanner.ListPartition.cs).
         var runLength = 0;
@@ -781,7 +821,7 @@ internal static partial class QueryPlanner
                 // Non-lambda argument expressions can change the timing of source validation.
                 // The inner sequence and the comparer of a join or a GroupBy are evaluated as arguments of that call, in order after the source, exactly where the BCL evaluates them (the call is the first stage, so no earlier stage can throw before them): any expression without LINQ in it.
                 var innerOperand = i == 0 && (joinKind != null || groupBy) && args[a].Expression is not LambdaExpressionSyntax && !args[a].Expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(n => IsFrameworkLinq(model.GetSymbolInfo(n).Symbol));
-                if (!innerOperand && !(indexChain && IndexOperand(args[a].Expression)) && args[a].Expression is not LambdaExpressionSyntax && !(p.OriginalDefinition.Type.TypeKind == TypeKind.Delegate && DelegateOperand(args[a].Expression, model)) && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax } && !IsFrameworkComparerMember(args[a].Expression, model)) return false;
+                if (!innerOperand && !(indexChain && IndexOperand(args[a].Expression)) && !(syntheticArguments.Count != 0 && !model.Compilation.ContainsSyntaxTree(args[a].Expression.SyntaxTree)) && args[a].Expression is not LambdaExpressionSyntax && !(p.OriginalDefinition.Type.TypeKind == TypeKind.Delegate && DelegateOperand(args[a].Expression, model)) && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax } && !IsFrameworkComparerMember(args[a].Expression, model)) return false;
                 if (args[a].Expression is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier).Symbol is not (ILocalSymbol or IParameterSymbol) && !(p.OriginalDefinition.Type.TypeKind == TypeKind.Delegate && DelegateOperand(identifier, model))) return false;
                 // A hoisted argument is converted when the helper is called, ahead of every check an earlier stage performs; the BCL converts it only when its own call is reached. A user-defined conversion can have effects, so it stays on the BCL path.
                 if (args[a].Expression is IdentifierNameSyntax && model.GetConversion(args[a].Expression).IsUserDefined)
