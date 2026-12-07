@@ -647,7 +647,7 @@ internal static class QueryPlanner
                         var lookupType = $"global::LinqLiteLookup<{keyName}, {lookupElement}>";
                         // An array is read by index (the enumerator of an array reads the elements live in the same order, and allocates; the hosted benchmark shows the interface calls of the enumerator in the join rows).
                         var buildStep = $"var __k = {buildKey}(__x); {(keyCanBeNull ? "if (__k is not null) " : "")}__lookup.GetGrouping(__k, true)!.Add(__x);";
-                        var build = $"__lookup = new {lookupType}({comparerText}); if ((object){buildSequence} is {TypeName(step.Method.TypeArguments[right ? 0 : 1])}[] __xs) {{ for (int __xi = 0; __xi < __xs.Length; __xi++) {{ var __x = __xs[__xi]; {buildStep} }} }} else foreach (var __x in {buildSequence}) {{ {buildStep} }}";
+                        var build = $"__lookup = new {lookupType}({comparerText}); if ((object){buildSequence} is {ArrayOf(step.Method.TypeArguments[right ? 0 : 1])} __xs) {{ for (int __xi = 0; __xi < __xs.Length; __xi++) {{ var __x = __xs[__xi]; {buildStep} }} }} else foreach (var __x in {buildSequence}) {{ {buildStep} }}";
                         if (driveIsArray)
                         {
                             // An array has no enumerator to reimplement and none is allocated; the lookup is allocated when the first element exists (an empty outer array allocates nothing).
@@ -691,6 +691,18 @@ internal static class QueryPlanner
             helper = $"internal static {sortedType}[] Query{id}({sortedType}[] __source) {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); var __sorted = new {sortedType}[__source.Length]; global::System.Array.Copy(__source, __sorted, __source.Length); global::System.Array.Sort(__sorted);{(steps[0].Method.Name == "OrderDescending" ? " global::System.Array.Reverse(__sorted);" : string.Empty)} return __sorted; }}";
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({SourceText(cursor)})");
             reason = "integral Order/OrderDescending: one exact-size copy sorted in place";
+            return true;
+        }
+        // GroupBy(key).Count() over a primitive key: the number of distinct keys is the count of a set of keys, and the key selector is called once per element in source order, as the BCL's lookup does.
+        if (groupKeysOnly)
+        {
+            var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
+            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            var keySequence = sourceType is IArrayTypeSymbol ? "__source" : $"(global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>)__source";
+            helper = $"internal static int Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); " +
+                $"var __keySet = new global::System.Collections.Generic.HashSet<{TypeName(steps[0].Method.TypeArguments[1])}>(); foreach (var __value in {keySequence}) {{ __keySet.Add(__arg0_0(__value)); }} return __keySet.Count; }}";
+            replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
+            reason = "GroupBy(key).Count() over a primitive key: the distinct keys are counted in a set";
             return true;
         }
         // Chunk directly on an array: no user code runs between the reads, so each chunk is one exact-size copy (the streaming growth policy of the general
@@ -835,8 +847,7 @@ internal static class QueryPlanner
             var groupComparer = shape.Comparer >= 0 ? $"__arg0_{shape.Comparer}" : "null";
             // The BCL (Lookup.Create) reads the whole source on the first MoveNext: the key selector, the group lookup or creation (hashing, comparer calls), then the element selector, per element.
             var groupSequence = sourceType is IArrayTypeSymbol ? "__source" : $"(global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>)__source";
-            if (groupKeysOnly) body.AppendLine($"var __keySet = new global::System.Collections.Generic.HashSet<{groupKey}>(); foreach (var __value in {groupSequence}) {{ __keySet.Add(__arg0_0(__value)); }}");
-            else body.AppendLine($"var __lookup = new global::LinqLiteLookup<{groupKey}, {groupElement}>({groupComparer}); foreach (var __value in {groupSequence}) {{ __lookup.GetGrouping(__arg0_0(__value), true)!.Add({(shape.Element >= 0 ? $"__arg0_{shape.Element}(__value)" : "__value")}); }}{(groupCapacity ? $" __result = new global::System.Collections.Generic.List<{elementType}>(__lookup.Count);" : "")}");
+            body.AppendLine($"var __lookup = new global::LinqLiteLookup<{groupKey}, {groupElement}>({groupComparer}); foreach (var __value in {groupSequence}) {{ __lookup.GetGrouping(__arg0_0(__value), true)!.Add({(shape.Element >= 0 ? $"__arg0_{shape.Element}(__value)" : "__value")}); }}{(groupCapacity ? $" __result = new global::System.Collections.Generic.List<{elementType}>(__lookup.Count);" : "")}");
         }
         if (steps.Count == 1 && last.Args.Count == 0 && terminal is "Any" or "Count")
         {
@@ -864,7 +875,7 @@ internal static class QueryPlanner
         string KeyOf(int j, string element) => steps[bufferStart + j].Method.Name is "Order" or "OrderDescending" ? element : $"__arg{bufferStart + j}_0({element})";
         // A count over an array or a List<T> through stages that never produce more elements than they read cannot pass int.MaxValue (a long count cannot pass long.MaxValue), so the increment needs no overflow check;
         // the BCL's span path does not check either, and the check cost the hosted benchmark one compare per element (count-predicate 0.87x).
-        var boundedCount = longCount || groupKeysOnly || !concat && !groupBy && joinKind == null && manyCount == 0 && (sourceType is IArrayTypeSymbol || sourceType is INamedTypeSymbol { OriginalDefinition.MetadataName: "List`1" })
+        var boundedCount = longCount || !concat && !groupBy && joinKind == null && manyCount == 0 && (sourceType is IArrayTypeSymbol || sourceType is INamedTypeSymbol listType && SymbolEqualityComparer.Default.Equals(listType.OriginalDefinition, model.Compilation.GetTypeByMetadataName("System.Collections.Generic.List`1")))
             && steps.Take(steps.Count - 1).All(s => s.Method.Name is "Where" or "Select" or "Skip" or "Take" or "TakeWhile" or "SkipWhile" or "Reverse" or "Distinct" or "DistinctBy" or "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" or "Order" or "OrderDescending" or "Cast" or "OfType" or "Except" or "Intersect" or "ExceptBy" or "IntersectBy");
         var sortedBuffer = bufferCount != 0 && steps[bufferStart].Method.Name != "Reverse";
         // One key of an integral type with the default comparer: the stable order is the order of (key, index), so one 64-bit value per element ((key << 32) | index) sorted as a primitive span gives the same
@@ -917,8 +928,8 @@ internal static class QueryPlanner
                     var wide = unsignedKey ? "ulong" : "long";
                     body.AppendLine($"__keys0 = global::System.Buffers.ArrayPool<{wide}>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __keys0[__i] = (({wide})({keyValue}) << 32) | (uint)__i;");
                     body.AppendLine("global::System.MemoryExtensions.Sort(new global::System.Span<" + wide + ">(__keys0, 0, __bn));");
-                    body.AppendLine("__indexes = global::System.Buffers.ArrayPool<int>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __indexes[__i] = unchecked((int)__keys0[__i]);");
-                    body.AppendLine($"global::System.Buffers.ArrayPool<{wide}>.Shared.Return(__keys0); __keys0 = null!;");
+                    // The index of each element is the low half of its sorted word and is read from there while the elements are consumed (no second array, no second pass); the words hold keys, so the finally
+                    // block returns the array cleared after the consumption (or when the query is abandoned).
                 }
                 else
                 {
@@ -947,10 +958,10 @@ internal static class QueryPlanner
             }
         }
         // Both operands are arrays: read by index. The earlier shape enumerated an IEnumerable<T>[] of the two operands, which allocated the segment array and an enumerator per operand (32 bytes more than the BCL on Union.ToArray).
-        if (concat) body.AppendLine($"for (int __seg = 0; __seg < 2; __seg++) {{ {TypeName(steps[0].Input)}[] __arr = __seg == 0 ? __source : ({TypeName(steps[0].Input)}[])__arg0_0;");
+        if (concat) body.AppendLine($"for (int __seg = 0; __seg < 2; __seg++) {{ {ArrayOf(steps[0].Input)} __arr = __seg == 0 ? __source : ({ArrayOf(steps[0].Input)})__arg0_0;");
         if (zip) body.AppendLine("for (int __z = 0; __z < __source.Length && __z < __second.Length; __z++) { var __item = __arg0_1(__source[__z], __second[__z]);");
-        else if (bufferCount != 0) body.AppendLine($"for (int __bi = 0; __bi < __bn; __bi++) {{ var __item = __buffer[{(steps[bufferStart].Method.Name == "Reverse" ? "__bi" : "__indexes[__bi]")}];");
-        else body.AppendLine($"{(groupBy ? (groupKeysOnly ? "foreach (var __item in __keySet) {" : "foreach (var __item in __lookup) {") : concat ? $"for (int __ci = 0; __ci < __arr.Length; __ci++) {{ {TypeName(steps[0].Input)} __item = __arr[__ci];" : joinHeader.Length != 0 ? joinHeader : "foreach (var __item in __source) {")}");
+        else if (bufferCount != 0) body.AppendLine($"for (int __bi = 0; __bi < __bn; __bi++) {{ var __item = __buffer[{(steps[bufferStart].Method.Name == "Reverse" ? "__bi" : compositeKey ? "unchecked((int)__keys0[__bi])" : "__indexes[__bi]")}];");
+        else body.AppendLine($"{(groupBy ? "foreach (var __item in __lookup) {" : concat ? $"for (int __ci = 0; __ci < __arr.Length; __ci++) {{ {TypeName(steps[0].Input)} __item = __arr[__ci];" : joinHeader.Length != 0 ? joinHeader : "foreach (var __item in __source) {")}");
         body.Append(joinBuild);
         body.Append(joinOpen);
         body.Append(operations);

@@ -6,6 +6,18 @@ using System.Linq;
 // Batch 23 (benchmark-driven changes of the emitters): one key of an integral type is sorted as one 64-bit value per element ((key << 32) | index), a count over an array or a list through stages that
 // cannot grow the sequence is not overflow-checked, Union and Concat read their two array operands by index, a Join builds its lookup from an array inner by index, and GroupBy(key).Count() with a
 // primitive key counts distinct keys in a set. Every row prints the result and the trace of every traced selector, so Baseline and Soft must agree on values, order, ties and exceptions.
+namespace Corpus23
+{
+    // A user type named List<T>: the count over it may not be unchecked (only the framework List<T> is bounded by an int length), whatever its name.
+    internal sealed class List<T> : IEnumerable<T>
+    {
+        private readonly T[] items;
+        internal List(params T[] items) { this.items = items; }
+        public IEnumerator<T> GetEnumerator() { foreach (var item in items) yield return item; }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+}
+
 internal static partial class Program
 {
     static void Batch23()
@@ -78,6 +90,14 @@ internal static partial class Program
         Outcome("b23-join-count", () => Show(a.Join(b, x => x % 3, y => y % 3, (x, y) => x + y).Count()));
         Outcome("b23-rightjoin-array", () => Show(a.RightJoin(b, x => x % 3, y => y % 3, (x, y) => x * 10 + y).ToArray()));
         Outcome("b23-leftjoin-array", () => Show(a.LeftJoin(b, x => x % 5, y => y % 5, (x, y) => x * 10 + y).ToArray()));
+        // Arrays of rectangular arrays (the element type int[,] prints its rank specifier before the outer one) and a user type named List<T>.
+        int[][,] grids = { new int[1, 2], new int[2, 1] };
+        int[][,] moreGrids = { grids[0], new int[3, 1] };
+        var userList = new Corpus23.List<int>(1, 2, 3, 4);
+        Outcome("b23-concat-grids", () => Show(grids.Concat(moreGrids).ToArray().Length));
+        Outcome("b23-union-grids", () => Show(grids.Union(moreGrids).ToArray().Length));
+        Outcome("b23-join-grids", () => Show(grids.Join(moreGrids, g => g.Length, h => h.Length, (g, h) => g.Length + h.Length).ToArray()));
+        Outcome("b23-count-user-list", () => Show(userList.Count(x => x > 1)));
         // GroupBy(key).Count() over primitive keys.
         Outcome("b23-groupby-count-int", () => Show(n.GroupBy(x => x % 3).Count()));
         Outcome("b23-groupby-count-long", () => Show(n.GroupBy(x => (long)x * 3).Count()));
