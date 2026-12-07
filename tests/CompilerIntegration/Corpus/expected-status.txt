@@ -171,11 +171,12 @@ Program.cs:14 Compiled static IEnumerable<int> EscapeNull() => ((int[])null).Whe
 Program.cs:13 Compiled static IEnumerable<int> EscapeList(List<int> source, int min) { return source.Where(x => x > min).Select(x => x * 2); }
 Program.cs:12 Compiled static IEnumerable<int> EscapeArray(int[] source, int min) => source.Where(x => x > min).Select(x => x * 3 + 1);
 Program.cs:11 Compiled static IEnumerable<int> Deferred(List<int> source, int min) => source.Where(x => x > min).Select(x => x * 3);
-ReviewCases.cs:78 Compiled var kept = rows.Where(row => row.Value > 0).ToArray();
-ReviewCases.cs:72 Compiled try { rows.Where(row => row.Value == 2 ? throw new ReviewProbe() : true).ToArray(); }
-ReviewCases.cs:64 Fallback try { skipped = string.Join(",", new[] { 1, 2, 3 }.Select(value => { seen.Add(value); if (value == 1) throw new ReviewProbe(); return value * 10; }).Skip(1).Take(1).ToArray()); }
-ReviewCases.cs:59 Fallback try { skipped = string.Join(",", new[] { 1, 2 }.Select(value => { seen.Add(value); if (value == 1) throw new ReviewProbe(); return value * 10; }).Skip(1).ToArray()); }
-ReviewCases.cs:54 Fallback var splitAny = split.Any(value => split.Matches(value));
+ReviewCases.cs:102 Compiled var kept = rows.Where(row => row.Value > 0).ToArray();
+ReviewCases.cs:96 Compiled try { rows.Where(row => row.Value == 2 ? throw new ReviewProbe() : true).ToArray(); }
+ReviewCases.cs:88 Fallback try { skipped = string.Join(",", new[] { 1, 2, 3 }.Select(value => { seen.Add(value); if (value == 1) throw new ReviewProbe(); return value * 10; }).Skip(1).Take(1).ToArray()); }
+ReviewCases.cs:83 Fallback try { skipped = string.Join(",", new[] { 1, 2 }.Select(value => { seen.Add(value); if (value == 1) throw new ReviewProbe(); return value * 10; }).Skip(1).ToArray()); }
+ReviewCases.cs:78 Fallback var alternateAny = alternateSource.Any(value => alternate.Matches(value));
+ReviewCases.cs:73 Fallback var splitAny = split.Any(value => split.Matches(value));
 strict-set/Program.cs:19 Compiled static bool Probe(int[] values) => values.Where(x => x > 10).Select(x => x * 2).Any(x => x > 100);
 strict-set/Program.cs:10 Compiled Console.WriteLine("strict-count:" + values.Count());
 strict-set/Program.cs:9 Compiled Console.WriteLine("strict-any:" + values.Any());

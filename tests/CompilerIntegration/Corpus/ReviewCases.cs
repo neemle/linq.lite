@@ -26,6 +26,25 @@ internal sealed class SplitSequence : IEnumerable<int>
     }
 }
 
+// An interface that redeclares GetEnumerator: a foreach over this static type binds the redeclared method, BCL LINQ enumerates IEnumerable<int> (A-F1).
+internal interface IAlternateSequence : IEnumerable<int> { new IEnumerator<int> GetEnumerator(); }
+
+internal sealed class AlternateSequence : IAlternateSequence
+{
+    private readonly List<string> trace = new();
+    internal string Trace => string.Join(",", trace);
+    internal bool Matches(int value) { trace.Add("predicate:" + value); return value == 7; }
+    public IEnumerator<int> GetEnumerator() => Enumerate("pattern", 0);
+    IEnumerator<int> IEnumerable<int>.GetEnumerator() => Enumerate("interface", 7);
+    IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable<int>)this).GetEnumerator();
+    private IEnumerator<int> Enumerate(string entry, int value)
+    {
+        trace.Add(entry);
+        try { yield return value; }
+        finally { trace.Add("dispose"); }
+    }
+}
+
 // Counts ArrayPool rent/return events written by the calling thread inside a Begin/End window (L-F2).
 internal sealed class PoolWatch : EventListener
 {
@@ -53,6 +72,11 @@ internal static partial class Program
         var split = new SplitSequence();
         var splitAny = split.Any(value => split.Matches(value));
         Value("split-any", splitAny + "|" + split.Trace);
+
+        var alternate = new AlternateSequence();
+        IAlternateSequence alternateSource = alternate;
+        var alternateAny = alternateSource.Any(value => alternate.Matches(value));
+        Value("split-interface-any", alternateAny + "|" + alternate.Trace);
 
         var seen = new List<int>();
         string skipped;

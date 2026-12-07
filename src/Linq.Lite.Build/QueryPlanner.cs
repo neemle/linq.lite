@@ -31,20 +31,36 @@ internal static class QueryPlanner
     internal static string SourceText(ExpressionSyntax node) => Overrides != null && Overrides.TryGetValue(node, out var text) ? text : node.ToString();
     internal static bool IsOverridden(SyntaxNode node) => Overrides != null && Overrides.ContainsKey(node);
 
-    // A generated foreach binds the public pattern GetEnumerator of the concrete source type, while BCL LINQ enumerates the IEnumerable<T> interface.
-    // They are one sequence for arrays, interfaces, framework collections, types without a pattern method, and types whose public method implements the interface.
-    internal static bool EnumeratesThroughOneSequence(ITypeSymbol source)
+    // A generated foreach binds the GetEnumerator member of the static source type, while BCL LINQ enumerates the IEnumerable<T> interface.
+    // They are one sequence for arrays, interfaces that redeclare nothing, a short list of framework collections identified by their resolved symbol
+    // (never by an assembly name a project can choose), types without a pattern method, and types whose public method implements the interface.
+    private static readonly string[] FrameworkCollections =
+        ["System.Collections.Generic.List`1", "System.Collections.Generic.Dictionary`2", "System.Collections.Generic.HashSet`1", "System.Collections.Generic.Queue`1",
+         "System.Collections.Generic.Stack`1", "System.Collections.Generic.LinkedList`1", "System.Collections.Generic.SortedSet`1", "System.Collections.Generic.SortedDictionary`2"];
+
+    internal static bool EnumeratesThroughOneSequence(ITypeSymbol source, Compilation compilation)
     {
-        if (source is not INamedTypeSymbol { TypeKind: not TypeKind.Interface } named) return true;
-        if (named.ContainingAssembly?.Identity.Name is { } assembly && (assembly == "System.Private.CoreLib" || assembly.StartsWith("System.", StringComparison.Ordinal))) return true;
-        IMethodSymbol? pattern = null;
-        for (INamedTypeSymbol? type = named; type != null && pattern == null; type = type.BaseType)
-            pattern = type.GetMembers("GetEnumerator").OfType<IMethodSymbol>().FirstOrDefault(m => !m.IsStatic && m.Parameters.Length == 0 && m.TypeParameters.Length == 0 && m.DeclaredAccessibility == Accessibility.Public && m.ExplicitInterfaceImplementations.Length == 0);
-        if (pattern == null) return true;
-        foreach (var contract in named.AllInterfaces.Where(i => i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T))
-            if (contract.GetMembers("GetEnumerator").FirstOrDefault() is not { } member || named.FindImplementationForInterfaceMember(member) is not { } implementation || !SymbolEqualityComparer.Default.Equals(implementation.OriginalDefinition, pattern.OriginalDefinition))
-                return false;
-        return true;
+        switch (source)
+        {
+            case IArrayTypeSymbol: return true;
+            case ITypeParameterSymbol parameter: return parameter.ConstraintTypes.All(c => EnumeratesThroughOneSequence(c, compilation));
+            case INamedTypeSymbol { TypeKind: TypeKind.Interface } contract:
+                // Any GetEnumerator declared on the interface or one it inherits, other than the two framework declarations, is a hiding member that foreach would bind.
+                return !contract.AllInterfaces.Add(contract).Any(i => i.OriginalDefinition.SpecialType is not (SpecialType.System_Collections_Generic_IEnumerable_T or SpecialType.System_Collections_IEnumerable)
+                    && i.GetMembers("GetEnumerator").OfType<IMethodSymbol>().Any(m => m.Parameters.Length == 0));
+            case INamedTypeSymbol named:
+                if (named.SpecialType == SpecialType.System_String) return true;
+                if (FrameworkCollections.Any(n => compilation.GetTypeByMetadataName(n) is { } known && SymbolEqualityComparer.Default.Equals(known, named.OriginalDefinition) && !known.Locations.Any(l => l.IsInSource))) return true;
+                IMethodSymbol? pattern = null;
+                for (INamedTypeSymbol? type = named; type != null && pattern == null; type = type.BaseType)
+                    pattern = type.GetMembers("GetEnumerator").OfType<IMethodSymbol>().FirstOrDefault(m => !m.IsStatic && m.Parameters.Length == 0 && m.TypeParameters.Length == 0 && m.DeclaredAccessibility == Accessibility.Public && m.ExplicitInterfaceImplementations.Length == 0);
+                if (pattern == null) return true;
+                foreach (var contract in named.AllInterfaces.Where(i => i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T))
+                    if (contract.GetMembers("GetEnumerator").FirstOrDefault() is not { } member || named.FindImplementationForInterfaceMember(member) is not { } implementation || !SymbolEqualityComparer.Default.Equals(implementation.OriginalDefinition, pattern.OriginalDefinition))
+                        return false;
+                return true;
+            default: return true;
+        }
     }
 
     // A terminal operator in the middle of a chain (for example ToDictionary followed by OrderBy) is rewritten as
@@ -108,7 +124,7 @@ internal static class QueryPlanner
         var terminal = longCount ? "Count" : steps[^1].Method.Name;
         if (terminal is "ElementAt" or "ElementAtOrDefault" && steps.Take(steps.Count - 1).Any(p => p.Method.Name != "Where")) { reason = "BCL ElementAt may skip selector or partition work after other operators"; return false; }
         if (terminal == "ToHashSet" && !PureDefaultKey(steps[^1].Input)) { reason = "default equality may have observable side effects"; return false; }
-        if (!EnumeratesThroughOneSequence(sourceType))
+        if (!EnumeratesThroughOneSequence(sourceType, model.Compilation))
         { reason = "public GetEnumerator differs from the IEnumerable<T> implementation: BCL enumerates the interface"; return false; }
         if (!Terminals.Contains(terminal)) return DeferredPlanner.TryRewrite(root, model, id, out replacement, out helper, out reason);
         if (steps.Count == 1 && (terminal is "Any" or "Count") && steps[0].Args.Count == 0 && sourceType is INamedTypeSymbol sourceEnumerable && sourceEnumerable.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
