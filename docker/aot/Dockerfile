@@ -24,8 +24,12 @@ FROM host AS publish-lib
 ARG RID
 COPY samples/LinqLiteDemo samples/LinqLiteDemo
 RUN dotnet publish samples/LinqLiteDemo/LinqLiteDemo.csproj -c Release -r ${RID} -p:PublishAot=true -p:StaticExecutable=true -p:LinqLiteUseExistingHost=true -p:TreatWarningsAsErrors=true -o /out
-# The build report of the rewrite (every site, its status and reason): the benchmark report shows which workloads were compiled and which stay on the BCL.
-RUN cp "$(find samples/LinqLiteDemo/obj -name report.json | head -n 1)" /out/report.json
+
+# The build report of the rewrite (every site, its status and reason) is kept out of the publish stage on purpose: a missing or second report must not fail the library image that aot-demo builds. The
+# target `report` carries exactly the report of this publish (the intermediate output of the demo project for the release configuration and the runtime identifier), for the benchmark's evidence gate.
+FROM publish-lib AS report-source
+ARG RID
+RUN cp "samples/LinqLiteDemo/obj/Release/net10.0/${RID}/linqlite/report.json" /out/report.json
 
 FROM toolchain AS publish-baseline
 ARG RID
@@ -44,7 +48,6 @@ FROM toolchain AS instr
 RUN apk add --no-cache valgrind=3.25.1-r1
 COPY --from=publish-lib /out/LinqLiteDemo /measure/lib
 COPY --from=publish-lib /out/LinqLiteDemo.dbg /measure/lib.dbg
-COPY --from=publish-lib /out/report.json /measure/report.json
 COPY --from=publish-baseline /out/LinqLiteDemoBaseline /measure/baseline
 COPY --from=publish-baseline /out/LinqLiteDemoBaseline.dbg /measure/baseline.dbg
 
@@ -57,3 +60,6 @@ FROM scratch AS lib
 COPY --from=publish-lib /out/LinqLiteDemo /linq-lite-demo
 USER 65532:65532
 ENTRYPOINT ["/linq-lite-demo"]
+
+FROM scratch AS report
+COPY --from=report-source /out/report.json /report.json

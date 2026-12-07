@@ -1,0 +1,133 @@
+# Disassembly behind the count-predicate finding (arm64, NativeAOT, before the change of batch 23)
+
+Taken with objdump -d from the stripped binaries of the first local benchmark build (library first, then the plain build's System.Linq Count<int>(predicate)); the generated loop has `adds` + `b.vs` (checked increment), the BCL loop a plain `add`.
+
+Disassembly of section __managedcode:
+
+0000000000079ce0 <__managedcode+0x2e60>:
+   79ce0:	stp	x29, x30, [sp, #-48]!
+   79ce4:	stp	x19, x20, [sp, #16]
+   79ce8:	stp	x21, x22, [sp, #32]
+   79cec:	mov	x29, sp
+   79cf0:	mov	x19, x1
+   79cf4:	mov	w20, wzr
+   79cf8:	cbz	x0, 79d48 <V1.0@@V1.0+0x79d48>
+   79cfc:	ldr	w21, [x0, #8]
+   79d00:	cmp	w21, #0x0
+   79d04:	b.le	79d34 <V1.0@@V1.0+0x79d34>
+   79d08:	add	x22, x0, #0x10
+   79d0c:	ldr	w1, [x22]
+   79d10:	ldr	x0, [x19, #8]
+   79d14:	ldr	x2, [x19, #32]
+   79d18:	blr	x2
+   79d1c:	cbz	w0, 79d28 <V1.0@@V1.0+0x79d28>
+   79d20:	adds	w20, w20, #0x1
+   79d24:	b.vs	79d58 <V1.0@@V1.0+0x79d58>
+   79d28:	add	x22, x22, #0x4
+   79d2c:	sub	w21, w21, #0x1
+   79d30:	cbnz	w21, 79d0c <V1.0@@V1.0+0x79d0c>
+   79d34:	mov	w0, w20
+   79d38:	ldp	x21, x22, [sp, #32]
+   79d3c:	ldp	x19, x20, [sp, #16]
+   79d40:	ldp	x29, x30, [sp], #48
+   79d44:	ret
+   79d48:	adrp	x0, 189000 <DotNetRuntimeDebugHeader@@V1.0+0x17350>
+   79d4c:	add	x0, x0, #0x2f0
+   79d50:	bl	8b7f0 <V1.0@@V1.0+0x8b7f0>
+   79d54:	brk	#0xf000
+   79d58:	bl	bd460 <V1.0@@V1.0+0xbd460>
+   79d5c:	brk	#0xf000
+======
+Disassembly of section __managedcode:
+
+00000000000ec940 <__managedcode+0x75a60>:
+   ec940:	stp	x29, x30, [sp, #-64]!
+   ec944:	stp	x19, x20, [sp, #24]
+   ec948:	stp	x21, x22, [sp, #40]
+   ec94c:	str	x23, [sp, #56]
+   ec950:	mov	x29, sp
+   ec954:	mov	x19, x1
+   ec958:	cbz	x0, eca54 <V1.0@@V1.0+0xeca54>
+   ec95c:	cbz	x19, eca60 <V1.0@@V1.0+0xeca60>
+   ec960:	mov	w20, wzr
+   ec964:	ldr	x11, [x0]
+   ec968:	adrp	x1, 1af000 <DotNetRuntimeDebugHeader@@V1.0+0x2d078>
+   ec96c:	add	x1, x1, #0xa10
+   ec970:	cmp	x11, x1
+   ec974:	b.eq	eca04 <V1.0@@V1.0+0xeca04>  // b.none
+   ec978:	adrp	x11, 19c000 <DotNetRuntimeDebugHeader@@V1.0+0x1a078>
+   ec97c:	add	x11, x11, #0x250
+   ec980:	ldr	x16, [x11]
+   ec984:	blr	x16
+   ec988:	str	x0, [x29, #16]
+   ec98c:	adrp	x21, 19b000 <DotNetRuntimeDebugHeader@@V1.0+0x19078>
+   ec990:	add	x21, x21, #0xf00
+   ec994:	b	ec9cc <V1.0@@V1.0+0xec9cc>
+   ec998:	ldr	x0, [x29, #16]
+   ec99c:	adrp	x11, 19c000 <DotNetRuntimeDebugHeader@@V1.0+0x1a078>
+   ec9a0:	add	x11, x11, #0x420
+   ec9a4:	ldr	x16, [x11]
+   ec9a8:	blr	x16
+   ec9ac:	asr	w1, w0, #0
+   ec9b0:	ldr	x0, [x19, #8]
+   ec9b4:	ldr	x2, [x19, #32]
+   ec9b8:	blr	x2
+   ec9bc:	cbz	w0, ec9cc <V1.0@@V1.0+0xec9cc>
+   ec9c0:	ldr	x0, [x29, #16]
+   ec9c4:	adds	w20, w20, #0x1
+   ec9c8:	b.vs	ec9e4 <V1.0@@V1.0+0xec9e4>
+   ec9cc:	ldr	x0, [x29, #16]
+   ec9d0:	mov	x11, x21
+   ec9d4:	ldr	x16, [x11]
+   ec9d8:	blr	x16
+   ec9dc:	cbnz	w0, ec998 <V1.0@@V1.0+0xec998>
+   ec9e0:	b	ec9ec <V1.0@@V1.0+0xec9ec>
+   ec9e4:	bl	bbc80 <V1.0@@V1.0+0xbbc80>
+   ec9e8:	brk	#0xf000
+   ec9ec:	ldr	x0, [x29, #16]
+   ec9f0:	adrp	x11, 19b000 <DotNetRuntimeDebugHeader@@V1.0+0x19078>
+   ec9f4:	add	x11, x11, #0xbe0
+   ec9f8:	ldr	x16, [x11]
+   ec9fc:	blr	x16
+   eca00:	b	eca3c <V1.0@@V1.0+0xeca3c>
+   eca04:	add	x21, x0, #0x10
+   eca08:	ldr	w22, [x0, #8]
+   eca0c:	cmp	w22, #0x0
+   eca10:	b.le	eca3c <V1.0@@V1.0+0xeca3c>
+   eca14:	mov	x23, xzr
+   eca18:	ldr	w1, [x21, x23]
+   eca1c:	ldr	x0, [x19, #8]
+   eca20:	ldr	x2, [x19, #32]
+   eca24:	blr	x2
+   eca28:	cbz	w0, eca30 <V1.0@@V1.0+0xeca30>
+   eca2c:	add	w20, w20, #0x1
+   eca30:	add	x23, x23, #0x4
+   eca34:	sub	w22, w22, #0x1
+   eca38:	cbnz	w22, eca18 <V1.0@@V1.0+0xeca18>
+   eca3c:	mov	w0, w20
+   eca40:	ldr	x23, [sp, #56]
+   eca44:	ldp	x21, x22, [sp, #40]
+   eca48:	ldp	x19, x20, [sp, #24]
+   eca4c:	ldp	x29, x30, [sp], #64
+   eca50:	ret
+   eca54:	mov	w0, #0x11                  	// #17
+   eca58:	bl	80490 <V1.0@@V1.0+0x80490>
+   eca5c:	brk	#0xf000
+   eca60:	mov	w0, #0xc                   	// #12
+   eca64:	bl	80490 <V1.0@@V1.0+0x80490>
+   eca68:	brk	#0xf000
+   eca6c:	stp	x29, x30, [sp, #-64]!
+   eca70:	stp	x19, x20, [sp, #24]
+   eca74:	stp	x21, x22, [sp, #40]
+   eca78:	str	x23, [sp, #56]
+   eca7c:	ldr	x0, [x29, #16]
+   eca80:	cbz	x0, eca94 <V1.0@@V1.0+0xeca94>
+   eca84:	adrp	x11, 19b000 <DotNetRuntimeDebugHeader@@V1.0+0x19078>
+   eca88:	add	x11, x11, #0xbe0
+   eca8c:	ldr	x16, [x11]
+   eca90:	blr	x16
+   eca94:	ldr	x23, [sp, #56]
+   eca98:	ldp	x21, x22, [sp, #40]
+   eca9c:	ldp	x19, x20, [sp, #24]
+   ecaa0:	ldp	x29, x30, [sp], #64
+   ecaa4:	ret

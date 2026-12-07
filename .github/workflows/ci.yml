@@ -378,7 +378,7 @@ jobs:
   benchmark-publish:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    needs: lint
+    needs: [aot-demo, security]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: write

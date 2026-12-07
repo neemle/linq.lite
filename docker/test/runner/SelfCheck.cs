@@ -271,6 +271,29 @@ internal static class SelfCheck
         var irFailures = Bench.InstructionGate(library!, ir, statuses);
         Require(irFailures.Count == 1 && irFailures[0].StartsWith("a:", StringComparison.Ordinal), "the instruction gate must fail a compiled row above the tolerance and ignore a row kept on the BCL");
         Require(Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 1040 }, new Dictionary<string, double> { ["a"] = 1000 }), statuses).Count == 0, "the instruction gate failed within the tolerance");
+        // The instruction gate fails closed: a compiled row without a count, with a plain count of zero, or without a status is a failure, not a pass.
+        var okStatuses = new Dictionary<string, Bench.SiteStatus> { ["a"] = new("Compiled", "fused"), ["b"] = new("Compiled", "fused") };
+        Require(Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double> { ["b"] = 1000 }, new Dictionary<string, double> { ["a"] = 1000, ["b"] = 1000 }), okStatuses).Any(f => f.StartsWith("a:", StringComparison.Ordinal)), "a compiled row without a library instruction count passed the gate");
+        Require(Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 900, ["b"] = 1000 }, new Dictionary<string, double> { ["b"] = 1000 }), okStatuses).Any(f => f.StartsWith("a:", StringComparison.Ordinal)), "a compiled row without a plain instruction count passed the gate");
+        Require(Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 900, ["b"] = 1000 }, new Dictionary<string, double> { ["a"] = 0, ["b"] = 1000 }), okStatuses).Any(f => f.StartsWith("a:", StringComparison.Ordinal)), "a plain instruction count of zero passed the gate");
+        Require(Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = double.NaN, ["b"] = 1000 }, new Dictionary<string, double> { ["a"] = 1000, ["b"] = 1000 }), okStatuses).Any(f => f.StartsWith("a:", StringComparison.Ordinal)), "a non-finite instruction count passed the gate");
+        Require(Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 900, ["b"] = 1000 }, new Dictionary<string, double> { ["a"] = 1000, ["b"] = 1000 }), new Dictionary<string, Bench.SiteStatus> { ["a"] = new("Compiled", "fused") }).Any(f => f.StartsWith("b:", StringComparison.Ordinal)), "a row without a build status passed the gate");
+        Require(Bench.InstructionGate(library!, new Bench.Counts("incomplete", new Dictionary<string, double> { ["b"] = 1000 }, new Dictionary<string, double> { ["b"] = 1000 }, ["a: callgrind failed on /measure/lib with 2 iterations (exit 1): planted"]), okStatuses).Any(f => f.StartsWith("a: callgrind failed", StringComparison.Ordinal)), "a failed callgrind run of one workload was dropped instead of failing the gate");
+        Require(Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 1049, ["b"] = 1000 }, new Dictionary<string, double> { ["a"] = 1000, ["b"] = 1000 }), okStatuses).Count == 0 && Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 1060, ["b"] = 1000 }, new Dictionary<string, double> { ["a"] = 1000, ["b"] = 1000 }), okStatuses).Count == 1, "the 5% tolerance is not exact on both sides");
+        // Evidence as a whole: each way a piece goes missing fails, and the complete set passes.
+        var goodCounts = new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 900, ["b"] = 1000 }, new Dictionary<string, double> { ["a"] = 1000, ["b"] = 1000 });
+        var designed = new Bench.StatusMap { ["a"] = new("Compiled", "fused"), ["b"] = new("Fallback", "designed") };
+        Require(Bench.StatusGate(library!, designed, ["b"]).Count == 0 && Bench.Evidence(library!, designed, null, true, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 900 }, new Dictionary<string, double> { ["a"] = 1000 }), ["b"]).Count == 0, "complete evidence was refused");
+        Require(Bench.Evidence(library!, designed, null, false, null, ["b"]).Any(f => f.Contains("measurement image")), "an instrumented image that did not build passed (the counts are required evidence)");
+        Require(Bench.Evidence(library!, null, "the report image did not build", true, goodCounts, ["b"]).Count >= 2, "a missing build report passed");
+        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["a"] = new("Compiled", "fused"), ["b"] = new("Fallback", "x") }, []).Any(f => f.StartsWith("b:", StringComparison.Ordinal) && f.Contains("designed")), "a sixth fallback (not in the pinned list) passed");
+        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["a"] = new("Compiled", "fused"), ["b"] = new("Compiled", "x") }, ["b"]).Any(f => f.StartsWith("b:", StringComparison.Ordinal)), "a designed fallback that now compiles passed");
+        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["a"] = new("not reported", "no site"), ["b"] = new("Fallback", "x") }, ["b"]).Any(f => f.StartsWith("a:", StringComparison.Ordinal)), "an expected-compiled row that is not reported passed");
+        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["a"] = new("ambiguous", "2 sites"), ["b"] = new("Fallback", "x") }, ["b"]).Any(f => f.StartsWith("a:", StringComparison.Ordinal)), "an ambiguous attribution passed");
+        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["b"] = new("Fallback", "x") }, ["b"]).Any(f => f.StartsWith("a:", StringComparison.Ordinal)), "a measured workload with no marker line in the source passed");
+        Require(Bench.StatusGate(library!, null, ["b"]).Count == 1 && Bench.StatusGate(library!, designed, ["b", "gone"]).Any(f => f.StartsWith("gone:", StringComparison.Ordinal)), "a missing report or a designed fallback that is not measured passed");
+        var twoSites = Bench.Statuses("x\n  new(\"a\", \"f\", () => 1),\n  new(\"b\", \"f\", () => 2),\n", "{\"queries\":[{\"location\":\"/src/Program.cs:2\",\"status\":\"Compiled\",\"reason\":\"r\"},{\"location\":\"/src/Program.cs:2\",\"status\":\"Fallback\",\"reason\":\"r\"},{\"location\":\"/src/Program.cs:3\",\"status\":\"Fallback\",\"reason\":\"s\"}]}");
+        Require(twoSites["a"].Status == "ambiguous" && twoSites["b"].Status == "Fallback", "a line with two sites was not reported as ambiguous");
         var statusReport = Bench.Report(library!, plain!, noCounts, noStatic, new Dictionary<string, string>(), [], statuses);
         Require(statusReport.Contains("| library status |") && statusReport.Contains("- b: Fallback (designed)"), "the report does not show which workloads stay on the BCL");
         Pass("benchmark: the build report names compiled, fallback and unreported workloads, the instruction gate fails a compiled row above the tolerance and ignores fallback rows, and the report lists the rows that are not faster");
@@ -343,7 +366,7 @@ internal static class SelfCheck
         Require(!AotAgree(Pin.AotImageRef.Replace("@sha256:", "@sha256:0"), dockerfile) && !AotAgree(Pin.AotImageRef, dockerfile.Replace(Pin.AotImageRef, Pin.AotImageRef[..^1] + "0")) && !AotAgree(Pin.AotImageRef[..Pin.AotImageRef.IndexOf('@')], dockerfile), "NativeAOT image pin mutant accepted");
         var fromLines = dockerfile.Split('\n').Where(l => l.StartsWith("FROM ", StringComparison.Ordinal)).ToList();
         Require(fromLines.All(l => l.StartsWith("FROM scratch", StringComparison.Ordinal) || l.Contains("@sha256:", StringComparison.Ordinal) || l.Split(' ')[1] is "toolchain" or "host" or "publish-lib"), "a FROM line of docker/aot/Dockerfile is neither scratch, a digest, nor a stage of the file");
-        Require(Regex.IsMatch(dockerfile, @"FROM scratch AS lib\nCOPY --from=publish-lib /out/LinqLiteDemo /linq-lite-demo\nUSER 65532:65532\nENTRYPOINT \[""/linq-lite-demo""\]\n?$") && Regex.Matches(dockerfile, @"(?m)^FROM scratch AS (lib|baseline)$").Count == 2 && !Regex.IsMatch(dockerfile, @"FROM scratch AS \w+\n(?:(?!FROM ).*\n)*?(RUN|ADD|ENV) "), "the final stage must be FROM scratch with one COPY of the single file, a numeric user and the entrypoint, and no RUN, ADD or ENV");
+        Require(Regex.IsMatch(dockerfile, @"FROM scratch AS lib\nCOPY --from=publish-lib /out/LinqLiteDemo /linq-lite-demo\nUSER 65532:65532\nENTRYPOINT \[""/linq-lite-demo""\]\n\nFROM scratch AS report\nCOPY --from=report-source /out/report.json /report.json\n?$") && Regex.Matches(dockerfile, @"(?m)^FROM scratch AS (lib|baseline|report)$").Count == 3 && !Regex.IsMatch(dockerfile, @"FROM scratch AS \w+\n(?:(?!FROM ).*\n)*?(RUN|ADD|ENV) "), "the final stage must be FROM scratch with one COPY of the single file, a numeric user and the entrypoint, and no RUN, ADD or ENV");
         Pass("static scans V1 and pin agreement with mutants (build, network, pull, Dockerfile, digest in Pin.cs/README/global.json)");
     }
 
@@ -395,7 +418,15 @@ internal static class SelfCheck
             var at = text.IndexOf(from, start, StringComparison.Ordinal);
             return text[..at] + to + text[(at + from.Length)..];
         }
-        string WithoutJob(string job, string next) => text[..text.IndexOf("  " + job + ":\n", StringComparison.Ordinal)] + text[text.IndexOf("  " + next + ":\n", StringComparison.Ordinal)..];
+        string WithoutJob(string job, string next)
+        {
+            // The job from its header up to the next job header (or the end of the file); the header must be gone afterwards, or the mutant did not remove what it names.
+            var start = text.IndexOf("\n  " + job + ":\n", StringComparison.Ordinal) + 1;
+            var following = Regex.Match(text[(start + 1)..], @"\n  [a-z][a-z0-9-]*:\n");
+            var result = text[..start] + (following.Success ? text[(start + 1 + following.Index + 1)..] : string.Empty);
+            Require(start > 0 && !result.Contains("\n  " + job + ":\n", StringComparison.Ordinal) && result.Length < text.Length, $"the mutant that removes job {job} does not remove it");
+            return result;
+        }
         string UploadBlock(string artifact) => "      - name: Upload shard file\n" + Workflow.UploadUses + $"\n        with:\n          name: {artifact}\n          path: artifacts/shards/{artifact}.json\n          if-no-files-found: error\n          retention-days: 1\n";
         var DownloadBlock = "      - name: Download shard files\n" + Workflow.DownloadUses + "\n        with:\n          pattern: shard-*\n          path: artifacts/shards\n          merge-multiple: true\n";
         var mutants = new (string Name, string Text)[]
@@ -479,6 +510,9 @@ internal static class SelfCheck
             ("shard job runs another shard", InJob("integration-4", "linq-runner integration-4", "linq-runner integration-3")),
             ("gate runs the one-process stage", InJob("integration-gate", "linq-runner integration-gate", "linq-runner integration")),
             ("write permission on the gate job", InJob("integration-gate", "    steps:\n", "    permissions:\n      contents: write\n    steps:\n")),
+            ("publish job without the security job in its needs", InJob("benchmark-publish", "    needs: [aot-demo, security]\n", "    needs: aot-demo\n")),
+            ("publish job needing only lint", InJob("benchmark-publish", "    needs: [aot-demo, security]\n", "    needs: lint\n")),
+            ("publish job without needs", InJob("benchmark-publish", "    needs: [aot-demo, security]\n", string.Empty)),
             ("kept credentials on a shard job", InJob("integration-1", "persist-credentials: false", "persist-credentials: true")),
             ("artifact action with a secret", InJob("integration-gate", "          merge-multiple: true\n", "          merge-multiple: true\n          github-token: secrets.TOKEN\n")),
         };

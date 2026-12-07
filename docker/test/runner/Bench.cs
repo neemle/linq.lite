@@ -105,6 +105,7 @@ internal static class Bench
     // What the build report says about each workload. A workload is one `new("name", ...` line of the demo source; the report lists every site by `<path>/Program.cs:<line>` (an absolute path in the build container). A line with a Fallback site is kept on the BCL
     // (the row then compares the BCL with itself and must not be read as a result); a line with no site at all is reported as such.
     internal sealed record SiteStatus(string Status, string Reason);
+    internal sealed class StatusMap : Dictionary<string, SiteStatus> { }
 
     internal static Dictionary<string, SiteStatus> Statuses(string demoSource, string reportJson)
     {
@@ -125,31 +126,73 @@ internal static class Bench
         var result = new Dictionary<string, SiteStatus>(StringComparer.Ordinal);
         foreach (var (name, line) in lineOf)
         {
+            // One workload is one line with one query: a line with two sites cannot say which one a measurement belongs to, so it is reported as ambiguous (a failure of the evidence gate), never as a mixture.
             if (!sites.TryGetValue(line, out var list)) { result[name] = new SiteStatus("not reported", "the build report has no site on this line"); continue; }
-            var fallback = list.FirstOrDefault(x => x.Status != "Compiled");
-            result[name] = fallback.Status != null ? new SiteStatus("Fallback", fallback.Reason) : new SiteStatus("Compiled", list[0].Reason);
+            if (list.Count != 1) { result[name] = new SiteStatus("ambiguous", $"{list.Count} sites on this line: one workload must be exactly one query"); continue; }
+            result[name] = list[0].Status == "Compiled" ? new SiteStatus("Compiled", list[0].Reason) : new SiteStatus("Fallback", list[0].Reason);
         }
         return result;
     }
 
-    // The deterministic speed check: a COMPILED workload must not execute more instructions than the plain build (callgrind Ir, no timing noise). A rewrite that does more work than the BCL should not compile.
-    internal const double InstructionTolerance = 1.05;
-    internal static List<string> InstructionGate(BenchRun library, Counts dynamic, IReadOnlyDictionary<string, SiteStatus> statuses)
+    // The workloads the demo keeps on the BCL by design (docs/spec-conformance.md): exactly these, no more (a sixth that falls back is a regression the gate names) and none fewer (one that starts to compile
+    // must be moved to the compiled rows on purpose).
+    internal static readonly string[] DesignedFallbacks = ["append-sum", "union-sum", "sequenceequal", "tolookup-count", "chunk-count"];
+
+    // Fails closed: the build report must have been read, every measured workload must have exactly one site, the compiled rows must be compiled, and the fallbacks must be exactly the designed ones.
+    internal static List<string> StatusGate(BenchRun library, IReadOnlyDictionary<string, SiteStatus>? statuses, IReadOnlyCollection<string> designedFallbacks)
     {
         var failures = new List<string>();
+        if (statuses == null) { failures.Add("the build report of the library image was not read: the status of every workload is required evidence"); return failures; }
         foreach (var row in library.Rows)
-            if (statuses.TryGetValue(row.Name, out var status) && status.Status == "Compiled" && dynamic.Library.TryGetValue(row.Name, out var lib) && dynamic.Plain.TryGetValue(row.Name, out var bcl) && bcl > 0 && lib > bcl * InstructionTolerance)
+        {
+            if (!statuses.TryGetValue(row.Name, out var status)) { failures.Add($"{row.Name}: no `new(\"{row.Name}\", ...` line in the demo source, so no build status is attributable"); continue; }
+            var designed = designedFallbacks.Contains(row.Name);
+            if (status.Status is "ambiguous" or "not reported") failures.Add($"{row.Name}: {status.Status} ({status.Reason})");
+            else if (status.Status == "Fallback" && !designed) failures.Add($"{row.Name}: stays on the BCL ({status.Reason}) but is not one of the designed fallbacks {string.Join(", ", designedFallbacks)}");
+            else if (status.Status == "Compiled" && designed) failures.Add($"{row.Name}: is a designed fallback but now compiles: move it to the compiled rows on purpose");
+        }
+        foreach (var name in designedFallbacks) if (!library.Rows.Any(r => r.Name == name)) failures.Add($"{name}: a designed fallback is not measured");
+        return failures;
+    }
+
+    // The deterministic speed check, failing closed: a COMPILED workload must have a build status and a positive, finite instruction count for both builds, and must not execute more instructions than the plain
+    // build (callgrind Ir, no timing noise). A missing, zero or non-finite count is a failure, never a pass: a rewrite that does more work than the BCL should stay on the BCL, and the proof must exist.
+    internal const double InstructionTolerance = 1.05;
+    internal static List<string> InstructionGate(BenchRun library, Counts dynamic, IReadOnlyDictionary<string, SiteStatus>? statuses)
+    {
+        var failures = new List<string>();
+        if (dynamic.Failures != null) failures.AddRange(dynamic.Failures);
+        foreach (var row in library.Rows)
+        {
+            if (statuses == null || !statuses.TryGetValue(row.Name, out var status)) { failures.Add($"{row.Name}: no build status, so the instruction gate cannot tell whether it applies"); continue; }
+            if (status.Status != "Compiled") continue;
+            if (!dynamic.Library.TryGetValue(row.Name, out var lib) || !dynamic.Plain.TryGetValue(row.Name, out var bcl)) { failures.Add($"{row.Name}: compiled but an instruction count is missing (library {(dynamic.Library.ContainsKey(row.Name) ? "present" : "missing")}, plain {(dynamic.Plain.ContainsKey(row.Name) ? "present" : "missing")})"); continue; }
+            if (!double.IsFinite(lib) || !double.IsFinite(bcl) || lib <= 0 || bcl <= 0) { failures.Add($"{row.Name}: compiled but an instruction count is not positive and finite (library {F(lib, 0)}, plain {F(bcl, 0)})"); continue; }
+            if (lib > bcl * InstructionTolerance)
                 failures.Add($"{row.Name}: compiled but executes more instructions than plain LINQ ({F(lib, 0)} > {F(bcl, 0)} Ir/op, tolerance {F((InstructionTolerance - 1) * 100, 0)}%): the shape should stay on the BCL");
+        }
+        return failures;
+    }
+
+    // Every piece of evidence the verdict needs, in one place so the self-check can plant each way it can go missing: the build report could not be obtained or read, the measurement image did not build, the
+    // statuses do not match the designed fallbacks, a count is missing. Only the static disassembly is optional and is not part of it.
+    internal static List<string> Evidence(BenchRun library, IReadOnlyDictionary<string, SiteStatus>? statuses, string? statusError, bool instrumented, Counts? dynamic, IReadOnlyCollection<string>? designedFallbacks = null)
+    {
+        var failures = new List<string>();
+        if (statusError != null) failures.Add(statusError);
+        failures.AddRange(StatusGate(library, statuses, designedFallbacks ?? DesignedFallbacks));
+        if (!instrumented || dynamic == null) failures.Add("the measurement image (valgrind) did not build: the instruction counts of every compiled workload are required evidence");
+        else failures.AddRange(InstructionGate(library, dynamic, statuses));
         return failures;
     }
 
     private static string F(double value, int digits = 1) => value.ToString("F" + digits, CultureInfo.InvariantCulture);
     private static string Ratio(double top, double bottom) => bottom <= 0 ? "-" : F(top / bottom, 2) + "x";
 
-    internal sealed record Counts(string Status, Dictionary<string, double> Library, Dictionary<string, double> Plain);
+    internal sealed record Counts(string Status, Dictionary<string, double> Library, Dictionary<string, double> Plain, IReadOnlyList<string>? Failures = null);
     internal sealed record StaticCounts(string Status, long LibraryInstructions, int LibrarySymbols, long PlainInstructions, int PlainSymbols, List<(string Name, long Instructions)> Helpers);
 
-    internal static string Report(BenchRun library, BenchRun plain, Counts dynamic, StaticCounts stat, IReadOnlyDictionary<string, string> facts, IReadOnlyList<string> failures, IReadOnlyDictionary<string, SiteStatus>? statuses = null)
+    internal static string Report(BenchRun library, BenchRun plain, Counts dynamic, StaticCounts stat, IReadOnlyDictionary<string, string> facts, IReadOnlyList<string> failures, IReadOnlyDictionary<string, SiteStatus>? statuses = null, IReadOnlyList<string>? evidenceFailures = null)
     {
         var text = new StringBuilder();
         text.AppendLine("# Linq.Lite measurements (NativeAOT, static, FROM scratch)");
@@ -160,6 +203,11 @@ internal static class Bench
         text.AppendLine();
         text.AppendLine($"Gate (exact allocation, library <= plain, equal results): {(failures.Count == 0 ? "PASS" : "FAIL")}");
         foreach (var failure in failures) text.AppendLine($"- FAIL: {failure}");
+        if (evidenceFailures != null)
+        {
+            text.AppendLine($"Evidence gate (a build status for every workload, one query per workload, exactly the designed fallbacks, a positive instruction count for both builds of every compiled workload, the library within 5% of plain): {(evidenceFailures.Count == 0 ? "PASS" : "FAIL")}");
+            foreach (var failure in evidenceFailures) text.AppendLine($"- FAIL: {failure}");
+        }
         text.AppendLine();
         text.AppendLine("## Time and allocation per operation");
         text.AppendLine();
@@ -183,8 +231,8 @@ internal static class Bench
         {
             var lib = library.Rows[i]; var bcl = plain.Rows[i];
             var status = StatusOf(lib.Name);
-            if (status == "Fallback" || status == "not reported") weak.Add($"- {lib.Name}: {status}{(statuses != null && statuses.TryGetValue(lib.Name, out var why) ? " (" + why.Reason + ")" : string.Empty)}; speed-up {Ratio(bcl.NsMedian, lib.NsMedian)}, bytes {F(lib.Bytes, 3)} against {F(bcl.Bytes, 3)}");
-            else if (lib.NsMedian > 0 && bcl.NsMedian / lib.NsMedian < 1.05) weak.Add($"- {lib.Name}: compiled, speed-up {Ratio(bcl.NsMedian, lib.NsMedian)}, bytes {F(lib.Bytes, 3)} against {F(bcl.Bytes, 3)}");
+            if (status is "Fallback" or "not reported" or "ambiguous") weak.Add($"- {lib.Name}: {status}{(statuses != null && statuses.TryGetValue(lib.Name, out var why) ? " (" + why.Reason + ")" : string.Empty)}; speed-up {Ratio(bcl.NsMedian, lib.NsMedian)}, bytes {F(lib.Bytes, 3)} against {F(bcl.Bytes, 3)}");
+            else if (lib.NsMedian > 0 && bcl.NsMedian / lib.NsMedian < 1.05) weak.Add($"- {lib.Name}: {(status == "Compiled" ? "compiled" : status)}, speed-up {Ratio(bcl.NsMedian, lib.NsMedian)}, bytes {F(lib.Bytes, 3)} against {F(bcl.Bytes, 3)}");
         }
         // The rows kept on the BCL run the same framework code in both builds: their spread is the noise floor of this host and of binary layout, and the yardstick for every other row.
         var floor = Enumerable.Range(0, library.Rows.Count).Where(i => StatusOf(library.Rows[i].Name) == "Fallback" && library.Rows[i].NsMedian > 0).Select(i => plain.Rows[i].NsMedian / library.Rows[i].NsMedian).ToList();

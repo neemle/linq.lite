@@ -18,6 +18,7 @@ internal static class Aot
     internal const string LibraryImage = "linq-lite-demo-lib";
     internal const string PlainImage = "linq-lite-demo-baseline";
     internal const string MeasureImage = "linq-lite-demo-instr";
+    internal const string ReportImage = "linq-lite-demo-report";
     private const string BinaryPath = "/linq-lite-demo";
 
     internal static readonly string[] RunIsolation =
@@ -63,15 +64,17 @@ internal static class Aot
     }
 
     // The one file of an image, copied out of a container that is created and never started.
-    private static byte[]? ExtractBinary(string image)
+    private static byte[]? ExtractBinary(string image) => ExtractFile(image, BinaryPath);
+
+    private static byte[]? ExtractFile(string image, string path)
     {
-        var create = DockerClient.Capture("create", image);
+        var create = DockerClient.Capture("create", image, path); // the path is only the command of a container that is never started (an image with no entrypoint needs one to be created)
         var id = create.Out.Trim();
         if (create.Code != 0 || id.Length == 0) return null;
         var file = Path.Combine(Cli.TempBase(), "linq-aot-bin." + Guid.NewGuid().ToString("N")[..8]);
         try
         {
-            var copy = DockerClient.Capture("cp", id + ":" + BinaryPath, file);
+            var copy = DockerClient.Capture("cp", id + ":" + path, file);
             return copy.Code == 0 && File.Exists(file) ? File.ReadAllBytes(file) : null;
         }
         finally
@@ -119,24 +122,30 @@ internal static class Aot
     // Dynamic instruction counts: callgrind counts every instruction of the whole process, so each workload is run twice (few and more iterations) and the difference is divided by the extra operations.
     private static Bench.Counts Dynamic(BenchRun library)
     {
-        var counts = new Bench.Counts(string.Empty, new Dictionary<string, double>(), new Dictionary<string, double>());
         var libraryCounts = new Dictionary<string, double>(); var plainCounts = new Dictionary<string, double>();
+        var failures = new List<string>();
         const int Few = 2, More = 12;
+        // A workload whose run fails is a failure of that workload (named, with the image and the tool's last line); the counts already collected stay, and the other workloads are still measured.
         foreach (var row in library.Rows)
             foreach (var (binary, into) in new[] { ("/measure/lib", libraryCounts), ("/measure/baseline", plainCounts) })
             {
                 var totals = new long[2];
-                for (var run = 0; run < 2; run++)
+                var failed = false;
+                for (var run = 0; run < 2 && !failed; run++)
                 {
-                    var result = RunImage(MeasureImage, false, "valgrind", "--tool=callgrind", "--callgrind-out-file=/dev/null", binary, "instr", row.Name, (run == 0 ? Few : More).ToString(CultureInfo.InvariantCulture));
+                    var iterations = run == 0 ? Few : More;
+                    var result = RunImage(MeasureImage, false, "valgrind", "--tool=callgrind", "--callgrind-out-file=/dev/null", binary, "instr", row.Name, iterations.ToString(CultureInfo.InvariantCulture));
                     var match = Collected.Match(result.Error + result.Out);
                     if (result.Code != 0 || !match.Success)
-                        return counts with { Status = "unavailable: the tool did not run the NativeAOT binary (exit " + result.Code + "): " + FirstLine(result.Error + result.Out) };
-                    totals[run] = long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+                    {
+                        failures.Add($"{row.Name}: callgrind failed on {binary} with {iterations} iterations (exit {result.Code}): {FirstLine(result.Error + result.Out)}");
+                        failed = true;
+                    }
+                    else totals[run] = long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
                 }
-                into[row.Name] = (totals[1] - totals[0]) / (double)(More - Few);
+                if (!failed) into[row.Name] = (totals[1] - totals[0]) / (double)(More - Few);
             }
-        return new Bench.Counts("measured (deterministic)", libraryCounts, plainCounts);
+        return new Bench.Counts(failures.Count == 0 ? "measured (deterministic)" : $"incomplete: {failures.Count} failed run(s), see the evidence gate", libraryCounts, plainCounts, failures);
     }
 
     // Static counts: the symbols of the debug file and the disassembly of the stripped binary; an instruction belongs to the symbol whose range holds its address.
@@ -200,8 +209,6 @@ internal static class Aot
         if (!Prepare(out var rid)) return (1, string.Empty);
         foreach (var (target, image) in new[] { ("lib", LibraryImage), ("baseline", PlainImage) })
             if (Build(root, target, image, rid).Code != 0) { Console.Error.WriteLine($"runner: the {target} image did not build"); return (1, string.Empty); }
-        // The measurement image is a tool (valgrind, binutils) and never shipped: if it cannot be built the report says so and the rest of the measurement stands.
-        var instrumented = Build(root, "instr", MeasureImage, rid).Code == 0;
         // PERFMON: the narrowest capability that lets the binary open hardware counters when the VM exposes them; the container is still network-less and read-only.
         string[] BenchArgv(string image) => ["run", "--rm", .. RunIsolation, "--cap-add", "PERFMON", image, "bench"];
         var libraryRuns = new List<BenchRun>(); var plainRuns = new List<BenchRun>();
@@ -216,24 +223,29 @@ internal static class Aot
             }
         var library = Bench.Merge(libraryRuns); var plain = Bench.Merge(plainRuns);
         var failures = Bench.Gate(library, plain);
-        // What the build report says about every workload (read from the measurement image, which holds the report of the library build): rows kept on the BCL must be visible as such.
+        // Evidence that decides the verdict is required, not optional: the build status of every workload (read from the report of the library build, independent of valgrind) and the instruction counts of both
+        // builds (valgrind in the measurement image). Only the static disassembly is optional. A piece of evidence that is missing is a failure of the evidence gate, never a pass.
+        string? statusError = null;
         Dictionary<string, Bench.SiteStatus>? statuses = null;
-        if (instrumented)
+        if (Build(root, "report", ReportImage, rid).Code != 0) statusError = "the report image did not build: the build status of every workload is required evidence";
+        else
         {
-            var reportText = RunImage(MeasureImage, false, "cat", "/measure/report.json");
-            try { statuses = reportText.Code == 0 ? Bench.Statuses(File.ReadAllText(Path.Combine(root, "samples", "LinqLiteDemo", "Program.cs")), reportText.Out) : null; }
-            catch (Exception e) when (e is JsonException or IOException) { Console.Error.WriteLine("runner: the build report of the library image could not be read: " + e.Message); }
+            var reportBytes = ExtractFile(ReportImage, "/report.json");
+            try { statuses = reportBytes == null ? null : Bench.Statuses(File.ReadAllText(Path.Combine(root, "samples", "LinqLiteDemo", "Program.cs")), Encoding.UTF8.GetString(reportBytes)); }
+            catch (Exception e) when (e is JsonException or IOException) { statusError = "the build report of the library image could not be read: " + e.Message; }
+            if (reportBytes == null && statusError == null) statusError = "the build report could not be copied out of the report image";
         }
-        var dynamic = instrumented ? Dynamic(library) : new Bench.Counts("unavailable: the measurement image (valgrind from the Alpine repository) did not build", new Dictionary<string, double>(), new Dictionary<string, double>());
+        var instrumented = Build(root, "instr", MeasureImage, rid).Code == 0;
+        var dynamic = instrumented ? Dynamic(library) : new Bench.Counts("unavailable: the measurement image did not build", new Dictionary<string, double>(), new Dictionary<string, double>());
         var stat = instrumented ? Static() : new Bench.StaticCounts("unavailable: the measurement image did not build", 0, 0, 0, 0, []);
-        if (statuses != null) failures.AddRange(Bench.InstructionGate(library, dynamic, statuses));
+        var evidence = Bench.Evidence(library, statuses, statusError, instrumented, dynamic);
         var facts = new Dictionary<string, string>
         {
             ["commit"] = Facts("GITHUB_SHA"), ["run"] = Facts("GITHUB_RUN_ID") + " (attempt " + Facts("GITHUB_RUN_ATTEMPT", "1") + ")", ["event"] = Facts("GITHUB_EVENT_NAME") + " " + Facts("GITHUB_REF"),
             ["date (UTC)"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), ["runner"] = Facts("RUNNER_OS") + " " + Facts("RUNNER_ARCH") + ", image " + Facts("ImageOS") + " " + Facts("ImageVersion"),
             ["cpu"] = CpuModel() + ", " + Environment.ProcessorCount.ToString(CultureInfo.InvariantCulture) + " logical processors", ["docker host architecture"] = RuntimeInformation.OSArchitecture.ToString(), ["runtime identifier"] = rid,
         };
-        var report = Bench.Report(library, plain, dynamic, stat, facts, failures, statuses);
+        var report = Bench.Report(library, plain, dynamic, stat, facts, failures, statuses, evidence);
         Console.WriteLine(report);
         var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
         if (!string.IsNullOrEmpty(summary) && Path.IsPathRooted(summary))
@@ -243,8 +255,8 @@ internal static class Aot
         var directory = Path.Combine(root, "artifacts", "bench");
         Directory.CreateDirectory(directory);
         File.WriteAllText(Path.Combine(directory, "latest.md"), report);
-        foreach (var failure in failures) Console.Error.WriteLine("runner: " + failure);
-        return (failures.Count == 0 ? 0 : 1, report);
+        foreach (var failure in failures.Concat(evidence)) Console.Error.WriteLine("runner: " + failure);
+        return (failures.Count == 0 && evidence.Count == 0 ? 0 : 1, report);
     }
 
     // ---- the persistent report ----------------------------------------------------------------------------------------------------------------------------------------------
