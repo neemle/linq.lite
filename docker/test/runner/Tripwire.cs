@@ -21,6 +21,9 @@ internal static class Tripwire
     private static readonly Regex MsBuildExec = new(@"<Exec\b|\sCommand\s*=", RegexOptions.Compiled);
     private static readonly Regex ShellStart = new(@"(ProcessStartInfo\(|Process\.Start\()\s*@?""(sh|bash|zsh|dash|/bin/sh|/bin/bash|cmd|cmd\.exe)""", RegexOptions.Compiled);
 
+    // The self-check is one partial class in several files (SelfCheck.cs, SelfCheck.Entry.cs, ...); all of them name the banned tokens as planted samples.
+    private static bool IsSelfCheckPart(string path) => path.StartsWith("docker/test/runner/SelfCheck", StringComparison.Ordinal) && path.EndsWith(".cs", StringComparison.Ordinal) && !path.Substring("docker/test/runner/".Length).Contains('/');
+
     internal static List<string> Scan(IEnumerable<Entry> entries)
     {
         var violations = new List<string>();
@@ -32,7 +35,7 @@ internal static class Tripwire
             if ((name.Equals("Dockerfile", StringComparison.OrdinalIgnoreCase) || extension.Equals(".dockerfile", StringComparison.OrdinalIgnoreCase)) && !DockerfileException.Contains(entry.Path)) violations.Add($"{entry.Path}: Dockerfile");
             if (entry.Text == null) continue;
             if (entry.Text.StartsWith("#!", StringComparison.Ordinal)) violations.Add($"{entry.Path}: interpreter line");
-            if (!Executable.Contains(extension, StringComparer.OrdinalIgnoreCase) || NamesTheTokens.Contains(entry.Path)) continue;
+            if (!Executable.Contains(extension, StringComparer.OrdinalIgnoreCase) || NamesTheTokens.Contains(entry.Path) || IsSelfCheckPart(entry.Path)) continue;
             if (Python.Match(entry.Text) is { Success: true } python) violations.Add($"{entry.Path}: Python token '{python.Value}'");
             if (MsBuildExec.IsMatch(entry.Text)) violations.Add($"{entry.Path}: MSBuild Exec/Command (runs through /bin/sh)");
             if (extension.Equals(".cs", StringComparison.OrdinalIgnoreCase) && ShellStart.IsMatch(entry.Text)) violations.Add($"{entry.Path}: shell started from C#");
