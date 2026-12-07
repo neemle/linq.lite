@@ -17,6 +17,7 @@ internal static partial class Program
     {
         Core();
         BatchC1();
+        BatchC2();
         Review();
         Families();
         Numeric();

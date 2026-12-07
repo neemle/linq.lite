@@ -6,6 +6,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `Lookup.cs`, `Grouping.cs`, `PartialArrayEnumerator.cs` (the lookup behind `GroupBy`, `ToLookup`, `Join`, `GroupJoin`, `LeftJoin`, `RightJoin`, the group object with its `IList<T>` members and enumerator, the shared empty lookup, `ApplyResultSelector`): `GeneratedSupport.cs` (`LinqLiteLookup`, `LinqLiteGrouping`, `LinqLitePartialArrayEnumerator`, `LinqLiteEmptyLookup`, `LinqLiteGroup`).
 - `Grouping.SpeedOpt.cs` (`GetCount` of the group iterators: the lookup is built and counted, a result selector is never called): `QueryPlanner.cs`.
 - `CountBy.cs` and `AggregateBy.cs` (the iterators and the dictionary fill): `KeyedProducerPlanner.cs` (the generated `Query<id>`, `Query<id>Iterate` and `Query<id>Fill` methods).
+- `Select.SpeedOpt.cs`, `Where.SpeedOpt.cs` (`GetCount`, `TryGetFirst`, `TryGetLast` and `TryGetElementAt` of the Select and Where iterators over an array, a List and a group or join head: the element is picked first and the selectors run on it only, Last of a Where over an array or List scans from the end, Any of Select stages is the count, Count calls every selector) and `SequenceEqual.cs` (the two enumerators walked together after a stage): `QueryPlanner.cs`.
 - `Shuffle.cs` and `Shuffle.SpeedOpt.cs` (`ToArray` and `ToList` of the shuffle iterator: take the array or list of the source, shuffle it with `Random.Shared`): `QueryPlanner.cs` (the generated `Shuffled<id>` methods).
 
 ## .NET runtime license
