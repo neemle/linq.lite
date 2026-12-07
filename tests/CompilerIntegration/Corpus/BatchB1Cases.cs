@@ -291,6 +291,24 @@ internal static partial class Program
         Outcome("b1-todict-tuples-where", () => Show(tuples.Where(p => p.Item2 > 1).ToDictionary()));
         Outcome("b1-todict-tuples-select", () => Show(a.Distinct().Select(x => (x, x * 3)).ToDictionary()));
         Outcome("b1-todict-tuples-null-source", () => Show(((IEnumerable<(string, int)>)null!).ToDictionary()));
+        // ElementAt(Index) and ElementAtOrDefault(Index) straight on an array.
+        Index lastIndex = ^1; Index zeroIndex = 0; Index farIndex = ^20; Index fromStart = new Index(3);
+        Outcome("b1-elementat-index-last", () => Show(a.ElementAt(^1)));
+        Outcome("b1-elementat-index-second-last", () => Show(a.ElementAt(^2)));
+        Outcome("b1-elementat-index-local", () => Show(a.ElementAt(lastIndex)));
+        Outcome("b1-elementat-index-start", () => Show(a.ElementAt(zeroIndex)));
+        Outcome("b1-elementat-index-from-start-local", () => Show(a.ElementAt(fromStart)));
+        Outcome("b1-elementat-index-out-of-range", () => Show(a.ElementAt(farIndex)));
+        Outcome("b1-elementat-index-zero-from-end", () => Show(a.ElementAt(^0)));
+        Outcome("b1-elementat-index-empty", () => Show(new int[0].ElementAt(^1)));
+        Outcome("b1-elementat-index-null-source", () => Show(((int[])null!).ElementAt(^1)));
+        Outcome("b1-elementatordefault-index-last", () => Show(a.ElementAtOrDefault(^1)));
+        Outcome("b1-elementatordefault-index-far", () => Show(a.ElementAtOrDefault(farIndex)));
+        Outcome("b1-elementatordefault-index-string", () => Show(names.ElementAtOrDefault(^3)));
+        Outcome("b1-elementatordefault-index-empty", () => Show(new string[0].ElementAtOrDefault(^1)));
+        Outcome("b1-elementatordefault-index-null-source", () => Show(((int[])null!).ElementAtOrDefault(lastIndex)));
+        Outcome("b1-elementat-index-list", () => Show(la.ElementAt(^1)));
+        Outcome("b1-elementat-index-where", () => Show(a.Where(x => T("w", x) > 1).ElementAt(^2))); Value("b1-elementat-index-where-log", TakeLog());
     }
 }
 
