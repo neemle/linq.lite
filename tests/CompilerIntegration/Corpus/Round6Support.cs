@@ -59,16 +59,21 @@ internal static partial class Program
         return Count(source);
     }
 
-    // A key selector that throws after it filled part of the pooled key array. The BCL sorts with plain arrays, so a short[] rented afterwards must be zero.
+    // A key selector that throws after it filled part of the pooled key array, and a sort that finishes: the BCL sorts with plain arrays, so every pool the rewrite may have used for short keys (short[] for the
+    // comparison sort, long[] for the packed sort of one integral key) must hold only zeros afterwards, on the abandoned path and on the normal path.
     static string RentedKeysAfterThrow(short[] source)
     {
         try { source.OrderBy(x => x == 9 ? throw new ReviewProbe() : (short)(x + 1000)).ToArray(); }
         catch (ReviewProbe) { }
-        var probe = ArrayPool<short>.Shared.Rent(5);
+        var ordered = source.Where(x => x != 9).OrderBy(x => (short)(x + 1000)).ToArray();
+        var shorts = ArrayPool<short>.Shared.Rent(5);
+        var longs = ArrayPool<long>.Shared.Rent(5);
         var dirty = 0;
-        for (var i = 0; i < probe.Length; i++) if (probe[i] != 0) dirty++;
-        ArrayPool<short>.Shared.Return(probe, true);
-        return "dirty=" + dirty;
+        for (var i = 0; i < shorts.Length; i++) if (shorts[i] != 0) dirty++;
+        for (var i = 0; i < longs.Length; i++) if (longs[i] != 0) dirty++;
+        ArrayPool<short>.Shared.Return(shorts, true);
+        ArrayPool<long>.Shared.Return(longs, true);
+        return "dirty=" + dirty + ",sorted=" + ordered.Length;
     }
 }
 

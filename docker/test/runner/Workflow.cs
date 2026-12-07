@@ -11,16 +11,16 @@ internal static class Workflow
 {
     // Publish marks the one job that may write: it carries `if:` for a push to main, job-level `contents: write` and a checkout that keeps its credentials (to push the benchmark branch); no other job has any of the three.
     // Upload names the shard file a corpus shard job hands over (one pinned upload-artifact step after its runner step); Download marks the one job (integration-gate) that fetches them (one pinned download-artifact step before its runner step).
-    // The chain: lint, unit, then in parallel the four corpus shards and the heavy slices, then integration-gate (needs all of them), then production and security. The shard count is Core.ShardCount.
+    // The chain: lint, unit, then in parallel the four corpus shards and the heavy slices, then integration-gate (needs all of them), then production and security; benchmark-publish needs aot-demo and security, so a report is published only after the whole chain (gate, production, security) and the NativeAOT proof are green. The shard count is Core.ShardCount.
     internal static readonly (string Id, string Command, string[] Needs, int Timeout, bool Publish, string? Upload, bool Download)[] Jobs =
     [
-        ("lint", "lint", [], 15, false, null, false), ("unit", "unit", ["lint"], 15, false, null, false),
-        .. Core.ShardStages.Select((stage, index) => (stage, stage, new[] { "unit" }, 20, false, (string?)$"shard-{index + 1}", false)),
-        ("fixtures", "fixtures", ["unit"], 20, false, null, false), ("strict-set", "strict-set", ["unit"], 20, false, null, false), ("probe", "probe", ["unit"], 20, false, null, false),
-        ("measure", "measure", ["unit"], 20, false, null, false), ("audit", "audit", ["unit"], 30, false, null, false),
-        ("integration-gate", "integration-gate", [.. Core.ShardStages, "fixtures", "strict-set", "probe", "measure", "audit"], 15, false, null, true),
-        ("production", "production", ["integration-gate"], 15, false, null, false), ("security", "security", ["production"], 15, false, null, false), ("runner-self-check", "self-check", [], 45, false, null, false),
-        ("aot-demo", "aot-demo", ["lint"], 30, false, null, false), ("benchmark", "bench", ["lint"], 30, false, null, false), ("benchmark-publish", "bench-publish", ["lint"], 30, true, null, false),
+        ("lint", "lint", [], 10, false, null, false), ("unit", "unit", ["lint"], 10, false, null, false),
+        .. Core.ShardStages.Select((stage, index) => (stage, stage, new[] { "unit" }, 10, false, (string?)$"shard-{index + 1}", false)),
+        ("fixtures", "fixtures", ["unit"], 5, false, null, false), ("strict-set", "strict-set", ["unit"], 5, false, null, false), ("probe", "probe", ["unit"], 5, false, null, false),
+        ("measure", "measure", ["unit"], 10, false, null, false), ("audit", "audit", ["unit"], 10, false, null, false),
+        ("integration-gate", "integration-gate", [.. Core.ShardStages, "fixtures", "strict-set", "probe", "measure", "audit"], 5, false, null, true),
+        ("production", "production", ["integration-gate"], 10, false, null, false), ("security", "security", ["production"], 5, false, null, false), ("runner-self-check", "self-check", [], 25, false, null, false),
+        ("aot-demo", "aot-demo", ["lint"], 15, false, null, false), ("benchmark", "bench", ["lint"], 15, false, null, false), ("benchmark-publish", "bench-publish", ["aot-demo", "security"], 15, true, null, false),
     ];
     internal const string PublishCondition = "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'";
 

@@ -31,6 +31,7 @@ internal static class Program
             new("distinct-toarray", "set operators", () => data.Distinct().ToArray().Length),
             new("intersect-toarray", "set operators", () => data.Intersect(other).ToArray().Length),
             new("except-count", "set operators", () => data.Except(other).Count()),
+            new("union-toarray", "set operators", () => data.Union(other).ToArray().Length),
             new("join-toarray", "join", () => data.Join(other, x => x % 500, y => y % 500, (x, y) => x + y).ToArray().Length),
             new("join-count", "join", () => data.Join(other, x => x % 500, y => y % 500, (x, y) => x + y).Count()),
             new("groupby-select-key", "group-by", () => data.GroupBy(x => x % 97).Select(g => g.Key).ToArray().Length),
@@ -43,6 +44,12 @@ internal static class Program
             new("first-predicate", "search terminals", () => data.First(x => x > 990)),
             new("count-predicate", "search terminals", () => data.Count(x => x > 500)),
             new("aggregate-seed", "search terminals", () => data.Aggregate(0L, (sum, x) => sum + x)),
+            // Shapes the library keeps on the BCL by design (docs/spec-conformance.md): they are in the report so that no row compares the BCL with itself unnoticed; the status column says which rows those are.
+            new("append-sum", "kept on the BCL", () => data.Append(1).Sum()),
+            new("union-sum", "kept on the BCL", () => data.Union(other).Sum()),
+            new("sequenceequal", "kept on the BCL", () => data.Where(x => x > 3).SequenceEqual(other) ? 1 : 0),
+            new("tolookup-count", "kept on the BCL", () => data.ToLookup(x => x % 10).Count),
+            new("chunk-count", "kept on the BCL", () => data.Chunk(10).Count()),
         ];
     }
 
@@ -59,7 +66,8 @@ internal static class Program
         {
             var windows = args.Length > 1 && int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out var w) && w is >= 3 and <= 99 ? w : 9;
             var targetMs = args.Length > 2 && double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var t) && t is >= 1 and <= 5000 ? t : 75;
-            Bench(workloads, windows, targetMs);
+            // An optional fourth argument keeps only the workloads whose name contains it (to measure one workload in a process of its own).
+            Bench(args.Length > 3 ? Array.FindAll(workloads, x => x.Name.Contains(args[3], StringComparison.Ordinal)) : workloads, windows, targetMs);
             return 0;
         }
         if (args[0] == "instr" && args.Length == 3 && int.TryParse(args[2], NumberStyles.None, CultureInfo.InvariantCulture, out var count))
@@ -71,7 +79,7 @@ internal static class Program
             Console.WriteLine("instr:" + chosen.Name + ":" + count.ToString(CultureInfo.InvariantCulture) + ":" + total.ToString(CultureInfo.InvariantCulture));
             return 0;
         }
-        Console.Error.WriteLine("usage: [bench [windows] [targetMs] | instr <workload> <iterations>]");
+        Console.Error.WriteLine("usage: [bench [windows] [targetMs] [name filter] | instr <workload> <iterations>]");
         return 2;
     }
 
