@@ -123,6 +123,8 @@ internal static class Program
         Report("todictionary-queue", 400, () => keyedQueue.ToDictionary(x => x.Id).Count);
         Report("todictionary-array-comparer", 400, () => keyed.ToDictionary(x => x.Id, intComparer).Count);
         Report("todictionary-where-list", 400, () => keyedList.Where(x => x.Value > 10).ToDictionary(x => x.Id).Count);
+        Report("todictionary-select-list", 400, () => keyedList.Select(x => x.Id).ToDictionary(x => x).Count);
+        Report("todictionary-select-array-element", 400, () => keyed.Select(x => x.Id).ToDictionary(x => x, x => x * 2).Count);
         Console.WriteLine("SINK " + sink);
     }
 }

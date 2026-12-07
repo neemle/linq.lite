@@ -361,7 +361,7 @@ internal static partial class Program
         Func<Num, int> noSelector = null;
         Outcome("sum-null-selector", () => nums.Sum(noSelector)); Outcome("min-null-selector", () => numList.Min(noSelector)); Outcome("average-null-selector", () => nums.Average(noSelector)); // fallback
 
-        // The selector changes the list it reads (the BCL reads an exact List<T> as a span, which has no version check)
+        // The selector changes the list it reads (a numeric selector over a List<T> is read by the BCL through the list enumerator, so it throws InvalidOperationException exactly as the generated loop does)
         Outcome("sum-selector-list-mutation", () => { var changing = new List<int> { 1, 2, 3 }; return changing.Sum(x => { if (x == 1) changing.Add(9); return x; }); });
         Outcome("average-selector-list-mutation", () => { var changing = new List<int> { 1, 2, 3 }; return changing.Average(x => { if (x == 1) changing.Add(9); return x; }); });
         Outcome("min-selector-list-mutation", () => { var changing = new List<int> { 1, 2, 3 }; return changing.Min(x => { if (x == 1) changing.Add(9); return x; }); });

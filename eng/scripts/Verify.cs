@@ -353,6 +353,10 @@ try
         var measureMismatch = measureReport.RootElement.GetProperty("queries").EnumerateArray().Select(q => (Location: q.GetProperty("location").GetString()!, Status: q.GetProperty("status").GetString()!))
             .Where(q => measureSource[int.Parse(q.Location[(q.Location.LastIndexOf(':') + 1)..], System.Globalization.CultureInfo.InvariantCulture) - 1].Contains("// fallback", StringComparison.Ordinal) != (q.Status == "Fallback") || q.Status is not ("Compiled" or "Fallback")).ToArray();
         Assert(sites.Length > 0 && measureMismatch.Length == 0, "measurement program: a site disagrees with its // fallback declaration or is neither Compiled nor Fallback: " + string.Join(",", measureMismatch.Select(q => q.Location + " " + q.Status)));
+        // The other direction: a line that declares "// fallback" must have a reported Fallback site, or a row could keep its marker, vanish from the report and still run.
+        var reportedFallback = measureReport.RootElement.GetProperty("queries").EnumerateArray().Where(q => q.GetProperty("status").GetString() == "Fallback").Select(q => int.Parse(q.GetProperty("location").GetString()![(q.GetProperty("location").GetString()!.LastIndexOf(':') + 1)..], System.Globalization.CultureInfo.InvariantCulture)).ToHashSet();
+        var declaredWithoutSite = measureSource.Select((text, index) => (Text: text, Line: index + 1)).Where(x => x.Text.Contains("// fallback", StringComparison.Ordinal) && !reportedFallback.Contains(x.Line)).Select(x => x.Line).ToArray();
+        Assert(declaredWithoutSite.Length == 0, $"measurement lines declare // fallback but the report has no Fallback site on them: {string.Join(",", declaredWithoutSite)}");
     }
     // Exact bytes per operation with the fraction the fixture measured (the gate compares these, not a truncated integer).
     string Fraction(double bytes) => bytes.ToString("F3", System.Globalization.CultureInfo.InvariantCulture);
@@ -569,7 +573,6 @@ static class SpecMatrix
         var text = new System.Text.StringBuilder();
         var operatorRows = new List<string>();
         var overloadRows = new List<string>();
-        var covered = new HashSet<string>(StringComparer.Ordinal);
         var counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["operators"] = 0, ["compiled"] = 0, ["mixed"] = 0, ["fallback"] = 0, ["unexplained"] = 0, ["missing"] = 0, ["absent"] = 0 };
 
         foreach (var row in rows)
@@ -596,7 +599,6 @@ static class SpecMatrix
                 var queryableOverloads = queryable.Count(o => o.Name == name);
                 bool Sync(string o) => o.StartsWith("Enumerable.", StringComparison.Ordinal) || o.StartsWith("Queryable.", StringComparison.Ordinal);
                 var mine = sites.Where(s => s.Operators.Any(o => Sync(o) && OperatorOf(o) == name)).ToList();
-                foreach (var signature in mine.SelectMany(s => s.Operators).Where(o => Sync(o) && OperatorOf(o) == name)) covered.Add(signature);
                 var coveredCount = overloads.Count(o => mine.Any(s => s.Operators.Contains(o.Signature)));
                 var compiledSites = mine.Where(s => s.Status == "Compiled").ToList();
                 // A fallback site is attributed to every operator of its chain; the reason belongs to this operator only when it names it, has no designed text, or the chain is this operator alone.

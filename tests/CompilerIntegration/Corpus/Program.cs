@@ -207,5 +207,6 @@ internal static partial class Program
         Families();
         Numeric();
         Dictionaries();
+        Batch16();
     }
 }

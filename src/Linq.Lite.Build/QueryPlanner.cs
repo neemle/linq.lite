@@ -19,6 +19,21 @@ internal static class QueryPlanner
 
     private static bool IsEqualityComparer(ITypeSymbol type) => type is INamedTypeSymbol { OriginalDefinition.MetadataName: "IEqualityComparer`1" };
 
+    private static bool IsExactList(ITypeSymbol type) => type is INamedTypeSymbol { OriginalDefinition.MetadataName: "List`1", ContainingNamespace: { Name: "Generic" } };
+
+    private static bool IsNumericTerminal(string name) => name is "Sum" or "Average" or "Min" or "Max";
+
+    // ToDictionary overloads: (key), (key, element), (key, comparer), (key, element, comparer). How many leading arguments are selectors and which argument, if any, is the comparer:
+    // the one classification the argument gate and the emitters share.
+    private static (int Selectors, int Comparer) DictionaryShape(IParameterSymbol[] parameters)
+    {
+        var comparer = parameters.Length > 1 && IsEqualityComparer(parameters[^1].Type) ? parameters.Length - 1 : -1;
+        return (parameters.Length - (comparer < 0 ? 0 : 1), comparer);
+    }
+
+    // Operators whose BCL iterator reports a cheap count to ToDictionary (partitions, concatenations, ordering, ...): the BCL sizes the table from it and reads the source count first.
+    private static readonly string[] CheapCountOperators = ["Skip", "Take", "SkipLast", "TakeLast", "Concat", "Zip", "Append", "Prepend", "DefaultIfEmpty", "Chunk", "Reverse", "Order", "OrderDescending", "OrderBy", "OrderByDescending", "ThenBy", "ThenByDescending", "Cast", "OfType", "GroupBy"];
+
     internal static bool IsLinq(ISymbol? symbol) => IsFrameworkLinq(symbol) && symbol is IMethodSymbol { Name: not ("Range" or "Repeat" or "Empty") };
 
     // The overload as the report names it: the declaring definition (a reduced extension call names the static method), type parameters left open, no namespaces.
@@ -170,14 +185,18 @@ internal static class QueryPlanner
         if (!Terminals.Contains(terminal)) return DeferredPlanner.TryRewrite(root, model, id, out replacement, out helper, out reason);
         // A bare Sum, Average, Min or Max has no stage and no delegate to fuse: the BCL already runs one loop over the span or the sequence, vectorized for int and long,
         // and a generated loop is not faster (indicative runs on a loaded host: 0.4x to 0.8x of the BCL for int and long, parity for the others). The stages and selector forms are where the generated loop wins.
-        if (steps.Count == 1 && terminal is "Sum" or "Average" or "Min" or "Max" && steps[0].Args.Count == 0)
+        if (steps.Count == 1 && IsNumericTerminal(terminal) && steps[0].Args.Count == 0)
         { reason = "a bare Sum, Average, Min or Max has nothing to fuse: the BCL already runs one loop over the source, vectorized for int and long, and a generated loop is not faster (BCL fallback)"; return false; }
         if (steps.Count == 1 && (terminal is "Any" or "Count") && steps[0].Args.Count == 0 && sourceType is INamedTypeSymbol sourceEnumerable && sourceEnumerable.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
         { reason = "source may be a LINQ iterator with optimized count behavior"; return false; }
+        if (terminal == "ToDictionary" && steps.Take(steps.Count - 1).Any(s => CheapCountOperators.Contains(s.Method.Name)))
+        { reason = "ToDictionary after a stage whose BCL iterator reports a cheap count (partition, concatenation, ordering, ...): the BCL reads the count of the source first and sizes the table with it (BCL fallback)"; return false; }
         if (steps.Where((s, i) => s.Method.Name is "Skip" or "SkipLast" or "TakeLast" && steps.Take(i).Any(p => p.Method.Name == "Select")).Any())
         { reason = "Skip, SkipLast and TakeLast can bypass an earlier Select in BCL partitions"; return false; }
         if (steps[0].Method.Name == "Distinct" && steps[0].Args.Count == 1 && sourceType is not IArrayTypeSymbol)
         { reason = "Distinct with a comparer over a non-array source: BCL builds the set from the source, and a HashSet source with the same comparer is copied without calling it (BCL fallback)"; return false; }
+        if (IsNumericTerminal(terminal) && steps.Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsExactList(sourceType) && !IsOverridden(cursor))
+        { reason = "Skip or Take before a numeric terminal over a collection: the BCL partition reads an IList<T> by index where the generated loop enumerates it (BCL fallback)"; return false; }
         if (steps.Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsOverridden(cursor) && steps.Any(s => s.Args.Any(a => a.Expression is LambdaExpressionSyntax)))
         { reason = "partition of a non-array source with user code in the chain: BCL partitions skip List version checks (NFR-010 collection mutation)"; return false; }
         // Append, Prepend, DefaultIfEmpty and Chunk emit outside the source loop. Directly before ToArray or ToList the emitted element goes straight
@@ -316,7 +335,6 @@ internal static class QueryPlanner
             var args = step.Args;
             if (args.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return false;
             bool KeyLambda(int k) => args[k].Expression is LambdaExpressionSyntax && step.Parameters[k].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 };
-            static bool IsComparer(IParameterSymbol p) => p.Type is INamedTypeSymbol { OriginalDefinition.MetadataName: "IEqualityComparer`1" };
             if (name is "Where" or "Select" or "SelectMany" or "GroupBy" or "TakeWhile" or "SkipWhile" or "All" or "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" || (name is "Any" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "Single" or "Sum" or "Min" or "Max" or "Average") && args.Count == 1)
             {
                 if (args.Count != 1 || args[0].Expression is not LambdaExpressionSyntax || step.Parameters.Length != 1 || step.Parameters[0].Type is not INamedTypeSymbol delegateType || delegateType.DelegateInvokeMethod == null) return false;
@@ -334,7 +352,7 @@ internal static class QueryPlanner
             else if (name == "ToDictionary")
             {
                 // ToDictionary(key), (key, element), (key, comparer), (key, element, comparer): the selectors are lambdas, the optional comparer a local, a parameter or null.
-                var selectorCount = args.Count - (args.Count > 1 && IsEqualityComparer(step.Parameters[^1].Type) ? 1 : 0);
+                var (selectorCount, _) = DictionaryShape(step.Parameters);
                 if (selectorCount is not (1 or 2) || step.Parameters.Length != args.Count || args.Take(selectorCount).Any(a => a.Expression is not LambdaExpressionSyntax) || step.Parameters.Take(selectorCount).Any(p => p.Type is not INamedTypeSymbol d || d.DelegateInvokeMethod?.Parameters.Length != 1)) return false;
             }
             else if (name == "Contains") { if (args.Count != 1) return false; }
@@ -344,12 +362,12 @@ internal static class QueryPlanner
                 if (args.Count != 2 || step.Parameters.Length != 2 || args[1].Expression is not LambdaExpressionSyntax || step.Parameters[1].Type is not INamedTypeSymbol zipSelector || zipSelector.DelegateInvokeMethod?.Parameters.Length != 2) return false;
             }
             else if (name is "ElementAt" or "ElementAtOrDefault") { if (args.Count != 1 || step.Parameters[0].Type.SpecialType != SpecialType.System_Int32) return false; }
-            else if (name == "Distinct") { if (args.Count > 1 || args.Count == 1 && !IsComparer(step.Parameters[0])) return false; }
-            else if (name == "DistinctBy") { if (args.Count is < 1 or > 2 || !KeyLambda(0) || args.Count == 2 && !IsComparer(step.Parameters[1])) return false; }
-            else if (name is "Intersect" or "Except") { if (args.Count is < 1 or > 2 || args.Count == 2 && !IsComparer(step.Parameters[1])) return false; }
-            else if (name is "IntersectBy" or "ExceptBy") { if (args.Count is < 2 or > 3 || !KeyLambda(1) || args.Count == 3 && !IsComparer(step.Parameters[2])) return false; }
-            else if (name == "Union") { if (i != 0 || args.Count is < 1 or > 2 || args.Count == 2 && !IsComparer(step.Parameters[1])) return false; }
-            else if (name == "UnionBy") { if (i != 0 || args.Count is < 2 or > 3 || !KeyLambda(1) || args.Count == 3 && !IsComparer(step.Parameters[2])) return false; }
+            else if (name == "Distinct") { if (args.Count > 1 || args.Count == 1 && !IsEqualityComparer(step.Parameters[0].Type)) return false; }
+            else if (name == "DistinctBy") { if (args.Count is < 1 or > 2 || !KeyLambda(0) || args.Count == 2 && !IsEqualityComparer(step.Parameters[1].Type)) return false; }
+            else if (name is "Intersect" or "Except") { if (args.Count is < 1 or > 2 || args.Count == 2 && !IsEqualityComparer(step.Parameters[1].Type)) return false; }
+            else if (name is "IntersectBy" or "ExceptBy") { if (args.Count is < 2 or > 3 || !KeyLambda(1) || args.Count == 3 && !IsEqualityComparer(step.Parameters[2].Type)) return false; }
+            else if (name == "Union") { if (i != 0 || args.Count is < 1 or > 2 || args.Count == 2 && !IsEqualityComparer(step.Parameters[1].Type)) return false; }
+            else if (name == "UnionBy") { if (i != 0 || args.Count is < 2 or > 3 || !KeyLambda(1) || args.Count == 3 && !IsEqualityComparer(step.Parameters[2].Type)) return false; }
             else if (name is "MinBy" or "MaxBy")
             {
                 if (args.Count != 1) { reason = "MinBy and MaxBy with a comparer are not compiled (BCL fallback)"; return false; }
@@ -513,8 +531,10 @@ internal static class QueryPlanner
             reason = "TakeLast/SkipLast of an array: one exact-size window copy";
             return true;
         }
-        var dictionaryComparer = terminal == "ToDictionary" && last.Args.Count > 1 && IsEqualityComparer(last.Parameters[^1].Type) ? $"__arg{steps.Count - 1}_{last.Args.Count - 1}" : string.Empty;
-        var dictionaryElement = terminal == "ToDictionary" && last.Args.Count - (dictionaryComparer.Length == 0 ? 0 : 1) == 2;
+        var (dictionarySelectors, dictionaryComparerAt) = terminal == "ToDictionary" ? DictionaryShape(last.Parameters) : (0, -1);
+        var dictionaryComparer = dictionaryComparerAt < 0 ? string.Empty : $"__arg{steps.Count - 1}_{dictionaryComparerAt}";
+        var dictionaryElement = dictionarySelectors == 2;
+        var dictionaryProbe = terminal == "ToDictionary" && steps.Count > 1 && steps.Take(steps.Count - 1).All(s => s.Method.Name == "Select" && s.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 });
         // ToDictionary straight on a source: the BCL decides by the runtime type. It sizes the table from Count (ICollection<T> or the non-generic ICollection, as TryGetNonEnumeratedCount does; the generated code must not call LINQ itself, so the cheap count of a BCL iterator is not replicated and such a source only grows its table; an empty
         // collection returns before anything else is read) and sizes the table with it, reads an array by index, a List<T> as a span (no version check) and anything else through its enumerator.
         if (terminal == "ToDictionary" && steps.Count == 1)
@@ -525,12 +545,13 @@ internal static class QueryPlanner
             var dictionary = TypeName(last.Method.ReturnType);
             var comparerSuffix = dictionaryComparer.Length == 0 ? string.Empty : ", " + dictionaryComparer;
             string Add(string item) => $"__result.Add(__arg0_0({item}), {(dictionaryElement ? $"__arg0_1({item})" : item)});";
-            helper = $"internal static {dictionary} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); int __capacity = 0; " +
-                $"bool __sized = false; if ((object)__source is global::System.Collections.Generic.ICollection<{element}> __collection) {{ __capacity = __collection.Count; __sized = true; }} else if ((object)__source is global::System.Collections.ICollection __plain) {{ __capacity = __plain.Count; __sized = true; }} if (__sized && __capacity == 0) return new {dictionary}({dictionaryComparer}); " +
+            // The BCL receives the source as one IEnumerable<T> (a boxed copy of a struct) and uses that same object for the count probe and the enumeration; so does this helper.
+            helper = $"internal static {dictionary} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ var __sequence = (global::System.Collections.Generic.IEnumerable<{element}>)__source; global::System.ArgumentNullException.ThrowIfNull(__sequence, \"source\"); int __capacity = 0; " +
+                $"bool __sized = false; if (__sequence is global::System.Collections.Generic.ICollection<{element}> __collection) {{ __capacity = __collection.Count; __sized = true; }} else if (__sequence is global::System.Collections.ICollection __plain) {{ __capacity = __plain.Count; __sized = true; }} if (__sized && __capacity == 0) return new {dictionary}({dictionaryComparer}); " +
                 $"var __result = new {dictionary}(__capacity{comparerSuffix}); " +
-                $"if ((object)__source is {ArrayOf(last.Input)} __array) {{ foreach (var __item in __array) {Add("__item")} }} " +
-                $"else if ((object)__source is global::System.Collections.Generic.List<{element}> __list) {{ foreach (var __item in global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(__list)) {Add("__item")} }} " +
-                $"else {{ foreach (var __item in __source) {Add("__item")} }} return __result; }}";
+                $"if (__sequence is {ArrayOf(last.Input)} __array) {{ foreach (var __item in __array) {Add("__item")} }} " +
+                $"else if (__sequence is global::System.Collections.Generic.List<{element}> __list) {{ foreach (var __item in global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(__list)) {Add("__item")} }} " +
+                $"else {{ foreach (var __item in __sequence) {Add("__item")} }} return __result; }}";
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
             reason = "ToDictionary by the runtime type of the source: capacity from Count, array by index, List<T> as a span, otherwise the enumerator";
             return true;
@@ -546,7 +567,7 @@ internal static class QueryPlanner
         }
         ITypeSymbol? numericType = null;
         var nullableNumeric = false;
-        if (terminal is "Sum" or "Min" or "Max" or "Average")
+        if (IsNumericTerminal(terminal))
         {
             numericType = last.Args.Count == 0 ? last.Input : ((INamedTypeSymbol)last.Parameters[0].Type).DelegateInvokeMethod!.ReturnType;
             if (numericType is INamedTypeSymbol nt && nt.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
@@ -561,6 +582,10 @@ internal static class QueryPlanner
         if (takeLastAt >= 0 || distinctList) { /* the queue or the set is the result: no builder or list */ }
         else if (terminal == "ToArray") body.AppendLine($"var __result = new global::LinqLiteArrayBuilder<{elementType}>();");
         else if (terminal == "ToList") body.AppendLine($"var __result = new global::System.Collections.Generic.List<{elementType}>();");
+        else if (terminal == "ToDictionary" && dictionaryProbe)
+            // Only Select stages before the terminal: the BCL asks the source of the projection for its count before enumerating (a list, an array or any IList<T>), sizes the table with it and
+            // returns an empty dictionary without enumerating when it is zero. Any other source has no cheap count and is not asked.
+            body.AppendLine($"int __capacity = 0; if ((object)__source is global::System.Collections.Generic.IList<{TypeName(steps[0].Input)}> __sized) {{ __capacity = __sized.Count; if (__capacity == 0) return new {resultType}({dictionaryComparer}); }} var __result = new {resultType}(__capacity{(dictionaryComparer.Length == 0 ? "" : ", " + dictionaryComparer)});");
         else if (terminal == "ToDictionary") body.AppendLine($"var __result = new {resultType}({dictionaryComparer});");
         else if (terminal == "ToHashSet") body.AppendLine($"var __result = new global::System.Collections.Generic.HashSet<{elementType}>();");
         else if (terminal == "Count") body.AppendLine(longCount ? "long __result = 0;" : "int __result = 0;");
@@ -679,8 +704,9 @@ internal static class QueryPlanner
         body.Append(operations);
         var ix = steps.Count - 1;
         if (last.Args.Count == 1 && terminal is "Any" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "Single") body.AppendLine($"if (!__arg{ix}_0({current})) goto __next;");
-        if (last.Args.Count == 1 && terminal is "Sum" or "Min" or "Max" or "Average") { body.AppendLine($"var __numeric = __arg{ix}_0({current});"); current = "__numeric"; }
+        if (last.Args.Count == 1 && IsNumericTerminal(terminal)) { body.AppendLine($"var __numeric = __arg{ix}_0({current});"); current = "__numeric"; }
         if (numericType != null && nullableNumeric) { body.AppendLine($"if (!{current}.HasValue) goto __next;"); current += ".Value"; }
+        // The BCL's floating-point Min returns at the first NaN, the first value included (probe min-first-nan-selector: the second selector call never happens; the reviewer's prediction was refuted).
         if (terminal == "Min" && numericType!.SpecialType is SpecialType.System_Single or SpecialType.System_Double)
             body.AppendLine($"if (global::System.Double.IsNaN({current})) return {current};");
         switch (terminal)
@@ -691,8 +717,11 @@ internal static class QueryPlanner
             case "Aggregate": body.AppendLine($"__result = __arg{ix}_1(__result, {current});"); break;
             case "ToDictionary": body.AppendLine($"__result.Add(__arg{ix}_0({current}), {(dictionaryElement ? $"__arg{ix}_1({current})" : current)});"); break;
             case "Sum": body.AppendLine($"checked {{ __result += {current}; }}"); break;
-            case "Average": body.AppendLine($"checked {{ __result += {current}; __count++; }}"); break;
-            case "Min": body.AppendLine($"if (!__found || {current} < __result{(numericType!.SpecialType is SpecialType.System_Single or SpecialType.System_Double ? $" || global::System.Double.IsNaN({current})" : "")}) __result = {current}; __found = true;"); break;
+            case "Average":
+                // The BCL seeds a floating-point average with the first value (a lone -0.0 stays -0.0), and adds the rest.
+                body.AppendLine(numericType!.SpecialType is SpecialType.System_Single or SpecialType.System_Double ? $"if (__count == 0) __result = {current}; else __result += {current}; __count++;" : $"checked {{ __result += {current}; __count++; }}");
+                break;
+            case "Min": body.AppendLine($"if (!__found || {current} < __result) __result = {current}; __found = true;"); break;
             case "Max": body.AppendLine($"if (!__found || {current} > __result{(numericType!.SpecialType is SpecialType.System_Single or SpecialType.System_Double ? " || global::System.Double.IsNaN(__result)" : "")}) __result = {current}; __found = true;"); break;
             case "First": case "FirstOrDefault": body.AppendLine($"return {current};"); break;
             case "Last": case "LastOrDefault": body.AppendLine("__found = true; __result = " + current + ";"); break;
