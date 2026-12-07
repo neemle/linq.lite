@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Text.Json;
 
 namespace LinqRunner;
 
@@ -100,13 +102,54 @@ internal static class Bench
         return failures;
     }
 
+    // What the build report says about each workload. A workload is one `new("name", ...` line of the demo source; the report lists every site by `<path>/Program.cs:<line>` (an absolute path in the build container). A line with a Fallback site is kept on the BCL
+    // (the row then compares the BCL with itself and must not be read as a result); a line with no site at all is reported as such.
+    internal sealed record SiteStatus(string Status, string Reason);
+
+    internal static Dictionary<string, SiteStatus> Statuses(string demoSource, string reportJson)
+    {
+        var lineOf = new Dictionary<string, int>(StringComparer.Ordinal);
+        var lines = demoSource.Replace("\r", string.Empty).Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+            if (Regex.Match(lines[i], "^\\s*new\\(\"([a-z0-9-]+)\",") is { Success: true } m) lineOf[m.Groups[1].Value] = i + 1;
+        var sites = new Dictionary<int, List<(string Status, string Reason)>>();
+        using var document = JsonDocument.Parse(reportJson);
+        foreach (var query in document.RootElement.GetProperty("queries").EnumerateArray())
+        {
+            var location = query.GetProperty("location").GetString() ?? string.Empty;
+            var colon = location.LastIndexOf(':');
+            if (colon < 0 || !(location[..colon] == "Program.cs" || location[..colon].EndsWith("/Program.cs", StringComparison.Ordinal)) || !int.TryParse(location[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var line)) continue;
+            if (!sites.TryGetValue(line, out var list)) sites[line] = list = [];
+            list.Add((query.GetProperty("status").GetString() ?? "?", query.TryGetProperty("reason", out var reason) ? reason.GetString() ?? string.Empty : string.Empty));
+        }
+        var result = new Dictionary<string, SiteStatus>(StringComparer.Ordinal);
+        foreach (var (name, line) in lineOf)
+        {
+            if (!sites.TryGetValue(line, out var list)) { result[name] = new SiteStatus("not reported", "the build report has no site on this line"); continue; }
+            var fallback = list.FirstOrDefault(x => x.Status != "Compiled");
+            result[name] = fallback.Status != null ? new SiteStatus("Fallback", fallback.Reason) : new SiteStatus("Compiled", list[0].Reason);
+        }
+        return result;
+    }
+
+    // The deterministic speed check: a COMPILED workload must not execute more instructions than the plain build (callgrind Ir, no timing noise). A rewrite that does more work than the BCL should not compile.
+    internal const double InstructionTolerance = 1.05;
+    internal static List<string> InstructionGate(BenchRun library, Counts dynamic, IReadOnlyDictionary<string, SiteStatus> statuses)
+    {
+        var failures = new List<string>();
+        foreach (var row in library.Rows)
+            if (statuses.TryGetValue(row.Name, out var status) && status.Status == "Compiled" && dynamic.Library.TryGetValue(row.Name, out var lib) && dynamic.Plain.TryGetValue(row.Name, out var bcl) && bcl > 0 && lib > bcl * InstructionTolerance)
+                failures.Add($"{row.Name}: compiled but executes more instructions than plain LINQ ({F(lib, 0)} > {F(bcl, 0)} Ir/op, tolerance {F((InstructionTolerance - 1) * 100, 0)}%): the shape should stay on the BCL");
+        return failures;
+    }
+
     private static string F(double value, int digits = 1) => value.ToString("F" + digits, CultureInfo.InvariantCulture);
     private static string Ratio(double top, double bottom) => bottom <= 0 ? "-" : F(top / bottom, 2) + "x";
 
     internal sealed record Counts(string Status, Dictionary<string, double> Library, Dictionary<string, double> Plain);
     internal sealed record StaticCounts(string Status, long LibraryInstructions, int LibrarySymbols, long PlainInstructions, int PlainSymbols, List<(string Name, long Instructions)> Helpers);
 
-    internal static string Report(BenchRun library, BenchRun plain, Counts dynamic, StaticCounts stat, IReadOnlyDictionary<string, string> facts, IReadOnlyList<string> failures)
+    internal static string Report(BenchRun library, BenchRun plain, Counts dynamic, StaticCounts stat, IReadOnlyDictionary<string, string> facts, IReadOnlyList<string> failures, IReadOnlyDictionary<string, SiteStatus>? statuses = null)
     {
         var text = new StringBuilder();
         text.AppendLine("# Linq.Lite measurements (NativeAOT, static, FROM scratch)");
@@ -122,13 +165,32 @@ internal static class Bench
         text.AppendLine();
         text.AppendLine($"Each workload is warmed up, calibrated so one window lasts at least the target, then measured over {library.Environment.GetValueOrDefault("windows", "?")} windows (window target {library.Environment.GetValueOrDefault("targetMs", "?")} ms). ns/op is the minimum and the median over the windows; bytes/op is exact (the minimum over the windows). Time is informational: a hosted runner is a shared VM and the ratio moves by a few percent between runs; allocation is deterministic.");
         text.AppendLine();
-        text.AppendLine("| workload | family | ns/op min (lib) | ns/op min (plain) | ns/op median (lib) | ns/op median (plain) | speedup (median) | bytes/op (lib) | bytes/op (plain) | window ms (lib / plain) | operations per window (lib / plain) |");
-        text.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
+        string StatusOf(string name) => statuses != null && statuses.TryGetValue(name, out var s) ? s.Status : statuses == null ? "unknown" : "not reported";
+        text.AppendLine("| workload | family | library status | ns/op min (lib) | ns/op min (plain) | ns/op median (lib) | ns/op median (plain) | speedup (median) | bytes/op (lib) | bytes/op (plain) | window ms (lib / plain) | operations per window (lib / plain) |");
+        text.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|");
         for (var i = 0; i < library.Rows.Count; i++)
         {
             var lib = library.Rows[i]; var bcl = plain.Rows[i];
-            text.AppendLine($"| {lib.Name} | {lib.Family} | {F(lib.NsMin)} | {F(bcl.NsMin)} | {F(lib.NsMedian)} | {F(bcl.NsMedian)} | {Ratio(bcl.NsMedian, lib.NsMedian)} | {F(lib.Bytes, 3)} | {F(bcl.Bytes, 3)} | {F(lib.WindowMs, 0)} / {F(bcl.WindowMs, 0)} | {lib.Iterations} / {bcl.Iterations} |");
+            text.AppendLine($"| {lib.Name} | {lib.Family} | {StatusOf(lib.Name)} | {F(lib.NsMin)} | {F(bcl.NsMin)} | {F(lib.NsMedian)} | {F(bcl.NsMedian)} | {Ratio(bcl.NsMedian, lib.NsMedian)} | {F(lib.Bytes, 3)} | {F(bcl.Bytes, 3)} | {F(lib.WindowMs, 0)} / {F(bcl.WindowMs, 0)} | {lib.Iterations} / {bcl.Iterations} |");
         }
+        text.AppendLine();
+        text.AppendLine("## Where the library is not faster");
+        text.AppendLine();
+        text.AppendLine("Rows kept on the BCL by design compare the BCL with itself (status `Fallback`: the ratio is noise around 1.00x and is not a result). Compiled rows below 1.05x speed-up (median) are listed so they stay visible; timing on a shared host is informational, the instruction counts below decide.");
+        text.AppendLine();
+        var weak = new List<string>();
+        for (var i = 0; i < library.Rows.Count; i++)
+        {
+            var lib = library.Rows[i]; var bcl = plain.Rows[i];
+            var status = StatusOf(lib.Name);
+            if (status == "Fallback" || status == "not reported") weak.Add($"- {lib.Name}: {status}{(statuses != null && statuses.TryGetValue(lib.Name, out var why) ? " (" + why.Reason + ")" : string.Empty)}; speed-up {Ratio(bcl.NsMedian, lib.NsMedian)}, bytes {F(lib.Bytes, 3)} against {F(bcl.Bytes, 3)}");
+            else if (lib.NsMedian > 0 && bcl.NsMedian / lib.NsMedian < 1.05) weak.Add($"- {lib.Name}: compiled, speed-up {Ratio(bcl.NsMedian, lib.NsMedian)}, bytes {F(lib.Bytes, 3)} against {F(bcl.Bytes, 3)}");
+        }
+        // The rows kept on the BCL run the same framework code in both builds: their spread is the noise floor of this host and of binary layout, and the yardstick for every other row.
+        var floor = Enumerable.Range(0, library.Rows.Count).Where(i => StatusOf(library.Rows[i].Name) == "Fallback" && library.Rows[i].NsMedian > 0).Select(i => plain.Rows[i].NsMedian / library.Rows[i].NsMedian).ToList();
+        if (floor.Count >= 2) text.AppendLine($"Noise floor of this run: the {floor.Count} rows kept on the BCL (identical framework code in both builds) differ by {F(floor.Min(), 2)}x to {F(floor.Max(), 2)}x; a compiled row inside that band is not distinguishable from the BCL by time.\n");
+        if (weak.Count == 0) text.AppendLine("None.");
+        foreach (var line in weak) text.AppendLine(line);
         text.AppendLine();
         text.AppendLine("## CPU work per operation");
         text.AppendLine();

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace LinqRunner;
@@ -215,15 +216,24 @@ internal static class Aot
             }
         var library = Bench.Merge(libraryRuns); var plain = Bench.Merge(plainRuns);
         var failures = Bench.Gate(library, plain);
+        // What the build report says about every workload (read from the measurement image, which holds the report of the library build): rows kept on the BCL must be visible as such.
+        Dictionary<string, Bench.SiteStatus>? statuses = null;
+        if (instrumented)
+        {
+            var reportText = RunImage(MeasureImage, false, "cat", "/measure/report.json");
+            try { statuses = reportText.Code == 0 ? Bench.Statuses(File.ReadAllText(Path.Combine(root, "samples", "LinqLiteDemo", "Program.cs")), reportText.Out) : null; }
+            catch (Exception e) when (e is JsonException or IOException) { Console.Error.WriteLine("runner: the build report of the library image could not be read: " + e.Message); }
+        }
         var dynamic = instrumented ? Dynamic(library) : new Bench.Counts("unavailable: the measurement image (valgrind from the Alpine repository) did not build", new Dictionary<string, double>(), new Dictionary<string, double>());
         var stat = instrumented ? Static() : new Bench.StaticCounts("unavailable: the measurement image did not build", 0, 0, 0, 0, []);
+        if (statuses != null) failures.AddRange(Bench.InstructionGate(library, dynamic, statuses));
         var facts = new Dictionary<string, string>
         {
             ["commit"] = Facts("GITHUB_SHA"), ["run"] = Facts("GITHUB_RUN_ID") + " (attempt " + Facts("GITHUB_RUN_ATTEMPT", "1") + ")", ["event"] = Facts("GITHUB_EVENT_NAME") + " " + Facts("GITHUB_REF"),
             ["date (UTC)"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), ["runner"] = Facts("RUNNER_OS") + " " + Facts("RUNNER_ARCH") + ", image " + Facts("ImageOS") + " " + Facts("ImageVersion"),
             ["cpu"] = CpuModel() + ", " + Environment.ProcessorCount.ToString(CultureInfo.InvariantCulture) + " logical processors", ["docker host architecture"] = RuntimeInformation.OSArchitecture.ToString(), ["runtime identifier"] = rid,
         };
-        var report = Bench.Report(library, plain, dynamic, stat, facts, failures);
+        var report = Bench.Report(library, plain, dynamic, stat, facts, failures, statuses);
         Console.WriteLine(report);
         var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
         if (!string.IsNullOrEmpty(summary) && Path.IsPathRooted(summary))

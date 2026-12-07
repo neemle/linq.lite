@@ -24,6 +24,8 @@ FROM host AS publish-lib
 ARG RID
 COPY samples/LinqLiteDemo samples/LinqLiteDemo
 RUN dotnet publish samples/LinqLiteDemo/LinqLiteDemo.csproj -c Release -r ${RID} -p:PublishAot=true -p:StaticExecutable=true -p:LinqLiteUseExistingHost=true -p:TreatWarningsAsErrors=true -o /out
+# The build report of the rewrite (every site, its status and reason): the benchmark report shows which workloads were compiled and which stay on the BCL.
+RUN cp "$(find samples/LinqLiteDemo/obj -name report.json | head -n 1)" /out/report.json
 
 FROM toolchain AS publish-baseline
 ARG RID
@@ -37,9 +39,12 @@ COPY samples/AotNegative samples/AotNegative
 RUN dotnet publish samples/AotNegative/AotNegative.csproj -c Release -r ${RID} -p:PublishAot=true -p:StaticExecutable=true -p:TreatWarningsAsErrors=true -o /out
 
 FROM toolchain AS instr
-RUN apk add --no-cache valgrind
+# valgrind is a measurement tool of this stage only (never shipped). The package is pinned by exact version: the Alpine 3.22 index is the only source (it cannot be pinned by digest), so a moved index fails this
+# build loudly instead of changing the measurement silently; the version is the one the callgrind numbers of docs/benchmarks.md were taken with.
+RUN apk add --no-cache valgrind=3.25.1-r1
 COPY --from=publish-lib /out/LinqLiteDemo /measure/lib
 COPY --from=publish-lib /out/LinqLiteDemo.dbg /measure/lib.dbg
+COPY --from=publish-lib /out/report.json /measure/report.json
 COPY --from=publish-baseline /out/LinqLiteDemoBaseline /measure/baseline
 COPY --from=publish-baseline /out/LinqLiteDemoBaseline.dbg /measure/baseline.dbg
 
