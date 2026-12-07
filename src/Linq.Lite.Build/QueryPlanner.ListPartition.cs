@@ -168,16 +168,16 @@ internal static partial class QueryPlanner
                 body.AppendLine($"if (!__pempty) {{ int __last = __plist.Count - 1; if (__last >= __pmin) return {Element("global::System.Math.Min(__last, __pmax)")}; }} " + (terminal == "Last" ? noElements : "return default!;"));
                 break;
             case "ElementAt" when !projected:
-                // The partition iterator is an IList<T>, so ElementAt calls its indexer (a count read and a bounds check); the empty array's indexer throws its own exception.
-                body.AppendLine($"if (__pempty) throw new global::System.IndexOutOfRangeException(); if ((uint){indexName} >= (uint){Adjusted}) throw new global::System.ArgumentOutOfRangeException(\"index\"); return __plist[__pmin + {indexName}];");
+                // The partition iterator is an IList<T>, so ElementAt calls its indexer (a count read and a bounds check); the empty result is not a list, so it is the not-found exception.
+                body.AppendLine($"if (__pempty) throw new global::System.ArgumentOutOfRangeException(\"index\"); if ((uint){indexName} >= (uint){Adjusted}) throw new global::System.ArgumentOutOfRangeException(\"index\"); return __plist[__pmin + {indexName}];");
                 break;
             case "ElementAtOrDefault" when !projected:
                 // list.Count, then the indexer, which reads the count of the source once more.
                 body.AppendLine($"if (__pempty) return default!; if ((uint){indexName} < (uint){Adjusted}) {{ if ((uint){indexName} >= (uint){Adjusted}) throw new global::System.ArgumentOutOfRangeException(\"index\"); return __plist[__pmin + {indexName}]; }} return default!;");
                 break;
             case "ElementAt" or "ElementAtOrDefault":
-                // Iterator.TryGetElementAt of the projected partition; the empty array of an empty run is an IList<T> and ElementAt indexes it.
-                body.AppendLine($"if (__pempty) {(terminal == "ElementAt" ? "throw new global::System.IndexOutOfRangeException();" : "return default!;")} " +
+                // Iterator.TryGetElementAt of the projected partition; the empty result of an empty run is not an IList<T>: not found.
+                body.AppendLine($"if (__pempty) {(terminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\");" : "return default!;")} " +
                     $"if ((uint){indexName} <= (uint)(__pmax - __pmin) && {indexName} < __plist.Count - __pmin) return {Element($"__pmin + {indexName}")}; " + (terminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\");" : "return default!;"));
                 break;
             case "Single" or "SingleOrDefault":
