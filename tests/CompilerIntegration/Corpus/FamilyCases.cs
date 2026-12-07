@@ -45,6 +45,16 @@ internal static partial class Program
     static T MinOf<T>(T[] source) => source.MinBy(x => 1);
     static T MaxOf<T>(T[] source) => source.MaxBy(x => 1);
 
+    static string Pooled(PoolWatch watch, Func<object> query)
+    {
+        string text;
+        watch.Begin();
+        try { text = Convert.ToString(query(), System.Globalization.CultureInfo.InvariantCulture); }
+        catch (ReviewProbe) { text = "ReviewProbe"; }
+        finally { watch.End(); }
+        return text + "|balanced=" + (watch.Rents == watch.Returns);
+    }
+
     static void Families()
     {
         int[] a = { 4, 1, 3, 1, 2, 4, 14 };
@@ -228,6 +238,102 @@ internal static partial class Program
         Line("skiplast-some-tolist", a.SkipLast(2).ToList());
         Line("takelast-some-tolist", a.TakeLast(2).ToList());
         Line("takelast-zero-tolist", a.TakeLast(0).ToList());
+
+        // Round 4: every exit of a generated query returns what it rented from the pool exactly once (NFR-003)
+        using var pool = new PoolWatch();
+        pool.Begin(); var probeBuffer = System.Buffers.ArrayPool<int>.Shared.Rent(16); System.Buffers.ArrayPool<int>.Shared.Return(probeBuffer); pool.End();
+        Value("pool-listener-live", pool.Rents == 1 && pool.Returns == 1);
+        Value("pool-orderby-any-early", Pooled(pool, () => a.OrderBy(x => x).Any(x => x == 1)));
+        Value("pool-orderby-any-none", Pooled(pool, () => a.OrderBy(x => x).Any(x => x == 99)));
+        Value("pool-order-any-early", Pooled(pool, () => a.Order().Any(x => x == 2)));
+        Value("pool-orderby-count-predicate", Pooled(pool, () => a.OrderBy(x => x).Count(x => x > 2)));
+        Value("pool-orderby-take", Pooled(pool, () => string.Join(",", a.OrderBy(x => x).Take(2).ToArray())));
+        Value("pool-orderby-select-throw", Pooled(pool, () => a.OrderBy(x => x).Select(x => x == 3 ? throw new ReviewProbe() : x).ToArray().Length));
+        Value("pool-orderby-where-throw-any", Pooled(pool, () => a.OrderBy(x => x).Where(x => x == 3 ? throw new ReviewProbe() : true).Any()));
+        Value("pool-orderby-key-throw", Pooled(pool, () => a.OrderBy(x => x == 14 ? throw new ReviewProbe() : x).ToArray().Length));
+        Value("pool-thenby-key-throw", Pooled(pool, () => items.OrderBy(x => x.Group).ThenBy(x => x.Value == 1 ? throw new ReviewProbe() : x.Value).ToArray().Length));
+        Value("pool-thenby-success", Pooled(pool, () => string.Join(",", items.OrderBy(x => x.Group).ThenByDescending(x => x.Value).Select(x => x.Name).ToArray())));
+        Value("pool-orderby-prefix-throw", Pooled(pool, () => a.Where(x => x == 3 ? throw new ReviewProbe() : true).OrderBy(x => x).ToArray().Length));
+        Value("pool-reverse-select", Pooled(pool, () => string.Join(",", a.Reverse().Select(x => x + 1).ToArray())));
+
+        // Append, Prepend, DefaultIfEmpty and Chunk directly before ToArray/ToList (compiled); anywhere else they stay on the BCL
+        IEnumerable<int> tailTraced = new TracedSource<int>("tail", 1, 2, 3, 4, 5);
+        Line("tail-append", a.Append(9).ToArray());
+        Line("tail-prepend", a.Prepend(9).ToArray());
+        Line("tail-append-prepend-run", a.Where(x => x > 1).Append(9).Prepend(8).Append(7).Prepend(6).ToList());
+        Line("tail-append-select", a.Select(x => x * 2).Append(-1).ToArray());
+        Line("tail-append-empty", empty.Append(5).ToArray());
+        Line("tail-prepend-take", a.Take(2).Prepend(0).ToArray());
+        Line("tail-append-traced", tailTraced.Where(x => x > 2).Append(0).ToArray()); Value("tail-append-traced-log", FamilyLog.Take());
+        Line("tail-prepend-after-set", a.Except(b).Prepend(100).ToArray());
+        ErrorP("tail-append-null", () => ((int[])null).Append(1).ToArray());
+        ErrorP("tail-prepend-null", () => ((IEnumerable<int>)null).Prepend(1).ToList());
+        int fill = 42;
+        Line("tail-defaultifempty-empty", empty.DefaultIfEmpty().ToArray());
+        Line("tail-defaultifempty-value", empty.DefaultIfEmpty(fill).ToList());
+        Line("tail-defaultifempty-filtered", a.Where(x => x > 100).DefaultIfEmpty(fill).ToArray());
+        Line("tail-defaultifempty-nonempty", a.Where(x => x > 3).DefaultIfEmpty(fill).ToArray());
+        Line("tail-defaultifempty-take0", a.Take(0).DefaultIfEmpty(fill).ToArray());
+        Line("tail-defaultifempty-reference", words.Where(x => x == "zz").DefaultIfEmpty().Select(x => x ?? "<null>").ToArray());
+        Line("tail-defaultifempty-traced", tailTraced.Where(x => x > 9).DefaultIfEmpty(-1).ToArray()); Value("tail-defaultifempty-traced-log", FamilyLog.Take());
+        ErrorP("tail-defaultifempty-null", () => ((int[])null).DefaultIfEmpty().ToArray());
+        int[][] chunks3 = a.Chunk(3).ToArray();
+        Line("tail-chunk-3", chunks3.Select(c => string.Join("+", c)));
+        Line("tail-chunk-exact", a.Take(6).Chunk(3).ToArray().Select(c => string.Join("+", c)));
+        Line("tail-chunk-1", a.Chunk(1).ToList().Select(c => string.Join("+", c)));
+        Line("tail-chunk-large", a.Chunk(100).ToArray().Select(c => string.Join("+", c)));
+        Line("tail-chunk-5-grow", Enumerable.Range(0, 23).ToArray().Chunk(10).ToArray().Select(c => c.Length.ToString()));
+        Line("tail-chunk-empty", empty.Chunk(3).ToArray().Select(c => string.Join("+", c)));
+        Line("tail-chunk-where", a.Where(x => x > 1).Chunk(2).ToArray().Select(c => string.Join("+", c)));
+        Line("tail-chunk-traced", tailTraced.Chunk(2).ToArray().Select(c => string.Join("+", c))); Value("tail-chunk-traced-log", FamilyLog.Take());
+        int zeroSize = 0;
+        ErrorP("tail-chunk-zero", () => a.Chunk(zeroSize).ToArray());
+        ErrorP("tail-chunk-negative", () => a.Chunk(-1).ToArray());
+        ErrorP("tail-chunk-null", () => ((int[])null).Chunk(2).ToArray());
+        Value("tail-chunk-identity", chunks3[0] != chunks3[1]);
+
+        // Generators are sources, not operators (Enumerable.Range used to crash the host when it was the base of a chain)
+        Line("range-select-toarray", Enumerable.Range(1, 6).Select(y => y * 2).ToArray());
+        Line("range-where-tolist", Enumerable.Range(0, 10).Where(y => y % 3 == 0).ToList());
+        Line("repeat-take-toarray", Enumerable.Repeat(7, 5).Where(y => y > 0).ToArray());
+        foreach (var rangeValue in Enumerable.Range(1, 4).Where(y => y > 2).Select(y => y + 100)) Console.WriteLine("range-foreach:" + rangeValue);
+        Value("empty-count", Enumerable.Empty<int>().Select(y => y).Count());
+
+        // Round 5 (section 803, batch 11): jumps after validations, prepends before the empty jump, array and interface Reverse, survivors
+        Line("zero-take-prepend", a.Take(0).Prepend(2).ToArray());
+        Line("zero-take-append-prepend-run", a.OrderBy(x => x).Take(0).Append(1).Prepend(2).Append(3).ToList());
+        Line("zero-take-defaultifempty", a.Take(0).DefaultIfEmpty(5).ToArray());
+        Line("zero-take-chunk", a.Take(0).Chunk(3).ToArray().Select(c => string.Join("+", c)));
+        int zeroChunk = 0;
+        ErrorP("zero-take-chunk-zero", () => a.Take(0).Chunk(zeroChunk).ToArray());
+        ErrorP("zero-take-chunk-negative", () => a.Take(0).Chunk(-1).ToList());
+        ErrorP("zero-take-chunk-null-source", () => ((int[])null).Take(0).Chunk(zeroChunk).ToArray());
+        int hugeSize = int.MaxValue;
+        int bigSize = 1 << 20;
+        Line("chunk-huge-size-streamed", a.Where(x => x > 0).Chunk(hugeSize).ToArray().Select(c => string.Join("+", c)));
+        Line("chunk-large-size-traced", early.Chunk(bigSize).ToArray().Select(c => string.Join("+", c))); Value("chunk-large-size-traced-log", FamilyLog.Take());
+        Line("chunk-huge-size", a.Chunk(hugeSize).ToArray().Select(c => string.Join("+", c)));
+        Line("chunk-grow-mid-throw-free", a.Select(x => x + 1).Chunk(5).ToArray().Select(c => string.Join("+", c)));
+        Value("partial-chunk-throw", Pooled(pool, () => a.Select(x => x == 3 ? throw new ReviewProbe() : x).Chunk(2).ToArray().Length));
+        Line("distinct-list-order", words.Distinct().ToList());
+        Line("distinct-list-order-ints", a.Distinct().ToList());
+        Line("distinct-list-comparer-order", a.Distinct(trace).ToList()); Value("distinct-list-comparer-order-log", FamilyLog.Take());
+        long[] longs = { 1, 2 };
+        Line("conversion-append", longs.Append(7).ToArray());
+        Line("conversion-prepend", longs.Prepend(7).ToList());
+        Line("conversion-defaultifempty", longs.Where(x => x > 5).DefaultIfEmpty(3).ToArray());
+        double[] doubles = { 0.5 };
+        Line("conversion-defaultifempty-double", doubles.Where(x => x > 5).DefaultIfEmpty(1).ToArray());
+        IEnumerable<object> objectSequence = new object[] { 1, "a" };
+        Line("conversion-prepend-object", objectSequence.Prepend("first").ToArray());
+        Line("repeat-generic", Enumerable.Repeat((IEnumerable<int>)a, 2).SelectMany(x => x).ToArray());
+        Line("repeat-array-payload", Enumerable.Repeat(b, 2).Select(x => x.Length).ToArray());
+        Line("reverse-array-extension", a.Reverse());
+        Line("reverse-array-static", Enumerable.Reverse(a));
+        Line("reverse-interface", ((IEnumerable<int>)a).Reverse());
+        Line("reverse-interface-static", Enumerable.Reverse((IEnumerable<int>)a));
+        Line("reverse-array-select", a.Reverse().Select(x => x * 2).ToArray());
+        Line("reverse-interface-select", ((IEnumerable<int>)a).Reverse().Select(x => x + 1).ToList());
 
         // Shapes that stay on the BCL (documented fallbacks): re-entering the loop after the source ended, or index/range arguments
         Line("append", a.Append(9).ToArray());

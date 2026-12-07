@@ -112,7 +112,7 @@ internal sealed class RewriteEngine
 
     private static IEnumerable<ExpressionSyntax> MethodGroups(SyntaxTree tree, SemanticModel model) =>
         tree.GetRoot().DescendantNodes().OfType<ExpressionSyntax>().Where(expression => (expression is MemberAccessExpressionSyntax || expression is IdentifierNameSyntax) && expression.Parent is not MemberAccessExpressionSyntax &&
-            !(expression.Parent is InvocationExpressionSyntax call && call.Expression == expression) && QueryPlanner.IsLinq(model.GetSymbolInfo(expression).Symbol));
+            !(expression.Parent is InvocationExpressionSyntax call && call.Expression == expression) && QueryPlanner.IsFrameworkLinq(model.GetSymbolInfo(expression).Symbol));
 
     // Final audit (FR-013, AC-14, AC-20): any bound LINQ call, query expression or method group left in the final trees is a Strict error.
     internal List<string> StrictFailures()
@@ -123,7 +123,7 @@ internal sealed class RewriteEngine
             var model = Compilation.GetSemanticModel(tree);
             var groups = MethodGroups(tree, model).ToHashSet();
             foreach (var node in tree.GetRoot().DescendantNodes())
-                if (node is QueryExpressionSyntax || node is InvocationExpressionSyntax invocation && QueryPlanner.IsLinq(model.GetSymbolInfo(invocation).Symbol) ||
+                if (node is QueryExpressionSyntax || node is InvocationExpressionSyntax invocation && QueryPlanner.IsFrameworkLinq(model.GetSymbolInfo(invocation).Symbol) ||
                     node is ExpressionSyntax expression && groups.Contains(expression))
                     failures.Add($"{Location(tree, node)}: error LL9002: unrewritten LINQ operation or method group");
         }
