@@ -375,6 +375,47 @@ internal static partial class Program
         Outcome("b1-take-range-where-count", () => Show(a.Where(x => T("w", x) > 1).Take(1..4).Count())); Value("b1-take-range-where-count-log", TakeLog());
         Outcome("b1-take-range-where-two", () => Show(a.Where(x => T("w1", x) > 1).Where(x => T("w2", x) < 10).Take(2..4).ToArray())); Value("b1-take-range-where-two-log", TakeLog());
         Outcome("b1-take-range-where-select", () => Show(a.Where(x => T("w", x) > 1).Take(1..3).Select(x => T("s", x) * 2).ToArray())); Value("b1-take-range-where-select-log", TakeLog());
+        // Terminals of an ordering that the BCL answers in its own way: Contains from the source of the ordering, the sorted sequence for LongCount, Single, MinBy and the default forms, ElementAt by index.
+        int[] one = { 7 };
+        Outcome("b1-ord-contains-hit", () => Show(a.OrderBy(x => T("k", x)).Contains(14))); Value("b1-ord-contains-hit-log", TakeLog());
+        Outcome("b1-ord-contains-miss", () => Show(la.OrderByDescending(x => T("k", x)).Contains(99))); Value("b1-ord-contains-miss-log", TakeLog());
+        Outcome("b1-ord-contains-where", () => Show(a.Where(x => T("w", x) > 1).OrderBy(x => T("k", x)).Contains(14))); Value("b1-ord-contains-where-log", TakeLog());
+        Outcome("b1-ord-contains-order", () => Show(a.Order().Contains(3)));
+        Outcome("b1-ord-contains-thenby", () => Show(a.OrderBy(x => x % 3).ThenBy(x => x).Contains(2)));
+        Outcome("b1-ord-contains-comparer", () => Show(a.OrderBy(x => T("k", x)).Contains(14, EqualityComparer<int>.Default))); Value("b1-ord-contains-comparer-log", TakeLog());
+        Outcome("b1-ord-contains-comparer-trace", () => Show(a.OrderBy(x => T("k", x)).Contains(14, tcB1))); Value("b1-ord-contains-comparer-trace-log", TakeLog());
+        Outcome("b1-ord-longcount", () => Show(a.OrderBy(x => T("k", x)).LongCount())); Value("b1-ord-longcount-log", TakeLog());
+        Outcome("b1-ord-longcount-pred", () => Show(a.OrderBy(x => T("k", x)).LongCount(x => x > 2)));
+        Outcome("b1-ord-single-one", () => Show(one.OrderBy(x => T("k", x)).Single())); Value("b1-ord-single-one-log", TakeLog());
+        Outcome("b1-ord-single-many", () => Show(a.OrderBy(x => T("k", x)).Single())); Value("b1-ord-single-many-log", TakeLog());
+        Outcome("b1-ord-single-empty", () => Show(a.Where(x => x > 100).OrderBy(x => x).Single()));
+        Outcome("b1-ord-singleordefault", () => Show(one.OrderBy(x => T("k", x)).SingleOrDefault())); Value("b1-ord-singleordefault-log", TakeLog());
+        Outcome("b1-ord-singleordefault-default", () => Show(a.Where(x => x > 100).OrderBy(x => x).SingleOrDefault(-5)));
+        Outcome("b1-ord-singleordefault-pred-default", () => Show(a.OrderBy(x => x).SingleOrDefault(x => x > 100, -5)));
+        Outcome("b1-ord-firstordefault-default", () => Show(a.Where(x => x > 100).OrderBy(x => T("k", x)).FirstOrDefault(-9))); Value("b1-ord-firstordefault-default-log", TakeLog());
+        Outcome("b1-ord-firstordefault-default-hit", () => Show(a.OrderByDescending(x => T("k", x)).FirstOrDefault(-9))); Value("b1-ord-firstordefault-default-hit-log", TakeLog());
+        Outcome("b1-ord-lastordefault-default", () => Show(new int[0].OrderBy(x => x).LastOrDefault(-9)));
+        Outcome("b1-ord-lastordefault-default-hit", () => Show(a.OrderBy(x => T("k", x)).LastOrDefault(-9))); Value("b1-ord-lastordefault-default-hit-log", TakeLog());
+        Outcome("b1-ord-firstordefault-pred-default", () => Show(a.OrderBy(x => T("k", x)).FirstOrDefault(x => T("p", x) > 100, -9))); Value("b1-ord-firstordefault-pred-default-log", TakeLog());
+        Outcome("b1-ord-first-pred-default-hit", () => Show(la.OrderBy(x => x).FirstOrDefault(x => x > 2, -9)));
+        Outcome("b1-ord-minby", () => Show(a.OrderBy(x => T("k", x)).MinBy(x => T("m", x % 4)))); Value("b1-ord-minby-log", TakeLog());
+        Outcome("b1-ord-maxby", () => Show(a.OrderByDescending(x => x).MaxBy(x => x % 4)));
+        Outcome("b1-ord-elementat-0", () => Show(a.OrderBy(x => T("k", x)).ElementAt(0))); Value("b1-ord-elementat-0-log", TakeLog());
+        Outcome("b1-ord-elementat-mid", () => Show(a.OrderBy(x => T("k", x)).ElementAt(3))); Value("b1-ord-elementat-mid-log", TakeLog());
+        Outcome("b1-ord-elementat-last", () => Show(a.OrderBy(x => T("k", x)).ElementAt(7))); Value("b1-ord-elementat-last-log", TakeLog());
+        Outcome("b1-ord-elementat-past", () => Show(a.OrderBy(x => T("k", x)).ElementAt(8))); Value("b1-ord-elementat-past-log", TakeLog());
+        Outcome("b1-ord-elementat-negative", () => Show(a.OrderBy(x => T("k", x)).ElementAt(-1))); Value("b1-ord-elementat-negative-log", TakeLog());
+        Outcome("b1-ord-elementat-desc", () => Show(a.OrderByDescending(x => T("k", x)).ElementAt(2))); Value("b1-ord-elementat-desc-log", TakeLog());
+        Outcome("b1-ord-elementat-order", () => Show(la.Order().ElementAt(4)));
+        Outcome("b1-ord-elementat-empty-0", () => Show(new int[0].OrderBy(x => x).ElementAt(0)));
+        Outcome("b1-ord-elementat-where", () => Show(a.Where(x => T("w", x) > 1).OrderBy(x => T("k", x)).ElementAt(2))); Value("b1-ord-elementat-where-log", TakeLog());
+        Outcome("b1-ord-elementat-select", () => Show(a.Select(x => T("s", x) * 2).OrderBy(x => T("k", x)).ElementAt(1))); Value("b1-ord-elementat-select-log", TakeLog());
+        Outcome("b1-ord-elementatordefault-0", () => Show(a.OrderBy(x => T("k", x)).ElementAtOrDefault(0))); Value("b1-ord-elementatordefault-0-log", TakeLog());
+        Outcome("b1-ord-elementatordefault-mid", () => Show(a.OrderBy(x => T("k", x)).ElementAtOrDefault(5))); Value("b1-ord-elementatordefault-mid-log", TakeLog());
+        Outcome("b1-ord-elementatordefault-past", () => Show(a.OrderBy(x => T("k", x)).ElementAtOrDefault(50))); Value("b1-ord-elementatordefault-past-log", TakeLog());
+        Outcome("b1-ord-elementatordefault-negative", () => Show(a.OrderBy(x => T("k", x)).ElementAtOrDefault(-3))); Value("b1-ord-elementatordefault-negative-log", TakeLog());
+        Outcome("b1-ord-elementatordefault-string", () => Show(names.OrderBy(n => n, StringComparer.Ordinal).ElementAtOrDefault(2)));
+        Outcome("b1-ord-elementat-null-source", () => Show(((int[])null!).OrderBy(x => x).ElementAt(1)));
     }
 }
 
