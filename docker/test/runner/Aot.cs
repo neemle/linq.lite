@@ -203,6 +203,30 @@ internal static class Aot
         catch (Exception) { return "unknown"; }
     }
 
+    // The last published report, for the change section: a file named artifacts/bench/previous.md if one is there (a local comparison), otherwise, inside GitHub Actions, latest.md of the `benchmarks` branch of the repository
+    // itself (a public repository: the fetch needs no credentials). Nothing is guessed: no report is no delta.
+    private static string? PreviousReport(string root)
+    {
+        try
+        {
+            var local = Path.Combine(root, "artifacts", "bench", "previous.md");
+            if (File.Exists(local)) return File.ReadAllText(local);
+            var repository = Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") ?? string.Empty;
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" || !Regex.IsMatch(repository, @"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")) return null;
+            var directory = Path.Combine(Cli.TempBase(), "linq-bench-previous." + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(directory);
+            try
+            {
+                if (Git(directory, "init", "-q").Code != 0) return null;
+                if (Git(directory, "fetch", "-q", "--depth", "1", $"https://github.com/{repository}.git", "benchmarks").Code != 0) return null;
+                var shown = Git(directory, "show", "FETCH_HEAD:latest.md");
+                return shown.Code == 0 ? shown.Out : null;
+            }
+            finally { try { Directory.Delete(directory, true); } catch (Exception) { } }
+        }
+        catch (Exception) { return null; }
+    }
+
     // Measures both images. Returns the Markdown report and whether the gate passed; the process exit code is decided by the caller.
     internal static (int Code, string Report) Measure(string root)
     {
@@ -245,7 +269,8 @@ internal static class Aot
             ["date (UTC)"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), ["runner"] = Facts("RUNNER_OS") + " " + Facts("RUNNER_ARCH") + ", image " + Facts("ImageOS") + " " + Facts("ImageVersion"),
             ["cpu"] = CpuModel() + ", " + Environment.ProcessorCount.ToString(CultureInfo.InvariantCulture) + " logical processors", ["docker host architecture"] = RuntimeInformation.OSArchitecture.ToString(), ["runtime identifier"] = rid,
         };
-        var report = Bench.Report(library, plain, dynamic, stat, facts, failures, statuses, evidence);
+        var previousText = PreviousReport(root);
+        var report = Bench.Report(library, plain, dynamic, stat, facts, failures, statuses, evidence, previousText == null ? null : Bench.ParsePrevious(previousText), previousRequested: true);
         Console.WriteLine(report);
         var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
         if (!string.IsNullOrEmpty(summary) && Path.IsPathRooted(summary))

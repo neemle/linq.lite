@@ -155,6 +155,60 @@ internal static class Bench
         return failures;
     }
 
+    // ---- the previous report: the change since the last published measurement ----------------------------------------------------------------------------------------------
+
+    internal sealed record PreviousRow(double? Speedup, double? BytesLibrary, double? IrRatio);
+    internal sealed record Previous(string Commit, string Run, Dictionary<string, PreviousRow> Rows);
+
+    private static double? Number(string cell) => double.TryParse(cell.Trim().TrimEnd('x'), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+    // Reads the numbers the next report compares against from the Markdown of the last one (the time table by its header names, the instruction table by its first column). Anything unreadable gives null:
+    // the delta section then says there is no previous report, it never guesses.
+    internal static Previous? ParsePrevious(string markdown)
+    {
+        var lines = markdown.Replace("\r", string.Empty).Split('\n');
+        var facts = lines.Select(l => Regex.Match(l, @"^- (commit|run): (.*)$")).Where(m => m.Success).GroupBy(m => m.Groups[1].Value).ToDictionary(g => g.Key, g => g.First().Groups[2].Value.Trim());
+        string Fact(string key) => facts.GetValueOrDefault(key, "unknown");
+        var rows = new Dictionary<string, PreviousRow>(StringComparer.Ordinal);
+        var header = Array.FindIndex(lines, l => l.StartsWith("| workload | family |", StringComparison.Ordinal));
+        if (header < 0) return null;
+        var names = lines[header].Split('|').Select(c => c.Trim()).ToArray();
+        int speed = Array.IndexOf(names, "speedup (median)"), bytes = Array.IndexOf(names, "bytes/op (lib)");
+        if (speed < 0 || bytes < 0) return null;
+        for (var i = header + 2; i < lines.Length && lines[i].StartsWith("| ", StringComparison.Ordinal); i++)
+        {
+            var cells = lines[i].Split('|').Select(c => c.Trim()).ToArray();
+            if (cells.Length <= Math.Max(speed, bytes)) continue;
+            rows[cells[1]] = new PreviousRow(Number(cells[speed]), Number(cells[bytes]), null);
+        }
+        var irHeader = Array.FindIndex(lines, l => l.StartsWith("| workload | Ir/op (lib) |", StringComparison.Ordinal));
+        if (irHeader >= 0)
+            for (var i = irHeader + 2; i < lines.Length && lines[i].StartsWith("| ", StringComparison.Ordinal); i++)
+            {
+                var cells = lines[i].Split('|').Select(c => c.Trim()).ToArray();
+                if (cells.Length > 4 && rows.TryGetValue(cells[1], out var row)) rows[cells[1]] = row with { IrRatio = Number(cells[4]) };
+            }
+        return rows.Count == 0 ? null : new Previous(Fact(nameof(Previous.Commit).ToLowerInvariant()), Fact(nameof(Previous.Run).ToLowerInvariant()), rows);
+    }
+
+    private static string Delta(double? before, double? now, string suffix, int digits) => (before is { } b ? F(b, digits) + suffix : "-") + " -> " + (now is { } n ? F(n, digits) + suffix : "-");
+
+    // The rows of the change section: per workload what the previous report said and what this one says (speed-up by median time, instruction ratio plain / library, library bytes per operation).
+    internal static List<string> DeltaRows(BenchRun library, BenchRun plain, Counts dynamic, Previous previous)
+    {
+        var result = new List<string>();
+        for (var i = 0; i < library.Rows.Count; i++)
+        {
+            var lib = library.Rows[i]; var bcl = plain.Rows[i];
+            double? speed = lib.NsMedian > 0 ? bcl.NsMedian / lib.NsMedian : null;
+            double? ir = dynamic.Library.TryGetValue(lib.Name, out var l) && dynamic.Plain.TryGetValue(lib.Name, out var p) && l > 0 ? p / l : null;
+            if (!previous.Rows.TryGetValue(lib.Name, out var before)) { result.Add($"| {lib.Name} | new row | {Delta(null, ir, "x", 2)} | {Delta(null, lib.Bytes, "", 3)} |"); continue; }
+            result.Add($"| {lib.Name} | {Delta(before.Speedup, speed, "x", 2)} | {Delta(before.IrRatio, ir, "x", 2)} | {Delta(before.BytesLibrary, lib.Bytes, "", 3)} |");
+        }
+        foreach (var gone in previous.Rows.Keys.Where(name => library.Rows.All(r => r.Name != name))) result.Add($"| {gone} | removed since the previous report | - | - |");
+        return result;
+    }
+
     // The deterministic speed check, failing closed: a COMPILED workload must have a build status and a positive, finite instruction count for both builds, and must not execute more instructions than the plain
     // build (callgrind Ir, no timing noise). A missing, zero or non-finite count is a failure, never a pass: a rewrite that does more work than the BCL should stay on the BCL, and the proof must exist.
     internal const double InstructionTolerance = 1.05;
@@ -192,7 +246,7 @@ internal static class Bench
     internal sealed record Counts(string Status, Dictionary<string, double> Library, Dictionary<string, double> Plain, IReadOnlyList<string>? Failures = null);
     internal sealed record StaticCounts(string Status, long LibraryInstructions, int LibrarySymbols, long PlainInstructions, int PlainSymbols, List<(string Name, long Instructions)> Helpers);
 
-    internal static string Report(BenchRun library, BenchRun plain, Counts dynamic, StaticCounts stat, IReadOnlyDictionary<string, string> facts, IReadOnlyList<string> failures, IReadOnlyDictionary<string, SiteStatus>? statuses = null, IReadOnlyList<string>? evidenceFailures = null)
+    internal static string Report(BenchRun library, BenchRun plain, Counts dynamic, StaticCounts stat, IReadOnlyDictionary<string, string> facts, IReadOnlyList<string> failures, IReadOnlyDictionary<string, SiteStatus>? statuses = null, IReadOnlyList<string>? evidenceFailures = null, Previous? previous = null, bool previousRequested = false)
     {
         var text = new StringBuilder();
         text.AppendLine("# Linq.Lite measurements (NativeAOT, static, FROM scratch)");
@@ -220,6 +274,18 @@ internal static class Bench
         {
             var lib = library.Rows[i]; var bcl = plain.Rows[i];
             text.AppendLine($"| {lib.Name} | {lib.Family} | {StatusOf(lib.Name)} | {F(lib.NsMin)} | {F(bcl.NsMin)} | {F(lib.NsMedian)} | {F(bcl.NsMedian)} | {Ratio(bcl.NsMedian, lib.NsMedian)} | {F(lib.Bytes, 3)} | {F(bcl.Bytes, 3)} | {F(lib.WindowMs, 0)} / {F(bcl.WindowMs, 0)} | {lib.Iterations} / {bcl.Iterations} |");
+        }
+        text.AppendLine();
+        text.AppendLine("## Change since the previous report");
+        text.AppendLine();
+        if (previous == null) text.AppendLine(previousRequested ? "No previous report could be read (the `benchmarks` branch has none yet, or it could not be fetched): there is no change to show." : "No previous report was supplied: there is no change to show.");
+        else
+        {
+            text.AppendLine($"Previous report: commit {previous.Commit}, run {previous.Run}. Speed-up is by median time (informational, one shared host each time; the rows kept on the BCL show the noise floor); the instruction ratio is plain / library (callgrind `Ir`, deterministic); bytes are the library's exact bytes per operation.");
+            text.AppendLine();
+            text.AppendLine("| workload | speed-up before -> now | instruction ratio before -> now | bytes/op (lib) before -> now |");
+            text.AppendLine("|---|---|---|---|");
+            foreach (var row in DeltaRows(library, plain, dynamic, previous)) text.AppendLine(row);
         }
         text.AppendLine();
         text.AppendLine("## Where the library is not faster");
