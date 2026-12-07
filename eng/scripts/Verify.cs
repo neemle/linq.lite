@@ -191,7 +191,7 @@ try
         Assert(plain.Check == generated.Check, $"measurement result differs for {name}: {plain.Check} vs {generated.Check}");
         Assert(generated.Bytes <= plain.Bytes, $"generated code allocates more than plain LINQ for {name}: {generated.Bytes} > {plain.Bytes}");
     }
-    foreach (var name in new[] { "where-select-sum", "where-count", "count-predicate", "any-predicate", "first-predicate", "last-predicate", "min-max", "select-average", "takewhile-count", "skip-take-sum", "aggregate" })
+    foreach (var name in new[] { "where-select-sum", "where-count", "count-predicate", "any-predicate", "first-predicate", "last-predicate", "min-max", "select-average", "takewhile-count", "skip-take-sum", "aggregate", "minby-array", "maxby-items" })
         Assert(rewrittenMeasure[name].Bytes == 0, $"scalar fixture {name} must be allocation-free in generated code, got {rewrittenMeasure[name].Bytes} bytes/op");
     var assemblyPaths = new[] { "Linq.Lite", "Linq.Lite.Contracts", "Linq.Lite.Providers.InMemory.Plans", "Linq.Lite.Providers.InMemory" }
         .Select(name => Directory.EnumerateFiles(Path.Combine(root, "tests"), name + ".dll", SearchOption.AllDirectories)

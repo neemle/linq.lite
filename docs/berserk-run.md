@@ -60,3 +60,41 @@ Each finding has an in-tree proof that was red before the fix and is green after
 - R-F5 (partial): Tripwire script, Dockerfile and `.cs` rules are case-insensitive, with planted controls. Red: `RUN.SH` was missed. R-F9 (partial): the dead mount parser (`Mounts`, `IsUnder`, `WritableMountsUnder`) is deleted.
 
 Not done: L-F4 (ARCHITECT ruling), L-F5..L-F9, R-F2/R-F3 (LINQ-17/LINQ-18), the encoding, tip-blob and gitlink gaps of R-F5, R-F6..R-F8, and the duplicated copy policy of R-F9. A symlink planted between the last check and the rename in `aot-bootstrap` is not excluded.
+
+## Run 6 (operator families, one lump)
+
+Corpus before: compiled=175 fallback=7 of 182. The first commit added 85 differential sites in `tests/CompilerIntegration/Corpus/FamilyCases.cs` with nothing implemented (compiled=175 fallback=92 of 267, every new site on the BCL); further cases brought the file to 100 new rows. After: compiled=264 fallback=18 of 282. Every compiled site prints the same result and the same trace (enumerator creation, MoveNext, dispose, comparer calls, ParamName of argument exceptions) as the plain BCL build.
+
+Compiled (terminal chains; the element-wise stage is part of the fused loop):
+
+| Family | Shape | Notes |
+|---|---|---|
+| Distinct, DistinctBy | `HashSet` of elements or keys; comparer overload when the comparer is a local or parameter | key selector runs once per element, in BCL order |
+| Intersect, Except, IntersectBy, ExceptBy | the second sequence is read into the set before the first is enumerated (BCL reads it on the first MoveNext); comparer overload | falls back when a `Take`, `TakeWhile` or `TakeLast` comes earlier in the chain, because the BCL still consumes the second sequence there |
+| Union, UnionBy | array source and array second operand, first step, `ToArray`/`ToList` (same shape rule as Concat); comparer overload | ParamName of a null first operand is `first`, as in the BCL (Concat and Zip had `source` before and are corrected) |
+| MinBy, MaxBy | scalar terminal, no allocation; non-nullable primitive keys | first minimum, first maximum (BCL tie rule); empty gives null for reference and nullable elements, otherwise InvalidOperationException (an open type parameter decides at run time since Run 7); other key types and the comparer overload fall back (BCL skips null keys) |
+| Order, OrderDescending | integral array to `ToArray`: one exact-size copy sorted in place (BCL bytes, same speed); other shapes use the existing buffered sort | default-comparer keys of the primitive/string list only |
+| OfType, Cast | first step over `object[]` only (statically non-generic `IEnumerable` sources fall back since Run 7); `OfType` to a non-nullable target | `Cast` keeps `InvalidCastException`/`NullReferenceException` at the same element |
+| SkipLast | streaming queue; direct array to `ToArray` is one exact-size copy | queue capacity capped at 64 so a huge count cannot over-allocate |
+| TakeLast | only directly before `ToArray`/`ToList`; direct array to `ToArray` is one exact-size copy | count <= 0 returns empty without enumerating, as the BCL does |
+
+BCL fallback, each with a reason in the report and the status table: Append, Prepend, DefaultIfEmpty and Chunk (they emit outside the source loop, so the downstream stages would have to be emitted twice), Index and Range arguments, TakeLast elsewhere in a chain, MinBy/MaxBy with other key types or a comparer, and the deferred (iterator or foreach) forms of all the new operators (the BCL iterator costs the same allocations there; the fused struct enumerator exists only for Where/Select).
+
+Measure gate (bytes per operation, generated against plain LINQ): distinctby 6424/6448, intersect 97600/97728, except-count 93576/93704, union 64752/64824, order-toarray 400024/400080, skiplast 399984/~400.5k, takelast 4024/4160, minby and maxby 0/32, oftype-sum 0/80. Iteration counts are raised so that pool and allocation-context noise stays below the margins.
+
+Residuals: the corpus cannot reference a second assembly, so the library enumerator-binding checks are tested through source types only; Index/Range and the re-entering operators remain BCL; no forced-scalar run exists for the SIMD kernels.
+
+## Run 7 (section 803 round 3 corrections)
+
+Each item has a differential case in `FamilyCases.cs` that was red first against the BCL and is pinned in the status table.
+
+- Set-stage evaluation order. Red: `Except(second).Take(0)` read `second` only in the rewrite; `first.Intersect(inner).Except(outer)` read `inner` first (BCL reads the outermost stage's second sequence first); `Union(nullArray).TakeLast(0)` returned empty (BCL throws ArgumentNullException `second`). Fix: second-sequence sets are built after the validations, outermost stage first; the null check of a Concat/Union/Zip second operand moved to the front of the helper; a chain with Intersect/Except(+By) falls back when it has any Take, TakeWhile or TakeLast, or ends in ElementAt/ElementAtOrDefault.
+- Cast and OfType over a statically non-generic `IEnumerable`: red (`99` against BCL `7` for a source whose generic and non-generic enumerators differ); those sources now fall back, `object[]` stays compiled.
+- MinBy/MaxBy on an unconstrained type parameter: red (InvalidOperationException against null for `string` and `int?`); the empty case now tests `default(T) is null` at run time.
+- SkipLast and TakeLast after Select: red (the selector ran on elements the BCL partition skips); these fall back like Skip after Select.
+- Distinct with a comparer over a non-array source: red (a `HashSet` source with the same comparer is copied by the BCL without calling the comparer; the rewrite called it); falls back.
+- Direct array SkipLast/TakeLast to `ToList` now copies the window once (empty windows allocate no queue).
+- Mutant killers: comparer forwarding on UnionBy/IntersectBy/ExceptBy, DistinctBy key selector order, streaming SkipLast guard, Order tie-breaking on signed zeros. Each was re-checked by planting the mutation and observing the differential fail.
+- Fallback reasons are now operator-specific (set stages, Concat/Union shape, MinBy/MaxBy comparer, Chunk, Append/Prepend/DefaultIfEmpty). The status table has no reason column; reasons are in the build report (`report.json`).
+
+Settlement debt, not done here: pool return on early exit of the ordered Any path, HashSet capacity, `IsLinq` resolving the framework symbols instead of the type name (a source-defined `System.Linq.Enumerable.MinBy` is rewritten), Order().ThenBy on a singleton, the generated-helper reflection/AOT scan of the corpus assembly, size deduplication of identical helpers, the measurement gate's raw byte deltas.

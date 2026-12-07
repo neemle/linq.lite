@@ -60,6 +60,20 @@ internal static class Program
         Report("elementat-array", N, () => data.ElementAt(77_777));
         Report("tohashset-where", 20, () => data.Where(x => x % 7 == 0).ToHashSet().Count);
         Report("last-array", N, () => data.Last());
+        var other = new int[5000];
+        for (var i = 0; i < other.Length; i++) other[i] = (i * 104729) % 1500;
+        var boxed = new object[20_000];
+        for (var i = 0; i < boxed.Length; i++) boxed[i] = i % 3 == 0 ? "s" + (i % 10) : i;
+        Report("distinctby-toarray", 200, () => data.DistinctBy(x => x % 100).ToArray().Length);
+        Report("intersect-toarray", 200, () => data.Intersect(other).ToArray().Length);
+        Report("except-count", 200, () => data.Except(other).Count());
+        Report("union-toarray", 200, () => data.Union(other).ToArray().Length);
+        Report("order-toarray", 10, () => data.Order().ToArray().Length);
+        Report("minby-array", N, () => data.MinBy(x => (x * 31) % 997));
+        Report("maxby-items", N, () => items.MaxBy(x => x.Value)!.Value);
+        Report("oftype-sum", 200, () => boxed.OfType<int>().Sum());
+        Report("skiplast-toarray", 400, () => data.SkipLast(10).ToArray().Length);
+        Report("takelast-toarray", 200, () => data.TakeLast(1000).ToArray().Length);
         Console.WriteLine("SINK " + sink);
     }
 }
