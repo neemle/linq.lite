@@ -17,8 +17,21 @@ internal static class QueryPlanner
 
     internal static string Family(IMethodSymbol method) => FrameworkLinq.Family(method.ContainingType.Name);
 
+    // StringComparer.OrdinalIgnoreCase, EqualityComparer<T>.Default and the like: a read of a static member of a framework comparer type has no effect, so evaluating it ahead of the call changes nothing.
+    // The type is recognised by its resolved symbol and the framework key token of its assembly, never by an assembly name.
+    private static bool IsFrameworkComparerMember(ExpressionSyntax expression, SemanticModel model)
+    {
+        if (expression is not MemberAccessExpressionSyntax access || model.GetSymbolInfo(access.Expression).Symbol is not INamedTypeSymbol) return false;
+        var symbol = model.GetSymbolInfo(expression).Symbol;
+        if (symbol is not (IPropertySymbol { IsStatic: true } or IFieldSymbol { IsStatic: true }) || symbol.ContainingType is not { } type) return false;
+        return type.ContainingAssembly.Identity.PublicKeyToken.AsSpan().SequenceEqual(FrameworkLinq.KeyToken)
+            && type.OriginalDefinition.ToDisplayString() is "System.StringComparer" or "System.Collections.Generic.EqualityComparer<T>" or "System.Collections.Generic.Comparer<T>"
+            && symbol.Name is "Default" or "Ordinal" or "OrdinalIgnoreCase" or "InvariantCulture" or "InvariantCultureIgnoreCase" or "CurrentCulture" or "CurrentCultureIgnoreCase";
+    }
     private static bool IsEqualityComparer(ITypeSymbol type) => type is INamedTypeSymbol { OriginalDefinition.MetadataName: "IEqualityComparer`1" };
 
+    // Terminals that read the sequence once from the front (no count shortcut, no pick from the end): over a sequence the BCL also enumerates they are the loop itself.
+    private static bool ConsumingTerminal(string terminal) => terminal is "Count" or "Any" or "All" or "First" or "FirstOrDefault" or "Single" or "SingleOrDefault" or "Sum" or "Min" or "Max" or "Average" or "Aggregate" or "Contains" or "ToHashSet" or "MinBy" or "MaxBy";
     private static bool IsNumericTerminal(string name) => name is "Sum" or "Average" or "Min" or "Max";
 
     // ToDictionary overloads: (key), (key, element), (key, comparer), (key, element, comparer). How many leading arguments are selectors and which argument, if any, is the comparer:
@@ -84,6 +97,28 @@ internal static class QueryPlanner
         return definition.ContainingType.Name + "." + definition.Name + "(" + string.Join(", ", definition.Parameters.Select(p => p.Type.ToDisplayString(SignatureFormat))) + ")";
     }
 
+    // What the chain is applied to, for the terminal coverage matrix: the static type of the base expression (array, List<T>, IEnumerable<T>, anything else).
+    internal static string SourceKind(ExpressionSyntax node, SemanticModel model)
+    {
+        var cursor = node;
+        while (true)
+        {
+            if (cursor is ParenthesizedExpressionSyntax paren) { cursor = paren.Expression; continue; }
+            if (cursor is not InvocationExpressionSyntax call || model.GetSymbolInfo(call).Symbol is not IMethodSymbol method || !IsFrameworkLinq(method)) break;
+            if (method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax access) cursor = access.Expression;
+            else if (method.ReducedFrom == null && call.ArgumentList.Arguments.Count > 0) cursor = call.ArgumentList.Arguments[0].Expression;
+            else break;
+        }
+        var type = model.GetTypeInfo(cursor).Type;
+        return type switch
+        {
+            IArrayTypeSymbol => "source-array",
+            INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Collections_Generic_IEnumerable_T } => "source-enumerable",
+            INamedTypeSymbol named when named.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.List<T>" => "source-list",
+            _ => "source-other",
+        };
+    }
+
     // Framework LINQ operators of a chain, source first: the report lists them so the conformance matrix knows which overloads each site exercised.
     internal static string[] Operators(ExpressionSyntax node, SemanticModel model)
     {
@@ -118,7 +153,7 @@ internal static class QueryPlanner
         return type.TypeKind == TypeKind.Enum || type.SpecialType is SpecialType.System_Boolean or SpecialType.System_Char or SpecialType.System_Byte or SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64 or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal or SpecialType.System_String or SpecialType.System_DateTime || type.ToDisplayString() is "System.Guid" or "System.DateTimeOffset" or "System.TimeSpan";
     }
     private sealed record Step(IMethodSymbol Method, InvocationExpressionSyntax Node, ITypeSymbol Input, ITypeSymbol Output, SeparatedSyntaxList<ArgumentSyntax> Args, IParameterSymbol[] Parameters);
-    private static readonly string[] Terminals = { "Any", "All", "Count", "First", "FirstOrDefault", "Last", "LastOrDefault", "LongCount", "ElementAt", "ElementAtOrDefault", "ToHashSet", "Single", "Contains", "ToArray", "ToList", "Sum", "Min", "Max", "Average", "Aggregate", "ToDictionary", "MinBy", "MaxBy" };
+    private static readonly string[] Terminals = { "Any", "All", "Count", "First", "FirstOrDefault", "Last", "LastOrDefault", "LongCount", "ElementAt", "ElementAtOrDefault", "ToHashSet", "Single", "SingleOrDefault", "Contains", "ToArray", "ToList", "Sum", "Min", "Max", "Average", "Aggregate", "ToDictionary", "MinBy", "MaxBy" };
     // Source text of chain bases that were already rewritten as nested terminal queries.
     [ThreadStatic] internal static Dictionary<SyntaxNode, string>? Overrides;
     internal static string SourceText(ExpressionSyntax node) => Overrides != null && Overrides.TryGetValue(node, out var text) ? text : node.ToString();
@@ -215,8 +250,18 @@ internal static class QueryPlanner
         if (root.Ancestors().Any(a => a is CheckedExpressionSyntax || a is CheckedStatementSyntax)) { reason = "checked context is not yet supported"; return false; }
         var longCount = steps[^1].Method.Name == "LongCount";
         var terminal = longCount ? "Count" : steps[^1].Method.Name;
-        if (terminal is "ElementAt" or "ElementAtOrDefault" && steps.Take(steps.Count - 1).Any(p => p.Method.Name != "Where")) { reason = "BCL ElementAt may skip selector or partition work after other operators"; return false; }
-        if (terminal == "ToHashSet" && !PureDefaultKey(steps[^1].Input)) { reason = "default equality may have observable side effects"; return false; }
+        // FirstOrDefault, LastOrDefault and SingleOrDefault take an optional predicate and an optional default value (a last parameter that is not a delegate).
+        var terminalStep = steps[^1];
+        var defaultAt = terminal is "FirstOrDefault" or "LastOrDefault" or "SingleOrDefault" && terminalStep.Parameters.Length != 0 && terminalStep.Parameters[^1].Type.TypeKind != TypeKind.Delegate ? terminalStep.Parameters.Length - 1 : -1;
+        var predCount = terminalStep.Args.Count - (defaultAt >= 0 ? 1 : 0);
+        var defaultValue = defaultAt >= 0 ? $"__arg{steps.Count - 1}_{defaultAt}" : "default!";
+        // After a Join, LeftJoin, RightJoin, GroupJoin (C# iterator methods), or a Distinct, DistinctBy, Intersect, Except, IntersectBy, ExceptBy (set iterators that enumerate), and Where stages only, the BCL reaches the end or the index by enumerating:
+        // Last and ElementAt are the loop itself (a Select or a partition in between lets the BCL skip selector or partition work).
+        var plainHead = steps.Count >= 2 && steps[0].Method.Name is "Join" or "LeftJoin" or "RightJoin" or "GroupJoin" or "Distinct" or "DistinctBy" or "Intersect" or "Except" or "IntersectBy" or "ExceptBy" && steps.Skip(1).Take(steps.Count - 2).All(p => p.Method.Name == "Where");
+        if (terminal is "ElementAt" or "ElementAtOrDefault" && !plainHead && steps.Take(steps.Count - 1).Any(p => p.Method.Name != "Where")) { reason = "BCL ElementAt may skip selector or partition work after other operators"; return false; }
+        if (terminal == "ToHashSet" && steps[^1].Args.Count == 0 && !PureDefaultKey(steps[^1].Input)) { reason = "default equality may have observable side effects"; return false; }
+        // With a comparer the BCL builds the set from the sequence it is given: a collection (array, List) pre-sizes the table from its count, which changes the chains a logging comparer sees; behind a stage it is an iterator and the set grows as it is filled.
+        if (terminal == "ToHashSet" && steps[^1].Args.Count == 1 && steps.Count == 1) { reason = "ToHashSet with a comparer directly over a collection: the BCL sizes the set from the count, which changes the comparer calls (BCL fallback)"; return false; }
         if (!EnumeratesThroughOneSequence(sourceType, model.Compilation))
         { reason = "public GetEnumerator differs from the IEnumerable<T> implementation: BCL enumerates the interface"; return false; }
         if (terminal == "ToLookup" || steps.Any(s => s.Method.Name == "ToLookup"))
@@ -269,11 +314,11 @@ internal static class QueryPlanner
         { reason = "SelectMany shape requires unsupported nested control flow"; return false; }
         var concat = steps[0].Method.Name is "Concat" or "Union" or "UnionBy";
         var concatArguments = steps[0].Method.Name switch { "Concat" => 1, "Union" => 2, _ => 3 };
-        if (concat && (sourceType is not IArrayTypeSymbol || steps[0].Args.Count < (steps[0].Method.Name == "UnionBy" ? 2 : 1) || steps[0].Args.Count > concatArguments || model.GetTypeInfo(steps[0].Args[0].Expression).Type is not IArrayTypeSymbol || terminal is not ("ToArray" or "ToList") || steps.Any(s => s.Method.Name is "Take" or "TakeWhile")))
-        { reason = $"{steps[0].Method.Name} is compiled only as the first step over an array with an array second operand, ToArray or ToList, and no Take (BCL fallback)"; return false; }
+        if (concat && (sourceType is not IArrayTypeSymbol || steps[0].Args.Count < (steps[0].Method.Name == "UnionBy" ? 2 : 1) || steps[0].Args.Count > concatArguments || model.GetTypeInfo(steps[0].Args[0].Expression).Type is not IArrayTypeSymbol || terminal is not ("ToArray" or "ToList") && !(steps[0].Method.Name == "Concat" && ConsumingTerminal(terminal)) || steps.Any(s => s.Method.Name is "Take" or "TakeWhile")))
+        { reason = $"{steps[0].Method.Name} is compiled only as the first step over an array with an array second operand, ToArray or ToList (Concat also before a terminal that only consumes), and no Take (BCL fallback)"; return false; }
         var zip = steps[0].Method.Name == "Zip";
         var zipSecondType = zip && steps[0].Args.Count == 2 ? model.GetTypeInfo(steps[0].Args[0].Expression).Type as IArrayTypeSymbol : null;
-        if (zip && (sourceType is not IArrayTypeSymbol || zipSecondType == null || steps[0].Method.TypeArguments.Length != 3 || terminal is not ("ToArray" or "ToList") || steps.Any(s => s.Method.Name is "Take" or "TakeWhile")))
+        if (zip && (sourceType is not IArrayTypeSymbol || zipSecondType == null || steps[0].Method.TypeArguments.Length != 3 || terminal is not ("ToArray" or "ToList") && !ConsumingTerminal(terminal) || steps.Any(s => s.Method.Name is "Take" or "TakeWhile")))
         { reason = "Zip shape requires unproven enumeration behavior"; return false; }
         // Join, GroupJoin, LeftJoin, RightJoin and GroupBy are compiled as the first stage with the BCL's own lookup (LinqLiteLookup is a port of System.Linq.Lookup: same hashing,
         // comparer calls, first-occurrence group order and per-key element order). ToLookup returns the lookup to the caller, so its groups are held by user code (checked above, before dispatch).
@@ -286,8 +331,13 @@ internal static class QueryPlanner
         if (joinKind != null || groupBy)
         {
             if (model.Compilation.GetTypeByMetadataName("LinqLiteLookup`2") != null || model.Compilation.GetTypeByMetadataName("LinqLiteGrouping`2") != null) return false;
-            if (terminal is not ("ToArray" or "ToList") || steps.Any(s => s.Method.Name is "Take" or "TakeWhile"))
-            { reason = $"{steps[0].Method.Name} is compiled before ToArray or ToList without Take or TakeWhile (BCL fallback)"; return false; }
+            // After these heads the BCL enumerates a plain iterator (a Join or GroupJoin is a C# iterator method, a GroupBy is read through its lookup), so a terminal that only consumes the sequence is the loop itself.
+            // The terminals that size a container from a cheap count (ToHashSet, ToDictionary), pick from the end (Last, ElementAt) or group-hold (MinBy) stay on the BCL until a row proves them.
+            if (terminal is not ("ToArray" or "ToList" or "Count" or "Any" or "All" or "First" or "FirstOrDefault" or "Sum" or "Min" or "Max" or "Average" or "Aggregate" or "Contains" or "Single" or "SingleOrDefault" or "ToHashSet" or "MinBy" or "MaxBy") && !(plainHead && joinKind != null && terminal is "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "ToDictionary") || steps.Any(s => s.Method.Name is "Take" or "TakeWhile"))
+            { reason = $"{steps[0].Method.Name} is compiled before ToArray, ToList, Count, Any, All, First, FirstOrDefault, Single, Contains, Aggregate, ToHashSet, Sum, Min, Max or Average (and, after a join, Last, ElementAt and ToDictionary) without Take or TakeWhile (BCL fallback)"; return false; }
+            // The BCL counts a GroupBy with a result selector from its lookup and never calls the selector; a loop over the groups would.
+            if (groupBy && groupShape!.Value.Result >= 0 && terminal is "Count" or "Any" && steps.Count == 2 && steps[^1].Args.Count == 0)
+            { reason = "the BCL answers Count and Any of a GroupBy with a result selector from the lookup without calling the selector (BCL fallback)"; return false; }
         }
         if (terminal is "Any" or "Count" && steps[^1].Args.Count == 0 && steps.Any(s => s.Method.Name == "Select"))
         {
@@ -302,11 +352,15 @@ internal static class QueryPlanner
             bufferCount = 1;
             while (bufferStart + bufferCount < steps.Count && steps[bufferStart + bufferCount].Method.Name is "ThenBy" or "ThenByDescending") bufferCount++;
         }
-        if (terminal is "Last" or "LastOrDefault" && steps.Count != 1) { reason = "BCL Last may use a different evaluation strategy after other operators"; return false; }
-        var directOrderedCount = bufferStart == 0 && bufferCount == 1 && steps.Count == 2 && sourceType is IArrayTypeSymbol && terminal is "Any" or "Count" && steps[^1].Args.Count == 0;
+        // OrderBy(key).First() and Last() (one key, no ThenBy): the BCL does not sort, it scans once, calling the key selector for each element as it is read and keeping the first smallest (First) or the last largest (Last).
+        var orderedScan = bufferStart == 0 && bufferCount == 1 && steps.Count == 2 && steps[0].Method.Name is "OrderBy" or "OrderByDescending" or "Order" or "OrderDescending" && terminal is "First" or "FirstOrDefault" or "Last" or "LastOrDefault" && steps[^1].Args.Count == 0;
+        if (terminal is "Last" or "LastOrDefault" && steps.Count != 1 && !plainHead && !orderedScan) { reason = "BCL Last may use a different evaluation strategy after other operators"; return false; }
+        var directOrderedCount = bufferStart == 0 && bufferCount == 1 && steps.Count == 2 && sourceType is IArrayTypeSymbol && terminal is "Any" or "Count" && !longCount && steps[^1].Args.Count == 0;
         var directOrderedFirst = bufferStart == 0 && bufferCount == 1 && steps.Count == 2 && sourceType is IArrayTypeSymbol && terminal is "First" or "FirstOrDefault" && steps[^1].Args.Count == 0 &&
             steps[0].Args.Count == 1 && steps[0].Args[0].Expression is SimpleLambdaExpressionSyntax identity && identity.Body is IdentifierNameSyntax identityName && identityName.Identifier.ValueText == identity.Parameter.Identifier.ValueText;
-        if (bufferCount != 0 && terminal is not ("ToArray" or "ToList") && !directOrderedCount && !directOrderedFirst &&
+        // The BCL enumerates the sorted sequence for these terminals (the buffer is sorted whole, then read in order); the others (First, Single, Last, ElementAt without a predicate, Count and Any without one) have their own strategies.
+        var enumeratesOrdered = orderedScan || terminal is "All" or "Aggregate" or "Sum" or "Min" or "Max" or "Average" or "ToHashSet" || terminal is "First" or "FirstOrDefault" or "Single" or "SingleOrDefault" && predCount == 1 && defaultAt < 0;
+        if (bufferCount != 0 && terminal is not ("ToArray" or "ToList") && !directOrderedCount && !directOrderedFirst && !enumeratesOrdered &&
             !(terminal is "Any" or "Count" && (steps[^1].Args.Count == 1 || steps.Skip(bufferStart + bufferCount).Take(steps.Count - bufferStart - bufferCount - 1).Any(s => s.Method.Name == "Where"))))
         { reason = "ordered terminal may use a different BCL evaluation strategy"; return false; }
         if (steps.Take(steps.Count - 1).Where((s, i) => bufferCount == 0 || i < bufferStart || i >= bufferStart + bufferCount).Any(s => !new[] { "Where", "Select", "SelectMany", "Concat", "Zip", "GroupBy", "Join", "GroupJoin", "LeftJoin", "RightJoin", "Skip", "Take", "Distinct", "TakeWhile", "SkipWhile", "DistinctBy", "Intersect", "Except", "IntersectBy", "ExceptBy", "Union", "UnionBy", "OfType", "Cast", "SkipLast", "TakeLast", "Append", "Prepend", "DefaultIfEmpty", "Chunk" }.Contains(s.Method.Name))) return false;
@@ -387,12 +441,18 @@ internal static class QueryPlanner
             if (args.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return false;
             if (groupCurrent && i > 0)
             {
-                if (i == steps.Count - 1 || name is not ("Where" or "Select" or "Skip") || name != "Skip" && (args.Count != 1 || args[0].Expression is not LambdaExpressionSyntax groupLambda || !GroupSafe(groupLambda, 0, model, allowKey: true)))
+                if (i == steps.Count - 1 && name is "Count" or "Any" && args.Count == 0 && i == 1) { } // the groups are only counted, never handed to user code
+                else if (i == steps.Count - 1 || name is not ("Where" or "Select" or "Skip") || name != "Skip" && (args.Count != 1 || args[0].Expression is not LambdaExpressionSyntax groupLambda || !GroupSafe(groupLambda, 0, model, allowKey: true)))
                 { reason = "group objects reach user code other than through Key, string.Join or string.Concat, or are returned (BCL fallback)"; return false; }
                 if (name == "Select") groupCurrent = false;
             }
             bool KeyLambda(int k) => args[k].Expression is LambdaExpressionSyntax && step.Parameters[k].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 };
-            if (name is "Where" or "Select" or "SelectMany" or "TakeWhile" or "SkipWhile" or "All" or "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" || (name is "Any" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "Single" or "Sum" or "Min" or "Max" or "Average") && args.Count == 1)
+            if (i == steps.Count - 1 && defaultAt >= 0)
+            {
+                // [predicate,] defaultValue
+                if (args.Count > 2 || step.Parameters.Length != args.Count || args.Count == 2 && (args[0].Expression is not LambdaExpressionSyntax || step.Parameters[0].Type is not INamedTypeSymbol defaultPredicate || defaultPredicate.DelegateInvokeMethod?.Parameters.Length != 1)) return false;
+            }
+            else if (name is "Where" or "Select" or "SelectMany" or "TakeWhile" or "SkipWhile" or "All" or "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" || (name is "Any" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "Single" or "SingleOrDefault" or "Sum" or "Min" or "Max" or "Average") && args.Count == 1)
             {
                 if (args.Count != 1 || args[0].Expression is not LambdaExpressionSyntax || step.Parameters.Length != 1 || step.Parameters[0].Type is not INamedTypeSymbol delegateType || delegateType.DelegateInvokeMethod == null) return false;
                 var arity = delegateType.DelegateInvokeMethod.Parameters.Length;
@@ -404,7 +464,10 @@ internal static class QueryPlanner
             else if (name is "Skip" or "Take") { if (args.Count != 1 || step.Parameters[0].Type.SpecialType != SpecialType.System_Int32) return false; }
             else if (name == "Aggregate")
             {
-                if (args.Count != 2 || step.Parameters.Length != 2 || args[1].Expression is not LambdaExpressionSyntax || step.Parameters[1].Type is not INamedTypeSymbol aggregate || aggregate.DelegateInvokeMethod?.Parameters.Length != 2) return false;
+                // Aggregate(function), Aggregate(seed, function), Aggregate(seed, function, resultSelector): the function is the last-but-result argument and takes two values, the result selector one.
+                var functionAt = args.Count == 1 ? 0 : 1;
+                if (args.Count is < 1 or > 3 || step.Parameters.Length != args.Count || args[functionAt].Expression is not LambdaExpressionSyntax || step.Parameters[functionAt].Type is not INamedTypeSymbol aggregate || aggregate.DelegateInvokeMethod?.Parameters.Length != 2) return false;
+                if (args.Count == 3 && (args[2].Expression is not LambdaExpressionSyntax || step.Parameters[2].Type is not INamedTypeSymbol aggregateResult || aggregateResult.DelegateInvokeMethod?.Parameters.Length != 1)) return false;
             }
             else if (name == "ToDictionary")
             {
@@ -412,7 +475,8 @@ internal static class QueryPlanner
                 var (selectorCount, _) = DictionaryShape(step.Parameters);
                 if (selectorCount is not (1 or 2) || step.Parameters.Length != args.Count || args.Take(selectorCount).Any(a => a.Expression is not LambdaExpressionSyntax) || step.Parameters.Take(selectorCount).Any(p => p.Type is not INamedTypeSymbol d || d.DelegateInvokeMethod?.Parameters.Length != 1)) return false;
             }
-            else if (name == "Contains") { if (args.Count != 1) return false; }
+            else if (name == "Contains") { if (args.Count is < 1 or > 2 || args.Count == 2 && !IsEqualityComparer(step.Parameters[1].Type)) return false; }
+            else if (name == "ToHashSet") { if (args.Count > 1 || args.Count == 1 && !IsEqualityComparer(step.Parameters[0].Type)) return false; }
             else if (name == "Concat") { if (args.Count != 1) return false; }
             else if (name == "Zip")
             {
@@ -465,7 +529,7 @@ internal static class QueryPlanner
                 // Non-lambda argument expressions can change the timing of source validation.
                 // The inner sequence and the comparer of a join or a GroupBy are evaluated as arguments of that call, in order after the source, exactly where the BCL evaluates them (the call is the first stage, so no earlier stage can throw before them): any expression without LINQ in it.
                 var innerOperand = i == 0 && (joinKind != null || groupBy) && args[a].Expression is not LambdaExpressionSyntax && !args[a].Expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(n => IsFrameworkLinq(model.GetSymbolInfo(n).Symbol));
-                if (!innerOperand && args[a].Expression is not LambdaExpressionSyntax && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax }) return false;
+                if (!innerOperand && args[a].Expression is not LambdaExpressionSyntax && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax } && !IsFrameworkComparerMember(args[a].Expression, model)) return false;
                 if (args[a].Expression is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier).Symbol is not (ILocalSymbol or IParameterSymbol)) return false;
                 // A hoisted argument is converted when the helper is called, ahead of every check an earlier stage performs; the BCL converts it only when its own call is reached. A user-defined conversion can have effects, so it stays on the BCL path.
                 if (args[a].Expression is IdentifierNameSyntax && model.GetConversion(args[a].Expression).IsUserDefined)
@@ -694,6 +758,24 @@ internal static class QueryPlanner
             reason = "ordered array count without evaluating keys";
             return true;
         }
+        if (orderedScan)
+        {
+            var descending = steps[0].Method.Name.EndsWith("Descending", StringComparison.Ordinal);
+            var keyBare = steps[0].Method.Name is "Order" or "OrderDescending";
+            var keyType = TypeName(keyBare ? steps[0].Method.TypeArguments[0] : steps[0].Method.TypeArguments[1]);
+            var scanType = TypeName(steps[0].Input);
+            var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
+            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            var comparerText = (keyBare ? steps[0].Method.TypeArguments[0] : steps[0].Method.TypeArguments[1]).SpecialType == SpecialType.System_String ? "global::System.StringComparer.CurrentCulture" : $"global::System.Collections.Generic.Comparer<{keyType}>.Default";
+            var first = terminal is "First" or "FirstOrDefault";
+            var compare = descending ? "__comparer.Compare(__lastKey, __key)" : "__comparer.Compare(__key, __lastKey)";
+            var missing = terminal == "First" ? "throw new global::System.InvalidOperationException(\"Sequence contains no elements\");" : terminal == "Last" ? "throw new global::System.InvalidOperationException(\"Sequence contains no elements\");" : "return default!;";
+            helper = $"internal static {TypeName(last.Method.ReturnType)} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); var __comparer = {comparerText}; bool __found = false; {scanType} __value = default!; {keyType} __lastKey = default!; " +
+                $"foreach (var __item in __source) {{ var __key = {(keyBare ? "__item" : "__arg0_0(__item)")}; if (!__found) {{ __found = true; __value = __item; __lastKey = __key; }} else {{ int __cmp = {compare}; if ({(first ? "__cmp < 0" : "__cmp >= 0")}) {{ __value = __item; __lastKey = __key; }} }} }} if (!__found) {missing} return __value; }}";
+            replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
+            reason = "ordered First or Last by one scan with the key selector called once per element, as the BCL does";
+            return true;
+        }
         ITypeSymbol? numericType = null;
         var nullableNumeric = false;
         if (IsNumericTerminal(terminal))
@@ -719,16 +801,18 @@ internal static class QueryPlanner
             // returns an empty dictionary without enumerating when it is zero. Any other source has no cheap count and is not asked.
             body.AppendLine($"int __capacity = 0; bool __sized = false; if ((object)__source is global::System.Collections.Generic.List<{TypeName(steps[0].Input)}> __list) {{ __capacity = __list.Count; __sized = true; }} else if ((object)__source is global::System.Collections.Generic.IList<{TypeName(steps[0].Input)}> __ilist) {{ __capacity = __ilist.Count; __sized = true; }} if (__sized && __capacity == 0) return new {resultType}({dictionaryComparer}); var __result = new {resultType}(__capacity{(dictionaryComparer.Length == 0 ? "" : ", " + dictionaryComparer)});");
         else if (terminal == "ToDictionary") body.AppendLine($"var __result = new {resultType}({dictionaryComparer});");
-        else if (terminal == "ToHashSet") body.AppendLine($"var __result = new global::System.Collections.Generic.HashSet<{elementType}>();");
+        else if (terminal == "ToHashSet") body.AppendLine($"var __result = new global::System.Collections.Generic.HashSet<{elementType}>({(last.Args.Count == 1 ? $"__arg{steps.Count - 1}_0" : "")});");
+        else if (terminal == "Contains" && last.Args.Count == 2) body.AppendLine($"var __containsComparer = __arg{steps.Count - 1}_1 ?? global::System.Collections.Generic.EqualityComparer<{elementType}>.Default;");
         else if (terminal == "Count") body.AppendLine(longCount ? "long __result = 0;" : "int __result = 0;");
-        else if (terminal == "Aggregate") body.AppendLine($"{resultType} __result = __arg{steps.Count - 1}_0;");
+        else if (terminal == "Aggregate" && last.Args.Count == 1) body.AppendLine($"bool __found = false; {elementType} __result = default!;");
+        else if (terminal == "Aggregate") body.AppendLine($"{(last.Args.Count == 3 ? TypeName(last.Method.TypeArguments[1]) : resultType)} __result = __arg{steps.Count - 1}_0;");
         else if (numericType != null)
         {
             var accumulator = terminal == "Average" && numericType.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 ? "long" :
                 terminal is "Sum" or "Average" && numericType.SpecialType == SpecialType.System_Single ? "double" : TypeName(numericType);
             body.AppendLine($"{accumulator} __result = 0; bool __found = false; long __count = 0;");
         }
-        else if (terminal is "Single" or "Last" or "LastOrDefault") body.AppendLine($"bool __found = false; {elementType} __result = default!;");
+        else if (terminal is "Single" or "SingleOrDefault" or "Last" or "LastOrDefault") body.AppendLine($"bool __found = false; {elementType} __result = default!;");
         else if (terminal is "MinBy" or "MaxBy") body.AppendLine($"bool __found = false; {elementType} __result = default!; {TypeName(last.Method.TypeArguments[1])} __bestKey = default!;");
         var releaseGuard = terminal == "ToArray" && takeLastAt < 0 && !distinctList ? body.Length : -1;
         body.Append(tailDecls);
@@ -754,18 +838,19 @@ internal static class QueryPlanner
         }
         if (steps.Count == 1 && terminal is "ElementAt" or "ElementAtOrDefault")
             body.AppendLine($"if ((object)__source is global::System.Collections.Generic.IList<{elementType}> __elementList) {{ if ((uint)__elementIndex >= (uint)__elementList.Count) {(terminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\")" : "return default!")}; return __elementList[__elementIndex]; }}");
-        if (steps.Count == 1 && terminal == "Contains") body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{elementType}> __containsCollection) return __containsCollection.Contains(__arg0_0);");
-        if (steps.Count == 1 && last.Args.Count == 0 && terminal is "First" or "FirstOrDefault" or "Single")
+        if (steps.Count == 1 && terminal == "Contains" && last.Args.Count == 1) body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{elementType}> __containsCollection) return __containsCollection.Contains(__arg0_0);");
+        if (steps.Count == 1 && predCount == 0 && terminal is "First" or "FirstOrDefault" or "Single" or "SingleOrDefault")
         {
             body.AppendLine($"if ((object)__source is global::System.Collections.Generic.IList<{elementType}> __list) {{");
-            if (terminal == "FirstOrDefault") body.AppendLine("if (__list.Count == 0) return default!; return __list[0]; }");
+            if (terminal == "FirstOrDefault") body.AppendLine($"if (__list.Count == 0) return {defaultValue}; return __list[0]; }}");
+            else if (terminal == "SingleOrDefault") body.AppendLine($"int __listCount = __list.Count; if (__listCount == 0) return {defaultValue}; if (__listCount != 1) throw new global::System.InvalidOperationException(\"Sequence contains more than one element\"); return __list[0]; }}");
             else if (terminal == "First") body.AppendLine("if (__list.Count == 0) throw new global::System.InvalidOperationException(\"Sequence contains no elements\"); return __list[0]; }");
             else body.AppendLine("int __listCount = __list.Count; if (__listCount == 0) throw new global::System.InvalidOperationException(\"Sequence contains no elements\"); if (__listCount != 1) throw new global::System.InvalidOperationException(\"Sequence contains more than one element\"); return __list[0]; }");
         }
         if (steps.Count == 1 && terminal is "Last" or "LastOrDefault")
         {
-            var predicate = last.Args.Count == 1;
-            var missing = terminal == "Last" ? $"throw new global::System.InvalidOperationException(\"{(predicate ? "Sequence contains no matching element" : "Sequence contains no elements")}\");" : "return default!;";
+            var predicate = predCount == 1;
+            var missing = terminal == "Last" ? $"throw new global::System.InvalidOperationException(\"{(predicate ? "Sequence contains no matching element" : "Sequence contains no elements")}\");" : $"return {defaultValue};";
             body.AppendLine($"if ((object)__source is global::System.Collections.Generic.IList<{elementType}> __lastList) {{ for (int __i = __lastList.Count - 1; __i >= 0; __i--) {{ var __v = __lastList[__i]; {(predicate ? "if (!__arg0_0(__v)) continue; " : "")}return __v; }} {missing} }}");
         }
         ITypeSymbol KeySymbol(int j) => steps[bufferStart + j].Method.Name is "Order" or "OrderDescending" ? steps[bufferStart + j].Method.TypeArguments[0] : steps[bufferStart + j].Method.TypeArguments[1];
@@ -840,7 +925,7 @@ internal static class QueryPlanner
         body.Append(joinOpen);
         body.Append(operations);
         var ix = steps.Count - 1;
-        if (last.Args.Count == 1 && terminal is "Any" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "Single") body.AppendLine($"if (!__arg{ix}_0({current})) goto __next;");
+        if (predCount == 1 && terminal is "Any" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "Single" or "SingleOrDefault") body.AppendLine($"if (!__arg{ix}_0({current})) goto __next;");
         if (last.Args.Count == 1 && IsNumericTerminal(terminal)) { body.AppendLine($"var __numeric = __arg{ix}_0({current});"); current = "__numeric"; }
         if (numericType != null && nullableNumeric) { body.AppendLine($"if (!{current}.HasValue) goto __next;"); current += ".Value"; }
         // The BCL's floating-point Min returns at the first NaN, the first value included (probe min-first-nan-selector: the second selector call never happens; the reviewer's prediction was refuted).
@@ -851,6 +936,7 @@ internal static class QueryPlanner
             case "Any": body.AppendLine("return true;"); break;
             case "All": body.AppendLine($"if (!__arg{ix}_0({current})) return false;"); break;
             case "Count": body.AppendLine("checked { __result++; }"); break;
+            case "Aggregate" when last.Args.Count == 1: body.AppendLine($"if (__found) __result = __arg{ix}_0(__result, {current}); else {{ __found = true; __result = {current}; }}"); break;
             case "Aggregate": body.AppendLine($"__result = __arg{ix}_1(__result, {current});"); break;
             case "ToDictionary": body.AppendLine($"__result.Add(__arg{ix}_0({current}), {(dictionaryElement ? $"__arg{ix}_1({current})" : current)});"); break;
             case "Sum": body.AppendLine($"checked {{ __result += {current}; }}"); break;
@@ -862,8 +948,8 @@ internal static class QueryPlanner
             case "Max": body.AppendLine($"if (!__found || {current} > __result{(numericType!.SpecialType is SpecialType.System_Single or SpecialType.System_Double ? " || global::System.Double.IsNaN(__result)" : "")}) __result = {current}; __found = true;"); break;
             case "First": case "FirstOrDefault": body.AppendLine($"return {current};"); break;
             case "Last": case "LastOrDefault": body.AppendLine("__found = true; __result = " + current + ";"); break;
-            case "Single": body.AppendLine($"if (__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains more than one matching element" : "Sequence contains more than one element")}\"); __found = true; __result = {current};"); break;
-            case "Contains": body.AppendLine($"if (global::System.Collections.Generic.EqualityComparer<{elementType}>.Default.Equals({current}, __arg{ix}_0)) return true;"); break;
+            case "Single": case "SingleOrDefault": body.AppendLine($"if (__found) throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains more than one matching element" : "Sequence contains more than one element")}\"); __found = true; __result = {current};"); break;
+            case "Contains": body.AppendLine(last.Args.Count == 2 ? $"if (__containsComparer.Equals({current}, __arg{ix}_0)) return true;" : $"if (global::System.Collections.Generic.EqualityComparer<{elementType}>.Default.Equals({current}, __arg{ix}_0)) return true;"); break;
             case "ToArray": case "ToList": if (!takeLastTail && !chunkTail && !distinctList) body.AppendLine($"__result.Add({current});"); break;
             case "MinBy":
             case "MaxBy":
@@ -893,10 +979,11 @@ internal static class QueryPlanner
             case "ElementAt": body.AppendLine("throw new global::System.ArgumentOutOfRangeException(\"index\");"); break;
             case "ElementAtOrDefault": body.AppendLine("return default!;"); break;
             case "All": body.AppendLine("return true;"); break;
-            case "First": body.AppendLine($"throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\");"); break;
-            case "FirstOrDefault": body.AppendLine("return default!;"); break;
-            case "Last": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
-            case "Single": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
+            case "First": body.AppendLine($"throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\");"); break;
+            case "FirstOrDefault": body.AppendLine($"return {defaultValue};"); break;
+            case "LastOrDefault": case "SingleOrDefault": body.AppendLine($"return __found ? __result : {defaultValue};"); break;
+            case "Last": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
+            case "Single": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
             case "ToArray" when distinctList: body.AppendLine($"var __distinct = {NewArray(last.Input, "__set0.Count")}; __set0.CopyTo(__distinct); return __distinct;"); break;
             case "ToArray": body.AppendLine(takeLastTail ? $"return __queue{takeLastAt}.ToArray();" : "return __result.ToArray();"); break;
             case "ToList" when distinctList: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__set0);"); break;
@@ -915,6 +1002,8 @@ internal static class QueryPlanner
                 if (numericType.SpecialType == SpecialType.System_Single) division = "(float)(" + division + ")";
                 body.AppendLine((nullableNumeric ? "if (__count == 0) return null; " : "if (__count == 0) throw new global::System.InvalidOperationException(\"Sequence contains no elements\"); ") + "return " + division + ";"); break;
             case "Sum": body.AppendLine(numericType!.SpecialType == SpecialType.System_Single ? "return (float)__result;" : "return __result;"); break;
+            case "Aggregate" when last.Args.Count == 1: body.AppendLine("if (!__found) throw new global::System.InvalidOperationException(\"Sequence contains no elements\"); return __result;"); break;
+            case "Aggregate" when last.Args.Count == 3: body.AppendLine($"return __arg{ix}_2(__result);"); break;
             default: body.AppendLine("return __result;"); break;
         }
         var genericParameters = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";

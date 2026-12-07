@@ -158,6 +158,7 @@ internal sealed class RewriteEngine
                 case InvocationExpressionSyntax outer when QueryPlanner.IsFrameworkLinq(model.GetSymbolInfo(outer).Symbol): tags.Add("nested-query"); break;
             }
         if (node is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method) tags.Add(method.ReducedFrom != null ? "extension-call" : "static-call");
+        if (node is InvocationExpressionSyntax chain) tags.Add(QueryPlanner.SourceKind(chain, model));
         return tags.ToArray();
     }
 
