@@ -339,6 +339,49 @@ try
         Assert(generatorStrict.ExitCode != 0 && audit.Length == expectedUses, $"{name} Strict: exit {generatorStrict.ExitCode}, {audit.Length} LL9002 lines, expected {expectedUses}\n{generatorStrict.Stdout}\n{generatorStrict.Stderr}");
     }
     Phase("unsupported, source-defined and generator corpora");
+    // Capture timing of the lambda inlining (batch 24): the fixture reads and writes variables of the enclosing method in ways the BCL observes at each call of a lambda. The real host must print what the BCL
+    // prints; a host in which one exactness rule of LambdaInliner is removed must print something else (each planted mutant must be detected, or the rows prove nothing).
+    var captureBaseline = CorpusBuild("CorpusCapture", "Baseline", "supported");
+    var captureSoft = CorpusBuild("CorpusCapture", "Soft", "supported");
+    var captureExpected = CorpusOutput(captureBaseline);
+    Assert(captureExpected.Length == 6 && captureExpected.SequenceEqual(CorpusOutput(captureSoft)), "capture fixture: the rewritten program differs from the plain one: " + string.Join(" | ", CorpusOutput(captureSoft)));
+    Assert(captureExpected.Any(line => line.StartsWith("struct:", StringComparison.Ordinal) && line.EndsWith(" n=7", StringComparison.Ordinal)) && captureExpected.Any(line => line.EndsWith(" calls=7", StringComparison.Ordinal)), "capture fixture: the plain program does not show the states the rows rely on");
+    var captureMutants = new (string Name, (string From, string To)[] Edits)[]
+    {
+        ("a variable another lambda writes is copied into the helper", [("if (IsWriteContext(id)) return true;", "if (IsWriteContext(id)) return false;")]),
+        ("a mutable struct is copied into the helper", [("return type is INamedTypeSymbol { IsReadOnly: true, IsRefLikeType: false };", "return true;")]),
+        ("a lambda that writes its own capture is inlined", [("if (IsWriteContext(id)) return true;", "if (IsWriteContext(id)) return false;"), ("private bool LocalTarget(ExpressionSyntax target) =>", "private bool LocalTarget(ExpressionSyntax target) => true; private bool UnusedLocalTarget(ExpressionSyntax target) =>")]),
+    };
+    var captureRoot = Path.Combine(Path.GetTempPath(), "linqlite-capture-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        for (var index = 0; index < captureMutants.Length; index++)
+        {
+            var directory = Path.Combine(captureRoot, "host-" + index);
+            Directory.CreateDirectory(directory);
+            File.Copy(Path.Combine(root, "Directory.Build.props"), Path.Combine(directory, "Directory.Build.props"));
+            foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "src/Linq.Lite.Build"), "*.cs").Concat(Directory.EnumerateFiles(Path.Combine(root, "src/Linq.Lite.Build"), "*.csproj")))
+                File.Copy(path, Path.Combine(directory, Path.GetFileName(path)));
+            var inliner = File.ReadAllText(Path.Combine(directory, "LambdaInliner.cs"));
+            foreach (var (from, to) in captureMutants[index].Edits)
+            {
+                if (!inliner.Contains(from, StringComparison.Ordinal)) throw new AssertionException($"capture mutant '{captureMutants[index].Name}': LambdaInliner.cs does not contain {from}");
+                inliner = inliner.Replace(from, to, StringComparison.Ordinal);
+            }
+            File.WriteAllText(Path.Combine(directory, "LambdaInliner.cs"), inliner);
+            var built = ProcessDotnet("build", Path.Combine(directory, "Linq.Lite.Build.csproj"), "-nologo");
+            statuses++;
+            Assert(built.ExitCode == 0, $"capture mutant '{captureMutants[index].Name}' did not build\n{built.Stdout}");
+            var outputDirectory = Path.Combine(artifacts, "CorpusCapture-mutant-" + index);
+            var rewritten = ProcessDotnet(Path.Combine(directory, "bin/Debug/net10.0/Linq.Lite.Build.dll"), "Soft", Path.Combine(root, "tests/CompilerIntegration/CorpusCapture"), outputDirectory, "supported");
+            statuses++;
+            var mutantOutput = rewritten.ExitCode == 0 ? CorpusOutput(outputDirectory) : [];
+            Assert(rewritten.ExitCode == 0 && !mutantOutput.SequenceEqual(captureExpected), $"capture mutant '{captureMutants[index].Name}' was not detected: the rewritten program printed what the BCL prints (exit {rewritten.ExitCode})");
+            Console.WriteLine($"CAPTURE-MUTANT detected: {captureMutants[index].Name}");
+        }
+    }
+    finally { if (Directory.Exists(captureRoot)) Directory.Delete(captureRoot, true); }
+    Phase("capture timing and its planted mutants");
     }
     // Final audit of the emitted assembly (ARCHITECT decision f91c3aec on LINQ-13, Strict scope floor e81e9fc1 on LINQ-8). Each proof builds a fixture project through the real MSBuild targets.
     if (runAudit)

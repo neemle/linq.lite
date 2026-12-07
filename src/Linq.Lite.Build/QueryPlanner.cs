@@ -193,6 +193,9 @@ internal static class QueryPlanner
 
     // A terminal operator in the middle of a chain (for example ToDictionary followed by OrderBy) is rewritten as
     // its own query; the rest of the chain then treats its result as the source.
+    // The lambdas of a compiled query become local functions of its helper when they can be moved exactly (LambdaInliner). The rewrite loop switches this off to retry a site whose inlined helper did not compile.
+    internal static bool InlineLambdas { get; set; } = true;
+
     internal static bool TryRewrite(InvocationExpressionSyntax root, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
     {
         replacement = null; helper = null; reason = "unsupported query shape or overload";
@@ -414,6 +417,8 @@ internal static class QueryPlanner
         }
         var parameters = new List<string> { $"{TypeName(sourceType)} __source" };
         var arguments = new List<string> { SourceText(cursor) };
+        var inliner = new LambdaInliner(model, TypeName);
+        var inlinedCaptures = 0;
         var firstName = steps[0].Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" ? "outer" : steps[0].Method.Name is "Concat" or "Zip" or "Union" or "UnionBy" or "Intersect" or "Except" or "IntersectBy" or "ExceptBy" ? "first" : "source";
         var init = new StringBuilder($"global::System.ArgumentNullException.ThrowIfNull(__source, \"{firstName}\");\n");
         var operations = new StringBuilder();
@@ -538,6 +543,11 @@ internal static class QueryPlanner
                 // A hoisted argument is converted when the helper is called, ahead of every check an earlier stage performs; the BCL converts it only when its own call is reached. A user-defined conversion can have effects, so it stays on the BCL path.
                 if (args[a].Expression is IdentifierNameSyntax && model.GetConversion(args[a].Expression).IsUserDefined)
                 { reason = "a local argument needs a user-defined implicit conversion, which the BCL runs only when its own call is reached (BCL fallback)"; return false; }
+                if (InlineLambdas && args[a].Expression is LambdaExpressionSyntax lambdaArgument && p.Type is INamedTypeSymbol { DelegateInvokeMethod: { } delegateInvoke } && inliner.TryInline(lambdaArgument, delegateInvoke, $"__arg{i}_{a}") != null)
+                {
+                    for (; inlinedCaptures < inliner.CapturedParameters.Count; inlinedCaptures++) { parameters.Add(inliner.CapturedParameters[inlinedCaptures].Parameter); arguments.Add(inliner.CapturedParameters[inlinedCaptures].Argument); }
+                    continue;
+                }
                 parameters.Add($"{TypeName(p.Type)} __arg{i}_{a}");
                 arguments.Add(args[a].Expression.ToString());
             }
@@ -701,6 +711,7 @@ internal static class QueryPlanner
             var keySequence = sourceType is IArrayTypeSymbol ? "__source" : $"(global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>)__source";
             helper = $"internal static int Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); " +
                 $"var __keySet = new global::System.Collections.Generic.HashSet<{TypeName(steps[0].Method.TypeArguments[1])}>(); foreach (var __value in {keySequence}) {{ __keySet.Add(__arg0_0(__value)); }} return __keySet.Count; }}";
+            helper = inliner.InsertInto(helper, id);
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
             reason = "GroupBy(key).Count() over a primitive key: the distinct keys are counted in a set";
             return true;
@@ -763,6 +774,7 @@ internal static class QueryPlanner
                 $"if (__sequence is {ArrayOf(last.Input)} __array) {{ foreach (var __item in __array) {Add("__item")} }} " +
                 $"else if (__sequence is global::System.Collections.Generic.List<{element}> __list) {{ foreach (var __item in global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(__list)) {Add("__item")} }} " +
                 $"else {{ foreach (var __item in __sequence) {Add("__item")} }} return __result; }}";
+            helper = inliner.InsertInto(helper, id);
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
             reason = "ToDictionary by the runtime type of the source: capacity from Count, array by index, List<T> as a span, otherwise the enumerator";
             return true;
@@ -790,6 +802,7 @@ internal static class QueryPlanner
             var missing = terminal == "First" ? "throw new global::System.InvalidOperationException(\"Sequence contains no elements\");" : terminal == "Last" ? "throw new global::System.InvalidOperationException(\"Sequence contains no elements\");" : "return default!;";
             helper = $"internal static {TypeName(last.Method.ReturnType)} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); var __comparer = {comparerText}; bool __found = false; {scanType} __value = default!; {keyType} __lastKey = default!; " +
                 $"foreach (var __item in __source) {{ var __key = {(keyBare ? "__item" : "__arg0_0(__item)")}; if (!__found) {{ __found = true; __value = __item; __lastKey = __key; }} else {{ int __cmp = {compare}; if ({(first ? "__cmp < 0" : "__cmp >= 0")}) {{ __value = __item; __lastKey = __key; }} }} }} if (!__found) {missing} return __value; }}";
+            helper = inliner.InsertInto(helper, id);
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
             reason = "ordered First or Last by one scan with the key selector called once per element, as the BCL does";
             return true;
@@ -1051,6 +1064,7 @@ internal static class QueryPlanner
         if (releaseGuard >= 0) { body.Insert(releaseGuard, "try {\n"); body.AppendLine("} finally { __result.Dispose(); }"); }
         var genericConstraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
         helper = $"internal static {resultType} Query{id}{genericParameters}({string.Join(", ", parameters)}) {genericConstraints} {{\n{body}\n}}";
+        helper = inliner.InsertInto(helper, id);
         replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
         reason = bufferCount == 0 ? "fused streaming loop" : "buffered ordering or reversal followed by a loop";
         return true;

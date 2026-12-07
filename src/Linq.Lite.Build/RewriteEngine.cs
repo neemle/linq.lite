@@ -60,8 +60,17 @@ internal sealed class RewriteEngine
         return failures.Length == 0;
     }
 
+    private static bool RetryWithoutInlining(InvocationExpressionSyntax node, SemanticModel model, int id, out ExpressionSyntax? expression, out string? helper)
+    {
+        QueryPlanner.InlineLambdas = false;
+        try { return QueryPlanner.TryRewrite(node, model, id, out expression, out helper, out _); }
+        finally { QueryPlanner.InlineLambdas = true; }
+    }
+
     internal void Run()
     {
+        // The baseline run only reports statuses and compiles nothing, so it needs no inlined helpers.
+        QueryPlanner.InlineLambdas = !baseline;
         if (!baseline) foreach (var original in Compilation.SyntaxTrees.ToArray()) LowerQueries(original);
         foreach (var original in Compilation.SyntaxTrees.ToArray()) RewriteRoots(original);
     }
@@ -91,7 +100,13 @@ internal sealed class RewriteEngine
             var operators = QueryPlanner.Operators(candidateRoot, candidateCompilation.GetSemanticModel(candidateTree));
             if (!QueryPlanner.TryRewrite(candidateRoot, candidateCompilation.GetSemanticModel(candidateTree), Helpers.Count, out var expression, out var helper, out var reason)) { queryReasons[key] = reason; continue; }
             var rewrittenRoot = candidateTree.GetRoot().ReplaceNode(candidateRoot, expression!.WithTriviaFrom(target));
-            if (!Compiles(candidateCompilation, candidateTree, rewrittenRoot, helper!, target.SpanStart)) { queryReasons[key] = "lowered query helper could not be compiled"; continue; }
+            if (!Compiles(candidateCompilation, candidateTree, rewrittenRoot, helper!, target.SpanStart))
+            {
+                // The helper with its lambdas moved in did not bind: keep the delegates for this site and try again.
+                if (!QueryPlanner.InlineLambdas || !RetryWithoutInlining(candidateRoot, candidateCompilation.GetSemanticModel(candidateTree), Helpers.Count, out expression, out helper)) { queryReasons[key] = "lowered query helper could not be compiled"; continue; }
+                rewrittenRoot = candidateTree.GetRoot().ReplaceNode(candidateRoot, expression!.WithTriviaFrom(target));
+                if (!Compiles(candidateCompilation, candidateTree, rewrittenRoot, helper!, target.SpanStart)) { queryReasons[key] = "lowered query helper could not be compiled"; continue; }
+            }
             var rewritten = candidateTree.WithRootAndOptions(rewrittenRoot, candidateTree.Options);
             Compilation = candidateCompilation.ReplaceSyntaxTree(candidateTree, rewritten);
             tree = rewritten;
@@ -128,6 +143,12 @@ internal sealed class RewriteEngine
             // A family without a lowering (Queryable, PLINQ, async): Soft keeps the call, Strict refuses it (LL1001); the planner is not asked to explain it.
             if (!supported && family != "sync") reason = "family-not-lowered";
             var rewrittenRoot = supported ? root.ReplaceNode(node, expression!.WithTriviaFrom(node)) : root;
+            if (supported && !baseline && QueryPlanner.InlineLambdas && !Compiles(Compilation, tree, rewrittenRoot, helper!, node.SpanStart))
+            {
+                // The helper with its lambdas moved in did not bind: keep the delegates for this site and try again.
+                if (RetryWithoutInlining(node, model, Helpers.Count, out expression, out helper)) rewrittenRoot = root.ReplaceNode(node, expression!.WithTriviaFrom(node));
+                else supported = false;
+            }
             if (supported && !baseline && !Compiles(Compilation, tree, rewrittenRoot, helper!, node.SpanStart)) { supported = false; reason = "generated helper could not be compiled" + (TrialFailure.Contains("CS86", StringComparison.Ordinal) ? TrialFailure : ""); }
             var status = baseline ? "Baseline" : supported ? "Compiled" : mode == "Strict" ? "Error" : "Fallback";
             Records.Add(new { location = Location(tree, node), status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none", family, operators, clauses = Array.Empty<string>(), context = Context(node, model) });
