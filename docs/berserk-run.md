@@ -60,3 +60,26 @@ Each finding has an in-tree proof that was red before the fix and is green after
 - R-F5 (partial): Tripwire script, Dockerfile and `.cs` rules are case-insensitive, with planted controls. Red: `RUN.SH` was missed. R-F9 (partial): the dead mount parser (`Mounts`, `IsUnder`, `WritableMountsUnder`) is deleted.
 
 Not done: L-F4 (ARCHITECT ruling), L-F5..L-F9, R-F2/R-F3 (LINQ-17/LINQ-18), the encoding, tip-blob and gitlink gaps of R-F5, R-F6..R-F8, and the duplicated copy policy of R-F9. A symlink planted between the last check and the rename in `aot-bootstrap` is not excluded.
+
+## Run 6 (operator families, one lump)
+
+Corpus before: compiled=175 fallback=7 of 182 (the 85 new differential sites of `tests/CompilerIntegration/Corpus/FamilyCases.cs` were first recorded as 175 compiled and 92 fallback of 267, every new site on the BCL). After: compiled=264 fallback=18 of 282. Every compiled site prints the same result and the same trace (enumerator creation, MoveNext, dispose, comparer calls, ParamName of argument exceptions) as the plain BCL build.
+
+Compiled (terminal chains; the element-wise stage is part of the fused loop):
+
+| Family | Shape | Notes |
+|---|---|---|
+| Distinct, DistinctBy | `HashSet` of elements or keys; comparer overload when the comparer is a local or parameter | key selector runs once per element, in BCL order |
+| Intersect, Except, IntersectBy, ExceptBy | the second sequence is read into the set before the first is enumerated (BCL reads it on the first MoveNext); comparer overload | falls back when a `Take`, `TakeWhile` or `TakeLast` comes earlier in the chain, because the BCL still consumes the second sequence there |
+| Union, UnionBy | array source and array second operand, first step, `ToArray`/`ToList` (same shape rule as Concat); comparer overload | ParamName of a null first operand is `first`, as in the BCL (Concat and Zip had `source` before and are corrected) |
+| MinBy, MaxBy | scalar terminal, no allocation; non-nullable primitive keys | first minimum, first maximum (BCL tie rule); empty gives null for reference and nullable elements, otherwise InvalidOperationException; other key types and the comparer overload fall back (BCL skips null keys) |
+| Order, OrderDescending | integral array to `ToArray`: one exact-size copy sorted in place (BCL bytes, same speed); other shapes use the existing buffered sort | default-comparer keys of the primitive/string list only |
+| OfType, Cast | first step over `IEnumerable` or `object[]`; `OfType` to a non-nullable target | `Cast` keeps `InvalidCastException`/`NullReferenceException` at the same element |
+| SkipLast | streaming queue; direct array to `ToArray` is one exact-size copy | queue capacity capped at 64 so a huge count cannot over-allocate |
+| TakeLast | only directly before `ToArray`/`ToList`; direct array to `ToArray` is one exact-size copy | count <= 0 returns empty without enumerating, as the BCL does |
+
+BCL fallback, each with a reason in the report and the status table: Append, Prepend, DefaultIfEmpty and Chunk (they emit outside the source loop, so the downstream stages would have to be emitted twice), Index and Range arguments, TakeLast elsewhere in a chain, MinBy/MaxBy with other key types or a comparer, and the deferred (iterator or foreach) forms of all the new operators (the BCL iterator costs the same allocations there; the fused struct enumerator exists only for Where/Select).
+
+Measure gate (bytes per operation, generated against plain LINQ): distinctby 6424/6448, intersect 97600/97728, except-count 93576/93704, union 64752/64824, order-toarray 400024/400080, skiplast 399984/~400.5k, takelast 4024/4160, minby and maxby 0/32, oftype-sum 0/80. Iteration counts are raised so that pool and allocation-context noise stays below the margins.
+
+Residuals: the corpus cannot reference a second assembly, so the library enumerator-binding checks are tested through source types only; Index/Range and the re-entering operators remain BCL; no forced-scalar run exists for the SIMD kernels.
