@@ -792,6 +792,75 @@ static class SpecMatrix
             return $"| {c.Name} | {mine.Count} | {mine.Count(s => s.Status == "Compiled")} | {mine.Count(s => s.Status == "Fallback")} | {status} |";
         }).ToList();
 
+        // Terminal x first-stage coverage (batch 20): which terminal operator of a chain meets which chain head, from the sites of the corpus. A cell is empty when no corpus row
+        // exists, and the status words are the same as above (a fallback with no designed reason is Unsupported).
+        var terminalNames = new[] { "Count", "LongCount", "Any", "All", "First", "FirstOrDefault", "Last", "LastOrDefault", "Single", "SingleOrDefault", "ElementAt", "ElementAtOrDefault", "Contains", "Min", "Max", "MinBy", "MaxBy", "Sum", "Average", "Aggregate", "ToArray", "ToList", "ToDictionary", "ToHashSet", "ToLookup", "SequenceEqual" };
+        var heads = new (string Name, Func<string, bool> Test)[]
+        {
+            ("Where", n => n == "Where"), ("Select", n => n == "Select"), ("Skip/Take", n => n is "Skip" or "Take" or "SkipWhile" or "TakeWhile" or "SkipLast" or "TakeLast"),
+            ("OrderBy", n => n is "OrderBy" or "OrderByDescending" or "Order" or "OrderDescending" or "ThenBy" or "ThenByDescending" or "Reverse"), ("Distinct", n => n is "Distinct" or "DistinctBy"),
+            ("Join", n => n is "Join" or "LeftJoin" or "RightJoin"), ("GroupJoin", n => n == "GroupJoin"), ("GroupBy", n => n == "GroupBy"),
+            ("set", n => n is "Union" or "UnionBy" or "Intersect" or "IntersectBy" or "Except" or "ExceptBy"), ("Concat/Zip", n => n is "Concat" or "Zip"),
+            ("Append/Prepend/DefaultIfEmpty/Chunk", n => n is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk"),
+        };
+        var headNames = new[] { "array", "List<T>", "IEnumerable<T>", "other source" }.Concat(heads.Select(h => h.Name)).Append("other stage").ToArray();
+        string Label(string signature)
+        {
+            var open = signature.IndexOf('(');
+            var inner = signature[(open + 1)..^1];
+            var parts = new List<string>(); var depth = 0; var startAt = 0;
+            for (var k = 0; k < inner.Length; k++)
+            {
+                if (inner[k] is '<' or '(') depth++; else if (inner[k] is '>' or ')') depth--;
+                else if (inner[k] == ',' && depth == 0) { parts.Add(inner[startAt..k].Trim()); startAt = k + 1; }
+            }
+            parts.Add(inner[startAt..].Trim());
+            var name = OperatorOf(signature);
+            var tags = new List<string>();
+            foreach (var p in parts.Skip(1))
+            {
+                string? tag = null;
+                if (p == "TSource") tag = "default";
+                else if (p == "TAccumulate") tag = "seed";
+                else if (p.StartsWith("Func<", StringComparison.Ordinal)) tag = p.EndsWith(", bool>", StringComparison.Ordinal) && !p.Contains("int,", StringComparison.Ordinal) ? "predicate" : name == "Aggregate" ? (p.StartsWith("Func<TAccumulate, TResult>", StringComparison.Ordinal) ? "result" : "function") : "selector";
+                else if (p.StartsWith("IEqualityComparer<", StringComparison.Ordinal) || p.StartsWith("IComparer<", StringComparison.Ordinal)) tag = "comparer";
+                else if (p == "Index") tag = "index";
+                if (tag != null && !tags.Contains(tag)) tags.Add(tag);
+            }
+            return tags.Count == 0 ? name : name + "(" + string.Join(", ", tags) + ")";
+        }
+        var labelOrder = terminalNames.SelectMany(t => enumerable.Where(o => o.Name == t).Select(o => Label(o.Signature))).Distinct(StringComparer.Ordinal).ToList();
+        var terminalCells = new Dictionary<(string Label, string Head), List<Site>>();
+        foreach (var site in sites.Where(x => x.Operators.Length != 0 && x.Operators.All(o => o.StartsWith("Enumerable.", StringComparison.Ordinal))))
+        {
+            var last = site.Operators[^1];
+            var label = terminalNames.Contains(OperatorOf(last)) ? Label(last) : "(foreach or deferred)";
+            var head = site.Operators.Length == 1
+                ? (site.Context.Contains("source-array") ? "array" : site.Context.Contains("source-list") ? "List<T>" : site.Context.Contains("source-enumerable") ? "IEnumerable<T>" : "other source")
+                : heads.FirstOrDefault(h => h.Test(OperatorOf(site.Operators[0]))).Name ?? "other stage";
+            if (!terminalCells.TryGetValue((label, head), out var cell)) terminalCells[(label, head)] = cell = [];
+            cell.Add(site);
+        }
+        string CellText(List<Site>? cell)
+        {
+            if (cell == null || cell.Count == 0) return "-";
+            var compiled = cell.Count(x => x.Status == "Compiled"); var fallback = cell.Count(x => x.Status == "Fallback"); var unexplained = cell.Count(x => x.Status == "Fallback" && UnexplainedReasons.Contains(x.Reason));
+            if (fallback == 0) return "C" + compiled;
+            if (compiled == 0) return unexplained == 0 ? "F" + fallback : "U" + fallback;
+            return $"M{compiled}C{fallback}F";
+        }
+        var terminalRows = new List<string>(); var terminalReasons = new List<string>();
+        var cellTotals = new Dictionary<string, int>(StringComparer.Ordinal) { ["C"] = 0, ["F"] = 0, ["U"] = 0, ["M"] = 0, ["empty"] = 0 };
+        foreach (var label in labelOrder.Append("(foreach or deferred)"))
+        {
+            var cells = headNames.Select(h => CellText(terminalCells.GetValueOrDefault((label, h)))).ToArray();
+            foreach (var c in cells) cellTotals[c == "-" ? "empty" : c[..1]]++;
+            terminalRows.Add($"| {label} | " + string.Join(" | ", cells) + " |");
+            foreach (var h in headNames)
+                foreach (var group in (terminalCells.GetValueOrDefault((label, h)) ?? []).Where(x => x.Status == "Fallback").GroupBy(x => x.Reason).OrderBy(g => g.Key, StringComparer.Ordinal))
+                    terminalReasons.Add($"- {label} x {h}: {group.Count()}x {(group.Key.Length > 150 ? group.Key[..150] + "..." : group.Key)}");
+        }
+
         text.AppendLine("# Spec conformance matrix");
         text.AppendLine();
         text.AppendLine("GENERATED by `eng/scripts/Verify.cs` (integration stage); the committed file must equal the generated text, so it cannot drift from the corpus. Do not edit by hand.");
@@ -839,6 +908,20 @@ static class SpecMatrix
         text.AppendLine("| Construct | Corpus rows | Compiled | Fallback | Status |");
         text.AppendLine("|---|---|---|---|---|");
         foreach (var row in constructRows) text.AppendLine(row);
+        text.AppendLine();
+        text.AppendLine("## Terminal x first stage");
+        text.AppendLine();
+        text.AppendLine("Each corpus site of the synchronous operators is placed by its terminal operator (rows: the overload shape, from the pinned `Enumerable`) and by what the chain starts with (columns: the source type when the chain is the terminal alone, otherwise the first stage). Cells: `-` no corpus row; `Cn` n sites, all Compiled; `Fn` n sites, all Fallback by design; `Un` n sites, Fallback with no designed reason (Unsupported); `MaCbF` a Compiled and b Fallback sites. Chains that end without a terminal (a deferred iterator, a foreach) are in the last row.");
+        text.AppendLine();
+        text.AppendLine($"Cells: {cellTotals["C"]} Compiled, {cellTotals["M"]} mixed, {cellTotals["F"]} Fallback by design, {cellTotals["U"]} Unsupported, {cellTotals["empty"]} without a corpus row, of {labelOrder.Count * headNames.Length + headNames.Length}.");
+        text.AppendLine();
+        text.AppendLine("| Terminal | " + string.Join(" | ", headNames) + " |");
+        text.AppendLine("|---|" + string.Concat(headNames.Select(_ => "---|")));
+        foreach (var row in terminalRows) text.AppendLine(row);
+        text.AppendLine();
+        text.AppendLine("Fallback reasons by cell:");
+        text.AppendLine();
+        foreach (var reason in terminalReasons) text.AppendLine(reason);
         text.AppendLine();
         text.AppendLine("## Every overload of the listed operators");
         text.AppendLine();

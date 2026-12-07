@@ -157,6 +157,20 @@ internal static class Program
         Report("groupjoin-empty-outer-toarray", 1000, () => emptyJoinOuter.GroupJoin(nonemptyJoinInner, static x => x, static y => y, static (x, ys) => x).ToArray().Length);
         var words = new string[1000]; for (var i = 0; i < words.Length; i++) words[i] = "w" + (i % 37);
         Report("groupby-result-group-join-toarray", 100, () => words.GroupBy(x => x, (k, g) => string.Join("+", g)).ToArray().Length);
+        // Terminals after the join family, GroupBy, ordering and concatenation (batch 20)
+        Report("join-count", 100, () => joinOuter.Join(joinInner, x => x, y => y, (x, y) => x + y).Count());
+        Report("join-first", 1000, () => joinOuter.Join(joinInner, x => x, y => y, (x, y) => x + y).First());
+        Report("join-any-pred", 1000, () => joinOuter.Join(joinInner, x => x, y => y, (x, y) => x + y).Any(v => v > 1000) ? 1 : 0);
+        Report("join-sum-selector", 100, () => joinOuter.Join(joinInner, x => x, y => y, (x, y) => x + y).Sum(v => v * 2));
+        Report("join-aggregate-seed", 100, () => joinOuter.Join(joinInner, x => x, y => y, (x, y) => x + y).Aggregate(0L, (s, v) => s + v));
+        Report("join-tohashset", 100, () => joinOuter.Join(joinInner, x => x, y => y, (x, y) => x + y).ToHashSet().Count);
+        Report("groupjoin-count", 100, () => joinOuter.GroupJoin(joinInner, x => x, y => y, (x, ys) => x + 1).Count());
+        Report("groupby-count", 100, () => data.GroupBy(x => x % 97).Count());
+        Report("groupby-select-sum", 100, () => data.GroupBy(x => x % 97).Select(g => g.Key).Sum());
+        Report("orderby-first-key", 100, () => data.OrderBy(x => x % 97).First());
+        Report("orderby-last-key", 100, () => data.OrderByDescending(x => x % 97).Last());
+        Report("orderby-sum-selector", 20, () => data.OrderBy(x => x).Sum(v => v));
+        Report("concat-sum", 100, () => data.Concat(joinInner).Sum());
         Console.WriteLine("SINK " + sink);
     }
 }

@@ -15,6 +15,12 @@ internal static partial class Program
         Console.WriteLine("strict-leftjoin:" + string.Join(",", values.LeftJoin(new[] { 1 }, x => x, y => y, (x, y) => x + y).ToArray()));
         Console.WriteLine("strict-groupjoin:" + string.Join(",", values.GroupJoin(values, x => x % 10, y => y % 10, (x, ys) => x).ToArray()));
         Console.WriteLine("strict-groupby:" + string.Join(",", values.GroupBy(x => x % 10, x => x * 2).Select(g => g.Key + ":" + string.Join("+", g)).ToArray()));
+        Console.WriteLine("strict-join-count:" + values.Join(values, x => x % 10, y => y % 10, (x, y) => x + y).Count());
+        Console.WriteLine("strict-join-first:" + values.Join(values, x => x % 10, y => y % 10, (x, y) => x + y).First());
+        Console.WriteLine("strict-groupby-count:" + values.GroupBy(x => x % 10).Count());
+        Console.WriteLine("strict-aggregate:" + values.Where(x => x > 1).Aggregate((s, x) => s + x));
+        Console.WriteLine("strict-orderby-first:" + values.OrderBy(x => x % 7).First());
+        Console.WriteLine("strict-orderby-sum:" + values.OrderBy(x => x % 7).Sum(x => x));
         Extra();
         for (int i = 0; i < 1000; i++) Probe(values);
         long before = GC.GetAllocatedBytesForCurrentThread();
