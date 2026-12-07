@@ -5,25 +5,25 @@ using System.Linq;
 
 // Differential cases for the set, key-selection, ordering, type-filter and partition families (batch 9). Every case prints its result and the observable
 // trace (enumerator creation, MoveNext and dispose order of traced sources, comparer calls); Baseline and Soft must print the same lines.
-internal static class FamilyLog
-{
-    internal static readonly List<string> Log = new();
-    internal static string Take() { var text = string.Join(",", Log); Log.Clear(); return text; }
-}
 
-internal sealed class TracedSource<T> : IEnumerable<T>
-{
-    private readonly string name;
-    private readonly T[] items;
-    internal TracedSource(string name, params T[] items) { this.name = name; this.items = items; }
-    public IEnumerator<T> GetEnumerator() { FamilyLog.Log.Add(name + ":get"); return Walk(); }
-    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-    private IEnumerator<T> Walk()
-    {
-        try { foreach (var item in items) { FamilyLog.Log.Add(name + ":next"); yield return item; } }
-        finally { FamilyLog.Log.Add(name + ":dispose"); }
-    }
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // Generic enumerator yields 7, non-generic enumerator yields 99 (Cast and OfType must read what the BCL reads: the runtime IEnumerable<int>).
 internal sealed class SplitNonGeneric : IEnumerable<int>
@@ -32,28 +32,28 @@ internal sealed class SplitNonGeneric : IEnumerable<int>
     IEnumerator IEnumerable.GetEnumerator() { yield return 99; }
 }
 
-internal sealed class TraceComparer : IEqualityComparer<int>
-{
-    public bool Equals(int x, int y) { FamilyLog.Log.Add("eq" + x + "," + y); return x % 10 == y % 10; }
-    public int GetHashCode(int value) { FamilyLog.Log.Add("hash" + value); return value % 10; }
-}
+
+
+
+
+
 
 internal static partial class Program
 {
-    static void ErrorP(string name, Action action) { try { action(); Console.WriteLine(name + ":none"); } catch (ArgumentException e) { Console.WriteLine(name + ":" + (e is ArgumentNullException ? "ArgumentNullException" : e is ArgumentOutOfRangeException ? "ArgumentOutOfRangeException" : "ArgumentException") + "(" + e.ParamName + ")"); } }
+
     static void Attempt(string name, Func<object> action) { try { Console.WriteLine(name + ":" + Convert.ToString(action(), System.Globalization.CultureInfo.InvariantCulture)); } catch (InvalidOperationException) { Console.WriteLine(name + ":InvalidOperationException"); } }
     static T MinOf<T>(T[] source) => source.MinBy(x => 1);
     static T MaxOf<T>(T[] source) => source.MaxBy(x => 1);
 
-    static string Pooled(PoolWatch watch, Func<object> query)
-    {
-        string text;
-        watch.Begin();
-        try { text = Convert.ToString(query(), System.Globalization.CultureInfo.InvariantCulture); }
-        catch (ReviewProbe) { text = "ReviewProbe"; }
-        finally { watch.End(); }
-        return text + "|balanced=" + (watch.Rents == watch.Returns);
-    }
+
+
+
+
+
+
+
+
+
 
     static void Families()
     {
@@ -388,8 +388,8 @@ internal static partial class Program
         Value("trygetnonenumeratedcount", a.TryGetNonEnumeratedCount(out enumeratedCount) + ":" + enumeratedCount); // fallback
         Line("aggregateby", a.AggregateBy(x => x % 2, 0, (acc, x) => acc + x).OrderBy(p => p.Key).Select(p => p.Key + "=" + p.Value).ToArray()); // fallback
         Line("countby", a.CountBy(x => x % 2).OrderBy(p => p.Key).Select(p => p.Key + "=" + p.Value).ToArray()); // fallback
-        Value("singleordefault", new[] { 7 }.SingleOrDefault()); // fallback
-        Value("singleordefault-predicate", a.SingleOrDefault(x => x == 3)); // fallback
+        Value("singleordefault", new[] { 7 }.SingleOrDefault());
+        Value("singleordefault-predicate", a.SingleOrDefault(x => x == 3));
         Value("shuffle-count", a.Shuffle().Count()); // fallback
         Line("tolookup", a.ToLookup(x => x % 2).OrderBy(g => g.Key).Select(g => g.Key + ":" + string.Join("+", g)).ToArray()); // fallback
         Line("groupjoin", a.GroupJoin(b, x => x, y => y, (x, ys) => x + ":" + ys.Count()).ToArray()); // fallback

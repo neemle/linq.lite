@@ -27,7 +27,7 @@ internal sealed class TraceStringComparer : IEqualityComparer<string?>
 
 internal static partial class Program
 {
-    static string TakeLog() => FamilyLog.Take();
+
 
     static void Batch18()
     {

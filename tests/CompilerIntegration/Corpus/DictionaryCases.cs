@@ -15,12 +15,12 @@ internal sealed class TracedKeyComparer : IEqualityComparer<string>
 
 internal static partial class Program
 {
-    static string Pairs(IEnumerable entries)
-    {
-        var text = new System.Text.StringBuilder();
-        foreach (var entry in entries) text.Append(entry).Append(';');
-        return text.ToString();
-    }
+
+
+
+
+
+
 
     static void Dictionaries()
     {

@@ -6,7 +6,7 @@ using System.Linq;
 
 // Proof cases for the section 803 full-review findings L-F1, L-F2 and L-F3. Each prints a line that must be identical for the plain BCL build (Baseline)
 // and the rewritten build (Soft); a rewrite that changes which enumerator is read, which selector calls happen, or leaks a pooled buffer prints a different line.
-internal sealed class ReviewProbe : Exception { }
+
 internal sealed class ReviewRow { public int Value; }
 
 // Public pattern GetEnumerator and a different explicit IEnumerable<int> implementation (L-F1).
@@ -46,24 +46,24 @@ internal sealed class AlternateSequence : IAlternateSequence
 }
 
 // Counts ArrayPool rent/return events written by the calling thread inside a Begin/End window (L-F2).
-internal sealed class PoolWatch : EventListener
-{
-    private int thread;
-    internal int Rents;
-    internal int Returns;
-    internal void Begin() { Rents = 0; Returns = 0; thread = Environment.CurrentManagedThreadId; }
-    internal void End() => thread = 0;
-    protected override void OnEventSourceCreated(EventSource source)
-    {
-        if (source.Name == "System.Buffers.ArrayPoolEventSource") EnableEvents(source, EventLevel.Verbose);
-    }
-    protected override void OnEventWritten(EventWrittenEventArgs args)
-    {
-        if (thread == 0 || thread != Environment.CurrentManagedThreadId) return;
-        if (args.EventName == "BufferRented") Rents++;
-        if (args.EventName == "BufferReturned") Returns++;
-    }
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 internal static partial class Program
 {

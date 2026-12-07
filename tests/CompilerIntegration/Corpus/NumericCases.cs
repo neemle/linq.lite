@@ -5,19 +5,19 @@ using System.Linq;
 // Numeric Min, Max, Sum and Average (batch 14): every overload family (int, long, float, double, decimal and their nullable forms; plain and selector forms)
 // over an array, a List<T> and an IEnumerable<T> that is not a list, then the edge cases where a BCL result depends on how the BCL reads the source
 // (overflow, floating-point order, NaN, signed zero, empty sequences, exception parameter names, a list changed by the selector).
-internal sealed record Num(int I, long L, float F, double D, decimal M, int? NI, long? NL, float? NF, double? ND, decimal? NM);
+
 
 internal static partial class Program
 {
-    static void Outcome(string name, Func<object> action)
-    {
-        try { Console.WriteLine(name + ":" + Convert.ToString(action(), System.Globalization.CultureInfo.InvariantCulture)); }
-        catch (Exception e)
-        {
-            var kind = e is ArgumentNullException ? "ArgumentNullException" : e is ArgumentException ? "ArgumentException" : e is OverflowException ? "OverflowException" : e is InvalidOperationException ? "InvalidOperationException" : "Exception";
-            Console.WriteLine(name + ":" + kind + (e is ArgumentException argument ? "(" + argument.ParamName + ")" : ""));
-        }
-    }
+
+
+
+
+
+
+
+
+
 
     static void Numeric()
     {
