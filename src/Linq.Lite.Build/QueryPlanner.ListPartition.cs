@@ -195,4 +195,31 @@ internal static partial class QueryPlanner
         reason = $"Skip, Take and Select over a List<T> as the BCL's partition iterator ({terminal} answered as the iterator answers it)";
         return true;
     }
+
+    // The loop of a chain with one Append/Prepend run in the middle (AppendPrepend.cs, AppendPrependN: prepended items, then the source enumerated through GetEnumerator when they are used up, disposed when it ends,
+    // then the appended items). The stages before the run see only the source's items (phase 1); every stage after it sees the merged item.
+    private static string MidRunHeader(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceType, string sourceElement)
+    {
+        var prepends = new List<string>();
+        var appends = new List<string>();
+        for (var i = start; i < end; i++)
+            if (steps[i].Method.Name == "Prepend") prepends.Insert(0, $"__arg{i}_0"); else appends.Add($"__arg{i}_0");
+        var header = new StringBuilder();
+        header.AppendLine($"global::System.Collections.Generic.IEnumerator<{sourceElement}> __en = null!; int __ph = 0, __pn = 0;");
+        header.AppendLine("try {");
+        header.AppendLine("for (;;) {");
+        header.AppendLine($"{mergedType} __merged;");
+        header.AppendLine("if (__ph == 0) { switch (__pn++) {");
+        for (var k = 0; k < prepends.Count; k++) header.AppendLine($"case {k}: __merged = {prepends[k]}; break;");
+        header.AppendLine($"default: __ph = 1; __en = ((global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source).GetEnumerator(); continue; }} }}");
+        header.AppendLine("else if (__ph == 1) {");
+        header.AppendLine("if (!__en!.MoveNext()) { __en.Dispose(); __en = null; __ph = 2; __pn = 0; continue; }");
+        header.AppendLine($"var __item = __en.Current;");
+        header.Append(beforeOperations);
+        header.AppendLine($"__merged = {beforeCurrent}; }}");
+        header.AppendLine("else { switch (__pn++) {");
+        for (var k = 0; k < appends.Count; k++) header.AppendLine($"case {k}: __merged = {appends[k]}; break;");
+        header.AppendLine("default: goto __end; } }");
+        return header.ToString();
+    }
 }
