@@ -386,6 +386,21 @@ internal static partial class QueryPlanner
         if (root.Ancestors().Any(a => a is CheckedExpressionSyntax || a is CheckedStatementSyntax)) { reason = "checked context is not yet supported"; return false; }
         var longCount = steps[^1].Method.Name == "LongCount";
         var terminal = longCount ? "Count" : steps[^1].Method.Name;
+        // Take(a..b) with literal bounds from the start, directly on an array or a List<T> (Take.cs, Take.SpeedOpt.cs, v10.0.0): `a >= b` is the empty sequence; otherwise SpeedOptimizedTakeRangeIterator builds the IList skip-take partition
+        // of [a, b), which is what Skip(a) followed by Take(b - a) builds, so the step is planned as those two.
+        if (steps[0].Method.Name == "Take" && steps[0].Parameters.Length == 1 && steps[0].Parameters[0].Type is { Name: "Range" } rangeType && rangeType.ContainingNamespace.ToDisplayString() == "System" && steps[0].Args.Count == 1
+            && steps[0].Args[0].Expression is RangeExpressionSyntax { RightOperand: LiteralExpressionSyntax { Token.Value: int rangeEnd } } range && (range.LeftOperand == null || range.LeftOperand is LiteralExpressionSyntax { Token.Value: int }) && steps.Count > 1
+            && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)))
+        {
+            var rangeStart = range.LeftOperand is LiteralExpressionSyntax { Token.Value: int startValue } ? startValue : 0;
+            var enumerable = model.Compilation.GetTypeByMetadataName("System.Linq.Enumerable")!;
+            IMethodSymbol Constructed(string operatorName) => enumerable.GetMembers(operatorName).OfType<IMethodSymbol>().First(m => m.Parameters.Length == 2 && m.Parameters[1].Type.SpecialType == SpecialType.System_Int32).Construct(steps[0].Input);
+            Step Literal(IMethodSymbol method, int value) => new Step(method, steps[0].Node, steps[0].Input, steps[0].Output, SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(value)))), method.Parameters.Skip(1).ToArray());
+            var take = Constructed("Take");
+            var replacementSteps = rangeStart >= rangeEnd ? new List<Step> { Literal(take, 0) } : rangeStart == 0 ? new List<Step> { Literal(take, rangeEnd) } : new List<Step> { Literal(Constructed("Skip"), rangeStart), Literal(take, rangeEnd - rangeStart) };
+            steps.RemoveAt(0);
+            steps.InsertRange(0, replacementSteps);
+        }
         // A List<T> source whose chain starts with Skip or Take: the leading run of Skip, Take and Select is the BCL's IList partition iterator (QueryPlanner.ListPartition.cs).
         var runLength = 0;
         if (IsListType(sourceType) && steps[0].Method.Name is "Skip" or "Take")
@@ -487,8 +502,10 @@ internal static partial class QueryPlanner
         // and calls the int overload with count - value; the int overload reads an IList<T> through its indexer and refuses an index outside it.
         bool IndexOperand(ExpressionSyntax e) => e is PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.IndexExpression } fromEnd ? fromEnd.Operand is LiteralExpressionSyntax or IdentifierNameSyntax { } && (fromEnd.Operand is LiteralExpressionSyntax || model.GetSymbolInfo(fromEnd.Operand).Symbol is ILocalSymbol or IParameterSymbol)
             : e is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier).Symbol is ILocalSymbol or IParameterSymbol;
-        var indexElementAt = steps.Count == 1 && terminal is "ElementAt" or "ElementAtOrDefault" && steps[0].Args.Count == 1 && steps[0].Parameters[0].Type is { Name: "Index" } indexType && indexType.ContainingNamespace.ToDisplayString() == "System" && sourceType is IArrayTypeSymbol { Rank: 1 } && IndexOperand(steps[0].Args[0].Expression) && steps[0].Args[0].NameColon == null;
-        if (!indexElementAt && steps.Any(s => s.Parameters.Any(p => p.Type.Name is "Index" or "Range" && p.Type.ContainingNamespace.ToDisplayString() == "System")))
+        var indexElementAt = steps.Count == 1 && terminal is "ElementAt" or "ElementAtOrDefault" && steps[0].Args.Count == 1 && steps[0].Parameters[0].Type is { Name: "Index" } indexType && indexType.ContainingNamespace.ToDisplayString() == "System" && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)) && IndexOperand(steps[0].Args[0].Expression) && steps[0].Args[0].NameColon == null;
+        // ElementAt(Index) after Where stages only: a Where iterator has no cheap count, so the BCL takes the int overload for an index from the start (the loop) and the queue of TryGetElementFromEnd for one from the end.
+        var indexChain = steps.Count > 1 && terminal is "ElementAt" or "ElementAtOrDefault" && steps[^1].Args.Count == 1 && steps[^1].Parameters[0].Type is { Name: "Index" } chainIndexType && chainIndexType.ContainingNamespace.ToDisplayString() == "System" && IndexOperand(steps[^1].Args[0].Expression) && steps.Take(steps.Count - 1).All(s => s.Method.Name == "Where");
+        if (!indexElementAt && !indexChain && steps.Any(s => s.Parameters.Any(p => p.Type.Name is "Index" or "Range" && p.Type.ContainingNamespace.ToDisplayString() == "System")))
         { reason = "Index and Range arguments need the source count or the BCL partition strategy (the count of an iterator, the queue of a from-end index, the range partition) that a fused loop cannot reproduce (BCL fallback)"; return false; }
         var takeLastAt = steps.FindIndex(s => s.Method.Name == "TakeLast");
         if (takeLastAt >= 0 && (takeLastAt != steps.Count - 2 || terminal is not ("ToArray" or "ToList")))
@@ -638,7 +655,7 @@ internal static partial class QueryPlanner
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
             var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
             helper = $"internal static {TypeName(steps[0].Method.ReturnType)} Query{id}{generic}({TypeName(sourceType)} __source, global::System.Index __index) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); " +
-                $"int __at = __index.IsFromEnd ? __source.Length - __index.Value : __index.Value; if ((uint)__at >= (uint)__source.Length) {(terminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\")" : "return default!")}; return __source[__at]; }}";
+                $"int __length = __source.{(sourceType is IArrayTypeSymbol ? "Length" : "Count")}; int __at = __index.IsFromEnd ? __length - __index.Value : __index.Value; if ((uint)__at >= (uint)__length) {(terminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\")" : "return default!")}; return __source[__at]; }}";
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({SourceText(cursor)}, {steps[0].Args[0].Expression})");
             reason = "ElementAt(Index) of an array: the index from the end is the length minus its value";
             return true;
@@ -716,7 +733,7 @@ internal static partial class QueryPlanner
             {
                 if (args.Count != 2 || step.Parameters.Length != 2 || !Fn(args[1].Expression) || step.Parameters[1].Type is not INamedTypeSymbol zipSelector || zipSelector.DelegateInvokeMethod?.Parameters.Length != 2) return false;
             }
-            else if (name is "ElementAt" or "ElementAtOrDefault") { if (args.Count != 1 || step.Parameters[0].Type.SpecialType != SpecialType.System_Int32) return false; }
+            else if (name is "ElementAt" or "ElementAtOrDefault") { if (args.Count != 1 || step.Parameters[0].Type.SpecialType != SpecialType.System_Int32 && !indexChain) return false; }
             else if (name == "Distinct") { if (args.Count > 1 || args.Count == 1 && !IsEqualityComparer(step.Parameters[0].Type)) return false; }
             else if (name == "DistinctBy") { if (args.Count is < 1 or > 2 || !KeyLambda(0) || args.Count == 2 && !IsEqualityComparer(step.Parameters[1].Type)) return false; }
             else if (name is "Intersect" or "Except") { if (args.Count is < 1 or > 2 || args.Count == 2 && !IsEqualityComparer(step.Parameters[1].Type)) return false; }
@@ -764,7 +781,7 @@ internal static partial class QueryPlanner
                 // Non-lambda argument expressions can change the timing of source validation.
                 // The inner sequence and the comparer of a join or a GroupBy are evaluated as arguments of that call, in order after the source, exactly where the BCL evaluates them (the call is the first stage, so no earlier stage can throw before them): any expression without LINQ in it.
                 var innerOperand = i == 0 && (joinKind != null || groupBy) && args[a].Expression is not LambdaExpressionSyntax && !args[a].Expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(n => IsFrameworkLinq(model.GetSymbolInfo(n).Symbol));
-                if (!innerOperand && args[a].Expression is not LambdaExpressionSyntax && !(p.OriginalDefinition.Type.TypeKind == TypeKind.Delegate && DelegateOperand(args[a].Expression, model)) && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax } && !IsFrameworkComparerMember(args[a].Expression, model)) return false;
+                if (!innerOperand && !(indexChain && IndexOperand(args[a].Expression)) && args[a].Expression is not LambdaExpressionSyntax && !(p.OriginalDefinition.Type.TypeKind == TypeKind.Delegate && DelegateOperand(args[a].Expression, model)) && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax } && !IsFrameworkComparerMember(args[a].Expression, model)) return false;
                 if (args[a].Expression is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier).Symbol is not (ILocalSymbol or IParameterSymbol) && !(p.OriginalDefinition.Type.TypeKind == TypeKind.Delegate && DelegateOperand(identifier, model))) return false;
                 // A hoisted argument is converted when the helper is called, ahead of every check an earlier stage performs; the BCL converts it only when its own call is reached. A user-defined conversion can have effects, so it stays on the BCL path.
                 if (args[a].Expression is IdentifierNameSyntax && model.GetConversion(args[a].Expression).IsUserDefined)
@@ -791,8 +808,17 @@ internal static partial class QueryPlanner
             if (name == "TakeWhile") takeCount++;
             if (name is "ElementAt" or "ElementAtOrDefault")
             {
-                init.AppendLine($"int __elementIndex = __arg{i}_0;");
-                init.AppendLine(name == "ElementAt" ? "if (__elementIndex < 0) throw new global::System.ArgumentOutOfRangeException(\"index\");" : "if (__elementIndex < 0) return default!;");
+                if (indexChain)
+                {
+                    // TryGetElementFromEnd: an index from the end of 0 is refused before anything is enumerated; the queue keeps the last `index` elements.
+                    init.AppendLine($"bool __fromEnd = __arg{i}_0.IsFromEnd; int __elementIndex = __arg{i}_0.Value; global::System.Collections.Generic.Queue<{TypeName(step.Input)}> __lastQueue = __fromEnd ? new global::System.Collections.Generic.Queue<{TypeName(step.Input)}>() : null!;");
+                    init.AppendLine(name == "ElementAt" ? "if (__fromEnd && __elementIndex <= 0) throw new global::System.ArgumentOutOfRangeException(\"index\");" : "if (__fromEnd && __elementIndex <= 0) return default!;");
+                }
+                else
+                {
+                    init.AppendLine($"int __elementIndex = __arg{i}_0;");
+                    init.AppendLine(name == "ElementAt" ? "if (__elementIndex < 0) throw new global::System.ArgumentOutOfRangeException(\"index\");" : "if (__elementIndex < 0) return default!;");
+                }
             }
             var comparerAt = name switch { "Distinct" => 0, "DistinctBy" or "Intersect" or "Except" or "Union" => 1, "IntersectBy" or "ExceptBy" or "UnionBy" => 2, _ => -1 };
             var comparer = comparerAt >= 0 && args.Count > comparerAt ? $"__arg{i}_{comparerAt}" : string.Empty;
@@ -1320,7 +1346,7 @@ internal static partial class QueryPlanner
                 }
                 break;
             case "ToHashSet": body.AppendLine($"__result.Add({current});"); break;
-            case "ElementAt": case "ElementAtOrDefault": body.AppendLine($"if (__elementIndex-- == 0) return {current};"); break;
+            case "ElementAt": case "ElementAtOrDefault": body.AppendLine(indexChain ? $"if (__fromEnd) {{ if (__lastQueue.Count == __elementIndex) __lastQueue.Dequeue(); __lastQueue.Enqueue({current}); }} else if (__elementIndex-- == 0) return {current};" : $"if (__elementIndex-- == 0) return {current};"); break;
         }
         body.AppendLine("__next:;");
         if (joinClose.Length != 0) body.AppendLine(joinClose);
@@ -1341,8 +1367,8 @@ internal static partial class QueryPlanner
         switch (terminal)
         {
             case "Any": case "Contains": body.AppendLine("return false;"); break;
-            case "ElementAt": body.AppendLine("throw new global::System.ArgumentOutOfRangeException(\"index\");"); break;
-            case "ElementAtOrDefault": body.AppendLine("return default!;"); break;
+            case "ElementAt": body.AppendLine((indexChain ? "if (__fromEnd && __lastQueue.Count == __elementIndex) return __lastQueue.Dequeue(); " : "") + "throw new global::System.ArgumentOutOfRangeException(\"index\");"); break;
+            case "ElementAtOrDefault": body.AppendLine((indexChain ? "if (__fromEnd && __lastQueue.Count == __elementIndex) return __lastQueue.Dequeue(); " : "") + "return default!;"); break;
             case "All": body.AppendLine("return true;"); break;
             case "First": body.AppendLine($"throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\");"); break;
             case "FirstOrDefault": body.AppendLine($"return {defaultValue};"); break;

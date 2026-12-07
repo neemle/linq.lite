@@ -309,6 +309,43 @@ internal static partial class Program
         Outcome("b1-elementatordefault-index-null-source", () => Show(((int[])null!).ElementAtOrDefault(lastIndex)));
         Outcome("b1-elementat-index-list", () => Show(la.ElementAt(^1)));
         Outcome("b1-elementat-index-where", () => Show(a.Where(x => T("w", x) > 1).ElementAt(^2))); Value("b1-elementat-index-where-log", TakeLog());
+        // Take(Range) with literal bounds from the start, on an array and a List<T>.
+        Outcome("b1-take-range-array", () => Show(a.Take(1..3).ToArray()));
+        Outcome("b1-take-range-array-list", () => Show(a.Take(2..6).ToList()));
+        Outcome("b1-take-range-open-start", () => Show(a.Take(..3).ToArray()));
+        Outcome("b1-take-range-empty", () => Show(a.Take(3..3).ToArray()));
+        Outcome("b1-take-range-reversed", () => Show(a.Take(5..2).ToArray()));
+        Outcome("b1-take-range-beyond", () => Show(a.Take(5..100).ToArray()));
+        Outcome("b1-take-range-start-beyond", () => Show(a.Take(50..60).ToArray()));
+        Outcome("b1-take-range-count", () => Show(a.Take(1..5).Count()));
+        Outcome("b1-take-range-sum", () => Show(a.Take(1..5).Sum()));
+        Outcome("b1-take-range-first", () => Show(a.Take(2..5).First()));
+        Outcome("b1-take-range-any", () => Show(a.Take(2..2).Any()));
+        Outcome("b1-take-range-select", () => Show(a.Take(1..4).Select(x => T("s", x) * 2).ToArray())); Value("b1-take-range-select-log", TakeLog());
+        Outcome("b1-take-range-where", () => Show(a.Take(1..6).Where(x => T("w", x) > 1).ToList())); Value("b1-take-range-where-log", TakeLog());
+        Outcome("b1-take-range-list", () => Show(la.Take(1..3).ToArray()));
+        Outcome("b1-take-range-list-select", () => Show(la.Take(2..5).Select(x => x + 1).ToList()));
+        Outcome("b1-take-range-null-source", () => Show(((int[])null!).Take(1..3).ToArray()));
+        Outcome("b1-take-range-after-where", () => Show(a.Where(x => x > 1).Take(1..3).ToArray()));
+        // ElementAt(Index) after Where (no cheap count: the queue of the from-end index), and on a List<T>.
+        Index twoFromEnd = ^2; Index startTwo = 2;
+        Outcome("b1-elementat-index-where-last", () => Show(a.Where(x => T("w", x) > 1).ElementAt(^1))); Value("b1-elementat-index-where-last-log", TakeLog());
+        Outcome("b1-elementat-index-where-local", () => Show(la.Where(x => T("w", x) > 1).ElementAt(twoFromEnd))); Value("b1-elementat-index-where-local-log", TakeLog());
+        Outcome("b1-elementat-index-where-start", () => Show(ea.Where(x => T("w", x) > 1).ElementAt(startTwo))); Value("b1-elementat-index-where-start-log", TakeLog());
+        Outcome("b1-elementat-index-where-far", () => Show(a.Where(x => x > 1).ElementAt(^50)));
+        Outcome("b1-elementat-index-where-zero-end", () => Show(a.Where(x => T("w", x) > 1).ElementAt(^0))); Value("b1-elementat-index-where-zero-end-log", TakeLog());
+        Outcome("b1-elementat-index-where-all-filtered", () => Show(a.Where(x => x > 100).ElementAt(^1)));
+        Outcome("b1-elementat-index-where-two", () => Show(a.Where(x => T("w1", x) > 1).Where(x => T("w2", x) < 10).ElementAt(^3))); Value("b1-elementat-index-where-two-log", TakeLog());
+        Outcome("b1-elementatordefault-index-where-last", () => Show(a.Where(x => T("w", x) > 1).ElementAtOrDefault(^1))); Value("b1-elementatordefault-index-where-last-log", TakeLog());
+        Outcome("b1-elementatordefault-index-where-far", () => Show(a.Where(x => x > 1).ElementAtOrDefault(^50)));
+        Outcome("b1-elementatordefault-index-where-zero-end", () => Show(a.Where(x => T("w", x) > 1).ElementAtOrDefault(^0))); Value("b1-elementatordefault-index-where-zero-end-log", TakeLog());
+        Outcome("b1-elementatordefault-index-where-start-far", () => Show(la.Where(x => x > 1).ElementAtOrDefault(new Index(40))));
+        Outcome("b1-elementat-index-where-string", () => Show(names.Where(n => n.Length == 1).ElementAt(^2)));
+        Outcome("b1-elementat-index-where-null-source", () => Show(((int[])null!).Where(x => x > 1).ElementAt(^1)));
+        Outcome("b1-elementat-index-list-last", () => Show(la.ElementAt(^1)));
+        Outcome("b1-elementat-index-list-far", () => Show(la.ElementAt(farIndex)));
+        Outcome("b1-elementatordefault-index-list", () => Show(la.ElementAtOrDefault(^3)));
+        Outcome("b1-elementatordefault-index-list-far", () => Show(la.ElementAtOrDefault(farIndex)));
     }
 }
 
