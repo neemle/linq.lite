@@ -553,39 +553,42 @@ internal static class QueryPlanner
                 case "GroupBy":
                     if (GroupByShape(step.Parameters) is { Result: >= 0 } resultShape) { target.AppendLine($"var __value{i} = __arg{i}_{resultShape.Result}(__item.Key, __item);"); current = $"__value{i}"; }
                     break;
-                case "Join": case "GroupJoin": case "LeftJoin": case "RightJoin":
-                {
-                    var outerName = TypeName(step.Method.TypeArguments[0]); var innerName = TypeName(step.Method.TypeArguments[1]); var keyName = TypeName(step.Method.TypeArguments[2]);
-                    var comparerText = args.Count == 5 ? "__arg0_4" : "null";
-                    var right = name == "RightJoin";
-                    var joinKey = step.Method.TypeArguments[2];
-                    // A key that cannot be null (a non-nullable value type) has no null test: the BCL's test is a no-op there, and the C# comparison with null does not compile for every struct.
-                    var keyCanBeNull = !(joinKey.IsValueType && joinKey is not INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T });
-                    // The lookup holds the inner elements (the outer ones for RightJoin), skips null keys, and is built when the first element of the driving sequence has been read, as the BCL does.
-                    var lookupElement = right ? outerName : innerName;
-                    var buildSource = right ? "__source" : "__arg0_0";
-                    var buildKey = right ? "__arg0_1" : "__arg0_2";
-                    var probeKey = right ? "__arg0_2" : "__arg0_1";
-                    joinDrive = right ? "__arg0_0" : "__source";
-                    joinBuild = $"if (!__built) {{ __built = true; foreach (var __x in {buildSource}) {{ var __k = {buildKey}(__x); {(keyCanBeNull ? "if (__k != null) " : "")}__lookup.GetGrouping(__k, true)!.Add(__x); }} {(name == "Join" ? "if (__lookup.Count == 0) break;" : "")} }}\n";
-                    var declaration = $"var __lookup = new global::LinqLiteLookup<{keyName}, {lookupElement}>({comparerText}); bool __built = false;";
-                    tailDecls.AppendLine(declaration);
-                    var grouping = $"var __grouping = __lookup.GetGrouping({probeKey}(__item), false);\n";
-                    if (name == "GroupJoin")
-                        joinOpen = grouping + $"var __value0 = __arg0_3(__item, __grouping != null ? (global::System.Collections.Generic.IEnumerable<{innerName}>)__grouping : global::System.Array.Empty<{innerName}>());\n";
-                    else if (name == "Join")
+                case "Join":
+                case "GroupJoin":
+                case "LeftJoin":
+                case "RightJoin":
                     {
-                        joinOpen = grouping + $"if (__grouping != null) {{ int __n = __grouping.count; var __els = __grouping.elements; for (int __j = 0; __j != __n; ++__j) {{ var __value0 = __arg0_3(__item, __els[__j]);\n";
-                        joinClose = "} }";
+                        var outerName = TypeName(step.Method.TypeArguments[0]); var innerName = TypeName(step.Method.TypeArguments[1]); var keyName = TypeName(step.Method.TypeArguments[2]);
+                        var comparerText = args.Count == 5 ? "__arg0_4" : "null";
+                        var right = name == "RightJoin";
+                        var joinKey = step.Method.TypeArguments[2];
+                        // A key that cannot be null (a non-nullable value type) has no null test: the BCL's test is a no-op there, and the C# comparison with null does not compile for every struct.
+                        var keyCanBeNull = !(joinKey.IsValueType && joinKey is not INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T });
+                        // The lookup holds the inner elements (the outer ones for RightJoin), skips null keys, and is built when the first element of the driving sequence has been read, as the BCL does.
+                        var lookupElement = right ? outerName : innerName;
+                        var buildSource = right ? "__source" : "__arg0_0";
+                        var buildKey = right ? "__arg0_1" : "__arg0_2";
+                        var probeKey = right ? "__arg0_2" : "__arg0_1";
+                        joinDrive = right ? "__arg0_0" : "__source";
+                        joinBuild = $"if (!__built) {{ __built = true; foreach (var __x in {buildSource}) {{ var __k = {buildKey}(__x); {(keyCanBeNull ? "if (__k != null) " : "")}__lookup.GetGrouping(__k, true)!.Add(__x); }} {(name == "Join" ? "if (__lookup.Count == 0) break;" : "")} }}\n";
+                        var declaration = $"var __lookup = new global::LinqLiteLookup<{keyName}, {lookupElement}>({comparerText}); bool __built = false;";
+                        tailDecls.AppendLine(declaration);
+                        var grouping = $"var __grouping = __lookup.GetGrouping({probeKey}(__item), false);\n";
+                        if (name == "GroupJoin")
+                            joinOpen = grouping + $"var __value0 = __arg0_3(__item, __grouping != null ? (global::System.Collections.Generic.IEnumerable<{innerName}>)__grouping : global::System.Array.Empty<{innerName}>());\n";
+                        else if (name == "Join")
+                        {
+                            joinOpen = grouping + $"if (__grouping != null) {{ int __n = __grouping.count; var __els = __grouping.elements; for (int __j = 0; __j != __n; ++__j) {{ var __value0 = __arg0_3(__item, __els[__j]);\n";
+                            joinClose = "} }";
+                        }
+                        else
+                        {
+                            joinOpen = grouping + $"{{ int __n = __grouping == null ? 1 : __grouping.count; var __els = __grouping?.elements; for (int __j = 0; __j != __n; ++__j) {{ var __match = __grouping == null ? default! : __els![__j]; var __value0 = {(right ? "__arg0_3(__match, __item)" : "__arg0_3(__item, __match)")};\n";
+                            joinClose = "} }";
+                        }
+                        current = "__value0";
+                        break;
                     }
-                    else
-                    {
-                        joinOpen = grouping + $"{{ int __n = __grouping == null ? 1 : __grouping.count; var __els = __grouping?.elements; for (int __j = 0; __j != __n; ++__j) {{ var __match = __grouping == null ? default! : __els![__j]; var __value0 = {(right ? "__arg0_3(__match, __item)" : "__arg0_3(__item, __match)")};\n";
-                        joinClose = "} }";
-                    }
-                    current = "__value0";
-                    break;
-                }
                 case "TakeLast": target.AppendLine($"if (__queue{i}.Count >= __takeLast{i}) __queue{i}.Dequeue(); __queue{i}.Enqueue({current});"); break;
                 case "Skip": target.AppendLine($"if (__remaining{i} > 0) {{ __remaining{i}--; goto {next}; }}"); break;
                 case "Take": target.AppendLine($"__remaining{i}--;"); break;
