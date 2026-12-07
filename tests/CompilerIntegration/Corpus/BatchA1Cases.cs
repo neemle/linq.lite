@@ -5,6 +5,12 @@ using System.Linq;
 
 // Stream A, batch 1: Skip, Take and Select over a List<T> as the BCL's IList partition iterator (IListSkipTakeIterator, IListSkipTakeSelectIterator): the window arithmetic of every step, the terminals the BCL answers from the
 // iterator, a list that changes while the query runs, and a list that reports every read of its Count and its indexer (so the number and order of the source's reads are part of the claim). Baseline against Soft is the only claim.
+internal sealed class ScaledA1 : List<int>, IList<int>
+{
+    internal ScaledA1(IEnumerable<int> items) : base(items) { }
+    int IList<int>.this[int index] { get => base[index] * 10; set => base[index] = value / 10; }
+}
+
 internal sealed class TracedList31 : List<int>, IList<int>
 {
     internal static readonly List<string> Log = new();
@@ -121,13 +127,13 @@ internal static partial class Program
         Outcome("bA1-traced-single", () => { var l = new TracedList31(a); TracedList31.Log.Clear(); var r = l.Skip(6).Single(); return r + "|" + TakeTraced31(); });
         Outcome("bA1-traced-sum", () => { var l = new TracedList31(a); TracedList31.Log.Clear(); var r = l.Skip(1).Take(3).Sum(); return r + "|" + TakeTraced31(); });
         Outcome("bA1-traced-where", () => { var l = new TracedList31(a); TracedList31.Log.Clear(); var r = Show(l.Skip(1).Where(x => x > 1).ToArray()); return r + "|" + TakeTraced31(); });
-        // A subclass that reimplements IList<T> is called through that implementation (Scaled28 scales every read by ten).
-        Outcome("bA1-subclass-tolist", () => Show(new Scaled28(a).Skip(2).Take(3).ToList()));
-        Outcome("bA1-subclass-first", () => Show(new Scaled28(a).Skip(2).First()));
-        Outcome("bA1-subclass-last", () => Show(new Scaled28(a).Take(4).Last()));
-        Outcome("bA1-subclass-elementat", () => Show(new Scaled28(a).Skip(1).ElementAt(2)));
-        Outcome("bA1-subclass-single", () => Show(new Scaled28(a).Skip(6).Single()));
-        Outcome("bA1-subclass-select", () => Show(new Scaled28(a).Skip(1).Select(x => x + 1).ToArray()));
-        Outcome("bA1-subclass-sum", () => Show(new Scaled28(a).Skip(1).Sum()));
+        // A subclass that reimplements IList<T> is called through that implementation (ScaledA1 scales every read by ten).
+        Outcome("bA1-subclass-tolist", () => Show(new ScaledA1(a).Skip(2).Take(3).ToList()));
+        Outcome("bA1-subclass-first", () => Show(new ScaledA1(a).Skip(2).First()));
+        Outcome("bA1-subclass-last", () => Show(new ScaledA1(a).Take(4).Last()));
+        Outcome("bA1-subclass-elementat", () => Show(new ScaledA1(a).Skip(1).ElementAt(2)));
+        Outcome("bA1-subclass-single", () => Show(new ScaledA1(a).Skip(6).Single()));
+        Outcome("bA1-subclass-select", () => Show(new ScaledA1(a).Skip(1).Select(x => x + 1).ToArray()));
+        Outcome("bA1-subclass-sum", () => Show(new ScaledA1(a).Skip(1).Sum()));
     }
 }
