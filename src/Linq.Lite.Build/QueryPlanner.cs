@@ -468,7 +468,7 @@ internal static partial class QueryPlanner
         var midRunStart = -1; var midRunEnd = -1;
         {
             var first = steps.FindIndex(s => s.Method.Name is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk");
-            if (first >= 0 && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType) || first == 0) && runLength == 0 && !longCount)
+            if (first >= 0 && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType) || first == 0) && runLength == 0)
             {
                 var end = first;
                 if (steps[first].Method.Name is "DefaultIfEmpty" or "Chunk") end = first + 1;
@@ -476,7 +476,7 @@ internal static partial class QueryPlanner
                 var downstream = steps.Skip(end).Take(Math.Max(steps.Count - 1 - end, 0)).ToList();
                 var upstreamOnly = steps.Take(first).All(x => x.Method.Name is "Where" or "Select");
                 var consumesAll = terminal is "Sum" or "Min" or "Max" or "Average" or "Aggregate" or "All";
-                var predicateTerminal = terminal is "Count" or "Any" or "First" or "FirstOrDefault" or "Single" or "SingleOrDefault" && steps[^1].Parameters.Length > 0 && steps[^1].Parameters[0].Type.TypeKind == TypeKind.Delegate;
+                var predicateTerminal = terminal is "Count" or "Any" or "First" or "FirstOrDefault" or "Single" or "SingleOrDefault" or "Last" or "LastOrDefault" && steps[^1].Parameters.Length > 0 && steps[^1].Parameters[0].Type.TypeKind == TypeKind.Delegate;
                 // A Select directly after an iterator (Append, Prepend, DefaultIfEmpty) is the BCL's IteratorSelectIterator, which presizes from the count; after a Where it is fused into it, and after a Chunk (a C# iterator) it is plain.
                 var kindIsChunk = steps[first].Method.Name == "Chunk";
                 bool SelectsOk() => kindIsChunk || downstream.Count == 0 || downstream.Select((x, k) => x.Method.Name != "Select" || k > 0 && downstream[0].Method.Name == "Where").All(ok => ok);
@@ -484,7 +484,9 @@ internal static partial class QueryPlanner
                     || terminal is "Count" or "Any" or "First" or "FirstOrDefault" or "Single" or "SingleOrDefault" && steps[^1].Args.Count == 0 && downstream.All(x => x.Method.Name == "Where");
                 var downstreamOnly = downstream.All(x => x.Method.Name is "Where" or "Skip" or "Take" || x.Method.Name == "Select" && (consumesAll || predicateTerminal || SelectsOk()));
                 var noneElse = !steps.Where((x, i) => (i < first || i >= end) && x.Method.Name is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk").Any();
-                if (end < steps.Count - 1 && upstreamOnly && downstreamOnly && noneElse && (consumesAll || predicateTerminal || plainTerminal)) { midRunStart = first; midRunEnd = end; }
+                // The stage directly before a terminal that only enumerates (the BCL has no override for it on these iterators): the same phase loop with nothing after the stage.
+                var directGeneric = consumesAll || predicateTerminal || terminal is "MinBy" or "MaxBy" or "ToHashSet" or "Single" or "SingleOrDefault" || terminal == "Contains" && steps[^1].Args.Count == 2;
+                if (end < steps.Count - 1 && upstreamOnly && downstreamOnly && noneElse && (consumesAll || predicateTerminal || plainTerminal) || end == steps.Count - 1 && upstreamOnly && noneElse && directGeneric) { midRunStart = first; midRunEnd = end; }
             }
         }
         var midRun = midRunStart >= 0;
@@ -640,7 +642,8 @@ internal static partial class QueryPlanner
         }
         // OrderBy(key).First() and Last() (one key, no ThenBy): the BCL does not sort, it scans once, calling the key selector for each element as it is read and keeping the first smallest (First) or the last largest (Last).
         var orderedScan = bufferStart == 0 && bufferCount == 1 && steps.Count == 2 && OrderComparerAt(steps[0]) < 0 && steps[0].Method.Name is "OrderBy" or "OrderByDescending" or "Order" or "OrderDescending" && terminal is "First" or "FirstOrDefault" or "Last" or "LastOrDefault" && (steps[^1].Args.Count == 0 || defaultAt >= 0 && predCount == 0);
-        if (terminal is "Last" or "LastOrDefault" && steps.Count != 1 && !plainHead && !orderedScan && !reverseLast) { reason = "BCL Last may use a different evaluation strategy after other operators"; return false; }
+        var midLastPredicate = midRun && terminal is "Last" or "LastOrDefault" && steps[^1].Parameters.Length > 0 && steps[^1].Parameters[0].Type.TypeKind == TypeKind.Delegate;
+        if (terminal is "Last" or "LastOrDefault" && steps.Count != 1 && !plainHead && !orderedScan && !reverseLast && !midLastPredicate) { reason = "BCL Last may use a different evaluation strategy after other operators"; return false; }
         var directOrderedCount = bufferStart == 0 && bufferCount == 1 && steps.Count == 2 && sourceType is IArrayTypeSymbol && terminal is "Any" or "Count" && !longCount && steps[^1].Args.Count == 0;
         var directOrderedFirst = bufferStart == 0 && bufferCount == 1 && steps.Count == 2 && sourceType is IArrayTypeSymbol && terminal is "First" or "FirstOrDefault" && steps[^1].Args.Count == 0 &&
             steps[0].Args.Count == 1 && OrderComparerAt(steps[0]) < 0 && steps[0].Args[0].Expression is SimpleLambdaExpressionSyntax identity && identity.Body is IdentifierNameSyntax identityName && identityName.Identifier.ValueText == identity.Parameter.Identifier.ValueText;
