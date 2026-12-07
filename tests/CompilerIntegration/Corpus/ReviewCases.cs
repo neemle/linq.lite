@@ -70,22 +70,22 @@ internal static partial class Program
     static void Review()
     {
         var split = new SplitSequence();
-        var splitAny = split.Any(value => split.Matches(value));
+        var splitAny = split.Any(value => split.Matches(value)); // fallback
         Value("split-any", splitAny + "|" + split.Trace);
 
         var alternate = new AlternateSequence();
         IAlternateSequence alternateSource = alternate;
-        var alternateAny = alternateSource.Any(value => alternate.Matches(value));
+        var alternateAny = alternateSource.Any(value => alternate.Matches(value)); // fallback
         Value("split-interface-any", alternateAny + "|" + alternate.Trace);
 
         var seen = new List<int>();
         string skipped;
-        try { skipped = string.Join(",", new[] { 1, 2 }.Select(value => { seen.Add(value); if (value == 1) throw new ReviewProbe(); return value * 10; }).Skip(1).ToArray()); }
+        try { skipped = string.Join(",", new[] { 1, 2 }.Select(value => { seen.Add(value); if (value == 1) throw new ReviewProbe(); return value * 10; }).Skip(1).ToArray()); } // fallback
         catch (ReviewProbe) { skipped = "ReviewProbe"; }
         Value("select-skip", skipped + "|" + string.Join(",", seen));
 
         seen.Clear();
-        try { skipped = string.Join(",", new[] { 1, 2, 3 }.Select(value => { seen.Add(value); if (value == 1) throw new ReviewProbe(); return value * 10; }).Skip(1).Take(1).ToArray()); }
+        try { skipped = string.Join(",", new[] { 1, 2, 3 }.Select(value => { seen.Add(value); if (value == 1) throw new ReviewProbe(); return value * 10; }).Skip(1).Take(1).ToArray()); } // fallback
         catch (ReviewProbe) { skipped = "ReviewProbe"; }
         Value("select-skip-take", skipped + "|" + string.Join(",", seen));
 

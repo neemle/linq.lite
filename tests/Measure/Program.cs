@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 
 // Efficiency evidence (LINQ-21/LINQ-24): allocated bytes and throughput per operation.
 // The same source is built twice: plain LINQ (MeasureBaseline) and rewritten by the Linq.Lite host (Measure).
@@ -13,14 +14,16 @@ internal static class Program
     private static void Report(string name, int iterations, Func<long> body)
     {
         sink += body(); // warm-up: JIT, static lambda caches
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var watch = Stopwatch.StartNew();
+        // Nothing between the two reads of the allocation counter may allocate (a Stopwatch object would count as 24 bytes), and the average keeps its fraction:
+        // 24 bytes over 200 iterations is 0.120 bytes/op, not 0.
         long local = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var start = Stopwatch.GetTimestamp();
         for (var i = 0; i < iterations; i++) local += body();
-        watch.Stop();
+        var elapsed = Stopwatch.GetElapsedTime(start);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         sink += local;
-        Console.WriteLine($"MEASURE {name} bytes/op={allocated / iterations} ns/op={watch.Elapsed.TotalNanoseconds / iterations:F0} check={local / iterations}");
+        Console.WriteLine($"MEASURE {name} bytes/op={(allocated / (double)iterations).ToString("F3", CultureInfo.InvariantCulture)} ns/op={elapsed.TotalNanoseconds / iterations:F0} check={local / iterations}");
     }
 
     private static void Main()

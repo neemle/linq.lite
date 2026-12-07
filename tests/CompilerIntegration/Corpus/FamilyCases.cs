@@ -100,7 +100,7 @@ internal static partial class Program
         int[] missing = null;
         ErrorP("intersect-null-second", () => a.Intersect(missing).ToArray());
         ErrorP("except-null-source", () => ((int[])null).Except(b).ToArray());
-        Line("take-then-intersect", a.Take(0).Intersect(second).ToArray()); Value("take-then-intersect-log", FamilyLog.Take());
+        Line("take-then-intersect", a.Take(0).Intersect(second).ToArray()); Value("take-then-intersect-log", FamilyLog.Take()); // fallback
 
         // Union and UnionBy
         Line("union", a.Union(b).ToArray());
@@ -128,7 +128,7 @@ internal static partial class Program
         Error("maxby-empty-value", () => empty.MaxBy(x => x));
         Value("maxby-ints", a.MaxBy(x => x % 4));
         ErrorP("minby-null-source", () => ((Item[])null).MinBy(x => x.Value));
-        Value("minby-comparer", items.MinBy(x => x.Name, StringComparer.Ordinal).Name);
+        Value("minby-comparer", items.MinBy(x => x.Name, StringComparer.Ordinal).Name); // fallback
 
         // Order and OrderDescending
         Line("order", a.Order().ToArray());
@@ -144,15 +144,15 @@ internal static partial class Program
         IEnumerable mixed = new ArrayList { 1, "x", 2 };
         Line("oftype-int", objects.OfType<int>().ToArray());
         Line("oftype-string", objects.OfType<string>().ToArray());
-        Line("oftype-nongeneric", mixed.OfType<int>().ToArray());
+        Line("oftype-nongeneric", mixed.OfType<int>().ToArray()); // fallback
         Line("oftype-select", objects.OfType<int>().Select(x => x * 2).ToArray());
-        Line("cast-nongeneric", nongeneric.Cast<int>().ToArray());
-        Line("cast-select", nongeneric.Cast<int>().Select(x => x + 1).ToList());
-        Error("cast-invalid", () => mixed.Cast<int>().ToArray());
+        Line("cast-nongeneric", nongeneric.Cast<int>().ToArray()); // fallback
+        Line("cast-select", nongeneric.Cast<int>().Select(x => x + 1).ToList()); // fallback
+        Error("cast-invalid", () => mixed.Cast<int>().ToArray()); // fallback
         object[] texts = { "a", null, "b" };
         Line("cast-reference", texts.Cast<string>().ToArray());
         Line("cast-where-after", texts.Cast<string>().Where(x => x != null).ToArray());
-        ErrorP("oftype-null-source", () => ((IEnumerable)null).OfType<int>().ToArray());
+        ErrorP("oftype-null-source", () => ((IEnumerable)null).OfType<int>().ToArray()); // fallback
         Value("oftype-count", objects.OfType<int>().Count());
 
         // SkipLast and TakeLast
@@ -169,14 +169,14 @@ internal static partial class Program
         Line("takelast-negative", a.TakeLast(-1).ToArray());
         Line("takelast-all", a.TakeLast(100).ToArray());
         Line("takelast-where", a.Where(x => x > 1).TakeLast(2).ToArray());
-        Line("takelast-select", a.Select(x => x * 2).TakeLast(3).ToList());
+        Line("takelast-select", a.Select(x => x * 2).TakeLast(3).ToList()); // fallback
         Line("takelast-traced", traced.TakeLast(2).ToArray()); Value("takelast-traced-log", FamilyLog.Take());
-        Line("takelast-then-select", a.TakeLast(3).Select(x => x * 2).ToArray());
+        Line("takelast-then-select", a.TakeLast(3).Select(x => x * 2).ToArray()); // fallback
         ErrorP("takelast-null", () => ((int[])null).TakeLast(1).ToArray());
 
         // Early exits, disposal and call order through the new streaming operators
         IEnumerable<int> early = new TracedSource<int>("early", 1, 2, 3, 4, 5, 6);
-        Line("distinctby-take-traced", early.DistinctBy(x => x % 3).Take(2).ToArray()); Value("distinctby-take-traced-log", FamilyLog.Take());
+        Line("distinctby-take-traced", early.DistinctBy(x => x % 3).Take(2).ToArray()); Value("distinctby-take-traced-log", FamilyLog.Take()); // fallback
         Value("intersect-first-traced", early.Intersect(second).First()); Value("intersect-first-traced-log", FamilyLog.Take());
         Value("except-any-traced", early.Except(second).Any(x => x > 2)); Value("except-any-traced-log", FamilyLog.Take());
         Line("skiplast-take-traced", early.SkipLast(1).Take(2).ToArray()); Value("skiplast-take-traced-log", FamilyLog.Take());
@@ -187,9 +187,9 @@ internal static partial class Program
         Error("cast-null-value", () => withNull.Cast<int>().ToArray());
         Line("oftype-null-skipped", withNull.OfType<int>().ToArray());
         // Round 3 (section 803): set-stage evaluation order, runtime generic MinBy/MaxBy, selector and comparer call traces
-        Line("except-take0", a.Except(second).Take(0).ToArray()); Value("except-take0-log", FamilyLog.Take());
-        Line("intersect-takelast0", a.Intersect(second).TakeLast(0).ToArray()); Value("intersect-takelast0-log", FamilyLog.Take());
-        Line("intersect-take0-count", first.Intersect(second).Take(0).Count().ToString()); Value("intersect-take0-count-log", FamilyLog.Take());
+        Line("except-take0", a.Except(second).Take(0).ToArray()); Value("except-take0-log", FamilyLog.Take()); // fallback
+        Line("intersect-takelast0", a.Intersect(second).TakeLast(0).ToArray()); Value("intersect-takelast0-log", FamilyLog.Take()); // fallback
+        Line("intersect-take0-count", first.Intersect(second).Take(0).Count().ToString()); Value("intersect-take0-count-log", FamilyLog.Take()); // fallback
         IEnumerable<int> inner = new TracedSource<int>("inner", 1, 4);
         IEnumerable<int> outer = new TracedSource<int>("outer", 2, 3);
         Line("two-set-stages", first.Intersect(inner).Except(outer).ToArray()); Value("two-set-stages-log", FamilyLog.Take());
@@ -198,8 +198,8 @@ internal static partial class Program
         ErrorP("union-null-takelast0", () => a.Union(noSecond).TakeLast(0).ToArray());
         ErrorP("intersect-null-then-except-null", () => a.Intersect(noSecond).Except(noSecond).ToArray());
         IEnumerable splitStatic = new SplitNonGeneric();
-        Value("cast-split-first", splitStatic.Cast<int>().First());
-        Value("oftype-split-first", splitStatic.OfType<int>().First());
+        Value("cast-split-first", splitStatic.Cast<int>().First()); // fallback
+        Value("oftype-split-first", splitStatic.OfType<int>().First()); // fallback
         Attempt("generic-minby-string-empty", () => MinOf(new string[0]) == null);
         Attempt("generic-maxby-nullable-empty", () => MaxOf(new int?[0]) == null);
         Error("generic-minby-int-empty", () => MinOf(new int[0]));
@@ -223,16 +223,16 @@ internal static partial class Program
         // SkipLast and TakeLast after Select, Distinct comparer over a HashSet source, empty windows into a list
         List<string> projected = new();
         string skipLastSelect;
-        try { skipLastSelect = string.Join(",", new[] { 1, 2 }.Select(x => { projected.Add("p" + x); if (x == 2) throw new ReviewProbe(); return x; }).SkipLast(1).ToArray()); }
+        try { skipLastSelect = string.Join(",", new[] { 1, 2 }.Select(x => { projected.Add("p" + x); if (x == 2) throw new ReviewProbe(); return x; }).SkipLast(1).ToArray()); } // fallback
         catch (ReviewProbe) { skipLastSelect = "ReviewProbe"; }
         Value("select-skiplast", skipLastSelect + "|" + string.Join(",", projected));
         projected.Clear();
-        Line("select-takelast", new[] { 1, 2, 3 }.Select(x => { projected.Add("p" + x); return x * 2; }).TakeLast(1).ToArray()); Value("select-takelast-log", string.Join(",", projected));
+        Line("select-takelast", new[] { 1, 2, 3 }.Select(x => { projected.Add("p" + x); return x * 2; }).TakeLast(1).ToArray()); Value("select-takelast-log", string.Join(",", projected)); // fallback
         HashSet<int> hashed = new(a, trace);
         FamilyLog.Take();
-        Value("hashset-distinct-count", hashed.Distinct(trace).Count()); Value("hashset-distinct-count-log", FamilyLog.Take());
-        Line("hashset-distinct-toarray", hashed.Distinct(trace).ToArray()); Value("hashset-distinct-toarray-log", FamilyLog.Take());
-        Line("hashset-distinct-tolist", hashed.Distinct(trace).ToList()); Value("hashset-distinct-tolist-log", FamilyLog.Take());
+        Value("hashset-distinct-count", hashed.Distinct(trace).Count()); Value("hashset-distinct-count-log", FamilyLog.Take()); // fallback
+        Line("hashset-distinct-toarray", hashed.Distinct(trace).ToArray()); Value("hashset-distinct-toarray-log", FamilyLog.Take()); // fallback
+        Line("hashset-distinct-tolist", hashed.Distinct(trace).ToList()); Value("hashset-distinct-tolist-log", FamilyLog.Take()); // fallback
         int huge = int.MaxValue;
         Line("skiplast-all-tolist", a.SkipLast(huge).ToList());
         Line("skiplast-some-tolist", a.SkipLast(2).ToList());
@@ -267,14 +267,14 @@ internal static partial class Program
         Line("tail-append-traced", tailTraced.Where(x => x > 2).Append(0).ToArray()); Value("tail-append-traced-log", FamilyLog.Take());
         Line("tail-prepend-after-set", a.Except(b).Prepend(100).ToArray());
         ErrorP("tail-append-null", () => ((int[])null).Append(1).ToArray());
-        ErrorP("tail-prepend-null", () => ((IEnumerable<int>)null).Prepend(1).ToList());
+        ErrorP("tail-prepend-null", () => ((IEnumerable<int>)null).Prepend(1).ToList()); // fallback
         int fill = 42;
         Line("tail-defaultifempty-empty", empty.DefaultIfEmpty().ToArray());
         Line("tail-defaultifempty-value", empty.DefaultIfEmpty(fill).ToList());
         Line("tail-defaultifempty-filtered", a.Where(x => x > 100).DefaultIfEmpty(fill).ToArray());
         Line("tail-defaultifempty-nonempty", a.Where(x => x > 3).DefaultIfEmpty(fill).ToArray());
         Line("tail-defaultifempty-take0", a.Take(0).DefaultIfEmpty(fill).ToArray());
-        Line("tail-defaultifempty-reference", words.Where(x => x == "zz").DefaultIfEmpty().Select(x => x ?? "<null>").ToArray());
+        Line("tail-defaultifempty-reference", words.Where(x => x == "zz").DefaultIfEmpty().Select(x => x ?? "<null>").ToArray()); // fallback
         Line("tail-defaultifempty-traced", tailTraced.Where(x => x > 9).DefaultIfEmpty(-1).ToArray()); Value("tail-defaultifempty-traced-log", FamilyLog.Take());
         ErrorP("tail-defaultifempty-null", () => ((int[])null).DefaultIfEmpty().ToArray());
         int[][] chunks3 = a.Chunk(3).ToArray();
@@ -282,7 +282,7 @@ internal static partial class Program
         Line("tail-chunk-exact", a.Take(6).Chunk(3).ToArray().Select(c => string.Join("+", c)));
         Line("tail-chunk-1", a.Chunk(1).ToList().Select(c => string.Join("+", c)));
         Line("tail-chunk-large", a.Chunk(100).ToArray().Select(c => string.Join("+", c)));
-        Line("tail-chunk-5-grow", Enumerable.Range(0, 23).ToArray().Chunk(10).ToArray().Select(c => c.Length.ToString()));
+        Line("tail-chunk-5-grow", Enumerable.Range(0, 23).ToArray().Chunk(10).ToArray().Select(c => c.Length.ToString())); // fallback
         Line("tail-chunk-empty", empty.Chunk(3).ToArray().Select(c => string.Join("+", c)));
         Line("tail-chunk-where", a.Where(x => x > 1).Chunk(2).ToArray().Select(c => string.Join("+", c)));
         Line("tail-chunk-traced", tailTraced.Chunk(2).ToArray().Select(c => string.Join("+", c))); Value("tail-chunk-traced-log", FamilyLog.Take());
@@ -297,7 +297,7 @@ internal static partial class Program
         Line("range-where-tolist", Enumerable.Range(0, 10).Where(y => y % 3 == 0).ToList());
         Line("repeat-take-toarray", Enumerable.Repeat(7, 5).Where(y => y > 0).ToArray());
         foreach (var rangeValue in Enumerable.Range(1, 4).Where(y => y > 2).Select(y => y + 100)) Console.WriteLine("range-foreach:" + rangeValue);
-        Value("empty-count", Enumerable.Empty<int>().Select(y => y).Count());
+        Value("empty-count", Enumerable.Empty<int>().Select(y => y).Count()); // fallback
 
         // Round 5 (section 803, batch 11): jumps after validations, prepends before the empty jump, array and interface Reverse, survivors
         Line("zero-take-prepend", a.Take(0).Prepend(2).ToArray());
@@ -325,7 +325,7 @@ internal static partial class Program
         double[] doubles = { 0.5 };
         Line("conversion-defaultifempty-double", doubles.Where(x => x > 5).DefaultIfEmpty(1).ToArray());
         IEnumerable<object> objectSequence = new object[] { 1, "a" };
-        Line("conversion-prepend-object", objectSequence.Prepend("first").ToArray());
+        Line("conversion-prepend-object", objectSequence.Prepend("first").ToArray()); // fallback
         Line("repeat-generic", Enumerable.Repeat((IEnumerable<int>)a, 2).SelectMany(x => x).ToArray());
         Line("repeat-array-payload", Enumerable.Repeat(b, 2).Select(x => x.Length).ToArray());
         Line("reverse-array-extension", a.Reverse());
@@ -337,11 +337,75 @@ internal static partial class Program
 
         // Shapes that stay on the BCL (documented fallbacks): re-entering the loop after the source ended, or index/range arguments
         Line("append", a.Append(9).ToArray());
-        Line("prepend", a.Prepend(9).Select(x => x + 1).ToArray());
+        Line("prepend", a.Prepend(9).Select(x => x + 1).ToArray()); // fallback
         Line("defaultifempty", empty.DefaultIfEmpty(7).ToArray());
         Line("defaultifempty-nonempty", a.DefaultIfEmpty().ToArray());
-        Line("chunk", a.Chunk(3).Select(c => c.Length).ToArray());
-        Value("elementat-index", a.ElementAt(^1));
-        Line("take-range", a.Take(1..3).ToArray());
+        Line("chunk", a.Chunk(3).Select(c => c.Length).ToArray()); // fallback
+        Value("elementat-index", a.ElementAt(^1)); // fallback
+        Line("take-range", a.Take(1..3).ToArray()); // fallback
+
+        // Round 6 (batch 13): array-valued elements, hoisted conversions, ICollection tails, pooled keys
+        int[][] jag = { new[] { 3, 1 }, new[] { 2 }, new[] { 3, 1 }, Array.Empty<int>() };
+        Value("jagged-chunk-array", Show(jag.Chunk(2).ToArray()));
+        Value("jagged-chunk-list", Show(jag.Chunk(3).ToList()));
+        Value("jagged-chunk-where", Show(jag.Where(r => r.Length > 0).Chunk(2).ToArray()));
+        Value("jagged-takelast", Show(jag.TakeLast(2).ToArray()));
+        Value("jagged-skiplast", Show(jag.SkipLast(1).ToList()));
+        Value("jagged-orderby", Show(jag.OrderBy(r => r.Length).ToArray()));
+        Value("jagged-reverse", Show(jag.Reverse().ToArray()));
+        Value("jagged-distinct", Show(jag.Distinct().ToArray()));
+        int[][,] grids = { new int[1, 1], new int[2, 2], new int[1, 3] };
+        Value("grid-chunk-array", Show(grids.Chunk(2).ToArray()));
+        Value("grid-chunk-where", Show(grids.Where(g => g.Length > 1).Chunk(2).ToList()));
+        var countedTake = new CountedInt(2);
+        CountedInt.Calls = 0;
+        ErrorP("conversion-arg-null-source", () => ((int[])null).Where(x => x > 0).Take(countedTake).ToArray()); Value("conversion-arg-null-source-calls", CountedInt.Calls); // fallback
+        CountedInt.Calls = 0;
+        Line("conversion-arg-ok", a.Where(x => x > 0).Take(countedTake).ToArray()); Value("conversion-arg-ok-calls", CountedInt.Calls); // fallback
+        var traced4 = new TracedCollection<int>("c", 4, 1, 3);
+        var tracedNone = new TracedCollection<int>("e");
+        Line("collection-append", traced4.Append(9).ToArray()); Value("collection-append-log", FamilyLog.Take()); // fallback
+        Line("collection-prepend", traced4.Prepend(9).ToList()); Value("collection-prepend-log", FamilyLog.Take()); // fallback
+        Line("collection-defaultifempty", traced4.DefaultIfEmpty(5).ToArray()); Value("collection-defaultifempty-log", FamilyLog.Take()); // fallback
+        Line("collection-defaultifempty-empty", tracedNone.DefaultIfEmpty(5).ToList()); Value("collection-defaultifempty-empty-log", FamilyLog.Take()); // fallback
+        Line("collection-chunk", traced4.Chunk(2).ToArray().Select(c => string.Join("+", c))); Value("collection-chunk-log", FamilyLog.Take());
+        Line("collection-select-append", traced4.Select(x => x + 1).Append(9).ToArray()); Value("collection-select-append-log", FamilyLog.Take()); // fallback
+        Line("collection-interface-append", ((IEnumerable<int>)traced4).Append(9).ToArray()); Value("collection-interface-append-log", FamilyLog.Take()); // fallback
+        Line("collection-where-append", traced4.Where(x => x > 1).Append(9).ToArray()); Value("collection-where-append-log", FamilyLog.Take());
+        Line("collection-append-prepend-run", traced4.Append(8).Prepend(9).ToArray()); Value("collection-append-prepend-run-log", FamilyLog.Take()); // fallback
+        var tracedList = new TracedList<int>("l", 4, 1, 3, 8);
+        Line("list-append", tracedList.Append(9).ToArray()); Value("list-append-log", FamilyLog.Take()); // fallback
+        Line("list-select-append", tracedList.Select(x => x + 1).Append(9).ToArray()); Value("list-select-append-log", FamilyLog.Take()); // fallback
+        Line("list-skip-prepend", tracedList.Skip(1).Prepend(9).ToList()); Value("list-skip-prepend-log", FamilyLog.Take()); // fallback
+        Line("list-take-defaultifempty", tracedList.Take(2).DefaultIfEmpty(5).ToArray()); Value("list-take-defaultifempty-log", FamilyLog.Take()); // fallback
+        Line("list-chunk", tracedList.Chunk(3).ToList().Select(c => string.Join("+", c))); Value("list-chunk-log", FamilyLog.Take());
+        Line("list-where-append", tracedList.Where(x => x > 1).Append(9).ToArray()); Value("list-where-append-log", FamilyLog.Take());
+        short[] keyShorts = { 5, 1, 4, 9, 2 };
+        Value("keys-cleared-after-throw", RentedKeysAfterThrow(keyShorts));
+
+        // Spec operators the corpus had no row for (conformance matrix, batch 13). They stay on the BCL (or are outside the planner); the rows pin that they run and print the same.
+        int enumeratedCount;
+        Value("trygetnonenumeratedcount", a.TryGetNonEnumeratedCount(out enumeratedCount) + ":" + enumeratedCount); // fallback
+        Line("aggregateby", a.AggregateBy(x => x % 2, 0, (acc, x) => acc + x).OrderBy(p => p.Key).Select(p => p.Key + "=" + p.Value).ToArray()); // fallback
+        Line("countby", a.CountBy(x => x % 2).OrderBy(p => p.Key).Select(p => p.Key + "=" + p.Value).ToArray()); // fallback
+        Value("singleordefault", new[] { 7 }.SingleOrDefault()); // fallback
+        Value("singleordefault-predicate", a.SingleOrDefault(x => x == 3)); // fallback
+        Value("shuffle-count", a.Shuffle().Count()); // fallback
+        Line("tolookup", a.ToLookup(x => x % 2).OrderBy(g => g.Key).Select(g => g.Key + ":" + string.Join("+", g)).ToArray()); // fallback
+        Line("groupjoin", a.GroupJoin(b, x => x, y => y, (x, ys) => x + ":" + ys.Count()).ToArray()); // fallback
+        Line("leftjoin", a.LeftJoin(b, x => x, y => y, (x, y) => x * 100 + y).ToArray()); // fallback
+        Line("rightjoin", b.RightJoin(a, x => x, y => y, (x, y) => x * 100 + y).ToArray()); // fallback
+        Line("asenumerable", a.AsEnumerable().Where(x => x > 1).ToArray()); // fallback
+        Line("asqueryable", a.AsQueryable().Where(x => x > 1).ToArray()); // fallback
+        Value("sequenceequal", ((IEnumerable<int>)a).SequenceEqual(b)); // fallback
+        Line("plinq-ordered", a.AsParallel().AsOrdered().Select(x => x * 2).AsSequential().ToArray());
+        Value("plinq-unordered", a.AsParallel().AsUnordered().Where(x => x > 1).Sum());
+        Value("plinq-options", a.AsParallel().WithDegreeOfParallelism(2).WithExecutionMode(ParallelExecutionMode.ForceParallelism).WithMergeOptions(ParallelMergeOptions.FullyBuffered).WithCancellation(System.Threading.CancellationToken.None).Count());
+        Value("async-where-select", AsyncCase(a).GetAwaiter().GetResult());
+        Func<IEnumerable<int>, int> countGroup = Enumerable.Count; // fallback
+        Value("method-group-count", countGroup(a));
+        Value("local-function", LocalFunctionCase(a));
+        Line("query-group-into", from x in a group x by x % 2 into g orderby g.Key select g.Key + ":" + g.Count()); // fallback
+        Line("query-join-into", from x in a join y in b on x equals y into ys select x + ":" + ys.Count()); // fallback
     }
 }

@@ -115,6 +115,18 @@ try
         var shape = Lines(File.ReadAllText(source))[line - 1].Trim();
         entries.Add(location + " " + query.GetProperty("status").GetString() + " " + shape);
     }
+    // The case source states its own expectation: a line whose site stays on the BCL carries a trailing "// fallback" comment, every other line must compile.
+    // The pinned status table can be regenerated; this declaration is written next to the case, so a case that silently stops exercising its path fails here.
+    var markerFailures = new List<string>();
+    foreach (var siteLine in queries.GroupBy(q => q.GetProperty("location").GetString()!, StringComparer.Ordinal))
+    {
+        var separator = siteLine.Key.LastIndexOf(':');
+        var text = Lines(File.ReadAllText(Path.Combine(corpusDir, siteLine.Key[..separator])))[int.Parse(siteLine.Key[(separator + 1)..], System.Globalization.CultureInfo.InvariantCulture) - 1];
+        var declaredFallback = text.Contains("// fallback", StringComparison.Ordinal);
+        var fallsBack = siteLine.Any(q => q.GetProperty("status").GetString() == "Fallback");
+        if (declaredFallback != fallsBack) markerFailures.Add($"corpus line {siteLine.Key} {(fallsBack ? "stays on the BCL but does not declare // fallback" : "declares // fallback but compiles")}: {text.Trim()}");
+    }
+    Assert(markerFailures.Count == 0, string.Join("\n", markerFailures));
     var compiled = queries.Count(q => q.GetProperty("status").GetString() == "Compiled");
     var fallback = queries.Count(q => q.GetProperty("status").GetString() == "Fallback");
     Console.WriteLine($"COVERAGE: compiled={compiled} fallback={fallback} of {queries.Length}");
@@ -148,6 +160,17 @@ try
             Assert(expected == actual, $"corpus status changed at entry {index + 1}: expected {expected}; actual {actual}; engine owner: review and update expected-status.txt");
         }
     }
+    // The conformance matrix is generated from the spec, the pinned System.Linq and this corpus; a listed operator without a corpus row fails the gate.
+    string[] Strings(JsonElement element, string name) => element.TryGetProperty(name, out var value) ? value.EnumerateArray().Select(item => item.GetString()!).ToArray() : [];
+    var matrixSites = queries.Select(q => new SpecMatrix.Site(q.GetProperty("location").GetString()!, q.GetProperty("status").GetString()!, q.GetProperty("reason").GetString() ?? "", Strings(q, "operators"), Strings(q, "clauses"), Strings(q, "context"))).ToArray();
+    var corpusLines = Directory.EnumerateFiles(corpusDir, "*.cs", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.Ordinal).SelectMany(File.ReadAllLines).ToArray();
+    var matrix = SpecMatrix.Build(File.ReadAllText(Path.Combine(root, "Linq.Lite-Specification.md")), matrixSites, corpusLines);
+    foreach (var failure in matrix.Failures) Console.Error.WriteLine("SPEC-MATRIX: " + failure);
+    var matrixFile = Path.Combine(root, "docs/spec-conformance.md");
+    var matrixCurrent = File.Exists(matrixFile) && File.ReadAllText(matrixFile) == matrix.Document;
+    if (!matrixCurrent) Console.WriteLine("SPEC MATRIX ACTUAL BEGIN\n" + matrix.Document + "SPEC MATRIX ACTUAL END");
+    Assert(matrix.Failures.Count == 0, "spec conformance matrix: " + string.Join(" | ", matrix.Failures.Take(40)) + (matrix.Failures.Count > 40 ? $" | and {matrix.Failures.Count - 40} more" : ""));
+    Assert(matrixCurrent, "docs/spec-conformance.md differs from the generated matrix; copy the text between SPEC MATRIX ACTUAL BEGIN and END");
     var strictQueries = queries.Where(q => q.GetProperty("location").GetString()!.StartsWith("strict-set/", StringComparison.Ordinal)).ToArray();
     Assert(strictQueries.Length > 0, "strict-set must contain reported query sites");
     Assert(strictQueries.All(q => q.GetProperty("status").GetString() == "Compiled"), "strict-set contains non-Compiled query sites");
@@ -205,8 +228,10 @@ try
         var sites = measureReport.RootElement.GetProperty("queries").EnumerateArray().Select(q => q.GetProperty("status").GetString()).ToArray();
         Assert(sites.Length > 0 && sites.All(s => s == "Compiled"), "measurement program contains a non-compiled site: " + string.Join(",", sites));
     }
-    Dictionary<string, (long Bytes, double Ns, string Check)> ParseMeasure(string text) => Lines(text).Where(l => l.StartsWith("MEASURE ", StringComparison.Ordinal))
-        .Select(l => l.Split(' ')).ToDictionary(p => p[1], p => (long.Parse(p[2]["bytes/op=".Length..], System.Globalization.CultureInfo.InvariantCulture), double.Parse(p[3]["ns/op=".Length..], System.Globalization.CultureInfo.InvariantCulture), p[4]));
+    // Exact bytes per operation with the fraction the fixture measured (the gate compares these, not a truncated integer).
+    string Fraction(double bytes) => bytes.ToString("F3", System.Globalization.CultureInfo.InvariantCulture);
+    Dictionary<string, (double Bytes, double Ns, string Check)> ParseMeasure(string text) => Lines(text).Where(l => l.StartsWith("MEASURE ", StringComparison.Ordinal))
+        .Select(l => l.Split(' ')).ToDictionary(p => p[1], p => (double.Parse(p[2]["bytes/op=".Length..], System.Globalization.CultureInfo.InvariantCulture), double.Parse(p[3]["ns/op=".Length..], System.Globalization.CultureInfo.InvariantCulture), p[4]));
     var plainMeasure = ParseMeasure(Run(0, Path.Combine(root, "tests/MeasureBaseline/bin/Release/net10.0/MeasureBaseline.dll")));
     var rewrittenMeasure = ParseMeasure(Run(0, Path.Combine(root, "tests/Measure/bin/Release/net10.0/Measure.dll")));
     Assert(plainMeasure.Count >= 25 && plainMeasure.Keys.OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(rewrittenMeasure.Keys.OrderBy(k => k, StringComparer.Ordinal)), "measurement fixtures differ");
@@ -215,12 +240,12 @@ try
     {
         var plain = plainMeasure[name];
         var generated = rewrittenMeasure[name];
-        Console.WriteLine($"EFFICIENCY {name} | {plain.Bytes} | {generated.Bytes} | {plain.Ns:F0} | {generated.Ns:F0} | {plain.Ns / Math.Max(generated.Ns, 1):F2}x");
+        Console.WriteLine($"EFFICIENCY {name} | {Fraction(plain.Bytes)} | {Fraction(generated.Bytes)} | {plain.Ns:F0} | {generated.Ns:F0} | {plain.Ns / Math.Max(generated.Ns, 1):F2}x");
         Assert(plain.Check == generated.Check, $"measurement result differs for {name}: {plain.Check} vs {generated.Check}");
-        Assert(generated.Bytes <= plain.Bytes, $"generated code allocates more than plain LINQ for {name}: {generated.Bytes} > {plain.Bytes}");
+        Assert(generated.Bytes <= plain.Bytes, $"generated code allocates more than plain LINQ for {name}: {Fraction(generated.Bytes)} > {Fraction(plain.Bytes)}");
     }
     foreach (var name in new[] { "where-select-sum", "where-count", "count-predicate", "any-predicate", "first-predicate", "last-predicate", "min-max", "select-average", "takewhile-count", "skip-take-sum", "aggregate", "minby-array", "maxby-items" })
-        Assert(rewrittenMeasure[name].Bytes == 0, $"scalar fixture {name} must be allocation-free in generated code, got {rewrittenMeasure[name].Bytes} bytes/op");
+        Assert(rewrittenMeasure[name].Bytes == 0, $"scalar fixture {name} must be allocation-free in generated code, got {Fraction(rewrittenMeasure[name].Bytes)} bytes/op");
     var assemblyPaths = new[] { "Linq.Lite", "Linq.Lite.Contracts", "Linq.Lite.Providers.InMemory.Plans", "Linq.Lite.Providers.InMemory" }
         .Select(name => Directory.EnumerateFiles(Path.Combine(root, "tests"), name + ".dll", SearchOption.AllDirectories)
             .FirstOrDefault(path => path.Contains("/bin/Debug/net10.0/", StringComparison.Ordinal))
@@ -353,5 +378,221 @@ static class ReflectionGate
         public string GetGenericTypeParameter(object? context, int index) => "";
         public string GetFunctionPointerType(MethodSignature<string> signature) => "";
         public string GetPrimitiveType(PrimitiveTypeCode typeCode) => "";
+    }
+}
+
+// The spec conformance matrix (docs/spec-conformance.md): generated from the operator table of the specification (FR-020), the overloads of the System.Linq
+// assemblies of the pinned SDK, and the report of the differential corpus (every site lists the framework overloads it used). The gate fails when a listed
+// operator has no corpus row; the committed file must equal what this class generates.
+static class SpecMatrix
+{
+    internal sealed record Site(string Location, string Status, string Reason, string[] Operators, string[] Clauses, string[] Context);
+    private sealed record Overload(string Type, string Name, string Signature, System.Reflection.MethodInfo Method);
+
+    // Reasons the planner gives when it has no designed explanation: the shape or overload simply is not handled.
+    private static readonly string[] UnexplainedReasons =
+        ["unsupported query shape or overload", "generated helper could not be compiled", "lowered query helper could not be compiled", "query-expression lowering is not supported", "query clause shape is not lowered"];
+
+    private static string TypeText(Type type)
+    {
+        if (type.IsByRef) return TypeText(type.GetElementType()!);
+        if (type.IsGenericParameter) return type.Name;
+        if (type.IsArray) return TypeText(type.GetElementType()!) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
+        if (Nullable.GetUnderlyingType(type) is { } underlying) return TypeText(underlying) + "?";
+        var keyword = type == typeof(int) ? "int" : type == typeof(long) ? "long" : type == typeof(bool) ? "bool" : type == typeof(double) ? "double" : type == typeof(float) ? "float" :
+            type == typeof(decimal) ? "decimal" : type == typeof(string) ? "string" : type == typeof(object) ? "object" : type == typeof(byte) ? "byte" : type == typeof(char) ? "char" : null;
+        if (keyword != null) return keyword;
+        var name = type.Name;
+        var tick = name.IndexOf('`');
+        if (tick >= 0) name = name[..tick];
+        return type.IsGenericType ? name + "<" + string.Join(", ", type.GetGenericArguments().Select(TypeText)) + ">" : name;
+    }
+
+    private static IEnumerable<Overload> Overloads(Type? type) => type == null ? [] :
+        type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Select(m => new Overload(type.Name, m.Name, type.Name + "." + m.Name + "(" + string.Join(", ", m.GetParameters().Select(p => TypeText(p.ParameterType))) + ")", m))
+            .DistinctBy(o => o.Signature).OrderBy(o => o.Signature, StringComparer.Ordinal);
+
+    private static string Cell(string text) => text.Replace("|", "/").Replace("\n", " ");
+    private static string OperatorOf(string signature) { var dot = signature.IndexOf('.'); return signature[(dot + 1)..signature.IndexOf('(')]; }
+
+    internal static (string Document, List<string> Failures) Build(string specification, IReadOnlyList<Site> sites, string[] corpusLines)
+    {
+        var failures = new List<string>();
+        var enumerable = Overloads(typeof(Enumerable)).ToList();
+        var queryable = Overloads(typeof(Queryable)).ToList();
+        var parallel = Overloads(typeof(ParallelEnumerable)).ToList();
+        var asyncType = Type.GetType("System.Linq.AsyncEnumerable, System.Linq.AsyncEnumerable");
+        var asyncOverloads = Overloads(asyncType).ToList();
+        var known = enumerable.Select(o => o.Signature).Concat(queryable.Select(o => o.Signature)).ToHashSet(StringComparer.Ordinal);
+        foreach (var site in sites)
+            foreach (var signature in site.Operators.Where(s => !known.Contains(s)).Distinct())
+                failures.Add($"{site.Location}: the report names {signature}, which is no overload of the pinned System.Linq (signature format drift)");
+
+        // The operator table of FR-020: family and the names the cell lists.
+        var lines = specification.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+        var start = Array.FindIndex(lines, l => l.StartsWith("### FR-020", StringComparison.Ordinal));
+        var rows = lines.Skip(start + 1).TakeWhile(l => !l.StartsWith("### ", StringComparison.Ordinal)).Where(l => l.StartsWith("| ", StringComparison.Ordinal))
+            .Select(l => l.Trim('|').Split('|').Select(c => c.Trim()).ToArray()).Where(c => c.Length == 2 && c[0] != "Сім'ї" && !c[0].StartsWith("---", StringComparison.Ordinal) && !c[0].StartsWith("Сім", StringComparison.Ordinal)).ToArray();
+        if (rows.Length < 10) failures.Add("the operator table of FR-020 was not found in the specification");
+        var enumerableNames = enumerable.Select(o => o.Name).Concat(queryable.Select(o => o.Name)).ToHashSet(StringComparer.Ordinal);
+        var parallelNames = parallel.Select(o => o.Name).ToHashSet(StringComparer.Ordinal);
+        var asyncNames = asyncOverloads.Select(o => o.Name).ToHashSet(StringComparer.Ordinal);
+
+        bool CorpusMentions(string name, string within = "") => corpusLines.Any(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal) && (within.Length == 0 || Regex.IsMatch(l, within)) && Regex.IsMatch(l, @"(?<![A-Za-z0-9_])" + name + @"\s*[<(]"));
+        var text = new System.Text.StringBuilder();
+        var operatorRows = new List<string>();
+        var overloadRows = new List<string>();
+        var covered = new HashSet<string>(StringComparer.Ordinal);
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["operators"] = 0, ["compiled"] = 0, ["mixed"] = 0, ["fallback"] = 0, ["unexplained"] = 0, ["missing"] = 0, ["absent"] = 0 };
+
+        foreach (var row in rows)
+        {
+            var family = row[0];
+            var tokens = Regex.Matches(row[1], @"[A-Z][A-Za-z]*").Select(m => m.Value).Distinct().ToList();
+            if (family == "Partitioning") tokens.RemoveAll(t => t is "Index" or "Range");
+            if (family == "Element") { tokens.Remove("OrDefault"); foreach (var element in tokens.ToArray()) tokens.Add(element + "OrDefault"); }
+            if (family == "Async") continue;
+            var inParallel = family == "Parallel";
+            foreach (var name in tokens.Where(t => inParallel ? parallelNames.Contains(t) : enumerableNames.Contains(t) || t.EndsWith("OrDefault", StringComparison.Ordinal)))
+            {
+                counts["operators"]++;
+                if (inParallel)
+                {
+                    var rowsOfPlinq = CorpusMentions(name, @"AsParallel\s*\(");
+                    if (!rowsOfPlinq) { failures.Add($"spec operator {name} ({family}) has no corpus row"); counts["absent"]++; }
+                    else counts["missing"]++;
+                    operatorRows.Add($"| {family} | {name} | ParallelEnumerable: {parallel.Count(o => o.Name == name)} | {(rowsOfPlinq ? "case line, no planner site" : "none")} | - | - | - | - | Missing (ParallelEnumerable is neither planned nor audited by Strict) | - | - |");
+                    continue;
+                }
+                var overloads = enumerable.Where(o => o.Name == name).ToList();
+                var queryableOverloads = queryable.Count(o => o.Name == name);
+                var mine = sites.Where(s => s.Operators.Any(o => OperatorOf(o) == name)).ToList();
+                foreach (var signature in mine.SelectMany(s => s.Operators).Where(o => OperatorOf(o) == name)) covered.Add(signature);
+                var coveredCount = overloads.Count(o => mine.Any(s => s.Operators.Contains(o.Signature)));
+                var compiledSites = mine.Where(s => s.Status == "Compiled").ToList();
+                // A fallback site is attributed to every operator of its chain; the reason belongs to this operator only when it names it, has no designed text, or the chain is this operator alone.
+                var allFallback = mine.Where(s => s.Status == "Fallback").ToList();
+                var fallbackSites = allFallback.Where(s => UnexplainedReasons.Contains(s.Reason) || s.Reason.Contains(name, StringComparison.Ordinal) || s.Operators.Select(OperatorOf).Distinct().Count() == 1).ToList();
+                var reasons = fallbackSites.GroupBy(s => s.Reason).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
+                var explained = reasons.Where(g => !UnexplainedReasons.Contains(g.Key)).ToList();
+                string status;
+                if (!enumerableNames.Contains(name)) status = "Not in the target TFM";
+                else if (mine.Count == 0) { status = "NO CORPUS ROW"; failures.Add($"spec operator {name} ({family}) has no corpus row"); counts["absent"]++; }
+                else if (compiledSites.Count > 0 && fallbackSites.Count == 0) { status = "Compiled"; counts["compiled"]++; }
+                else if (compiledSites.Count > 0) { status = "Compiled + fallback-by-design"; counts["mixed"]++; }
+                else if (explained.Count == reasons.Count) { status = "Fallback-by-design"; counts["fallback"]++; }
+                else { status = "Unsupported (no designed reason)"; counts["unexplained"]++; }
+                var shapes = compiledSites.Select(s => string.Join(">", s.Operators.Select(OperatorOf))).Distinct(StringComparer.Ordinal).OrderBy(s => s.Length).ThenBy(s => s, StringComparer.Ordinal).ToList();
+                var shapeText = shapes.Count == 0 ? "-" : string.Join("; ", shapes.Take(4)) + (shapes.Count > 4 ? $" (+{shapes.Count - 4} more)" : "");
+                var reasonText = reasons.Count == 0 ? "-" : string.Join("; ", reasons.Select(g => $"{g.Count()}x {(g.Key.Length > 110 ? g.Key[..110] + "..." : g.Key)}"));
+                operatorRows.Add($"| {family} | {name} | {overloads.Count} (+{queryableOverloads} Queryable) | {coveredCount} | {mine.Count} | {compiledSites.Count} | {fallbackSites.Count} | {allFallback.Count - fallbackSites.Count} | {status} | {Cell(shapeText)} | {Cell(reasonText)} |");
+            }
+            foreach (var token in Regex.Matches(row[1], @"[A-Z][A-Za-z]*").Select(m => m.Value).Distinct().Where(t => t is not ("OrDefault" or "PLINQ" or "API") && !(family == "Partitioning" && t is "Index" or "Range") && !(inParallel ? parallelNames : enumerableNames).Contains(t)))
+                    operatorRows.Add($"| {family} | {token} | 0 | 0 | 0 | 0 | 0 | 0 | Not in the target TFM | - | - |");
+        }
+
+        // Every overload of the listed Enumerable operators and what the corpus did with it.
+        var listed = operatorRows.Select(r => r.Split('|')[2].Trim()).ToHashSet(StringComparer.Ordinal);
+        foreach (var overload in enumerable.Where(o => listed.Contains(o.Name)))
+        {
+            var used = sites.Where(s => s.Operators.Contains(overload.Signature)).ToList();
+            var status = used.Count == 0 ? "no corpus row" : used.All(s => s.Status == "Compiled") ? "Compiled" : used.All(s => s.Status == "Fallback") ? "Fallback" : "Compiled + Fallback";
+            overloadRows.Add($"| {overload.Signature} | {used.Count} | {used.Count(s => s.Status == "Compiled")} | {used.Count(s => s.Status == "Fallback")} | {status} |");
+        }
+
+        // Overload families FR-020 requires (comparers, indexed delegates, Index/Range, nullable values, explicit defaults), computed from the real signatures.
+        var families = new (string Name, Func<Overload, bool> Test)[]
+        {
+            ("IEqualityComparer / IComparer argument", o => o.Method.GetParameters().Any(p => p.ParameterType.IsGenericType && p.ParameterType.Name is "IEqualityComparer`1" or "IComparer`1")),
+            ("indexed predicate or selector (Func with an int index)", o => o.Method.GetParameters().Any(p => p.ParameterType.IsGenericType && p.ParameterType.Name.StartsWith("Func`", StringComparison.Ordinal) && p.ParameterType.GetGenericArguments().Length >= 3 && p.ParameterType.GetGenericArguments()[1] == typeof(int))),
+            ("Index argument", o => o.Method.GetParameters().Any(p => p.ParameterType == typeof(Index))),
+            ("Range argument", o => o.Method.GetParameters().Any(p => p.ParameterType == typeof(Range))),
+            ("nullable value type (selector or element)", o => o.Method.GetParameters().Any(p => p.ParameterType.IsGenericType && p.ParameterType.GetGenericArguments().Any(a => Nullable.GetUnderlyingType(a) != null) || Nullable.GetUnderlyingType(p.ParameterType) != null) || (o.Method.GetParameters().Length > 0 && o.Method.GetParameters()[0].ParameterType.IsGenericType && o.Method.GetParameters()[0].ParameterType.GetGenericArguments().Any(a => Nullable.GetUnderlyingType(a) != null))),
+            ("explicit default value argument", o => o.Method.GetParameters().Any(p => p.Name != null && p.Name.StartsWith("default", StringComparison.Ordinal))),
+        };
+        var familyRows = new List<string>();
+        foreach (var (name, test) in families)
+        {
+            var members = enumerable.Where(test).ToList();
+            var withRow = members.Count(o => sites.Any(s => s.Operators.Contains(o.Signature)));
+            var compiledRows = members.Count(o => sites.Any(s => s.Status == "Compiled" && s.Operators.Contains(o.Signature)));
+            var rowsOfFamily = members.Sum(o => sites.Count(s => s.Operators.Contains(o.Signature)));
+            familyRows.Add($"| {name} | {members.Count} | {withRow} | {compiledRows} | {rowsOfFamily} |");
+        }
+
+        // Language constructs of FR-021 and FR-013, from the site records.
+        var constructs = new (string Name, Func<Site, bool> Test)[]
+        {
+            ("extension-method call", s => s.Context.Contains("extension-call")), ("static call (Enumerable.X(source, ...))", s => s.Context.Contains("static-call")),
+            ("query clause from", s => s.Clauses.Contains("from")), ("query clause where", s => s.Clauses.Contains("where")), ("query clause let", s => s.Clauses.Contains("let")),
+            ("query clause join", s => s.Clauses.Contains("join")), ("query clause join ... into", s => s.Clauses.Contains("join-into")), ("query clause orderby", s => s.Clauses.Contains("orderby")),
+            ("query clause group", s => s.Clauses.Contains("group")), ("query clause select", s => s.Clauses.Contains("select")), ("query continuation into", s => s.Clauses.Contains("into")),
+            ("nested query (inside a LINQ lambda)", s => s.Context.Contains("nested-query")), ("generic method", s => s.Context.Contains("generic-method")),
+            ("method group", s => s.Reason == "LINQ method group cannot be rewritten"), ("local function", s => s.Context.Contains("local-function")),
+            ("lambda with a block body", s => s.Context.Contains("block-lambda")), ("expression-bodied member", s => s.Context.Contains("expression-bodied-member")),
+            ("partial type", s => s.Context.Contains("partial-type")), ("top-level statements", s => s.Context.Contains("top-level-statement")),
+        };
+        var constructRows = constructs.Select(c =>
+        {
+            var mine = sites.Where(c.Test).ToList();
+            var status = mine.Count == 0 ? "no corpus row" : mine.All(s => s.Status == "Compiled") ? "Compiled" : mine.All(s => s.Status == "Fallback") ? "Fallback-by-design" : "Compiled + fallback-by-design";
+            return $"| {c.Name} | {mine.Count} | {mine.Count(s => s.Status == "Compiled")} | {mine.Count(s => s.Status == "Fallback")} | {status} |";
+        }).ToList();
+
+        text.AppendLine("# Spec conformance matrix");
+        text.AppendLine();
+        text.AppendLine("GENERATED by `eng/scripts/Verify.cs` (integration stage); the committed file must equal the generated text, so it cannot drift from the corpus. Do not edit by hand.");
+        text.AppendLine();
+        text.AppendLine("Sources: the operator table of `Linq.Lite-Specification.md` FR-020 (family and operator names), the public overloads of `System.Linq.Enumerable`, `Queryable`, `ParallelEnumerable` and `AsyncEnumerable` of the pinned SDK (`" + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription + "`), and the Soft report of the differential corpus (`tests/CompilerIntegration/Corpus`), in which every query site lists the framework overloads it used, its language context and its status.");
+        text.AppendLine();
+        text.AppendLine("Gate: the integration stage fails when a listed operator has no corpus row, when the report names an overload the pinned System.Linq does not have, or when this file differs from the generated text. To regenerate after a deliberate change, copy the text between `SPEC MATRIX ACTUAL BEGIN` and `END` from the integration output.");
+        text.AppendLine();
+        text.AppendLine($"Corpus sites: {sites.Count} ({sites.Count(s => s.Status == "Compiled")} Compiled, {sites.Count(s => s.Status == "Fallback")} Fallback). Operators of FR-020 checked: {counts["operators"]}: {counts["compiled"]} Compiled, {counts["mixed"]} Compiled with fallback-by-design shapes, {counts["fallback"]} Fallback-by-design only, {counts["unexplained"]} Unsupported without a designed reason, {counts["missing"]} Missing (not Enumerable), {counts["absent"]} without a corpus row.");
+        text.AppendLine();
+        text.AppendLine("A fallback site is attributed to every operator in its chain: the own-reason column counts the sites whose reason names the operator (or has no designed text, or whose chain is the operator alone), the other column counts the sites declined for a neighbour's reason.");
+        text.AppendLine();
+        text.AppendLine("Status words: **Compiled** every corpus row of the operator is compiled; **Compiled + fallback-by-design** some shapes compile and others stay on the BCL for a stated reason; **Fallback-by-design** every row stays on the BCL for a stated reason; **Unsupported (no designed reason)** the planner has no reason text for the rows it declines, so the shape is simply not handled; **Missing** the operator is outside the planner and the Strict audit; **NO CORPUS ROW** fails the gate.");
+        text.AppendLine();
+        text.AppendLine("## Operators (FR-020)");
+        text.AppendLine();
+        text.AppendLine("| Family | Operator | Overloads in the TFM | Overloads with a corpus row | Corpus rows | Compiled | Fallback (own reason) | Fallback (another operator's reason) | Status | Compiled shapes (chain, source first) | Fallback reasons of this operator |");
+        text.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
+        foreach (var row in operatorRows) text.AppendLine(row);
+        text.AppendLine();
+        text.AppendLine("## Async family (FR-020)");
+        text.AppendLine();
+        var asyncMentioned = asyncOverloads.Select(o => o.Name).Distinct().Count(n => CorpusMentions(n, @"ToAsyncEnumerable|IAsyncEnumerable"));
+        if (asyncType == null) text.AppendLine("`System.Linq.AsyncEnumerable` is not part of the pinned SDK.");
+        else
+        {
+            text.AppendLine($"`System.Linq.AsyncEnumerable` has {asyncOverloads.Count} public overloads of {asyncNames.Count} operators in the pinned SDK; {asyncMentioned} of the operator names are used on a corpus line that starts from ToAsyncEnumerable(). No Async operator is planned or audited by Strict: status **Missing**.");
+            if (asyncMentioned == 0) failures.Add("the Async family of FR-020 has no corpus row");
+        }
+        text.AppendLine();
+        text.AppendLine($"Other PLINQ operators beyond the eight the specification names: {parallelNames.Count} operators in `ParallelEnumerable`, {parallelNames.Count(n => CorpusMentions(n, @"AsParallel\s*\("))} used on a corpus line that starts from AsParallel().");
+        text.AppendLine();
+        text.AppendLine("## Overload families required by FR-020");
+        text.AppendLine();
+        text.AppendLine("Counted over the `Enumerable` overloads of the pinned SDK. 'Compiled rows' counts overloads that have at least one Compiled corpus site.");
+        text.AppendLine();
+        text.AppendLine("| Family | Overloads in the TFM | With a corpus row | With a Compiled row | Corpus rows |");
+        text.AppendLine("|---|---|---|---|---|");
+        foreach (var row in familyRows) text.AppendLine(row);
+        text.AppendLine();
+        text.AppendLine("`null` arguments and generic constraints are required by FR-020 as well; they are not visible in a signature, so this generator does not classify them (read the corpus cases named `*-null-*`).");
+        text.AppendLine();
+        text.AppendLine("## Language constructs (FR-021, FR-013)");
+        text.AppendLine();
+        text.AppendLine("| Construct | Corpus rows | Compiled | Fallback | Status |");
+        text.AppendLine("|---|---|---|---|---|");
+        foreach (var row in constructRows) text.AppendLine(row);
+        text.AppendLine();
+        text.AppendLine("## Every overload of the listed operators");
+        text.AppendLine();
+        text.AppendLine("| Overload | Corpus rows | Compiled | Fallback | Status |");
+        text.AppendLine("|---|---|---|---|---|");
+        foreach (var row in overloadRows) text.AppendLine(row);
+        return (text.ToString(), failures);
     }
 }
