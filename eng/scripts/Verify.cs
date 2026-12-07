@@ -188,6 +188,14 @@ try
             var declaredFallback = text.Contains("// fallback", StringComparison.Ordinal);
             var fallsBack = siteLine.Any(q => q.GetProperty("status").GetString() == "Fallback");
             if (declaredFallback != fallsBack) markerFailures.Add($"corpus line {siteLine.Key} {(fallsBack ? "stays on the BCL but does not declare // fallback" : "declares // fallback but compiles")}: {text.Trim()}");
+            // A line that pins what happened to its lambdas (the marker: the word lambdas, a colon, a word) must see exactly that in the report field `lambdas` of every site on it: inlined, delegate, partial, none or retried.
+            var pinnedLambdas = Regex.Match(text, @"// lambdas:(\w+)");
+            if (pinnedLambdas.Success)
+                foreach (var site in siteLine)
+                {
+                    var reported = site.TryGetProperty("lambdas", out var reportedValue) ? reportedValue.GetString() : "<absent>";
+                    if (reported != pinnedLambdas.Groups[1].Value) markerFailures.Add($"corpus line {siteLine.Key} pins lambdas:{pinnedLambdas.Groups[1].Value} but the report says {reported}: {text.Trim()}");
+                }
         }
         Assert(markerFailures.Count == 0, string.Join("\n", markerFailures));
         var compiled = queries.Count(q => q.GetProperty("status").GetString() == "Compiled");
@@ -246,6 +254,8 @@ try
     Assert(gateCompiled + gateFallback == queries.Length && queries.Length >= 80, "merged corpus sites: " + queries.Length);
     Phase("gate: merge of the shard files");
     var statusFile = Path.Combine(corpusDir, "expected-status.txt");
+    // A mismatch of the status table is asserted after the matrix was generated, so one run prints both actual texts (a deliberate change of the corpus changes both).
+    string? statusMismatch = null;
     var actualStatus = string.Join("\n", entries) + "\n";
     if (Environment.GetEnvironmentVariable("CORPUS_UPDATE_STATUS") == "1")
     {
@@ -257,11 +267,11 @@ try
         var expectedStatus = Lines(File.ReadAllText(statusFile));
         var actualLines = Lines(actualStatus);
         if (!expectedStatus.SequenceEqual(actualLines)) Console.WriteLine("STATUS TABLE ACTUAL BEGIN\n" + actualStatus + "STATUS TABLE ACTUAL END");
-        for (var index = 0; index < Math.Max(expectedStatus.Length, actualLines.Length); index++)
+        for (var index = 0; index < Math.Max(expectedStatus.Length, actualLines.Length) && statusMismatch == null; index++)
         {
             var expected = index < expectedStatus.Length ? expectedStatus[index] : "<missing>";
             var actual = index < actualLines.Length ? actualLines[index] : "<missing>";
-            Assert(expected == actual, $"corpus status changed at entry {index + 1}: expected {expected}; actual {actual}; engine owner: review and update expected-status.txt");
+            if (expected != actual) statusMismatch = $"corpus status changed at entry {index + 1}: expected {expected}; actual {actual}; engine owner: review and update expected-status.txt";
         }
     }
     // The conformance matrix is generated from the spec, the pinned System.Linq and this corpus; a listed operator without a corpus row fails the gate.
@@ -273,6 +283,7 @@ try
     var matrixFile = Path.Combine(root, "docs/spec-conformance.md");
     var matrixCurrent = File.Exists(matrixFile) && File.ReadAllText(matrixFile) == matrix.Document;
     if (!matrixCurrent) Console.WriteLine("SPEC MATRIX ACTUAL BEGIN\n" + matrix.Document + "SPEC MATRIX ACTUAL END");
+    Assert(statusMismatch == null, statusMismatch ?? "");
     Assert(matrix.Failures.Count == 0, "spec conformance matrix: " + string.Join(" | ", matrix.Failures.Take(40)) + (matrix.Failures.Count > 40 ? $" | and {matrix.Failures.Count - 40} more" : ""));
     Assert(matrixCurrent, "docs/spec-conformance.md differs from the generated matrix; copy the text between SPEC MATRIX ACTUAL BEGIN and END");
     Phase("gate: status table and conformance matrix");
@@ -344,41 +355,93 @@ try
     var captureBaseline = CorpusBuild("CorpusCapture", "Baseline", "supported");
     var captureSoft = CorpusBuild("CorpusCapture", "Soft", "supported");
     var captureExpected = CorpusOutput(captureBaseline);
-    Assert(captureExpected.Length == 6 && captureExpected.SequenceEqual(CorpusOutput(captureSoft)), "capture fixture: the rewritten program differs from the plain one: " + string.Join(" | ", CorpusOutput(captureSoft)));
+    Assert(captureExpected.Length == 16 && captureExpected.SequenceEqual(CorpusOutput(captureSoft)), "capture fixture: the rewritten program differs from the plain one: " + string.Join(" | ", CorpusOutput(captureSoft)));
     Assert(captureExpected.Any(line => line.StartsWith("struct:", StringComparison.Ordinal) && line.EndsWith(" n=7", StringComparison.Ordinal)) && captureExpected.Any(line => line.EndsWith(" calls=7", StringComparison.Ordinal)), "capture fixture: the plain program does not show the states the rows rely on");
-    var captureMutants = new (string Name, (string From, string To)[] Edits)[]
+    // What the report says about the lambdas of each row (a trailing marker comment of the form `// row:name` in the fixture names the row): the real host decides per row, a mutant that loses an exactness rule decides otherwise.
+    Dictionary<string, string> CaptureRows(string reportDirectory)
     {
-        ("a variable another lambda writes is copied into the helper", [("if (IsWriteContext(id)) return true;", "if (IsWriteContext(id)) return false;")]),
-        ("a mutable struct is copied into the helper", [("return type is INamedTypeSymbol { IsReadOnly: true, IsRefLikeType: false };", "return true;")]),
-        ("a lambda that writes its own capture is inlined", [("if (IsWriteContext(id)) return true;", "if (IsWriteContext(id)) return false;"), ("private bool LocalTarget(ExpressionSyntax target) =>", "private bool LocalTarget(ExpressionSyntax target) => true; private bool UnusedLocalTarget(ExpressionSyntax target) =>")]),
+        var source = File.ReadAllLines(Path.Combine(root, "tests/CompilerIntegration/CorpusCapture/Program.cs"));
+        using var document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(reportDirectory, "report.json")));
+        var rows = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var index = 0; index < source.Length; index++)
+        {
+            var marker = Regex.Match(source[index], @"// row:([\w-]+)\s*$");
+            if (!marker.Success) continue;
+            var values = document.RootElement.GetProperty("queries").EnumerateArray()
+                .Where(q => q.GetProperty("location").GetString()!.EndsWith("Program.cs:" + (index + 1), StringComparison.Ordinal))
+                .Select(q => q.TryGetProperty("lambdas", out var value) ? value.GetString()! : "<absent>").Distinct().ToArray();
+            rows[marker.Groups[1].Value] = values.Length == 0 ? "<no site>" : string.Join("+", values);
+        }
+        return rows;
+    }
+    var captureLambdas = CaptureRows(captureSoft);
+    var expectedLambdas = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["plain"] = "inlined", ["const"] = "delegate", ["later"] = "inlined", ["caller"] = "delegate", ["primary"] = "delegate", ["in-alias"] = "delegate", ["in-implicit"] = "delegate",
+        ["ref-ext"] = "delegate", ["private"] = "delegate", ["pragma"] = "delegate", ["obsolete"] = "delegate",
     };
+    foreach (var (row, lambdas) in expectedLambdas)
+        Assert(captureLambdas.GetValueOrDefault(row) == lambdas, $"capture fixture: the report says lambdas '{captureLambdas.GetValueOrDefault(row) ?? "<no row>"}' for row {row}, expected '{lambdas}'");
+    // Each planted mutant removes one exactness rule of the inliner or the planner (an edit of one source file of the host). Its own witnesses must change: a line of the program output that starts with the witness name, or the `lambdas`
+    // report of the row of that name. A mutant is not credited for what another mutant or another rule changes.
+    var captureMutants = new (string Name, (string File, string From, string To)[] Edits, string[] Witnesses)[]
+    {
+        ("a variable another lambda writes is copied into the helper", [("LambdaInliner.cs", "if (nested ? IsWriteContext(id) : IsAddressTaken(id)) return true;", "if (nested ? false : IsAddressTaken(id)) return true;")], ["other-lambda"]),
+        ("a mutable struct is copied into the helper", [("LambdaInliner.cs", "return type is INamedTypeSymbol { IsReadOnly: true, IsRefLikeType: false };", "return true;")], ["struct"]),
+        ("a lambda that writes its own capture is inlined", [("LambdaInliner.cs", "if (nested ? IsWriteContext(id) : IsAddressTaken(id)) return true;", "if (nested ? false : IsAddressTaken(id)) return true;"), ("LambdaInliner.cs", "private bool LocalTarget(ExpressionSyntax target) =>", "private bool LocalTarget(ExpressionSyntax target) => true; private bool UnusedLocalTarget(ExpressionSyntax target) =>")], ["self", "running"]),
+        ("a constant local is replaced by a bare literal", [("LambdaInliner.cs", "case ILocalSymbol { IsConst: true }: return Fail(node);", "case ILocalSymbol { IsConst: true } mutantConstant when mutantConstant.ConstantValue != null: return SyntaxFactory.ParseExpression(SymbolDisplay.FormatPrimitive(mutantConstant.ConstantValue, quoteStrings: true, useHexadecimalNumbers: false)!).WithTriviaFrom(node);")], ["const"]),
+        ("captured values are passed before the other arguments", [("QueryPlanner.cs", "parameters.AddRange(captureParameters);", "parameters.InsertRange(1, captureParameters);"), ("QueryPlanner.cs", "arguments.AddRange(captureArguments);", "arguments.InsertRange(1, captureArguments);")], ["later"]),
+        ("a call that omits a caller-info argument is moved", [("LambdaInliner.cs", "if (OmitsCallerInfo(method.Parameters, node.ArgumentList.Arguments.Count)) return Fail(node);", "")], ["caller"]),
+        ("a parameter of a primary constructor is copied", [("LambdaInliner.cs", " || IsPrimaryConstructorParameter(symbol)) return Fail(node);", ") return Fail(node);")], ["primary"]),
+        ("an in alias to a captured variable is not seen", [("LambdaInliner.cs", "or SyntaxKind.OutKeyword or SyntaxKind.InKeyword || PassedByReference(argument))", "or SyntaxKind.OutKeyword)")], ["in-alias"]),
+        ("an implicit in argument is not seen", [("LambdaInliner.cs", " || PassedByReference(argument))", ")")], ["in-implicit"]),
+        ("a ref extension receiver is not seen", [("LambdaInliner.cs", "reduced.Parameters[0].RefKind != RefKind.None) return true;", "reduced.Parameters[0].RefKind != RefKind.None && false) return true;")], ["ref-ext"]),
+        ("every symbol counts as accessible", [("LambdaInliner.cs", "private bool Accessible(ISymbol symbol) =>", "private bool Accessible(ISymbol symbol) => true; private bool UnusedAccessible(ISymbol symbol) =>")], ["private"]),
+        ("every symbol counts as declared inside the lambda", [("LambdaInliner.cs", "private bool Inside(ISymbol symbol) =>", "private bool Inside(ISymbol symbol) => true; private bool UnusedInside(ISymbol symbol) =>")], ["plain"]),
+        ("a lambda under a warning suppression is moved", [("LambdaInliner.cs", "if (WarningsSuppressedAt(lambda) || InObsoleteContext(lambda)) return null;", "if (InObsoleteContext(lambda)) return null;")], ["pragma"]),
+        ("a lambda in an obsolete member is moved", [("LambdaInliner.cs", "if (WarningsSuppressedAt(lambda) || InObsoleteContext(lambda)) return null;", "if (WarningsSuppressedAt(lambda)) return null;")], ["obsolete"]),
+    };
+    string OutputRow(string[] output, string name) => output.FirstOrDefault(line => line.StartsWith(name + ":", StringComparison.Ordinal)) ?? "<no line>";
     var captureRoot = Path.Combine(Path.GetTempPath(), "linqlite-capture-" + Guid.NewGuid().ToString("N"));
     try
     {
-        for (var index = 0; index < captureMutants.Length; index++)
+        // Each mutant is its own copy of the host: they build and run side by side (four at a time).
+        var gate = new SemaphoreSlim(4);
+        var mutantRuns = captureMutants.Select((mutant, index) => Task.Run(() =>
         {
-            var directory = Path.Combine(captureRoot, "host-" + index);
-            Directory.CreateDirectory(directory);
-            File.Copy(Path.Combine(root, "Directory.Build.props"), Path.Combine(directory, "Directory.Build.props"));
-            foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "src/Linq.Lite.Build"), "*.cs").Concat(Directory.EnumerateFiles(Path.Combine(root, "src/Linq.Lite.Build"), "*.csproj")))
-                File.Copy(path, Path.Combine(directory, Path.GetFileName(path)));
-            var inliner = File.ReadAllText(Path.Combine(directory, "LambdaInliner.cs"));
-            foreach (var (from, to) in captureMutants[index].Edits)
+            gate.Wait();
+            try
             {
-                if (!inliner.Contains(from, StringComparison.Ordinal)) throw new AssertionException($"capture mutant '{captureMutants[index].Name}': LambdaInliner.cs does not contain {from}");
-                inliner = inliner.Replace(from, to, StringComparison.Ordinal);
+                var directory = Path.Combine(captureRoot, "host-" + index);
+                Directory.CreateDirectory(directory);
+                File.Copy(Path.Combine(root, "Directory.Build.props"), Path.Combine(directory, "Directory.Build.props"));
+                foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "src/Linq.Lite.Build"), "*.cs").Concat(Directory.EnumerateFiles(Path.Combine(root, "src/Linq.Lite.Build"), "*.csproj")))
+                    File.Copy(path, Path.Combine(directory, Path.GetFileName(path)));
+                foreach (var (file, from, to) in mutant.Edits)
+                {
+                    var text = File.ReadAllText(Path.Combine(directory, file));
+                    if (text.Split(from).Length != 2) return $"capture mutant '{mutant.Name}': {file} must contain exactly one {from}";
+                    File.WriteAllText(Path.Combine(directory, file), text.Replace(from, to, StringComparison.Ordinal));
+                }
+                var built = ProcessDotnet("build", Path.Combine(directory, "Linq.Lite.Build.csproj"), "-nologo");
+                Interlocked.Increment(ref statuses);
+                if (built.ExitCode != 0) return $"capture mutant '{mutant.Name}' did not build\n{built.Stdout}";
+                var outputDirectory = Path.Combine(artifacts, "CorpusCapture-mutant-" + index);
+                var rewritten = ProcessDotnet(Path.Combine(directory, "bin/Debug/net10.0/Linq.Lite.Build.dll"), "Soft", Path.Combine(root, "tests/CompilerIntegration/CorpusCapture"), outputDirectory, "supported");
+                Interlocked.Increment(ref statuses);
+                if (rewritten.ExitCode != 0) return $"capture mutant '{mutant.Name}': the host failed on the fixture (exit {rewritten.ExitCode})";
+                var mutantOutput = CorpusOutput(outputDirectory);
+                var mutantLambdas = CaptureRows(outputDirectory);
+                var unchanged = mutant.Witnesses.Where(witness => OutputRow(mutantOutput, witness) == OutputRow(captureExpected, witness) && !(expectedLambdas.TryGetValue(witness, out var expectedValue) && mutantLambdas.GetValueOrDefault(witness) != expectedValue)).ToArray();
+                if (unchanged.Length != 0) return $"capture mutant '{mutant.Name}' was not detected: the witness row(s) {string.Join(", ", unchanged)} print what the BCL prints and report what the real host reports";
+                Console.WriteLine($"CAPTURE-MUTANT detected: {mutant.Name} (witness {string.Join(", ", mutant.Witnesses)})");
+                return null;
             }
-            File.WriteAllText(Path.Combine(directory, "LambdaInliner.cs"), inliner);
-            var built = ProcessDotnet("build", Path.Combine(directory, "Linq.Lite.Build.csproj"), "-nologo");
-            statuses++;
-            Assert(built.ExitCode == 0, $"capture mutant '{captureMutants[index].Name}' did not build\n{built.Stdout}");
-            var outputDirectory = Path.Combine(artifacts, "CorpusCapture-mutant-" + index);
-            var rewritten = ProcessDotnet(Path.Combine(directory, "bin/Debug/net10.0/Linq.Lite.Build.dll"), "Soft", Path.Combine(root, "tests/CompilerIntegration/CorpusCapture"), outputDirectory, "supported");
-            statuses++;
-            var mutantOutput = rewritten.ExitCode == 0 ? CorpusOutput(outputDirectory) : [];
-            Assert(rewritten.ExitCode == 0 && !mutantOutput.SequenceEqual(captureExpected), $"capture mutant '{captureMutants[index].Name}' was not detected: the rewritten program printed what the BCL prints (exit {rewritten.ExitCode})");
-            Console.WriteLine($"CAPTURE-MUTANT detected: {captureMutants[index].Name}");
-        }
+            finally { gate.Release(); }
+        })).ToArray();
+        Task.WaitAll(mutantRuns);
+        var mutantFailures = mutantRuns.Select(run => run.Result).Where(failure => failure != null).ToArray();
+        Assert(mutantFailures.Length == 0, string.Join("\n", mutantFailures));
     }
     finally { if (Directory.Exists(captureRoot)) Directory.Delete(captureRoot, true); }
     Phase("capture timing and its planted mutants");
@@ -415,6 +478,14 @@ try
             using var document = JsonDocument.Parse(File.ReadAllBytes(path));
             return document.RootElement.TryGetProperty(name, out var value) ? value.ToString() : "<absent>";
         }
+        // The `lambdas` field of every query site of the report, in report order.
+        string ReportLambdas(string project)
+        {
+            var path = Path.Combine(Obj(project), "linqlite/report.json");
+            if (!File.Exists(path)) return "<no report>";
+            using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+            return string.Join(",", document.RootElement.GetProperty("queries").EnumerateArray().Where(q => !q.TryGetProperty("origin", out _)).Select(q => q.TryGetProperty("lambdas", out var value) ? value.GetString() : "<absent>"));
+        }
         string MutantRoot(string name) => Path.Combine(Path.GetTempPath(), "linqlite-" + name + "-" + Guid.NewGuid().ToString("N"));
         string BuildMutantHost(string directory, string file, string from, string to)
         {
@@ -433,7 +504,7 @@ try
         var proofs = new List<(string Name, bool Passed, string Detail)>();
         void Prove(string name, bool passed, string detail) { proofs.Add((name, passed, passed ? "" : detail)); Console.WriteLine($"STRICT-AUDIT {name}: {(passed ? "PASS" : "FAIL")}"); }
 
-        foreach (var project in new[] { "GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "DirectCall" }) CleanProject(project);
+        foreach (var project in new[] { "GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "DirectCall", "InlineWarning" }) CleanProject(project);
         CleanProject("Generator");
         // A failed Strict build must leave nothing a later build could take for a successful result. Each Strict failure below is preceded by a Soft build of the same project into the same
         // bin and obj directories: that build is the prior successful output (assembly in bin and obj, PDBs, report with finalAudit complete) the failure has to invalidate.
@@ -461,6 +532,9 @@ try
         // R3 and R6: nothing to find.
         var r3 = AuditBuild("Supported", "Strict");
         Prove("R3 a fully lowered project builds under Strict, finalAudit complete, zero references", r3.ExitCode == 0 && ReportField("Supported", "finalAudit") == "complete" && ReportField("Supported", "finalAuditReferences") == "0", $"exit {r3.ExitCode} finalAudit={ReportField("Supported", "finalAudit")} refs={ReportField("Supported", "finalAuditReferences")}\n{r3.Output}");
+        // R9: a lambda that calls an obsolete member under a warning suppression, or inside an obsolete member, would warn (CS0618) once moved into the generated helper; this project treats warnings as errors.
+        var r9 = AuditBuild("InlineWarning", "Soft");
+        Prove("R9 lambdas under a warning suppression or in an obsolete member keep their delegates, so a project that treats warnings as errors builds through the real targets", r9.ExitCode == 0 && ReportLambdas("InlineWarning") == "delegate,delegate", $"exit {r9.ExitCode} lambdas={ReportLambdas("InlineWarning")}\n{r9.Output}");
         var r6 = AuditBuild("OwnType", "Strict");
         Prove("R6 a project's own System.Linq.Enumerable is not flagged", r6.ExitCode == 0 && ReportField("OwnType", "finalAudit") == "complete" && ReportField("OwnType", "finalAuditReferences") == "0", $"exit {r6.ExitCode} finalAudit={ReportField("OwnType", "finalAudit")} refs={ReportField("OwnType", "finalAuditReferences")}\n{r6.Output}");
         // R5: Queryable, ParallelEnumerable and AsyncEnumerable. Source audit under Strict, report under Soft, and the metadata audit on the Soft assembly.
@@ -605,7 +679,7 @@ try
         }
         catch (AssertionException e) { Prove("R4 mutants could be built and run", false, e.Message); }
         finally { if (Directory.Exists(mutantDirectory)) Directory.Delete(mutantDirectory, true); }
-        foreach (var project in new[] { "GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "Generator", "DirectCall", "AuditAssertions", "SupportProbe" }) CleanProject(project);
+        foreach (var project in new[] { "GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "Generator", "DirectCall", "InlineWarning", "AuditAssertions", "SupportProbe" }) CleanProject(project);
         Assert(proofs.All(p => p.Passed), "final audit proofs failed:\n" + string.Join("\n", proofs.Where(p => !p.Passed).Select(p => p.Name + "\n" + p.Detail)));
         Phase("final audit proofs and planted mutants");
     }

@@ -2422,23 +2422,23 @@ Batch23Cases.cs:109 Compiled Outcome("b23-groupby-count-traced", () => Show(n.Gr
 Batch23Cases.cs:110 Compiled Outcome("b23-groupby-count-throws", () => Show(n.GroupBy(x => T("k", 10 / (x + 3))).Count())); Value("b23-groupby-count-throws-log", TakeLog());
 Batch24Cases.cs:32 Compiled return source.Count(x => x > limit);
 Batch24Cases.cs:38 Compiled return source.Select(x => x + limit + Raise()).Sum();
-Batch24Cases.cs:50 Compiled Outcome("b24-capture-int", () => Show(a.Where(x => x > limit).ToArray()));
-Batch24Cases.cs:51 Compiled Outcome("b24-capture-count", () => Show(a.Count(x => x > limit)));
+Batch24Cases.cs:50 Compiled Outcome("b24-capture-int", () => Show(a.Where(x => x > limit).ToArray())); // lambdas:inlined
+Batch24Cases.cs:51 Compiled Outcome("b24-capture-count", () => Show(a.Count(x => x > limit))); // lambdas:inlined
 Batch24Cases.cs:52 Compiled Outcome("b24-capture-string", () => Show(s.Where(x => x != null && x.StartsWith(word, StringComparison.Ordinal)).ToArray()));
 Batch24Cases.cs:53 Compiled Outcome("b24-capture-reference", () => Show(a.Select(x => x + box.Offset).ToArray()));
 Batch24Cases.cs:54 Compiled Outcome("b24-capture-two", () => Show(a.Select(x => x * limit + box.Offset).Sum()));
 Batch24Cases.cs:57 Compiled Outcome("b24-moving-first", () => Show(a.Count(x => x > moving)));
 Batch24Cases.cs:59 Compiled Outcome("b24-moving-second", () => Show(a.Count(x => x > moving)));
 Batch24Cases.cs:60 Compiled for (var i = 0; i < 3; i++) Value("b24-loop-" + i, a.Count(x => x > i));
-Batch24Cases.cs:65 Compiled Outcome("b24-written-by-other-lambda", () => Show(a.Select(x => x + bias + bump()).ToArray())); Value("b24-bias-after", bias);
-Batch24Cases.cs:67 Compiled Outcome("b24-written-by-itself", () => Show(a.Where(x => { calls++; return x > 1; }).ToArray())); Value("b24-calls-after", calls);
-Batch24Cases.cs:69 Compiled Outcome("b24-compound-assignment", () => Show(a.Select(x => { total += x; return total; }).ToArray())); Value("b24-total-after", total);
-Batch24Cases.cs:71 Compiled Outcome("b24-mutable-struct", () => Show(a.Select(x => x + counter.Next()).ToArray())); Value("b24-struct-after", counter.N);
+Batch24Cases.cs:65 Compiled Outcome("b24-written-by-other-lambda", () => Show(a.Select(x => x + bias + bump()).ToArray())); Value("b24-bias-after", bias); // lambdas:delegate
+Batch24Cases.cs:67 Compiled Outcome("b24-written-by-itself", () => Show(a.Where(x => { calls++; return x > 1; }).ToArray())); Value("b24-calls-after", calls); // lambdas:delegate
+Batch24Cases.cs:69 Compiled Outcome("b24-compound-assignment", () => Show(a.Select(x => { total += x; return total; }).ToArray())); Value("b24-total-after", total); // lambdas:delegate
+Batch24Cases.cs:71 Compiled Outcome("b24-mutable-struct", () => Show(a.Select(x => x + counter.Next()).ToArray())); Value("b24-struct-after", counter.N); // lambdas:delegate
 Batch24Cases.cs:73 Compiled Outcome("b24-readonly-struct", () => Show(a.Select(x => x * pair.A + pair.B).ToArray()));
 Batch24Cases.cs:76 Compiled Outcome("b24-static-tick", () => Show(a.Select(x => x + Probe24.Tick()).ToArray())); Value("b24-static-counter", Probe24.Counter);
 Batch24Cases.cs:77 Compiled Outcome("b24-static-read-after-tick", () => Show(a.Select(x => Probe24.Counter * 100 + Probe24.Tick()).ToArray()));
 Batch24Cases.cs:78 Compiled Outcome("b24-static-const-and-table", () => Show(a.Select(x => Probe24.Table[x % Probe24.Table.Length] + Probe24.Limit).ToArray()));
-Batch24Cases.cs:79 Compiled Outcome("b24-static-sq", () => Show(a.Select(x => Probe24.Sq(x)).Sum()));
+Batch24Cases.cs:79 Compiled Outcome("b24-static-sq", () => Show(a.Select(x => Probe24.Sq(x)).Sum())); // lambdas:inlined
 Batch24Cases.cs:80 Compiled Outcome("b24-math", () => Show(n.Where(x => x != int.MaxValue).Select(x => Math.Abs(x) + Math.Max(x, 2)).ToArray()));
 Batch24Cases.cs:82 Compiled Outcome("b24-trace-where-select", () => Show(a.Where(x => Probe24.Trace("w", x) > 1).Select(x => Probe24.Trace("s", x * 2)).ToArray())); Value("b24-trace-where-select-log", TakeLog());
 Batch24Cases.cs:83 Compiled Outcome("b24-trace-count", () => Show(a.Count(x => Probe24.TraceIf("c", x, x > 2)))); Value("b24-trace-count-log", TakeLog());
@@ -2471,6 +2471,32 @@ Batch24Cases.cs:112 Compiled Outcome("b24-aggregate", () => Show(a.Aggregate(0L,
 Batch24Cases.cs:113 Compiled Outcome("b24-minby-maxby", () => Show(items.MinBy(x => x.Value)!.Name + items.MaxBy(x => x.Value)!.Name));
 Batch24Cases.cs:113 Compiled Outcome("b24-minby-maxby", () => Show(items.MinBy(x => x.Value)!.Name + items.MaxBy(x => x.Value)!.Name));
 Batch24Cases.cs:115 Compiled Func<int, int> countAbove = lim => a.Count(x => x > lim);
+Batch26Cases.cs:27 Compiled internal int Count() => Gen().Count(x => x > limit * 2); // lambdas:delegate
+Batch26Cases.cs:28 Compiled internal string List() => string.Join(",", Gen().Where(x => x >= limit * 2).ToArray()); // lambdas:delegate
+Batch26Cases.cs:34 Compiled static string Later26(int[] requests) { bool permitted = true; var decision = requests.GroupBy(x => permitted, (key, group) => key, Probe26.Refresh(ref permitted)).ToArray()[0]; return FamilyLog.Take() + ":" + (decision ? "allow" : "deny"); } // lambdas:inlined
+Batch26Cases.cs:35 Compiled static string LaterJoin26(int[] outer) { int t = 1; var rows = outer.Join(Probe26.Fresh(ref t), x => x + t, y => y, (x, y) => x * 10 + y).ToArray(); return FamilyLog.Take() + ":" + Show(rows) + " t=" + t; } // lambdas:inlined
+Batch26Cases.cs:38 Compiled static string InAlias26(int[] input) { int cutoff = 0; Func<int> update = () => { Unsafe.AsRef(in cutoff) = 2; return 0; }; int count = input.Count(x => x + update() > cutoff); return count + "/" + cutoff; } // lambdas:delegate
+Batch26Cases.cs:39 Compiled static string InImplicit26(int[] input) { int cutoff = 0; Func<int> update = () => { Probe26.Writable(cutoff) = 2; return 0; }; int count = input.Count(x => x + update() > cutoff); return count + "/" + cutoff; } // lambdas:delegate
+Batch26Cases.cs:40 Compiled static string RefReceiver26(int[] input) { int cutoff = 0; Func<int> update = () => { cutoff.Bump(); cutoff.Bump(); return 0; }; int count = input.Count(x => x + update() > cutoff); return count + "/" + cutoff; } // lambdas:delegate
+Batch26Cases.cs:43 Compiled [Obsolete("old")] static int ObsoleteContext26(int[] values) => values.Count(x => Probe26.Legacy(x)); // lambdas:delegate
+Batch26Cases.cs:50 Compiled Outcome("b26-const-double", () => Show(a.Select(x => x / Scale).ToArray())); // lambdas:delegate
+Batch26Cases.cs:51 Compiled Outcome("b26-const-long", () => Show(a.Select(x => x * Big * 1000000000).ToArray())); // lambdas:delegate
+Batch26Cases.cs:52 Compiled Outcome("b26-const-decimal", () => Show(a.Select(x => x / Dec).ToArray())); // lambdas:delegate
+Batch26Cases.cs:53 Compiled Outcome("b26-const-byte-overload", () => Show(a.Select(x => Probe26.Overload(Small)).ToArray())); // lambdas:delegate
+Batch26Cases.cs:54 Compiled Outcome("b26-const-float", () => Show(a.Select(x => x * Third).ToArray())); // lambdas:delegate
+Batch26Cases.cs:55 Compiled Outcome("b26-const-nan", () => Show(a.Select(x => x > NotANumber).ToArray())); // lambdas:delegate
+Batch26Cases.cs:56 Compiled Outcome("b26-const-char", () => Show(a.Select(x => x + Letter).ToArray())); // lambdas:delegate
+Batch26Cases.cs:57 Compiled Outcome("b26-const-string", () => Show(a.Select(x => Odd.Length + x).ToArray())); // lambdas:delegate
+Batch26Cases.cs:58 Compiled Outcome("b26-const-sbyte", () => Show(a.Select(x => x * Minus).ToArray())); // lambdas:delegate
+Batch26Cases.cs:59 Compiled Outcome("b26-const-negative-double", () => Show(a.Select(x => x - Negative).ToArray())); // lambdas:delegate
+Batch26Cases.cs:62 Compiled Outcome("b26-control-capture", () => Show(a.Where(x => x > limit).ToArray())); // lambdas:inlined
+Batch26Cases.cs:63 Compiled Outcome("b26-keyword-parameter", () => Show(a.Count(@event => @event > limit))); // lambdas:inlined
+Batch26Cases.cs:64 Compiled Outcome("b26-keyword-capture", () => Show(a.Where(@class => @class > @in).Select(@namespace => @namespace * @in).ToArray())); // lambdas:inlined
+Batch26Cases.cs:66 Compiled Outcome("b26-caller-argument", () => Show(a.Select(x => Probe26.Inspect(x + bias)).ToArray())); // lambdas:delegate
+Batch26Cases.cs:67 Compiled Outcome("b26-caller-member-line", () => Show(a.Select(x => Probe26.Origin(x)).ToArray())); // lambdas:delegate
+Batch26Cases.cs:68 Compiled Outcome("b26-caller-explicit-arguments", () => Show(a.Select(x => Probe26.OriginExplicit(x, "m", 7)).ToArray())); // lambdas:inlined
+Batch26Cases.cs:81 Compiled Outcome("b26-obsolete-under-pragma", () => Show(a.Count(x => Probe26.Legacy(x)))); // lambdas:delegate
+Batch26Cases.cs:84 Compiled Outcome("b26-after-pragma-restore", () => Show(a.Count(x => x > limit))); // lambdas:inlined
 CoreCases.cs:25 Compiled Line("where", a.Where(x => x > limit));
 CoreCases.cs:26 Compiled Line("where-index", a.Where((x, i) => x > i));
 CoreCases.cs:27 Compiled Line("select", a.Select(x => x * 2));
