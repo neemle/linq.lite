@@ -7,19 +7,20 @@ internal static class QueryPlanner
 {
     private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat;
     // Framework LINQ is identified by the resolved symbol: the type System.Linq.Enumerable or Queryable from the referenced framework assembly (name and
-    // ECMA public key token), never by its display name, so a type a project defines with the same name is its own code. Generators (Range, Repeat,
-    // Empty) are sources, not chain operators: an operator takes a sequence as its first parameter.
+    // the Microsoft public key token of the .NET libraries), never by its display name, so a type a project defines with the same name is its own code.
+    // IsFrameworkLinq is the audit predicate (FR-013: Generation is LINQ too, so Strict must flag Range, Repeat and Empty, called or used as method groups);
+    // IsLinq is the planner predicate: generators have no sequence to take part in a chain, so the planner treats them as sources.
     private static readonly string[] FrameworkLinqAssemblies = ["System.Linq", "System.Linq.Queryable", "System.Core"];
     private static readonly byte[] FrameworkKeyToken = [0xb0, 0x3f, 0x5f, 0x7f, 0x11, 0xd5, 0x0a, 0x3a];
 
-    internal static bool IsLinq(ISymbol? symbol)
+    internal static bool IsFrameworkLinq(ISymbol? symbol)
     {
-        if (symbol is not IMethodSymbol { ContainingType: { Name: "Enumerable" or "Queryable" } type } method) return false;
+        if (symbol is not IMethodSymbol { ContainingType: { Name: "Enumerable" or "Queryable" } type }) return false;
         if (type.ContainingNamespace is not { Name: "Linq", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } }) return false;
-        if (type.ContainingAssembly?.Identity is not { } identity || !FrameworkLinqAssemblies.Contains(identity.Name) || !identity.PublicKeyToken.AsSpan().SequenceEqual(FrameworkKeyToken)) return false;
-        var definition = method.ReducedFrom ?? method;
-        return definition.Parameters.Length > 0 && (definition.Parameters[0].Type is INamedTypeSymbol { TypeArguments.Length: > 0 } || definition.Parameters[0].Type.SpecialType == SpecialType.System_Collections_IEnumerable);
+        return type.ContainingAssembly?.Identity is { } identity && FrameworkLinqAssemblies.Contains(identity.Name) && identity.PublicKeyToken.AsSpan().SequenceEqual(FrameworkKeyToken);
     }
+
+    internal static bool IsLinq(ISymbol? symbol) => IsFrameworkLinq(symbol) && symbol is IMethodSymbol { Name: not ("Range" or "Repeat" or "Empty") };
     private static bool UsableType(ITypeSymbol type)
     {
         if (type is IArrayTypeSymbol array) return UsableType(array.ElementType);
@@ -164,6 +165,9 @@ internal static class QueryPlanner
         var takeLastAt = steps.FindIndex(s => s.Method.Name == "TakeLast");
         if (takeLastAt >= 0 && (takeLastAt != steps.Count - 2 || terminal is not ("ToArray" or "ToList")))
         { reason = "TakeLast emits after the source ends, so it is compiled only directly before ToArray or ToList (BCL fallback otherwise)"; return false; }
+        // The first element of a sequence is always distinct, and the BCL answers Distinct().Any()/First()/FirstOrDefault() from it without building the set
+        // (so it never calls a comparer either): without a comparer the Distinct stage has no effect on these terminals.
+        var distinctFirstOnly = steps.Count == 2 && steps[0].Method.Name == "Distinct" && steps[0].Args.Count == 0 && terminal is "Any" or "First" or "FirstOrDefault" && steps[1].Args.Count == 0;
         var secondFirst = steps.FindIndex(s => s.Method.Name is "Intersect" or "Except" or "IntersectBy" or "ExceptBy");
         if (secondFirst >= 0 && (steps.Any(s => s.Method.Name is "Take" or "TakeWhile" or "TakeLast") || terminal is "ElementAt" or "ElementAtOrDefault"))
         { reason = "the second sequence is consumed on the first MoveNext, and a Take, TakeWhile, TakeLast or an invalid ElementAt index can end the query before that (BCL fallback)"; return false; }
@@ -252,6 +256,7 @@ internal static class QueryPlanner
         var tailPrepends = new StringBuilder();
         var tailAppends = new StringBuilder();
         var tailDecls = new StringBuilder();
+        var takeJumps = new StringBuilder();
         var setBuilding = new StringBuilder();
         for (var i = 0; i < steps.Count; i++)
         {
@@ -334,10 +339,10 @@ internal static class QueryPlanner
             var comparer = comparerAt >= 0 && args.Count > comparerAt ? $"__arg{i}_{comparerAt}" : string.Empty;
             var setOf = $"global::System.Collections.Generic.HashSet<{TypeName(name is "DistinctBy" or "UnionBy" or "IntersectBy" or "ExceptBy" ? step.Method.TypeArguments[1] : step.Input)}>";
             if (i == 0 && name is "Concat" or "Union" or "UnionBy" or "Zip") init.AppendLine("global::System.ArgumentNullException.ThrowIfNull(__arg0_0, \"second\");");
-            if (name == "Distinct" && i == 0 && sourceType is IArrayTypeSymbol { Rank: 1 })
-                // BCL builds the set from the array and so presizes it to the array length; do the same for arrays up to 16384 elements (a larger array may hold few distinct values, and the table would be wasted).
+            if (name == "Distinct" && i == 0 && steps.Count == 2 && terminal is "ToArray" or "ToList" or "Count" && sourceType is IArrayTypeSymbol { Rank: 1 })
+                // BCL builds the set from the array and so presizes it to the array length when the whole set is materialized (ToArray, ToList, Count); do the same for arrays up to 16384 elements, never for a short-circuiting chain (a larger array may hold few distinct values, and the table would be wasted).
                 init.AppendLine($"var __set{i} = new {setOf}(__source.Length <= 16384 ? __source.Length : 0{(comparer.Length == 0 ? string.Empty : ", " + comparer)});");
-            else if (name is "Distinct" or "DistinctBy" or "Union" or "UnionBy") init.AppendLine($"var __set{i} = new {setOf}({comparer});");
+            else if (name is "Distinct" or "DistinctBy" or "Union" or "UnionBy") { if (!(distinctFirstOnly && name == "Distinct")) init.AppendLine($"var __set{i} = new {setOf}({comparer});"); }
             if (name is "Intersect" or "Except" or "IntersectBy" or "ExceptBy")
             {
                 // BCL reads the whole second sequence into the set on the first MoveNext, before the first sequence is enumerated.
@@ -372,7 +377,8 @@ internal static class QueryPlanner
             var indexed = name is "Where" or "Select" && step.Parameters[0].Type is INamedTypeSymbol dt && dt.DelegateInvokeMethod!.Parameters.Length == 2;
             if (indexed) init.AppendLine($"int __index{i} = -1;");
             if (name is "Skip" or "Take") init.AppendLine($"int __remaining{i} = __arg{i}_0;");
-            if (name == "Take") { init.AppendLine($"if (__remaining{i} <= 0) goto __done;"); takeCount++; }
+            // The jump over an empty Take comes after every eager validation (BCL validates all arguments when the chain is built) and after the prepended elements.
+            if (name == "Take") { takeJumps.AppendLine($"if (__remaining{i} <= 0) goto __done;"); takeCount++; }
             if (i == steps.Count - 1) break;
             var target = bufferCount != 0 && i < bufferStart ? prefixOperations : operations;
             var next = bufferCount != 0 && i < bufferStart ? "__prefix_next" : "__next";
@@ -385,7 +391,7 @@ internal static class QueryPlanner
                 case "SelectMany": target.AppendLine($"foreach (var __many{i} in __arg{i}_0({current})) {{"); current = $"__many{i}"; break;
                 case "TakeWhile": target.AppendLine($"if (!__arg{i}_0({current})) goto {(ReferenceEquals(target, prefixOperations) ? "__prefix_break" : "__done")};"); break;
                 case "SkipWhile": target.AppendLine($"if (__skipping{i}) {{ if (__arg{i}_0({current})) goto {next}; __skipping{i} = false; }}"); break;
-                case "Distinct": case "Union": target.AppendLine($"if (!__set{i}.Add({current})) goto {next};"); break;
+                case "Distinct": case "Union": if (!distinctFirstOnly) target.AppendLine($"if (!__set{i}.Add({current})) goto {next};"); break;
                 case "DistinctBy": target.AppendLine($"if (!__set{i}.Add(__arg{i}_0({current}))) goto {next};"); break;
                 case "UnionBy": target.AppendLine($"if (!__set{i}.Add(__arg{i}_1({current}))) goto {next};"); break;
                 case "Intersect": target.AppendLine($"if (!__set{i}.Remove({current})) goto {next};"); break;
@@ -416,6 +422,23 @@ internal static class QueryPlanner
             helper = $"internal static {sortedType}[] Query{id}({sortedType}[] __source) {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); var __sorted = new {sortedType}[__source.Length]; global::System.Array.Copy(__source, __sorted, __source.Length); global::System.Array.Sort(__sorted);{(steps[0].Method.Name == "OrderDescending" ? " global::System.Array.Reverse(__sorted);" : string.Empty)} return __sorted; }}";
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({SourceText(cursor)})");
             reason = "integral Order/OrderDescending: one exact-size copy sorted in place";
+            return true;
+        }
+        // Chunk directly on an array: no user code runs between the reads, so each chunk is one exact-size copy (the streaming growth policy of the general
+        // path allocates a doubling prefix of the first chunk that the BCL does not allocate for an array source).
+        if (steps.Count == 2 && steps[0].Method.Name == "Chunk" && terminal is "ToArray" or "ToList" && sourceType is IArrayTypeSymbol { Rank: 1 })
+        {
+            var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
+            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            var chunkType = TypeName(steps[0].Input);
+            var toList = terminal == "ToList";
+            helper = $"internal static {TypeName(last.Method.ReturnType)} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); int __size = __arg0_0; if (__size < 1) throw new global::System.ArgumentOutOfRangeException(\"size\"); " +
+                $"int __chunks = __source.Length == 0 ? 0 : (int)(((long)__source.Length + __size - 1) / __size); " +
+                (toList ? $"var __result = new global::System.Collections.Generic.List<{chunkType}[]>(__chunks); " : $"var __result = new {chunkType}[__chunks][]; ") +
+                $"for (int __c = 0; __c < __chunks; __c++) {{ int __from = __c * __size; int __take = global::System.Math.Min(__size, __source.Length - __from); var __chunk = new {chunkType}[__take]; global::System.Array.Copy(__source, __from, __chunk, 0, __take); " +
+                (toList ? "__result.Add(__chunk); " : "__result[__c] = __chunk; ") + "} return __result; }";
+            replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
+            reason = "Chunk of an array: one exact-size copy per chunk";
             return true;
         }
         // TakeLast and SkipLast directly on an array: BCL slices by count without enumerating; one exact-size copy of the window is the same observable result.
@@ -465,8 +488,8 @@ internal static class QueryPlanner
         var resultType = TypeName(last.Method.ReturnType);
         var elementType = TypeName(last.Input);
         var body = new StringBuilder();
-        // Distinct().ToList(): the set already holds the elements in encounter order, so the list is built once with its exact capacity (as the BCL does).
-        var distinctList = steps.Count == 2 && steps[0].Method.Name == "Distinct" && terminal == "ToList";
+        // Distinct().ToList()/ToArray(): the set already holds the elements in encounter order (nothing is removed), so the result is built once with its exact size.
+        var distinctList = steps.Count == 2 && steps[0].Method.Name == "Distinct" && terminal is "ToList" or "ToArray" && !distinctFirstOnly;
         if (takeLastAt >= 0 || distinctList) { /* the queue or the set is the result: no builder or list */ }
         else if (terminal == "ToArray") body.AppendLine($"var __result = new global::LinqLiteArrayBuilder<{elementType}>();");
         else if (terminal == "ToList") body.AppendLine($"var __result = new global::System.Collections.Generic.List<{elementType}>();");
@@ -482,11 +505,12 @@ internal static class QueryPlanner
         }
         else if (terminal is "Single" or "Last" or "LastOrDefault") body.AppendLine($"bool __found = false; {elementType} __result = default!;");
         else if (terminal is "MinBy" or "MaxBy") body.AppendLine($"bool __found = false; {elementType} __result = default!; {TypeName(last.Method.TypeArguments[1])} __bestKey = default!;");
-        var releaseGuard = terminal == "ToArray" && takeLastAt < 0 ? body.Length : -1;
+        var releaseGuard = terminal == "ToArray" && takeLastAt < 0 && !distinctList ? body.Length : -1;
         body.Append(tailDecls);
         body.Append(init);
         body.Append(setBuilding);
         body.Append(tailPrepends);
+        body.Append(takeJumps);
         if (zip) body.AppendLine($"var __second = ({TypeName(zipSecondType!)})__arg0_0;");
         if (group)
         {
@@ -636,6 +660,7 @@ internal static class QueryPlanner
             case "FirstOrDefault": body.AppendLine("return default!;"); break;
             case "Last": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
             case "Single": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
+            case "ToArray" when distinctList: body.AppendLine($"var __distinct = new {elementType}[__set0.Count]; __set0.CopyTo(__distinct); return __distinct;"); break;
             case "ToArray": body.AppendLine(takeLastTail ? $"return __queue{takeLastAt}.ToArray();" : "return __result.ToArray();"); break;
             case "ToList" when distinctList: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__set0);"); break;
             case "ToList" when takeLastTail: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__queue{takeLastAt});"); break;

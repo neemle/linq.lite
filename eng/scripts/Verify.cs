@@ -173,6 +173,16 @@ try
     Assert(CorpusOutput(ownSoft).Contains("minby:7") && CorpusOutput(ownSoft).Contains("explicit:7"), "source-defined System.Linq.Enumerable was not called: " + string.Join("|", CorpusOutput(ownSoft)));
     using var ownReport = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(ownSoft, "report.json")));
     Assert(!ownReport.RootElement.GetProperty("queries").EnumerateArray().Any(q => q.GetProperty("status").GetString() == "Compiled"), "a project-defined LINQ call was compiled: " + ownReport.RootElement);
+    // Generators are sources for the planner but still LINQ for the Strict audit (FR-013): Soft runs them unchanged, Strict reports LL9002 for each use.
+    foreach (var (name, expectedUses) in new[] { ("CorpusStrictRange", 4), ("CorpusStrictRangeGroup", 1) })
+    {
+        var generatorBaseline = CorpusBuild(name, "Baseline", "supported");
+        var generatorSoft = CorpusBuild(name, "Soft", "supported");
+        Assert(CorpusOutput(generatorBaseline).SequenceEqual(CorpusOutput(generatorSoft)), name + " Soft output changed");
+        var generatorStrict = ProcessDotnet(host, "Strict", Path.Combine(root, "tests/CompilerIntegration", name), Path.Combine(artifacts, name + "-Strict"), "supported");
+        var audit = Lines(generatorStrict.Stderr).Where(line => line.Contains("LL9002", StringComparison.Ordinal)).ToArray();
+        Assert(generatorStrict.ExitCode != 0 && audit.Length == expectedUses, $"{name} Strict: exit {generatorStrict.ExitCode}, {audit.Length} LL9002 lines, expected {expectedUses}\n{generatorStrict.Stdout}\n{generatorStrict.Stderr}");
+    }
     Run(0, "build", Path.Combine(root, "tests/ProviderContracts/ProviderContracts.csproj"));
     Run(0, "build", Path.Combine(root, "tests/ProviderContracts.Tree/ProviderContracts.Tree.csproj"));
     Run(0, "build", Path.Combine(root, "tests/ConsumerSample/ConsumerSample.csproj"));

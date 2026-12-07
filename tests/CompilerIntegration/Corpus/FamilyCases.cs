@@ -299,6 +299,38 @@ internal static partial class Program
         foreach (var rangeValue in Enumerable.Range(1, 4).Where(y => y > 2).Select(y => y + 100)) Console.WriteLine("range-foreach:" + rangeValue);
         Value("empty-count", Enumerable.Empty<int>().Select(y => y).Count());
 
+        // Round 5 (section 803, batch 11): jumps after validations, prepends before the empty jump, array and interface Reverse, survivors
+        Line("zero-take-prepend", a.Take(0).Prepend(2).ToArray());
+        Line("zero-take-append-prepend-run", a.OrderBy(x => x).Take(0).Append(1).Prepend(2).Append(3).ToList());
+        Line("zero-take-defaultifempty", a.Take(0).DefaultIfEmpty(5).ToArray());
+        Line("zero-take-chunk", a.Take(0).Chunk(3).ToArray().Select(c => string.Join("+", c)));
+        int zeroChunk = 0;
+        ErrorP("zero-take-chunk-zero", () => a.Take(0).Chunk(zeroChunk).ToArray());
+        ErrorP("zero-take-chunk-negative", () => a.Take(0).Chunk(-1).ToList());
+        ErrorP("zero-take-chunk-null-source", () => ((int[])null).Take(0).Chunk(zeroChunk).ToArray());
+        Line("chunk-huge-size", a.Chunk(int.MaxValue).ToArray().Select(c => string.Join("+", c)));
+        Line("chunk-grow-mid-throw-free", a.Select(x => x + 1).Chunk(5).ToArray().Select(c => string.Join("+", c)));
+        Value("partial-chunk-throw", Pooled(pool, () => a.Select(x => x == 3 ? throw new ReviewProbe() : x).Chunk(2).ToArray().Length));
+        Line("distinct-list-order", words.Distinct().ToList());
+        Line("distinct-list-order-ints", a.Distinct().ToList());
+        Line("distinct-list-comparer-order", a.Distinct(trace).ToList()); Value("distinct-list-comparer-order-log", FamilyLog.Take());
+        long[] longs = { 1, 2 };
+        Line("conversion-append", longs.Append(7).ToArray());
+        Line("conversion-prepend", longs.Prepend(7).ToList());
+        Line("conversion-defaultifempty", longs.Where(x => x > 5).DefaultIfEmpty(3).ToArray());
+        double[] doubles = { 0.5 };
+        Line("conversion-defaultifempty-double", doubles.Where(x => x > 5).DefaultIfEmpty(1).ToArray());
+        IEnumerable<object> objectSequence = new object[] { 1, "a" };
+        Line("conversion-prepend-object", objectSequence.Prepend("first").ToArray());
+        Line("repeat-generic", Enumerable.Repeat((IEnumerable<int>)a, 2).SelectMany(x => x).ToArray());
+        Line("repeat-array-payload", Enumerable.Repeat(b, 2).Select(x => x.Length).ToArray());
+        Line("reverse-array-extension", a.Reverse());
+        Line("reverse-array-static", Enumerable.Reverse(a));
+        Line("reverse-interface", ((IEnumerable<int>)a).Reverse());
+        Line("reverse-interface-static", Enumerable.Reverse((IEnumerable<int>)a));
+        Line("reverse-array-select", a.Reverse().Select(x => x * 2).ToArray());
+        Line("reverse-interface-select", ((IEnumerable<int>)a).Reverse().Select(x => x + 1).ToList());
+
         // Shapes that stay on the BCL (documented fallbacks): re-entering the loop after the source ended, or index/range arguments
         Line("append", a.Append(9).ToArray());
         Line("prepend", a.Prepend(9).Select(x => x + 1).ToArray());
