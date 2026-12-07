@@ -1,0 +1,9 @@
+# The build context is the repository root; only what the stages COPY enters the build.
+*
+!global.json
+!Directory.Build.props
+!build
+!src/Linq.Lite.Build
+!samples
+**/bin
+**/obj

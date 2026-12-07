@@ -1,8 +1,54 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0.100@sha256:c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71
-RUN apt-get update && apt-get install -y --no-install-recommends clang zlib1g-dev && rm -rf /var/lib/apt/lists/*
-RUN mkdir /seed /opt/aot-feed && \
-    printf '%s\n' '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><PublishAot>true</PublishAot><IsAotCompatible>true</IsAotCompatible><EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer></PropertyGroup></Project>' > /seed/seed.csproj && \
-    printf '%s\n' 'System.Console.WriteLine("seed");' > /seed/Program.cs && \
-    case "$(uname -m)" in aarch64) rid=linux-arm64 ;; x86_64) rid=linux-x64 ;; *) exit 1 ;; esac && \
-    dotnet publish /seed/seed.csproj -c Release -r "$rid" -p:PublishAot=true -p:NuGetAudit=false && \
-    find /root/.nuget/packages -name '*.nupkg' -exec cp '{}' /opt/aot-feed/ \;
+# LINQ-97 NativeAOT demo (replaces the LINQ-24 apt-based toolchain image). One multi-stage recipe; docker/test/runner/Aot.cs builds its targets with the runner command
+# `aot-demo` / `bench` (the only runner code that may run `docker build`). The build stages have the network (base-image pull, NuGet restore of the ILCompiler packs, which is the
+# AOT toolchain of the build stage); every stage the demo runs from (`lib`, `baseline`) is FROM scratch with ONE file and no network.
+#
+# Base: the Microsoft Alpine (musl) NativeAOT SDK image of the SDK pinned in global.json (clang, build-base, zlib-dev preinstalled). Its digest is the multi-architecture index digest.
+#   targets: lib       the demo rewritten by Linq.Lite, one static native file, FROM scratch
+#            baseline  the same source through plain System.Linq, one static native file, FROM scratch
+#            negative  an AOT-unsafe program that MUST fail to publish (IL3050): the proof's own control
+#            instr     measurement only (never shipped): both binaries with their debug files plus valgrind and binutils for instruction counts
+ARG RID=linux-musl-x64
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0.100-alpine3.22-aot@sha256:cef9de08b4c93f6c6ae0aca4e5297432827ec2c6c36d4610a40b27161dbcb026 AS toolchain
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+WORKDIR /src
+COPY global.json Directory.Build.props ./
+
+# The rewrite host is a build tool: built normally (JIT), then reused by the AOT publish of the demo.
+FROM toolchain AS host
+COPY build build
+COPY src/Linq.Lite.Build src/Linq.Lite.Build
+RUN dotnet build src/Linq.Lite.Build/Linq.Lite.Build.csproj -c Release -p:NuGetAudit=false
+
+FROM host AS publish-lib
+ARG RID
+COPY samples/LinqLiteDemo samples/LinqLiteDemo
+RUN dotnet publish samples/LinqLiteDemo/LinqLiteDemo.csproj -c Release -r ${RID} -p:PublishAot=true -p:StaticExecutable=true -p:LinqLiteUseExistingHost=true -p:TreatWarningsAsErrors=true -o /out
+
+FROM toolchain AS publish-baseline
+ARG RID
+COPY samples/LinqLiteDemo samples/LinqLiteDemo
+COPY samples/LinqLiteDemoBaseline samples/LinqLiteDemoBaseline
+RUN dotnet publish samples/LinqLiteDemoBaseline/LinqLiteDemoBaseline.csproj -c Release -r ${RID} -p:PublishAot=true -p:StaticExecutable=true -p:TreatWarningsAsErrors=true -o /out
+
+FROM toolchain AS negative
+ARG RID
+COPY samples/AotNegative samples/AotNegative
+RUN dotnet publish samples/AotNegative/AotNegative.csproj -c Release -r ${RID} -p:PublishAot=true -p:StaticExecutable=true -p:TreatWarningsAsErrors=true -o /out
+
+FROM toolchain AS instr
+RUN apk add --no-cache valgrind
+COPY --from=publish-lib /out/LinqLiteDemo /measure/lib
+COPY --from=publish-lib /out/LinqLiteDemo.dbg /measure/lib.dbg
+COPY --from=publish-baseline /out/LinqLiteDemoBaseline /measure/baseline
+COPY --from=publish-baseline /out/LinqLiteDemoBaseline.dbg /measure/baseline.dbg
+
+FROM scratch AS baseline
+COPY --from=publish-baseline /out/LinqLiteDemoBaseline /linq-lite-demo
+USER 65532:65532
+ENTRYPOINT ["/linq-lite-demo"]
+
+FROM scratch AS lib
+COPY --from=publish-lib /out/LinqLiteDemo /linq-lite-demo
+USER 65532:65532
+ENTRYPOINT ["/linq-lite-demo"]

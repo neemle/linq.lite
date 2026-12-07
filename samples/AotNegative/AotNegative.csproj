@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Negative control of the NativeAOT proof: this program builds a generic type from a runtime type, which NativeAOT cannot guarantee (IL3050). The Dockerfile target `negative`
+       publishes it with warnings as errors and the runner requires that the publish FAILS with IL3050; a build that accepts it would mean the proof checks nothing. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+</Project>

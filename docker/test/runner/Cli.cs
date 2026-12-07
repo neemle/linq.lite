@@ -20,8 +20,9 @@ internal static class Cli
         return word switch
         {
             "tripwire" => Tripwire.Run(root),
-            "aot-bootstrap" => Aot.Bootstrap(root),
-            "aot-proof" => Aot.Proof(root),
+            "aot-demo" => Aot.Demo(root),
+            "bench" => Aot.Measure(root).Code,
+            "bench-publish" => Aot.Publish(root),
             "self-check" => SelfCheck.Run(root, SelfCheck.Slice.Full),
             "self-check-core" => SelfCheck.Run(root, SelfCheck.Slice.Core),
             "self-check-verdict" => SelfCheck.Run(root, SelfCheck.Slice.Verdict),
@@ -110,17 +111,36 @@ internal static class Cli
             }
             catch (Exception) { Console.Error.WriteLine("runner: cannot create results directory"); return 1; }
 
-            var exchange = stage is "unit" or "security";
+            var shardStage = Core.ShardStages.Contains(stage);
+            var exchange = stage is "unit" or "security" || shardStage;
             var resultsDestination = "/tmp/results-" + Path.GetFileName(parent);
             var mounts = new List<string> { Core.Mount(root, "/source", true), Core.Mount(tool, "/tool", true) };
             if (exchange) mounts.Add(Core.Mount(results, resultsDestination, false));
+            if (stage == "integration-gate")
+            {
+                // The shard files of the shard jobs (written by this runner into artifacts/shards, or downloaded there by the workflow), read-only.
+                var shards = Path.Combine(root, "artifacts", "shards");
+                if (!Directory.Exists(shards)) { Console.Error.WriteLine("runner: artifacts/shards does not exist: run the integration-1 ... integration-" + Core.ShardCount + " stages first"); return 1; }
+                mounts.Add(Core.Mount(shards, "/shards", true));
+            }
             var command = new List<string> { "dotnet", "run", "/tool/RunnerTools.cs", "--", "stage", stage };
             if (exchange) command.Add(resultsDestination);
             var (status, output) = DockerClient.Stream(Core.ContainerArgv(Pin.ImageRef, mounts, command, interactive: false));
             if (interrupted) { Cleanup(); return 130; }
             if (status is 125 or 126 or 127 && !output.StartsWith("RUNNER-STAGE-START", StringComparison.Ordinal) && !output.Contains("\nRUNNER-STAGE-START"))
                 Console.Error.WriteLine($"runner: docker run failed (exit {status})");
-            if (status == 0 && exchange)
+            if (status == 0 && shardStage)
+            {
+                // The shard file is data of a container that ran the corpus: one regular file of the expected name and a bounded size, copied byte for byte (the gate parses and checks it).
+                var source = Path.Combine(results, $"shard-{stage[^1]}.json");
+                var info = new FileInfo(source);
+                if (!info.Exists || info.LinkTarget != null || info.Length is 0 or > 64 * 1024 * 1024) { Console.Error.WriteLine("runner: the shard file is missing, a link or of an unexpected size"); return 1; }
+                var destination = Path.Combine(root, "artifacts", "shards");
+                Directory.CreateDirectory(destination);
+                File.WriteAllBytes(Path.Combine(destination, info.Name), File.ReadAllBytes(source));
+                Console.WriteLine($"SHARD-FILE: artifacts/shards/{info.Name} ({info.Length} bytes)");
+            }
+            else if (status == 0 && exchange)
             {
                 // A fresh second container: no repository, no network, results and the same embedded tool both READ-ONLY, console on stdin.
                 var verdict = Core.ContainerArgv(Pin.ImageRef, [Core.Mount(results, "/results", true), Core.Mount(tool, "/tool", true)],

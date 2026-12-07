@@ -8,7 +8,25 @@ using System.Text.Json;
 
 try
 {
-    if (args.Length != 1) throw new ArgumentException("expected repository root");
+    // Slices of one script (CI runs them as separate jobs, see docs/ci.md): "fixtures" (the first fixture builds), "shard:K" (the corpus sites of shard K, differential Baseline against Soft; writes the shard file),
+    // "gate" (merges the shard files: pinned status table, spec matrix, marker and Strict-set rules), "strict-set", "probe" (unsupported, source-defined and generator corpora, framework identity), "measure"
+    // (provider builds, efficiency gate, reflection gate), "audit" (the final-audit proofs and their planted mutants), "core" (fixtures, every shard, gate, strict-set, probe, measure: one process) and "all" (core and audit).
+    // Arguments: repository root, slice, and optionally the directory of the shard files (default artifacts/shards).
+    if (args.Length is not (1 or 2 or 3)) throw new ArgumentException("expected repository root, an optional slice and an optional shard directory");
+    var slice = args.Length >= 2 ? args[1] : "all";
+    const int ShardCount = 4; // equals Core.ShardCount of the runner; the gate also reads the count from every shard file
+    var shardSlice = slice.StartsWith("shard:", StringComparison.Ordinal) && int.TryParse(slice["shard:".Length..], out var shardNumber) && shardNumber >= 1 && shardNumber <= ShardCount ? shardNumber : 0;
+    if (slice is not ("all" or "core" or "audit" or "fixtures" or "gate" or "strict-set" or "probe" or "measure") && shardSlice == 0) throw new ArgumentException("unknown slice " + slice);
+    var whole = slice is "all" or "core";
+    var runFixtures = whole || slice == "fixtures";
+    var shardList = whole ? Enumerable.Range(1, ShardCount).ToArray() : shardSlice != 0 ? [shardSlice] : [];
+    var runGate = whole || slice == "gate";
+    var runStrictSet = whole || slice == "strict-set";
+    var runProbe = whole || slice == "probe";
+    var runMeasure = whole || slice == "measure";
+    var runAudit = slice is "all" or "audit";
+    var phase = Stopwatch.StartNew();
+    void Phase(string name) { Console.WriteLine($"PHASE {name}: {phase.Elapsed.TotalSeconds:F1} s"); phase.Restart(); }
     var root = Path.GetFullPath(args[0]);
     var host = Path.Combine(root, "src/Linq.Lite.Build/bin/Debug/net10.0/Linq.Lite.Build.dll");
     var fixture = Path.Combine(root, "tests/CompilerIntegration/Fixture");
@@ -17,7 +35,7 @@ try
     var statuses = 0;
     void Assert(bool condition, string message = "assertion failed")
     {
-        assertions++;
+        Interlocked.Increment(ref assertions);
         if (!condition) throw new AssertionException(message);
     }
     (int ExitCode, string Stdout, string Stderr) ProcessDotnet(params string[] arguments)
@@ -52,6 +70,7 @@ try
         var lines = normalized.Split(separators.ToCharArray());
         return separators.Contains(normalized[^1]) ? lines[..^1] : lines;
     }
+    if (runFixtures) {
     var baseline = Build("Baseline"); var soft = Build("Soft"); var strict = Build("Strict");
     var outputs = new[] { Lines(Run(0, Path.Combine(baseline, "Fixture.dll"))), Lines(Run(0, Path.Combine(soft, "Fixture.dll"))), Lines(Run(0, Path.Combine(strict, "Fixture.dll"))) };
     Assert(outputs[0].SkipLast(1).SequenceEqual(outputs[1].SkipLast(1)));
@@ -80,13 +99,17 @@ try
     Assert(!File.Exists(Path.Combine(strictBad, "Fixture.dll")));
     Console.WriteLine("PASS: differential results, null, allocation, generator, PDB documents, report determinism, provider modes, fail-closed Strict and stale output");
     Console.WriteLine($"baseline {outputs[0][^1]} optimized {outputs[1][^1]}");
+    var fixtureSources = new[] { soft, strict }.SelectMany(o => Directory.EnumerateFiles(o, "*.rewritten.cs", SearchOption.AllDirectories)).ToArray();
+    Assert(fixtureSources.Length > 0 && fixtureSources.Sum(ReflectionGate.ScanSource) == 0, "fixtures: no rewritten source, or the reflection gate found banned references in it");
+    Phase("fixture builds and differential");
+    }
 
-    string CorpusBuild(string name, string mode, string scenario, bool expectSuccess = true)
+    string CorpusBuild(string name, string mode, string scenario, bool expectSuccess = true, string? label = null)
     {
-        var directory = Path.Combine(root, "tests/CompilerIntegration", name);
-        var output = Path.Combine(artifacts, name.Replace('/', '-') + "-" + mode);
+        var directory = Path.IsPathRooted(name) ? name : Path.Combine(root, "tests/CompilerIntegration", name);
+        var output = Path.Combine(artifacts, (label ?? name).Replace('/', '-') + "-" + mode);
         var result = ProcessDotnet(host, mode, directory, output, scenario);
-        statuses++;
+        Interlocked.Increment(ref statuses);
         Assert((result.ExitCode == 0) == expectSuccess, $"{name} {mode}: exit {result.ExitCode}\n{result.Stdout}\n{result.Stderr}");
         if (expectSuccess)
             foreach (var filename in new[] { "Fixture.dll", "Fixture.pdb", "Fixture.runtimeconfig.json", "report.json" })
@@ -100,47 +123,128 @@ try
         (lines.Where(line => !line.StartsWith("allocation:", StringComparison.Ordinal)).ToArray(),
          lines.Where(line => line.StartsWith("allocation:", StringComparison.Ordinal)).Select(line => long.Parse(line["allocation:".Length..], System.Globalization.CultureInfo.InvariantCulture)).ToArray());
 
-    var corpus = new[] { CorpusBuild("Corpus", "Baseline", "supported"), CorpusBuild("Corpus", "Soft", "supported") };
-    using var corpusReport = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(corpus[1], "report.json")));
-    var queries = corpusReport.RootElement.GetProperty("queries").EnumerateArray().ToArray();
     var corpusDir = Path.Combine(root, "tests/CompilerIntegration/Corpus");
-    var entries = new List<string>();
-    foreach (var query in queries)
+    var shardDirectory = args.Length == 3 ? Path.GetFullPath(args[2]) : Path.Combine(artifacts, "shards");
+    // The corpus is partitioned by case file: a file that declares an entry method called from Program.cs is a case file, owned by the shard that the hash of its relative path selects (stable, no table to maintain);
+    // every other file (Program.cs, the strict-set host, support types) is compiled into every shard and its sites are owned by shard 1.
+    List<(string File, string[] Entries, int Shard)> Partition()
+    {
+        var program = File.ReadAllText(Path.Combine(corpusDir, "Program.cs"));
+        var result = new List<(string, string[], int)>();
+        foreach (var file in Directory.EnumerateFiles(corpusDir, "*.cs", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(corpusDir, f).Replace('\\', '/')).OrderBy(f => f, StringComparer.Ordinal))
+        {
+            var text = File.ReadAllText(Path.Combine(corpusDir, file));
+            var entries = file == "Program.cs" ? [] : Regex.Matches(text, @"\bstatic void (\w+)\(\)").Select(m => m.Groups[1].Value).Where(name => Regex.IsMatch(program, @"\b" + name + @"\(\);")).Distinct().ToArray();
+            var shard = entries.Length == 0 ? 1 : 1 + (int)(BitConverter.ToUInt32(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(file)), 0) % ShardCount);
+            result.Add((file, entries, shard));
+        }
+        return result;
+    }
+    var parts = Partition();
+    // What a shard file was computed from: the corpus, the compiler host and the runtime sources, and this script. A shard file of another tree (an old local run) is refused by the gate.
+    string TreeDigest()
+    {
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        var roots = new[] { "tests/CompilerIntegration/Corpus", "src/Linq.Lite.Build", "src/Linq.Lite", "eng/scripts/Verify.cs" };
+        foreach (var file in roots.SelectMany(r => File.Exists(Path.Combine(root, r)) ? [Path.Combine(root, r)] : Directory.EnumerateFiles(Path.Combine(root, r), "*", SearchOption.AllDirectories))
+                     .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')).Where(f => !f.Split('/').Any(c => c is "bin" or "obj") && (f.EndsWith(".cs", StringComparison.Ordinal) || f.EndsWith(".csproj", StringComparison.Ordinal))).OrderBy(f => f, StringComparer.Ordinal))
+        {
+            hash.AppendData(System.Text.Encoding.UTF8.GetBytes(file + "\0"));
+            hash.AppendData(File.ReadAllBytes(Path.Combine(root, file)));
+        }
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+    }
+    IEnumerable<string> Owned(int shard) => parts.Where(part => part.Entries.Length != 0 ? part.Shard == shard : shard == 1).Select(part => part.File);
+    string SiteFile(string location) => location[..location.LastIndexOf(':')];
+    int SiteLine(string location) => int.Parse(location[(location.LastIndexOf(':') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+    foreach (var shard in shardList)
+    {
+        // The fixture of a shard: the base files and its case files; the calls of the entry methods of the other shards are removed from Program.cs (on their own line positions, so no line number moves).
+        var shardFixtureDirectory = Path.Combine(artifacts, "corpus-shard-" + shard);
+        if (Directory.Exists(shardFixtureDirectory)) Directory.Delete(shardFixtureDirectory, true);
+        var removed = parts.Where(part => part.Entries.Length != 0 && part.Shard != shard).SelectMany(part => part.Entries).ToArray();
+        foreach (var part in parts.Where(part => part.Entries.Length == 0 || part.Shard == shard))
+        {
+            var target = Path.Combine(shardFixtureDirectory, part.File);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            var text = File.ReadAllText(Path.Combine(corpusDir, part.File));
+            if (part.File == "Program.cs") foreach (var name in removed) text = Regex.Replace(text, @"\b" + name + @"\(\);", "");
+            File.WriteAllText(target, text);
+        }
+        // The two builds are independent processes; they run side by side.
+        var corpusBuilds = new[] { Task.Run(() => CorpusBuild(shardFixtureDirectory, "Baseline", "supported", label: "corpus-shard-" + shard)), Task.Run(() => CorpusBuild(shardFixtureDirectory, "Soft", "supported", label: "corpus-shard-" + shard)) };
+        Task.WaitAll(corpusBuilds);
+        var corpus = corpusBuilds.Select(t => t.Result).ToArray();
+        Phase($"shard {shard}: corpus Baseline and Soft builds");
+        using var corpusReport = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(corpus[1], "report.json")));
+        var owned = Owned(shard).ToHashSet(StringComparer.Ordinal);
+        var queries = corpusReport.RootElement.GetProperty("queries").EnumerateArray().Where(q => owned.Contains(SiteFile(q.GetProperty("location").GetString()!))).ToArray();
+        // The case source states its own expectation: a line whose site stays on the BCL carries a trailing "// fallback" comment, every other line must compile.
+        // The pinned status table can be regenerated; this declaration is written next to the case, so a case that silently stops exercising its path fails here.
+        var markerFailures = new List<string>();
+        foreach (var siteLine in queries.GroupBy(q => q.GetProperty("location").GetString()!, StringComparer.Ordinal))
+        {
+            var text = Lines(File.ReadAllText(Path.Combine(corpusDir, SiteFile(siteLine.Key))))[SiteLine(siteLine.Key) - 1];
+            var declaredFallback = text.Contains("// fallback", StringComparison.Ordinal);
+            var fallsBack = siteLine.Any(q => q.GetProperty("status").GetString() == "Fallback");
+            if (declaredFallback != fallsBack) markerFailures.Add($"corpus line {siteLine.Key} {(fallsBack ? "stays on the BCL but does not declare // fallback" : "declares // fallback but compiles")}: {text.Trim()}");
+        }
+        Assert(markerFailures.Count == 0, string.Join("\n", markerFailures));
+        var compiled = queries.Count(q => q.GetProperty("status").GetString() == "Compiled");
+        var fallback = queries.Count(q => q.GetProperty("status").GetString() == "Fallback");
+        Console.WriteLine($"COVERAGE shard {shard}: compiled={compiled} fallback={fallback} of {queries.Length} ({owned.Count} files)");
+        foreach (var query in queries.Where(q => q.GetProperty("status").GetString() == "Fallback"))
+            Console.WriteLine("FALLBACK-REASON: " + query.GetProperty("location").GetString() + ": " + query.GetProperty("reason").GetString());
+        Assert(compiled + fallback == queries.Length && queries.Length >= 1, "shard " + shard + " reported no usable site");
+        var corpusResults = corpus.Select(c => SeparateAllocation(CorpusOutput(c))).ToArray();
+        Assert(corpusResults[0].Lines.SequenceEqual(corpusResults[1].Lines), $"corpus shard {shard} differential output changed: " + string.Join(" || ", corpusResults[0].Lines.Zip(corpusResults[1].Lines, (plain, rewritten) => plain == rewritten ? null : "plain=" + plain + " rewritten=" + rewritten).Where(line => line != null)));
+        Assert(corpusResults.All(result => result.Allocations.Length == 1), "expected one corpus allocation line per run");
+        var baselineAllocation = corpusResults[0].Allocations[0];
+        var softAllocation = corpusResults[1].Allocations[0];
+        Console.WriteLine($"corpus shard {shard} allocation: baseline {baselineAllocation} soft {softAllocation}");
+        // The reflection gate over the sources this shard generated (the measure job scans the ones of its own projects).
+        var shardSources = Directory.EnumerateFiles(corpus[1], "*.rewritten.cs", SearchOption.AllDirectories).ToArray();
+        Assert(shardSources.Length > 0 && shardSources.Sum(ReflectionGate.ScanSource) == 0, $"corpus shard {shard}: no rewritten source, or the reflection gate found banned references in it");
+        Assert(softAllocation <= baselineAllocation, $"corpus shard {shard} allocation: baseline {baselineAllocation} soft {softAllocation}");
+        // The shard file: what the gate merges. It names the files it owns, so a missing, duplicated or foreign file is detected there.
+        Directory.CreateDirectory(shardDirectory);
+        File.WriteAllText(Path.Combine(shardDirectory, $"shard-{shard}.json"), "{\"shard\":" + shard + ",\"shards\":" + ShardCount + ",\"tree\":\"" + TreeDigest() + "\",\"files\":" + JsonSerializer.Serialize(owned.OrderBy(f => f, StringComparer.Ordinal).ToArray()) + ",\"queries\":[" + string.Join(",", queries.Select(q => q.GetRawText())) + "]}\n");
+        Phase($"shard {shard}: differential, markers, shard file");
+    }
+    if (runGate)
+    {
+    // The merge of the shard files: every shard present once, the files exactly the partition of the corpus, the sites in one stable order (file, line, report order).
+    var treeDigest = TreeDigest();
+    var mergedQueries = new List<JsonElement>();
+    var seenFiles = new HashSet<string>(StringComparer.Ordinal);
+    for (var shard = 1; shard <= ShardCount; shard++)
+    {
+        var shardPath = Path.Combine(shardDirectory, $"shard-{shard}.json");
+        Assert(File.Exists(shardPath), "missing shard file " + shardPath + " (the job of that shard did not run or did not succeed)");
+        var shardDocument = JsonDocument.Parse(File.ReadAllBytes(shardPath));
+        Assert(shardDocument.RootElement.GetProperty("shard").GetInt32() == shard && shardDocument.RootElement.GetProperty("shards").GetInt32() == ShardCount, $"shard file {shard} names another shard or shard count");
+        Assert(shardDocument.RootElement.GetProperty("tree").GetString() == treeDigest, $"shard file {shard} was computed from another tree (corpus, compiler host, runtime sources or Verify.cs differ)");
+        var shardFiles = shardDocument.RootElement.GetProperty("files").EnumerateArray().Select(f => f.GetString()!).ToArray();
+        Assert(shardFiles.SequenceEqual(Owned(shard).OrderBy(f => f, StringComparer.Ordinal)), $"shard {shard} owns other files than the partition of the corpus assigns (the corpus changed after the shard ran?)");
+        foreach (var file in shardFiles) Assert(seenFiles.Add(file), "file in two shards: " + file);
+        foreach (var query in shardDocument.RootElement.GetProperty("queries").EnumerateArray())
+        {
+            Assert(shardFiles.Contains(SiteFile(query.GetProperty("location").GetString()!)), "shard " + shard + " reports a site of a file it does not own: " + query.GetProperty("location").GetString());
+            mergedQueries.Add(query);
+        }
+    }
+    Assert(seenFiles.SetEquals(parts.Select(part => part.File)), "the shards do not cover the corpus files exactly");
+    var queries = mergedQueries.Select((q, index) => (Query: q, Index: index)).OrderBy(x => SiteFile(x.Query.GetProperty("location").GetString()!), StringComparer.Ordinal).ThenBy(x => SiteLine(x.Query.GetProperty("location").GetString()!)).ThenBy(x => x.Index).Select(x => x.Query).ToArray();
+    var entries = queries.Select(query =>
     {
         var location = query.GetProperty("location").GetString()!;
-        var separator = location.LastIndexOf(':');
-        var source = Path.Combine(corpusDir, location[..separator]);
-        Assert(File.Exists(source), $"unexpected query location: {location}");
-        var line = int.Parse(location[(separator + 1)..], System.Globalization.CultureInfo.InvariantCulture);
-        var shape = Lines(File.ReadAllText(source))[line - 1].Trim();
-        entries.Add(location + " " + query.GetProperty("status").GetString() + " " + shape);
-    }
-    // The case source states its own expectation: a line whose site stays on the BCL carries a trailing "// fallback" comment, every other line must compile.
-    // The pinned status table can be regenerated; this declaration is written next to the case, so a case that silently stops exercising its path fails here.
-    var markerFailures = new List<string>();
-    foreach (var siteLine in queries.GroupBy(q => q.GetProperty("location").GetString()!, StringComparer.Ordinal))
-    {
-        var separator = siteLine.Key.LastIndexOf(':');
-        var text = Lines(File.ReadAllText(Path.Combine(corpusDir, siteLine.Key[..separator])))[int.Parse(siteLine.Key[(separator + 1)..], System.Globalization.CultureInfo.InvariantCulture) - 1];
-        var declaredFallback = text.Contains("// fallback", StringComparison.Ordinal);
-        var fallsBack = siteLine.Any(q => q.GetProperty("status").GetString() == "Fallback");
-        if (declaredFallback != fallsBack) markerFailures.Add($"corpus line {siteLine.Key} {(fallsBack ? "stays on the BCL but does not declare // fallback" : "declares // fallback but compiles")}: {text.Trim()}");
-    }
-    Assert(markerFailures.Count == 0, string.Join("\n", markerFailures));
-    var compiled = queries.Count(q => q.GetProperty("status").GetString() == "Compiled");
-    var fallback = queries.Count(q => q.GetProperty("status").GetString() == "Fallback");
-    Console.WriteLine($"COVERAGE: compiled={compiled} fallback={fallback} of {queries.Length}");
-    foreach (var query in queries.Where(q => q.GetProperty("status").GetString() == "Fallback"))
-        Console.WriteLine("FALLBACK-REASON: " + query.GetProperty("location").GetString() + ": " + query.GetProperty("reason").GetString());
-    Assert(compiled + fallback == queries.Length && queries.Length >= 80, corpusReport.RootElement.ToString());
-    var corpusResults = corpus.Select(p => SeparateAllocation(CorpusOutput(p))).ToArray();
-    Assert(corpusResults[0].Lines.SequenceEqual(corpusResults[1].Lines), "corpus differential output changed: " + string.Join(" || ", corpusResults[0].Lines.Zip(corpusResults[1].Lines, (plain, rewritten) => plain == rewritten ? null : "plain=" + plain + " rewritten=" + rewritten).Where(line => line != null)));
-    Assert(corpusResults.All(result => result.Allocations.Length == 1), "expected one corpus allocation line per run");
-    var baselineAllocation = corpusResults[0].Allocations[0];
-    var softAllocation = corpusResults[1].Allocations[0];
-    Console.WriteLine($"corpus allocation: baseline {baselineAllocation} soft {softAllocation}");
-    Assert(softAllocation <= baselineAllocation, $"corpus allocation: baseline {baselineAllocation} soft {softAllocation}");
-
+        return location + " " + query.GetProperty("status").GetString() + " " + Lines(File.ReadAllText(Path.Combine(corpusDir, SiteFile(location))))[SiteLine(location) - 1].Trim();
+    }).ToList();
+    var gateCompiled = queries.Count(q => q.GetProperty("status").GetString() == "Compiled");
+    var gateFallback = queries.Count(q => q.GetProperty("status").GetString() == "Fallback");
+    Console.WriteLine($"COVERAGE: compiled={gateCompiled} fallback={gateFallback} of {queries.Length}");
+    Assert(gateCompiled + gateFallback == queries.Length && queries.Length >= 80, "merged corpus sites: " + queries.Length);
+    Phase("gate: merge of the shard files");
     var statusFile = Path.Combine(corpusDir, "expected-status.txt");
     var actualStatus = string.Join("\n", entries) + "\n";
     if (Environment.GetEnvironmentVariable("CORPUS_UPDATE_STATUS") == "1")
@@ -171,9 +275,13 @@ try
     if (!matrixCurrent) Console.WriteLine("SPEC MATRIX ACTUAL BEGIN\n" + matrix.Document + "SPEC MATRIX ACTUAL END");
     Assert(matrix.Failures.Count == 0, "spec conformance matrix: " + string.Join(" | ", matrix.Failures.Take(40)) + (matrix.Failures.Count > 40 ? $" | and {matrix.Failures.Count - 40} more" : ""));
     Assert(matrixCurrent, "docs/spec-conformance.md differs from the generated matrix; copy the text between SPEC MATRIX ACTUAL BEGIN and END");
+    Phase("gate: status table and conformance matrix");
     var strictQueries = queries.Where(q => q.GetProperty("location").GetString()!.StartsWith("strict-set/", StringComparison.Ordinal)).ToArray();
     Assert(strictQueries.Length > 0, "strict-set must contain reported query sites");
     Assert(strictQueries.All(q => q.GetProperty("status").GetString() == "Compiled"), "strict-set contains non-Compiled query sites");
+    }
+    if (runStrictSet)
+    {
     var corpusStrict = CorpusBuild("Corpus/strict-set", "Strict", "supported");
     var strictBaseline = CorpusBuild("Corpus/strict-set", "Baseline", "supported");
     var strictResults = new[] { SeparateAllocation(CorpusOutput(strictBaseline)), SeparateAllocation(CorpusOutput(corpusStrict)) };
@@ -181,6 +289,10 @@ try
     Assert(strictResults.All(result => result.Allocations.Length == 1), "expected one strict-set allocation line per run");
     Assert(strictResults[1].Allocations[0] <= strictResults[0].Allocations[0], "strict-set allocation increased");
 
+    Phase("strict-set");
+    }
+    if (runProbe)
+    {
     var badBaseline = CorpusBuild("CorpusUnsupported", "Baseline", "unsupported");
     var badSoft = CorpusBuild("CorpusUnsupported", "Soft", "unsupported");
     CorpusBuild("CorpusUnsupported", "Strict", "unsupported", expectSuccess: false);
@@ -226,7 +338,10 @@ try
         var audit = Lines(generatorStrict.Stderr).Where(line => line.Contains("LL9002", StringComparison.Ordinal)).ToArray();
         Assert(generatorStrict.ExitCode != 0 && audit.Length == expectedUses, $"{name} Strict: exit {generatorStrict.ExitCode}, {audit.Length} LL9002 lines, expected {expectedUses}\n{generatorStrict.Stdout}\n{generatorStrict.Stderr}");
     }
+    Phase("unsupported, source-defined and generator corpora");
+    }
     // Final audit of the emitted assembly (ARCHITECT decision f91c3aec on LINQ-13, Strict scope floor e81e9fc1 on LINQ-8). Each proof builds a fixture project through the real MSBuild targets.
+    if (runAudit)
     {
         var auditRoot = Path.Combine(root, "tests/StrictAudit");
         string Obj(string project) => Path.Combine(auditRoot, project, "obj/Debug/net10.0");
@@ -449,7 +564,10 @@ try
         finally { if (Directory.Exists(mutantDirectory)) Directory.Delete(mutantDirectory, true); }
         foreach (var project in new[] { "GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "Generator", "DirectCall", "AuditAssertions", "SupportProbe" }) CleanProject(project);
         Assert(proofs.All(p => p.Passed), "final audit proofs failed:\n" + string.Join("\n", proofs.Where(p => !p.Passed).Select(p => p.Name + "\n" + p.Detail)));
+        Phase("final audit proofs and planted mutants");
     }
+    if (runMeasure)
+    {
     Run(0, "build", Path.Combine(root, "tests/ProviderContracts/ProviderContracts.csproj"));
     Run(0, "build", Path.Combine(root, "tests/ProviderContracts.Tree/ProviderContracts.Tree.csproj"));
     Run(0, "build", Path.Combine(root, "tests/ConsumerSample/ConsumerSample.csproj"));
@@ -512,7 +630,8 @@ try
     Console.WriteLine($"REFLECTION-GATE EXCLUDED: {treeName}: JIT-only IQueryable compatibility uses Expression/Queryable; banned-references={treeBanned}");
     Assert(treeBanned == 0, "tree assembly contains banned reflection member discovery");
     var banned = assemblyPaths.Sum(ReflectionGate.ScanAssembly);
-    var generatedFiles = Directory.EnumerateFiles(artifacts, "*.rewritten.cs", SearchOption.AllDirectories)
+    // The sources rewritten by the corpus shards and the fixtures are scanned in their own jobs (the shard and fixtures slices); this job scans the ones of the projects it builds, and those of artifacts when present (a one-process run).
+    var generatedFiles = (Directory.Exists(artifacts) ? Directory.EnumerateFiles(artifacts, "*.rewritten.cs", SearchOption.AllDirectories) : [])
         .Concat(Directory.EnumerateFiles(Path.Combine(root, "tests/ConsumerSample/obj"), "*.rewritten.cs", SearchOption.AllDirectories)).ToArray();
     Assert(generatedFiles.Length > 0, "no rewritten sources found");
     banned += generatedFiles.Sum(ReflectionGate.ScanSource);
@@ -531,7 +650,9 @@ try
         Assert(mutantBanned > 0, "reflection gate failed to catch mutant");
     }
     finally { Directory.Delete(mutant, true); }
-    Console.WriteLine("PASS: corpus differential output, status table, Strict set and rejection, allocation");
+    Phase("provider builds, efficiency measurement and reflection gate");
+    }
+    Console.WriteLine("PASS: slice " + slice + (whole ? " (fixtures, every corpus shard, gate, strict-set, probe, measure" + (runAudit ? ", audit" : "") + ")" : ""));
     Console.WriteLine($"verify: {assertions} assertions, {statuses} process-status checks");
     return 0;
 }
@@ -792,6 +913,75 @@ static class SpecMatrix
             return $"| {c.Name} | {mine.Count} | {mine.Count(s => s.Status == "Compiled")} | {mine.Count(s => s.Status == "Fallback")} | {status} |";
         }).ToList();
 
+        // Terminal x first-stage coverage (batch 20): which terminal operator of a chain meets which chain head, from the sites of the corpus. A cell is empty when no corpus row
+        // exists, and the status words are the same as above (a fallback with no designed reason is Unsupported).
+        var terminalNames = new[] { "Count", "LongCount", "Any", "All", "First", "FirstOrDefault", "Last", "LastOrDefault", "Single", "SingleOrDefault", "ElementAt", "ElementAtOrDefault", "Contains", "Min", "Max", "MinBy", "MaxBy", "Sum", "Average", "Aggregate", "ToArray", "ToList", "ToDictionary", "ToHashSet", "ToLookup", "SequenceEqual" };
+        var heads = new (string Name, Func<string, bool> Test)[]
+        {
+            ("Where", n => n == "Where"), ("Select", n => n == "Select"), ("Skip/Take", n => n is "Skip" or "Take" or "SkipWhile" or "TakeWhile" or "SkipLast" or "TakeLast"),
+            ("OrderBy", n => n is "OrderBy" or "OrderByDescending" or "Order" or "OrderDescending" or "ThenBy" or "ThenByDescending" or "Reverse"), ("Distinct", n => n is "Distinct" or "DistinctBy"),
+            ("Join", n => n is "Join" or "LeftJoin" or "RightJoin"), ("GroupJoin", n => n == "GroupJoin"), ("GroupBy", n => n == "GroupBy"),
+            ("set", n => n is "Union" or "UnionBy" or "Intersect" or "IntersectBy" or "Except" or "ExceptBy"), ("Concat/Zip", n => n is "Concat" or "Zip"),
+            ("Append/Prepend/DefaultIfEmpty/Chunk", n => n is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk"),
+        };
+        var headNames = new[] { "array", "List<T>", "IEnumerable<T>", "other source" }.Concat(heads.Select(h => h.Name)).Append("other stage").ToArray();
+        string Label(string signature)
+        {
+            var open = signature.IndexOf('(');
+            var inner = signature[(open + 1)..^1];
+            var parts = new List<string>(); var depth = 0; var startAt = 0;
+            for (var k = 0; k < inner.Length; k++)
+            {
+                if (inner[k] is '<' or '(') depth++; else if (inner[k] is '>' or ')') depth--;
+                else if (inner[k] == ',' && depth == 0) { parts.Add(inner[startAt..k].Trim()); startAt = k + 1; }
+            }
+            parts.Add(inner[startAt..].Trim());
+            var name = OperatorOf(signature);
+            var tags = new List<string>();
+            foreach (var p in parts.Skip(1))
+            {
+                string? tag = null;
+                if (p == "TSource") tag = "default";
+                else if (p == "TAccumulate") tag = "seed";
+                else if (p.StartsWith("Func<", StringComparison.Ordinal)) tag = p.EndsWith(", bool>", StringComparison.Ordinal) && !p.Contains("int,", StringComparison.Ordinal) ? "predicate" : name == "Aggregate" ? (p.StartsWith("Func<TAccumulate, TResult>", StringComparison.Ordinal) ? "result" : "function") : "selector";
+                else if (p.StartsWith("IEqualityComparer<", StringComparison.Ordinal) || p.StartsWith("IComparer<", StringComparison.Ordinal)) tag = "comparer";
+                else if (p == "Index") tag = "index";
+                if (tag != null && !tags.Contains(tag)) tags.Add(tag);
+            }
+            return tags.Count == 0 ? name : name + "(" + string.Join(", ", tags) + ")";
+        }
+        var labelOrder = terminalNames.SelectMany(t => enumerable.Where(o => o.Name == t).Select(o => Label(o.Signature))).Distinct(StringComparer.Ordinal).ToList();
+        var terminalCells = new Dictionary<(string Label, string Head), List<Site>>();
+        foreach (var site in sites.Where(x => x.Operators.Length != 0 && x.Operators.All(o => o.StartsWith("Enumerable.", StringComparison.Ordinal))))
+        {
+            var last = site.Operators[^1];
+            var label = terminalNames.Contains(OperatorOf(last)) ? Label(last) : "(foreach or deferred)";
+            var head = site.Operators.Length == 1
+                ? (site.Context.Contains("source-array") ? "array" : site.Context.Contains("source-list") ? "List<T>" : site.Context.Contains("source-enumerable") ? "IEnumerable<T>" : "other source")
+                : heads.FirstOrDefault(h => h.Test(OperatorOf(site.Operators[0]))).Name ?? "other stage";
+            if (!terminalCells.TryGetValue((label, head), out var cell)) terminalCells[(label, head)] = cell = [];
+            cell.Add(site);
+        }
+        string CellText(List<Site>? cell)
+        {
+            if (cell == null || cell.Count == 0) return "-";
+            var compiled = cell.Count(x => x.Status == "Compiled"); var fallback = cell.Count(x => x.Status == "Fallback"); var unexplained = cell.Count(x => x.Status == "Fallback" && UnexplainedReasons.Contains(x.Reason));
+            if (fallback == 0) return "C" + compiled;
+            if (compiled == 0) return unexplained == 0 ? "F" + fallback : "U" + fallback;
+            return $"M{compiled}C{fallback}F";
+        }
+        var terminalRows = new List<string>(); var terminalReasons = new List<string>();
+        var cellTotals = new Dictionary<string, int>(StringComparer.Ordinal) { ["C"] = 0, ["F"] = 0, ["U"] = 0, ["M"] = 0, ["empty"] = 0 };
+        foreach (var label in labelOrder.Append("(foreach or deferred)"))
+        {
+            var cells = headNames.Select(h => CellText(terminalCells.GetValueOrDefault((label, h)))).ToArray();
+            foreach (var c in cells) cellTotals[c == "-" ? "empty" : c[..1]]++;
+            terminalRows.Add($"| {label} | " + string.Join(" | ", cells) + " |");
+            foreach (var h in headNames)
+                foreach (var group in (terminalCells.GetValueOrDefault((label, h)) ?? []).Where(x => x.Status == "Fallback").GroupBy(x => x.Reason).OrderBy(g => g.Key, StringComparer.Ordinal))
+                    terminalReasons.Add($"- {label} x {h}: {group.Count()}x {(group.Key.Length > 150 ? group.Key[..150] + "..." : group.Key)}");
+        }
+
         text.AppendLine("# Spec conformance matrix");
         text.AppendLine();
         text.AppendLine("GENERATED by `eng/scripts/Verify.cs` (integration stage); the committed file must equal the generated text, so it cannot drift from the corpus. Do not edit by hand.");
@@ -839,6 +1029,20 @@ static class SpecMatrix
         text.AppendLine("| Construct | Corpus rows | Compiled | Fallback | Status |");
         text.AppendLine("|---|---|---|---|---|");
         foreach (var row in constructRows) text.AppendLine(row);
+        text.AppendLine();
+        text.AppendLine("## Terminal x first stage");
+        text.AppendLine();
+        text.AppendLine("Each corpus site of the synchronous operators is placed by its terminal operator (rows: the overload shape, from the pinned `Enumerable`) and by what the chain starts with (columns: the source type when the chain is the terminal alone, otherwise the first stage). Cells: `-` no corpus row; `Cn` n sites, all Compiled; `Fn` n sites, all Fallback by design; `Un` n sites, Fallback with no designed reason (Unsupported); `MaCbF` a Compiled and b Fallback sites. Chains that end without a terminal (a deferred iterator, a foreach) are in the last row.");
+        text.AppendLine();
+        text.AppendLine($"Cells: {cellTotals["C"]} Compiled, {cellTotals["M"]} mixed, {cellTotals["F"]} Fallback by design, {cellTotals["U"]} Unsupported, {cellTotals["empty"]} without a corpus row, of {labelOrder.Count * headNames.Length + headNames.Length}.");
+        text.AppendLine();
+        text.AppendLine("| Terminal | " + string.Join(" | ", headNames) + " |");
+        text.AppendLine("|---|" + string.Concat(headNames.Select(_ => "---|")));
+        foreach (var row in terminalRows) text.AppendLine(row);
+        text.AppendLine();
+        text.AppendLine("Fallback reasons by cell:");
+        text.AppendLine();
+        foreach (var reason in terminalReasons) text.AppendLine(reason);
         text.AppendLine();
         text.AppendLine("## Every overload of the listed operators");
         text.AppendLine();

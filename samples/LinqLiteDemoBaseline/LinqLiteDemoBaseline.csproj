@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The same source as LinqLiteDemo, compiled without the rewrite: plain System.Linq. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <NuGetAudit>false</NuGetAudit>
+    <AssemblyName>LinqLiteDemoBaseline</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup><Compile Include="../LinqLiteDemo/Program.cs" Link="Program.cs" /></ItemGroup>
+  <ItemGroup><DirectPInvoke Include="libc" /></ItemGroup>
+</Project>

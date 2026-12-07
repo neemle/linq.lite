@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The demo application: a few compiled operator families, rewritten by the Linq.Lite build host (Soft), published NativeAOT as one static file
+       (docker/aot/Dockerfile passes PublishAot, the musl runtime identifier and StaticExecutable). The twin LinqLiteDemoBaseline compiles the same Program.cs
+       without the rewrite, so the two outputs and the two benchmark tables can be compared. -->
+  <Import Project="../../build/Linq.Lite.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <LinqLiteMode>Soft</LinqLiteMode>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup><DirectPInvoke Include="libc" /></ItemGroup>
+  <Import Project="../../build/Linq.Lite.targets" />
+</Project>

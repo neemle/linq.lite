@@ -1,73 +1,306 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace LinqRunner;
 
-// LINQ-24 toolchain (its own decision, operator-initiated): the AOT proof image is built from docker/aot/Dockerfile (the one build recipe in the
-// tree; it needs the network for apt and the NuGet packs, so it is never part of a stage), then the proof runs OFFLINE from that image id.
-// This is the only runner code that may run `docker build`; the static scan of the stage code excludes this file and checks it separately.
+// LINQ-97: the NativeAOT demo and the measurements (replaces the LINQ-24 apt-based image and its operator-only commands). All three commands build the targets of
+// docker/aot/Dockerfile, so this file is the only runner code that may run `docker build` and the only one that gives a container network access (the build stages pull
+// the base image and restore the ILCompiler packs; every container that RUNS the demo is `--network none --read-only` from a FROM scratch image).
+//   aot-demo       negative control (an AOT-unsafe program must not publish), then the library and plain demo images: both run, the outputs are equal, the binary is one static file
+//   bench          the demo's benchmark in both images (plus instruction counts), a Markdown report, the job summary, and the failing allocation gate
+//   bench-publish  bench, then the report is committed to the `benchmarks` branch; only for a push to main (the job holds the only write permission of the workflow)
 internal static class Aot
 {
-    private const string ImageIdFile = "docker/aot/obj/image-id";
+    internal const string LibraryImage = "linq-lite-demo-lib";
+    internal const string PlainImage = "linq-lite-demo-baseline";
+    internal const string MeasureImage = "linq-lite-demo-instr";
+    private const string BinaryPath = "/linq-lite-demo";
 
-    // The image record is written on the host as the operator: no component of its path may be a symlink.
-    private static string? LinkedComponent(string root)
+    internal static readonly string[] RunIsolation =
+        ["--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "256", "--memory", "2g"];
+
+    // musl, because a glibc executable cannot be linked statically by the NativeAOT toolchain; the identifier is the architecture of the docker host.
+    internal static string? Rid() => RuntimeInformation.OSArchitecture switch { Architecture.X64 => "linux-musl-x64", Architecture.Arm64 => "linux-musl-arm64", _ => null };
+
+    private static (int Code, string Output) Build(string root, string target, string? tag, string rid)
     {
-        var path = root;
-        foreach (var part in new[] { "docker", "aot", "obj", "image-id" })
+        var argv = new List<string> { "build", "--progress=plain", "--file", Path.Combine(root, "docker", "aot", "Dockerfile"), "--target", target, "--build-arg", "RID=" + rid };
+        if (tag != null) { argv.Add("--tag"); argv.Add(tag); }
+        argv.Add(root);
+        return DockerClient.Run(argv);
+    }
+
+    private static (int Code, string Out, string Error) RunImage(string image, bool isolated, params string[] arguments)
+    {
+        var argv = new List<string> { "run", "--rm" };
+        if (isolated) argv.AddRange(RunIsolation); else argv.AddRange(["--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "256", "--memory", "2g"]);
+        argv.Add(image);
+        argv.AddRange(arguments);
+        return DockerClient.Capture(argv.ToArray());
+    }
+
+    // The negative control: the Dockerfile target `negative` publishes a program that builds a generic type from a runtime type; it must fail with IL3050, otherwise the proof proves nothing.
+    internal static string? NegativeControl(int code, string output) =>
+        code == 0 ? "the AOT-unsafe negative control was accepted: the publish must fail (IL3050)" :
+        output.Contains("IL3050", StringComparison.Ordinal) ? null : "the negative control failed, but not with IL3050 (another failure hides the check)";
+
+    private static bool Prepare(out string rid)
+    {
+        rid = Rid() ?? string.Empty;
+        if (rid.Length == 0) { Console.Error.WriteLine("runner: unsupported docker host architecture for the NativeAOT demo"); return false; }
+        if (DockerClient.Capture("info").Code != 0) { Console.Error.WriteLine("runner: Docker daemon unavailable"); return false; }
+        return true;
+    }
+
+    private static long? InspectNumber(string image, string format)
+    {
+        var inspect = DockerClient.Capture("image", "inspect", "--format", format, image);
+        return inspect.Code == 0 && long.TryParse(inspect.Out.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
+    }
+
+    // The one file of an image, copied out of a container that is created and never started.
+    private static byte[]? ExtractBinary(string image)
+    {
+        var create = DockerClient.Capture("create", image);
+        var id = create.Out.Trim();
+        if (create.Code != 0 || id.Length == 0) return null;
+        var file = Path.Combine(Cli.TempBase(), "linq-aot-bin." + Guid.NewGuid().ToString("N")[..8]);
+        try
         {
-            path = Path.Combine(path, part);
-            if (new FileInfo(path).LinkTarget != null || new DirectoryInfo(path).LinkTarget != null) return path;
+            var copy = DockerClient.Capture("cp", id + ":" + BinaryPath, file);
+            return copy.Code == 0 && File.Exists(file) ? File.ReadAllBytes(file) : null;
         }
+        finally
+        {
+            DockerClient.Capture("rm", id);
+            try { File.Delete(file); } catch (Exception) { }
+        }
+    }
+
+    internal static int Demo(string root)
+    {
+        if (!Prepare(out var rid)) return 1;
+        Console.WriteLine("AOT-DEMO: runtime identifier " + rid);
+        var negative = Build(root, "negative", null, rid);
+        if (NegativeControl(negative.Code, negative.Output) is { } controlFailure) { Console.Error.WriteLine("runner: " + controlFailure); return 1; }
+        Console.WriteLine("AOT-DEMO: negative control failed to publish with IL3050 as required");
+        foreach (var (target, image) in new[] { ("lib", LibraryImage), ("baseline", PlainImage) })
+            if (Build(root, target, image, rid).Code != 0) { Console.Error.WriteLine($"runner: the {target} image did not build"); return 1; }
+        var library = RunImage(LibraryImage, true);
+        var plain = RunImage(PlainImage, true);
+        if (library.Code != 0 || plain.Code != 0) { Console.Error.WriteLine($"runner: the demo container failed (library exit {library.Code}, plain exit {plain.Code}): {library.Error}{plain.Error}"); return 1; }
+        Console.Write(library.Out);
+        if (library.Out != plain.Out || library.Out.Length == 0) { Console.Error.WriteLine("runner: the library demo output differs from the plain build's output (or is empty)\n--- plain ---\n" + plain.Out); return 1; }
+        Console.WriteLine($"AOT-DEMO: the library image and the plain image print the same {library.Out.Split('\n').Length - 1} lines");
+        foreach (var (name, image) in new[] { ("library", LibraryImage), ("plain", PlainImage) })
+        {
+            var binary = ExtractBinary(image);
+            if (binary == null) { Console.Error.WriteLine($"runner: cannot extract the binary of the {name} image"); return 1; }
+            var (isStatic, detail) = Elf.Check(binary);
+            var layers = InspectNumber(image, "{{len .RootFS.Layers}}");
+            Console.WriteLine($"AOT-DEMO: {name} image {InspectNumber(image, "{{.Size}}")} bytes, binary {binary.Length} bytes, layers {layers}, ELF: {detail}");
+            if (!isStatic) { Console.Error.WriteLine($"runner: the {name} binary is not one static file: {detail}"); return 1; }
+            if (layers != 1) { Console.Error.WriteLine($"runner: the {name} image must hold exactly one layer (the single file), found {layers}"); return 1; }
+        }
+        Console.WriteLine("AOT-DEMO: PASS (static native binary, FROM scratch, output equal to the plain build)");
+        return 0;
+    }
+
+    // ---- measurements --------------------------------------------------------------------------------------------------------------------------------------------------------
+
+    private static readonly Regex Collected = new(@"Collected\s*:\s*(\d+)", RegexOptions.Compiled);
+
+    private static string FirstLine(string text) => text.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length != 0) ?? string.Empty;
+
+    // Dynamic instruction counts: callgrind counts every instruction of the whole process, so each workload is run twice (few and more iterations) and the difference is divided by the extra operations.
+    private static Bench.Counts Dynamic(BenchRun library)
+    {
+        var counts = new Bench.Counts(string.Empty, new Dictionary<string, double>(), new Dictionary<string, double>());
+        var libraryCounts = new Dictionary<string, double>(); var plainCounts = new Dictionary<string, double>();
+        const int Few = 2, More = 12;
+        foreach (var row in library.Rows)
+            foreach (var (binary, into) in new[] { ("/measure/lib", libraryCounts), ("/measure/baseline", plainCounts) })
+            {
+                var totals = new long[2];
+                for (var run = 0; run < 2; run++)
+                {
+                    var result = RunImage(MeasureImage, false, "valgrind", "--tool=callgrind", "--callgrind-out-file=/dev/null", binary, "instr", row.Name, (run == 0 ? Few : More).ToString(CultureInfo.InvariantCulture));
+                    var match = Collected.Match(result.Error + result.Out);
+                    if (result.Code != 0 || !match.Success)
+                        return counts with { Status = "unavailable: the tool did not run the NativeAOT binary (exit " + result.Code + "): " + FirstLine(result.Error + result.Out) };
+                    totals[run] = long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+                }
+                into[row.Name] = (totals[1] - totals[0]) / (double)(More - Few);
+            }
+        return new Bench.Counts("measured (deterministic)", libraryCounts, plainCounts);
+    }
+
+    // Static counts: the symbols of the debug file and the disassembly of the stripped binary; an instruction belongs to the symbol whose range holds its address.
+    internal static (long Instructions, int Symbols, List<(string Name, long Instructions)> PerSymbol) CountInstructions(string symbolTable, string disassembly, Func<string, bool> select)
+    {
+        var ranges = new List<(ulong Start, ulong End, string Name)>();
+        foreach (var line in symbolTable.Split('\n'))
+        {
+            var fields = line.Split(' ', 4, StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length < 4 || fields[2] is not ("t" or "T") || !select(fields[3].Trim())) continue;
+            if (ulong.TryParse(fields[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var start) && ulong.TryParse(fields[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var size) && size != 0)
+                ranges.Add((start, start + size, fields[3].Trim()));
+        }
+        ranges.Sort((a, b) => a.Start.CompareTo(b.Start));
+        var per = new long[ranges.Count];
+        foreach (var line in disassembly.Split('\n'))
+        {
+            var colon = line.IndexOf(":\t", StringComparison.Ordinal);
+            if (colon <= 0 || !ulong.TryParse(line.AsSpan(0, colon).Trim(), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var address)) continue;
+            int low = 0, high = ranges.Count - 1;
+            while (low <= high)
+            {
+                var middle = (low + high) / 2;
+                if (address < ranges[middle].Start) high = middle - 1;
+                else if (address >= ranges[middle].End) low = middle + 1;
+                else { per[middle]++; break; }
+            }
+        }
+        return (per.Sum(), ranges.Count, ranges.Select((r, i) => (r.Name, per[i])).Where(x => x.Item2 != 0).ToList());
+    }
+
+    private static Bench.StaticCounts Static()
+    {
+        string Tool(string binary, params string[] tool)
+        {
+            var result = RunImage(MeasureImage, false, tool.Concat([binary]).ToArray());
+            return result.Code == 0 ? result.Out : string.Empty;
+        }
+        var libraryDebug = Tool("/measure/lib.dbg", "nm", "-S", "-n", "--defined-only");
+        var plainDebug = Tool("/measure/baseline.dbg", "nm", "-S", "-n", "--defined-only");
+        var libraryCode = Tool("/measure/lib", "objdump", "-d", "--no-show-raw-insn");
+        var plainCode = Tool("/measure/baseline", "objdump", "-d", "--no-show-raw-insn");
+        if (libraryDebug.Length == 0 || plainDebug.Length == 0 || libraryCode.Length == 0 || plainCode.Length == 0)
+            return new Bench.StaticCounts("unavailable: nm or objdump could not read the binaries", 0, 0, 0, 0, []);
+        var lib = CountInstructions(libraryDebug, libraryCode, name => name.Contains("LinqLite", StringComparison.Ordinal));
+        var bcl = CountInstructions(plainDebug, plainCode, name => name.Contains("System_Linq_", StringComparison.Ordinal));
+        return new Bench.StaticCounts("measured", lib.Instructions, lib.Symbols, bcl.Instructions, bcl.Symbols, lib.PerSymbol.OrderByDescending(x => x.Instructions).Take(40).ToList());
+    }
+
+    private static string Facts(string key, string fallback = "unknown") => Environment.GetEnvironmentVariable(key) is { Length: > 0 } value ? value : fallback;
+
+    private static string CpuModel()
+    {
+        try { return File.ReadLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("model name", StringComparison.Ordinal))?.Split(':', 2)[1].Trim() ?? "unknown"; }
+        catch (Exception) { return "unknown"; }
+    }
+
+    // Measures both images. Returns the Markdown report and whether the gate passed; the process exit code is decided by the caller.
+    internal static (int Code, string Report) Measure(string root)
+    {
+        if (!Prepare(out var rid)) return (1, string.Empty);
+        foreach (var (target, image) in new[] { ("lib", LibraryImage), ("baseline", PlainImage) })
+            if (Build(root, target, image, rid).Code != 0) { Console.Error.WriteLine($"runner: the {target} image did not build"); return (1, string.Empty); }
+        // The measurement image is a tool (valgrind, binutils) and never shipped: if it cannot be built the report says so and the rest of the measurement stands.
+        var instrumented = Build(root, "instr", MeasureImage, rid).Code == 0;
+        // PERFMON: the narrowest capability that lets the binary open hardware counters when the VM exposes them; the container is still network-less and read-only.
+        string[] BenchArgv(string image) => ["run", "--rm", .. RunIsolation, "--cap-add", "PERFMON", image, "bench"];
+        var libraryRuns = new List<BenchRun>(); var plainRuns = new List<BenchRun>();
+        // Interleaved (library, plain, library, plain): a slow minute of the shared host hits both builds.
+        for (var pass = 0; pass < 2; pass++)
+            foreach (var (image, runs) in new[] { (LibraryImage, libraryRuns), (PlainImage, plainRuns) })
+            {
+                var result = DockerClient.Capture(BenchArgv(image));
+                var parsed = result.Code == 0 ? Bench.Parse(result.Out, out var error) : null;
+                if (parsed == null) { Console.Error.WriteLine($"runner: the benchmark of {image} failed (exit {result.Code}): {FirstLine(result.Error + result.Out)}"); return (1, string.Empty); }
+                runs.Add(parsed);
+            }
+        var library = Bench.Merge(libraryRuns); var plain = Bench.Merge(plainRuns);
+        var failures = Bench.Gate(library, plain);
+        var dynamic = instrumented ? Dynamic(library) : new Bench.Counts("unavailable: the measurement image (valgrind from the Alpine repository) did not build", new Dictionary<string, double>(), new Dictionary<string, double>());
+        var stat = instrumented ? Static() : new Bench.StaticCounts("unavailable: the measurement image did not build", 0, 0, 0, 0, []);
+        var facts = new Dictionary<string, string>
+        {
+            ["commit"] = Facts("GITHUB_SHA"), ["run"] = Facts("GITHUB_RUN_ID") + " (attempt " + Facts("GITHUB_RUN_ATTEMPT", "1") + ")", ["event"] = Facts("GITHUB_EVENT_NAME") + " " + Facts("GITHUB_REF"),
+            ["date (UTC)"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), ["runner"] = Facts("RUNNER_OS") + " " + Facts("RUNNER_ARCH") + ", image " + Facts("ImageOS") + " " + Facts("ImageVersion"),
+            ["cpu"] = CpuModel() + ", " + Environment.ProcessorCount.ToString(CultureInfo.InvariantCulture) + " logical processors", ["docker host architecture"] = RuntimeInformation.OSArchitecture.ToString(), ["runtime identifier"] = rid,
+        };
+        var report = Bench.Report(library, plain, dynamic, stat, facts, failures);
+        Console.WriteLine(report);
+        var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
+        if (!string.IsNullOrEmpty(summary) && Path.IsPathRooted(summary))
+        {
+            try { File.AppendAllText(summary, report + "\n"); } catch (Exception e) { Console.Error.WriteLine("runner: cannot write the job summary: " + e.Message); }
+        }
+        var directory = Path.Combine(root, "artifacts", "bench");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "latest.md"), report);
+        foreach (var failure in failures) Console.Error.WriteLine("runner: " + failure);
+        return (failures.Count == 0 ? 0 : 1, report);
+    }
+
+    // ---- the persistent report ----------------------------------------------------------------------------------------------------------------------------------------------
+
+    // The only write the workflow does: only for a push to main of the repository itself, in the job that holds `contents: write`. The check is repeated here so a mistake in the workflow file cannot widen it.
+    internal static string? PublishRefusal(Func<string, string?> environment)
+    {
+        if (environment("GITHUB_ACTIONS") != "true") return "not running in GitHub Actions";
+        if (environment("GITHUB_EVENT_NAME") != "push") return "only a push event publishes (event: " + (environment("GITHUB_EVENT_NAME") ?? "none") + ")";
+        if (environment("GITHUB_REF") != "refs/heads/main") return "only the main branch publishes (ref: " + (environment("GITHUB_REF") ?? "none") + ")";
+        if (string.IsNullOrEmpty(environment("GITHUB_SHA")) || string.IsNullOrEmpty(environment("GITHUB_RUN_ID"))) return "the commit or the run id is missing";
         return null;
     }
 
-    internal static int Bootstrap(string root)
+    private static (int Code, string Out, string Error) Git(string directory, params string[] argv)
     {
-        if (LinkedComponent(root) is { } early) { Console.Error.WriteLine("runner: refusing to write the AOT image record through a symlink: " + early); return 1; }
-        var dockerfile = Path.Combine(root, "docker", "aot", "Dockerfile");
-        var iidFile = Path.Combine(Cli.TempBase(), "linq-aot-iid." + Guid.NewGuid().ToString("N")[..8]);
-        try
-        {
-            var exe = DockerClient.Find();
-            if (exe == null) { Console.Error.WriteLine("runner: docker client not found on PATH"); return 1; }
-            // The Dockerfile arrives on stdin: the build context is empty, so no repository file can be copied into the image.
-            var start = new ProcessStartInfo(exe) { UseShellExecute = false, RedirectStandardInput = true };
-            start.Environment.Clear();
-            foreach (var name in new[] { "PATH", "HOME", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG" })
-                if (Environment.GetEnvironmentVariable(name) is { } value) start.Environment[name] = value;
-            foreach (var arg in new[] { "build", "--iidfile", iidFile, "-" }) start.ArgumentList.Add(arg);
-            using var process = Process.Start(start)!;
-            process.StandardInput.Write(File.ReadAllText(dockerfile));
-            process.StandardInput.Close();
-            process.WaitForExit();
-            if (process.ExitCode != 0) return process.ExitCode;
-            var image = File.ReadAllText(iidFile).Trim();
-            if (!image.StartsWith("sha256:", StringComparison.Ordinal)) { Console.Error.WriteLine("Unexpected image ID"); return 1; }
-            Directory.CreateDirectory(Path.Combine(root, "docker", "aot", "obj"));
-            if (LinkedComponent(root) is { } late) { Console.Error.WriteLine("runner: refusing to write the AOT image record through a symlink: " + late); return 1; }
-            // A new file in the same directory, then a rename: the rename replaces a record that is itself a link instead of following it.
-            var pending = Path.Combine(root, "docker", "aot", "obj", "image-id." + Guid.NewGuid().ToString("N")[..8]);
-            using (var stream = new FileStream(pending, FileMode.CreateNew, FileAccess.Write)) stream.Write(System.Text.Encoding.UTF8.GetBytes(image + "\n"));
-            File.Move(pending, Path.Combine(root, ImageIdFile), true);
-            Console.WriteLine("AOT image: " + image);
-            return 0;
-        }
-        finally { try { File.Delete(iidFile); } catch (Exception) { } }
+        var start = new ProcessStartInfo("git") { UseShellExecute = false, WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
+        start.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        foreach (var arg in argv) start.ArgumentList.Add(arg);
+        using var process = Process.Start(start)!;
+        process.StandardInput.Close();
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        process.WaitForExit();
+        return (process.ExitCode, stdout.Result, stderr.Result);
     }
 
-    internal static int Proof(string root)
+    internal static int Publish(string root)
     {
-        var idPath = Path.Combine(root, ImageIdFile);
-        var image = File.Exists(idPath) ? File.ReadAllText(idPath).Trim() : string.Empty;
-        if (!Core.IsImageId(image)) { Console.Error.WriteLine("runner: invalid AOT image id; run aot-bootstrap"); return 1; }
-        var tool = Path.Combine(Cli.TempBase(), "linq-aot-tool." + Guid.NewGuid().ToString("N")[..8]);
+        if (PublishRefusal(Environment.GetEnvironmentVariable) is { } refusal) { Console.Error.WriteLine("runner: bench-publish refused: " + refusal); return 1; }
+        var (code, report) = Measure(root);
+        if (code != 0) { Console.Error.WriteLine("runner: the report is not published: the measurement or its gate failed"); return code; }
+        var sha = Environment.GetEnvironmentVariable("GITHUB_SHA")![..Math.Min(12, Environment.GetEnvironmentVariable("GITHUB_SHA")!.Length)];
+        var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var worktree = Path.Combine(Cli.TempBase(), "linq-bench-publish." + Guid.NewGuid().ToString("N")[..8]);
         try
         {
-            Directory.CreateDirectory(tool);
-            File.WriteAllBytes(Path.Combine(tool, "AotProof.cs"), StaleBinary.Read("runner/tools/AotProof.cs")!);
-            var argv = Core.ContainerArgv(image, [Core.Mount(root, "/source", true), Core.Mount(tool, "/tool", true)], ["dotnet", "run", "/tool/AotProof.cs"], false);
-            return DockerClient.Stream(argv).Code;
+            for (var attempt = 1; attempt <= 3; attempt++)
+            {
+                var fetched = Git(root, "fetch", "--no-tags", "--depth=1", "origin", "+refs/heads/benchmarks:refs/remotes/origin/benchmarks").Code == 0;
+                if (Directory.Exists(worktree)) { Git(root, "worktree", "remove", "--force", worktree); if (Directory.Exists(worktree)) Directory.Delete(worktree, true); }
+                var added = fetched ? Git(root, "worktree", "add", "--detach", worktree, "refs/remotes/origin/benchmarks") : Git(root, "worktree", "add", "--detach", worktree, "HEAD");
+                if (added.Code != 0) { Console.Error.WriteLine("runner: cannot create the worktree: " + added.Error); return 1; }
+                if (!fetched)
+                {
+                    // The first publication: a branch with no history in common with the code.
+                    if (Git(worktree, "checkout", "--orphan", "benchmarks-new").Code != 0 || Git(worktree, "rm", "-r", "-f", "-q", ".").Code != 0) { Console.Error.WriteLine("runner: cannot start the orphan branch"); return 1; }
+                }
+                Directory.CreateDirectory(Path.Combine(worktree, "history"));
+                File.WriteAllText(Path.Combine(worktree, "latest.md"), report);
+                File.WriteAllText(Path.Combine(worktree, "history", stamp + "-" + sha + ".md"), report);
+                File.WriteAllText(Path.Combine(worktree, "README.md"), "# Linq.Lite benchmark reports\n\nGenerated by the `benchmark-publish` job of `.github/workflows/ci.yml` for every push to `main`; nothing else writes to this branch.\n`latest.md` is the newest report, `history/` keeps one file per run (UTC time and commit).\n");
+                var identity = new[] { "-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com" };
+                if (Git(worktree, [.. identity, "add", "-A"]).Code != 0) return 1;
+                var commit = Git(worktree, [.. identity, "commit", "-q", "-m", $"Benchmarks for {sha} (run {Environment.GetEnvironmentVariable("GITHUB_RUN_ID")})"]);
+                if (commit.Code != 0) { Console.Error.WriteLine("runner: commit failed: " + commit.Error + commit.Out); return 1; }
+                var push = Git(worktree, "push", "origin", "HEAD:refs/heads/benchmarks");
+                if (push.Code == 0) { Console.WriteLine($"BENCH-PUBLISH: pushed {stamp}-{sha}.md to branch benchmarks (latest.md updated)"); return 0; }
+                Console.Error.WriteLine($"runner: push attempt {attempt} failed: {push.Error}");
+            }
+            return 1;
         }
-        finally { try { Directory.Delete(tool, true); } catch (Exception) { } }
+        finally
+        {
+            Git(root, "worktree", "remove", "--force", worktree);
+            try { if (Directory.Exists(worktree)) Directory.Delete(worktree, true); } catch (Exception) { }
+        }
     }
 }

@@ -44,6 +44,28 @@ internal static class DockerClient
         return (process.ExitCode, stdout.Result, stderr.Result);
     }
 
+    // Build call: stdout and stderr are echoed line by line as they arrive (BuildKit prints its progress on stderr) and returned together; stdin is closed.
+    internal static (int Code, string Output) Run(IEnumerable<string> argv)
+    {
+        var exe = Find();
+        if (exe == null) { Console.Error.WriteLine("runner: docker client not found on PATH"); return (127, string.Empty); }
+        var start = Start(exe, argv);
+        start.RedirectStandardOutput = true; start.RedirectStandardError = true; start.RedirectStandardInput = true;
+        using var process = Process.Start(start)!;
+        process.StandardInput.Close();
+        var captured = new StringBuilder();
+        var gate = new object();
+        void Pump(StreamReader reader, TextWriter echo)
+        {
+            string? line;
+            while ((line = reader.ReadLine()) != null) { lock (gate) { echo.WriteLine(line); captured.Append(line).Append('\n'); } }
+        }
+        var pumps = new[] { Task.Run(() => Pump(process.StandardOutput, Console.Out)), Task.Run(() => Pump(process.StandardError, Console.Error)) };
+        process.WaitForExit();
+        Task.WaitAll(pumps);
+        return (process.ExitCode, captured.ToString());
+    }
+
     internal static Process? Running;
 
     // Streaming call: stdout is echoed line by line and also returned; stderr passes straight through; optional text is written to stdin.
