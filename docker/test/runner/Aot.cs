@@ -9,8 +9,21 @@ internal static class Aot
 {
     private const string ImageIdFile = "docker/aot/obj/image-id";
 
+    // The image record is written on the host as the operator: no component of its path may be a symlink.
+    private static string? LinkedComponent(string root)
+    {
+        var path = root;
+        foreach (var part in new[] { "docker", "aot", "obj", "image-id" })
+        {
+            path = Path.Combine(path, part);
+            if (new FileInfo(path).LinkTarget != null || new DirectoryInfo(path).LinkTarget != null) return path;
+        }
+        return null;
+    }
+
     internal static int Bootstrap(string root)
     {
+        if (LinkedComponent(root) is { } early) { Console.Error.WriteLine("runner: refusing to write the AOT image record through a symlink: " + early); return 1; }
         var dockerfile = Path.Combine(root, "docker", "aot", "Dockerfile");
         var iidFile = Path.Combine(Cli.TempBase(), "linq-aot-iid." + Guid.NewGuid().ToString("N")[..8]);
         try
@@ -31,7 +44,11 @@ internal static class Aot
             var image = File.ReadAllText(iidFile).Trim();
             if (!image.StartsWith("sha256:", StringComparison.Ordinal)) { Console.Error.WriteLine("Unexpected image ID"); return 1; }
             Directory.CreateDirectory(Path.Combine(root, "docker", "aot", "obj"));
-            File.WriteAllText(Path.Combine(root, ImageIdFile), image + "\n");
+            if (LinkedComponent(root) is { } late) { Console.Error.WriteLine("runner: refusing to write the AOT image record through a symlink: " + late); return 1; }
+            // A new file in the same directory, then a rename: the rename replaces a record that is itself a link instead of following it.
+            var pending = Path.Combine(root, "docker", "aot", "obj", "image-id." + Guid.NewGuid().ToString("N")[..8]);
+            using (var stream = new FileStream(pending, FileMode.CreateNew, FileAccess.Write)) stream.Write(System.Text.Encoding.UTF8.GetBytes(image + "\n"));
+            File.Move(pending, Path.Combine(root, ImageIdFile), true);
             Console.WriteLine("AOT image: " + image);
             return 0;
         }

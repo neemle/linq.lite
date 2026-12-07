@@ -28,14 +28,14 @@ internal static class Tripwire
         {
             var name = Path.GetFileName(entry.Path);
             var extension = Path.GetExtension(entry.Path);
-            if (extension is ".sh" or ".py") violations.Add($"{entry.Path}: tracked script ({extension})");
-            if (name == "Dockerfile" && !DockerfileException.Contains(entry.Path)) violations.Add($"{entry.Path}: Dockerfile");
+            if (extension.Equals(".sh", StringComparison.OrdinalIgnoreCase) || extension.Equals(".py", StringComparison.OrdinalIgnoreCase)) violations.Add($"{entry.Path}: tracked script ({extension})");
+            if ((name.Equals("Dockerfile", StringComparison.OrdinalIgnoreCase) || extension.Equals(".dockerfile", StringComparison.OrdinalIgnoreCase)) && !DockerfileException.Contains(entry.Path)) violations.Add($"{entry.Path}: Dockerfile");
             if (entry.Text == null) continue;
             if (entry.Text.StartsWith("#!", StringComparison.Ordinal)) violations.Add($"{entry.Path}: interpreter line");
             if (!Executable.Contains(extension, StringComparer.OrdinalIgnoreCase) || NamesTheTokens.Contains(entry.Path)) continue;
             if (Python.Match(entry.Text) is { Success: true } python) violations.Add($"{entry.Path}: Python token '{python.Value}'");
             if (MsBuildExec.IsMatch(entry.Text)) violations.Add($"{entry.Path}: MSBuild Exec/Command (runs through /bin/sh)");
-            if (extension == ".cs" && ShellStart.IsMatch(entry.Text)) violations.Add($"{entry.Path}: shell started from C#");
+            if (extension.Equals(".cs", StringComparison.OrdinalIgnoreCase) && ShellStart.IsMatch(entry.Text)) violations.Add($"{entry.Path}: shell started from C#");
         }
         return violations;
     }

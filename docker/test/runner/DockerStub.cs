@@ -30,6 +30,14 @@ internal static class DockerStub
                 if (Get("forward", "0") == "1") return Forward(Get("real", string.Empty), args);
                 if (args.Contains("--format")) Console.WriteLine(FakeId);
                 return 0;
+            case "build":
+                {
+                    Console.In.ReadToEnd();
+                    var code = int.Parse(Get("build", "0"));
+                    var iid = Array.IndexOf(args, "--iidfile");
+                    if (code == 0 && iid >= 0 && iid + 1 < args.Length) File.WriteAllText(args[iid + 1], FakeId);
+                    return code;
+                }
             case "run":
                 if (Get("forward", "0") == "1") return Forward(Get("real", string.Empty), args);
                 if (Get("started", "0") == "1") Console.WriteLine("RUNNER-STAGE-START");

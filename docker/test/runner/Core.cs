@@ -52,21 +52,6 @@ internal static class Core
         return hex.Length == 64 && hex.All(Uri.IsHexDigit);
     }
 
-    // A mountinfo line is "id parent major:minor root mountpoint options ...".
-    internal static IEnumerable<(string Point, string Options)> Mounts(IEnumerable<string> mountinfo)
-    {
-        foreach (var line in mountinfo)
-        {
-            var fields = line.Split(' ');
-            if (fields.Length >= 6) yield return (fields[4], fields[5]);
-        }
-    }
-
-    internal static bool IsUnder(string point, string prefix) => point == prefix || point.StartsWith(prefix + "/", StringComparison.Ordinal);
-
-    internal static IEnumerable<string> WritableMountsUnder(IEnumerable<string> mountinfo, string prefix) =>
-        Mounts(mountinfo).Where(m => IsUnder(m.Point, prefix) && !m.Options.Split(',').Contains("ro")).Select(m => m.Point);
-
     // Length-safe one-record-per-call log used by the docker stub (spaces, newlines and leading dashes survive).
     internal static string EncodeCall(IReadOnlyList<string> args)
     {

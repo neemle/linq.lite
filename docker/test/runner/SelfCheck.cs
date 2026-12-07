@@ -212,9 +212,37 @@ internal static class SelfCheck
         Require(RunRunner(stale, ["production"], staleStub).Output.Contains("stale"), "extra source file not detected");
         Pass("stale-binary check fails closed before any container starts (changed file, extra file)");
 
+        AotRecordChecks();
         StaticScans();
         TripwireChecks();
         WorkflowChecks();
+    }
+
+    // aot-bootstrap writes its image record on the host as the operator: a mocked successful build must write it, and a symlink at the record or at its directory must be refused untouched.
+    private static void AotRecordChecks()
+    {
+        var clean = MakeTree("aot-clean-tree");
+        var made = RunRunner(clean, ["aot-bootstrap"], MakeStub("stub-aot", "build=0"));
+        var record = Path.Combine(clean, "docker", "aot", "obj", "image-id");
+        Require(made.Code == 0 && File.Exists(record) && Core.IsImageId(File.ReadAllText(record).Trim()), "aot-bootstrap positive control failed: " + made.Output);
+        const string Refusal = "runner: refusing to write the AOT image record through a symlink";
+
+        var fileLink = MakeTree("aot-filelink-tree");
+        var objectDirectory = Path.Combine(fileLink, "docker", "aot", "obj");
+        Directory.CreateDirectory(objectDirectory);
+        var victim = Path.Combine(objectDirectory, "victim.txt");
+        File.WriteAllText(victim, "keep");
+        File.CreateSymbolicLink(Path.Combine(objectDirectory, "image-id"), victim);
+        var recordLink = RunRunner(fileLink, ["aot-bootstrap"], MakeStub("stub-aot-file", "build=0"));
+        Require(recordLink.Code != 0 && recordLink.Output.Contains(Refusal) && File.ReadAllText(victim) == "keep", "aot-bootstrap wrote through a symlinked image record: " + recordLink.Output);
+
+        var directoryLink = MakeTree("aot-dirlink-tree");
+        var outside = Path.Combine(tmp, "aot-outside");
+        Directory.CreateDirectory(outside);
+        File.CreateSymbolicLink(Path.Combine(directoryLink, "docker", "aot", "obj"), outside);
+        var objectLink = RunRunner(directoryLink, ["aot-bootstrap"], MakeStub("stub-aot-dir", "build=0"));
+        Require(objectLink.Code != 0 && objectLink.Output.Contains(Refusal) && !Directory.EnumerateFileSystemEntries(outside).Any(), "aot-bootstrap wrote through a symlinked obj directory: " + objectLink.Output);
+        Pass("aot-bootstrap writes its image record (mocked build) and refuses a symlinked record or obj directory (positive control and two negatives)");
     }
 
     private static string Read(string relative) => File.ReadAllText(Path.Combine(root, relative));
@@ -222,7 +250,7 @@ internal static class SelfCheck
     private static void StaticScans()
     {
         var files = Directory.EnumerateFiles(Path.Combine(root, "docker", "test", "runner"), "*.cs", SearchOption.AllDirectories)
-            .Where(p => !p.Contains("/tools/", StringComparison.Ordinal) && !p.EndsWith("SelfCheck.cs", StringComparison.Ordinal) && !p.EndsWith("Tripwire.cs", StringComparison.Ordinal) && !p.EndsWith("Aot.cs", StringComparison.Ordinal) && !p.EndsWith("Workflow.cs", StringComparison.Ordinal) && !p.EndsWith("AotProof.cs", StringComparison.Ordinal)).ToDictionary(p => p, File.ReadAllText);
+            .Where(p => !p.Contains("/tools/", StringComparison.Ordinal) && !p.EndsWith("SelfCheck.cs", StringComparison.Ordinal) && !p.EndsWith("Tripwire.cs", StringComparison.Ordinal) && !p.EndsWith("Aot.cs", StringComparison.Ordinal) && !p.EndsWith("DockerStub.cs", StringComparison.Ordinal) && !p.EndsWith("Workflow.cs", StringComparison.Ordinal) && !p.EndsWith("AotProof.cs", StringComparison.Ordinal)).ToDictionary(p => p, File.ReadAllText);
         files[Path.Combine(root, "docker/test/README.md")] = Read("docker/test/README.md");
         List<string> Violations(IDictionary<string, string> sources)
         {
@@ -269,6 +297,8 @@ internal static class SelfCheck
             ("src/A.cs", "Process.Start(\"python3\", \"x\");", "python spawn"), ("src/B.cs", "new ProcessStartInfo(\"sh\")", "shell start"),
             ("src/C.csproj", "<Target Name=\"t\"><Exec Command=\"x\" /></Target>", "MSBuild Exec"), ("src/D.csproj", "<PackageReference Include=\"IronPython\" />", "IronPython"),
             ("src/E.json", "{\"hook\":\"pip install x\"}", "pip"), ("src/F.cs", "var p = \"pythonnet\";", "pythonnet"),
+            ("x/RUN.SH", "echo", "upper-case shell script"), ("x/TOOL.Py", "print", "mixed-case Python script"), ("a/DOCKERFILE", "FROM x", "upper-case Dockerfile"), ("a/sample.Dockerfile", "FROM x", "Dockerfile by extension"),
+            ("src/G.CS", "new ProcessStartInfo(\"sh\")", "upper-case .CS shell start"),
         };
         foreach (var (path, text, kind) in planted)
             Require(Tripwire.Scan([new Tripwire.Entry(path, text)]).Count != 0, $"tripwire positive control missed: {kind}");
