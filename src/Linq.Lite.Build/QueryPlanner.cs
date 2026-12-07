@@ -21,6 +21,35 @@ internal static class QueryPlanner
     }
 
     internal static bool IsLinq(ISymbol? symbol) => IsFrameworkLinq(symbol) && symbol is IMethodSymbol { Name: not ("Range" or "Repeat" or "Empty") };
+
+    // The overload as the report names it: the declaring definition (a reduced extension call names the static method), type parameters left open, no namespaces.
+    // Verify reads the same form from the System.Linq assemblies of the pinned SDK to build the conformance matrix.
+    private static readonly SymbolDisplayFormat SignatureFormat = new(typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypes,
+        genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters, miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
+
+    internal static string Signature(IMethodSymbol method)
+    {
+        var definition = (method.ReducedFrom ?? method).OriginalDefinition;
+        return definition.ContainingType.Name + "." + definition.Name + "(" + string.Join(", ", definition.Parameters.Select(p => p.Type.ToDisplayString(SignatureFormat))) + ")";
+    }
+
+    // Framework LINQ operators of a chain, source first: the report lists them so the conformance matrix knows which overloads each site exercised.
+    internal static string[] Operators(ExpressionSyntax node, SemanticModel model)
+    {
+        var found = new List<string>();
+        var cursor = node;
+        while (true)
+        {
+            if (cursor is ParenthesizedExpressionSyntax paren) { cursor = paren.Expression; continue; }
+            if (cursor is not InvocationExpressionSyntax call || model.GetSymbolInfo(call).Symbol is not IMethodSymbol method || !IsFrameworkLinq(method)) break;
+            found.Add(Signature(method));
+            if (method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax access) cursor = access.Expression;
+            else if (method.ReducedFrom == null && call.ArgumentList.Arguments.Count > 0) cursor = call.ArgumentList.Arguments[0].Expression;
+            else break;
+        }
+        found.Reverse();
+        return found.ToArray();
+    }
     private static bool UsableType(ITypeSymbol type)
     {
         if (type is IArrayTypeSymbol array) return UsableType(array.ElementType);
@@ -160,6 +189,10 @@ internal static class QueryPlanner
         }
         if (steps.Where((s, i) => i < tailStart && s.Method.Name is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk").Any())
         { reason = "Append, Prepend, DefaultIfEmpty and Chunk are compiled only directly before ToArray or ToList (one DefaultIfEmpty or Chunk, or a run of Append/Prepend); elsewhere the downstream operators would have to be emitted for an element outside the source loop (BCL fallback)"; return false; }
+        // Append, Prepend and DefaultIfEmpty over a collection (directly, or behind Select/Skip/Take, whose iterators know the count cheaply): the BCL asks the source for Count and copies with CopyTo
+        // where this loop would enumerate, and a collection can observe the difference. Arrays cannot, and any other stage in between makes the BCL enumerate.
+        if (sourceType is not IArrayTypeSymbol && steps.Take(tailStart).All(s => s.Method.Name is "Select" or "Skip" or "Take") && steps.Skip(tailStart).Take(steps.Count - 1 - tailStart).Any(s => s.Method.Name is "Append" or "Prepend" or "DefaultIfEmpty"))
+        { reason = "Append, Prepend and DefaultIfEmpty directly over a collection: the BCL uses Count and CopyTo where the loop would enumerate (BCL fallback)"; return false; }
         if (steps.Any(s => s.Parameters.Any(p => p.Type.Name is "Index" or "Range" && p.Type.ContainingNamespace.ToDisplayString() == "System")))
         { reason = "Index and Range arguments need the source count or the BCL partition strategy (BCL fallback)"; return false; }
         var takeLastAt = steps.FindIndex(s => s.Method.Name == "TakeLast");
@@ -238,9 +271,24 @@ internal static class QueryPlanner
         {
             if (type.IsAnonymousType) return anonymousTypes[type];
             if (!ContainsAnonymous(type)) return type.ToDisplayString(TypeFormat);
-            if (type is IArrayTypeSymbol array) return TypeName(array.ElementType) + "[" + new string(',', array.Rank - 1) + "]";
+            if (type is IArrayTypeSymbol array)
+            {
+                // The outermost array's rank specifier comes first: an array of int[,] is int[][,].
+                var ranks = new StringBuilder();
+                ITypeSymbol innermost = array;
+                while (innermost is IArrayTypeSymbol level) { ranks.Append('[').Append(',', level.Rank - 1).Append(']'); innermost = level.ElementType; }
+                return TypeName(innermost) + ranks;
+            }
             var named = (INamedTypeSymbol)type;
             return named.ConstructedFrom.ToDisplayString(TypeFormat.WithGenericsOptions(SymbolDisplayGenericsOptions.None)) + "<" + string.Join(", ", named.TypeArguments.Select(TypeName)) + ">";
+        }
+        // `new E[length]` for any element type E: when E is itself an array type the length goes after the base type and E's own rank specifiers follow it (new int[length][], never new int[][length]).
+        string ArrayOf(ITypeSymbol element) => TypeName(model.Compilation.CreateArrayTypeSymbol(element));
+        string NewArray(ITypeSymbol element, string length)
+        {
+            var ranks = new StringBuilder();
+            while (element is IArrayTypeSymbol inner) { ranks.Append('[').Append(',', inner.Rank - 1).Append(']'); element = inner.ElementType; }
+            return $"new {TypeName(element)}[{length}]{ranks}";
         }
         var parameters = new List<string> { $"{TypeName(sourceType)} __source" };
         var arguments = new List<string> { SourceText(cursor) };
@@ -325,6 +373,9 @@ internal static class QueryPlanner
                 // Non-lambda argument expressions can change the timing of source validation.
                 if (args[a].Expression is not LambdaExpressionSyntax && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax }) return false;
                 if (args[a].Expression is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier).Symbol is not (ILocalSymbol or IParameterSymbol)) return false;
+                // A hoisted argument is converted when the helper is called, ahead of every check an earlier stage performs; the BCL converts it only when its own call is reached. A user-defined conversion can have effects, so it stays on the BCL path.
+                if (args[a].Expression is IdentifierNameSyntax && model.GetConversion(args[a].Expression).IsUserDefined)
+                { reason = "a local argument needs a user-defined implicit conversion, which the BCL runs only when its own call is reached (BCL fallback)"; return false; }
                 parameters.Add($"{TypeName(p.Type)} __arg{i}_{a}");
                 arguments.Add(args[a].Expression.ToString());
             }
@@ -361,7 +412,7 @@ internal static class QueryPlanner
             {
                 chunkTail = true;
                 // Declared ahead of the validations: a Take(0) jump to the end of the loop must not skip them.
-                tailDecls.AppendLine($"int __chunkSize{i} = __arg{i}_0; {TypeName(step.Input)}[] __chunk{i} = null!; int __chunkCount{i} = 0; int __chunkCapacity{i} = global::System.Math.Min(__chunkSize{i}, 4);");
+                tailDecls.AppendLine($"int __chunkSize{i} = __arg{i}_0; {ArrayOf(step.Input)} __chunk{i} = null!; int __chunkCount{i} = 0; int __chunkCapacity{i} = global::System.Math.Min(__chunkSize{i}, 4);");
                 init.AppendLine($"if (__chunkSize{i} < 1) throw new global::System.ArgumentOutOfRangeException(\"size\");");
                 tailAppends.AppendLine($"if (__chunk{i} != null) {{ if (__chunkCount{i} != __chunk{i}.Length) global::System.Array.Resize(ref __chunk{i}, __chunkCount{i}); __result.Add(__chunk{i}); }}");
             }
@@ -406,7 +457,7 @@ internal static class QueryPlanner
                     break;
                 case "DefaultIfEmpty": target.AppendLine($"__any{i} = true;"); break;
                 case "Chunk":
-                    target.AppendLine($"if (__chunk{i} == null) {{ __chunk{i} = new {TypeName(step.Input)}[__chunkCapacity{i}]; __chunkCount{i} = 0; }} else if (__chunkCount{i} == __chunk{i}.Length) {{ __chunkCapacity{i} = (int)global::System.Math.Min((uint)__chunkSize{i}, 2 * (uint)__chunk{i}.Length); global::System.Array.Resize(ref __chunk{i}, __chunkCapacity{i}); }} __chunk{i}[__chunkCount{i}++] = {current}; if (__chunkCount{i} == __chunkSize{i}) {{ __result.Add(__chunk{i}); __chunk{i} = null!; }}");
+                    target.AppendLine($"if (__chunk{i} == null) {{ __chunk{i} = {NewArray(step.Input, $"__chunkCapacity{i}")}; __chunkCount{i} = 0; }} else if (__chunkCount{i} == __chunk{i}.Length) {{ __chunkCapacity{i} = (int)global::System.Math.Min((uint)__chunkSize{i}, 2 * (uint)__chunk{i}.Length); global::System.Array.Resize(ref __chunk{i}, __chunkCapacity{i}); }} __chunk{i}[__chunkCount{i}++] = {current}; if (__chunkCount{i} == __chunkSize{i}) {{ __result.Add(__chunk{i}); __chunk{i} = null!; }}");
                     break;
                 case "TakeLast": target.AppendLine($"if (__queue{i}.Count >= __takeLast{i}) __queue{i}.Dequeue(); __queue{i}.Enqueue({current});"); break;
                 case "Skip": target.AppendLine($"if (__remaining{i} > 0) {{ __remaining{i}--; goto {next}; }}"); break;
@@ -430,12 +481,11 @@ internal static class QueryPlanner
         {
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
             var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
-            var chunkType = TypeName(steps[0].Input);
             var toList = terminal == "ToList";
             helper = $"internal static {TypeName(last.Method.ReturnType)} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); int __size = __arg0_0; if (__size < 1) throw new global::System.ArgumentOutOfRangeException(\"size\"); " +
                 $"int __chunks = __source.Length == 0 ? 0 : (int)(((long)__source.Length + __size - 1) / __size); " +
-                (toList ? $"var __result = new global::System.Collections.Generic.List<{chunkType}[]>(__chunks); " : $"var __result = new {chunkType}[__chunks][]; ") +
-                $"for (int __c = 0; __c < __chunks; __c++) {{ int __from = __c * __size; int __take = global::System.Math.Min(__size, __source.Length - __from); var __chunk = new {chunkType}[__take]; global::System.Array.Copy(__source, __from, __chunk, 0, __take); " +
+                (toList ? $"var __result = new global::System.Collections.Generic.List<{ArrayOf(steps[0].Input)}>(__chunks); " : $"var __result = {NewArray(model.Compilation.CreateArrayTypeSymbol(steps[0].Input), "__chunks")}; ") +
+                $"for (int __c = 0; __c < __chunks; __c++) {{ int __from = __c * __size; int __take = global::System.Math.Min(__size, __source.Length - __from); var __chunk = {NewArray(steps[0].Input, "__take")}; global::System.Array.Copy(__source, __from, __chunk, 0, __take); " +
                 (toList ? "__result.Add(__chunk); " : "__result[__c] = __chunk; ") + "} return __result; }";
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
             reason = "Chunk of an array: one exact-size copy per chunk";
@@ -454,7 +504,7 @@ internal static class QueryPlanner
                 : $"int __take = __n <= 0 ? __source.Length : (__n < __source.Length ? __source.Length - __n : 0); int __from = 0; if (__take == 0) return {empty};";
             var copy = toList
                 ? $"var __window = new global::System.Collections.Generic.List<{windowType}>(__take); for (int __i = 0; __i < __take; __i++) __window.Add(__source[__from + __i]); return __window;"
-                : $"var __window = new {windowType}[__take]; global::System.Array.Copy(__source, __from, __window, 0, __take); return __window;";
+                : $"var __window = {NewArray(steps[0].Input, "__take")}; global::System.Array.Copy(__source, __from, __window, 0, __take); return __window;";
             helper = $"internal static {TypeName(last.Method.ReturnType)} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); int __n = __arg0_0; {window} {copy} }}";
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
             reason = "TakeLast/SkipLast of an array: one exact-size window copy";
@@ -546,10 +596,10 @@ internal static class QueryPlanner
         if (bufferCount != 0)
         {
             var inputType = TypeName(steps[bufferStart].Input);
-            body.AppendLine($"{inputType}[] __buffer;");
+            body.AppendLine($"{ArrayOf(steps[bufferStart].Input)} __buffer;");
             if (bufferStart == 0)
             {
-                body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{inputType}> __bufferCollection) {{ __buffer = new {inputType}[__bufferCollection.Count]; if (__buffer.Length != 0) __bufferCollection.CopyTo(__buffer, 0); }}");
+                body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{inputType}> __bufferCollection) {{ __buffer = {NewArray(steps[bufferStart].Input, "__bufferCollection.Count")}; if (__buffer.Length != 0) __bufferCollection.CopyTo(__buffer, 0); }}");
                 body.AppendLine($"else {{ var __items = new global::LinqLiteArrayBuilder<{inputType}>(); try {{ foreach (var __value in __source) __items.Add(__value); __buffer = __items.ToArray(); }} finally {{ __items.Dispose(); }} }}");
             }
             else if (steps.Take(bufferStart).All(p => p.Method.Name is "Skip" or "Take") && (sourceType is IArrayTypeSymbol { Rank: 1 } || sourceType is INamedTypeSymbol { OriginalDefinition.MetadataName: "List`1" }))
@@ -561,8 +611,8 @@ internal static class QueryPlanner
                         ? $"{{ int __n = __arg{j}_0; if (__n > 0) {{ if (__n > __count) __n = __count; __start += __n; __count -= __n; }} }}"
                         : $"{{ int __n = __arg{j}_0; if (__n < 0) __n = 0; if (__n < __count) __count = __n; }}");
                 body.AppendLine(sourceType is IArrayTypeSymbol
-                    ? $"__buffer = new {inputType}[__count]; global::System.Array.Copy(__source, __start, __buffer, 0, __count);"
-                    : $"__buffer = new {inputType}[__count]; __source.CopyTo(__start, __buffer, 0, __count);");
+                    ? $"__buffer = {NewArray(steps[bufferStart].Input, "__count")}; global::System.Array.Copy(__source, __start, __buffer, 0, __count);"
+                    : $"__buffer = {NewArray(steps[bufferStart].Input, "__count")}; __source.CopyTo(__start, __buffer, 0, __count);");
             }
             else
             {
@@ -645,7 +695,9 @@ internal static class QueryPlanner
         if (concat) body.AppendLine("}");
         if (sortedBuffer)
         {
-            var returns = string.Concat(Enumerable.Range(0, bufferCount).Select(j => $"if (__keys{j} != null) global::System.Buffers.ArrayPool<{TypeName(KeySymbol(j))}>.Shared.Return(__keys{j}, global::System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<{TypeName(KeySymbol(j))}>()); "));
+            // The keys are returned and nulled right after the sort on the normal path, so this finally only still holds them when the query was abandoned while they were being filled
+            // (a throwing key selector): they are cleared then, because they hold values of the caller's elements that no later renter of the pool may see.
+            var returns = string.Concat(Enumerable.Range(0, bufferCount).Select(j => $"if (__keys{j} != null) global::System.Buffers.ArrayPool<{TypeName(KeySymbol(j))}>.Shared.Return(__keys{j}, true); "));
             body.AppendLine($"}} finally {{ {returns}if (__indexes != null) global::System.Buffers.ArrayPool<int>.Shared.Return(__indexes); }}");
         }
         if (takeCount != 0) body.AppendLine("__done:;");
@@ -660,7 +712,7 @@ internal static class QueryPlanner
             case "FirstOrDefault": body.AppendLine("return default!;"); break;
             case "Last": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
             case "Single": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
-            case "ToArray" when distinctList: body.AppendLine($"var __distinct = new {elementType}[__set0.Count]; __set0.CopyTo(__distinct); return __distinct;"); break;
+            case "ToArray" when distinctList: body.AppendLine($"var __distinct = {NewArray(last.Input, "__set0.Count")}; __set0.CopyTo(__distinct); return __distinct;"); break;
             case "ToArray": body.AppendLine(takeLastTail ? $"return __queue{takeLastAt}.ToArray();" : "return __result.ToArray();"); break;
             case "ToList" when distinctList: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__set0);"); break;
             case "ToList" when takeLastTail: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__queue{takeLastAt});"); break;

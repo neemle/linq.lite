@@ -18,7 +18,7 @@ Choose `-r` by platform: `osx-arm64` (Apple silicon, proven on the operator host
 
 - `lint`: warning-as-error build and format verification.
 - `unit`: `dotnet test` followed by TRX, console-total and built-assembly checks.
-- `integration`: build the compiler host and run `eng/scripts/Verify.cs` (differential corpus, efficiency fixtures).
+- `integration`: build the compiler host and run `eng/scripts/Verify.cs` (differential corpus, efficiency fixtures) and check the generated spec conformance matrix `docs/spec-conformance.md`.
 - `production`: Release build.
 - `security`: offline dependency resolution consistency and resolved package count. This is not a security audit; vulnerability advisories, licenses, SAST, secrets and memory leaks are not checked.
 - `self-check`: the runner's own checks (below), full; `self-check-core`: the slice that needs no engine; `self-check-verdict`: only the container checker controls (needs the engine and the pinned image; a fast slice for changes to `docker/test/runner/tools/RunnerTools.cs`).

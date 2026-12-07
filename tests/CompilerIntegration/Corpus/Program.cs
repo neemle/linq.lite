@@ -63,7 +63,7 @@ internal static partial class Program
         Value("missing", a.Contains(99));
         Line("nulls", strings.Where(x => x == null || x == "b").Select(x => x ?? "<null>"));
         Line("anonymous", items.Select(x => new { x.Name, Double = x.Value * 2 }).Where(x => x.Double > 4).Select(x => x.Name));
-        Line("nested", a.Where(x => items.Any(y => y.Value == x)));
+        Line("nested", a.Where(x => items.Any(y => y.Value == x))); // fallback
         var lazy = Deferred(list, limit); list.Add(8); limit = 10; Line("deferred", lazy);
         int threshold = 2; var captured = list.Where(x => x > threshold); threshold = 3; Line("capture", captured);
         Line("string-order", strings.OrderBy(x => x));
@@ -75,12 +75,12 @@ internal static partial class Program
         Value("null-first", strings.First() == null);
         Value("nullable-average-empty", new int?[] { null }.Average() == null);
         Line("distinct-null", strings.Distinct().Select(x => x ?? "<null>"));
-        Line("nested-selectmany", items.SelectMany(x => a.Where(y => y == x.Value).Select(y => x.Name + y)));
+        Line("nested-selectmany", items.SelectMany(x => a.Where(y => y == x.Value).Select(y => x.Name + y))); // fallback
         Line("partition-chain", list.Skip(1).Take(3).Reverse());
         Line("concat", a.Concat(new[] { 7, 8 }));
         Line("zip", a.Zip(new[] { 10, 20, 30 }, (x, y) => x + y));
         Line("dictionary", a.Distinct().ToDictionary(x => x, x => x * 2).OrderBy(x => x.Key).Select(x => x.Key + "=" + x.Value));
-        Line("group", a.GroupBy(x => x % 2).Select(g => g.Key + "=" + g.Count()));
+        Line("group", a.GroupBy(x => x % 2).Select(g => g.Key + "=" + g.Count())); // fallback
         Value("aggregate", a.Aggregate(10, (acc, x) => acc + x));
         Line("query", from x in a where x > 1 orderby x descending select x * 2);
         Line("let", from x in a let y = x * 2 where y > 3 select y);
@@ -155,17 +155,17 @@ internal static partial class Program
         foreach (var fusedQuery in from x in a where x % 2 == 0 select x + 1) Console.WriteLine("fused-query:" + fusedQuery);
         foreach (var none in empty.Where(x => x > 0).Select(x => x)) Console.WriteLine("fused-none:" + none);
         Error("fused-null-source", () => { foreach (var x in ((int[])null).Where(y => y > 0).Select(y => y)) Console.WriteLine(x); });
-        Error("fused-null-predicate", () => { foreach (var x in a.Where((Func<int, bool>)null).Select(y => y)) Console.WriteLine(x); });
+        Error("fused-null-predicate", () => { foreach (var x in a.Where((Func<int, bool>)null).Select(y => y)) Console.WriteLine(x); }); // fallback
         Line("escape-array", EscapeArray(a, limit));
         var escapeTwice = EscapeList(list, 1); Line("escape-first", escapeTwice); list.Add(99); Line("escape-second", escapeTwice);
         var escapeEnumerators = EscapeArray(a, 0).GetEnumerator(); var escapeEnumerators2 = EscapeArray(a, 0).GetEnumerator(); escapeEnumerators.MoveNext(); escapeEnumerators.MoveNext(); escapeEnumerators2.MoveNext();
         Value("escape-independent", escapeEnumerators.Current * 100 + escapeEnumerators2.Current);
-        Value("escape-count", EscapeArray(a, 1).Count());
+        Value("escape-count", EscapeArray(a, 1).Count()); // fallback
         Value("escape-skip", EscapeArray(a, 0).Skip(2).First());
         Error("escape-null", () => EscapeNull());
         Error("escape-mutate", () => { foreach (var x in EscapeList(list, 0)) list.Add(x); });
         Value("escape-index", EscapeIndexed(a).Sum());
-        Line("effects-select-skip", a.Select(x => { Console.WriteLine("sel:" + x); return x; }).Skip(1).Take(2));
+        Line("effects-select-skip", a.Select(x => { Console.WriteLine("sel:" + x); return x; }).Skip(1).Take(2)); // fallback
         foreach (var simdLength in new[] { 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 33, 100 })
         {
             var simdInts = new int[simdLength]; var simdLongs = new long[simdLength];
