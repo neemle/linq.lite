@@ -375,7 +375,7 @@ internal static partial class Program
         Value("min-select-float", numQueue.Select(x => x.F * 2).Min());
         Value("max-where-nullable-double", numList.Where(x => x.I > 0).Max(x => x.ND));
         Value("sum-take-ndecimal", nums.Take(4).Sum(x => x.NM));
-        Value("average-skip-int", intList.Skip(1).Average());
+        Value("average-skip-int", intList.Skip(1).Average()); // fallback
         Value("sum-decimal-scale", new[] { 1.10m, 2.205m }.Sum()); // fallback
         Value("average-decimal-repeating", new[] { 1m, 2m, 2m }.Average()); // fallback
         Value("average-float-rounding", new[] { 1f, 2f, 2f }.Average()); // fallback

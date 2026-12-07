@@ -75,7 +75,7 @@ internal static partial class Program
         Value("sum-negative-zero-bits", BitConverter.DoubleToInt64Bits(singleZero.Sum(x => x)));
         Value("sum-negative-zeros-bits", BitConverter.DoubleToInt64Bits(twoZeros.Sum(x => x)));
 
-        // Floating-point Min: a NaN first value only seeds the minimum, so the selector runs for the second value; a later NaN returns at once
+        // Floating-point Min returns at the first NaN, the first value included: the selector is not called again after it (the second value throws in the probes)
         int[] twoItems = { 0, 1 };
         Outcome("min-first-nan-selector", () => twoItems.Min(x => x == 0 ? double.NaN : throw new ReviewProbe()));
         Outcome("min-first-nan-float-selector", () => twoItems.Min(x => x == 0 ? float.NaN : throw new ReviewProbe()));
@@ -93,7 +93,7 @@ internal static partial class Program
         Value("sum-take-traced", skipSource.Take(2).Sum()); Value("sum-take-traced-log", FamilyLog.Take()); // fallback
         Value("max-skip-take-traced", skipSource.Skip(1).Take(1).Max()); Value("max-skip-take-traced-log", FamilyLog.Take()); // fallback
         var skipList = new List<int> { 1, 2, 4 };
-        Value("average-skip-list", skipList.Skip(1).Average());
+        Value("average-skip-list", skipList.Skip(1).Average()); // fallback
         Value("average-skip-array", new[] { 1, 2, 4 }.Skip(1).Average());
 
         // Compiled forms (selector forms) of the numeric edges the bare rows only covered on the BCL: only-null, decimal scale, repeating decimals, long overflow

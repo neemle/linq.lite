@@ -433,6 +433,10 @@ try
         var reportedFallback = measureReport.RootElement.GetProperty("queries").EnumerateArray().Where(q => q.GetProperty("status").GetString() == "Fallback").Select(q => int.Parse(q.GetProperty("location").GetString()![(q.GetProperty("location").GetString()!.LastIndexOf(':') + 1)..], System.Globalization.CultureInfo.InvariantCulture)).ToHashSet();
         var declaredWithoutSite = measureSource.Select((text, index) => (Text: text, Line: index + 1)).Where(x => x.Text.Contains("// fallback", StringComparison.Ordinal) && !reportedFallback.Contains(x.Line)).Select(x => x.Line).ToArray();
         Assert(declaredWithoutSite.Length == 0, $"measurement lines declare // fallback but the report has no Fallback site on them: {string.Join(",", declaredWithoutSite)}");
+        // And a row that is declared without the marker must still have a reported site on its line: a row cannot silently lose its rewrite site (no query left to measure) and keep running.
+        var reportedLines = measureReport.RootElement.GetProperty("queries").EnumerateArray().Select(q => int.Parse(q.GetProperty("location").GetString()![(q.GetProperty("location").GetString()!.LastIndexOf(':') + 1)..], System.Globalization.CultureInfo.InvariantCulture)).ToHashSet();
+        var rowsWithoutSite = measureSource.Select((text, index) => (Text: text, Line: index + 1)).Where(x => x.Text.TrimStart().StartsWith("Report(\"", StringComparison.Ordinal) && !x.Text.Contains("// fallback", StringComparison.Ordinal) && !x.Text.Contains("// helper:", StringComparison.Ordinal) && !reportedLines.Contains(x.Line)).Select(x => x.Line).ToArray();
+        Assert(rowsWithoutSite.Length == 0, $"measurement rows without a reported rewrite site and without // fallback: {string.Join(",", rowsWithoutSite)}");
     }
     // Exact bytes per operation with the fraction the fixture measured (the gate compares these, not a truncated integer).
     string Fraction(double bytes) => bytes.ToString("F3", System.Globalization.CultureInfo.InvariantCulture);
@@ -692,7 +696,7 @@ static class SpecMatrix
                 string status;
                 if (!enumerableNames.Contains(name)) status = "Not in the target TFM";
                 else if (mine.Count == 0) { status = "NO CORPUS ROW"; failures.Add($"spec operator {name} ({family}) has no corpus row"); counts["absent"]++; }
-                else if (compiledSites.Count > 0 && fallbackSites.Count == 0) { status = "Compiled"; counts["compiled"]++; }
+                else if (compiledSites.Count > 0 && allFallback.Count == 0) { status = "Compiled"; counts["compiled"]++; }
                 else if (compiledSites.Count > 0) { status = "Compiled + fallback-by-design"; counts["mixed"]++; }
                 else if (explained.Count == reasons.Count) { status = "Fallback-by-design"; counts["fallback"]++; }
                 else { status = "Unsupported (no designed reason)"; counts["unexplained"]++; }
@@ -763,9 +767,9 @@ static class SpecMatrix
         text.AppendLine();
         text.AppendLine($"Corpus sites: {sites.Count} ({sites.Count(s => s.Status == "Compiled")} Compiled, {sites.Count(s => s.Status == "Fallback")} Fallback). Operators of FR-020 checked: {counts["operators"]}: {counts["compiled"]} Compiled, {counts["mixed"]} Compiled with fallback-by-design shapes, {counts["fallback"]} Fallback-by-design only, {counts["unexplained"]} Unsupported without a designed reason, {counts["missing"]} PLINQ operators not lowered (Strict LL1001), {counts["absent"]} without a corpus row.");
         text.AppendLine();
-        text.AppendLine("A fallback site is attributed to every operator in its chain: the own-reason column counts the sites whose reason names the operator (or has no designed text, or whose chain is the operator alone), the other column counts the sites declined for a neighbour's reason.");
+        text.AppendLine("Fallback counts are site counts, per operator: a site is counted for each operator of its chain, so the columns do not add up to the total of Fallback sites above. A fallback site is attributed to every operator in its chain: the own-reason column counts the sites whose reason names the operator (or has no designed text, or whose chain is the operator alone), the other column counts the sites declined for a neighbour's reason.");
         text.AppendLine();
-        text.AppendLine("Status words: **Compiled** every corpus row of the operator is compiled; **Compiled + fallback-by-design** some shapes compile and others stay on the BCL for a stated reason; **Fallback-by-design** every row stays on the BCL for a stated reason; **Unsupported (no designed reason)** the planner has no reason text for the rows it declines, so the shape is simply not handled; **Fallback-by-design (Strict: LL1001 family-not-lowered)** the operator belongs to a family without a lowering (PLINQ, async, Queryable): Soft keeps the call, Strict refuses it; **NO CORPUS ROW** fails the gate.");
+        text.AppendLine("Status words: **Compiled** every corpus row of the operator is compiled (no fallback site in any chain that contains it); **Compiled + fallback-by-design** some shapes compile and others stay on the BCL for a stated reason; **Fallback-by-design** every row stays on the BCL for a stated reason; **Unsupported (no designed reason)** the planner has no reason text for the rows it declines, so the shape is simply not handled; **Fallback-by-design (Strict: LL1001 family-not-lowered)** the operator belongs to a family without a lowering (PLINQ, async, Queryable): Soft keeps the call, Strict refuses it; **NO CORPUS ROW** fails the gate.");
         text.AppendLine();
         text.AppendLine("## Operators (FR-020)");
         text.AppendLine();

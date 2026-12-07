@@ -71,8 +71,8 @@ internal static class Program
         Report("query-syntax-foreach", N, () => { long s = 0; foreach (var v in from x in data where x > limit select x * 2) s += v; return s; });
         var dataList = new List<int>(data);
         Report("takewhile-orderby-toarray", 10, () => data.TakeWhile(x => x != 12345).OrderBy(x => x).ToArray().Length);
-        Report("list-skip-take-reverse-toarray", 200, () => dataList.Skip(10).Take(1000).Reverse().ToArray().Length);
-        Report("escaping-where-select-foreach", N, () => { long s = 0; foreach (var v in Escaping(data, limit)) s += v; return s; });
+        Report("list-skip-take-reverse-toarray", 200, () => dataList.Skip(10).Take(1000).Reverse().ToArray().Length); // fallback
+        Report("escaping-where-select-foreach", N, () => { long s = 0; foreach (var v in Escaping(data, limit)) s += v; return s; }); // helper: the query is in Escaping, which has its own site
         Report("escaping-where-select-sum", N, () => Escaping(data, limit).Sum()); // fallback
         Report("foreach-three-stages", N, () => { long s = 0; foreach (var v in data.Where(x => x > limit).Select(x => x * 2).Where(x => x % 3 == 0)) s += v; return s; });
         Report("let-query-foreach", N, () => { long s = 0; foreach (var v in from x in data let y = x * 2 where y > limit select y + 1) s += v; return s; });
@@ -139,6 +139,8 @@ internal static class Program
         Report("todictionary-where-list", 400, () => keyedList.Where(x => x.Value > 10).ToDictionary(x => x.Id).Count);
         Report("todictionary-select-list", 400, () => keyedList.Select(x => x.Id).ToDictionary(x => x).Count);
         Report("todictionary-select-array-element", 400, () => keyed.Select(x => x.Id).ToDictionary(x => x, x => x * 2).Count);
+        Report("todictionary-range-select", 400, () => Enumerable.Range(0, 2000).Select(x => x).ToDictionary(x => x).Count);
+        Report("todictionary-range-select-element", 400, () => Enumerable.Range(0, 2000).Select(x => x + 1).ToDictionary(x => x, x => x).Count);
         Console.WriteLine("SINK " + sink);
     }
 }

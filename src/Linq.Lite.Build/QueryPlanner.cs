@@ -19,8 +19,6 @@ internal static class QueryPlanner
 
     private static bool IsEqualityComparer(ITypeSymbol type) => type is INamedTypeSymbol { OriginalDefinition.MetadataName: "IEqualityComparer`1" };
 
-    private static bool IsExactList(ITypeSymbol type) => type is INamedTypeSymbol { OriginalDefinition.MetadataName: "List`1", ContainingNamespace: { Name: "Generic" } };
-
     private static bool IsNumericTerminal(string name) => name is "Sum" or "Average" or "Min" or "Max";
 
     // ToDictionary overloads: (key), (key, element), (key, comparer), (key, element, comparer). How many leading arguments are selectors and which argument, if any, is the comparer:
@@ -195,10 +193,11 @@ internal static class QueryPlanner
         { reason = "Skip, SkipLast and TakeLast can bypass an earlier Select in BCL partitions"; return false; }
         if (steps[0].Method.Name == "Distinct" && steps[0].Args.Count == 1 && sourceType is not IArrayTypeSymbol)
         { reason = "Distinct with a comparer over a non-array source: BCL builds the set from the source, and a HashSet source with the same comparer is copied without calling it (BCL fallback)"; return false; }
-        if (IsNumericTerminal(terminal) && steps.Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsExactList(sourceType) && !IsOverridden(cursor))
-        { reason = "Skip or Take before a numeric terminal over a collection: the BCL partition reads an IList<T> by index where the generated loop enumerates it (BCL fallback)"; return false; }
-        if (steps.Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsOverridden(cursor) && steps.Any(s => s.Args.Any(a => a.Expression is LambdaExpressionSyntax)))
-        { reason = "partition of a non-array source with user code in the chain: BCL partitions skip List version checks (NFR-010 collection mutation)"; return false; }
+        // A Skip or Take over anything but an array: the BCL partition reads the source as an IList<T> through its interface members (count, indexer, CopyTo) and skips List version checks,
+        // where the generated loop enumerates it. A runtime List<T> subclass that reimplements those members, a user collection or a traced list sees the difference, and the static type
+        // does not tell which one it is (a List<T> variable can hold a subclass), so every terminal falls back; only an array, or the result of a query this planner generated, is known.
+        if (steps.Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsOverridden(cursor))
+        { reason = "Skip or Take over a source that is not an array: the BCL partition reads an IList<T> through its interface members and skips List version checks where the generated loop enumerates it (BCL fallback)"; return false; }
         // Append, Prepend, DefaultIfEmpty and Chunk emit outside the source loop. Directly before ToArray or ToList the emitted element goes straight
         // into the result, so that tail is exact; anywhere else the downstream operators would have to run for an element that is not in the loop.
         var tailStart = steps.Count - 1;
@@ -535,6 +534,8 @@ internal static class QueryPlanner
         var dictionaryComparer = dictionaryComparerAt < 0 ? string.Empty : $"__arg{steps.Count - 1}_{dictionaryComparerAt}";
         var dictionaryElement = dictionarySelectors == 2;
         var dictionaryProbe = terminal == "ToDictionary" && steps.Count > 1 && steps.Take(steps.Count - 1).All(s => s.Method.Name == "Select" && s.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 });
+        // The BCL boxes a struct source once for the whole projection and uses that one object for the count probe and the enumeration: so does this helper, by taking the source as the interface.
+        if (dictionaryProbe && sourceType.IsValueType) parameters[0] = $"global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}> __source";
         // ToDictionary straight on a source: the BCL decides by the runtime type. It sizes the table from Count (ICollection<T> or the non-generic ICollection, as TryGetNonEnumeratedCount does; the generated code must not call LINQ itself, so the cheap count of a BCL iterator is not replicated and such a source only grows its table; an empty
         // collection returns before anything else is read) and sizes the table with it, reads an array by index, a List<T> as a span (no version check) and anything else through its enumerator.
         if (terminal == "ToDictionary" && steps.Count == 1)
@@ -583,9 +584,9 @@ internal static class QueryPlanner
         else if (terminal == "ToArray") body.AppendLine($"var __result = new global::LinqLiteArrayBuilder<{elementType}>();");
         else if (terminal == "ToList") body.AppendLine($"var __result = new global::System.Collections.Generic.List<{elementType}>();");
         else if (terminal == "ToDictionary" && dictionaryProbe)
-            // Only Select stages before the terminal: the BCL asks the source of the projection for its count before enumerating (a list, an array or any IList<T>), sizes the table with it and
+            // Only Select stages before the terminal: the BCL asks the source of the projection for its count before enumerating (a runtime List<T> through its concrete Count, any other IList<T> or array through the interface), sizes the table with it and
             // returns an empty dictionary without enumerating when it is zero. Any other source has no cheap count and is not asked.
-            body.AppendLine($"int __capacity = 0; if ((object)__source is global::System.Collections.Generic.IList<{TypeName(steps[0].Input)}> __sized) {{ __capacity = __sized.Count; if (__capacity == 0) return new {resultType}({dictionaryComparer}); }} var __result = new {resultType}(__capacity{(dictionaryComparer.Length == 0 ? "" : ", " + dictionaryComparer)});");
+            body.AppendLine($"int __capacity = 0; bool __sized = false; if ((object)__source is global::System.Collections.Generic.List<{TypeName(steps[0].Input)}> __list) {{ __capacity = __list.Count; __sized = true; }} else if ((object)__source is global::System.Collections.Generic.IList<{TypeName(steps[0].Input)}> __ilist) {{ __capacity = __ilist.Count; __sized = true; }} if (__sized && __capacity == 0) return new {resultType}({dictionaryComparer}); var __result = new {resultType}(__capacity{(dictionaryComparer.Length == 0 ? "" : ", " + dictionaryComparer)});");
         else if (terminal == "ToDictionary") body.AppendLine($"var __result = new {resultType}({dictionaryComparer});");
         else if (terminal == "ToHashSet") body.AppendLine($"var __result = new global::System.Collections.Generic.HashSet<{elementType}>();");
         else if (terminal == "Count") body.AppendLine(longCount ? "long __result = 0;" : "int __result = 0;");
@@ -718,8 +719,8 @@ internal static class QueryPlanner
             case "ToDictionary": body.AppendLine($"__result.Add(__arg{ix}_0({current}), {(dictionaryElement ? $"__arg{ix}_1({current})" : current)});"); break;
             case "Sum": body.AppendLine($"checked {{ __result += {current}; }}"); break;
             case "Average":
-                // The BCL seeds a floating-point average with the first value (a lone -0.0 stays -0.0), and adds the rest.
-                body.AppendLine(numericType!.SpecialType is SpecialType.System_Single or SpecialType.System_Double ? $"if (__count == 0) __result = {current}; else __result += {current}; __count++;" : $"checked {{ __result += {current}; __count++; }}");
+                // The BCL seeds a floating-point or decimal average with the first value (a lone -0.0 or -0m stays negative), and adds the rest.
+                body.AppendLine(numericType!.SpecialType is SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal ? $"if (__count == 0) __result = {current}; else __result += {current}; __count++;" : $"checked {{ __result += {current}; __count++; }}");
                 break;
             case "Min": body.AppendLine($"if (!__found || {current} < __result) __result = {current}; __found = true;"); break;
             case "Max": body.AppendLine($"if (!__found || {current} > __result{(numericType!.SpecialType is SpecialType.System_Single or SpecialType.System_Double ? " || global::System.Double.IsNaN(__result)" : "")}) __result = {current}; __found = true;"); break;

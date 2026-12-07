@@ -161,7 +161,7 @@ internal static partial class Program
         var escapeEnumerators = EscapeArray(a, 0).GetEnumerator(); var escapeEnumerators2 = EscapeArray(a, 0).GetEnumerator(); escapeEnumerators.MoveNext(); escapeEnumerators.MoveNext(); escapeEnumerators2.MoveNext();
         Value("escape-independent", escapeEnumerators.Current * 100 + escapeEnumerators2.Current);
         Value("escape-count", EscapeArray(a, 1).Count()); // fallback
-        Value("escape-skip", EscapeArray(a, 0).Skip(2).First());
+        Value("escape-skip", EscapeArray(a, 0).Skip(2).First()); // fallback
         Error("escape-null", () => EscapeNull());
         Error("escape-mutate", () => { foreach (var x in EscapeList(list, 0)) list.Add(x); });
         Value("escape-index", EscapeIndexed(a).Sum()); // fallback
@@ -208,5 +208,6 @@ internal static partial class Program
         Numeric();
         Dictionaries();
         Batch16();
+        Batch17();
     }
 }
