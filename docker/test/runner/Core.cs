@@ -6,9 +6,13 @@ namespace LinqRunner;
 // so the self-check can assert it without an engine.
 internal static class Core
 {
-    internal static readonly string[] Stages = ["lint", "unit", "integration", "production", "security"];
-    internal static readonly string[] Extras = ["self-check", "self-check-core", "self-check-verdict", "tripwire", "aot-bootstrap", "aot-proof"];
-    internal const string Usage = "Usage: linq-runner {lint|unit|integration|production|security|self-check|self-check-core|self-check-verdict|tripwire|aot-bootstrap|aot-proof}";
+    // The corpus differential is split over ShardCount parallel jobs (integration-1 ... integration-N, one fixed disjoint set of case files each, assigned by the hash of the file name in Verify.cs);
+    // integration-gate merges their shard files. `integration` runs all of it in one process (a local, sequential run).
+    internal const int ShardCount = 4;
+    internal static readonly string[] ShardStages = Enumerable.Range(1, ShardCount).Select(n => "integration-" + n).ToArray();
+    internal static readonly string[] Stages = ["lint", "unit", "integration", .. ShardStages, "fixtures", "strict-set", "probe", "measure", "audit", "integration-gate", "production", "security"];
+    internal static readonly string[] Extras = ["self-check", "self-check-core", "self-check-verdict", "tripwire", "aot-demo", "bench", "bench-publish"];
+    internal const string Usage = "Usage: linq-runner {lint|unit|integration|integration-1..integration-4|fixtures|strict-set|probe|measure|audit|integration-gate|production|security|self-check|self-check-core|self-check-verdict|tripwire|aot-demo|bench|bench-publish}";
 
     // Closed vocabulary, exactly one argument, checked before any process is started.
     internal static bool TryValidate(string[] args, out string word)

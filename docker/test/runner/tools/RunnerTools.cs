@@ -89,9 +89,33 @@ static int Stage(string[] a)
                 .Where(p => p.Replace('\\', '/').Contains("/bin/")).Select(p => Path.GetFileName(p)!));
             return 0;
         case "integration":
-            Console.WriteLine("CHECKED: compiler host build and eng/scripts/Verify.cs POC verification. NOT CHECKED: unit tests, advisory audit.");
+            Console.WriteLine("CHECKED: compiler host build and the core slice of eng/scripts/Verify.cs in one process (fixtures, every corpus shard, gate, strict-set, probe, efficiency, reflection gate). NOT CHECKED: unit tests, advisory audit, the final-audit slice (stage audit).");
             if ((code = RunProcess("/work", "dotnet", "build", "src/Linq.Lite.Build/Linq.Lite.Build.csproj")) != 0) return code;
-            return RunProcess("/work", "dotnet", "run", "eng/scripts/Verify.cs", "--", "/work");
+            // The self-check bounds its own integration runs by writing eng/scripts/verify.slice (only the first fixture builds); a checkout has no such file.
+            return RunProcess("/work", "dotnet", "run", "eng/scripts/Verify.cs", "--", "/work", File.Exists("/work/eng/scripts/verify.slice") ? File.ReadAllText("/work/eng/scripts/verify.slice").Trim() : "core");
+        case "integration-1": case "integration-2": case "integration-3": case "integration-4":
+            Console.WriteLine($"CHECKED: compiler host build and corpus shard {stage[^1]} of eng/scripts/Verify.cs (differential Baseline against Soft over a fixed set of case files, markers; writes the shard file). NOT CHECKED: the pinned status table and the conformance matrix (stage integration-gate), the other shards, strict-set, probes, efficiency, unit tests.");
+            if ((code = RunProcess("/work", "dotnet", "build", "src/Linq.Lite.Build/Linq.Lite.Build.csproj")) != 0) return code;
+            umask(0);
+            return RunProcess("/work", "dotnet", "run", "eng/scripts/Verify.cs", "--", "/work", "shard:" + stage[^1], a[2]);
+        case "integration-gate":
+            Console.WriteLine("CHECKED: the shard files of all corpus shards (present, of this tree, owning exactly the corpus files), the pinned expected-status.txt, the generated docs/spec-conformance.md, the Strict-set sites. NOT CHECKED: that the shards ran their differential (their own jobs), strict-set builds, probes, efficiency, unit tests.");
+            if ((code = RunProcess("/work", "dotnet", "build", "src/Linq.Lite.Build/Linq.Lite.Build.csproj")) != 0) return code;
+            return RunProcess("/work", "dotnet", "run", "eng/scripts/Verify.cs", "--", "/work", "gate", "/shards");
+        case "fixtures": case "strict-set": case "probe": case "measure":
+            Console.WriteLine(stage switch
+            {
+                "fixtures" => "CHECKED: compiler host build and the fixture slice of eng/scripts/Verify.cs (Baseline, Soft and Strict builds of the fixture, differential output, PDB documents, report determinism, provider modes, fail-closed Strict). NOT CHECKED: corpus, efficiency, unit tests.",
+                "strict-set" => "CHECKED: compiler host build and the Strict-set slice of eng/scripts/Verify.cs (Strict and Baseline builds of the Strict-set corpus, equal output, allocation). NOT CHECKED: the rest of the corpus, efficiency, unit tests.",
+                "probe" => "CHECKED: compiler host build and the probe slice of eng/scripts/Verify.cs (unsupported, source-defined and generator corpora, the framework identity of the pinned SDK). NOT CHECKED: the rest of the corpus, efficiency, unit tests.",
+                _ => "CHECKED: compiler host build and the measure slice of eng/scripts/Verify.cs (provider builds, the efficiency gate generated <= plain, the reflection gate). NOT CHECKED: the corpus, unit tests.",
+            });
+            if ((code = RunProcess("/work", "dotnet", "build", "src/Linq.Lite.Build/Linq.Lite.Build.csproj")) != 0) return code;
+            return RunProcess("/work", "dotnet", "run", "eng/scripts/Verify.cs", "--", "/work", stage);
+        case "audit":
+            Console.WriteLine("CHECKED: compiler host build and the final-audit slice of eng/scripts/Verify.cs (Strict audit proofs, planted mutants of the audit and of the support code). NOT CHECKED: corpus differential, efficiency, unit tests.");
+            if ((code = RunProcess("/work", "dotnet", "build", "src/Linq.Lite.Build/Linq.Lite.Build.csproj")) != 0) return code;
+            return RunProcess("/work", "dotnet", "run", "eng/scripts/Verify.cs", "--", "/work", "audit");
         case "production":
             Console.WriteLine("CHECKED: Release build. NOT CHECKED: deployment, tests, advisory audit.");
             return RunProcess("/work", "dotnet", "build", "Linq.Lite.slnx", "-c", "Release");

@@ -4,21 +4,30 @@ namespace LinqRunner;
 
 // Mechanical rules for .github/workflows/*.yml (LINQ-25 AC-1, AC-2 and the threat model): the file is a closed, fail-closed grammar. Every line must
 // match a known shape; anything else (a new trigger, key, step, action, condition, expression) is a violation, so a change needs this file changed
-// too. The shapes encode: only actions/checkout pinned by a 40-hex SHA, read-only token, no secrets/cache/artifacts/conditions, no expression inside
+// too. The shapes encode: only actions/checkout pinned by a 40-hex SHA (plus the one pinned upload-artifact step of each corpus shard job and the one pinned download-artifact step of the gate), read-only token, no secrets/cache/conditions, no expression inside
 // a run block, a timeout on every job, hosted ubuntu-24.04 only, a concurrency group with github.ref that cancels only pull requests, and a closed
 // list of run commands (the documented bootstrap with the linux-x64 identifier, three fact commands, exactly one runner command per job).
 internal static class Workflow
 {
-    internal static readonly (string Id, string Command, string? Needs, int Timeout)[] Jobs =
+    // Publish marks the one job that may write: it carries `if:` for a push to main, job-level `contents: write` and a checkout that keeps its credentials (to push the benchmark branch); no other job has any of the three.
+    // Upload names the shard file a corpus shard job hands over (one pinned upload-artifact step after its runner step); Download marks the one job (integration-gate) that fetches them (one pinned download-artifact step before its runner step).
+    // The chain: lint, unit, then in parallel the four corpus shards and the heavy slices, then integration-gate (needs all of them), then production and security. The shard count is Core.ShardCount.
+    internal static readonly (string Id, string Command, string[] Needs, int Timeout, bool Publish, string? Upload, bool Download)[] Jobs =
     [
-        ("lint", "lint", null, 15), ("unit", "unit", "lint", 15), ("integration", "integration", "unit", 15),
-        ("production", "production", "integration", 15), ("security", "security", "production", 15), ("runner-self-check", "self-check", null, 45),
+        ("lint", "lint", [], 15, false, null, false), ("unit", "unit", ["lint"], 15, false, null, false),
+        .. Core.ShardStages.Select((stage, index) => (stage, stage, new[] { "unit" }, 20, false, (string?)$"shard-{index + 1}", false)),
+        ("fixtures", "fixtures", ["unit"], 20, false, null, false), ("strict-set", "strict-set", ["unit"], 20, false, null, false), ("probe", "probe", ["unit"], 20, false, null, false),
+        ("measure", "measure", ["unit"], 20, false, null, false), ("audit", "audit", ["unit"], 30, false, null, false),
+        ("integration-gate", "integration-gate", [.. Core.ShardStages, "fixtures", "strict-set", "probe", "measure", "audit"], 15, false, null, true),
+        ("production", "production", ["integration-gate"], 15, false, null, false), ("security", "security", ["production"], 15, false, null, false), ("runner-self-check", "self-check", [], 45, false, null, false),
+        ("aot-demo", "aot-demo", ["lint"], 30, false, null, false), ("benchmark", "bench", ["lint"], 30, false, null, false), ("benchmark-publish", "bench-publish", ["lint"], 30, true, null, false),
     ];
+    internal const string PublishCondition = "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'";
 
     private static readonly string[] FactCommands = ["docker version", "docker info --format '{{.Driver}}'", "uname -r"];
     private static readonly string[] Forbidden =
     [
-        "pull_request_target", "schedule:", "workflow_run", "issue_comment", "merge_group", "secrets.", "self-hosted", "continue-on-error", "upload-artifact", "download-artifact",
+        "pull_request_target", "schedule:", "workflow_run", "issue_comment", "merge_group", "secrets.", "self-hosted", "continue-on-error",
         "actions/cache", "cache:", "setup-", "github.head_ref", "github.event.pull_request.title", "github.event.pull_request.body", "github.event.head_commit.message",
         "docker pull", "docker build", "curl ", "wget ", "apt ", "pip ", "npm ",
     ];
@@ -31,9 +40,12 @@ internal static class Workflow
     }
 
     private static readonly Regex Uses = new(@"^      - uses: actions/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+$", RegexOptions.Compiled);
+    // The only two other actions: handing the shard files from the shard jobs to the gate. Pinned by SHA like checkout; the lines of their steps are fixed down to the artifact names.
+    internal const string UploadUses = "        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2";
+    internal const string DownloadUses = "        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2";
     private static readonly Regex JobKey = new(@"^  ([a-z][a-z0-9-]*):$", RegexOptions.Compiled);
     private static readonly Regex StepName = new(@"^      - name: [A-Za-z0-9 ()-]+$", RegexOptions.Compiled);
-    private static readonly Regex Runner = new(@"^artifacts/runner/linq-runner ([a-z-]+)$", RegexOptions.Compiled);
+    private static readonly Regex Runner = new(@"^artifacts/runner/linq-runner ([a-z0-9-]+)$", RegexOptions.Compiled);
 
     internal static List<string> Check(string path, string text, string? bootstrap)
     {
@@ -85,14 +97,16 @@ internal static class Workflow
         foreach (var required in topLevel) if (!seenTop.Contains(required)) Add($"missing line [{required}]");
         if (!seenTop.SequenceEqual(topLevel)) Add("top-level lines repeated, missing or reordered (the on: structure must be exactly the expected one)");
         if (!jobLines.Keys.OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(Jobs.Select(j => j.Id).OrderBy(k => k, StringComparer.Ordinal))) Add("job set is not exactly " + string.Join(", ", Jobs.Select(j => j.Id)));
-        foreach (var (id, command, needs, timeout) in Jobs)
+        foreach (var (id, command, needs, timeout, publish, upload, download) in Jobs)
         {
             if (!jobLines.TryGetValue(id, out var body)) continue;
             var expected = new List<string> { "    runs-on: ubuntu-24.04", $"    timeout-minutes: {timeout}" };
-            if (needs != null) expected.Add($"    needs: {needs}");
+            var needsLine = needs.Length == 0 ? null : needs.Length == 1 ? $"    needs: {needs[0]}" : $"    needs: [{string.Join(", ", needs)}]";
+            if (needsLine != null) expected.Add(needsLine);
+            if (publish) expected.AddRange([PublishCondition, "    permissions:", "      contents: write"]);
             expected.AddRange(["    steps:"]);
             var head = body.Take(expected.Count).ToList();
-            if (!head.OrderBy(l => l, StringComparer.Ordinal).SequenceEqual(expected.OrderBy(l => l, StringComparer.Ordinal))) Add($"job {id}: header must be exactly runs-on ubuntu-24.04, timeout-minutes {timeout}{(needs != null ? ", needs " + needs : string.Empty)}, steps");
+            if (!head.OrderBy(l => l, StringComparer.Ordinal).SequenceEqual(expected.OrderBy(l => l, StringComparer.Ordinal))) Add($"job {id}: header must be exactly runs-on ubuntu-24.04, timeout-minutes {timeout}{(needsLine != null ? ", " + needsLine.Trim() : string.Empty)}, steps");
             var steps = body.Skip(expected.Count).ToList();
             var shape = new List<string>();
             var commands = new List<string>();
@@ -100,8 +114,17 @@ internal static class Workflow
             {
                 var line = steps[i];
                 if (Uses.IsMatch(line)) shape.Add("uses");
+                else if (line == UploadUses) shape.Add("upload-uses");
+                else if (line == DownloadUses) shape.Add("download-uses");
                 else if (line == "        with:") shape.Add("with");
-                else if (line == "          persist-credentials: false") shape.Add("persist");
+                else if (line == (publish ? "          persist-credentials: true" : "          persist-credentials: false")) shape.Add("persist");
+                else if (upload != null && line == $"          name: {upload}") shape.Add("upload-name");
+                else if (upload != null && line == $"          path: artifacts/shards/{upload}.json") shape.Add("upload-path");
+                else if (line == "          if-no-files-found: error") shape.Add("upload-required");
+                else if (line == "          retention-days: 1") shape.Add("upload-retention");
+                else if (line == "          pattern: shard-*") shape.Add("download-pattern");
+                else if (line == "          path: artifacts/shards") shape.Add("download-path");
+                else if (line == "          merge-multiple: true") shape.Add("download-merge");
                 else if (StepName.IsMatch(line)) shape.Add("name");
                 else if (line == "        run: |")
                 {
@@ -111,7 +134,11 @@ internal static class Workflow
                 }
                 else Add($"job {id}: unrecognized line [{line}]");
             }
-            if (!shape.SequenceEqual(["uses", "with", "persist", "name", "run", "name", "run", "name", "run"])) Add($"job {id}: steps must be checkout (persist-credentials: false), bootstrap, facts, runner command");
+            var expectedShape = new List<string> { "uses", "with", "persist", "name", "run", "name", "run" };
+            if (download) expectedShape.AddRange(["name", "download-uses", "with", "download-pattern", "download-path", "download-merge"]);
+            expectedShape.AddRange(["name", "run"]);
+            if (upload != null) expectedShape.AddRange(["name", "upload-uses", "with", "upload-name", "upload-path", "upload-required", "upload-retention"]);
+            if (!shape.SequenceEqual(expectedShape)) Add($"job {id}: steps must be checkout (persist-credentials: false), bootstrap, facts{(download ? ", download of the shard files" : "")}, runner command{(upload != null ? ", upload of the shard file " + upload : "")}");
             var bootstrapCount = commands.Count(c => c == bootstrap);
             var runnerCommands = commands.Where(c => Runner.IsMatch(c)).ToList();
             if (bootstrapCount != 1) Add($"job {id}: the bootstrap command must appear exactly once and equal the README line with linux-x64");

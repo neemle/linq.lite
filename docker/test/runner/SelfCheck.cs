@@ -212,38 +212,77 @@ internal static class SelfCheck
         Require(RunRunner(stale, ["production"], staleStub).Output.Contains("stale"), "extra source file not detected");
         Pass("stale-binary check fails closed before any container starts (changed file, extra file)");
 
-        AotRecordChecks();
+        AotChecks();
         SignalChecks();
         StaticScans();
         TripwireChecks();
         WorkflowChecks();
     }
 
-    // aot-bootstrap writes its image record on the host as the operator: a mocked successful build must write it, and a symlink at the record or at its directory must be refused untouched.
-    private static void AotRecordChecks()
+    // A synthetic little-endian ELF64 file: the headers, optionally a PT_INTERP, a PT_DYNAMIC with the given number of DT_NEEDED entries, and a DT_NULL.
+    private static byte[] FakeElf(bool interpreter, int needed)
     {
-        var clean = MakeTree("aot-clean-tree");
-        var made = RunRunner(clean, ["aot-bootstrap"], MakeStub("stub-aot", "build=0"));
-        var record = Path.Combine(clean, "docker", "aot", "obj", "image-id");
-        Require(made.Code == 0 && File.Exists(record) && Core.IsImageId(File.ReadAllText(record).Trim()), "aot-bootstrap positive control failed: " + made.Output);
-        const string Refusal = "runner: refusing to write the AOT image record through a symlink";
+        var headers = 1 + (interpreter ? 1 : 0);
+        var dynamicAt = 64 + 56 * headers;
+        var image = new byte[dynamicAt + 16 * (needed + 1)];
+        new byte[] { 0x7f, (byte)'E', (byte)'L', (byte)'F', 2, 1, 1 }.CopyTo(image, 0);
+        BitConverter.TryWriteBytes(image.AsSpan(16), (ushort)3); BitConverter.TryWriteBytes(image.AsSpan(18), (ushort)0x3e);
+        BitConverter.TryWriteBytes(image.AsSpan(0x20), 64UL); BitConverter.TryWriteBytes(image.AsSpan(0x36), (ushort)56); BitConverter.TryWriteBytes(image.AsSpan(0x38), (ushort)headers);
+        var at = 64;
+        if (interpreter) { BitConverter.TryWriteBytes(image.AsSpan(at), 3U); at += 56; }
+        BitConverter.TryWriteBytes(image.AsSpan(at), 2U); BitConverter.TryWriteBytes(image.AsSpan(at + 8), (ulong)dynamicAt); BitConverter.TryWriteBytes(image.AsSpan(at + 32), (ulong)(16 * (needed + 1)));
+        for (var i = 0; i < needed; i++) BitConverter.TryWriteBytes(image.AsSpan(dynamicAt + 16 * i), 1L);
+        return image;
+    }
 
-        var fileLink = MakeTree("aot-filelink-tree");
-        var objectDirectory = Path.Combine(fileLink, "docker", "aot", "obj");
-        Directory.CreateDirectory(objectDirectory);
-        var victim = Path.Combine(objectDirectory, "victim.txt");
-        File.WriteAllText(victim, "keep");
-        File.CreateSymbolicLink(Path.Combine(objectDirectory, "image-id"), victim);
-        var recordLink = RunRunner(fileLink, ["aot-bootstrap"], MakeStub("stub-aot-file", "build=0"));
-        Require(recordLink.Code != 0 && recordLink.Output.Contains(Refusal) && File.ReadAllText(victim) == "keep", "aot-bootstrap wrote through a symlinked image record: " + recordLink.Output);
+    private static string BenchLines(string perf, params (string Name, double Bytes, string Check)[] rows) =>
+        "BENCH-ENV|arch=X64|cpus=2|windows=9|targetMs=75.000|perf=" + perf + "\n" + string.Concat(rows.Select(r => $"BENCH|{r.Name}|family|1000|10.000|12.000|{r.Bytes.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)}|75.000|-|-|{r.Check}\n"));
 
-        var directoryLink = MakeTree("aot-dirlink-tree");
-        var outside = Path.Combine(tmp, "aot-outside");
-        Directory.CreateDirectory(outside);
-        File.CreateSymbolicLink(Path.Combine(directoryLink, "docker", "aot", "obj"), outside);
-        var objectLink = RunRunner(directoryLink, ["aot-bootstrap"], MakeStub("stub-aot-dir", "build=0"));
-        Require(objectLink.Code != 0 && objectLink.Output.Contains(Refusal) && !Directory.EnumerateFileSystemEntries(outside).Any(), "aot-bootstrap wrote through a symlinked obj directory: " + objectLink.Output);
-        Pass("aot-bootstrap writes its image record (mocked build) and refuses a symlinked record or obj directory (positive control and two negatives)");
+    // LINQ-97: the pure parts of aot-demo and bench with planted inputs, and the two commands against a docker stand-in whose build step lies.
+    private static void AotChecks()
+    {
+        Require(Elf.Check(FakeElf(false, 0)).Static, "a static ELF file was rejected");
+        Require(!Elf.Check(FakeElf(true, 0)).Static, "an ELF file with a program interpreter was accepted");
+        Require(!Elf.Check(FakeElf(false, 2)).Static, "an ELF file with shared library dependencies was accepted");
+        Require(!Elf.Check("#!/bin/sh\n"u8.ToArray()).Static && !Elf.Check(FakeElf(false, 0)[..40]).Static, "a non-ELF or truncated file was accepted");
+        Pass("ELF check: a static file passes; a program interpreter, a DT_NEEDED entry, a script and a truncated file are refused (planted files)");
+
+        var libText = BenchLines("unavailable(instructions errno 13, cycles errno 13)", ("a", 0, "5"), ("b", 120.5, "7"));
+        var plainText = BenchLines("unavailable(instructions errno 13, cycles errno 13)", ("a", 24, "5"), ("b", 120.5, "7"));
+        var library = Bench.Parse(libText, out _); var plain = Bench.Parse(plainText, out _);
+        Require(library != null && plain != null && library.Rows.Count == 2 && library.Environment["perf"].StartsWith("unavailable"), "BENCH lines were not parsed");
+        Require(Bench.Gate(library!, plain!).Count == 0, "the allocation gate failed on a library build that allocates less or equal");
+        Require(Bench.Gate(Bench.Parse(BenchLines("x", ("a", 24.5, "5"), ("b", 120.5, "7")), out _)!, plain!).Count == 1, "the allocation gate accepted a library build that allocates more");
+        Require(Bench.Gate(Bench.Parse(BenchLines("x", ("a", 0, "6"), ("b", 120.5, "7")), out _)!, plain!).Count == 1, "the gate accepted a different result");
+        Require(Bench.Parse("BENCH|a|b", out var parseError) == null && parseError.Length != 0 && Bench.Parse("nothing", out _) == null, "malformed benchmark output was accepted");
+        var noCounts = new Bench.Counts("unavailable: planted", new Dictionary<string, double>(), new Dictionary<string, double>());
+        var noStatic = new Bench.StaticCounts("unavailable: planted", 0, 0, 0, 0, []);
+        var report = Bench.Report(library!, plain!, noCounts, noStatic, new Dictionary<string, string> { ["commit"] = "abc" }, ["planted failure"]);
+        Require(report.Contains("Gate (exact allocation, library <= plain, equal results): FAIL") && report.Contains("unavailable: planted") && report.Contains("errno 13") && report.Contains("dynamic") && report.Contains("Static count"), "the report hides a failed gate or an unavailable measurement: " + report);
+        Require(Bench.Report(library!, plain!, noCounts, noStatic, new Dictionary<string, string>(), []).Contains(": PASS"), "the report of a passing gate does not say PASS");
+        Pass("benchmark: parsing, the allocation gate (failing on more bytes or a different result) and a report that states unavailable counters and labels dynamic against static");
+
+        var counted = Aot.CountInstructions("0000000000001000 0000000000000010 t LinqLiteGenerated__Query1\n0000000000002000 0000000000000008 t other\n0000000000003000 0000000000000020 T LinqLiteLookup_Add\n", "    1000:\tmov\n    1004:\tret\n    2000:\tnop\n    3000:\tnop\n    3004:\tnop\n    4000:\tnop\n", n => n.Contains("LinqLite"));
+        Require(counted.Instructions == 4 && counted.Symbols == 2 && counted.PerSymbol.Count == 2, "static instruction counting attributed instructions to the wrong symbols");
+        Pass("static counting attributes disassembled instructions to the selected symbols only");
+
+        Require(Aot.NegativeControl(0, "IL3050") != null && Aot.NegativeControl(1, "error NU1301") != null && Aot.NegativeControl(1, "error IL3050: x") == null, "the negative control verdict is wrong");
+        var env = new Dictionary<string, string> { ["GITHUB_ACTIONS"] = "true", ["GITHUB_EVENT_NAME"] = "push", ["GITHUB_REF"] = "refs/heads/main", ["GITHUB_SHA"] = "0123456789abcdef", ["GITHUB_RUN_ID"] = "1" };
+        string? Refusal(Action<Dictionary<string, string>> change) { var copy = new Dictionary<string, string>(env); change(copy); return Aot.PublishRefusal(k => copy.GetValueOrDefault(k)); }
+        Require(Refusal(_ => { }) == null, "bench-publish refused a push to main");
+        Require(Refusal(e => e["GITHUB_EVENT_NAME"] = "pull_request") != null && Refusal(e => e["GITHUB_REF"] = "refs/heads/berserk-run") != null && Refusal(e => e.Remove("GITHUB_ACTIONS")) != null
+            && Refusal(e => e["GITHUB_REF"] = "refs/pull/9/merge") != null && Refusal(e => e["GITHUB_EVENT_NAME"] = "workflow_dispatch") != null && Refusal(e => e.Remove("GITHUB_SHA")) != null, "bench-publish accepted a pull request, another branch, a manual run or a run outside GitHub Actions");
+        Pass("bench-publish writes only for a push to main inside GitHub Actions (positive control and five refusals); the negative-control verdict needs IL3050");
+
+        var liar = MakeTree("aot-demo-lying-build");
+        var accepted = RunRunner(liar, ["aot-demo"], MakeStub("stub-aot-accepts", "build=0"));
+        Require(accepted.Code != 0 && accepted.Output.Contains("negative control was accepted"), "aot-demo did not fail when the AOT-unsafe program built: " + accepted.Output);
+        var refused = MakeStub("stub-aot-fails", "build=1");
+        var other = RunRunner(MakeTree("aot-demo-other-failure"), ["aot-demo"], refused);
+        Require(other.Code != 0 && other.Output.Contains("not with IL3050") && !Calls(refused).Any(c => c.Count > 0 && c[0] == "run"), "aot-demo trusted a negative control that failed for another reason, or ran a container: " + other.Output);
+        var published = RunRunner(MakeTree("bench-publish-refusal"), ["bench-publish"], MakeStub("stub-aot-publish", "build=0"), new Dictionary<string, string> { ["GITHUB_EVENT_NAME"] = "pull_request" });
+        Require(published.Code != 0 && published.Output.Contains("bench-publish refused"), "bench-publish did not refuse outside a push to main: " + published.Output);
+        Pass("aot-demo fails when the AOT-unsafe negative control builds or fails for another reason (docker stand-in); bench-publish refuses a pull request");
     }
 
     private static string Tail(string text) => text.Length <= 1500 ? text : "..." + text[^1500..];
@@ -285,6 +324,13 @@ internal static class SelfCheck
         Require(!Agree(Pin.ImageRef, readme.Replace(PinnedDigest, new string('a', 64)), global), "pin mutant (README) accepted");
         Require(!Agree(Pin.ImageRef, readme, global.Replace(PinnedSdk, "10.0.999")), "pin mutant (global.json) accepted");
         Require(!Agree(Pin.ImageRef.Replace("@sha256:" + PinnedDigest, string.Empty), readme, global), "tag-only pin mutant accepted");
+        var dockerfile = Read("docker/aot/Dockerfile");
+        bool AotAgree(string pin, string recipe) => Regex.IsMatch(pin, @"^mcr\.microsoft\.com/dotnet/sdk:" + Regex.Escape(PinnedSdk) + @"-alpine[0-9.]+-aot@sha256:[0-9a-f]{64}$") && recipe.Contains("FROM " + pin + " AS toolchain");
+        Require(AotAgree(Pin.AotImageRef, dockerfile), "the NativeAOT image pin of Pin.cs and docker/aot/Dockerfile disagree, or it is not a digest-pinned Alpine AOT image of the pinned SDK");
+        Require(!AotAgree(Pin.AotImageRef.Replace("@sha256:", "@sha256:0"), dockerfile) && !AotAgree(Pin.AotImageRef, dockerfile.Replace(Pin.AotImageRef, Pin.AotImageRef[..^1] + "0")) && !AotAgree(Pin.AotImageRef[..Pin.AotImageRef.IndexOf('@')], dockerfile), "NativeAOT image pin mutant accepted");
+        var fromLines = dockerfile.Split('\n').Where(l => l.StartsWith("FROM ", StringComparison.Ordinal)).ToList();
+        Require(fromLines.All(l => l.StartsWith("FROM scratch", StringComparison.Ordinal) || l.Contains("@sha256:", StringComparison.Ordinal) || l.Split(' ')[1] is "toolchain" or "host" or "publish-lib"), "a FROM line of docker/aot/Dockerfile is neither scratch, a digest, nor a stage of the file");
+        Require(Regex.IsMatch(dockerfile, @"FROM scratch AS lib\nCOPY --from=publish-lib /out/LinqLiteDemo /linq-lite-demo\nUSER 65532:65532\nENTRYPOINT \[""/linq-lite-demo""\]\n?$") && Regex.Matches(dockerfile, @"(?m)^FROM scratch AS (lib|baseline)$").Count == 2 && !Regex.IsMatch(dockerfile, @"FROM scratch AS \w+\n(?:(?!FROM ).*\n)*?(RUN|ADD|ENV) "), "the final stage must be FROM scratch with one COPY of the single file, a numeric user and the entrypoint, and no RUN, ADD or ENV");
         Pass("static scans V1 and pin agreement with mutants (build, network, pull, Dockerfile, digest in Pin.cs/README/global.json)");
     }
 
@@ -329,6 +375,16 @@ internal static class SelfCheck
         var clean = Workflow.Check(path, text, bootstrap);
         Require(clean.Count == 0, "workflow rules: " + string.Join("; ", clean));
         var sha = Regex.Match(text, "actions/checkout@([0-9a-f]{40})").Groups[1].Value;
+        // A mutation applied inside one job block only (from the job key to the next job key).
+        string InJob(string job, string from, string to)
+        {
+            var start = text.IndexOf("\n  " + job + ":\n", StringComparison.Ordinal);
+            var at = text.IndexOf(from, start, StringComparison.Ordinal);
+            return text[..at] + to + text[(at + from.Length)..];
+        }
+        string WithoutJob(string job, string next) => text[..text.IndexOf("  " + job + ":\n", StringComparison.Ordinal)] + text[text.IndexOf("  " + next + ":\n", StringComparison.Ordinal)..];
+        string UploadBlock(string artifact) => "      - name: Upload shard file\n" + Workflow.UploadUses + $"\n        with:\n          name: {artifact}\n          path: artifacts/shards/{artifact}.json\n          if-no-files-found: error\n          retention-days: 1\n";
+        var DownloadBlock = "      - name: Download shard files\n" + Workflow.DownloadUses + "\n        with:\n          pattern: shard-*\n          path: artifacts/shards\n          merge-multiple: true\n";
         var mutants = new (string Name, string Text)[]
         {
             ("action pinned by tag", text.Replace(sha, "v7")), ("action pinned by short sha", text.Replace(sha, sha[..12])),
@@ -353,6 +409,65 @@ internal static class SelfCheck
             ("expression in a comment inside a run block", text.Replace("          uname -r\n", "          uname -r\n          # ${{ github.event.commits[0].message }}\n")),
             ("leading byte order mark", "﻿" + text),
             ("push and pull_request branch lists swapped", text.Replace("  pull_request:\n    branches: [main]\n  push:\n    branches: [main, berserk-run]\n", "  pull_request:\n    branches: [main, berserk-run]\n  push:\n    branches: [main]\n")),
+            // LINQ-97: the benchmark and demo jobs, and the one job that may write.
+            ("write permission on the lint job", InJob("lint", "    steps:\n", "    permissions:\n      contents: write\n    steps:\n")),
+            ("write permission on the benchmark job (runs for pull requests)", InJob("benchmark", "    needs: lint\n", "    needs: lint\n    permissions:\n      contents: write\n")),
+            ("write permission on the aot-demo job", InJob("aot-demo", "    needs: lint\n", "    needs: lint\n    permissions:\n      contents: write\n")),
+            ("publish job without its condition", text.Replace(Workflow.PublishCondition + "\n", string.Empty)),
+            ("publish job condition for pull requests", text.Replace("github.event_name == 'push'", "github.event_name == 'pull_request'")),
+            ("publish condition widened to every branch", text.Replace(" && github.ref == 'refs/heads/main'", string.Empty)),
+            ("publish job without the write permission", text.Replace("    permissions:\n      contents: write\n", string.Empty)),
+            ("publish job with a second permission", text.Replace("      contents: write\n", "      contents: write\n      pull-requests: write\n")),
+            ("publish job with an id token", text.Replace("      contents: write\n", "      contents: write\n      id-token: write\n")),
+            ("publish job write at the workflow level", text.Replace("permissions:\n  contents: read\n", "permissions:\n  contents: write\n")),
+            ("publish job without kept credentials", InJob("benchmark-publish", "persist-credentials: true", "persist-credentials: false")),
+            ("kept credentials on the benchmark job", InJob("benchmark", "persist-credentials: false", "persist-credentials: true")),
+            ("kept credentials on the aot-demo job", InJob("aot-demo", "persist-credentials: false", "persist-credentials: true")),
+            ("aot-demo runs the publish command", InJob("aot-demo", "linq-runner aot-demo", "linq-runner bench-publish")),
+            ("benchmark runs the publish command", InJob("benchmark", "linq-runner bench\n", "linq-runner bench-publish\n")),
+            ("publish job runs the plain benchmark", InJob("benchmark-publish", "linq-runner bench-publish", "linq-runner bench")),
+            ("aot-demo with an inline docker build", InJob("aot-demo", "          uname -r\n", "          uname -r\n          docker build -t x .\n")),
+            ("benchmark with an inline docker run", InJob("benchmark", "          uname -r\n", "          uname -r\n          docker run --rm alpine\n")),
+            ("aot-demo timeout raised", InJob("aot-demo", "timeout-minutes: 30", "timeout-minutes: 360")),
+            ("aot-demo job removed", WithoutJob("aot-demo", "benchmark")),
+            ("benchmark job removed", WithoutJob("benchmark", "benchmark-publish")),
+            ("publish job removed", WithoutJob("benchmark-publish", "runner-self-check")),
+            ("aot-demo without needs", InJob("aot-demo", "    needs: lint\n", string.Empty)),
+            ("push trigger widened for the publish job", text.Replace("    branches: [main, berserk-run]\n", "    branches: ['**']\n")),
+            // The corpus shards and the gate (PR #10): names, needs chain, the one upload step per shard and the one download step of the gate.
+            ("shard job without its upload step", InJob("integration-1", UploadBlock("shard-1"), string.Empty)),
+            ("upload step of a shard names another artifact", InJob("integration-1", "          name: shard-1\n", "          name: shard-9\n")),
+            ("upload step of a shard names another path", InJob("integration-2", "          path: artifacts/shards/shard-2.json\n", "          path: artifacts/\n")),
+            ("upload step that tolerates a missing file", InJob("integration-3", "if-no-files-found: error", "if-no-files-found: ignore")),
+            ("upload step that keeps the file for 90 days", InJob("integration-3", "retention-days: 1", "retention-days: 90")),
+            ("upload action pinned by tag", text.Replace(Workflow.UploadUses, "        uses: actions/upload-artifact@v4 # v4.6.2")),
+            ("upload action pinned by another sha", text.Replace("upload-artifact@cf430e03", "upload-artifact@0f430e03")),
+            ("download action pinned by tag", text.Replace(Workflow.DownloadUses, "        uses: actions/download-artifact@v4 # v4.3.0")),
+            ("gate without its download step", InJob("integration-gate", DownloadBlock, string.Empty)),
+            ("download pattern widened", InJob("integration-gate", "pattern: shard-*", "pattern: '*'")),
+            ("download path changed", InJob("integration-gate", "          path: artifacts/shards\n", "          path: .\n")),
+            ("download step in a shard job", InJob("integration-1", "      - name: integration-1\n", DownloadBlock + "      - name: integration-1\n")),
+            ("download step in the fixtures job", InJob("fixtures", "      - name: fixtures\n", DownloadBlock + "      - name: fixtures\n")),
+            ("upload step in the fixtures job", InJob("fixtures", "          artifacts/runner/linq-runner fixtures\n", "          artifacts/runner/linq-runner fixtures\n" + UploadBlock("shard-1"))),
+            ("gate that does not need a shard", InJob("integration-gate", "integration-4, ", string.Empty)),
+            ("gate that does not need the audit job", InJob("integration-gate", ", audit]", "]")),
+            ("gate that does not need the measure job", InJob("integration-gate", "probe, measure, ", "probe, ")),
+            ("gate needs in another order", InJob("integration-gate", "[integration-1, integration-2,", "[integration-2, integration-1,")),
+            ("gate without needs", InJob("integration-gate", "    needs: [integration-1, integration-2, integration-3, integration-4, fixtures, strict-set, probe, measure, audit]\n", string.Empty)),
+            ("production that does not need the gate", InJob("production", "    needs: integration-gate\n", "    needs: unit\n")),
+            ("production without needs", InJob("production", "    needs: integration-gate\n", string.Empty)),
+            ("security that skips production", InJob("security", "    needs: production\n", "    needs: unit\n")),
+            ("shard job removed", WithoutJob("integration-3", "integration-4")),
+            ("gate job removed", WithoutJob("integration-gate", "production")),
+            ("audit job removed", WithoutJob("audit", "integration-gate")),
+            ("old combined integration job re-added", text.Replace("  production:\n", "  integration:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 30\n    needs: unit\n    steps:\n      - name: x\n  production:\n")),
+            ("shard timeout raised", InJob("integration-2", "timeout-minutes: 20", "timeout-minutes: 60")),
+            ("shard job runs the gate command", InJob("integration-1", "linq-runner integration-1", "linq-runner integration-gate")),
+            ("shard job runs another shard", InJob("integration-4", "linq-runner integration-4", "linq-runner integration-3")),
+            ("gate runs the one-process stage", InJob("integration-gate", "linq-runner integration-gate", "linq-runner integration")),
+            ("write permission on the gate job", InJob("integration-gate", "    steps:\n", "    permissions:\n      contents: write\n    steps:\n")),
+            ("kept credentials on a shard job", InJob("integration-1", "persist-credentials: false", "persist-credentials: true")),
+            ("artifact action with a secret", InJob("integration-gate", "          merge-multiple: true\n", "          merge-multiple: true\n          github-token: secrets.TOKEN\n")),
         };
         foreach (var (name, mutated) in mutants)
         {
@@ -608,6 +723,9 @@ internal static class SelfCheck
         Pass("unit uses two containers with an isolated checker");
 
         // stage scope output on the other stages
+        // The integration stage of a checkout runs the whole core slice of Verify.cs (about a quarter of an hour on a hosted runner); the self-check runs it four times, so it bounds each run to the first fixture builds
+        // (the host build, the three fixture builds, the differential and the null-source assertion) with the slice file the stage tool reads. The full stage is the integration job of the workflow.
+        File.WriteAllText(Path.Combine(tree, "eng", "scripts", "verify.slice"), "fixtures");
         foreach (var stage in new[] { "lint", "production", "integration" })
         {
             UseSolution(tree, "Linq.Lite.slnx".Replace("Linq.Lite.slnx", "docker/test/fixtures/real/real.csproj"));
