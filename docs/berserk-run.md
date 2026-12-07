@@ -259,7 +259,7 @@ Done (decision of the user, CI as parallel steps):
 - Two corpus markers (`singleordefault`, `singleordefault-predicate`) still said `// fallback` although batch 20 compiles them: removed (the first strict run of the marker rule, never run strictly before).
 - `docs/spec-conformance.md` lacked the generated "Gate:" line: regenerated.
 - `Workflow.cs`, `ci.yml`, `docs/ci.md` and the planted controls describe exactly this job set, the `needs` chain and the one upload step per shard and one download step of the gate (artifact actions pinned by SHA). The self-check bounds its own `integration` runs with a slice file (`fixtures`).
-- Measured locally per job (arm64 container, one job at a time, host build excluded): shards 84, 123, 117 and 88 s (corpus builds) plus about 10 s of runner and container start; fixtures 8 s, strict-set 4 s, probe 10 s, measure 118 s, audit 125 s, gate under 1 s. The hosted amd64 runner has fewer cores and a cold cache; these are not predictions.
+- Unverified local hint, not evidence (arm64 container, one job at a time, host build excluded; the hosted job durations decide): shards 84, 123, 117 and 88 s (corpus builds) plus about 10 s of runner and container start; fixtures 8 s, strict-set 4 s, probe 10 s, measure 118 s, audit 125 s, gate under 1 s. The hosted amd64 runner has fewer cores and a cold cache; these are not predictions.
 - Timeouts: shards, fixtures, strict-set, probe, measure 20 min, audit 30, gate 15, interim until the first hosted `PHASE` lines are read.
 
 ## Run 19 (batches 23 to 25: hosted benchmark findings, section 803 round 8, lambda inlining)

@@ -17,7 +17,7 @@ Eighteen jobs, each its own check name: `lint` -> `unit` -> in parallel `integra
 
 ## Sharding of the integration stage (decision of the user on PR #10)
 
-The single integration job outgrew its 15-minute limit (the corpus has 3232 sites; the first hosted run was cancelled at the limit and the self-check, which ran the real stage four times, failed after 18 minutes). Measured locally (arm64 container) the corpus Baseline and Soft builds alone took 804 s: the trial compilation that accepts a rewrite bound the whole file and the whole generated tree for every site (quadratic); it now binds the member that holds the replaced expression, the support types and the new helper only. The stage is also split into parallel jobs:
+The single integration job outgrew its 15-minute limit (the corpus has 3232 sites; the first hosted run was cancelled at the limit and the self-check, which ran the real stage four times, failed after 18 minutes). As an unverified local hint (arm64 container; hosted durations decide) the corpus Baseline and Soft builds alone took 804 s: the trial compilation that accepts a rewrite bound the whole file and the whole generated tree for every site (quadratic); it now binds the member that holds the replaced expression, the support types and the new helper only. The stage is also split into parallel jobs:
 
 | Job (runner stage) | What it runs (`eng/scripts/Verify.cs` slice) | Timeout |
 |---|---|---|

@@ -20,7 +20,7 @@ Requirement of the user (recorded on LINQ-97): the library result is real Native
 
 ## Evidence
 
-Local run on an arm64 docker host (Docker Desktop, 2026-12-07), `linux-musl-arm64`, from a checkout of `berserk-run`:
+Unverified hint, not evidence: one earlier run on an arm64 docker host (Docker Desktop, 2026-12-07), `linux-musl-arm64`, from a checkout of `berserk-run`; the hosted `aot-demo` job (amd64) is the evidence:
 
 ```text
 AOT-DEMO: negative control failed to publish with IL3050 as required
@@ -30,7 +30,7 @@ AOT-DEMO: plain image 2257346 bytes, binary 1518840 bytes, layers 1, ELF: aarch6
 AOT-DEMO: PASS (static native binary, FROM scratch, output equal to the plain build)
 ```
 
-The whole `aot-demo` run took about one minute with the base image already pulled. The amd64 result (`linux-musl-x64`, the hosted runner) is recorded by the CI job `aot-demo`; AC-15 (the NativeAOT proof) is satisfied on arm64 by the run above and on amd64 by that job. The earlier arm64 glibc proof of ConsumerSample and ProviderContracts (LINQ-24, 2026-12-06) is superseded; the ProviderContracts native run is no longer part of the proof (residual).
+The amd64 result (`linux-musl-x64`, the hosted runner) is recorded by the CI job `aot-demo`; AC-15 (the NativeAOT proof) is satisfied by that hosted job; the arm64 run above is a hint only. The earlier arm64 glibc proof of ConsumerSample and ProviderContracts (LINQ-24, 2026-12-06) is superseded; the ProviderContracts native run is no longer part of the proof (residual).
 
 The first local benchmark (`artifacts/runner/linq-runner bench`, arm64, 8 logical processors) printed the report described in `docs/benchmarks.md`; it also caught a real finding: `Union(...).ToArray()` over two int arrays allocated 62752 bytes against 62720 for plain LINQ (32 bytes more). The cause (an operand array and enumerators) was fixed in batch 23 (both operands are read by index), and `union-toarray` is a demo workload again.
 
