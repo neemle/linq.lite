@@ -334,7 +334,10 @@ internal static class QueryPlanner
             var comparer = comparerAt >= 0 && args.Count > comparerAt ? $"__arg{i}_{comparerAt}" : string.Empty;
             var setOf = $"global::System.Collections.Generic.HashSet<{TypeName(name is "DistinctBy" or "UnionBy" or "IntersectBy" or "ExceptBy" ? step.Method.TypeArguments[1] : step.Input)}>";
             if (i == 0 && name is "Concat" or "Union" or "UnionBy" or "Zip") init.AppendLine("global::System.ArgumentNullException.ThrowIfNull(__arg0_0, \"second\");");
-            if (name is "Distinct" or "DistinctBy" or "Union" or "UnionBy") init.AppendLine($"var __set{i} = new {setOf}({comparer});");
+            if (name == "Distinct" && i == 0 && sourceType is IArrayTypeSymbol { Rank: 1 })
+                // BCL builds the set from the array and so presizes it to the array length; do the same for arrays up to 16384 elements (a larger array may hold few distinct values, and the table would be wasted).
+                init.AppendLine($"var __set{i} = new {setOf}(__source.Length <= 16384 ? __source.Length : 0{(comparer.Length == 0 ? string.Empty : ", " + comparer)});");
+            else if (name is "Distinct" or "DistinctBy" or "Union" or "UnionBy") init.AppendLine($"var __set{i} = new {setOf}({comparer});");
             if (name is "Intersect" or "Except" or "IntersectBy" or "ExceptBy")
             {
                 // BCL reads the whole second sequence into the set on the first MoveNext, before the first sequence is enumerated.
@@ -462,7 +465,9 @@ internal static class QueryPlanner
         var resultType = TypeName(last.Method.ReturnType);
         var elementType = TypeName(last.Input);
         var body = new StringBuilder();
-        if (takeLastAt >= 0) { /* the queue is the result: no builder or list */ }
+        // Distinct().ToList(): the set already holds the elements in encounter order, so the list is built once with its exact capacity (as the BCL does).
+        var distinctList = steps.Count == 2 && steps[0].Method.Name == "Distinct" && terminal == "ToList";
+        if (takeLastAt >= 0 || distinctList) { /* the queue or the set is the result: no builder or list */ }
         else if (terminal == "ToArray") body.AppendLine($"var __result = new global::LinqLiteArrayBuilder<{elementType}>();");
         else if (terminal == "ToList") body.AppendLine($"var __result = new global::System.Collections.Generic.List<{elementType}>();");
         else if (terminal == "ToDictionary") body.AppendLine($"var __result = new {resultType}();");
@@ -601,7 +606,7 @@ internal static class QueryPlanner
             case "Last": case "LastOrDefault": body.AppendLine("__found = true; __result = " + current + ";"); break;
             case "Single": body.AppendLine($"if (__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains more than one matching element" : "Sequence contains more than one element")}\"); __found = true; __result = {current};"); break;
             case "Contains": body.AppendLine($"if (global::System.Collections.Generic.EqualityComparer<{elementType}>.Default.Equals({current}, __arg{ix}_0)) return true;"); break;
-            case "ToArray": case "ToList": if (!takeLastTail && !chunkTail) body.AppendLine($"__result.Add({current});"); break;
+            case "ToArray": case "ToList": if (!takeLastTail && !chunkTail && !distinctList) body.AppendLine($"__result.Add({current});"); break;
             case "MinBy":
             case "MaxBy":
                 body.AppendLine($"{{ var __key = __arg{ix}_0({current}); if (!__found) {{ __found = true; __result = {current}; __bestKey = __key; }} else if (global::System.Collections.Generic.Comparer<{TypeName(last.Method.TypeArguments[1])}>.Default.Compare(__key, __bestKey) {(terminal == "MinBy" ? "<" : ">")} 0) {{ __bestKey = __key; __result = {current}; }} }}");
@@ -632,6 +637,7 @@ internal static class QueryPlanner
             case "Last": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
             case "Single": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
             case "ToArray": body.AppendLine(takeLastTail ? $"return __queue{takeLastAt}.ToArray();" : "return __result.ToArray();"); break;
+            case "ToList" when distinctList: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__set0);"); break;
             case "ToList" when takeLastTail: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__queue{takeLastAt});"); break;
             case "MinBy":
             case "MaxBy":

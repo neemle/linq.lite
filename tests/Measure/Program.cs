@@ -64,6 +64,12 @@ internal static class Program
         for (var i = 0; i < other.Length; i++) other[i] = (i * 104729) % 1500;
         var boxed = new object[20_000];
         for (var i = 0; i < boxed.Length; i++) boxed[i] = i % 3 == 0 ? "s" + (i % 10) : i;
+        var unique = new int[16_384];
+        for (var i = 0; i < unique.Length; i++) unique[i] = (i * 7919) % 16_411;
+        var defaultComparer = EqualityComparer<int>.Default;
+        Report("distinct-unique-toarray", 100, () => unique.Distinct().ToArray().Length);
+        Report("distinct-unique-comparer-toarray", 100, () => unique.Distinct(defaultComparer).ToArray().Length);
+        Report("distinct-unique-tolist", 100, () => unique.Distinct().ToList().Count);
         Report("distinctby-toarray", 200, () => data.DistinctBy(x => x % 100).ToArray().Length);
         Report("intersect-toarray", 200, () => data.Intersect(other).ToArray().Length);
         Report("except-count", 200, () => data.Except(other).Count());
