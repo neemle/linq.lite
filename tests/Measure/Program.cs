@@ -11,19 +11,33 @@ internal static class Program
 
     private static IEnumerable<int> Escaping(int[] source, int minimum) => source.Where(x => x > minimum).Select(x => x * 2);
 
+    // Each row runs one untimed warm-up and then Repeats windows of the same iteration count; the reported figures are the minimum over the windows. Allocation noise only ever adds bytes to a window
+    // (the PR #7 hosted run measured 65515.100 against 65496.000 for todictionary-queue: 7,640 bytes more in one 400-iteration window, one stray allocation quantum, while the same row was exact in
+    // other windows), so the minimum is the allocation of the code itself, and a real regression, which adds bytes to every window, still raises it. Nothing is tolerated on top of the minimum.
+    private const int Repeats = 5;
+
     private static void Report(string name, int iterations, Func<long> body)
     {
         sink += body(); // warm-up: JIT, static lambda caches
-        // Nothing between the two reads of the allocation counter may allocate (a Stopwatch object would count as 24 bytes), and the average keeps its fraction:
-        // 24 bytes over 200 iterations is 0.120 bytes/op, not 0.
-        long local = 0;
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var start = Stopwatch.GetTimestamp();
-        for (var i = 0; i < iterations; i++) local += body();
-        var elapsed = Stopwatch.GetElapsedTime(start);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        sink += local;
-        Console.WriteLine($"MEASURE {name} bytes/op={(allocated / (double)iterations).ToString("F3", CultureInfo.InvariantCulture)} ns/op={elapsed.TotalNanoseconds / iterations:F0} check={local / iterations}");
+        double bestBytes = double.MaxValue, worstBytes = 0, bestNanoseconds = double.MaxValue;
+        long check = 0;
+        for (var repeat = 0; repeat < Repeats; repeat++)
+        {
+            // Nothing between the two reads of the allocation counter may allocate (a Stopwatch object would count as 24 bytes), and the average keeps its fraction:
+            // 24 bytes over 200 iterations is 0.120 bytes/op, not 0.
+            long local = 0;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var start = Stopwatch.GetTimestamp();
+            for (var i = 0; i < iterations; i++) local += body();
+            var elapsed = Stopwatch.GetElapsedTime(start);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            sink += local;
+            bestBytes = Math.Min(bestBytes, allocated / (double)iterations);
+            worstBytes = Math.Max(worstBytes, allocated / (double)iterations);
+            bestNanoseconds = Math.Min(bestNanoseconds, elapsed.TotalNanoseconds / iterations);
+            check = local / iterations;
+        }
+        Console.WriteLine($"MEASURE {name} bytes/op={bestBytes.ToString("F3", CultureInfo.InvariantCulture)} ns/op={bestNanoseconds:F0} check={check} noise={(worstBytes - bestBytes).ToString("F3", CultureInfo.InvariantCulture)}");
     }
 
     private static void Main()
