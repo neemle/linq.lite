@@ -29,7 +29,7 @@ internal static partial class Program
         Outcome("intersectby-firstordefault", () => Show(a.IntersectBy(b, x => T("ik", x)).FirstOrDefault())); Value("intersectby-firstordefault-log", TakeLog());
         Outcome("intersectby-last", () => Show(a.IntersectBy(b, x => T("ik", x)).Last())); Value("intersectby-last-log", TakeLog());
         Outcome("intersectby-single-pred", () => Show(a.IntersectBy(b, x => T("ik", x)).Single(v => T("p", v) > 0))); Value("intersectby-single-pred-log", TakeLog());
-        Outcome("intersectby-elementat", () => Show(a.IntersectBy(b, x => T("ik", x)).ElementAt(2))); Value("intersectby-elementat-log", TakeLog()); // fallback
+        Outcome("intersectby-elementat", () => Show(a.IntersectBy(b, x => T("ik", x)).ElementAt(2))); Value("intersectby-elementat-log", TakeLog());
         Outcome("intersectby-contains", () => Show(a.IntersectBy(b, x => T("ik", x)).Contains(14))); Value("intersectby-contains-log", TakeLog());
         Outcome("intersectby-sum", () => Show(a.IntersectBy(b, x => T("ik", x)).Sum())); Value("intersectby-sum-log", TakeLog());
         Outcome("intersectby-sum-selector", () => Show(a.IntersectBy(b, x => T("ik", x)).Sum(v => T("sel", v)))); Value("intersectby-sum-selector-log", TakeLog());
@@ -55,7 +55,7 @@ internal static partial class Program
         Outcome("intersectby-singleordefault-pred", () => Show(a.IntersectBy(b, x => T("ik", x)).SingleOrDefault(v => T("p", v) == 14))); Value("intersectby-singleordefault-pred-log", TakeLog());
         Outcome("intersectby-singleordefault-default", () => Show(a.IntersectBy(b, x => T("ik", x)).SingleOrDefault(-1))); Value("intersectby-singleordefault-default-log", TakeLog());
         Outcome("intersectby-singleordefault-pred-default", () => Show(a.IntersectBy(b, x => T("ik", x)).SingleOrDefault(v => T("p", v) > 100, -1))); Value("intersectby-singleordefault-pred-default-log", TakeLog());
-        Outcome("intersectby-elementatordefault", () => Show(a.IntersectBy(b, x => T("ik", x)).ElementAtOrDefault(20))); Value("intersectby-elementatordefault-log", TakeLog()); // fallback
+        Outcome("intersectby-elementatordefault", () => Show(a.IntersectBy(b, x => T("ik", x)).ElementAtOrDefault(20))); Value("intersectby-elementatordefault-log", TakeLog());
         Outcome("intersectby-max-selector", () => Show(a.IntersectBy(b, x => T("ik", x)).Max(v => T("sel", v)))); Value("intersectby-max-selector-log", TakeLog());
         Outcome("intersectby-min", () => Show(a.IntersectBy(b, x => T("ik", x)).Min())); Value("intersectby-min-log", TakeLog());
         Outcome("intersectby-average", () => Show(a.IntersectBy(b, x => T("ik", x)).Average())); Value("intersectby-average-log", TakeLog());
@@ -63,9 +63,9 @@ internal static partial class Program
         Outcome("intersectby-maxby", () => Show(a.IntersectBy(b, x => T("ik", x)).MaxBy(v => T("mk", v % 3)))); Value("intersectby-maxby-log", TakeLog());
         Outcome("intersectby-todictionary-element", () => Show(a.IntersectBy(b, x => T("ik", x)).ToDictionary(v => T("dk", v), v => T("de", v)))); Value("intersectby-todictionary-element-log", TakeLog());
         Outcome("intersectby-tohashset-comparer", () => Show(a.IntersectBy(b, x => T("ik", x)).ToHashSet(tc))); Value("intersectby-tohashset-comparer-log", TakeLog());
-        Outcome("intersectby-tohashset-comparer-default", () => Show(a.IntersectBy(b, x => T("ik", x)).ToHashSet(EqualityComparer<int>.Default))); Value("intersectby-tohashset-comparer-default-log", TakeLog()); // fallback
+        Outcome("intersectby-tohashset-comparer-default", () => Show(a.IntersectBy(b, x => T("ik", x)).ToHashSet(EqualityComparer<int>.Default))); Value("intersectby-tohashset-comparer-default-log", TakeLog());
         Outcome("intersectby-contains-comparer", () => Show(a.IntersectBy(b, x => T("ik", x)).Contains(14, tc))); Value("intersectby-contains-comparer-log", TakeLog());
-        Outcome("intersectby-contains-comparer-default", () => Show(a.IntersectBy(b, x => T("ik", x)).Contains(14, EqualityComparer<int>.Default))); Value("intersectby-contains-comparer-default-log", TakeLog()); // fallback
-        Outcome("intersectby-sequenceequal", () => Show(a.IntersectBy(b, x => T("ik", x)).SequenceEqual(new[] { 4, 1, 3 }))); Value("intersectby-sequenceequal-log", TakeLog()); // fallback
+        Outcome("intersectby-contains-comparer-default", () => Show(a.IntersectBy(b, x => T("ik", x)).Contains(14, EqualityComparer<int>.Default))); Value("intersectby-contains-comparer-default-log", TakeLog());
+        Outcome("intersectby-sequenceequal", () => Show(a.IntersectBy(b, x => T("ik", x)).SequenceEqual(new[] { 4, 1, 3 }))); Value("intersectby-sequenceequal-log", TakeLog());
     }
 }

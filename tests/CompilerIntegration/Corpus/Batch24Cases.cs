@@ -47,8 +47,8 @@ internal static partial class Program
         var items = new[] { new Item("p", 3, 200), new Item("q", 1, 5), new Item("r", 3, 7), new Item("s", 0, 200) };
         // Captured variables nobody writes while the query runs: inlined, by value.
         int limit = 3; string word = "b"; var box = new Box24 { Offset = 2 };
-        Outcome("b24-capture-int", () => Show(a.Where(x => x > limit).ToArray())); // lambdas:inlined
-        Outcome("b24-capture-count", () => Show(a.Count(x => x > limit))); // lambdas:inlined
+        Outcome("b24-capture-int", () => Show(a.Where(x => x > limit).ToArray()));
+        Outcome("b24-capture-count", () => Show(a.Count(x => x > limit)));
         Outcome("b24-capture-string", () => Show(s.Where(x => x != null && x.StartsWith(word, StringComparison.Ordinal)).ToArray()));
         Outcome("b24-capture-reference", () => Show(a.Select(x => x + box.Offset).ToArray()));
         Outcome("b24-capture-two", () => Show(a.Select(x => x * limit + box.Offset).Sum()));
@@ -62,13 +62,13 @@ internal static partial class Program
         Value("b24-mutated-by-local-function", Mutated24(a, 1));
         // A variable another lambda writes while the query runs: the BCL reads it at each call, so the delegate stays.
         int bias = 1; Func<int> bump = () => ++bias;
-        Outcome("b24-written-by-other-lambda", () => Show(a.Select(x => x + bias + bump()).ToArray())); Value("b24-bias-after", bias); // lambdas:delegate
+        Outcome("b24-written-by-other-lambda", () => Show(a.Select(x => x + bias + bump()).ToArray())); Value("b24-bias-after", bias);
         int calls = 0;
-        Outcome("b24-written-by-itself", () => Show(a.Where(x => { calls++; return x > 1; }).ToArray())); Value("b24-calls-after", calls); // lambdas:delegate
+        Outcome("b24-written-by-itself", () => Show(a.Where(x => { calls++; return x > 1; }).ToArray())); Value("b24-calls-after", calls);
         int total = 0;
-        Outcome("b24-compound-assignment", () => Show(a.Select(x => { total += x; return total; }).ToArray())); Value("b24-total-after", total); // lambdas:delegate
+        Outcome("b24-compound-assignment", () => Show(a.Select(x => { total += x; return total; }).ToArray())); Value("b24-total-after", total);
         var counter = new Counter24();
-        Outcome("b24-mutable-struct", () => Show(a.Select(x => x + counter.Next()).ToArray())); Value("b24-struct-after", counter.N); // lambdas:delegate
+        Outcome("b24-mutable-struct", () => Show(a.Select(x => x + counter.Next()).ToArray())); Value("b24-struct-after", counter.N);
         var pair = new Pair24(2, 5);
         Outcome("b24-readonly-struct", () => Show(a.Select(x => x * pair.A + pair.B).ToArray()));
         // Static members read and called inside the lambda, with their effects in order.
@@ -76,7 +76,7 @@ internal static partial class Program
         Outcome("b24-static-tick", () => Show(a.Select(x => x + Probe24.Tick()).ToArray())); Value("b24-static-counter", Probe24.Counter);
         Outcome("b24-static-read-after-tick", () => Show(a.Select(x => Probe24.Counter * 100 + Probe24.Tick()).ToArray()));
         Outcome("b24-static-const-and-table", () => Show(a.Select(x => Probe24.Table[x % Probe24.Table.Length] + Probe24.Limit).ToArray()));
-        Outcome("b24-static-sq", () => Show(a.Select(x => Probe24.Sq(x)).Sum())); // lambdas:inlined
+        Outcome("b24-static-sq", () => Show(a.Select(x => Probe24.Sq(x)).Sum()));
         Outcome("b24-math", () => Show(n.Where(x => x != int.MaxValue).Select(x => Math.Abs(x) + Math.Max(x, 2)).ToArray()));
         // Order, count and exceptions of the calls.
         Outcome("b24-trace-where-select", () => Show(a.Where(x => Probe24.Trace("w", x) > 1).Select(x => Probe24.Trace("s", x * 2)).ToArray())); Value("b24-trace-where-select-log", TakeLog());

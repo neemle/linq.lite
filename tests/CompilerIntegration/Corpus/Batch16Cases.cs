@@ -46,7 +46,7 @@ internal static partial class Program
         Value("where-list-dictionary-capacity", capacityList.Where(x => true).ToDictionary(x => x).EnsureCapacity(0));
         Value("direct-list-dictionary-capacity", capacityList.ToDictionary(x => x).EnsureCapacity(0));
         Value("direct-array-dictionary-capacity", capacityArray.ToDictionary(x => x, x => x).EnsureCapacity(0));
-        Value("skip-array-dictionary-capacity", capacityArray.Skip(2).ToDictionary(x => x).EnsureCapacity(0)); // fallback
+        Value("skip-array-dictionary-capacity", capacityArray.Skip(2).ToDictionary(x => x).EnsureCapacity(0));
 
         // A struct source is boxed once by the BCL; the count probe and the enumeration see the same copy
         var countAware = new CountAwareSource();
@@ -89,11 +89,11 @@ internal static partial class Program
 
         // Skip and Take before a numeric terminal over a collection whose partition the BCL reads by index
         var skipSource = new TracedList<int>("skip", 1, 2, 4);
-        Value("average-skip-traced", skipSource.Skip(1).Average()); Value("average-skip-traced-log", FamilyLog.Take()); // fallback
-        Value("sum-take-traced", skipSource.Take(2).Sum()); Value("sum-take-traced-log", FamilyLog.Take()); // fallback
-        Value("max-skip-take-traced", skipSource.Skip(1).Take(1).Max()); Value("max-skip-take-traced-log", FamilyLog.Take()); // fallback
+        Value("average-skip-traced", skipSource.Skip(1).Average()); Value("average-skip-traced-log", FamilyLog.Take());
+        Value("sum-take-traced", skipSource.Take(2).Sum()); Value("sum-take-traced-log", FamilyLog.Take());
+        Value("max-skip-take-traced", skipSource.Skip(1).Take(1).Max()); Value("max-skip-take-traced-log", FamilyLog.Take());
         var skipList = new List<int> { 1, 2, 4 };
-        Value("average-skip-list", skipList.Skip(1).Average()); // fallback
+        Value("average-skip-list", skipList.Skip(1).Average());
         Value("average-skip-array", new[] { 1, 2, 4 }.Skip(1).Average());
 
         // Compiled forms (selector forms) of the numeric edges the bare rows only covered on the BCL: only-null, decimal scale, repeating decimals, long overflow

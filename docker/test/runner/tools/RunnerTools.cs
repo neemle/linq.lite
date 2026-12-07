@@ -94,12 +94,12 @@ static int Stage(string[] a)
             // The self-check bounds its own integration runs by writing eng/scripts/verify.slice (only the first fixture builds); a checkout has no such file.
             return RunProcess("/work", "dotnet", "run", "eng/scripts/Verify.cs", "--", "/work", File.Exists("/work/eng/scripts/verify.slice") ? File.ReadAllText("/work/eng/scripts/verify.slice").Trim() : "core");
         case "integration-1": case "integration-2": case "integration-3": case "integration-4":
-            Console.WriteLine($"CHECKED: compiler host build and corpus shard {stage[^1]} of eng/scripts/Verify.cs (differential Baseline against Soft over a fixed set of case files, markers; writes the shard file). NOT CHECKED: the pinned status table and the conformance matrix (stage integration-gate), the other shards, strict-set, probes, efficiency, unit tests.");
+            Console.WriteLine($"CHECKED: compiler host build and corpus shard {stage[^1]} of eng/scripts/Verify.cs (differential Baseline against Soft over a fixed set of case files; writes the shard file). NOT CHECKED: the conformance matrix rules (stage integration-gate), the other shards, strict-set, probes, efficiency, unit tests.");
             if ((code = RunProcess("/work", "dotnet", "build", "src/Linq.Lite.Build/Linq.Lite.Build.csproj")) != 0) return code;
             umask(0);
             return RunProcess("/work", "dotnet", "run", "eng/scripts/Verify.cs", "--", "/work", "shard:" + stage[^1], a[2]);
         case "integration-gate":
-            Console.WriteLine("CHECKED: the shard files of all corpus shards (present, of this tree, owning exactly the corpus files), the pinned expected-status.txt, the generated docs/spec-conformance.md, the Strict-set sites. NOT CHECKED: that the shards ran their differential (their own jobs), strict-set builds, probes, efficiency, unit tests.");
+            Console.WriteLine("CHECKED: the shard files of all corpus shards (present, of this tree, owning exactly the corpus files), the conformance matrix rules (an operator of the specification without a corpus row, an overload the SDK does not have), the Strict-set sites; it also generates the matrix and the corpus status report for publication. NOT CHECKED: that the shards ran their differential (their own jobs), strict-set builds, probes, efficiency, unit tests.");
             if ((code = RunProcess("/work", "dotnet", "build", "src/Linq.Lite.Build/Linq.Lite.Build.csproj")) != 0) return code;
             return RunProcess("/work", "dotnet", "run", "eng/scripts/Verify.cs", "--", "/work", "gate", "/shards");
         case "fixtures": case "strict-set": case "probe": case "measure":

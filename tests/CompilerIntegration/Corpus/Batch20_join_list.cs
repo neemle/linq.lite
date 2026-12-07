@@ -63,9 +63,9 @@ internal static partial class Program
         Outcome("join-list-maxby", () => Show(la.Join(lb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).MaxBy(v => T("mk", v % 3)))); Value("join-list-maxby-log", TakeLog());
         Outcome("join-list-todictionary-element", () => Show(la.Join(lb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToDictionary(v => T("dk", v), v => T("de", v)))); Value("join-list-todictionary-element-log", TakeLog());
         Outcome("join-list-tohashset-comparer", () => Show(la.Join(lb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToHashSet(tc))); Value("join-list-tohashset-comparer-log", TakeLog());
-        Outcome("join-list-tohashset-comparer-default", () => Show(la.Join(lb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToHashSet(EqualityComparer<int>.Default))); Value("join-list-tohashset-comparer-default-log", TakeLog()); // fallback
+        Outcome("join-list-tohashset-comparer-default", () => Show(la.Join(lb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToHashSet(EqualityComparer<int>.Default))); Value("join-list-tohashset-comparer-default-log", TakeLog());
         Outcome("join-list-contains-comparer", () => Show(la.Join(lb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).Contains(14, tc))); Value("join-list-contains-comparer-log", TakeLog());
-        Outcome("join-list-contains-comparer-default", () => Show(la.Join(lb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).Contains(14, EqualityComparer<int>.Default))); Value("join-list-contains-comparer-default-log", TakeLog()); // fallback
-        Outcome("join-list-sequenceequal", () => Show(la.Join(lb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).SequenceEqual(new[] { 4, 1, 3 }))); Value("join-list-sequenceequal-log", TakeLog()); // fallback
+        Outcome("join-list-contains-comparer-default", () => Show(la.Join(lb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).Contains(14, EqualityComparer<int>.Default))); Value("join-list-contains-comparer-default-log", TakeLog());
+        Outcome("join-list-sequenceequal", () => Show(la.Join(lb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).SequenceEqual(new[] { 4, 1, 3 }))); Value("join-list-sequenceequal-log", TakeLog());
     }
 }

@@ -282,17 +282,19 @@ internal static class SelfCheck
         Require(Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 1049, ["b"] = 1000 }, new Dictionary<string, double> { ["a"] = 1000, ["b"] = 1000 }), okStatuses).Count == 0 && Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 1060, ["b"] = 1000 }, new Dictionary<string, double> { ["a"] = 1000, ["b"] = 1000 }), okStatuses).Count == 1, "the 5% tolerance is not exact on both sides");
         // Evidence as a whole: each way a piece goes missing fails, and the complete set passes.
         var goodCounts = new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 900, ["b"] = 1000 }, new Dictionary<string, double> { ["a"] = 1000, ["b"] = 1000 });
-        var designed = new Bench.StatusMap { ["a"] = new("Compiled", "fused"), ["b"] = new("Fallback", "designed") };
-        Require(Bench.StatusGate(library!, designed, ["b"]).Count == 0 && Bench.Evidence(library!, designed, null, true, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 900 }, new Dictionary<string, double> { ["a"] = 1000 }), ["b"]).Count == 0, "complete evidence was refused");
-        Require(Bench.Evidence(library!, designed, null, false, null, ["b"]).Any(f => f.Contains("measurement image")), "an instrumented image that did not build passed (the counts are required evidence)");
-        Require(Bench.Evidence(library!, null, "the report image did not build", true, goodCounts, ["b"]).Count >= 2, "a missing build report passed");
-        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["a"] = new("Compiled", "fused"), ["b"] = new("Fallback", "x") }, []).Any(f => f.StartsWith("b:", StringComparison.Ordinal) && f.Contains("designed")), "a sixth fallback (not in the pinned list) passed");
-        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["a"] = new("Compiled", "fused"), ["b"] = new("Compiled", "x") }, ["b"]).Any(f => f.StartsWith("b:", StringComparison.Ordinal)), "a designed fallback that now compiles passed");
-        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["a"] = new("not reported", "no site"), ["b"] = new("Fallback", "x") }, ["b"]).Any(f => f.StartsWith("a:", StringComparison.Ordinal)), "an expected-compiled row that is not reported passed");
-        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["a"] = new("ambiguous", "2 sites"), ["b"] = new("Fallback", "x") }, ["b"]).Any(f => f.StartsWith("a:", StringComparison.Ordinal)), "an ambiguous attribution passed");
-        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["b"] = new("Fallback", "x") }, ["b"]).Any(f => f.StartsWith("a:", StringComparison.Ordinal)), "a measured workload with no marker line in the source passed");
-        Require(Bench.StatusGate(library!, null, ["b"]).Count == 1 && Bench.StatusGate(library!, designed, ["b", "gone"]).Any(f => f.StartsWith("gone:", StringComparison.Ordinal)), "a missing report or a designed fallback that is not measured passed");
-        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["a"] = new("Compiled", "fused"), ["b"] = new("Fallback", "x"), ["c"] = new("Compiled", "fused") }, ["b"]).Any(f => f.StartsWith("c:", StringComparison.Ordinal) && f.Contains("not measured")), "a workload declared in the demo source that neither build measured passed");
+        var designed = new Bench.StatusMap { ["a"] = new("Compiled", "fused"), ["b"] = new("Fallback", "designed", true) };
+        Require(Bench.StatusGate(library!, designed).Count == 0 && Bench.Evidence(library!, designed, null, true, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 900 }, new Dictionary<string, double> { ["a"] = 1000 })).Count == 0, "complete evidence was refused");
+        Require(Bench.Evidence(library!, designed, null, false, null).Any(f => f.Contains("measurement image")), "an instrumented image that did not build passed (the counts are required evidence)");
+        Require(Bench.Evidence(library!, null, "the report image did not build", true, goodCounts).Count >= 2, "a missing build report passed");
+        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["a"] = new("Compiled", "fused"), ["b"] = new("Fallback", "x") }).Any(f => f.StartsWith("b:", StringComparison.Ordinal) && f.Contains("by design")), "a fallback whose declaration does not mark it passed");
+        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["a"] = new("Compiled", "fused"), ["b"] = new("Compiled", "x", true) }).Count == 0, "a workload that is marked but compiles was refused (the marker allows a fallback, it does not require one)");
+        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["a"] = new("not reported", "no site"), ["b"] = new("Fallback", "x", true) }).Any(f => f.StartsWith("a:", StringComparison.Ordinal)), "an expected-compiled row that is not reported passed");
+        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["a"] = new("ambiguous", "2 sites"), ["b"] = new("Fallback", "x", true) }).Any(f => f.StartsWith("a:", StringComparison.Ordinal)), "an ambiguous attribution passed");
+        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["b"] = new("Fallback", "x", true) }).Any(f => f.StartsWith("a:", StringComparison.Ordinal)), "a measured workload with no marker line in the source passed");
+        Require(Bench.StatusGate(library!, null).Count == 1, "a missing build report passed the status gate");
+        Require(Bench.StatusGate(library!, new Bench.StatusMap { ["a"] = new("Compiled", "fused"), ["b"] = new("Fallback", "x", true), ["c"] = new("Compiled", "fused") }).Any(f => f.StartsWith("c:", StringComparison.Ordinal) && f.Contains("not measured")), "a workload declared in the demo source that neither build measured passed");
+        var marked = Bench.Statuses("x\n  new(\"a\", \"f\", () => 1), // kept on the BCL by design\n  new(\"b\", \"f\", () => 2),\n", "{\"queries\":[{\"location\":\"/src/Program.cs:2\",\"status\":\"Fallback\",\"reason\":\"r\"},{\"location\":\"/src/Program.cs:3\",\"status\":\"Fallback\",\"reason\":\"s\"}]}");
+        Require(marked["a"].Intentional && !marked["b"].Intentional && Bench.StatusGate(library!, marked).Any(f => f.StartsWith("b:", StringComparison.Ordinal)) && !Bench.StatusGate(library!, marked).Any(f => f.StartsWith("a:", StringComparison.Ordinal)), "the marker of a workload declaration was not read, or it does not allow exactly the marked fallback");
         var twoSites = Bench.Statuses("x\n  new(\"a\", \"f\", () => 1),\n  new(\"b\", \"f\", () => 2),\n", "{\"queries\":[{\"location\":\"/src/Program.cs:2\",\"status\":\"Compiled\",\"reason\":\"r\"},{\"location\":\"/src/Program.cs:2\",\"status\":\"Fallback\",\"reason\":\"r\"},{\"location\":\"/src/Program.cs:3\",\"status\":\"Fallback\",\"reason\":\"s\"}]}");
         Require(twoSites["a"].Status == "ambiguous" && twoSites["b"].Status == "Fallback", "a line with two sites was not reported as ambiguous");
         // The change since the previous report: parsed from the last report's Markdown, row by row; unreadable input gives no delta, never a guess.
@@ -446,6 +448,8 @@ internal static class SelfCheck
         }
         string UploadBlock(string artifact) => "      - name: Upload shard file\n" + Workflow.UploadUses + $"\n        with:\n          name: {artifact}\n          path: artifacts/shards/{artifact}.json\n          if-no-files-found: error\n          retention-days: 1\n";
         var DownloadBlock = "      - name: Download shard files\n" + Workflow.DownloadUses + "\n        with:\n          pattern: shard-*\n          path: artifacts/shards\n          merge-multiple: true\n";
+        var SpecUploadBlock = "      - name: Upload generated documents\n" + Workflow.UploadUses + "\n        with:\n          name: spec-conformance\n          path: artifacts/spec\n          if-no-files-found: error\n          retention-days: 1\n";
+        var SpecDownloadBlock = "      - name: Download generated documents\n" + Workflow.DownloadUses + "\n        with:\n          name: spec-conformance\n          path: artifacts/spec\n";
         var mutants = new (string Name, string Text)[]
         {
             ("action pinned by tag", text.Replace(sha, "v7")), ("action pinned by short sha", text.Replace(sha, sha[..12])),
@@ -510,6 +514,12 @@ internal static class SelfCheck
             ("download step in a shard job", InJob("integration-1", "      - name: integration-1\n", DownloadBlock + "      - name: integration-1\n")),
             ("download step in the fixtures job", InJob("fixtures", "      - name: fixtures\n", DownloadBlock + "      - name: fixtures\n")),
             ("upload step in the fixtures job", InJob("fixtures", "          artifacts/runner/linq-runner fixtures\n", "          artifacts/runner/linq-runner fixtures\n" + UploadBlock("shard-1"))),
+            ("gate without its document upload step", InJob("integration-gate", SpecUploadBlock, string.Empty)),
+            ("document upload that keeps the files for 90 days", InJob("integration-gate", "retention-days: 1", "retention-days: 90")),
+            ("document upload of another path", InJob("integration-gate", "          path: artifacts/spec\n", "          path: artifacts/\n")),
+            ("publication without its document download step", InJob("benchmark-publish", SpecDownloadBlock, string.Empty)),
+            ("document download in the production job", InJob("production", "      - name: production\n", SpecDownloadBlock + "      - name: production\n")),
+            ("document download of another artifact", InJob("benchmark-publish", "          name: spec-conformance\n", "          name: shard-1\n")),
             ("gate that does not need a shard", InJob("integration-gate", "integration-4, ", string.Empty)),
             ("gate that does not need the audit job", InJob("integration-gate", ", audit]", "]")),
             ("gate that does not need the measure job", InJob("integration-gate", "probe, measure, ", "probe, ")),

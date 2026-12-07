@@ -129,6 +129,7 @@ internal static class Cli
             if (interrupted) { Cleanup(); return 130; }
             if (status is 125 or 126 or 127 && !output.StartsWith("RUNNER-STAGE-START", StringComparison.Ordinal) && !output.Contains("\nRUNNER-STAGE-START"))
                 Console.Error.WriteLine($"runner: docker run failed (exit {status})");
+            if (status == 0 && stage == "integration-gate" && !WriteDocuments(root, output)) return 1;
             if (status == 0 && shardStage)
             {
                 // The shard file is data of a container that ran the corpus: one regular file of the expected name and a bounded size, copied byte for byte (the gate parses and checks it).
@@ -151,6 +152,25 @@ internal static class Cli
             return status;
         }
         finally { Cleanup(); }
+    }
+
+    // The gate prints the generated conformance matrix and the corpus status report between marker lines; the runner (not the container) writes them to artifacts/spec, where the workflow uploads them and the publication
+    // puts them beside the benchmark report. Informational documents: bounded size, text only, never compared with anything committed.
+    private static bool WriteDocuments(string root, string output)
+    {
+        var text = output.Replace("\r", string.Empty);
+        var directory = Path.Combine(root, "artifacts", "spec");
+        Directory.CreateDirectory(directory);
+        foreach (var (begin, end, name) in new[] { ("SPEC MATRIX DOCUMENT BEGIN", "SPEC MATRIX DOCUMENT END", "spec-conformance.md"), ("CORPUS STATUS REPORT BEGIN", "CORPUS STATUS REPORT END", "corpus-status.md") })
+        {
+            var from = text.IndexOf("\n" + begin + "\n", StringComparison.Ordinal);
+            var to = from < 0 ? -1 : text.IndexOf("\n" + end, from, StringComparison.Ordinal);
+            if (from < 0 || to < 0 || to - from > 16 * 1024 * 1024) { Console.Error.WriteLine($"runner: the gate output has no usable block {begin}"); return false; }
+            var body = text[(from + begin.Length + 2)..(to + 1)];
+            File.WriteAllText(Path.Combine(directory, name), body);
+            Console.WriteLine($"GENERATED-DOCUMENT: artifacts/spec/{name} ({body.Length} characters)");
+        }
+        return true;
     }
 
     private static void OnSignal(PosixSignalContext context)

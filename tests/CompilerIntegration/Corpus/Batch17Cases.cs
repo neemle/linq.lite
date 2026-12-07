@@ -59,26 +59,26 @@ internal static partial class Program
         List<int> view = dispatch;
         Value("subclass-select-dictionary", Pairs(view.Select(x => x).ToDictionary(x => x))); Value("subclass-select-dictionary-log", FamilyLog.Take());
         Value("subclass-direct-dictionary", Pairs(view.ToDictionary(x => x))); Value("subclass-direct-dictionary-log", FamilyLog.Take());
-        Value("subclass-skip-average", view.Skip(1).Average()); Value("subclass-skip-average-log", FamilyLog.Take()); // fallback
-        Value("subclass-skip-count", view.Skip(1).Count()); Value("subclass-skip-count-log", FamilyLog.Take()); // fallback
-        Value("subclass-skip-first", view.Skip(1).First()); Value("subclass-skip-first-log", FamilyLog.Take()); // fallback
-        Value("subclass-take-toarray", view.Take(2).ToArray().Length); Value("subclass-take-toarray-log", FamilyLog.Take()); // fallback
+        Value("subclass-skip-average", view.Skip(1).Average()); Value("subclass-skip-average-log", FamilyLog.Take());
+        Value("subclass-skip-count", view.Skip(1).Count()); Value("subclass-skip-count-log", FamilyLog.Take());
+        Value("subclass-skip-first", view.Skip(1).First()); Value("subclass-skip-first-log", FamilyLog.Take());
+        Value("subclass-take-toarray", view.Take(2).ToArray().Length); Value("subclass-take-toarray-log", FamilyLog.Take());
         IList<int> listView = dispatch;
         IEnumerable<int> sequenceView = dispatch;
-        Value("ilist-skip-sum", listView.Skip(1).Sum()); Value("ilist-skip-sum-log", FamilyLog.Take()); // fallback
-        Value("ienumerable-skip-sum", sequenceView.Skip(1).Sum()); Value("ienumerable-skip-sum-log", FamilyLog.Take()); // fallback
+        Value("ilist-skip-sum", listView.Skip(1).Sum()); Value("ilist-skip-sum-log", FamilyLog.Take());
+        Value("ienumerable-skip-sum", sequenceView.Skip(1).Sum()); Value("ienumerable-skip-sum-log", FamilyLog.Take());
 
         // Partitions followed by Count, First and the copying terminals read the partition's count, indexer or CopyTo
         var skipSource = new TracedList<int>("part", 1, 2, 4);
-        Value("skip-count-traced", skipSource.Skip(1).Count()); Value("skip-count-traced-log", FamilyLog.Take()); // fallback
-        Value("skip-first-traced", skipSource.Skip(1).First()); Value("skip-first-traced-log", FamilyLog.Take()); // fallback
-        Value("skip-toarray-traced", skipSource.Skip(1).ToArray().Length); Value("skip-toarray-traced-log", FamilyLog.Take()); // fallback
-        Value("take-tolist-traced", skipSource.Take(2).ToList().Count); Value("take-tolist-traced-log", FamilyLog.Take()); // fallback
-        Value("skip-any-traced", skipSource.Skip(1).Any()); Value("skip-any-traced-log", FamilyLog.Take()); // fallback
-        Value("skip-select-count-traced", skipSource.Skip(1).Select(x => x * 2).Count()); Value("skip-select-count-traced-log", FamilyLog.Take()); // fallback
+        Value("skip-count-traced", skipSource.Skip(1).Count()); Value("skip-count-traced-log", FamilyLog.Take());
+        Value("skip-first-traced", skipSource.Skip(1).First()); Value("skip-first-traced-log", FamilyLog.Take());
+        Value("skip-toarray-traced", skipSource.Skip(1).ToArray().Length); Value("skip-toarray-traced-log", FamilyLog.Take());
+        Value("take-tolist-traced", skipSource.Take(2).ToList().Count); Value("take-tolist-traced-log", FamilyLog.Take());
+        Value("skip-any-traced", skipSource.Skip(1).Any()); Value("skip-any-traced-log", FamilyLog.Take());
+        Value("skip-select-count-traced", skipSource.Skip(1).Select(x => x * 2).Count()); Value("skip-select-count-traced-log", FamilyLog.Take());
         // The project's own List<T> is not the framework class
         var own = new Local.Generic.List<int>(1, 2, 4);
-        Value("own-list-skip-average", own.Skip(1).Average()); Value("own-list-skip-average-log", FamilyLog.Take()); // fallback
+        Value("own-list-skip-average", own.Skip(1).Average()); Value("own-list-skip-average-log", FamilyLog.Take());
         // Plain arrays and a list the generated code built itself keep compiling
         Value("array-skip-count", new[] { 1, 2, 4 }.Skip(1).Count());
         Value("array-take-toarray", new[] { 1, 2, 4 }.Take(2).ToArray().Length);

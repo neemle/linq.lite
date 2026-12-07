@@ -104,15 +104,21 @@ internal static class Bench
 
     // What the build report says about each workload. A workload is one `new("name", ...` line of the demo source; the report lists every site by `<path>/Program.cs:<line>` (an absolute path in the build container). A line with a Fallback site is kept on the BCL
     // (the row then compares the BCL with itself and must not be read as a result); a line with no site at all is reported as such.
-    internal sealed record SiteStatus(string Status, string Reason);
+    internal sealed record SiteStatus(string Status, string Reason, bool Intentional = false);
     internal sealed class StatusMap : Dictionary<string, SiteStatus> { }
 
     internal static Dictionary<string, SiteStatus> Statuses(string demoSource, string reportJson)
     {
         var lineOf = new Dictionary<string, int>(StringComparer.Ordinal);
+        var intentional = new HashSet<string>(StringComparer.Ordinal);
         var lines = demoSource.Replace("\r", string.Empty).Split('\n');
         for (var i = 0; i < lines.Length; i++)
-            if (Regex.Match(lines[i], "^\\s*new\\(\"([a-z0-9-]+)\",") is { Success: true } m) lineOf[m.Groups[1].Value] = i + 1;
+            if (Regex.Match(lines[i], "^\\s*new\\(\"([a-z0-9-]+)\",") is { Success: true } m)
+            {
+                lineOf[m.Groups[1].Value] = i + 1;
+                // A workload that stays on the BCL on purpose says so in its own declaration (a trailing comment); nothing else, no list and no count, states it.
+                if (lines[i].TrimEnd().EndsWith(IntentionalMarker, StringComparison.Ordinal)) intentional.Add(m.Groups[1].Value);
+            }
         var sites = new Dictionary<int, List<(string Status, string Reason)>>();
         using var document = JsonDocument.Parse(reportJson);
         foreach (var query in document.RootElement.GetProperty("queries").EnumerateArray())
@@ -129,29 +135,26 @@ internal static class Bench
             // One workload is one line with one query: a line with two sites cannot say which one a measurement belongs to, so it is reported as ambiguous (a failure of the evidence gate), never as a mixture.
             if (!sites.TryGetValue(line, out var list)) { result[name] = new SiteStatus("not reported", "the build report has no site on this line"); continue; }
             if (list.Count != 1) { result[name] = new SiteStatus("ambiguous", $"{list.Count} sites on this line: one workload must be exactly one query"); continue; }
-            result[name] = list[0].Status == "Compiled" ? new SiteStatus("Compiled", list[0].Reason) : new SiteStatus("Fallback", list[0].Reason);
+            result[name] = list[0].Status == "Compiled" ? new SiteStatus("Compiled", list[0].Reason, intentional.Contains(name)) : new SiteStatus("Fallback", list[0].Reason, intentional.Contains(name));
         }
         return result;
     }
 
-    // The workloads the demo keeps on the BCL by design (docs/spec-conformance.md): exactly these, no more (a sixth that falls back is a regression the gate names) and none fewer (one that starts to compile
-    // must be moved to the compiled rows on purpose).
-    internal static readonly string[] DesignedFallbacks = ["append-sum", "union-sum", "sequenceequal", "tolookup-count", "chunk-count"];
+    // The trailing comment of a workload declaration in the demo source that keeps that workload on the BCL on purpose (nothing to fuse: the BCL is not beaten there).
+    internal const string IntentionalMarker = "// kept on the BCL by design";
 
-    // Fails closed: the build report must have been read, every measured workload must have exactly one site, the compiled rows must be compiled, and the fallbacks must be exactly the designed ones.
-    internal static List<string> StatusGate(BenchRun library, IReadOnlyDictionary<string, SiteStatus>? statuses, IReadOnlyCollection<string> designedFallbacks)
+    // Fails closed: the build report must have been read, every measured workload must have exactly one site and be Compiled unless its own declaration marks it as kept on the BCL by design, and every workload the demo
+    // source declares must be measured.
+    internal static List<string> StatusGate(BenchRun library, IReadOnlyDictionary<string, SiteStatus>? statuses)
     {
         var failures = new List<string>();
         if (statuses == null) { failures.Add("the build report of the library image was not read: the status of every workload is required evidence"); return failures; }
         foreach (var row in library.Rows)
         {
             if (!statuses.TryGetValue(row.Name, out var status)) { failures.Add($"{row.Name}: no `new(\"{row.Name}\", ...` line in the demo source, so no build status is attributable"); continue; }
-            var designed = designedFallbacks.Contains(row.Name);
             if (status.Status is "ambiguous" or "not reported") failures.Add($"{row.Name}: {status.Status} ({status.Reason})");
-            else if (status.Status == "Fallback" && !designed) failures.Add($"{row.Name}: stays on the BCL ({status.Reason}) but is not one of the designed fallbacks {string.Join(", ", designedFallbacks)}");
-            else if (status.Status == "Compiled" && designed) failures.Add($"{row.Name}: is a designed fallback but now compiles: move it to the compiled rows on purpose");
+            else if (status.Status == "Fallback" && !status.Intentional) failures.Add($"{row.Name}: stays on the BCL ({status.Reason}) but its declaration does not say `{IntentionalMarker}`");
         }
-        foreach (var name in designedFallbacks) if (!library.Rows.Any(r => r.Name == name)) failures.Add($"{name}: a designed fallback is not measured");
         // The other direction: every workload the demo source declares must be measured. If both builds drop the same workloads (a shared filter or reporting regression) nothing else would compare them.
         foreach (var name in statuses.Keys.OrderBy(n => n, StringComparer.Ordinal)) if (library.Rows.All(r => r.Name != name)) failures.Add($"{name}: declared in the demo source but not measured (both builds are missing it)");
         return failures;
@@ -240,11 +243,11 @@ internal static class Bench
 
     // Every piece of evidence the verdict needs, in one place so the self-check can plant each way it can go missing: the build report could not be obtained or read, the measurement image did not build, the
     // statuses do not match the designed fallbacks, a count is missing. Only the static disassembly is optional and is not part of it.
-    internal static List<string> Evidence(BenchRun library, IReadOnlyDictionary<string, SiteStatus>? statuses, string? statusError, bool instrumented, Counts? dynamic, IReadOnlyCollection<string>? designedFallbacks = null)
+    internal static List<string> Evidence(BenchRun library, IReadOnlyDictionary<string, SiteStatus>? statuses, string? statusError, bool instrumented, Counts? dynamic)
     {
         var failures = new List<string>();
         if (statusError != null) failures.Add(statusError);
-        failures.AddRange(StatusGate(library, statuses, designedFallbacks ?? DesignedFallbacks));
+        failures.AddRange(StatusGate(library, statuses));
         if (!instrumented || dynamic == null) failures.Add("the measurement image (valgrind) did not build: the instruction counts of every compiled workload are required evidence");
         else failures.AddRange(InstructionGate(library, dynamic, statuses));
         return failures;
@@ -269,7 +272,7 @@ internal static class Bench
         foreach (var failure in failures) text.AppendLine($"- FAIL: {failure}");
         if (evidenceFailures != null)
         {
-            text.AppendLine($"Evidence gate (a build status for every workload, one query per workload, exactly the designed fallbacks, a positive instruction count for both builds of every compiled workload, the library within 5% of plain): {(evidenceFailures.Count == 0 ? "PASS" : "FAIL")}");
+            text.AppendLine($"Evidence gate (a build status for every workload, one query per workload, Compiled unless the declaration says it is kept on the BCL, a positive instruction count for both builds of every compiled workload, the library within 5% of plain): {(evidenceFailures.Count == 0 ? "PASS" : "FAIL")}");
             foreach (var failure in evidenceFailures) text.AppendLine($"- FAIL: {failure}");
         }
         text.AppendLine();

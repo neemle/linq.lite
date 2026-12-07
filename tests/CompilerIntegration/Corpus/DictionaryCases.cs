@@ -46,8 +46,8 @@ internal static partial class Program
         Value("todictionary-list-key-element", Pairs(rowList.ToDictionary(x => x.Name, x => x.Value)));
         Value("todictionary-list-key-comparer", Pairs(rowList.ToDictionary(x => x.Name, ignoreCase)));
         Value("todictionary-list-key-element-comparer", Pairs(rowList.ToDictionary(x => x.Name, x => x.Value, ignoreCase)));
-        Value("todictionary-derived-key", Pairs(rowDerived.ToDictionary(x => x.Name))); // fallback
-        Value("todictionary-derived-key-element-comparer", Pairs(rowDerived.ToDictionary(x => x.Name, x => x.Value, ignoreCase))); // fallback
+        Value("todictionary-derived-key", Pairs(rowDerived.ToDictionary(x => x.Name)));
+        Value("todictionary-derived-key-element-comparer", Pairs(rowDerived.ToDictionary(x => x.Name, x => x.Value, ignoreCase)));
         Value("todictionary-view-key", Pairs(rowListView.ToDictionary(x => x.Name)));
         Value("todictionary-view-key-element-comparer", Pairs(rowListView.ToDictionary(x => x.Name, x => x.Value, ignoreCase)));
         Value("todictionary-queue-key", Pairs(rowQueue.ToDictionary(x => x.Name)));
@@ -64,7 +64,7 @@ internal static partial class Program
         // Pipelines before the terminal
         Value("todictionary-where-key", Pairs(rowList.Where(x => x.Value > 1).ToDictionary(x => x.Name)));
         Value("todictionary-select-key-element-comparer", Pairs(rowQueue.Select(x => x.Name + "!").ToDictionary(x => x, x => x.Length, ignoreCase)));
-        Value("todictionary-skip-key", Pairs(rowDerived.Skip(1).ToDictionary(x => x.Name))); // fallback
+        Value("todictionary-skip-key", Pairs(rowDerived.Skip(1).ToDictionary(x => x.Name)));
         Value("todictionary-array-select-comparer", Pairs(rows.Select(x => x.Name).ToDictionary(x => x, ignoreCase)));
 
         // Empty sources keep the comparer; the BCL returns a dictionary built with it before reading anything else
@@ -85,13 +85,13 @@ internal static partial class Program
         Outcome("todictionary-null-source-list", () => ((List<Item>)null).ToDictionary(x => x.Name, x => x.Value, ignoreCase));
         Outcome("todictionary-null-source-view", () => ((IEnumerable<Item>)null).ToDictionary(x => x.Name, ignoreCase));
         Func<Item, string> noKey = null; Func<Item, int> noElement = null;
-        Outcome("todictionary-null-key-selector", () => rows.ToDictionary(noKey)); // fallback
-        Outcome("todictionary-null-element-selector", () => rowList.ToDictionary(x => x.Name, noElement)); // fallback
-        Outcome("todictionary-null-selector-empty", () => rowNone.ToDictionary(noKey)); // fallback
+        Outcome("todictionary-null-key-selector", () => rows.ToDictionary(noKey));
+        Outcome("todictionary-null-element-selector", () => rowList.ToDictionary(x => x.Name, noElement));
+        Outcome("todictionary-null-selector-empty", () => rowNone.ToDictionary(noKey));
 
         // What the source runtime type changes
         Outcome("todictionary-list-selector-mutation", () => { var changing = new List<Item>(rows); return changing.ToDictionary(x => { if (x.Name == "a") changing.Add(new Item("z", 9, 9)); return x.Name; }).Count; });
-        Outcome("todictionary-derived-selector-mutation", () => { var changing = new ItemList(rows); return changing.ToDictionary(x => { if (x.Name == "a") changing.Add(new Item("z", 9, 9)); return x.Name; }).Count; }); // fallback
+        Outcome("todictionary-derived-selector-mutation", () => { var changing = new ItemList(rows); return changing.ToDictionary(x => { if (x.Name == "a") changing.Add(new Item("z", 9, 9)); return x.Name; }).Count; });
         Outcome("todictionary-view-selector-mutation", () => { var changing = new List<Item>(rows); IEnumerable<Item> view = changing; return view.ToDictionary(x => { if (x.Name == "a") changing.Add(new Item("z", 9, 9)); return x.Name; }).Count; });
         Outcome("todictionary-array-selector-throws", () => rows.ToDictionary(x => x.Group == 2 ? throw new ReviewProbe() : x.Name));
         Outcome("todictionary-queue-selector-throws", () => rowQueue.ToDictionary(x => x.Group == 2 ? throw new ReviewProbe() : x.Name));

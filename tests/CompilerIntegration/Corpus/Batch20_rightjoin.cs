@@ -63,9 +63,9 @@ internal static partial class Program
         Outcome("rightjoin-maxby", () => Show(a.RightJoin(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).MaxBy(v => T("mk", v % 3)))); Value("rightjoin-maxby-log", TakeLog());
         Outcome("rightjoin-todictionary-element", () => Show(a.RightJoin(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToDictionary(v => T("dk", v), v => T("de", v)))); Value("rightjoin-todictionary-element-log", TakeLog());
         Outcome("rightjoin-tohashset-comparer", () => Show(a.RightJoin(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToHashSet(tc))); Value("rightjoin-tohashset-comparer-log", TakeLog());
-        Outcome("rightjoin-tohashset-comparer-default", () => Show(a.RightJoin(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToHashSet(EqualityComparer<int>.Default))); Value("rightjoin-tohashset-comparer-default-log", TakeLog()); // fallback
+        Outcome("rightjoin-tohashset-comparer-default", () => Show(a.RightJoin(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToHashSet(EqualityComparer<int>.Default))); Value("rightjoin-tohashset-comparer-default-log", TakeLog());
         Outcome("rightjoin-contains-comparer", () => Show(a.RightJoin(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).Contains(14, tc))); Value("rightjoin-contains-comparer-log", TakeLog());
-        Outcome("rightjoin-contains-comparer-default", () => Show(a.RightJoin(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).Contains(14, EqualityComparer<int>.Default))); Value("rightjoin-contains-comparer-default-log", TakeLog()); // fallback
-        Outcome("rightjoin-sequenceequal", () => Show(a.RightJoin(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).SequenceEqual(new[] { 4, 1, 3 }))); Value("rightjoin-sequenceequal-log", TakeLog()); // fallback
+        Outcome("rightjoin-contains-comparer-default", () => Show(a.RightJoin(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).Contains(14, EqualityComparer<int>.Default))); Value("rightjoin-contains-comparer-default-log", TakeLog());
+        Outcome("rightjoin-sequenceequal", () => Show(a.RightJoin(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).SequenceEqual(new[] { 4, 1, 3 }))); Value("rightjoin-sequenceequal-log", TakeLog());
     }
 }

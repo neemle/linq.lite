@@ -48,12 +48,12 @@ internal static class Program
             new("first-predicate", "search terminals", () => data.First(x => x > 990)),
             new("count-predicate", "search terminals", () => data.Count(x => x > 500)),
             new("aggregate-seed", "search terminals", () => data.Aggregate(0L, (sum, x) => sum + x)),
-            // Shapes the library keeps on the BCL by design (docs/spec-conformance.md): they are in the report so that no row compares the BCL with itself unnoticed; the status column says which rows those are.
-            new("append-sum", "kept on the BCL", () => data.Append(1).Sum()),
-            new("union-sum", "kept on the BCL", () => data.Union(other).Sum()),
-            new("sequenceequal", "kept on the BCL", () => data.Where(x => x > 3).SequenceEqual(other) ? 1 : 0),
-            new("tolookup-count", "kept on the BCL", () => data.ToLookup(x => x % 10).Count),
-            new("chunk-count", "kept on the BCL", () => data.Chunk(10).Count()),
+            // Shapes the library keeps on the BCL by design (nothing to fuse; the declaration says so in a trailing comment): they are in the report so that no row compares the BCL with itself unnoticed; the status column says which rows those are.
+            new("append-sum", "kept on the BCL", () => data.Append(1).Sum()), // kept on the BCL by design
+            new("union-sum", "kept on the BCL", () => data.Union(other).Sum()), // kept on the BCL by design
+            new("sequenceequal", "kept on the BCL", () => data.Where(x => x > 3).SequenceEqual(other) ? 1 : 0), // kept on the BCL by design
+            new("tolookup-count", "kept on the BCL", () => data.ToLookup(x => x % 10).Count), // kept on the BCL by design
+            new("chunk-count", "kept on the BCL", () => data.Chunk(10).Count()), // kept on the BCL by design
         ];
     }
 

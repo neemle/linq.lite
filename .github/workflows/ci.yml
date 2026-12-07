@@ -6,7 +6,7 @@
 # credentials, and publishes the measurement report to the `benchmarks` branch; Workflow.cs allows exactly those three lines in exactly that job.
 # Corpus sharding (decision of the user on PR #10): the differential corpus runs as integration-1 ... integration-4 in parallel (each a fixed disjoint set of case files, assigned by the hash of the
 # file name in eng/scripts/Verify.cs), beside the heavy slices fixtures, strict-set, probe, measure and audit; integration-gate downloads the four shard files (one pinned upload-artifact step in each
-# shard job, one pinned download-artifact step in the gate) and checks the pinned status table and the conformance matrix; production and security follow the gate (docs/ci.md).
+# shard job, one pinned download-artifact step in the gate) and checks the substantive rules (an operator of the specification without a corpus row, an overload the SDK does not have); the gate also generates the conformance matrix and the corpus status report, which the gate job uploads and the publication job puts beside the benchmark report (docs/ci.md); production and security follow the gate.
 name: ci
 on:
   pull_request:
@@ -201,7 +201,7 @@ jobs:
           artifacts/runner/linq-runner strict-set
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     needs: unit
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -281,6 +281,13 @@ jobs:
       - name: integration-gate
         run: |
           artifacts/runner/linq-runner integration-gate
+      - name: Upload generated documents
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spec-conformance
+          path: artifacts/spec
+          if-no-files-found: error
+          retention-days: 1
   production:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -394,6 +401,11 @@ jobs:
           docker version
           docker info --format '{{.Driver}}'
           uname -r
+      - name: Download generated documents
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: spec-conformance
+          path: artifacts/spec
       - name: benchmark-publish
         run: |
           artifacts/runner/linq-runner bench-publish
