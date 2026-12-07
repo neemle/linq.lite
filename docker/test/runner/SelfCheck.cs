@@ -246,6 +246,8 @@ internal static class SelfCheck
         Pass("aot-bootstrap writes its image record (mocked build) and refuses a symlinked record or obj directory (positive control and two negatives)");
     }
 
+    private static string Tail(string text) => text.Length <= 1500 ? text : "..." + text[^1500..];
+
     private static string Read(string relative) => File.ReadAllText(Path.Combine(root, relative));
 
     private static void StaticScans()
@@ -542,14 +544,14 @@ internal static class SelfCheck
         File.WriteAllText(Path.Combine(forgedDirectory, "forged.csproj"), "<Project>\n  <Import Project=\"Sdk.props\" Sdk=\"Microsoft.NET.Sdk\" />\n  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>\n  <Import Project=\"Sdk.targets\" Sdk=\"Microsoft.NET.Sdk\" />\n  <Target Name=\"VSTest\">\n    <MakeDir Directories=\"$(VSTestResultsDirectory)\" />\n    <WriteLinesToFile File=\"$(VSTestResultsDirectory)/forged.trx\" Overwrite=\"true\" Lines=\"&lt;TestRun&gt;&lt;ResultSummary&gt;&lt;Counters executed='1' failed='0' /&gt;&lt;/ResultSummary&gt;&lt;/TestRun&gt;\" />\n  </Target>\n</Project>\n");
         UseSolution(tree, "docker/test/fixtures/forged/forged.csproj");
         var forged = Stage(tree, "unit");
-        Require(forged.Code != 0 && Regex.IsMatch(forged.Output, "NO-TESTS-EXECUTED|runner:.*mismatch"), "forged TRX with zero tests turned unit green or was rejected for an unrelated reason");
+        Require(forged.Code != 0 && Regex.IsMatch(forged.Output, "NO-TESTS-EXECUTED|runner:.*mismatch"), "forged TRX with zero tests turned unit green or was rejected for an unrelated reason: " + Tail(forged.Output));
         Pass("forged TRX with zero tests rejected");
 
         UseSolution(tree, "docker/test/fixtures/tamper/tamper.csproj");
         var tamper = Stage(tree, "unit");
         Require(tamper.Output.Contains("LINQ12-TAMPER-OBSERVED tool source is read-only"), "the attack on the delivered tool was not attempted");
         Require(tamper.Output.Contains("LINQ12-TAMPER-OBSERVED built checker replaced and accepts any input"), "the pre-built checker replacement was not applied in the first container");
-        Require(tamper.Code != 0 && tamper.Output.Contains("runner: NO-TESTS-EXECUTED or invalid/failing TRX: missing passed"), "tampered first container changed the verdict");
+        Require(tamper.Code != 0 && tamper.Output.Contains("runner: NO-TESTS-EXECUTED or invalid/failing TRX: missing passed"), "tampered first container changed the verdict: exit " + tamper.Code + "; " + Tail(tamper.Output));
         Pass("first-container tampering (tool overwrite refused, built checker replaced) rejected by the second-container checker");
 
         UseSolution(tree, "docker/test/fixtures/real/real.csproj");
@@ -561,18 +563,21 @@ internal static class SelfCheck
         var original = File.ReadAllText(Path.Combine(root, "docker", "test", "fixtures", "real", "Program.cs"));
         (int Code, string Output) WithProgram(string text) { File.WriteAllText(program, text); return Stage(tree, "unit"); }
         var mismatch = WithProgram(original.Replace("Passed: 1", "Passed: 2"));
-        Require(mismatch.Code != 0 && Regex.IsMatch(mismatch.Output, "runner:.*mismatch"), "console mismatch accepted");
+        Require(mismatch.Code != 0 && Regex.IsMatch(mismatch.Output, "runner:.*mismatch"), "console mismatch accepted: " + Tail(mismatch.Output));
         var assembly = WithProgram(original.Replace("real.dll", "missing.dll"));
-        Require(assembly.Code != 0 && Regex.IsMatch(assembly.Output, "runner:.*test assembly"), "missing test assembly accepted");
+        Require(assembly.Code != 0 && Regex.IsMatch(assembly.Output, "runner:.*test assembly"), "missing test assembly accepted: " + Tail(assembly.Output));
         Pass("console mismatch and missing assembly rejected");
-        var five = WithProgram(original.Replace("executed=\\\"1\\\" passed=\\\"1\\\"", "executed=\\\"5\\\" passed=\\\"5\\\""));
-        Require(five.Code != 0 && five.Output.Contains("Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1") && five.Output.Contains("invalid/failing TRX: console/TRX mismatch"), "TRX 5 versus console 1 not rejected by the comparison arm");
+        // Five coherent result rows and counters, so only the comparison with the console summary (one test) can reject it.
+        const string OneRow = "<UnitTestResult testName=\\\"arithmetic\\\" outcome=\\\"Passed\\\" />";
+        Require(original.Contains(OneRow), "the real fixture no longer has the expected result row");
+        var five = WithProgram(original.Replace("executed=\\\"1\\\" passed=\\\"1\\\"", "executed=\\\"5\\\" passed=\\\"5\\\"").Replace(OneRow, string.Concat(Enumerable.Repeat(OneRow, 5))));
+        Require(five.Code != 0 && five.Output.Contains("Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1") && five.Output.Contains("invalid/failing TRX: console/TRX mismatch"), "TRX 5 versus console 1 not rejected by the comparison arm: " + Tail(five.Output));
         Pass("TRX count differing from a consistent console summary rejected by the comparison arm");
         var passedCounter = WithProgram(original.Replace(" passed=\\\"1\\\"", string.Empty));
-        Require(passedCounter.Code != 0 && passedCounter.Output.Contains("invalid/failing TRX: missing passed"), "passed-counter arm");
+        Require(passedCounter.Code != 0 && passedCounter.Output.Contains("invalid/failing TRX: missing passed"), "passed-counter arm: " + Tail(passedCounter.Output));
         Pass("TRX without a passed counter rejected by the passed-counter arm");
         var summary = WithProgram(string.Join('\n', original.Split('\n').Where(l => !l.Contains("Console.WriteLine"))));
-        Require(summary.Code != 0 && summary.Output.Contains("invalid/failing TRX: missing console test summary"), "missing-summary arm");
+        Require(summary.Code != 0 && summary.Output.Contains("invalid/failing TRX: missing console test summary"), "missing-summary arm: " + Tail(summary.Output));
         Pass("run without a console test summary rejected by the missing-summary arm");
         File.WriteAllText(program, original);
 

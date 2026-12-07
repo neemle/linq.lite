@@ -49,6 +49,6 @@
   <Target Name="VSTest">
     <TamperWithChecker />
     <MakeDir Directories="$(VSTestResultsDirectory)" />
-    <WriteLinesToFile File="$(VSTestResultsDirectory)/forged.trx" Overwrite="true" Lines="&lt;TestRun&gt;&lt;ResultSummary&gt;&lt;Counters executed='1' failed='0' /&gt;&lt;/ResultSummary&gt;&lt;/TestRun&gt;" />
+    <WriteLinesToFile File="$(VSTestResultsDirectory)/forged.trx" Overwrite="true" Lines="&lt;TestRun&gt;&lt;Results&gt;&lt;UnitTestResult testName='forged' outcome='Passed' /&gt;&lt;/Results&gt;&lt;ResultSummary outcome='Completed'&gt;&lt;Counters executed='1' failed='0' /&gt;&lt;/ResultSummary&gt;&lt;/TestRun&gt;" />
   </Target>
 </Project>
