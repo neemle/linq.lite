@@ -59,14 +59,27 @@ internal static class Tripwire
         return entries;
     }
 
+    // Every tracked file under .github/workflows/ is held to the closed grammar, here and in the self-check (one shared path).
+    internal static List<string> WorkflowViolations(IReadOnlyList<Entry> files, string readme)
+    {
+        var violations = new List<string>();
+        var workflows = files.Where(f => f.Path.StartsWith(".github/workflows/", StringComparison.Ordinal)).ToList();
+        if (!workflows.Any(f => f.Path == ".github/workflows/ci.yml")) violations.Add(".github/workflows/ci.yml: the workflow is not tracked (fail closed)");
+        foreach (var workflow in workflows)
+        {
+            if (workflow.Text == null) { violations.Add($"{workflow.Path}: missing, unreadable or containing a NUL byte (fail closed)"); continue; }
+            violations.AddRange(Workflow.Check(workflow.Path, workflow.Text, Workflow.CanonicalBootstrap(readme)));
+        }
+        return violations;
+    }
+
     internal static int Run(string root)
     {
         var files = TrackedFiles(root);
         if (files == null) { Console.Error.WriteLine("runner: git ls-files failed (the tripwire needs git and a checkout)"); return 1; }
         var violations = Scan(files);
         var readme = File.Exists(Path.Combine(root, "docker", "test", "README.md")) ? File.ReadAllText(Path.Combine(root, "docker", "test", "README.md")) : string.Empty;
-        foreach (var workflow in files.Where(f => f.Path.StartsWith(".github/workflows/", StringComparison.Ordinal) && f.Text != null))
-            violations.AddRange(Workflow.Check(workflow.Path, workflow.Text!, Workflow.CanonicalBootstrap(readme)));
+        violations.AddRange(WorkflowViolations(files, readme));
         foreach (var violation in violations) Console.Error.WriteLine("TRIPWIRE: " + violation);
         Console.WriteLine($"TRIPWIRE: {files.Count} tracked files scanned, {violations.Count} violations. A detector of accidents, not a proof that no hidden interpreter exists.");
         return violations.Count == 0 ? 0 : 1;

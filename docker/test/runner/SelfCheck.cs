@@ -306,6 +306,15 @@ internal static class SelfCheck
         foreach (var (path, text, kind) in planted)
             Require(Tripwire.Scan([new Tripwire.Entry(path, text)]).Count != 0, $"tripwire positive control missed: {kind}");
         Require(Tripwire.Scan([new Tripwire.Entry("docs/note.md", "do not use python or .sh"), new Tripwire.Entry("src/Ok.cs", "Console.WriteLine(1);"), new Tripwire.Entry("docker/aot/Dockerfile", "FROM x")]).Count == 0, "tripwire flagged a clean sample");
+        // Every tracked workflow file is held to the grammar (B-F3): the tip tree is clean, a second file, an unreadable file and an empty inventory are not.
+        var workflowReadme = Read("docker/test/README.md");
+        Require(Tripwire.WorkflowViolations(files, workflowReadme).Count == 0, "workflow grammar on the tip tree: " + string.Join("; ", Tripwire.WorkflowViolations(files, workflowReadme)));
+        var ci = files.First(f => f.Path == ".github/workflows/ci.yml");
+        var second = Tripwire.WorkflowViolations([.. files, new Tripwire.Entry(".github/workflows/second.yml", "name: second\non: push\njobs:\n  x:\n    runs-on: ubuntu-latest\n")], workflowReadme);
+        Require(second.Any(v => v.StartsWith(".github/workflows/second.yml:", StringComparison.Ordinal)), "a second tracked workflow file was not held to the grammar");
+        var unreadable = Tripwire.WorkflowViolations([.. files.Where(f => f.Path != ci.Path), new Tripwire.Entry(ci.Path, null)], workflowReadme);
+        Require(unreadable.Count != 0, "a workflow entry without readable text (NUL byte) was accepted");
+        Require(Tripwire.WorkflowViolations(files.Where(f => !f.Path.StartsWith(".github/workflows/", StringComparison.Ordinal)).ToList(), workflowReadme).Count != 0, "an empty workflow inventory was accepted");
         Pass($"tripwire: {files.Count} tracked files clean; {planted.Length} planted violations flagged; documentation and the recorded Dockerfile exception not flagged");
     }
 
@@ -314,7 +323,7 @@ internal static class SelfCheck
     {
         var path = ".github/workflows/ci.yml";
         if (!File.Exists(Path.Combine(root, path))) { Skip("workflow rules: no .github/workflows/ci.yml in this checkout"); return; }
-        var text = Read(path);
+        var text = Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(root, path)));
         var bootstrap = Workflow.CanonicalBootstrap(Read("docker/test/README.md"));
         Require(bootstrap != null, "README bootstrap line not found");
         var clean = Workflow.Check(path, text, bootstrap);
@@ -341,6 +350,9 @@ internal static class SelfCheck
             ("second runner command", text.Replace("          artifacts/runner/linq-runner lint\n", "          artifacts/runner/linq-runner lint\n          artifacts/runner/linq-runner unit\n")),
             ("extra job", text + "  extra:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 1\n    steps:\n      - name: x\n"), ("job name differing from id", text.Replace("  lint:\n", "  lint:\n    name: other\n")),
             ("pull request base widened", text.Replace("    branches: [main]\n", "    branches: [main, other]\n")), ("carriage returns", text.Replace("\n", "\r\n")),
+            ("expression in a comment inside a run block", text.Replace("          uname -r\n", "          uname -r\n          # ${{ github.event.commits[0].message }}\n")),
+            ("leading byte order mark", "﻿" + text),
+            ("push and pull_request branch lists swapped", text.Replace("  pull_request:\n    branches: [main]\n  push:\n    branches: [main, berserk-run]\n", "  pull_request:\n    branches: [main, berserk-run]\n  push:\n    branches: [main]\n")),
         };
         foreach (var (name, mutated) in mutants)
         {
@@ -477,18 +489,21 @@ internal static class SelfCheck
 
     // Signal handling: a stage interrupted mid-run exits 130 and has removed its results directory by then, however slow the removal is.
     // The delayed run injects 1.5 s into the removal (LINQ_RUNNER_TEST_CLEANUP_DELAY_MS) so that the signal thread and the main thread overlap deterministically.
+    // The seam is capped at 5 s and an invalid value means no delay: a huge value must not hold the runner (the wait below is 30 s), and a negative or non-numeric one must not break it.
     private static void SignalChecks()
     {
         var tree = MakeTree("signal-tree");
-        foreach (var delay in new[] { 0, 1500 })
+        foreach (var delay in new[] { "", "1500", "999999999", "-5", "abc" })
         {
-            var tempBase = Path.Combine(tmp, "signal-tmp-" + delay);
+            var tempBase = Path.Combine(tmp, "signal-tmp-" + delay.Replace("-", "n"));
             Directory.CreateDirectory(tempBase);
-            var sleeper = MakeStub("stub-sleeper-" + delay, "sleep=60");
+            var sleeper = MakeStub("stub-sleeper-" + delay.Replace("-", "n"), "sleep=60");
             var start = new ProcessStartInfo(Path.Combine(tree, "artifacts", "runner", "linq-runner"), "unit") { UseShellExecute = false, WorkingDirectory = tree, RedirectStandardOutput = true, RedirectStandardError = true };
             start.Environment["PATH"] = sleeper + ":" + Environment.GetEnvironmentVariable("PATH");
             start.Environment["TMPDIR"] = tempBase;
-            if (delay != 0) start.Environment["LINQ_RUNNER_TEST_CLEANUP_DELAY_MS"] = delay.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            // The plain run removes the variable so that a value inherited from the parent cannot turn it into a delayed run.
+            if (delay.Length == 0) start.Environment.Remove("LINQ_RUNNER_TEST_CLEANUP_DELAY_MS");
+            else start.Environment["LINQ_RUNNER_TEST_CLEANUP_DELAY_MS"] = delay;
             using var process = Process.Start(start)!;
             var output = new StringBuilder();
             process.OutputDataReceived += (_, e) => { lock (output) output.AppendLine("stdout: " + e.Data); };
@@ -503,7 +518,7 @@ internal static class SelfCheck
                 catch (Exception e) { listing = "unreadable: " + e.Message; }
                 string tail;
                 lock (output) tail = string.Join("\n", output.ToString().Split('\n').TakeLast(20));
-                return $"{what} (delay {delay} ms; exited={exited}; exit code {(exited ? process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture) : "running")}; tempBase [{tempBase}] holds [{listing}]; runner output tail:\n{tail})";
+                return $"{what} (delay value [{delay}]; exited={exited}; exit code {(exited ? process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture) : "running")}; tempBase [{tempBase}] holds [{listing}]; runner output tail:\n{tail})";
             }
             try
             {

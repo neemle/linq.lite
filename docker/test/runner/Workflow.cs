@@ -42,6 +42,12 @@ internal static class Workflow
         if (bootstrap == null) { Add("the README bootstrap line was not found (fail closed)"); return violations; }
         var lines = text.Split('\n');
         if (text.Contains('\r')) Add("carriage return (fail closed)");
+        if (text.Length > 0 && text[0] == '﻿') Add("leading byte order mark (fail closed)");
+        // An expression is allowed only on the two concurrency lines; comments are not exempt (a comment inside a literal block scalar is part of the script).
+        var allowedExpressions = new[] { "  group: ci-${{ github.ref }}", "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}" };
+        for (var number = 0; number < lines.Length; number++)
+            if (lines[number].Contains("${{", StringComparison.Ordinal) && !allowedExpressions.Contains(lines[number], StringComparer.Ordinal))
+                Add($"line {number + 1}: expression outside the concurrency lines [{lines[number].Trim()}]");
         foreach (var token in Forbidden) if (text.Contains(token, StringComparison.Ordinal)) Add($"forbidden token '{token}'");
         var jobLines = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         string? job = null;
@@ -56,7 +62,15 @@ internal static class Workflow
         {
             var line = lines[index];
             if (line.Length == 0 && index == lines.Length - 1) continue;
-            if (line.TrimStart().StartsWith('#') || line.Trim().Length == 0) { if (!inRun) continue; }
+            if (inRun && job != null && job.Length != 0)
+            {
+                // Inside a literal block scalar every line belongs to the script, including comment-shaped ones; a blank line belongs to it only if the block continues.
+                var indented = line.StartsWith("          ", StringComparison.Ordinal);
+                var continues = line.Trim().Length == 0 && lines.Skip(index + 1).FirstOrDefault(l => l.Trim().Length != 0)?.StartsWith("          ", StringComparison.Ordinal) == true;
+                if (indented || continues) { jobLines[job].Add(line); continue; }
+                inRun = false;
+            }
+            if (line.TrimStart().StartsWith('#') || line.Trim().Length == 0) continue;
             if (job == null)
             {
                 if (topLevel.Contains(line, StringComparer.Ordinal)) { seenTop.Add(line); if (line == "jobs:") job = string.Empty; continue; }
@@ -66,9 +80,10 @@ internal static class Workflow
             if (JobKey.Match(line) is { Success: true } key) { job = key.Groups[1].Value; if (!jobLines.TryAdd(job, [])) Add($"duplicate job {job}"); inRun = false; continue; }
             if (job.Length == 0) { Add($"line {index + 1}: content before the first job [{line}]"); continue; }
             jobLines[job].Add(line);
+            if (line == "        run: |") inRun = true;
         }
         foreach (var required in topLevel) if (!seenTop.Contains(required)) Add($"missing line [{required}]");
-        if (seenTop.Count != topLevel.Length) Add("top-level lines repeated or reordered");
+        if (!seenTop.SequenceEqual(topLevel)) Add("top-level lines repeated, missing or reordered (the on: structure must be exactly the expected one)");
         if (!jobLines.Keys.OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(Jobs.Select(j => j.Id).OrderBy(k => k, StringComparer.Ordinal))) Add("job set is not exactly " + string.Join(", ", Jobs.Select(j => j.Id)));
         foreach (var (id, command, needs, timeout) in Jobs)
         {

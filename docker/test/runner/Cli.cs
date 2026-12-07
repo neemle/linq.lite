@@ -66,7 +66,9 @@ internal static class Cli
             cleanupDirectory = null;
             if (directory == null) return;
             // Test seam for the self-check: a slow removal makes the signal thread and the main thread overlap deterministically.
-            if (int.TryParse(Environment.GetEnvironmentVariable("LINQ_RUNNER_TEST_CLEANUP_DELAY_MS"), out var delay) && delay > 0) Thread.Sleep(delay);
+            // Capped at 5 s; anything that is not a plain non-negative integer means no delay.
+            var delay = int.TryParse(Environment.GetEnvironmentVariable("LINQ_RUNNER_TEST_CLEANUP_DELAY_MS"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var requested) ? Math.Min(requested, 5000) : 0;
+            if (delay > 0) Thread.Sleep(delay);
             try { Directory.Delete(directory, true); } catch (Exception) { }
             if (Directory.Exists(directory)) Console.Error.WriteLine($"runner: results directory not removed: {directory}");
         }
