@@ -50,15 +50,15 @@ internal static partial class Program
         Value("all", a.All(x => x > 0));
         Value("all-empty", empty.All(x => x > 0));
         Value("count", list.Count(x => x == 1));
-        Value("sum", a.Sum());
-        Value("sum-empty", empty.Sum());
-        Value("min", a.Min());
-        Value("max", a.Max());
-        Value("average", a.Average());
-        Error("min-empty", () => empty.Min());
-        Error("max-empty", () => empty.Max());
-        Error("average-empty", () => empty.Average());
-        Error("sum-overflow", () => new[] { int.MaxValue, 1 }.Sum());
+        Value("sum", a.Sum()); // fallback
+        Value("sum-empty", empty.Sum()); // fallback
+        Value("min", a.Min()); // fallback
+        Value("max", a.Max()); // fallback
+        Value("average", a.Average()); // fallback
+        Error("min-empty", () => empty.Min()); // fallback
+        Error("max-empty", () => empty.Max()); // fallback
+        Error("average-empty", () => empty.Average()); // fallback
+        Error("sum-overflow", () => new[] { int.MaxValue, 1 }.Sum()); // fallback
         Value("contains", enumerable.Contains(3));
         Value("missing", a.Contains(99));
         Line("nulls", strings.Where(x => x == null || x == "b").Select(x => x ?? "<null>"));
@@ -67,13 +67,13 @@ internal static partial class Program
         var lazy = Deferred(list, limit); list.Add(8); limit = 10; Line("deferred", lazy);
         int threshold = 2; var captured = list.Where(x => x > threshold); threshold = 3; Line("capture", captured);
         Line("string-order", strings.OrderBy(x => x));
-        Value("nullable-sum", new int?[] { null, 2, 3 }.Sum());
-        Value("nullable-average", new int?[] { null, 2, 4 }.Average());
-        Value("nullable-min", new int?[] { null, null }.Min() == null);
+        Value("nullable-sum", new int?[] { null, 2, 3 }.Sum()); // fallback
+        Value("nullable-average", new int?[] { null, 2, 4 }.Average()); // fallback
+        Value("nullable-min", new int?[] { null, null }.Min() == null); // fallback
         Error("null-source", () => Enumerable.Count((int[])null));
         Error("missing-first", () => a.First(x => x == 99));
         Value("null-first", strings.First() == null);
-        Value("nullable-average-empty", new int?[] { null }.Average() == null);
+        Value("nullable-average-empty", new int?[] { null }.Average() == null); // fallback
         Line("distinct-null", strings.Distinct().Select(x => x ?? "<null>"));
         Line("nested-selectmany", items.SelectMany(x => a.Where(y => y == x.Value).Select(y => x.Name + y))); // fallback
         Line("partition-chain", list.Skip(1).Take(3).Reverse());
@@ -88,30 +88,30 @@ internal static partial class Program
         Value("static", Enumerable.Count(Enumerable.Where(a, x => x > 2)));
         Line("double-order", new[] { 2.0, -1.0, 2.0 }.OrderBy(x => x));
         Line("date-order", new[] { new DateTime(2020, 1, 1), new DateTime(2019, 1, 1) }.OrderBy(x => x).Select(x => x.Year));
-        Value("long-sum", new long[] { 1, 2, 3 }.Sum());
-        Value("long-min", new long[] { 1, 2, 3 }.Min());
-        Value("long-max", new long[] { 1, 2, 3 }.Max());
-        Value("long-average", new long[] { 1, 2, 3 }.Average());
-        Value("double-sum", new double[] { 1, 2, 3 }.Sum());
-        Value("double-min-nan", new double[] { 1, double.NaN, 3 }.Min());
-        Value("double-max-nan", new double[] { 1, double.NaN, 3 }.Max());
-        Value("double-average", new double[] { 1, 2, 3 }.Average());
-        Value("float-sum", new float[] { 1, 2, 3 }.Sum());
-        Value("float-min", new float[] { 1, 2, 3 }.Min());
-        Value("float-max", new float[] { 1, 2, 3 }.Max());
-        Value("float-average", new float[] { 1, 2, 3 }.Average());
-        Value("decimal-sum", new decimal[] { 1, 2, 3 }.Sum());
-        Value("decimal-min", new decimal[] { 1, 2, 3 }.Min());
-        Value("decimal-max", new decimal[] { 1, 2, 3 }.Max());
-        Value("decimal-average", new decimal[] { 1, 2, 3 }.Average());
-        Value("nullable-long", new long?[] { null, 1, 2 }.Sum());
-        Value("nullable-double", new double?[] { null, 1, 2 }.Average());
-        Value("nullable-float", new float?[] { null, 1, 2 }.Max());
-        Value("nullable-decimal", new decimal?[] { null, 1, 2 }.Min());
-        Error("long-overflow", () => new long[] { long.MaxValue, 1 }.Sum());
-        Error("decimal-overflow", () => new decimal[] { decimal.MaxValue, 1 }.Sum());
-        Value("empty-double-sum", Array.Empty<double>().Sum());
-        Error("empty-decimal-average", () => Array.Empty<decimal>().Average());
+        Value("long-sum", new long[] { 1, 2, 3 }.Sum()); // fallback
+        Value("long-min", new long[] { 1, 2, 3 }.Min()); // fallback
+        Value("long-max", new long[] { 1, 2, 3 }.Max()); // fallback
+        Value("long-average", new long[] { 1, 2, 3 }.Average()); // fallback
+        Value("double-sum", new double[] { 1, 2, 3 }.Sum()); // fallback
+        Value("double-min-nan", new double[] { 1, double.NaN, 3 }.Min()); // fallback
+        Value("double-max-nan", new double[] { 1, double.NaN, 3 }.Max()); // fallback
+        Value("double-average", new double[] { 1, 2, 3 }.Average()); // fallback
+        Value("float-sum", new float[] { 1, 2, 3 }.Sum()); // fallback
+        Value("float-min", new float[] { 1, 2, 3 }.Min()); // fallback
+        Value("float-max", new float[] { 1, 2, 3 }.Max()); // fallback
+        Value("float-average", new float[] { 1, 2, 3 }.Average()); // fallback
+        Value("decimal-sum", new decimal[] { 1, 2, 3 }.Sum()); // fallback
+        Value("decimal-min", new decimal[] { 1, 2, 3 }.Min()); // fallback
+        Value("decimal-max", new decimal[] { 1, 2, 3 }.Max()); // fallback
+        Value("decimal-average", new decimal[] { 1, 2, 3 }.Average()); // fallback
+        Value("nullable-long", new long?[] { null, 1, 2 }.Sum()); // fallback
+        Value("nullable-double", new double?[] { null, 1, 2 }.Average()); // fallback
+        Value("nullable-float", new float?[] { null, 1, 2 }.Max()); // fallback
+        Value("nullable-decimal", new decimal?[] { null, 1, 2 }.Min()); // fallback
+        Error("long-overflow", () => new long[] { long.MaxValue, 1 }.Sum()); // fallback
+        Error("decimal-overflow", () => new decimal[] { decimal.MaxValue, 1 }.Sum()); // fallback
+        Value("empty-double-sum", Array.Empty<double>().Sum()); // fallback
+        Error("empty-decimal-average", () => Array.Empty<decimal>().Average()); // fallback
         Line("effects", a.Where(x => { Console.WriteLine("predicate:" + x); return x > 2; }).Select(x => { Console.WriteLine("selector:" + x); return x * 2; }).Take(2));
         string[] keys = { "k1", null, "k2", "k1" };
         Line("join-dup", a.Join(new[] { 4, 4, 1 }, x => x, y => y, (x, y) => x * 10 + y));
@@ -164,19 +164,19 @@ internal static partial class Program
         Value("escape-skip", EscapeArray(a, 0).Skip(2).First());
         Error("escape-null", () => EscapeNull());
         Error("escape-mutate", () => { foreach (var x in EscapeList(list, 0)) list.Add(x); });
-        Value("escape-index", EscapeIndexed(a).Sum());
+        Value("escape-index", EscapeIndexed(a).Sum()); // fallback
         Line("effects-select-skip", a.Select(x => { Console.WriteLine("sel:" + x); return x; }).Skip(1).Take(2)); // fallback
         foreach (var simdLength in new[] { 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 33, 100 })
         {
             var simdInts = new int[simdLength]; var simdLongs = new long[simdLength];
             for (var i = 0; i < simdLength; i++) { simdInts[i] = (i * 37) % 11 - 5; simdLongs[i] = (i * 53L) % 13 - 6 + (i == simdLength - 1 ? long.MinValue / 2 : 0); }
-            Value("simd-min-int-" + simdLength, simdInts.Min()); Value("simd-max-int-" + simdLength, simdInts.Max());
-            Value("simd-min-long-" + simdLength, simdLongs.Min()); Value("simd-max-long-" + simdLength, simdLongs.Max());
-            simdInts[simdLength - 1] = int.MinValue; Value("simd-min-tail-" + simdLength, simdInts.Min());
-            simdInts[0] = int.MaxValue; Value("simd-max-head-" + simdLength, simdInts.Max());
+            Value("simd-min-int-" + simdLength, simdInts.Min()); Value("simd-max-int-" + simdLength, simdInts.Max()); // fallback
+            Value("simd-min-long-" + simdLength, simdLongs.Min()); Value("simd-max-long-" + simdLength, simdLongs.Max()); // fallback
+            simdInts[simdLength - 1] = int.MinValue; Value("simd-min-tail-" + simdLength, simdInts.Min()); // fallback
+            simdInts[0] = int.MaxValue; Value("simd-max-head-" + simdLength, simdInts.Max()); // fallback
         }
-        Error("simd-min-empty", () => new int[0].Min());
-        Error("simd-max-empty-long", () => new long[0].Max());
+        Error("simd-min-empty", () => new int[0].Min()); // fallback
+        Error("simd-max-empty-long", () => new long[0].Max()); // fallback
         Line("list-window", list.Skip(1).Take(2).Reverse());
         Line("list-window-skip-beyond", list.Skip(100).Take(2).Reverse());
         Line("list-window-take-skip", list.Take(3).Skip(1).Take(5).Reverse());
@@ -205,5 +205,7 @@ internal static partial class Program
         Error("tohashset-null", () => ((int[])null).ToHashSet());
         Review();
         Families();
+        Numeric();
+        Dictionaries();
     }
 }

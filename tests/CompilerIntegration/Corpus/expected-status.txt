@@ -6,6 +6,55 @@ Program.cs:118 Compiled Line("join-empty-inner", from x in a join y in Array.Emp
 Program.cs:87 Compiled Line("join", from x in a join y in new[] { 1, 2 } on x equals y select x + y);
 Program.cs:86 Compiled Line("let", from x in a let y = x * 2 where y > 3 select y);
 Program.cs:85 Compiled Line("query", from x in a where x > 1 orderby x descending select x * 2);
+DictionaryCases.cs:97 Compiled Outcome("todictionary-queue-selector-throws", () => rowQueue.ToDictionary(x => x.Group == 2 ? throw new ReviewProbe() : x.Name));
+DictionaryCases.cs:96 Compiled Outcome("todictionary-array-selector-throws", () => rows.ToDictionary(x => x.Group == 2 ? throw new ReviewProbe() : x.Name));
+DictionaryCases.cs:95 Compiled Outcome("todictionary-view-selector-mutation", () => { var changing = new List<Item>(rows); IEnumerable<Item> view = changing; return view.ToDictionary(x => { if (x.Name == "a") changing.Add(new Item("z", 9, 9)); return x.Name; }).Count; });
+DictionaryCases.cs:94 Fallback Outcome("todictionary-derived-selector-mutation", () => { var changing = new ItemList(rows); return changing.ToDictionary(x => { if (x.Name == "a") changing.Add(new Item("z", 9, 9)); return x.Name; }).Count; }); // fallback
+DictionaryCases.cs:93 Compiled Outcome("todictionary-list-selector-mutation", () => { var changing = new List<Item>(rows); return changing.ToDictionary(x => { if (x.Name == "a") changing.Add(new Item("z", 9, 9)); return x.Name; }).Count; });
+DictionaryCases.cs:90 Fallback Outcome("todictionary-null-selector-empty", () => rowNone.ToDictionary(noKey)); // fallback
+DictionaryCases.cs:89 Fallback Outcome("todictionary-null-element-selector", () => rowList.ToDictionary(x => x.Name, noElement)); // fallback
+DictionaryCases.cs:88 Fallback Outcome("todictionary-null-key-selector", () => rows.ToDictionary(noKey)); // fallback
+DictionaryCases.cs:86 Compiled Outcome("todictionary-null-source-view", () => ((IEnumerable<Item>)null).ToDictionary(x => x.Name, ignoreCase));
+DictionaryCases.cs:85 Compiled Outcome("todictionary-null-source-list", () => ((List<Item>)null).ToDictionary(x => x.Name, x => x.Value, ignoreCase));
+DictionaryCases.cs:84 Compiled Outcome("todictionary-null-source-array", () => ((Item[])null).ToDictionary(x => x.Name));
+DictionaryCases.cs:83 Compiled Outcome("todictionary-null-key-list", () => rowList.ToDictionary(x => x.Group == 2 ? null : x.Name, x => x.Value));
+DictionaryCases.cs:82 Compiled Outcome("todictionary-null-key", () => rows.ToDictionary(x => x.Group == 2 ? null : x.Name));
+DictionaryCases.cs:81 Compiled Outcome("todictionary-duplicate-case", () => new[] { "a", "A" }.ToDictionary(x => x, ignoreCase));
+DictionaryCases.cs:80 Compiled Outcome("todictionary-duplicate-comparer", () => rows.ToDictionary(x => x.Name.ToLowerInvariant() + "x", x => x.Value, ignoreCase).Count);
+DictionaryCases.cs:79 Compiled Outcome("todictionary-duplicate-queue", () => rowQueue.ToDictionary(x => x.Group));
+DictionaryCases.cs:78 Compiled Outcome("todictionary-duplicate-list", () => rowList.ToDictionary(x => x.Group, x => x.Value));
+DictionaryCases.cs:77 Compiled Outcome("todictionary-duplicate-array", () => rows.ToDictionary(x => x.Group));
+DictionaryCases.cs:74 Compiled Value("todictionary-empty-count", rowNone.ToDictionary(x => x.Name).Count + noneList.ToDictionary(x => x.Name).Count);
+DictionaryCases.cs:74 Compiled Value("todictionary-empty-count", rowNone.ToDictionary(x => x.Name).Count + noneList.ToDictionary(x => x.Name).Count);
+DictionaryCases.cs:73 Compiled Value("todictionary-empty-queue-comparer", ReferenceEquals(new Queue<Item>().ToDictionary(x => x.Name, ignoreCase).Comparer, ignoreCase));
+DictionaryCases.cs:72 Compiled Value("todictionary-empty-list-comparer", ReferenceEquals(noneList.ToDictionary(x => x.Name, x => x.Value, ignoreCase).Comparer, ignoreCase));
+DictionaryCases.cs:71 Compiled Value("todictionary-empty-array-comparer", ReferenceEquals(rowNone.ToDictionary(x => x.Name, ignoreCase).Comparer, ignoreCase));
+DictionaryCases.cs:68 Compiled Value("todictionary-array-select-comparer", Pairs(rows.Select(x => x.Name).ToDictionary(x => x, ignoreCase)));
+DictionaryCases.cs:67 Fallback Value("todictionary-skip-key", Pairs(rowDerived.Skip(1).ToDictionary(x => x.Name))); // fallback
+DictionaryCases.cs:66 Compiled Value("todictionary-select-key-element-comparer", Pairs(rowQueue.Select(x => x.Name + "!").ToDictionary(x => x, x => x.Length, ignoreCase)));
+DictionaryCases.cs:65 Compiled Value("todictionary-where-key", Pairs(rowList.Where(x => x.Value > 1).ToDictionary(x => x.Name)));
+DictionaryCases.cs:62 Compiled Value("todictionary-list-comparer-calls", Pairs(rowList.ToDictionary(x => x.Name, x => x.Value, traceKeys))); Value("todictionary-list-comparer-calls-log", FamilyLog.Take());
+DictionaryCases.cs:61 Compiled Value("todictionary-comparer-calls", Pairs(rows.ToDictionary(x => x.Name, traceKeys))); Value("todictionary-comparer-calls-log", FamilyLog.Take());
+DictionaryCases.cs:60 Compiled Value("todictionary-int-key-comparer", Pairs(rows.ToDictionary(x => (int)x.Name[0], groupComparer)));
+DictionaryCases.cs:59 Compiled Value("todictionary-null-comparer", Pairs(rows.ToDictionary(x => x.Name, noComparer)));
+DictionaryCases.cs:58 Compiled Value("todictionary-traced-key-element", Pairs(rowTraced.ToDictionary(x => x.Name, x => x.Group))); Value("todictionary-traced-key-element-log", FamilyLog.Take());
+DictionaryCases.cs:57 Compiled Value("todictionary-traced-key", Pairs(rowTraced.ToDictionary(x => x.Name))); Value("todictionary-traced-key-log", FamilyLog.Take());
+DictionaryCases.cs:56 Compiled Value("todictionary-queue-key-element-comparer", Pairs(rowQueue.ToDictionary(x => x.Name, x => x.Value, ignoreCase)));
+DictionaryCases.cs:55 Compiled Value("todictionary-queue-key-element", Pairs(rowQueue.ToDictionary(x => x.Name, x => x.Value)));
+DictionaryCases.cs:54 Compiled Value("todictionary-queue-key-comparer", Pairs(rowQueue.ToDictionary(x => x.Name, ignoreCase)));
+DictionaryCases.cs:53 Compiled Value("todictionary-queue-key", Pairs(rowQueue.ToDictionary(x => x.Name)));
+DictionaryCases.cs:52 Compiled Value("todictionary-view-key-element-comparer", Pairs(rowListView.ToDictionary(x => x.Name, x => x.Value, ignoreCase)));
+DictionaryCases.cs:51 Compiled Value("todictionary-view-key", Pairs(rowListView.ToDictionary(x => x.Name)));
+DictionaryCases.cs:50 Fallback Value("todictionary-derived-key-element-comparer", Pairs(rowDerived.ToDictionary(x => x.Name, x => x.Value, ignoreCase))); // fallback
+DictionaryCases.cs:49 Fallback Value("todictionary-derived-key", Pairs(rowDerived.ToDictionary(x => x.Name))); // fallback
+DictionaryCases.cs:48 Compiled Value("todictionary-list-key-element-comparer", Pairs(rowList.ToDictionary(x => x.Name, x => x.Value, ignoreCase)));
+DictionaryCases.cs:47 Compiled Value("todictionary-list-key-comparer", Pairs(rowList.ToDictionary(x => x.Name, ignoreCase)));
+DictionaryCases.cs:46 Compiled Value("todictionary-list-key-element", Pairs(rowList.ToDictionary(x => x.Name, x => x.Value)));
+DictionaryCases.cs:45 Compiled Value("todictionary-list-key", Pairs(rowList.ToDictionary(x => x.Name)));
+DictionaryCases.cs:44 Compiled Value("todictionary-array-key-element-comparer", Pairs(rows.ToDictionary(x => x.Name, x => x.Value, ignoreCase)));
+DictionaryCases.cs:43 Compiled Value("todictionary-array-key-comparer", Pairs(rows.ToDictionary(x => x.Name, ignoreCase)));
+DictionaryCases.cs:42 Compiled Value("todictionary-array-key-element", Pairs(rows.ToDictionary(x => x.Name, x => x.Value)));
+DictionaryCases.cs:41 Compiled Value("todictionary-array-key", Pairs(rows.ToDictionary(x => x.Name)));
 FamilyCases.cs:409 Fallback Line("query-join-into", from x in a join y in b on x equals y into ys select x + ":" + ys.Count()); // fallback
 FamilyCases.cs:408 Compiled Line("query-group-into", from x in a group x by x % 2 into g orderby g.Key select g.Key + ":" + g.Count()); // fallback
 FamilyCases.cs:401 Compiled Line("plinq-ordered", a.AsParallel().AsOrdered().Select(x => x * 2).AsSequential().ToArray());
@@ -258,6 +307,376 @@ FamilyCases.cs:45 Compiled static T MinOf<T>(T[] source) => source.MinBy(x => 1)
 FamilyCases.cs:408 Fallback Line("query-group-into", from x in a group x by x % 2 into g orderby g.Key select g.Key + ":" + g.Count()); // fallback
 FamilyCases.cs:409 Fallback Line("query-join-into", from x in a join y in b on x equals y into ys select x + ":" + ys.Count()); // fallback
 FamilyCases.cs:405 Fallback Func<IEnumerable<int>, int> countGroup = Enumerable.Count; // fallback
+NumericCases.cs:383 Compiled Value("sum-long-beyond-int", new[] { int.MaxValue, int.MaxValue }.Sum(x => (long)x));
+NumericCases.cs:382 Fallback Value("average-int-fraction", new[] { 1, 2 }.Average()); // fallback
+NumericCases.cs:381 Fallback Value("average-float-rounding", new[] { 1f, 2f, 2f }.Average()); // fallback
+NumericCases.cs:380 Fallback Value("average-decimal-repeating", new[] { 1m, 2m, 2m }.Average()); // fallback
+NumericCases.cs:379 Fallback Value("sum-decimal-scale", new[] { 1.10m, 2.205m }.Sum()); // fallback
+NumericCases.cs:378 Compiled Value("average-skip-int", intList.Skip(1).Average());
+NumericCases.cs:377 Compiled Value("sum-take-ndecimal", nums.Take(4).Sum(x => x.NM));
+NumericCases.cs:376 Compiled Value("max-where-nullable-double", numList.Where(x => x.I > 0).Max(x => x.ND));
+NumericCases.cs:375 Compiled Value("min-select-float", numQueue.Select(x => x.F * 2).Min());
+NumericCases.cs:374 Compiled Value("average-where-long", nums.Where(x => x.L != 0).Average(x => x.L));
+NumericCases.cs:373 Compiled Value("sum-where-select-decimal", numList.Where(x => x.I > 0).Select(x => x.M).Sum());
+NumericCases.cs:370 Compiled Outcome("sum-selector-enumerable-mutation", () => { var changing = new List<int> { 1, 2, 3 }; IEnumerable<int> view = changing; return view.Sum(x => { if (x == 1) changing.Add(9); return x; }); });
+NumericCases.cs:369 Compiled Outcome("sum-where-list-mutation", () => { var changing = new List<int> { 1, 2, 3 }; return changing.Where(x => { if (x == 1) changing.Add(9); return true; }).Sum(); });
+NumericCases.cs:368 Compiled Outcome("max-selector-list-mutation", () => { var changing = new List<int> { 1, 2, 3 }; return changing.Max(x => { if (x == 1) changing.Add(9); return x; }); });
+NumericCases.cs:367 Compiled Outcome("min-selector-list-mutation", () => { var changing = new List<int> { 1, 2, 3 }; return changing.Min(x => { if (x == 1) changing.Add(9); return x; }); });
+NumericCases.cs:366 Compiled Outcome("average-selector-list-mutation", () => { var changing = new List<int> { 1, 2, 3 }; return changing.Average(x => { if (x == 1) changing.Add(9); return x; }); });
+NumericCases.cs:365 Compiled Outcome("sum-selector-list-mutation", () => { var changing = new List<int> { 1, 2, 3 }; return changing.Sum(x => { if (x == 1) changing.Add(9); return x; }); });
+NumericCases.cs:362 Fallback Outcome("sum-null-selector", () => nums.Sum(noSelector)); Outcome("min-null-selector", () => numList.Min(noSelector)); Outcome("average-null-selector", () => nums.Average(noSelector)); // fallback
+NumericCases.cs:362 Fallback Outcome("sum-null-selector", () => nums.Sum(noSelector)); Outcome("min-null-selector", () => numList.Min(noSelector)); Outcome("average-null-selector", () => nums.Average(noSelector)); // fallback
+NumericCases.cs:362 Fallback Outcome("sum-null-selector", () => nums.Sum(noSelector)); Outcome("min-null-selector", () => numList.Min(noSelector)); Outcome("average-null-selector", () => nums.Average(noSelector)); // fallback
+NumericCases.cs:360 Compiled Outcome("sum-null-source-selector", () => ((Num[])null).Sum(x => x.I)); Outcome("max-null-source-selector", () => ((List<Num>)null).Max(x => x.F));
+NumericCases.cs:360 Compiled Outcome("sum-null-source-selector", () => ((Num[])null).Sum(x => x.I)); Outcome("max-null-source-selector", () => ((List<Num>)null).Max(x => x.F));
+NumericCases.cs:359 Fallback Outcome("max-null-source", () => ((decimal[])null).Max()); Outcome("sum-null-list", () => ((List<int>)null).Sum()); Outcome("min-null-enumerable", () => ((IEnumerable<float>)null).Min()); // fallback
+NumericCases.cs:359 Fallback Outcome("max-null-source", () => ((decimal[])null).Max()); Outcome("sum-null-list", () => ((List<int>)null).Sum()); Outcome("min-null-enumerable", () => ((IEnumerable<float>)null).Min()); // fallback
+NumericCases.cs:359 Fallback Outcome("max-null-source", () => ((decimal[])null).Max()); Outcome("sum-null-list", () => ((List<int>)null).Sum()); Outcome("min-null-enumerable", () => ((IEnumerable<float>)null).Min()); // fallback
+NumericCases.cs:358 Fallback Outcome("sum-null-source", () => ((int[])null).Sum()); Outcome("average-null-source", () => ((long[])null).Average()); Outcome("min-null-source", () => ((double[])null).Min()); // fallback
+NumericCases.cs:358 Fallback Outcome("sum-null-source", () => ((int[])null).Sum()); Outcome("average-null-source", () => ((long[])null).Average()); Outcome("min-null-source", () => ((double[])null).Min()); // fallback
+NumericCases.cs:358 Fallback Outcome("sum-null-source", () => ((int[])null).Sum()); Outcome("average-null-source", () => ((long[])null).Average()); Outcome("min-null-source", () => ((double[])null).Min()); // fallback
+NumericCases.cs:357 Fallback Outcome("sum-nint-only-nulls", () => onlyNulls.Sum()); Outcome("average-nint-only-nulls", () => onlyNulls.Average() == null); Outcome("min-nint-only-nulls", () => onlyNulls.Min() == null); // fallback
+NumericCases.cs:357 Fallback Outcome("sum-nint-only-nulls", () => onlyNulls.Sum()); Outcome("average-nint-only-nulls", () => onlyNulls.Average() == null); Outcome("min-nint-only-nulls", () => onlyNulls.Min() == null); // fallback
+NumericCases.cs:357 Fallback Outcome("sum-nint-only-nulls", () => onlyNulls.Sum()); Outcome("average-nint-only-nulls", () => onlyNulls.Average() == null); Outcome("min-nint-only-nulls", () => onlyNulls.Min() == null); // fallback
+NumericCases.cs:356 Compiled Outcome("min-nselector-empty", () => noNums.Min(x => x.NI) == null); Outcome("average-nselector-empty", () => noNums.Average(x => x.ND) == null);
+NumericCases.cs:356 Compiled Outcome("min-nselector-empty", () => noNums.Min(x => x.NI) == null); Outcome("average-nselector-empty", () => noNums.Average(x => x.ND) == null);
+NumericCases.cs:355 Compiled Outcome("min-selector-empty", () => noNums.Min(x => x.I)); Outcome("max-selector-empty", () => noNums.Max(x => x.D)); Outcome("average-selector-empty", () => noNums.Average(x => x.L)); Outcome("sum-selector-empty", () => noNums.Sum(x => x.M));
+NumericCases.cs:355 Compiled Outcome("min-selector-empty", () => noNums.Min(x => x.I)); Outcome("max-selector-empty", () => noNums.Max(x => x.D)); Outcome("average-selector-empty", () => noNums.Average(x => x.L)); Outcome("sum-selector-empty", () => noNums.Sum(x => x.M));
+NumericCases.cs:355 Compiled Outcome("min-selector-empty", () => noNums.Min(x => x.I)); Outcome("max-selector-empty", () => noNums.Max(x => x.D)); Outcome("average-selector-empty", () => noNums.Average(x => x.L)); Outcome("sum-selector-empty", () => noNums.Sum(x => x.M));
+NumericCases.cs:355 Compiled Outcome("min-selector-empty", () => noNums.Min(x => x.I)); Outcome("max-selector-empty", () => noNums.Max(x => x.D)); Outcome("average-selector-empty", () => noNums.Average(x => x.L)); Outcome("sum-selector-empty", () => noNums.Sum(x => x.M));
+NumericCases.cs:354 Fallback Outcome("min-int-empty-list", () => noList.Min()); Outcome("average-int-empty-list", () => noList.Average()); Outcome("sum-int-empty-list", () => noList.Sum()); // fallback
+NumericCases.cs:354 Fallback Outcome("min-int-empty-list", () => noList.Min()); Outcome("average-int-empty-list", () => noList.Average()); Outcome("sum-int-empty-list", () => noList.Sum()); // fallback
+NumericCases.cs:354 Fallback Outcome("min-int-empty-list", () => noList.Min()); Outcome("average-int-empty-list", () => noList.Average()); Outcome("sum-int-empty-list", () => noList.Sum()); // fallback
+NumericCases.cs:353 Fallback Outcome("min-nint-empty", () => noNInts.Min() == null); Outcome("max-ndouble-empty", () => noNDoubles.Max() == null); // fallback
+NumericCases.cs:353 Fallback Outcome("min-nint-empty", () => noNInts.Min() == null); Outcome("max-ndouble-empty", () => noNDoubles.Max() == null); // fallback
+NumericCases.cs:352 Fallback Outcome("min-decimal-empty", () => noDecimals.Min()); Outcome("max-decimal-empty", () => noDecimals.Max()); // fallback
+NumericCases.cs:352 Fallback Outcome("min-decimal-empty", () => noDecimals.Min()); Outcome("max-decimal-empty", () => noDecimals.Max()); // fallback
+NumericCases.cs:351 Fallback Outcome("min-float-empty", () => noFloats.Min()); Outcome("max-float-empty", () => noFloats.Max()); Outcome("min-double-empty", () => noDoubles.Min()); Outcome("max-double-empty", () => noDoubles.Max()); // fallback
+NumericCases.cs:351 Fallback Outcome("min-float-empty", () => noFloats.Min()); Outcome("max-float-empty", () => noFloats.Max()); Outcome("min-double-empty", () => noDoubles.Min()); Outcome("max-double-empty", () => noDoubles.Max()); // fallback
+NumericCases.cs:351 Fallback Outcome("min-float-empty", () => noFloats.Min()); Outcome("max-float-empty", () => noFloats.Max()); Outcome("min-double-empty", () => noDoubles.Min()); Outcome("max-double-empty", () => noDoubles.Max()); // fallback
+NumericCases.cs:351 Fallback Outcome("min-float-empty", () => noFloats.Min()); Outcome("max-float-empty", () => noFloats.Max()); Outcome("min-double-empty", () => noDoubles.Min()); Outcome("max-double-empty", () => noDoubles.Max()); // fallback
+NumericCases.cs:350 Fallback Outcome("min-int-empty", () => noInts.Min()); Outcome("max-int-empty", () => noInts.Max()); Outcome("min-long-empty", () => noLongs.Min()); Outcome("max-long-empty", () => noLongs.Max()); // fallback
+NumericCases.cs:350 Fallback Outcome("min-int-empty", () => noInts.Min()); Outcome("max-int-empty", () => noInts.Max()); Outcome("min-long-empty", () => noLongs.Min()); Outcome("max-long-empty", () => noLongs.Max()); // fallback
+NumericCases.cs:350 Fallback Outcome("min-int-empty", () => noInts.Min()); Outcome("max-int-empty", () => noInts.Max()); Outcome("min-long-empty", () => noLongs.Min()); Outcome("max-long-empty", () => noLongs.Max()); // fallback
+NumericCases.cs:350 Fallback Outcome("min-int-empty", () => noInts.Min()); Outcome("max-int-empty", () => noInts.Max()); Outcome("min-long-empty", () => noLongs.Min()); Outcome("max-long-empty", () => noLongs.Max()); // fallback
+NumericCases.cs:349 Fallback Outcome("average-double-empty", () => noDoubles.Average()); Outcome("average-decimal-empty", () => noDecimals.Average()); Outcome("average-nint-empty", () => noNInts.Average() == null); // fallback
+NumericCases.cs:349 Fallback Outcome("average-double-empty", () => noDoubles.Average()); Outcome("average-decimal-empty", () => noDecimals.Average()); Outcome("average-nint-empty", () => noNInts.Average() == null); // fallback
+NumericCases.cs:349 Fallback Outcome("average-double-empty", () => noDoubles.Average()); Outcome("average-decimal-empty", () => noDecimals.Average()); Outcome("average-nint-empty", () => noNInts.Average() == null); // fallback
+NumericCases.cs:348 Fallback Outcome("average-int-empty", () => noInts.Average()); Outcome("average-long-empty", () => noLongs.Average()); Outcome("average-float-empty", () => noFloats.Average()); // fallback
+NumericCases.cs:348 Fallback Outcome("average-int-empty", () => noInts.Average()); Outcome("average-long-empty", () => noLongs.Average()); Outcome("average-float-empty", () => noFloats.Average()); // fallback
+NumericCases.cs:348 Fallback Outcome("average-int-empty", () => noInts.Average()); Outcome("average-long-empty", () => noLongs.Average()); Outcome("average-float-empty", () => noFloats.Average()); // fallback
+NumericCases.cs:347 Fallback Outcome("sum-int-empty", () => noInts.Sum()); Outcome("sum-double-empty", () => noDoubles.Sum()); Outcome("sum-decimal-empty", () => noDecimals.Sum()); Outcome("sum-nint-empty", () => noNInts.Sum()); // fallback
+NumericCases.cs:347 Fallback Outcome("sum-int-empty", () => noInts.Sum()); Outcome("sum-double-empty", () => noDoubles.Sum()); Outcome("sum-decimal-empty", () => noDecimals.Sum()); Outcome("sum-nint-empty", () => noNInts.Sum()); // fallback
+NumericCases.cs:347 Fallback Outcome("sum-int-empty", () => noInts.Sum()); Outcome("sum-double-empty", () => noDoubles.Sum()); Outcome("sum-decimal-empty", () => noDecimals.Sum()); Outcome("sum-nint-empty", () => noNInts.Sum()); // fallback
+NumericCases.cs:347 Fallback Outcome("sum-int-empty", () => noInts.Sum()); Outcome("sum-double-empty", () => noDoubles.Sum()); Outcome("sum-decimal-empty", () => noDecimals.Sum()); Outcome("sum-nint-empty", () => noNInts.Sum()); // fallback
+NumericCases.cs:342 Fallback Value("min-ndouble-nan", new double?[] { 1, double.NaN, null }.Min()); Value("max-ndouble-nan", new double?[] { double.NaN, 1, null }.Max()); // fallback
+NumericCases.cs:342 Fallback Value("min-ndouble-nan", new double?[] { 1, double.NaN, null }.Min()); Value("max-ndouble-nan", new double?[] { double.NaN, 1, null }.Max()); // fallback
+NumericCases.cs:341 Fallback Value("average-double-nan", nanMiddle.Average()); // fallback
+NumericCases.cs:340 Fallback Value("sum-double-infinity", new[] { double.PositiveInfinity, double.NegativeInfinity, 1.0 }.Sum()); // fallback
+NumericCases.cs:339 Compiled Value("min-double-zeros-selector", zerosLong.Min(x => x)); Value("max-double-zeros-selector", zerosLong.Max(x => x));
+NumericCases.cs:339 Compiled Value("min-double-zeros-selector", zerosLong.Min(x => x)); Value("max-double-zeros-selector", zerosLong.Max(x => x));
+NumericCases.cs:338 Compiled Value("min-double-nan-long-where", nanLong.Where(x => true).Min()); Value("max-double-nan-long-where", nanLong.Where(x => true).Max());
+NumericCases.cs:338 Compiled Value("min-double-nan-long-where", nanLong.Where(x => true).Min()); Value("max-double-nan-long-where", nanLong.Where(x => true).Max());
+NumericCases.cs:337 Compiled Value("min-double-zeros-long-where", zerosLong.Where(x => true).Min()); Value("max-double-zeros-long-where", zerosLong.Where(x => true).Max());
+NumericCases.cs:337 Compiled Value("min-double-zeros-long-where", zerosLong.Where(x => true).Min()); Value("max-double-zeros-long-where", zerosLong.Where(x => true).Max());
+NumericCases.cs:336 Compiled Value("min-double-zeros-where", zerosAB.Where(x => true).Min()); Value("max-double-zeros-where", zerosBA.Where(x => true).Max());
+NumericCases.cs:336 Compiled Value("min-double-zeros-where", zerosAB.Where(x => true).Min()); Value("max-double-zeros-where", zerosBA.Where(x => true).Max());
+NumericCases.cs:335 Fallback Value("min-double-nan-long-list", new List<double>(nanLong).Min()); Value("max-double-nan-long-list", new List<double>(nanLong).Max()); // fallback
+NumericCases.cs:335 Fallback Value("min-double-nan-long-list", new List<double>(nanLong).Min()); Value("max-double-nan-long-list", new List<double>(nanLong).Max()); // fallback
+NumericCases.cs:334 Fallback Value("min-double-zeros-long-list", new List<double>(zerosLong).Min()); Value("max-double-zeros-long-list", new List<double>(zerosLong).Max()); // fallback
+NumericCases.cs:334 Fallback Value("min-double-zeros-long-list", new List<double>(zerosLong).Min()); Value("max-double-zeros-long-list", new List<double>(zerosLong).Max()); // fallback
+NumericCases.cs:333 Fallback Value("min-double-nan-long", nanLong.Min()); Value("max-double-nan-long", nanLong.Max()); Value("min-float-nan-long", fNanLong.Min()); Value("max-float-nan-long", fNanLong.Max()); // fallback
+NumericCases.cs:333 Fallback Value("min-double-nan-long", nanLong.Min()); Value("max-double-nan-long", nanLong.Max()); Value("min-float-nan-long", fNanLong.Min()); Value("max-float-nan-long", fNanLong.Max()); // fallback
+NumericCases.cs:333 Fallback Value("min-double-nan-long", nanLong.Min()); Value("max-double-nan-long", nanLong.Max()); Value("min-float-nan-long", fNanLong.Min()); Value("max-float-nan-long", fNanLong.Max()); // fallback
+NumericCases.cs:333 Fallback Value("min-double-nan-long", nanLong.Min()); Value("max-double-nan-long", nanLong.Max()); Value("min-float-nan-long", fNanLong.Min()); Value("max-float-nan-long", fNanLong.Max()); // fallback
+NumericCases.cs:332 Fallback Value("min-double-zeros-first-long", zerosFirstLong.Min()); Value("max-double-zeros-first-long", zerosFirstLong.Max()); Value("min-double-zeros-only-long", zerosOnlyLong.Min()); Value("max-double-zeros-only-long", zerosOnlyLong.Max()); // fallback
+NumericCases.cs:332 Fallback Value("min-double-zeros-first-long", zerosFirstLong.Min()); Value("max-double-zeros-first-long", zerosFirstLong.Max()); Value("min-double-zeros-only-long", zerosOnlyLong.Min()); Value("max-double-zeros-only-long", zerosOnlyLong.Max()); // fallback
+NumericCases.cs:332 Fallback Value("min-double-zeros-first-long", zerosFirstLong.Min()); Value("max-double-zeros-first-long", zerosFirstLong.Max()); Value("min-double-zeros-only-long", zerosOnlyLong.Min()); Value("max-double-zeros-only-long", zerosOnlyLong.Max()); // fallback
+NumericCases.cs:332 Fallback Value("min-double-zeros-first-long", zerosFirstLong.Min()); Value("max-double-zeros-first-long", zerosFirstLong.Max()); Value("min-double-zeros-only-long", zerosOnlyLong.Min()); Value("max-double-zeros-only-long", zerosOnlyLong.Max()); // fallback
+NumericCases.cs:331 Fallback Value("min-double-zeros-long", zerosLong.Min()); Value("max-double-zeros-long", zerosLong.Max()); Value("min-float-zeros-long", fZerosLong.Min()); Value("max-float-zeros-long", fZerosLong.Max()); // fallback
+NumericCases.cs:331 Fallback Value("min-double-zeros-long", zerosLong.Min()); Value("max-double-zeros-long", zerosLong.Max()); Value("min-float-zeros-long", fZerosLong.Min()); Value("max-float-zeros-long", fZerosLong.Max()); // fallback
+NumericCases.cs:331 Fallback Value("min-double-zeros-long", zerosLong.Min()); Value("max-double-zeros-long", zerosLong.Max()); Value("min-float-zeros-long", fZerosLong.Min()); Value("max-float-zeros-long", fZerosLong.Max()); // fallback
+NumericCases.cs:331 Fallback Value("min-double-zeros-long", zerosLong.Min()); Value("max-double-zeros-long", zerosLong.Max()); Value("min-float-zeros-long", fZerosLong.Min()); Value("max-float-zeros-long", fZerosLong.Max()); // fallback
+NumericCases.cs:330 Fallback Value("max-float-nan-first", fNanFirst.Max()); Value("max-float-nan-middle", fNanMiddle.Max()); Value("max-float-nan-last", fNanLast.Max()); // fallback
+NumericCases.cs:330 Fallback Value("max-float-nan-first", fNanFirst.Max()); Value("max-float-nan-middle", fNanMiddle.Max()); Value("max-float-nan-last", fNanLast.Max()); // fallback
+NumericCases.cs:330 Fallback Value("max-float-nan-first", fNanFirst.Max()); Value("max-float-nan-middle", fNanMiddle.Max()); Value("max-float-nan-last", fNanLast.Max()); // fallback
+NumericCases.cs:329 Fallback Value("min-float-nan-first", fNanFirst.Min()); Value("min-float-nan-middle", fNanMiddle.Min()); Value("min-float-nan-last", fNanLast.Min()); // fallback
+NumericCases.cs:329 Fallback Value("min-float-nan-first", fNanFirst.Min()); Value("min-float-nan-middle", fNanMiddle.Min()); Value("min-float-nan-last", fNanLast.Min()); // fallback
+NumericCases.cs:329 Fallback Value("min-float-nan-first", fNanFirst.Min()); Value("min-float-nan-middle", fNanMiddle.Min()); Value("min-float-nan-last", fNanLast.Min()); // fallback
+NumericCases.cs:328 Fallback Value("max-double-nan-first", nanFirst.Max()); Value("max-double-nan-middle", nanMiddle.Max()); Value("max-double-nan-last", nanLast.Max()); // fallback
+NumericCases.cs:328 Fallback Value("max-double-nan-first", nanFirst.Max()); Value("max-double-nan-middle", nanMiddle.Max()); Value("max-double-nan-last", nanLast.Max()); // fallback
+NumericCases.cs:328 Fallback Value("max-double-nan-first", nanFirst.Max()); Value("max-double-nan-middle", nanMiddle.Max()); Value("max-double-nan-last", nanLast.Max()); // fallback
+NumericCases.cs:327 Fallback Value("min-double-nan-first", nanFirst.Min()); Value("min-double-nan-middle", nanMiddle.Min()); Value("min-double-nan-last", nanLast.Min()); // fallback
+NumericCases.cs:327 Fallback Value("min-double-nan-first", nanFirst.Min()); Value("min-double-nan-middle", nanMiddle.Min()); Value("min-double-nan-last", nanLast.Min()); // fallback
+NumericCases.cs:327 Fallback Value("min-double-nan-first", nanFirst.Min()); Value("min-double-nan-middle", nanMiddle.Min()); Value("min-double-nan-last", nanLast.Min()); // fallback
+NumericCases.cs:326 Fallback Value("min-float-zeros-ab", fZerosAB.Min()); Value("min-float-zeros-ba", fZerosBA.Min()); Value("max-float-zeros-ab", fZerosAB.Max()); Value("max-float-zeros-ba", fZerosBA.Max()); // fallback
+NumericCases.cs:326 Fallback Value("min-float-zeros-ab", fZerosAB.Min()); Value("min-float-zeros-ba", fZerosBA.Min()); Value("max-float-zeros-ab", fZerosAB.Max()); Value("max-float-zeros-ba", fZerosBA.Max()); // fallback
+NumericCases.cs:326 Fallback Value("min-float-zeros-ab", fZerosAB.Min()); Value("min-float-zeros-ba", fZerosBA.Min()); Value("max-float-zeros-ab", fZerosAB.Max()); Value("max-float-zeros-ba", fZerosBA.Max()); // fallback
+NumericCases.cs:326 Fallback Value("min-float-zeros-ab", fZerosAB.Min()); Value("min-float-zeros-ba", fZerosBA.Min()); Value("max-float-zeros-ab", fZerosAB.Max()); Value("max-float-zeros-ba", fZerosBA.Max()); // fallback
+NumericCases.cs:325 Fallback Value("min-double-zeros-ab", zerosAB.Min()); Value("min-double-zeros-ba", zerosBA.Min()); Value("max-double-zeros-ab", zerosAB.Max()); Value("max-double-zeros-ba", zerosBA.Max()); // fallback
+NumericCases.cs:325 Fallback Value("min-double-zeros-ab", zerosAB.Min()); Value("min-double-zeros-ba", zerosBA.Min()); Value("max-double-zeros-ab", zerosAB.Max()); Value("max-double-zeros-ba", zerosBA.Max()); // fallback
+NumericCases.cs:325 Fallback Value("min-double-zeros-ab", zerosAB.Min()); Value("min-double-zeros-ba", zerosBA.Min()); Value("max-double-zeros-ab", zerosAB.Max()); Value("max-double-zeros-ba", zerosBA.Max()); // fallback
+NumericCases.cs:325 Fallback Value("min-double-zeros-ab", zerosAB.Min()); Value("min-double-zeros-ba", zerosBA.Min()); Value("max-double-zeros-ab", zerosAB.Max()); Value("max-double-zeros-ba", zerosBA.Max()); // fallback
+NumericCases.cs:318 Compiled Value("sum-double-order-selector", doubleOrder.Sum(x => x));
+NumericCases.cs:317 Fallback Value("sum-double-order-list", new List<double>(doubleOrder).Sum()); // fallback
+NumericCases.cs:316 Fallback Value("average-float-order-vector-length", floatOrder.Average()); // fallback
+NumericCases.cs:315 Fallback Value("average-double-order-vector-length", doubleOrder.Average()); // fallback
+NumericCases.cs:314 Fallback Value("sum-float-order-vector-length", floatOrder.Sum()); // fallback
+NumericCases.cs:313 Fallback Value("sum-double-order-vector-length", doubleOrder.Sum()); // fallback
+NumericCases.cs:312 Fallback Value("sum-float-double-accumulator", floatSum.Sum()); // fallback
+NumericCases.cs:304 Compiled Outcome("sum-int-selector-overflow", () => nums.Sum(x => x.I == 5 ? int.MaxValue : x.I == 8 ? 8 : x.I));
+NumericCases.cs:303 Fallback Outcome("sum-nint-overflow", () => new int?[] { int.MaxValue, null, 1 }.Sum()); // fallback
+NumericCases.cs:302 Fallback Outcome("average-long-transient", () => transientLongs.Average()); // fallback
+NumericCases.cs:301 Fallback Outcome("average-long-overflow", () => overflowLongs.Average()); // fallback
+NumericCases.cs:300 Fallback Outcome("average-int-large", () => bigInts.Average()); // fallback
+NumericCases.cs:299 Compiled Outcome("sum-int-transient-selector", () => transientInts.Sum(x => x));
+NumericCases.cs:298 Fallback Outcome("sum-long-transient-array", () => transientLongs.Sum()); // fallback
+NumericCases.cs:297 Fallback Outcome("sum-int-transient-list", () => transientIntList.Sum()); // fallback
+NumericCases.cs:296 Fallback Outcome("sum-int-transient-array", () => transientInts.Sum()); // fallback
+NumericCases.cs:295 Fallback Outcome("sum-int-transient-short", () => transientShort.Sum()); // fallback
+NumericCases.cs:294 Fallback Outcome("sum-decimal-overflow", () => overflowDecimals.Sum()); // fallback
+NumericCases.cs:293 Fallback Outcome("sum-long-overflow", () => overflowLongs.Sum()); // fallback
+NumericCases.cs:292 Fallback Outcome("sum-int-overflow", () => overflowInts.Sum()); // fallback
+NumericCases.cs:281 Compiled Value("max-ndecimal-selector-enumerable", numQueue.Max(x => x.NM));
+NumericCases.cs:280 Compiled Value("max-ndecimal-selector-list", numList.Max(x => x.NM));
+NumericCases.cs:279 Compiled Value("max-ndecimal-selector-array", nums.Max(x => x.NM));
+NumericCases.cs:278 Compiled Value("max-ndouble-selector-enumerable", numQueue.Max(x => x.ND));
+NumericCases.cs:277 Compiled Value("max-ndouble-selector-list", numList.Max(x => x.ND));
+NumericCases.cs:276 Compiled Value("max-ndouble-selector-array", nums.Max(x => x.ND));
+NumericCases.cs:275 Compiled Value("max-nfloat-selector-enumerable", numQueue.Max(x => x.NF));
+NumericCases.cs:274 Compiled Value("max-nfloat-selector-list", numList.Max(x => x.NF));
+NumericCases.cs:273 Compiled Value("max-nfloat-selector-array", nums.Max(x => x.NF));
+NumericCases.cs:272 Compiled Value("max-nlong-selector-enumerable", numQueue.Max(x => x.NL));
+NumericCases.cs:271 Compiled Value("max-nlong-selector-list", numList.Max(x => x.NL));
+NumericCases.cs:270 Compiled Value("max-nlong-selector-array", nums.Max(x => x.NL));
+NumericCases.cs:269 Compiled Value("max-nint-selector-enumerable", numQueue.Max(x => x.NI));
+NumericCases.cs:268 Compiled Value("max-nint-selector-list", numList.Max(x => x.NI));
+NumericCases.cs:267 Compiled Value("max-nint-selector-array", nums.Max(x => x.NI));
+NumericCases.cs:266 Compiled Value("max-decimal-selector-enumerable", numQueue.Max(x => x.M));
+NumericCases.cs:265 Compiled Value("max-decimal-selector-list", numList.Max(x => x.M));
+NumericCases.cs:264 Compiled Value("max-decimal-selector-array", nums.Max(x => x.M));
+NumericCases.cs:263 Compiled Value("max-double-selector-enumerable", numQueue.Max(x => x.D));
+NumericCases.cs:262 Compiled Value("max-double-selector-list", numList.Max(x => x.D));
+NumericCases.cs:261 Compiled Value("max-double-selector-array", nums.Max(x => x.D));
+NumericCases.cs:260 Compiled Value("max-float-selector-enumerable", numQueue.Max(x => x.F));
+NumericCases.cs:259 Compiled Value("max-float-selector-list", numList.Max(x => x.F));
+NumericCases.cs:258 Compiled Value("max-float-selector-array", nums.Max(x => x.F));
+NumericCases.cs:257 Compiled Value("max-long-selector-enumerable", numQueue.Max(x => x.L));
+NumericCases.cs:256 Compiled Value("max-long-selector-list", numList.Max(x => x.L));
+NumericCases.cs:255 Compiled Value("max-long-selector-array", nums.Max(x => x.L));
+NumericCases.cs:254 Compiled Value("max-int-selector-enumerable", numQueue.Max(x => x.I));
+NumericCases.cs:253 Compiled Value("max-int-selector-list", numList.Max(x => x.I));
+NumericCases.cs:252 Compiled Value("max-int-selector-array", nums.Max(x => x.I));
+NumericCases.cs:251 Compiled Value("min-ndecimal-selector-enumerable", numQueue.Min(x => x.NM));
+NumericCases.cs:250 Compiled Value("min-ndecimal-selector-list", numList.Min(x => x.NM));
+NumericCases.cs:249 Compiled Value("min-ndecimal-selector-array", nums.Min(x => x.NM));
+NumericCases.cs:248 Compiled Value("min-ndouble-selector-enumerable", numQueue.Min(x => x.ND));
+NumericCases.cs:247 Compiled Value("min-ndouble-selector-list", numList.Min(x => x.ND));
+NumericCases.cs:246 Compiled Value("min-ndouble-selector-array", nums.Min(x => x.ND));
+NumericCases.cs:245 Compiled Value("min-nfloat-selector-enumerable", numQueue.Min(x => x.NF));
+NumericCases.cs:244 Compiled Value("min-nfloat-selector-list", numList.Min(x => x.NF));
+NumericCases.cs:243 Compiled Value("min-nfloat-selector-array", nums.Min(x => x.NF));
+NumericCases.cs:242 Compiled Value("min-nlong-selector-enumerable", numQueue.Min(x => x.NL));
+NumericCases.cs:241 Compiled Value("min-nlong-selector-list", numList.Min(x => x.NL));
+NumericCases.cs:240 Compiled Value("min-nlong-selector-array", nums.Min(x => x.NL));
+NumericCases.cs:239 Compiled Value("min-nint-selector-enumerable", numQueue.Min(x => x.NI));
+NumericCases.cs:238 Compiled Value("min-nint-selector-list", numList.Min(x => x.NI));
+NumericCases.cs:237 Compiled Value("min-nint-selector-array", nums.Min(x => x.NI));
+NumericCases.cs:236 Compiled Value("min-decimal-selector-enumerable", numQueue.Min(x => x.M));
+NumericCases.cs:235 Compiled Value("min-decimal-selector-list", numList.Min(x => x.M));
+NumericCases.cs:234 Compiled Value("min-decimal-selector-array", nums.Min(x => x.M));
+NumericCases.cs:233 Compiled Value("min-double-selector-enumerable", numQueue.Min(x => x.D));
+NumericCases.cs:232 Compiled Value("min-double-selector-list", numList.Min(x => x.D));
+NumericCases.cs:231 Compiled Value("min-double-selector-array", nums.Min(x => x.D));
+NumericCases.cs:230 Compiled Value("min-float-selector-enumerable", numQueue.Min(x => x.F));
+NumericCases.cs:229 Compiled Value("min-float-selector-list", numList.Min(x => x.F));
+NumericCases.cs:228 Compiled Value("min-float-selector-array", nums.Min(x => x.F));
+NumericCases.cs:227 Compiled Value("min-long-selector-enumerable", numQueue.Min(x => x.L));
+NumericCases.cs:226 Compiled Value("min-long-selector-list", numList.Min(x => x.L));
+NumericCases.cs:225 Compiled Value("min-long-selector-array", nums.Min(x => x.L));
+NumericCases.cs:224 Compiled Value("min-int-selector-enumerable", numQueue.Min(x => x.I));
+NumericCases.cs:223 Compiled Value("min-int-selector-list", numList.Min(x => x.I));
+NumericCases.cs:222 Compiled Value("min-int-selector-array", nums.Min(x => x.I));
+NumericCases.cs:221 Compiled Value("average-ndecimal-selector-enumerable", numQueue.Average(x => x.NM));
+NumericCases.cs:220 Compiled Value("average-ndecimal-selector-list", numList.Average(x => x.NM));
+NumericCases.cs:219 Compiled Value("average-ndecimal-selector-array", nums.Average(x => x.NM));
+NumericCases.cs:218 Compiled Value("average-ndouble-selector-enumerable", numQueue.Average(x => x.ND));
+NumericCases.cs:217 Compiled Value("average-ndouble-selector-list", numList.Average(x => x.ND));
+NumericCases.cs:216 Compiled Value("average-ndouble-selector-array", nums.Average(x => x.ND));
+NumericCases.cs:215 Compiled Value("average-nfloat-selector-enumerable", numQueue.Average(x => x.NF));
+NumericCases.cs:214 Compiled Value("average-nfloat-selector-list", numList.Average(x => x.NF));
+NumericCases.cs:213 Compiled Value("average-nfloat-selector-array", nums.Average(x => x.NF));
+NumericCases.cs:212 Compiled Value("average-nlong-selector-enumerable", numQueue.Average(x => x.NL));
+NumericCases.cs:211 Compiled Value("average-nlong-selector-list", numList.Average(x => x.NL));
+NumericCases.cs:210 Compiled Value("average-nlong-selector-array", nums.Average(x => x.NL));
+NumericCases.cs:209 Compiled Value("average-nint-selector-enumerable", numQueue.Average(x => x.NI));
+NumericCases.cs:208 Compiled Value("average-nint-selector-list", numList.Average(x => x.NI));
+NumericCases.cs:207 Compiled Value("average-nint-selector-array", nums.Average(x => x.NI));
+NumericCases.cs:206 Compiled Value("average-decimal-selector-enumerable", numQueue.Average(x => x.M));
+NumericCases.cs:205 Compiled Value("average-decimal-selector-list", numList.Average(x => x.M));
+NumericCases.cs:204 Compiled Value("average-decimal-selector-array", nums.Average(x => x.M));
+NumericCases.cs:203 Compiled Value("average-double-selector-enumerable", numQueue.Average(x => x.D));
+NumericCases.cs:202 Compiled Value("average-double-selector-list", numList.Average(x => x.D));
+NumericCases.cs:201 Compiled Value("average-double-selector-array", nums.Average(x => x.D));
+NumericCases.cs:200 Compiled Value("average-float-selector-enumerable", numQueue.Average(x => x.F));
+NumericCases.cs:199 Compiled Value("average-float-selector-list", numList.Average(x => x.F));
+NumericCases.cs:198 Compiled Value("average-float-selector-array", nums.Average(x => x.F));
+NumericCases.cs:197 Compiled Value("average-long-selector-enumerable", numQueue.Average(x => x.L));
+NumericCases.cs:196 Compiled Value("average-long-selector-list", numList.Average(x => x.L));
+NumericCases.cs:195 Compiled Value("average-long-selector-array", nums.Average(x => x.L));
+NumericCases.cs:194 Compiled Value("average-int-selector-enumerable", numQueue.Average(x => x.I));
+NumericCases.cs:193 Compiled Value("average-int-selector-list", numList.Average(x => x.I));
+NumericCases.cs:192 Compiled Value("average-int-selector-array", nums.Average(x => x.I));
+NumericCases.cs:191 Compiled Value("sum-ndecimal-selector-enumerable", numQueue.Sum(x => x.NM));
+NumericCases.cs:190 Compiled Value("sum-ndecimal-selector-list", numList.Sum(x => x.NM));
+NumericCases.cs:189 Compiled Value("sum-ndecimal-selector-array", nums.Sum(x => x.NM));
+NumericCases.cs:188 Compiled Value("sum-ndouble-selector-enumerable", numQueue.Sum(x => x.ND));
+NumericCases.cs:187 Compiled Value("sum-ndouble-selector-list", numList.Sum(x => x.ND));
+NumericCases.cs:186 Compiled Value("sum-ndouble-selector-array", nums.Sum(x => x.ND));
+NumericCases.cs:185 Compiled Value("sum-nfloat-selector-enumerable", numQueue.Sum(x => x.NF));
+NumericCases.cs:184 Compiled Value("sum-nfloat-selector-list", numList.Sum(x => x.NF));
+NumericCases.cs:183 Compiled Value("sum-nfloat-selector-array", nums.Sum(x => x.NF));
+NumericCases.cs:182 Compiled Value("sum-nlong-selector-enumerable", numQueue.Sum(x => x.NL));
+NumericCases.cs:181 Compiled Value("sum-nlong-selector-list", numList.Sum(x => x.NL));
+NumericCases.cs:180 Compiled Value("sum-nlong-selector-array", nums.Sum(x => x.NL));
+NumericCases.cs:179 Compiled Value("sum-nint-selector-enumerable", numQueue.Sum(x => x.NI));
+NumericCases.cs:178 Compiled Value("sum-nint-selector-list", numList.Sum(x => x.NI));
+NumericCases.cs:177 Compiled Value("sum-nint-selector-array", nums.Sum(x => x.NI));
+NumericCases.cs:176 Compiled Value("sum-decimal-selector-enumerable", numQueue.Sum(x => x.M));
+NumericCases.cs:175 Compiled Value("sum-decimal-selector-list", numList.Sum(x => x.M));
+NumericCases.cs:174 Compiled Value("sum-decimal-selector-array", nums.Sum(x => x.M));
+NumericCases.cs:173 Compiled Value("sum-double-selector-enumerable", numQueue.Sum(x => x.D));
+NumericCases.cs:172 Compiled Value("sum-double-selector-list", numList.Sum(x => x.D));
+NumericCases.cs:171 Compiled Value("sum-double-selector-array", nums.Sum(x => x.D));
+NumericCases.cs:170 Compiled Value("sum-float-selector-enumerable", numQueue.Sum(x => x.F));
+NumericCases.cs:169 Compiled Value("sum-float-selector-list", numList.Sum(x => x.F));
+NumericCases.cs:168 Compiled Value("sum-float-selector-array", nums.Sum(x => x.F));
+NumericCases.cs:167 Compiled Value("sum-long-selector-enumerable", numQueue.Sum(x => x.L));
+NumericCases.cs:166 Compiled Value("sum-long-selector-list", numList.Sum(x => x.L));
+NumericCases.cs:165 Compiled Value("sum-long-selector-array", nums.Sum(x => x.L));
+NumericCases.cs:164 Compiled Value("sum-int-selector-enumerable", numQueue.Sum(x => x.I));
+NumericCases.cs:163 Compiled Value("sum-int-selector-list", numList.Sum(x => x.I));
+NumericCases.cs:162 Compiled Value("sum-int-selector-array", nums.Sum(x => x.I));
+NumericCases.cs:160 Fallback Value("max-ndecimal-enumerable", ndecimalQueue.Max()); // fallback
+NumericCases.cs:159 Fallback Value("max-ndecimal-list", ndecimalList.Max()); // fallback
+NumericCases.cs:158 Fallback Value("max-ndecimal-array", ndecimalArray.Max()); // fallback
+NumericCases.cs:157 Fallback Value("max-ndouble-enumerable", ndoubleQueue.Max()); // fallback
+NumericCases.cs:156 Fallback Value("max-ndouble-list", ndoubleList.Max()); // fallback
+NumericCases.cs:155 Fallback Value("max-ndouble-array", ndoubleArray.Max()); // fallback
+NumericCases.cs:154 Fallback Value("max-nfloat-enumerable", nfloatQueue.Max()); // fallback
+NumericCases.cs:153 Fallback Value("max-nfloat-list", nfloatList.Max()); // fallback
+NumericCases.cs:152 Fallback Value("max-nfloat-array", nfloatArray.Max()); // fallback
+NumericCases.cs:151 Fallback Value("max-nlong-enumerable", nlongQueue.Max()); // fallback
+NumericCases.cs:150 Fallback Value("max-nlong-list", nlongList.Max()); // fallback
+NumericCases.cs:149 Fallback Value("max-nlong-array", nlongArray.Max()); // fallback
+NumericCases.cs:148 Fallback Value("max-nint-enumerable", nintQueue.Max()); // fallback
+NumericCases.cs:147 Fallback Value("max-nint-list", nintList.Max()); // fallback
+NumericCases.cs:146 Fallback Value("max-nint-array", nintArray.Max()); // fallback
+NumericCases.cs:145 Fallback Value("max-decimal-enumerable", decimalQueue.Max()); // fallback
+NumericCases.cs:144 Fallback Value("max-decimal-list", decimalList.Max()); // fallback
+NumericCases.cs:143 Fallback Value("max-decimal-array", decimalArray.Max()); // fallback
+NumericCases.cs:142 Fallback Value("max-double-enumerable", doubleQueue.Max()); // fallback
+NumericCases.cs:141 Fallback Value("max-double-list", doubleList.Max()); // fallback
+NumericCases.cs:140 Fallback Value("max-double-array", doubleArray.Max()); // fallback
+NumericCases.cs:139 Fallback Value("max-float-enumerable", floatQueue.Max()); // fallback
+NumericCases.cs:138 Fallback Value("max-float-list", floatList.Max()); // fallback
+NumericCases.cs:137 Fallback Value("max-float-array", floatArray.Max()); // fallback
+NumericCases.cs:136 Fallback Value("max-long-enumerable", longQueue.Max()); // fallback
+NumericCases.cs:135 Fallback Value("max-long-list", longList.Max()); // fallback
+NumericCases.cs:134 Fallback Value("max-long-array", longArray.Max()); // fallback
+NumericCases.cs:133 Fallback Value("max-int-enumerable", intQueue.Max()); // fallback
+NumericCases.cs:132 Fallback Value("max-int-list", intList.Max()); // fallback
+NumericCases.cs:131 Fallback Value("max-int-array", intArray.Max()); // fallback
+NumericCases.cs:130 Fallback Value("min-ndecimal-enumerable", ndecimalQueue.Min()); // fallback
+NumericCases.cs:129 Fallback Value("min-ndecimal-list", ndecimalList.Min()); // fallback
+NumericCases.cs:128 Fallback Value("min-ndecimal-array", ndecimalArray.Min()); // fallback
+NumericCases.cs:127 Fallback Value("min-ndouble-enumerable", ndoubleQueue.Min()); // fallback
+NumericCases.cs:126 Fallback Value("min-ndouble-list", ndoubleList.Min()); // fallback
+NumericCases.cs:125 Fallback Value("min-ndouble-array", ndoubleArray.Min()); // fallback
+NumericCases.cs:124 Fallback Value("min-nfloat-enumerable", nfloatQueue.Min()); // fallback
+NumericCases.cs:123 Fallback Value("min-nfloat-list", nfloatList.Min()); // fallback
+NumericCases.cs:122 Fallback Value("min-nfloat-array", nfloatArray.Min()); // fallback
+NumericCases.cs:121 Fallback Value("min-nlong-enumerable", nlongQueue.Min()); // fallback
+NumericCases.cs:120 Fallback Value("min-nlong-list", nlongList.Min()); // fallback
+NumericCases.cs:119 Fallback Value("min-nlong-array", nlongArray.Min()); // fallback
+NumericCases.cs:118 Fallback Value("min-nint-enumerable", nintQueue.Min()); // fallback
+NumericCases.cs:117 Fallback Value("min-nint-list", nintList.Min()); // fallback
+NumericCases.cs:116 Fallback Value("min-nint-array", nintArray.Min()); // fallback
+NumericCases.cs:115 Fallback Value("min-decimal-enumerable", decimalQueue.Min()); // fallback
+NumericCases.cs:114 Fallback Value("min-decimal-list", decimalList.Min()); // fallback
+NumericCases.cs:113 Fallback Value("min-decimal-array", decimalArray.Min()); // fallback
+NumericCases.cs:112 Fallback Value("min-double-enumerable", doubleQueue.Min()); // fallback
+NumericCases.cs:111 Fallback Value("min-double-list", doubleList.Min()); // fallback
+NumericCases.cs:110 Fallback Value("min-double-array", doubleArray.Min()); // fallback
+NumericCases.cs:109 Fallback Value("min-float-enumerable", floatQueue.Min()); // fallback
+NumericCases.cs:108 Fallback Value("min-float-list", floatList.Min()); // fallback
+NumericCases.cs:107 Fallback Value("min-float-array", floatArray.Min()); // fallback
+NumericCases.cs:106 Fallback Value("min-long-enumerable", longQueue.Min()); // fallback
+NumericCases.cs:105 Fallback Value("min-long-list", longList.Min()); // fallback
+NumericCases.cs:104 Fallback Value("min-long-array", longArray.Min()); // fallback
+NumericCases.cs:103 Fallback Value("min-int-enumerable", intQueue.Min()); // fallback
+NumericCases.cs:102 Fallback Value("min-int-list", intList.Min()); // fallback
+NumericCases.cs:101 Fallback Value("min-int-array", intArray.Min()); // fallback
+NumericCases.cs:100 Fallback Value("average-ndecimal-enumerable", ndecimalQueue.Average()); // fallback
+NumericCases.cs:99 Fallback Value("average-ndecimal-list", ndecimalList.Average()); // fallback
+NumericCases.cs:98 Fallback Value("average-ndecimal-array", ndecimalArray.Average()); // fallback
+NumericCases.cs:97 Fallback Value("average-ndouble-enumerable", ndoubleQueue.Average()); // fallback
+NumericCases.cs:96 Fallback Value("average-ndouble-list", ndoubleList.Average()); // fallback
+NumericCases.cs:95 Fallback Value("average-ndouble-array", ndoubleArray.Average()); // fallback
+NumericCases.cs:94 Fallback Value("average-nfloat-enumerable", nfloatQueue.Average()); // fallback
+NumericCases.cs:93 Fallback Value("average-nfloat-list", nfloatList.Average()); // fallback
+NumericCases.cs:92 Fallback Value("average-nfloat-array", nfloatArray.Average()); // fallback
+NumericCases.cs:91 Fallback Value("average-nlong-enumerable", nlongQueue.Average()); // fallback
+NumericCases.cs:90 Fallback Value("average-nlong-list", nlongList.Average()); // fallback
+NumericCases.cs:89 Fallback Value("average-nlong-array", nlongArray.Average()); // fallback
+NumericCases.cs:88 Fallback Value("average-nint-enumerable", nintQueue.Average()); // fallback
+NumericCases.cs:87 Fallback Value("average-nint-list", nintList.Average()); // fallback
+NumericCases.cs:86 Fallback Value("average-nint-array", nintArray.Average()); // fallback
+NumericCases.cs:85 Fallback Value("average-decimal-enumerable", decimalQueue.Average()); // fallback
+NumericCases.cs:84 Fallback Value("average-decimal-list", decimalList.Average()); // fallback
+NumericCases.cs:83 Fallback Value("average-decimal-array", decimalArray.Average()); // fallback
+NumericCases.cs:82 Fallback Value("average-double-enumerable", doubleQueue.Average()); // fallback
+NumericCases.cs:81 Fallback Value("average-double-list", doubleList.Average()); // fallback
+NumericCases.cs:80 Fallback Value("average-double-array", doubleArray.Average()); // fallback
+NumericCases.cs:79 Fallback Value("average-float-enumerable", floatQueue.Average()); // fallback
+NumericCases.cs:78 Fallback Value("average-float-list", floatList.Average()); // fallback
+NumericCases.cs:77 Fallback Value("average-float-array", floatArray.Average()); // fallback
+NumericCases.cs:76 Fallback Value("average-long-enumerable", longQueue.Average()); // fallback
+NumericCases.cs:75 Fallback Value("average-long-list", longList.Average()); // fallback
+NumericCases.cs:74 Fallback Value("average-long-array", longArray.Average()); // fallback
+NumericCases.cs:73 Fallback Value("average-int-enumerable", intQueue.Average()); // fallback
+NumericCases.cs:72 Fallback Value("average-int-list", intList.Average()); // fallback
+NumericCases.cs:71 Fallback Value("average-int-array", intArray.Average()); // fallback
+NumericCases.cs:70 Fallback Value("sum-ndecimal-enumerable", ndecimalQueue.Sum()); // fallback
+NumericCases.cs:69 Fallback Value("sum-ndecimal-list", ndecimalList.Sum()); // fallback
+NumericCases.cs:68 Fallback Value("sum-ndecimal-array", ndecimalArray.Sum()); // fallback
+NumericCases.cs:67 Fallback Value("sum-ndouble-enumerable", ndoubleQueue.Sum()); // fallback
+NumericCases.cs:66 Fallback Value("sum-ndouble-list", ndoubleList.Sum()); // fallback
+NumericCases.cs:65 Fallback Value("sum-ndouble-array", ndoubleArray.Sum()); // fallback
+NumericCases.cs:64 Fallback Value("sum-nfloat-enumerable", nfloatQueue.Sum()); // fallback
+NumericCases.cs:63 Fallback Value("sum-nfloat-list", nfloatList.Sum()); // fallback
+NumericCases.cs:62 Fallback Value("sum-nfloat-array", nfloatArray.Sum()); // fallback
+NumericCases.cs:61 Fallback Value("sum-nlong-enumerable", nlongQueue.Sum()); // fallback
+NumericCases.cs:60 Fallback Value("sum-nlong-list", nlongList.Sum()); // fallback
+NumericCases.cs:59 Fallback Value("sum-nlong-array", nlongArray.Sum()); // fallback
+NumericCases.cs:58 Fallback Value("sum-nint-enumerable", nintQueue.Sum()); // fallback
+NumericCases.cs:57 Fallback Value("sum-nint-list", nintList.Sum()); // fallback
+NumericCases.cs:56 Fallback Value("sum-nint-array", nintArray.Sum()); // fallback
+NumericCases.cs:55 Fallback Value("sum-decimal-enumerable", decimalQueue.Sum()); // fallback
+NumericCases.cs:54 Fallback Value("sum-decimal-list", decimalList.Sum()); // fallback
+NumericCases.cs:53 Fallback Value("sum-decimal-array", decimalArray.Sum()); // fallback
+NumericCases.cs:52 Fallback Value("sum-double-enumerable", doubleQueue.Sum()); // fallback
+NumericCases.cs:51 Fallback Value("sum-double-list", doubleList.Sum()); // fallback
+NumericCases.cs:50 Fallback Value("sum-double-array", doubleArray.Sum()); // fallback
+NumericCases.cs:49 Fallback Value("sum-float-enumerable", floatQueue.Sum()); // fallback
+NumericCases.cs:48 Fallback Value("sum-float-list", floatList.Sum()); // fallback
+NumericCases.cs:47 Fallback Value("sum-float-array", floatArray.Sum()); // fallback
+NumericCases.cs:46 Fallback Value("sum-long-enumerable", longQueue.Sum()); // fallback
+NumericCases.cs:45 Fallback Value("sum-long-list", longList.Sum()); // fallback
+NumericCases.cs:44 Fallback Value("sum-long-array", longArray.Sum()); // fallback
+NumericCases.cs:43 Fallback Value("sum-int-enumerable", intQueue.Sum()); // fallback
+NumericCases.cs:42 Fallback Value("sum-int-list", intList.Sum()); // fallback
+NumericCases.cs:41 Fallback Value("sum-int-array", intArray.Sum()); // fallback
 Program.cs:205 Compiled Error("tohashset-null", () => ((int[])null).ToHashSet());
 Program.cs:204 Compiled Line("tohashset-strings", strings.ToHashSet().Select(x => x ?? "<null>"));
 Program.cs:203 Compiled Line("tohashset-order", a.Select(x => x * 7).ToHashSet());
@@ -284,16 +703,16 @@ Program.cs:183 Compiled Line("list-window-negative", list.Skip(-3).Take(-1).Reve
 Program.cs:182 Compiled Line("list-window-take-skip", list.Take(3).Skip(1).Take(5).Reverse());
 Program.cs:181 Compiled Line("list-window-skip-beyond", list.Skip(100).Take(2).Reverse());
 Program.cs:180 Compiled Line("list-window", list.Skip(1).Take(2).Reverse());
-Program.cs:179 Compiled Error("simd-max-empty-long", () => new long[0].Max());
-Program.cs:178 Compiled Error("simd-min-empty", () => new int[0].Min());
-Program.cs:176 Compiled simdInts[0] = int.MaxValue; Value("simd-max-head-" + simdLength, simdInts.Max());
-Program.cs:175 Compiled simdInts[simdLength - 1] = int.MinValue; Value("simd-min-tail-" + simdLength, simdInts.Min());
-Program.cs:174 Compiled Value("simd-min-long-" + simdLength, simdLongs.Min()); Value("simd-max-long-" + simdLength, simdLongs.Max());
-Program.cs:174 Compiled Value("simd-min-long-" + simdLength, simdLongs.Min()); Value("simd-max-long-" + simdLength, simdLongs.Max());
-Program.cs:173 Compiled Value("simd-min-int-" + simdLength, simdInts.Min()); Value("simd-max-int-" + simdLength, simdInts.Max());
-Program.cs:173 Compiled Value("simd-min-int-" + simdLength, simdInts.Min()); Value("simd-max-int-" + simdLength, simdInts.Max());
+Program.cs:179 Fallback Error("simd-max-empty-long", () => new long[0].Max()); // fallback
+Program.cs:178 Fallback Error("simd-min-empty", () => new int[0].Min()); // fallback
+Program.cs:176 Fallback simdInts[0] = int.MaxValue; Value("simd-max-head-" + simdLength, simdInts.Max()); // fallback
+Program.cs:175 Fallback simdInts[simdLength - 1] = int.MinValue; Value("simd-min-tail-" + simdLength, simdInts.Min()); // fallback
+Program.cs:174 Fallback Value("simd-min-long-" + simdLength, simdLongs.Min()); Value("simd-max-long-" + simdLength, simdLongs.Max()); // fallback
+Program.cs:174 Fallback Value("simd-min-long-" + simdLength, simdLongs.Min()); Value("simd-max-long-" + simdLength, simdLongs.Max()); // fallback
+Program.cs:173 Fallback Value("simd-min-int-" + simdLength, simdInts.Min()); Value("simd-max-int-" + simdLength, simdInts.Max()); // fallback
+Program.cs:173 Fallback Value("simd-min-int-" + simdLength, simdInts.Min()); Value("simd-max-int-" + simdLength, simdInts.Max()); // fallback
 Program.cs:168 Fallback Line("effects-select-skip", a.Select(x => { Console.WriteLine("sel:" + x); return x; }).Skip(1).Take(2)); // fallback
-Program.cs:167 Compiled Value("escape-index", EscapeIndexed(a).Sum());
+Program.cs:167 Fallback Value("escape-index", EscapeIndexed(a).Sum()); // fallback
 Program.cs:164 Compiled Value("escape-skip", EscapeArray(a, 0).Skip(2).First());
 Program.cs:163 Fallback Value("escape-count", EscapeArray(a, 1).Count()); // fallback
 Program.cs:158 Fallback Error("fused-null-predicate", () => { foreach (var x in a.Where((Func<int, bool>)null).Select(y => y)) Console.WriteLine(x); }); // fallback
@@ -333,30 +752,30 @@ Program.cs:123 Compiled Line("order-nan", new[] { 2.0, double.NaN, -1.0, 2.0 }.O
 Program.cs:119 Compiled Line("join-null-keys", keys.Join(new[] { "k1", null, "k2" }, x => x, y => y, (x, y) => x + "/" + y));
 Program.cs:117 Compiled Line("join-dup", a.Join(new[] { 4, 4, 1 }, x => x, y => y, (x, y) => x * 10 + y));
 Program.cs:115 Compiled Line("effects", a.Where(x => { Console.WriteLine("predicate:" + x); return x > 2; }).Select(x => { Console.WriteLine("selector:" + x); return x * 2; }).Take(2));
-Program.cs:114 Compiled Error("empty-decimal-average", () => Array.Empty<decimal>().Average());
-Program.cs:113 Compiled Value("empty-double-sum", Array.Empty<double>().Sum());
-Program.cs:112 Compiled Error("decimal-overflow", () => new decimal[] { decimal.MaxValue, 1 }.Sum());
-Program.cs:111 Compiled Error("long-overflow", () => new long[] { long.MaxValue, 1 }.Sum());
-Program.cs:110 Compiled Value("nullable-decimal", new decimal?[] { null, 1, 2 }.Min());
-Program.cs:109 Compiled Value("nullable-float", new float?[] { null, 1, 2 }.Max());
-Program.cs:108 Compiled Value("nullable-double", new double?[] { null, 1, 2 }.Average());
-Program.cs:107 Compiled Value("nullable-long", new long?[] { null, 1, 2 }.Sum());
-Program.cs:106 Compiled Value("decimal-average", new decimal[] { 1, 2, 3 }.Average());
-Program.cs:105 Compiled Value("decimal-max", new decimal[] { 1, 2, 3 }.Max());
-Program.cs:104 Compiled Value("decimal-min", new decimal[] { 1, 2, 3 }.Min());
-Program.cs:103 Compiled Value("decimal-sum", new decimal[] { 1, 2, 3 }.Sum());
-Program.cs:102 Compiled Value("float-average", new float[] { 1, 2, 3 }.Average());
-Program.cs:101 Compiled Value("float-max", new float[] { 1, 2, 3 }.Max());
-Program.cs:100 Compiled Value("float-min", new float[] { 1, 2, 3 }.Min());
-Program.cs:99 Compiled Value("float-sum", new float[] { 1, 2, 3 }.Sum());
-Program.cs:98 Compiled Value("double-average", new double[] { 1, 2, 3 }.Average());
-Program.cs:97 Compiled Value("double-max-nan", new double[] { 1, double.NaN, 3 }.Max());
-Program.cs:96 Compiled Value("double-min-nan", new double[] { 1, double.NaN, 3 }.Min());
-Program.cs:95 Compiled Value("double-sum", new double[] { 1, 2, 3 }.Sum());
-Program.cs:94 Compiled Value("long-average", new long[] { 1, 2, 3 }.Average());
-Program.cs:93 Compiled Value("long-max", new long[] { 1, 2, 3 }.Max());
-Program.cs:92 Compiled Value("long-min", new long[] { 1, 2, 3 }.Min());
-Program.cs:91 Compiled Value("long-sum", new long[] { 1, 2, 3 }.Sum());
+Program.cs:114 Fallback Error("empty-decimal-average", () => Array.Empty<decimal>().Average()); // fallback
+Program.cs:113 Fallback Value("empty-double-sum", Array.Empty<double>().Sum()); // fallback
+Program.cs:112 Fallback Error("decimal-overflow", () => new decimal[] { decimal.MaxValue, 1 }.Sum()); // fallback
+Program.cs:111 Fallback Error("long-overflow", () => new long[] { long.MaxValue, 1 }.Sum()); // fallback
+Program.cs:110 Fallback Value("nullable-decimal", new decimal?[] { null, 1, 2 }.Min()); // fallback
+Program.cs:109 Fallback Value("nullable-float", new float?[] { null, 1, 2 }.Max()); // fallback
+Program.cs:108 Fallback Value("nullable-double", new double?[] { null, 1, 2 }.Average()); // fallback
+Program.cs:107 Fallback Value("nullable-long", new long?[] { null, 1, 2 }.Sum()); // fallback
+Program.cs:106 Fallback Value("decimal-average", new decimal[] { 1, 2, 3 }.Average()); // fallback
+Program.cs:105 Fallback Value("decimal-max", new decimal[] { 1, 2, 3 }.Max()); // fallback
+Program.cs:104 Fallback Value("decimal-min", new decimal[] { 1, 2, 3 }.Min()); // fallback
+Program.cs:103 Fallback Value("decimal-sum", new decimal[] { 1, 2, 3 }.Sum()); // fallback
+Program.cs:102 Fallback Value("float-average", new float[] { 1, 2, 3 }.Average()); // fallback
+Program.cs:101 Fallback Value("float-max", new float[] { 1, 2, 3 }.Max()); // fallback
+Program.cs:100 Fallback Value("float-min", new float[] { 1, 2, 3 }.Min()); // fallback
+Program.cs:99 Fallback Value("float-sum", new float[] { 1, 2, 3 }.Sum()); // fallback
+Program.cs:98 Fallback Value("double-average", new double[] { 1, 2, 3 }.Average()); // fallback
+Program.cs:97 Fallback Value("double-max-nan", new double[] { 1, double.NaN, 3 }.Max()); // fallback
+Program.cs:96 Fallback Value("double-min-nan", new double[] { 1, double.NaN, 3 }.Min()); // fallback
+Program.cs:95 Fallback Value("double-sum", new double[] { 1, 2, 3 }.Sum()); // fallback
+Program.cs:94 Fallback Value("long-average", new long[] { 1, 2, 3 }.Average()); // fallback
+Program.cs:93 Fallback Value("long-max", new long[] { 1, 2, 3 }.Max()); // fallback
+Program.cs:92 Fallback Value("long-min", new long[] { 1, 2, 3 }.Min()); // fallback
+Program.cs:91 Fallback Value("long-sum", new long[] { 1, 2, 3 }.Sum()); // fallback
 Program.cs:90 Compiled Line("date-order", new[] { new DateTime(2020, 1, 1), new DateTime(2019, 1, 1) }.OrderBy(x => x).Select(x => x.Year));
 Program.cs:89 Compiled Line("double-order", new[] { 2.0, -1.0, 2.0 }.OrderBy(x => x));
 Program.cs:88 Compiled Value("static", Enumerable.Count(Enumerable.Where(a, x => x > 2)));
@@ -370,13 +789,13 @@ Program.cs:79 Compiled Line("partition-chain", list.Skip(1).Take(3).Reverse());
 Program.cs:78 Compiled Line("nested-selectmany", items.SelectMany(x => a.Where(y => y == x.Value).Select(y => x.Name + y))); // fallback
 Program.cs:78 Fallback Line("nested-selectmany", items.SelectMany(x => a.Where(y => y == x.Value).Select(y => x.Name + y))); // fallback
 Program.cs:77 Compiled Line("distinct-null", strings.Distinct().Select(x => x ?? "<null>"));
-Program.cs:76 Compiled Value("nullable-average-empty", new int?[] { null }.Average() == null);
+Program.cs:76 Fallback Value("nullable-average-empty", new int?[] { null }.Average() == null); // fallback
 Program.cs:75 Compiled Value("null-first", strings.First() == null);
 Program.cs:74 Compiled Error("missing-first", () => a.First(x => x == 99));
 Program.cs:73 Compiled Error("null-source", () => Enumerable.Count((int[])null));
-Program.cs:72 Compiled Value("nullable-min", new int?[] { null, null }.Min() == null);
-Program.cs:71 Compiled Value("nullable-average", new int?[] { null, 2, 4 }.Average());
-Program.cs:70 Compiled Value("nullable-sum", new int?[] { null, 2, 3 }.Sum());
+Program.cs:72 Fallback Value("nullable-min", new int?[] { null, null }.Min() == null); // fallback
+Program.cs:71 Fallback Value("nullable-average", new int?[] { null, 2, 4 }.Average()); // fallback
+Program.cs:70 Fallback Value("nullable-sum", new int?[] { null, 2, 3 }.Sum()); // fallback
 Program.cs:69 Compiled Line("string-order", strings.OrderBy(x => x));
 Program.cs:68 Compiled int threshold = 2; var captured = list.Where(x => x > threshold); threshold = 3; Line("capture", captured);
 Program.cs:66 Compiled Line("nested", a.Where(x => items.Any(y => y.Value == x))); // fallback
@@ -384,15 +803,15 @@ Program.cs:66 Fallback Line("nested", a.Where(x => items.Any(y => y.Value == x))
 Program.cs:65 Compiled Line("anonymous", items.Select(x => new { x.Name, Double = x.Value * 2 }).Where(x => x.Double > 4).Select(x => x.Name));
 Program.cs:64 Compiled Line("nulls", strings.Where(x => x == null || x == "b").Select(x => x ?? "<null>"));
 Program.cs:62 Compiled Value("contains", enumerable.Contains(3));
-Program.cs:61 Compiled Error("sum-overflow", () => new[] { int.MaxValue, 1 }.Sum());
-Program.cs:60 Compiled Error("average-empty", () => empty.Average());
-Program.cs:59 Compiled Error("max-empty", () => empty.Max());
-Program.cs:58 Compiled Error("min-empty", () => empty.Min());
-Program.cs:57 Compiled Value("average", a.Average());
-Program.cs:56 Compiled Value("max", a.Max());
-Program.cs:55 Compiled Value("min", a.Min());
-Program.cs:54 Compiled Value("sum-empty", empty.Sum());
-Program.cs:53 Compiled Value("sum", a.Sum());
+Program.cs:61 Fallback Error("sum-overflow", () => new[] { int.MaxValue, 1 }.Sum()); // fallback
+Program.cs:60 Fallback Error("average-empty", () => empty.Average()); // fallback
+Program.cs:59 Fallback Error("max-empty", () => empty.Max()); // fallback
+Program.cs:58 Fallback Error("min-empty", () => empty.Min()); // fallback
+Program.cs:57 Fallback Value("average", a.Average()); // fallback
+Program.cs:56 Fallback Value("max", a.Max()); // fallback
+Program.cs:55 Fallback Value("min", a.Min()); // fallback
+Program.cs:54 Fallback Value("sum-empty", empty.Sum()); // fallback
+Program.cs:53 Fallback Value("sum", a.Sum()); // fallback
 Program.cs:52 Compiled Value("count", list.Count(x => x == 1));
 Program.cs:51 Compiled Value("all-empty", empty.All(x => x > 0));
 Program.cs:50 Compiled Value("all", a.All(x => x > 0));

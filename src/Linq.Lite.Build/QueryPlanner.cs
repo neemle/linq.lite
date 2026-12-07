@@ -20,6 +20,8 @@ internal static class QueryPlanner
         return type.ContainingAssembly?.Identity is { } identity && FrameworkLinqAssemblies.Contains(identity.Name) && identity.PublicKeyToken.AsSpan().SequenceEqual(FrameworkKeyToken);
     }
 
+    private static bool IsEqualityComparer(ITypeSymbol type) => type is INamedTypeSymbol { OriginalDefinition.MetadataName: "IEqualityComparer`1" };
+
     internal static bool IsLinq(ISymbol? symbol) => IsFrameworkLinq(symbol) && symbol is IMethodSymbol { Name: not ("Range" or "Repeat" or "Empty") };
 
     // The overload as the report names it: the declaring definition (a reduced extension call names the static method), type parameters left open, no namespaces.
@@ -169,10 +171,12 @@ internal static class QueryPlanner
         if (!EnumeratesThroughOneSequence(sourceType, model.Compilation))
         { reason = "public GetEnumerator differs from the IEnumerable<T> implementation: BCL enumerates the interface"; return false; }
         if (!Terminals.Contains(terminal)) return DeferredPlanner.TryRewrite(root, model, id, out replacement, out helper, out reason);
+        // A bare Sum, Average, Min or Max has no stage and no delegate to fuse: the BCL already runs one loop over the span or the sequence, vectorized for int and long,
+        // and a generated loop is not faster (indicative runs on a loaded host: 0.4x to 0.8x of the BCL for int and long, parity for the others). The stages and selector forms are where the generated loop wins.
+        if (steps.Count == 1 && terminal is "Sum" or "Average" or "Min" or "Max" && steps[0].Args.Count == 0)
+        { reason = "a bare Sum, Average, Min or Max has nothing to fuse: the BCL already runs one loop over the source, vectorized for int and long, and a generated loop is not faster (BCL fallback)"; return false; }
         if (steps.Count == 1 && (terminal is "Any" or "Count") && steps[0].Args.Count == 0 && sourceType is INamedTypeSymbol sourceEnumerable && sourceEnumerable.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
         { reason = "source may be a LINQ iterator with optimized count behavior"; return false; }
-        if (terminal == "ToDictionary" && sourceType is not IArrayTypeSymbol)
-        { reason = "dictionary creation is limited to direct array sources"; return false; }
         if (steps.Where((s, i) => s.Method.Name is "Skip" or "SkipLast" or "TakeLast" && steps.Take(i).Any(p => p.Method.Name == "Select")).Any())
         { reason = "Skip, SkipLast and TakeLast can bypass an earlier Select in BCL partitions"; return false; }
         if (steps[0].Method.Name == "Distinct" && steps[0].Args.Count == 1 && sourceType is not IArrayTypeSymbol)
@@ -332,7 +336,9 @@ internal static class QueryPlanner
             }
             else if (name == "ToDictionary")
             {
-                if (args.Count is not (1 or 2) || step.Parameters.Length != args.Count || args.Any(a => a.Expression is not LambdaExpressionSyntax) || step.Parameters.Any(p => p.Type is not INamedTypeSymbol d || d.DelegateInvokeMethod?.Parameters.Length != 1)) return false;
+                // ToDictionary(key), (key, element), (key, comparer), (key, element, comparer): the selectors are lambdas, the optional comparer a local, a parameter or null.
+                var selectorCount = args.Count - (args.Count > 1 && IsEqualityComparer(step.Parameters[^1].Type) ? 1 : 0);
+                if (selectorCount is not (1 or 2) || step.Parameters.Length != args.Count || args.Take(selectorCount).Any(a => a.Expression is not LambdaExpressionSyntax) || step.Parameters.Take(selectorCount).Any(p => p.Type is not INamedTypeSymbol d || d.DelegateInvokeMethod?.Parameters.Length != 1)) return false;
             }
             else if (name == "Contains") { if (args.Count != 1) return false; }
             else if (name == "Concat") { if (args.Count != 1) return false; }
@@ -510,6 +516,28 @@ internal static class QueryPlanner
             reason = "TakeLast/SkipLast of an array: one exact-size window copy";
             return true;
         }
+        var dictionaryComparer = terminal == "ToDictionary" && last.Args.Count > 1 && IsEqualityComparer(last.Parameters[^1].Type) ? $"__arg{steps.Count - 1}_{last.Args.Count - 1}" : string.Empty;
+        var dictionaryElement = terminal == "ToDictionary" && last.Args.Count - (dictionaryComparer.Length == 0 ? 0 : 1) == 2;
+        // ToDictionary straight on a source: the BCL decides by the runtime type. It asks TryGetNonEnumeratedCount (ICollection<T>, a cheap iterator count or a non-generic ICollection; an empty
+        // one returns before anything else is read) and sizes the table with it, reads an array by index, a List<T> as a span (no version check) and anything else through its enumerator.
+        if (terminal == "ToDictionary" && steps.Count == 1)
+        {
+            var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
+            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            var element = TypeName(last.Input);
+            var dictionary = TypeName(last.Method.ReturnType);
+            var comparerSuffix = dictionaryComparer.Length == 0 ? string.Empty : ", " + dictionaryComparer;
+            string Add(string item) => $"__result.Add(__arg0_0({item}), {(dictionaryElement ? $"__arg0_1({item})" : item)});";
+            helper = $"internal static {dictionary} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); int __capacity; " +
+                $"if (global::System.Linq.Enumerable.TryGetNonEnumeratedCount(__source, out __capacity) && __capacity == 0) return new {dictionary}({dictionaryComparer}); " +
+                $"var __result = new {dictionary}(__capacity{comparerSuffix}); " +
+                $"if ((object)__source is {ArrayOf(last.Input)} __array) {{ foreach (var __item in __array) {Add("__item")} }} " +
+                $"else if ((object)__source is global::System.Collections.Generic.List<{element}> __list) {{ foreach (var __item in global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(__list)) {Add("__item")} }} " +
+                $"else {{ foreach (var __item in __source) {Add("__item")} }} return __result; }}";
+            replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
+            reason = "ToDictionary by the runtime type of the source: capacity from TryGetNonEnumeratedCount, array by index, List<T> as a span, otherwise the enumerator";
+            return true;
+        }
         if (directOrderedCount)
         {
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
@@ -528,13 +556,6 @@ internal static class QueryPlanner
             { nullableNumeric = true; numericType = nt.TypeArguments[0]; }
             if (numericType.SpecialType is not (SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal)) return false;
         }
-        if (terminal is "Min" or "Max" && steps.Count == 1 && last.Args.Count == 0 && !nullableNumeric && numericType!.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 && sourceType is IArrayTypeSymbol { Rank: 1 })
-        {
-            helper = $"internal static {TypeName(last.Method.ReturnType)} Query{id}({TypeName(sourceType)} __source) {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); return global::LinqLiteSimd.{terminal}(__source); }}";
-            replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({SourceText(cursor)})");
-            reason = "vectorized reduction with scalar tail (spec 15.4), BCL-equal result";
-            return true;
-        }
         var resultType = TypeName(last.Method.ReturnType);
         var elementType = TypeName(last.Input);
         var body = new StringBuilder();
@@ -543,7 +564,7 @@ internal static class QueryPlanner
         if (takeLastAt >= 0 || distinctList) { /* the queue or the set is the result: no builder or list */ }
         else if (terminal == "ToArray") body.AppendLine($"var __result = new global::LinqLiteArrayBuilder<{elementType}>();");
         else if (terminal == "ToList") body.AppendLine($"var __result = new global::System.Collections.Generic.List<{elementType}>();");
-        else if (terminal == "ToDictionary") body.AppendLine($"var __result = new {resultType}();");
+        else if (terminal == "ToDictionary") body.AppendLine($"var __result = new {resultType}({dictionaryComparer});");
         else if (terminal == "ToHashSet") body.AppendLine($"var __result = new global::System.Collections.Generic.HashSet<{elementType}>();");
         else if (terminal == "Count") body.AppendLine(longCount ? "long __result = 0;" : "int __result = 0;");
         else if (terminal == "Aggregate") body.AppendLine($"{resultType} __result = __arg{steps.Count - 1}_0;");
@@ -671,7 +692,7 @@ internal static class QueryPlanner
             case "All": body.AppendLine($"if (!__arg{ix}_0({current})) return false;"); break;
             case "Count": body.AppendLine("checked { __result++; }"); break;
             case "Aggregate": body.AppendLine($"__result = __arg{ix}_1(__result, {current});"); break;
-            case "ToDictionary": body.AppendLine($"__result.Add(__arg{ix}_0({current}), {(last.Args.Count == 2 ? $"__arg{ix}_1({current})" : current)});"); break;
+            case "ToDictionary": body.AppendLine($"__result.Add(__arg{ix}_0({current}), {(dictionaryElement ? $"__arg{ix}_1({current})" : current)});"); break;
             case "Sum": body.AppendLine($"checked {{ __result += {current}; }}"); break;
             case "Average": body.AppendLine($"checked {{ __result += {current}; __count++; }}"); break;
             case "Min": body.AppendLine($"if (!__found || {current} < __result{(numericType!.SpecialType is SpecialType.System_Single or SpecialType.System_Double ? $" || global::System.Double.IsNaN({current})" : "")}) __result = {current}; __found = true;"); break;
