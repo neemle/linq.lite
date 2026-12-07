@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LinqRunner;
 
-// The self-check, part: signal handling and the engine-dependent assertions. A leaf adds its cases in a partial file of its own and registers one call in SelfCheck.cs (Run).
+// The self-check, part: signal handling and the engine-dependent assertions. A leaf adds its cases in a partial file of its own and marks each entry method [Case(slice, order)] (SelfCheck.cs).
 internal static partial class SelfCheck
 {
     // Signal handling: a stage interrupted mid-run exits 130 and has removed its results directory by then, however slow the removal is.

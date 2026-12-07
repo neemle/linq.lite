@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LinqRunner;
 
-// The self-check, part: the static scans (V1), the README bootstrap, pins, the tripwire and the workflow grammar. A leaf adds its cases in a partial file of its own and registers one call in SelfCheck.cs (Run).
+// The self-check, part: the static scans (V1), the README bootstrap, pins, the tripwire and the workflow grammar. A leaf adds its cases in a partial file of its own and marks each entry method [Case(slice, order)] (SelfCheck.cs).
 internal static partial class SelfCheck
 {
     // V1: no image build, commit, load or import, no --network value other than none, no pull of anything (the pinned pull is made by the client code with an argument list, never written as a command line).

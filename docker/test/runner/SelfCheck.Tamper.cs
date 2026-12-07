@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LinqRunner;
 
-// The self-check, part: the tamper cases that need no engine: the structure of the two containers and the discipline of the payload. A leaf adds its cases in a partial file of its own and registers one call in SelfCheck.cs (Run).
+// The self-check, part: the tamper cases that need no engine: the structure of the two containers and the discipline of the payload. A leaf adds its cases in a partial file of its own and marks each entry method [Case(slice, order)] (SelfCheck.cs).
 internal static partial class SelfCheck
 {
     // ---- the tamper cases that need no engine (LINQ-76): the structure of the two containers and the discipline of the payload ---------------------

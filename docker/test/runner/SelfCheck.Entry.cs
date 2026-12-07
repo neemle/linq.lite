@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LinqRunner;
 
-// The self-check, part: argument validation, daemon and pull policy, the docker stand-in log, decoys, root discovery and the stale-binary regression (engine-free). A leaf adds its cases in a partial file of its own and registers one call in SelfCheck.cs (Run).
+// The self-check, part: argument validation, daemon and pull policy, the docker stand-in log, decoys, root discovery and the stale-binary regression (engine-free). A leaf adds its cases in a partial file of its own and marks each entry method [Case(slice, order)] (SelfCheck.cs).
 internal static partial class SelfCheck
 {
     // ---- assertions that need no engine --------------------------------------------------------------------------------------------------

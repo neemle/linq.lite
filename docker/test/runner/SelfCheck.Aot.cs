@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LinqRunner;
 
-// The self-check, part: the NativeAOT demo and benchmark gate checks. A leaf adds its cases in a partial file of its own and registers one call in SelfCheck.cs (Run).
+// The self-check, part: the NativeAOT demo and benchmark gate checks. A leaf adds its cases in a partial file of its own and marks each entry method [Case(slice, order)] (SelfCheck.cs).
 internal static partial class SelfCheck
 {
     // A synthetic little-endian ELF64 file: the headers, optionally a PT_INTERP, a PT_DYNAMIC with the given number of DT_NEEDED entries, and a DT_NULL.
