@@ -416,6 +416,12 @@ internal static partial class Program
         Outcome("b1-ord-elementatordefault-negative", () => Show(a.OrderBy(x => T("k", x)).ElementAtOrDefault(-3))); Value("b1-ord-elementatordefault-negative-log", TakeLog());
         Outcome("b1-ord-elementatordefault-string", () => Show(names.OrderBy(n => n, StringComparer.Ordinal).ElementAtOrDefault(2)));
         Outcome("b1-ord-elementat-null-source", () => Show(((int[])null!).OrderBy(x => x).ElementAt(1)));
+        // Take(^s..) after Where: the TakeLast iterator.
+        Outcome("b1-take-range-lastn-where-array", () => Show(a.Where(x => T("w", x) > 1).Take(^2..).ToArray())); Value("b1-take-range-lastn-where-array-log", TakeLog());
+        Outcome("b1-take-range-lastn-where-list", () => Show(la.Where(x => T("w", x) > 1).Take(^3..^0).ToList())); Value("b1-take-range-lastn-where-list-log", TakeLog());
+        Outcome("b1-take-range-lastn-where-enum", () => Show(ea.Where(x => x > 1).Take(^100..).ToArray()));
+        Outcome("b1-take-range-lastn-where-zero", () => Show(a.Where(x => T("w", x) > 1).Take(^0..).ToArray())); Value("b1-take-range-lastn-where-zero-log", TakeLog());
+        Outcome("b1-take-range-lastn-where-count", () => Show(a.Where(x => x > 1).Take(^2..).Count()));
     }
 }
 

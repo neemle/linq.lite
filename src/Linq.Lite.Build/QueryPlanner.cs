@@ -425,13 +425,15 @@ internal static partial class QueryPlanner
         // Take(a..b) after Where stages (an iterator): the BCL takes the range of an iterator as Take(b) followed by Skip(a) (TakeIteratorRange), over the same first b elements of the Where, whatever the source is.
         var rangeAt = steps.FindIndex(s => s.Method.Name == "Take" && s.Parameters.Length == 1 && s.Parameters[0].Type is { Name: "Range" } rt && rt.ContainingNamespace.ToDisplayString() == "System");
         if (rangeAt > 0 && steps.Take(rangeAt).All(s => s.Method.Name == "Where") && steps[rangeAt].Args.Count == 1 && steps[rangeAt].Args[0].Expression is RangeExpressionSyntax laterRange && rangeAt < steps.Count - 1
-            && RangeBound(laterRange.LeftOperand, 0, out var laterStart, out var laterStartFromEnd) && RangeBound(laterRange.RightOperand, 0, out var laterEnd, out var laterEndFromEnd, absentFromEnd: true) && !laterStartFromEnd && !laterEndFromEnd)
+            && RangeBound(laterRange.LeftOperand, 0, out var laterStart, out var laterStartFromEnd) && RangeBound(laterRange.RightOperand, 0, out var laterEnd, out var laterEndFromEnd, absentFromEnd: true)
+            && (!laterStartFromEnd && !laterEndFromEnd || laterStartFromEnd && laterEndFromEnd && laterEnd == 0))
         {
             var enumerable = model.Compilation.GetTypeByMetadataName("System.Linq.Enumerable")!;
             IMethodSymbol Constructed(string operatorName) => enumerable.GetMembers(operatorName).OfType<IMethodSymbol>().First(m => m.Parameters.Length == 2 && m.Parameters[1].Type.SpecialType == SpecialType.System_Int32).Construct(steps[rangeAt].Input);
             Step Literal(IMethodSymbol method, int value) => new Step(method, steps[rangeAt].Node, steps[rangeAt].Input, steps[rangeAt].Output, SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(value)))), method.Parameters.Skip(1).ToArray());
             syntheticArguments.Add(steps[rangeAt].Node);
-            var laterSteps = laterStart >= laterEnd ? [Literal(Constructed("Take"), 0)] : laterStart == 0 ? [Literal(Constructed("Take"), laterEnd)] : new List<Step> { Literal(Constructed("Take"), laterEnd), Literal(Constructed("Skip"), laterStart) };
+            // ^s.. after Where stages (no count): TakeRangeFromEndIterator with a start and an end from the end of 0, which is the iterator TakeLast(s) is made of (TakeLast.cs).
+            var laterSteps = laterStartFromEnd ? (laterStart == 0 ? [Literal(Constructed("Take"), 0)] : [Literal(Constructed("TakeLast"), laterStart)]) : laterStart >= laterEnd ? [Literal(Constructed("Take"), 0)] : laterStart == 0 ? [Literal(Constructed("Take"), laterEnd)] : new List<Step> { Literal(Constructed("Take"), laterEnd), Literal(Constructed("Skip"), laterStart) };
             steps.RemoveAt(rangeAt);
             steps.InsertRange(rangeAt, laterSteps);
         }
