@@ -203,5 +203,6 @@ internal static partial class Program
         Line("tohashset-order", a.Select(x => x * 7).ToHashSet());
         Line("tohashset-strings", strings.ToHashSet().Select(x => x ?? "<null>"));
         Error("tohashset-null", () => ((int[])null).ToHashSet());
+        Review();
     }
 }

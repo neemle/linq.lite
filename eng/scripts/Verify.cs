@@ -122,7 +122,7 @@ try
         Console.WriteLine("FALLBACK-REASON: " + query.GetProperty("location").GetString() + ": " + query.GetProperty("reason").GetString());
     Assert(compiled + fallback == queries.Length && queries.Length >= 80, corpusReport.RootElement.ToString());
     var corpusResults = corpus.Select(p => SeparateAllocation(CorpusOutput(p))).ToArray();
-    Assert(corpusResults[0].Lines.SequenceEqual(corpusResults[1].Lines), "corpus differential output changed");
+    Assert(corpusResults[0].Lines.SequenceEqual(corpusResults[1].Lines), "corpus differential output changed: " + string.Join(" || ", corpusResults[0].Lines.Zip(corpusResults[1].Lines, (plain, rewritten) => plain == rewritten ? null : "plain=" + plain + " rewritten=" + rewritten).Where(line => line != null)));
     Assert(corpusResults.All(result => result.Allocations.Length == 1), "expected one corpus allocation line per run");
     var baselineAllocation = corpusResults[0].Allocations[0];
     var softAllocation = corpusResults[1].Allocations[0];

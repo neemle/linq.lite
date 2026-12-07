@@ -31,6 +31,22 @@ internal static class QueryPlanner
     internal static string SourceText(ExpressionSyntax node) => Overrides != null && Overrides.TryGetValue(node, out var text) ? text : node.ToString();
     internal static bool IsOverridden(SyntaxNode node) => Overrides != null && Overrides.ContainsKey(node);
 
+    // A generated foreach binds the public pattern GetEnumerator of the concrete source type, while BCL LINQ enumerates the IEnumerable<T> interface.
+    // They are one sequence for arrays, interfaces, framework collections, types without a pattern method, and types whose public method implements the interface.
+    internal static bool EnumeratesThroughOneSequence(ITypeSymbol source)
+    {
+        if (source is not INamedTypeSymbol { TypeKind: not TypeKind.Interface } named) return true;
+        if (named.ContainingAssembly?.Identity.Name is { } assembly && (assembly == "System.Private.CoreLib" || assembly.StartsWith("System.", StringComparison.Ordinal))) return true;
+        IMethodSymbol? pattern = null;
+        for (INamedTypeSymbol? type = named; type != null && pattern == null; type = type.BaseType)
+            pattern = type.GetMembers("GetEnumerator").OfType<IMethodSymbol>().FirstOrDefault(m => !m.IsStatic && m.Parameters.Length == 0 && m.TypeParameters.Length == 0 && m.DeclaredAccessibility == Accessibility.Public && m.ExplicitInterfaceImplementations.Length == 0);
+        if (pattern == null) return true;
+        foreach (var contract in named.AllInterfaces.Where(i => i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T))
+            if (contract.GetMembers("GetEnumerator").FirstOrDefault() is not { } member || named.FindImplementationForInterfaceMember(member) is not { } implementation || !SymbolEqualityComparer.Default.Equals(implementation.OriginalDefinition, pattern.OriginalDefinition))
+                return false;
+        return true;
+    }
+
     // A terminal operator in the middle of a chain (for example ToDictionary followed by OrderBy) is rewritten as
     // its own query; the rest of the chain then treats its result as the source.
     internal static bool TryRewrite(InvocationExpressionSyntax root, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
@@ -92,11 +108,15 @@ internal static class QueryPlanner
         var terminal = longCount ? "Count" : steps[^1].Method.Name;
         if (terminal is "ElementAt" or "ElementAtOrDefault" && steps.Take(steps.Count - 1).Any(p => p.Method.Name != "Where")) { reason = "BCL ElementAt may skip selector or partition work after other operators"; return false; }
         if (terminal == "ToHashSet" && !PureDefaultKey(steps[^1].Input)) { reason = "default equality may have observable side effects"; return false; }
+        if (!EnumeratesThroughOneSequence(sourceType))
+        { reason = "public GetEnumerator differs from the IEnumerable<T> implementation: BCL enumerates the interface"; return false; }
         if (!Terminals.Contains(terminal)) return DeferredPlanner.TryRewrite(root, model, id, out replacement, out helper, out reason);
         if (steps.Count == 1 && (terminal is "Any" or "Count") && steps[0].Args.Count == 0 && sourceType is INamedTypeSymbol sourceEnumerable && sourceEnumerable.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
         { reason = "source may be a LINQ iterator with optimized count behavior"; return false; }
         if (terminal == "ToDictionary" && sourceType is not IArrayTypeSymbol)
         { reason = "dictionary creation is limited to direct array sources"; return false; }
+        if (steps.Where((s, i) => s.Method.Name == "Skip" && steps.Take(i).Any(p => p.Method.Name == "Select")).Any())
+        { reason = "Skip can bypass an earlier Select in BCL partitions"; return false; }
         if (steps.Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsOverridden(cursor) && steps.Any(s => s.Args.Any(a => a.Expression is LambdaExpressionSyntax)))
         { reason = "partition of a non-array source with user code in the chain: BCL partitions skip List version checks (NFR-010 collection mutation)"; return false; }
         var manyCount = steps.Count(s => s.Method.Name == "SelectMany");
@@ -292,6 +312,7 @@ internal static class QueryPlanner
             body.AppendLine($"{accumulator} __result = 0; bool __found = false; long __count = 0;");
         }
         else if (terminal is "Single" or "Last" or "LastOrDefault") body.AppendLine($"bool __found = false; {elementType} __result = default!;");
+        var releaseGuard = terminal == "ToArray" ? body.Length : -1;
         body.Append(init);
         if (concat) body.AppendLine("global::System.ArgumentNullException.ThrowIfNull(__arg0_0, \"second\");");
         if (zip) body.AppendLine($"global::System.ArgumentNullException.ThrowIfNull(__arg0_0, \"second\"); var __second = ({TypeName(zipSecondType!)})__arg0_0;");
@@ -330,7 +351,7 @@ internal static class QueryPlanner
             if (bufferStart == 0)
             {
                 body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{inputType}> __bufferCollection) {{ __buffer = new {inputType}[__bufferCollection.Count]; if (__buffer.Length != 0) __bufferCollection.CopyTo(__buffer, 0); }}");
-                body.AppendLine($"else {{ var __items = new global::LinqLiteArrayBuilder<{inputType}>(); foreach (var __value in __source) __items.Add(__value); __buffer = __items.ToArray(); }}");
+                body.AppendLine($"else {{ var __items = new global::LinqLiteArrayBuilder<{inputType}>(); try {{ foreach (var __value in __source) __items.Add(__value); __buffer = __items.ToArray(); }} finally {{ __items.Dispose(); }} }}");
             }
             else if (steps.Take(bufferStart).All(p => p.Method.Name is "Skip" or "Take") && (sourceType is IArrayTypeSymbol { Rank: 1 } || sourceType is INamedTypeSymbol { OriginalDefinition.MetadataName: "List`1" }))
             {
@@ -346,11 +367,11 @@ internal static class QueryPlanner
             }
             else
             {
-                body.AppendLine($"var __items = new global::LinqLiteArrayBuilder<{inputType}>(); foreach (var __item in __source) {{");
+                body.AppendLine($"var __items = new global::LinqLiteArrayBuilder<{inputType}>(); try {{ foreach (var __item in __source) {{");
                 body.Append(prefixOperations);
                 body.AppendLine($"__items.Add({prefixCurrent}); __prefix_next:;");
                 for (var j = 0; j < bufferStart; j++) if (steps[j].Method.Name == "Take") body.AppendLine($"if (__remaining{j} <= 0) break;");
-                body.AppendLine("} __prefix_break:; __buffer = __items.ToArray();");
+                body.AppendLine("} __prefix_break:; __buffer = __items.ToArray(); } finally { __items.Dispose(); }");
             }
             body.AppendLine("int __bn = __buffer.Length;");
             if (steps[bufferStart].Method.Name == "Reverse") body.AppendLine("global::System.Array.Reverse(__buffer);");
@@ -437,6 +458,7 @@ internal static class QueryPlanner
             default: body.AppendLine("return __result;"); break;
         }
         var genericParameters = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
+        if (releaseGuard >= 0) { body.Insert(releaseGuard, "try {\n"); body.AppendLine("} finally { __result.Dispose(); }"); }
         var genericConstraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
         helper = $"internal static {resultType} Query{id}{genericParameters}({string.Join(", ", parameters)}) {genericConstraints} {{\n{body}\n}}";
         replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
