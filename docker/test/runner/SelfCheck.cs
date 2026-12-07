@@ -937,6 +937,83 @@ internal static class SelfCheck
     private static void UseSolution(string tree, string project) =>
         File.WriteAllText(Path.Combine(tree, "Linq.Lite.slnx"), $"<Solution><Project Path=\"{project}\" /></Solution>\n");
 
+    // ---- the cross-check arms of the container checker (LINQ-75): each in its own case with every other arm satisfied -----------------------------
+
+    private sealed record ArmCase(string Name, string? Message, string Rows, string Counters, string Storage, string Console);
+
+    private const string FixtureRow = "<UnitTestResult testName=\"Fixture\" outcome=\"Passed\" />";
+    private const string FixtureConsole = "Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1\n";
+    private const string FixtureCounters = "total=\"1\" executed=\"1\" passed=\"1\" failed=\"0\"";
+
+    // Message null means the control: every arm satisfied, accepted. The texts are independent literals of the arms' rejection reasons.
+    private static readonly ArmCase[] Arms =
+    [
+        new("control", null, FixtureRow, FixtureCounters, "Fixture.dll", FixtureConsole),
+        new("zero tests forged", "executed=0, failed=0", string.Empty, "total=\"0\" executed=\"0\" passed=\"0\" failed=\"0\"", "Fixture.dll", "Passed!  - Failed: 0, Passed: 0, Skipped: 0, Total: 0\n"),
+        new("console arithmetic", "console totals mismatch", FixtureRow, FixtureCounters, "Fixture.dll", "Passed!  - Failed: 0, Passed: 2, Skipped: 0, Total: 1\n"),
+        new("comparison", "console/TRX mismatch", string.Concat(Enumerable.Repeat(FixtureRow, 5)), "total=\"5\" executed=\"5\" passed=\"5\" failed=\"0\"", "Fixture.dll", FixtureConsole),
+        new("test assembly", "no TRX test assembly exists in built output", FixtureRow, FixtureCounters, "missing.dll", FixtureConsole),
+        new("passed counter", "missing passed", FixtureRow, "total=\"1\" executed=\"1\" failed=\"0\"", "Fixture.dll", FixtureConsole),
+        new("console summary", "missing console test summary", FixtureRow, FixtureCounters, "Fixture.dll", "no summary line here\n"),
+    ];
+
+    // Runs one case through the checker of `tool`; returns null when the checker behaves as the case says, else what it did instead.
+    private static string? RunArm(string tool, ArmCase arm)
+    {
+        var directory = Path.Combine(tmp, "arm-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "case.trx"),
+            $"<TestRun><Results>{arm.Rows}</Results><TestDefinitions><UnitTest name=\"Fixture\" storage=\"{arm.Storage}\" /></TestDefinitions><ResultSummary outcome=\"Completed\"><Counters {arm.Counters} /></ResultSummary></TestRun>");
+        File.WriteAllText(Path.Combine(directory, "assemblies.txt"), "Fixture.dll\n");
+        File.WriteAllText(Path.Combine(directory, "console.txt"), arm.Console);
+        var (code, output) = InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx-verified", "/results", "/results/console.txt"], [Core.Mount(directory, "/results", true)]);
+        if (arm.Message == null) return code == 0 && output.Contains("Executed 1 tests; failed 0.") ? null : $"the control was rejected ({code}): {Tail(output)}";
+        var expected = "runner: NO-TESTS-EXECUTED or invalid/failing TRX: " + arm.Message;
+        return code != 0 && output.Split('\n').Contains(expected) ? null : $"expected [{expected}], got exit {code}: {Tail(output)}";
+    }
+
+    private static void ArmChecks()
+    {
+        var real = ToolDirectory("tool-arms");
+        foreach (var arm in Arms) { var failure = RunArm(real, arm); Require(failure == null, $"arm case [{arm.Name}]: {failure}"); }
+        Pass("checker arms, each with its own case and an arm-identifying text (zero tests forged, console arithmetic, comparison, test assembly, passed counter, console summary) and a coherent control");
+
+        // Mutants of the checker source: swapping two arm texts and deleting an arm must each turn at least one arm case red.
+        var source = File.ReadAllText(Path.Combine(real, "RunnerTools.cs"));
+        string Edit(string text, string anchor, string replacement)
+        {
+            var at = text.IndexOf(anchor, StringComparison.Ordinal);
+            Require(at >= 0 && text.IndexOf(anchor, at + 1, StringComparison.Ordinal) < 0, "checker mutant anchor missing or not unique: " + anchor);
+            return text.Remove(at, anchor.Length).Insert(at, replacement);
+        }
+        string Swap(string text, string a, string b) => Edit(Edit(Edit(text, a, "\u0001"), b, a), "\u0001", b);
+        string DeleteLines(string text, string pattern)
+        {
+            var match = Regex.Matches(text, pattern);
+            Require(match.Count == 1, "checker mutant pattern does not match exactly once: " + pattern);
+            return text.Remove(match[0].Index, match[0].Length);
+        }
+        var mutants = new (string Name, string Source, string[] Cases)[]
+        {
+            ("swap console arithmetic and comparison texts", Swap(source, "\"console totals mismatch\"", "\"console/TRX mismatch\""), ["console arithmetic", "comparison"]),
+            ("swap summary and assembly texts", Swap(source, "\"missing console test summary\"", "\"no TRX test assembly exists in built output\""), ["console summary", "test assembly"]),
+            ("delete the arithmetic arm", DeleteLines(source, @"\n[ ]*if \(total != f \+ p \+ skipped\) throw new FormatException\(""console totals mismatch""\);"), ["console arithmetic"]),
+            ("delete the comparison arm", DeleteLines(source, @"\n[ ]*if \(consolePassed != passed[^\n]*\n[ ]*throw new FormatException\(""console/TRX mismatch""\);"), ["comparison"]),
+            ("delete the assembly arm", DeleteLines(source, @"\n[ ]*if \(!assemblyFound\) throw new FormatException\([^\n]*\);"), ["test assembly"]),
+            ("delete the passed-counter arm", Edit(source, "verified ? Count(counters, \"passed\") : count - failures", "count - failures"), ["passed counter"]),
+            ("delete the summary arm", DeleteLines(source, @"\n[ ]*if \(summaries\.Count == 0\) throw new FormatException\([^\n]*\);"), ["console summary"]),
+        };
+        foreach (var (name, mutated, cases) in mutants)
+        {
+            Require(mutated != source, $"checker mutant [{name}] changed nothing");
+            var directory = ToolDirectory("tool-mutant-" + Guid.NewGuid().ToString("N")[..8]);
+            File.WriteAllText(Path.Combine(directory, "RunnerTools.cs"), mutated);
+            var red = cases.Select(c => RunArm(directory, Arms.Single(a => a.Name == c))).Any(f => f != null);
+            Require(red, $"checker mutant [{name}] was not caught by any arm case");
+        }
+        Pass("checker mutants (two arm-text swaps, deletion of each of the five arms) turn an arm case red");
+    }
+
     // The container checker (RunnerTools verdict arms): fixtures, red-first controls, and the mount refusals. Needs the engine and the pinned image.
     private static void Verdict(string tool)
     {
@@ -1027,6 +1104,7 @@ internal static class SelfCheck
         var (toolCode, _, toolError) = DockerClient.Capture(writableTool.ToArray());
         Require(toolCode != 0 && toolError.Contains("runner: checker tool is writable"), "writable tool mount accepted by the checker");
         Pass("verdict container fails closed on a writable results mount or a writable tool mount");
+        ArmChecks();
     }
 
     private static void EngineVerdict()
