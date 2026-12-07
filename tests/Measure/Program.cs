@@ -75,6 +75,7 @@ internal static class Program
         Report("distinct-where-selective-toarray", 1000, () => unique.Where(x => x < 8).Distinct().ToArray().Length);
         Report("chunk-array-1024", 1000, () => chunkSource.Chunk(1024).ToArray().Length);
         Report("chunk-array-100x10", 1000, () => chunkSource.Chunk(100).ToArray().Length);
+        Report("distinct-select-low-cardinality-16k", 1000, () => zeros16k.Distinct().Select(x => x + 1).ToArray().Length);
         Report("distinct-unique-toarray", 1000, () => unique.Distinct().ToArray().Length);
         Report("distinct-unique-comparer-toarray", 1000, () => unique.Distinct(defaultComparer).ToArray().Length);
         Report("distinct-unique-tolist", 5000, () => unique.Distinct().ToList().Count);

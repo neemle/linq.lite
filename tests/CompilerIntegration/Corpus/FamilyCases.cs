@@ -308,7 +308,11 @@ internal static partial class Program
         ErrorP("zero-take-chunk-zero", () => a.Take(0).Chunk(zeroChunk).ToArray());
         ErrorP("zero-take-chunk-negative", () => a.Take(0).Chunk(-1).ToList());
         ErrorP("zero-take-chunk-null-source", () => ((int[])null).Take(0).Chunk(zeroChunk).ToArray());
-        Line("chunk-huge-size", a.Chunk(int.MaxValue).ToArray().Select(c => string.Join("+", c)));
+        int hugeSize = int.MaxValue;
+        int bigSize = 1 << 20;
+        Line("chunk-huge-size-streamed", a.Where(x => x > 0).Chunk(hugeSize).ToArray().Select(c => string.Join("+", c)));
+        Line("chunk-large-size-traced", early.Chunk(bigSize).ToArray().Select(c => string.Join("+", c))); Value("chunk-large-size-traced-log", FamilyLog.Take());
+        Line("chunk-huge-size", a.Chunk(hugeSize).ToArray().Select(c => string.Join("+", c)));
         Line("chunk-grow-mid-throw-free", a.Select(x => x + 1).Chunk(5).ToArray().Select(c => string.Join("+", c)));
         Value("partial-chunk-throw", Pooled(pool, () => a.Select(x => x == 3 ? throw new ReviewProbe() : x).Chunk(2).ToArray().Length));
         Line("distinct-list-order", words.Distinct().ToList());

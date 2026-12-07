@@ -166,6 +166,17 @@ try
     var badQueries = badReport.RootElement.GetProperty("queries").EnumerateArray().ToArray();
     Assert(badQueries.Any(q => q.GetProperty("status").GetString() == "Fallback"), badReport.RootElement.ToString());
     Assert(badQueries.Any(q => q.GetProperty("status").GetString() == "Compiled"), badReport.RootElement.ToString());
+    // The framework identity the planner compares (name and public key token) is read from the real assemblies of the pinned SDK, not remembered.
+    {
+        string Token(string path) => Convert.ToHexString(System.Reflection.AssemblyName.GetAssemblyName(path).GetPublicKeyToken() ?? []).ToLowerInvariant();
+        var runtimeDirectory = System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory();
+        var dotnetRoot = Path.GetFullPath(Path.Combine(runtimeDirectory, "..", "..", ".."));
+        var implementation = Path.Combine(runtimeDirectory, "System.Linq.dll");
+        var reference = Directory.EnumerateFiles(Path.Combine(dotnetRoot, "packs"), "System.Linq.dll", SearchOption.AllDirectories).FirstOrDefault(p => p.Contains("Microsoft.NETCore.App.Ref", StringComparison.Ordinal));
+        var coreLib = Path.Combine(runtimeDirectory, "System.Private.CoreLib.dll");
+        Console.WriteLine($"FRAMEWORK-KEY: System.Linq implementation={Token(implementation)} reference={(reference == null ? "missing" : Token(reference))} System.Private.CoreLib={Token(coreLib)}");
+        Assert(reference != null && Token(implementation) == "b03f5f7f11d50a3a" && Token(reference) == "b03f5f7f11d50a3a", "System.Linq public key token differs from the one the planner compares");
+    }
     // A project-defined System.Linq.Enumerable is the project's own code: identical output, and no query site may be rewritten.
     var ownBaseline = CorpusBuild("CorpusSourceDefined", "Baseline", "supported");
     var ownSoft = CorpusBuild("CorpusSourceDefined", "Soft", "supported");
