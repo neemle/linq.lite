@@ -226,7 +226,11 @@ try
     using (var measureReport = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, "tests/Measure/obj/Release/net10.0/linqlite/report.json"))))
     {
         var sites = measureReport.RootElement.GetProperty("queries").EnumerateArray().Select(q => q.GetProperty("status").GetString()).ToArray();
-        Assert(sites.Length > 0 && sites.All(s => s == "Compiled"), "measurement program contains a non-compiled site: " + string.Join(",", sites));
+        // Same declaration as the corpus: a measurement line whose site stays on the BCL (nothing to fuse, the BCL is not beaten) carries "// fallback"; every other line must compile.
+        var measureSource = Lines(File.ReadAllText(Path.Combine(root, "tests/Measure/Program.cs")));
+        var measureMismatch = measureReport.RootElement.GetProperty("queries").EnumerateArray().Select(q => (Location: q.GetProperty("location").GetString()!, Status: q.GetProperty("status").GetString()!))
+            .Where(q => measureSource[int.Parse(q.Location[(q.Location.LastIndexOf(':') + 1)..], System.Globalization.CultureInfo.InvariantCulture) - 1].Contains("// fallback", StringComparison.Ordinal) != (q.Status == "Fallback") || q.Status is not ("Compiled" or "Fallback")).ToArray();
+        Assert(sites.Length > 0 && measureMismatch.Length == 0, "measurement program: a site disagrees with its // fallback declaration or is neither Compiled nor Fallback: " + string.Join(",", measureMismatch.Select(q => q.Location + " " + q.Status)));
     }
     // Exact bytes per operation with the fraction the fixture measured (the gate compares these, not a truncated integer).
     string Fraction(double bytes) => bytes.ToString("F3", System.Globalization.CultureInfo.InvariantCulture);
@@ -244,7 +248,7 @@ try
         Assert(plain.Check == generated.Check, $"measurement result differs for {name}: {plain.Check} vs {generated.Check}");
         Assert(generated.Bytes <= plain.Bytes, $"generated code allocates more than plain LINQ for {name}: {Fraction(generated.Bytes)} > {Fraction(plain.Bytes)}");
     }
-    foreach (var name in new[] { "where-select-sum", "where-count", "count-predicate", "any-predicate", "first-predicate", "last-predicate", "min-max", "select-average", "takewhile-count", "skip-take-sum", "aggregate", "minby-array", "maxby-items" })
+    foreach (var name in new[] { "where-select-sum", "where-count", "count-predicate", "any-predicate", "first-predicate", "last-predicate", "min-max", "select-average", "takewhile-count", "skip-take-sum", "aggregate", "minby-array", "maxby-items", "sum-int-selector-array", "sum-double-selector-list", "average-decimal-selector", "min-long-selector-array", "sum-where-double-list", "average-where-int-list", "min-select-float" })
         Assert(rewrittenMeasure[name].Bytes == 0, $"scalar fixture {name} must be allocation-free in generated code, got {Fraction(rewrittenMeasure[name].Bytes)} bytes/op");
     var assemblyPaths = new[] { "Linq.Lite", "Linq.Lite.Contracts", "Linq.Lite.Providers.InMemory.Plans", "Linq.Lite.Providers.InMemory" }
         .Select(name => Directory.EnumerateFiles(Path.Combine(root, "tests"), name + ".dll", SearchOption.AllDirectories)

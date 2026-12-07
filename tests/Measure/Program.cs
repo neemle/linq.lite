@@ -32,6 +32,10 @@ internal static class Program
         for (var i = 0; i < data.Length; i++) data[i] = (i * 7919) % 1000;
         var items = new Item[1000];
         for (var i = 0; i < items.Length; i++) items[i] = new Item(i % 17, (i * 31) % 101);
+        var longs = new long[Size]; var doubles = new double[Size]; var floats = new float[Size]; var decimals = new decimal[10_000]; var nullables = new int?[Size];
+        for (var i = 0; i < Size; i++) { longs[i] = (long)data[i] * 100_003; doubles[i] = data[i] * 0.25; floats[i] = data[i] * 0.5f; nullables[i] = i % 5 == 0 ? null : data[i]; }
+        for (var i = 0; i < decimals.Length; i++) decimals[i] = data[i] * 0.01m;
+        var intList = new List<int>(data); var doubleList = new List<double>(doubles); IEnumerable<long> longQueue = new Queue<long>(longs);
         var limit = 500;
         const int N = 200;
         Report("where-select-sum", N, () => data.Where(x => x % 3 == 0).Select(x => x * 2).Sum());
@@ -40,7 +44,7 @@ internal static class Program
         Report("any-predicate", N, () => data.Any(x => x == 999) ? 1 : 0);
         Report("first-predicate", N, () => data.First(x => x > 990));
         Report("last-predicate", N, () => data.Last(x => x > 990));
-        Report("min-max", N, () => data.Min() + data.Max());
+        Report("min-max", N, () => data.Min() + data.Max()); // fallback
         Report("select-average", N, () => (long)data.Select(x => x + 1).Average());
         Report("takewhile-count", N, () => data.TakeWhile(x => x != 12345).Count());
         Report("skip-take-sum", N, () => data.Skip(10).Take(50_000).Sum());
@@ -55,7 +59,7 @@ internal static class Program
         Report("takewhile-orderby-toarray", 10, () => data.TakeWhile(x => x != 12345).OrderBy(x => x).ToArray().Length);
         Report("list-skip-take-reverse-toarray", 200, () => dataList.Skip(10).Take(1000).Reverse().ToArray().Length);
         Report("escaping-where-select-foreach", N, () => { long s = 0; foreach (var v in Escaping(data, limit)) s += v; return s; });
-        Report("escaping-where-select-sum", N, () => Escaping(data, limit).Sum());
+        Report("escaping-where-select-sum", N, () => Escaping(data, limit).Sum()); // fallback
         Report("foreach-three-stages", N, () => { long s = 0; foreach (var v in data.Where(x => x > limit).Select(x => x * 2).Where(x => x % 3 == 0)) s += v; return s; });
         Report("let-query-foreach", N, () => { long s = 0; foreach (var v in from x in data let y = x * 2 where y > limit select y + 1) s += v; return s; });
         Report("longcount-where", N, () => data.Where(x => x > limit).LongCount());
@@ -92,8 +96,37 @@ internal static class Program
         Report("oftype-sum", 200, () => boxed.OfType<int>().Sum());
         Report("skiplast-toarray", 400, () => data.SkipLast(10).ToArray().Length);
         Report("takelast-toarray", 200, () => data.TakeLast(1000).ToArray().Length);
+        // Numeric terminals (batch 14): bare and selector forms over arrays, lists and a queue; scalar results, so the generated code must not allocate
+        Report("sum-int-array", N, () => data.Sum()); // fallback
+        Report("sum-long-array", N, () => longs.Sum()); // fallback
+        Report("average-int-array", N, () => (long)data.Average()); // fallback
+        Report("sum-double-array", N, () => (long)doubles.Sum()); // fallback
+        Report("sum-float-array", N, () => (long)floats.Sum()); // fallback
+        Report("sum-decimal-array", N, () => (long)decimals.Sum()); // fallback
+        Report("min-double-array", N, () => (long)doubles.Min()); // fallback
+        Report("max-float-array", N, () => (long)floats.Max()); // fallback
+        Report("max-nullable-array", N, () => data.Length + nullables.Max() ?? 0); // fallback
+        Report("sum-int-list", N, () => intList.Sum()); // fallback
+        Report("sum-long-queue", N, () => longQueue.Sum()); // fallback
+        Report("sum-int-selector-array", N, () => data.Sum(x => x * 2));
+        Report("sum-double-selector-list", N, () => (long)doubleList.Sum(x => x * 0.5));
+        Report("average-decimal-selector", N, () => (long)decimals.Average(x => x * 2m));
+        Report("min-long-selector-array", N, () => longs.Min(x => x ^ 5));
+        Report("sum-where-double-list", N, () => (long)doubleList.Where(x => x > 0.25).Sum());
+        Report("average-where-int-list", N, () => (long)intList.Where(x => x > 10).Average());
+        Report("min-select-float", N, () => (long)floats.Select(x => x * 2).Min());
+        // ToDictionary by source type and form: the result is allocated, so the gate is generated <= plain (capacity from Count, no growth)
+        var keyed = new Keyed[2000]; for (var i = 0; i < keyed.Length; i++) keyed[i] = new Keyed(i * 3, i % 97);
+        var keyedList = new List<Keyed>(keyed); IEnumerable<Keyed> keyedQueue = new Queue<Keyed>(keyed); IEqualityComparer<int> intComparer = EqualityComparer<int>.Default;
+        Report("todictionary-array", 400, () => keyed.ToDictionary(x => x.Id).Count);
+        Report("todictionary-list-element", 400, () => keyedList.ToDictionary(x => x.Id, x => x.Value).Count);
+        Report("todictionary-queue", 400, () => keyedQueue.ToDictionary(x => x.Id).Count);
+        Report("todictionary-array-comparer", 400, () => keyed.ToDictionary(x => x.Id, intComparer).Count);
+        Report("todictionary-where-list", 400, () => keyedList.Where(x => x.Value > 10).ToDictionary(x => x.Id).Count);
         Console.WriteLine("SINK " + sink);
     }
 }
 
 internal sealed record Item(int Group, int Value);
+
+internal sealed record Keyed(int Id, int Value);
