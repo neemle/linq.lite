@@ -7,6 +7,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `CountBy.cs` and `AggregateBy.cs` (the iterators and the dictionary fill): `KeyedProducerPlanner.cs` (the generated `Query<id>`, `Query<id>Iterate` and `Query<id>Fill` methods).
 - `Shuffle.cs` and `Shuffle.SpeedOpt.cs` (`ToArray` and `ToList` of the shuffle iterator: take the array or list of the source, shuffle it with `Random.Shared`): `QueryPlanner.cs` (the generated `Shuffled<id>` methods).
 - `ToCollection.cs` (`ToHashSet` with a comparer) and `Distinct.SpeedOpt.cs` (`DistinctIterator` `ToArray`, `ToList`, `GetCount`): both are the `HashSet<T>(IEnumerable<T>, IEqualityComparer<T>)` constructor over the source; `QueryPlanner.cs` (the generated `Query<id>` methods of `ToHashSet(comparer)` and `Distinct(comparer)` over a source that is not an array).
+- `Min.cs` and `Max.cs` (generic `Min`, `Max`, `MinBy`, `MaxBy` with a comparer: null keys skipped, the comparer or `Comparer<T>.Default`), `OrderedEnumerable.cs` (`CompareAnyKeys`: the call and sign convention for a given comparer), `SelectMany.cs`, `SkipWhile.cs`, `TakeWhile.cs` (index overloads) and `ToCollection.cs` (`ToDictionary` over pairs: the `Dictionary` constructor): `QueryPlanner.cs`.
 
 ## .NET runtime license
 

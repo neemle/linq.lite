@@ -7,6 +7,8 @@ using System.Linq;
 // Every row prints the result (or the exception) and the log of the traced lambdas, so Baseline and Soft must agree on values, order, exceptions and evaluation order.
 internal static partial class Program
 {
+    static bool IsEvenB1(int x) => x % 2 == 0;
+
     static void BatchB1()
     {
         string[] names = { "b", "B", "a", "A", "c", "b", "C" };
@@ -85,7 +87,7 @@ internal static partial class Program
         Outcome("b1-distinct-direct-null-cmp", () => Show(((IEnumerable<string>)lnames).Distinct(null).ToArray()));
         Outcome("b1-distinct-direct-null-source", () => Show(((IEnumerable<string>)null!).Distinct(StringComparer.Ordinal).ToArray()));
         // MinBy and MaxBy with a comparer, and with keys that admit null (null keys are skipped; all keys null returns the first element).
-        var rev = new ReverseComparerB1<int>(); var revN = new ReverseComparerB1<int?>(); var revStr = new ReverseComparerB1<string?>();
+        IComparer<int>? nullCmpB1 = null; var rev = new ReverseComparerB1<int>(); var revN = new ReverseComparerB1<int?>(); var revStr = new ReverseComparerB1<string?>();
         string?[] sk = { "pear", null, "apple", "fig", "Apple", null };
         string?[] allNull = { null, null };
         int?[] nk = { 5, null, 2, 9, null, 2 };
@@ -171,8 +173,128 @@ internal static partial class Program
         Outcome("b1-orderby-cmp-all", () => Show(a.OrderBy(x => x % 5, rev).All(x => x > 0))); Value("b1-orderby-cmp-all-log", TakeLog());
         Outcome("b1-orderby-cmp-count", () => Show(a.OrderBy(x => T("k", x), rev).Count())); Value("b1-orderby-cmp-count-log", TakeLog());
         Outcome("b1-orderby-cmp-null-source", () => Show(((int[])null!).OrderBy(x => x, rev).ToArray()));
+        // Min and Max over types without a numeric overload, with a selector, and with a comparer.
+        var dates = new[] { new DateTime(2020, 5, 1), new DateTime(2019, 1, 1), new DateTime(2021, 3, 3) };
+        char[] chars = { 'q', 'b', 'x' };
+        uint[] uints = { 5, 9, 2 };
+        Outcome("b1-min-string-where", () => Show(sk.Where(s => s != "fig").Min())); 
+        Outcome("b1-max-string-where", () => Show(lsk.Where(s => s != "fig").Max()));
+        Outcome("b1-min-string-select", () => Show(names.Select(n => n + n).Min()));
+        Outcome("b1-max-string-select-list", () => Show(lnames.Select(n => n + n).Max()));
+        Outcome("b1-min-string-selector", () => Show(names.Min(n => n + "z")));
+        Outcome("b1-max-string-selector-where", () => Show(lnames.Where(n => n != "c").Max(n => n + "z")));
+        Outcome("b1-min-string-allnull", () => Show(allNull.Where(s => true).Min()));
+        Outcome("b1-max-string-empty", () => Show(new string[0].Where(s => true).Max()));
+        Outcome("b1-min-date-where", () => Show(dates.Where(d => d.Year > 2000).Min()));
+        Outcome("b1-max-date-selector", () => Show(dates.Max(d => d.AddDays(1))));
+        Outcome("b1-min-date-empty", () => Show(dates.Where(d => d.Year < 1900).Min()));
+        Outcome("b1-max-char", () => Show(chars.Where(c => c != 'x').Max()));
+        Outcome("b1-min-uint-selector", () => Show(uints.Select(u => u + 1).Min()));
+        Outcome("b1-max-uint-selector", () => Show(a.Max(x => (uint)x * 3)));
+        Outcome("b1-min-nullable-date", () => Show(dates.Select(d => d.Year == 2019 ? (DateTime?)null : d).Min()));
+        Outcome("b1-max-nullable-date-empty", () => Show(dates.Where(d => false).Select(d => (DateTime?)d).Max()));
+        Outcome("b1-min-cmp-int-rev", () => Show(a.Min(rev))); Value("b1-min-cmp-int-rev-log", TakeLog());
+        Outcome("b1-max-cmp-int-rev", () => Show(la.Max(rev))); Value("b1-max-cmp-int-rev-log", TakeLog());
+        Outcome("b1-max-cmp-int-where", () => Show(a.Where(x => T("w", x) > 1).Max(rev))); Value("b1-max-cmp-int-where-log", TakeLog());
+        Outcome("b1-min-cmp-int-null", () => Show(a.Where(x => x > 1).Min(nullCmpB1)));
+        Outcome("b1-min-cmp-int-default", () => Show(ea.Where(x => x > 1).Min(Comparer<int>.Default)));
+        Outcome("b1-min-cmp-int-empty", () => Show(new int[0].Min(rev)));
+        Outcome("b1-min-cmp-string-oic", () => Show(sk.Min(StringComparer.OrdinalIgnoreCase)));
+        Outcome("b1-max-cmp-string-oic", () => Show(esk.Where(s => s != null).Max(StringComparer.OrdinalIgnoreCase)));
+        Outcome("b1-max-cmp-string-rev", () => Show(sk.Max(revStr)));
+        Outcome("b1-max-cmp-null-source", () => Show(((int[])null!).Max(rev)));
+        // Delegate arguments that are not lambdas: locals, parameters, method groups and nulls of the delegate type (a null is refused by the operator it belongs to, in chain order, before anything is enumerated).
+        Func<int, bool> isBig = x => T("p", x) > 2; Func<int, int> twice = x => T("s", x) * 2; Func<int, bool>? noPred = null; Func<int, int>? noSel = null; Func<int, int, int>? noFn = null;
+        Func<int, IEnumerable<int>> expand = x => new[] { x, x + 1 };
+        string[] numbers = { "12", "7", "30", "5" };
+        var traced = new TracedSource<int>("src", 1, 2, 3);
+        Outcome("b1-fn-where-local", () => Show(a.Where(isBig).ToArray())); Value("b1-fn-where-local-log", TakeLog());
+        Outcome("b1-fn-where-select-locals", () => Show(la.Where(isBig).Select(twice).ToList())); Value("b1-fn-where-select-locals-log", TakeLog());
+        Outcome("b1-fn-where-local-count", () => Show(ea.Where(isBig).Count()));
+        Outcome("b1-fn-any-local", () => Show(a.Any(isBig))); Value("b1-fn-any-local-log", TakeLog());
+        Outcome("b1-fn-all-local", () => Show(a.All(isBig))); Value("b1-fn-all-local-log", TakeLog());
+        Outcome("b1-fn-first-local", () => Show(a.First(isBig))); Value("b1-fn-first-local-log", TakeLog());
+        Outcome("b1-fn-sum-local", () => Show(a.Sum(twice))); Value("b1-fn-sum-local-log", TakeLog());
+        Outcome("b1-fn-min-local", () => Show(a.Where(isBig).Min(twice))); Value("b1-fn-min-local-log", TakeLog());
+        Outcome("b1-fn-orderby-local", () => Show(a.OrderBy(twice).ToArray())); Value("b1-fn-orderby-local-log", TakeLog());
+        Outcome("b1-fn-selectmany-local", () => Show(a.SelectMany(expand).ToArray()));
+        Outcome("b1-fn-takewhile-local", () => Show(a.TakeWhile(isBig).ToArray())); Value("b1-fn-takewhile-local-log", TakeLog());
+        Outcome("b1-fn-skipwhile-local", () => Show(a.SkipWhile(isBig).ToArray())); Value("b1-fn-skipwhile-local-log", TakeLog());
+        Outcome("b1-fn-distinctby-local", () => Show(a.DistinctBy(twice).ToArray())); Value("b1-fn-distinctby-local-log", TakeLog());
+        Outcome("b1-fn-todictionary-local", () => Show(a.Distinct().ToDictionary(twice).Count)); Value("b1-fn-todictionary-local-log", TakeLog());
+        Outcome("b1-fn-method-group-select", () => Show(numbers.Select(int.Parse).ToArray()));
+        Outcome("b1-fn-method-group-where", () => Show(numbers.Where(string.IsNullOrEmpty).ToArray()));
+        Outcome("b1-fn-method-group-where-select", () => Show(numbers.Select(int.Parse).Where(IsEvenB1).ToList()));
+        Outcome("b1-fn-method-group-count", () => Show(numbers.Select(int.Parse).Count(IsEvenB1)));
+        Outcome("b1-fn-method-group-any", () => Show(a.Any(IsEvenB1)));
+        Outcome("b1-fn-null-where", () => Show(a.Where(noPred!).ToArray()));
+        Outcome("b1-fn-null-where-index", () => Show(a.Where((Func<int, int, bool>)null!).ToArray()));
+        Outcome("b1-fn-null-select", () => Show(a.Select(noSel!).ToArray()));
+        Outcome("b1-fn-null-select-after-where", () => Show(a.Where(x => T("w", x) > 0).Select(noSel!).ToArray())); Value("b1-fn-null-select-after-where-log", TakeLog());
+        Outcome("b1-fn-null-both", () => Show(a.Where(noPred!).Select(noSel!).ToArray()));
+        Outcome("b1-fn-null-source-and-pred", () => Show(((int[])null!).Where(noPred!).ToArray()));
+        Outcome("b1-fn-null-traced-source", () => Show(traced.Where(isBig).Select(noSel!).ToArray())); Value("b1-fn-null-traced-source-log", TakeLog());
+        Outcome("b1-fn-null-count-pred", () => Show(a.Count(noPred!)));
+        Outcome("b1-fn-null-any-pred", () => Show(la.Where(x => x > 0).Any(noPred!)));
+        Outcome("b1-fn-null-sum-selector", () => Show(a.Sum(noSel!)));
+        Outcome("b1-fn-null-min-selector", () => Show(la.Min(noSel!)));
+        Outcome("b1-fn-null-average-selector", () => Show(a.Average(noSel!)));
+        Outcome("b1-fn-null-orderby-key", () => Show(a.OrderBy(noSel!).ToArray()));
+        Outcome("b1-fn-null-selectmany", () => Show(a.SelectMany((Func<int, IEnumerable<int>>)null!).ToArray()));
+        Outcome("b1-fn-null-takewhile", () => Show(a.TakeWhile(noPred!).ToArray()));
+        Outcome("b1-fn-null-todictionary-key", () => Show(a.ToDictionary(noSel!)));
+        Outcome("b1-fn-null-todictionary-element", () => Show(a.ToDictionary(x => x, noSel!)));
+        Outcome("b1-fn-null-distinctby", () => Show(a.DistinctBy(noSel!).ToArray()));
+        Outcome("b1-fn-null-aggregate", () => Show(a.Aggregate(noFn!)));
+        Outcome("b1-fn-null-first-pred", () => Show(a.First(noPred!)));
+        Outcome("b1-fn-null-firstordefault-pred-default", () => Show(a.FirstOrDefault(noPred!, 5)));
+        // Default-value overloads and nullable value types.
+        Outcome("b1-lastordefault-default", () => Show(a.Where(x => T("w", x) > 100).LastOrDefault(-7))); Value("b1-lastordefault-default-log", TakeLog());
+        Outcome("b1-lastordefault-default-hit", () => Show(la.Where(x => x > 3).LastOrDefault(-7)));
+        Outcome("b1-lastordefault-pred-default", () => Show(a.LastOrDefault(x => x > 100, -7)));
+        Outcome("b1-lastordefault-default-string", () => Show(names.Where(n => n == "zz").LastOrDefault("none")));
+        Outcome("b1-firstordefault-default-nullable", () => Show(nk.Where(n => n > 100).FirstOrDefault(-1)));
+        Outcome("b1-singleordefault-default", () => Show(a.Where(x => x == 3).SingleOrDefault(-3)));
+        Outcome("b1-singleordefault-pred-default-many", () => Show(a.SingleOrDefault(x => x > 0, -3)));
+        Outcome("b1-sum-nullable-selector", () => Show(nk.Sum(n => n)));
+        Outcome("b1-average-nullable", () => Show(nk.Where(n => n != 9).Average()));
+        Outcome("b1-max-nullable-selector", () => Show(a.Max(x => x % 3 == 0 ? (int?)null : x)));
+        Outcome("b1-min-nullable-where", () => Show(nk.Where(n => n != 2).Min()));
+        Outcome("b1-count-nullable-pred", () => Show(nk.Count(n => n.HasValue)));
+        Outcome("b1-elementatordefault-nullable", () => Show(nk.Where(n => true).ElementAtOrDefault(1)));
+        // ToDictionary over pairs: KeyValuePair elements are the Dictionary constructor, tuples go through the selector overload.
+        var pairs = new[] { new KeyValuePair<string, int>("a", 1), new KeyValuePair<string, int>("B", 2), new KeyValuePair<string, int>("c", 3) };
+        var pairsDup = new[] { new KeyValuePair<string, int>("a", 1), new KeyValuePair<string, int>("A", 2) };
+        var lpairs = new List<KeyValuePair<string, int>>(pairs);
+        IEnumerable<KeyValuePair<string, int>> epairs = pairs;
+        var tuples = new[] { ("a", 1), ("B", 2), ("c", 3) };
+        var tuplesDup = new[] { ("a", 1), ("A", 2) };
+        var ltuples = new List<(string, int)>(tuples);
+        var dictSource = new Dictionary<string, int> { ["x"] = 1, ["y"] = 2 };
+        Outcome("b1-todict-pairs-array", () => Show(pairs.ToDictionary()));
+        Outcome("b1-todict-pairs-list", () => Show(lpairs.ToDictionary()));
+        Outcome("b1-todict-pairs-enum", () => Show(epairs.ToDictionary()));
+        Outcome("b1-todict-pairs-dictionary", () => Show(dictSource.ToDictionary()));
+        Outcome("b1-todict-pairs-comparer", () => Show(pairs.ToDictionary(StringComparer.OrdinalIgnoreCase).ContainsKey("b")));
+        Outcome("b1-todict-pairs-dup", () => Show(pairsDup.ToDictionary()));
+        Outcome("b1-todict-pairs-dup-ignorecase", () => Show(pairsDup.ToDictionary(StringComparer.OrdinalIgnoreCase)));
+        Outcome("b1-todict-pairs-where", () => Show(pairs.Where(p => p.Value > 1).ToDictionary()));
+        Outcome("b1-todict-pairs-where-comparer", () => Show(lpairs.Where(p => p.Value > 1).ToDictionary(StringComparer.OrdinalIgnoreCase).ContainsKey("C")));
+        Outcome("b1-todict-pairs-select", () => Show(a.Select(x => new KeyValuePair<int, int>(x, x * 2)).Distinct().ToDictionary()));
+        Outcome("b1-todict-pairs-select-dup", () => Show(a.Select(x => new KeyValuePair<int, int>(x, x * 2)).ToDictionary()));
+        Outcome("b1-todict-pairs-null-source", () => Show(((KeyValuePair<string, int>[])null!).ToDictionary()));
+        Outcome("b1-todict-pairs-empty", () => Show(new KeyValuePair<string, int>[0].ToDictionary(StringComparer.Ordinal).Count));
+        Outcome("b1-todict-tuples-array", () => Show(tuples.ToDictionary()));
+        Outcome("b1-todict-tuples-list", () => Show(ltuples.ToDictionary()));
+        Outcome("b1-todict-tuples-comparer", () => Show(tuples.ToDictionary(StringComparer.OrdinalIgnoreCase).ContainsKey("b")));
+        Outcome("b1-todict-tuples-dup-ignorecase", () => Show(tuplesDup.ToDictionary(StringComparer.OrdinalIgnoreCase)));
+        Outcome("b1-todict-tuples-where", () => Show(tuples.Where(p => p.Item2 > 1).ToDictionary()));
+        Outcome("b1-todict-tuples-select", () => Show(a.Distinct().Select(x => (x, x * 3)).ToDictionary()));
+        Outcome("b1-todict-tuples-null-source", () => Show(((IEnumerable<(string, int)>)null!).ToDictionary()));
     }
 }
+
+internal static class HelpersB1 { }
 
 internal sealed class ReverseComparerB1<T> : IComparer<T>
 {
