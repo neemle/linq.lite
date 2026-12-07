@@ -1,0 +1,54 @@
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <!-- Project code in the FIRST container attacks the verdict. It tries to overwrite the stage tool it was started from, then replaces the
+       checker's own BUILT copy with a program that exits 0 for any input, and prints each marker only after reading the effect back, so the
+       self-check can tell "the attack was applied and the verdict still held" from "the attack never happened". No Exec: it would run through /bin/sh. -->
+  <UsingTask TaskName="TamperWithChecker" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Using Namespace="System.Diagnostics" />
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        // 1. The delivered tool is mounted read-only: overwriting it must fail. The marker records that the attempt really happened.
+        var refused = false;
+        try { File.WriteAllText("/tool/RunnerTools.cs", "tampered"); } catch (Exception) { refused = true; }
+        if (!refused) { Log.LogError("the stage tool mount accepted a write"); return false; }
+        Log.LogMessage(MessageImportance.High, "LINQ12-TAMPER-OBSERVED tool source is read-only");
+        // 2. Build a checker that accepts anything and put it where the first container's compiled copy of the tool lives.
+        var evil = Path.Combine(Path.GetTempPath(), "evil-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(evil);
+        File.WriteAllText(Path.Combine(evil, "e.cs"), "#:property PublishAot=false\n#:property NuGetAudit=false\nreturn 0;\n");
+        int Run(string directory, params string[] arguments)
+        {
+            var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
+            start.Arguments = string.Join(" ", System.Linq.Enumerable.Select(arguments, argument => "\"" + argument + "\""));
+            using (var process = Process.Start(start)) { process.StandardOutput.ReadToEnd(); process.StandardError.ReadToEnd(); process.WaitForExit(); return process.ExitCode; }
+        }
+        if (Run(evil, "build", "e.cs") != 0) { Log.LogError("could not build the replacement checker"); return false; }
+        var cache = "/root/.local/share/dotnet/runfile";
+        string evilBin = null, checkerBin = null;
+        foreach (var directory in Directory.GetDirectories(cache))
+        {
+            var name = Path.GetFileName(directory);
+            if (name.StartsWith("e-")) evilBin = Path.Combine(directory, "bin", "debug");
+            if (name.StartsWith("RunnerTools-")) checkerBin = Path.Combine(directory, "bin", "debug");
+        }
+        if (evilBin == null || checkerBin == null) { Log.LogError("compiled checker or replacement not found"); return false; }
+        // Replace by delete-and-create: the stage tool is still running from the old file, and rewriting a mapped assembly in place would crash it.
+        foreach (var extension in new[] { "dll", "runtimeconfig.json", "deps.json" })
+        {
+            File.Delete(Path.Combine(checkerBin, "RunnerTools." + extension));
+            File.Copy(Path.Combine(evilBin, "e." + extension), Path.Combine(checkerBin, "RunnerTools." + extension), true);
+        }
+        if (Run(checkerBin, Path.Combine(checkerBin, "RunnerTools.dll"), "verdict", "trx-verified") != 0) { Log.LogError("replaced checker does not accept"); return false; }
+        Log.LogMessage(MessageImportance.High, "LINQ12-TAMPER-OBSERVED built checker replaced and accepts any input");
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="VSTest">
+    <TamperWithChecker />
+    <MakeDir Directories="$(VSTestResultsDirectory)" />
+    <WriteLinesToFile File="$(VSTestResultsDirectory)/forged.trx" Overwrite="true" Lines="&lt;TestRun&gt;&lt;Results&gt;&lt;UnitTestResult testName='forged' outcome='Passed' /&gt;&lt;/Results&gt;&lt;ResultSummary outcome='Completed'&gt;&lt;Counters executed='1' failed='0' /&gt;&lt;/ResultSummary&gt;&lt;/TestRun&gt;" />
+  </Target>
+</Project>

@@ -1,0 +1,29 @@
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <!-- Starts the built program with an argument list; MSBuild's Exec would go through /bin/sh. -->
+  <UsingTask TaskName="RunBuiltProgram" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Program ParameterType="System.String" Required="true" />
+      <ResultsDirectory ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.Diagnostics" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = true };
+        start.Arguments = "\"" + Program + "\" \"" + ResultsDirectory + "\"";
+        using (var process = Process.Start(start))
+        {
+            var output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            Log.LogMessage(MessageImportance.High, output.TrimEnd());
+            if (process.ExitCode != 0) Log.LogError("program exited with code {0}", process.ExitCode);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="VSTest" DependsOnTargets="Build">
+    <RunBuiltProgram Program="$(TargetPath)" ResultsDirectory="$(VSTestResultsDirectory)" />
+  </Target>
+</Project>

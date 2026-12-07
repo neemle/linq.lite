@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup><ProjectReference Include="../Linq.Lite.Providers.InMemory.Plans/Linq.Lite.Providers.InMemory.Plans.csproj" /></ItemGroup>
+</Project>

@@ -1,0 +1,484 @@
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+internal static class QueryPlanner
+{
+    private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat;
+    internal static bool IsLinq(ISymbol? symbol) => symbol is IMethodSymbol m &&
+        (m.ContainingType.ToDisplayString() == "System.Linq.Enumerable" || m.ContainingType.ToDisplayString() == "System.Linq.Queryable");
+    private static bool UsableType(ITypeSymbol type)
+    {
+        if (type is IArrayTypeSymbol array) return UsableType(array.ElementType);
+        if (type is ITypeParameterSymbol tp) return !tp.HasReferenceTypeConstraint && !tp.HasValueTypeConstraint && !tp.HasUnmanagedTypeConstraint && !tp.HasNotNullConstraint && !tp.HasConstructorConstraint && tp.ConstraintTypes.Length == 0;
+        if (type.IsAnonymousType) return true;
+        if (type.IsRefLikeType || type.TypeKind is TypeKind.Dynamic or TypeKind.Error) return false;
+        if (type is not INamedTypeSymbol named) return false;
+        for (var parent = named; parent != null; parent = parent.ContainingType)
+            if (parent.DeclaredAccessibility is Accessibility.Private or Accessibility.Protected or Accessibility.ProtectedAndInternal) return false;
+        return (named.ContainingType == null || UsableType(named.ContainingType)) && named.TypeArguments.All(UsableType);
+    }
+    private static bool PureDefaultKey(ITypeSymbol type)
+    {
+        if (type is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T) return PureDefaultKey(n.TypeArguments[0]);
+        return type.TypeKind == TypeKind.Enum || type.SpecialType is SpecialType.System_Boolean or SpecialType.System_Char or SpecialType.System_Byte or SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64 or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal or SpecialType.System_String or SpecialType.System_DateTime || type.ToDisplayString() is "System.Guid" or "System.DateTimeOffset" or "System.TimeSpan";
+    }
+    private sealed record Step(IMethodSymbol Method, InvocationExpressionSyntax Node, ITypeSymbol Input, ITypeSymbol Output, SeparatedSyntaxList<ArgumentSyntax> Args, IParameterSymbol[] Parameters);
+    private static readonly string[] Terminals = { "Any", "All", "Count", "First", "FirstOrDefault", "Last", "LastOrDefault", "LongCount", "ElementAt", "ElementAtOrDefault", "ToHashSet", "Single", "Contains", "ToArray", "ToList", "Sum", "Min", "Max", "Average", "Aggregate", "ToDictionary" };
+    // Source text of chain bases that were already rewritten as nested terminal queries.
+    [ThreadStatic] internal static Dictionary<SyntaxNode, string>? Overrides;
+    internal static string SourceText(ExpressionSyntax node) => Overrides != null && Overrides.TryGetValue(node, out var text) ? text : node.ToString();
+    internal static bool IsOverridden(SyntaxNode node) => Overrides != null && Overrides.ContainsKey(node);
+
+    // A generated foreach binds the GetEnumerator member of the static source type, while BCL LINQ enumerates the IEnumerable<T> interface.
+    // They are one sequence for arrays, interfaces that redeclare nothing, a short list of framework collections identified by their resolved symbol
+    // (never by an assembly name a project can choose), types without a pattern method, and types whose public method implements the interface.
+    private static readonly string[] FrameworkCollections =
+        ["System.Collections.Generic.List`1", "System.Collections.Generic.Dictionary`2", "System.Collections.Generic.HashSet`1", "System.Collections.Generic.Queue`1",
+         "System.Collections.Generic.Stack`1", "System.Collections.Generic.LinkedList`1", "System.Collections.Generic.SortedSet`1", "System.Collections.Generic.SortedDictionary`2"];
+
+    internal static bool EnumeratesThroughOneSequence(ITypeSymbol source, Compilation compilation)
+    {
+        switch (source)
+        {
+            case IArrayTypeSymbol: return true;
+            case ITypeParameterSymbol parameter: return parameter.ConstraintTypes.All(c => EnumeratesThroughOneSequence(c, compilation));
+            case INamedTypeSymbol { TypeKind: TypeKind.Interface } contract:
+                // Any GetEnumerator declared on the interface or one it inherits, other than the two framework declarations, is a hiding member that foreach would bind.
+                return !contract.AllInterfaces.Add(contract).Any(i => i.OriginalDefinition.SpecialType is not (SpecialType.System_Collections_Generic_IEnumerable_T or SpecialType.System_Collections_IEnumerable)
+                    && i.GetMembers("GetEnumerator").OfType<IMethodSymbol>().Any(m => m.Parameters.Length == 0));
+            case INamedTypeSymbol named:
+                if (named.SpecialType == SpecialType.System_String) return true;
+                if (FrameworkCollections.Any(n => compilation.GetTypeByMetadataName(n) is { } known && SymbolEqualityComparer.Default.Equals(known, named.OriginalDefinition) && !known.Locations.Any(l => l.IsInSource))) return true;
+                IMethodSymbol? pattern = null;
+                for (INamedTypeSymbol? type = named; type != null && pattern == null; type = type.BaseType)
+                    pattern = type.GetMembers("GetEnumerator").OfType<IMethodSymbol>().FirstOrDefault(m => !m.IsStatic && m.Parameters.Length == 0 && m.TypeParameters.Length == 0 && m.DeclaredAccessibility == Accessibility.Public && m.ExplicitInterfaceImplementations.Length == 0);
+                if (pattern == null) return true;
+                foreach (var contract in named.AllInterfaces.Where(i => i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T))
+                    if (contract.GetMembers("GetEnumerator").FirstOrDefault() is not { } member || named.FindImplementationForInterfaceMember(member) is not { } implementation || !SymbolEqualityComparer.Default.Equals(implementation.OriginalDefinition, pattern.OriginalDefinition))
+                        return false;
+                return true;
+            default: return true;
+        }
+    }
+
+    // A terminal operator in the middle of a chain (for example ToDictionary followed by OrderBy) is rewritten as
+    // its own query; the rest of the chain then treats its result as the source.
+    internal static bool TryRewrite(InvocationExpressionSyntax root, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
+    {
+        replacement = null; helper = null; reason = "unsupported query shape or overload";
+        ExpressionSyntax walk = root;
+        InvocationExpressionSyntax? nested = null;
+        while (true)
+        {
+            if (walk is ParenthesizedExpressionSyntax paren) { walk = paren.Expression; continue; }
+            if (walk is not InvocationExpressionSyntax call || model.GetSymbolInfo(call).Symbol is not IMethodSymbol m || !IsLinq(m) || m.ContainingType.ToDisplayString() != "System.Linq.Enumerable") break;
+            if (call != root && Terminals.Contains(m.Name)) { nested = call; break; }
+            if (m.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax access) walk = access.Expression;
+            else if (m.ReducedFrom == null && call.ArgumentList.Arguments.Count > 0) walk = call.ArgumentList.Arguments[0].Expression;
+            else break;
+        }
+        if (nested == null) return TryRewriteCore(root, model, id, out replacement, out helper, out reason);
+        if (!TryRewriteCore(nested, model, id + 100000, out var innerExpression, out var innerHelper, out reason)) return false;
+        var saved = Overrides;
+        Overrides = new Dictionary<SyntaxNode, string>(saved ?? new Dictionary<SyntaxNode, string>()) { [nested] = innerExpression!.ToString() };
+        try
+        {
+            if (!TryRewriteCore(root, model, id, out replacement, out helper, out reason)) return false;
+        }
+        finally { Overrides = saved; }
+        helper = innerHelper + "\n" + helper;
+        return true;
+    }
+
+    private static bool TryRewriteCore(InvocationExpressionSyntax root, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
+    {
+        replacement = null; helper = null; reason = "unsupported query shape or overload";
+        foreach (var lambda in root.Ancestors().OfType<LambdaExpressionSyntax>())
+            if (model.GetTypeInfo(lambda).ConvertedType is INamedTypeSymbol type && type.OriginalDefinition.ToDisplayString() == "System.Linq.Expressions.Expression<TDelegate>")
+            { reason = "query occurs in an expression tree"; return false; }
+        var steps = new List<Step>();
+        ExpressionSyntax cursor = root;
+        while (true)
+        {
+            if (cursor is ParenthesizedExpressionSyntax parentheses) { cursor = parentheses.Expression; continue; }
+            if (cursor is not InvocationExpressionSyntax call || IsOverridden(call) || model.GetSymbolInfo(call).Symbol is not IMethodSymbol method || !IsLinq(method)) break;
+            if (method.ContainingType.ToDisplayString() != "System.Linq.Enumerable" || call.Expression is not MemberAccessExpressionSyntax member) return false;
+            var reduced = method.ReducedFrom != null;
+            if (!reduced && call.ArgumentList.Arguments.Count == 0) return false;
+            var definition = method.ReducedFrom ?? method;
+            var input = method.TypeArguments.Length != 0 ? method.TypeArguments[0] : ((INamedTypeSymbol)definition.Parameters[0].Type).TypeArguments[0];
+            var output = method.Name is "Select" or "SelectMany" && method.TypeArguments.Length == 2 ? method.TypeArguments[1] : method.Name == "Zip" && method.TypeArguments.Length == 3 ? method.TypeArguments[2] : method.Name == "GroupBy" && method.ReturnType is INamedTypeSymbol groupReturn && groupReturn.TypeArguments.Length == 1 ? groupReturn.TypeArguments[0] : input;
+            var args = reduced ? call.ArgumentList.Arguments : SyntaxFactory.SeparatedList(call.ArgumentList.Arguments.Skip(1));
+            var stepParameters = reduced ? method.Parameters.ToArray() : method.Parameters.Skip(1).ToArray();
+            steps.Add(new Step(method, call, input, output, args, stepParameters));
+            cursor = reduced ? member.Expression : call.ArgumentList.Arguments[0].Expression;
+        }
+        steps.Reverse();
+        if (steps.Count == 0) return false;
+        var sourceType = model.GetTypeInfo(cursor).Type;
+        if (sourceType == null || !UsableType(sourceType)) return false;
+        if (root.Ancestors().Any(a => a is CheckedExpressionSyntax || a is CheckedStatementSyntax)) { reason = "checked context is not yet supported"; return false; }
+        var longCount = steps[^1].Method.Name == "LongCount";
+        var terminal = longCount ? "Count" : steps[^1].Method.Name;
+        if (terminal is "ElementAt" or "ElementAtOrDefault" && steps.Take(steps.Count - 1).Any(p => p.Method.Name != "Where")) { reason = "BCL ElementAt may skip selector or partition work after other operators"; return false; }
+        if (terminal == "ToHashSet" && !PureDefaultKey(steps[^1].Input)) { reason = "default equality may have observable side effects"; return false; }
+        if (!EnumeratesThroughOneSequence(sourceType, model.Compilation))
+        { reason = "public GetEnumerator differs from the IEnumerable<T> implementation: BCL enumerates the interface"; return false; }
+        if (!Terminals.Contains(terminal)) return DeferredPlanner.TryRewrite(root, model, id, out replacement, out helper, out reason);
+        if (steps.Count == 1 && (terminal is "Any" or "Count") && steps[0].Args.Count == 0 && sourceType is INamedTypeSymbol sourceEnumerable && sourceEnumerable.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
+        { reason = "source may be a LINQ iterator with optimized count behavior"; return false; }
+        if (terminal == "ToDictionary" && sourceType is not IArrayTypeSymbol)
+        { reason = "dictionary creation is limited to direct array sources"; return false; }
+        if (steps.Where((s, i) => s.Method.Name == "Skip" && steps.Take(i).Any(p => p.Method.Name == "Select")).Any())
+        { reason = "Skip can bypass an earlier Select in BCL partitions"; return false; }
+        if (steps.Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsOverridden(cursor) && steps.Any(s => s.Args.Any(a => a.Expression is LambdaExpressionSyntax)))
+        { reason = "partition of a non-array source with user code in the chain: BCL partitions skip List version checks (NFR-010 collection mutation)"; return false; }
+        var manyCount = steps.Count(s => s.Method.Name == "SelectMany");
+        if (manyCount != 0 && (manyCount != 1 || steps[0].Method.Name != "SelectMany" || steps.Any(s => s.Method.Name is "Take" or "TakeWhile")))
+        { reason = "SelectMany shape requires unsupported nested control flow"; return false; }
+        var concat = steps[0].Method.Name == "Concat";
+        if (concat && (sourceType is not IArrayTypeSymbol || steps[0].Args.Count != 1 || model.GetTypeInfo(steps[0].Args[0].Expression).Type is not IArrayTypeSymbol || terminal is not ("ToArray" or "ToList") || steps.Any(s => s.Method.Name is "Take" or "TakeWhile")))
+        { reason = "Concat shape requires unproven enumeration or count behavior"; return false; }
+        var zip = steps[0].Method.Name == "Zip";
+        var zipSecondType = zip && steps[0].Args.Count == 2 ? model.GetTypeInfo(steps[0].Args[0].Expression).Type as IArrayTypeSymbol : null;
+        if (zip && (sourceType is not IArrayTypeSymbol || zipSecondType == null || steps[0].Method.TypeArguments.Length != 3 || terminal is not ("ToArray" or "ToList") || steps.Any(s => s.Method.Name is "Take" or "TakeWhile")))
+        { reason = "Zip shape requires unproven enumeration behavior"; return false; }
+        var group = steps[0].Method.Name == "GroupBy";
+        if (group && model.Compilation.GetTypeByMetadataName("LinqLiteGroup`2") != null) return false;
+        if (group && (sourceType is not IArrayTypeSymbol || steps[0].Method.TypeArguments.Length != 2 || steps[0].Method.TypeArguments[1].SpecialType is not (SpecialType.System_Int32 or SpecialType.System_Int64) || terminal is not ("ToArray" or "ToList") || steps.Any(s => s.Method.Name is "Take" or "TakeWhile")))
+        { reason = "GroupBy shape requires unproven key or enumeration behavior"; return false; }
+        if (group && (steps.Count != 3 || steps[1].Method.Name != "Select" || steps[1].Args.Count != 1 || steps[1].Args[0].Expression is not SimpleLambdaExpressionSyntax projection || projection.Body is not MemberAccessExpressionSyntax property || property.Expression is not IdentifierNameSyntax parameter || parameter.Identifier.ValueText != projection.Parameter.Identifier.ValueText || property.Name.Identifier.ValueText != "Key"))
+        { reason = "group objects may escape or be observed by the selector"; return false; }
+        if (terminal is "Any" or "Count" && steps[^1].Args.Count == 0 && steps.Any(s => s.Method.Name == "Select"))
+        {
+            reason = "BCL may skip selector evaluation for this terminal";
+            return false;
+        }
+        var bufferStart = steps.FindIndex(s => s.Method.Name is "OrderBy" or "OrderByDescending" or "Reverse");
+        var bufferCount = 0;
+        if (bufferStart >= 0 && steps[bufferStart].Method.Name == "Reverse") bufferCount = 1;
+        else if (bufferStart >= 0)
+        {
+            bufferCount = 1;
+            while (bufferStart + bufferCount < steps.Count && steps[bufferStart + bufferCount].Method.Name is "ThenBy" or "ThenByDescending") bufferCount++;
+        }
+        if (terminal is "Last" or "LastOrDefault" && steps.Count != 1) { reason = "BCL Last may use a different evaluation strategy after other operators"; return false; }
+        var directOrderedCount = bufferStart == 0 && bufferCount == 1 && steps.Count == 2 && sourceType is IArrayTypeSymbol && terminal is "Any" or "Count" && steps[^1].Args.Count == 0;
+        var directOrderedFirst = bufferStart == 0 && bufferCount == 1 && steps.Count == 2 && sourceType is IArrayTypeSymbol && terminal is "First" or "FirstOrDefault" && steps[^1].Args.Count == 0 &&
+            steps[0].Args.Count == 1 && steps[0].Args[0].Expression is SimpleLambdaExpressionSyntax identity && identity.Body is IdentifierNameSyntax identityName && identityName.Identifier.ValueText == identity.Parameter.Identifier.ValueText;
+        if (bufferCount != 0 && terminal is not ("ToArray" or "ToList") && !directOrderedCount && !directOrderedFirst &&
+            !(terminal is "Any" or "Count" && (steps[^1].Args.Count == 1 || steps.Skip(bufferStart + bufferCount).Take(steps.Count - bufferStart - bufferCount - 1).Any(s => s.Method.Name == "Where"))))
+        { reason = "ordered terminal may use a different BCL evaluation strategy"; return false; }
+        if (steps.Take(steps.Count - 1).Where((s, i) => bufferCount == 0 || i < bufferStart || i >= bufferStart + bufferCount).Any(s => !new[] { "Where", "Select", "SelectMany", "Concat", "Zip", "GroupBy", "Skip", "Take", "Distinct", "TakeWhile", "SkipWhile" }.Contains(s.Method.Name))) return false;
+        if ((manyCount != 0 || concat || zip || group) && bufferCount != 0 || steps.Skip(1).Any(s => s.Method.Name is "Concat" or "Zip" or "GroupBy")) return false;
+        var typeParameters = new Dictionary<string, ITypeParameterSymbol>(StringComparer.Ordinal);
+        var anonymousTypes = new Dictionary<ITypeSymbol, string>(SymbolEqualityComparer.Default);
+        bool AddTypeParameters(ITypeSymbol type)
+        {
+            if (type.IsAnonymousType)
+            {
+                if (!anonymousTypes.ContainsKey(type)) anonymousTypes[type] = "__LinqLiteAnon" + anonymousTypes.Count;
+                return true;
+            }
+            if (type is ITypeParameterSymbol tp)
+            {
+                if (!SyntaxFacts.IsValidIdentifier(tp.Name)) return false;
+                if (typeParameters.TryGetValue(tp.Name, out var existing) && !SymbolEqualityComparer.Default.Equals(existing, tp)) return false;
+                typeParameters[tp.Name] = tp;
+                return true;
+            }
+            if (type is IArrayTypeSymbol array) return AddTypeParameters(array.ElementType);
+            if (type is not INamedTypeSymbol named) return true;
+            if (named.IsTupleType && named.TypeArguments.Any(t => t.IsAnonymousType)) return false;
+            return (named.ContainingType == null || AddTypeParameters(named.ContainingType)) && named.TypeArguments.All(AddTypeParameters);
+        }
+        if (!AddTypeParameters(sourceType) || steps.Any(s => !AddTypeParameters(s.Input) || !AddTypeParameters(s.Output) || !AddTypeParameters(s.Method.ReturnType) || s.Parameters.Any(p => !AddTypeParameters(p.Type)))) return false;
+        if (anonymousTypes.Values.Any(typeParameters.ContainsKey)) return false;
+        bool ContainsAnonymous(ITypeSymbol type) => type.IsAnonymousType || type is IArrayTypeSymbol array && ContainsAnonymous(array.ElementType) || type is INamedTypeSymbol named && named.TypeArguments.Any(ContainsAnonymous);
+        string TypeName(ITypeSymbol type)
+        {
+            if (type.IsAnonymousType) return anonymousTypes[type];
+            if (!ContainsAnonymous(type)) return type.ToDisplayString(TypeFormat);
+            if (type is IArrayTypeSymbol array) return TypeName(array.ElementType) + "[" + new string(',', array.Rank - 1) + "]";
+            var named = (INamedTypeSymbol)type;
+            return named.ConstructedFrom.ToDisplayString(TypeFormat.WithGenericsOptions(SymbolDisplayGenericsOptions.None)) + "<" + string.Join(", ", named.TypeArguments.Select(TypeName)) + ">";
+        }
+        var parameters = new List<string> { $"{TypeName(sourceType)} __source" };
+        var arguments = new List<string> { SourceText(cursor) };
+        var init = new StringBuilder("global::System.ArgumentNullException.ThrowIfNull(__source, \"source\");\n");
+        var operations = new StringBuilder();
+        var prefixOperations = new StringBuilder();
+        string prefixCurrent = "__item";
+        var current = "__item";
+        var takeCount = 0;
+        for (var i = 0; i < steps.Count; i++)
+        {
+            if (bufferCount != 0 && i == bufferStart) { prefixCurrent = current; current = "__item"; }
+            var step = steps[i];
+            var name = step.Method.Name == "LongCount" ? "Count" : step.Method.Name;
+            if (!UsableType(step.Input) || !UsableType(step.Output) || !UsableType(step.Method.ReturnType)) return false;
+            var args = step.Args;
+            if (args.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return false;
+            if (name is "Where" or "Select" or "SelectMany" or "GroupBy" or "TakeWhile" or "SkipWhile" or "All" or "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" || (name is "Any" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "Single" or "Sum" or "Min" or "Max" or "Average") && args.Count == 1)
+            {
+                if (args.Count != 1 || args[0].Expression is not LambdaExpressionSyntax || step.Parameters.Length != 1 || step.Parameters[0].Type is not INamedTypeSymbol delegateType || delegateType.DelegateInvokeMethod == null) return false;
+                var arity = delegateType.DelegateInvokeMethod.Parameters.Length;
+                if (arity != 1 && !(name is "Where" or "Select" && arity == 2 && delegateType.DelegateInvokeMethod.Parameters[1].Type.SpecialType == SpecialType.System_Int32)) return false;
+                if (i >= bufferStart && i < bufferStart + bufferCount && name != "Reverse" && step.Method.TypeArguments.Length != 2) return false;
+                if (i >= bufferStart && i < bufferStart + bufferCount && name != "Reverse" && !PureDefaultKey(step.Method.TypeArguments[1]))
+                { reason = "default comparer may have observable side effects or exceptions"; return false; }
+            }
+            else if (name is "Skip" or "Take") { if (args.Count != 1 || step.Parameters[0].Type.SpecialType != SpecialType.System_Int32) return false; }
+            else if (name == "Aggregate")
+            {
+                if (args.Count != 2 || step.Parameters.Length != 2 || args[1].Expression is not LambdaExpressionSyntax || step.Parameters[1].Type is not INamedTypeSymbol aggregate || aggregate.DelegateInvokeMethod?.Parameters.Length != 2) return false;
+            }
+            else if (name == "ToDictionary")
+            {
+                if (args.Count is not (1 or 2) || step.Parameters.Length != args.Count || args.Any(a => a.Expression is not LambdaExpressionSyntax) || step.Parameters.Any(p => p.Type is not INamedTypeSymbol d || d.DelegateInvokeMethod?.Parameters.Length != 1)) return false;
+            }
+            else if (name == "Contains") { if (args.Count != 1) return false; }
+            else if (name == "Concat") { if (args.Count != 1) return false; }
+            else if (name == "Zip")
+            {
+                if (args.Count != 2 || step.Parameters.Length != 2 || args[1].Expression is not LambdaExpressionSyntax || step.Parameters[1].Type is not INamedTypeSymbol zipSelector || zipSelector.DelegateInvokeMethod?.Parameters.Length != 2) return false;
+            }
+            else if (name is "ElementAt" or "ElementAtOrDefault") { if (args.Count != 1 || step.Parameters[0].Type.SpecialType != SpecialType.System_Int32) return false; }
+            else if (args.Count != 0) return false;
+            for (var a = 0; a < args.Count; a++)
+            {
+                var p = step.Parameters[a];
+                if (!UsableType(p.Type)) return false;
+                // Non-lambda argument expressions can change the timing of source validation.
+                if (args[a].Expression is not LambdaExpressionSyntax && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax }) return false;
+                if (args[a].Expression is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier).Symbol is not (ILocalSymbol or IParameterSymbol)) return false;
+                parameters.Add($"{TypeName(p.Type)} __arg{i}_{a}");
+                arguments.Add(args[a].Expression.ToString());
+            }
+            if (name == "SkipWhile") init.AppendLine($"bool __skipping{i} = true;");
+            if (name == "TakeWhile") takeCount++;
+            if (name is "ElementAt" or "ElementAtOrDefault")
+            {
+                init.AppendLine($"int __elementIndex = __arg{i}_0;");
+                init.AppendLine(name == "ElementAt" ? "if (__elementIndex < 0) throw new global::System.ArgumentOutOfRangeException(\"index\");" : "if (__elementIndex < 0) return default!;");
+            }
+            if (name == "Distinct") init.AppendLine($"var __set{i} = new global::System.Collections.Generic.HashSet<{TypeName(step.Input)}>();");
+            var indexed = name is "Where" or "Select" && step.Parameters[0].Type is INamedTypeSymbol dt && dt.DelegateInvokeMethod!.Parameters.Length == 2;
+            if (indexed) init.AppendLine($"int __index{i} = -1;");
+            if (name is "Skip" or "Take") init.AppendLine($"int __remaining{i} = __arg{i}_0;");
+            if (name == "Take") { init.AppendLine($"if (__remaining{i} <= 0) goto __done;"); takeCount++; }
+            if (i == steps.Count - 1) break;
+            var target = bufferCount != 0 && i < bufferStart ? prefixOperations : operations;
+            var next = bufferCount != 0 && i < bufferStart ? "__prefix_next" : "__next";
+            if (indexed) target.AppendLine($"checked {{ __index{i}++; }}");
+            var valueArgs = indexed ? $"{current}, __index{i}" : current;
+            switch (name)
+            {
+                case "Where": target.AppendLine($"if (!__arg{i}_0({valueArgs})) goto {next};"); break;
+                case "Select": target.AppendLine($"var __value{i} = __arg{i}_0({valueArgs});"); current = $"__value{i}"; break;
+                case "SelectMany": target.AppendLine($"foreach (var __many{i} in __arg{i}_0({current})) {{"); current = $"__many{i}"; break;
+                case "TakeWhile": target.AppendLine($"if (!__arg{i}_0({current})) goto {(ReferenceEquals(target, prefixOperations) ? "__prefix_break" : "__done")};"); break;
+                case "SkipWhile": target.AppendLine($"if (__skipping{i}) {{ if (__arg{i}_0({current})) goto {next}; __skipping{i} = false; }}"); break;
+                case "Distinct": target.AppendLine($"if (!__set{i}.Add({current})) goto {next};"); break;
+                case "Skip": target.AppendLine($"if (__remaining{i} > 0) {{ __remaining{i}--; goto {next}; }}"); break;
+                case "Take": target.AppendLine($"__remaining{i}--;"); break;
+            }
+        }
+        var last = steps[^1];
+        if (directOrderedCount)
+        {
+            var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
+            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            helper = $"internal static {TypeName(last.Method.ReturnType)} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); return {(terminal == "Any" ? "__source.Length != 0" : "__source.Length")}; }}";
+            replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
+            reason = "ordered array count without evaluating keys";
+            return true;
+        }
+        ITypeSymbol? numericType = null;
+        var nullableNumeric = false;
+        if (terminal is "Sum" or "Min" or "Max" or "Average")
+        {
+            numericType = last.Args.Count == 0 ? last.Input : ((INamedTypeSymbol)last.Parameters[0].Type).DelegateInvokeMethod!.ReturnType;
+            if (numericType is INamedTypeSymbol nt && nt.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+            { nullableNumeric = true; numericType = nt.TypeArguments[0]; }
+            if (numericType.SpecialType is not (SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal)) return false;
+        }
+        if (terminal is "Min" or "Max" && steps.Count == 1 && last.Args.Count == 0 && !nullableNumeric && numericType!.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 && sourceType is IArrayTypeSymbol { Rank: 1 })
+        {
+            helper = $"internal static {TypeName(last.Method.ReturnType)} Query{id}({TypeName(sourceType)} __source) {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); return global::LinqLiteSimd.{terminal}(__source); }}";
+            replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({SourceText(cursor)})");
+            reason = "vectorized reduction with scalar tail (spec 15.4), BCL-equal result";
+            return true;
+        }
+        var resultType = TypeName(last.Method.ReturnType);
+        var elementType = TypeName(last.Input);
+        var body = new StringBuilder();
+        if (terminal == "ToArray") body.AppendLine($"var __result = new global::LinqLiteArrayBuilder<{elementType}>();");
+        else if (terminal == "ToList") body.AppendLine($"var __result = new global::System.Collections.Generic.List<{elementType}>();");
+        else if (terminal == "ToDictionary") body.AppendLine($"var __result = new {resultType}();");
+        else if (terminal == "ToHashSet") body.AppendLine($"var __result = new global::System.Collections.Generic.HashSet<{elementType}>();");
+        else if (terminal == "Count") body.AppendLine(longCount ? "long __result = 0;" : "int __result = 0;");
+        else if (terminal == "Aggregate") body.AppendLine($"{resultType} __result = __arg{steps.Count - 1}_0;");
+        else if (numericType != null)
+        {
+            var accumulator = terminal == "Average" && numericType.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 ? "long" :
+                terminal is "Sum" or "Average" && numericType.SpecialType == SpecialType.System_Single ? "double" : TypeName(numericType);
+            body.AppendLine($"{accumulator} __result = 0; bool __found = false; long __count = 0;");
+        }
+        else if (terminal is "Single" or "Last" or "LastOrDefault") body.AppendLine($"bool __found = false; {elementType} __result = default!;");
+        var releaseGuard = terminal == "ToArray" ? body.Length : -1;
+        body.Append(init);
+        if (concat) body.AppendLine("global::System.ArgumentNullException.ThrowIfNull(__arg0_0, \"second\");");
+        if (zip) body.AppendLine($"global::System.ArgumentNullException.ThrowIfNull(__arg0_0, \"second\"); var __second = ({TypeName(zipSecondType!)})__arg0_0;");
+        if (group)
+        {
+            var keyType = TypeName(steps[0].Method.TypeArguments[1]);
+            var valueType = TypeName(steps[0].Input);
+            body.AppendLine($"var __groups = new global::System.Collections.Generic.List<global::LinqLiteGroup<{keyType}, {valueType}>>(); var __lookup = new global::System.Collections.Generic.Dictionary<{keyType}, global::LinqLiteGroup<{keyType}, {valueType}>>();");
+            body.AppendLine($"foreach (var __value in __source) {{ var __key = __arg0_0(__value); if (!__lookup.TryGetValue(__key, out var __group)) {{ __group = new global::LinqLiteGroup<{keyType}, {valueType}>(__key); __lookup.Add(__key, __group); __groups.Add(__group); }} __group.Add(__value); }}");
+        }
+        if (steps.Count == 1 && last.Args.Count == 0 && terminal is "Any" or "Count")
+        {
+            body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{elementType}> __genericCollection) return {(terminal == "Any" ? "__genericCollection.Count != 0" : "__genericCollection.Count")}; ");
+            body.AppendLine($"if ((object)__source is global::System.Collections.ICollection __collection) return {(terminal == "Any" ? "__collection.Count != 0" : "__collection.Count")}; ");
+        }
+        if (steps.Count == 1 && terminal is "ElementAt" or "ElementAtOrDefault")
+            body.AppendLine($"if ((object)__source is global::System.Collections.Generic.IList<{elementType}> __elementList) {{ if ((uint)__elementIndex >= (uint)__elementList.Count) {(terminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\")" : "return default!")}; return __elementList[__elementIndex]; }}");
+        if (steps.Count == 1 && terminal == "Contains") body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{elementType}> __containsCollection) return __containsCollection.Contains(__arg0_0);");
+        if (steps.Count == 1 && last.Args.Count == 0 && terminal is "First" or "FirstOrDefault" or "Single")
+        {
+            body.AppendLine($"if ((object)__source is global::System.Collections.Generic.IList<{elementType}> __list) {{");
+            if (terminal == "FirstOrDefault") body.AppendLine("if (__list.Count == 0) return default!; return __list[0]; }");
+            else if (terminal == "First") body.AppendLine("if (__list.Count == 0) throw new global::System.InvalidOperationException(\"Sequence contains no elements\"); return __list[0]; }");
+            else body.AppendLine("int __listCount = __list.Count; if (__listCount == 0) throw new global::System.InvalidOperationException(\"Sequence contains no elements\"); if (__listCount != 1) throw new global::System.InvalidOperationException(\"Sequence contains more than one element\"); return __list[0]; }");
+        }
+        if (steps.Count == 1 && terminal is "Last" or "LastOrDefault")
+        {
+            var predicate = last.Args.Count == 1;
+            var missing = terminal == "Last" ? $"throw new global::System.InvalidOperationException(\"{(predicate ? "Sequence contains no matching element" : "Sequence contains no elements")}\");" : "return default!;";
+            body.AppendLine($"if ((object)__source is global::System.Collections.Generic.IList<{elementType}> __lastList) {{ for (int __i = __lastList.Count - 1; __i >= 0; __i--) {{ var __v = __lastList[__i]; {(predicate ? "if (!__arg0_0(__v)) continue; " : "")}return __v; }} {missing} }}");
+        }
+        if (bufferCount != 0)
+        {
+            var inputType = TypeName(steps[bufferStart].Input);
+            body.AppendLine($"{inputType}[] __buffer;");
+            if (bufferStart == 0)
+            {
+                body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{inputType}> __bufferCollection) {{ __buffer = new {inputType}[__bufferCollection.Count]; if (__buffer.Length != 0) __bufferCollection.CopyTo(__buffer, 0); }}");
+                body.AppendLine($"else {{ var __items = new global::LinqLiteArrayBuilder<{inputType}>(); try {{ foreach (var __value in __source) __items.Add(__value); __buffer = __items.ToArray(); }} finally {{ __items.Dispose(); }} }}");
+            }
+            else if (steps.Take(bufferStart).All(p => p.Method.Name is "Skip" or "Take") && (sourceType is IArrayTypeSymbol { Rank: 1 } || sourceType is INamedTypeSymbol { OriginalDefinition.MetadataName: "List`1" }))
+            {
+                // Lambda-free Skip/Take window consumed whole: nothing can mutate the source between reads, so one range copy is equivalent (and exact-size).
+                body.AppendLine($"int __start = 0; int __count = {(sourceType is IArrayTypeSymbol ? "__source.Length" : "__source.Count")};");
+                for (var j = 0; j < bufferStart; j++)
+                    body.AppendLine(steps[j].Method.Name == "Skip"
+                        ? $"{{ int __n = __arg{j}_0; if (__n > 0) {{ if (__n > __count) __n = __count; __start += __n; __count -= __n; }} }}"
+                        : $"{{ int __n = __arg{j}_0; if (__n < 0) __n = 0; if (__n < __count) __count = __n; }}");
+                body.AppendLine(sourceType is IArrayTypeSymbol
+                    ? $"__buffer = new {inputType}[__count]; global::System.Array.Copy(__source, __start, __buffer, 0, __count);"
+                    : $"__buffer = new {inputType}[__count]; __source.CopyTo(__start, __buffer, 0, __count);");
+            }
+            else
+            {
+                body.AppendLine($"var __items = new global::LinqLiteArrayBuilder<{inputType}>(); try {{ foreach (var __item in __source) {{");
+                body.Append(prefixOperations);
+                body.AppendLine($"__items.Add({prefixCurrent}); __prefix_next:;");
+                for (var j = 0; j < bufferStart; j++) if (steps[j].Method.Name == "Take") body.AppendLine($"if (__remaining{j} <= 0) break;");
+                body.AppendLine("} __prefix_break:; __buffer = __items.ToArray(); } finally { __items.Dispose(); }");
+            }
+            body.AppendLine("int __bn = __buffer.Length;");
+            if (steps[bufferStart].Method.Name == "Reverse") body.AppendLine("global::System.Array.Reverse(__buffer);");
+            if (steps[bufferStart].Method.Name == "Reverse" && terminal == "ToArray" && steps.Count == bufferStart + 2) body.AppendLine("return __buffer;");
+            else
+            {
+                for (var j = 0; j < bufferCount; j++)
+                {
+                    var key = steps[bufferStart + j].Method.TypeArguments[1];
+                    var keyType = TypeName(key);
+                    body.AppendLine(key.SpecialType == SpecialType.System_String ? $"var __comparer{j} = global::System.StringComparer.CurrentCulture;" : $"var __comparer{j} = global::System.Collections.Generic.Comparer<{keyType}>.Default;");
+                }
+                for (var j = 0; j < bufferCount; j++)
+                {
+                    var keyType = TypeName(steps[bufferStart + j].Method.TypeArguments[1]);
+                    body.AppendLine($"var __keys{j} = global::System.Buffers.ArrayPool<{keyType}>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __keys{j}[__i] = __arg{bufferStart + j}_0(__buffer[__i]);");
+                }
+                body.AppendLine("var __indexes = global::System.Buffers.ArrayPool<int>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __indexes[__i] = __i;");
+                body.AppendLine("global::System.MemoryExtensions.Sort(new global::System.Span<int>(__indexes, 0, __bn), (int __a, int __b) => {");
+                for (var j = 0; j < bufferCount; j++)
+                {
+                    var keyType = TypeName(steps[bufferStart + j].Method.TypeArguments[1]);
+                    var descending = steps[bufferStart + j].Method.Name.EndsWith("Descending", StringComparison.Ordinal);
+                    body.AppendLine($"int __cmp{j} = __comparer{j}.Compare(__keys{j}[{(descending ? "__b" : "__a")}], __keys{j}[{(descending ? "__a" : "__b")}]); if (__cmp{j} != 0) return __cmp{j};");
+                }
+                body.AppendLine("return __a.CompareTo(__b); });");
+                for (var j = 0; j < bufferCount; j++) body.AppendLine($"global::System.Buffers.ArrayPool<{TypeName(steps[bufferStart + j].Method.TypeArguments[1])}>.Shared.Return(__keys{j}, global::System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<{TypeName(steps[bufferStart + j].Method.TypeArguments[1])}>());");
+            }
+        }
+        if (concat) body.AppendLine($"foreach (var __segment in new global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>[] {{ __source, __arg0_0 }}) {{");
+        if (zip) body.AppendLine("for (int __z = 0; __z < __source.Length && __z < __second.Length; __z++) { var __item = __arg0_1(__source[__z], __second[__z]);");
+        else if (bufferCount != 0) body.AppendLine($"for (int __bi = 0; __bi < __bn; __bi++) {{ var __item = __buffer[{(steps[bufferStart].Method.Name == "Reverse" ? "__bi" : "__indexes[__bi]")}];");
+        else body.AppendLine($"foreach (var __item in {(group ? "__groups" : concat ? "__segment" : "__source")}) {{");
+        body.Append(operations);
+        var ix = steps.Count - 1;
+        if (last.Args.Count == 1 && terminal is "Any" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "Single") body.AppendLine($"if (!__arg{ix}_0({current})) goto __next;");
+        if (last.Args.Count == 1 && terminal is "Sum" or "Min" or "Max" or "Average") { body.AppendLine($"var __numeric = __arg{ix}_0({current});"); current = "__numeric"; }
+        if (numericType != null && nullableNumeric) { body.AppendLine($"if (!{current}.HasValue) goto __next;"); current += ".Value"; }
+        if (terminal == "Min" && numericType!.SpecialType is SpecialType.System_Single or SpecialType.System_Double)
+            body.AppendLine($"if (global::System.Double.IsNaN({current})) return {current};");
+        switch (terminal)
+        {
+            case "Any": body.AppendLine("return true;"); break;
+            case "All": body.AppendLine($"if (!__arg{ix}_0({current})) return false;"); break;
+            case "Count": body.AppendLine("checked { __result++; }"); break;
+            case "Aggregate": body.AppendLine($"__result = __arg{ix}_1(__result, {current});"); break;
+            case "ToDictionary": body.AppendLine($"__result.Add(__arg{ix}_0({current}), {(last.Args.Count == 2 ? $"__arg{ix}_1({current})" : current)});"); break;
+            case "Sum": body.AppendLine($"checked {{ __result += {current}; }}"); break;
+            case "Average": body.AppendLine($"checked {{ __result += {current}; __count++; }}"); break;
+            case "Min": body.AppendLine($"if (!__found || {current} < __result{(numericType!.SpecialType is SpecialType.System_Single or SpecialType.System_Double ? $" || global::System.Double.IsNaN({current})" : "")}) __result = {current}; __found = true;"); break;
+            case "Max": body.AppendLine($"if (!__found || {current} > __result{(numericType!.SpecialType is SpecialType.System_Single or SpecialType.System_Double ? " || global::System.Double.IsNaN(__result)" : "")}) __result = {current}; __found = true;"); break;
+            case "First": case "FirstOrDefault": body.AppendLine($"return {current};"); break;
+            case "Last": case "LastOrDefault": body.AppendLine("__found = true; __result = " + current + ";"); break;
+            case "Single": body.AppendLine($"if (__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains more than one matching element" : "Sequence contains more than one element")}\"); __found = true; __result = {current};"); break;
+            case "Contains": body.AppendLine($"if (global::System.Collections.Generic.EqualityComparer<{elementType}>.Default.Equals({current}, __arg{ix}_0)) return true;"); break;
+            case "ToArray": case "ToList": body.AppendLine($"__result.Add({current});"); break;
+            case "ToHashSet": body.AppendLine($"__result.Add({current});"); break;
+            case "ElementAt": case "ElementAtOrDefault": body.AppendLine($"if (__elementIndex-- == 0) return {current};"); break;
+        }
+        body.AppendLine("__next:;");
+        for (var j = bufferCount == 0 ? 0 : bufferStart + bufferCount; j < steps.Count - 1; j++) if (steps[j].Method.Name == "Take") body.AppendLine($"if (__remaining{j} <= 0) break;");
+        if (manyCount != 0) body.AppendLine("}");
+        body.AppendLine("}");
+        if (concat) body.AppendLine("}");
+        if (takeCount != 0) body.AppendLine("__done:;");
+        if (bufferCount != 0 && steps[bufferStart].Method.Name != "Reverse") body.AppendLine("global::System.Buffers.ArrayPool<int>.Shared.Return(__indexes);");
+        switch (terminal)
+        {
+            case "Any": case "Contains": body.AppendLine("return false;"); break;
+            case "ElementAt": body.AppendLine("throw new global::System.ArgumentOutOfRangeException(\"index\");"); break;
+            case "ElementAtOrDefault": body.AppendLine("return default!;"); break;
+            case "All": body.AppendLine("return true;"); break;
+            case "First": body.AppendLine($"throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\");"); break;
+            case "FirstOrDefault": body.AppendLine("return default!;"); break;
+            case "Last": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
+            case "Single": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(last.Args.Count == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
+            case "ToArray": body.AppendLine("return __result.ToArray();"); break;
+            case "Min": case "Max": body.AppendLine(nullableNumeric ? "if (!__found) return null; return __result;" : "if (!__found) throw new global::System.InvalidOperationException(\"Sequence contains no elements\"); return __result;"); break;
+            case "Average":
+                var division = numericType!.SpecialType == SpecialType.System_Decimal ? "__result / __count" : "(double)__result / __count";
+                if (numericType.SpecialType == SpecialType.System_Single) division = "(float)(" + division + ")";
+                body.AppendLine((nullableNumeric ? "if (__count == 0) return null; " : "if (__count == 0) throw new global::System.InvalidOperationException(\"Sequence contains no elements\"); ") + "return " + division + ";"); break;
+            case "Sum": body.AppendLine(numericType!.SpecialType == SpecialType.System_Single ? "return (float)__result;" : "return __result;"); break;
+            default: body.AppendLine("return __result;"); break;
+        }
+        var genericParameters = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
+        if (releaseGuard >= 0) { body.Insert(releaseGuard, "try {\n"); body.AppendLine("} finally { __result.Dispose(); }"); }
+        var genericConstraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+        helper = $"internal static {resultType} Query{id}{genericParameters}({string.Join(", ", parameters)}) {genericConstraints} {{\n{body}\n}}";
+        replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
+        reason = bufferCount == 0 ? "fused streaming loop" : "buffered ordering or reversal followed by a loop";
+        return true;
+    }
+}

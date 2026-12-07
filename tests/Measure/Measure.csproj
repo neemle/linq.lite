@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Linq.Lite.props" />
+  <PropertyGroup><OutputType>Exe</OutputType><TieredCompilation>false</TieredCompilation><LinqLiteMode>Soft</LinqLiteMode></PropertyGroup>
+  <Import Project="../../build/Linq.Lite.targets" />
+</Project>

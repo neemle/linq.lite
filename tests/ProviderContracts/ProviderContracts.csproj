@@ -1,0 +1,16 @@
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Linq.Lite/Linq.Lite.csproj" />
+    <ProjectReference Include="../../src/Linq.Lite.Contracts/Linq.Lite.Contracts.csproj" />
+    <ProjectReference Include="../../src/Linq.Lite.Providers.InMemory.Plans/Linq.Lite.Providers.InMemory.Plans.csproj" />
+    <ProjectReference Include="../../src/Linq.Lite.Providers.InMemory/Linq.Lite.Providers.InMemory.csproj" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="../../build/Linq.Lite.Tasks.targets" />
+  <Target Name="VSTest" DependsOnTargets="Build">
+    <ItemGroup><_RunArg Include="$(TargetPath);--trx;$(VSTestResultsDirectory)" /></ItemGroup>
+    <LinqLiteRun File="dotnet" Arguments="@(_RunArg)" />
+  </Target>
+</Project>

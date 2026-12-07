@@ -7,4 +7,4 @@ AGENTS.md
 .leasevibe.yaml
 .claude/hooks/
 .claude/ci.sh
-!.claude/settings.json
+.claude/settings.json

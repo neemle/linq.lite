@@ -1,0 +1,129 @@
+# CI runs ONLY on GitHub-hosted runners (docs/ci.md). Every job bootstraps its own runner binary with the documented command of
+# docker/test/README.md (runtime identifier linux-x64 instead of osx-arm64, nothing else), prints the facts of the hosted VM, and runs exactly one
+# runner command. The rules of this file are asserted mechanically by `linq-runner tripwire` and the self-check; do not add steps, actions, secrets,
+# caches, artifacts, conditions or expressions inside run blocks without an architecture decision (LINQ-25 threat model).
+name: ci
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, berserk-run]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bootstrap the runner (linux-x64)
+        run: |
+          mkdir -p artifacts/runner && docker run --rm --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --memory 4g --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 --mount type=bind,src="$PWD/docker/test/runner",dst=/src,readonly --mount type=bind,src="$PWD/artifacts/runner",dst=/out mcr.microsoft.com/dotnet/sdk:10.0.100@sha256:c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71 dotnet publish /src -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true --artifacts-path /tmp/a -o /out
+      - name: Hosted VM facts
+        run: |
+          docker version
+          docker info --format '{{.Driver}}'
+          uname -r
+      - name: lint
+        run: |
+          artifacts/runner/linq-runner lint
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: lint
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bootstrap the runner (linux-x64)
+        run: |
+          mkdir -p artifacts/runner && docker run --rm --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --memory 4g --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 --mount type=bind,src="$PWD/docker/test/runner",dst=/src,readonly --mount type=bind,src="$PWD/artifacts/runner",dst=/out mcr.microsoft.com/dotnet/sdk:10.0.100@sha256:c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71 dotnet publish /src -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true --artifacts-path /tmp/a -o /out
+      - name: Hosted VM facts
+        run: |
+          docker version
+          docker info --format '{{.Driver}}'
+          uname -r
+      - name: unit
+        run: |
+          artifacts/runner/linq-runner unit
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: unit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bootstrap the runner (linux-x64)
+        run: |
+          mkdir -p artifacts/runner && docker run --rm --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --memory 4g --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 --mount type=bind,src="$PWD/docker/test/runner",dst=/src,readonly --mount type=bind,src="$PWD/artifacts/runner",dst=/out mcr.microsoft.com/dotnet/sdk:10.0.100@sha256:c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71 dotnet publish /src -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true --artifacts-path /tmp/a -o /out
+      - name: Hosted VM facts
+        run: |
+          docker version
+          docker info --format '{{.Driver}}'
+          uname -r
+      - name: integration
+        run: |
+          artifacts/runner/linq-runner integration
+  production:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: integration
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bootstrap the runner (linux-x64)
+        run: |
+          mkdir -p artifacts/runner && docker run --rm --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --memory 4g --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 --mount type=bind,src="$PWD/docker/test/runner",dst=/src,readonly --mount type=bind,src="$PWD/artifacts/runner",dst=/out mcr.microsoft.com/dotnet/sdk:10.0.100@sha256:c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71 dotnet publish /src -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true --artifacts-path /tmp/a -o /out
+      - name: Hosted VM facts
+        run: |
+          docker version
+          docker info --format '{{.Driver}}'
+          uname -r
+      - name: production
+        run: |
+          artifacts/runner/linq-runner production
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bootstrap the runner (linux-x64)
+        run: |
+          mkdir -p artifacts/runner && docker run --rm --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --memory 4g --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 --mount type=bind,src="$PWD/docker/test/runner",dst=/src,readonly --mount type=bind,src="$PWD/artifacts/runner",dst=/out mcr.microsoft.com/dotnet/sdk:10.0.100@sha256:c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71 dotnet publish /src -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true --artifacts-path /tmp/a -o /out
+      - name: Hosted VM facts
+        run: |
+          docker version
+          docker info --format '{{.Driver}}'
+          uname -r
+      - name: security
+        run: |
+          artifacts/runner/linq-runner security
+  runner-self-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bootstrap the runner (linux-x64)
+        run: |
+          mkdir -p artifacts/runner && docker run --rm --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --memory 4g --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 --mount type=bind,src="$PWD/docker/test/runner",dst=/src,readonly --mount type=bind,src="$PWD/artifacts/runner",dst=/out mcr.microsoft.com/dotnet/sdk:10.0.100@sha256:c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71 dotnet publish /src -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true --artifacts-path /tmp/a -o /out
+      - name: Hosted VM facts
+        run: |
+          docker version
+          docker info --format '{{.Driver}}'
+          uname -r
+      - name: self-check
+        run: |
+          artifacts/runner/linq-runner self-check

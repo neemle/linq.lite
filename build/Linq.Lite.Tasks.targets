@@ -1,0 +1,54 @@
+<Project>
+  <!-- Process and file helpers as inline C# tasks. MSBuild's Exec task runs every command through /bin/sh; these start the program with an
+       argument list (no shell, no quoting) and are the only way build files in this repository run programs. -->
+  <UsingTask TaskName="LinqLiteRun" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <File ParameterType="System.String" Required="true" />
+      <Arguments ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
+      <WorkingDirectory ParameterType="System.String" />
+      <StdoutFile ParameterType="System.String" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.Diagnostics" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        // The task library targets netstandard2.0, which has no ArgumentList: each argument is quoted for the process's own argument parser (no shell is involved).
+        static string Q(string a) { var b = new System.Text.StringBuilder("\""); int slashes = 0; foreach (var c in a) { if (c == (char)92) { slashes++; continue; } if (c == (char)34) b.Append((char)92, slashes * 2 + 1); else b.Append((char)92, slashes); slashes = 0; b.Append(c); } b.Append((char)92, slashes * 2); return b.Append("\"").ToString(); }
+        var start = new ProcessStartInfo(File) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        if (!string.IsNullOrEmpty(WorkingDirectory)) start.WorkingDirectory = WorkingDirectory;
+        if (Arguments != null) start.Arguments = string.Join(" ", System.Linq.Enumerable.Select(Arguments, argument => Q(argument.ItemSpec)));
+        using (var process = Process.Start(start))
+        {
+            var stderr = process.StandardError.ReadToEndAsync();
+            var stdout = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            if (!string.IsNullOrEmpty(StdoutFile)) System.IO.File.WriteAllText(StdoutFile, stdout);
+            else if (stdout.Length != 0) Log.LogMessage(MessageImportance.High, stdout.TrimEnd());
+            if (stderr.Result.Length != 0) Log.LogMessage(MessageImportance.High, stderr.Result.TrimEnd());
+            if (process.ExitCode != 0) Log.LogError("{0} exited with code {1}", File, process.ExitCode);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <UsingTask TaskName="LinqLiteAssertSameFile" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Expected ParameterType="System.String" Required="true" />
+      <Actual ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        if (!System.Linq.Enumerable.SequenceEqual(System.IO.File.ReadAllBytes(Expected), System.IO.File.ReadAllBytes(Actual))) Log.LogError("{0} differs from {1}", Actual, Expected);
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <UsingTask TaskName="LinqLiteAssertContains" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <File ParameterType="System.String" Required="true" />
+      <Text ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        if (!System.IO.File.ReadAllText(File).Contains(Text)) Log.LogError("{0} does not contain {1}", File, Text);
+      ]]></Code>
+    </Task>
+  </UsingTask>
+</Project>
