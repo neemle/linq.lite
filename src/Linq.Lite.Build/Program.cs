@@ -7,6 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Emit;
 
 if (args.Length > 0 && args[0] == "rewrite") return RewriteCommand.Run(args[1..]);
+if (args.Length > 0 && args[0] == "audit") return Audit.Run(args[1..]);
 
 if (args.Length == 2 && args[0] == "pdb")
 {
@@ -90,6 +91,18 @@ if (!result.Success)
     File.Delete(Path.Combine(output, "Fixture.dll")); File.Delete(Path.Combine(output, "Fixture.pdb")); File.Delete(Path.Combine(output, "report.json"));
     if (mode == "Strict") foreach (var file in Directory.EnumerateFiles(output, "*.rewritten.cs")) File.Delete(file);
     return 1;
+}
+// The fixture host audits the emitted assembly too, with the same scan as the MSBuild target: the helpers it generated must hold no framework LINQ reference.
+if (mode == "Strict")
+{
+    pe.Close(); pdb.Close();
+    var left = Audit.Scan(Path.Combine(output, "Fixture.dll"));
+    if (left.Count != 0)
+    {
+        foreach (var use in left) Console.Error.WriteLine($"Fixture.dll: error LL9002: final audit: the emitted assembly references {use.Name}");
+        foreach (var file in Directory.EnumerateFiles(output).Where(f => Path.GetFileName(f) is "Fixture.dll" or "Fixture.pdb" or "report.json" || f.EndsWith(".rewritten.cs", StringComparison.Ordinal))) File.Delete(file);
+        return 1;
+    }
 }
 File.WriteAllText(Path.Combine(output, "Fixture.runtimeconfig.json"), "{\"runtimeOptions\":{\"tfm\":\"net10.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.0\"}}}");
 return 0;

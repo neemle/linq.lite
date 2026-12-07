@@ -49,7 +49,7 @@ internal static partial class Program
 
     static async System.Threading.Tasks.Task<string> AsyncCase(int[] source)
     {
-        var list = await source.ToAsyncEnumerable().Where(x => x > 1).Select(x => x * 2).ToListAsync();
+        var list = await source.ToAsyncEnumerable().Where(x => x > 1).Select(x => x * 2).ToListAsync(); // fallback
         return Show(list);
     }
 

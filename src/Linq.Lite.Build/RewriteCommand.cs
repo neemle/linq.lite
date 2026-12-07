@@ -55,7 +55,7 @@ internal static class RewriteCommand
         var generatedPath = Path.Combine(output, "LinqLiteGenerated.rewritten.cs");
         File.WriteAllText(generatedPath, "#pragma warning disable CS0162, CS0164, CS0219\n" + engine.GeneratedSource(helpers), new UTF8Encoding(false));
         resultPaths.Add(generatedPath);
-        File.WriteAllText(Path.Combine(output, "report.json"), JsonSerializer.Serialize(new { schema = 1, mode = args[0], queries = records }, new JsonSerializerOptions { WriteIndented = true }) + "\n");
+        File.WriteAllText(Path.Combine(output, "report.json"), JsonSerializer.Serialize(new { schema = 1, mode = args[0], finalAudit = "pending", queries = records }, new JsonSerializerOptions { WriteIndented = true }) + "\n");
         File.WriteAllLines(manifest, resultPaths);
         return 0;
     }

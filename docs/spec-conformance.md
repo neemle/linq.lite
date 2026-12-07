@@ -6,17 +6,17 @@ Sources: the operator table of `Linq.Lite-Specification.md` FR-020 (family and o
 
 Gate: the integration stage fails when a listed operator has no corpus row, when the report names an overload the pinned System.Linq does not have, or when this file differs from the generated text. To regenerate after a deliberate change, copy the text between `SPEC MATRIX ACTUAL BEGIN` and `END` from the integration output.
 
-Corpus sites: 858 (518 Compiled, 340 Fallback). Operators of FR-020 checked: 80: 33 Compiled, 26 Compiled with fallback-by-design shapes, 4 Fallback-by-design only, 9 Unsupported without a designed reason, 8 Missing (not Enumerable), 0 without a corpus row.
+Corpus sites: 863 (519 Compiled, 344 Fallback). Operators of FR-020 checked: 80: 33 Compiled, 26 Compiled with fallback-by-design shapes, 5 Fallback-by-design only, 8 Unsupported without a designed reason, 8 PLINQ operators not lowered (Strict LL1001), 0 without a corpus row.
 
 A fallback site is attributed to every operator in its chain: the own-reason column counts the sites whose reason names the operator (or has no designed text, or whose chain is the operator alone), the other column counts the sites declined for a neighbour's reason.
 
-Status words: **Compiled** every corpus row of the operator is compiled; **Compiled + fallback-by-design** some shapes compile and others stay on the BCL for a stated reason; **Fallback-by-design** every row stays on the BCL for a stated reason; **Unsupported (no designed reason)** the planner has no reason text for the rows it declines, so the shape is simply not handled; **Missing** the operator is outside the planner and the Strict audit; **NO CORPUS ROW** fails the gate.
+Status words: **Compiled** every corpus row of the operator is compiled; **Compiled + fallback-by-design** some shapes compile and others stay on the BCL for a stated reason; **Fallback-by-design** every row stays on the BCL for a stated reason; **Unsupported (no designed reason)** the planner has no reason text for the rows it declines, so the shape is simply not handled; **Fallback-by-design (Strict: LL1001 family-not-lowered)** the operator belongs to a family without a lowering (PLINQ, async, Queryable): Soft keeps the call, Strict refuses it; **NO CORPUS ROW** fails the gate.
 
 ## Operators (FR-020)
 
 | Family | Operator | Overloads in the TFM | Overloads with a corpus row | Corpus rows | Compiled | Fallback (own reason) | Fallback (another operator's reason) | Status | Compiled shapes (chain, source first) | Fallback reasons of this operator |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Filtering | Where | 2 (+2 Queryable) | 2 | 82 | 75 | 3 | 4 | Compiled + fallback-by-design | Where; Where>Max; Where>Min; Where>Sum (+37 more) | 1x an inner query inside this site was rewritten first; the outer site is not planned again (BCL); 2x unsupported query shape or overload |
+| Filtering | Where | 2 (+2 Queryable) | 2 | 82 | 75 | 2 | 5 | Compiled + fallback-by-design | Where; Where>Max; Where>Min; Where>Sum (+37 more) | 1x an inner query inside this site was rewritten first; the outer site is not planned again (BCL); 1x unsupported query shape or overload |
 | Filtering | OfType | 1 (+1 Queryable) | 1 | 8 | 5 | 3 | 0 | Compiled + fallback-by-design | OfType>Count; OfType>ToArray; OfType>Select>ToArray | 3x Cast and OfType read a statically non-generic source through IEnumerable, while the BCL reuses a runtime IEnum... |
 | Projection | Select | 2 (+2 Queryable) | 2 | 107 | 87 | 10 | 10 | Compiled + fallback-by-design | Select; Select>Min; Where>Select; Select>ToList (+52 more) | 1x Skip can bypass an earlier Select in BCL partitions; 5x Skip, SkipLast and TakeLast can bypass an earlier Select in BCL partitions; 4x unsupported query shape or overload |
 | Projection | SelectMany | 4 (+4 Queryable) | 1 | 3 | 2 | 1 | 0 | Compiled + fallback-by-design | SelectMany; Repeat>SelectMany>ToArray | 1x an inner query inside this site was rewritten first; the outer site is not planned again (BCL) |
@@ -82,26 +82,26 @@ Status words: **Compiled** every corpus row of the operator is compiled; **Compi
 | Generation | Repeat | 1 (+0 Queryable) | 1 | 3 | 3 | 0 | 0 | Compiled | Repeat>Where>ToArray; Repeat>Select>ToArray; Repeat>SelectMany>ToArray | - |
 | Conversion | Cast | 1 (+1 Queryable) | 1 | 7 | 3 | 4 | 0 | Compiled + fallback-by-design | Cast>ToArray; Cast>Where>ToArray | 4x Cast and OfType read a statically non-generic source through IEnumerable, while the BCL reuses a runtime IEnum... |
 | Conversion | AsEnumerable | 1 (+0 Queryable) | 1 | 1 | 0 | 1 | 0 | Unsupported (no designed reason) | - | 1x unsupported query shape or overload |
-| Conversion | AsQueryable | 0 (+2 Queryable) | 0 | 1 | 0 | 1 | 0 | Unsupported (no designed reason) | - | 1x unsupported query shape or overload |
-| Conversion | ToArray | 1 (+0 Queryable) | 1 | 183 | 145 | 13 | 25 | Compiled + fallback-by-design | ToArray; Zip>ToArray; Cast>ToArray; Chunk>ToArray (+66 more) | 3x Append, Prepend, DefaultIfEmpty and Chunk are compiled only directly before ToArray or ToList (one DefaultIfEm...; 1x TakeLast emits after the source ends, so it is compiled only directly before ToArray or ToList (BCL fallback o...; 9x unsupported query shape or overload |
+| Conversion | AsQueryable | 0 (+2 Queryable) | 0 | 1 | 0 | 0 | 1 | Fallback-by-design | - | - |
+| Conversion | ToArray | 1 (+0 Queryable) | 1 | 183 | 144 | 12 | 27 | Compiled + fallback-by-design | Zip>ToArray; Cast>ToArray; Chunk>ToArray; Order>ToArray (+65 more) | 3x Append, Prepend, DefaultIfEmpty and Chunk are compiled only directly before ToArray or ToList (one DefaultIfEm...; 1x TakeLast emits after the source ends, so it is compiled only directly before ToArray or ToList (BCL fallback o...; 8x unsupported query shape or overload |
 | Conversion | ToList | 1 (+0 Queryable) | 1 | 33 | 26 | 0 | 7 | Compiled | Chunk>ToList; Union>ToList; Select>ToList; Prepend>ToList (+16 more) | - |
-| Conversion | ToDictionary | 8 (+0 Queryable) | 4 | 52 | 45 | 6 | 1 | Compiled + fallback-by-design | ToDictionary; Where>ToDictionary; Select>ToDictionary; Where>Distinct>ToDictionary (+1 more) | 3x public GetEnumerator differs from the IEnumerable<T> implementation: BCL enumerates the interface; 3x unsupported query shape or overload |
+| Conversion | ToDictionary | 8 (+0 Queryable) | 4 | 54 | 47 | 6 | 1 | Compiled + fallback-by-design | ToDictionary; Where>ToDictionary; Select>ToDictionary; Where>Distinct>ToDictionary (+1 more) | 3x public GetEnumerator differs from the IEnumerable<T> implementation: BCL enumerates the interface; 3x unsupported query shape or overload |
 | Conversion | ToHashSet | 2 (+0 Queryable) | 1 | 5 | 5 | 0 | 0 | Compiled | ToHashSet; Select>ToHashSet; ToHashSet>Select; Where>Select>ToHashSet | - |
 | Equality | SequenceEqual | 2 (+2 Queryable) | 1 | 1 | 0 | 1 | 0 | Fallback-by-design | - | 1x escaping deferred sequence may expose LINQ terminal optimizations |
-| Parallel | AsParallel | ParallelEnumerable: 3 | case line, no planner site | - | - | - | - | Missing (ParallelEnumerable is neither planned nor audited by Strict) | - | - |
-| Parallel | AsSequential | ParallelEnumerable: 1 | case line, no planner site | - | - | - | - | Missing (ParallelEnumerable is neither planned nor audited by Strict) | - | - |
-| Parallel | AsOrdered | ParallelEnumerable: 2 | case line, no planner site | - | - | - | - | Missing (ParallelEnumerable is neither planned nor audited by Strict) | - | - |
-| Parallel | AsUnordered | ParallelEnumerable: 1 | case line, no planner site | - | - | - | - | Missing (ParallelEnumerable is neither planned nor audited by Strict) | - | - |
-| Parallel | WithCancellation | ParallelEnumerable: 1 | case line, no planner site | - | - | - | - | Missing (ParallelEnumerable is neither planned nor audited by Strict) | - | - |
-| Parallel | WithDegreeOfParallelism | ParallelEnumerable: 1 | case line, no planner site | - | - | - | - | Missing (ParallelEnumerable is neither planned nor audited by Strict) | - | - |
-| Parallel | WithExecutionMode | ParallelEnumerable: 1 | case line, no planner site | - | - | - | - | Missing (ParallelEnumerable is neither planned nor audited by Strict) | - | - |
-| Parallel | WithMergeOptions | ParallelEnumerable: 1 | case line, no planner site | - | - | - | - | Missing (ParallelEnumerable is neither planned nor audited by Strict) | - | - |
+| Parallel | AsParallel | ParallelEnumerable: 3 | 1 | 3 | - | 3 | - | Fallback-by-design (Strict: LL1001 family-not-lowered) | - | family-not-lowered |
+| Parallel | AsSequential | ParallelEnumerable: 1 | 1 | 1 | - | 1 | - | Fallback-by-design (Strict: LL1001 family-not-lowered) | - | family-not-lowered |
+| Parallel | AsOrdered | ParallelEnumerable: 2 | 1 | 1 | - | 1 | - | Fallback-by-design (Strict: LL1001 family-not-lowered) | - | family-not-lowered |
+| Parallel | AsUnordered | ParallelEnumerable: 1 | 1 | 1 | - | 1 | - | Fallback-by-design (Strict: LL1001 family-not-lowered) | - | family-not-lowered |
+| Parallel | WithCancellation | ParallelEnumerable: 1 | 1 | 1 | - | 1 | - | Fallback-by-design (Strict: LL1001 family-not-lowered) | - | family-not-lowered |
+| Parallel | WithDegreeOfParallelism | ParallelEnumerable: 1 | 1 | 1 | - | 1 | - | Fallback-by-design (Strict: LL1001 family-not-lowered) | - | family-not-lowered |
+| Parallel | WithExecutionMode | ParallelEnumerable: 1 | 1 | 1 | - | 1 | - | Fallback-by-design (Strict: LL1001 family-not-lowered) | - | family-not-lowered |
+| Parallel | WithMergeOptions | ParallelEnumerable: 1 | 1 | 1 | - | 1 | - | Fallback-by-design (Strict: LL1001 family-not-lowered) | - | family-not-lowered |
 
 ## Async family (FR-020)
 
-`System.Linq.AsyncEnumerable` has 188 public overloads of 73 operators in the pinned SDK; 4 of the operator names are used on a corpus line that starts from ToAsyncEnumerable(). No Async operator is planned or audited by Strict: status **Missing**.
+`System.Linq.AsyncEnumerable` has 188 public overloads of 73 operators in the pinned SDK; 4 of the operators have a corpus site. No Async operator is lowered: Soft keeps the call, Strict refuses it (LL1001, `family-not-lowered`), and the metadata audit of the emitted assembly sees it as well.
 
-Other PLINQ operators beyond the eight the specification names: 60 operators in `ParallelEnumerable`, 13 used on a corpus line that starts from AsParallel().
+Other PLINQ operators beyond the eight the specification names: 60 operators in `ParallelEnumerable`, 12 have a corpus site.
 
 ## Overload families required by FR-020
 
@@ -109,7 +109,7 @@ Counted over the `Enumerable` overloads of the pinned SDK. 'Compiled rows' count
 
 | Family | Overloads in the TFM | With a corpus row | With a Compiled row | Corpus rows |
 |---|---|---|---|---|
-| IEqualityComparer / IComparer argument | 38 | 13 | 10 | 39 |
+| IEqualityComparer / IComparer argument | 38 | 13 | 10 | 40 |
 | indexed predicate or selector (Func with an int index) | 6 | 2 | 2 | 6 |
 | Index argument | 2 | 1 | 0 | 1 |
 | Range argument | 1 | 1 | 0 | 1 |
@@ -122,7 +122,7 @@ Counted over the `Enumerable` overloads of the pinned SDK. 'Compiled rows' count
 
 | Construct | Corpus rows | Compiled | Fallback | Status |
 |---|---|---|---|---|
-| extension-method call | 843 | 506 | 337 | Compiled + fallback-by-design |
+| extension-method call | 848 | 507 | 341 | Compiled + fallback-by-design |
 | static call (Enumerable.X(source, ...)) | 4 | 4 | 0 | Compiled |
 | query clause from | 10 | 8 | 2 | Compiled + fallback-by-design |
 | query clause where | 5 | 5 | 0 | Compiled |
@@ -139,7 +139,7 @@ Counted over the `Enumerable` overloads of the pinned SDK. 'Compiled rows' count
 | local function | 1 | 1 | 0 | Compiled |
 | lambda with a block body | 11 | 9 | 2 | Compiled + fallback-by-design |
 | expression-bodied member | 8 | 8 | 0 | Compiled |
-| partial type | 858 | 518 | 340 | Compiled + fallback-by-design |
+| partial type | 863 | 519 | 344 | Compiled + fallback-by-design |
 | top-level statements | 0 | 0 | 0 | no corpus row |
 
 ## Every overload of the listed operators
@@ -345,13 +345,13 @@ Counted over the `Enumerable` overloads of the pinned SDK. 'Compiled rows' count
 | Enumerable.ThenBy(IOrderedEnumerable<TSource>, Func<TSource, TKey>, IComparer<TKey>) | 0 | 0 | 0 | no corpus row |
 | Enumerable.ThenByDescending(IOrderedEnumerable<TSource>, Func<TSource, TKey>) | 2 | 2 | 0 | Compiled |
 | Enumerable.ThenByDescending(IOrderedEnumerable<TSource>, Func<TSource, TKey>, IComparer<TKey>) | 0 | 0 | 0 | no corpus row |
-| Enumerable.ToArray(IEnumerable<TSource>) | 183 | 145 | 38 | Compiled + Fallback |
+| Enumerable.ToArray(IEnumerable<TSource>) | 183 | 144 | 39 | Compiled + Fallback |
 | Enumerable.ToDictionary(IEnumerable<KeyValuePair<TKey, TValue>>) | 0 | 0 | 0 | no corpus row |
 | Enumerable.ToDictionary(IEnumerable<KeyValuePair<TKey, TValue>>, IEqualityComparer<TKey>) | 0 | 0 | 0 | no corpus row |
 | Enumerable.ToDictionary(IEnumerable<TSource>, Func<TSource, TKey>) | 21 | 16 | 5 | Compiled + Fallback |
-| Enumerable.ToDictionary(IEnumerable<TSource>, Func<TSource, TKey>, Func<TSource, TElement>) | 10 | 9 | 1 | Compiled + Fallback |
+| Enumerable.ToDictionary(IEnumerable<TSource>, Func<TSource, TKey>, Func<TSource, TElement>) | 11 | 10 | 1 | Compiled + Fallback |
 | Enumerable.ToDictionary(IEnumerable<TSource>, Func<TSource, TKey>, Func<TSource, TElement>, IEqualityComparer<TKey>) | 10 | 9 | 1 | Compiled + Fallback |
-| Enumerable.ToDictionary(IEnumerable<TSource>, Func<TSource, TKey>, IEqualityComparer<TKey>) | 11 | 11 | 0 | Compiled |
+| Enumerable.ToDictionary(IEnumerable<TSource>, Func<TSource, TKey>, IEqualityComparer<TKey>) | 12 | 12 | 0 | Compiled |
 | Enumerable.ToDictionary(IEnumerable<ValueTuple<TKey, TValue>>) | 0 | 0 | 0 | no corpus row |
 | Enumerable.ToDictionary(IEnumerable<ValueTuple<TKey, TValue>>, IEqualityComparer<TKey>) | 0 | 0 | 0 | no corpus row |
 | Enumerable.ToHashSet(IEnumerable<TSource>) | 5 | 5 | 0 | Compiled |

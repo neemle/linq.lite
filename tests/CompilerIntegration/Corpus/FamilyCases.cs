@@ -398,9 +398,9 @@ internal static partial class Program
         Line("asenumerable", a.AsEnumerable().Where(x => x > 1).ToArray()); // fallback
         Line("asqueryable", a.AsQueryable().Where(x => x > 1).ToArray()); // fallback
         Value("sequenceequal", ((IEnumerable<int>)a).SequenceEqual(b)); // fallback
-        Line("plinq-ordered", a.AsParallel().AsOrdered().Select(x => x * 2).AsSequential().ToArray());
-        Value("plinq-unordered", a.AsParallel().AsUnordered().Where(x => x > 1).Sum());
-        Value("plinq-options", a.AsParallel().WithDegreeOfParallelism(2).WithExecutionMode(ParallelExecutionMode.ForceParallelism).WithMergeOptions(ParallelMergeOptions.FullyBuffered).WithCancellation(System.Threading.CancellationToken.None).Count());
+        Line("plinq-ordered", a.AsParallel().AsOrdered().Select(x => x * 2).AsSequential().ToArray()); // fallback
+        Value("plinq-unordered", a.AsParallel().AsUnordered().Where(x => x > 1).Sum()); // fallback
+        Value("plinq-options", a.AsParallel().WithDegreeOfParallelism(2).WithExecutionMode(ParallelExecutionMode.ForceParallelism).WithMergeOptions(ParallelMergeOptions.FullyBuffered).WithCancellation(System.Threading.CancellationToken.None).Count()); // fallback
         Value("async-where-select", AsyncCase(a).GetAwaiter().GetResult());
         Func<IEnumerable<int>, int> countGroup = Enumerable.Count; // fallback
         Value("method-group-count", countGroup(a));
