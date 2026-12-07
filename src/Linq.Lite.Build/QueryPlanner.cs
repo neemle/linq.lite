@@ -465,11 +465,12 @@ internal static class QueryPlanner
             var missing = terminal == "Last" ? $"throw new global::System.InvalidOperationException(\"{(predicate ? "Sequence contains no matching element" : "Sequence contains no elements")}\");" : "return default!;";
             body.AppendLine($"if ((object)__source is global::System.Collections.Generic.IList<{elementType}> __lastList) {{ for (int __i = __lastList.Count - 1; __i >= 0; __i--) {{ var __v = __lastList[__i]; {(predicate ? "if (!__arg0_0(__v)) continue; " : "")}return __v; }} {missing} }}");
         }
+        ITypeSymbol KeySymbol(int j) => steps[bufferStart + j].Method.Name is "Order" or "OrderDescending" ? steps[bufferStart + j].Method.TypeArguments[0] : steps[bufferStart + j].Method.TypeArguments[1];
+        string KeyOf(int j, string element) => steps[bufferStart + j].Method.Name is "Order" or "OrderDescending" ? element : $"__arg{bufferStart + j}_0({element})";
+        var sortedBuffer = bufferCount != 0 && steps[bufferStart].Method.Name != "Reverse";
         if (bufferCount != 0)
         {
             var inputType = TypeName(steps[bufferStart].Input);
-            ITypeSymbol KeySymbol(int j) => steps[bufferStart + j].Method.Name is "Order" or "OrderDescending" ? steps[bufferStart + j].Method.TypeArguments[0] : steps[bufferStart + j].Method.TypeArguments[1];
-            string KeyOf(int j, string element) => steps[bufferStart + j].Method.Name is "Order" or "OrderDescending" ? element : $"__arg{bufferStart + j}_0({element})";
             body.AppendLine($"{inputType}[] __buffer;");
             if (bufferStart == 0)
             {
@@ -499,8 +500,12 @@ internal static class QueryPlanner
             body.AppendLine("int __bn = __buffer.Length;");
             if (steps[bufferStart].Method.Name == "Reverse") body.AppendLine("global::System.Array.Reverse(__buffer);");
             if (steps[bufferStart].Method.Name == "Reverse" && terminal == "ToArray" && steps.Count == bufferStart + 2) body.AppendLine("return __buffer;");
-            else
+            else if (steps[bufferStart].Method.Name != "Reverse")
             {
+                // Every rented array is owned by this try block and returned exactly once on every exit: normal end, early return, Take exit, exception.
+                for (var j = 0; j < bufferCount; j++) body.AppendLine($"{TypeName(KeySymbol(j))}[] __keys{j} = null!;");
+                body.AppendLine("int[] __indexes = null!;");
+                body.AppendLine("try {");
                 for (var j = 0; j < bufferCount; j++)
                 {
                     var key = KeySymbol(j);
@@ -510,9 +515,9 @@ internal static class QueryPlanner
                 for (var j = 0; j < bufferCount; j++)
                 {
                     var keyType = TypeName(KeySymbol(j));
-                    body.AppendLine($"var __keys{j} = global::System.Buffers.ArrayPool<{keyType}>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __keys{j}[__i] = {KeyOf(j, "__buffer[__i]")};");
+                    body.AppendLine($"__keys{j} = global::System.Buffers.ArrayPool<{keyType}>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __keys{j}[__i] = {KeyOf(j, "__buffer[__i]")};");
                 }
-                body.AppendLine("var __indexes = global::System.Buffers.ArrayPool<int>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __indexes[__i] = __i;");
+                body.AppendLine("__indexes = global::System.Buffers.ArrayPool<int>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __indexes[__i] = __i;");
                 body.AppendLine("global::System.MemoryExtensions.Sort(new global::System.Span<int>(__indexes, 0, __bn), (int __a, int __b) => {");
                 for (var j = 0; j < bufferCount; j++)
                 {
@@ -521,7 +526,7 @@ internal static class QueryPlanner
                     body.AppendLine($"int __cmp{j} = __comparer{j}.Compare(__keys{j}[{(descending ? "__b" : "__a")}], __keys{j}[{(descending ? "__a" : "__b")}]); if (__cmp{j} != 0) return __cmp{j};");
                 }
                 body.AppendLine("return __a.CompareTo(__b); });");
-                for (var j = 0; j < bufferCount; j++) body.AppendLine($"global::System.Buffers.ArrayPool<{TypeName(KeySymbol(j))}>.Shared.Return(__keys{j}, global::System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<{TypeName(KeySymbol(j))}>());");
+                for (var j = 0; j < bufferCount; j++) body.AppendLine($"global::System.Buffers.ArrayPool<{TypeName(KeySymbol(j))}>.Shared.Return(__keys{j}, global::System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<{TypeName(KeySymbol(j))}>()); __keys{j} = null!;");
             }
         }
         if (concat) body.AppendLine($"foreach (var __segment in new global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>[] {{ __source, __arg0_0 }}) {{");
@@ -563,8 +568,12 @@ internal static class QueryPlanner
         if (manyCount != 0) body.AppendLine("}");
         body.AppendLine("}");
         if (concat) body.AppendLine("}");
+        if (sortedBuffer)
+        {
+            var returns = string.Concat(Enumerable.Range(0, bufferCount).Select(j => $"if (__keys{j} != null) global::System.Buffers.ArrayPool<{TypeName(KeySymbol(j))}>.Shared.Return(__keys{j}, global::System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<{TypeName(KeySymbol(j))}>()); "));
+            body.AppendLine($"}} finally {{ {returns}if (__indexes != null) global::System.Buffers.ArrayPool<int>.Shared.Return(__indexes); }}");
+        }
         if (takeCount != 0) body.AppendLine("__done:;");
-        if (bufferCount != 0 && steps[bufferStart].Method.Name != "Reverse") body.AppendLine("global::System.Buffers.ArrayPool<int>.Shared.Return(__indexes);");
         switch (terminal)
         {
             case "Any": case "Contains": body.AppendLine("return false;"); break;

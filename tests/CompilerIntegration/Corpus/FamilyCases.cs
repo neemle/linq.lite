@@ -45,6 +45,16 @@ internal static partial class Program
     static T MinOf<T>(T[] source) => source.MinBy(x => 1);
     static T MaxOf<T>(T[] source) => source.MaxBy(x => 1);
 
+    static string Pooled(PoolWatch watch, Func<object> query)
+    {
+        string text;
+        watch.Begin();
+        try { text = Convert.ToString(query(), System.Globalization.CultureInfo.InvariantCulture); }
+        catch (ReviewProbe) { text = "ReviewProbe"; }
+        finally { watch.End(); }
+        return text + "|balanced=" + (watch.Rents == watch.Returns);
+    }
+
     static void Families()
     {
         int[] a = { 4, 1, 3, 1, 2, 4, 14 };
@@ -228,6 +238,23 @@ internal static partial class Program
         Line("skiplast-some-tolist", a.SkipLast(2).ToList());
         Line("takelast-some-tolist", a.TakeLast(2).ToList());
         Line("takelast-zero-tolist", a.TakeLast(0).ToList());
+
+        // Round 4: every exit of a generated query returns what it rented from the pool exactly once (NFR-003)
+        using var pool = new PoolWatch();
+        pool.Begin(); var probeBuffer = System.Buffers.ArrayPool<int>.Shared.Rent(16); System.Buffers.ArrayPool<int>.Shared.Return(probeBuffer); pool.End();
+        Value("pool-listener-live", pool.Rents == 1 && pool.Returns == 1);
+        Value("pool-orderby-any-early", Pooled(pool, () => a.OrderBy(x => x).Any(x => x == 1)));
+        Value("pool-orderby-any-none", Pooled(pool, () => a.OrderBy(x => x).Any(x => x == 99)));
+        Value("pool-order-any-early", Pooled(pool, () => a.Order().Any(x => x == 2)));
+        Value("pool-orderby-count-predicate", Pooled(pool, () => a.OrderBy(x => x).Count(x => x > 2)));
+        Value("pool-orderby-take", Pooled(pool, () => string.Join(",", a.OrderBy(x => x).Take(2).ToArray())));
+        Value("pool-orderby-select-throw", Pooled(pool, () => a.OrderBy(x => x).Select(x => x == 3 ? throw new ReviewProbe() : x).ToArray().Length));
+        Value("pool-orderby-where-throw-any", Pooled(pool, () => a.OrderBy(x => x).Where(x => x == 3 ? throw new ReviewProbe() : true).Any()));
+        Value("pool-orderby-key-throw", Pooled(pool, () => a.OrderBy(x => x == 14 ? throw new ReviewProbe() : x).ToArray().Length));
+        Value("pool-thenby-key-throw", Pooled(pool, () => items.OrderBy(x => x.Group).ThenBy(x => x.Value == 1 ? throw new ReviewProbe() : x.Value).ToArray().Length));
+        Value("pool-thenby-success", Pooled(pool, () => string.Join(",", items.OrderBy(x => x.Group).ThenByDescending(x => x.Value).Select(x => x.Name).ToArray())));
+        Value("pool-orderby-prefix-throw", Pooled(pool, () => a.Where(x => x == 3 ? throw new ReviewProbe() : true).OrderBy(x => x).ToArray().Length));
+        Value("pool-reverse-select", Pooled(pool, () => string.Join(",", a.Reverse().Select(x => x + 1).ToArray())));
 
         // Shapes that stay on the BCL (documented fallbacks): re-entering the loop after the source ended, or index/range arguments
         Line("append", a.Append(9).ToArray());
