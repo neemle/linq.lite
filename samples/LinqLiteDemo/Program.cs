@@ -22,9 +22,13 @@ internal static class Program
         for (var i = 0; i < other.Length; i++) other[i] = (i * 31) % 1000;
         var unique = new int[1000];
         for (var i = 0; i < unique.Length; i++) unique[i] = i * 3 + 1;
+        // Variables of this method that the queries below read (never written): their values are passed into the generated helpers, and the lambda bodies are inlined there.
+        var limit = 500; var factor = 3; var offset = 7;
         return
         [
             new("where-select-sum", "filter/project/aggregate", () => data.Where(x => x % 3 == 0).Select(x => x * 2).Sum()),
+            new("where-captured-count", "filter/project/aggregate", () => data.Count(x => x > limit)),
+            new("select-captured-sum", "filter/project/aggregate", () => data.Select(x => x * factor + offset).Sum()),
             new("where-select-toarray", "filter/project/aggregate", () => data.Where(x => x > 500).Select(x => x + 1).ToArray().Length),
             new("orderby-toarray", "sort", () => { var sorted = data.OrderBy(x => x % 97).ToArray(); return sorted[0] + sorted[sorted.Length - 1] + sorted.Length; }),
             new("orderby-first", "sort", () => data.OrderBy(x => x % 97).First()),
@@ -44,12 +48,12 @@ internal static class Program
             new("first-predicate", "search terminals", () => data.First(x => x > 990)),
             new("count-predicate", "search terminals", () => data.Count(x => x > 500)),
             new("aggregate-seed", "search terminals", () => data.Aggregate(0L, (sum, x) => sum + x)),
-            // Shapes the library keeps on the BCL by design (docs/spec-conformance.md): they are in the report so that no row compares the BCL with itself unnoticed; the status column says which rows those are.
-            new("append-sum", "kept on the BCL", () => data.Append(1).Sum()),
-            new("union-sum", "kept on the BCL", () => data.Union(other).Sum()),
-            new("sequenceequal", "kept on the BCL", () => data.Where(x => x > 3).SequenceEqual(other) ? 1 : 0),
-            new("tolookup-count", "kept on the BCL", () => data.ToLookup(x => x % 10).Count),
-            new("chunk-count", "kept on the BCL", () => data.Chunk(10).Count()),
+            // Shapes the library keeps on the BCL by design (nothing to fuse; the declaration says so in a trailing comment): they are in the report so that no row compares the BCL with itself unnoticed; the status column says which rows those are.
+            new("append-sum", "kept on the BCL", () => data.Append(1).Sum()), // kept on the BCL by design
+            new("union-sum", "kept on the BCL", () => data.Union(other).Sum()), // kept on the BCL by design
+            new("sequenceequal", "kept on the BCL", () => data.Where(x => x > 3).SequenceEqual(other) ? 1 : 0), // kept on the BCL by design
+            new("tolookup-count", "kept on the BCL", () => data.ToLookup(x => x % 10).Count), // kept on the BCL by design
+            new("chunk-count", "kept on the BCL", () => data.Chunk(10).Count()), // kept on the BCL by design
         ];
     }
 

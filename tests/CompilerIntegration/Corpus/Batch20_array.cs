@@ -31,9 +31,9 @@ internal static partial class Program
         Outcome("array-single-pred", () => Show(a.Single(v => T("p", v) > 0))); Value("array-single-pred-log", TakeLog());
         Outcome("array-elementat", () => Show(a.ElementAt(2))); Value("array-elementat-log", TakeLog());
         Outcome("array-contains", () => Show(a.Contains(14))); Value("array-contains-log", TakeLog());
-        Outcome("array-sum", () => Show(a.Sum())); Value("array-sum-log", TakeLog()); // fallback
+        Outcome("array-sum", () => Show(a.Sum())); Value("array-sum-log", TakeLog());
         Outcome("array-sum-selector", () => Show(a.Sum(v => T("sel", v)))); Value("array-sum-selector-log", TakeLog());
-        Outcome("array-max", () => Show(a.Max())); Value("array-max-log", TakeLog()); // fallback
+        Outcome("array-max", () => Show(a.Max())); Value("array-max-log", TakeLog());
         Outcome("array-min-selector", () => Show(a.Min(v => T("sel", v)))); Value("array-min-selector-log", TakeLog());
         Outcome("array-average-selector", () => Show(a.Average(v => T("sel", v)))); Value("array-average-selector-log", TakeLog());
         Outcome("array-aggregate", () => Show(a.Aggregate((s, v) => T("ag", s + v)))); Value("array-aggregate-log", TakeLog());
@@ -57,13 +57,13 @@ internal static partial class Program
         Outcome("array-singleordefault-pred-default", () => Show(a.SingleOrDefault(v => T("p", v) > 100, -1))); Value("array-singleordefault-pred-default-log", TakeLog());
         Outcome("array-elementatordefault", () => Show(a.ElementAtOrDefault(20))); Value("array-elementatordefault-log", TakeLog());
         Outcome("array-max-selector", () => Show(a.Max(v => T("sel", v)))); Value("array-max-selector-log", TakeLog());
-        Outcome("array-min", () => Show(a.Min())); Value("array-min-log", TakeLog()); // fallback
-        Outcome("array-average", () => Show(a.Average())); Value("array-average-log", TakeLog()); // fallback
+        Outcome("array-min", () => Show(a.Min())); Value("array-min-log", TakeLog());
+        Outcome("array-average", () => Show(a.Average())); Value("array-average-log", TakeLog());
         Outcome("array-minby", () => Show(a.MinBy(v => T("mk", v % 3)))); Value("array-minby-log", TakeLog());
         Outcome("array-maxby", () => Show(a.MaxBy(v => T("mk", v % 3)))); Value("array-maxby-log", TakeLog());
         Outcome("array-todictionary-element", () => Show(a.ToDictionary(v => T("dk", v), v => T("de", v)))); Value("array-todictionary-element-log", TakeLog());
-        Outcome("array-tohashset-comparer", () => Show(a.ToHashSet(tc))); Value("array-tohashset-comparer-log", TakeLog()); // fallback
-        Outcome("array-tohashset-comparer-default", () => Show(a.ToHashSet(EqualityComparer<int>.Default))); Value("array-tohashset-comparer-default-log", TakeLog()); // fallback
+        Outcome("array-tohashset-comparer", () => Show(a.ToHashSet(tc))); Value("array-tohashset-comparer-log", TakeLog());
+        Outcome("array-tohashset-comparer-default", () => Show(a.ToHashSet(EqualityComparer<int>.Default))); Value("array-tohashset-comparer-default-log", TakeLog());
         Outcome("array-contains-comparer", () => Show(a.Contains(14, tc))); Value("array-contains-comparer-log", TakeLog());
         Outcome("array-contains-comparer-default", () => Show(a.Contains(14, EqualityComparer<int>.Default))); Value("array-contains-comparer-default-log", TakeLog());
         Outcome("array-sequenceequal", () => Show(a.SequenceEqual(new[] { 4, 1, 3 }))); Value("array-sequenceequal-log", TakeLog());

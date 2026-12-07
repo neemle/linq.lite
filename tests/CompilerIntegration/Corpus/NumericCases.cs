@@ -38,126 +38,126 @@ internal static partial class Program
         var numList = new List<Num>(nums);
         IEnumerable<Num> numQueue = new Queue<Num>(nums);
 
-        Value("sum-int-array", intArray.Sum()); // fallback
-        Value("sum-int-list", intList.Sum()); // fallback
-        Value("sum-int-enumerable", intQueue.Sum()); // fallback
-        Value("sum-long-array", longArray.Sum()); // fallback
-        Value("sum-long-list", longList.Sum()); // fallback
-        Value("sum-long-enumerable", longQueue.Sum()); // fallback
-        Value("sum-float-array", floatArray.Sum()); // fallback
-        Value("sum-float-list", floatList.Sum()); // fallback
-        Value("sum-float-enumerable", floatQueue.Sum()); // fallback
-        Value("sum-double-array", doubleArray.Sum()); // fallback
-        Value("sum-double-list", doubleList.Sum()); // fallback
-        Value("sum-double-enumerable", doubleQueue.Sum()); // fallback
-        Value("sum-decimal-array", decimalArray.Sum()); // fallback
-        Value("sum-decimal-list", decimalList.Sum()); // fallback
-        Value("sum-decimal-enumerable", decimalQueue.Sum()); // fallback
-        Value("sum-nint-array", nintArray.Sum()); // fallback
-        Value("sum-nint-list", nintList.Sum()); // fallback
-        Value("sum-nint-enumerable", nintQueue.Sum()); // fallback
-        Value("sum-nlong-array", nlongArray.Sum()); // fallback
-        Value("sum-nlong-list", nlongList.Sum()); // fallback
-        Value("sum-nlong-enumerable", nlongQueue.Sum()); // fallback
-        Value("sum-nfloat-array", nfloatArray.Sum()); // fallback
-        Value("sum-nfloat-list", nfloatList.Sum()); // fallback
-        Value("sum-nfloat-enumerable", nfloatQueue.Sum()); // fallback
-        Value("sum-ndouble-array", ndoubleArray.Sum()); // fallback
-        Value("sum-ndouble-list", ndoubleList.Sum()); // fallback
-        Value("sum-ndouble-enumerable", ndoubleQueue.Sum()); // fallback
-        Value("sum-ndecimal-array", ndecimalArray.Sum()); // fallback
-        Value("sum-ndecimal-list", ndecimalList.Sum()); // fallback
-        Value("sum-ndecimal-enumerable", ndecimalQueue.Sum()); // fallback
-        Value("average-int-array", intArray.Average()); // fallback
-        Value("average-int-list", intList.Average()); // fallback
-        Value("average-int-enumerable", intQueue.Average()); // fallback
-        Value("average-long-array", longArray.Average()); // fallback
-        Value("average-long-list", longList.Average()); // fallback
-        Value("average-long-enumerable", longQueue.Average()); // fallback
-        Value("average-float-array", floatArray.Average()); // fallback
-        Value("average-float-list", floatList.Average()); // fallback
-        Value("average-float-enumerable", floatQueue.Average()); // fallback
-        Value("average-double-array", doubleArray.Average()); // fallback
-        Value("average-double-list", doubleList.Average()); // fallback
-        Value("average-double-enumerable", doubleQueue.Average()); // fallback
-        Value("average-decimal-array", decimalArray.Average()); // fallback
-        Value("average-decimal-list", decimalList.Average()); // fallback
-        Value("average-decimal-enumerable", decimalQueue.Average()); // fallback
-        Value("average-nint-array", nintArray.Average()); // fallback
-        Value("average-nint-list", nintList.Average()); // fallback
-        Value("average-nint-enumerable", nintQueue.Average()); // fallback
-        Value("average-nlong-array", nlongArray.Average()); // fallback
-        Value("average-nlong-list", nlongList.Average()); // fallback
-        Value("average-nlong-enumerable", nlongQueue.Average()); // fallback
-        Value("average-nfloat-array", nfloatArray.Average()); // fallback
-        Value("average-nfloat-list", nfloatList.Average()); // fallback
-        Value("average-nfloat-enumerable", nfloatQueue.Average()); // fallback
-        Value("average-ndouble-array", ndoubleArray.Average()); // fallback
-        Value("average-ndouble-list", ndoubleList.Average()); // fallback
-        Value("average-ndouble-enumerable", ndoubleQueue.Average()); // fallback
-        Value("average-ndecimal-array", ndecimalArray.Average()); // fallback
-        Value("average-ndecimal-list", ndecimalList.Average()); // fallback
-        Value("average-ndecimal-enumerable", ndecimalQueue.Average()); // fallback
-        Value("min-int-array", intArray.Min()); // fallback
-        Value("min-int-list", intList.Min()); // fallback
-        Value("min-int-enumerable", intQueue.Min()); // fallback
-        Value("min-long-array", longArray.Min()); // fallback
-        Value("min-long-list", longList.Min()); // fallback
-        Value("min-long-enumerable", longQueue.Min()); // fallback
-        Value("min-float-array", floatArray.Min()); // fallback
-        Value("min-float-list", floatList.Min()); // fallback
-        Value("min-float-enumerable", floatQueue.Min()); // fallback
-        Value("min-double-array", doubleArray.Min()); // fallback
-        Value("min-double-list", doubleList.Min()); // fallback
-        Value("min-double-enumerable", doubleQueue.Min()); // fallback
-        Value("min-decimal-array", decimalArray.Min()); // fallback
-        Value("min-decimal-list", decimalList.Min()); // fallback
-        Value("min-decimal-enumerable", decimalQueue.Min()); // fallback
-        Value("min-nint-array", nintArray.Min()); // fallback
-        Value("min-nint-list", nintList.Min()); // fallback
-        Value("min-nint-enumerable", nintQueue.Min()); // fallback
-        Value("min-nlong-array", nlongArray.Min()); // fallback
-        Value("min-nlong-list", nlongList.Min()); // fallback
-        Value("min-nlong-enumerable", nlongQueue.Min()); // fallback
-        Value("min-nfloat-array", nfloatArray.Min()); // fallback
-        Value("min-nfloat-list", nfloatList.Min()); // fallback
-        Value("min-nfloat-enumerable", nfloatQueue.Min()); // fallback
-        Value("min-ndouble-array", ndoubleArray.Min()); // fallback
-        Value("min-ndouble-list", ndoubleList.Min()); // fallback
-        Value("min-ndouble-enumerable", ndoubleQueue.Min()); // fallback
-        Value("min-ndecimal-array", ndecimalArray.Min()); // fallback
-        Value("min-ndecimal-list", ndecimalList.Min()); // fallback
-        Value("min-ndecimal-enumerable", ndecimalQueue.Min()); // fallback
-        Value("max-int-array", intArray.Max()); // fallback
-        Value("max-int-list", intList.Max()); // fallback
-        Value("max-int-enumerable", intQueue.Max()); // fallback
-        Value("max-long-array", longArray.Max()); // fallback
-        Value("max-long-list", longList.Max()); // fallback
-        Value("max-long-enumerable", longQueue.Max()); // fallback
-        Value("max-float-array", floatArray.Max()); // fallback
-        Value("max-float-list", floatList.Max()); // fallback
-        Value("max-float-enumerable", floatQueue.Max()); // fallback
-        Value("max-double-array", doubleArray.Max()); // fallback
-        Value("max-double-list", doubleList.Max()); // fallback
-        Value("max-double-enumerable", doubleQueue.Max()); // fallback
-        Value("max-decimal-array", decimalArray.Max()); // fallback
-        Value("max-decimal-list", decimalList.Max()); // fallback
-        Value("max-decimal-enumerable", decimalQueue.Max()); // fallback
-        Value("max-nint-array", nintArray.Max()); // fallback
-        Value("max-nint-list", nintList.Max()); // fallback
-        Value("max-nint-enumerable", nintQueue.Max()); // fallback
-        Value("max-nlong-array", nlongArray.Max()); // fallback
-        Value("max-nlong-list", nlongList.Max()); // fallback
-        Value("max-nlong-enumerable", nlongQueue.Max()); // fallback
-        Value("max-nfloat-array", nfloatArray.Max()); // fallback
-        Value("max-nfloat-list", nfloatList.Max()); // fallback
-        Value("max-nfloat-enumerable", nfloatQueue.Max()); // fallback
-        Value("max-ndouble-array", ndoubleArray.Max()); // fallback
-        Value("max-ndouble-list", ndoubleList.Max()); // fallback
-        Value("max-ndouble-enumerable", ndoubleQueue.Max()); // fallback
-        Value("max-ndecimal-array", ndecimalArray.Max()); // fallback
-        Value("max-ndecimal-list", ndecimalList.Max()); // fallback
-        Value("max-ndecimal-enumerable", ndecimalQueue.Max()); // fallback
+        Value("sum-int-array", intArray.Sum());
+        Value("sum-int-list", intList.Sum());
+        Value("sum-int-enumerable", intQueue.Sum());
+        Value("sum-long-array", longArray.Sum());
+        Value("sum-long-list", longList.Sum());
+        Value("sum-long-enumerable", longQueue.Sum());
+        Value("sum-float-array", floatArray.Sum());
+        Value("sum-float-list", floatList.Sum());
+        Value("sum-float-enumerable", floatQueue.Sum());
+        Value("sum-double-array", doubleArray.Sum());
+        Value("sum-double-list", doubleList.Sum());
+        Value("sum-double-enumerable", doubleQueue.Sum());
+        Value("sum-decimal-array", decimalArray.Sum());
+        Value("sum-decimal-list", decimalList.Sum());
+        Value("sum-decimal-enumerable", decimalQueue.Sum());
+        Value("sum-nint-array", nintArray.Sum());
+        Value("sum-nint-list", nintList.Sum());
+        Value("sum-nint-enumerable", nintQueue.Sum());
+        Value("sum-nlong-array", nlongArray.Sum());
+        Value("sum-nlong-list", nlongList.Sum());
+        Value("sum-nlong-enumerable", nlongQueue.Sum());
+        Value("sum-nfloat-array", nfloatArray.Sum());
+        Value("sum-nfloat-list", nfloatList.Sum());
+        Value("sum-nfloat-enumerable", nfloatQueue.Sum());
+        Value("sum-ndouble-array", ndoubleArray.Sum());
+        Value("sum-ndouble-list", ndoubleList.Sum());
+        Value("sum-ndouble-enumerable", ndoubleQueue.Sum());
+        Value("sum-ndecimal-array", ndecimalArray.Sum());
+        Value("sum-ndecimal-list", ndecimalList.Sum());
+        Value("sum-ndecimal-enumerable", ndecimalQueue.Sum());
+        Value("average-int-array", intArray.Average());
+        Value("average-int-list", intList.Average());
+        Value("average-int-enumerable", intQueue.Average());
+        Value("average-long-array", longArray.Average());
+        Value("average-long-list", longList.Average());
+        Value("average-long-enumerable", longQueue.Average());
+        Value("average-float-array", floatArray.Average());
+        Value("average-float-list", floatList.Average());
+        Value("average-float-enumerable", floatQueue.Average());
+        Value("average-double-array", doubleArray.Average());
+        Value("average-double-list", doubleList.Average());
+        Value("average-double-enumerable", doubleQueue.Average());
+        Value("average-decimal-array", decimalArray.Average());
+        Value("average-decimal-list", decimalList.Average());
+        Value("average-decimal-enumerable", decimalQueue.Average());
+        Value("average-nint-array", nintArray.Average());
+        Value("average-nint-list", nintList.Average());
+        Value("average-nint-enumerable", nintQueue.Average());
+        Value("average-nlong-array", nlongArray.Average());
+        Value("average-nlong-list", nlongList.Average());
+        Value("average-nlong-enumerable", nlongQueue.Average());
+        Value("average-nfloat-array", nfloatArray.Average());
+        Value("average-nfloat-list", nfloatList.Average());
+        Value("average-nfloat-enumerable", nfloatQueue.Average());
+        Value("average-ndouble-array", ndoubleArray.Average());
+        Value("average-ndouble-list", ndoubleList.Average());
+        Value("average-ndouble-enumerable", ndoubleQueue.Average());
+        Value("average-ndecimal-array", ndecimalArray.Average());
+        Value("average-ndecimal-list", ndecimalList.Average());
+        Value("average-ndecimal-enumerable", ndecimalQueue.Average());
+        Value("min-int-array", intArray.Min());
+        Value("min-int-list", intList.Min());
+        Value("min-int-enumerable", intQueue.Min());
+        Value("min-long-array", longArray.Min());
+        Value("min-long-list", longList.Min());
+        Value("min-long-enumerable", longQueue.Min());
+        Value("min-float-array", floatArray.Min());
+        Value("min-float-list", floatList.Min());
+        Value("min-float-enumerable", floatQueue.Min());
+        Value("min-double-array", doubleArray.Min());
+        Value("min-double-list", doubleList.Min());
+        Value("min-double-enumerable", doubleQueue.Min());
+        Value("min-decimal-array", decimalArray.Min());
+        Value("min-decimal-list", decimalList.Min());
+        Value("min-decimal-enumerable", decimalQueue.Min());
+        Value("min-nint-array", nintArray.Min());
+        Value("min-nint-list", nintList.Min());
+        Value("min-nint-enumerable", nintQueue.Min());
+        Value("min-nlong-array", nlongArray.Min());
+        Value("min-nlong-list", nlongList.Min());
+        Value("min-nlong-enumerable", nlongQueue.Min());
+        Value("min-nfloat-array", nfloatArray.Min());
+        Value("min-nfloat-list", nfloatList.Min());
+        Value("min-nfloat-enumerable", nfloatQueue.Min());
+        Value("min-ndouble-array", ndoubleArray.Min());
+        Value("min-ndouble-list", ndoubleList.Min());
+        Value("min-ndouble-enumerable", ndoubleQueue.Min());
+        Value("min-ndecimal-array", ndecimalArray.Min());
+        Value("min-ndecimal-list", ndecimalList.Min());
+        Value("min-ndecimal-enumerable", ndecimalQueue.Min());
+        Value("max-int-array", intArray.Max());
+        Value("max-int-list", intList.Max());
+        Value("max-int-enumerable", intQueue.Max());
+        Value("max-long-array", longArray.Max());
+        Value("max-long-list", longList.Max());
+        Value("max-long-enumerable", longQueue.Max());
+        Value("max-float-array", floatArray.Max());
+        Value("max-float-list", floatList.Max());
+        Value("max-float-enumerable", floatQueue.Max());
+        Value("max-double-array", doubleArray.Max());
+        Value("max-double-list", doubleList.Max());
+        Value("max-double-enumerable", doubleQueue.Max());
+        Value("max-decimal-array", decimalArray.Max());
+        Value("max-decimal-list", decimalList.Max());
+        Value("max-decimal-enumerable", decimalQueue.Max());
+        Value("max-nint-array", nintArray.Max());
+        Value("max-nint-list", nintList.Max());
+        Value("max-nint-enumerable", nintQueue.Max());
+        Value("max-nlong-array", nlongArray.Max());
+        Value("max-nlong-list", nlongList.Max());
+        Value("max-nlong-enumerable", nlongQueue.Max());
+        Value("max-nfloat-array", nfloatArray.Max());
+        Value("max-nfloat-list", nfloatList.Max());
+        Value("max-nfloat-enumerable", nfloatQueue.Max());
+        Value("max-ndouble-array", ndoubleArray.Max());
+        Value("max-ndouble-list", ndoubleList.Max());
+        Value("max-ndouble-enumerable", ndoubleQueue.Max());
+        Value("max-ndecimal-array", ndecimalArray.Max());
+        Value("max-ndecimal-list", ndecimalList.Max());
+        Value("max-ndecimal-enumerable", ndecimalQueue.Max());
 
         Value("sum-int-selector-array", nums.Sum(x => x.I));
         Value("sum-int-selector-list", numList.Sum(x => x.I));
@@ -289,18 +289,18 @@ internal static partial class Program
         var overflowLongs = new[] { long.MaxValue, 1L };
         var overflowDecimals = new[] { decimal.MaxValue, 1m };
         var bigInts = new[] { int.MaxValue, int.MaxValue, int.MaxValue };
-        Outcome("sum-int-overflow", () => overflowInts.Sum()); // fallback
-        Outcome("sum-long-overflow", () => overflowLongs.Sum()); // fallback
-        Outcome("sum-decimal-overflow", () => overflowDecimals.Sum()); // fallback
-        Outcome("sum-int-transient-short", () => transientShort.Sum()); // fallback
-        Outcome("sum-int-transient-array", () => transientInts.Sum()); // fallback
-        Outcome("sum-int-transient-list", () => transientIntList.Sum()); // fallback
-        Outcome("sum-long-transient-array", () => transientLongs.Sum()); // fallback
+        Outcome("sum-int-overflow", () => overflowInts.Sum());
+        Outcome("sum-long-overflow", () => overflowLongs.Sum());
+        Outcome("sum-decimal-overflow", () => overflowDecimals.Sum());
+        Outcome("sum-int-transient-short", () => transientShort.Sum());
+        Outcome("sum-int-transient-array", () => transientInts.Sum());
+        Outcome("sum-int-transient-list", () => transientIntList.Sum());
+        Outcome("sum-long-transient-array", () => transientLongs.Sum());
         Outcome("sum-int-transient-selector", () => transientInts.Sum(x => x));
-        Outcome("average-int-large", () => bigInts.Average()); // fallback
-        Outcome("average-long-overflow", () => overflowLongs.Average()); // fallback
-        Outcome("average-long-transient", () => transientLongs.Average()); // fallback
-        Outcome("sum-nint-overflow", () => new int?[] { int.MaxValue, null, 1 }.Sum()); // fallback
+        Outcome("average-int-large", () => bigInts.Average());
+        Outcome("average-long-overflow", () => overflowLongs.Average());
+        Outcome("average-long-transient", () => transientLongs.Average());
+        Outcome("sum-nint-overflow", () => new int?[] { int.MaxValue, null, 1 }.Sum());
         Outcome("sum-int-selector-overflow", () => nums.Sum(x => x.I == 5 ? int.MaxValue : x.I == 8 ? 8 : x.I));
 
         // Floating point: sequential accumulation (float sums accumulate in double), NaN and signed zero in short and vector-length arrays
@@ -309,12 +309,12 @@ internal static partial class Program
         for (var i = 0; i < doubleOrder.Length; i++) doubleOrder[i] = i % 4 == 0 ? 1e16 : i % 4 == 1 ? 1.0 : i % 4 == 2 ? -1e16 : 0.1;
         var floatOrder = new float[64];
         for (var i = 0; i < floatOrder.Length; i++) floatOrder[i] = i % 4 == 0 ? 1e8f : i % 4 == 1 ? 1.1f : i % 4 == 2 ? -1e8f : 0.3f;
-        Value("sum-float-double-accumulator", floatSum.Sum()); // fallback
-        Value("sum-double-order-vector-length", doubleOrder.Sum()); // fallback
-        Value("sum-float-order-vector-length", floatOrder.Sum()); // fallback
-        Value("average-double-order-vector-length", doubleOrder.Average()); // fallback
-        Value("average-float-order-vector-length", floatOrder.Average()); // fallback
-        Value("sum-double-order-list", new List<double>(doubleOrder).Sum()); // fallback
+        Value("sum-float-double-accumulator", floatSum.Sum());
+        Value("sum-double-order-vector-length", doubleOrder.Sum());
+        Value("sum-float-order-vector-length", floatOrder.Sum());
+        Value("average-double-order-vector-length", doubleOrder.Average());
+        Value("average-float-order-vector-length", floatOrder.Average());
+        Value("sum-double-order-list", new List<double>(doubleOrder).Sum());
         Value("sum-double-order-selector", doubleOrder.Sum(x => x));
         double[] zerosAB = { 0.0, -0.0 }, zerosBA = { -0.0, 0.0 }, nanFirst = { double.NaN, 1, 2 }, nanMiddle = { 1, double.NaN, 2 }, nanLast = { 1, 2, double.NaN };
         float[] fZerosAB = { 0f, -0f }, fZerosBA = { -0f, 0f }, fNanFirst = { float.NaN, 1, 2 }, fNanMiddle = { 1, float.NaN, 2 }, fNanLast = { 1, 2, float.NaN };
@@ -322,44 +322,44 @@ internal static partial class Program
         for (var i = 0; i < zerosLong.Length; i++) { zerosLong[i] = i == 9 ? -0.0 : i == 40 ? 0.0 : i + 1; nanLong[i] = i == 33 ? double.NaN : i - 20; fZerosLong[i] = i == 9 ? -0f : i == 40 ? 0f : i + 1; fNanLong[i] = i == 33 ? float.NaN : i - 20; }
         var zerosFirstLong = new double[64]; var zerosOnlyLong = new double[64];
         for (var i = 0; i < zerosFirstLong.Length; i++) { zerosFirstLong[i] = i == 0 ? 0.0 : i == 50 ? -0.0 : 5; zerosOnlyLong[i] = i % 2 == 0 ? 0.0 : -0.0; }
-        Value("min-double-zeros-ab", zerosAB.Min()); Value("min-double-zeros-ba", zerosBA.Min()); Value("max-double-zeros-ab", zerosAB.Max()); Value("max-double-zeros-ba", zerosBA.Max()); // fallback
-        Value("min-float-zeros-ab", fZerosAB.Min()); Value("min-float-zeros-ba", fZerosBA.Min()); Value("max-float-zeros-ab", fZerosAB.Max()); Value("max-float-zeros-ba", fZerosBA.Max()); // fallback
-        Value("min-double-nan-first", nanFirst.Min()); Value("min-double-nan-middle", nanMiddle.Min()); Value("min-double-nan-last", nanLast.Min()); // fallback
-        Value("max-double-nan-first", nanFirst.Max()); Value("max-double-nan-middle", nanMiddle.Max()); Value("max-double-nan-last", nanLast.Max()); // fallback
-        Value("min-float-nan-first", fNanFirst.Min()); Value("min-float-nan-middle", fNanMiddle.Min()); Value("min-float-nan-last", fNanLast.Min()); // fallback
-        Value("max-float-nan-first", fNanFirst.Max()); Value("max-float-nan-middle", fNanMiddle.Max()); Value("max-float-nan-last", fNanLast.Max()); // fallback
-        Value("min-double-zeros-long", zerosLong.Min()); Value("max-double-zeros-long", zerosLong.Max()); Value("min-float-zeros-long", fZerosLong.Min()); Value("max-float-zeros-long", fZerosLong.Max()); // fallback
-        Value("min-double-zeros-first-long", zerosFirstLong.Min()); Value("max-double-zeros-first-long", zerosFirstLong.Max()); Value("min-double-zeros-only-long", zerosOnlyLong.Min()); Value("max-double-zeros-only-long", zerosOnlyLong.Max()); // fallback
-        Value("min-double-nan-long", nanLong.Min()); Value("max-double-nan-long", nanLong.Max()); Value("min-float-nan-long", fNanLong.Min()); Value("max-float-nan-long", fNanLong.Max()); // fallback
-        Value("min-double-zeros-long-list", new List<double>(zerosLong).Min()); Value("max-double-zeros-long-list", new List<double>(zerosLong).Max()); // fallback
-        Value("min-double-nan-long-list", new List<double>(nanLong).Min()); Value("max-double-nan-long-list", new List<double>(nanLong).Max()); // fallback
+        Value("min-double-zeros-ab", zerosAB.Min()); Value("min-double-zeros-ba", zerosBA.Min()); Value("max-double-zeros-ab", zerosAB.Max()); Value("max-double-zeros-ba", zerosBA.Max());
+        Value("min-float-zeros-ab", fZerosAB.Min()); Value("min-float-zeros-ba", fZerosBA.Min()); Value("max-float-zeros-ab", fZerosAB.Max()); Value("max-float-zeros-ba", fZerosBA.Max());
+        Value("min-double-nan-first", nanFirst.Min()); Value("min-double-nan-middle", nanMiddle.Min()); Value("min-double-nan-last", nanLast.Min());
+        Value("max-double-nan-first", nanFirst.Max()); Value("max-double-nan-middle", nanMiddle.Max()); Value("max-double-nan-last", nanLast.Max());
+        Value("min-float-nan-first", fNanFirst.Min()); Value("min-float-nan-middle", fNanMiddle.Min()); Value("min-float-nan-last", fNanLast.Min());
+        Value("max-float-nan-first", fNanFirst.Max()); Value("max-float-nan-middle", fNanMiddle.Max()); Value("max-float-nan-last", fNanLast.Max());
+        Value("min-double-zeros-long", zerosLong.Min()); Value("max-double-zeros-long", zerosLong.Max()); Value("min-float-zeros-long", fZerosLong.Min()); Value("max-float-zeros-long", fZerosLong.Max());
+        Value("min-double-zeros-first-long", zerosFirstLong.Min()); Value("max-double-zeros-first-long", zerosFirstLong.Max()); Value("min-double-zeros-only-long", zerosOnlyLong.Min()); Value("max-double-zeros-only-long", zerosOnlyLong.Max());
+        Value("min-double-nan-long", nanLong.Min()); Value("max-double-nan-long", nanLong.Max()); Value("min-float-nan-long", fNanLong.Min()); Value("max-float-nan-long", fNanLong.Max());
+        Value("min-double-zeros-long-list", new List<double>(zerosLong).Min()); Value("max-double-zeros-long-list", new List<double>(zerosLong).Max());
+        Value("min-double-nan-long-list", new List<double>(nanLong).Min()); Value("max-double-nan-long-list", new List<double>(nanLong).Max());
         Value("min-double-zeros-where", zerosAB.Where(x => true).Min()); Value("max-double-zeros-where", zerosBA.Where(x => true).Max());
         Value("min-double-zeros-long-where", zerosLong.Where(x => true).Min()); Value("max-double-zeros-long-where", zerosLong.Where(x => true).Max());
         Value("min-double-nan-long-where", nanLong.Where(x => true).Min()); Value("max-double-nan-long-where", nanLong.Where(x => true).Max());
         Value("min-double-zeros-selector", zerosLong.Min(x => x)); Value("max-double-zeros-selector", zerosLong.Max(x => x));
-        Value("sum-double-infinity", new[] { double.PositiveInfinity, double.NegativeInfinity, 1.0 }.Sum()); // fallback
-        Value("average-double-nan", nanMiddle.Average()); // fallback
-        Value("min-ndouble-nan", new double?[] { 1, double.NaN, null }.Min()); Value("max-ndouble-nan", new double?[] { double.NaN, 1, null }.Max()); // fallback
+        Value("sum-double-infinity", new[] { double.PositiveInfinity, double.NegativeInfinity, 1.0 }.Sum());
+        Value("average-double-nan", nanMiddle.Average());
+        Value("min-ndouble-nan", new double?[] { 1, double.NaN, null }.Min()); Value("max-ndouble-nan", new double?[] { double.NaN, 1, null }.Max());
 
         // Empty sequences and nulls
         var noInts = new int[0]; var noLongs = new long[0]; var noFloats = new float[0]; var noDoubles = new double[0]; var noDecimals = new decimal[0];
         var noNInts = new int?[0]; var noNDoubles = new double?[0]; var noList = new List<int>(); var noNums = new Num[0]; var onlyNulls = new int?[] { null, null };
-        Outcome("sum-int-empty", () => noInts.Sum()); Outcome("sum-double-empty", () => noDoubles.Sum()); Outcome("sum-decimal-empty", () => noDecimals.Sum()); Outcome("sum-nint-empty", () => noNInts.Sum()); // fallback
-        Outcome("average-int-empty", () => noInts.Average()); Outcome("average-long-empty", () => noLongs.Average()); Outcome("average-float-empty", () => noFloats.Average()); // fallback
-        Outcome("average-double-empty", () => noDoubles.Average()); Outcome("average-decimal-empty", () => noDecimals.Average()); Outcome("average-nint-empty", () => noNInts.Average() == null); // fallback
-        Outcome("min-int-empty", () => noInts.Min()); Outcome("max-int-empty", () => noInts.Max()); Outcome("min-long-empty", () => noLongs.Min()); Outcome("max-long-empty", () => noLongs.Max()); // fallback
-        Outcome("min-float-empty", () => noFloats.Min()); Outcome("max-float-empty", () => noFloats.Max()); Outcome("min-double-empty", () => noDoubles.Min()); Outcome("max-double-empty", () => noDoubles.Max()); // fallback
-        Outcome("min-decimal-empty", () => noDecimals.Min()); Outcome("max-decimal-empty", () => noDecimals.Max()); // fallback
-        Outcome("min-nint-empty", () => noNInts.Min() == null); Outcome("max-ndouble-empty", () => noNDoubles.Max() == null); // fallback
-        Outcome("min-int-empty-list", () => noList.Min()); Outcome("average-int-empty-list", () => noList.Average()); Outcome("sum-int-empty-list", () => noList.Sum()); // fallback
+        Outcome("sum-int-empty", () => noInts.Sum()); Outcome("sum-double-empty", () => noDoubles.Sum()); Outcome("sum-decimal-empty", () => noDecimals.Sum()); Outcome("sum-nint-empty", () => noNInts.Sum());
+        Outcome("average-int-empty", () => noInts.Average()); Outcome("average-long-empty", () => noLongs.Average()); Outcome("average-float-empty", () => noFloats.Average());
+        Outcome("average-double-empty", () => noDoubles.Average()); Outcome("average-decimal-empty", () => noDecimals.Average()); Outcome("average-nint-empty", () => noNInts.Average() == null);
+        Outcome("min-int-empty", () => noInts.Min()); Outcome("max-int-empty", () => noInts.Max()); Outcome("min-long-empty", () => noLongs.Min()); Outcome("max-long-empty", () => noLongs.Max());
+        Outcome("min-float-empty", () => noFloats.Min()); Outcome("max-float-empty", () => noFloats.Max()); Outcome("min-double-empty", () => noDoubles.Min()); Outcome("max-double-empty", () => noDoubles.Max());
+        Outcome("min-decimal-empty", () => noDecimals.Min()); Outcome("max-decimal-empty", () => noDecimals.Max());
+        Outcome("min-nint-empty", () => noNInts.Min() == null); Outcome("max-ndouble-empty", () => noNDoubles.Max() == null);
+        Outcome("min-int-empty-list", () => noList.Min()); Outcome("average-int-empty-list", () => noList.Average()); Outcome("sum-int-empty-list", () => noList.Sum());
         Outcome("min-selector-empty", () => noNums.Min(x => x.I)); Outcome("max-selector-empty", () => noNums.Max(x => x.D)); Outcome("average-selector-empty", () => noNums.Average(x => x.L)); Outcome("sum-selector-empty", () => noNums.Sum(x => x.M));
         Outcome("min-nselector-empty", () => noNums.Min(x => x.NI) == null); Outcome("average-nselector-empty", () => noNums.Average(x => x.ND) == null);
-        Outcome("sum-nint-only-nulls", () => onlyNulls.Sum()); Outcome("average-nint-only-nulls", () => onlyNulls.Average() == null); Outcome("min-nint-only-nulls", () => onlyNulls.Min() == null); // fallback
-        Outcome("sum-null-source", () => ((int[])null).Sum()); Outcome("average-null-source", () => ((long[])null).Average()); Outcome("min-null-source", () => ((double[])null).Min()); // fallback
-        Outcome("max-null-source", () => ((decimal[])null).Max()); Outcome("sum-null-list", () => ((List<int>)null).Sum()); Outcome("min-null-enumerable", () => ((IEnumerable<float>)null).Min()); // fallback
+        Outcome("sum-nint-only-nulls", () => onlyNulls.Sum()); Outcome("average-nint-only-nulls", () => onlyNulls.Average() == null); Outcome("min-nint-only-nulls", () => onlyNulls.Min() == null);
+        Outcome("sum-null-source", () => ((int[])null).Sum()); Outcome("average-null-source", () => ((long[])null).Average()); Outcome("min-null-source", () => ((double[])null).Min());
+        Outcome("max-null-source", () => ((decimal[])null).Max()); Outcome("sum-null-list", () => ((List<int>)null).Sum()); Outcome("min-null-enumerable", () => ((IEnumerable<float>)null).Min());
         Outcome("sum-null-source-selector", () => ((Num[])null).Sum(x => x.I)); Outcome("max-null-source-selector", () => ((List<Num>)null).Max(x => x.F));
         Func<Num, int> noSelector = null;
-        Outcome("sum-null-selector", () => nums.Sum(noSelector)); Outcome("min-null-selector", () => numList.Min(noSelector)); Outcome("average-null-selector", () => nums.Average(noSelector)); // fallback
+        Outcome("sum-null-selector", () => nums.Sum(noSelector)); Outcome("min-null-selector", () => numList.Min(noSelector)); Outcome("average-null-selector", () => nums.Average(noSelector));
 
         // The selector changes the list it reads (a numeric selector over a List<T> is read by the BCL through the list enumerator, so it throws InvalidOperationException exactly as the generated loop does)
         Outcome("sum-selector-list-mutation", () => { var changing = new List<int> { 1, 2, 3 }; return changing.Sum(x => { if (x == 1) changing.Add(9); return x; }); });
@@ -375,11 +375,11 @@ internal static partial class Program
         Value("min-select-float", numQueue.Select(x => x.F * 2).Min());
         Value("max-where-nullable-double", numList.Where(x => x.I > 0).Max(x => x.ND));
         Value("sum-take-ndecimal", nums.Take(4).Sum(x => x.NM));
-        Value("average-skip-int", intList.Skip(1).Average()); // fallback
-        Value("sum-decimal-scale", new[] { 1.10m, 2.205m }.Sum()); // fallback
-        Value("average-decimal-repeating", new[] { 1m, 2m, 2m }.Average()); // fallback
-        Value("average-float-rounding", new[] { 1f, 2f, 2f }.Average()); // fallback
-        Value("average-int-fraction", new[] { 1, 2 }.Average()); // fallback
+        Value("average-skip-int", intList.Skip(1).Average());
+        Value("sum-decimal-scale", new[] { 1.10m, 2.205m }.Sum());
+        Value("average-decimal-repeating", new[] { 1m, 2m, 2m }.Average());
+        Value("average-float-rounding", new[] { 1f, 2f, 2f }.Average());
+        Value("average-int-fraction", new[] { 1, 2 }.Average());
         Value("sum-long-beyond-int", new[] { int.MaxValue, int.MaxValue }.Sum(x => (long)x));
     }
 }

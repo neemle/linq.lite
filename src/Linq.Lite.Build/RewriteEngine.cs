@@ -60,8 +60,21 @@ internal sealed class RewriteEngine
         return failures.Length == 0;
     }
 
+    // The report field `lambdas` of a compiled site: none, inlined, delegate, partial, or retried (inlined helper that did not compile, delegates used instead).
+    private static string Lambdas(bool retried) => retried && QueryPlanner.LambdaStrategy != "none" ? "retried" : QueryPlanner.LambdaStrategy;
+
+    private static bool RetryWithoutInlining(InvocationExpressionSyntax node, SemanticModel model, int id, out ExpressionSyntax? expression, out string? helper)
+    {
+        QueryPlanner.InlineLambdas = false;
+        QueryPlanner.ResetLambdaStrategy();
+        try { return QueryPlanner.TryRewrite(node, model, id, out expression, out helper, out _); }
+        finally { QueryPlanner.InlineLambdas = true; }
+    }
+
     internal void Run()
     {
+        // The baseline run only reports statuses and compiles nothing, so it needs no inlined helpers.
+        QueryPlanner.InlineLambdas = !baseline;
         if (!baseline) foreach (var original in Compilation.SyntaxTrees.ToArray()) LowerQueries(original);
         foreach (var original in Compilation.SyntaxTrees.ToArray()) RewriteRoots(original);
     }
@@ -89,15 +102,24 @@ internal sealed class RewriteEngine
             var candidateCompilation = Compilation.ReplaceSyntaxTree(tree, candidateTree);
             var candidateRoot = candidateTree.GetRoot().GetAnnotatedNodes(marker).OfType<InvocationExpressionSyntax>().Single();
             var operators = QueryPlanner.Operators(candidateRoot, candidateCompilation.GetSemanticModel(candidateTree));
+            QueryPlanner.ResetLambdaStrategy();
             if (!QueryPlanner.TryRewrite(candidateRoot, candidateCompilation.GetSemanticModel(candidateTree), Helpers.Count, out var expression, out var helper, out var reason)) { queryReasons[key] = reason; continue; }
             var rewrittenRoot = candidateTree.GetRoot().ReplaceNode(candidateRoot, expression!.WithTriviaFrom(target));
-            if (!Compiles(candidateCompilation, candidateTree, rewrittenRoot, helper!, target.SpanStart)) { queryReasons[key] = "lowered query helper could not be compiled"; continue; }
+            var retried = false;
+            if (!Compiles(candidateCompilation, candidateTree, rewrittenRoot, helper!, target.SpanStart))
+            {
+                // The helper with its lambdas moved in did not bind: keep the delegates for this site and try again.
+                if (!QueryPlanner.InlineLambdas || !RetryWithoutInlining(candidateRoot, candidateCompilation.GetSemanticModel(candidateTree), Helpers.Count, out expression, out helper)) { queryReasons[key] = "lowered query helper could not be compiled"; continue; }
+                retried = true;
+                rewrittenRoot = candidateTree.GetRoot().ReplaceNode(candidateRoot, expression!.WithTriviaFrom(target));
+                if (!Compiles(candidateCompilation, candidateTree, rewrittenRoot, helper!, target.SpanStart)) { queryReasons[key] = "lowered query helper could not be compiled"; continue; }
+            }
             var rewritten = candidateTree.WithRootAndOptions(rewrittenRoot, candidateTree.Options);
             Compilation = candidateCompilation.ReplaceSyntaxTree(candidateTree, rewritten);
             tree = rewritten;
             Helpers.Add(helper!);
             RewrittenPaths.Add(tree.FilePath);
-            Records.Add(new { location = key, status = "Compiled", reason, allocation = "GeneratedLoop", rule = "FUSED-LOOP", family = "sync", operators, clauses = Clauses(query), context });
+            Records.Add(new { location = key, status = "Compiled", reason, allocation = "GeneratedLoop", rule = "FUSED-LOOP", family = "sync", lambdas = Lambdas(retried), operators, clauses = Clauses(query), context });
         }
     }
 
@@ -118,19 +140,36 @@ internal sealed class RewriteEngine
             {
                 // The outer site is not planned again after an inner site changed it: it stays original, and the report must still list it (FR-050).
                 var lost = originals[span];
-                Records.Add(new { location = lost.Location, status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = "an inner query inside this site was rewritten first; the outer site is not planned again (BCL)", allocation = "ExternalUnknown", rule = "none", family = lost.Family, operators = lost.Operators, clauses = Array.Empty<string>(), context = lost.Context });
+                Records.Add(new { location = lost.Location, status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = "an inner query inside this site was rewritten first; the outer site is not planned again (BCL)", allocation = "ExternalUnknown", rule = "none", family = lost.Family, lambdas = "none", operators = lost.Operators, clauses = Array.Empty<string>(), context = lost.Context });
                 continue;
             }
             model = Compilation.GetSemanticModel(tree);
             var operators = QueryPlanner.Operators(node, model);
+            QueryPlanner.ResetLambdaStrategy();
             var supported = QueryPlanner.TryRewrite(node, model, Helpers.Count, out var expression, out var helper, out var reason);
             var family = FamilyOf(node, model);
             // A family without a lowering (Queryable, PLINQ, async): Soft keeps the call, Strict refuses it (LL1001); the planner is not asked to explain it.
             if (!supported && family != "sync") reason = "family-not-lowered";
             var rewrittenRoot = supported ? root.ReplaceNode(node, expression!.WithTriviaFrom(node)) : root;
-            if (supported && !baseline && !Compiles(Compilation, tree, rewrittenRoot, helper!, node.SpanStart)) { supported = false; reason = "generated helper could not be compiled" + (TrialFailure.Contains("CS86", StringComparison.Ordinal) ? TrialFailure : ""); }
+            var retried = false;
+            if (supported && !baseline)
+            {
+                // One trial for the planned helper; a helper with its lambdas moved in that did not bind is planned again with the delegates and tried once more.
+                var bound = Compiles(Compilation, tree, rewrittenRoot, helper!, node.SpanStart);
+                if (!bound && QueryPlanner.InlineLambdas)
+                {
+                    if (RetryWithoutInlining(node, model, Helpers.Count, out expression, out helper))
+                    {
+                        retried = true;
+                        rewrittenRoot = root.ReplaceNode(node, expression!.WithTriviaFrom(node));
+                        bound = Compiles(Compilation, tree, rewrittenRoot, helper!, node.SpanStart);
+                    }
+                    else supported = false;
+                }
+                if (supported && !bound) { supported = false; reason = "generated helper could not be compiled" + (TrialFailure.Contains("CS86", StringComparison.Ordinal) ? TrialFailure : ""); }
+            }
             var status = baseline ? "Baseline" : supported ? "Compiled" : mode == "Strict" ? "Error" : "Fallback";
-            Records.Add(new { location = Location(tree, node), status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none", family, operators, clauses = Array.Empty<string>(), context = Context(node, model) });
+            Records.Add(new { location = Location(tree, node), status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none", family, lambdas = supported && !baseline ? Lambdas(retried) : "none", operators, clauses = Array.Empty<string>(), context = Context(node, model) });
             if (!supported || baseline) continue;
             var rewritten = tree.WithRootAndOptions(rewrittenRoot, tree.Options);
             Compilation = Compilation.ReplaceSyntaxTree(tree, rewritten);
@@ -140,9 +179,9 @@ internal sealed class RewriteEngine
         }
         model = Compilation.GetSemanticModel(tree);
         foreach (var query in tree.GetRoot().DescendantNodes().OfType<QueryExpressionSyntax>())
-            Records.Add(new { location = Location(tree, query), status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = queryReasons.GetValueOrDefault(Location(tree, query)) ?? "query-expression lowering is not supported", allocation = "ExternalUnknown", rule = "none", family = "sync", operators = Array.Empty<string>(), clauses = Clauses(query), context = Context(query, model) });
+            Records.Add(new { location = Location(tree, query), status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = queryReasons.GetValueOrDefault(Location(tree, query)) ?? "query-expression lowering is not supported", allocation = "ExternalUnknown", rule = "none", family = "sync", lambdas = "none", operators = Array.Empty<string>(), clauses = Clauses(query), context = Context(query, model) });
         foreach (var expression in MethodGroups(tree, model))
-            Records.Add(new { location = Location(tree, expression), status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = "LINQ method group cannot be rewritten", allocation = "ExternalUnknown", rule = "none", family = FamilyOf(expression, model), operators = model.GetSymbolInfo(expression).Symbol is IMethodSymbol group ? new[] { QueryPlanner.Signature(group) } : Array.Empty<string>(), clauses = Array.Empty<string>(), context = Context(expression, model) });
+            Records.Add(new { location = Location(tree, expression), status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = "LINQ method group cannot be rewritten", allocation = "ExternalUnknown", rule = "none", family = FamilyOf(expression, model), lambdas = "none", operators = model.GetSymbolInfo(expression).Symbol is IMethodSymbol group ? new[] { QueryPlanner.Signature(group) } : Array.Empty<string>(), clauses = Array.Empty<string>(), context = Context(expression, model) });
     }
 
     // The family of a site: sync unless the chain holds a call of another framework LINQ class (a PLINQ or async link below a sync tail makes the whole site not lowered).

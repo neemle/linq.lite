@@ -4,7 +4,7 @@ Requirement of the user (recorded on LINQ-97): the library result is real Native
 
 ## Design
 
-- Demo: `samples/LinqLiteDemo` (rewritten by the Linq.Lite build host, Soft) and its twin `samples/LinqLiteDemoBaseline` (the same `Program.cs` through plain System.Linq). 25 workloads: 20 over the compiled operator families (including `union-toarray`) and 5 that stay on the BCL by design (`append-sum`, `union-sum`, `sequenceequal`, `tolookup-count`, `chunk-count`; the benchmark gate pins exactly these); `Program.cs` also holds the benchmark mode (`bench`) and an instruction-counting mode (`instr`). The negative control `samples/AotNegative` builds a generic type from a runtime type and must fail to publish.
+- Demo: `samples/LinqLiteDemo` (rewritten by the Linq.Lite build host, Soft) and its twin `samples/LinqLiteDemoBaseline` (the same `Program.cs` through plain System.Linq). Workloads over the compiled operator families (including `union-toarray` and rows that read variables of the demo's method) and workloads that stay on the BCL on purpose (marked in their declaration with `// kept on the BCL by design`; the benchmark gate accepts a fallback only where that marker is); `Program.cs` also holds the benchmark mode (`bench`) and an instruction-counting mode (`instr`). The negative control `samples/AotNegative` builds a generic type from a runtime type and must fail to publish.
 - Recipe: `docker/aot/Dockerfile`, one multi-stage file, the only Dockerfile of the tree (a recorded exception of the tripwire; the previous apt-based Dockerfile, `aot-bootstrap`, `aot-proof` and the machine-local image record are gone). The build context is the repository root filtered by `docker/aot/Dockerfile.dockerignore` (only `global.json`, `Directory.Build.props`, `build/`, `src/Linq.Lite.Build/`, `samples/`).
 - Build stage image (verified to exist, not assumed): `mcr.microsoft.com/dotnet/sdk:10.0.100-alpine3.22-aot@sha256:cef9de08b4c93f6c6ae0aca4e5297432827ec2c6c36d4610a40b27161dbcb026` (the multi-architecture index digest; linux/amd64 `a646fd85...`, linux/arm64 `41e2aebb...`). It is the Alpine (musl) NativeAOT variant of the SDK pinned in `global.json` (10.0.100, `rollForward: disable`); its image history shows `apk add build-base clang zlib-dev`, and `readelf`, `objdump` and `nm` (binutils) are present. The digest is the constant `Pin.AotImageRef` in `docker/test/runner/Pin.cs`, repeated in the Dockerfile; the self-check asserts that the two agree and that the final stages are `FROM scratch`.
 - Static linking: a glibc executable cannot be linked fully statically by the NativeAOT toolchain, so the runtime identifier is `linux-musl-x64` (`linux-musl-arm64` on an arm64 docker host) with `-p:PublishAot=true -p:StaticExecutable=true`. The ILCompiler and runtime packs come from nuget.org in the build stage (the network use of the build stage; `NuGetAudit` is off for the demo projects because the advisory feed flags `Microsoft.DotNet.ILCompiler 10.0.0`; the same package was already part of the LINQ-24 intake). The rewrite host is built normally first and reused by the AOT publish (`LinqLiteUseExistingHost`), as before.
@@ -20,7 +20,7 @@ Requirement of the user (recorded on LINQ-97): the library result is real Native
 
 ## Evidence
 
-Local run on an arm64 docker host (Docker Desktop, 2026-12-07), `linux-musl-arm64`, from a checkout of `berserk-run`:
+Unverified hint, not evidence: one earlier run on an arm64 docker host (Docker Desktop, 2026-12-07), `linux-musl-arm64`, from a checkout of `berserk-run`; the hosted `aot-demo` job (amd64) is the evidence:
 
 ```text
 AOT-DEMO: negative control failed to publish with IL3050 as required
@@ -30,7 +30,7 @@ AOT-DEMO: plain image 2257346 bytes, binary 1518840 bytes, layers 1, ELF: aarch6
 AOT-DEMO: PASS (static native binary, FROM scratch, output equal to the plain build)
 ```
 
-The whole `aot-demo` run took about one minute with the base image already pulled. The amd64 result (`linux-musl-x64`, the hosted runner) is recorded by the CI job `aot-demo`; AC-15 (the NativeAOT proof) is satisfied on arm64 by the run above and on amd64 by that job. The earlier arm64 glibc proof of ConsumerSample and ProviderContracts (LINQ-24, 2026-12-06) is superseded; the ProviderContracts native run is no longer part of the proof (residual).
+The amd64 result (`linux-musl-x64`, the hosted runner) is recorded by the CI job `aot-demo`; AC-15 (the NativeAOT proof) is satisfied by that hosted job; the arm64 run above is a hint only. The earlier arm64 glibc proof of ConsumerSample and ProviderContracts (LINQ-24, 2026-12-06) is superseded; the ProviderContracts native run is no longer part of the proof (residual).
 
 The first local benchmark (`artifacts/runner/linq-runner bench`, arm64, 8 logical processors) printed the report described in `docs/benchmarks.md`; it also caught a real finding: `Union(...).ToArray()` over two int arrays allocated 62752 bytes against 62720 for plain LINQ (32 bytes more). The cause (an operand array and enumerators) was fixed in batch 23 (both operands are read by index), and `union-toarray` is a demo workload again.
 

@@ -31,9 +31,9 @@ internal static partial class Program
         Outcome("list-single-pred", () => Show(la.Single(v => T("p", v) > 0))); Value("list-single-pred-log", TakeLog());
         Outcome("list-elementat", () => Show(la.ElementAt(2))); Value("list-elementat-log", TakeLog());
         Outcome("list-contains", () => Show(la.Contains(14))); Value("list-contains-log", TakeLog());
-        Outcome("list-sum", () => Show(la.Sum())); Value("list-sum-log", TakeLog()); // fallback
+        Outcome("list-sum", () => Show(la.Sum())); Value("list-sum-log", TakeLog());
         Outcome("list-sum-selector", () => Show(la.Sum(v => T("sel", v)))); Value("list-sum-selector-log", TakeLog());
-        Outcome("list-max", () => Show(la.Max())); Value("list-max-log", TakeLog()); // fallback
+        Outcome("list-max", () => Show(la.Max())); Value("list-max-log", TakeLog());
         Outcome("list-min-selector", () => Show(la.Min(v => T("sel", v)))); Value("list-min-selector-log", TakeLog());
         Outcome("list-average-selector", () => Show(la.Average(v => T("sel", v)))); Value("list-average-selector-log", TakeLog());
         Outcome("list-aggregate", () => Show(la.Aggregate((s, v) => T("ag", s + v)))); Value("list-aggregate-log", TakeLog());
@@ -57,15 +57,15 @@ internal static partial class Program
         Outcome("list-singleordefault-pred-default", () => Show(la.SingleOrDefault(v => T("p", v) > 100, -1))); Value("list-singleordefault-pred-default-log", TakeLog());
         Outcome("list-elementatordefault", () => Show(la.ElementAtOrDefault(20))); Value("list-elementatordefault-log", TakeLog());
         Outcome("list-max-selector", () => Show(la.Max(v => T("sel", v)))); Value("list-max-selector-log", TakeLog());
-        Outcome("list-min", () => Show(la.Min())); Value("list-min-log", TakeLog()); // fallback
-        Outcome("list-average", () => Show(la.Average())); Value("list-average-log", TakeLog()); // fallback
+        Outcome("list-min", () => Show(la.Min())); Value("list-min-log", TakeLog());
+        Outcome("list-average", () => Show(la.Average())); Value("list-average-log", TakeLog());
         Outcome("list-minby", () => Show(la.MinBy(v => T("mk", v % 3)))); Value("list-minby-log", TakeLog());
         Outcome("list-maxby", () => Show(la.MaxBy(v => T("mk", v % 3)))); Value("list-maxby-log", TakeLog());
         Outcome("list-todictionary-element", () => Show(la.ToDictionary(v => T("dk", v), v => T("de", v)))); Value("list-todictionary-element-log", TakeLog());
-        Outcome("list-tohashset-comparer", () => Show(la.ToHashSet(tc))); Value("list-tohashset-comparer-log", TakeLog()); // fallback
-        Outcome("list-tohashset-comparer-default", () => Show(la.ToHashSet(EqualityComparer<int>.Default))); Value("list-tohashset-comparer-default-log", TakeLog()); // fallback
+        Outcome("list-tohashset-comparer", () => Show(la.ToHashSet(tc))); Value("list-tohashset-comparer-log", TakeLog());
+        Outcome("list-tohashset-comparer-default", () => Show(la.ToHashSet(EqualityComparer<int>.Default))); Value("list-tohashset-comparer-default-log", TakeLog());
         Outcome("list-contains-comparer", () => Show(la.Contains(14, tc))); Value("list-contains-comparer-log", TakeLog());
-        Outcome("list-contains-comparer-default", () => Show(la.Contains(14, EqualityComparer<int>.Default))); Value("list-contains-comparer-default-log", TakeLog()); // fallback
-        Outcome("list-sequenceequal", () => Show(la.SequenceEqual(new[] { 4, 1, 3 }))); Value("list-sequenceequal-log", TakeLog()); // fallback
+        Outcome("list-contains-comparer-default", () => Show(la.Contains(14, EqualityComparer<int>.Default))); Value("list-contains-comparer-default-log", TakeLog());
+        Outcome("list-sequenceequal", () => Show(la.SequenceEqual(new[] { 4, 1, 3 }))); Value("list-sequenceequal-log", TakeLog());
     }
 }

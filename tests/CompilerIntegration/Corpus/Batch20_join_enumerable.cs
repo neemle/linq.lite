@@ -63,9 +63,9 @@ internal static partial class Program
         Outcome("join-enumerable-maxby", () => Show(ea.Join(eb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).MaxBy(v => T("mk", v % 3)))); Value("join-enumerable-maxby-log", TakeLog());
         Outcome("join-enumerable-todictionary-element", () => Show(ea.Join(eb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToDictionary(v => T("dk", v), v => T("de", v)))); Value("join-enumerable-todictionary-element-log", TakeLog());
         Outcome("join-enumerable-tohashset-comparer", () => Show(ea.Join(eb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToHashSet(tc))); Value("join-enumerable-tohashset-comparer-log", TakeLog());
-        Outcome("join-enumerable-tohashset-comparer-default", () => Show(ea.Join(eb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToHashSet(EqualityComparer<int>.Default))); Value("join-enumerable-tohashset-comparer-default-log", TakeLog()); // fallback
+        Outcome("join-enumerable-tohashset-comparer-default", () => Show(ea.Join(eb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToHashSet(EqualityComparer<int>.Default))); Value("join-enumerable-tohashset-comparer-default-log", TakeLog());
         Outcome("join-enumerable-contains-comparer", () => Show(ea.Join(eb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).Contains(14, tc))); Value("join-enumerable-contains-comparer-log", TakeLog());
-        Outcome("join-enumerable-contains-comparer-default", () => Show(ea.Join(eb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).Contains(14, EqualityComparer<int>.Default))); Value("join-enumerable-contains-comparer-default-log", TakeLog()); // fallback
-        Outcome("join-enumerable-sequenceequal", () => Show(ea.Join(eb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).SequenceEqual(new[] { 4, 1, 3 }))); Value("join-enumerable-sequenceequal-log", TakeLog()); // fallback
+        Outcome("join-enumerable-contains-comparer-default", () => Show(ea.Join(eb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).Contains(14, EqualityComparer<int>.Default))); Value("join-enumerable-contains-comparer-default-log", TakeLog());
+        Outcome("join-enumerable-sequenceequal", () => Show(ea.Join(eb, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).SequenceEqual(new[] { 4, 1, 3 }))); Value("join-enumerable-sequenceequal-log", TakeLog());
     }
 }

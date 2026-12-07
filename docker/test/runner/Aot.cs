@@ -177,6 +177,10 @@ internal static class Aot
         return (per.Sum(), ranges.Count, ranges.Select((r, i) => (r.Name, per[i])).Where(x => x.Item2 != 0).ToList());
     }
 
+    // The symbols of the generated query helpers and of the support types the rewriter emits (LinqLiteGenerated, LinqLiteGroup, LinqLiteGrouping, LinqLiteLookup, LinqLiteArrayBuilder); never the demo's own code, whose
+    // namespace and type names start with LinqLiteDemo.
+    internal static bool IsGeneratedSymbol(string name) => Regex.IsMatch(name, @"(?<![A-Za-z0-9])LinqLite(Generated|Grouping|Group|Lookup|ArrayBuilder)(?![A-Za-z])");
+
     private static Bench.StaticCounts Static()
     {
         string Tool(string binary, params string[] tool)
@@ -190,7 +194,7 @@ internal static class Aot
         var plainCode = Tool("/measure/baseline", "objdump", "-d", "--no-show-raw-insn");
         if (libraryDebug.Length == 0 || plainDebug.Length == 0 || libraryCode.Length == 0 || plainCode.Length == 0)
             return new Bench.StaticCounts("unavailable: nm or objdump could not read the binaries", 0, 0, 0, 0, []);
-        var lib = CountInstructions(libraryDebug, libraryCode, name => name.Contains("LinqLite", StringComparison.Ordinal));
+        var lib = CountInstructions(libraryDebug, libraryCode, IsGeneratedSymbol);
         var bcl = CountInstructions(plainDebug, plainCode, name => name.Contains("System_Linq_", StringComparison.Ordinal));
         return new Bench.StaticCounts("measured", lib.Instructions, lib.Symbols, bcl.Instructions, bcl.Symbols, lib.PerSymbol.OrderByDescending(x => x.Instructions).Take(40).ToList());
     }
@@ -201,6 +205,32 @@ internal static class Aot
     {
         try { return File.ReadLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("model name", StringComparison.Ordinal))?.Split(':', 2)[1].Trim() ?? "unknown"; }
         catch (Exception) { return "unknown"; }
+    }
+
+    // The last published report, for the change section: a file named artifacts/bench/previous.md if one is there (a local comparison), otherwise, inside GitHub Actions, latest.md of the `benchmarks` branch of the repository
+    // itself (a public repository: the fetch needs no credentials). Nothing is guessed: no report is no delta.
+    private static string? PreviousReport(string root)
+    {
+        try
+        {
+            var inActions = Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
+            // A local comparison file is for a local run only: inside GitHub Actions a file of the checked-out tree must never stand in for the published report.
+            var local = Path.Combine(root, "artifacts", "bench", "previous.md");
+            if (!inActions && File.Exists(local)) return File.ReadAllText(local);
+            var repository = Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") ?? string.Empty;
+            if (!inActions || !Regex.IsMatch(repository, @"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")) return null;
+            var directory = Path.Combine(Cli.TempBase(), "linq-bench-previous." + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(directory);
+            try
+            {
+                if (Git(directory, "init", "-q").Code != 0) return null;
+                if (Git(directory, "fetch", "-q", "--depth", "1", $"https://github.com/{repository}.git", "benchmarks").Code != 0) return null;
+                var shown = Git(directory, "show", "FETCH_HEAD:latest.md");
+                return shown.Code == 0 ? shown.Out : null;
+            }
+            finally { try { Directory.Delete(directory, true); } catch (Exception) { } }
+        }
+        catch (Exception) { return null; }
     }
 
     // Measures both images. Returns the Markdown report and whether the gate passed; the process exit code is decided by the caller.
@@ -245,7 +275,8 @@ internal static class Aot
             ["date (UTC)"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), ["runner"] = Facts("RUNNER_OS") + " " + Facts("RUNNER_ARCH") + ", image " + Facts("ImageOS") + " " + Facts("ImageVersion"),
             ["cpu"] = CpuModel() + ", " + Environment.ProcessorCount.ToString(CultureInfo.InvariantCulture) + " logical processors", ["docker host architecture"] = RuntimeInformation.OSArchitecture.ToString(), ["runtime identifier"] = rid,
         };
-        var report = Bench.Report(library, plain, dynamic, stat, facts, failures, statuses, evidence);
+        var previousText = PreviousReport(root);
+        var report = Bench.Report(library, plain, dynamic, stat, facts, failures, statuses, evidence, previousText == null ? null : Bench.ParsePrevious(previousText), previousRequested: true);
         Console.WriteLine(report);
         var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
         if (!string.IsNullOrEmpty(summary) && Path.IsPathRooted(summary))
@@ -307,8 +338,15 @@ internal static class Aot
                 }
                 Directory.CreateDirectory(Path.Combine(worktree, "history"));
                 File.WriteAllText(Path.Combine(worktree, "latest.md"), report);
+                // The documents the gate generated (conformance matrix, corpus status report) are informational and sit beside the report; a missing one is said, never invented.
+                foreach (var name in new[] { "spec-conformance.md", "corpus-status.md" })
+                {
+                    var source = new FileInfo(Path.Combine(root, "artifacts", "spec", name));
+                    if (source.Exists && source.LinkTarget == null && source.Length is > 0 and <= 16 * 1024 * 1024) File.WriteAllBytes(Path.Combine(worktree, name), File.ReadAllBytes(source.FullName));
+                    else Console.Error.WriteLine($"runner: {name} was not downloaded and is not published this time");
+                }
                 File.WriteAllText(Path.Combine(worktree, "history", stamp + "-" + sha + ".md"), report);
-                File.WriteAllText(Path.Combine(worktree, "README.md"), "# Linq.Lite benchmark reports\n\nGenerated by the `benchmark-publish` job of `.github/workflows/ci.yml` for every push to `main`; nothing else writes to this branch.\n`latest.md` is the newest report, `history/` keeps one file per run (UTC time and commit).\n");
+                File.WriteAllText(Path.Combine(worktree, "README.md"), "# Linq.Lite benchmark reports\n\nGenerated by the `benchmark-publish` job of `.github/workflows/ci.yml` for every push to `main`; nothing else writes to this branch.\n`latest.md` is the newest report, `history/` keeps one file per run (UTC time and commit).\n`spec-conformance.md` (the generated conformance matrix) and `corpus-status.md` (the status of every corpus site) come from the same run; they are informational and nothing compares them with a committed copy.\n");
                 var identity = new[] { "-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com" };
                 if (Git(worktree, [.. identity, "add", "-A"]).Code != 0) return 1;
                 var commit = Git(worktree, [.. identity, "commit", "-q", "-m", $"Benchmarks for {sha} (run {Environment.GetEnvironmentVariable("GITHUB_RUN_ID")})"]);

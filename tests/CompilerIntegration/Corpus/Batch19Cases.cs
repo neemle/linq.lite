@@ -67,11 +67,11 @@ internal static partial class Program
         int[] values = { 1, 2, 3 };
 
         // The group object: only overloads that consume it as IEnumerable<T> keep the query compiled
-        Line("group-object-concat", one.GroupBy(x => x).Select(g => string.Concat(g, "!")).ToArray()); // fallback
-        Line("group-object-concat-cast", values.GroupBy(x => x).Select(g => string.Concat(g, (object)"")).ToArray()); // fallback
+        Line("group-object-concat", one.GroupBy(x => x).Select(g => string.Concat(g, "!")).ToArray());
+        Line("group-object-concat-cast", values.GroupBy(x => x).Select(g => string.Concat(g, (object)"")).ToArray());
         Line("group-object-join-ienumerable", values.GroupBy(x => x % 2).Select(g => string.Join(",", g)).ToArray());
         Line("group-object-concat-ienumerable", values.GroupBy(x => x % 2).Select(g => string.Concat(g)).ToArray());
-        Line("groupjoin-object-concat", one.GroupJoin(one, x => x, y => y, (x, g) => string.Concat(g, "!")).ToArray()); // fallback
+        Line("groupjoin-object-concat", one.GroupJoin(one, x => x, y => y, (x, g) => string.Concat(g, "!")).ToArray());
         Line("groupjoin-object-join", values.GroupJoin(values, x => x % 2, y => y % 2, (x, g) => string.Join("+", g)).ToArray());
         // A GroupBy result selector gets the trimmed element array in the BCL, and the generated code passes the same
         Line("groupby-result-object", one.GroupBy(x => x, (key, g) => string.Concat(g, "!")).ToArray());
@@ -123,8 +123,8 @@ internal static partial class Program
         Line("forty-keys-one-hash", sixteen.GroupBy(x => x, new NegativeHashComparer()).Select(g => g.Key).ToArray()); Value("forty-keys-one-hash-log", TakeLog());
 
         // Operand and group guards (fallbacks that must stay)
-        Line("linq-operand", one.Join(Enumerable.Range(7, 1), x => x, y => y, (x, y) => x + y).ToArray()); // fallback
-        Line("group-member", one.GroupBy(x => x).Select(g => g.ToString()).ToArray()); // fallback
+        Line("linq-operand", one.Join(Enumerable.Range(7, 1), x => x, y => y, (x, y) => x + y).ToArray());
+        Line("group-member", one.GroupBy(x => x).Select(g => g.ToString()).ToArray());
         Line("group-member-key-tostring", one.GroupBy(x => x).Select(g => g.Key.ToString()).ToArray());
 
         // Group enumeration inside a result selector: the BCL hands an array, which string.Join walks without an enumerator

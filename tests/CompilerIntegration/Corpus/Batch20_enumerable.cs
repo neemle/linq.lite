@@ -18,10 +18,10 @@ internal static partial class Program
         IEnumerable<int> ea = a;
         IEnumerable<int> eb = b;
         IEqualityComparer<int> tc = new TraceComparer();
-        Outcome("enumerable-count", () => Show(ea.Count())); Value("enumerable-count-log", TakeLog()); // fallback
+        Outcome("enumerable-count", () => Show(ea.Count())); Value("enumerable-count-log", TakeLog());
         Outcome("enumerable-count-pred", () => Show(ea.Count(v => T("p", v) > 2))); Value("enumerable-count-pred-log", TakeLog());
-        Outcome("enumerable-longcount", () => Show(ea.LongCount())); Value("enumerable-longcount-log", TakeLog()); // fallback
-        Outcome("enumerable-any", () => Show(ea.Any())); Value("enumerable-any-log", TakeLog()); // fallback
+        Outcome("enumerable-longcount", () => Show(ea.LongCount())); Value("enumerable-longcount-log", TakeLog());
+        Outcome("enumerable-any", () => Show(ea.Any())); Value("enumerable-any-log", TakeLog());
         Outcome("enumerable-any-pred", () => Show(ea.Any(v => T("p", v) > 3))); Value("enumerable-any-pred-log", TakeLog());
         Outcome("enumerable-all", () => Show(ea.All(v => T("p", v) > 0))); Value("enumerable-all-log", TakeLog());
         Outcome("enumerable-first", () => Show(ea.First())); Value("enumerable-first-log", TakeLog());
@@ -31,9 +31,9 @@ internal static partial class Program
         Outcome("enumerable-single-pred", () => Show(ea.Single(v => T("p", v) > 0))); Value("enumerable-single-pred-log", TakeLog());
         Outcome("enumerable-elementat", () => Show(ea.ElementAt(2))); Value("enumerable-elementat-log", TakeLog());
         Outcome("enumerable-contains", () => Show(ea.Contains(14))); Value("enumerable-contains-log", TakeLog());
-        Outcome("enumerable-sum", () => Show(ea.Sum())); Value("enumerable-sum-log", TakeLog()); // fallback
+        Outcome("enumerable-sum", () => Show(ea.Sum())); Value("enumerable-sum-log", TakeLog());
         Outcome("enumerable-sum-selector", () => Show(ea.Sum(v => T("sel", v)))); Value("enumerable-sum-selector-log", TakeLog());
-        Outcome("enumerable-max", () => Show(ea.Max())); Value("enumerable-max-log", TakeLog()); // fallback
+        Outcome("enumerable-max", () => Show(ea.Max())); Value("enumerable-max-log", TakeLog());
         Outcome("enumerable-min-selector", () => Show(ea.Min(v => T("sel", v)))); Value("enumerable-min-selector-log", TakeLog());
         Outcome("enumerable-average-selector", () => Show(ea.Average(v => T("sel", v)))); Value("enumerable-average-selector-log", TakeLog());
         Outcome("enumerable-aggregate", () => Show(ea.Aggregate((s, v) => T("ag", s + v)))); Value("enumerable-aggregate-log", TakeLog());
@@ -57,15 +57,15 @@ internal static partial class Program
         Outcome("enumerable-singleordefault-pred-default", () => Show(ea.SingleOrDefault(v => T("p", v) > 100, -1))); Value("enumerable-singleordefault-pred-default-log", TakeLog());
         Outcome("enumerable-elementatordefault", () => Show(ea.ElementAtOrDefault(20))); Value("enumerable-elementatordefault-log", TakeLog());
         Outcome("enumerable-max-selector", () => Show(ea.Max(v => T("sel", v)))); Value("enumerable-max-selector-log", TakeLog());
-        Outcome("enumerable-min", () => Show(ea.Min())); Value("enumerable-min-log", TakeLog()); // fallback
-        Outcome("enumerable-average", () => Show(ea.Average())); Value("enumerable-average-log", TakeLog()); // fallback
+        Outcome("enumerable-min", () => Show(ea.Min())); Value("enumerable-min-log", TakeLog());
+        Outcome("enumerable-average", () => Show(ea.Average())); Value("enumerable-average-log", TakeLog());
         Outcome("enumerable-minby", () => Show(ea.MinBy(v => T("mk", v % 3)))); Value("enumerable-minby-log", TakeLog());
         Outcome("enumerable-maxby", () => Show(ea.MaxBy(v => T("mk", v % 3)))); Value("enumerable-maxby-log", TakeLog());
         Outcome("enumerable-todictionary-element", () => Show(ea.ToDictionary(v => T("dk", v), v => T("de", v)))); Value("enumerable-todictionary-element-log", TakeLog());
-        Outcome("enumerable-tohashset-comparer", () => Show(ea.ToHashSet(tc))); Value("enumerable-tohashset-comparer-log", TakeLog()); // fallback
-        Outcome("enumerable-tohashset-comparer-default", () => Show(ea.ToHashSet(EqualityComparer<int>.Default))); Value("enumerable-tohashset-comparer-default-log", TakeLog()); // fallback
+        Outcome("enumerable-tohashset-comparer", () => Show(ea.ToHashSet(tc))); Value("enumerable-tohashset-comparer-log", TakeLog());
+        Outcome("enumerable-tohashset-comparer-default", () => Show(ea.ToHashSet(EqualityComparer<int>.Default))); Value("enumerable-tohashset-comparer-default-log", TakeLog());
         Outcome("enumerable-contains-comparer", () => Show(ea.Contains(14, tc))); Value("enumerable-contains-comparer-log", TakeLog());
-        Outcome("enumerable-contains-comparer-default", () => Show(ea.Contains(14, EqualityComparer<int>.Default))); Value("enumerable-contains-comparer-default-log", TakeLog()); // fallback
-        Outcome("enumerable-sequenceequal", () => Show(ea.SequenceEqual(new[] { 4, 1, 3 }))); Value("enumerable-sequenceequal-log", TakeLog()); // fallback
+        Outcome("enumerable-contains-comparer-default", () => Show(ea.Contains(14, EqualityComparer<int>.Default))); Value("enumerable-contains-comparer-default-log", TakeLog());
+        Outcome("enumerable-sequenceequal", () => Show(ea.SequenceEqual(new[] { 4, 1, 3 }))); Value("enumerable-sequenceequal-log", TakeLog());
     }
 }

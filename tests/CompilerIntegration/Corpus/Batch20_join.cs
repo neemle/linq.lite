@@ -63,9 +63,9 @@ internal static partial class Program
         Outcome("join-maxby", () => Show(a.Join(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).MaxBy(v => T("mk", v % 3)))); Value("join-maxby-log", TakeLog());
         Outcome("join-todictionary-element", () => Show(a.Join(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToDictionary(v => T("dk", v), v => T("de", v)))); Value("join-todictionary-element-log", TakeLog());
         Outcome("join-tohashset-comparer", () => Show(a.Join(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToHashSet(tc))); Value("join-tohashset-comparer-log", TakeLog());
-        Outcome("join-tohashset-comparer-default", () => Show(a.Join(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToHashSet(EqualityComparer<int>.Default))); Value("join-tohashset-comparer-default-log", TakeLog()); // fallback
+        Outcome("join-tohashset-comparer-default", () => Show(a.Join(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).ToHashSet(EqualityComparer<int>.Default))); Value("join-tohashset-comparer-default-log", TakeLog());
         Outcome("join-contains-comparer", () => Show(a.Join(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).Contains(14, tc))); Value("join-contains-comparer-log", TakeLog());
-        Outcome("join-contains-comparer-default", () => Show(a.Join(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).Contains(14, EqualityComparer<int>.Default))); Value("join-contains-comparer-default-log", TakeLog()); // fallback
-        Outcome("join-sequenceequal", () => Show(a.Join(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).SequenceEqual(new[] { 4, 1, 3 }))); Value("join-sequenceequal-log", TakeLog()); // fallback
+        Outcome("join-contains-comparer-default", () => Show(a.Join(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).Contains(14, EqualityComparer<int>.Default))); Value("join-contains-comparer-default-log", TakeLog());
+        Outcome("join-sequenceequal", () => Show(a.Join(b, x => T("ok", x), y => T("ik", y), (x, y) => T("rs", x * 100 + y)).SequenceEqual(new[] { 4, 1, 3 }))); Value("join-sequenceequal-log", TakeLog());
     }
 }

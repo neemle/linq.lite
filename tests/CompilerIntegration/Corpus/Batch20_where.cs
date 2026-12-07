@@ -27,7 +27,7 @@ internal static partial class Program
         Outcome("where-first", () => Show(a.Where(x => T("w", x) % 2 == 0).First())); Value("where-first-log", TakeLog());
         Outcome("where-first-pred", () => Show(a.Where(x => T("w", x) % 2 == 0).First(v => T("p", v) > 3))); Value("where-first-pred-log", TakeLog());
         Outcome("where-firstordefault", () => Show(a.Where(x => T("w", x) % 2 == 0).FirstOrDefault())); Value("where-firstordefault-log", TakeLog());
-        Outcome("where-last", () => Show(a.Where(x => T("w", x) % 2 == 0).Last())); Value("where-last-log", TakeLog()); // fallback
+        Outcome("where-last", () => Show(a.Where(x => T("w", x) % 2 == 0).Last())); Value("where-last-log", TakeLog());
         Outcome("where-single-pred", () => Show(a.Where(x => T("w", x) % 2 == 0).Single(v => T("p", v) > 0))); Value("where-single-pred-log", TakeLog());
         Outcome("where-elementat", () => Show(a.Where(x => T("w", x) % 2 == 0).ElementAt(2))); Value("where-elementat-log", TakeLog());
         Outcome("where-contains", () => Show(a.Where(x => T("w", x) % 2 == 0).Contains(14))); Value("where-contains-log", TakeLog());
@@ -47,9 +47,9 @@ internal static partial class Program
         Outcome("where-firstordefault-pred", () => Show(a.Where(x => T("w", x) % 2 == 0).FirstOrDefault(v => T("p", v) > 3))); Value("where-firstordefault-pred-log", TakeLog());
         Outcome("where-firstordefault-default", () => Show(a.Where(x => T("w", x) % 2 == 0).FirstOrDefault(-1))); Value("where-firstordefault-default-log", TakeLog());
         Outcome("where-firstordefault-pred-default", () => Show(a.Where(x => T("w", x) % 2 == 0).FirstOrDefault(v => T("p", v) > 100, -1))); Value("where-firstordefault-pred-default-log", TakeLog());
-        Outcome("where-last-pred", () => Show(a.Where(x => T("w", x) % 2 == 0).Last(v => T("p", v) > 3))); Value("where-last-pred-log", TakeLog()); // fallback
-        Outcome("where-lastordefault", () => Show(a.Where(x => T("w", x) % 2 == 0).LastOrDefault())); Value("where-lastordefault-log", TakeLog()); // fallback
-        Outcome("where-lastordefault-pred-default", () => Show(a.Where(x => T("w", x) % 2 == 0).LastOrDefault(v => T("p", v) > 100, -1))); Value("where-lastordefault-pred-default-log", TakeLog()); // fallback
+        Outcome("where-last-pred", () => Show(a.Where(x => T("w", x) % 2 == 0).Last(v => T("p", v) > 3))); Value("where-last-pred-log", TakeLog());
+        Outcome("where-lastordefault", () => Show(a.Where(x => T("w", x) % 2 == 0).LastOrDefault())); Value("where-lastordefault-log", TakeLog());
+        Outcome("where-lastordefault-pred-default", () => Show(a.Where(x => T("w", x) % 2 == 0).LastOrDefault(v => T("p", v) > 100, -1))); Value("where-lastordefault-pred-default-log", TakeLog());
         Outcome("where-single", () => Show(a.Where(x => T("w", x) % 2 == 0).Single())); Value("where-single-log", TakeLog());
         Outcome("where-singleordefault", () => Show(a.Where(x => T("w", x) % 2 == 0).SingleOrDefault())); Value("where-singleordefault-log", TakeLog());
         Outcome("where-singleordefault-pred", () => Show(a.Where(x => T("w", x) % 2 == 0).SingleOrDefault(v => T("p", v) == 14))); Value("where-singleordefault-pred-log", TakeLog());
@@ -63,9 +63,9 @@ internal static partial class Program
         Outcome("where-maxby", () => Show(a.Where(x => T("w", x) % 2 == 0).MaxBy(v => T("mk", v % 3)))); Value("where-maxby-log", TakeLog());
         Outcome("where-todictionary-element", () => Show(a.Where(x => T("w", x) % 2 == 0).ToDictionary(v => T("dk", v), v => T("de", v)))); Value("where-todictionary-element-log", TakeLog());
         Outcome("where-tohashset-comparer", () => Show(a.Where(x => T("w", x) % 2 == 0).ToHashSet(tc))); Value("where-tohashset-comparer-log", TakeLog());
-        Outcome("where-tohashset-comparer-default", () => Show(a.Where(x => T("w", x) % 2 == 0).ToHashSet(EqualityComparer<int>.Default))); Value("where-tohashset-comparer-default-log", TakeLog()); // fallback
+        Outcome("where-tohashset-comparer-default", () => Show(a.Where(x => T("w", x) % 2 == 0).ToHashSet(EqualityComparer<int>.Default))); Value("where-tohashset-comparer-default-log", TakeLog());
         Outcome("where-contains-comparer", () => Show(a.Where(x => T("w", x) % 2 == 0).Contains(14, tc))); Value("where-contains-comparer-log", TakeLog());
-        Outcome("where-contains-comparer-default", () => Show(a.Where(x => T("w", x) % 2 == 0).Contains(14, EqualityComparer<int>.Default))); Value("where-contains-comparer-default-log", TakeLog()); // fallback
-        Outcome("where-sequenceequal", () => Show(a.Where(x => T("w", x) % 2 == 0).SequenceEqual(new[] { 4, 1, 3 }))); Value("where-sequenceequal-log", TakeLog()); // fallback
+        Outcome("where-contains-comparer-default", () => Show(a.Where(x => T("w", x) % 2 == 0).Contains(14, EqualityComparer<int>.Default))); Value("where-contains-comparer-default-log", TakeLog());
+        Outcome("where-sequenceequal", () => Show(a.Where(x => T("w", x) % 2 == 0).SequenceEqual(new[] { 4, 1, 3 }))); Value("where-sequenceequal-log", TakeLog());
     }
 }

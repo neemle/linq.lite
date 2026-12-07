@@ -27,9 +27,9 @@ internal static partial class Program
         Outcome("concat-first", () => Show(a.Concat(b).First())); Value("concat-first-log", TakeLog());
         Outcome("concat-first-pred", () => Show(a.Concat(b).First(v => T("p", v) > 3))); Value("concat-first-pred-log", TakeLog());
         Outcome("concat-firstordefault", () => Show(a.Concat(b).FirstOrDefault())); Value("concat-firstordefault-log", TakeLog());
-        Outcome("concat-last", () => Show(a.Concat(b).Last())); Value("concat-last-log", TakeLog()); // fallback
+        Outcome("concat-last", () => Show(a.Concat(b).Last())); Value("concat-last-log", TakeLog());
         Outcome("concat-single-pred", () => Show(a.Concat(b).Single(v => T("p", v) > 0))); Value("concat-single-pred-log", TakeLog());
-        Outcome("concat-elementat", () => Show(a.Concat(b).ElementAt(2))); Value("concat-elementat-log", TakeLog()); // fallback
+        Outcome("concat-elementat", () => Show(a.Concat(b).ElementAt(2))); Value("concat-elementat-log", TakeLog());
         Outcome("concat-contains", () => Show(a.Concat(b).Contains(14))); Value("concat-contains-log", TakeLog());
         Outcome("concat-sum", () => Show(a.Concat(b).Sum())); Value("concat-sum-log", TakeLog());
         Outcome("concat-sum-selector", () => Show(a.Concat(b).Sum(v => T("sel", v)))); Value("concat-sum-selector-log", TakeLog());
@@ -40,32 +40,32 @@ internal static partial class Program
         Outcome("concat-aggregate-seed", () => Show(a.Concat(b).Aggregate(0, (s, v) => T("ag", s + v)))); Value("concat-aggregate-seed-log", TakeLog());
         Outcome("concat-aggregate-result", () => Show(a.Concat(b).Aggregate(0, (s, v) => T("ag", s + v), s => T("ar", s * 2)))); Value("concat-aggregate-result-log", TakeLog());
         Outcome("concat-tohashset", () => Show(a.Concat(b).ToHashSet())); Value("concat-tohashset-log", TakeLog());
-        Outcome("concat-todictionary", () => Show(a.Concat(b).ToDictionary(v => T("dk", v)))); Value("concat-todictionary-log", TakeLog()); // fallback
+        Outcome("concat-todictionary", () => Show(a.Concat(b).ToDictionary(v => T("dk", v)))); Value("concat-todictionary-log", TakeLog());
         Outcome("concat-toarray", () => Show(a.Concat(b).ToArray())); Value("concat-toarray-log", TakeLog());
         Outcome("concat-tolist", () => Show(a.Concat(b).ToList())); Value("concat-tolist-log", TakeLog());
         Outcome("concat-longcount-pred", () => Show(a.Concat(b).LongCount(v => T("p", v) > 2))); Value("concat-longcount-pred-log", TakeLog());
         Outcome("concat-firstordefault-pred", () => Show(a.Concat(b).FirstOrDefault(v => T("p", v) > 3))); Value("concat-firstordefault-pred-log", TakeLog());
         Outcome("concat-firstordefault-default", () => Show(a.Concat(b).FirstOrDefault(-1))); Value("concat-firstordefault-default-log", TakeLog());
         Outcome("concat-firstordefault-pred-default", () => Show(a.Concat(b).FirstOrDefault(v => T("p", v) > 100, -1))); Value("concat-firstordefault-pred-default-log", TakeLog());
-        Outcome("concat-last-pred", () => Show(a.Concat(b).Last(v => T("p", v) > 3))); Value("concat-last-pred-log", TakeLog()); // fallback
-        Outcome("concat-lastordefault", () => Show(a.Concat(b).LastOrDefault())); Value("concat-lastordefault-log", TakeLog()); // fallback
-        Outcome("concat-lastordefault-pred-default", () => Show(a.Concat(b).LastOrDefault(v => T("p", v) > 100, -1))); Value("concat-lastordefault-pred-default-log", TakeLog()); // fallback
+        Outcome("concat-last-pred", () => Show(a.Concat(b).Last(v => T("p", v) > 3))); Value("concat-last-pred-log", TakeLog());
+        Outcome("concat-lastordefault", () => Show(a.Concat(b).LastOrDefault())); Value("concat-lastordefault-log", TakeLog());
+        Outcome("concat-lastordefault-pred-default", () => Show(a.Concat(b).LastOrDefault(v => T("p", v) > 100, -1))); Value("concat-lastordefault-pred-default-log", TakeLog());
         Outcome("concat-single", () => Show(a.Concat(b).Single())); Value("concat-single-log", TakeLog());
         Outcome("concat-singleordefault", () => Show(a.Concat(b).SingleOrDefault())); Value("concat-singleordefault-log", TakeLog());
         Outcome("concat-singleordefault-pred", () => Show(a.Concat(b).SingleOrDefault(v => T("p", v) == 14))); Value("concat-singleordefault-pred-log", TakeLog());
         Outcome("concat-singleordefault-default", () => Show(a.Concat(b).SingleOrDefault(-1))); Value("concat-singleordefault-default-log", TakeLog());
         Outcome("concat-singleordefault-pred-default", () => Show(a.Concat(b).SingleOrDefault(v => T("p", v) > 100, -1))); Value("concat-singleordefault-pred-default-log", TakeLog());
-        Outcome("concat-elementatordefault", () => Show(a.Concat(b).ElementAtOrDefault(20))); Value("concat-elementatordefault-log", TakeLog()); // fallback
+        Outcome("concat-elementatordefault", () => Show(a.Concat(b).ElementAtOrDefault(20))); Value("concat-elementatordefault-log", TakeLog());
         Outcome("concat-max-selector", () => Show(a.Concat(b).Max(v => T("sel", v)))); Value("concat-max-selector-log", TakeLog());
         Outcome("concat-min", () => Show(a.Concat(b).Min())); Value("concat-min-log", TakeLog());
         Outcome("concat-average", () => Show(a.Concat(b).Average())); Value("concat-average-log", TakeLog());
         Outcome("concat-minby", () => Show(a.Concat(b).MinBy(v => T("mk", v % 3)))); Value("concat-minby-log", TakeLog());
         Outcome("concat-maxby", () => Show(a.Concat(b).MaxBy(v => T("mk", v % 3)))); Value("concat-maxby-log", TakeLog());
-        Outcome("concat-todictionary-element", () => Show(a.Concat(b).ToDictionary(v => T("dk", v), v => T("de", v)))); Value("concat-todictionary-element-log", TakeLog()); // fallback
+        Outcome("concat-todictionary-element", () => Show(a.Concat(b).ToDictionary(v => T("dk", v), v => T("de", v)))); Value("concat-todictionary-element-log", TakeLog());
         Outcome("concat-tohashset-comparer", () => Show(a.Concat(b).ToHashSet(tc))); Value("concat-tohashset-comparer-log", TakeLog());
-        Outcome("concat-tohashset-comparer-default", () => Show(a.Concat(b).ToHashSet(EqualityComparer<int>.Default))); Value("concat-tohashset-comparer-default-log", TakeLog()); // fallback
+        Outcome("concat-tohashset-comparer-default", () => Show(a.Concat(b).ToHashSet(EqualityComparer<int>.Default))); Value("concat-tohashset-comparer-default-log", TakeLog());
         Outcome("concat-contains-comparer", () => Show(a.Concat(b).Contains(14, tc))); Value("concat-contains-comparer-log", TakeLog());
-        Outcome("concat-contains-comparer-default", () => Show(a.Concat(b).Contains(14, EqualityComparer<int>.Default))); Value("concat-contains-comparer-default-log", TakeLog()); // fallback
-        Outcome("concat-sequenceequal", () => Show(a.Concat(b).SequenceEqual(new[] { 4, 1, 3 }))); Value("concat-sequenceequal-log", TakeLog()); // fallback
+        Outcome("concat-contains-comparer-default", () => Show(a.Concat(b).Contains(14, EqualityComparer<int>.Default))); Value("concat-contains-comparer-default-log", TakeLog());
+        Outcome("concat-sequenceequal", () => Show(a.Concat(b).SequenceEqual(new[] { 4, 1, 3 }))); Value("concat-sequenceequal-log", TakeLog());
     }
 }

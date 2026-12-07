@@ -104,15 +104,21 @@ internal static class Bench
 
     // What the build report says about each workload. A workload is one `new("name", ...` line of the demo source; the report lists every site by `<path>/Program.cs:<line>` (an absolute path in the build container). A line with a Fallback site is kept on the BCL
     // (the row then compares the BCL with itself and must not be read as a result); a line with no site at all is reported as such.
-    internal sealed record SiteStatus(string Status, string Reason);
+    internal sealed record SiteStatus(string Status, string Reason, bool Intentional = false);
     internal sealed class StatusMap : Dictionary<string, SiteStatus> { }
 
     internal static Dictionary<string, SiteStatus> Statuses(string demoSource, string reportJson)
     {
         var lineOf = new Dictionary<string, int>(StringComparer.Ordinal);
+        var intentional = new HashSet<string>(StringComparer.Ordinal);
         var lines = demoSource.Replace("\r", string.Empty).Split('\n');
         for (var i = 0; i < lines.Length; i++)
-            if (Regex.Match(lines[i], "^\\s*new\\(\"([a-z0-9-]+)\",") is { Success: true } m) lineOf[m.Groups[1].Value] = i + 1;
+            if (Regex.Match(lines[i], "^\\s*new\\(\"([a-z0-9-]+)\",") is { Success: true } m)
+            {
+                lineOf[m.Groups[1].Value] = i + 1;
+                // A workload that stays on the BCL on purpose says so in its own declaration (a trailing comment); nothing else, no list and no count, states it.
+                if (lines[i].TrimEnd().EndsWith(IntentionalMarker, StringComparison.Ordinal)) intentional.Add(m.Groups[1].Value);
+            }
         var sites = new Dictionary<int, List<(string Status, string Reason)>>();
         using var document = JsonDocument.Parse(reportJson);
         foreach (var query in document.RootElement.GetProperty("queries").EnumerateArray())
@@ -129,30 +135,91 @@ internal static class Bench
             // One workload is one line with one query: a line with two sites cannot say which one a measurement belongs to, so it is reported as ambiguous (a failure of the evidence gate), never as a mixture.
             if (!sites.TryGetValue(line, out var list)) { result[name] = new SiteStatus("not reported", "the build report has no site on this line"); continue; }
             if (list.Count != 1) { result[name] = new SiteStatus("ambiguous", $"{list.Count} sites on this line: one workload must be exactly one query"); continue; }
-            result[name] = list[0].Status == "Compiled" ? new SiteStatus("Compiled", list[0].Reason) : new SiteStatus("Fallback", list[0].Reason);
+            result[name] = list[0].Status == "Compiled" ? new SiteStatus("Compiled", list[0].Reason, intentional.Contains(name)) : new SiteStatus("Fallback", list[0].Reason, intentional.Contains(name));
         }
         return result;
     }
 
-    // The workloads the demo keeps on the BCL by design (docs/spec-conformance.md): exactly these, no more (a sixth that falls back is a regression the gate names) and none fewer (one that starts to compile
-    // must be moved to the compiled rows on purpose).
-    internal static readonly string[] DesignedFallbacks = ["append-sum", "union-sum", "sequenceequal", "tolookup-count", "chunk-count"];
+    // The trailing comment of a workload declaration in the demo source that keeps that workload on the BCL on purpose (nothing to fuse: the BCL is not beaten there).
+    internal const string IntentionalMarker = "// kept on the BCL by design";
 
-    // Fails closed: the build report must have been read, every measured workload must have exactly one site, the compiled rows must be compiled, and the fallbacks must be exactly the designed ones.
-    internal static List<string> StatusGate(BenchRun library, IReadOnlyDictionary<string, SiteStatus>? statuses, IReadOnlyCollection<string> designedFallbacks)
+    // Fails closed: the build report must have been read, every measured workload must have exactly one site and be Compiled unless its own declaration marks it as kept on the BCL by design, and every workload the demo
+    // source declares must be measured.
+    internal static List<string> StatusGate(BenchRun library, IReadOnlyDictionary<string, SiteStatus>? statuses)
     {
         var failures = new List<string>();
         if (statuses == null) { failures.Add("the build report of the library image was not read: the status of every workload is required evidence"); return failures; }
         foreach (var row in library.Rows)
         {
             if (!statuses.TryGetValue(row.Name, out var status)) { failures.Add($"{row.Name}: no `new(\"{row.Name}\", ...` line in the demo source, so no build status is attributable"); continue; }
-            var designed = designedFallbacks.Contains(row.Name);
             if (status.Status is "ambiguous" or "not reported") failures.Add($"{row.Name}: {status.Status} ({status.Reason})");
-            else if (status.Status == "Fallback" && !designed) failures.Add($"{row.Name}: stays on the BCL ({status.Reason}) but is not one of the designed fallbacks {string.Join(", ", designedFallbacks)}");
-            else if (status.Status == "Compiled" && designed) failures.Add($"{row.Name}: is a designed fallback but now compiles: move it to the compiled rows on purpose");
+            else if (status.Status == "Fallback" && !status.Intentional) failures.Add($"{row.Name}: stays on the BCL ({status.Reason}) but its declaration does not say `{IntentionalMarker}`");
         }
-        foreach (var name in designedFallbacks) if (!library.Rows.Any(r => r.Name == name)) failures.Add($"{name}: a designed fallback is not measured");
+        // The other direction: every workload the demo source declares must be measured. If both builds drop the same workloads (a shared filter or reporting regression) nothing else would compare them.
+        foreach (var name in statuses.Keys.OrderBy(n => n, StringComparer.Ordinal)) if (library.Rows.All(r => r.Name != name)) failures.Add($"{name}: declared in the demo source but not measured (both builds are missing it)");
         return failures;
+    }
+
+    // ---- the previous report: the change since the last published measurement ----------------------------------------------------------------------------------------------
+
+    internal sealed record PreviousRow(double? Speedup, double? BytesLibrary, double? IrRatio);
+    internal sealed record Previous(string Commit, string Run, Dictionary<string, PreviousRow> Rows);
+
+    private static double? Number(string cell) => double.TryParse(cell.Trim().TrimEnd('x'), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) ? value : null;
+
+    // Reads the numbers the next report compares against from the Markdown of the last one (the time table and the instruction table both by their header names). Anything unreadable gives null: the delta section then
+    // says there is no previous report, it never guesses. The text comes from outside this run, so every value is validated before it can reach the Markdown of this report: a workload name must look like one
+    // (lower case letters, digits, hyphens), the commit and the run must look like ids, numbers must be finite. The section is informational and feeds no gate.
+    internal static Previous? ParsePrevious(string markdown)
+    {
+        var lines = markdown.Replace("\r", string.Empty).Split('\n');
+        var facts = lines.Select(l => Regex.Match(l, @"^- (commit|run): (.*)$")).Where(m => m.Success).GroupBy(m => m.Groups[1].Value).ToDictionary(g => g.Key, g => g.First().Groups[2].Value.Trim());
+        string Fact(string key, string pattern) => facts.TryGetValue(key, out var value) && Regex.IsMatch(value, pattern) ? value : "unknown";
+        var rows = new Dictionary<string, PreviousRow>(StringComparer.Ordinal);
+        var header = Array.FindIndex(lines, l => l.StartsWith("| workload | family |", StringComparison.Ordinal));
+        if (header < 0) return null;
+        var names = lines[header].Split('|').Select(c => c.Trim()).ToArray();
+        int speed = Array.IndexOf(names, "speedup (median)"), bytes = Array.IndexOf(names, "bytes/op (lib)");
+        if (speed < 0 || bytes < 0) return null;
+        static bool WorkloadName(string name) => Regex.IsMatch(name, "^[a-z0-9-]{1,64}$");
+        for (var i = header + 2; i < lines.Length && lines[i].StartsWith("| ", StringComparison.Ordinal); i++)
+        {
+            var cells = lines[i].Split('|').Select(c => c.Trim()).ToArray();
+            if (cells.Length <= Math.Max(speed, bytes) || !WorkloadName(cells[1])) continue;
+            rows[cells[1]] = new PreviousRow(Number(cells[speed]), Number(cells[bytes]), null);
+        }
+        var irHeader = Array.FindIndex(lines, l => l.StartsWith("| workload |", StringComparison.Ordinal) && l.Contains("| Ir/op (lib) |", StringComparison.Ordinal) && l.Contains("| ratio (plain / lib) |", StringComparison.Ordinal));
+        if (irHeader >= 0)
+        {
+            var irNames = lines[irHeader].Split('|').Select(c => c.Trim()).ToArray();
+            var ratio = Array.IndexOf(irNames, "ratio (plain / lib)");
+            if (ratio > 0)
+                for (var i = irHeader + 2; i < lines.Length && lines[i].StartsWith("| ", StringComparison.Ordinal); i++)
+                {
+                    var cells = lines[i].Split('|').Select(c => c.Trim()).ToArray();
+                    if (cells.Length > ratio && rows.TryGetValue(cells[1], out var row)) rows[cells[1]] = row with { IrRatio = Number(cells[ratio]) };
+                }
+        }
+        return rows.Count == 0 ? null : new Previous(Fact(nameof(Previous.Commit).ToLowerInvariant(), "^[0-9a-f]{6,64}$"), Fact(nameof(Previous.Run).ToLowerInvariant(), @"^[0-9]{1,20}( \(attempt [0-9]{1,3}\))?$"), rows);
+    }
+
+    private static string Delta(double? before, double? now, string suffix, int digits) => (before is { } b ? F(b, digits) + suffix : "-") + " -> " + (now is { } n ? F(n, digits) + suffix : "-");
+
+    // The rows of the change section: per workload what the previous report said and what this one says (speed-up by median time, instruction ratio plain / library, library bytes per operation).
+    internal static List<string> DeltaRows(BenchRun library, BenchRun plain, Counts dynamic, Previous previous)
+    {
+        var result = new List<string>();
+        for (var i = 0; i < library.Rows.Count; i++)
+        {
+            var lib = library.Rows[i]; var bcl = plain.Rows[i];
+            double? speed = lib.NsMedian > 0 ? bcl.NsMedian / lib.NsMedian : null;
+            double? ir = dynamic.Library.TryGetValue(lib.Name, out var l) && dynamic.Plain.TryGetValue(lib.Name, out var p) && l > 0 ? p / l : null;
+            if (!previous.Rows.TryGetValue(lib.Name, out var before)) { result.Add($"| {lib.Name} | new row | {Delta(null, ir, "x", 2)} | {Delta(null, lib.Bytes, "", 3)} |"); continue; }
+            result.Add($"| {lib.Name} | {Delta(before.Speedup, speed, "x", 2)} | {Delta(before.IrRatio, ir, "x", 2)} | {Delta(before.BytesLibrary, lib.Bytes, "", 3)} |");
+        }
+        var current = library.Rows.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var gone in previous.Rows.Keys.Where(name => !current.Contains(name))) result.Add($"| {gone} | removed since the previous report | - | - |");
+        return result;
     }
 
     // The deterministic speed check, failing closed: a COMPILED workload must have a build status and a positive, finite instruction count for both builds, and must not execute more instructions than the plain
@@ -176,11 +243,11 @@ internal static class Bench
 
     // Every piece of evidence the verdict needs, in one place so the self-check can plant each way it can go missing: the build report could not be obtained or read, the measurement image did not build, the
     // statuses do not match the designed fallbacks, a count is missing. Only the static disassembly is optional and is not part of it.
-    internal static List<string> Evidence(BenchRun library, IReadOnlyDictionary<string, SiteStatus>? statuses, string? statusError, bool instrumented, Counts? dynamic, IReadOnlyCollection<string>? designedFallbacks = null)
+    internal static List<string> Evidence(BenchRun library, IReadOnlyDictionary<string, SiteStatus>? statuses, string? statusError, bool instrumented, Counts? dynamic)
     {
         var failures = new List<string>();
         if (statusError != null) failures.Add(statusError);
-        failures.AddRange(StatusGate(library, statuses, designedFallbacks ?? DesignedFallbacks));
+        failures.AddRange(StatusGate(library, statuses));
         if (!instrumented || dynamic == null) failures.Add("the measurement image (valgrind) did not build: the instruction counts of every compiled workload are required evidence");
         else failures.AddRange(InstructionGate(library, dynamic, statuses));
         return failures;
@@ -192,7 +259,7 @@ internal static class Bench
     internal sealed record Counts(string Status, Dictionary<string, double> Library, Dictionary<string, double> Plain, IReadOnlyList<string>? Failures = null);
     internal sealed record StaticCounts(string Status, long LibraryInstructions, int LibrarySymbols, long PlainInstructions, int PlainSymbols, List<(string Name, long Instructions)> Helpers);
 
-    internal static string Report(BenchRun library, BenchRun plain, Counts dynamic, StaticCounts stat, IReadOnlyDictionary<string, string> facts, IReadOnlyList<string> failures, IReadOnlyDictionary<string, SiteStatus>? statuses = null, IReadOnlyList<string>? evidenceFailures = null)
+    internal static string Report(BenchRun library, BenchRun plain, Counts dynamic, StaticCounts stat, IReadOnlyDictionary<string, string> facts, IReadOnlyList<string> failures, IReadOnlyDictionary<string, SiteStatus>? statuses = null, IReadOnlyList<string>? evidenceFailures = null, Previous? previous = null, bool previousRequested = false)
     {
         var text = new StringBuilder();
         text.AppendLine("# Linq.Lite measurements (NativeAOT, static, FROM scratch)");
@@ -205,7 +272,7 @@ internal static class Bench
         foreach (var failure in failures) text.AppendLine($"- FAIL: {failure}");
         if (evidenceFailures != null)
         {
-            text.AppendLine($"Evidence gate (a build status for every workload, one query per workload, exactly the designed fallbacks, a positive instruction count for both builds of every compiled workload, the library within 5% of plain): {(evidenceFailures.Count == 0 ? "PASS" : "FAIL")}");
+            text.AppendLine($"Evidence gate (a build status for every workload, one query per workload, Compiled unless the declaration says it is kept on the BCL, a positive instruction count for both builds of every compiled workload, the library within 5% of plain): {(evidenceFailures.Count == 0 ? "PASS" : "FAIL")}");
             foreach (var failure in evidenceFailures) text.AppendLine($"- FAIL: {failure}");
         }
         text.AppendLine();
@@ -220,6 +287,18 @@ internal static class Bench
         {
             var lib = library.Rows[i]; var bcl = plain.Rows[i];
             text.AppendLine($"| {lib.Name} | {lib.Family} | {StatusOf(lib.Name)} | {F(lib.NsMin)} | {F(bcl.NsMin)} | {F(lib.NsMedian)} | {F(bcl.NsMedian)} | {Ratio(bcl.NsMedian, lib.NsMedian)} | {F(lib.Bytes, 3)} | {F(bcl.Bytes, 3)} | {F(lib.WindowMs, 0)} / {F(bcl.WindowMs, 0)} | {lib.Iterations} / {bcl.Iterations} |");
+        }
+        text.AppendLine();
+        text.AppendLine("## Change since the previous report");
+        text.AppendLine();
+        if (previous == null) text.AppendLine(previousRequested ? "No previous report could be read (the `benchmarks` branch has none yet, or it could not be fetched): there is no change to show." : "No previous report was supplied: there is no change to show.");
+        else
+        {
+            text.AppendLine($"Previous report: commit {previous.Commit}, run {previous.Run}. Speed-up is by median time (informational, one shared host each time; the rows kept on the BCL show the noise floor); the instruction ratio is plain / library (callgrind `Ir`, deterministic); bytes are the library's exact bytes per operation.");
+            text.AppendLine();
+            text.AppendLine("| workload | speed-up before -> now | instruction ratio before -> now | bytes/op (lib) before -> now |");
+            text.AppendLine("|---|---|---|---|");
+            foreach (var row in DeltaRows(library, plain, dynamic, previous)) text.AppendLine(row);
         }
         text.AppendLine();
         text.AppendLine("## Where the library is not faster");

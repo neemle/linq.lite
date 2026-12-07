@@ -86,6 +86,7 @@ internal static class Audit
             foreach (var name in new[] { "location", "status", "reason", "allocation", "rule", "family" })
                 if (query[name] is not JsonValue text || !text.TryGetValue<string>(out var value) || (value.Length == 0 && name != "reason")) throw Bad($"queries[{i}].{name} must be a string");
             if ((string)query["status"]! is not ("Compiled" or "Fallback" or "Baseline" or "Error")) throw Bad($"queries[{i}].status is not a known status");
+            if (query["lambdas"] is { } lambdas && (lambdas is not JsonValue lambdaValue || !lambdaValue.TryGetValue<string>(out var lambdaText) || lambdaText is not ("none" or "inlined" or "delegate" or "partial" or "retried"))) throw Bad($"queries[{i}].lambdas must be none, inlined, delegate, partial or retried");
             foreach (var name in new[] { "operators", "clauses", "context" })
                 if (query[name] is not JsonArray items || items.Any(item => item is not JsonValue element || !element.TryGetValue<string>(out _))) throw Bad($"queries[{i}].{name} must be an array of strings");
         }

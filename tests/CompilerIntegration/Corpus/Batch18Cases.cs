@@ -41,7 +41,7 @@ internal static partial class Program
         Line("join-basic", a.Join(b, x => x % 3, y => y % 3, (x, y) => x * 100 + y).ToArray());
         Line("join-tolist", a.Join(b, x => x, y => y, (x, y) => x * 100 + y).ToList());
         Line("join-where-select", a.Join(b, x => x % 3, y => y % 3, (x, y) => x * 100 + y).Where(v => v > 101).Select(v => v + 1).ToArray());
-        Line("join-select-skip", a.Join(b, x => x, y => y, (x, y) => x * 100 + y).Select(v => v + 1).Skip(1).ToArray()); // fallback
+        Line("join-select-skip", a.Join(b, x => x, y => y, (x, y) => x * 100 + y).Select(v => v + 1).Skip(1).ToArray());
         Line("join-strings-comparer", outerNames.Join(innerNames, x => x, y => y, (x, y) => x + "/" + y, StringComparer.OrdinalIgnoreCase).ToArray());
         Line("join-strings-default", outerNames.Join(innerNames, x => x, y => y, (x, y) => x + "/" + y).ToArray());
         Line("join-tuple-key", a.Join(b, x => (x % 2, x % 3), y => (y % 2, y % 3), (x, y) => x * 100 + y).ToArray());
@@ -65,7 +65,7 @@ internal static partial class Program
         ErrorP("join-null-outer", () => ((int[])null!).Join(b, x => x, y => y, (x, y) => x + y).ToArray());
         ErrorP("join-null-inner", () => a.Join((int[])null!, x => x, y => y, (x, y) => x + y).ToArray());
         ErrorP("join-null-both", () => ((int[])null!).Join((int[])null!, x => x, y => y, (x, y) => x + y).ToArray());
-        ErrorP("join-null-outer-key", () => a.Join(b, (Func<int, int>)null!, y => y, (x, y) => x + y).ToArray()); // fallback
+        ErrorP("join-null-outer-key", () => a.Join(b, (Func<int, int>)null!, y => y, (x, y) => x + y).ToArray());
         Line("join-empty-both", none.Join(none, x => x, y => y, (x, y) => x + y).ToArray());
 
         // LeftJoin and RightJoin (.NET 10): unmatched elements get the default of the missing side
@@ -99,9 +99,9 @@ internal static partial class Program
         Line("groupjoin-empty-outer", new TracedSource<int>("outer").GroupJoin(new TracedSource<int>("inner", 1), x => x, y => y, (x, ys) => x + ":" + string.Join("+", ys)).ToArray()); Value("groupjoin-empty-outer-log", TakeLog());
         Line("groupjoin-empty-inner", new TracedSource<int>("outer", 1, 2).GroupJoin(new TracedSource<int>("inner"), x => x, y => y, (x, ys) => x + ":" + string.Join("+", ys)).ToArray()); Value("groupjoin-empty-inner-log", TakeLog());
         Line("groupjoin-traced-comparer", a.GroupJoin(b, x => x, y => y, (x, ys) => x + ":" + string.Join("+", ys), new TraceComparer()).ToArray()); Value("groupjoin-traced-comparer-log", TakeLog());
-        Line("groupjoin-count", a.GroupJoin(b, x => x, y => y, (x, ys) => x + ":" + ys.Count()).ToArray()); // fallback
-        Line("groupjoin-escape", a.GroupJoin(b, x => x, y => y, (x, ys) => ys).ToArray().Select(g => string.Join("+", g))); // fallback
-        Line("groupjoin-type", a.GroupJoin(b, x => x, y => y, (x, ys) => ys is IList<int>).ToArray()); // fallback
+        Line("groupjoin-count", a.GroupJoin(b, x => x, y => y, (x, ys) => x + ":" + ys.Count()).ToArray());
+        Line("groupjoin-escape", a.GroupJoin(b, x => x, y => y, (x, ys) => ys).ToArray().Select(g => string.Join("+", g)));
+        Line("groupjoin-type", a.GroupJoin(b, x => x, y => y, (x, ys) => ys is IList<int>).ToArray());
         ErrorP("groupjoin-null-inner", () => a.GroupJoin((int[])null!, x => x, y => y, (x, ys) => x).ToArray());
 
         // GroupBy: every overload; groups in first-occurrence order, elements in encounter order, null keys kept
@@ -131,12 +131,12 @@ internal static partial class Program
         Outcome("groupby-select-throws", () => Show(new TracedSource<int>("src", 1, 2, 3).GroupBy(x => x).Select(g => g.Key == 2 ? throw new ReviewProbe() : g.Key).ToArray())); Value("groupby-select-throws-log", TakeLog());
         Outcome("groupby-result-throws", () => Show(new TracedSource<int>("src", 1, 2, 3).GroupBy(x => x, (k, g) => k == 2 ? throw new ReviewProbe() : k).ToArray())); Value("groupby-result-throws-log", TakeLog());
         ErrorP("groupby-null-source", () => ((int[])null!).GroupBy(x => x).Select(g => g.Key).ToArray());
-        ErrorP("groupby-null-key-selector", () => a.GroupBy((Func<int, int>)null!).Select(g => g.Key).ToArray()); // fallback
-        Line("groupby-escape-array", a.GroupBy(x => x % 3).ToArray().Select(g => g.Key + ":" + string.Join("+", g))); // fallback
-        Line("groupby-escape-identity", a.GroupBy(x => x % 3).Select(g => g).ToArray().Select(g => g.Key)); // fallback
-        Line("groupby-type", a.GroupBy(x => x % 3).Select(g => g is IList<int>).ToArray()); // fallback
-        Line("groupby-count-group", a.GroupBy(x => x % 3).Select(g => g.Key + "=" + g.Count()).ToArray()); // fallback
-        Line("groupby-where-escape", a.GroupBy(x => x % 3).Where(g => g.Count() > 1).Select(g => g.Key).ToArray()); // fallback
+        ErrorP("groupby-null-key-selector", () => a.GroupBy((Func<int, int>)null!).Select(g => g.Key).ToArray());
+        Line("groupby-escape-array", a.GroupBy(x => x % 3).ToArray().Select(g => g.Key + ":" + string.Join("+", g)));
+        Line("groupby-escape-identity", a.GroupBy(x => x % 3).Select(g => g).ToArray().Select(g => g.Key));
+        Line("groupby-type", a.GroupBy(x => x % 3).Select(g => g is IList<int>).ToArray());
+        Line("groupby-count-group", a.GroupBy(x => x % 3).Select(g => g.Key + "=" + g.Count()).ToArray());
+        Line("groupby-where-escape", a.GroupBy(x => x % 3).Where(g => g.Count() > 1).Select(g => g.Key).ToArray());
 
         // More keys than the lookup's first table holds (7): the table grows to 2n+1 and re-buckets the groups
         var many = new int[60]; for (var i = 0; i < many.Length; i++) many[i] = (i * 37) % 61;
@@ -152,8 +152,8 @@ internal static partial class Program
         Line("join-nullable-key", nullableKeys.Join(nullableKeys, x => x, y => y, (x, y) => x + "/" + y).ToArray());
 
         // ToLookup returns the lookup itself
-        Value("tolookup-count", a.ToLookup(x => x % 3).Count); // fallback
-        Value("tolookup-null-key", outerNames.ToLookup(x => x).Count); // fallback
+        Value("tolookup-count", a.ToLookup(x => x % 3).Count);
+        Value("tolookup-null-key", outerNames.ToLookup(x => x).Count);
 
         // Pool: every exit returns what it rented exactly once
         using var pool = new PoolWatch();
@@ -169,5 +169,5 @@ internal static partial class Program
         Value("pool-groupby-key-throw", Pooled(pool, () => a.GroupBy(x => x == 14 ? throw new ReviewProbe() : x).Select(g => g.Key).ToArray().Length)); // the key selector throws on the last element, after groups exist
     }
 
-    static IEnumerable<int> Deferred17(IEnumerable<int> outer, IEnumerable<int> inner) => outer.Join(inner, x => x, y => y, (x, y) => x + y); // fallback
+    static IEnumerable<int> Deferred17(IEnumerable<int> outer, IEnumerable<int> inner) => outer.Join(inner, x => x, y => y, (x, y) => x + y);
 }

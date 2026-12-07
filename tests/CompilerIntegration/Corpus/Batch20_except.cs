@@ -29,7 +29,7 @@ internal static partial class Program
         Outcome("except-firstordefault", () => Show(a.Except(b).FirstOrDefault())); Value("except-firstordefault-log", TakeLog());
         Outcome("except-last", () => Show(a.Except(b).Last())); Value("except-last-log", TakeLog());
         Outcome("except-single-pred", () => Show(a.Except(b).Single(v => T("p", v) > 0))); Value("except-single-pred-log", TakeLog());
-        Outcome("except-elementat", () => Show(a.Except(b).ElementAt(2))); Value("except-elementat-log", TakeLog()); // fallback
+        Outcome("except-elementat", () => Show(a.Except(b).ElementAt(2))); Value("except-elementat-log", TakeLog());
         Outcome("except-contains", () => Show(a.Except(b).Contains(14))); Value("except-contains-log", TakeLog());
         Outcome("except-sum", () => Show(a.Except(b).Sum())); Value("except-sum-log", TakeLog());
         Outcome("except-sum-selector", () => Show(a.Except(b).Sum(v => T("sel", v)))); Value("except-sum-selector-log", TakeLog());
@@ -55,7 +55,7 @@ internal static partial class Program
         Outcome("except-singleordefault-pred", () => Show(a.Except(b).SingleOrDefault(v => T("p", v) == 14))); Value("except-singleordefault-pred-log", TakeLog());
         Outcome("except-singleordefault-default", () => Show(a.Except(b).SingleOrDefault(-1))); Value("except-singleordefault-default-log", TakeLog());
         Outcome("except-singleordefault-pred-default", () => Show(a.Except(b).SingleOrDefault(v => T("p", v) > 100, -1))); Value("except-singleordefault-pred-default-log", TakeLog());
-        Outcome("except-elementatordefault", () => Show(a.Except(b).ElementAtOrDefault(20))); Value("except-elementatordefault-log", TakeLog()); // fallback
+        Outcome("except-elementatordefault", () => Show(a.Except(b).ElementAtOrDefault(20))); Value("except-elementatordefault-log", TakeLog());
         Outcome("except-max-selector", () => Show(a.Except(b).Max(v => T("sel", v)))); Value("except-max-selector-log", TakeLog());
         Outcome("except-min", () => Show(a.Except(b).Min())); Value("except-min-log", TakeLog());
         Outcome("except-average", () => Show(a.Except(b).Average())); Value("except-average-log", TakeLog());
@@ -63,9 +63,9 @@ internal static partial class Program
         Outcome("except-maxby", () => Show(a.Except(b).MaxBy(v => T("mk", v % 3)))); Value("except-maxby-log", TakeLog());
         Outcome("except-todictionary-element", () => Show(a.Except(b).ToDictionary(v => T("dk", v), v => T("de", v)))); Value("except-todictionary-element-log", TakeLog());
         Outcome("except-tohashset-comparer", () => Show(a.Except(b).ToHashSet(tc))); Value("except-tohashset-comparer-log", TakeLog());
-        Outcome("except-tohashset-comparer-default", () => Show(a.Except(b).ToHashSet(EqualityComparer<int>.Default))); Value("except-tohashset-comparer-default-log", TakeLog()); // fallback
+        Outcome("except-tohashset-comparer-default", () => Show(a.Except(b).ToHashSet(EqualityComparer<int>.Default))); Value("except-tohashset-comparer-default-log", TakeLog());
         Outcome("except-contains-comparer", () => Show(a.Except(b).Contains(14, tc))); Value("except-contains-comparer-log", TakeLog());
-        Outcome("except-contains-comparer-default", () => Show(a.Except(b).Contains(14, EqualityComparer<int>.Default))); Value("except-contains-comparer-default-log", TakeLog()); // fallback
-        Outcome("except-sequenceequal", () => Show(a.Except(b).SequenceEqual(new[] { 4, 1, 3 }))); Value("except-sequenceequal-log", TakeLog()); // fallback
+        Outcome("except-contains-comparer-default", () => Show(a.Except(b).Contains(14, EqualityComparer<int>.Default))); Value("except-contains-comparer-default-log", TakeLog());
+        Outcome("except-sequenceequal", () => Show(a.Except(b).SequenceEqual(new[] { 4, 1, 3 }))); Value("except-sequenceequal-log", TakeLog());
     }
 }

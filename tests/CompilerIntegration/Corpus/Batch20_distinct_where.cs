@@ -63,9 +63,9 @@ internal static partial class Program
         Outcome("distinct-where-maxby", () => Show(a.Distinct().Where(v => T("w", v) > 1).MaxBy(v => T("mk", v % 3)))); Value("distinct-where-maxby-log", TakeLog());
         Outcome("distinct-where-todictionary-element", () => Show(a.Distinct().Where(v => T("w", v) > 1).ToDictionary(v => T("dk", v), v => T("de", v)))); Value("distinct-where-todictionary-element-log", TakeLog());
         Outcome("distinct-where-tohashset-comparer", () => Show(a.Distinct().Where(v => T("w", v) > 1).ToHashSet(tc))); Value("distinct-where-tohashset-comparer-log", TakeLog());
-        Outcome("distinct-where-tohashset-comparer-default", () => Show(a.Distinct().Where(v => T("w", v) > 1).ToHashSet(EqualityComparer<int>.Default))); Value("distinct-where-tohashset-comparer-default-log", TakeLog()); // fallback
+        Outcome("distinct-where-tohashset-comparer-default", () => Show(a.Distinct().Where(v => T("w", v) > 1).ToHashSet(EqualityComparer<int>.Default))); Value("distinct-where-tohashset-comparer-default-log", TakeLog());
         Outcome("distinct-where-contains-comparer", () => Show(a.Distinct().Where(v => T("w", v) > 1).Contains(14, tc))); Value("distinct-where-contains-comparer-log", TakeLog());
-        Outcome("distinct-where-contains-comparer-default", () => Show(a.Distinct().Where(v => T("w", v) > 1).Contains(14, EqualityComparer<int>.Default))); Value("distinct-where-contains-comparer-default-log", TakeLog()); // fallback
-        Outcome("distinct-where-sequenceequal", () => Show(a.Distinct().Where(v => T("w", v) > 1).SequenceEqual(new[] { 4, 1, 3 }))); Value("distinct-where-sequenceequal-log", TakeLog()); // fallback
+        Outcome("distinct-where-contains-comparer-default", () => Show(a.Distinct().Where(v => T("w", v) > 1).Contains(14, EqualityComparer<int>.Default))); Value("distinct-where-contains-comparer-default-log", TakeLog());
+        Outcome("distinct-where-sequenceequal", () => Show(a.Distinct().Where(v => T("w", v) > 1).SequenceEqual(new[] { 4, 1, 3 }))); Value("distinct-where-sequenceequal-log", TakeLog());
     }
 }

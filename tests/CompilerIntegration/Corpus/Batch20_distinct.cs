@@ -63,9 +63,9 @@ internal static partial class Program
         Outcome("distinct-maxby", () => Show(a.Distinct().MaxBy(v => T("mk", v % 3)))); Value("distinct-maxby-log", TakeLog());
         Outcome("distinct-todictionary-element", () => Show(a.Distinct().ToDictionary(v => T("dk", v), v => T("de", v)))); Value("distinct-todictionary-element-log", TakeLog());
         Outcome("distinct-tohashset-comparer", () => Show(a.Distinct().ToHashSet(tc))); Value("distinct-tohashset-comparer-log", TakeLog());
-        Outcome("distinct-tohashset-comparer-default", () => Show(a.Distinct().ToHashSet(EqualityComparer<int>.Default))); Value("distinct-tohashset-comparer-default-log", TakeLog()); // fallback
+        Outcome("distinct-tohashset-comparer-default", () => Show(a.Distinct().ToHashSet(EqualityComparer<int>.Default))); Value("distinct-tohashset-comparer-default-log", TakeLog());
         Outcome("distinct-contains-comparer", () => Show(a.Distinct().Contains(14, tc))); Value("distinct-contains-comparer-log", TakeLog());
-        Outcome("distinct-contains-comparer-default", () => Show(a.Distinct().Contains(14, EqualityComparer<int>.Default))); Value("distinct-contains-comparer-default-log", TakeLog()); // fallback
-        Outcome("distinct-sequenceequal", () => Show(a.Distinct().SequenceEqual(new[] { 4, 1, 3 }))); Value("distinct-sequenceequal-log", TakeLog()); // fallback
+        Outcome("distinct-contains-comparer-default", () => Show(a.Distinct().Contains(14, EqualityComparer<int>.Default))); Value("distinct-contains-comparer-default-log", TakeLog());
+        Outcome("distinct-sequenceequal", () => Show(a.Distinct().SequenceEqual(new[] { 4, 1, 3 }))); Value("distinct-sequenceequal-log", TakeLog());
     }
 }
