@@ -71,7 +71,7 @@ internal static partial class QueryPlanner
         var terminal = terminalStep.Method.Name;
         var indexed = terminal is "ElementAt" or "ElementAtOrDefault";
         if (terminalStep.Args.Count != (indexed ? 1 : 0) || indexed && (terminalStep.Args[0].NameColon != null || terminalStep.Parameters.Length != 1 || terminalStep.Parameters[0].Type.SpecialType != SpecialType.System_Int32))
-        return false; // a predicate, comparer or default value: the BCL enumerates, which the fused loop reproduces
+            return false; // a predicate, comparer or default value: the BCL enumerates, which the fused loop reproduces
         if (!PlainType(sourceType) || steps.Take(runLength).Any(s => !PlainType(s.Input) || !PlainType(s.Output)))
         { reason = "a type of the query is a type parameter, an anonymous type or not accessible: the Skip, Take and Select run is not compiled (BCL fallback)"; return false; }
         var projected = steps.Take(runLength).Any(s => s.Method.Name == "Select");
@@ -159,10 +159,12 @@ internal static partial class QueryPlanner
                 // A plain partition is an ICollection<T> (its Count), a projected one answers GetCount(onlyIfCheap: true): in both the count alone, no selector.
                 body.AppendLine($"if (__pempty) return false; return {Adjusted} != 0;");
                 break;
-            case "First": case "FirstOrDefault":
+            case "First":
+            case "FirstOrDefault":
                 body.AppendLine($"if (!__pempty && __plist.Count > __pmin) return {Element("__pmin")}; " + (terminal == "First" ? noElements : "return default!;"));
                 break;
-            case "Last": case "LastOrDefault":
+            case "Last":
+            case "LastOrDefault":
                 body.AppendLine($"if (!__pempty) {{ int __last = __plist.Count - 1; if (__last >= __pmin) return {Element("global::System.Math.Min(__last, __pmax)")}; }} " + (terminal == "Last" ? noElements : "return default!;"));
                 break;
             case "ElementAt" when !projected:
