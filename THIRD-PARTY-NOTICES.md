@@ -3,7 +3,8 @@
 Parts of the code that Linq.Lite generates are ported from the .NET runtime (`dotnet/runtime`, tag `v10.0.0`, `src/libraries/System.Linq/src/System/Linq/`), which is licensed under the MIT license below. The port keeps the
 structure, the order of calls and the exceptions of the original, so that a rewritten query does what the framework's own operator does:
 
-- `Lookup.cs`, `Grouping` (the lookup behind `GroupBy`, `Join`, `GroupJoin`, `LeftJoin`, `RightJoin`): `GeneratedSupport.cs` (`LinqLiteLookup`, `LinqLiteGrouping`, `LinqLiteGroup`).
+- `Lookup.cs`, `Grouping.cs`, `PartialArrayEnumerator.cs` (the lookup behind `GroupBy`, `ToLookup`, `Join`, `GroupJoin`, `LeftJoin`, `RightJoin`, the group object with its `IList<T>` members and enumerator, the shared empty lookup, `ApplyResultSelector`): `GeneratedSupport.cs` (`LinqLiteLookup`, `LinqLiteGrouping`, `LinqLitePartialArrayEnumerator`, `LinqLiteEmptyLookup`, `LinqLiteGroup`).
+- `Grouping.SpeedOpt.cs` (`GetCount` of the group iterators: the lookup is built and counted, a result selector is never called): `QueryPlanner.cs`.
 - `CountBy.cs` and `AggregateBy.cs` (the iterators and the dictionary fill): `KeyedProducerPlanner.cs` (the generated `Query<id>`, `Query<id>Iterate` and `Query<id>Fill` methods).
 - `Shuffle.cs` and `Shuffle.SpeedOpt.cs` (`ToArray` and `ToList` of the shuffle iterator: take the array or list of the source, shuffle it with `Random.Shared`): `QueryPlanner.cs` (the generated `Shuffled<id>` methods).
 
