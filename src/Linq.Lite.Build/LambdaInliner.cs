@@ -189,18 +189,19 @@ internal sealed class LambdaInliner
                 case IParameterSymbol parameter when Inside(parameter): return node;
                 case ILocalSymbol { IsConst: true } constant:
                     if (constant.ConstantValue is not { } value || constant.Type.TypeKind == TypeKind.Enum || constant.Type.SpecialType == SpecialType.None) return Fail(node);
-                    return SyntaxFactory.ParseExpression(SymbolDisplay.FormatPrimitive(value, quoteStrings: true, useHexadecimalNumbers: false)).WithTriviaFrom(node);
+                    var literal = SymbolDisplay.FormatPrimitive(value, quoteStrings: true, useHexadecimalNumbers: false);
+                    return literal == null ? Fail(node) : SyntaxFactory.ParseExpression(literal).WithTriviaFrom(node);
                 case ILocalSymbol or IParameterSymbol:
-                {
-                    var type = CapturedType(symbol);
-                    if (symbol is ILocalSymbol { RefKind: not RefKind.None } or IParameterSymbol { RefKind: not RefKind.None } || !CopyIsExact(type) || owner.WrittenByNestedFunction(symbol, scope)) return Fail(node);
-                    if (!pending.TryGetValue(symbol, out var parameterName) && !owner.captured.TryGetValue(symbol, out parameterName))
                     {
-                        parameterName = "__c" + (owner.captured.Count + pending.Count);
-                        pending[symbol] = parameterName;
+                        var type = CapturedType(symbol);
+                        if (symbol is ILocalSymbol { RefKind: not RefKind.None } or IParameterSymbol { RefKind: not RefKind.None } || !CopyIsExact(type) || owner.WrittenByNestedFunction(symbol, scope)) return Fail(node);
+                        if (!pending.TryGetValue(symbol, out var parameterName) && !owner.captured.TryGetValue(symbol, out parameterName))
+                        {
+                            parameterName = "__c" + (owner.captured.Count + pending.Count);
+                            pending[symbol] = parameterName;
+                        }
+                        return SyntaxFactory.IdentifierName(parameterName).WithTriviaFrom(node);
                     }
-                    return SyntaxFactory.IdentifierName(parameterName).WithTriviaFrom(node);
-                }
                 case INamedTypeSymbol type:
                     return Qualified(type)?.WithTriviaFrom(node) ?? Fail(node);
                 case INamespaceSymbol ns:
