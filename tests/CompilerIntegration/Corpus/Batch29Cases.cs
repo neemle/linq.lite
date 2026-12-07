@@ -7,6 +7,7 @@ using System.Linq;
 // The rows cover what the iterator does that a plain loop would not: arguments checked when the call is made (and not when the result is enumerated), nothing run before the first MoveNext, the source
 // enumerator held open until the result enumeration ends or is disposed (a traced source logs it), an empty array answered without enumerating, the dictionary's own order, null keys, a comparer, the
 // checked accumulator, the seed selector called only for a new key, the key selector run once per element in order, every enumeration of the result starting over, and the chains after it.
+// Shuffle rows compare the multiset, the count, the calls and the exceptions, never the order (it is random by design).
 internal static partial class Program
 {
     static int Key29(int x) => x % 3;
@@ -97,9 +98,45 @@ internal static partial class Program
         Value("b29-countby-generic-aggregateby", Generic29(list));
         Line("b29-countby-anonymous-key", a.CountBy(x => new { Parity = x % 2 }).Select(p => p.Key.Parity + "=" + p.Value).ToArray());
         Line("b29-countby-checked", checked(a.CountBy(x => x % 3).Select(p => p.Key + "=" + p.Value).ToArray()));
+        // Shuffle: only the multiset, the count, the timing of the calls and the exceptions are compared, never the order. The chain before Shuffle is planned as the chain before ToArray or ToList, which the BCL's
+        // shuffle iterator takes the array or list of; Shuffle straight on a source has nothing to fuse; after Shuffle any other operator keeps the BCL (it reads the source in its own way).
+        Line("b29-shuffle-where-array", Sorted29(a.Where(x => x > 1).Shuffle().ToArray()));
+        Line("b29-shuffle-select-array", Sorted29(a.Select(x => x * 2).Shuffle().ToArray()));
+        Line("b29-shuffle-where-select-list", SortedList29(a.Where(x => x > 1).Select(x => x + 1).Shuffle().ToList()));
+        Line("b29-shuffle-list-source", Sorted29(list.Where(x => x > 1).Shuffle().ToArray()));
+        Line("b29-shuffle-captured", Sorted29(a.Where(x => x > mod).Shuffle().ToArray()));
+        Line("b29-shuffle-skip-take", Sorted29(a.Skip(1).Take(4).Shuffle().ToArray()));
+        Line("b29-shuffle-distinct", Sorted29(a.Distinct().Shuffle().ToArray()));
+        Line("b29-shuffle-orderby", Sorted29(a.OrderBy(x => -x).Shuffle().ToArray()));
+        Line("b29-shuffle-twice", Sorted29(a.Where(x => x > 1).Shuffle().Shuffle().ToArray()));
+        Line("b29-shuffle-as-enumerable", Sorted29(a.Where(x => x > 1).AsEnumerable().Shuffle().ToArray()));
+        Line("b29-shuffle-static-call", Sorted29(Enumerable.ToArray(Enumerable.Shuffle(a.Where(x => x > 1)))));
+        Line("b29-shuffle-after-countby", Sorted29(a.CountBy(x => x % 3).Select(p => p.Value).Shuffle().ToArray()));
+        Line("b29-shuffle-empty-array", Sorted29(Array.Empty<int>().Where(x => x > 1).Shuffle().ToArray()));
+        Line("b29-shuffle-empty-result", Sorted29(a.Where(x => x > 100).Shuffle().ToArray()));
+        Value("b29-shuffle-length", a.Where(x => x > 1).Shuffle().ToArray().Length);
+        Value("b29-shuffle-anonymous", a.Select(x => new { x }).Shuffle().ToArray().Length);
+        Outcome("b29-shuffle-traced", () => Show(Sorted29(new TracedSource<int>("t", 1, 2, 3).Where(x => x > 1).Shuffle().ToArray()))); Value("b29-shuffle-traced-log", TakeLog());
+        Outcome("b29-shuffle-select-calls", () => Show(Sorted29(a.Select(x => { FamilyLog.Log.Add("s" + x); return x; }).Shuffle().ToArray()))); Value("b29-shuffle-select-calls-log", TakeLog());
+        Outcome("b29-shuffle-upstream-throws", () => Show(Sorted29(a.Select(x => 12 / (x - 3)).Shuffle().ToArray())));
+        Outcome("b29-shuffle-null-source", () => Show(Sorted29(((int[])null!).Where(x => x > 1).Shuffle().ToArray())));
+        Outcome("b29-shuffle-deferred-variable", () => { var q = a.Where(x => { FamilyLog.Log.Add("w" + x); return true; }).Shuffle(); FamilyLog.Log.Add("created"); return Show(Sorted29(q.ToArray())); }); Value("b29-shuffle-deferred-variable-log", TakeLog());
+        Line("b29-shuffle-bare-array", Sorted29(a.Shuffle().ToArray()));
+        Line("b29-shuffle-bare-list", SortedList29(list.Shuffle().ToList()));
+        Value("b29-shuffle-count", a.Where(x => x > 1).Shuffle().Count());
+        Value("b29-shuffle-any", a.Where(x => x > 1).Shuffle().Any());
+        Value("b29-shuffle-contains", a.Shuffle().Contains(14));
+        Value("b29-shuffle-sum", a.Where(x => x > 1).Shuffle().Sum());
+        Value("b29-shuffle-first-member", Array.IndexOf(a, a.Where(x => x > 1).Shuffle().First()) >= 0);
+        Value("b29-shuffle-take-length", a.Where(x => x > 1).Shuffle().Take(3).ToArray().Length);
+        Line("b29-shuffle-then-select", Sorted29(a.Where(x => x > 1).Shuffle().Select(x => x + 1).ToArray()));
+        Outcome("b29-shuffle-traced-count", () => Show(new TracedSource<int>("t", 1, 2, 3).Shuffle().Count())); Value("b29-shuffle-traced-count-log", TakeLog());
         Line("b29-countby-static-call", Enumerable.CountBy(a, x => x % 3).Select(p => p.Key + "=" + p.Value).ToArray());
         Line("b29-aggregateby-static-call", Enumerable.AggregateBy(a, x => x % 3, 0, (acc, x) => acc + x).Select(p => p.Key + "=" + p.Value).ToArray());
     }
+
+    static int[] Sorted29(int[] values) { var copy = (int[])values.Clone(); Array.Sort(copy); return copy; }
+    static List<int> SortedList29(List<int> values) { var copy = new List<int>(values); copy.Sort(); return copy; }
 
     static string Generic29<T>(IEnumerable<T> source) where T : notnull => string.Join(",", source.CountBy(x => x).Select(p => p.Key + "=" + p.Value)) + "|" + string.Join(",", source.AggregateBy(x => x, 0, (acc, x) => acc + 1).Select(p => p.Key + "=" + p.Value));
 }

@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+// Ported from dotnet/runtime v10.0.0, System.Linq CountBy.cs and AggregateBy.cs (MIT, (c) .NET Foundation and Contributors; see THIRD-PARTY-NOTICES.md), the way GeneratedSupport ports Lookup.
 // CountBy and AggregateBy (LINQ-97, batch 29) as a deferred producer: the call is replaced by a call of a generated method that returns the same IEnumerable<KeyValuePair<TKey, T>> and reproduces the BCL
 // iterator step for step (System.Linq 10.0.0, CountBy.cs and AggregateBy.cs): the arguments are checked when the method is called (source, keySelector, seedSelector, func, in that order); an empty array
 // is returned as an empty array; nothing else runs until the first MoveNext of the result, which takes the source enumerator, asks for one element (an empty source ends the sequence there), reads the rest into a

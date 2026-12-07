@@ -207,6 +207,25 @@ internal static class QueryPlanner
     internal static bool TryRewrite(InvocationExpressionSyntax root, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
     {
         replacement = null; helper = null; reason = "unsupported query shape or overload";
+        if (transparentShuffle == null && ShuffleBeforeTerminal(root, model) is { } shuffle)
+        {
+            var shuffleMethod = (IMethodSymbol)model.GetSymbolInfo(shuffle).Symbol!;
+            var upstream = ReceiverOf(shuffle, shuffleMethod) is { } received ? Unparenthesized(received) : null;
+            while (upstream is InvocationExpressionSyntax asEnumerable && model.GetSymbolInfo(asEnumerable).Symbol is IMethodSymbol { Name: "AsEnumerable" } transparent && ReceiverOf(asEnumerable, transparent) is { } inner) upstream = Unparenthesized(inner);
+            if (upstream is not InvocationExpressionSyntax stage || model.GetSymbolInfo(stage).Symbol is not IMethodSymbol stageMethod || !IsLinq(stageMethod) || stageMethod.ContainingType.ToDisplayString() != "System.Linq.Enumerable")
+            { reason = "Shuffle directly on a source: the BCL copies the source with ToArray (or ToList) and shuffles the copy, so there is nothing to fuse (BCL fallback)"; return false; }
+            var toList = ((IMethodSymbol)model.GetSymbolInfo(root).Symbol!).Name == "ToList";
+            transparentShuffle = shuffle;
+            try { if (!TryRewrite(root, model, id, out replacement, out helper, out reason)) return false; }
+            finally { transparentShuffle = null; }
+            // The BCL: ToArray is `array = source.ToArray(); Random.Shared.Shuffle(array)`, ToList is `list = source.ToList(); Random.Shared.Shuffle(CollectionsMarshal.AsSpan(list))`.
+            var shuffleHelper = toList
+                ? $"internal static global::System.Collections.Generic.List<T> Shuffled{id}<T>(global::System.Collections.Generic.List<T> __list) {{ global::System.Random.Shared.Shuffle(global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(__list)); return __list; }}"
+                : $"internal static T[] Shuffled{id}<T>(T[] __array) {{ global::System.Random.Shared.Shuffle(__array); return __array; }}";
+            replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Shuffled{id}({replacement})");
+            helper = helper + "\n" + shuffleHelper;
+            return true;
+        }
         // CountBy and AggregateBy anywhere in the chain are replaced first by a generated method that reproduces the BCL iterator (KeyedProducerPlanner); the rest of the chain is then planned over that call.
         var producer = FindProducer(root, model);
         if (producer != null)
@@ -251,6 +270,28 @@ internal static class QueryPlanner
         return true;
     }
 
+    // Ported from dotnet/runtime v10.0.0 System.Linq Shuffle.cs and Shuffle.SpeedOpt.cs (MIT, (c) .NET Foundation and Contributors; see THIRD-PARTY-NOTICES.md).
+    // `X.Shuffle().ToArray()` and `X.Shuffle().ToList()`: the BCL's ShuffleIterator answers ToArray and ToList by taking the array (or list) of its source and shuffling that with Random.Shared (Shuffle.SpeedOpt.cs, System.Linq
+    // 10.0.0), so the chain X is planned as an ordinary chain ending in ToArray or ToList (the Shuffle call is transparent for that plan) and the result is shuffled by a generated method with the same call. While that plan runs,
+    // this holds the Shuffle call.
+    [ThreadStatic] private static InvocationExpressionSyntax? transparentShuffle;
+
+    private static ExpressionSyntax? ReceiverOf(InvocationExpressionSyntax call, IMethodSymbol method) =>
+        method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax access ? access.Expression : method.ReducedFrom == null && call.ArgumentList.Arguments.Count > 0 ? call.ArgumentList.Arguments[0].Expression : null;
+
+    private static ExpressionSyntax Unparenthesized(ExpressionSyntax expression)
+    {
+        while (expression is ParenthesizedExpressionSyntax paren) expression = paren.Expression;
+        return expression;
+    }
+
+    // The Shuffle call that is the direct receiver of the ToArray or ToList at the root, or null.
+    private static InvocationExpressionSyntax? ShuffleBeforeTerminal(InvocationExpressionSyntax root, SemanticModel model)
+    {
+        if (model.GetSymbolInfo(root).Symbol is not IMethodSymbol { Name: "ToArray" or "ToList" } terminal || !IsLinq(terminal) || terminal.ContainingType.ToDisplayString() != "System.Linq.Enumerable" || ReceiverOf(root, terminal) is not { } receiver) return null;
+        return Unparenthesized(receiver) is InvocationExpressionSyntax shuffle && !IsOverridden(shuffle) && model.GetSymbolInfo(shuffle).Symbol is IMethodSymbol { Name: "Shuffle" } method && IsLinq(method) && method.ContainingType.ToDisplayString() == "System.Linq.Enumerable" ? shuffle : null;
+    }
+
     // The first CountBy or AggregateBy call on the receiver spine of the chain (outermost first), not looking into arguments and not past a call that was already replaced.
     private static InvocationExpressionSyntax? FindProducer(InvocationExpressionSyntax root, SemanticModel model)
     {
@@ -282,6 +323,11 @@ internal static class QueryPlanner
             var reduced = method.ReducedFrom != null;
             // AsEnumerable returns its argument itself and the BCL operators downstream look at the runtime type of that object, never at the static type AsEnumerable gave it: in the middle of a chain it is transparent, so the chain
             // is planned from the expression it was called on. As the whole site (the root) there is nothing to fuse; that is reported below.
+            if (call == transparentShuffle && method.Name == "Shuffle")
+            {
+                cursor = ReceiverOf(call, method)!;
+                continue;
+            }
             if (method.Name == "AsEnumerable" && call != root && method.TypeArguments.Length == 1 && call.ArgumentList.Arguments.Count == (reduced ? 0 : 1))
             {
                 cursor = reduced ? member.Expression : call.ArgumentList.Arguments[0].Expression;
@@ -307,7 +353,7 @@ internal static class QueryPlanner
         if (kept is "CountBy" or "AggregateBy")
         { reason = $"{kept} is compiled as a deferred producer that reproduces the BCL iterator, in a chain that starts with it over a source that is not a query; this shape is not that (BCL fallback)"; return false; }
         if (kept == "Shuffle")
-        { reason = "Shuffle returns a random order drawn from the framework's random source: a generated loop can neither reproduce nor be compared with it (BCL fallback)"; return false; }
+        { reason = "after Shuffle only ToArray and ToList are compiled (over a chain, not over a bare source): the BCL answers Count from the count of the source, picks First, Last and ElementAt by a random index or by reservoir sampling, samples Take with a reservoir and enumerates the rest, so each reads the source in its own way (BCL fallback)"; return false; }
         var sourceType = model.GetTypeInfo(cursor).Type;
         if (sourceType == null || !UsableType(sourceType)) return false;
         if (root.Ancestors().Any(a => a is CheckedExpressionSyntax || a is CheckedStatementSyntax)) { reason = "checked context is not yet supported"; return false; }
