@@ -11,6 +11,10 @@ internal static partial class Program
         Console.WriteLine("strict-todictionary:" + values.ToDictionary(x => x, x => x * 2).Count);
         System.Collections.Generic.IEqualityComparer<int> strictComparer = System.Collections.Generic.EqualityComparer<int>.Default;
         Console.WriteLine("strict-todictionary-list:" + new System.Collections.Generic.List<int>(values).ToDictionary(x => x, strictComparer).Count);
+        Console.WriteLine("strict-join:" + string.Join(",", values.Join(values, x => x % 10, y => y % 10, (x, y) => x + y).ToArray()));
+        Console.WriteLine("strict-leftjoin:" + string.Join(",", values.LeftJoin(new[] { 1 }, x => x, y => y, (x, y) => x + y).ToArray()));
+        Console.WriteLine("strict-groupjoin:" + string.Join(",", values.GroupJoin(values, x => x % 10, y => y % 10, (x, ys) => x).ToArray()));
+        Console.WriteLine("strict-groupby:" + string.Join(",", values.GroupBy(x => x % 10, x => x * 2).Select(g => g.Key + ":" + string.Join("+", g)).ToArray()));
         Extra();
         for (int i = 0; i < 1000; i++) Probe(values);
         long before = GC.GetAllocatedBytesForCurrentThread();

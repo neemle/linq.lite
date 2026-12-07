@@ -94,6 +94,114 @@ Batch17Cases.cs:60 Compiled Value("subclass-select-dictionary", Pairs(view.Selec
 Batch17Cases.cs:55 Compiled Value("direct-struct-list-dictionary", Pairs(new CountAwareList().ToDictionary(x => x)));
 Batch17Cases.cs:54 Compiled Value("select-struct-list-dictionary-element", Pairs(new CountAwareList().Select(x => x + 1).ToDictionary(x => x, x => x)));
 Batch17Cases.cs:53 Compiled Value("select-struct-list-dictionary", Pairs(new CountAwareList().Select(x => x).ToDictionary(x => x)));
+Batch18Cases.cs:171 Fallback static IEnumerable<int> Deferred17(IEnumerable<int> outer, IEnumerable<int> inner) => outer.Join(inner, x => x, y => y, (x, y) => x + y); // fallback
+Batch18Cases.cs:168 Compiled Value("pool-groupby-key-throw", Pooled(pool, () => a.GroupBy(x => x == 14 ? throw new ReviewProbe() : x).Select(g => g.Key).ToArray().Length));
+Batch18Cases.cs:167 Compiled Value("pool-groupby-throw", Pooled(pool, () => a.GroupBy(x => x % 3).Select(g => g.Key == 1 ? throw new ReviewProbe() : g.Key).ToArray().Length));
+Batch18Cases.cs:166 Compiled Value("pool-groupby-success", Pooled(pool, () => string.Join(",", a.GroupBy(x => x % 3).Select(g => g.Key).ToArray())));
+Batch18Cases.cs:165 Compiled Value("pool-groupjoin-throw", Pooled(pool, () => a.GroupJoin(b, x => x, y => y, (x, ys) => x == 3 ? throw new ReviewProbe() : x).ToArray().Length));
+Batch18Cases.cs:164 Compiled Value("pool-rightjoin-throw", Pooled(pool, () => a.RightJoin(b, x => x, y => y, (x, y) => y == 7 ? throw new ReviewProbe() : x + y).ToArray().Length));
+Batch18Cases.cs:163 Compiled Value("pool-leftjoin-throw", Pooled(pool, () => a.LeftJoin(b, x => x, y => y, (x, y) => x == 3 ? throw new ReviewProbe() : x + y).ToArray().Length));
+Batch18Cases.cs:162 Compiled Value("pool-join-throw", Pooled(pool, () => a.Join(b, x => x, y => y, (x, y) => y == 4 ? throw new ReviewProbe() : x + y).ToArray().Length));
+Batch18Cases.cs:161 Compiled Value("pool-join-success", Pooled(pool, () => string.Join(",", a.Join(b, x => x, y => y, (x, y) => x * 100 + y).ToArray())));
+Batch18Cases.cs:156 Fallback Value("tolookup-null-key", outerNames.ToLookup(x => x).Count); // fallback
+Batch18Cases.cs:155 Fallback Value("tolookup-count", a.ToLookup(x => x % 3).Count); // fallback
+Batch18Cases.cs:152 Compiled Line("join-nullable-key", nullableKeys.Join(nullableKeys, x => x, y => y, (x, y) => x + "/" + y).ToArray());
+Batch18Cases.cs:151 Compiled Line("groupby-nullable-key", nullableKeys.GroupBy(x => x).Select(g => g.Key.HasValue ? g.Key.Value.ToString() : "null").ToArray());
+Batch18Cases.cs:149 Compiled Line("groupjoin-many-keys", many.GroupJoin(many, x => x % 23, y => y % 29, (x, ys) => x + ":" + string.Join("+", ys)).ToArray());
+Batch18Cases.cs:148 Compiled Line("rightjoin-many-keys", many.RightJoin(many, x => x % 23, y => y % 31, (x, y) => x * 100 + y).ToArray());
+Batch18Cases.cs:147 Compiled Line("leftjoin-many-keys", many.LeftJoin(many, x => x % 23, y => y % 31, (x, y) => x * 100 + y).ToArray());
+Batch18Cases.cs:146 Compiled Line("join-many-keys", many.Join(many, x => x % 23, y => y % 17, (x, y) => x * 100 + y).ToArray());
+Batch18Cases.cs:145 Compiled Line("groupby-many-traced", many.GroupBy(x => x, new TraceComparer()).Select(g => g.Key).ToArray()); Value("groupby-many-traced-log", TakeLog());
+Batch18Cases.cs:144 Compiled Line("groupby-many-keys-elements", many.GroupBy(x => x % 23, x => x * 2).Select(g => g.Key + ":" + string.Join("+", g)).ToArray());
+Batch18Cases.cs:143 Compiled Line("groupby-many-keys", many.GroupBy(x => x % 23).Select(g => g.Key).ToArray());
+Batch18Cases.cs:139 Fallback Line("groupby-where-escape", a.GroupBy(x => x % 3).Where(g => g.Count() > 1).Select(g => g.Key).ToArray()); // fallback
+Batch18Cases.cs:138 Fallback Line("groupby-count-group", a.GroupBy(x => x % 3).Select(g => g.Key + "=" + g.Count()).ToArray()); // fallback
+Batch18Cases.cs:137 Fallback Line("groupby-type", a.GroupBy(x => x % 3).Select(g => g is IList<int>).ToArray()); // fallback
+Batch18Cases.cs:136 Fallback Line("groupby-escape-identity", a.GroupBy(x => x % 3).Select(g => g).ToArray().Select(g => g.Key)); // fallback
+Batch18Cases.cs:135 Fallback Line("groupby-escape-array", a.GroupBy(x => x % 3).ToArray().Select(g => g.Key + ":" + string.Join("+", g))); // fallback
+Batch18Cases.cs:134 Fallback ErrorP("groupby-null-key-selector", () => a.GroupBy((Func<int, int>)null!).Select(g => g.Key).ToArray()); // fallback
+Batch18Cases.cs:133 Compiled ErrorP("groupby-null-source", () => ((int[])null!).GroupBy(x => x).Select(g => g.Key).ToArray());
+Batch18Cases.cs:132 Compiled Outcome("groupby-result-throws", () => Show(new TracedSource<int>("src", 1, 2, 3).GroupBy(x => x, (k, g) => k == 2 ? throw new ReviewProbe() : k).ToArray())); Value("groupby-result-throws-log", TakeLog());
+Batch18Cases.cs:131 Compiled Outcome("groupby-select-throws", () => Show(new TracedSource<int>("src", 1, 2, 3).GroupBy(x => x).Select(g => g.Key == 2 ? throw new ReviewProbe() : g.Key).ToArray())); Value("groupby-select-throws-log", TakeLog());
+Batch18Cases.cs:130 Compiled Outcome("groupby-element-throws", () => Show(new TracedSource<int>("src", 1, 2, 3).GroupBy(x => x, x => x == 3 ? throw new ReviewProbe() : x).Select(g => g.Key).ToArray())); Value("groupby-element-throws-log", TakeLog());
+Batch18Cases.cs:129 Compiled Outcome("groupby-key-throws", () => Show(new TracedSource<int>("src", 1, 2, 3).GroupBy(x => x == 2 ? throw new ReviewProbe() : x).Select(g => g.Key).ToArray())); Value("groupby-key-throws-log", TakeLog());
+Batch18Cases.cs:128 Compiled Line("groupby-empty-traced", new TracedSource<int>("src").GroupBy(x => x).Select(g => g.Key).ToList()); Value("groupby-empty-traced-log", TakeLog());
+Batch18Cases.cs:127 Compiled Line("groupby-empty", none.GroupBy(x => x).Select(g => g.Key).ToArray());
+Batch18Cases.cs:126 Compiled Line("groupby-order", new TracedSource<int>("src", 4, 1, 4, 3).GroupBy(x => { FamilyLog.Log.Add("k" + x); return x % 3; }, x => { FamilyLog.Log.Add("e" + x); return x * 10; }).Select(g => { FamilyLog.Log.Add("g" + g.Key); return g.Key; }).ToArray()); Value("groupby-order-log", TakeLog());
+Batch18Cases.cs:125 Compiled Line("groupby-string-comparer-trace", innerNames.GroupBy(x => x, new TraceStringComparer()).Select(g => g.Key).ToArray()); Value("groupby-string-comparer-trace-log", TakeLog());
+Batch18Cases.cs:124 Compiled Line("groupby-traced-comparer", a.GroupBy(x => x, new TraceComparer()).Select(g => g.Key).ToArray()); Value("groupby-traced-comparer-log", TakeLog());
+Batch18Cases.cs:123 Compiled Line("groupby-traced-key", tracedKeysOuter.GroupBy(x => new TracedKey(x)).Select(g => g.Key.ToString()).ToArray()); Value("groupby-traced-key-log", TakeLog());
+Batch18Cases.cs:122 Compiled Line("groupby-list-source", new List<int>(a).GroupBy(x => x % 3).Select(g => g.Key).ToArray());
+Batch18Cases.cs:121 Compiled Line("groupby-select-where", a.GroupBy(x => x % 4).Select(g => g.Key * 3).Where(v => v > 0).ToArray());
+Batch18Cases.cs:120 Compiled Line("groupby-skip-groups", a.GroupBy(x => x).Skip(1).Select(g => g.Key).ToArray());
+Batch18Cases.cs:119 Compiled Line("groupby-where-groups", a.GroupBy(x => x % 3).Where(g => g.Key != 1).Select(g => g.Key).ToArray());
+Batch18Cases.cs:118 Compiled Line("groupby-null-keys", outerNames.GroupBy(x => x).Select(g => (g.Key ?? "<null>") + ":" + string.Join("+", g)).ToArray());
+Batch18Cases.cs:117 Compiled Line("groupby-element-result-comparer", innerNames.GroupBy(x => x, x => x + "!", (k, g) => k + ":" + string.Join("+", g), StringComparer.OrdinalIgnoreCase).ToArray());
+Batch18Cases.cs:116 Compiled Line("groupby-result-comparer", innerNames.GroupBy(x => x, (k, g) => k + ":" + string.Join("+", g), StringComparer.OrdinalIgnoreCase).ToArray());
+Batch18Cases.cs:115 Compiled Line("groupby-element-result", a.GroupBy(x => x % 3, x => x * 10, (k, g) => k + ":" + string.Join("+", g)).ToArray());
+Batch18Cases.cs:114 Compiled Line("groupby-result-join", a.GroupBy(x => x % 3, (k, g) => k + ":" + string.Join("+", g)).ToArray());
+Batch18Cases.cs:113 Compiled Line("groupby-result", a.GroupBy(x => x % 3, (k, g) => k * 10).ToArray());
+Batch18Cases.cs:112 Compiled Line("groupby-element-comparer", innerNames.GroupBy(x => x, x => x + "!", StringComparer.OrdinalIgnoreCase).Select(g => g.Key + ":" + string.Join("+", g)).ToArray());
+Batch18Cases.cs:111 Compiled Line("groupby-comparer", innerNames.GroupBy(x => x, StringComparer.OrdinalIgnoreCase).Select(g => g.Key + ":" + string.Join("+", g)).ToArray());
+Batch18Cases.cs:110 Compiled Line("groupby-element", a.GroupBy(x => x % 3, x => x * 10).Select(g => g.Key + ":" + string.Join("+", g)).ToList());
+Batch18Cases.cs:109 Compiled Line("groupby-key-join", a.GroupBy(x => x % 3).Select(g => g.Key + ":" + string.Join("+", g)).ToArray());
+Batch18Cases.cs:108 Compiled Line("groupby-key", a.GroupBy(x => x % 3).Select(g => g.Key).ToArray());
+Batch18Cases.cs:105 Compiled ErrorP("groupjoin-null-inner", () => a.GroupJoin((int[])null!, x => x, y => y, (x, ys) => x).ToArray());
+Batch18Cases.cs:104 Fallback Line("groupjoin-type", a.GroupJoin(b, x => x, y => y, (x, ys) => ys is IList<int>).ToArray()); // fallback
+Batch18Cases.cs:103 Fallback Line("groupjoin-escape", a.GroupJoin(b, x => x, y => y, (x, ys) => ys).ToArray().Select(g => string.Join("+", g))); // fallback
+Batch18Cases.cs:102 Fallback Line("groupjoin-count", a.GroupJoin(b, x => x, y => y, (x, ys) => x + ":" + ys.Count()).ToArray()); // fallback
+Batch18Cases.cs:101 Compiled Line("groupjoin-traced-comparer", a.GroupJoin(b, x => x, y => y, (x, ys) => x + ":" + string.Join("+", ys), new TraceComparer()).ToArray()); Value("groupjoin-traced-comparer-log", TakeLog());
+Batch18Cases.cs:100 Compiled Line("groupjoin-empty-inner", new TracedSource<int>("outer", 1, 2).GroupJoin(new TracedSource<int>("inner"), x => x, y => y, (x, ys) => x + ":" + string.Join("+", ys)).ToArray()); Value("groupjoin-empty-inner-log", TakeLog());
+Batch18Cases.cs:99 Compiled Line("groupjoin-empty-outer", new TracedSource<int>("outer").GroupJoin(new TracedSource<int>("inner", 1), x => x, y => y, (x, ys) => x + ":" + string.Join("+", ys)).ToArray()); Value("groupjoin-empty-outer-log", TakeLog());
+Batch18Cases.cs:98 Compiled Line("groupjoin-order", new TracedSource<int>("outer", 1, 2, 4).GroupJoin(new TracedSource<int>("inner", 4, 1, 4), x => { FamilyLog.Log.Add("ok" + x); return x; }, y => { FamilyLog.Log.Add("ik" + y); return y; }, (x, ys) => { FamilyLog.Log.Add("rs" + x); return x + ":" + string.Join("+", ys); }).ToArray()); Value("groupjoin-order-log", TakeLog());
+Batch18Cases.cs:97 Compiled Line("groupjoin-null-keys", outerNames.GroupJoin(innerNames, x => x, y => y, (x, ys) => x + ":" + string.Join("+", ys)).ToArray());
+Batch18Cases.cs:96 Compiled Line("groupjoin-comparer", outerNames.GroupJoin(innerNames, x => x, y => y, (x, ys) => x + ":" + string.Join("+", ys), StringComparer.OrdinalIgnoreCase).ToArray());
+Batch18Cases.cs:95 Compiled Line("groupjoin-unused", a.GroupJoin(b, x => x, y => y, (x, ys) => x * 2).ToArray());
+Batch18Cases.cs:94 Compiled Line("groupjoin-join", a.GroupJoin(b, x => x, y => y, (x, ys) => x + ":" + string.Join("+", ys)).ToArray());
+Batch18Cases.cs:91 Compiled ErrorP("rightjoin-null-outer", () => ((int[])null!).RightJoin(b, x => x, y => y, (x, y) => x + y).ToArray());
+Batch18Cases.cs:90 Compiled Line("rightjoin-traced-comparer", a.RightJoin(b, x => x, y => y, (x, y) => x * 100 + y, new TraceComparer()).ToArray()); Value("rightjoin-traced-comparer-log", TakeLog());
+Batch18Cases.cs:89 Compiled Line("rightjoin-empty-inner", new TracedSource<int>("outer", 1, 2).RightJoin(new TracedSource<int>("inner"), x => x, y => y, (x, y) => x + y).ToArray()); Value("rightjoin-empty-inner-log", TakeLog());
+Batch18Cases.cs:88 Compiled Line("rightjoin-empty-outer", new TracedSource<int>("outer").RightJoin(new TracedSource<int>("inner", 1, 2), x => x, y => y, (x, y) => x * 10 + y).ToArray()); Value("rightjoin-empty-outer-log", TakeLog());
+Batch18Cases.cs:87 Compiled Line("rightjoin-order", new TracedSource<int>("outer", 1, 2, 4).RightJoin(new TracedSource<int>("inner", 4, 1), x => { FamilyLog.Log.Add("ok" + x); return x; }, y => { FamilyLog.Log.Add("ik" + y); return y; }, (x, y) => { FamilyLog.Log.Add("rs" + x + y); return x * 10 + y; }).ToArray()); Value("rightjoin-order-log", TakeLog());
+Batch18Cases.cs:86 Compiled Line("rightjoin-null-keys", outerNames.RightJoin(innerNames, x => x, y => y, (x, y) => x + "/" + y).ToArray());
+Batch18Cases.cs:85 Compiled Line("rightjoin-comparer", outerNames.RightJoin(innerNames, x => x, y => y, (x, y) => x + "/" + y, StringComparer.OrdinalIgnoreCase).ToArray());
+Batch18Cases.cs:84 Compiled Line("rightjoin-select", a.RightJoin(b, x => x, y => y, (x, y) => x * 100 + y).Select(v => v + 1).ToArray());
+Batch18Cases.cs:83 Compiled Line("rightjoin-tolist", a.RightJoin(b, x => x, y => y, (x, y) => x * 100 + y).ToList());
+Batch18Cases.cs:82 Compiled Line("rightjoin-basic", a.RightJoin(b, x => x, y => y, (x, y) => x * 100 + y).ToArray());
+Batch18Cases.cs:81 Compiled ErrorP("leftjoin-null-inner", () => a.LeftJoin((int[])null!, x => x, y => y, (x, y) => x + y).ToArray());
+Batch18Cases.cs:80 Compiled Line("leftjoin-traced-comparer", a.LeftJoin(b, x => x, y => y, (x, y) => x * 100 + y, new TraceComparer()).ToArray()); Value("leftjoin-traced-comparer-log", TakeLog());
+Batch18Cases.cs:79 Compiled Line("leftjoin-empty-inner", new TracedSource<int>("outer", 1, 2).LeftJoin(new TracedSource<int>("inner"), x => x, y => y, (x, y) => x * 10 + y).ToArray()); Value("leftjoin-empty-inner-log", TakeLog());
+Batch18Cases.cs:78 Compiled Line("leftjoin-empty-outer", new TracedSource<int>("outer").LeftJoin(new TracedSource<int>("inner", 1, 2), x => x, y => y, (x, y) => x + y).ToArray()); Value("leftjoin-empty-outer-log", TakeLog());
+Batch18Cases.cs:77 Compiled Line("leftjoin-order", new TracedSource<int>("outer", 1, 2, 4).LeftJoin(new TracedSource<int>("inner", 4, 1), x => { FamilyLog.Log.Add("ok" + x); return x; }, y => { FamilyLog.Log.Add("ik" + y); return y; }, (x, y) => { FamilyLog.Log.Add("rs" + x + y); return x * 10 + y; }).ToArray()); Value("leftjoin-order-log", TakeLog());
+Batch18Cases.cs:76 Compiled Line("leftjoin-null-keys", outerNames.LeftJoin(innerNames, x => x, y => y, (x, y) => x + "/" + y).ToArray());
+Batch18Cases.cs:75 Compiled Line("leftjoin-comparer", outerNames.LeftJoin(innerNames, x => x, y => y, (x, y) => x + "/" + y, StringComparer.OrdinalIgnoreCase).ToArray());
+Batch18Cases.cs:74 Compiled Line("leftjoin-where", a.LeftJoin(b, x => x, y => y, (x, y) => x * 100 + y).Where(v => v % 2 == 0).ToArray());
+Batch18Cases.cs:73 Compiled Line("leftjoin-tolist", a.LeftJoin(b, x => x, y => y, (x, y) => x * 100 + y).ToList());
+Batch18Cases.cs:72 Compiled Line("leftjoin-basic", a.LeftJoin(b, x => x, y => y, (x, y) => x * 100 + y).ToArray());
+Batch18Cases.cs:69 Compiled Line("join-empty-both", none.Join(none, x => x, y => y, (x, y) => x + y).ToArray());
+Batch18Cases.cs:68 Fallback ErrorP("join-null-outer-key", () => a.Join(b, (Func<int, int>)null!, y => y, (x, y) => x + y).ToArray()); // fallback
+Batch18Cases.cs:67 Compiled ErrorP("join-null-both", () => ((int[])null!).Join((int[])null!, x => x, y => y, (x, y) => x + y).ToArray());
+Batch18Cases.cs:66 Compiled ErrorP("join-null-inner", () => a.Join((int[])null!, x => x, y => y, (x, y) => x + y).ToArray());
+Batch18Cases.cs:65 Compiled ErrorP("join-null-outer", () => ((int[])null!).Join(b, x => x, y => y, (x, y) => x + y).ToArray());
+Batch18Cases.cs:64 Compiled Outcome("join-outer-key-throws", () => Show(new TracedSource<int>("outer", 1, 2, 3).Join(new TracedSource<int>("inner", 2, 3), x => x == 2 ? throw new ReviewProbe() : x, y => y, (x, y) => x + y).ToArray())); Value("join-outer-key-throws-log", TakeLog());
+Batch18Cases.cs:63 Compiled Outcome("join-inner-key-throws", () => Show(new TracedSource<int>("outer", 1, 2, 3).Join(new TracedSource<int>("inner", 2, 3), x => x, y => y == 3 ? throw new ReviewProbe() : y, (x, y) => x + y).ToArray())); Value("join-inner-key-throws-log", TakeLog());
+Batch18Cases.cs:62 Compiled Outcome("join-result-throws", () => Show(new TracedSource<int>("outer", 1, 2, 3).Join(new TracedSource<int>("inner", 2, 3), x => x, y => y, (x, y) => y == 3 ? throw new ReviewProbe() : x + y).ToArray())); Value("join-result-throws-log", TakeLog());
+Batch18Cases.cs:60 Compiled Line("join-no-match", new TracedSource<int>("outer", 1, 2).Join(new TracedSource<int>("inner", 8, 9), x => { FamilyLog.Log.Add("ok" + x); return x; }, y => y, (x, y) => x + y).ToArray()); Value("join-no-match-log", TakeLog());
+Batch18Cases.cs:59 Compiled Line("join-null-inner-only", new TracedSource<string?>("outer", "a", "b").Join(new TracedSource<string?>("inner", null, null), x => { FamilyLog.Log.Add("ok" + x); return x; }, y => y, (x, y) => x + y).ToArray()); Value("join-null-inner-only-log", TakeLog());
+Batch18Cases.cs:58 Compiled Line("join-empty-inner", new TracedSource<int>("outer", 1, 2, 3).Join(new TracedSource<int>("inner"), x => { FamilyLog.Log.Add("ok" + x); return x; }, y => y, (x, y) => x + y).ToArray()); Value("join-empty-inner-log", TakeLog());
+Batch18Cases.cs:57 Compiled Line("join-empty-outer", new TracedSource<int>("outer").Join(new TracedSource<int>("inner", 1, 2), x => x, y => y, (x, y) => x + y).ToArray()); Value("join-empty-outer-log", TakeLog());
+Batch18Cases.cs:56 Compiled Line("join-order", new TracedSource<int>("outer", 1, 2, 4).Join(new TracedSource<int>("inner", 4, 1), x => { FamilyLog.Log.Add("ok" + x); return x; }, y => { FamilyLog.Log.Add("ik" + y); return y; }, (x, y) => { FamilyLog.Log.Add("rs" + x + y); return x * 10 + y; }).ToArray()); Value("join-order-log", TakeLog());
+Batch18Cases.cs:53 Compiled Line("join-string-comparer-trace", outerNames.Join(innerNames, x => x, y => y, (x, y) => x + "/" + y, new TraceStringComparer()).ToArray()); Value("join-string-comparer-trace-log", TakeLog());
+Batch18Cases.cs:52 Compiled Line("join-traced-comparer", a.Join(b, x => x, y => y, (x, y) => x * 100 + y, new TraceComparer()).ToArray()); Value("join-traced-comparer-log", TakeLog());
+Batch18Cases.cs:51 Compiled Line("join-traced-key", tracedKeysOuter.Join(tracedKeysInner, x => new TracedKey(x), y => new TracedKey(y), (x, y) => x * 10 + y).ToArray()); Value("join-traced-key-log", TakeLog());
+Batch18Cases.cs:48 Compiled Line("join-list-sources", new List<int>(a).Join(new List<int>(b), x => x, y => y, (x, y) => x * 100 + y).ToArray());
+Batch18Cases.cs:47 Compiled Line("join-tuple-key", a.Join(b, x => (x % 2, x % 3), y => (y % 2, y % 3), (x, y) => x * 100 + y).ToArray());
+Batch18Cases.cs:46 Compiled Line("join-strings-default", outerNames.Join(innerNames, x => x, y => y, (x, y) => x + "/" + y).ToArray());
+Batch18Cases.cs:45 Compiled Line("join-strings-comparer", outerNames.Join(innerNames, x => x, y => y, (x, y) => x + "/" + y, StringComparer.OrdinalIgnoreCase).ToArray());
+Batch18Cases.cs:44 Fallback Line("join-select-skip", a.Join(b, x => x, y => y, (x, y) => x * 100 + y).Select(v => v + 1).Skip(1).ToArray()); // fallback
+Batch18Cases.cs:43 Compiled Line("join-where-select", a.Join(b, x => x % 3, y => y % 3, (x, y) => x * 100 + y).Where(v => v > 101).Select(v => v + 1).ToArray());
+Batch18Cases.cs:42 Compiled Line("join-tolist", a.Join(b, x => x, y => y, (x, y) => x * 100 + y).ToList());
+Batch18Cases.cs:41 Compiled Line("join-basic", a.Join(b, x => x % 3, y => y % 3, (x, y) => x * 100 + y).ToArray());
 DictionaryCases.cs:97 Compiled Outcome("todictionary-queue-selector-throws", () => rowQueue.ToDictionary(x => x.Group == 2 ? throw new ReviewProbe() : x.Name));
 DictionaryCases.cs:96 Compiled Outcome("todictionary-array-selector-throws", () => rows.ToDictionary(x => x.Group == 2 ? throw new ReviewProbe() : x.Name));
 DictionaryCases.cs:95 Compiled Outcome("todictionary-view-selector-mutation", () => { var changing = new List<Item>(rows); IEnumerable<Item> view = changing; return view.ToDictionary(x => { if (x.Name == "a") changing.Add(new Item("z", 9, 9)); return x.Name; }).Count; });
@@ -151,8 +259,8 @@ FamilyCases.cs:401 Fallback Line("plinq-ordered", a.AsParallel().AsOrdered().Sel
 FamilyCases.cs:400 Fallback Value("sequenceequal", ((IEnumerable<int>)a).SequenceEqual(b)); // fallback
 FamilyCases.cs:399 Fallback Line("asqueryable", a.AsQueryable().Where(x => x > 1).ToArray()); // fallback
 FamilyCases.cs:398 Fallback Line("asenumerable", a.AsEnumerable().Where(x => x > 1).ToArray()); // fallback
-FamilyCases.cs:397 Fallback Line("rightjoin", b.RightJoin(a, x => x, y => y, (x, y) => x * 100 + y).ToArray()); // fallback
-FamilyCases.cs:396 Fallback Line("leftjoin", a.LeftJoin(b, x => x, y => y, (x, y) => x * 100 + y).ToArray()); // fallback
+FamilyCases.cs:397 Compiled Line("rightjoin", b.RightJoin(a, x => x, y => y, (x, y) => x * 100 + y).ToArray());
+FamilyCases.cs:396 Compiled Line("leftjoin", a.LeftJoin(b, x => x, y => y, (x, y) => x * 100 + y).ToArray());
 FamilyCases.cs:395 Fallback Line("groupjoin", a.GroupJoin(b, x => x, y => y, (x, ys) => x + ":" + ys.Count()).ToArray()); // fallback
 FamilyCases.cs:394 Fallback Line("tolookup", a.ToLookup(x => x % 2).OrderBy(g => g.Key).Select(g => g.Key + ":" + string.Join("+", g)).ToArray()); // fallback
 FamilyCases.cs:393 Fallback Value("shuffle-count", a.Shuffle().Count()); // fallback
@@ -944,7 +1052,11 @@ ReviewCases.cs:73 Fallback var splitAny = split.Any(value => split.Matches(value
 Round6Support.cs:65 Compiled try { source.OrderBy(x => x == 9 ? throw new ReviewProbe() : (short)(x + 1000)).ToArray(); }
 Round6Support.cs:58 Compiled int Count(int[] values) => values.Where(x => x > 1).Count();
 Round6Support.cs:52 Fallback var list = await source.ToAsyncEnumerable().Where(x => x > 1).Select(x => x * 2).ToListAsync(); // fallback
-strict-set/Program.cs:22 Compiled static bool Probe(int[] values) => values.Where(x => x > 10).Select(x => x * 2).Any(x => x > 100);
+strict-set/Program.cs:26 Compiled static bool Probe(int[] values) => values.Where(x => x > 10).Select(x => x * 2).Any(x => x > 100);
+strict-set/Program.cs:17 Compiled Console.WriteLine("strict-groupby:" + string.Join(",", values.GroupBy(x => x % 10, x => x * 2).Select(g => g.Key + ":" + string.Join("+", g)).ToArray()));
+strict-set/Program.cs:16 Compiled Console.WriteLine("strict-groupjoin:" + string.Join(",", values.GroupJoin(values, x => x % 10, y => y % 10, (x, ys) => x).ToArray()));
+strict-set/Program.cs:15 Compiled Console.WriteLine("strict-leftjoin:" + string.Join(",", values.LeftJoin(new[] { 1 }, x => x, y => y, (x, y) => x + y).ToArray()));
+strict-set/Program.cs:14 Compiled Console.WriteLine("strict-join:" + string.Join(",", values.Join(values, x => x % 10, y => y % 10, (x, y) => x + y).ToArray()));
 strict-set/Program.cs:13 Compiled Console.WriteLine("strict-todictionary-list:" + new System.Collections.Generic.List<int>(values).ToDictionary(x => x, strictComparer).Count);
 strict-set/Program.cs:11 Compiled Console.WriteLine("strict-todictionary:" + values.ToDictionary(x => x, x => x * 2).Count);
 strict-set/Program.cs:10 Compiled Console.WriteLine("strict-count:" + values.Count());

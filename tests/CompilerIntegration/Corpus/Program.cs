@@ -209,5 +209,6 @@ internal static partial class Program
         Dictionaries();
         Batch16();
         Batch17();
+        Batch18();
     }
 }

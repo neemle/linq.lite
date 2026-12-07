@@ -141,6 +141,17 @@ internal static class Program
         Report("todictionary-select-array-element", 400, () => keyed.Select(x => x.Id).ToDictionary(x => x, x => x * 2).Count);
         Report("todictionary-range-select", 400, () => Enumerable.Range(0, 2000).Select(x => x).ToDictionary(x => x).Count);
         Report("todictionary-range-select-element", 400, () => Enumerable.Range(0, 2000).Select(x => x + 1).ToDictionary(x => x, x => x).Count);
+        // Joins and grouping (batch 18): the lookup is the BCL's own structure, so the generated code must not allocate more than Lookup and its groupings plus the result.
+        var joinOuter = new int[2000]; var joinInner = new int[1000];
+        for (var i = 0; i < joinOuter.Length; i++) joinOuter[i] = i % 500;
+        for (var i = 0; i < joinInner.Length; i++) joinInner[i] = i * 3 % 700;
+        Report("join-toarray", 100, () => joinOuter.Join(joinInner, x => x, y => y, (x, y) => x + y).ToArray().Length);
+        Report("leftjoin-toarray", 100, () => joinOuter.LeftJoin(joinInner, x => x, y => y, (x, y) => x + y).ToArray().Length);
+        Report("rightjoin-toarray", 100, () => joinOuter.RightJoin(joinInner, x => x, y => y, (x, y) => x + y).ToArray().Length);
+        Report("groupjoin-toarray", 100, () => joinOuter.GroupJoin(joinInner, x => x, y => y, (x, ys) => x + 1).ToArray().Length);
+        Report("groupby-select-key-toarray", 100, () => data.GroupBy(x => x % 97).Select(g => g.Key).ToArray().Length);
+        Report("groupby-element-select-key-toarray", 100, () => data.GroupBy(x => x % 97, x => x * 2).Select(g => g.Key).ToArray().Length);
+        Report("groupby-result-toarray", 100, () => data.GroupBy(x => x % 97, (k, g) => k).ToArray().Length);
         Console.WriteLine("SINK " + sink);
     }
 }
