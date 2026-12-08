@@ -24,6 +24,7 @@ internal static partial class Program
         BatchC19();
         BatchC20();
         BatchC21();
+        BatchC25();
         BatchC23();
         BatchC22();
         BatchC24();

@@ -322,6 +322,11 @@ internal static partial class QueryPlanner
         // A GroupBy without a result selector directly in front of the ordering builds its lookup before the first group is yielded and calls nothing afterwards, so every terminal sees the same calls over the groups in an array,
         // except Any (the BCL asks the group iterator for a cheap count, finds none and scans with the keys; over an array it is the length). Any directly after the ordering is planned over the array with that scan (anyScanOverGroups).
         bool PlainGroupBy(int at) => at >= 0 && spine[at].Method.Name == "GroupBy" && !spine[at].Method.Parameters.Any(p => p.Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 2 });
+        // A GroupBy directly over a GroupBy without a result selector (Lookup.Create reads the whole group iterator on the first MoveNext: the first lookup is complete, with every key and element selector of the first GroupBy called, before the first
+        // call of the second key selector): the first GroupBy and what is in front of it is planned as `ToArray()` (a nested terminal) and the second GroupBy over that array. Stages after the second GroupBy that could skip it (Take) are not planned this way.
+        var overGroups = Enumerable.Range(1, Math.Max(spine.Count - 1, 0)).FirstOrDefault(k => spine[k].Method.Name == "GroupBy" && PlainGroupBy(k - 1));
+        if (overGroups >= 1 && !spine.Take(overGroups).Any(x => Terminals.Contains(x.Method.Name) || x.Method.Name is "AsEnumerable") && spine.Skip(overGroups + 1).Take(spine.Count - overGroups - 2).All(x => x.Method.Name is "Where" or "Select" or "SelectMany" or "Skip" or "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending"))
+            return SplitOver(root, ReceiverOf(spine[overGroups].Call, spine[overGroups].Method)!, model, id, out replacement, out helper, out reason);
         var orderAt = spine.FindIndex(x => x.Method.Name is "OrderBy" or "OrderByDescending" or "Order" or "OrderDescending" or "Reverse");
         var anyDirect = spine.Count > 0 && spine[^1].Method.Name == "Any" && spine.Count == orderAt + 2 && spine[^1].Call.ArgumentList.Arguments.Count == (spine[^1].Method.ReducedFrom != null ? 0 : 1);
         var plainGroups = orderAt >= 1 && PlainGroupBy(orderAt - 1) && (spine[^1].Method.Name != "Any" || anyDirect);
@@ -342,6 +347,20 @@ internal static partial class QueryPlanner
         anyScanOverGroups = anyDirect;
         try { return TryRewrite(splitRoot, splitModel, id, out replacement, out helper, out reason); }
         finally { anyScanOverGroups = false; }
+    }
+
+    private static bool SplitOver(InvocationExpressionSyntax root, ExpressionSyntax receiver, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
+    {
+        var tree = root.SyntaxTree;
+        var mark = new SyntaxAnnotation();
+        var marked = tree.GetRoot().ReplaceNode(root, root.WithAdditionalAnnotations(mark));
+        var markedRoot = marked.GetAnnotatedNodes(mark).OfType<InvocationExpressionSyntax>().Single();
+        var target = markedRoot.DescendantNodesAndSelf().OfType<ExpressionSyntax>().First(n => n.Span == receiver.Span && n.GetType() == receiver.GetType());
+        var wrapped = SyntaxFactory.ParseExpression($"global::System.Linq.Enumerable.ToArray({receiver.ToString()})").WithTriviaFrom(target);
+        var changed = tree.WithRootAndOptions(marked.ReplaceNode(target, wrapped), tree.Options);
+        var splitModel = model.Compilation.ReplaceSyntaxTree(tree, changed).GetSemanticModel(changed);
+        var splitRoot = changed.GetRoot().GetAnnotatedNodes(mark).OfType<InvocationExpressionSyntax>().Single();
+        return TryRewrite(splitRoot, splitModel, id, out replacement, out helper, out reason);
     }
 
     // Set while the array of groups made by the split is planned for Any: a GroupBy iterator has no cheap count (GroupByIterator.GetCount(onlyIfCheap: true) is -1), so the BCL's Any scans the ordering with TryGetFirst, which calls the key
@@ -768,6 +787,19 @@ internal static partial class QueryPlanner
         static bool JoinPrefixStage(Step stage) => PlainStage(stage) || stage.Method.Name is "Distinct" or "DistinctBy" or "Skip" or "Take";
         static bool LoopPrefixStage(Step stage) => PlainStage(stage) || stage.Method.Name == "SelectMany";
         static bool PlainStage(Step stage) => stage.Method.Name is "Where" or "Select" && stage.Parameters.Length == 1 && stage.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 };
+        // Last of a GroupBy (an Iterator<T>) followed by Select and Take stages: IteratorSelectIterator.Take(count) hands the Take to the iterator under the Select (Select.SpeedOpt.cs, v10.0.0), so the Takes run first and the selectors only see the
+        // element TryGetLast picks: the chain is planned with the Take stages in front of the Select stages.
+        if (terminal is "Last" or "LastOrDefault" && steps[^1].Args.Count == 0 && steps[0].Method.Name == "GroupBy" && steps.Count >= 4 && steps.Take(steps.Count - 1).Skip(1).All(s => PlainStage(s) && s.Method.Name == "Select" || s.Method.Name == "Take" && s.Args.Count == 1 && s.Parameters[0].Type.SpecialType == SpecialType.System_Int32)
+            && steps.Skip(1).Take(steps.Count - 2).Any(s => s.Method.Name == "Take") && steps.Skip(1).Take(steps.Count - 2).Any(s => s.Method.Name == "Select"))
+        {
+            var selectInput = steps.Skip(1).First(s => s.Method.Name == "Select").Input;
+            var middle = steps.Skip(1).Take(steps.Count - 2).ToList();
+            var takes = middle.Where(s => s.Method.Name == "Take").Select(s => s with { Method = s.Method.ConstructedFrom.Construct(selectInput), Input = selectInput, Output = selectInput }).ToList();
+            var selects = middle.Where(s => s.Method.Name == "Select").ToList();
+            var reordered = new List<Step> { steps[0] };
+            reordered.AddRange(takes); reordered.AddRange(selects); reordered.Add(steps[^1]);
+            steps.Clear(); steps.AddRange(reordered);
+        }
         var selectTail = 0;
         while (selectTail < steps.Count - 1 && steps[steps.Count - 2 - selectTail].Method.Name == "Select" && PlainStage(steps[steps.Count - 2 - selectTail])) selectTail++;
         var preSelect = steps.Count - 1 - selectTail;
@@ -776,7 +808,7 @@ internal static partial class QueryPlanner
         // A second Join, LeftJoin or GroupJoin after the first one (and Where and Select stages between them): the JoinIterator of the second reads the iterator of the first one element at a time, so the second join is
         // emitted inside the match loop of the first (its own lookup, built when its first outer element arrives, after the first element went through every stage in front of it).
         var join2At = joinAt >= 0 && groupAt < 0 && steps[joinAt].Method.Name != "RightJoin" ? steps.FindIndex(joinAt + 1, s => s.Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin") : -1;
-        if (join2At >= 0 && (steps[join2At].Method.Name == "RightJoin" || !steps.Skip(joinAt + 1).Take(join2At - joinAt - 1).All(PlainStage) || steps.Skip(join2At + 1).Take(steps.Count - join2At - 2).Any(s => s.Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" or "GroupBy"))) join2At = -1;
+        if (join2At >= 0 && (steps[join2At].Method.Name == "RightJoin" || !steps.Skip(joinAt + 1).Take(join2At - joinAt - 1).All(x => PlainStage(x) || x.Method.Name is "Take" or "Skip" or "SelectMany") || steps.Skip(join2At + 1).Take(steps.Count - join2At - 2).Any(s => s.Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" or "GroupBy"))) join2At = -1;
         var join2Used = false;
         // The loops that the stages after the head open inside the main loop (a SelectMany, the match loop of a second Join or LeftJoin): a stage jumps to the end of the body of the loop it is in, the last level is __next.
         var loopsTotal = steps.Where((x, k) => x.Method.Name == "SelectMany" && k > (groupAt >= 0 ? groupAt : joinAt < 0 ? -1 : joinAt) || k == join2At && x.Method.Name != "GroupJoin").Count();
@@ -818,12 +850,13 @@ internal static partial class QueryPlanner
         var pickTerminal = terminal is "Last" or "LastOrDefault" && predCount == 0 || terminal is "ElementAt" or "ElementAtOrDefault";
         // A Where behind a Select stage reads the Select iterator by enumerating it (IEnumerableWhereIterator), so Last and ElementAt over such a chain are the forward loop; only the trailing Select stages still wait for the picked element.
         var forwardChain = !headIsGrouped && rootIsIndexed && preSelect >= 1 && steps.Take(preSelect).All(PlainStage) && steps.Take(preSelect).Select((w, k) => w.Method.Name == "Where" && steps.Take(k).Any(q => q.Method.Name == "Select")).Any(x => x);
-        var pickSelect = selectTail > 0 && chainRootOk && (wherePrefixOk || forwardChain) && pickTerminal;
+        var takesBeforeSelect = steps[0].Method.Name == "GroupBy" && terminal is "Last" or "LastOrDefault" && predCount == 0 && selectTail > 0 && steps.Skip(1).Take(preSelect - 1).All(s => s.Method.Name == "Take" && s.Parameters[0].Type.SpecialType == SpecialType.System_Int32) && preSelect > 1;
+        var pickSelect = selectTail > 0 && chainRootOk && (wherePrefixOk || forwardChain || takesBeforeSelect) && pickTerminal;
         var reverseLast = !headIsGrouped && rootIsIndexed && terminal is "Last" or "LastOrDefault" && predCount == 0 && wherePrefixOk && steps.Count >= 2;
         var indexElementAt = !headIsGrouped && rootIsIndexed && terminal is "ElementAt" or "ElementAtOrDefault" && selectTail > 0 && preSelect == 0;
         var pickForward = pickSelect && !reverseLast && !indexElementAt;
         // Last of Take over a group or join head: IEnumerableSkipTakeIterator.TryGetLast finds no cheap count in the iterator in front and reads it forward through its enumerator, at most Take elements.
-        var headTakeLast = headIsGrouped && terminal is "Last" or "LastOrDefault" && steps.Take(steps.Count - 1).Where((_, k) => k != headAt).Any(w => w.Method.Name == "Take") && steps.Take(steps.Count - 1).Select((w, k) => (w, k)).Where(t => t.k != headAt).All(t => PlainStage(t.w) && (t.k < headAt || t.w.Method.Name != "Select") || t.w.Method.Name == "Take" && t.w.Parameters[0].Type.SpecialType == SpecialType.System_Int32);
+        var headTakeLast = headIsGrouped && terminal is "Last" or "LastOrDefault" && steps.Take(steps.Count - 1).Where((_, k) => k != headAt).Any(w => w.Method.Name == "Take") && steps.Take(steps.Count - 1).Select((w, k) => (w, k)).Where(t => t.k != headAt).All(t => PlainStage(t.w) && (t.k < headAt || t.w.Method.Name != "Select" || takesBeforeSelect && t.k >= preSelect) || t.w.Method.Name == "Take" && t.w.Parameters[0].Type.SpecialType == SpecialType.System_Int32);
         var headForward = headIsGrouped && (headTakeLast || steps.Take(steps.Count - 1).Where((_, k) => k != headAt).All(PlainStage)) && (terminal == "ToDictionary" || terminal is "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" && (selectTail == 0 || terminal is "Last" or "LastOrDefault" && predCount == 1 || pickSelect));
         plainHead |= headForward || forwardChain && (selectTail == 0 || pickSelect) && terminal is "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault";
         // ElementAt(index) of an ordering (OrderedEnumerable.SpeedOpt.cs, v10.0.0: TryGetElementAt): a negative index is refused at once, index 0 is TryGetFirst (one scan, the selector called once per element), a larger index
@@ -969,7 +1002,7 @@ internal static partial class QueryPlanner
         // ElementAt with a negative index, answer without ever enumerating it, so the set is built behind a guard for each of them (below), in the order the iterators would reach their first MoveNext.
         var manyCount = steps.Count(s => s.Method.Name == "SelectMany");
         // SelectMany anywhere among Where, Select, SelectMany and at most two joins (nested loops: every stage jumps to the end of the loop body it is in, see loopsOpened), or alone as the first stage with anything after it.
-        var manyNested = manyCount != 0 && (steps.Take(steps.Count - 1).All(s => s.Method.Name is "Where" or "Select" or "SelectMany" or "Join" or "LeftJoin" or "RightJoin" or "GroupJoin" or "GroupBy" or "Take" or "TakeWhile" || s.Method.Name == "Concat" && joinConcat)) && !steps.Select((s, k) => s.Method.Name == "Take" && steps.Skip(k + 1).Any(q => q.Method.Name == "SelectMany")).Any(b => b) && (joinAt < 0 && !steps.Take(steps.Count - 1).Any(s => s.Method.Name is "Join" or "LeftJoin" or "GroupJoin") || steps.Take(joinAt < 0 ? 0 : joinAt).All(LoopPrefixStage));
+        var manyNested = manyCount != 0 && (steps.Take(steps.Count - 1).All((s) => joinAt > 0 && steps.IndexOf(s) < joinAt && JoinPrefixStage(s) || s.Method.Name is "Where" or "Select" or "SelectMany" or "Join" or "LeftJoin" or "RightJoin" or "GroupJoin" or "GroupBy" or "Take" or "TakeWhile" || s.Method.Name == "Concat" && joinConcat)) && !steps.Select((s, k) => s.Method.Name == "Take" && steps.Skip(k + 1).Any(q => q.Method.Name == "SelectMany")).Any(b => b) && (joinAt < 0 && !steps.Take(steps.Count - 1).Any(s => s.Method.Name is "Join" or "LeftJoin" or "GroupJoin") || steps.Take(joinAt < 0 ? 0 : joinAt).All(x => LoopPrefixStage(x) || JoinPrefixStage(x)));
         if (manyCount != 0 && !manyNested && (manyCount != 1 || steps[0].Method.Name != "SelectMany" || steps.Any(s => s.Method.Name is "Take" or "TakeWhile")))
         { reason = "SelectMany shape requires unsupported nested control flow"; return false; }
         var concat = steps[0].Method.Name is "Concat" or "Union" or "UnionBy" && !midRun;
