@@ -26,6 +26,13 @@ internal static partial class QueryPlanner
         && (sourceType.ToDisplayString() == "System.Collections.IEnumerable" || sourceType.AllInterfaces.Any(t => t.ToDisplayString() == "System.Collections.IEnumerable"))
         && !sourceType.AllInterfaces.Any(t => t.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>");
 
+    // A sealed class of the project that implements IList<T> and is no List<T>: no BCL iterator can be that object and it cannot be a subclass, so the BCL takes the IList<T> partition path (SpeedOptimizedSkipIterator,
+    // SpeedOptimizedTakeIterator), and it reads the source through the interface members exactly as it does a List<T>.
+    private static bool IsUserSealedIList(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsSealed: true } named && named.Locations.Any(l => l.IsInSource) && !IsListType(named)
+        && named.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IList<T>");
+    private static bool IsListLike(ITypeSymbol? type) => IsListType(type) || IsUserSealedIList(type);
+
     private static bool IsListType(ITypeSymbol? type)
     {
         for (var current = type as INamedTypeSymbol; current != null; current = current.BaseType)
