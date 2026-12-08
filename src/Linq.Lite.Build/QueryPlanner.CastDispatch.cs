@@ -20,12 +20,6 @@ internal static partial class QueryPlanner
     [ThreadStatic] private static InvocationExpressionSyntax? castUntyped;
     [ThreadStatic] private static ITypeSymbol? sourceTypeOverride;
 
-    private static bool IsNonGenericCollection(ITypeSymbol? type) =>
-        type is { IsReferenceType: true, TypeKind: not (TypeKind.Array or TypeKind.TypeParameter or TypeKind.Dynamic) }
-        && (type.ToDisplayString() == "System.Collections.IEnumerable" || type.AllInterfaces.Any(t => t.ToDisplayString() == "System.Collections.IEnumerable"))
-        && !type.AllInterfaces.Any(t => t.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>")
-        && type.OriginalDefinition.ToDisplayString() != "System.Collections.Generic.IEnumerable<T>";
-
     // A class, array or interface that is a sequence of something else: its static type is no IEnumerable<T> (variance included), so Cast<T> and OfType<T> read it through the non-generic enumerator unless its run-time object is also an IEnumerable<T>,
     // which the dispatch tests. (A struct is boxed by the call and is not taken here; an array of object is the case the planner compiles on its own.)
     private static bool IsOtherElementCollection(ITypeSymbol type, ITypeSymbol element, SemanticModel model) =>

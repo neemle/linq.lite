@@ -15,7 +15,7 @@ This page replaces the run-by-run log of the first runs of LINQ-21 (it kept coun
 | `DeferredPlanner.cs`, `DeferredStages.cs` | chains that escape (returned, stored, passed on): one carrier object per chain that behaves like the BCL iterator |
 | `KeyedProducerPlanner.cs` | `CountBy` and `AggregateBy` as a producer that reproduces the BCL iterator; the rest of the chain is planned over its call |
 | `QuerySyntaxLowering.cs` | query syntax to method chains (multi-`from` as SelectMany with tuple range variables) |
-| `LambdaInliner.cs` | moves lambda bodies into local functions of the helper when that cannot change what they compute (the `lambdas` field of the report) |
+| `src/Roslyn/LambdaInliner.cs` | moves lambda bodies into local functions of the helper when that cannot change what they compute (the `lambdas` field of the report) |
 | `GeneratedSupport*.cs` | support types emitted next to the helpers: the lookup and grouping (a port of `System.Linq.Lookup`), sets, tables, array builders |
 | `FrameworkLinq.cs`, `Audit.cs` | identification of framework LINQ by symbol (never by name) and the Strict audit |
 

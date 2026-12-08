@@ -8,5 +8,7 @@
     <ProjectReference Include="../Core/Core.csproj" />
     <Reference Include="Microsoft.CodeAnalysis" HintPath="$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll" Private="false" />
     <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" Private="false" />
+    <!-- The one identity of framework LINQ stays one file, where the source audit, the final audit and the Verify gate read it. The host compiles it too; the link goes away when the host moves into src/Tool. -->
+    <Compile Include="../Linq.Lite.Build/FrameworkLinq.cs" Link="FrameworkLinq.cs" />
   </ItemGroup>
 </Project>

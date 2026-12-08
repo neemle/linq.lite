@@ -4,6 +4,8 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
+namespace Neemle.LinqLite.Roslyn;
+
 // Inlining of the lambda arguments of a compiled query (LINQ-97, batch 24). The planner used to hand every lambda to its generated helper as a Func<> and invoke it once per element; here the body of
 // a lambda that passes the rules below becomes a local function of the helper (`__arg0_0(item)` keeps its spelling, so no emitter changes) and the helper takes the values of the variables the lambda
 // reads from its enclosing method as arguments. A lambda that does not pass keeps the delegate.
@@ -28,7 +30,7 @@ using Microsoft.CodeAnalysis.Operations;
 //    of the query, not while it runs.
 //  - The call order, the call count and the exceptions are those of the lambda: the local function is called exactly where the delegate was invoked. What is NOT preserved: the debugger and stack
 //    trace show the generated file for the body (no #line mapping), and the lambda is not a closure object any more.
-internal sealed class LambdaInliner
+public sealed class LambdaInliner
 {
     private readonly SemanticModel model;
     private readonly Func<ITypeSymbol, string> typeName;
@@ -36,16 +38,16 @@ internal sealed class LambdaInliner
     private readonly List<(string Parameter, string Argument)> capturedParameters = new();
     private readonly List<(string Name, string Text)> localFunctions = new();
 
-    internal LambdaInliner(SemanticModel model, Func<ITypeSymbol, string> typeName) { this.model = model; this.typeName = typeName; }
+    public LambdaInliner(SemanticModel model, Func<ITypeSymbol, string> typeName) { this.model = model; this.typeName = typeName; }
 
     // The parameters and arguments the helper and its call gain for the captured variables, in first-use order.
-    internal IReadOnlyList<(string Parameter, string Argument)> CapturedParameters => capturedParameters;
+    public IReadOnlyList<(string Parameter, string Argument)> CapturedParameters => capturedParameters;
 
     // The local functions the finished body actually calls (an emitter that does not use an argument leaves it unused, and an unused local function is a warning in the project).
-    internal string LocalFunctionsFor(string body) => string.Concat(localFunctions.Where(f => body.Contains(f.Name + "(", StringComparison.Ordinal)).Select(f => f.Text + "\n"));
+    public string LocalFunctionsFor(string body) => string.Concat(localFunctions.Where(f => body.Contains(f.Name + "(", StringComparison.Ordinal)).Select(f => f.Text + "\n"));
 
     // Puts the local functions at the start of the body of a finished helper method `... Query<id>(<parameters>) <constraints> { <body> }`.
-    internal string InsertInto(string helper, int id)
+    public string InsertInto(string helper, int id)
     {
         if (localFunctions.Count == 0) return helper;
         var start = helper.IndexOf($" Query{id}", StringComparison.Ordinal);
@@ -77,7 +79,7 @@ internal sealed class LambdaInliner
     ];
 
     // Returns the text of the local function, or null when the lambda must stay a delegate (nothing is recorded then).
-    internal string? TryInline(LambdaExpressionSyntax lambda, IMethodSymbol invoke, string name)
+    public string? TryInline(LambdaExpressionSyntax lambda, IMethodSymbol invoke, string name)
     {
         if (lambda is not (SimpleLambdaExpressionSyntax or ParenthesizedLambdaExpressionSyntax) || lambda.AsyncKeyword.RawKind != 0) return null;
         var parameters = lambda switch { SimpleLambdaExpressionSyntax simple => [simple.Parameter], ParenthesizedLambdaExpressionSyntax parenthesized => parenthesized.ParameterList.Parameters.ToArray(), _ => [] };
@@ -293,7 +295,7 @@ internal sealed class LambdaInliner
             }
         }
 
-        private static bool IsFrameworkLinq(IMethodSymbol method) => QueryPlanner.IsFrameworkLinq(method);
+        private static bool IsFrameworkLinq(IMethodSymbol method) => FrameworkLinqSymbols.IsFrameworkLinq(method);
 
         public override SyntaxNode? VisitGenericName(GenericNameSyntax node)
         {
@@ -316,7 +318,7 @@ internal sealed class LambdaInliner
             if (symbol is null) return Fail(node);
             if (symbol is IMethodSymbol method)
             {
-                if (QueryPlanner.IsFrameworkLinq(method) || method.IsExtensionMethod && method.ReducedFrom != null || method.MethodKind is MethodKind.LocalFunction or MethodKind.AnonymousFunction) return Fail(node);
+                if (FrameworkLinqSymbols.IsFrameworkLinq(method) || method.IsExtensionMethod && method.ReducedFrom != null || method.MethodKind is MethodKind.LocalFunction or MethodKind.AnonymousFunction) return Fail(node);
             }
             else if (symbol is not (IFieldSymbol or IPropertySymbol or INamespaceSymbol)) return Fail(node);
             if (symbol is not INamespaceSymbol && !owner.Accessible(symbol)) return Fail(node);
@@ -328,7 +330,7 @@ internal sealed class LambdaInliner
         public override SyntaxNode? VisitInvocationExpression(InvocationExpressionSyntax node)
         {
             if (Model.GetSymbolInfo(node).Symbol is not IMethodSymbol method) return Fail(node);
-            if (QueryPlanner.IsFrameworkLinq(method) || method.IsExtensionMethod && method.ReducedFrom != null || method.MethodKind is MethodKind.LocalFunction or MethodKind.AnonymousFunction or MethodKind.FunctionPointerSignature) return Fail(node);
+            if (FrameworkLinqSymbols.IsFrameworkLinq(method) || method.IsExtensionMethod && method.ReducedFrom != null || method.MethodKind is MethodKind.LocalFunction or MethodKind.AnonymousFunction or MethodKind.FunctionPointerSignature) return Fail(node);
             if (!owner.Accessible(method) && method.MethodKind != MethodKind.DelegateInvoke) return Fail(node);
             if (OmitsCallerInfo(method.Parameters, node.ArgumentList.Arguments.Count)) return Fail(node);
             return base.VisitInvocationExpression(node);
