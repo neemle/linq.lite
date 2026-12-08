@@ -314,6 +314,15 @@ internal static partial class QueryPlanner
         while (expression is ParenthesizedExpressionSyntax paren) expression = paren.Expression;
         return expression;
     }
+    // The expression without parentheses and without the null-forgiving operator (which has no effect at run time): a local or parameter read as `source!` is still that local.
+    private static ExpressionSyntax Unsuppressed(ExpressionSyntax expression)
+    {
+        while (true)
+        {
+            expression = Unparenthesized(expression);
+            if (expression is PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression } suppressed) expression = suppressed.Operand; else return expression;
+        }
+    }
 
     // The Shuffle call that is the direct receiver of the ToArray or ToList at the root, or null.
     private static InvocationExpressionSyntax? ShuffleBeforeTerminal(InvocationExpressionSyntax root, SemanticModel model)
@@ -417,7 +426,7 @@ internal static partial class QueryPlanner
             List<Step>? replacementSteps = null;
             if (startFromEnd ? rangeStart == 0 || endFromEnd && rangeEnd >= rangeStart : !endFromEnd && rangeStart >= rangeEnd) replacementSteps = [Counted(take, "0")];
             else if (!startFromEnd && !endFromEnd) replacementSteps = rangeStart == 0 ? [Counted(take, rangeEnd.ToString(System.Globalization.CultureInfo.InvariantCulture))] : [Counted(Constructed("Skip"), rangeStart.ToString(System.Globalization.CultureInfo.InvariantCulture)), Counted(take, (rangeEnd - rangeStart).ToString(System.Globalization.CultureInfo.InvariantCulture))];
-            else if (Unparenthesized(cursor) is IdentifierNameSyntax sourceVariable && model.GetSymbolInfo(sourceVariable).Symbol is ILocalSymbol or IParameterSymbol)
+            else if (Unsuppressed(cursor) is IdentifierNameSyntax sourceVariable && model.GetSymbolInfo(sourceVariable).Symbol is ILocalSymbol or IParameterSymbol)
             {
                 var count = $"({sourceVariable.Identifier.ValueText} == null ? 0 : {sourceVariable.Identifier.ValueText}.{(sourceType is IArrayTypeSymbol ? "Length" : "Count")})";
                 var from = $"global::System.Math.Max(0, {(startFromEnd ? $"{count} - {rangeStart}" : rangeStart.ToString(System.Globalization.CultureInfo.InvariantCulture))})";
