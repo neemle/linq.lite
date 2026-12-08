@@ -34,6 +34,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `Concat.cs` and `Concat.SpeedOpt.cs` (`ConcatNIterator`: `GetCount`, `PreallocatingToArray`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`; the fold of several `Concat` calls): `QueryPlanner.ConcatManyTerminals.cs`.
 - `OrderedEnumerable.cs` (`EnumerableSorter`: the stable order by key, ties by position; the counting placement is the same permutation) and `OrderedEnumerable.SpeedOpt.cs` (`ToArray` of an ordering: the buffer is the source's array, the result has the size of the buffer): `QueryPlanner.cs`.
 - `Range.cs`, `Range.SpeedOpt.cs`, `Repeat.cs`, `Repeat.SpeedOpt.cs` and `Empty.cs` (`RangeIterator`, `RepeatIterator`: `GetCount`, `ToArray`, `ToList`, `Skip`, `Take`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`, the `IList<T>` members): `QueryPlanner.RangeTerminals.cs`.
+- `Cast.cs`, `Cast.SpeedOpt.cs` and `OfType.cs` (`Cast` and `OfType` to a value type over a non-generic source: the source itself when it already is an `IEnumerable<T>`, `CastIterator`, `CastICollectionIterator`, `OfTypeIterator` otherwise): `QueryPlanner.CastDispatch.cs`.
 
 ## .NET runtime license
 

@@ -245,6 +245,7 @@ internal static partial class QueryPlanner
             helper = helper + "\n" + shuffleHelper;
             return true;
         }
+        if (transparentShuffle == null && sampling == null && castTyped == null && castUntyped == null && TryRewriteCastDispatch(root, model, id, out replacement, out helper, out reason) is { } dispatched) return dispatched;
         // CountBy and AggregateBy anywhere in the chain are replaced first by a generated method that reproduces the BCL iterator (KeyedProducerPlanner); the rest of the chain is then planned over that call.
         var producer = FindProducer(root, model);
         if (producer != null)
@@ -362,6 +363,11 @@ internal static partial class QueryPlanner
             var reduced = method.ReducedFrom != null;
             // AsEnumerable returns its argument itself and the BCL operators downstream look at the runtime type of that object, never at the static type AsEnumerable gave it: in the middle of a chain it is transparent, so the chain
             // is planned from the expression it was called on. As the whole site (the root) there is nothing to fuse; that is reported below.
+            if (castTyped != null && call == castTyped)
+            {
+                cursor = ReceiverOf(call, method)!;
+                continue;
+            }
             if (call == transparentShuffle && method.Name == "Shuffle" || sampling is { } sample && (call == sample.Terminal || call == sample.Take))
             {
                 cursor = ReceiverOf(call, method)!;
@@ -401,7 +407,7 @@ internal static partial class QueryPlanner
         { reason = $"{kept} is compiled as a deferred producer that reproduces the BCL iterator, in a chain that starts with it over a source that is not a query; this shape is not that (BCL fallback)"; return false; }
         if (kept == "Shuffle")
         { reason = "after Shuffle only ToArray and ToList are compiled (over a chain, not over a bare source): the BCL answers Count from the count of the source, picks First, Last and ElementAt by a random index or by reservoir sampling, samples Take with a reservoir and enumerates the rest, so each reads the source in its own way (BCL fallback)"; return false; }
-        var sourceType = model.GetTypeInfo(cursor).Type;
+        var sourceType = sourceTypeOverride ?? model.GetTypeInfo(cursor).Type;
         if (sourceType == null || !UsableType(sourceType)) return false;
         var longCount = steps[^1].Method.Name == "LongCount";
         var terminal = longCount ? "Count" : steps[^1].Method.Name;
@@ -875,7 +881,7 @@ internal static partial class QueryPlanner
             while (element is IArrayTypeSymbol inner) { ranks.Append('[').Append(',', inner.Rank - 1).Append(']'); element = inner.ElementType; }
             return $"new {TypeName(element)}[{length}]{ranks}";
         }
-        var parameters = new List<string> { NonGenericOfType(steps[0], sourceType, model) ? "global::System.Collections.IEnumerable __source" : viaInterface ? $"global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}> __source" : $"{TypeName(sourceType)} __source" };
+        var parameters = new List<string> { NonGenericOfType(steps[0], sourceType, model) || castUntyped != null && steps[0].Node == castUntyped ? "global::System.Collections.IEnumerable __source" : viaInterface ? $"global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}> __source" : $"{TypeName(sourceType)} __source" };
         var arguments = new List<string> { SourceText(cursor) };
         var inliner = new LambdaInliner(model, TypeName);
         var inlinedCaptures = 0;
@@ -1014,7 +1020,7 @@ internal static partial class QueryPlanner
             else if (name is "Order" or "OrderDescending") { if (args.Count == 1 ? step.Parameters[0].Type is not INamedTypeSymbol { OriginalDefinition.MetadataName: "IComparer`1" } : args.Count != 0 || !PureDefaultKey(step.Method.TypeArguments[0])) return false; }
             else if (name is "OfType" or "Cast")
             {
-                if (args.Count != 0 || i != 0 || !(sourceType is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Object } || NonGenericOfType(step, sourceType, model))) { reason = "Cast, and OfType to a value type, over a source that is not an array of object: the BCL returns the source itself when it is an IEnumerable<T> at runtime (Cast.cs, OfType.cs), and every operator after it then works on that runtime type (BCL fallback)"; return false; }
+                if (args.Count != 0 || i != 0 || !(sourceType is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Object } || NonGenericOfType(step, sourceType, model) || castUntyped != null && step.Node == castUntyped && !(name == "Cast" && steps.Count == 2 && terminal is "Count" or "Any" or "ToArray" or "ToList" && steps[^1].Args.Count == 0))) { reason = "Cast, and OfType to a value type, over a source that is not an array of object: the BCL returns the source itself when it is an IEnumerable<T> at runtime (Cast.cs, OfType.cs), and every operator after it then works on that runtime type (BCL fallback)"; return false; }
                 if (name == "OfType" && step.Output is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T }) return false;
             }
             else if (name is "SkipLast" or "TakeLast") { if (args.Count != 1 || step.Parameters[0].Type.SpecialType != SpecialType.System_Int32) return false; }
