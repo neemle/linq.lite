@@ -25,4 +25,16 @@ internal static partial class QueryPlanner
             default: return false;
         }
     }
+
+    // A deferred LINQ chain over a pure operand (b.Where(...), b.Select(...).Skip(1)): building it has no effect and can fail only with an ArgumentNullException for a null root, the same exception the stages in front of it raise for a
+    // null source, so evaluating it when the helper is called (the BCL calls it as the argument of its stage, after the stages in front were built) changes nothing a caller can tell. Its lambdas run only when the sequence is enumerated.
+    private static bool LazyOperand(ExpressionSyntax expression, SemanticModel model)
+    {
+        while (expression is ParenthesizedExpressionSyntax parenthesized) expression = parenthesized.Expression;
+        if (PureOperand(expression, model)) return true;
+        return expression is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol { ContainingType: { } type } method && IsFrameworkLinq(method) && type.ToDisplayString() == "System.Linq.Enumerable"
+            && method.Name is "Where" or "Select" or "Skip" or "Take" or "SkipWhile" or "TakeWhile" or "Distinct" or "OfType" or "Append" or "Prepend" or "Concat" && method.ReturnType.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T
+            && ReceiverOf(call, method) is { } receiver && LazyOperand(receiver, model)
+            && call.ArgumentList.Arguments.All(a => a.NameColon == null && a.RefKindKeyword.RawKind == 0 && (a.Expression is LambdaExpressionSyntax || LazyOperand(a.Expression, model)));
+    }
 }
