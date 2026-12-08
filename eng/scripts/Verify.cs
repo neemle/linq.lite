@@ -101,6 +101,21 @@ try
     Console.WriteLine($"baseline {outputs[0][^1]} optimized {outputs[1][^1]}");
     var fixtureSources = new[] { soft, strict }.SelectMany(o => Directory.EnumerateFiles(o, "*.rewritten.cs", SearchOption.AllDirectories)).ToArray();
     Assert(fixtureSources.Length > 0 && fixtureSources.Sum(ReflectionGate.ScanSource) == 0, "fixtures: no rewritten source, or the reflection gate found banned references in it");
+    // The generated helpers are compiled in memory by the host; it also writes their source as LinqLiteGenerated.rewritten.cs, and that file is scanned like every rewritten file (it must exist where a site was compiled).
+    Assert(fixtureSources.Any(path => Path.GetFileName(path) == "LinqLiteGenerated.rewritten.cs"), "fixtures: the host wrote no generated helper source, so the reflection gate did not scan the helpers");
+    // Planted violations: the gate must fail on a helper source that holds a GetType call, an Activator, a System.Reflection use or a MakeGenericType call, and must pass the exact-type test of the runtime type handles.
+    var plantedDirectory = Path.Combine(artifacts, "reflection-planted");
+    Directory.CreateDirectory(plantedDirectory);
+    var plantedPath = Path.Combine(plantedDirectory, "LinqLiteGenerated.rewritten.cs");
+    foreach (var (violation, count) in new[] { ("if (__plist.GetType() == typeof(global::System.Collections.Generic.List<int>)) return;", 1), ("var o = global::System.Activator.CreateInstance(typeof(int));", 1), ("var m = typeof(int).GetMethod(\"ToString\");", 1), ("var t = typeof(System.Collections.Generic.List<>).MakeGenericType(typeof(int));", 1), ("var a = global::System.Reflection.Assembly.GetExecutingAssembly();", 1) })
+    {
+        File.WriteAllText(plantedPath, "internal static class Planted { static void F(System.Collections.Generic.IList<int> __plist) { " + violation + " } }\n");
+        var planted = ReflectionGate.ScanSource(plantedPath);
+        Assert(planted >= count, "reflection gate planted violation not caught: " + violation);
+    }
+    File.WriteAllText(plantedPath, "internal static class Planted { static bool F(System.Collections.Generic.IList<int> __plist) => global::System.Type.GetTypeHandle(__plist).Equals(typeof(global::System.Collections.Generic.List<int>).TypeHandle); }\n");
+    Assert(ReflectionGate.ScanSource(plantedPath) == 0, "reflection gate flags the exact-type test of runtime type handles");
+    Directory.Delete(plantedDirectory, true);
     Phase("fixture builds and differential");
     }
 
@@ -196,6 +211,7 @@ try
         // The reflection gate over the sources this shard generated (the measure job scans the ones of its own projects).
         var shardSources = Directory.EnumerateFiles(corpus[1], "*.rewritten.cs", SearchOption.AllDirectories).ToArray();
         Assert(shardSources.Length > 0 && shardSources.Sum(ReflectionGate.ScanSource) == 0, $"corpus shard {shard}: no rewritten source, or the reflection gate found banned references in it");
+        Assert(shardSources.Any(path => Path.GetFileName(path) == "LinqLiteGenerated.rewritten.cs"), $"corpus shard {shard}: the host wrote no generated helper source, so the reflection gate did not scan the helpers");
         Assert(softAllocation <= baselineAllocation, $"corpus shard {shard} allocation: baseline {baselineAllocation} soft {softAllocation}");
         // The shard file: what the gate merges. It names the files it owns, so a missing, duplicated or foreign file is detected there.
         Directory.CreateDirectory(shardDirectory);

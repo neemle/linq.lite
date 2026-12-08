@@ -19,7 +19,9 @@ without discovering members.
 
 The integration verifier reads assembly metadata without loading assemblies,
 checks member references in the four controlled assemblies and rewritten source
-text, and asserts that none of those assemblies references the Tree assembly. It
+text (the consumer files the host rewrote and `LinqLiteGenerated.rewritten.cs`, the
+source of every helper it generated; the exact-type test of a `List<T>` uses
+`Type.GetTypeHandle`, not `GetType`), and asserts that none of those assemblies references the Tree assembly. It
 lists Tree as excluded for the reason above and separately scans it for banned
 reflection member-discovery references. On 2026-12-06 the controlled scan
 reported zero banned references, as did the excluded Tree scan; a temporary
