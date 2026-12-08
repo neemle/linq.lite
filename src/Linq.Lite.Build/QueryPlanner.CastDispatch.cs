@@ -59,17 +59,22 @@ internal static partial class QueryPlanner
         // The branch for a source that is an IEnumerable<T>: the chain without the call, over that.
         ExpressionSyntax? typedReplacement; string? typedHelper; string typedReason;
         castTyped = castCall; sourceTypeOverride = typedEnumerable;
-        try { if (!TryRewriteCore(root, model, id + 700000, out typedReplacement, out typedHelper, out typedReason)) { reason = typedReason == "unsupported query shape or overload" ? "Cast over a non-generic source: the chain after it is not compiled over an IEnumerable<T> (BCL fallback)" : typedReason; return false; } }
+        var typedByBcl = false;
+        try { if (!TryRewriteCore(root, model, id + 700000, out typedReplacement, out typedHelper, out typedReason)) { typedByBcl = true; typedReplacement = null; typedHelper = null; } }
         finally { castTyped = null; sourceTypeOverride = null; }
         ExpressionSyntax? untypedReplacement; string? untypedHelper; string untypedReason;
         castUntyped = castCall;
         try { if (!TryRewriteCore(root, model, id, out untypedReplacement, out untypedHelper, out untypedReason)) { reason = untypedReason; return false; } }
         finally { castUntyped = null; }
-        if (typedReplacement is not InvocationExpressionSyntax typedCall || untypedReplacement is not InvocationExpressionSyntax untypedCall || typedCall.ArgumentList.Arguments.Count == 0 || untypedCall.ArgumentList.Arguments.Count == 0) return false;
+        if (untypedReplacement is not InvocationExpressionSyntax untypedCall || untypedCall.ArgumentList.Arguments.Count == 0) return false;
+        if (!typedByBcl && (typedReplacement is not InvocationExpressionSyntax || ((InvocationExpressionSyntax)typedReplacement).ArgumentList.Arguments.Count == 0)) return false;
         var sourceName = $"__source{id}"; var typedName = $"__typed{id}";
         ExpressionSyntax WithFirst(InvocationExpressionSyntax call, string first) => call.WithArgumentList(call.ArgumentList.WithArguments(call.ArgumentList.Arguments.Replace(call.ArgumentList.Arguments[0], SyntaxFactory.Argument(SyntaxFactory.ParseExpression(first)))));
-        replacement = SyntaxFactory.ParseExpression($"((global::System.Collections.IEnumerable)({untypedCall.ArgumentList.Arguments[0]}) is var {sourceName} && {sourceName} is global::System.Collections.Generic.IEnumerable<{elementName}> {typedName} ? {WithFirst(typedCall, typedName)} : {WithFirst(untypedCall, sourceName)})");
-        helper = typedHelper + "\n" + untypedHelper;
+        // The branch for an IEnumerable<T> that the planner does not compile (a Skip or Take over an object that may be any LINQ iterator, a bare Sum, ...): the query itself with the Cast replaced by that object, which is what the BCL runs
+        // when Cast hands the source back, so the typed branch is exact by construction.
+        var typedText = typedByBcl ? root.ReplaceNode(castCall, SyntaxFactory.ParseExpression(typedName)).ToString() : WithFirst((InvocationExpressionSyntax)typedReplacement!, typedName).ToString();
+        replacement = SyntaxFactory.ParseExpression($"((global::System.Collections.IEnumerable)({untypedCall.ArgumentList.Arguments[0]}) is var {sourceName} && {sourceName} is global::System.Collections.Generic.IEnumerable<{elementName}> {typedName} ? {typedText} : {WithFirst(untypedCall, sourceName)})");
+        helper = typedByBcl ? untypedHelper : typedHelper + "\n" + untypedHelper;
         reason = $"{method.Name} over a non-generic source: the source itself when it already is an IEnumerable<{elementName}>, the non-generic enumerator otherwise";
         return true;
     }
