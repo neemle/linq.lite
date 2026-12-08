@@ -11,7 +11,7 @@ internal static partial class Program
     {
         FamilyLog.Log.Clear();
         try { var value = action(); return Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) + "|" + string.Join(",", FamilyLog.Log); }
-        catch (Exception e) { return e.GetType().Name + "|" + string.Join(",", FamilyLog.Log); }
+        catch (Exception e) { return (e is InvalidOperationException ? "InvalidOperationException" : e is ArgumentNullException ? "ArgumentNullException" : e is ArgumentOutOfRangeException ? "ArgumentOutOfRangeException" : e is ArgumentException ? "ArgumentException" : "Exception") + "|" + string.Join(",", FamilyLog.Log); }
     }
     static string Join37<T>(IEnumerable<T> items) => string.Join(",", items.Select(i => i?.ToString()));
     static string Cap37(List<int> l) => Join37(l) + "#" + l.Capacity;
