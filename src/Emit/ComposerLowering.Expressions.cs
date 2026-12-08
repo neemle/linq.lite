@@ -10,12 +10,14 @@ public sealed partial class ComposerLowering
     {
         LocalRef local => Cs.Id(LocalName(local.Local)),
         ParameterRef parameter => Cs.Id(parameterNames[parameter.Parameter.Id]),
+        // -2147483648 is the negation of a long literal in C#, which would turn the arithmetic around it into long arithmetic.
+        IntConst { Value: int.MinValue } => Cs.RawExpression("int.MinValue"),
         IntConst number => Cs.Literal(number.Value),
         BoolConst flag => Cs.Literal(flag.Value),
         NullConst => Cs.Literal(null),
         DefaultOf value => new CsExpression(ExpressionKind.Default, "", System.Array.Empty<CsExpression>()) { Type = Type(value.Type) },
         Binary binary => LowerBinary(binary),
-        Unary unary => Cs.Unary(unary.Op == UnaryOp.Not ? CsOperator.Not : CsOperator.Negate, Lower(unary.Operand)),
+        Unary unary => Cs.Unary(unary.Op switch { UnaryOp.Not => CsOperator.Not, UnaryOp.Negate => CsOperator.Negate, _ => CsOperator.Complement }, Lower(unary.Operand)),
         Conditional choice => new CsExpression(ExpressionKind.Conditional, "", new[] { Lower(choice.Condition), Lower(choice.WhenTrue), Lower(choice.WhenFalse) }),
         CallSlot call => Cs.Id(SlotName(call.Slot)).Call(call.Arguments.Select(Lower).ToArray()),
         SlotRef slot => Cs.Id(SlotName(slot.Slot)),
@@ -29,6 +31,7 @@ public sealed partial class ComposerLowering
         NewBuilder builder => new CsExpression(ExpressionKind.New, "", System.Array.Empty<CsExpression>()) { Type = Cs.RawType(RuntimeNames.ArrayBuilderOf(builder.Element.Display)) },
         BuilderToArray array => Cs.Id(LocalName(array.Builder)).Member("ToArray").Call(),
         BuilderToList list => Cs.Id(LocalName(list.Builder)).Member("ToList").Call(),
+        _ when IsVector(expression) => LowerVector(expression),
         _ => throw new InvalidOperationException("the lowering has no case for the expression " + expression.ToString()),
     };
 

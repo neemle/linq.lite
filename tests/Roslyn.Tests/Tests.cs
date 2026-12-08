@@ -5,7 +5,9 @@ internal static class Tests
     [
         ("predicate facts: the shapes that have a fact, as trees, and the captures in first-use order", PredicateTests.Shapes),
         ("predicate facts: parenthesized lambdas, folded constants, shifts, not, conditionals, bitwise operators on bools", PredicateTests.Forms),
+        ("predicate facts: && and || are a fact when both operands are", PredicateTests.ShortCircuitOperators),
         ("negative control: a call, an increment, an assignment, a division, checked, a user operator, a conversion and a ref capture have no fact", PredicateTests.ImpureLambdasHaveNoFact),
+        ("negative control: an impure operand on either side of && and || leaves the predicate without a fact", PredicateTests.ImpureOperandsOfShortCircuitHaveNoFact),
         ("negative control: a block body, a typed or async lambda, a long, a shift by a variable, a constant predicate and the other shapes have no fact", PredicateTests.OtherShapesHaveNoFact),
         ("source classifier: the list taxonomy of static types", SourceTests.Taxonomy),
         ("source classifier: non-generic collections", SourceTests.NonGenericCollections),

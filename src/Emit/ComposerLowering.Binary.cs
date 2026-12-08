@@ -35,6 +35,11 @@ public sealed partial class ComposerLowering
         BinaryOp.NotEqual => CsOperator.NotEqual,
         BinaryOp.And => CsOperator.AndAlso,
         BinaryOp.Or => CsOperator.OrElse,
+        BinaryOp.BitAnd => CsOperator.BitwiseAnd,
+        BinaryOp.BitOr => CsOperator.BitwiseOr,
+        BinaryOp.BitXor => CsOperator.ExclusiveOr,
+        BinaryOp.ShiftLeft => CsOperator.LeftShift,
+        BinaryOp.ShiftRight => CsOperator.RightShift,
         _ => throw new InvalidOperationException("the lowering has no operator for " + op),
     };
 }

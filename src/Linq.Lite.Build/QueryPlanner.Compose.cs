@@ -70,19 +70,22 @@ internal static partial class QueryPlanner
         var emit = EmitOptions.Default with { Checked = model.Compilation.Options is CSharpCompilationOptions { CheckOverflow: true } };
         var emitted = LinqLiteEmitter.BuildHelper(compiled.Program, "Query" + id, emit);
         if (!emitted.Succeeded) { ComposeFailures++; Console.Error.WriteLine($"warning LL9003: the emitter did not write the site {root.GetLocation().GetLineSpan()}: {string.Join("; ", emitted.Diagnostics.Select(d => d.Message))}"); return false; }
-        if (unit.Arguments.Any(a => a is not TextArgument)) return false;
+        // An elided program takes the source and the captured values and nothing else (the vector elision has no lambda, so none is counted); the other programs take every argument the front listed.
+        var passed = compiled.IsElided ? unit.Arguments.Take(1).Concat(compiled.ElidedCaptures.Select(name => (CallArgument)new TextArgument(name))).ToList() : unit.Arguments.ToList();
+        if (passed.Any(a => a is not TextArgument)) return false;
         helper = LinqLiteEmitter.RenderMembers(emitted, emit);
-        replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", unit.Arguments.Select(a => ((TextArgument)a).Text))})");
-        foreach (var slot in unit.Plan.Operators.Select(o => o switch { WhereOp w => w.Predicate, SelectOp s => s.Selector, _ => null }).Append(PredicateOf(unit.Plan.Terminal)).OfType<LambdaSlot>())
-        {
-            CountLambdaArgument();
-            if (slot.Inline != null) CountLambdaInlined();
-        }
-        reason = $"composed from the BCL iterator classes: {outcome.Evidence.ChainText}; {string.Join("; ", outcome.Evidence.Rungs)}";
+        replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", passed.Select(a => ((TextArgument)a).Text))})");
+        if (!compiled.IsElided)
+            foreach (var slot in unit.Plan.Operators.Select(o => o switch { WhereOp w => w.Predicate, SelectOp s => s.Selector, _ => null }).Append(PredicateOf(unit.Plan.Terminal)).OfType<LambdaSlot>())
+            {
+                CountLambdaArgument();
+                if (slot.Inline != null) CountLambdaInlined();
+            }
+        reason = $"composed from the BCL iterator classes: {outcome.Evidence.ChainText}; {string.Join("; ", outcome.Evidence.Rungs)}" + (outcome.Evidence.Elisions.Length > 0 ? "; " + string.Join("; ", outcome.Evidence.Elisions) : "");
         Composed = true;
         ComposedSites++;
         return true;
     }
 
-    private static LambdaSlot? PredicateOf(Terminal terminal) => terminal switch { CountT t => t.Predicate, AnyT t => t.Predicate, FirstT t => t.Predicate, LastT t => t.Predicate, _ => null };
+    private static LambdaSlot? PredicateOf(Terminal terminal) => terminal switch { CountT t => t.Predicate, AnyT t => t.Predicate, AllT t => t.Predicate, FirstT t => t.Predicate, LastT t => t.Predicate, _ => null };
 }

@@ -1,9 +1,13 @@
 using Neemle.LinqLite.Core.Code;
 
 // An interpreter of Program (docs/design-stage-composition.md, 11.2): it lives in the test project so that Core stays free of it. It runs the statements as the language defines them: typed edges, the guard checked before an element is asked for, the
-// enumerator taken only when the loop starts and disposed when it leaves, arithmetic checked where the program says so. Values are int, bool, int[] and sequences; a slot is called through the delegate the test passes.
-internal sealed class Interpreter(Program program, object?[] arguments, Func<SlotId, object?[], object?> slots)
+// enumerator taken only when the loop starts and disposed when it leaves, arithmetic checked where the program says so. Values are int, bool, int[] and sequences; a slot is called through the delegate the test passes. A vector is an int[] of
+// <paramref name="width"/> lanes (a width of 1 is a machine without hardware vectors), a mask is a vector whose lanes are -1 or 0, and a load past the end of the array is an error here where the helper's unsafe load would read whatever lies there.
+internal sealed class Interpreter(Program program, object?[] arguments, Func<SlotId, object?[], object?> slots, int width = 8)
 {
+    /// <summary>The start index of every vector load, in order: the coverage of the array by the vector loop.</summary>
+    public List<int> VectorLoads { get; } = [];
+
     private enum Flow { Normal, Continue, Break, Done, Returned }
 
     private readonly Dictionary<int, object?> locals = [];
@@ -179,10 +183,16 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         EmptyArrayOf => System.Array.Empty<int>(),
         ListAsSpan span => ((List<int>)Eval(span.List)!).ToArray(),
         EqDefault same => Eval(same.Left)!.Equals(Eval(same.Right)),
+        _ when IsVector(expression) => EvalVector(expression),
         _ => throw new InvalidOperationException("the interpreter has no case for " + expression.ToString()),
     };
 
-    private object EvalUnary(Unary unary) => unary.Op == UnaryOp.Not ? Eval(unary.Operand) is not true : -(int)Eval(unary.Operand)!;
+    private object EvalUnary(Unary unary) => unary.Op switch
+    {
+        UnaryOp.Not => Eval(unary.Operand) is not true,
+        UnaryOp.Negate => unchecked(-(int)Eval(unary.Operand)!),
+        _ => ~(int)Eval(unary.Operand)!,
+    };
 
     private object EvalBinary(Binary binary)
     {
@@ -201,7 +211,63 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
             BinaryOp.GreaterOrEqual => left >= right,
             BinaryOp.Equal => left == right,
             BinaryOp.UnsignedLess => (uint)left < (uint)right,
-            _ => left != right,
+            BinaryOp.BitAnd => left & right,
+            BinaryOp.BitOr => left | right,
+            BinaryOp.BitXor => left ^ right,
+            BinaryOp.ShiftLeft => left << right,
+            BinaryOp.ShiftRight => left >> right,
+            BinaryOp.NotEqual => left != right,
+            _ => throw new InvalidOperationException("the interpreter has no case for the operator " + binary.Op),
         };
     }
+
+    private static bool IsVector(Expr expression) => expression is VecLoad or VecBroadcast or VecConstant or VecInfo or VecUnary or VecBinary or VecShift or VecSelect or VecEqualsAll or VecSum;
+
+    private int[] Lanes(Expr expression) => (int[])Eval(expression)!;
+
+    private object EvalVector(Expr expression)
+    {
+        switch (expression)
+        {
+            case VecInfo { Kind: VecInfoKind.Width }: return width;
+            case VecInfo: return width > 1;
+            case VecConstant constant: return Enumerable.Repeat(constant.Kind == VecConstantKind.Zero ? 0 : -1, width).ToArray();
+            case VecBroadcast broadcast: return Enumerable.Repeat((int)Eval(broadcast.Value)!, width).ToArray();
+            case VecLoad load:
+                var array = (int[])Eval(load.Array)!;
+                var start = (int)Eval(load.Index)!;
+                if (start < 0 || start + width > array.Length) throw new IndexOutOfRangeException($"a vector load of {width} lanes at {start} of an array of {array.Length}");
+                VectorLoads.Add(start);
+                return array.AsSpan(start, width).ToArray();
+            case VecUnary unary:
+                return Lanes(unary.Operand).Select(lane => unary.Op == VecUnaryOp.Negate ? unchecked(-lane) : ~lane).ToArray();
+            case VecBinary binary:
+                return Lanes(binary.Left).Zip(Lanes(binary.Right), (left, right) => Lane(binary.Op, left, right)).ToArray();
+            case VecShift shift:
+                return Lanes(shift.Operand).Select(lane => shift.Left ? lane << shift.Count : lane >> shift.Count).ToArray();
+            case VecSelect select:
+                var mask = Lanes(select.Mask);
+                var whenTrue = Lanes(select.WhenTrue);
+                var whenFalse = Lanes(select.WhenFalse);
+                return mask.Select((m, lane) => m & whenTrue[lane] | ~m & whenFalse[lane]).ToArray();
+            case VecEqualsAll equal: return Lanes(equal.Left).SequenceEqual(Lanes(equal.Right));
+            case VecSum sum: return Lanes(sum.Vector).Aggregate(0, (total, lane) => unchecked(total + lane));
+            default: throw new InvalidOperationException("the interpreter has no case for " + expression.ToString());
+        }
+    }
+
+    private static int Lane(VecBinaryOp op, int left, int right) => op switch
+    {
+        VecBinaryOp.Add => unchecked(left + right),
+        VecBinaryOp.Subtract => unchecked(left - right),
+        VecBinaryOp.Multiply => unchecked(left * right),
+        VecBinaryOp.And => left & right,
+        VecBinaryOp.Or => left | right,
+        VecBinaryOp.Xor => left ^ right,
+        VecBinaryOp.Less => left < right ? -1 : 0,
+        VecBinaryOp.Greater => left > right ? -1 : 0,
+        VecBinaryOp.LessOrEqual => left <= right ? -1 : 0,
+        VecBinaryOp.GreaterOrEqual => left >= right ? -1 : 0,
+        _ => left == right ? -1 : 0,
+    };
 }

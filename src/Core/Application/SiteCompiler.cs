@@ -52,7 +52,15 @@ public static class SiteCompiler
             var checks = Declare(builder, context, plan);
             var (folded, rung) = Ladders.Compile(context, resolved);
             var program = builder.Build(folded.Returns, checks, folded.Body, plan.TypeParameters.Select(p => new TypeParameterDecl(p.Name, p.Constraints)));
-            return new Compiled(program, Evidence(plan, chain, [rung], SiteEvidence.CompiledStatus, null));
+            // The elisions (3.5) come after the ladder has answered: a plan the BCL rules decline stays declined, and the rung the elision replaces stays in the evidence.
+            var elisions = ImmutableArray<string>.Empty;
+            var captured = default(ImmutableArray<string>);
+            if (VectorPredicateElision.TryApply(plan, out var notApplied) is { } vector)
+            {
+                (program, captured, elisions) = (vector.Program, vector.Captures, ["vector predicate: " + VectorPredicateElision.Justification]);
+            }
+            else if (notApplied != null) elisions = [notApplied];
+            return new Compiled(program, Evidence(plan, chain, [rung], SiteEvidence.CompiledStatus, null, elisions), captured);
         }
         catch (RuleStop stop) when (stop.Reason != null)
         {
@@ -64,8 +72,8 @@ public static class SiteCompiler
         }
     }
 
-    private static SiteEvidence Evidence(QueryPlan plan, ImmutableArray<string>.Builder chain, ImmutableArray<string> rungs, string status, string? reason) =>
-        new(plan.Context.Site, chain.ToImmutable(), rungs, [], status, reason);
+    private static SiteEvidence Evidence(QueryPlan plan, ImmutableArray<string>.Builder chain, ImmutableArray<string> rungs, string status, string? reason, ImmutableArray<string> elisions = default) =>
+        new(plan.Context.Site, chain.ToImmutable(), rungs, elisions.IsDefault ? [] : elisions, status, reason);
 
     private static string SourceName(Source source) => source switch
     {
@@ -85,7 +93,7 @@ public static class SiteCompiler
             var (slot, name) = op switch { WhereOp w => (w.Predicate, "predicate"), SelectOp s => (s.Selector, "selector"), _ => throw new InvalidOperationException() };
             Add(builder, checks, slot, name);
         }
-        var terminalSlot = plan.Terminal switch { CountT t => t.Predicate, AnyT t => t.Predicate, FirstT t => t.Predicate, LastT t => t.Predicate, _ => null };
+        var terminalSlot = plan.Terminal switch { CountT t => t.Predicate, AnyT t => t.Predicate, AllT t => t.Predicate, FirstT t => t.Predicate, LastT t => t.Predicate, _ => null };
         if (terminalSlot != null) Add(builder, checks, terminalSlot, "predicate");
         return [.. checks];
     }

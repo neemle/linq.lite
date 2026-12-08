@@ -55,6 +55,7 @@ internal sealed record PlanSpec(StaticSource Source, string Shape, int Shift, st
         {
             "Count" => builder.Count(p),
             "Any" => builder.Any(p),
+            "All" => builder.All(),
             "First" => builder.First(false, p),
             "FirstOrDefault" => builder.First(true, p),
             "Last" => builder.Last(false, p),
@@ -73,7 +74,7 @@ internal static class RulesDifferential
     public static readonly int[][] Data = [[], [3], [1, 2, 3, 4, 5, 6], [6, 5, 4, 3, 2, 1, 0], [4, 4, 2], [7, 7, 7, 9, 8, 7]];
 
     private static readonly string[] Plain = ["Count", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "ToArray", "ToList"];
-    private static readonly string[] WithPredicate = ["Count(p)", "Any(p)", "First(p)", "FirstOrDefault(p)", "Last(p)", "LastOrDefault(p)"];
+    private static readonly string[] WithPredicate = ["Count(p)", "Any(p)", "All(p)", "First(p)", "FirstOrDefault(p)", "Last(p)", "LastOrDefault(p)"];
 
     public static IEnumerable<PlanSpec> All(params StaticSource[] sources)
     {
@@ -164,6 +165,7 @@ internal static class RulesDifferential
     {
         "Count" => p == null ? chain.Count() : chain.Count(p),
         "Any" => p == null ? chain.Any() : chain.Any(p),
+        "All" => chain.All(p!),
         "First" => p == null ? chain.First() : chain.First(p),
         "FirstOrDefault" => p == null ? chain.FirstOrDefault() : chain.FirstOrDefault(p),
         "Last" => p == null ? chain.Last() : chain.Last(p),
