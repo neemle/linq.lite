@@ -245,6 +245,7 @@ internal static partial class QueryPlanner
             helper = helper + "\n" + shuffleHelper;
             return true;
         }
+        if (TrySplitBeforeOrdering(root, model, id, out replacement, out helper, out reason)) return true;
         // CountBy and AggregateBy anywhere in the chain are replaced first by a generated method that reproduces the BCL iterator (KeyedProducerPlanner); the rest of the chain is then planned over that call.
         var producer = FindProducer(root, model);
         if (producer != null)
@@ -296,6 +297,41 @@ internal static partial class QueryPlanner
     // 10.0.0), so the chain X is planned as an ordinary chain ending in ToArray or ToList (the Shuffle call is transparent for that plan) and the result is shuffled by a generated method with the same call. While that plan runs,
     // this holds the Shuffle call.
     [ThreadStatic] private static InvocationExpressionSyntax? transparentShuffle;
+
+    // A Join, GroupJoin, LeftJoin, RightJoin or GroupBy in front of an ordering, with a terminal that sorts the whole sequence before it reads (ToArray, ToList, Sum, Aggregate, ToDictionary, ...): the BCL's OrderedIterator takes the
+    // source with _source.ToArray() first, so the stages in front of the ordering run to the end before any key selector is called. The chain is planned as `<stages in front>.ToArray()` (a nested terminal) and the ordering over that array.
+    private static readonly string[] BufferedOrderTerminals = { "ToArray", "ToList", "ToHashSet", "ToDictionary", "Aggregate", "All", "Sum", "Min", "Max", "Average", "MinBy", "MaxBy", "Single", "SingleOrDefault" };
+
+    private static bool TrySplitBeforeOrdering(InvocationExpressionSyntax root, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
+    {
+        replacement = null; helper = null; reason = string.Empty;
+        var spine = new List<(InvocationExpressionSyntax Call, IMethodSymbol Method)>();
+        ExpressionSyntax cursor = root;
+        while (true)
+        {
+            cursor = Unparenthesized(cursor);
+            if (cursor is not InvocationExpressionSyntax call || IsOverridden(call) || model.GetSymbolInfo(call).Symbol is not IMethodSymbol method || !IsLinq(method) || method.ContainingType.ToDisplayString() != "System.Linq.Enumerable" || call.Expression is not MemberAccessExpressionSyntax) break;
+            spine.Add((call, method));
+            if (ReceiverOf(call, method) is not { } received) return false;
+            cursor = received;
+        }
+        spine.Reverse();
+        if (spine.Count < 3 || !BufferedOrderTerminals.Contains(spine[^1].Method.Name)) return false;
+        var order = spine.FindIndex(x => x.Method.Name is "OrderBy" or "OrderByDescending" or "Order" or "OrderDescending" or "Reverse");
+        if (order < 1 || spine.Take(order).Any(x => Terminals.Contains(x.Method.Name) || x.Method.Name is "AsEnumerable")) return false;
+        if (!spine.Take(order).Any(x => x.Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" or "GroupBy")) return false;
+        var receiver = ReceiverOf(spine[order].Call, spine[order].Method)!;
+        var tree = root.SyntaxTree;
+        var mark = new SyntaxAnnotation();
+        var marked = tree.GetRoot().ReplaceNode(root, root.WithAdditionalAnnotations(mark));
+        var markedRoot = marked.GetAnnotatedNodes(mark).OfType<InvocationExpressionSyntax>().Single();
+        var target = markedRoot.DescendantNodesAndSelf().OfType<ExpressionSyntax>().First(n => n.Span == receiver.Span && n.GetType() == receiver.GetType());
+        var wrapped = SyntaxFactory.ParseExpression($"global::System.Linq.Enumerable.ToArray({receiver.ToString()})").WithTriviaFrom(target);
+        var changed = tree.WithRootAndOptions(marked.ReplaceNode(target, wrapped), tree.Options);
+        var splitModel = model.Compilation.ReplaceSyntaxTree(tree, changed).GetSemanticModel(changed);
+        var splitRoot = changed.GetRoot().GetAnnotatedNodes(mark).OfType<InvocationExpressionSyntax>().Single();
+        return TryRewrite(splitRoot, splitModel, id, out replacement, out helper, out reason);
+    }
 
     private static ExpressionSyntax? ReceiverOf(InvocationExpressionSyntax call, IMethodSymbol method) =>
         method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax access ? access.Expression : method.ReducedFrom == null && call.ArgumentList.Arguments.Count > 0 ? call.ArgumentList.Arguments[0].Expression : null;
