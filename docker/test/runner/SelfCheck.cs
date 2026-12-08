@@ -95,10 +95,27 @@ internal static partial class SelfCheck
     private static List<string> LockDirectories(IEnumerable<string> tracked) =>
         tracked.Where(f => f.EndsWith("/packages.lock.json", StringComparison.Ordinal)).Select(f => f[..(f.Length - "packages.lock.json".Length)]).Distinct(StringComparer.Ordinal).ToList();
 
+    // The copies of the stub arms leave out every project that needs the package feed: one with a lock file, and one that reaches such a project by a project reference or by the build props and targets (which reference the rewrite host, since
+    // LINQ-100 PR 1d-3 a project with a lock file because it reaches the Composer package through the emitter). The arms that need the host itself use a full copy (MakeTree with full).
     private static string WithoutLockProjects(string solution, List<string> lockDirectories) =>
-        System.Text.RegularExpressions.Regex.Replace(solution, "<Project Path=\"([^\"]+)\" />", match => lockDirectories.Any(d => match.Groups[1].Value.StartsWith(d, StringComparison.Ordinal)) ? string.Empty : match.Value);
+        System.Text.RegularExpressions.Regex.Replace(solution, "<Project Path=\"([^\"]+)\" />", match => NeedsFeed(match.Groups[1].Value, lockDirectories, []) ? string.Empty : match.Value);
 
-    private static string MakeTree(string name, bool withRestoreProject = false)
+    private static bool NeedsFeed(string project, List<string> lockDirectories, HashSet<string> seen)
+    {
+        if (lockDirectories.Any(d => project.StartsWith(d, StringComparison.Ordinal))) return true;
+        if (!seen.Add(project) || !File.Exists(Path.Combine(root, project))) return false;
+        var text = File.ReadAllText(Path.Combine(root, project));
+        if (text.Contains("Linq.Lite.props", StringComparison.Ordinal) || text.Contains("Linq.Lite.targets", StringComparison.Ordinal))
+            if (lockDirectories.Any(d => d == "src/Linq.Lite.Build/")) return true;
+        foreach (System.Text.RegularExpressions.Match reference in System.Text.RegularExpressions.Regex.Matches(text, "<ProjectReference Include=\"([^\"]+)\""))
+        {
+            var target = Path.GetRelativePath(root, Path.GetFullPath(Path.Combine(root, Path.GetDirectoryName(project) ?? "", reference.Groups[1].Value.Replace('\\', '/')))).Replace('\\', '/');
+            if (NeedsFeed(target, lockDirectories, seen)) return true;
+        }
+        return false;
+    }
+
+    private static string MakeTree(string name, bool withRestoreProject = false, bool full = false)
     {
         var tree = Path.Combine(tmp, name);
         var (code, list) = Exec("git", ["ls-files", "-co", "--exclude-standard", "-z"], root);
@@ -108,14 +125,14 @@ internal static partial class SelfCheck
         foreach (var relative in trackedFiles)
         {
             // The restore arms (withRestoreProject) keep the one project they were written for: a second lock file with the same package is a different tree (a tampered hash in one of them is the runner's own conflict refusal, not NuGet's NU1403).
-            if (lockDirectories.Any(d => (!withRestoreProject || d != RestoreProject) && relative.StartsWith(d, StringComparison.Ordinal))) continue;
+            if (!full && lockDirectories.Any(d => (!withRestoreProject || d != RestoreProject) && relative.StartsWith(d, StringComparison.Ordinal))) continue;
             var source = Path.Combine(root, relative);
             if (!File.Exists(source)) continue;
             var target = Path.Combine(tree, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(source, target, true);
         }
-        if (!withRestoreProject)
+        if (!withRestoreProject && !full)
         {
             var solution = Path.Combine(tree, "Linq.Lite.slnx");
             var entry = $"<Project Path=\"{RestoreProject}ComposerRestore.csproj\" />";
@@ -849,11 +866,15 @@ internal static partial class SelfCheck
         // The integration stage of a checkout runs the whole core slice of Verify.cs (about a quarter of an hour on a hosted runner); the self-check runs it four times, so it bounds each run to the first fixture builds
         // (the host build, the three fixture builds, the differential and the null-source assertion) with the slice file the stage tool reads. The full stage is the integration job of the workflow.
         File.WriteAllText(Path.Combine(tree, "eng", "scripts", "verify.slice"), "fixtures");
+        // The integration stage builds the rewrite host, which reaches the Composer package through the emitter: it runs over a full copy (every project, the real solution, every lock file), so the runner fetches the package for it as it does in the
+        // integration job. The other stages and arms run over the copy without the projects that need the feed.
+        var fullTree = MakeTree("engine-tree-full", full: true);
+        File.WriteAllText(Path.Combine(fullTree, "eng", "scripts", "verify.slice"), "fixtures");
         foreach (var stage in new[] { "lint", "production", "integration" })
         {
             UseSolution(tree, "Linq.Lite.slnx".Replace("Linq.Lite.slnx", "docker/test/fixtures/real/real.csproj"));
             UseRealSolution(tree);
-            var result = Stage(tree, stage);
+            var result = Stage(stage == "integration" ? fullTree : tree, stage);
             Require(result.Code == 0 && result.Output.Contains("CHECKED:") && result.Output.Contains("NOT CHECKED:"), $"{stage} baseline or scope output");
         }
         var scope = forwardSecurity.Output;
@@ -929,18 +950,18 @@ internal static partial class SelfCheck
         Pass("compile mutant red on production and lint, restored baselines green");
 
         // integration mutant and the large-stderr drain
-        var verify = Path.Combine(tree, "eng", "scripts", "Verify.cs");
+        var verify = Path.Combine(fullTree, "eng", "scripts", "Verify.cs");
         var originalVerify = File.ReadAllText(verify);
         File.WriteAllText(verify, originalVerify.Replace("null:source", "LINQ12-impossible"));
-        var integrationMutant = Stage(tree, "integration");
+        var integrationMutant = Stage(fullTree, "integration");
         Require(integrationMutant.Code == 1 && integrationMutant.Output.Contains("AssertionError"), "integration mutant");
         File.WriteAllText(verify, originalVerify);
-        var hostProgram = Path.Combine(tree, "src", "Linq.Lite.Build", "Program.cs");
+        var hostProgram = Path.Combine(fullTree, "src", "Linq.Lite.Build", "Program.cs");
         var originalHost = File.ReadAllText(hostProgram);
         File.WriteAllText(hostProgram, originalHost.Replace("if (args.Length == 2", "Console.Error.Write(new string('x', 131072));\nif (args.Length == 2"));
-        Require(Stage(tree, "integration").Code == 0, "large stderr probe");
+        Require(Stage(fullTree, "integration").Code == 0, "large stderr probe");
         File.WriteAllText(hostProgram, originalHost);
-        Require(Stage(tree, "integration").Code == 0, "integration restore differs from baseline");
+        Require(Stage(fullTree, "integration").Code == 0, "integration restore differs from baseline");
         Pass("integration mutant red, restored baseline green, subprocess drains large stderr");
 
         // colon path
