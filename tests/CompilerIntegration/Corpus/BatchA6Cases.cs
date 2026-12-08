@@ -11,7 +11,7 @@ internal static partial class Program
     static string LogA6(Func<object> action)
     {
         try { var value = action(); return Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) + "|" + TakeLog(); }
-        catch (Exception e) { return e.GetType().Name + (e is ArgumentException argument ? "(" + argument.ParamName + ")" : "") + "|" + TakeLog(); }
+        catch (Exception e) { return (e is ArgumentNullException ? "ArgumentNullException" : e is ArgumentOutOfRangeException ? "ArgumentOutOfRangeException" : e is ArgumentException ? "ArgumentException" : e is InvalidOperationException ? "InvalidOperationException" : "Exception") + (e is ArgumentException argument ? "(" + argument.ParamName + ")" : "") + "|" + TakeLog(); }
     }
 
     static void BatchA6()
