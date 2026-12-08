@@ -55,7 +55,7 @@ Workflow grammar (`docker/test/runner/Workflow.cs`): the job set, the `needs` ch
 
 ## What is NOT checked
 
-- Advisories, licences, SAST, secret scanning (LINQ-20), the networked restore path (LINQ-16), release and publish (LINQ-11).
+- Advisories, SAST, secret scanning (LINQ-20), release and publish (LINQ-11). Packages come through the restore path of `docker/test/README.md` ("Packages"): the runner fetches the packages of the committed lock files on the hosted VM (the one network use besides the bootstrap and the image pull, in the stage commands themselves, so the workflow has no step for it), checks their licences, and the stage containers restore from a read-only directory in locked mode with no network.
 - The workflow rules defend against accidents, not against a pull-request author: for a PR, the author also writes `ci.yml` and the runner. Fork pull requests run with a read-only token and no secrets; stricter fork approval, a read-only default token, SHA-pinning enforcement, secret scanning/push protection and branch protection are repository SETTINGS (LINQ-25 Q2), not part of this file; until they are applied NOTHING blocks a merge except discipline.
 - The pinned actions (`actions/checkout`, `actions/upload-artifact`, `actions/download-artifact`) go stale with no owner; a follow-up item should review it.
 - `unit` verdict limits and the runner's residuals: see `docker/test/README.md`.

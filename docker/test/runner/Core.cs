@@ -49,6 +49,9 @@ internal static class Core
 
     internal static string Mount(string source, string destination, bool readOnly) => $"type=bind,src={source},dst={destination}{(readOnly ? ",readonly" : string.Empty)}";
 
+    // The packages of the lock files (Restore.cs), mounted read-only into the stage container only; the verdict container never sees them.
+    internal static string FeedMount(string directory) => Mount(directory, "/feed", true);
+
     internal static bool IsImageId(string id)
     {
         if (!id.StartsWith("sha256:", StringComparison.Ordinal)) return false;

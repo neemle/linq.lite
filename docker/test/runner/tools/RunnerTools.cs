@@ -37,6 +37,57 @@ static void CopyTree(string source, string destination)
     }
 }
 
+// Packages (LINQ-16). When the runner mounted /feed, the packages of the committed lock files are there as .nupkg files; this container restores from it, in locked mode, with no other source. Locked mode alone is not
+// trusted (a file of the repository can switch it off), so the lock files of the working copy are compared with the ones in /source afterwards: one created, changed or removed by the restore fails the stage.
+static IEnumerable<string> FilesNamed(string root, Func<string, bool> match)
+{
+    var pending = new Stack<string>();
+    pending.Push(root);
+    while (pending.Count > 0)
+    {
+        var directory = pending.Pop();
+        foreach (var file in Directory.EnumerateFiles(directory)) if (match(Path.GetFileName(file))) yield return Path.GetRelativePath(root, file).Replace('\\', '/');
+        foreach (var child in Directory.EnumerateDirectories(directory)) if (Path.GetFileName(child) is not ("bin" or "obj")) pending.Push(child);
+    }
+}
+
+static bool HasPackageReference(string path)
+{
+    using var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+    return XDocument.Load(reader).Descendants().Any(e => e.Name.LocalName is "PackageReference" or "PackageVersion" or "GlobalPackageReference");
+}
+
+static int Prologue()
+{
+    foreach (var line in File.ReadLines("/proc/self/mountinfo"))
+    {
+        var fields = line.Split(' ');
+        if (fields.Length >= 6 && (fields[4] == "/feed" || fields[4].StartsWith("/feed/", StringComparison.Ordinal)) && !fields[5].Split(',').Contains("ro")) { Console.Error.WriteLine("runner: writable mount under /feed: " + fields[4]); return 1; }
+    }
+    var bad = false;
+    // A package reference belongs in a project file that has its lock file next to it; a props or targets file that lists packages would give every project packages without a lock file of its own.
+    foreach (var relative in FilesNamed("/work", n => n.EndsWith(".csproj", StringComparison.Ordinal) || n.EndsWith(".props", StringComparison.Ordinal) || n.EndsWith(".targets", StringComparison.Ordinal)))
+    {
+        try
+        {
+            if (!HasPackageReference(Path.Combine("/work", relative))) continue;
+            if (!relative.EndsWith(".csproj", StringComparison.Ordinal)) { Console.Error.WriteLine($"runner: {relative} lists packages; package references belong in a project file with a packages.lock.json"); bad = true; }
+            else if (!File.Exists(Path.Combine("/source", Path.GetDirectoryName(relative) ?? string.Empty, "packages.lock.json"))) { Console.Error.WriteLine($"runner: {relative} references a package and has no packages.lock.json next to it"); bad = true; }
+        }
+        catch (XmlException) { Console.Error.WriteLine($"runner: {relative} is not readable as XML"); bad = true; }
+    }
+    if (bad) return 1;
+    var code = RunProcess("/work", "dotnet", "restore", "Linq.Lite.slnx", "--source", "/feed", "--locked-mode", "-p:NuGetAudit=false");
+    if (code != 0) return code;
+    var before = FilesNamed("/source", n => n == "packages.lock.json").OrderBy(p => p, StringComparer.Ordinal).ToList();
+    var after = FilesNamed("/work", n => n == "packages.lock.json").OrderBy(p => p, StringComparer.Ordinal).ToList();
+    if (!before.SequenceEqual(after)) { Console.Error.WriteLine($"runner: the restore created or removed a packages.lock.json: [{string.Join(", ", before)}] became [{string.Join(", ", after)}]"); return 1; }
+    foreach (var relative in before)
+        if (!File.ReadAllBytes(Path.Combine("/source", relative)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine("/work", relative)))) { Console.Error.WriteLine($"runner: the restore changed {relative}"); return 1; }
+    Console.WriteLine($"RESTORE: locked-mode restore from /feed passed; {before.Count} lock files unchanged");
+    return 0;
+}
+
 static int Stage(string[] a)
 {
     var stage = a[1];
@@ -74,17 +125,21 @@ static int Stage(string[] a)
     catch (Exception) { Console.Error.WriteLine("runner: unable to determine SDK version"); return 1; }
     if (actual != expected) { Console.Error.WriteLine($"runner: SDK mismatch: expected {expected}, got {actual}"); return 1; }
     int code;
+    // With /feed the restore has been done above and the commands that follow do not restore again (a second restore would use other sources).
+    var hasFeed = Directory.Exists("/feed");
+    if (hasFeed && (code = Prologue()) != 0) return code;
+    var noRestore = hasFeed ? new[] { "--no-restore" } : Array.Empty<string>();
     switch (stage)
     {
         case "lint":
             Console.WriteLine("CHECKED: warning-as-error build and format. NOT CHECKED: tests, dependency advisories.");
-            if ((code = RunProcess("/work", "dotnet", "build", "Linq.Lite.slnx", "-warnaserror")) != 0) return code;
+            if ((code = RunProcess("/work", "dotnet", ["build", "Linq.Lite.slnx", "-warnaserror", .. noRestore])) != 0) return code;
             return RunProcess("/work", "dotnet", "format", "Linq.Lite.slnx", "--verify-no-changes", "--no-restore");
         case "unit":
             Console.WriteLine("CHECKED: unit tests and executed count. NOT CHECKED: integration, advisory audit.");
             // Everything this container writes into the results directory must stay removable by the invoking user, who is not root.
             umask(0);
-            if ((code = RunProcess("/work", "dotnet", "test", "Linq.Lite.slnx", "--logger", "trx", "--results-directory", a[2])) != 0) return code;
+            if ((code = RunProcess("/work", "dotnet", ["test", "Linq.Lite.slnx", "--logger", "trx", "--results-directory", a[2], .. noRestore])) != 0) return code;
             File.WriteAllLines(Path.Combine(a[2], "assemblies.txt"), Directory.EnumerateFiles("/work", "*.dll", SearchOption.AllDirectories)
                 .Where(p => p.Replace('\\', '/').Contains("/bin/")).Select(p => Path.GetFileName(p)!));
             return 0;
@@ -118,14 +173,15 @@ static int Stage(string[] a)
             return RunProcess("/work", "dotnet", "run", "eng/scripts/Verify.cs", "--", "/work", "audit");
         case "production":
             Console.WriteLine("CHECKED: Release build. NOT CHECKED: deployment, tests, advisory audit.");
-            return RunProcess("/work", "dotnet", "build", "Linq.Lite.slnx", "-c", "Release");
+            return RunProcess("/work", "dotnet", ["build", "Linq.Lite.slnx", "-c", "Release", .. noRestore]);
         case "security":
             Console.WriteLine("CHECKED: offline dependency resolution consistency.");
             Console.WriteLine("NOT CHECKED: vulnerability advisories, license inventory, SAST, secret scan (host-side in ci.sh), memory-leak audit.");
             Console.WriteLine("A successful exit is not a security audit pass.");
             umask(0);
             Directory.CreateDirectory("/tmp/local-nuget-source");
-            if ((code = RunProcess("/work", "dotnet", "restore", "Linq.Lite.slnx", "--source", "/tmp/local-nuget-source", "-p:NuGetAudit=false", "--no-cache")) != 0) return code;
+            // Without /feed the restore is against an empty local feed (a tree without a package); with it the restore of the prologue (locked mode, /feed only) is the one whose result is counted.
+            if (!hasFeed && (code = RunProcess("/work", "dotnet", "restore", "Linq.Lite.slnx", "--source", "/tmp/local-nuget-source", "-p:NuGetAudit=false", "--no-cache")) != 0) return code;
             foreach (var file in Directory.EnumerateFiles("/work", "project.assets.json", SearchOption.AllDirectories).Where(p => Path.GetFileName(Path.GetDirectoryName(p)) == "obj"))
             {
                 var target = Path.Combine(a[2], Path.GetRelativePath("/work", file));
