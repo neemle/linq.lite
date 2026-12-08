@@ -31,5 +31,6 @@ internal static partial class Program
         BatchA26();
         BatchA27();
         BatchA28();
+        BatchA29();
     }
 }
