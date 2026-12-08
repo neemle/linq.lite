@@ -28,6 +28,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `AppendPrepend.SpeedOpt.cs` (`AppendPrepend1Iterator` and `AppendPrependN`: `GetCount`, `ToArray`, `ToList`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`) with the defaults of `Iterator.SpeedOpt.cs`: `QueryPlanner.AppendTerminals.cs`.
 - `Take.cs` (`TakeLast`: `TakeRangeFromEndIterator` with a countable source starts the window at the count minus n; an opaque iterator for `Last`/`ElementAt`/`Count`, kept as BCL fallback after a `Select`), `Select.SpeedOpt.cs` (`IListSelectIterator` partition: `Skip`/`Take` before the selector) and `Skip.cs`/`Take.SpeedOpt.cs` (`IListSkipTakeSelectIterator`): `QueryPlanner.cs`, `QueryPlanner.ListPartition.cs`.
 - `DefaultIfEmpty.SpeedOpt.cs` (`DefaultIfEmptyIterator`: `GetCount`, `ToArray`, `ToList`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`): `QueryPlanner.DefaultTerminals.cs`.
+- `Concat.cs` and `Concat.SpeedOpt.cs` (`Concat2Iterator`: `GetCount`, `ToArray`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`, `ConcatIterator.ToList`; the empty-array shortcuts of `Concat`): `QueryPlanner.ConcatTerminals.cs`.
 
 ## .NET runtime license
 
