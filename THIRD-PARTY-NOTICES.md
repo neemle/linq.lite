@@ -18,6 +18,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `Min.cs` and `Max.cs` (generic `Min`, `Max`, `MinBy`, `MaxBy` with a comparer: null keys skipped, the comparer or `Comparer<T>.Default`), `OrderedEnumerable.cs` (`CompareAnyKeys`: the call and sign convention for a given comparer), `SelectMany.cs`, `SkipWhile.cs`, `TakeWhile.cs` (index overloads) and `ToCollection.cs` (`ToDictionary` over pairs: the `Dictionary` constructor): `QueryPlanner.cs`.
 - `OrderedEnumerable.cs` (`CachingComparer` and `CachingComparerWithChild`, `TryGetLast(predicate)`: the comparer chain of ThenBy, with a Where or Select stage in front) and `OrderedEnumerable.SpeedOpt.cs` (`TryGetFirst`, `TryGetLast` scans)
 - `OrderedEnumerable.SpeedOpt.cs` (`TryGetElementAt`, `TryGetFirst`, `TryGetLast`, `Contains` of the ordered iterator), `ElementAt.cs` (`TryGetElementFromEnd`, the `Index` overloads), `Take.cs` and `Take.SpeedOpt.cs` (`Take(Range)`: the range partition, `TakeIteratorRange`, `TakeRangeFromEndIterator` with a countable source), `Single.cs`, `First.cs` and `Count.cs` (what is enumerated for an ordering): `QueryPlanner.cs`.
+- `Take.cs` (`TakeLast`, `TakeRangeFromEndIterator`: an iterator that is no list and has no cheap count, so `Count`, `Any`, `First`, `Last` and `ElementAt` of `Count.cs`, `Any.cs`, `First.cs`, `Last.cs` and `ElementAt.cs` enumerate it after the whole source went into its queue): `QueryPlanner.cs`.
 
 ## .NET runtime license
 

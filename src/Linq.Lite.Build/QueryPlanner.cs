@@ -534,7 +534,7 @@ internal static partial class QueryPlanner
         bool IsOrderStage(Step s) => s.Method.Name is "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" or "Order" or "OrderDescending";
         var orderedElementAt = terminal is "ElementAt" or "ElementAtOrDefault" && steps.Count >= 2 && IsOrderStage(steps[^2]) && steps[^1].Parameters.Length == 1 && steps[^1].Parameters[0].Type.SpecialType == SpecialType.System_Int32
             && steps.Take(steps.Count - 1).Count(IsOrderStage) == 1 && steps.Take(steps.Count - 1).All(s => !IsOrderStage(s) || OrderComparerAt(s) < 0 && s.Method.Name is "OrderBy" or "OrderByDescending" or "Order" or "OrderDescending");
-        if (terminal is "ElementAt" or "ElementAtOrDefault" && !plainHead && !pickSelect && !orderedElementAt && steps.Take(steps.Count - 1).Any(p => p.Method.Name != "Where")) { reason = "BCL ElementAt may skip selector or partition work after other operators"; return false; }
+        if (terminal is "ElementAt" or "ElementAtOrDefault" && !plainHead && !pickSelect && !orderedElementAt && steps.Take(steps.Count - 1).Any(p => p.Method.Name != "Where") && !(steps.Count > 2 && steps[^2].Method.Name == "TakeLast")) { reason = "BCL ElementAt may skip selector or partition work after other operators"; return false; }
         if (terminal == "ToHashSet" && steps[^1].Args.Count == 0 && !PureDefaultKey(steps[^1].Input)) { reason = "default equality may have observable side effects"; return false; }
         // With a comparer the BCL builds the set from the sequence it is given: a collection (array, List) pre-sizes the table from its count, which changes the chains a logging comparer sees; behind a stage it is an iterator and the set grows as it is filled.
         // A source whose public GetEnumerator is not the IEnumerable<T> implementation: foreach would bind the public pattern method, the BCL enumerates the interface. The helper takes the source as the interface (a struct is boxed once, as
@@ -600,6 +600,28 @@ internal static partial class QueryPlanner
         if (!indexElementAtSource && !indexChain && steps.Any(s => s.Parameters.Any(p => p.Type.Name is "Index" or "Range" && p.Type.ContainingNamespace.ToDisplayString() == "System")))
         { reason = "Index and Range arguments need the source count or the BCL partition strategy (the count of an iterator, the queue of a from-end index, the range partition) that a fused loop cannot reproduce (BCL fallback)"; return false; }
         var takeLastAt = steps.FindIndex(s => s.Method.Name == "TakeLast");
+        // TakeLast before a terminal that only reads the sequence (TakeLast.cs, v10.0.0): the BCL takes the range [count - n, count) of the source in an iterator of its own, which is no list and no cheap-count iterator, so Count, Any, First, Last and ElementAt
+        // enumerate it: the whole source is read into the queue first, then the terminal reads the queue forwards. The chain is compiled as the ToArray of the queue, and the terminal is applied to that array.
+        string? takeLastTerminal = null;
+        if (takeLastAt > 0 && takeLastAt == steps.Count - 2 && !longCount && terminal is "Count" or "Any" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault"
+            && (terminal is not ("ElementAt" or "ElementAtOrDefault") || steps[^1].Parameters[0].Type.SpecialType == SpecialType.System_Int32))
+        { takeLastTerminal = terminal; terminal = "ToArray"; }
+        string TakeLastPost(string source)
+        {
+            var predicate = predCount == 1 ? $"__arg{steps.Count - 1}_0" : null;
+            var element = TypeName(steps[takeLastAt].Output);
+            var noElements = $"throw new global::System.InvalidOperationException(\"{(predicate != null ? "Sequence contains no matching element" : "Sequence contains no elements")}\");";
+            var head = $"{element}[] __ta = {source}; ";
+            var each = predicate == null ? "" : $"foreach (var __te in __ta) ";
+            return head + takeLastTerminal switch
+            {
+                "Count" => predicate == null ? "return __ta.Length;" : $"int __tn = 0; {each}if ({predicate}(__te)) checked {{ __tn++; }} return __tn;",
+                "Any" => predicate == null ? "return __ta.Length > 0;" : $"{each}if ({predicate}(__te)) return true; return false;",
+                "First" or "FirstOrDefault" => (predicate == null ? "if (__ta.Length > 0) return __ta[0]; " : $"{each}if ({predicate}(__te)) return __te; ") + (takeLastTerminal == "First" ? noElements : $"return {defaultValue};"),
+                "Last" or "LastOrDefault" => (predicate == null ? "if (__ta.Length > 0) return __ta[__ta.Length - 1]; " : $"bool __tf = false; {element} __tr = default!; {each}if ({predicate}(__te)) {{ __tf = true; __tr = __te; }} if (__tf) return __tr; ") + (takeLastTerminal == "Last" ? noElements : $"return {defaultValue};"),
+                _ => $"int __ti = __arg{steps.Count - 1}_0; if ((uint)__ti < (uint)__ta.Length) return __ta[__ti]; " + (takeLastTerminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\");" : $"return {defaultValue};"),
+            };
+        }
         if (takeLastAt >= 0 && (takeLastAt != steps.Count - 2 || terminal is not ("ToArray" or "ToList")))
         { reason = "TakeLast emits after the source ends, so it is compiled only directly before ToArray or ToList (BCL fallback otherwise)"; return false; }
         // The first element of a sequence is always distinct, and the BCL answers Distinct().Any()/First()/FirstOrDefault() from it without building the set
@@ -982,7 +1004,7 @@ internal static partial class QueryPlanner
             if (name == "TakeLast")
             {
                 takeLastTail = true;
-                init.AppendLine($"int __takeLast{i} = __arg{i}_0; if (__takeLast{i} <= 0) return {(terminal == "ToArray" ? $"global::System.Array.Empty<{TypeName(step.Input)}>()" : $"new global::System.Collections.Generic.List<{TypeName(step.Input)}>()")}; var __queue{i} = new global::System.Collections.Generic.Queue<{TypeName(step.Input)}>(global::System.Math.Min(__takeLast{i}, 64));");
+                init.AppendLine($"int __takeLast{i} = __arg{i}_0; if (__takeLast{i} <= 0) {(takeLastTerminal != null ? $"{{ {TakeLastPost($"global::System.Array.Empty<{TypeName(step.Input)}>()")} }}" : $"return {(terminal == "ToArray" ? $"global::System.Array.Empty<{TypeName(step.Input)}>()" : $"new global::System.Collections.Generic.List<{TypeName(step.Input)}>()")};")} var __queue{i} = new global::System.Collections.Generic.Queue<{TypeName(step.Input)}>(global::System.Math.Min(__takeLast{i}, 64));");
             }
             var indexed = name is "Where" or "Select" or "SelectMany" or "TakeWhile" or "SkipWhile" && step.Parameters[0].Type is INamedTypeSymbol dt && dt.DelegateInvokeMethod!.Parameters.Length == 2;
             if (indexed) init.AppendLine($"int __index{i} = -1;");
@@ -1643,7 +1665,7 @@ internal static partial class QueryPlanner
             case "Last": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
             case "Single": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
             case "ToArray" when distinctList: body.AppendLine($"var __distinct = {NewArray(last.Input, "__set0.Count")}; __set0.CopyTo(__distinct); return __distinct;"); break;
-            case "ToArray": body.AppendLine(takeLastTail ? $"return __queue{takeLastAt}.ToArray();" : "return __result.ToArray();"); break;
+            case "ToArray": body.AppendLine(takeLastTail && takeLastTerminal != null ? $"{{ {TakeLastPost($"__queue{takeLastAt}.ToArray()")} }}" : takeLastTail ? $"return __queue{takeLastAt}.ToArray();" : "return __result.ToArray();"); break;
             case "ToList" when distinctList: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__set0);"); break;
             case "ToList" when takeLastTail: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__queue{takeLastAt});"); break;
             case "MinBy":
