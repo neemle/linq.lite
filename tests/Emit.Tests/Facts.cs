@@ -27,6 +27,7 @@ internal sealed record Facts(string Text, CsDocument Document, List<string> Goto
             case CsStatement { Kind: StatementKind.Label } label: labels.Add(label.Text); break;
             case CsStatement { Kind: StatementKind.Local } local: Declare(local.Text, declared, scope); break;
             case CsStatement { Kind: StatementKind.LocalFunction } function: Declare(function.Function!.Name, declared, scope); break;
+            case CsPattern { Kind: PatternKind.Var or PatternKind.Declaration, Name: { Length: > 0 } designation }: Declare(designation, declared, scope); break;
             case CsParameter parameter: Declare(parameter.Name, declared, scope); break;
             case CsVariableDeclarator variable: Declare(variable.Name, declared, scope); break;
             case CsExpression { Kind: ExpressionKind.Identifier } use when use.Text != "global" && !scope.Contains(use.Text): undeclared.Add(use.Text); break;

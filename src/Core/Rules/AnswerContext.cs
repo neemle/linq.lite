@@ -19,6 +19,7 @@ internal sealed class AnswerContext
         foreach (var op in plan.Operators)
             if (op is AppendOp { Element: var appended }) values[appended.Name] = builder.AddParameter(appended.Name, new TypeRef(appended.Type.Display));
             else if (op is PrependOp { Element: var prepended }) values[prepended.Name] = builder.AddParameter(prepended.Name, new TypeRef(prepended.Type.Display));
+            else if (op is DefaultIfEmptyOp { Default: { } fallback }) values[fallback.Name] = builder.AddParameter(fallback.Name, new TypeRef(fallback.Type.Display));
         Value = plan.Terminal switch
         {
             ElementAtT at => builder.AddParameter(at.Index.Name, new TypeRef(at.Index.Type.Display)),
@@ -34,6 +35,20 @@ internal sealed class AnswerContext
         };
         Value2 = plan.Terminal is SequenceEqualT { Comparer: { } equality } ? builder.AddParameter(equality.Name, new TypeRef(equality.Type.Display)) : null;
     }
+
+    private AnswerContext(AnswerContext shared, QueryPlan plan)
+    {
+        Builder = shared.Builder;
+        Plan = plan;
+        Source = shared.Source;
+        Value = shared.Value;
+        Value2 = shared.Value2;
+        values = shared.values;
+        ValueOverride = shared.ValueOverride;
+    }
+
+    /// <summary>The same program and parameters, answering another plan of the same site (the chain of an array with no item, and the chain of an array with items).</summary>
+    internal AnswerContext Over(QueryPlan plan) => new(this, plan);
 
     private readonly Dictionary<string, Parameter> values = [];
 

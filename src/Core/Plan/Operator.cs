@@ -15,3 +15,6 @@ public sealed record AppendOp(ValueSlot Element) : Operator;
 
 /// <summary>`Prepend(element)`: the element is a value of the call, added before the items of the sequence in front.</summary>
 public sealed record PrependOp(ValueSlot Element) : Operator;
+
+/// <summary>`DefaultIfEmpty()` (<paramref name="Default"/> is null: the default of the element type) or `DefaultIfEmpty(defaultValue)`: the value is a value of the call, the one item of the sequence when the one in front has none.</summary>
+public sealed record DefaultIfEmptyOp(ValueSlot? Default) : Operator;

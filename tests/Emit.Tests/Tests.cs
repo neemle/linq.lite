@@ -192,16 +192,16 @@ internal static class Tests
                 }
     }
 
-    // Append and Prepend in every position behind and in front of a Where and a Select, with terminals that read the iterator through its enumerator: the phase counter, the enumerator taken by hand and disposed in a finally, and the values of the call are lowered, rendered, re-parsed and compiled.
+    // Append, Prepend and DefaultIfEmpty in every position behind and in front of a Where and a Select, with terminals that read the iterator through its enumerator: the phase counter, the enumerator taken by hand and disposed in a finally, and the values of the call are lowered, rendered, re-parsed and compiled.
     private static IEnumerable<QueryPlan> AppendPlans()
     {
         var element = new ElementType("int");
         foreach (var source in new Source[] { new ArraySource(element), new ListSource(element), new OpaqueSource(element, true, true), new OpaqueSource(element) })
-            foreach (var shape in new[] { "A", "P", "AA", "AP", "PA", "PP", "WA", "AW", "SP", "WAP", "SAW", "PWA", "APA", "AS", "PS", "ASA", "WAS", "ASP" })
-                for (var terminal = 0; terminal < 16; terminal++)
+            foreach (var shape in new[] { "A", "P", "AA", "AP", "PA", "PP", "WA", "AW", "SP", "WAP", "SAW", "PWA", "APA", "AS", "PS", "ASA", "WAS", "ASP", "D", "E", "DW", "WD", "DS", "SD", "AD", "DA", "PE", "DD", "WDA", "SDS", "ADP", "DWS", "EAE", "SE" })
+                for (var terminal = 0; terminal < 18; terminal++)
                 {
                     var builder = PlanBuilder.From(source);
-                    foreach (var c in shape) _ = c switch { 'W' => builder.Where(), 'S' => builder.Select(element), 'A' => builder.Append(), _ => builder.Prepend() };
+                    foreach (var c in shape) _ = c switch { 'W' => builder.Where(), 'S' => builder.Select(element), 'A' => builder.Append(), 'P' => builder.Prepend(), 'D' => builder.DefaultIfEmpty(), _ => builder.DefaultIfEmpty(true) };
                     yield return terminal switch
                     {
                         0 => builder.Count(true),
@@ -219,6 +219,8 @@ internal static class Tests
                         12 => builder.Contains(),
                         13 => builder.ToArray(),
                         14 => builder.ToList(),
+                        16 => builder.Count(false, null, true),
+                        17 => builder.Count(true, null, true),
                         _ => builder.ToDictionary(element),
                     };
                 }

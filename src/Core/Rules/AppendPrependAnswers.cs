@@ -10,7 +10,7 @@ namespace Neemle.LinqLite.Core.Rules;
 
 internal static class AppendPrependAnswers
 {
-    internal static bool Answers(Terminal terminal) => terminal is CountT { Predicate: null } or AnyT { Predicate: null } or FirstT { Predicate: null } or LastT { Predicate: null } or ElementAtT or ContainsT or ToArrayT or ToListT or ToDictionaryT;
+    internal static bool Answers(Terminal terminal) => terminal is CountT { Predicate: null, Long: false } or AnyT { Predicate: null } or FirstT { Predicate: null } or LastT { Predicate: null } or ElementAtT or ContainsT or ToArrayT or ToListT or ToDictionaryT;
 
     internal static (Folded, string) Compile(AnswerContext c, IterNode ap) => c.Plan.Terminal switch
     {
@@ -56,19 +56,19 @@ internal static class AppendPrependAnswers
 
     private static TypeRef Of(AnswerContext c, string name) => new($"global::System.Collections.Generic.{name}<{c.Plan.Source.Element.Display}>");
 
-    private static LocalVar Interface(AnswerContext c, string name, List<Stmt> statements)
+    internal static LocalVar Interface(AnswerContext c, string name, List<Stmt> statements)
     {
         var local = c.Builder.NewLocal(name == "ICollection" ? "collection" : "list", Of(c, name));
         statements.Add(c.Builder.DeclareLocal(local, new AsType(c.SourceRef, local.Type)));
         return local;
     }
 
-    private static Expr Count(LocalVar collection) => new ReadCount(new LocalRef(collection), SourceKind.List);
+    internal static Expr Count(LocalVar collection) => new ReadCount(new LocalRef(collection), SourceKind.List);
 
-    private static Expr Plus(Expr count, int values) => new Binary(BinaryOp.Add, count, new IntConst(values));
+    internal static Expr Plus(Expr count, int values) => new Binary(BinaryOp.Add, count, new IntConst(values));
 
     // The answers an iterator that wraps a select over another AppendPrepend gives are the ones of that other iterator: a found value is selected, a missing one is not.
-    private static ImmutableArray<Stmt> Found(IEnumerable<Stmt> body, IterNode top, Expr? whenNone = null) =>
+    internal static ImmutableArray<Stmt> Found(IEnumerable<Stmt> body, IterNode top, Expr? whenNone = null) =>
         Rewrite(body, s => s switch
         {
             Throw { Kind: ThrowKind.NoElements } when whenNone != null => new Return(Mapped(top, whenNone)),
@@ -78,7 +78,7 @@ internal static class AppendPrependAnswers
         });
 
     // `_source.Count() + n`: the iterator it wraps gives GetCount(false), any other sequence its Count (the interface member of a collection).
-    private static (Folded, string) Count(AnswerContext c, IterNode ap)
+    internal static (Folded, string) Count(AnswerContext c, IterNode ap)
     {
         CheckRaw(c, ap, Ask.Count);
         const string rung = "AppendPrepend.GetCount(onlyIfCheap: false): the count of what it wraps plus its values";
@@ -181,7 +181,7 @@ internal static class AppendPrependAnswers
         return (new Folded([.. statements], element), "AppendPrepend1Iterator.TryGetElementAt: the value at index 0, else the list at one less");
     }
 
-    private static (Folded, string) Contains(AnswerContext c, IterNode ap)
+    internal static (Folded, string) Contains(AnswerContext c, IterNode ap)
     {
         CheckRaw(c, ap, Ask.Contains);
         // The values are tested with the default equality before the sequence: the one value of an AppendPrepend1Iterator, or for an AppendPrependN the appended values newest first, then the prepended ones newest first.
@@ -208,50 +208,44 @@ internal static class AppendPrependAnswers
     // count means never. A collection by its static type and a select over an indexed source have a cheap count, the other iterator classes have none; a select over another AppendPrepend has the one of that iterator; a sequence whose class the static
     // type does not tell has one when it is an ICollection<T> (the test the rules can make) and perhaps when it is a private iterator (the one they cannot); and Where and Select over an array that has no item are the empty array itself (Where.cs,
     // Select.cs), which is a collection with a count of zero.
-    private sealed record Cheapness(Expr? Test, Expr? Count, bool Observable)
-    {
-        internal bool Never => Count == null;
-
-        internal bool Always => Count != null && Test == null;
-
-        internal Cheapness Plus(int values) => Count == null ? this : this with { Count = AppendPrependAnswers.Plus(Count, values) };
-    }
-
-    private static Cheapness CheapOf(AnswerContext c, IterNode ap, LocalVar? collection) =>
+    internal static Cheapness CheapOf(AnswerContext c, IterNode ap, LocalVar? collection) =>
         (ap.Inner == null ? Raw(c, collection) : Wrapped(c, ap.Inner, collection)).Plus(Values(ap));
 
-    private static Cheapness Raw(AnswerContext c, LocalVar? collection) =>
+    internal static Cheapness Raw(AnswerContext c, LocalVar? collection) =>
         c.Plan.Source.IsCollection ? new(null, Count(collection!), true) : new(new IsNull(new LocalRef(collection!), Negated: true), Count(collection!), true);
 
-    private static Cheapness Wrapped(AnswerContext c, IterNode wrapped, LocalVar? collection)
+    internal static Cheapness Wrapped(AnswerContext c, IterNode wrapped, LocalVar? collection)
     {
         if (wrapped.IsIndexedSelect) return new(null, IndexedAnswers.CountOf(c, wrapped), true);
         if (wrapped.IsSelectOverAppendPrepend) return CheapOf(c, wrapped.Inner!, collection);
+        if (wrapped.IsAppendPrepend) return CheapOf(c, wrapped, collection);
+        if (wrapped.IsDefaultIfEmpty) return DefaultIfEmptyAnswers.CheapOf(c, wrapped, collection);
+        if (wrapped.IsSelectOverIterator) return DefaultIfEmptyAnswers.CheapOf(c, wrapped.Inner!, collection);
         if (c.Plan.Source is ArraySource && !HoldsAppendPrepend(wrapped)) return new(new Binary(BinaryOp.Equal, new ReadCount(c.SourceRef, SourceKind.Array), new IntConst(0)), new IntConst(0), false);
         return new(null, null, true);
     }
 
-    private static bool HoldsAppendPrepend(IterNode? node)
+    internal static bool HoldsAppendPrepend(IterNode? node)
     {
-        for (; node != null; node = node.Inner) if (node.IsAppendPrepend) return true;
+        for (; node != null; node = node.Inner) if (node.IsAppendPrepend || node.IsDefaultIfEmpty) return true;
         return false;
     }
 
     // Whether the cheap count reads the source itself as a collection: the iterator wraps it, or wraps selects over iterators one of which does.
-    private static bool ReadsSource(IterNode ap)
+    internal static bool ReadsSource(IterNode ap)
     {
         for (var node = ap; node != null; node = node.Inner)
         {
-            if (node.IsAppendPrepend && node.Inner == null) return true;
-            if (!node.IsAppendPrepend && !node.IsSelectOverAppendPrepend) return false;
+            if ((node.IsAppendPrepend || node.IsDefaultIfEmpty) && node.Inner == null) return true;
+            if (!node.IsAppendPrepend && !node.IsDefaultIfEmpty && !node.IsSelectOverIterator) return false;
         }
         return false;
     }
 
     // The declaration of the collection the raw source is asked as, which the cheap count of a wrapped source reads.
-    private static LocalVar? CollectionOf(AnswerContext c, IterNode ap, List<Stmt> statements) => ReadsSource(ap) ? Interface(c, "ICollection", statements) : null;
+    internal static LocalVar? CollectionOf(AnswerContext c, IterNode ap, List<Stmt> statements) => ReadsSource(ap) ? Interface(c, "ICollection", statements) : null;
 
-    private static Expr CountOrAbsent(Cheapness cheap) => cheap.Test == null ? cheap.Count! : new Conditional(cheap.Test, cheap.Count!, new IntConst(-1));
+    internal static Expr CountOrAbsent(Cheapness cheap) => cheap.Test == null ? cheap.Count! : new Conditional(cheap.Test, cheap.Count!, new IntConst(-1));
 
     // ToArray of the iterator (AppendPrepend.SpeedOpt.cs, ToArray and LazyToArray): with a cheap count one array of the exact size, the prepended values first, the collection copied by CopyTo (the items of a select by its enumerator), the appended values last; without one
     // a growth buffer over the whole stream, whose result is the same array.
@@ -273,7 +267,7 @@ internal static class AppendPrependAnswers
     }
 
     // IteratorSelectIterator.ToArray with a cheap count of the iterator: an array of that size, each item of the iterator selected into its place.
-    private static List<Stmt> SelectedArray(AnswerContext c, IterNode top, Cheapness cheap)
+    internal static List<Stmt> SelectedArray(AnswerContext c, IterNode top, Cheapness cheap)
     {
         var statements = new List<Stmt>();
         var count = c.Builder.NewLocal("count", AnswerContext.Int);
@@ -365,7 +359,7 @@ internal static class AppendPrependAnswers
     }
 
     // IteratorSelectIterator.ToList: the count of the iterator, a list of that capacity whose count is set and whose items are written by the selected items of the iterator; without a cheap count a growth buffer.
-    private static (Folded, string) SelectedList(AnswerContext c, IterNode top, Cheapness cheap, List<Stmt> statements)
+    internal static (Folded, string) SelectedList(AnswerContext c, IterNode top, Cheapness cheap, List<Stmt> statements)
     {
         Folded Lazy() => Streams.Fold(c, top, ListAccess.Enumerator, new ConsumeToList());
         var returns = AnswerContext.ListOf(top.Output);
@@ -413,7 +407,7 @@ internal static class AppendPrependAnswers
         return (new Folded([.. statements, .. folded.Body], folded.Returns), "ToDictionary: " + (cheap.Never ? "no cheap count, the enumerator of the iterator" : "the cheap count of the iterator, then the enumerator"));
     }
 
-    private static ImmutableArray<Stmt> Rewrite(IEnumerable<Stmt> body, Func<Stmt, Stmt> change) => [.. body.Select(s => Rewrite(s, change))];
+    internal static ImmutableArray<Stmt> Rewrite(IEnumerable<Stmt> body, Func<Stmt, Stmt> change) => [.. body.Select(s => Rewrite(s, change))];
 
     private static Stmt Rewrite(Stmt statement, Func<Stmt, Stmt> change) => change(statement switch
     {
@@ -423,4 +417,13 @@ internal static class AppendPrependAnswers
         TryFinally guarded => guarded with { Body = Rewrite(guarded.Body, change), Finally = Rewrite(guarded.Finally, change) },
         _ => statement,
     });
+}
+
+internal sealed record Cheapness(Expr? Test, Expr? Count, bool Observable)
+{
+    internal bool Never => Count == null;
+
+    internal bool Always => Count != null && Test == null;
+
+    internal Cheapness Plus(int values) => Count == null ? this : this with { Count = AppendPrependAnswers.Plus(Count, values) };
 }

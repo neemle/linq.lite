@@ -18,6 +18,7 @@ internal static class Streams
     {
         var prologue = new List<Stmt>();
         if (node.IsAppendPrepend) return (AppendPrepend(c, node), prologue);
+        if (node.IsDefaultIfEmpty) return (DefaultIfEmpty(c, node), prologue);
         var producer = node.Inner != null ? Of(c, node.Inner, ListAccess.Enumerator).Producer : Leaf(c, node, access, prologue);
         foreach (var predicate in node.Predicates) producer = new Pipe(producer, new Filter(predicate.Id));
         if (selectors)
@@ -38,6 +39,22 @@ internal static class Streams
         Expr ValueOf(ValueSlot slot) => c.OperatorValue(slot);
         return new Phases([.. node.Prepended.Select(ValueOf)], inner, [.. node.Appended.Select(ValueOf)], AnswerContext.T(node.Output));
     }
+
+    // DefaultIfEmpty.cs MoveNext: the items of the sequence it wraps through its enumerator, or the one default item when it has none.
+    private static Producer DefaultIfEmpty(AnswerContext c, IterNode node)
+    {
+        Producer inner;
+        if (node.Inner != null) inner = Of(c, node.Inner, ListAccess.Enumerator).Producer;
+        else
+        {
+            var kind = node.Leaf switch { ArraySource => SourceKind.Array, ListSource => SourceKind.List, _ => SourceKind.Sequence };
+            inner = new Enumerate(c.SourceRef, kind, AnswerContext.T(node.Input));
+        }
+        return new OrDefault(inner, DefaultValue(c, node), AnswerContext.T(node.Output));
+    }
+
+    /// <summary>The default item of a DefaultIfEmpty: the value of the call, or the default of the element type.</summary>
+    internal static Expr DefaultValue(AnswerContext c, IterNode node) => node.Default == null ? new DefaultItem(AnswerContext.T(node.Output)) : c.OperatorValue(node.Default);
 
     private static Producer Leaf(AnswerContext c, IterNode node, ListAccess access, List<Stmt> prologue)
     {

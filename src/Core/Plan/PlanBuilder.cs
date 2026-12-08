@@ -46,6 +46,9 @@ public sealed class PlanBuilder
     /// <summary>`Prepend(element)`.</summary>
     public PlanBuilder Prepend() => Add(new PrependOp(new ValueSlot("element" + elements++, element)));
 
+    /// <summary>`DefaultIfEmpty()` or `DefaultIfEmpty(defaultValue)`.</summary>
+    public PlanBuilder DefaultIfEmpty(bool withValue = false) => Add(new DefaultIfEmptyOp(withValue ? new ValueSlot("element" + elements++, element) : null));
+
     private PlanBuilder Add(Operator op)
     {
         operators.Add(op);
@@ -56,7 +59,7 @@ public sealed class PlanBuilder
 
     private LambdaSlot? Predicate(bool withPredicate, PredicateFact? fact = null) => withPredicate ? Lambda(new ElementType("bool"), fact) : null;
 
-    public QueryPlan Count(bool withPredicate = false, PredicateFact? fact = null) => Build(new CountT(Predicate(withPredicate, fact)));
+    public QueryPlan Count(bool withPredicate = false, PredicateFact? fact = null, bool isLong = false) => Build(new CountT(Predicate(withPredicate, fact), isLong));
 
     public QueryPlan Any(bool withPredicate = false, PredicateFact? fact = null) => Build(new AnyT(Predicate(withPredicate, fact)));
 

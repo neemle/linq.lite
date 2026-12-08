@@ -9,10 +9,13 @@ namespace Neemle.LinqLite.Core.Rules;
 /// source is another iterator of the chain (a Where after a Select), that iterator in <see cref="Inner"/>. The predicates and selectors are what `CombinePredicates` and `CombineSelectors` made of them: the calls nest inner first, which is the order the
 /// BCL runs them.
 /// </summary>
-public sealed record IterNode(BclClass Class, ElementType Input, ElementType Output, ImmutableArray<LambdaSlot> Predicates, ImmutableArray<LambdaSlot> Selectors, Source Leaf, IterNode? Inner = null, ImmutableArray<ValueSlot> Prepended = default, ImmutableArray<ValueSlot> Appended = default)
+public sealed record IterNode(BclClass Class, ElementType Input, ElementType Output, ImmutableArray<LambdaSlot> Predicates, ImmutableArray<LambdaSlot> Selectors, Source Leaf, IterNode? Inner = null, ImmutableArray<ValueSlot> Prepended = default, ImmutableArray<ValueSlot> Appended = default, ValueSlot? Default = null)
 {
     /// <summary>`AppendPrepend1Iterator` or `AppendPrependN`: the values of the call before and after the items of the sequence it wraps (<see cref="Inner"/>, or the source itself).</summary>
     public bool IsAppendPrepend => Class is BclClass.AppendPrepend1Iterator or BclClass.AppendPrependNIterator;
+
+    /// <summary>`DefaultIfEmptyIterator`: the one item <see cref="Default"/> (null: the default of the type) when the sequence it wraps (<see cref="Inner"/>, or the source itself) has none.</summary>
+    public bool IsDefaultIfEmpty => Class == BclClass.DefaultIfEmptyIterator;
 
     public bool HasPredicate => !Predicates.IsEmpty;
 
@@ -28,7 +31,13 @@ public sealed record IterNode(BclClass Class, ElementType Input, ElementType Out
     public bool IsSelectFamily => Class is BclClass.ArraySelectIterator or BclClass.ListSelectIterator or BclClass.IListSelectIterator or BclClass.IEnumerableSelectIterator or BclClass.IteratorSelectIterator;
 
     /// <summary>`IteratorSelectIterator`: a Select over an iterator that has no Select of its own (an AppendPrepend); it hands GetCount(true), TryGetFirst, TryGetLast and TryGetElementAt to that iterator (<see cref="Inner"/>).</summary>
-    public bool IsSelectOverAppendPrepend => Class == BclClass.IteratorSelectIterator;
+    public bool IsSelectOverAppendPrepend => Class == BclClass.IteratorSelectIterator && Inner is { IsAppendPrepend: true };
+
+    /// <summary>`IteratorSelectIterator` over a `DefaultIfEmptyIterator`: it hands the same questions to it.</summary>
+    public bool IsSelectOverDefaultIfEmpty => Class == BclClass.IteratorSelectIterator && Inner is { IsDefaultIfEmpty: true };
+
+    /// <summary>A Select over an iterator that has no Select of its own, which hands its questions to it: an AppendPrepend or a DefaultIfEmpty.</summary>
+    public bool IsSelectOverIterator => Class == BclClass.IteratorSelectIterator;
 
     /// <summary>A class that reads its source by index with a count it can ask for: the Array, List and IList selects.</summary>
     public bool IsIndexedSelect => Class is BclClass.ArraySelectIterator or BclClass.ListSelectIterator or BclClass.IListSelectIterator;

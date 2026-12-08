@@ -24,6 +24,7 @@ public static class Resolver
                 SelectOp select => Select(plan.Source, node, select.Selector),
                 AppendOp append => AppendPrepend(plan.Source, node, [], [append.Element]),
                 PrependOp prepend => AppendPrepend(plan.Source, node, [prepend.Element], []),
+                DefaultIfEmptyOp defaults => DefaultIfEmpty(plan.Source, node, defaults.Default),
                 _ => throw new InvalidOperationException("the resolver has no construction rule for " + op),
             };
             chain.Add(node.Class.ToString());
@@ -56,9 +57,13 @@ public static class Resolver
         return new IterNode(count == 1 ? BclClass.AppendPrepend1Iterator : BclClass.AppendPrependNIterator, element, element, [], [], source, inner, prepended, appended);
     }
 
+    // DefaultIfEmpty.cs: an iterator over the sequence in front, which gives its one default item when that has none. A non-empty array is returned as it is, which the ladders decide at run time (an array has no node of its own).
+    private static IterNode DefaultIfEmpty(Source source, IterNode? node, ValueSlot? value) =>
+        new IterNode(BclClass.DefaultIfEmptyIterator, node?.Output ?? source.Element, node?.Output ?? source.Element, [], [], source, node, [], [], value);
+
     private static IterNode Select(Source source, IterNode? node, LambdaSlot selector)
     {
-        if (node is { IsAppendPrepend: true }) return new IterNode(BclClass.IteratorSelectIterator, node.Output, selector.Output, [], [selector], source, node);
+        if (node is { IsAppendPrepend: true } or { IsDefaultIfEmpty: true }) return new IterNode(BclClass.IteratorSelectIterator, node.Output, selector.Output, [], [selector], source, node);
         if (node == null) return new IterNode(SelectOver(source), source.Element, selector.Output, [], [selector], source);
         if (node.IsSelectFamily || node.Class is BclClass.ArrayWhereSelectIterator or BclClass.ListWhereSelectIterator or BclClass.IEnumerableWhereSelectIterator)
             return node with { Selectors = node.Selectors.Add(selector), Output = selector.Output };

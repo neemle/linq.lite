@@ -3,12 +3,12 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-// Ported from dotnet/runtime v10.0.0 System.Linq Where.SpeedOpt.cs (ArrayWhereIterator, ListWhereIterator), Select.SpeedOpt.cs (ArraySelectIterator, ListSelectIterator), DefaultIfEmpty.SpeedOpt.cs,
+// Ported from dotnet/runtime v10.0.0 System.Linq Where.SpeedOpt.cs (ArrayWhereIterator, ListWhereIterator), Select.SpeedOpt.cs (ArraySelectIterator, ListSelectIterator),
 // Concat.SpeedOpt.cs and Iterator.SpeedOpt.cs, with First.cs, Last.cs, ElementAt.cs, Contains.cs and AnyAll.cs; MIT, (c) .NET Foundation and Contributors, see THIRD-PARTY-NOTICES.md.
 //
-// A Where or a Select over an array or a List<T>, then DefaultIfEmpty or one Concat with an array or List operand, directly before Last, Contains, Any or ElementAt (Append and Prepend there are the new pipeline's, src/Core/Rules/AppendPrependAnswers.cs). These are answered by the iterators asking each
+// A Where or a Select over an array or a List<T>, then one Concat with an array or List operand, directly before Last, Contains, Any, ElementAt or Count (Append, Prepend and DefaultIfEmpty there are the new pipeline's, src/Core/Rules/AppendPrependAnswers.cs and DefaultIfEmptyAnswers.cs). These are answered by the iterators asking each
 // other (TryGetFirst, TryGetLast, TryGetElementAt, Contains, GetCount(onlyIfCheap: true)), so the calls of the lambdas are not those of a forward loop: a Where scans from the end for Last, a Select calls its selector once for
-// First, Last and ElementAt and not at all for a cheap count, DefaultIfEmpty and Concat answer from their operands, Contains tests the items before the source. The iterator in front is a set
+// First, Last and ElementAt and not at all for a cheap count, Concat answers from its operands, Contains tests the items before the source. The iterator in front is a set
 // of local functions (first, last, element at, contains, cheap count) and every stage is written in terms of them, exactly as the BCL's overrides are.
 internal static partial class QueryPlanner
 {
@@ -24,7 +24,7 @@ internal static partial class QueryPlanner
         var kStart = 1;
         var kEnd = kStart;
         var kind = steps[kStart].Method.Name;
-        if (kind is "DefaultIfEmpty" or "Concat") kEnd = kStart + 1;
+        if (kind == "Concat") kEnd = kStart + 1;
         else return false;
         if (kEnd != steps.Count - 1) return false;
         for (var i = kStart; i < kEnd; i++) if (steps[i].Args.Count > 1 || steps[i].Args.Any(a => a.NameColon != null) || steps[i].Parameters.Length != steps[i].Args.Count) return false;
@@ -114,38 +114,23 @@ internal static partial class QueryPlanner
         var body = new StringBuilder(checks.ToString());
         string returnType = terminal switch { "Any" or "Contains" => "bool", "Count" => "int", _ => element };
         var x = "__arg";
-        switch (kind)
+        // Concat with an array or List operand.
         {
-            case "DefaultIfEmpty":
-                var d = steps[kStart].Args.Count == 1 ? $"__arg{kStart}_0" : "default!";
-                switch (terminal)
-                {
-                    case "Last" or "LastOrDefault": body.Append($"if (__UpLast(out var __v)) return __v; return {d};"); break;
-                    case "Contains":
-                        body.Append($"int __c = __UpCheap(); if (__c >= 0) return __c > 0 ? __UpContains({x}) : {eq}.Equals({x}, {d});\nbool __any = false;\n")
-                            .Append(UpWalk(item => $"__any = true; if ({eq}.Equals({item}, {x})) return true;")).Append($"if (!__any) return {eq}.Equals({x}, {d}); return false;");
-                        break;
-                    case "Any": body.Append("if (__UpCheap() >= 0) return true; __UpFirst(out _); return true;"); break;
-                    default: body.Append($"if (__UpAt({x}, out var __v)) return __v; if ({x} == 0) return {d}; {notFound}"); break;
-                }
-                break;
-            default: // Concat with an array or List operand
-                var o = $"__arg{kStart}_0";
-                var ol = $"global::System.Collections.Generic.IList<{element}> __ol = {o};";
-                var oc = $"global::System.Collections.Generic.ICollection<{element}> __oc = {o};";
-                body.AppendLine($"global::System.ArgumentNullException.ThrowIfNull({o}, \"second\");");
-                switch (terminal)
-                {
-                    case "Count": body.Append($"{ol}\nreturn checked(__UpCheap() + __ol.Count);"); break;
-                    case "Last" or "LastOrDefault": body.Append($"{ol}\nint __n = __ol.Count; if (__n > 0) return __ol[__n - 1]; if (__UpLast(out var __v)) return __v; {lastNotFound}"); break;
-                    case "Contains": body.Append($"{oc}\nif (__UpContains({x})) return true; return __oc.Contains({x});"); break;
-                    case "Any": body.Append($"{ol}\nint __c = __UpCheap(); if (__c >= 0) return checked(__c + __ol.Count) != 0; if (__UpFirst(out _)) return true; return __ol.Count > 0;"); break;
-                    default:
-                        body.Append($"{ol}\nif ({x} >= 0) {{ int __i = {x}; int __c = __UpCheap();\nif (__c >= 0) {{ if (__i < __c) {{ if (__UpAt(__i, out var __v)) return __v; }} __i -= __c; }}\nelse {{\n")
-                            .Append(UpWalk(item => $"if (__i == 0) return {item}; __i--;")).Append($"}}\nint __n = __ol.Count; if (__i < __n) return __ol[__i]; }}\n{notFound}");
-                        break;
-                }
-                break;
+            var o = $"__arg{kStart}_0";
+            var ol = $"global::System.Collections.Generic.IList<{element}> __ol = {o};";
+            var oc = $"global::System.Collections.Generic.ICollection<{element}> __oc = {o};";
+            body.AppendLine($"global::System.ArgumentNullException.ThrowIfNull({o}, \"second\");");
+            switch (terminal)
+            {
+                case "Count": body.Append($"{ol}\nreturn checked(__UpCheap() + __ol.Count);"); break;
+                case "Last" or "LastOrDefault": body.Append($"{ol}\nint __n = __ol.Count; if (__n > 0) return __ol[__n - 1]; if (__UpLast(out var __v)) return __v; {lastNotFound}"); break;
+                case "Contains": body.Append($"{oc}\nif (__UpContains({x})) return true; return __oc.Contains({x});"); break;
+                case "Any": body.Append($"{ol}\nint __c = __UpCheap(); if (__c >= 0) return checked(__c + __ol.Count) != 0; if (__UpFirst(out _)) return true; return __ol.Count > 0;"); break;
+                default:
+                    body.Append($"{ol}\nif ({x} >= 0) {{ int __i = {x}; int __c = __UpCheap();\nif (__c >= 0) {{ if (__i < __c) {{ if (__UpAt(__i, out var __v)) return __v; }} __i -= __c; }}\nelse {{\n")
+                        .Append(UpWalk(item => $"if (__i == 0) return {item}; __i--;")).Append($"}}\nint __n = __ol.Count; if (__i < __n) return __ol[__i]; }}\n{notFound}");
+                    break;
+            }
         }
         // Only the local functions the answer uses (an unused local function is a warning).
         var used = new StringBuilder();

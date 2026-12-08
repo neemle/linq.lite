@@ -15,6 +15,7 @@ public sealed partial class ComposerLowering
         IntConst number => Cs.Literal(number.Value),
         BoolConst flag => Cs.Literal(flag.Value),
         NullConst => Cs.Literal(null),
+        DefaultItem item => new CsExpression(ExpressionKind.Default, "", System.Array.Empty<CsExpression>()) { Type = Type(item.Type) },
         DefaultOf value => new CsExpression(ExpressionKind.Default, "", System.Array.Empty<CsExpression>()) { Type = Type(value.Type) },
         Binary binary => LowerBinary(binary),
         ConvertTo conversion => new CsExpression(ExpressionKind.Cast, "", new[] { Lower(conversion.Value) }) { Type = Type(conversion.To) },
@@ -41,6 +42,8 @@ public sealed partial class ComposerLowering
         ReadCount count => Lower(count.Source).Member(count.Kind == SourceKind.Array ? "Length" : "Count"),
         NewArray array => new CsExpression(ExpressionKind.Array, "", new[] { Lower(array.Length) }) { Type = Type(array.Element) },
         NewList list => LowerNewList(list),
+        NewListOf listOf => new CsExpression(ExpressionKind.New, "", new[] { new CsExpression(ExpressionKind.Cast, "", new[] { Lower(listOf.Source) }) { Type = Cs.RawType($"global::System.Collections.Generic.IEnumerable<{listOf.Element.Display}>") } }) { Type = Cs.RawType($"global::System.Collections.Generic.List<{listOf.Element.Display}>") },
+        OneForNone one => LowerOneForNone(one),
         EqDefault equal => Cs.RawExpression($"global::System.Collections.Generic.EqualityComparer<{equal.Type.Display}>.Default.Equals").Call(Lower(equal.Left), Lower(equal.Right)),
         EmptyArrayOf empty => Cs.RawExpression($"global::System.Array.Empty<{empty.Element.Display}>").Call(),
         ListAsSpan span => Cs.RawExpression("global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan").Call(Lower(span.List)),
@@ -67,6 +70,14 @@ public sealed partial class ComposerLowering
     private CsExpression Index(Expr source, Expr index) => Index(Lower(source), Lower(index));
 
     private static CsExpression Index(CsExpression source, CsExpression index) => new(ExpressionKind.Index, "", new[] { source, index });
+
+    // `count switch { 0 => 1, var named => named }`: the count is evaluated once; the pattern variable is the one place the name is declared.
+    private CsExpression LowerOneForNone(OneForNone one)
+    {
+        var counted = Lower(one.Count);
+        var name = NameOf(one.Name);
+        return Cs.SwitchExpression(counted, Cs.Arm(Cs.ConstantPattern(Cs.Literal(0)), Cs.Literal(1), null), Cs.Arm(Cs.VarPattern(name), Cs.Id(name), null));
+    }
 
     private CsExpression LowerNewList(NewList list)
     {

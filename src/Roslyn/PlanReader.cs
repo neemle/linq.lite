@@ -59,8 +59,8 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             var terminal = spine[^1];
             if (!PlanReader.Terminals.Contains(terminal.Method.Name)) return $"{terminal.Method.Name} is not a terminal of the chain";
             // What has no plan record is refused by name before anything is read, so a nested unit is never made for a chain that cannot be modelled.
-            if (terminal.Method.Name is not ("Count" or "Any" or "All" or "Single" or "SingleOrDefault" or "MinBy" or "MaxBy" or "Aggregate" or "Sum" or "Average" or "Min" or "Max" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList" or "ToHashSet" or "ToDictionary" or "SequenceEqual")) return terminal.Method.Name == "ToLookup" ? "ToLookup: it returns the BCL's Lookup, which needs the Runtime Lookup and Grouping of design 10.3b (lane B, B4 and B5); the old planner keeps it" : $"the terminal {terminal.Method.Name} has no plan record yet";
-            if (spine.Take(spine.Count - 1).FirstOrDefault(s => s.Method.Name is not ("Where" or "Select" or "Append" or "Prepend")) is { Method: { } unmodelled }) return $"the operator {unmodelled.Name} has no plan record yet";
+            if (terminal.Method.Name is not ("Count" or "LongCount" or "Any" or "All" or "Single" or "SingleOrDefault" or "MinBy" or "MaxBy" or "Aggregate" or "Sum" or "Average" or "Min" or "Max" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList" or "ToHashSet" or "ToDictionary" or "SequenceEqual")) return terminal.Method.Name == "ToLookup" ? "ToLookup: it returns the BCL's Lookup, which needs the Runtime Lookup and Grouping of design 10.3b (lane B, B4 and B5); the old planner keeps it" : $"the terminal {terminal.Method.Name} has no plan record yet";
+            if (spine.Take(spine.Count - 1).FirstOrDefault(s => s.Method.Name is not ("Where" or "Select" or "Append" or "Prepend" or "DefaultIfEmpty")) is { Method: { } unmodelled }) return $"the operator {unmodelled.Name} has no plan record yet";
             if (spine.Any(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method)))) return $"{spine.First(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method))).Method.Name} is not generic in its source";
             var types = new TypeCatalog();
             var slots = new LambdaSlots(model, types, options.InlineLambdas);
@@ -181,8 +181,15 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
 
         private Operator? ReadOperator(InvocationExpressionSyntax call, IMethodSymbol method, LambdaSlots slots, TypeCatalog types, List<CallArgument> callArguments)
         {
-            if (method.Name is not ("Where" or "Select" or "Append" or "Prepend")) return Fail<Operator>($"the operator {method.Name} has no plan record yet");
+            if (method.Name is not ("Where" or "Select" or "Append" or "Prepend" or "DefaultIfEmpty")) return Fail<Operator>($"the operator {method.Name} has no plan record yet");
             var arguments = ArgumentsOf(call, method).ToList();
+            if (method.Name == "DefaultIfEmpty")
+            {
+                if (arguments.Count > 1 || arguments.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return Fail<Operator>("the argument of DefaultIfEmpty is not one plain value");
+                if (arguments.Count == 0) return new DefaultIfEmptyOp(null);
+                callArguments.Add(new TextArgument(arguments[0].Expression.ToString()));
+                return new DefaultIfEmptyOp(new ValueSlot("element" + appended++, types.Element(method.TypeArguments[0])));
+            }
             if (method.Name is "Append" or "Prepend")
             {
                 if (arguments.Count != 1 || arguments[0].NameColon != null || arguments[0].RefKindKeyword.RawKind != 0) return Fail<Operator>($"the argument of {method.Name} is not one plain value");
@@ -354,14 +361,14 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             }
             switch (method.Name)
             {
-                case "Count" or "Any" or "All" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault":
+                case "Count" or "LongCount" or "Any" or "All" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault":
                     if (written.Count > 1 || written.Count == 1 && parameters[0].Type is not INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: 1 } }) return Fail<Terminal>($"{method.Name}: the overload is not the one of a predicate");
                     var predicate = Predicate();
                     if (written.Count == 1 && predicate == null) return null;
                     if (method.Name == "All") return predicate == null ? Fail<Terminal>("All takes a predicate") : new AllT(predicate);
                     return method.Name switch
                     {
-                        "Count" => new CountT(predicate),
+                        "Count" or "LongCount" => new CountT(predicate, method.Name == "LongCount"),
                         "Any" => new AnyT(predicate),
                         "First" or "FirstOrDefault" => new FirstT(method.Name == "FirstOrDefault", predicate),
                         _ => new LastT(method.Name == "LastOrDefault", predicate),

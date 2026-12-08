@@ -38,10 +38,11 @@ internal static class FoldConsumers
 
     private static ProducerFold.Tail Count(ProducerFold.FoldState state, ConsumeCount consume)
     {
-        var count = state.Builder.NewLocal("count", IntType);
-        state.Before.Add(state.Builder.DeclareLocal(count, new IntConst(0)));
+        var type = consume.Long ? new TypeRef("long") : IntType;
+        var count = state.Builder.NewLocal("count", type);
+        state.Before.Add(state.Builder.DeclareLocal(count, consume.Long ? new DefaultOf(type) : new IntConst(0)));
         state.Body.Add(new Assign(count, new Binary(BinaryOp.Add, new LocalRef(count), new IntConst(1), Checked: consume.Checked)));
-        return Plain(IntType, new Return(new LocalRef(count)));
+        return Plain(type, new Return(new LocalRef(count)));
     }
 
     private static ProducerFold.Tail Any(ProducerFold.FoldState state)
@@ -321,6 +322,14 @@ internal static class FoldConsumers
 
     private static ProducerFold.Tail Contains(ProducerFold.FoldState state, ConsumeContains consume)
     {
+        if (consume.WhenEmpty is { } whenEmpty)
+        {
+            var seen = state.Builder.NewLocal("seen", BoolType);
+            state.Before.Add(state.Builder.DeclareLocal(seen, new BoolConst(false)));
+            state.Body.Add(new Assign(seen, new BoolConst(true)));
+            state.Body.Add(new If(new EqDefault(state.CurrentType, state.Current, consume.Value), [new Return(new BoolConst(true))], []));
+            return Plain(BoolType, new If(new Unary(UnaryOp.Not, new LocalRef(seen)), [new Return(new EqDefault(state.CurrentType, consume.Value, whenEmpty))], []), new Return(new BoolConst(false)));
+        }
         state.Body.Add(new If(new EqDefault(state.CurrentType, state.Current, consume.Value), [new Return(new BoolConst(true))], []));
         return Plain(BoolType, new Return(new BoolConst(false)));
     }

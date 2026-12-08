@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 // Ported from dotnet/runtime v10.0.0 System.Linq Select.SpeedOpt.cs (IEnumerableSelectIterator, IListSelectIterator: ToArray, ToList, GetCount, TryGetFirst, TryGetLast), DefaultIfEmpty.SpeedOpt.cs (DefaultIfEmptyIterator: ToArray,
 // ToList, GetCount, TryGetFirst, TryGetLast) and Concat.SpeedOpt.cs (Concat2Iterator.ToArray, GetCount, ConcatIterator.ToList); MIT, (c) .NET Foundation and Contributors, see THIRD-PARTY-NOTICES.md.
 //
-// Select calls over a sealed collection of the project (or a List<T>), then one DefaultIfEmpty, or one Concat of an array or a List<T>, directly before a terminal. The Select iterator is IListSelectIterator over an IList<T>
+// Select calls over a sealed collection of the project (or a List<T>), then one DefaultIfEmpty (only over a sealed collection that is no IList<T>), or one Concat of an array or a List<T>, directly before a terminal. The Select iterator is IListSelectIterator over an IList<T>
 // (the count is the collection's Count and ToArray, ToList and the picks read it through the indexer) and IEnumerableSelectIterator over any other collection (everything enumerates). DefaultIfEmpty asks that iterator for its
 // array, list, count, first or last element and adds the default when it found none; Concat asks it for its cheap count (only the IList one has it) and enumerates it, and returns the Select iterator itself when the operand is an empty array.
 internal static partial class QueryPlanner
@@ -23,7 +23,8 @@ internal static partial class QueryPlanner
         var isDefault = stage.Method.Name == "DefaultIfEmpty";
         var isConcat = stage.Method.Name == "Concat";
         if (!isDefault && !isConcat) return false;
-        if (isDefault && (terminal is not ("ToArray" or "ToList" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault") || stage.Args.Count > 1 || stage.Args.Count == 1 && (stage.Args[0].NameColon != null || stage.Parameters.Length != 1))) return false;
+        // Over a List<T> and a sealed IList<T> the DefaultIfEmpty after Select calls is the typed plan's (src/Core/Rules/DefaultIfEmptyAnswers.cs); only a sealed collection that is no IList<T> is left here.
+        if (isDefault && (IsListType(sourceType) || IsUserSealedListCollection(sourceType) || terminal is not ("ToArray" or "ToList" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault") || stage.Args.Count > 1 || stage.Args.Count == 1 && (stage.Args[0].NameColon != null || stage.Parameters.Length != 1))) return false;
         if (isConcat && (terminal is not ("ToArray" or "ToList" or "Count") || stage.Args.Count != 1 || stage.Args[0].NameColon != null || stage.Parameters.Length != 1)) return false;
         if (terminal is "First" or "FirstOrDefault" or "Last" or "LastOrDefault" && terminalStep.Args.Count != 0) return false;
         if (steps.Take(selects).Any(s => s.Args.Count != 1 || s.Args[0].NameColon != null || s.Parameters.Length != 1 || s.Parameters[0].Type is not INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 } || !PlainType(s.Output))) return false;
