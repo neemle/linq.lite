@@ -1,0 +1,65 @@
+// The programmatic front of docs/design-stage-composition.md, 2.2 and 16.1: a generator that embeds the library builds the same plan the Roslyn front reads, with no syntax tree.
+using System.Collections.Immutable;
+using Neemle.LinqLite.Core.Code;
+
+namespace Neemle.LinqLite.Core.Plan;
+
+/// <summary>
+/// `PlanBuilder.From(source).Where().Select(output).ToArray()`: each lambda argument is a slot the builder numbers in plan order (the front does the same), typed by the element the chain has at that point. The builder holds the chain so far and
+/// builds the plan with the terminal call.
+/// </summary>
+public sealed class PlanBuilder
+{
+    private readonly Source source;
+    private readonly PlanContext context;
+    private readonly List<Operator> operators = [];
+    private ElementType element;
+    private int slots;
+
+    private PlanBuilder(Source source, PlanContext context)
+    {
+        this.source = source;
+        this.context = context;
+        element = source.Element;
+    }
+
+    public static PlanBuilder From(Source source, SiteId? site = null, bool @checked = false) => new(source, new PlanContext(site ?? new SiteId(1), @checked));
+
+    private LambdaSlot Lambda(ElementType output) => new(new SlotId(slots++), element, output);
+
+    public PlanBuilder Where() => Add(new WhereOp(Lambda(new ElementType("bool"))));
+
+    public PlanBuilder Select(ElementType output)
+    {
+        var selector = Lambda(output);
+        operators.Add(new SelectOp(selector));
+        element = output;
+        return this;
+    }
+
+    private PlanBuilder Add(Operator op)
+    {
+        operators.Add(op);
+        return this;
+    }
+
+    private QueryPlan Build(Terminal terminal) => new(context, source, [.. operators], terminal);
+
+    private LambdaSlot? Predicate(bool withPredicate) => withPredicate ? Lambda(new ElementType("bool")) : null;
+
+    public QueryPlan Count(bool withPredicate = false) => Build(new CountT(Predicate(withPredicate)));
+
+    public QueryPlan Any(bool withPredicate = false) => Build(new AnyT(Predicate(withPredicate)));
+
+    public QueryPlan First(bool orDefault = false, bool withPredicate = false) => Build(new FirstT(orDefault, Predicate(withPredicate)));
+
+    public QueryPlan Last(bool orDefault = false, bool withPredicate = false) => Build(new LastT(orDefault, Predicate(withPredicate)));
+
+    public QueryPlan ElementAt(bool orDefault = false) => Build(new ElementAtT(new ValueSlot("index", new ElementType("int")), orDefault));
+
+    public QueryPlan Contains() => Build(new ContainsT(new ValueSlot("value", element)));
+
+    public QueryPlan ToArray() => Build(new ToArrayT());
+
+    public QueryPlan ToList() => Build(new ToListT());
+}

@@ -1,0 +1,149 @@
+// Count.cs, AnyAll.cs, First.cs, Last.cs, ElementAt.cs, Contains.cs and ToCollection.cs, v10.0.0 (MIT, (c) .NET Foundation and Contributors; see THIRD-PARTY-NOTICES.md): the terminal ladders, in the order of the BCL.
+using Neemle.LinqLite.Core.Application;
+using Neemle.LinqLite.Core.Code;
+using Neemle.LinqLite.Core.Plan;
+
+namespace Neemle.LinqLite.Core.Rules;
+
+/// <summary>A rule found that the BCL's behaviour cannot be reproduced for the plan (a decline with its BCL reference), or that the plan is outside what the rules do for a reason that is not a BCL matter (out of scope).</summary>
+public sealed class RuleStop(Reason? reason, string? outOfScope) : Exception(reason?.Why ?? outOfScope)
+{
+    public Reason? Reason { get; } = reason;
+
+    public string? OutOfScope { get; } = outOfScope;
+}
+
+/// <summary>
+/// One ladder per terminal (3.4): the terminal tests the traits of the outermost node and either answers (an override of the iterator class: `GetCount`, `TryGetLast`, ...) or streams (the enumerator of the node). The rung it took is part of the evidence.
+/// Over a source with no operator the BCL call is already the best loop there is, so there is nothing to fuse; over a source with no operator and a predicate the BCL loops over the array (TryGetSpan), which is the one case written here.
+/// </summary>
+internal static class Ladders
+{
+    internal static (Folded Folded, string Rung) Compile(AnswerContext c, Resolved resolved) => resolved.Top == null ? BareSource(c) : OverChain(c, resolved.Top);
+
+    private static (Folded, string) OverChain(AnswerContext c, IterNode top) => c.Plan.Terminal switch
+    {
+        CountT { Predicate: { } p } => (Predicated(c, top, p, new ConsumeCount()), "Count(predicate): foreach over the iterator"),
+        AnyT { Predicate: { } p } => (Predicated(c, top, p, new ConsumeAny()), "Any(predicate): foreach over the iterator"),
+        FirstT { Predicate: { } p } t => (Predicated(c, top, p, new ConsumeFirst(t.OrDefault, ThrowKind.NoMatch)), "First(predicate): foreach over the iterator"),
+        LastT { Predicate: { } p } t => (Predicated(c, top, p, new ConsumeLast(t.OrDefault, ThrowKind.NoMatch)), "Last(predicate): the enumerator, the last match"),
+        CountT => Count(c, top),
+        AnyT => Any(c, top),
+        FirstT t => First(c, top, t.OrDefault),
+        LastT t => Last(c, top, t.OrDefault),
+        ElementAtT t => ElementAt(c, top, t.OrDefault),
+        ContainsT => Contains(c, top),
+        ToArrayT => ToCollection(c, top, array: true),
+        ToListT => ToCollection(c, top, array: false),
+        _ => throw new RuleStop(null, "the terminal is not registered"),
+    };
+
+    // The terminals with a predicate over an iterator: Enumerable.X(source, predicate) runs a foreach over the iterator (TryGetSpan is false for it), so the iterator's own stream is read and the predicate is one more step.
+    private static Folded Predicated(AnswerContext c, IterNode top, LambdaSlot predicate, Consumer consumer) => Streams.Fold(c, top, ListAccess.Enumerator, consumer, filter: predicate.Id);
+
+    private static (Folded, string) Count(AnswerContext c, IterNode top) => top.IsIndexedSelect
+        ? (IndexedAnswers.GetCount(c, top), "Iterator.GetCount(onlyIfCheap: false): the selector of every element")
+        : (Streams.Fold(c, top, ListAccess.Span, new ConsumeCount()), "Iterator.GetCount(onlyIfCheap: false)");
+
+    private static (Folded, string) Any(AnswerContext c, IterNode top) => top.IsIndexedSelect
+        ? (IndexedAnswers.Any(c, top), "Iterator.GetCount(onlyIfCheap: true)")
+        : (Streams.Fold(c, top, ListAccess.Span, new ConsumeAny()), "Iterator.GetCount(onlyIfCheap: true) is -1, then TryGetFirst");
+
+    private static (Folded, string) First(AnswerContext c, IterNode top, bool orDefault) => top.IsIndexedSelect
+        ? (IndexedAnswers.First(c, top, orDefault), "Iterator.TryGetFirst")
+        : (Streams.Fold(c, top, ListAccess.Span, new ConsumeFirst(orDefault)), "Iterator.TryGetFirst");
+
+    private static (Folded, string) Last(AnswerContext c, IterNode top, bool orDefault)
+    {
+        if (top.IsIndexedSelect) return (IndexedAnswers.Last(c, top, orDefault), "Iterator.TryGetLast");
+        if ((top.IsArray || top.IsList) && top.HasPredicate) return (BackwardLast(c, top, orDefault), "Iterator.TryGetLast: from the end of the array");
+        var consumer = new ConsumeLast(orDefault, ThrowKind.NoElements, AnswerContext.Ids(top.Selectors), AnswerContext.T(top.Output));
+        return (Streams.Fold(c, top, ListAccess.Span, consumer, selectors: false), "Iterator.TryGetLast: the enumerator, the selector of the last element");
+    }
+
+    private static (Folded, string) ElementAt(AnswerContext c, IterNode top, bool orDefault)
+    {
+        if (top.IsIndexedSelect) return (IndexedAnswers.ElementAt(c, top, orDefault), "Iterator.TryGetElementAt: by index");
+        var consumer = new ConsumeElementAt(c.ValueRef, orDefault, AnswerContext.Ids(top.Selectors), AnswerContext.T(top.Output));
+        return (Streams.Fold(c, top, ListAccess.Span, consumer, selectors: false), "Iterator.TryGetElementAt: the enumerator, the selector of the element found");
+    }
+
+    // Contains of an iterator: the loop of its class. A List or IList select reads the count once and each element by index, a List where reads the list through its enumerator, every other class loops over its source.
+    private static (Folded, string) Contains(AnswerContext c, IterNode top) => top.Class is BclClass.ListSelectIterator or BclClass.IListSelectIterator
+        ? (IndexedAnswers.Contains(c, top), "Iterator.Contains: by index")
+        : (Streams.Fold(c, top, ListAccess.Enumerator, new ConsumeContains(c.ValueRef)), "Iterator.Contains");
+
+    private static (Folded, string) ToCollection(AnswerContext c, IterNode top, bool array)
+    {
+        var name = array ? "Iterator.ToArray" : "Iterator.ToList";
+        if (top.IsIndexedSelect) return (array ? IndexedAnswers.ToArray(c, top) : IndexedAnswers.ToList(c, top), name + ": the exact size, each element selected into its place");
+        return (Streams.Fold(c, top, ListAccess.Span, array ? new ConsumeToArray() : new ConsumeToList()), name + ": a growth buffer");
+    }
+
+    // ArrayWhereIterator.TryGetLast and ListWhereIterator.TryGetLast (and their WhereSelect forms): the predicate runs from the end of the array until it holds, and the selector runs once, on that element.
+    private static Folded BackwardLast(AnswerContext c, IterNode top, bool orDefault)
+    {
+        var prologue = new List<Stmt>();
+        Expr source = c.SourceRef;
+        if (top.IsList)
+        {
+            var span = c.Builder.NewLocal("span", new TypeRef(RuntimeNames.SpanOf(top.Input.Display)));
+            prologue.Add(c.Builder.DeclareLocal(span, new ListAsSpan(c.SourceRef, AnswerContext.T(top.Input))));
+            source = new LocalRef(span);
+        }
+        var index = c.Builder.NewLocal("index", AnswerContext.Int);
+        var item = c.Builder.NewLocal("item", AnswerContext.T(top.Input));
+        var step = new Stmt[]
+        {
+            c.Builder.DeclareLocal(item, new ReadAt(source, new LocalRef(index), SourceKind.Array)),
+            new If(AnswerContext.Test(top.Predicates, new LocalRef(item)), [new Return(AnswerContext.Select(top.Selectors, new LocalRef(item)))], []),
+            new Assign(index, new Binary(BinaryOp.Subtract, new LocalRef(index), new IntConst(1))),
+        };
+        var loop = new WhileLoop(c.Builder.NewLevel(), new Binary(BinaryOp.GreaterOrEqual, new LocalRef(index), new IntConst(0)), [.. step]);
+        var start = c.Builder.DeclareLocal(index, new Binary(BinaryOp.Subtract, new ReadCount(source, SourceKind.Array), new IntConst(1)));
+        Stmt missing = orDefault ? new Return(new DefaultOf(AnswerContext.T(top.Output))) : new Throw(ThrowKind.NoElements, null);
+        return new Folded([.. prologue, start, loop, missing], AnswerContext.T(top.Output));
+    }
+
+    // Over the source itself. Only the predicate overloads over an array are written (the span loop of Count.cs, AnyAll.cs, First.cs, and the IList loop of Last.cs); a List or any other source takes TryGetSpan or `is IList`, which the exact run-time type decides.
+    private static (Folded, string) BareSource(AnswerContext c)
+    {
+        if (c.Plan.Terminal is not (CountT { Predicate: not null } or AnyT { Predicate: not null } or FirstT { Predicate: not null } or LastT { Predicate: not null })) throw new RuleStop(null, "nothing to fuse: the BCL call over the source is already the loop");
+        if (c.Plan.Source is not ArraySource) throw new RuleStop(new Reason(new BclRef("Enumerable.cs", "TryGetSpan"), "the loop of the predicate overload depends on the exact run-time type of the source (a span for T[] and List<T>, the enumerator otherwise), which generated code cannot ask without GetType"), null);
+        return BareArray(c);
+    }
+
+    private static (Folded, string) BareArray(AnswerContext c)
+    {
+        var element = c.Plan.Source.Element;
+        var leaf = new Enumerate(c.SourceRef, SourceKind.Array, AnswerContext.T(element));
+        switch (c.Plan.Terminal)
+        {
+            case CountT { Predicate: { } p }: return (Plain(c, leaf, p, new ConsumeCount(Checked: false)), "Count(predicate): the span loop");
+            case AnyT { Predicate: { } p }: return (Plain(c, leaf, p, new ConsumeAny()), "Any(predicate): the span loop");
+            case FirstT { Predicate: { } p } t: return (Plain(c, leaf, p, new ConsumeFirst(t.OrDefault, ThrowKind.NoMatch)), "First(predicate): the span loop");
+            case LastT { Predicate: { } p } t: return (LastOfArray(c, p, t.OrDefault), "Last(predicate): the IList loop from the end");
+            default: throw new RuleStop(null, "the terminal is not registered");
+        }
+    }
+
+    private static Folded Plain(AnswerContext c, Producer leaf, LambdaSlot predicate, Consumer consumer) =>
+        ProducerFold.Fold(c.Builder, new Pipe(leaf, new Filter(predicate.Id)), consumer);
+
+    private static Folded LastOfArray(AnswerContext c, LambdaSlot predicate, bool orDefault)
+    {
+        var element = AnswerContext.T(c.Plan.Source.Element);
+        var index = c.Builder.NewLocal("index", AnswerContext.Int);
+        var result = c.Builder.NewLocal("result", element);
+        var step = new Stmt[]
+        {
+            c.Builder.DeclareLocal(result, new ReadAt(c.SourceRef, new LocalRef(index), SourceKind.Array)),
+            new If(AnswerContext.Call(predicate, new LocalRef(result)), [new Return(new LocalRef(result))], []),
+            new Assign(index, new Binary(BinaryOp.Subtract, new LocalRef(index), new IntConst(1))),
+        };
+        var loop = new WhileLoop(c.Builder.NewLevel(), new Binary(BinaryOp.GreaterOrEqual, new LocalRef(index), new IntConst(0)), [.. step]);
+        var start = c.Builder.DeclareLocal(index, new Binary(BinaryOp.Subtract, new ReadCount(c.SourceRef, SourceKind.Array), new IntConst(1)));
+        Stmt missing = orDefault ? new Return(new DefaultOf(element)) : new Throw(ThrowKind.NoMatch, null);
+        return new Folded([start, loop, missing], element);
+    }
+}

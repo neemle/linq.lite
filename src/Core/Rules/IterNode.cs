@@ -1,0 +1,29 @@
+// The BCL rules of docs/design-stage-composition.md, 3 to 5, written against v10.0.0 System.Linq (MIT, (c) .NET Foundation and Contributors; see THIRD-PARTY-NOTICES.md).
+using System.Collections.Immutable;
+using Neemle.LinqLite.Core.Plan;
+
+namespace Neemle.LinqLite.Core.Rules;
+
+/// <summary>
+/// One BCL iterator of the resolved chain with the slots it holds (3.2). A class that reads its source directly (the array, list and IList classes) holds the plan source; a class over an enumerable holds either the plan source or, when the
+/// source is another iterator of the chain (a Where after a Select), that iterator in <see cref="Inner"/>. The predicates and selectors are what `CombinePredicates` and `CombineSelectors` made of them: the calls nest inner first, which is the order the
+/// BCL runs them.
+/// </summary>
+public sealed record IterNode(BclClass Class, ElementType Input, ElementType Output, ImmutableArray<LambdaSlot> Predicates, ImmutableArray<LambdaSlot> Selectors, Source Leaf, IterNode? Inner = null)
+{
+    public bool HasPredicate => !Predicates.IsEmpty;
+
+    public bool HasSelector => !Selectors.IsEmpty;
+
+    /// <summary>The class reads an array by index.</summary>
+    public bool IsArray => Class is BclClass.ArrayWhereIterator or BclClass.ArrayWhereSelectIterator or BclClass.ArraySelectIterator;
+
+    /// <summary>The class reads a List, as a span for its answers and through its struct enumerator for its stream.</summary>
+    public bool IsList => Class is BclClass.ListWhereIterator or BclClass.ListWhereSelectIterator or BclClass.ListSelectIterator;
+
+    /// <summary>A class of the Select family: it selects and does not filter, and its answers are the ones of Select.SpeedOpt.cs.</summary>
+    public bool IsSelectFamily => Class is BclClass.ArraySelectIterator or BclClass.ListSelectIterator or BclClass.IListSelectIterator or BclClass.IEnumerableSelectIterator;
+
+    /// <summary>A class that reads its source by index with a count it can ask for: the Array, List and IList selects.</summary>
+    public bool IsIndexedSelect => Class is BclClass.ArraySelectIterator or BclClass.ListSelectIterator or BclClass.IListSelectIterator;
+}

@@ -12,10 +12,13 @@ public sealed partial class ComposerLowering
     /// </summary>
     private CsExpression LowerBinary(Binary binary)
     {
+        if (binary.Op == BinaryOp.UnsignedLess) return Cs.Binary(CsOperator.LessThan, AsUnsigned(Lower(binary.Left)), AsUnsigned(Lower(binary.Right)));
         var node = Cs.Binary(Operator(binary.Op), Lower(binary.Left), Lower(binary.Right));
         if (!IsArithmetic(binary.Op) || binary.Checked == options.Checked) return node;
         return new CsExpression(binary.Checked ? ExpressionKind.Checked : ExpressionKind.Unchecked, "", new[] { node });
     }
+
+    private static CsExpression AsUnsigned(CsExpression value) => new(ExpressionKind.Cast, "", new[] { value }) { Type = Cs.RawType("uint") };
 
     private static bool IsArithmetic(BinaryOp op) => op is BinaryOp.Add or BinaryOp.Subtract or BinaryOp.Multiply;
 

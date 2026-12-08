@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Neemle.LinqLite.Core.Code;
+using Neemle.LinqLite.Core.Plan;
 
 // The checks of Core.Tests. No test row uses the reflection calls the ReflectionGate bans.
 internal static class Tests
@@ -13,6 +14,13 @@ internal static class Tests
         ("the program of a trivial site equals System.Linq in answer and lambda trace over a list and an array (chains up to two steps)", () => Equal(TrivialSite.All(2, SourceKind.List, SourceKind.Array))),
         ("a take of zero never takes the enumerator and a take does not ask the source for another element", TakeAsksNoMore),
         ("a program with nested loops, edges to the outer level and a done edge runs as the plain loops it stands for", NestedLoops),
+        ("the rules' programs equal System.Linq in answer and trace for an array and a list source (every chain up to three steps, every terminal)", () => RuleEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
+        ("the rules' programs equal System.Linq in answer and trace for an opaque source over every run-time class, for the combinations the registry holds", () => RuleEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
+        ("a combination the BCL does not treat alike for every class of an opaque source is declined with the BCL file, and a chain with nothing to fuse is out of scope", Declines),
+        ("the checks of a site are the null checks of the BCL in call order, and the evidence names the BCL classes of the chain, deterministically", ChecksAndEvidence),
+        ("planted control: a rule's program with a lambda called twice differs from System.Linq", () => RulePlanted(Twice)),
+        ("planted control: a rule's program with a changed loop bound differs from System.Linq", () => RulePlanted(Bound)),
+        ("the registry of opaque combinations is exactly the set the BCL gives one behaviour for, over every run-time class of the source", OpaqueTable),
         ("planted control: a program without the guard of its take differs from System.Linq", PlantedGuardless),
         ("planted control: a program with a lambda called twice differs from System.Linq in the trace", PlantedDoubleCall),
     ]);
@@ -34,6 +42,100 @@ internal static class Tests
         var found = Differential.Mismatches(specs);
         Harness.Require(found.Count == 0, string.Join(Environment.NewLine, found));
     }
+
+    private static void RuleEqual(params StaticSource[] sources)
+    {
+        var found = RulesDifferential.Mismatches(RulesDifferential.All(sources), out var compiled, out var declined);
+        Harness.Require(found.Count == 0, string.Join(Environment.NewLine, found));
+    }
+
+    private static void RulePlanted(Func<Stmt, Stmt> mutation)
+    {
+        var found = RulesDifferential.Mismatches(RulesDifferential.All(StaticSource.Array, StaticSource.List), out _, out _, program => program with { Body = [.. program.Body.Select(s => Rewrite(s, mutation))] }, limit: 1);
+        Harness.Require(found.Count > 0, "the differential did not notice the planted change");
+    }
+
+    private static Stmt Rewrite(Stmt statement, Func<Stmt, Stmt> mutation) => mutation(statement switch
+    {
+        EnumerateLoop loop => loop with { Body = [.. loop.Body.Select(s => Rewrite(s, mutation))] },
+        WhileLoop loop => loop with { Body = [.. loop.Body.Select(s => Rewrite(s, mutation))] },
+        TryFinally guarded => guarded with { Body = [.. guarded.Body.Select(s => Rewrite(s, mutation))] },
+        _ => statement,
+    });
+
+    private static Stmt Twice(Stmt statement) => statement switch
+    {
+        EnumerateLoop loop => loop with { Body = [.. loop.Body.SelectMany(s => s is If ? new[] { s, s } : [s])] },
+        WhileLoop loop => loop with { Body = [.. loop.Body.SelectMany(s => s is If ? new[] { s, s } : [s])] },
+        _ => statement,
+    };
+
+    private static Stmt Bound(Stmt statement) => statement switch
+    {
+        WhileLoop { Condition: Binary { Op: BinaryOp.GreaterOrEqual } condition } loop => loop with { Condition = condition with { Op = BinaryOp.Greater } },
+        WhileLoop { Condition: Binary { Op: BinaryOp.Less } condition } loop => loop with { Condition = condition with { Op = BinaryOp.LessOrEqual } },
+        _ => statement,
+    };
+
+    private static void Declines()
+    {
+        var bare = Neemle.LinqLite.Core.Application.SiteCompiler.Compile(Plan(StaticSource.List, "", "Count(p)"));
+        Harness.Require(bare is Neemle.LinqLite.Core.Application.Declined { Reason.Source.File: "Enumerable.cs", Reason.Source.Member: "TryGetSpan" }, "a bare predicate terminal over a List: " + bare);
+        var opaque = Neemle.LinqLite.Core.Application.SiteCompiler.Compile(Plan(StaticSource.OpaqueEnumerable, "S", "Any"));
+        Harness.Require(opaque is Neemle.LinqLite.Core.Application.Declined { Reason.Source.File: "Select.SpeedOpt.cs" }, "Any over a Select of an opaque source: " + opaque);
+        var nothing = Neemle.LinqLite.Core.Application.SiteCompiler.Compile(Plan(StaticSource.Array, "", "ToArray"));
+        Harness.Require(nothing is Neemle.LinqLite.Core.Application.OutOfScope, "a chain with nothing to fuse: " + nothing);
+        var collection = PlanBuilder.From(new OpaqueSource(new ElementType("int"), true)).Where().Count();
+        Harness.Require(Neemle.LinqLite.Core.Application.SiteCompiler.Compile(collection) is Neemle.LinqLite.Core.Application.Declined, "an ICollection source that is no IList was not declined");
+    }
+
+    private static QueryPlan Plan(StaticSource source, string shape, string terminal) => new PlanSpec(source, shape, 0, terminal, 0).Plan();
+
+    private static void ChecksAndEvidence()
+    {
+        var sink = new List<Neemle.LinqLite.Core.Ports.SiteEvidence>();
+        var plan = PlanBuilder.From(new ArraySource(new ElementType("int"))).Where().Select(new ElementType("int")).Count(withPredicate: true);
+        var outcome = Neemle.LinqLite.Core.Application.SiteCompiler.Compile(plan, new ListSink(sink)) as Neemle.LinqLite.Core.Application.Compiled;
+        Harness.Require(outcome != null, "the site was not compiled");
+        var checks = outcome!.Program.Checks.OfType<NullCheck>().Select(c => c.ParameterName).ToArray();
+        Harness.Require(checks.SequenceEqual(["source", "predicate", "selector", "predicate"]), "checks: " + string.Join(",", checks));
+        Harness.Require(sink.Count == 1 && sink[0].ChainText == "int [] > ArrayWhereIterator > ArrayWhereSelectIterator", "chain: " + sink[0].ChainText);
+        var again = Neemle.LinqLite.Core.Application.SiteCompiler.Compile(plan);
+        Harness.Require(again.Evidence.ChainText == sink[0].ChainText && again.Evidence.Rungs.SequenceEqual(sink[0].Rungs) && again.Evidence.Status == sink[0].Status, "the evidence of the same plan is not the same");
+        var refused = false;
+        try { new Interpreter(outcome.Program, [null, 1], (_, _) => true).Run(); }
+        catch (ArgumentNullException) { refused = true; }
+        Harness.Require(refused, "a null source was not refused");
+        Harness.Require(sink[0].Rungs.Length == 1 && sink[0].Status == Neemle.LinqLite.Core.Ports.SiteEvidence.CompiledStatus, "rungs: " + string.Join(";", sink[0].Rungs));
+    }
+
+    private sealed class ListSink(List<Neemle.LinqLite.Core.Ports.SiteEvidence> items) : Neemle.LinqLite.Core.Ports.IEvidenceSink
+    {
+        public void Record(Neemle.LinqLite.Core.Ports.SiteEvidence evidence) => items.Add(evidence);
+    }
+
+    private static void OpaqueTable()
+    {
+        var agree = new SortedSet<string>();
+        var disagree = new SortedDictionary<string, string>();
+        Neemle.LinqLite.Core.Rules.Registry.TrustOpaque = true;
+        try
+        {
+            foreach (var group in RulesDifferential.All(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList).Where(s => s.Shape != "").GroupBy(Key))
+            {
+                var found = RulesDifferential.Mismatches(group, out _, out _, limit: 1);
+                if (found.Count == 0) agree.Add(group.Key); else disagree[group.Key] = found[0];
+            }
+        }
+        finally { Neemle.LinqLite.Core.Rules.Registry.TrustOpaque = false; }
+        Harness.Require(disagree.Count > 0, "no combination disagrees, the derivation proves nothing");
+        var table = Neemle.LinqLite.Core.Rules.Registry.OpaqueTable;
+        var missing = agree.Except(table).ToArray();
+        var extra = table.Except(agree).ToArray();
+        Harness.Require(missing.Length == 0 && extra.Length == 0, "the registry differs from the derived set; derived but not registered: " + string.Join(", ", missing) + "; registered but not derived: " + string.Join(", ", extra));
+    }
+
+    private static string Key(PlanSpec spec) => Neemle.LinqLite.Core.Rules.Registry.Key(spec.Source == StaticSource.OpaqueIList, spec.Shape, spec.Terminal);
 
     private static void RefusesSecondDeclaration()
     {

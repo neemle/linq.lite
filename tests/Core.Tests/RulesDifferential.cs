@@ -1,0 +1,213 @@
+using System.Collections.ObjectModel;
+using Neemle.LinqLite.Core.Application;
+using Neemle.LinqLite.Core.Code;
+using Neemle.LinqLite.Core.Plan;
+
+// The differential of the rules (docs/design-stage-composition.md, 11.2): a plan is compiled by the rules and its program runs in the interpreter; the same chain runs as real System.Linq. The answer (or the kind of exception) and the whole trace (every
+// lambda call, and for a sequence source every enumerator event) must be equal, with no tolerance. A source of an opaque static type runs over every run-time class it can have, which is how the registry of opaque combinations is derived.
+internal enum Runtime { Array, List, Sequence, ReadOnlyList, IteratorWhere, IteratorSelect, IteratorWhereList, IteratorSelectList }
+
+internal enum StaticSource { Array, List, UserSealedIList, OpaqueEnumerable, OpaqueIList }
+
+internal sealed record PlanSpec(StaticSource Source, string Shape, int Shift, string Terminal, int Argument)
+{
+    public override string ToString() => $"{Source} {Shape}+{Shift} {Terminal}({Argument})";
+
+    public Source PlanSource => Source switch
+    {
+        StaticSource.Array => new ArraySource(new ElementType("int")),
+        StaticSource.List => new ListSource(new ElementType("int")),
+        StaticSource.UserSealedIList => new UserSealedIListSource(new ElementType("int"), "global::Sample.SealedList"),
+        StaticSource.OpaqueIList => new OpaqueSource(new ElementType("int"), true, true),
+        _ => new OpaqueSource(new ElementType("int")),
+    };
+
+    public Runtime[] Runtimes => Source switch
+    {
+        StaticSource.Array => [Runtime.Array],
+        StaticSource.List => [Runtime.List],
+        StaticSource.UserSealedIList => [Runtime.ReadOnlyList],
+        StaticSource.OpaqueIList => [Runtime.Array, Runtime.List, Runtime.ReadOnlyList],
+        _ => Enum.GetValues<Runtime>(),
+    };
+
+    /// <summary>The lambda variant of each slot in plan order: the operators, then the predicate of the terminal.</summary>
+    public (bool Predicate, int Variant)[] Lambdas
+    {
+        get
+        {
+            var all = Shape.Select(c => c == 'W').ToList();
+            if (Terminal.EndsWith("(p)")) all.Add(true);
+            return [.. all.Select((predicate, i) => (predicate, (i + Shift) % 3))];
+        }
+    }
+
+    public QueryPlan Plan()
+    {
+        var builder = PlanBuilder.From(PlanSource);
+        foreach (var c in Shape) _ = c == 'W' ? builder.Where() : builder.Select(new ElementType("int"));
+        var p = Terminal.EndsWith("(p)");
+        return Terminal.Replace("(p)", "") switch
+        {
+            "Count" => builder.Count(p),
+            "Any" => builder.Any(p),
+            "First" => builder.First(false, p),
+            "FirstOrDefault" => builder.First(true, p),
+            "Last" => builder.Last(false, p),
+            "LastOrDefault" => builder.Last(true, p),
+            "ElementAt" => builder.ElementAt(false),
+            "ElementAtOrDefault" => builder.ElementAt(true),
+            "Contains" => builder.Contains(),
+            "ToArray" => builder.ToArray(),
+            _ => builder.ToList(),
+        };
+    }
+}
+
+internal static class RulesDifferential
+{
+    public static readonly int[][] Data = [[], [3], [1, 2, 3, 4, 5, 6], [6, 5, 4, 3, 2, 1, 0], [4, 4, 2], [7, 7, 7, 9, 8, 7]];
+
+    private static readonly string[] Plain = ["Count", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "ToArray", "ToList"];
+    private static readonly string[] WithPredicate = ["Count(p)", "Any(p)", "First(p)", "FirstOrDefault(p)", "Last(p)", "LastOrDefault(p)"];
+
+    public static IEnumerable<PlanSpec> All(params StaticSource[] sources)
+    {
+        foreach (var shape in Shapes(3))
+            foreach (var shift in new[] { 0, 1 })
+                foreach (var source in sources)
+                {
+                    foreach (var terminal in Plain.Concat(WithPredicate)) yield return new PlanSpec(source, shape, shift, terminal, 0);
+                    foreach (var index in new[] { -1, 0, 2, 9 })
+                        foreach (var terminal in new[] { "ElementAt", "ElementAtOrDefault" }) yield return new PlanSpec(source, shape, shift, terminal, index);
+                    foreach (var value in new[] { 2, 3, 12 }) yield return new PlanSpec(source, shape, shift, "Contains", value);
+                }
+    }
+
+    private static IEnumerable<string> Shapes(int length)
+    {
+        var level = new List<string> { "" };
+        yield return "";
+        for (var i = 0; i < length; i++)
+        {
+            level = [.. level.SelectMany(prefix => new[] { prefix + "W", prefix + "S" })];
+            foreach (var shape in level) yield return shape;
+        }
+    }
+
+    // The source of a run: the runtime class and the trace its events go to.
+    private static IEnumerable<int> Make(Runtime runtime, int[] data, List<string> trace) => runtime switch
+    {
+        Runtime.Array => data,
+        Runtime.List => new List<int>(data),
+        Runtime.Sequence => new TracedSource(data, trace),
+        Runtime.ReadOnlyList => new ReadOnlyCollection<int>(data),
+        Runtime.IteratorWhere => data.Where(v => Traced(trace, $"p({v})", true)),
+        Runtime.IteratorSelect => data.Select(v => Traced(trace, $"q({v})", v)),
+        Runtime.IteratorWhereList => new List<int>(data).Where(v => Traced(trace, $"p({v})", true)),
+        _ => new List<int>(data).Select(v => Traced(trace, $"q({v})", v)),
+    };
+
+    private static T Traced<T>(List<string> trace, string call, T value)
+    {
+        trace.Add($"{call}={value}");
+        return value;
+    }
+
+    public static Differential.Outcome Linq(PlanSpec spec, Runtime runtime, int[] data)
+    {
+        var trace = new List<string>();
+        var chain = Make(runtime, data, trace);
+        var lambdas = spec.Lambdas;
+        for (var i = 0; i < spec.Shape.Length; i++)
+        {
+            var (predicate, variant) = lambdas[i];
+            if (predicate) { var f = Lambdas.Predicate(variant); chain = chain.Where(v => Traced(trace, $"w{variant}({v})", f(v))); }
+            else { var f = Lambdas.Selector(variant); chain = chain.Select(v => Traced(trace, $"s{variant}({v})", f(v))); }
+        }
+        Func<int, bool>? terminalPredicate = null;
+        if (spec.Terminal.EndsWith("(p)"))
+        {
+            var (_, variant) = lambdas[^1];
+            var f = Lambdas.Predicate(variant);
+            terminalPredicate = v => Traced(trace, $"w{variant}({v})", f(v));
+        }
+        return Answer(() => Terminal(chain, spec, terminalPredicate), trace);
+    }
+
+    private static object? Terminal(IEnumerable<int> chain, PlanSpec spec, Func<int, bool>? p) => spec.Terminal.Replace("(p)", "") switch
+    {
+        "Count" => p == null ? chain.Count() : chain.Count(p),
+        "Any" => p == null ? chain.Any() : chain.Any(p),
+        "First" => p == null ? chain.First() : chain.First(p),
+        "FirstOrDefault" => p == null ? chain.FirstOrDefault() : chain.FirstOrDefault(p),
+        "Last" => p == null ? chain.Last() : chain.Last(p),
+        "LastOrDefault" => p == null ? chain.LastOrDefault() : chain.LastOrDefault(p),
+        "ElementAt" => chain.ElementAt(spec.Argument),
+        "ElementAtOrDefault" => chain.ElementAtOrDefault(spec.Argument),
+        "Contains" => chain.Contains(spec.Argument),
+        "ToArray" => chain.ToArray(),
+        _ => chain.ToList(),
+    };
+
+    public static Differential.Outcome Interpreted(Program program, PlanSpec spec, Runtime runtime, int[] data)
+    {
+        var trace = new List<string>();
+        var lambdas = spec.Lambdas;
+        var arguments = new List<object?> { Make(runtime, data, trace) };
+        if (spec.Terminal is "ElementAt" or "ElementAtOrDefault" or "Contains") arguments.Add(spec.Argument);
+        object? Slot(SlotId id, object?[] values)
+        {
+            var (predicate, variant) = lambdas[id.Value];
+            var value = (int)values[0]!;
+            return predicate ? Traced(trace, $"w{variant}({value})", Lambdas.Predicate(variant)(value)) : Traced(trace, $"s{variant}({value})", Lambdas.Selector(variant)(value));
+        }
+        return Answer(() => new Interpreter(program, [.. arguments], Slot).Run(), trace);
+    }
+
+    private static Differential.Outcome Answer(Func<object?> run, List<string> trace)
+    {
+        string answer;
+        try { answer = Text(run()); }
+        catch (ArgumentNullException) { answer = "ArgumentNullException"; }
+        catch (ArgumentOutOfRangeException) { answer = "ArgumentOutOfRangeException"; }
+        catch (InvalidOperationException) { answer = "InvalidOperationException"; }
+        catch (IndexOutOfRangeException) { answer = "IndexOutOfRangeException"; }
+        return new Differential.Outcome(answer, string.Join(" ", trace));
+    }
+
+    private static string Text(object? value) => value switch
+    {
+        null => "null",
+        IEnumerable<int> items => "[" + string.Join(",", items) + "]",
+        _ => value.ToString() ?? "null",
+    };
+
+    public static Program? Compile(PlanSpec spec) => SiteCompiler.Compile(spec.Plan()) is Compiled compiled ? compiled.Program : null;
+
+    /// <summary>The differences between System.Linq and the program of each compiled plan, for the first few; plans that are declined are counted in <paramref name="declined"/>.</summary>
+    public static List<string> Mismatches(IEnumerable<PlanSpec> specs, out int compiled, out int declined, Func<Program, Program>? mutate = null, int limit = 10)
+    {
+        var found = new List<string>();
+        var count = 0;
+        (compiled, declined) = (0, 0);
+        foreach (var spec in specs)
+        {
+            var program = Compile(spec);
+            if (program == null) { declined++; continue; }
+            compiled++;
+            if (mutate != null) program = mutate(program);
+            foreach (var runtime in spec.Runtimes)
+                foreach (var data in Data)
+                {
+                    var expected = Linq(spec, runtime, data);
+                    var actual = Interpreted(program, spec, runtime, data);
+                    if (expected == actual) continue;
+                    count++;
+                    if (found.Count < limit) found.Add($"{spec} {runtime} over [{string.Join(",", data)}]: linq {expected} / program {actual}");
+                }
+        }
+        if (count > found.Count) found.Add($"... {count} differences in all");
+        return found;
+    }
+}

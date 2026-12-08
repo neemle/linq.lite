@@ -3,6 +3,8 @@
 !global.json
 !Directory.Build.props
 !build
+!src/Core
+!src/Roslyn
 !src/Linq.Lite.Build
 !samples
 **/bin

@@ -1,0 +1,73 @@
+// The BCL rules of docs/design-stage-composition.md, 3 to 5, written against v10.0.0 System.Linq (MIT, (c) .NET Foundation and Contributors; see THIRD-PARTY-NOTICES.md).
+using System.Collections.Immutable;
+using Neemle.LinqLite.Core.Code;
+using Neemle.LinqLite.Core.Plan;
+
+namespace Neemle.LinqLite.Core.Rules;
+
+/// <summary>What the rules of one site share: the program being built, the source parameter and the value parameter of the terminal, and the small constructors of the language they all use (a call of a slot, the calls of a combined predicate or selector).</summary>
+internal sealed class AnswerContext
+{
+    internal static readonly TypeRef Int = new("int");
+    internal static readonly TypeRef Bool = new("bool");
+
+    internal AnswerContext(ProgramBuilder builder, QueryPlan plan)
+    {
+        Builder = builder;
+        Plan = plan;
+        Source = builder.AddParameter("source", new TypeRef(SourceType(plan.Source)));
+        Value = plan.Terminal switch
+        {
+            ElementAtT at => builder.AddParameter(at.Index.Name, new TypeRef(at.Index.Type.Display)),
+            ContainsT contains => builder.AddParameter(contains.Value.Name, new TypeRef(contains.Value.Type.Display)),
+            _ => null,
+        };
+    }
+
+    internal ProgramBuilder Builder { get; }
+
+    internal QueryPlan Plan { get; }
+
+    internal Parameter Source { get; }
+
+    internal Parameter? Value { get; }
+
+    internal Expr SourceRef => new ParameterRef(Source);
+
+    internal Expr ValueRef => new ParameterRef(Value ?? throw new InvalidOperationException("the terminal takes no value"));
+
+    internal static TypeRef T(ElementType type) => new(type.Display);
+
+    internal static TypeRef ArrayOf(ElementType type) => new(type.Display + "[]");
+
+    internal static TypeRef ListOf(ElementType type) => new(RuntimeNames.ListOf(type.Display));
+
+    private static string SourceType(Source source) => source switch
+    {
+        ArraySource => source.Element.Display + "[]",
+        ListSource => RuntimeNames.ListOf(source.Element.Display),
+        UserSealedIListSource => "global::System.Collections.Generic.IList<" + source.Element.Display + ">",
+        OpaqueSource { IsList: true } => "global::System.Collections.Generic.IList<" + source.Element.Display + ">",
+        _ => "global::System.Collections.Generic.IEnumerable<" + source.Element.Display + ">",
+    };
+
+    /// <summary>The call of a lambda slot with one argument.</summary>
+    internal static Expr Call(LambdaSlot slot, Expr argument) => new CallSlot(slot.Id, [argument]);
+
+    /// <summary>The selectors of a node applied to a value, inner first, as `CombineSelectors` nests them.</summary>
+    internal static Expr Select(ImmutableArray<LambdaSlot> selectors, Expr value)
+    {
+        foreach (var selector in selectors) value = Call(selector, value);
+        return value;
+    }
+
+    /// <summary>The predicates of a node on a value, all of them, in order, with the short circuit of `CombinePredicates`.</summary>
+    internal static Expr Test(ImmutableArray<LambdaSlot> predicates, Expr value)
+    {
+        Expr result = Call(predicates[0], value);
+        for (var i = 1; i < predicates.Length; i++) result = new Binary(BinaryOp.And, result, Call(predicates[i], value));
+        return result;
+    }
+
+    internal static ImmutableArray<SlotId> Ids(ImmutableArray<LambdaSlot> slots) => [.. slots.Select(s => s.Id)];
+}

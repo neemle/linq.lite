@@ -13,6 +13,14 @@ var checks = new (string Name, Action Run)[]
         var found = AssemblyScan.Violations(runtimePath, [], AssemblyScan.ReflectionOnly, forbidLinq: true);
         Require(found.Count == 0, string.Join("; ", found));
     }),
+    ("ArrayBuilder: collects across every growth boundary and returns exactly the items", ArrayBuilderTests.CollectsAcrossGrowth),
+    ("ArrayBuilder: no item is the shared empty array and never a new one", ArrayBuilderTests.NoItemIsTheSharedEmptyArray),
+    ("ArrayBuilder: extra room after the items", ArrayBuilderTests.ExtraRoom),
+    ("ArrayBuilder: Dispose can be repeated, follows ToArray and leaves an empty builder", ArrayBuilderTests.RepeatedDispose),
+    ("ArrayBuilder: the emitted shape with a finally block returns the buffer when the loop throws", ArrayBuilderTests.FinallyReturnsTheBuffer),
+    ("ArrayBuilder: the pool keeps no reference after disposal", ArrayBuilderTests.PoolKeepsNoReference),
+    ("ArrayBuilder: ToList has exactly the items and their number as capacity", ArrayBuilderTests.ToListHasExactlyTheItemsAndCapacity),
+    ("ArrayBuilder: value tuples with references are kept in order", ArrayBuilderTests.TuplesKeepOrder),
     ("the scan reports a System.Linq reference and a reflection call (planted in this test assembly)", () =>
     {
         // This assembly uses LINQ and a type-discovery call on purpose; a scan that cannot see them proves nothing about the Runtime assembly.

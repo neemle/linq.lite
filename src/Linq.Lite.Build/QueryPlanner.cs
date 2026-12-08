@@ -9,11 +9,7 @@ internal static partial class QueryPlanner
     // Framework LINQ is identified by the resolved symbol (FrameworkLinq: namespace, one of four classes, framework assembly, Microsoft key token), never by its display name,
     // so a type a project defines with the same name is its own code. IsFrameworkLinq is the audit predicate (FR-013: Generation, PLINQ, async and Queryable are LINQ too, called
     // or used as method groups); IsLinq is the planner predicate: generators have no sequence to take part in a chain, so the planner treats them as sources.
-    internal static bool IsFrameworkLinq(ISymbol? symbol)
-    {
-        if (symbol is not IMethodSymbol { ContainingType: { } type } || type.ContainingNamespace is not { Name: "Linq", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } }) return false;
-        return type.ContainingAssembly?.Identity is { } identity && FrameworkLinq.IsFramework(FrameworkLinq.Namespace, type.Name, identity.Name, identity.PublicKeyToken.AsSpan());
-    }
+    internal static bool IsFrameworkLinq(ISymbol? symbol) => FrameworkLinqSymbols.IsFrameworkLinq(symbol);
 
     internal static string Family(IMethodSymbol method) => FrameworkLinq.Family(method.ContainingType.Name);
 
@@ -426,8 +422,7 @@ internal static partial class QueryPlanner
         return true;
     }
 
-    private static ExpressionSyntax? ReceiverOf(InvocationExpressionSyntax call, IMethodSymbol method) =>
-        method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax access ? access.Expression : method.ReducedFrom == null && call.ArgumentList.Arguments.Count > 0 ? call.ArgumentList.Arguments[0].Expression : null;
+    private static ExpressionSyntax? ReceiverOf(InvocationExpressionSyntax call, IMethodSymbol method) => CallReceiver.Of(call, method);
 
     // One bound of a range expression: absent (the start is 0, the end is ^0), an int literal, or ^ an int literal.
     private static bool RangeBound(ExpressionSyntax? bound, int absentValue, out int value, out bool fromEnd, bool absentFromEnd = false)
@@ -993,7 +988,7 @@ internal static partial class QueryPlanner
             && (steps.Skip(windowLead).Take(steps.Count - 1 - windowLead).All(x => x.Method.Name is "Append" or "Prepend") || steps.Count - 1 == windowLead + 1 && steps[windowLead].Method.Name == "DefaultIfEmpty");
         listWindowIndexLoop = listWindowTail;
         // OfType and Cast over a non-generic source are iterators over its non-generic enumerator (OfTypeIterator, CastIterator, CastICollectionIterator): a Skip or Take after one is the base iterator's IEnumerable partition over it.
-        var castIterator = (NonGenericOfType(steps[0], sourceType, model) || castUntyped != null && steps[0].Node == castUntyped) && steps[0].Method.Name is "OfType" or "Cast";
+        var castIterator = (NonGenericOfType(steps[0].Method, steps[0].Args.Count, steps[0].Output, sourceType) || castUntyped != null && steps[0].Node == castUntyped) && steps[0].Method.Name is "OfType" or "Cast";
         var partitionOverIterator = (IsPartitionList(sourceType) || midRun || castIterator) && steps.Select((s, i) => (s, i)).Where(t => t.i >= runLength && !(listWindowSource && t.i < midRunStart) && t.s.Method.Name is "Skip" or "Take").All(t => t.i > 0 && (steps[t.i - 1].Method.Name is "OfType" or "Cast" ? castIterator && t.i == 1 : steps[t.i - 1].Method.Name is "Where" or "Skip" or "Take" or "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk" or "Concat" or "Union" or "UnionBy" or "Zip" or "SelectMany"));
         // A partition behind a group or join head reads that iterator, never the source collection, so only the stages in front of the first head are partitions of the source.
         var firstHeadAt = steps.FindIndex(s => s.Method.Name is "GroupBy" or "Join" or "GroupJoin" or "LeftJoin" or "RightJoin");
@@ -1216,7 +1211,7 @@ internal static partial class QueryPlanner
             while (element is IArrayTypeSymbol inner) { ranks.Append('[').Append(',', inner.Rank - 1).Append(']'); element = inner.ElementType; }
             return $"new {TypeName(element)}[{length}]{ranks}";
         }
-        var parameters = new List<string> { NonGenericOfType(steps[0], sourceType, model) || castUntyped != null && steps[0].Node == castUntyped ? "global::System.Collections.IEnumerable __source" : viaInterface ? $"global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}> __source" : $"{TypeName(sourceType)} __source" };
+        var parameters = new List<string> { NonGenericOfType(steps[0].Method, steps[0].Args.Count, steps[0].Output, sourceType) || castUntyped != null && steps[0].Node == castUntyped ? "global::System.Collections.IEnumerable __source" : viaInterface ? $"global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}> __source" : $"{TypeName(sourceType)} __source" };
         var arguments = new List<string> { SourceText(cursor) };
         var inliner = new LambdaInliner(model, TypeName);
         var inlinedCaptures = 0;
@@ -1363,7 +1358,7 @@ internal static partial class QueryPlanner
             else if (name is "Order" or "OrderDescending") { if (args.Count == 1 ? step.Parameters[0].Type is not INamedTypeSymbol { OriginalDefinition.MetadataName: "IComparer`1" } : args.Count != 0 || !PureDefaultKey(step.Method.TypeArguments[0])) return false; }
             else if (name is "OfType" or "Cast")
             {
-                if (args.Count != 0 || i != 0 || !(sourceType is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Object } || NonGenericOfType(step, sourceType, model) || castUntyped != null && step.Node == castUntyped && !(name == "Cast" && steps.Count == 2 && terminal is "Count" or "Any" or "ToArray" or "ToList" && steps[^1].Args.Count == 0))) { reason = "Cast, and OfType to a value type, over a source that is not an array of object: the BCL returns the source itself when it is an IEnumerable<T> at runtime (Cast.cs, OfType.cs), and every operator after it then works on that runtime type (BCL fallback)"; return false; }
+                if (args.Count != 0 || i != 0 || !(sourceType is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Object } || NonGenericOfType(step.Method, step.Args.Count, step.Output, sourceType) || castUntyped != null && step.Node == castUntyped && !(name == "Cast" && steps.Count == 2 && terminal is "Count" or "Any" or "ToArray" or "ToList" && steps[^1].Args.Count == 0))) { reason = "Cast, and OfType to a value type, over a source that is not an array of object: the BCL returns the source itself when it is an IEnumerable<T> at runtime (Cast.cs, OfType.cs), and every operator after it then works on that runtime type (BCL fallback)"; return false; }
                 if (name == "OfType" && step.Output is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T }) return false;
             }
             else if (name is "SkipLast" or "TakeLast") { if (args.Count != 1 || step.Parameters[0].Type.SpecialType != SpecialType.System_Int32) return false; }

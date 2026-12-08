@@ -49,6 +49,29 @@ try
         Task.WaitAll(stdout, stderr);
         return (process.ExitCode, stdout.Result, stderr.Result);
     }
+    // The rewrite host is the project src/Linq.Lite.Build and the projects it references (src/Roslyn, src/Core; LINQ-100 PR 1c moved the front's classifiers and the lambda inliner there). A mutant builds a copy of those three project trees (sources and
+    // project files, in the same layout) next to a copy of Directory.Build.props, so that the references between them resolve as they do in the checkout; an edit names the file by its name, which is unique in the three trees.
+    string[] HostProjects = ["src/Linq.Lite.Build", "src/Roslyn", "src/Core"];
+    void CopyHost(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        File.Copy(Path.Combine(root, "Directory.Build.props"), Path.Combine(directory, "Directory.Build.props"));
+        foreach (var project in HostProjects)
+            foreach (var path in Directory.EnumerateFiles(Path.Combine(root, project), "*", SearchOption.AllDirectories).Where(f => (f.EndsWith(".cs", StringComparison.Ordinal) || f.EndsWith(".csproj", StringComparison.Ordinal)) && !Path.GetRelativePath(root, f).Split(Path.DirectorySeparatorChar).Any(c => c is "bin" or "obj")))
+            {
+                var target = Path.Combine(directory, Path.GetRelativePath(root, path));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(path, target);
+            }
+    }
+    string HostFile(string directory, string name)
+    {
+        var found = HostProjects.SelectMany(project => Directory.EnumerateFiles(Path.Combine(directory, project), name, SearchOption.AllDirectories)).ToArray();
+        if (found.Length != 1) throw new AssertionException($"mutant source {name} must be one file of the host, found {found.Length}");
+        return found[0];
+    }
+    string HostProject(string directory) => Path.Combine(directory, "src/Linq.Lite.Build/Linq.Lite.Build.csproj");
+    string HostDll(string directory) => Path.Combine(directory, "src/Linq.Lite.Build/bin/Debug/net10.0/Linq.Lite.Build.dll");
     string Run(int expected, params string[] arguments)
     {
         var result = ProcessDotnet(arguments);
@@ -188,7 +211,7 @@ try
     string TreeDigest()
     {
         using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
-        var roots = new[] { "tests/CompilerIntegration/Corpus", "src/Linq.Lite.Build", "src/Linq.Lite", "eng/scripts/Verify.cs" };
+        var roots = new[] { "tests/CompilerIntegration/Corpus", "src/Linq.Lite.Build", "src/Roslyn", "src/Core", "src/Linq.Lite", "eng/scripts/Verify.cs" };
         foreach (var file in roots.SelectMany(r => File.Exists(Path.Combine(root, r)) ? [Path.Combine(root, r)] : Directory.EnumerateFiles(Path.Combine(root, r), "*", SearchOption.AllDirectories))
                      .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')).Where(f => !f.Split('/').Any(c => c is "bin" or "obj") && (f.EndsWith(".cs", StringComparison.Ordinal) || f.EndsWith(".csproj", StringComparison.Ordinal))).OrderBy(f => f, StringComparer.Ordinal))
         {
@@ -405,21 +428,19 @@ try
             try
             {
                 var directory = Path.Combine(captureRoot, "host-" + index);
-                Directory.CreateDirectory(directory);
-                File.Copy(Path.Combine(root, "Directory.Build.props"), Path.Combine(directory, "Directory.Build.props"));
-                foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "src/Linq.Lite.Build"), "*.cs").Concat(Directory.EnumerateFiles(Path.Combine(root, "src/Linq.Lite.Build"), "*.csproj")))
-                    File.Copy(path, Path.Combine(directory, Path.GetFileName(path)));
+                CopyHost(directory);
                 foreach (var (file, from, to) in mutant.Edits)
                 {
-                    var text = File.ReadAllText(Path.Combine(directory, file));
+                    var path = HostFile(directory, file);
+                    var text = File.ReadAllText(path);
                     if (text.Split(from).Length != 2) return $"capture mutant '{mutant.Name}': {file} must contain exactly one {from}";
-                    File.WriteAllText(Path.Combine(directory, file), text.Replace(from, to, StringComparison.Ordinal));
+                    File.WriteAllText(path, text.Replace(from, to, StringComparison.Ordinal));
                 }
-                var built = ProcessDotnet("build", Path.Combine(directory, "Linq.Lite.Build.csproj"), "-nologo");
+                var built = ProcessDotnet("build", HostProject(directory), "-nologo");
                 Interlocked.Increment(ref statuses);
                 if (built.ExitCode != 0) return $"capture mutant '{mutant.Name}' did not build\n{built.Stdout}";
                 var outputDirectory = Path.Combine(artifacts, "CorpusCapture-mutant-" + index);
-                var rewritten = ProcessDotnet(Path.Combine(directory, "bin/Debug/net10.0/Linq.Lite.Build.dll"), "Soft", Path.Combine(root, "tests/CompilerIntegration/CorpusCapture"), outputDirectory, "supported");
+                var rewritten = ProcessDotnet(HostDll(directory), "Soft", Path.Combine(root, "tests/CompilerIntegration/CorpusCapture"), outputDirectory, "supported");
                 Interlocked.Increment(ref statuses);
                 if (rewritten.ExitCode != 0) return $"capture mutant '{mutant.Name}': the host failed on the fixture (exit {rewritten.ExitCode})";
                 var mutantOutput = CorpusOutput(outputDirectory);
@@ -473,17 +494,15 @@ try
         string MutantRoot(string name) => Path.Combine(Path.GetTempPath(), "linqlite-" + name + "-" + Guid.NewGuid().ToString("N"));
         string BuildMutantHost(string directory, string file, string from, string to)
         {
-            Directory.CreateDirectory(directory);
-            File.Copy(Path.Combine(root, "Directory.Build.props"), Path.Combine(directory, "Directory.Build.props"));
-            foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "src/Linq.Lite.Build"), "*.cs").Concat(Directory.EnumerateFiles(Path.Combine(root, "src/Linq.Lite.Build"), "*.csproj")))
-                File.Copy(path, Path.Combine(directory, Path.GetFileName(path)));
-            var mutated = File.ReadAllText(Path.Combine(directory, file));
+            CopyHost(directory);
+            var path = HostFile(directory, file);
+            var mutated = File.ReadAllText(path);
             if (!mutated.Contains(from, StringComparison.Ordinal)) throw new AssertionException($"mutant source {file} does not contain {from}");
-            File.WriteAllText(Path.Combine(directory, file), mutated.Replace(from, to, StringComparison.Ordinal));
-            var built = ProcessDotnet("build", Path.Combine(directory, "Linq.Lite.Build.csproj"), "-nologo");
+            File.WriteAllText(path, mutated.Replace(from, to, StringComparison.Ordinal));
+            var built = ProcessDotnet("build", HostProject(directory), "-nologo");
             statuses++;
             if (built.ExitCode != 0) throw new AssertionException("mutant host did not build\n" + built.Stdout);
-            return Path.Combine(directory, "bin/Debug/net10.0/Linq.Lite.Build.dll");
+            return HostDll(directory);
         }
         var proofs = new List<(string Name, bool Passed, string Detail)>();
         void Prove(string name, bool passed, string detail) { proofs.Add((name, passed, passed ? "" : detail)); Console.WriteLine($"STRICT-AUDIT {name}: {(passed ? "PASS" : "FAIL")}"); }

@@ -2,12 +2,18 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-internal static partial class QueryPlanner
+namespace Neemle.LinqLite.Roslyn;
+
+/// <summary>
+/// Which operands of a query may be evaluated when the helper is called instead of where the BCL evaluates them (docs/design-stage-composition.md, 6.3, rule 3): an operand is pure when evaluating it early can neither fail nor have an effect that a caller
+/// can tell. An operand that is not makes the plan declined, never guessed. Moved from the planner's PureOperands file.
+/// </summary>
+public static class OperandPolicy
 {
     // An argument expression whose evaluation can neither fail nor have an effect, so evaluating it when the helper is called (before the calls of the stages in front of it, which the BCL makes first) cannot be seen:
     // a literal (null included), a local or a parameter, `!`, a cast of such an expression to a reference type, an array of such expressions, and the empty constructor or a collection initializer of a framework collection
     // (List<T>, HashSet<T>, ...) with such elements.
-    private static bool PureOperand(ExpressionSyntax expression, SemanticModel model)
+    public static bool PureOperand(ExpressionSyntax expression, SemanticModel model)
     {
         switch (expression)
         {
@@ -28,13 +34,13 @@ internal static partial class QueryPlanner
 
     // A deferred LINQ chain over a pure operand (b.Where(...), b.Select(...).Skip(1)): building it has no effect and can fail only with an ArgumentNullException for a null root, the same exception the stages in front of it raise for a
     // null source, so evaluating it when the helper is called (the BCL calls it as the argument of its stage, after the stages in front were built) changes nothing a caller can tell. Its lambdas run only when the sequence is enumerated.
-    private static bool LazyOperand(ExpressionSyntax expression, SemanticModel model)
+    public static bool LazyOperand(ExpressionSyntax expression, SemanticModel model)
     {
         while (expression is ParenthesizedExpressionSyntax parenthesized) expression = parenthesized.Expression;
         if (PureOperand(expression, model)) return true;
-        return expression is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol { ContainingType: { } type } method && IsFrameworkLinq(method) && type.ToDisplayString() == "System.Linq.Enumerable"
+        return expression is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol { ContainingType: { } type } method && FrameworkLinqSymbols.IsFrameworkLinq(method) && type.ToDisplayString() == "System.Linq.Enumerable"
             && method.Name is "Where" or "Select" or "Skip" or "Take" or "SkipWhile" or "TakeWhile" or "Distinct" or "OfType" or "Append" or "Prepend" or "Concat" && method.ReturnType.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T
-            && ReceiverOf(call, method) is { } receiver && LazyOperand(receiver, model)
+            && CallReceiver.Of(call, method) is { } receiver && LazyOperand(receiver, model)
             && call.ArgumentList.Arguments.All(a => a.NameColon == null && a.RefKindKeyword.RawKind == 0 && (a.Expression is LambdaExpressionSyntax || LazyOperand(a.Expression, model)));
     }
 }

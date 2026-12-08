@@ -37,6 +37,8 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         Edge edge => edge.Kind == EdgeKind.Done,
         If branch => branch.Then.Concat(branch.Else).Any(HoldsDone),
         EnumerateLoop loop => loop.Body.Any(HoldsDone),
+        WhileLoop loop => loop.Body.Any(HoldsDone),
+        TryFinally guarded => guarded.Body.Any(HoldsDone),
         _ => false,
     };
 
@@ -62,6 +64,11 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
             case Edge edge: Jump(edge); break;
             case EnumerateLoop loop: Loop(loop); break;
             case WriteAt write: Write(write); break;
+            case WhileLoop loop: While(loop); break;
+            case TryFinally guarded: Guarded(guarded); break;
+            case ListAdd add: ((List<int>)locals[add.List.Id]!).Add((int)Eval(add.Value)!); break;
+            case BuilderAdd add: ((List<int>)locals[add.Builder.Id]!).Add((int)Eval(add.Value)!); break;
+            case BuilderDispose dispose: locals[dispose.Builder.Id] = null; break;
             default: throw new InvalidOperationException("the interpreter has no case for " + statement.ToString());
         }
     }
@@ -90,6 +97,30 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
                 if (!Iteration(loop, enumerator.Current)) return;
         }
         finally { (enumerator as IDisposable)?.Dispose(); }
+    }
+
+    private void While(WhileLoop loop)
+    {
+        while (Eval(loop.Condition) is true)
+        {
+            ExecAll(loop.Body);
+            var mine = target == null || target == loop.Level;
+            if (flow == Flow.Continue && mine) { flow = Flow.Normal; continue; }
+            if (flow == Flow.Break && mine) { flow = Flow.Normal; return; }
+            if (flow != Flow.Normal) return;
+        }
+    }
+
+    private void Guarded(TryFinally guarded)
+    {
+        try { ExecAll(guarded.Body); }
+        finally
+        {
+            var (saved, savedTarget) = (flow, target);
+            flow = Flow.Normal;
+            ExecAll(guarded.Finally);
+            (flow, target) = (saved, savedTarget);
+        }
     }
 
     private bool Open(EnumerateLoop loop) => loop.Guard == null || Eval(loop.Guard) is true;
@@ -137,8 +168,17 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         Binary binary => EvalBinary(binary),
         Conditional choice => Eval(choice.Condition) is true ? Eval(choice.WhenTrue) : Eval(choice.WhenFalse),
         CallSlot call => slots(call.Slot, call.Arguments.Select(Eval).ToArray()),
-        ReadAt read => ((int[])Eval(read.Source)!)[(int)Eval(read.Index)!],
-        ReadCount count => ((int[])Eval(count.Source)!).Length,
+        ReadAt read => ((IList<int>)Eval(read.Source)!)[(int)Eval(read.Index)!],
+        ReadCount count => ((ICollection<int>)Eval(count.Source)!).Count,
+        SlotRef => new object(),
+        NewArray created => new int[(int)Eval(created.Length)!],
+        NewList => new List<int>(),
+        NewBuilder => new List<int>(),
+        BuilderToArray done => ((List<int>)locals[done.Builder.Id]!).ToArray(),
+        BuilderToList done => new List<int>((List<int>)locals[done.Builder.Id]!),
+        EmptyArrayOf => System.Array.Empty<int>(),
+        ListAsSpan span => ((List<int>)Eval(span.List)!).ToArray(),
+        EqDefault same => Eval(same.Left)!.Equals(Eval(same.Right)),
         _ => throw new InvalidOperationException("the interpreter has no case for " + expression.ToString()),
     };
 
@@ -160,6 +200,7 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
             BinaryOp.Greater => left > right,
             BinaryOp.GreaterOrEqual => left >= right,
             BinaryOp.Equal => left == right,
+            BinaryOp.UnsignedLess => (uint)left < (uint)right,
             _ => left != right,
         };
     }

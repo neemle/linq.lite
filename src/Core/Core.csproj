@@ -4,4 +4,8 @@
     <AssemblyName>$(LinqLiteRoot).Core</AssemblyName>
     <RootNamespace>$(LinqLiteRoot).Core</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The derivation of the registry's opaque table runs the rules with the table switched off (tests/Core.Tests). -->
+    <InternalsVisibleTo Include="Core.Tests" />
+  </ItemGroup>
 </Project>
