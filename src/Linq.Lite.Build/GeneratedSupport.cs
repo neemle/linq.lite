@@ -61,6 +61,7 @@ internal static partial class GeneratedSupport
         if (helpers.Any(h => Uses(h, "global::LinqLiteLookup<"))) text += Grouping + " " + Lookup + " ";
         if (helpers.Any(h => Uses(h, "global::LinqLiteEmptyLookup<"))) text += EmptyLookup + " ";
         if (helpers.Any(h => Uses(h, "global::LinqLiteArrayBuilder<"))) text += ArrayBuilder + " ";
+        text += TableSupport(helpers);
         text += SetSupport(helpers);
         // The helpers that follow keep the oblivious context they always had.
         return text.Length == 0 ? text : "\n#nullable enable\n" + text + "\n#nullable disable\n";

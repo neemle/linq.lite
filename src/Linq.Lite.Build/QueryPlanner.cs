@@ -1532,7 +1532,11 @@ internal static partial class QueryPlanner
                         var driveName = right ? innerName : outerName;
                         var driveIsArray = !right && (sourceType is IArrayTypeSymbol || i > 0);
                         var buildSequence = right ? (sourceType is IArrayTypeSymbol ? "__source" : $"(global::System.Collections.Generic.IEnumerable<{outerName}>)__source") : jp + "0";
-                        var lookupType = $"global::LinqLiteLookup<{keyName}, {lookupElement}>";
+                        // Join over an int key without a comparer, the inner sequence an array whose key selector is a pure lambda (it cannot change the array between the key calls): the inner elements are laid out group after group behind a table of int keys
+                        // (LinqLiteIntTable) instead of a Lookup of group objects; the outer keys are looked up in it, and the elements of a group are read in the order they were added, which is what the Lookup's group array gives.
+                        var intJoin = name == "Join" && args.Count == 4 && joinKey.SpecialType == SpecialType.System_Int32 && model.GetTypeInfo(args[0].Expression).Type is IArrayTypeSymbol { Rank: 1 } innerArrayType
+                            && SymbolEqualityComparer.Default.Equals(innerArrayType.ElementType, step.Method.TypeArguments[1]) && args[2].Expression is LambdaExpressionSyntax innerKeyLambda && DeferredPlanner.PureLambda(innerKeyLambda, model);
+                        var lookupType = intJoin ? $"global::LinqLiteIntTable<{lookupElement}>" : $"global::LinqLiteLookup<{keyName}, {lookupElement}>";
                         // An array is read by index (the enumerator of an array reads the elements live in the same order, and allocates; the hosted benchmark shows the interface calls of the enumerator in the join rows).
                         var prefixBuild = "";
                         var buildStep = $"var __k{sf} = {buildKey}(__x{sf}); {(keyCanBeNull ? $"if (__k{sf} is not null) " : "")}__lookup{sf}.GetGrouping(__k{sf}, true)!.Add(__x{sf});";
@@ -1544,7 +1548,8 @@ internal static partial class QueryPlanner
                             buildSequence = prefixSequence;
                             prefixBuild = $"if ({string.Concat(prefixTakes.Select(j => $"__remaining{j} > 0 && "))}true) foreach (var __item in {prefixSequence}) {{\n{prefixOperations}{buildStep}\n__join_next:;\n{string.Concat(prefixTakes.Select(j => $"if (__remaining{j} <= 0) break;\n"))}}}";
                         }
-                        var build = prefixBuild.Length != 0 ? $"__lookup{sf} = new {lookupType}({comparerText}); {prefixBuild}" : $"__lookup{sf} = new {lookupType}({comparerText}); if ((object){buildSequence} is {ArrayOf(step.Method.TypeArguments[right ? 0 : 1])} __xs{sf}) {{ for (int __xi{sf} = 0; __xi{sf} < __xs{sf}.Length; __xi{sf}++) {{ var __x{sf} = __xs{sf}[__xi{sf}]; {buildStep} }} }} else foreach (var __x{sf} in {buildSequence}) {{ {buildStep} }}";
+                        var build = intJoin ? $"var __xs{sf} = ({ArrayOf(step.Method.TypeArguments[1])}){jp}0; var __ks{sf} = new int[__xs{sf}.Length]; for (int __xi{sf} = 0; __xi{sf} < __xs{sf}.Length; __xi{sf}++) __ks{sf}[__xi{sf}] = {buildKey}(__xs{sf}[__xi{sf}]); __lookup{sf} = {lookupType}.Build(__xs{sf}, __ks{sf});"
+                            : prefixBuild.Length != 0 ? $"__lookup{sf} = new {lookupType}({comparerText}); {prefixBuild}" : $"__lookup{sf} = new {lookupType}({comparerText}); if ((object){buildSequence} is {ArrayOf(step.Method.TypeArguments[right ? 0 : 1])} __xs{sf}) {{ for (int __xi{sf} = 0; __xi{sf} < __xs{sf}.Length; __xi{sf}++) {{ var __x{sf} = __xs{sf}[__xi{sf}]; {buildStep} }} }} else foreach (var __x{sf} in {buildSequence}) {{ {buildStep} }}";
                         if (driveIsArray)
                         {
                             // An array has no enumerator to reimplement and none is allocated; the lookup is allocated when the first element exists (an empty outer array allocates nothing).
@@ -1564,6 +1569,11 @@ internal static partial class QueryPlanner
                         {
                             var openText = grouping + $"var __jvalue{sf} = {jp}3({outerItem}, __grouping{sf} != null ? (global::System.Collections.Generic.IEnumerable<{innerName}>)__grouping{sf} : global::System.Array.Empty<{innerName}>());\n";
                             if (second) operations.Append(openText); else joinOpen = openText;
+                        }
+                        else if (name == "Join" && intJoin)
+                        {
+                            var openText = $"int __g{sf} = __lookup{sf}.Find({probeKey}({outerItem})); if (__g{sf} >= 0) {{ int __j0{sf} = __lookup{sf}.Begin(__g{sf}), __j1{sf} = __lookup{sf}.End(__g{sf}); var __pl{sf} = __lookup{sf}.Placed; for (int __j{sf} = __j0{sf}; __j{sf} < __j1{sf}; ++__j{sf}) {{ var __jvalue{sf} = {jp}3({outerItem}, __pl{sf}[__j{sf}]);\n";
+                            if (second) { operations.Append(openText); loopCloses.Add("} }"); loopsOpened++; } else { joinOpen = openText; joinClose = "} }"; }
                         }
                         else if (name == "Join")
                         {
