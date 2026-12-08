@@ -40,6 +40,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `Where.SpeedOpt.cs` (`ArrayWhereIterator`, `ListWhereIterator`: `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`) and `Select.SpeedOpt.cs` (`ArraySelectIterator`, `ListSelectIterator`) with the overrides of `AppendPrepend.SpeedOpt.cs`, `DefaultIfEmpty.SpeedOpt.cs` and `Concat.SpeedOpt.cs`: `QueryPlanner.StageTerminals.cs`.
 - `Skip.cs`, `Take.cs`, `SkipTake.SpeedOpt.cs` (`IListSkipTakeIterator` over a sealed class of the project that implements `IList<T>`): `QueryPlanner.ListPartition.cs` (`IsUserSealedIList`).
 - `Zip.cs` (the tuple form of `Zip`) and `Union.cs` (`UnionIterator` behind a `Where` or `Select`): `QueryPlanner.cs` (the phase loop).
+- `SelectMany.cs` and `SelectMany.SpeedOpt.cs` (`SelectManySingleSelectorIterator`, the plain iterators of the indexed and result-selector overloads: no `TryGetLast` or `TryGetElementAt`, so `Last` and `ElementAt` enumerate; `Take` and `Select` behind it): `QueryPlanner.cs` (the nested loops of the SelectMany stages).
 
 ## .NET runtime license
 
