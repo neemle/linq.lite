@@ -512,8 +512,9 @@ internal static partial class QueryPlanner
                 var downstreamOnly = downstream.All(x => x.Method.Name == "Where" || x.Method.Name is "Skip" or "Take" || x.Method.Name == "Select" && (consumesAll || predicateTerminal || SelectsOk()));
                 var noneElse = !steps.Where((x, i) => (i < first || i >= end) && x.Method.Name is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk" or "Concat" or "Union" or "UnionBy" or "Zip").Any();
                 // The stage directly before a terminal that only enumerates (the BCL has no override for it on these iterators): the same phase loop with nothing after the stage.
-                // DefaultIfEmpty returns a non-empty array itself, and the BCL scans an IList from its end for Last with a predicate: not the forward scan of the loop.
-                var lastOverDefault = terminal is "Last" or "LastOrDefault" && steps[first].Method.Name == "DefaultIfEmpty";
+                // DefaultIfEmpty returns a non-empty array itself, and the BCL scans an IList from its end for Last with a predicate (Last.cs TryGetLast): the prelude of that scan is emitted below for an array source with
+                // nothing before the stage and nothing after it; every other source reaches Last as an iterator, which is scanned forward.
+                var lastOverDefault = false;
                 var directGeneric = consumesAll || predicateTerminal || terminal is "MinBy" or "MaxBy" or "ToHashSet" or "Single" or "SingleOrDefault" || terminal == "Contains" && steps[^1].Args.Count == 2;
                 if (!lastOverDefault && end < steps.Count - 1 && upstreamOnly && downstreamOnly && noneElse && (consumesAll || predicateTerminal || plainTerminal) || !lastOverDefault && end == steps.Count - 1 && upstreamOnly && noneElse && directGeneric) { midRunStart = first; midRunEnd = end; }
             }
@@ -1581,6 +1582,13 @@ internal static partial class QueryPlanner
         if (concat) body.AppendLine($"for (int __seg = 0; __seg < 2; __seg++) {{ {ArrayOf(steps[0].Input)} __arr = __seg == 0 ? __source : ({ArrayOf(steps[0].Input)})__arg0_0;");
         if (zip) body.AppendLine("for (int __z = 0; __z < __source.Length && __z < __second.Length; __z++) { var __item = __arg0_1(__source[__z], __second[__z]);");
         else if (bufferCount != 0) body.AppendLine($"for (int __bi = 0; __bi < __bn; __bi++) {{ var __item = __buffer[{(steps[bufferStart].Method.Name == "Reverse" ? "__bi" : compositeKey ? "unchecked((int)__keys0[__bi])" : "__indexes[__bi]")}];");
+        else if (midRun && midRunStart == 0 && midRunEnd == steps.Count - 1 && steps[0].Method.Name == "DefaultIfEmpty" && sourceType is IArrayTypeSymbol { Rank: 1 } && terminal is "Last" or "LastOrDefault")
+        {
+            // Last.cs TryGetLast(predicate): `source is IList` (a non-empty array returned by DefaultIfEmpty itself) is scanned from the end, the first match is the answer; an empty array is the iterator over it, which is the loop below.
+            var lastIndex = steps.Count - 1;
+            body.AppendLine($"if (__source.Length > 0) {{ for (int __ri = __source.Length - 1; __ri >= 0; --__ri) {{ var __rv = __source[__ri]; if (__arg{lastIndex}_0(__rv)) return __rv; }} {(terminal == "Last" ? "throw new global::System.InvalidOperationException(\"Sequence contains no matching element\");" : $"return {(steps[^1].Args.Count == 2 ? $"__arg{lastIndex}_1" : "default!")};")} }}");
+            body.AppendLine(MidRunHeader(steps, midRunStart, midRunEnd, operations.ToString()[..midBeforeLength], midBeforeCurrent, TypeName(steps[midRunEnd - 1].Output), TypeName(steps[0].Input), midRunStart > 0, TypeName(steps[midRunStart].Input), steps[midRunStart].Method.TypeArguments.Length > 1 ? TypeName(steps[midRunStart].Method.TypeArguments[1]) : string.Empty));
+        }
         else if (midRun) body.AppendLine(MidRunHeader(steps, midRunStart, midRunEnd, operations.ToString()[..midBeforeLength], midBeforeCurrent, TypeName(steps[midRunEnd - 1].Output), TypeName(steps[0].Input), midRunStart > 0, TypeName(steps[midRunStart].Input), steps[midRunStart].Method.TypeArguments.Length > 1 ? TypeName(steps[midRunStart].Method.TypeArguments[1]) : string.Empty));
         else if (runLength > 0) body.AppendLine($"for (int __pi = 0; !__pempty && (uint)__pi <= (uint)(__pmax - __pmin) && __pi < __plist.Count - __pmin; __pi++) {{ {TypeName(steps[0].Input)} __item = __plist[__pmin + __pi];");
         else body.AppendLine($"{(groupBy ? "foreach (var __item in __lookup) {" : concat ? $"for (int __ci = 0; __ci < __arr.Length; __ci++) {{ {TypeName(steps[0].Input)} __item = __arr[__ci];" : joinHeader.Length != 0 ? joinHeader : "foreach (var __item in __source) {")}");
