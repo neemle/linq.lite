@@ -23,6 +23,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `OrderedEnumerable.cs` (`CachingComparer`, `CachingComparerWithChild`, `OrderedIterator.TryGetLast(predicate)`), `OrderedEnumerable.SpeedOpt.cs` (`TryGetFirst` and `TryGetLast` of one key without a parent), `Where.SpeedOpt.cs` (`IEnumerableWhereIterator` over an ordering), `Last.cs` (`TryGetLast(predicate)`), `ToCollection.cs` (`ToDictionary` over a partition: count first, empty dictionary for 0) and `Take.cs` (`Take(Range)` from a `Range` variable: the bounds as indexes with the count): `QueryPlanner.cs`, `QueryPlanner.ListPartition.cs`.
 - `Take.cs` (`TakeLast`: `TakeRangeFromEndIterator` with a countable source starts the window at the count minus n; an opaque iterator for `Last`/`ElementAt`/`Count`, kept as BCL fallback after a `Select`), `Select.SpeedOpt.cs` (`IListSelectIterator` partition: `Skip`/`Take` before the selector) and `Skip.cs`/`Take.SpeedOpt.cs` (`IListSkipTakeSelectIterator`): `QueryPlanner.cs`, `QueryPlanner.ListPartition.cs`.
 - `Take.cs` and `Take.SpeedOpt.cs` (`Take(Range)`: `SpeedOptimizedTakeRangeIterator`, `TakeIteratorRange` of a Select iterator, `TakeRangeFromEndIterator` with a countable source) and `ElementAt.cs` (`ElementAt(Index)` over the count of a partition): `QueryPlanner.cs`.
+- `Skip.cs`, `Take.cs` and `SkipTake.SpeedOpt.cs` (`IListSkipTakeIterator`): a class that implements `IList<T>` but is no `List<T>` takes the same partition path, every read through the interface: `QueryPlanner.ListPartition.cs`.
 
 ## .NET runtime license
 

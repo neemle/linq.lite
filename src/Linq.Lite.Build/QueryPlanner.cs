@@ -494,8 +494,8 @@ internal static partial class QueryPlanner
         // selected): over an array or a List<T> that is the same run as one that starts with the Skip or Take.
         var selectLead = 0;
         while (selectLead < steps.Count - 1 && steps[selectLead].Method.Name == "Select" && IsPartitionStep(steps[selectLead])) selectLead++;
-        var windowAfterSelect = selectLead > 0 && selectLead < steps.Count - 1 && steps[selectLead].Method.Name is "Skip" or "Take" or "TakeLast" && (IsListType(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 }) && (terminal is "ToArray" or "ToList" or "First" or "FirstOrDefault" || !steps.Any(s => s.Method.Name == "TakeLast"));
-        if ((IsListType(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 } && terminal is "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "ToDictionary") && steps[0].Method.Name is "Skip" or "Take" || (steps[0].Method.Name == "TakeLast" && steps.Count > 1 && (IsListType(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 }) && terminal is not ("ToArray" or "ToList")) || windowAfterSelect)
+        var windowAfterSelect = selectLead > 0 && selectLead < steps.Count - 1 && steps[selectLead].Method.Name is "Skip" or "Take" or "TakeLast" && (IsPartitionList(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 }) && (terminal is "ToArray" or "ToList" or "First" or "FirstOrDefault" || !steps.Any(s => s.Method.Name == "TakeLast"));
+        if ((IsPartitionList(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 } && terminal is "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "ToDictionary") && steps[0].Method.Name is "Skip" or "Take" || (steps[0].Method.Name == "TakeLast" && steps.Count > 1 && (IsPartitionList(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 }) && terminal is not ("ToArray" or "ToList")) || windowAfterSelect)
             while (runLength < steps.Count - 1 && IsPartitionStep(steps[runLength]) && (steps[runLength].Method.Name != "TakeLast" || steps.Take(runLength).All(q => q.Method.Name == "Select"))) runLength++;
         if (runLength > 0)
         {
@@ -592,7 +592,7 @@ internal static partial class QueryPlanner
         // at the BCL's call) and every read of it goes through IEnumerable<T>.GetEnumerator, exactly as the BCL's operators do.
         var viaInterface = !EnumeratesThroughOneSequence(sourceType, model.Compilation);
         // A class derived from List<T> is read by the BCL through IList<T> (partitions, indexers: QueryPlanner.ListPartition.cs); a fused loop over it is not that, so it stays on the BCL.
-        if (viaInterface && IsListType(sourceType) && steps.Any(s => s.Method.Name is "Skip" or "Take"))
+        if (viaInterface && IsPartitionList(sourceType) && steps.Any(s => s.Method.Name is "Skip" or "Take"))
         { reason = "public GetEnumerator differs from the IEnumerable<T> implementation of a class derived from List<T>: the BCL reads it through IList<T> (BCL fallback)"; return false; }
         // ToLookup is a terminal (the lookup it returns is the ported BCL lookup); anywhere but last it is its own query (TryRewrite cuts the chain at a terminal).
         if (terminal != "ToLookup" && steps.Any(s => s.Method.Name == "ToLookup")) return false;
@@ -625,7 +625,7 @@ internal static partial class QueryPlanner
         // where the generated loop enumerates it. A runtime List<T> subclass that reimplements those members, a user collection or a traced list sees the difference, and the static type
         // does not tell which one it is (a List<T> variable can hold a subclass), so every terminal falls back; only an array, or the result of a query this planner generated, is known.
         // A Skip or Take after a Where (or another Skip or Take) over a List<T> is the base iterator's IEnumerable partition over that iterator: the counters below are its MoveNext.
-        var partitionOverIterator = (IsListType(sourceType) || midRun) && steps.Select((s, i) => (s, i)).Where(t => t.i >= runLength && t.s.Method.Name is "Skip" or "Take").All(t => t.i > 0 && steps[t.i - 1].Method.Name is "Where" or "Skip" or "Take" or "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk");
+        var partitionOverIterator = (IsPartitionList(sourceType) || midRun) && steps.Select((s, i) => (s, i)).Where(t => t.i >= runLength && t.s.Method.Name is "Skip" or "Take").All(t => t.i > 0 && steps[t.i - 1].Method.Name is "Where" or "Skip" or "Take" or "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk");
         // A partition behind a group or join head reads that iterator, never the source collection, so only the stages in front of the first head are partitions of the source.
         var firstHeadAt = steps.FindIndex(s => s.Method.Name is "GroupBy" or "Join" or "GroupJoin" or "LeftJoin" or "RightJoin");
         if (steps.Take(firstHeadAt < 0 ? steps.Count : firstHeadAt).Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsOverridden(cursor) && !partitionOverIterator)

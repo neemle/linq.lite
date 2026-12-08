@@ -24,6 +24,12 @@ internal static partial class QueryPlanner
         return false;
     }
 
+    // A class (not an interface, not a struct) that implements IList<T> and is no List<T>: the BCL takes the same IList<T> path for it, and every read goes through the interface, as in the generated partition. The object cannot be one of the private
+    // System.Linq iterators that are IList<T> themselves, because those are not nameable types.
+    private static bool IsIListClass(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsAnonymousType: false } named && !IsListType(type) && named.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IList<T>");
+    private static bool IsPartitionList(ITypeSymbol? type) => IsListType(type) || IsIListClass(type);
+
     // A Skip or Take with an int count, or a Select with a one-parameter selector: the steps of the partition run.
     private static bool IsPartitionStep(Step step) =>
         step.Method.Name is "Skip" or "Take" or "TakeLast"
