@@ -55,3 +55,4 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 - `Take.cs`/`SkipTake.SpeedOpt.cs` and `OrderedEnumerable.SpeedOpt.cs` (`TryGetElementAt` of the partition iterators: an index outside the limit answers without reading the source; stream C, `Take(n).ElementAt(k)` with k >= n).
+- `Distinct.SpeedOpt.cs` and `ToDictionary` (`DistinctIterator.GetCount(onlyIfCheap: true)` is -1, so ToDictionary after a join and a Distinct stage does not size the table; stream C).
