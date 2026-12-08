@@ -6,6 +6,6 @@ public enum BclClass
 {
     ArrayWhereIterator, ListWhereIterator, IEnumerableWhereIterator,
     ArrayWhereSelectIterator, ListWhereSelectIterator, IEnumerableWhereSelectIterator,
-    ArraySelectIterator, ListSelectIterator, IListSelectIterator, IEnumerableSelectIterator,
+    ArraySelectIterator, ListSelectIterator, IListSelectIterator, IEnumerableSelectIterator, IteratorSelectIterator,
     AppendPrepend1Iterator, AppendPrependNIterator,
 }

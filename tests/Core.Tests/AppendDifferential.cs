@@ -42,11 +42,13 @@ internal sealed record AppendSpec(StaticSource Source, string Shape, int Shift, 
             "First" => builder.First(),
             "Last" => builder.Last(),
             "ToArray" => builder.ToArray(),
+            "Dict-kn" => builder.ToDictionary(Int),
             _ => builder.ToList(),
         };
     }
 
-    public bool Declined => Case is "ToArray" or "ToList";
+    /// <summary>The plan is expected to be declined (the BCL answer depends on a class the rules cannot ask).</summary>
+    public bool Declined => false;
 
     public object? Argument => Case switch { "ElementAt" => 1, "ElementAt0" => 0, "ElementAt9" or "ElementAtOrDefault9" => 9, "ElementAt-1" => -1, "Contains" => 5, "Contains100" => 100, "Contains101" => 101, "Contains102" => 102, _ => null };
 
@@ -67,6 +69,8 @@ internal sealed record AppendSpec(StaticSource Source, string Shape, int Shift, 
         {
             case "MinBy-k": all.Add(v => Lambdas.Selector(terminal)((int)v[0]!) % 4); break;
             case "Aggregate-f": all.Add(v => unchecked((int)v[0]! * 3 + (int)v[1]!)); break;
+            // A key that is a count of the calls: never a duplicate, so that the dictionary is built and its capacity is seen.
+            case "Dict-kn": { var calls = 0; all.Add(v => calls++); break; }
             case "Count(p)" or "Any(p)" or "All(p)" or "First(p)" or "Last(p)" or "Single(p)": { var f = Lambdas.Predicate(terminal); all.Add(v => f((int)v[0]!)); break; }
         }
         return [.. all];
@@ -75,7 +79,7 @@ internal sealed record AppendSpec(StaticSource Source, string Shape, int Shift, 
 
 internal static class AppendDifferential
 {
-    public static readonly string[] Cases = ["Count(p)", "Any(p)", "All(p)", "First(p)", "Last(p)", "Single(p)", "Sum", "Aggregate-f", "ToHashSet", "MinBy-k", "Count", "Any", "First", "Last", "FirstOrDefault", "LastOrDefault", "ElementAt", "ElementAt0", "ElementAt9", "ElementAt-1", "ElementAtOrDefault9", "Contains", "Contains100", "Contains101", "Contains102", "ToArray", "ToList"];
+    public static readonly string[] Cases = ["Count(p)", "Any(p)", "All(p)", "First(p)", "Last(p)", "Single(p)", "Sum", "Aggregate-f", "ToHashSet", "MinBy-k", "Count", "Any", "First", "Last", "FirstOrDefault", "LastOrDefault", "ElementAt", "ElementAt0", "ElementAt9", "ElementAt-1", "ElementAtOrDefault9", "Contains", "Contains100", "Contains101", "Contains102", "ToArray", "ToList", "Dict-kn"];
 
     public static readonly int[][] Data = [[], [3], [1, 2, 3, 4, 5, 6], [6, 5, 4, 3, 2, 1, 0], [4, 4, 2], [2, 4, 6, 8]];
 
@@ -124,6 +128,7 @@ internal static class AppendDifferential
             "ElementAtOrDefault9" => chain.ElementAtOrDefault(9),
             "Contains" or "Contains100" or "Contains101" or "Contains102" => chain.Contains((int)spec.Argument!),
             "ToArray" => chain.ToArray(),
+            "Dict-kn" => chain.ToDictionary(x => (int)call(t, [x])!),
             _ => chain.ToList(),
         };
     }
@@ -146,7 +151,7 @@ internal static class AppendDifferential
                 default: chain = chain.Prepend(AppendSpec.ValueOf(i)); break;
             }
         }
-        return RulesDifferential.Answer(() => RulesDifferential.Text(Terminal(spec, chain, Call)), trace);
+        return RulesDifferential.Answer(() => RulesDifferential.Text(CollectionDifferential.Describe(Terminal(spec, chain, Call))), trace);
     }
 
     public static Differential.Outcome Interpreted(Program program, AppendSpec spec, Runtime runtime, int[] data)
@@ -158,7 +163,7 @@ internal static class AppendDifferential
             if (spec.Shape[i] is 'A' or 'P') arguments.Add(AppendSpec.ValueOf(i));
         if (spec.Argument != null) arguments.Add(spec.Argument);
         object? Slot(SlotId id, object?[] values) => RulesDifferential.Traced(trace, $"f{id.Value}({string.Join(",", values)})", slots[id.Value](values));
-        return RulesDifferential.Answer(() => RulesDifferential.Text(new Interpreter(program, [.. arguments], Slot).Run()), trace);
+        return RulesDifferential.Answer(() => RulesDifferential.Text(CollectionDifferential.Describe(new Interpreter(program, [.. arguments], Slot).Run())), trace);
     }
 
     public static List<string> Mismatches(IEnumerable<AppendSpec> specs, out int compiled, out int declined, int limit = 10)

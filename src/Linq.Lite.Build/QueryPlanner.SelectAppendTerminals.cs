@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 // Ported from dotnet/runtime v10.0.0 System.Linq Select.cs and Select.SpeedOpt.cs (IEnumerableSelectIterator, IListSelectIterator: GetCount and CombineSelectors), AppendPrepend.SpeedOpt.cs (AppendPrepend1Iterator and
 // AppendPrependN: GetCount, ToArray, LazyToArray, ToList) and Count.cs; MIT, (c) .NET Foundation and Contributors, see THIRD-PARTY-NOTICES.md.
 //
-// Select calls over a sealed collection of the project (an ICollection<T>, or an IList<T>), then a run of Append and Prepend calls, directly before ToArray, ToList or Count. The BCL's Select over an IList<T> is IListSelectIterator
+// Select calls over a sealed collection of the project that is an ICollection<T> and no IList<T> (the sources of an array, a List<T> and a sealed IList<T> are the new pipeline's, src/Core/Rules/AppendPrependAnswers.cs), then a run of Append and Prepend calls, directly before ToArray, ToList or Count. The BCL's Select over an IList<T> is IListSelectIterator
 // (its GetCount(onlyIfCheap) is the Count of the collection, and with onlyIfCheap false it runs the selectors over the indexer); over any other collection it is IEnumerableSelectIterator (no cheap count, it enumerates).
 // The Append iterator asks its source (the Select iterator, which is no ICollection) for the cheap count: with one the array or the list is created at that size and filled by enumerating the Select iterator (the
 // collection's enumerator is taken when the first element is asked for, after the prepended items), without one the array is built by a builder with room for the appended items and the list grows as it is added to.
@@ -40,7 +40,7 @@ internal static partial class QueryPlanner
         replacement = null; helper = null; reason = string.Empty;
         var terminalStep = steps[^1];
         var terminal = longCount ? "Count" : terminalStep.Method.Name;
-        if (longCount || terminal is not ("ToArray" or "ToList" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Any" or "Contains") || steps.Count < 3 || !(IsUserSealedCollection(sourceType) || IsListType(sourceType) && terminal != "Count") || !PlainType(sourceType)) return false;
+        if (longCount || terminal is not ("ToArray" or "ToList" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Any" or "Contains") || steps.Count < 3 || !(IsUserSealedCollection(sourceType) && !IsUserSealedListCollection(sourceType)) || !PlainType(sourceType)) return false;
         var selects = steps.TakeWhile(s => s.Method.Name == "Select").Count();
         var run = steps.Count - 1 - selects;
         if (selects < 1 || run < 1) return false;
@@ -54,7 +54,6 @@ internal static partial class QueryPlanner
         string TypeName(ITypeSymbol type) => type.ToDisplayString(TypeFormat);
         var sourceElement = TypeName(steps[0].Input);
         var element = TypeName(steps[selects - 1].Output);
-        var isList = IsUserSealedListCollection(sourceType) || IsListType(sourceType);
         var appendSteps = Enumerable.Range(selects, run).ToList();
         var prepends = appendSteps.Where(i => steps[i].Method.Name == "Prepend").Reverse().ToList(); // latest first
         var appends = appendSteps.Where(i => steps[i].Method.Name == "Append").ToList();
@@ -73,24 +72,12 @@ internal static partial class QueryPlanner
         {
             case "Count":
                 returnType = longCount ? "long" : "int";
-                // Count.cs: the Append iterator's GetCount(onlyIfCheap: false) asks the Select iterator, which counts the collection and runs the selectors over the indexer (IList) or over the enumerator (any other).
-                if (isList) body.Append($"global::System.Collections.Generic.IList<{sourceElement}> __list = __source;\nint __n = __list.Count; for (int __i = 0; __i < __n; __i++) {{ {Chain("__list[__i]")}; }}\n");
-                else body.Append($"int __n = 0; foreach (var __x in (global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source) {{ {Chain("__x")}; checked {{ __n++; }} }}\n");
+                // Count.cs: the Append iterator's GetCount(onlyIfCheap: false) asks the Select iterator, which runs the selectors over the enumerator of the collection.
+                body.Append($"int __n = 0; foreach (var __x in (global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source) {{ {Chain("__x")}; checked {{ __n++; }} }}\n");
                 body.Append(longCount ? $"return (long)__n + {run};" : $"return __n + {run};");
                 break;
             case "ToArray":
                 returnType = element + "[]";
-                if (isList)
-                {
-                    // GetCount(onlyIfCheap: true) is the Count of the collection plus the items; the array is filled from the enumerated Select iterator, the appended items from the end.
-                    body.Append($"int __count = (({collectionType})__source).Count + {run};\n{element}[] __array = new {element}[__count];\nint __index = 0;\n");
-                    foreach (var p in prepends) body.Append($"__array[__index] = __arg{p}_0; ++__index;\n");
-                    body.Append($"foreach (var __x in (global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source) {{ __array[__index] = {Chain("__x")}; ++__index; }}\n");
-                    body.Append("__index = __array.Length;\n");
-                    foreach (var a in appends.AsEnumerable().Reverse()) body.Append($"--__index; __array[__index] = __arg{a}_0;\n");
-                    body.Append("return __array;");
-                }
-                else
                 {
                     // LazyToArray: a builder takes the prepended items and the enumerated Select iterator, and the array it makes has room for the appended items.
                     body.Append($"var __items = new global::LinqLiteArrayBuilder<{element}>();\ntry {{\n");
@@ -103,7 +90,7 @@ internal static partial class QueryPlanner
                 break;
             case "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Any" or "Contains":
                 returnType = terminal is "Any" or "Contains" ? "bool" : element;
-                body.Append(SelectView(isList, sourceElement, element, collectionType, Chain));
+                body.Append(SelectView(false, sourceElement, element, collectionType, Chain));
                 var arg = $"__arg{steps.Count - 1}_0";
                 var notFound = terminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\");" : "return default!;";
                 var noElements = terminal == "First" ? "throw new global::System.InvalidOperationException(\"Sequence contains no elements\");" : "return default!;";
@@ -140,8 +127,7 @@ internal static partial class QueryPlanner
                         break;
                     case "Any":
                         // GetCount(onlyIfCheap: true) is the collection's count plus the items for a Select over an IList (the answer is true), otherwise the Append iterator's TryGetFirst, which is found at the item at the latest.
-                        if (isList) body.Append($"_ = (({collectionType})__source).Count; return true;");
-                        else if (appending) body.Append("SFirst(out _); return true;");
+                        if (appending) body.Append("SFirst(out _); return true;");
                         else if (one) body.Append("return true;");
                         else body.Append(Walk(_ => "return true;")).Append("return true;");
                         break;
@@ -155,14 +141,7 @@ internal static partial class QueryPlanner
             default:
                 returnType = $"global::System.Collections.Generic.List<{element}>";
                 var listType = returnType;
-                if (isList)
-                {
-                    body.Append($"int __count = (({collectionType})__source).Count + {run};\n");
-                    // AppendPrepend1Iterator.ToList: a count of one means the source is empty and only the item is the list; AppendPrependN has no such case.
-                    if (one) body.Append($"if (__count == 1) return new {listType}(1) {{ __arg{selects}_0 }};\n");
-                    body.Append($"var __list = new {listType}(__count);\n");
-                }
-                else body.Append($"var __list = new {listType}();\n");
+                body.Append($"var __list = new {listType}();\n");
                 if (one)
                 {
                     if (prepends.Count == 1) body.Append($"__list.Add(__arg{prepends[0]}_0);\n");

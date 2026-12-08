@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 // Ported from dotnet/runtime v10.0.0 System.Linq AppendPrepend.cs and AppendPrepend.SpeedOpt.cs (AppendPrepend1Iterator, AppendPrependN), with Iterator.SpeedOpt.cs (the defaults of TryGetFirst, TryGetLast, TryGetElementAt
 // and Contains), First.cs, Last.cs, ElementAt.cs, Count.cs, AnyAll.cs, Contains.cs and ToArray.cs; MIT, (c) .NET Foundation and Contributors, see THIRD-PARTY-NOTICES.md.
 //
-// A run of Append and Prepend calls over an array or a List<T>, directly followed by a terminal the BCL answers from the iterator. The BCL merges the run into one iterator over the source: AppendPrepend1Iterator for one call,
+// A run of Append and Prepend calls directly followed by LongCount over an array, a List<T> or a sealed collection of the project, or by Count, Any, Contains, ToArray or ToList over a sealed ICollection<T> that is no IList<T> (every other source and terminal is the new pipeline's, src/Core/Rules/AppendPrependAnswers.cs). The BCL answers it from the iterator. The BCL merges the run into one iterator over the source: AppendPrepend1Iterator for one call,
 // AppendPrependN for more, the prepended items latest first before the source and the appended items in call order after it. Its overrides: GetCount(onlyIfCheap) is the Count of the source plus the number of items for a
 // source that is an ICollection<T> (Count, Any, and the size of ToArray and ToList), ToArray copies the source with ICollection.CopyTo into an array of that size, ToList creates a List of that capacity and AddRange the source;
 // TryGetFirst, TryGetLast and TryGetElementAt of AppendPrepend1Iterator ask the source (read as an IList<T>) only on the side where the item is not, the rest of the cases are the defaults of Iterator (enumerate the
@@ -21,12 +21,12 @@ internal static partial class QueryPlanner
         var terminalStep = steps[^1];
         var terminal = longCount ? "Count" : terminalStep.Method.Name;
         var run = steps.Count - 1;
-        if (run < 1 || !AppendTerminalNames.Contains(terminal) || !(sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType) || IsUserSealedListCollection(sourceType) || IsUserSealedCollection(sourceType) && terminal is "Count" or "Any" or "Contains" or "ToArray" or "ToList")) return false;
+        // The new pipeline answers a run over an array, a List<T> and a sealed IList<T> for every terminal but LongCount (src/Core/Rules/AppendPrependAnswers.cs); this answers LongCount over those and the terminals over a sealed ICollection<T> that is no IList<T>.
+        var served = longCount ? sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType) || IsUserSealedCollection(sourceType) : IsUserSealedCollection(sourceType) && !IsUserSealedListCollection(sourceType) && terminal is "Count" or "Any" or "Contains" or "ToArray" or "ToList";
+        if (run < 1 || !AppendTerminalNames.Contains(terminal) || !served) return false;
         if (steps.Take(run).Any(s => s.Method.Name is not ("Append" or "Prepend") || s.Args.Count != 1 || s.Args[0].NameColon != null || s.Parameters.Length != 1)) return false;
-        var indexed = terminal is "ElementAt" or "ElementAtOrDefault";
         var valued = terminal == "Contains";
-        if (terminalStep.Args.Count != (indexed || valued ? 1 : 0) || terminalStep.Args.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return false;
-        if (indexed && (terminalStep.Parameters.Length != 1 || terminalStep.Parameters[0].Type.SpecialType != SpecialType.System_Int32)) return false;
+        if (terminalStep.Args.Count != (valued ? 1 : 0) || terminalStep.Args.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return false;
         if (!PlainType(sourceType) || !PlainType(steps[0].Input)) return false;
         string TypeName(ITypeSymbol type) => type.ToDisplayString(TypeFormat);
         var element = TypeName(steps[0].Input);
@@ -38,7 +38,7 @@ internal static partial class QueryPlanner
         var parameters = new List<string> { $"{TypeName(sourceType)} __source" };
         var arguments = new List<string> { SourceText(cursor) };
         for (var i = 0; i < run; i++) { parameters.Add($"{TypeName(steps[i].Parameters[0].Type)} __arg{i}_0"); arguments.Add(steps[i].Args[0].Expression.ToString()); }
-        if (indexed || valued) { parameters.Add($"{TypeName(terminalStep.Parameters[0].Type)} __arg{run}_0"); arguments.Add(terminalStep.Args[0].Expression.ToString()); }
+        if (valued) { parameters.Add($"{TypeName(terminalStep.Parameters[0].Type)} __arg{run}_0"); arguments.Add(terminalStep.Args[0].Expression.ToString()); }
         string Item(int i) => $"__arg{i}_0";
         // The logical sequence (the prepended items, the source through IEnumerable<T>, the appended items), each element given to the statement.
         string Walk(Func<string, string> visit)
@@ -49,11 +49,9 @@ internal static partial class QueryPlanner
             foreach (var a in appends) text.Append(visit(Item(a))).Append('\n');
             return text.ToString();
         }
-        var list = $"global::System.Collections.Generic.IList<{element}> __list = __source;";
         var collection = $"global::System.Collections.Generic.ICollection<{element}> __c = __source;";
         var body = new StringBuilder("global::System.ArgumentNullException.ThrowIfNull(__source, \"source\");\n");
         string returnType;
-        var notFoundIndex = terminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\");" : "return default!;";
         switch (terminal)
         {
             case "Count" when longCount:
@@ -67,28 +65,6 @@ internal static partial class QueryPlanner
             case "Any":
                 returnType = "bool";
                 body.Append(collection).Append($"\nint __count = __c.Count + {count}; return __count != 0;");
-                break;
-            case "First" or "FirstOrDefault":
-                returnType = element;
-                if (one && !appending) body.Append($"return {Item(prepends[0])};");
-                else if (appending) body.Append(list).Append($"\nif (__list.Count > 0) return __list[0];\nreturn {Item(appends[0])};");
-                else body.Append(Walk(item => $"return {item};")).Append("return default!;");
-                break;
-            case "Last" or "LastOrDefault":
-                returnType = element;
-                if (appending) body.Append($"return {Item(appends[0])};");
-                else if (one) body.Append(list).Append($"\nint __n = __list.Count; if (__n > 0) return __list[__n - 1];\nreturn {Item(prepends[0])};");
-                else body.Append($"{element} __r = default!;\n").Append(Walk(item => $"__r = {item};")).Append("return __r;");
-                break;
-            case "ElementAt" or "ElementAtOrDefault":
-                returnType = element;
-                if (one && !appending)
-                    body.Append(list).Append($"\nif ({Item(run)} == 0) return {Item(prepends[0])};\nint __i = unchecked({Item(run)} - 1);\nif ((uint)__i < (uint)__list.Count) return __list[__i];\n{notFoundIndex}");
-                else
-                {
-                    if (appending) body.Append(list).Append($"\nif ({Item(run)} == 0) {{ if (__list.Count > 0) return __list[0]; return {Item(appends[0])}; }}\n");
-                    body.Append($"if ({Item(run)} >= 0) {{\nint __i = {Item(run)};\n").Append(Walk(item => $"if (__i == 0) return {item}; __i--;")).Append($"}}\n{notFoundIndex}");
-                }
                 break;
             case "Contains":
                 returnType = "bool";

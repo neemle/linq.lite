@@ -75,6 +75,10 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
             case SetTrim trim: ((HashSet<object?>)locals[trim.Set.Id]!).TrimExcess(); break;
             case DisposeEnumerator dispose: ((IDisposable)locals[dispose.Enumerator.Id]!).Dispose(); break;
             case ListAdd add: ((List<int>)locals[add.List.Id]!).Add((int)Eval(add.Value)!); break;
+            case CopyToArray copy: ((ICollection<int>)Eval(copy.Collection)!).CopyTo((int[])Eval(copy.Array)!, (int)Eval(copy.Index)!); break;
+            case ListAddRange range: ((List<int>)locals[range.List.Id]!).AddRange((IEnumerable<int>)Eval(range.Source)!); break;
+            case ListSetCount set: System.Runtime.InteropServices.CollectionsMarshal.SetCount((List<int>)locals[set.List.Id]!, (int)Eval(set.Count)!); break;
+            case ListWriteAt write: ((List<int>)locals[write.List.Id]!)[(int)Eval(write.Index)!] = (int)Eval(write.Value)!; break;
             case BuilderAdd add: ((List<int>)locals[add.Builder.Id]!).Add((int)Eval(add.Value)!); break;
             case BuilderDispose dispose: locals[dispose.Builder.Id] = null; break;
             default: throw new InvalidOperationException("the interpreter has no case for " + statement.ToString());
@@ -198,7 +202,7 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         ReadCount count => Eval(count.Source) switch { HashSet<object?> set => set.Count, List<int> list when StaticType(count.Source).StartsWith("global::System.Collections.Generic.List<", StringComparison.Ordinal) => list.Count, var other => ((ICollection<int>)other!).Count },
         SlotRef => new object(),
         NewArray created => new int[(int)Eval(created.Length)!],
-        NewList => new List<int>(),
+        NewList created => created.Capacity == null ? new List<int>() : new List<int>((int)Eval(created.Capacity)!),
         NewBuilder => new List<int>(),
         BuilderToArray done => ((List<int>)locals[done.Builder.Id]!).ToArray(),
         BuilderToList done => new List<int>((List<int>)locals[done.Builder.Id]!),

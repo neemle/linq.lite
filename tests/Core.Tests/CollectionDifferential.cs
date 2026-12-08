@@ -129,6 +129,7 @@ internal static class CollectionDifferential
         Dictionary<int, int> dictionary => RulesDifferential.Text(dictionary) + " capacity " + dictionary.EnsureCapacity(0),
         Dictionary<string, int> dictionary => RulesDifferential.Text(dictionary) + " capacity " + dictionary.EnsureCapacity(0),
         Dictionary<object, object?> dictionary => RulesDifferential.Text(dictionary) + " capacity " + dictionary.EnsureCapacity(0),
+        List<int> list => RulesDifferential.Text(list) + " capacity " + list.Capacity,
         _ => result,
     };
 

@@ -25,7 +25,10 @@ public sealed record IterNode(BclClass Class, ElementType Input, ElementType Out
     public bool IsList => Class is BclClass.ListWhereIterator or BclClass.ListWhereSelectIterator or BclClass.ListSelectIterator;
 
     /// <summary>A class of the Select family: it selects and does not filter, and its answers are the ones of Select.SpeedOpt.cs.</summary>
-    public bool IsSelectFamily => Class is BclClass.ArraySelectIterator or BclClass.ListSelectIterator or BclClass.IListSelectIterator or BclClass.IEnumerableSelectIterator;
+    public bool IsSelectFamily => Class is BclClass.ArraySelectIterator or BclClass.ListSelectIterator or BclClass.IListSelectIterator or BclClass.IEnumerableSelectIterator or BclClass.IteratorSelectIterator;
+
+    /// <summary>`IteratorSelectIterator`: a Select over an iterator that has no Select of its own (an AppendPrepend); it hands GetCount(true), TryGetFirst, TryGetLast and TryGetElementAt to that iterator (<see cref="Inner"/>).</summary>
+    public bool IsSelectOverAppendPrepend => Class == BclClass.IteratorSelectIterator;
 
     /// <summary>A class that reads its source by index with a count it can ask for: the Array, List and IList selects.</summary>
     public bool IsIndexedSelect => Class is BclClass.ArraySelectIterator or BclClass.ListSelectIterator or BclClass.IListSelectIterator;

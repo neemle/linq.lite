@@ -3,12 +3,12 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-// Ported from dotnet/runtime v10.0.0 System.Linq Where.SpeedOpt.cs (ArrayWhereIterator, ListWhereIterator), Select.SpeedOpt.cs (ArraySelectIterator, ListSelectIterator), AppendPrepend.SpeedOpt.cs, DefaultIfEmpty.SpeedOpt.cs,
+// Ported from dotnet/runtime v10.0.0 System.Linq Where.SpeedOpt.cs (ArrayWhereIterator, ListWhereIterator), Select.SpeedOpt.cs (ArraySelectIterator, ListSelectIterator), DefaultIfEmpty.SpeedOpt.cs,
 // Concat.SpeedOpt.cs and Iterator.SpeedOpt.cs, with First.cs, Last.cs, ElementAt.cs, Contains.cs and AnyAll.cs; MIT, (c) .NET Foundation and Contributors, see THIRD-PARTY-NOTICES.md.
 //
-// A Where or a Select over an array or a List<T>, then Append and Prepend, DefaultIfEmpty or one Concat with an array or List operand, directly before Last, Contains, Any or ElementAt. These are answered by the iterators asking each
+// A Where or a Select over an array or a List<T>, then DefaultIfEmpty or one Concat with an array or List operand, directly before Last, Contains, Any or ElementAt (Append and Prepend there are the new pipeline's, src/Core/Rules/AppendPrependAnswers.cs). These are answered by the iterators asking each
 // other (TryGetFirst, TryGetLast, TryGetElementAt, Contains, GetCount(onlyIfCheap: true)), so the calls of the lambdas are not those of a forward loop: a Where scans from the end for Last, a Select calls its selector once for
-// First, Last and ElementAt and not at all for a cheap count, AppendPrepend answers Last and the first of an appended item without asking the source, Contains tests the items before the source. The iterator in front is a set
+// First, Last and ElementAt and not at all for a cheap count, DefaultIfEmpty and Concat answer from their operands, Contains tests the items before the source. The iterator in front is a set
 // of local functions (first, last, element at, contains, cheap count) and every stage is written in terms of them, exactly as the BCL's overrides are.
 internal static partial class QueryPlanner
 {
@@ -24,12 +24,11 @@ internal static partial class QueryPlanner
         var kStart = 1;
         var kEnd = kStart;
         var kind = steps[kStart].Method.Name;
-        if (kind is "Append" or "Prepend") { while (kEnd < steps.Count - 1 && steps[kEnd].Method.Name is "Append" or "Prepend") kEnd++; }
-        else if (kind is "DefaultIfEmpty" or "Concat") kEnd = kStart + 1;
+        if (kind is "DefaultIfEmpty" or "Concat") kEnd = kStart + 1;
         else return false;
         if (kEnd != steps.Count - 1) return false;
         for (var i = kStart; i < kEnd; i++) if (steps[i].Args.Count > 1 || steps[i].Args.Any(a => a.NameColon != null) || steps[i].Parameters.Length != steps[i].Args.Count) return false;
-        if (kind is "Append" or "Prepend" or "Concat" && steps.Skip(kStart).Take(kEnd - kStart).Any(s => s.Args.Count != 1)) return false;
+        if (kind == "Concat" && steps.Skip(kStart).Take(kEnd - kStart).Any(s => s.Args.Count != 1)) return false;
         var indexed = terminal is "ElementAt" or "ElementAtOrDefault";
         var valued = terminal == "Contains";
         if (terminalStep.Args.Count != (indexed || valued ? 1 : 0) || terminalStep.Args.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return false;
@@ -114,51 +113,9 @@ internal static partial class QueryPlanner
             : $"foreach (var __w in __source) {{ var __sv = __arg0_0(__w); {visit("__sv")} }}\n";
         var body = new StringBuilder(checks.ToString());
         string returnType = terminal switch { "Any" or "Contains" => "bool", "Count" => "int", _ => element };
-        var prepends = Enumerable.Range(kStart, kEnd - kStart).Where(i => steps[i].Method.Name == "Prepend").Reverse().ToList();
-        var appends = Enumerable.Range(kStart, kEnd - kStart).Where(i => steps[i].Method.Name == "Append").ToList();
-        string Item(int i) => $"__arg{i}_0";
-        string Walk(Func<string, string> visit)
-        {
-            var text = new StringBuilder();
-            foreach (var p in prepends) text.Append(visit(Item(p))).Append('\n');
-            text.Append(UpWalk(visit));
-            foreach (var a in appends) text.Append(visit(Item(a))).Append('\n');
-            return text.ToString();
-        }
-        var run = kEnd - kStart;
-        var one = run == 1;
-        var appending1 = one && appends.Count == 1;
         var x = "__arg";
         switch (kind)
         {
-            case "Append" or "Prepend":
-                switch (terminal)
-                {
-                    case "Last" or "LastOrDefault":
-                        if (appending1) body.Append($"return {Item(appends[0])};");
-                        else if (one) body.Append($"if (__UpLast(out var __v)) return __v; return {Item(prepends[0])};");
-                        else body.Append($"{element} __r = default!;\n").Append(Walk(item => $"__r = {item};")).Append("return __r;");
-                        break;
-                    case "Contains":
-                        foreach (var i in appends.AsEnumerable().Reverse().Concat(prepends)) body.Append($"if ({eq}.Equals({Item(i)}, {x})) return true;\n");
-                        body.Append($"return __UpContains({x});");
-                        break;
-                    case "Any":
-                        body.Append("if (__UpCheap() >= 0) return true;\n");
-                        if (appending1) body.Append("__UpFirst(out _); return true;");
-                        else if (prepends.Count > 0) body.Append("return true;");
-                        else body.Append(Walk(item => "return true;")).Append("return true;");
-                        break;
-                    default: // ElementAt
-                        if (one && !appending1) body.Append($"if ({x} == 0) return {Item(prepends[0])}; if (__UpAt(unchecked({x} - 1), out var __v)) return __v; {notFound}");
-                        else
-                        {
-                            if (appending1) body.Append($"if ({x} == 0) {{ if (__UpFirst(out var __f)) return __f; return {Item(appends[0])}; }}\n");
-                            body.Append($"if ({x} >= 0) {{ int __i = {x};\n").Append(Walk(item => $"if (__i == 0) return {item}; __i--;")).Append($"}}\n{notFound}");
-                        }
-                        break;
-                }
-                break;
             case "DefaultIfEmpty":
                 var d = steps[kStart].Args.Count == 1 ? $"__arg{kStart}_0" : "default!";
                 switch (terminal)

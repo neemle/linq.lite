@@ -29,6 +29,8 @@ internal static class FoldConsumers
         ConsumeToDictionary dictionary => ToDictionary(state, dictionary),
         ConsumeToArray => ToCollection(state, array: true),
         ConsumeToList => ToCollection(state, array: false),
+        ConsumeFill fill => Fill(state, fill),
+        ConsumeAddTo add => AddTo(state, add),
         _ => throw new ArgumentException("unknown consumer", nameof(consumer)),
     };
 
@@ -239,7 +241,7 @@ internal static class FoldConsumers
             var count = state.Builder.NewLocal("capacity", IntType);
             prologue.Add(state.Builder.DeclareLocal(count, consume.EmptyCount));
             prologue.Add(new If(new Binary(BinaryOp.Equal, new LocalRef(count), new IntConst(0)), [new Return(new NewDictionary(consume.Key, consume.Value, null, consume.Comparer))], []));
-            capacity = new LocalRef(count);
+            capacity = consume.CountMayBeAbsent ? new Conditional(new Binary(BinaryOp.Less, new LocalRef(count), new IntConst(0)), new IntConst(0), new LocalRef(count)) : new LocalRef(count);
         }
         var dictionary = state.Builder.NewLocal("dictionary", type);
         state.Before.Add(state.Builder.DeclareLocal(dictionary, new NewDictionary(consume.Key, consume.Value, capacity, consume.Comparer)));
@@ -324,6 +326,19 @@ internal static class FoldConsumers
     }
 
     // A builder declared before the try block, so that its finally block can give the buffer back however the loop is left.
+    private static ProducerFold.Tail Fill(ProducerFold.FoldState state, ConsumeFill fill)
+    {
+        state.Body.Add(fill.Kind == SourceKind.Array ? new WriteAt(new LocalRef(fill.Target), new LocalRef(fill.Index), state.Current, SourceKind.Array) : new ListWriteAt(fill.Target, new LocalRef(fill.Index), state.Current));
+        state.Body.Add(new Assign(fill.Index, new Binary(BinaryOp.Add, new LocalRef(fill.Index), new IntConst(1))));
+        return Plain(fill.Target.Type);
+    }
+
+    private static ProducerFold.Tail AddTo(ProducerFold.FoldState state, ConsumeAddTo add)
+    {
+        state.Body.Add(new ListAdd(add.List, state.Current));
+        return Plain(add.List.Type);
+    }
+
     private static ProducerFold.Tail ToCollection(ProducerFold.FoldState state, bool array)
     {
         var element = state.CurrentType;

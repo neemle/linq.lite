@@ -39,12 +39,30 @@ public static class ProducerFold
         return (leaf, steps);
     }
 
+    /// <summary>One part of the sequence of phases: the values of an Append or a Prepend, or the items of the one source, with the steps that lie between the part and the consumer's own (a select or a where over an iterator that wraps another).</summary>
+    private sealed record Segment(ImmutableArray<Expr> Values, Enumerate? Source, TypeRef Element, List<PipeStep> Steps);
+
+    // The parts in the order the iterators read them: an AppendPrepend that wraps a select or a where over another AppendPrepend reads the prepended values of the outer one, then the inner one's prepended values, the source, the inner one's appended values (each
+    // through the steps of the select or where), then the appended values of the outer one.
+    private static void Collect(Phases phases, List<PipeStep> above, List<Segment> segments)
+    {
+        if (!phases.Prepended.IsEmpty) segments.Add(new Segment(phases.Prepended, null, phases.Element, above));
+        var (leaf, steps) = Flatten(phases.Inner);
+        List<PipeStep> within = [.. steps, .. above];
+        if (leaf is Enumerate source) segments.Add(new Segment([], source, source.Element, within));
+        else Collect((Phases)leaf, within, segments);
+        if (!phases.Appended.IsEmpty) segments.Add(new Segment(phases.Appended, null, phases.Element, above));
+    }
+
     // `AppendPrepend1Iterator.MoveNext` and `AppendPrependN.MoveNext` as one loop over a phase counter that presents each item at one program point (the state machine shape of 3.3): the prepended values by index, then the items of the inner producer
-    // through an enumerator taken when the first of them is asked for and disposed when it is exhausted, then the appended values by index. The consumer exists once, after the point where the item is known.
+    // through an enumerator taken when the first of them is asked for and disposed when it is exhausted, then the appended values by index. The consumer exists once, after the point where the item is known. When the inner producer holds another
+    // AppendPrepend, its parts follow the same counter, each with the steps between it and this one.
     private static Folded FoldPhases(ProgramBuilder builder, Phases phases, List<PipeStep> steps, Consumer consumer)
     {
-        var (innerLeaf, innerSteps) = Flatten(phases.Inner);
-        if (innerLeaf is not Enumerate source) throw new ArgumentException("the inner producer of Phases is a flat enumeration", nameof(phases));
+        var segments = new List<Segment>();
+        Collect(phases, [], segments);
+        if (segments.Count(s => s.Source != null) != 1) throw new ArgumentException("the phases read one source", nameof(phases));
+        var source = segments.Single(s => s.Source != null).Source!;
         var item = builder.NewLocal("item", phases.Element);
         var state = new FoldState(builder, phases.Element, item);
         foreach (var step in steps) ApplyStep(state, step);
@@ -55,7 +73,7 @@ public static class ProducerFold
         var enumeratorType = new TypeRef($"global::System.Collections.Generic.IEnumerator<{source.Element.Display}>");
         var enumerator = builder.NewLocal("enumerator", enumeratorType);
         var level = builder.NewLevel();
-        state.Before.Add(builder.DeclareLocal(phase, new IntConst(phases.Prepended.IsEmpty ? 1 : 0)));
+        state.Before.Add(builder.DeclareLocal(phase, new IntConst(0)));
         state.Before.Add(builder.DeclareLocal(index, new IntConst(0)));
         state.Before.Add(builder.DeclareLocal(enumerator, new NullConst()));
 
@@ -68,34 +86,53 @@ public static class ProducerFold
 
         Stmt Advance() => new Assign(index, new Binary(BinaryOp.Add, new LocalRef(index), new IntConst(1)));
         Expr Phase(int number) => new Binary(BinaryOp.Equal, new LocalRef(phase), new IntConst(number));
-        var appended = phases.Appended.IsEmpty
-            ? new Stmt[] { builder.NewEdge(EdgeKind.Stop, level) }
-            : [new If(new Binary(BinaryOp.Less, new LocalRef(index), new IntConst(phases.Appended.Length)), [new Assign(item, Value(phases.Appended)), Advance()], [builder.NewEdge(EdgeKind.Stop, level)])];
 
-        // The branch of the inner producer: the enumerator of its source, the item it gives after its own steps, and the end of the phase.
-        var x = builder.NewLocal("current", source.Element);
-        var innerState = new FoldState(builder, source.Element, x);
-        foreach (var step in innerSteps) ApplyStep(innerState, step);
-        var exhausted = new List<Stmt> { new DisposeEnumerator(enumerator), new Assign(enumerator, new NullConst()), new Assign(phase, new IntConst(2)), new Assign(index, new IntConst(0)) };
-        exhausted.Add(phases.Appended.IsEmpty ? builder.NewEdge(EdgeKind.Stop, level) : builder.NewEdge(EdgeKind.Next, level));
-        List<Stmt> branch =
-        [
-            new If(new IsNull(new LocalRef(enumerator)), [new Assign(enumerator, new GetEnumeratorOf(source.Source, source.Element))], []),
-            new If(new Unary(UnaryOp.Not, new MoveNextOf(enumerator)), [.. exhausted], []),
-            builder.DeclareLocal(x, new CurrentOf(enumerator)),
-            .. innerState.Body,
-            new Assign(item, innerState.Current),
-        ];
-        Stmt[] chain = phases.Appended.IsEmpty && phases.Prepended.IsEmpty
-            ? [.. branch]
-            : [new If(Phase(1), [.. branch], [.. appended])];
-        if (!phases.Prepended.IsEmpty)
+        // The steps of a part run on the item it gives, before the item is the one the consumer's steps see.
+        List<Stmt> Through(Segment segment, LocalVar x)
         {
-            var prepended = new If(new Binary(BinaryOp.Less, new LocalRef(index), new IntConst(phases.Prepended.Length)),
-                [new Assign(item, Value(phases.Prepended)), Advance()],
-                [new Assign(phase, new IntConst(1)), new Assign(index, new IntConst(0)), builder.NewEdge(EdgeKind.Next, level)]);
-            chain = [new If(Phase(0), [prepended], [.. chain])];
+            var inner = new FoldState(builder, segment.Element, x);
+            foreach (var step in segment.Steps)
+            {
+                if (step is SkipCount or TakeCount) throw new ArgumentException("a Skip or a Take between phases is not written yet", nameof(phases));
+                ApplyStep(inner, step);
+            }
+            return [.. inner.Body, new Assign(item, inner.Current)];
         }
+
+        // What a part does when it has no more items: the next part is started, or the loop ends after the last.
+        List<Stmt> Leave(int number, bool last, params Stmt[] first)
+        {
+            List<Stmt> done = [.. first];
+            if (last) done.Add(builder.NewEdge(EdgeKind.Stop, level));
+            else { done.Add(new Assign(phase, new IntConst(number + 1))); done.Add(new Assign(index, new IntConst(0))); done.Add(builder.NewEdge(EdgeKind.Next, level)); }
+            return done;
+        }
+
+        Stmt[] Branch(int number)
+        {
+            var segment = segments[number];
+            var last = number == segments.Count - 1;
+            if (segment.Source != null)
+            {
+                // The branch of the source: the enumerator of it, taken when first asked for, the item it gives after its own steps, and the end of the part.
+                var x = builder.NewLocal("current", source.Element);
+                var exhausted = Leave(number, last, new DisposeEnumerator(enumerator), new Assign(enumerator, new NullConst()));
+                return
+                [
+                    new If(new IsNull(new LocalRef(enumerator)), [new Assign(enumerator, new GetEnumeratorOf(source.Source, source.Element))], []),
+                    new If(new Unary(UnaryOp.Not, new MoveNextOf(enumerator)), [.. exhausted], []),
+                    builder.DeclareLocal(x, new CurrentOf(enumerator)),
+                    .. Through(segment, x),
+                ];
+            }
+            if (segment.Steps.Count == 0)
+                return [new If(new Binary(BinaryOp.Less, new LocalRef(index), new IntConst(segment.Values.Length)), [new Assign(item, Value(segment.Values)), Advance()], [.. Leave(number, last)])];
+            var value = builder.NewLocal("value", segment.Element);
+            return [new If(new Binary(BinaryOp.Less, new LocalRef(index), new IntConst(segment.Values.Length)), [builder.DeclareLocal(value, Value(segment.Values)), Advance(), .. Through(segment, value)], [.. Leave(number, last)])];
+        }
+
+        Stmt[] chain = Branch(segments.Count - 1);
+        for (var number = segments.Count - 2; number >= 0; number--) chain = [new If(Phase(number), [.. Branch(number)], [.. chain])];
         List<Stmt> loopBody = [builder.DeclareLocal(item, new DefaultOf(phases.Element)), .. chain, .. state.Body];
         var loop = new WhileLoop(level, state.Guard ?? new BoolConst(true), [.. loopBody]);
         var dispose = new If(new IsNull(new LocalRef(enumerator), Negated: true), [new DisposeEnumerator(enumerator)], []);

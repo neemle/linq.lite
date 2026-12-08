@@ -197,8 +197,8 @@ internal static class Tests
     {
         var element = new ElementType("int");
         foreach (var source in new Source[] { new ArraySource(element), new ListSource(element), new OpaqueSource(element, true, true), new OpaqueSource(element) })
-            foreach (var shape in new[] { "A", "P", "AA", "AP", "PA", "PP", "WA", "AW", "SP", "WAP", "SAW", "PWA", "APA" })
-                for (var terminal = 0; terminal < 13; terminal++)
+            foreach (var shape in new[] { "A", "P", "AA", "AP", "PA", "PP", "WA", "AW", "SP", "WAP", "SAW", "PWA", "APA", "AS", "PS", "ASA", "WAS", "ASP" })
+                for (var terminal = 0; terminal < 16; terminal++)
                 {
                     var builder = PlanBuilder.From(source);
                     foreach (var c in shape) _ = c switch { 'W' => builder.Where(), 'S' => builder.Select(element), 'A' => builder.Append(), _ => builder.Prepend() };
@@ -216,7 +216,10 @@ internal static class Tests
                         9 => builder.Last(true),
                         10 => builder.ElementAt(),
                         11 => builder.ElementAt(true),
-                        _ => builder.Contains(),
+                        12 => builder.Contains(),
+                        13 => builder.ToArray(),
+                        14 => builder.ToList(),
+                        _ => builder.ToDictionary(element),
                     };
                 }
     }
