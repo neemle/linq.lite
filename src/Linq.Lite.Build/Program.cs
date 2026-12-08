@@ -97,7 +97,7 @@ using var pe = File.Create(Path.Combine(output, "Fixture.dll"));
 using var pdb = File.Create(Path.Combine(output, "Fixture.pdb"));
 var result = compilation.Emit(pe, pdb, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
 // Where the host's own time went (docs/ci.md): the diagnostics of the fixture as it was written, the rewrite of every site (the rules and the old planner, the helpers they compose), and the emit of the rewritten compilation.
-Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"HOST-COST check={checkSeconds:F1} run={runSeconds:F1} emit={hostClock.Elapsed.TotalSeconds:F1}"));
+Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"HOST-COST check={checkSeconds:F1} run={runSeconds:F1} emit={hostClock.Elapsed.TotalSeconds:F1} trials={RewriteEngine.Trials} trial-chars={RewriteEngine.TrialChars} text={RewriteEngine.TrialText.Elapsed.TotalSeconds:F1} parse={RewriteEngine.TrialParse.Elapsed.TotalSeconds:F1} candidate={RewriteEngine.TrialCandidate.Elapsed.TotalSeconds:F1} rewritten={RewriteEngine.TrialRewritten.Elapsed.TotalSeconds:F1} generated={RewriteEngine.TrialGenerated.Elapsed.TotalSeconds:F1} model={RewriteEngine.SiteModel.Elapsed.TotalSeconds:F1} plan={RewriteEngine.SitePlan.Elapsed.TotalSeconds:F1} record={RewriteEngine.SiteRecord.Elapsed.TotalSeconds:F1} replace={RewriteEngine.SiteReplace.Elapsed.TotalSeconds:F1}"));
 foreach (var d in result.Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error)) Console.Error.WriteLine(d);
 if (!result.Success)
 {
