@@ -41,11 +41,11 @@ try
     const int ProcessLimitMilliseconds = 480000;
     // A child that outlives the call (a build server or a compiler server the build started) can keep the redirected pipes open after the process itself has ended, and a child that hangs would hold the whole script until the job's own limit. So the
     // wait for the process is bounded (the process tree is killed and the call reports exit code -1 with the reason), and so is the wait for the pipes after the process has ended; what the pipes held by then is returned.
-    (int ExitCode, string Stdout, string Stderr) ProcessDotnet(params string[] arguments) => ProcessDotnet(ProcessLimitMilliseconds, arguments);
+    (int ExitCode, string Stdout, string Stderr) ProcessDotnet(params string[] arguments) => RunDotnet(ProcessLimitMilliseconds, arguments);
     // The corpus builds are bounded by the job's own timeout and not by this limit: the time of one shard's corpus phase varies a lot between runs on the same code (275 to 645 s were seen), so a cap below that range would turn runner variance into a red job.
     // A corpus build that hangs is still stopped by the job's timeout, and the log still names the process.
-    (int ExitCode, string Stdout, string Stderr) ProcessDotnetUnbounded(params string[] arguments) => ProcessDotnet(Timeout.Infinite, arguments);
-    (int ExitCode, string Stdout, string Stderr) ProcessDotnet(int limitMilliseconds, string[] arguments)
+    (int ExitCode, string Stdout, string Stderr) ProcessDotnetUnbounded(params string[] arguments) => RunDotnet(Timeout.Infinite, arguments);
+    (int ExitCode, string Stdout, string Stderr) RunDotnet(int limitMilliseconds, string[] arguments)
     {
         var start = new ProcessStartInfo("dotnet") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
