@@ -861,7 +861,7 @@ internal static partial class QueryPlanner
             while (element is IArrayTypeSymbol inner) { ranks.Append('[').Append(',', inner.Rank - 1).Append(']'); element = inner.ElementType; }
             return $"new {TypeName(element)}[{length}]{ranks}";
         }
-        var parameters = new List<string> { viaInterface ? $"global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}> __source" : $"{TypeName(sourceType)} __source" };
+        var parameters = new List<string> { NonGenericOfType(steps[0], sourceType, model) ? "global::System.Collections.IEnumerable __source" : viaInterface ? $"global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}> __source" : $"{TypeName(sourceType)} __source" };
         var arguments = new List<string> { SourceText(cursor) };
         var inliner = new LambdaInliner(model, TypeName);
         var inlinedCaptures = 0;
@@ -1000,7 +1000,7 @@ internal static partial class QueryPlanner
             else if (name is "Order" or "OrderDescending") { if (args.Count == 1 ? step.Parameters[0].Type is not INamedTypeSymbol { OriginalDefinition.MetadataName: "IComparer`1" } : args.Count != 0 || !PureDefaultKey(step.Method.TypeArguments[0])) return false; }
             else if (name is "OfType" or "Cast")
             {
-                if (args.Count != 0 || i != 0 || !(sourceType is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Object })) { reason = "Cast and OfType read a statically non-generic source through IEnumerable, while the BCL reuses a runtime IEnumerable<T> (BCL fallback)"; return false; }
+                if (args.Count != 0 || i != 0 || !(sourceType is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Object } || NonGenericOfType(step, sourceType, model))) { reason = "Cast, and OfType to a value type, over a source that is not an array of object: the BCL returns the source itself when it is an IEnumerable<T> at runtime (Cast.cs, OfType.cs), and every operator after it then works on that runtime type (BCL fallback)"; return false; }
                 if (name == "OfType" && step.Output is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T }) return false;
             }
             else if (name is "SkipLast" or "TakeLast") { if (args.Count != 1 || step.Parameters[0].Type.SpecialType != SpecialType.System_Int32) return false; }
