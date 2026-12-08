@@ -517,6 +517,22 @@ internal static partial class QueryPlanner
         var longCount = steps[^1].Method.Name == "LongCount";
         var terminal = longCount ? "Count" : steps[^1].Method.Name;
         var syntheticArguments = new HashSet<SyntaxNode>();
+        // Reverse followed by First, Last, Count or Contains (ReverseIterator, Reverse.SpeedOpt.cs, v10.0.0): TryGetFirst asks the source for its last element (the source's TryGetLast, the last item of an IList, or the end of its enumeration), TryGetLast
+        // asks for its first, GetCount(false) is _source.Count() and Contains is _source.Contains(value): each is the opposite or the same terminal on the source of the Reverse, whatever that source is, so the query is that one.
+        // (Any, ElementAt and a predicate or a default value are not: Any asks for the cheap count first, ElementAt copies a source that is no IList, and a predicate runs after the copy.)
+        if (steps.Count >= 2 && steps[^2].Method.Name == "Reverse" && steps[^2].Args.Count == 0 && steps[^1].Args.Count == (steps[^1].Method.Name == "Contains" ? 1 : 0) && steps[^1].Args.All(x => x.NameColon == null)
+            && steps[^1].Method.Name is "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "Count" or "Contains" && steps[^1].Method.ContainingType.ToDisplayString() == "System.Linq.Enumerable")
+        {
+            var terminalName = steps[^1].Method.Name switch { "First" => "Last", "Last" => "First", "FirstOrDefault" => "LastOrDefault", "LastOrDefault" => "FirstOrDefault", var same => same };
+            var opposite = model.Compilation.GetTypeByMetadataName("System.Linq.Enumerable")!.GetMembers(terminalName).OfType<IMethodSymbol>().FirstOrDefault(m => m.Parameters.Length == steps[^1].Parameters.Length + 1 && m.TypeParameters.Length == 1 && m.Parameters[^1].Type.TypeKind != TypeKind.Delegate)?.Construct(steps[^1].Method.TypeArguments[0]);
+            if (opposite != null && opposite.Parameters.Skip(1).Zip(steps[^1].Parameters, (x, y) => SymbolEqualityComparer.Default.Equals(x.Type, y.Type)).All(x => x))
+            {
+                var reverseTerminal = steps[^1];
+                steps.RemoveRange(steps.Count - 2, 2);
+                steps.Add(reverseTerminal with { Method = opposite, Parameters = opposite.Parameters.Skip(1).ToArray() });
+                terminal = terminalName;
+            }
+        }
         if (TryVectorPredicate(steps, terminal, sourceType, cursor, model, id, longCount, out var vectorReplacement, out var vectorHelper, out var vectorReason)) { helper = vectorHelper; replacement = vectorReplacement; reason = vectorReason; return true; }
         // Take(range) directly on an array or a List<T>, with literal bounds (a, ^a, or none) (Take.cs, Take.SpeedOpt.cs, v10.0.0): a range that is empty by its bounds is the empty sequence; two bounds from the start are the IList skip-take partition of [a, b),
         // which is what Skip(a) followed by Take(b - a) builds; a bound from the end is turned into an index with the count of the source (an array or a List is countable: TryGetNonEnumeratedCount), as TakeRangeFromEndIterator does
