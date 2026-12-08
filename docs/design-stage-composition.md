@@ -108,7 +108,20 @@ is a proposal (open question 5); the repository's present assembly names (`Linq.
 | `src/Tool` | `Neemle.LinqLite.Tool` | the rewrite host (today's `Linq.Lite.Build` exe): `Program`, `RewriteEngine`, `RewriteCommand`, report writers, `Audit`, the deferred planner (unchanged) | `net10.0` | all of the above |
 | `src/Package` | | the NuGet package `Neemle.LinqLite` (layout in section 16.2) | `net10.0` | Emit, Roslyn, Runtime (as project references that are packed, not referenced) |
 | `tests/Core.Tests` | | unit tests of the plan, the rules and the interpreter (no Roslyn, no compilation) | `net10.0` | Core |
+| `tests/Runtime.Tests` | `Neemle.LinqLite.Runtime.Tests` | unit tests of every public Runtime type as a library, with no plan, no Roslyn and no Composer (below) | `net10.0` | Runtime |
+| `tests/Roslyn.Tests` | `Neemle.LinqLite.Roslyn.Tests` | tests of the front on small compilations (`PredicateFacts`, `SourceClassifier`, `OperandPolicy`, `PlanReader`); created in PR 1c, the first PR with a front to test | `net10.0` | Core, Roslyn |
 | `tests/Emit.Tests` | | lowering property tests: render and re-parse with Composer, no Roslyn | `net10.0` | Core, Emit |
+
+**Where the Runtime tests live.** In `tests/Runtime.Tests`, one test class per public Runtime type, referencing only the Runtime
+assembly. **PR 1a creates the project** with the others, with one real test from the start (so that the `unit` verdict, which refuses
+a project that runs no test, has something to count): the Runtime assembly holds no banned reflection reference and no `System.Linq`
+reference, checked with the same scan as the ReflectionGate. Each Runtime type then arrives with its tests in the PR that adds it:
+`ArrayBuilder<T>` (B1) is a public struct `Neemle.LinqLite.ArrayBuilder<T>`, the port of today's `LinqLiteArrayBuilder`; it is used
+as a local and never copied after the first `Add`, it does not implement `IDisposable` (so no emitted `using`), and `Dispose()` returns
+the pooled buffer, which the emitted code calls after `ToArray()` as the BCL does (`Select.SpeedOpt.cs` `ToArrayNoPresizing` calls
+`builder.Dispose()` after `ToArray()`, not in a `finally`). Its tests compare the result with `List<T>.ToArray()` over lengths around
+every growth boundary and the empty case, and check that `Dispose` returns the buffer. The lookup, grouping, int table and set types
+(B2 to B5) are tested the same way against the BCL's `Lookup`, `Grouping` and `HashSet<T>` behaviour (through public API only).
 
 The dependency direction is enforced by a test in `unit`: it reads the reference list of the built Core assembly and
 fails on any reference other than the base class library (so no `Microsoft.CodeAnalysis`, no `Neemle.CSharpComposer`, no
@@ -283,7 +296,7 @@ facts). `EmptyArray` is absorbing for `Where`, `Select`, `Skip`, `Take`, `Revers
 `Program` is a small typed statement language (about two dozen node kinds: `Local`, `Assign`, `If`, `Switch`,
 `For`, `ForEach(source, item)`, `While`, `DoWhile`, `Return`, `Throw(kind, parameter)`, `Call(slot, args)`,
 `LocalFunction`, `ReadCount(source)`, `ReadAt(source, index)`, `EqDefault`, `Default`, checked/unchecked
-arithmetic, `CopyTo`, `SetCountAndGetSpan`, `NewArray`, `NewList`). The ported BCL methods are builders of this
+arithmetic, `CopyTo`, `SetCountAndGetSpan`, `NewArray`, `NewList`, and the closed vector set `VecBroadcast`, `VecLoad`, `VecCompare`, `VecSelect`, `VecShift`, `VecSum`, `VecAllZero`, `VecAllOnes` used only by the vector elision, 3.6). The ported BCL methods are builders of this
 language, each at most 30 lines, written against the BCL line they port. A `Program` also carries `Requires`
 (support kinds), `Parameters` (helper parameters in order) and `Checks` (construction-time argument checks, in
 chain order).
@@ -379,8 +392,102 @@ arrays. Each becomes an `Elision` in the rules file of its operator: a rewrite o
 (the front's `Pure`/`Unobservable` facts) and a mandatory justification string naming what is unobservable (an
 allocation, an enumerator of an array, a hash table the BCL would also build). Elisions are listed in the evidence
 (`elisions: [...]`), and every elision is covered by the interpreter test of section 11.2 that runs the program
-with and without it on traced lambdas and requires the same trace. An elision that changes a lambda call, an
+with and without it on traced lambdas and requires the same trace (for a predicate that is a pure expression, the vector elision of 3.6, the
+trace is the answer and the coverage of the elements; 3.6 says what is compared). An elision that changes a lambda call, an
 enumerator, an exception or a captured-variable state is not allowed; that is the same rule the corpus enforces.
+
+### 3.6 The vector predicate fact and the vector elision
+
+The vector elision of `QueryPlanner.Vector.cs` reads the Roslyn tree of the predicate, which Core cannot do (a lambda crosses into Core as an
+opaque `CodeFragment`). So the Roslyn front hands Core a **structured predicate fact**, a small typed expression tree, attached to the
+`LambdaSlot` of the predicate, and the elision is a Core rule over that fact.
+
+**Shape (Core, `Neemle.LinqLite.Core.Plan`, public records, part of the contract):**
+
+```csharp
+public sealed record IntPredicate(BoolExpr Body, ImmutableArray<SlotId> Captures);   // the fact; Captures are int values read once at the call
+
+public abstract record IntExpr;
+public sealed record IntElement : IntExpr;                                  // the lambda parameter, the array element
+public sealed record IntConstant(int Value) : IntExpr;                       // a literal or a folded constant expression (int.MaxValue, a const)
+public sealed record IntCapture(int Index) : IntExpr;                        // Captures[Index]: a non-const local or parameter of type int, no ref
+public sealed record IntUnary(IntUnaryOp Op, IntExpr Operand) : IntExpr;     // Negate, Complement   ( -x  ~x )
+public sealed record IntBinary(IntBinaryOp Op, IntExpr Left, IntExpr Right) : IntExpr;  // Add Subtract Multiply And Or Xor   ( + - * & | ^ )
+public sealed record IntShift(ShiftOp Op, IntExpr Operand, int Count) : IntExpr;        // ShiftLeft, ShiftRight; Count is a literal 0..31
+public sealed record IntSelect(BoolExpr Condition, IntExpr WhenTrue, IntExpr WhenFalse) : IntExpr;   // c ? a : b with int results
+
+public abstract record BoolExpr;
+public sealed record BoolNot(BoolExpr Operand) : BoolExpr;                   // !
+public sealed record BoolCompare(CompareOp Op, IntExpr Left, IntExpr Right) : BoolExpr;   // < > <= >= == !=
+public sealed record BoolBinary(BoolOp Op, BoolExpr Left, BoolExpr Right) : BoolExpr;     // And (&& and &), Or (|| and |)
+```
+
+There is no node for a call, a division or remainder, `checked` arithmetic, a conversion, a member read, a user operator, a bool literal
+or an `==` of two bools: a lambda that needs one has no fact. The element type of the array is `int` and every node is `int`- or
+`bool`-typed, which the record types enforce.
+
+**Who builds it.** `Neemle.LinqLite.Roslyn.PredicateFacts` (PR 1c), the successor of `VectorExpression` and `PredicateLambda`: it takes the
+`LambdaExpressionSyntax` and the semantic model and returns an `IntPredicate` or a `NotApplied(reason)`. It accepts only a one-parameter lambda
+with an expression body, not async, with an implicitly typed parameter (as today); it requires every sub-expression to have type `int` or
+`bool` and every operator to bind to the built-in operator (`MethodKind.BuiltinOperator`, so a user-defined `operator +` is refused); it folds
+an `int` constant expression that is not a literal into `IntConstant`; it turns an identifier into `IntElement` when it is the lambda
+parameter, into `IntCapture` when it is a non-const local or parameter of type `int` without `ref`, `out` or `in`, and refuses anything else;
+shifts need a literal count from 0 to 31; and the body must mention the parameter at least once (a predicate that is a constant is not worth a
+vector loop). The captured values are listed once each by name, in first-use order, as the helper already passes them (after every other
+argument, the rule of `LambdaInliner`). An embedding generator builds the same record with `PlanBuilder` from its own model.
+
+**How a lambda that does not fit is declined.** Not applying the elision is not a decline of the site: the site is compiled by the ordinary
+ladders (an inlined lambda over the array, the BCL's own scalar form), which is what the BCL does anyway for a predicate terminal over an array
+(`Count.cs`, `AnyAll.cs`, `First.cs`: a span or enumerator loop calling the predicate per element). `PredicateFacts` returns
+`NotApplied(reason)` and the evidence records `elisions: vector not applied (<reason>)`, with the reason in the front's own words (a call,
+a division, a non-int node, a ref capture, ...). The BCL reference that makes this safe is the one of the baseline loop, not a fallback: the
+elision is optional by construction, so nothing here can make a site a fallback. A *wrong* fact (an impure predicate described as pure) is
+the only danger; the front test of "negative control" below covers it.
+
+**Preconditions that carry over unchanged**, now checked in the Core rule `VectorPredicateElision` from the plan, not from syntax:
+1. the source is a rank-1 `int[]` (an `ArraySource` whose `ElementType` is `int`);
+2. the terminal is `Count`, `Any`, `All`, `First` or `FirstOrDefault` (not `LongCount`; `FirstOrDefault` without a default value);
+3. exactly one predicate: either the terminal carries it and the plan has no operators, or the plan is one `WhereOp` followed by a
+   parameterless terminal that is not `All` (`Where(p).Count()`, `Where(p).Any()`, `Where(p).First()`, `Where(p).FirstOrDefault()`);
+4. the arithmetic is unchecked: `PlanContext.Checked` is false, which the front sets from the project's `CheckForOverflowUnderflow` and
+   from any enclosing `checked`/`unchecked` expression or statement of the call site;
+5. the machine has hardware vectors and the array is at least one vector long, tested **at run time** in the helper
+   (`Vector.IsHardwareAccelerated && n >= Vector<int>.Count`); otherwise the scalar loop runs.
+
+**The five terminal shapes** (what the lowering emits; `W = Vector<int>.Count`, `mask` the lane mask of the predicate, `x` the scalar element):
+
+| Terminal | Vector loop (while `i <= n - W`) | After it |
+|---|---|---|
+| `Count` | `acc -= mask` (a true lane is -1); then `count = Vector.Sum(acc)` | scalar loop from `i`: `if (p(x)) count++`; return `count` |
+| `Any` | `if (!Vector.EqualsAll(mask, Zero)) return true` | scalar loop from `i`: `if (p(x)) return true`; return `false` |
+| `All` | `if (!Vector.EqualsAll(mask, AllBitsSet)) break` | scalar loop from `i`: `if (!p(x)) return false`; return `true` |
+| `First` | `if (!Vector.EqualsAll(mask, Zero)) break` (finds the block of the first match) | scalar loop from `i` (the start of that block): `if (p(x)) return x`; else throw `InvalidOperationException` ("no matching element" for the terminal form, "no elements" after a `Where`) |
+| `FirstOrDefault` | as `First` | as `First`, but `return default` |
+
+The scalar tail loop uses the **same expression** as the vector code (the front's one tree is printed twice, by the `Program` builder:
+as scalar nodes and as `Vec*` nodes), so the elements that do not fill a vector, and a machine without vectors, compute the same
+function. Captured ints and literal constants are broadcast once before the loop (`VecBroadcast`).
+
+**Why it is unobservable.** The predicate has no call, no division, no checked arithmetic and no write, so it cannot throw, has no effect and
+returns the same value for an element however many lanes are computed together; unchecked `+ - *` wrap the same way per lane and per scalar.
+`&&` and `||` become non-short-circuit `&` and `|`, which differs from the scalar form only if the right operand has an effect or throws, and
+it has neither. The BCL calls the predicate once per element up to the answer; the vector code calls nothing, which no caller can see because
+the predicate is pure. `Count` reads all elements in both; `Any`, `All` and `First` may evaluate lanes past the answer inside the last block,
+which is pure and unobservable.
+
+**Tests (Core, no Roslyn, no compilation).**
+- *Trace and answer test.* A generated set of `IntPredicate` trees (every node kind, `int.MinValue`, `int.MaxValue`, shifts 0 and 31, captures at
+  the extremes) is evaluated by the interpreter in two ways: as the scalar `Program` that calls the slot per element with a traced lambda
+  (compiled from the same tree in the test as a delegate, with a call counter), and as the vector `Program` with the interpreter's
+  `Vector<int>.Count` set to each of 1 (no vector), 4, 8 and 16. The answers must equal `System.Linq`'s over the same arrays, and the
+  interpreter records the set of elements each form evaluated: the vector form must cover every element of the prefix the answer needs, exactly once
+  by a lane or by the tail, and the scalar form's lambda trace must be the BCL's (one call per element, in order, up to the answer). Lengths
+  0, 1, `W - 1`, `W`, `W + 1`, `2W + 3`.
+- *Negative control.* The front test (`tests/Roslyn.Tests`, with Roslyn) feeds lambdas that contain a call, an increment, an assignment,
+  a division, `checked`, a user-defined operator, a conversion and a `ref` capture and requires `NotApplied`; with a traced impure lambda the
+  ordinary path must produce the BCL's call trace, which is the proof that an impure predicate never reaches the elision.
+- *Precondition test.* Each of the five preconditions is flipped alone (a `long[]`, `LongCount`, two `Where`s, `Checked`, a lambda with a
+  block body) and the rule must not fire.
 
 ## 4. (1) The stage interface
 
@@ -921,11 +1028,11 @@ families; C: SelectMany, joins, GroupBy, ordering; B: the Runtime types and the 
 |---|---|---|---|---|
 | 0 | this document; the freeze decision on LINQ-100 | | | |
 | G | gate-heal (10.3a): the ReflectionGate scans the generated helper source too, with a planted-violation control; the `Fill` emission and any other emitted `GetType(` fixed by the rule of 3.4 | | | B or C |
-| 1a | `src/Core`, `src/Roslyn`, `src/Emit`, `src/Runtime`, `src/Package` project files, the test projects, the Composer dependency (pinned 0.7.1) with its notices entry, the dependency-direction test with its planted-violation control | | LINQ-16 (a restore path and lockfile for packages; the tree is package-free today) | A |
+| 1a | `src/Core`, `src/Roslyn`, `src/Emit`, `src/Runtime`, `src/Package` project files, the test projects, the Composer dependency (pinned 0.7.1) with its notices entry, the dependency-direction test with its planted-violation control, `tests/Runtime.Tests` with its first test (2.1) | | LINQ-16 (a restore path and lockfile for packages; the tree is package-free today) | A |
 | 1b | the `Program` language and its interpreter test, `ComposerLowering`, `NameAllocator`, `LabelAllocator`, `EmittedQuery`, the contract document `docs/emitter-api.md` and `ContractVersion` 1, the lowering property tests, one trivial site built by `PlanBuilder` in the tests; the measurements of 8.7 | | 1a | A |
-| 1c | the Roslyn front: `PlanReader`, `SourceClassifier` (taxonomy and `NonGenericOfType` moved), `OperandPolicy` (`PureOperands.cs` moved), `LambdaSlots` + `LambdaInliner` moved, nested sites (2.6), type parameters (8.1); a dry-run report field naming the BCL class chain of every site | `QueryPlanner.PureOperands.cs`; the moved taxonomy in `ListPartition.cs` | 1b | A |
+| 1c | the Roslyn front: `PlanReader`, `SourceClassifier` (taxonomy and `NonGenericOfType` moved), `OperandPolicy` (`PureOperands.cs` moved), `LambdaSlots` + `LambdaInliner` moved, `PredicateFacts` (the structured predicate fact of 3.6, built from what `VectorExpression` checks today) and the Core fact types, `tests/Roslyn.Tests` with the negative controls of 3.6, nested sites (2.6), type parameters (8.1); a dry-run report field naming the BCL class chain of every site | `QueryPlanner.PureOperands.cs`; the moved taxonomy in `ListPartition.cs` | 1b | A |
 | 1d | the ladders `Count`, `Any`, `First*`, `Last*`, `ElementAt*`, `Contains`, `ToArray`, `ToList`, `TryGetNonEnumeratedCount`; leaves array / `List<T>` / sealed user collection / opaque; `Where`, `Select`; the Runtime types they call; the evidence port; **the dispatch line, last** (placed after `TryVectorPredicate` and `TryChunkCount`) | the arms of the old shared loop that become unreachable for these chains, none of the `*Terminals` files | 1c | A (B: Runtime `ArrayBuilder`) |
-| 2 | stream terminals and numeric rules: `Sum`, `Min`, `Max`, `Average`, `Aggregate`, `All`, `Single*`, `MinBy`, `MaxBy`, `ToHashSet`, `ToDictionary`, `SequenceEqual`, `ToLookup`; the vector elision | `QueryPlanner.Vector.cs`, `SequenceEqualTerminal.cs`; the old call of `TryVectorPredicate` (the dispatch line moves up) | 1d | B (elision), A |
+| 2 | stream terminals and numeric rules: `Sum`, `Min`, `Max`, `Average`, `Aggregate`, `All`, `Single*`, `MinBy`, `MaxBy`, `ToHashSet`, `ToDictionary`, `SequenceEqual`, `ToLookup`; the vector elision (3.6: the Core rule, the vector nodes of the `Program` language and their lowering, the interpreter and trace tests) | `QueryPlanner.Vector.cs`, `SequenceEqualTerminal.cs`; the old call of `TryVectorPredicate` (the dispatch line moves up) | 1d | B (elision), A |
 | 3a | `Append`, `Prepend`, `DefaultIfEmpty` with `Phases` and the empty-array forms; the measured consumer-shape example of 3.3 | `AppendTerminals`, `DefaultTerminals`, `SelectAppendTerminals`; the Append, Prepend and DefaultIfEmpty arms of `StageTerminals` and `SelectStageTerminals` | 2 | A |
 | 3b | `Concat2`/`ConcatN`, `ConcatIterator.ToList`, `Select` over `IList` and enumerable sources with Concat | `ConcatTerminals`, `ConcatManyTerminals`, `SelectStageTerminals`, `StageTerminals` | 3a | A |
 | 4 | `Skip`, `Take`, `Take(Range)`, **`TakeLast`** (the whole `TakeRangeFromEndIterator` rule: the count of a countable source, the queue otherwise; `TryRewriteListPartition` and `PartitionWindow` handle `TakeLast` runs over arrays and lists, so it must be registered before they go), `IListSkipTake`, `IEnumerableSkipTake`, skip-take select, hooks on every registered node, the `Index` overloads of `ElementAt` | `WindowConcatTerminals`, `TryRewriteListPartition` and its terminals, the range and `ElementAt(Index)` blocks | 3b | A |
