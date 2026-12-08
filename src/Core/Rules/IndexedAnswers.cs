@@ -14,6 +14,9 @@ internal static class IndexedAnswers
 
     private static Expr Count(AnswerContext c, IterNode node) => new ReadCount(c.SourceRef, Kind(node));
 
+    /// <summary>The cheap count of an indexed select: the length of the array or the Count of the list it reads, no selector called.</summary>
+    internal static Expr CountOf(AnswerContext c, IterNode node) => Count(c, node);
+
     private static Expr At(AnswerContext c, IterNode node, Expr index) => new ReadAt(c.SourceRef, index, Kind(node));
 
     private static Expr Selected(AnswerContext c, IterNode node, Expr index) => AnswerContext.Select(node.Selectors, At(c, node, index));

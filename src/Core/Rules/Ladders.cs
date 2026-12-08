@@ -20,32 +20,7 @@ public sealed class RuleStop(Reason? reason, string? outOfScope) : Exception(rea
 internal static class Ladders
 {
     internal static (Folded Folded, string Rung) Compile(AnswerContext c, Resolved resolved)
-    {
-        if (resolved.Top != null) AppendPrependRules(c, resolved.Top);
-        return resolved.Top == null ? BareSource(c) : OverChain(c, resolved.Top);
-    }
-
-    // AppendPrepend.SpeedOpt.cs: the iterator answers GetCount, ToArray, ToList, TryGetFirst, TryGetLast, TryGetElementAt and Contains itself (and so Count, Any, First, Last, ElementAt, Contains, ToArray, ToList and the capacity of ToDictionary), by the run-time
-    // class of what it wraps; those answers are not written yet, so the old planner keeps them. Every other terminal reads it through its enumerator. A Select over it is an IEnumerableSelectIterator, which hands the same questions to it.
-    private static void AppendPrependRules(AnswerContext c, IterNode top)
-    {
-        var any = false;
-        for (var node = top; node != null; node = node.Inner) any |= node.IsAppendPrepend;
-        if (!any) return;
-        for (var node = top; node != null; node = node.Inner)
-        {
-            if (node.IsAppendPrepend)
-            {
-                for (var wrapped = node.Inner; wrapped != null; wrapped = wrapped.Inner)
-                    if (wrapped.IsAppendPrepend) throw new RuleStop(new Reason(new BclRef("AppendPrepend.cs", "AppendPrependIterator.MoveNext"), "an Append or a Prepend over a sequence that holds another one is read through two nested enumerators, which the one loop of the phases does not write yet"), null);
-                var plain = ReferenceEquals(node, top) && c.Plan.Terminal is ToArrayT or ToListT or ToDictionaryT;
-                if (plain) throw new RuleStop(new Reason(new BclRef("AppendPrepend.SpeedOpt.cs", node.Class == BclClass.AppendPrepend1Iterator ? "AppendPrepend1Iterator" : "AppendPrependN"), "the iterator answers this terminal from its own ToArray and ToList overrides (and the capacity of ToDictionary from GetCount(true)), which depend on the run-time class of the sequence it wraps; they are not written yet"), null);
-                return;
-            }
-            if (node.Inner != null && !(node.Class == BclClass.IEnumerableWhereIterator && node.Selectors.IsEmpty))
-                throw new RuleStop(new Reason(new BclRef("Select.SpeedOpt.cs", "IEnumerableSelectIterator"), "a Select over an Append or a Prepend hands GetCount, TryGetFirst, TryGetLast and TryGetElementAt to the iterator it selects over, which are not written yet"), null);
-        }
-    }
+        => resolved.Top == null ? BareSource(c) : OverChain(c, resolved.Top);
 
     private static (Folded, string) OverChain(AnswerContext c, IterNode top) => top.IsAppendPrepend && AppendPrependAnswers.Answers(c.Plan.Terminal) ? AppendPrependAnswers.Compile(c, top) : c.Plan.Terminal switch
     {
@@ -66,7 +41,10 @@ internal static class Ladders
         ExtremeByT t => (Streams.Fold(c, top, ListAccess.Enumerator, ExtremeByConsumer(c, t, AnswerContext.T(top.Output))), (t.Max ? "MaxBy" : "MinBy") + ": the loop over the iterator's enumerator"),
         AggregateT t => (Streams.Fold(c, top, ListAccess.Enumerator, AggregateConsumer(c, t, top.Output)), "Aggregate: the loop over the iterator's enumerator"),
         ToHashSetT t => (Streams.Fold(c, top, ListAccess.Enumerator, new ConsumeToHashSet(AnswerContext.T(top.Output), t.Comparer == null ? null : c.ValueRef)), "ToHashSet: new HashSet(source), the enumerator of the iterator"),
+        ToDictionaryT t when top.IsSelectOverAppendPrepend => AppendPrependAnswers.ToDictionary(c, top, t),
         ToDictionaryT t => (Streams.Fold(c, top, ListAccess.Enumerator, DictionaryConsumer(c, t, top.IsIndexedSelect ? new ReadCount(c.SourceRef, top.IsArray ? SourceKind.Array : SourceKind.List) : null)), "ToDictionary: " + (top.IsIndexedSelect ? "the cheap count of the iterator, then the enumerator" : "no cheap count, the enumerator of the iterator")),
+        ToArrayT when top.IsSelectOverAppendPrepend => AppendPrependAnswers.ToArray(c, top),
+        ToListT when top.IsSelectOverAppendPrepend => AppendPrependAnswers.ToList(c, top),
         ToArrayT => ToCollection(c, top, array: true),
         ToListT => ToCollection(c, top, array: false),
         _ => throw new RuleStop(null, "the terminal is not registered"),
@@ -107,8 +85,8 @@ internal static class Ladders
     private static Consumer ExtremeByConsumer(AnswerContext c, ExtremeByT t, TypeRef element) =>
         new ConsumeExtremeBy(t.Max, t.KeySelector.Id, AnswerContext.T(t.Key), element, t.KeyAcceptsNull, t.ElementAcceptsNull, t.Comparer == null ? null : c.ValueRef);
 
-    private static Consumer DictionaryConsumer(AnswerContext c, ToDictionaryT t, Expr? count) =>
-        new ConsumeToDictionary(t.KeySelector.Id, t.ElementSelector?.Id, AnswerContext.T(t.Key), AnswerContext.T(t.Value), t.Comparer == null ? null : c.ValueRef, count);
+    internal static Consumer DictionaryConsumer(AnswerContext c, ToDictionaryT t, Expr? count, bool mayBeAbsent = false) =>
+        new ConsumeToDictionary(t.KeySelector.Id, t.ElementSelector?.Id, AnswerContext.T(t.Key), AnswerContext.T(t.Value), t.Comparer == null ? null : c.ValueRef, count, mayBeAbsent);
 
     private static Consumer AggregateConsumer(AnswerContext c, AggregateT t, ElementType item)
     {
@@ -123,16 +101,17 @@ internal static class Ladders
         ? (IndexedAnswers.GetCount(c, top), "Iterator.GetCount(onlyIfCheap: false): the selector of every element")
         : (Streams.Fold(c, top, ListAccess.Span, new ConsumeCount()), "Iterator.GetCount(onlyIfCheap: false)");
 
-    private static (Folded, string) Any(AnswerContext c, IterNode top) => top.IsIndexedSelect
+    internal static (Folded, string) Any(AnswerContext c, IterNode top) => top.IsSelectOverAppendPrepend ? AppendPrependAnswers.Any(c, top) : top.IsIndexedSelect
         ? (IndexedAnswers.Any(c, top), "Iterator.GetCount(onlyIfCheap: true)")
         : (Streams.Fold(c, top, ListAccess.Span, new ConsumeAny()), "Iterator.GetCount(onlyIfCheap: true) is -1, then TryGetFirst");
 
-    internal static (Folded, string) First(AnswerContext c, IterNode top, bool orDefault) => top.IsIndexedSelect
+    internal static (Folded, string) First(AnswerContext c, IterNode top, bool orDefault) => top.IsSelectOverAppendPrepend ? AppendPrependAnswers.First(c, top, orDefault) : top.IsIndexedSelect
         ? (IndexedAnswers.First(c, top, orDefault), "Iterator.TryGetFirst")
         : (Streams.Fold(c, top, ListAccess.Span, new ConsumeFirst(orDefault)), "Iterator.TryGetFirst");
 
     internal static (Folded, string) Last(AnswerContext c, IterNode top, bool orDefault)
     {
+        if (top.IsSelectOverAppendPrepend) return AppendPrependAnswers.Last(c, top, orDefault);
         if (top.IsIndexedSelect) return (IndexedAnswers.Last(c, top, orDefault), "Iterator.TryGetLast");
         if ((top.IsArray || top.IsList) && top.HasPredicate) return (BackwardLast(c, top, orDefault), "Iterator.TryGetLast: from the end of the array");
         var consumer = new ConsumeLast(orDefault, ThrowKind.NoElements, AnswerContext.Ids(top.Selectors), AnswerContext.T(top.Output));
@@ -141,6 +120,7 @@ internal static class Ladders
 
     internal static (Folded, string) ElementAt(AnswerContext c, IterNode top, bool orDefault)
     {
+        if (top.IsSelectOverAppendPrepend) return AppendPrependAnswers.ElementAt(c, top, orDefault);
         if (top.IsIndexedSelect) return (IndexedAnswers.ElementAt(c, top, orDefault), "Iterator.TryGetElementAt: by index");
         var consumer = new ConsumeElementAt(c.ValueRef, orDefault, AnswerContext.Ids(top.Selectors), AnswerContext.T(top.Output));
         return (Streams.Fold(c, top, ListAccess.Span, consumer, selectors: false), "Iterator.TryGetElementAt: the enumerator, the selector of the element found");

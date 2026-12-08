@@ -90,8 +90,87 @@ internal static partial class Program
             Outcome($"app-contains-missing-{id}", () => Show(a.Append(7).Append(8).Contains(99))); Value($"app-contains-missing-log-{id}", TakeLog());
             Outcome($"app-contains-select-{id}", () => Show(a.Select(x => ApMap(x)).Prepend(7).Contains(6))); Value($"app-contains-select-log-{id}", TakeLog());
             Outcome($"app-contains-list-{id}", () => Show(list.Append(7).Contains(4))); Value($"app-contains-list-log-{id}", TakeLog());
-            // The ones still with the old planner: ToArray and ToList of the iterator.
+            // LINQ-100 PR 3a-1c: ToArray and ToList of the iterator (an array and a list of the cheap count, the values around the copy of what it wraps; a growth buffer when it has none), the capacity of ToDictionary, a Select over the iterator, an Append
+            // over a sequence that holds another iterator, and a sequence whose class the static type does not tell.
+            var sealedList = new TracedList<int>("tl", a);
+            var views = new IEnumerable<int>[] { seq, list, a, a.Select(x => x), new Queue<int>(a) };
             Outcome($"app-toarray-{id}", () => Show(a.Prepend(7).Append(3).ToArray())); Value($"app-toarray-log-{id}", TakeLog());
+            Outcome($"app-toarray-append-{id}", () => Show(a.Append(7).ToArray())); Value($"app-toarray-append-log-{id}", TakeLog());
+            Outcome($"app-toarray-prepend-{id}", () => Show(a.Prepend(7).ToArray())); Value($"app-toarray-prepend-log-{id}", TakeLog());
+            Outcome($"app-toarray-many-{id}", () => Show(a.Append(7).Prepend(1).Append(8).Prepend(2).ToArray())); Value($"app-toarray-many-log-{id}", TakeLog());
+            Outcome($"app-toarray-where-{id}", () => Show(a.Where(x => ApTest(x)).Prepend(7).ToArray())); Value($"app-toarray-where-log-{id}", TakeLog());
+            Outcome($"app-toarray-select-{id}", () => Show(a.Select(x => ApMap(x)).Append(7).Append(8).ToArray())); Value($"app-toarray-select-log-{id}", TakeLog());
+            Outcome($"app-toarray-list-{id}", () => Show(list.Prepend(7).Append(3).ToArray())); Value($"app-toarray-list-log-{id}", TakeLog());
+            Outcome($"app-toarray-list-select-{id}", () => Show(list.Select(x => ApMap(x)).Append(3).ToArray())); Value($"app-toarray-list-select-log-{id}", TakeLog());
+            Outcome($"app-toarray-subclass-{id}", () => Show(view.Append(7).ToArray())); Value($"app-toarray-subclass-log-{id}", TakeLog());
+            Outcome($"app-toarray-sealed-{id}", () => Show(sealedList.Prepend(7).ToArray())); Value($"app-toarray-sealed-log-{id}", TakeLog());
+            Outcome($"app-toarray-sequence-{id}", () => Show(seq.Append(7).ToArray())); Value($"app-toarray-sequence-log-{id}", TakeLog());
+            Outcome($"app-toarray-lazy-{id}", () => Show(ApSequence(a).Prepend(7).Append(3).ToArray())); Value($"app-toarray-lazy-log-{id}", TakeLog());
+            Outcome($"app-tolist-append-{id}", () => ApCap(a.Append(7).ToList())); Value($"app-tolist-append-log-{id}", TakeLog());
+            Outcome($"app-tolist-prepend-{id}", () => ApCap(a.Prepend(7).ToList())); Value($"app-tolist-prepend-log-{id}", TakeLog());
+            Outcome($"app-tolist-many-{id}", () => ApCap(a.Append(7).Prepend(1).Append(8).Prepend(2).ToList())); Value($"app-tolist-many-log-{id}", TakeLog());
+            Outcome($"app-tolist-where-{id}", () => ApCap(a.Where(x => ApTest(x)).Prepend(7).Append(6).ToList())); Value($"app-tolist-where-log-{id}", TakeLog());
+            Outcome($"app-tolist-select-{id}", () => ApCap(a.Select(x => ApMap(x)).Append(7).ToList())); Value($"app-tolist-select-log-{id}", TakeLog());
+            Outcome($"app-tolist-list-{id}", () => ApCap(list.Prepend(7).Append(3).ToList())); Value($"app-tolist-list-log-{id}", TakeLog());
+            Outcome($"app-tolist-subclass-{id}", () => ApCap(view.Append(7).ToList())); Value($"app-tolist-subclass-log-{id}", TakeLog());
+            Outcome($"app-tolist-sealed-{id}", () => ApCap(sealedList.Prepend(7).Append(3).ToList())); Value($"app-tolist-sealed-log-{id}", TakeLog());
+            Outcome($"app-tolist-sequence-{id}", () => ApCap(seq.Append(7).ToList())); Value($"app-tolist-sequence-log-{id}", TakeLog());
+            Outcome($"app-tolist-lazy-{id}", () => ApCap(ApSequence(a).Append(7).Prepend(2).ToList())); Value($"app-tolist-lazy-log-{id}", TakeLog());
+            Outcome($"app-todictionary-{id}", () => ApDictionary(a.Append(7).ToDictionary(x => ApKey(x)))); Value($"app-todictionary-log-{id}", TakeLog());
+            Outcome($"app-todictionary-prepend-{id}", () => ApDictionary(a.Prepend(7).Append(8).ToDictionary(x => ApKey(x), x => ApMap(x)))); Value($"app-todictionary-prepend-log-{id}", TakeLog());
+            Outcome($"app-todictionary-where-{id}", () => ApDictionary(a.Where(x => ApTest(x)).Prepend(7).ToDictionary(x => ApKey(x)))); Value($"app-todictionary-where-log-{id}", TakeLog());
+            Outcome($"app-todictionary-select-{id}", () => ApDictionary(a.Select(x => ApMap(x)).Append(7).ToDictionary(x => ApKey(x)))); Value($"app-todictionary-select-log-{id}", TakeLog());
+            Outcome($"app-todictionary-list-{id}", () => ApDictionary(list.Append(7).ToDictionary(x => ApKey(x)))); Value($"app-todictionary-list-log-{id}", TakeLog());
+            Outcome($"app-todictionary-sequence-{id}", () => ApDictionary(seq.Append(7).ToDictionary(x => ApKey(x)))); Value($"app-todictionary-sequence-log-{id}", TakeLog());
+            Outcome($"app-selectover-count-{id}", () => Show(a.Append(7).Select(x => ApMap(x)).Count())); Value($"app-selectover-count-log-{id}", TakeLog());
+            Outcome($"app-selectover-any-{id}", () => Show(a.Append(7).Select(x => ApMap(x)).Any())); Value($"app-selectover-any-log-{id}", TakeLog());
+            Outcome($"app-selectover-any-where-{id}", () => Show(a.Where(x => ApTest(x)).Append(7).Select(x => ApMap(x)).Any())); Value($"app-selectover-any-where-log-{id}", TakeLog());
+            Outcome($"app-selectover-first-{id}", () => Show(a.Append(7).Select(x => ApMap(x)).First())); Value($"app-selectover-first-log-{id}", TakeLog());
+            Outcome($"app-selectover-first-prepend-{id}", () => Show(a.Prepend(7).Select(x => ApMap(x)).First())); Value($"app-selectover-first-prepend-log-{id}", TakeLog());
+            Outcome($"app-selectover-first-many-{id}", () => Show(a.Prepend(7).Append(1).Select(x => ApMap(x)).FirstOrDefault())); Value($"app-selectover-first-many-log-{id}", TakeLog());
+            Outcome($"app-selectover-last-{id}", () => Show(a.Append(7).Select(x => ApMap(x)).Last())); Value($"app-selectover-last-log-{id}", TakeLog());
+            Outcome($"app-selectover-last-prepend-{id}", () => Show(a.Prepend(7).Select(x => ApMap(x)).Last())); Value($"app-selectover-last-prepend-log-{id}", TakeLog());
+            Outcome($"app-selectover-last-list-{id}", () => Show(list.Prepend(7).Select(x => ApMap(x)).Last())); Value($"app-selectover-last-list-log-{id}", TakeLog());
+            Outcome($"app-selectover-elementat-{id}", () => Show(a.Prepend(7).Select(x => ApMap(x)).ElementAt(2))); Value($"app-selectover-elementat-log-{id}", TakeLog());
+            Outcome($"app-selectover-elementat-zero-{id}", () => Show(a.Append(7).Select(x => ApMap(x)).ElementAt(0))); Value($"app-selectover-elementat-zero-log-{id}", TakeLog());
+            Outcome($"app-selectover-elementat-out-{id}", () => Show(a.Append(7).Select(x => ApMap(x)).ElementAtOrDefault(9))); Value($"app-selectover-elementat-out-log-{id}", TakeLog());
+            Outcome($"app-selectover-toarray-{id}", () => Show(a.Append(7).Select(x => ApMap(x)).ToArray())); Value($"app-selectover-toarray-log-{id}", TakeLog());
+            Outcome($"app-selectover-toarray-where-{id}", () => Show(a.Where(x => ApTest(x)).Prepend(7).Select(x => ApMap(x)).ToArray())); Value($"app-selectover-toarray-where-log-{id}", TakeLog());
+            Outcome($"app-selectover-tolist-{id}", () => ApCap(list.Prepend(7).Select(x => ApMap(x)).ToList())); Value($"app-selectover-tolist-log-{id}", TakeLog());
+            Outcome($"app-selectover-tolist-where-{id}", () => ApCap(a.Where(x => ApTest(x)).Append(7).Select(x => ApMap(x)).ToList())); Value($"app-selectover-tolist-where-log-{id}", TakeLog());
+            Outcome($"app-selectover-todictionary-{id}", () => ApDictionary(a.Append(7).Select(x => ApMap(x)).ToDictionary(x => ApKey(x)))); Value($"app-selectover-todictionary-log-{id}", TakeLog());
+            Outcome($"app-selectover-contains-{id}", () => Show(a.Append(7).Select(x => ApMap(x)).Contains(14))); Value($"app-selectover-contains-log-{id}", TakeLog());
+            Outcome($"app-selectover-sum-{id}", () => Show(a.Prepend(7).Select(x => ApMap(x)).Select(x => x + 1).Sum())); Value($"app-selectover-sum-log-{id}", TakeLog());
+            Outcome($"app-nested-count-{id}", () => Show(a.Append(1).Where(x => ApTest(x)).Append(2).Count())); Value($"app-nested-count-log-{id}", TakeLog());
+            Outcome($"app-nested-any-{id}", () => Show(a.Prepend(1).Select(x => ApMap(x)).Prepend(2).Any())); Value($"app-nested-any-log-{id}", TakeLog());
+            Outcome($"app-nested-first-{id}", () => Show(a.Append(1).Select(x => ApMap(x)).Append(2).First())); Value($"app-nested-first-log-{id}", TakeLog());
+            Outcome($"app-nested-last-{id}", () => Show(a.Prepend(1).Select(x => ApMap(x)).Prepend(2).Last())); Value($"app-nested-last-log-{id}", TakeLog());
+            Outcome($"app-nested-elementat-{id}", () => Show(a.Prepend(1).Where(x => ApTest(x)).Prepend(2).ElementAt(1))); Value($"app-nested-elementat-log-{id}", TakeLog());
+            Outcome($"app-nested-contains-{id}", () => Show(a.Append(1).Select(x => ApMap(x)).Append(2).Contains(6))); Value($"app-nested-contains-log-{id}", TakeLog());
+            Outcome($"app-nested-toarray-{id}", () => Show(a.Append(1).Select(x => ApMap(x)).Append(2).ToArray())); Value($"app-nested-toarray-log-{id}", TakeLog());
+            Outcome($"app-nested-toarray-where-{id}", () => Show(a.Prepend(3).Where(x => ApTest(x)).Prepend(4).Append(5).ToArray())); Value($"app-nested-toarray-where-log-{id}", TakeLog());
+            Outcome($"app-nested-tolist-{id}", () => ApCap(list.Prepend(1).Select(x => ApMap(x)).Append(2).ToList())); Value($"app-nested-tolist-log-{id}", TakeLog());
+            Outcome($"app-nested-tolist-where-{id}", () => ApCap(a.Prepend(3).Where(x => ApTest(x)).Prepend(4).ToList())); Value($"app-nested-tolist-where-log-{id}", TakeLog());
+            Outcome($"app-nested-sum-{id}", () => Show(a.Prepend(3).Select(x => ApMap(x)).Append(4).Select(x => x + 1).Append(5).Sum())); Value($"app-nested-sum-log-{id}", TakeLog());
+            Outcome($"app-nested-todictionary-{id}", () => ApDictionary(a.Append(1).Select(x => ApMap(x)).Append(2).ToDictionary(x => ApKey(x)))); Value($"app-nested-todictionary-log-{id}", TakeLog());
+            // A sequence whose class the static type does not tell: a lazy sequence, a List, an array, a select over an array, a Queue.
+            for (var v = 0; v < views.Length; v++)
+            {
+                var probe = views[v];
+                var kind = "v" + v;
+                Outcome($"app-view-toarray-{kind}-{id}", () => Show(probe.Append(7).ToArray())); Value($"app-view-toarray-log-{kind}-{id}", TakeLog());
+                Outcome($"app-view-toarray-prepend-{kind}-{id}", () => Show(probe.Prepend(7).Append(8).ToArray())); Value($"app-view-toarray-prepend-log-{kind}-{id}", TakeLog());
+                Outcome($"app-view-contains-{kind}-{id}", () => Show(probe.Append(7).Contains(3))); Value($"app-view-contains-log-{kind}-{id}", TakeLog());
+                Outcome($"app-view-tolist-{kind}-{id}", () => ApCap(probe.Append(7).ToList())); Value($"app-view-tolist-log-{kind}-{id}", TakeLog());
+            }
         }
     }
+
+    private static int apCalls;
+
+    private static int ApKey(int x) { FamilyLog.Log.Add("k" + x); return apCalls++; }
+
+    private static string ApCap(List<int> list) => Show(list) + "#" + list.Capacity;
+
+    private static string ApDictionary<TValue>(Dictionary<int, TValue> dictionary) => Show(dictionary.Select(p => p.Key + "=" + p.Value)) + "#" + dictionary.EnsureCapacity(0);
 }

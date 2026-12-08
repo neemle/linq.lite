@@ -58,7 +58,7 @@ public static class Resolver
 
     private static IterNode Select(Source source, IterNode? node, LambdaSlot selector)
     {
-        if (node is { IsAppendPrepend: true }) return new IterNode(BclClass.IEnumerableSelectIterator, node.Output, selector.Output, [], [selector], source, node);
+        if (node is { IsAppendPrepend: true }) return new IterNode(BclClass.IteratorSelectIterator, node.Output, selector.Output, [], [selector], source, node);
         if (node == null) return new IterNode(SelectOver(source), source.Element, selector.Output, [], [selector], source);
         if (node.IsSelectFamily || node.Class is BclClass.ArrayWhereSelectIterator or BclClass.ListWhereSelectIterator or BclClass.IEnumerableWhereSelectIterator)
             return node with { Selectors = node.Selectors.Add(selector), Output = selector.Output };

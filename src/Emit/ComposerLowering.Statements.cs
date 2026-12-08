@@ -26,6 +26,10 @@ public sealed partial class ComposerLowering
             case SetTrim trim: output.Add(Cs.Statement(Cs.Id(LocalName(trim.Set)).Member("TrimExcess").Call())); break;
             case DisposeEnumerator dispose: output.Add(Cs.Statement(Cs.Id(LocalName(dispose.Enumerator)).Member("Dispose").Call())); break;
             case ListAdd add: output.Add(Cs.Statement(Cs.Id(LocalName(add.List)).Member("Add").Call(Lower(add.Value)))); break;
+            case CopyToArray copy: output.Add(Cs.Statement(Lower(copy.Collection).Member("CopyTo").Call(Lower(copy.Array), Lower(copy.Index)))); break;
+            case ListAddRange range: output.Add(Cs.Statement(Cs.Id(LocalName(range.List)).Member("AddRange").Call(new CsExpression(ExpressionKind.Cast, "", new[] { Lower(range.Source) }) { Type = Cs.RawType($"global::System.Collections.Generic.IEnumerable<{range.Element.Display}>") }))); break;
+            case ListSetCount set: output.Add(Cs.Statement(Cs.RawExpression("global::System.Runtime.InteropServices.CollectionsMarshal.SetCount").Call(Cs.Id(LocalName(set.List)), Lower(set.Count)))); break;
+            case ListWriteAt write: output.Add(Cs.Statement(Cs.Assign(Index(Cs.RawExpression("global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan").Call(Cs.Id(LocalName(write.List))), Lower(write.Index)), Lower(write.Value)))); break;
             case BuilderAdd add: output.Add(Cs.Statement(Cs.Id(LocalName(add.Builder)).Member("Add").Call(Lower(add.Value)))); break;
             case BuilderDispose dispose: output.Add(Cs.Statement(Cs.Id(LocalName(dispose.Builder)).Member("Dispose").Call())); break;
             default: throw new InvalidOperationException("the lowering has no case for the statement " + statement.ToString());

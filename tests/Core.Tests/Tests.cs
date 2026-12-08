@@ -26,7 +26,7 @@ internal static class Tests
         ("planted control: a SequenceEqual that takes the enumerators in the other order, or a ToDictionary that adds the element first, differs from System.Linq", CollectionPlanted),
         ("the Append and Prepend programs equal System.Linq in answer and trace (every chain of Where, Select, Append and Prepend up to three steps, the terminals that read the iterator's enumerator) for an array, a list and a sealed list source", () => AppendEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
         ("the Append and Prepend programs equal System.Linq for an opaque source over every run-time class, for the combinations the registry holds", () => AppendEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
-        ("the terminals that AppendPrepend answers by its own overrides are declined with the BCL file, and a Select over it is declined for the iterator it selects over", AppendDeclined),
+        ("the answers of the AppendPrepend iterator are written for every source whose class the static type tells, and declined with the BCL file for the ones that depend on the class of a source that it does not", AppendDeclined),
         ("planted control: a generic Min that takes the other comparison, an Aggregate that folds in the other order, differ from System.Linq", GenericPlanted),
         ("planted control: a numeric program that sums without the first item's special case, or compares the other way, differs from System.Linq", NumericPlanted),
         ("a combination the BCL does not treat alike for every class of an opaque source is declined with the BCL file, and a chain with nothing to fuse is out of scope", Declines),
@@ -123,13 +123,24 @@ internal static class Tests
 
     private static void AppendDeclined()
     {
-        foreach (var spec in AppendDifferential.All(StaticSource.Array).Where(s => s.Declined && s.Shape.EndsWith('A') && s.Shape.Count(c => c is 'A' or 'P') == 1))
+        // Every plan over a source whose class the static type tells is compiled: the answers of the iterator are written for the sources that the static type fixes (an array, a List, a sealed list), a select over it included.
+        foreach (var spec in AppendDifferential.All(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList))
         {
             var outcome = Neemle.LinqLite.Core.Application.SiteCompiler.Compile(spec.Plan());
-            Harness.Require(outcome is Neemle.LinqLite.Core.Application.Declined { Reason.Source.File: "AppendPrepend.SpeedOpt.cs" }, spec + " was not declined for AppendPrepend.SpeedOpt.cs: " + outcome.GetType().Name);
+            Harness.Require(outcome is Neemle.LinqLite.Core.Application.Compiled, spec + " was not compiled: " + outcome.GetType().Name);
         }
-        var selected = Neemle.LinqLite.Core.Application.SiteCompiler.Compile(PlanBuilder.From(new ArraySource(new ElementType("int"))).Append().Select(new ElementType("int")).Aggregate());
-        Harness.Require(selected is Neemle.LinqLite.Core.Application.Declined { Reason.Source.File: "Select.SpeedOpt.cs" }, "a Select over an Append was not declined: " + selected.GetType().Name);
+        // Over a source whose class it does not tell, what the iterator answers by asking the sequence for its first item, its last item or an element, or for its count (as the capacity of a dictionary), is declined with the BCL file: it depends on
+        // whether the object is a private iterator of System.Linq, which generated code cannot ask. The registry is bypassed to reach the rules.
+        Neemle.LinqLite.Core.Rules.Registry.TrustOpaque = true;
+        try
+        {
+            foreach (var spec in AppendDifferential.All(StaticSource.OpaqueEnumerable).Where(s => s.Shape is "A" or "P" or "AA" && s.Case is "First" or "Last" or "ElementAt" or "Dict-kn" or "FirstOrDefault"))
+            {
+                var outcome = Neemle.LinqLite.Core.Application.SiteCompiler.Compile(spec.Plan());
+                Harness.Require(outcome is Neemle.LinqLite.Core.Application.Declined { Reason.Source.File: "AppendPrepend.SpeedOpt.cs" or "ToCollection.cs" }, spec + " was not declined for the BCL file: " + outcome.GetType().Name);
+            }
+        }
+        finally { Neemle.LinqLite.Core.Rules.Registry.TrustOpaque = false; }
     }
 
     private static void GenericEqual(params StaticSource[] sources)
