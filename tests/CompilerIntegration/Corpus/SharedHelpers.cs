@@ -4,16 +4,14 @@ using System.Diagnostics.Tracing;
 using System.Linq;
 using System;
 
-// Types and helpers that several case files use; moved out of the case files (their lines left blank there, so no site moved) so each case file can be compiled in a shard of its own.
+// Types and helpers that several case files use, so that every case file is self-contained and can be compiled in a shard of its own.
 
-// from FamilyCases.cs
 internal static class FamilyLog
 {
     internal static readonly List<string> Log = new();
     internal static string Take() { var text = string.Join(",", Log); Log.Clear(); return text; }
 }
 
-// from FamilyCases.cs
 internal sealed class TracedSource<T> : IEnumerable<T>
 {
     private readonly string name;
@@ -28,20 +26,16 @@ internal sealed class TracedSource<T> : IEnumerable<T>
     }
 }
 
-// from FamilyCases.cs
 internal sealed class TraceComparer : IEqualityComparer<int>
 {
     public bool Equals(int x, int y) { FamilyLog.Log.Add("eq" + x + "," + y); return x % 10 == y % 10; }
     public int GetHashCode(int value) { FamilyLog.Log.Add("hash" + value); return value % 10; }
 }
 
-// from NumericCases.cs
 internal sealed record Num(int I, long L, float F, double D, decimal M, int? NI, long? NL, float? NF, double? ND, decimal? NM);
 
-// from ReviewCases.cs
 internal sealed class ReviewProbe : Exception { }
 
-// from ReviewCases.cs
 internal sealed class PoolWatch : EventListener
 {
     private int thread;
@@ -63,9 +57,7 @@ internal sealed class PoolWatch : EventListener
 
 internal static partial class Program
 {
-    // from FamilyCases.cs
     static void ErrorP(string name, Action action) { try { action(); Console.WriteLine(name + ":none"); } catch (ArgumentException e) { Console.WriteLine(name + ":" + (e is ArgumentNullException ? "ArgumentNullException" : e is ArgumentOutOfRangeException ? "ArgumentOutOfRangeException" : "ArgumentException") + "(" + e.ParamName + ")"); } }
-    // from FamilyCases.cs
     static string Pooled(PoolWatch watch, Func<object> query)
     {
         string text;
@@ -75,14 +67,12 @@ internal static partial class Program
         finally { watch.End(); }
         return text + "|balanced=" + (watch.Rents == watch.Returns);
     }
-    // from DictionaryCases.cs
     static string Pairs(IEnumerable entries)
     {
         var text = new System.Text.StringBuilder();
         foreach (var entry in entries) text.Append(entry).Append(';');
         return text.ToString();
     }
-    // from NumericCases.cs
     static void Outcome(string name, Func<object> action)
     {
         try { Console.WriteLine(name + ":" + Convert.ToString(action(), System.Globalization.CultureInfo.InvariantCulture)); }
@@ -92,6 +82,7 @@ internal static partial class Program
             Console.WriteLine(name + ":" + kind + (e is ArgumentException argument ? "(" + argument.ParamName + ")" : ""));
         }
     }
-    // from Batch18Cases.cs
     static string TakeLog() => FamilyLog.Take();
+    // Logs the tag and the value, then returns the value: lets a lambda trace itself without changing what it computes.
+    static int T(string tag, int value) { FamilyLog.Log.Add(tag + value); return value; }
 }

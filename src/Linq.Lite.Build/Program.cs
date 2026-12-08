@@ -67,7 +67,12 @@ foreach (var tree in compilation.SyntaxTrees.Where(t => engine.RewrittenPaths.Co
     File.WriteAllText(Path.Combine(output, name + ".rewritten.cs"), tree.GetRoot().ToFullString());
 }
 if (engine.Helpers.Count != 0)
-    compilation = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(engine.GeneratedSource(engine.Helpers), parse, "LinqLiteGenerated.g.cs", Encoding.UTF8));
+{
+    // The helper source is written beside the rewritten files (the MSBuild host writes the same name), so the reflection gate scans what the host generated, not only the files it rewrote.
+    var generated = engine.GeneratedSource(engine.Helpers);
+    File.WriteAllText(Path.Combine(output, "LinqLiteGenerated.rewritten.cs"), "#pragma warning disable CS0162, CS0164, CS0219\n" + generated, new UTF8Encoding(false));
+    compilation = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(generated, parse, "LinqLiteGenerated.g.cs", Encoding.UTF8));
+}
 if (mode == "Strict")
 {
     engine.Compilation = compilation;
