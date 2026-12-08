@@ -1703,8 +1703,11 @@ internal static partial class QueryPlanner
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
             var constraints = TypeConstraints();
             var keySequence = sourceType is IArrayTypeSymbol ? "__source" : $"(global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>)__source";
+            // The keys are ints computed by a pure lambda over an array: the set is the bitmap over the range of the keys (a first pass finds the range; the lambda cannot be observed running twice).
+            var intKeys = sourceType is IArrayTypeSymbol { Rank: 1 } && steps[0].Method.TypeArguments[1].SpecialType == SpecialType.System_Int32 && steps[0].Args[0].Expression is LambdaExpressionSyntax pureKey1 && DeferredPlanner.PureLambda(pureKey1, model);
             helper = $"internal static int Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); " +
-                $"var __keySet = new global::System.Collections.Generic.HashSet<{TypeName(steps[0].Method.TypeArguments[1])}>(); foreach (var __value in {keySequence}) {{ __keySet.Add(__arg0_0(__value)); }} return __keySet.Count; }}";
+                (intKeys ? $"int __lo = int.MaxValue, __hi = int.MinValue; foreach (var __value in __source) {{ int __key = __arg0_0(__value); if (__key < __lo) __lo = __key; if (__key > __hi) __hi = __key; }} var __keySet = global::LinqLiteIntSet.ForKeys(__lo, __hi, __source.Length); int __count = 0; foreach (var __value in __source) {{ if (__keySet.Add(__arg0_0(__value))) __count++; }} return __count; }}"
+                : $"var __keySet = new global::System.Collections.Generic.HashSet<{TypeName(steps[0].Method.TypeArguments[1])}>(); foreach (var __value in {keySequence}) {{ __keySet.Add(__arg0_0(__value)); }} return __keySet.Count; }}");
             helper = inliner.InsertInto(helper, id);
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
             reason = "GroupBy(key).Count() over a primitive key: the distinct keys are counted in a set";
@@ -1715,9 +1718,12 @@ internal static partial class QueryPlanner
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
             var constraints = TypeConstraints();
             var keySequence = sourceType is IArrayTypeSymbol ? "__source" : $"(global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>)__source";
+            // The keys are ints computed by a pure lambda over an array: the set is the bitmap over the range of the keys (a first pass finds the range; the lambda cannot be observed running twice).
+            var intKeys = sourceType is IArrayTypeSymbol { Rank: 1 } && steps[0].Method.TypeArguments[1].SpecialType == SpecialType.System_Int32 && steps[0].Args[0].Expression is LambdaExpressionSyntax pureKey2 && DeferredPlanner.PureLambda(pureKey2, model);
             var keyType = TypeName(steps[0].Method.TypeArguments[1]);
             helper = $"internal static {keyType}[] Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); " +
-                $"var __keySet = new global::System.Collections.Generic.HashSet<{keyType}>(); var __result = new global::LinqLiteArrayBuilder<{keyType}>(); try {{ foreach (var __value in {keySequence}) {{ var __key = __arg0_0(__value); if (__keySet.Add(__key)) __result.Add(__key); }} return __result.ToArray(); }} finally {{ __result.Dispose(); }} }}";
+                (intKeys ? $"int __lo = int.MaxValue, __hi = int.MinValue; foreach (var __value in __source) {{ int __key = __arg0_0(__value); if (__key < __lo) __lo = __key; if (__key > __hi) __hi = __key; }} var __keySet = global::LinqLiteIntSet.ForKeys(__lo, __hi, __source.Length); var __result = new global::LinqLiteArrayBuilder<int>(); try {{ foreach (var __value in __source) {{ var __key = __arg0_0(__value); if (__keySet.Add(__key)) __result.Add(__key); }} return __result.ToArray(); }} finally {{ __result.Dispose(); }} }}"
+                : $"var __keySet = new global::System.Collections.Generic.HashSet<{keyType}>(); var __result = new global::LinqLiteArrayBuilder<{keyType}>(); try {{ foreach (var __value in {keySequence}) {{ var __key = __arg0_0(__value); if (__keySet.Add(__key)) __result.Add(__key); }} return __result.ToArray(); }} finally {{ __result.Dispose(); }} }}");
             helper = inliner.InsertInto(helper, id);
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
             reason = "GroupBy(key).Select(g => g.Key).ToArray() over a primitive key: the distinct keys in first-seen order, no groups";
