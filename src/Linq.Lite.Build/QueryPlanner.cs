@@ -99,7 +99,7 @@ internal static partial class QueryPlanner
     }
 
     // Operators whose BCL iterator reports a cheap count to ToDictionary (partitions, concatenations, ordering, ...): the BCL sizes the table from it and reads the source count first.
-    private static readonly string[] CheapCountOperators = ["Skip", "Take", "SkipLast", "TakeLast", "Concat", "Zip", "Append", "Prepend", "DefaultIfEmpty", "Chunk", "Reverse", "Order", "OrderDescending", "OrderBy", "OrderByDescending", "ThenBy", "ThenByDescending", "Cast", "OfType"];
+    private static readonly string[] CheapCountOperators = ["Skip", "Take", "SkipLast", "TakeLast", "Concat", "Append", "Prepend", "DefaultIfEmpty", "Chunk", "Reverse", "Order", "OrderDescending", "OrderBy", "OrderByDescending", "ThenBy", "ThenByDescending", "Cast", "OfType"];
 
     internal static bool IsLinq(ISymbol? symbol) => IsFrameworkLinq(symbol) && symbol is IMethodSymbol { Name: not ("Range" or "Repeat" or "Empty") };
 
@@ -422,6 +422,28 @@ internal static partial class QueryPlanner
                 steps.InsertRange(0, replacementSteps);
             }
         }
+        // Take(range) with a Range held in a variable, directly on an array or a List<T> held in a variable: the same bounds as above, decided when the query runs (Take.cs: the ends of the range are an Index each, from the start or from the end of
+        // a source whose count is known). The empty ranges of TakeRangeFromEndIterator (^0 start, an end from the end that does not leave the start) come out as a window whose end is not past its start.
+        if (steps[0].Method.Name == "Take" && steps[0].Parameters.Length == 1 && steps[0].Parameters[0].Type is { Name: "Range" } rangeVariableType && rangeVariableType.ContainingNamespace.ToDisplayString() == "System" && steps[0].Args.Count == 1 && steps.Count > 1
+            && steps[0].Args[0].Expression is IdentifierNameSyntax rangeName && model.GetSymbolInfo(rangeName).Symbol is ILocalSymbol or IParameterSymbol && Unparenthesized(cursor) is IdentifierNameSyntax rangeSource && model.GetSymbolInfo(rangeSource).Symbol is ILocalSymbol or IParameterSymbol
+            && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)))
+        {
+            var enumerable = model.Compilation.GetTypeByMetadataName("System.Linq.Enumerable")!;
+            IMethodSymbol Constructed(string operatorName) => enumerable.GetMembers(operatorName).OfType<IMethodSymbol>().First(m => m.Parameters.Length == 2 && m.Parameters[1].Type.SpecialType == SpecialType.System_Int32).Construct(steps[0].Input);
+            Step Counted(IMethodSymbol method, string expression)
+            {
+                var argument = SyntaxFactory.ParseExpression(expression);
+                syntheticArguments.Add(argument);
+                return new Step(method, steps[0].Node, steps[0].Input, steps[0].Output, SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(argument)), method.Parameters.Skip(1).ToArray());
+            }
+            var r = rangeName.Identifier.ValueText; var s = rangeSource.Identifier.ValueText;
+            var count = $"({s} == null ? 0 : {s}.{(sourceType is IArrayTypeSymbol ? "Length" : "Count")})";
+            var from = $"global::System.Math.Max(0, {r}.Start.IsFromEnd ? {count} - {r}.Start.Value : {r}.Start.Value)";
+            var to = $"global::System.Math.Min({count}, {r}.End.IsFromEnd ? {count} - {r}.End.Value : {r}.End.Value)";
+            var windowSteps = new List<Step> { Counted(Constructed("Skip"), from), Counted(Constructed("Take"), $"global::System.Math.Max(0, {to} - {from})") };
+            steps.RemoveAt(0);
+            steps.InsertRange(0, windowSteps);
+        }
         // Take(a..b) after Where stages (an iterator): the BCL takes the range of an iterator as Take(b) followed by Skip(a) (TakeIteratorRange), over the same first b elements of the Where, whatever the source is.
         var rangeAt = steps.FindIndex(s => s.Method.Name == "Take" && s.Parameters.Length == 1 && s.Parameters[0].Type is { Name: "Range" } rt && rt.ContainingNamespace.ToDisplayString() == "System");
         if (rangeAt > 0 && steps.Take(rangeAt).All(s => s.Method.Name == "Where") && steps[rangeAt].Args.Count == 1 && steps[rangeAt].Args[0].Expression is RangeExpressionSyntax laterRange && rangeAt < steps.Count - 1
@@ -448,7 +470,7 @@ internal static partial class QueryPlanner
         // A List<T> source whose chain starts with Skip or Take: the leading run of Skip, Take and Select is the BCL's IList partition iterator (QueryPlanner.ListPartition.cs).
         var runLength = 0;
         // An array is an IList<T> to the BCL too: Last, ElementAt and their default forms read the window of the partition by index (an array source is otherwise the fused loop, which reproduces the other terminals).
-        if ((IsListType(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 } && terminal is "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault") && steps[0].Method.Name is "Skip" or "Take")
+        if ((IsListType(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 } && terminal is "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "ToDictionary") && steps[0].Method.Name is "Skip" or "Take")
             while (runLength < steps.Count - 1 && IsPartitionStep(steps[runLength])) runLength++;
         if (runLength > 0)
         {
