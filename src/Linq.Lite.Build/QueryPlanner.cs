@@ -603,6 +603,10 @@ internal static partial class QueryPlanner
         var join2At = joinAt >= 0 && groupAt < 0 && steps[joinAt].Method.Name != "RightJoin" ? steps.FindIndex(joinAt + 1, s => s.Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin") : -1;
         if (join2At >= 0 && (steps[join2At].Method.Name == "RightJoin" || !steps.Skip(joinAt + 1).Take(join2At - joinAt - 1).All(PlainStage) || steps.Skip(join2At + 1).Take(steps.Count - join2At - 2).Any(s => s.Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" or "GroupBy"))) join2At = -1;
         var join2Used = false;
+        // The loops that the stages after the head open inside the main loop (a SelectMany, the match loop of a second Join or LeftJoin): a stage jumps to the end of the body of the loop it is in, the last level is __next.
+        var loopsTotal = steps.Where((x, k) => x.Method.Name == "SelectMany" && k > (joinAt < 0 ? -1 : joinAt) || k == join2At && x.Method.Name != "GroupJoin").Count();
+        var loopsOpened = 0;
+        var loopCloses = new List<string>();
         // A GroupBy after a join (and Where and Select between them): the BCL's Lookup.Create enumerates the join iterator, so the lookup is filled inside the match loop of the join, the groups are read afterwards.
         var joinGroup = joinAt >= 0 && groupAt > joinAt && steps[groupAt].Method.Name == "GroupBy" && (steps[joinAt].Method.Name != "RightJoin" || joinAt == 0) && steps.Skip(joinAt + 1).Take(groupAt - joinAt - 1).All(PlainStage);
         var betweenOps = new StringBuilder();
@@ -758,7 +762,9 @@ internal static partial class QueryPlanner
         if (secondFirst >= 0 && (steps.Any(s => s.Method.Name is "Take" or "TakeWhile" or "TakeLast") || terminal is "ElementAt" or "ElementAtOrDefault"))
         { reason = "the second sequence is consumed on the first MoveNext, and a Take, TakeWhile, TakeLast or an invalid ElementAt index can end the query before that (BCL fallback)"; return false; }
         var manyCount = steps.Count(s => s.Method.Name == "SelectMany");
-        if (manyCount != 0 && (manyCount != 1 || steps[0].Method.Name != "SelectMany" || steps.Any(s => s.Method.Name is "Take" or "TakeWhile")))
+        // SelectMany anywhere among Where, Select, SelectMany and at most two joins (nested loops: every stage jumps to the end of the loop body it is in, see loopsOpened), or alone as the first stage with anything after it.
+        var manyNested = manyCount != 0 && (steps.Take(steps.Count - 1).All(s => s.Method.Name is "Where" or "Select" or "SelectMany" or "Join" or "LeftJoin" or "GroupJoin")) && !steps.Any(s => s.Method.Name is "Take" or "TakeWhile") && (joinAt < 0 && !steps.Take(steps.Count - 1).Any(s => s.Method.Name is "Join" or "LeftJoin" or "GroupJoin") || steps.Take(joinAt < 0 ? 0 : joinAt).All(PlainStage));
+        if (manyCount != 0 && !manyNested && (manyCount != 1 || steps[0].Method.Name != "SelectMany" || steps.Any(s => s.Method.Name is "Take" or "TakeWhile")))
         { reason = "SelectMany shape requires unsupported nested control flow"; return false; }
         var concat = steps[0].Method.Name is "Concat" or "Union" or "UnionBy" && !midRun;
         var concatArguments = steps[0].Method.Name switch { "Concat" => 1, "Union" => 2, _ => 3 };
@@ -917,7 +923,7 @@ internal static partial class QueryPlanner
         // still called once per element in source order, and the BCL's answer is the number of groups of its lookup.
         var groupKeysOnly = groupBy && groupAt == 0 && !longCount && terminal == "Count" && steps.Count == 2 && steps[^1].Args.Count == 0 && groupShape!.Value.Element < 0 && groupShape.Value.Result < 0 && groupShape.Value.Comparer < 0
             && steps[0].Method.TypeArguments[1].SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_Int16 or SpecialType.System_SByte or SpecialType.System_Byte or SpecialType.System_UInt16 or SpecialType.System_UInt32 or SpecialType.System_UInt64 or SpecialType.System_Char or SpecialType.System_Boolean or SpecialType.System_String;
-        string joinBuild = "", joinOpen = "", joinClose = "", join2Close = "", joinHeader = "", loopClose = "}";
+        string joinBuild = "", joinOpen = "", joinClose = "", joinHeader = "", loopClose = "}";
         var takeCount = 0;
         var takeLastTail = false;
         var chunkTail = false;
@@ -1168,7 +1174,7 @@ internal static partial class QueryPlanner
             var inPrefix = bufferCount != 0 && i < bufferStart || groupAt > 0 && i < groupAt || inJoinPrefix;
             var inBetween = joinGroup && i > joinAt && i < groupAt;
             var target = inBetween ? betweenOps : inPrefix ? prefixOperations : operations;
-            var next = inBetween ? "__between_next" : inJoinPrefix ? "__join_next" : inPrefix ? "__prefix_next" : join2At > 0 && i < join2At ? "__next1" : "__next";
+            var next = inBetween ? "__between_next" : inJoinPrefix ? "__join_next" : inPrefix ? "__prefix_next" : loopsOpened < loopsTotal ? $"__nextO{loopsOpened}" : "__next";
             if (indexed && name != "SkipWhile") target.AppendLine($"checked {{ __index{i}++; }}");
             var valueArgs = indexed ? $"{current}, __index{i}" : current;
             switch (midRun && i >= midRunStart && i < midRunEnd ? string.Empty : name)
@@ -1179,6 +1185,7 @@ internal static partial class QueryPlanner
                 case "SelectMany":
                     if (args.Count == 2) { target.AppendLine($"foreach (var __many{i} in __arg{i}_0({valueArgs})) {{ var __value{i} = __arg{i}_1({current}, __many{i});"); current = $"__value{i}"; }
                     else { target.AppendLine($"foreach (var __many{i} in __arg{i}_0({valueArgs})) {{"); current = $"__many{i}"; }
+                    loopCloses.Add("}"); loopsOpened++;
                     break;
                 case "TakeWhile": target.AppendLine($"if (!__arg{i}_0({valueArgs})) goto {(ReferenceEquals(target, prefixOperations) ? "__prefix_break" : "__done")};"); break;
                 case "SkipWhile": target.AppendLine($"if (__skipping{i}) {{ {(indexed ? $"checked {{ __index{i}++; }} " : "")}if (__arg{i}_0({valueArgs})) goto {next}; __skipping{i} = false; }}"); break;
@@ -1253,12 +1260,12 @@ internal static partial class QueryPlanner
                         else if (name == "Join")
                         {
                             var openText = grouping + $"if (__grouping{sf} != null) {{ int __n{sf} = __grouping{sf}.count; var __els{sf} = __grouping{sf}.elements; for (int __j{sf} = 0; __j{sf} != __n{sf}; ++__j{sf}) {{ var __jvalue{sf} = {jp}3({outerItem}, __els{sf}[__j{sf}]);\n";
-                            if (second) { operations.Append(openText); join2Close = "} }"; } else { joinOpen = openText; joinClose = "} }"; }
+                            if (second) { operations.Append(openText); loopCloses.Add("} }"); loopsOpened++; } else { joinOpen = openText; joinClose = "} }"; }
                         }
                         else
                         {
                             var openText = grouping + $"{{ int __n{sf} = __grouping{sf} == null ? 1 : __grouping{sf}.count; var __els{sf} = __grouping{sf}?.elements; for (int __j{sf} = 0; __j{sf} != __n{sf}; ++__j{sf}) {{ var __match{sf} = __grouping{sf} == null ? default! : __els{sf}![__j{sf}]; var __jvalue{sf} = {(right ? $"{jp}3(__match{sf}, {outerItem})" : $"{jp}3({outerItem}, __match{sf})")};\n";
-                            if (second) { operations.Append(openText); join2Close = "} }"; } else { joinOpen = openText; joinClose = "} }"; }
+                            if (second) { operations.Append(openText); loopCloses.Add("} }"); loopsOpened++; } else { joinOpen = openText; joinClose = "} }"; }
                         }
                         current = "__jvalue" + sf;
                         break;
@@ -1797,13 +1804,16 @@ internal static partial class QueryPlanner
         }
         body.AppendLine("__next:;");
         // A Take behind a join ends the query as soon as its last element went through, even in the middle of the matches of one outer element: the check is inside the match loops and leaves them all.
-        if (joinClose.Length != 0 || join2Close.Length != 0) for (var j = runLength; j < steps.Count - 1; j++) if (steps[j].Method.Name == "Take") body.AppendLine($"if (__remaining{j} <= 0) goto __done;");
+        if (joinClose.Length != 0 || loopCloses.Count != 0) for (var j = runLength; j < steps.Count - 1; j++) if (steps[j].Method.Name == "Take") body.AppendLine($"if (__remaining{j} <= 0) goto __done;");
         // The second join closes inside the match loop of the first; the stages between them jump to the end of that loop body.
-        if (join2At >= 0) { body.AppendLine(join2Close); if (operations.ToString().Contains("goto __next1;", StringComparison.Ordinal)) body.AppendLine("__next1:;"); }
+        for (var level = loopCloses.Count - 1; level >= 0; level--)
+        {
+            body.AppendLine(loopCloses[level]);
+            if (operations.ToString().Contains($"goto __nextO{level};", StringComparison.Ordinal)) body.AppendLine($"__nextO{level}:;");
+        }
         if (joinClose.Length != 0) body.AppendLine(joinClose);
         if (joinAt > 0 && !joinGroup) body.AppendLine("__join_next:;");
         for (var j = bufferCount == 0 ? runLength : bufferStart + bufferCount; j < steps.Count - 1; j++) if (steps[j].Method.Name == "Take" && joinClose.Length == 0) body.AppendLine($"if (__remaining{j} <= 0) break;");
-        if (manyCount != 0) body.AppendLine("}");
         body.AppendLine(loopClose);
         if (join2Used) body.AppendLine("__join_end:;");
         if (midRun) body.AppendLine("__end:;\n} finally { " + (steps[midRunStart].Method.Name == "Zip" ? "if (__en2 != null) __en2.Dispose(); " : "") + "if (__en != null) __en.Dispose(); " + (steps[midRunStart].Method.Name is "Concat" or "Union" or "UnionBy" ? "if (__en2 != null) __en2.Dispose(); " : "") + "}");
