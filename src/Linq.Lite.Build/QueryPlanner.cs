@@ -492,6 +492,7 @@ internal static partial class QueryPlanner
         // A run of Append and Prepend over an array or a List<T> directly before a terminal the BCL answers from the iterator (QueryPlanner.AppendTerminals.cs).
         if (steps.Count >= 2 && steps.Take(steps.Count - 1).All(s => s.Method.Name is "Append" or "Prepend") && TryRewriteAppendTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
         if (TryRewriteRangeTerminal(steps, cursor, model, id, longCount, out replacement, out helper, out reason)) return true;
+        if (steps.Count >= 3 && !longCount && TryRewriteStageTerminal(steps, cursor, sourceType!, model, id, out replacement, out helper, out reason)) return true;
         if (steps.Count >= 3 && steps[0].Method.Name == "Concat" && TryRewriteConcatManyTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
         if (steps.Count == 2 && steps[0].Method.Name == "Concat" && TryRewriteConcatTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
         if (steps.Count == 2 && steps[0].Method.Name == "DefaultIfEmpty" && TryRewriteDefaultTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
@@ -577,7 +578,9 @@ internal static partial class QueryPlanner
                 var upstreamWhereOnly = steps.Take(first).All(x => x.Method.Name == "Where");
                 var stageDirect = first > 0 && stageKinds && (terminal == "Count" && steps[^1].Args.Count == 0 || terminal is "First" or "FirstOrDefault" && steps[^1].Args.Count == 0
                     || terminal == "Any" && steps[^1].Args.Count == 0 && upstreamWhereOnly
-                    || terminal is "ElementAt" or "ElementAtOrDefault" && firstArgument && steps[^1].Parameters[0].Type.SpecialType == SpecialType.System_Int32 && (steps[first].Method.Name == "Chunk" || upstreamWhereOnly));
+                    || terminal is "ElementAt" or "ElementAtOrDefault" && firstArgument && steps[^1].Parameters[0].Type.SpecialType == SpecialType.System_Int32 && (steps[first].Method.Name == "Chunk" || upstreamWhereOnly)
+                    // Chunk is a compiler iterator: Last and Contains have no override for it and enumerate it, whatever is in front.
+                    || steps[first].Method.Name == "Chunk" && (terminal is "Last" or "LastOrDefault" && steps[^1].Args.Count == 0 || terminal == "Contains" && firstArgument));
                 midStageDirect = stageDirect;
                 var directGeneric = stageDirect || dictionaryDirect || chunkDirect || consumesAll || predicateTerminal || terminal is "MinBy" or "MaxBy" or "ToHashSet" or "Single" or "SingleOrDefault" || terminal == "Contains" && steps[^1].Args.Count == 2;
                 if (!lastOverDefault && end < steps.Count - 1 && upstreamOnly && downstreamOnly && noneElse && (consumesAll || predicateTerminal || plainTerminal) || !lastOverDefault && end == steps.Count - 1 && upstreamOnly && noneElse && directGeneric) { midRunStart = first; midRunEnd = end; }
@@ -820,7 +823,7 @@ internal static partial class QueryPlanner
             (terminal is "First" or "FirstOrDefault" && predCount == 0 || terminal is "Last" or "LastOrDefault" && predCount <= 1 || terminal == "Any" && steps[^1].Args.Count == 0 && rootIsIndexed && steps.Take(bufferStart).Any(s => s.Method.Name == "Where") || elementAtZero);
         var directOrderedFirst = bufferStart == 0 && bufferCount == 1 && steps.Count == 2 && sourceType is IArrayTypeSymbol && terminal is "First" or "FirstOrDefault" && steps[^1].Args.Count == 0 &&
             steps[0].Args.Count == 1 && OrderComparerAt(steps[0]) < 0 && steps[0].Args[0].Expression is SimpleLambdaExpressionSyntax identity && identity.Body is IdentifierNameSyntax identityName && identityName.Identifier.ValueText == identity.Parameter.Identifier.ValueText;
-        if (terminal is "Last" or "LastOrDefault" && steps.Count != 1 && !plainHead && !orderedScan && !reverseLast && !whereAfterOrdering && !forwardLastPredicate && !orderScanMulti && !midLastPredicate && !chunkDirect) { reason = "BCL Last may use a different evaluation strategy after other operators"; return false; }
+        if (terminal is "Last" or "LastOrDefault" && steps.Count != 1 && !plainHead && !orderedScan && !reverseLast && !whereAfterOrdering && !forwardLastPredicate && !orderScanMulti && !midLastPredicate && !chunkDirect && !midStageDirect) { reason = "BCL Last may use a different evaluation strategy after other operators"; return false; }
         var directOrderedCount = bufferStart == 0 && bufferCount >= 1 && steps.Count == bufferCount + 1 && sourceType is IArrayTypeSymbol && terminal is "Any" or "Count" && !longCount && steps[^1].Args.Count == 0;
         // The BCL enumerates the sorted sequence for these terminals (the buffer is sorted whole, then read in order); the others (First, Single, Last, ElementAt without a predicate, Count and Any without one) have their own strategies.
         // The sorted sequence is also what the BCL enumerates for LongCount (Count.cs: a loop), Single and SingleOrDefault in every form (TryGetSingle reads a sequence that is not an IList with an enumerator), the predicate forms of First and

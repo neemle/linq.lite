@@ -36,6 +36,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `Range.cs`, `Range.SpeedOpt.cs`, `Repeat.cs`, `Repeat.SpeedOpt.cs` and `Empty.cs` (`RangeIterator`, `RepeatIterator`: `GetCount`, `ToArray`, `ToList`, `Skip`, `Take`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`, the `IList<T>` members): `QueryPlanner.RangeTerminals.cs`.
 - `Cast.cs`, `Cast.SpeedOpt.cs` and `OfType.cs` (`Cast` and `OfType` to a value type over a non-generic source: the source itself when it already is an `IEnumerable<T>`, `CastIterator`, `CastICollectionIterator`, `OfTypeIterator` otherwise): `QueryPlanner.CastDispatch.cs`.
 - `Where.SpeedOpt.cs`, `Select.SpeedOpt.cs`, `AppendPrepend.SpeedOpt.cs`, `DefaultIfEmpty.SpeedOpt.cs`, `Concat.SpeedOpt.cs` (`GetCount(false)`, `TryGetFirst`, `TryGetElementAt` of the iterators in front of and behind `Append`, `Prepend`, `DefaultIfEmpty`, `Concat` and `Chunk`): `QueryPlanner.cs` (the phase loop).
+- `Where.SpeedOpt.cs` (`ArrayWhereIterator`, `ListWhereIterator`: `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`) and `Select.SpeedOpt.cs` (`ArraySelectIterator`, `ListSelectIterator`) with the overrides of `AppendPrepend.SpeedOpt.cs`, `DefaultIfEmpty.SpeedOpt.cs` and `Concat.SpeedOpt.cs`: `QueryPlanner.StageTerminals.cs`.
 
 ## .NET runtime license
 
