@@ -48,5 +48,15 @@ internal static partial class Program
         Outcome("b7-todict-select-skip-empty", () => Show(la.Select(x => T("s", x)).Skip(30).ToDictionary(x => x).EnsureCapacity(0))); Value("b7-todict-select-skip-empty-log", TakeLog());
         Outcome("b7-todict-select-takelast", () => Show(a.Select(x => x * 2).TakeLast(3).ToDictionary(x => x).EnsureCapacity(0)));
         Outcome("b7-todict-range-select", () => Show(a.Select(x => x + 1).Take(2..5).ToDictionary(x => x).EnsureCapacity(0)));
+        var tl = new TracedList<int>("tl", 4, 1, 3, 8, 2);
+        Outcome("b7-ilistclass-skip-sum", () => Show(tl.Skip(1).Sum())); Value("b7-ilistclass-skip-sum-log", FamilyLog.Take());
+        Outcome("b7-ilistclass-take-max", () => Show(tl.Take(3).Max())); Value("b7-ilistclass-take-max-log", FamilyLog.Take());
+        Outcome("b7-ilistclass-skip-take-average", () => Show(tl.Skip(1).Take(3).Average())); Value("b7-ilistclass-skip-take-average-log", FamilyLog.Take());
+        Outcome("b7-ilistclass-skip-count", () => Show(tl.Skip(2).Count())); Value("b7-ilistclass-skip-count-log", FamilyLog.Take());
+        Outcome("b7-ilistclass-skip-elementat", () => Show(tl.Skip(2).ElementAt(1))); Value("b7-ilistclass-skip-elementat-log", FamilyLog.Take());
+        Outcome("b7-ilistclass-take-last", () => Show(tl.Take(4).Last())); Value("b7-ilistclass-take-last-log", FamilyLog.Take());
+        Outcome("b7-ilistclass-skip-tolist", () => Show(tl.Skip(1).ToList())); Value("b7-ilistclass-skip-tolist-log", FamilyLog.Take());
+        Outcome("b7-ilistclass-select-skip-toarray", () => Show(tl.Select(x => x * 2).Skip(2).ToArray())); Value("b7-ilistclass-select-skip-toarray-log", FamilyLog.Take());
+        Outcome("b7-ilistclass-skip-single", () => Show(tl.Skip(4).Single())); Value("b7-ilistclass-skip-single-log", FamilyLog.Take());
     }
 }
