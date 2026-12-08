@@ -62,10 +62,36 @@ internal static partial class Program
             Outcome($"app-lazy-{id}", () => Show(ApSequence(a).Append(7).First(x => ApTest(x)))); Value($"app-lazy-log-{id}", TakeLog());
             Outcome($"app-lazy-prepend-{id}", () => Show(ApSequence(a).Prepend(7).Last(x => ApTest(x)))); Value($"app-lazy-prepend-log-{id}", TakeLog());
             Outcome($"app-lazy-select-{id}", () => Show(ApSequence(a).Select(x => ApMap(x)).Append(1).Sum())); Value($"app-lazy-select-log-{id}", TakeLog());
-            // The terminals the iterator answers itself stay with the BCL call for now: their rows prove that the old planner still gives the same answers.
+            // The terminals the iterator answers itself: the count of what it wraps plus its values, the first and the last item, the item at an index, Contains.
             Outcome($"app-count-{id}", () => Show(a.Append(7).Count())); Value($"app-count-log-{id}", TakeLog());
-            Outcome($"app-toarray-{id}", () => Show(a.Prepend(7).Append(3).ToArray())); Value($"app-toarray-log-{id}", TakeLog());
+            Outcome($"app-count-where-{id}", () => Show(a.Where(x => ApTest(x)).Prepend(7).Count())); Value($"app-count-where-log-{id}", TakeLog());
+            Outcome($"app-count-select-{id}", () => Show(a.Select(x => ApMap(x)).Append(7).Append(8).Count())); Value($"app-count-select-log-{id}", TakeLog());
+            Outcome($"app-count-list-{id}", () => Show(list.Append(7).Count())); Value($"app-count-list-log-{id}", TakeLog());
+            Outcome($"app-count-subclass-{id}", () => Show(view.Prepend(7).Count())); Value($"app-count-subclass-log-{id}", TakeLog());
+            Outcome($"app-any-{id}", () => Show(a.Append(7).Any())); Value($"app-any-log-{id}", TakeLog());
+            Outcome($"app-any-select-{id}", () => Show(a.Select(x => ApMap(x)).Prepend(7).Any())); Value($"app-any-select-log-{id}", TakeLog());
+            Outcome($"app-any-where-{id}", () => Show(a.Where(x => ApTest(x)).Append(7).Any())); Value($"app-any-where-log-{id}", TakeLog());
             Outcome($"app-first-{id}", () => Show(a.Prepend(7).First())); Value($"app-first-log-{id}", TakeLog());
+            Outcome($"app-first-append-{id}", () => Show(a.Append(7).First())); Value($"app-first-append-log-{id}", TakeLog());
+            Outcome($"app-first-append-where-{id}", () => Show(a.Where(x => ApTest(x)).Append(7).First())); Value($"app-first-append-where-log-{id}", TakeLog());
+            Outcome($"app-first-subclass-{id}", () => Show(view.Append(7).First())); Value($"app-first-subclass-log-{id}", TakeLog());
+            Outcome($"app-first-two-{id}", () => Show(a.Append(7).Append(8).FirstOrDefault())); Value($"app-first-two-log-{id}", TakeLog());
+            Outcome($"app-last-{id}", () => Show(a.Append(7).Last())); Value($"app-last-log-{id}", TakeLog());
+            Outcome($"app-last-prepend-{id}", () => Show(a.Prepend(7).Last())); Value($"app-last-prepend-log-{id}", TakeLog());
+            Outcome($"app-last-prepend-where-{id}", () => Show(a.Where(x => ApTest(x)).Prepend(7).Last())); Value($"app-last-prepend-where-log-{id}", TakeLog());
+            Outcome($"app-last-prepend-subclass-{id}", () => Show(view.Prepend(7).Last())); Value($"app-last-prepend-subclass-log-{id}", TakeLog());
+            Outcome($"app-elementat-{id}", () => Show(a.Prepend(7).ElementAt(1))); Value($"app-elementat-log-{id}", TakeLog());
+            Outcome($"app-elementat-zero-{id}", () => Show(a.Prepend(7).ElementAt(0))); Value($"app-elementat-zero-log-{id}", TakeLog());
+            Outcome($"app-elementat-select-{id}", () => Show(a.Select(x => ApMap(x)).Prepend(7).ElementAt(2))); Value($"app-elementat-select-log-{id}", TakeLog());
+            Outcome($"app-elementat-ordefault-{id}", () => Show(a.Append(7).ElementAtOrDefault(9))); Value($"app-elementat-ordefault-log-{id}", TakeLog());
+            Outcome($"app-elementat-list-{id}", () => Show(list.Prepend(7).ElementAt(2))); Value($"app-elementat-list-log-{id}", TakeLog());
+            Outcome($"app-contains-{id}", () => Show(a.Append(7).Contains(7))); Value($"app-contains-log-{id}", TakeLog());
+            Outcome($"app-contains-source-{id}", () => Show(a.Prepend(7).Contains(3))); Value($"app-contains-source-log-{id}", TakeLog());
+            Outcome($"app-contains-missing-{id}", () => Show(a.Append(7).Append(8).Contains(99))); Value($"app-contains-missing-log-{id}", TakeLog());
+            Outcome($"app-contains-select-{id}", () => Show(a.Select(x => ApMap(x)).Prepend(7).Contains(6))); Value($"app-contains-select-log-{id}", TakeLog());
+            Outcome($"app-contains-list-{id}", () => Show(list.Append(7).Contains(4))); Value($"app-contains-list-log-{id}", TakeLog());
+            // The ones still with the old planner: ToArray and ToList of the iterator.
+            Outcome($"app-toarray-{id}", () => Show(a.Prepend(7).Append(3).ToArray())); Value($"app-toarray-log-{id}", TakeLog());
         }
     }
 }

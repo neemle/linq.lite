@@ -20,6 +20,7 @@ public sealed partial class ComposerLowering
         ConvertTo conversion => new CsExpression(ExpressionKind.Cast, "", new[] { Lower(conversion.Value) }) { Type = Type(conversion.To) },
         CompareBy compare => Lower(compare.Comparer).Member("Compare").Call(Lower(compare.Left), Lower(compare.Right)),
         ComparerOr comparer => LowerComparer(comparer),
+        CollectionContains contains => Lower(contains.Collection).Member("Contains").Call(Lower(contains.Value)),
         EqualsBy equal => Lower(equal.Comparer).Member("Equals").Call(Lower(equal.Left), Lower(equal.Right)),
         AsType asType => new CsExpression(ExpressionKind.As, "", new[] { Lower(asType.Value) }) { Type = Type(asType.Type) },
         GetEnumeratorOf enumerator => new CsExpression(ExpressionKind.Parenthesized, "", new[] { new CsExpression(ExpressionKind.Cast, "", new[] { Lower(enumerator.Source) }) { Type = Cs.RawType($"global::System.Collections.Generic.IEnumerable<{enumerator.Element.Display}>") } }).Member("GetEnumerator").Call(),

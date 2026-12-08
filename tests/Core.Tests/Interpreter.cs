@@ -206,6 +206,7 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         ListAsSpan span => ((List<int>)Eval(span.List)!).ToArray(),
         ComparerOr { Equality: true } chosen => chosen.Comparer == null ? DefaultBoxedEquality.Instance : Eval(chosen.Comparer) ?? DefaultBoxedEquality.Instance,
         ComparerOr chosen => chosen.Comparer == null ? DefaultBoxedComparer.Instance : Eval(chosen.Comparer) ?? DefaultBoxedComparer.Instance,
+        CollectionContains contains => ((ICollection<int>)Eval(contains.Collection)!).Contains((int)Eval(contains.Value)!),
         EqualsBy same => ((IBoxedEquality)Eval(same.Comparer)!).EqualsBoxed(Eval(same.Left), Eval(same.Right)),
         AsType cast => cast.Type.Display switch
         {

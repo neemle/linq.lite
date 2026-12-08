@@ -9,7 +9,7 @@ internal sealed record AppendSpec(StaticSource Source, string Shape, int Shift, 
 {
     public override string ToString() => $"{Source} {Shape}+{Shift} {Case}";
 
-    public Runtime[] Runtimes => [.. new PlanSpec(Source, "", 0, "Count", 0).Runtimes, .. Source is StaticSource.List or StaticSource.OpaqueEnumerable or StaticSource.OpaqueIList ? new[] { Runtime.DispatchList } : []];
+    public Runtime[] Runtimes => [.. new PlanSpec(Source, "", 0, "Count", 0).Runtimes, .. Source is StaticSource.List or StaticSource.OpaqueEnumerable or StaticSource.OpaqueIList ? new[] { Runtime.DispatchList } : [], .. Source is StaticSource.UserSealedIList or StaticSource.OpaqueEnumerable or StaticSource.OpaqueIList ? new[] { Runtime.TracedList } : []];
 
     public string TerminalName => Neemle.LinqLite.Core.Rules.Registry.TerminalName(Plan().Terminal);
 
@@ -32,18 +32,23 @@ internal sealed record AppendSpec(StaticSource Source, string Shape, int Shift, 
             "Aggregate-f" => builder.Aggregate(),
             "ToHashSet" => builder.ToHashSet(),
             "MinBy-k" => builder.ExtremeBy(false, Int, false, false),
+            "FirstOrDefault" => builder.First(true),
+            "LastOrDefault" => builder.Last(true),
+            "ElementAt" or "ElementAt0" or "ElementAt9" or "ElementAt-1" => builder.ElementAt(),
+            "ElementAtOrDefault9" => builder.ElementAt(true),
+            "Contains" or "Contains100" or "Contains101" or "Contains102" => builder.Contains(),
             "Count" => builder.Count(),
             "Any" => builder.Any(),
             "First" => builder.First(),
             "Last" => builder.Last(),
-            "ElementAt" => builder.ElementAt(),
-            "Contains" => builder.Contains(),
             "ToArray" => builder.ToArray(),
             _ => builder.ToList(),
         };
     }
 
-    public bool Declined => Case is "Count" or "Any" or "First" or "Last" or "ElementAt" or "Contains" or "ToArray" or "ToList";
+    public bool Declined => Case is "ToArray" or "ToList";
+
+    public object? Argument => Case switch { "ElementAt" => 1, "ElementAt0" => 0, "ElementAt9" or "ElementAtOrDefault9" => 9, "ElementAt-1" => -1, "Contains" => 5, "Contains100" => 100, "Contains101" => 101, "Contains102" => 102, _ => null };
 
     /// <summary>The value an Append or a Prepend passes: 100 plus the place of the operator, so that every one is different.</summary>
     public static int ValueOf(int place) => 100 + place;
@@ -70,7 +75,7 @@ internal sealed record AppendSpec(StaticSource Source, string Shape, int Shift, 
 
 internal static class AppendDifferential
 {
-    public static readonly string[] Cases = ["Count(p)", "Any(p)", "All(p)", "First(p)", "Last(p)", "Single(p)", "Sum", "Aggregate-f", "ToHashSet", "MinBy-k", "Count", "Any", "First", "Last", "ElementAt", "Contains", "ToArray", "ToList"];
+    public static readonly string[] Cases = ["Count(p)", "Any(p)", "All(p)", "First(p)", "Last(p)", "Single(p)", "Sum", "Aggregate-f", "ToHashSet", "MinBy-k", "Count", "Any", "First", "Last", "FirstOrDefault", "LastOrDefault", "ElementAt", "ElementAt0", "ElementAt9", "ElementAt-1", "ElementAtOrDefault9", "Contains", "Contains100", "Contains101", "Contains102", "ToArray", "ToList"];
 
     public static readonly int[][] Data = [[], [3], [1, 2, 3, 4, 5, 6], [6, 5, 4, 3, 2, 1, 0], [4, 4, 2], [2, 4, 6, 8]];
 
@@ -113,8 +118,11 @@ internal static class AppendDifferential
             "Any" => chain.Any(),
             "First" => chain.First(),
             "Last" => chain.Last(),
-            "ElementAt" => chain.ElementAt(1),
-            "Contains" => chain.Contains(5),
+            "FirstOrDefault" => chain.FirstOrDefault(),
+            "LastOrDefault" => chain.LastOrDefault(),
+            "ElementAt" or "ElementAt0" or "ElementAt9" or "ElementAt-1" => chain.ElementAt((int)spec.Argument!),
+            "ElementAtOrDefault9" => chain.ElementAtOrDefault(9),
+            "Contains" or "Contains100" or "Contains101" or "Contains102" => chain.Contains((int)spec.Argument!),
             "ToArray" => chain.ToArray(),
             _ => chain.ToList(),
         };
@@ -148,8 +156,7 @@ internal static class AppendDifferential
         var arguments = new List<object?> { RulesDifferential.Make(runtime, data, trace) };
         for (var i = 0; i < spec.Shape.Length; i++)
             if (spec.Shape[i] is 'A' or 'P') arguments.Add(AppendSpec.ValueOf(i));
-        if (spec.Case == "ElementAt") arguments.Add(1);
-        if (spec.Case == "Contains") arguments.Add(5);
+        if (spec.Argument != null) arguments.Add(spec.Argument);
         object? Slot(SlotId id, object?[] values) => RulesDifferential.Traced(trace, $"f{id.Value}({string.Join(",", values)})", slots[id.Value](values));
         return RulesDifferential.Answer(() => RulesDifferential.Text(new Interpreter(program, [.. arguments], Slot).Run()), trace);
     }

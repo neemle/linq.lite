@@ -38,8 +38,8 @@ internal static class Ladders
             {
                 for (var wrapped = node.Inner; wrapped != null; wrapped = wrapped.Inner)
                     if (wrapped.IsAppendPrepend) throw new RuleStop(new Reason(new BclRef("AppendPrepend.cs", "AppendPrependIterator.MoveNext"), "an Append or a Prepend over a sequence that holds another one is read through two nested enumerators, which the one loop of the phases does not write yet"), null);
-                var plain = ReferenceEquals(node, top) && c.Plan.Terminal is CountT { Predicate: null } or AnyT { Predicate: null } or FirstT { Predicate: null } or LastT { Predicate: null } or ElementAtT or ContainsT or ToArrayT or ToListT or ToDictionaryT;
-                if (plain) throw new RuleStop(new Reason(new BclRef("AppendPrepend.SpeedOpt.cs", node.Class == BclClass.AppendPrepend1Iterator ? "AppendPrepend1Iterator" : "AppendPrependN"), "the iterator answers this terminal from its own overrides (GetCount, ToArray, ToList, TryGetFirst, TryGetLast, TryGetElementAt, Contains), which depend on the run-time class of the sequence it wraps; they are not written yet"), null);
+                var plain = ReferenceEquals(node, top) && c.Plan.Terminal is ToArrayT or ToListT or ToDictionaryT;
+                if (plain) throw new RuleStop(new Reason(new BclRef("AppendPrepend.SpeedOpt.cs", node.Class == BclClass.AppendPrepend1Iterator ? "AppendPrepend1Iterator" : "AppendPrependN"), "the iterator answers this terminal from its own ToArray and ToList overrides (and the capacity of ToDictionary from GetCount(true)), which depend on the run-time class of the sequence it wraps; they are not written yet"), null);
                 return;
             }
             if (node.Inner != null && !(node.Class == BclClass.IEnumerableWhereIterator && node.Selectors.IsEmpty))
@@ -47,7 +47,7 @@ internal static class Ladders
         }
     }
 
-    private static (Folded, string) OverChain(AnswerContext c, IterNode top) => c.Plan.Terminal switch
+    private static (Folded, string) OverChain(AnswerContext c, IterNode top) => top.IsAppendPrepend && AppendPrependAnswers.Answers(c.Plan.Terminal) ? AppendPrependAnswers.Compile(c, top) : c.Plan.Terminal switch
     {
         CountT { Predicate: { } p } => (Predicated(c, top, p, new ConsumeCount()), "Count(predicate): foreach over the iterator"),
         AnyT { Predicate: { } p } => (Predicated(c, top, p, new ConsumeAny()), "Any(predicate): foreach over the iterator"),
@@ -119,7 +119,7 @@ internal static class Ladders
     // The terminals with a predicate over an iterator: Enumerable.X(source, predicate) runs a foreach over the iterator (TryGetSpan is false for it), so the iterator's own stream is read and the predicate is one more step.
     private static Folded Predicated(AnswerContext c, IterNode top, LambdaSlot predicate, Consumer consumer) => Streams.Fold(c, top, ListAccess.Enumerator, consumer, filter: predicate.Id);
 
-    private static (Folded, string) Count(AnswerContext c, IterNode top) => top.IsIndexedSelect
+    internal static (Folded, string) Count(AnswerContext c, IterNode top) => top.IsIndexedSelect
         ? (IndexedAnswers.GetCount(c, top), "Iterator.GetCount(onlyIfCheap: false): the selector of every element")
         : (Streams.Fold(c, top, ListAccess.Span, new ConsumeCount()), "Iterator.GetCount(onlyIfCheap: false)");
 
@@ -127,11 +127,11 @@ internal static class Ladders
         ? (IndexedAnswers.Any(c, top), "Iterator.GetCount(onlyIfCheap: true)")
         : (Streams.Fold(c, top, ListAccess.Span, new ConsumeAny()), "Iterator.GetCount(onlyIfCheap: true) is -1, then TryGetFirst");
 
-    private static (Folded, string) First(AnswerContext c, IterNode top, bool orDefault) => top.IsIndexedSelect
+    internal static (Folded, string) First(AnswerContext c, IterNode top, bool orDefault) => top.IsIndexedSelect
         ? (IndexedAnswers.First(c, top, orDefault), "Iterator.TryGetFirst")
         : (Streams.Fold(c, top, ListAccess.Span, new ConsumeFirst(orDefault)), "Iterator.TryGetFirst");
 
-    private static (Folded, string) Last(AnswerContext c, IterNode top, bool orDefault)
+    internal static (Folded, string) Last(AnswerContext c, IterNode top, bool orDefault)
     {
         if (top.IsIndexedSelect) return (IndexedAnswers.Last(c, top, orDefault), "Iterator.TryGetLast");
         if ((top.IsArray || top.IsList) && top.HasPredicate) return (BackwardLast(c, top, orDefault), "Iterator.TryGetLast: from the end of the array");
@@ -139,7 +139,7 @@ internal static class Ladders
         return (Streams.Fold(c, top, ListAccess.Span, consumer, selectors: false), "Iterator.TryGetLast: the enumerator, the selector of the last element");
     }
 
-    private static (Folded, string) ElementAt(AnswerContext c, IterNode top, bool orDefault)
+    internal static (Folded, string) ElementAt(AnswerContext c, IterNode top, bool orDefault)
     {
         if (top.IsIndexedSelect) return (IndexedAnswers.ElementAt(c, top, orDefault), "Iterator.TryGetElementAt: by index");
         var consumer = new ConsumeElementAt(c.ValueRef, orDefault, AnswerContext.Ids(top.Selectors), AnswerContext.T(top.Output));
@@ -147,7 +147,7 @@ internal static class Ladders
     }
 
     // Contains of an iterator: the loop of its class. A List or IList select reads the count once and each element by index, a List where reads the list through its enumerator, every other class loops over its source.
-    private static (Folded, string) Contains(AnswerContext c, IterNode top) => top.Class is BclClass.ListSelectIterator or BclClass.IListSelectIterator
+    internal static (Folded, string) Contains(AnswerContext c, IterNode top) => top.Class is BclClass.ListSelectIterator or BclClass.IListSelectIterator
         ? (IndexedAnswers.Contains(c, top), "Iterator.Contains: by index")
         : (Streams.Fold(c, top, ListAccess.Enumerator, new ConsumeContains(c.ValueRef)), "Iterator.Contains");
 

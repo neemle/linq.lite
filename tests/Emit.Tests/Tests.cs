@@ -198,7 +198,7 @@ internal static class Tests
         var element = new ElementType("int");
         foreach (var source in new Source[] { new ArraySource(element), new ListSource(element), new OpaqueSource(element, true, true), new OpaqueSource(element) })
             foreach (var shape in new[] { "A", "P", "AA", "AP", "PA", "PP", "WA", "AW", "SP", "WAP", "SAW", "PWA", "APA" })
-                for (var terminal = 0; terminal < 6; terminal++)
+                for (var terminal = 0; terminal < 13; terminal++)
                 {
                     var builder = PlanBuilder.From(source);
                     foreach (var c in shape) _ = c switch { 'W' => builder.Where(), 'S' => builder.Select(element), 'A' => builder.Append(), _ => builder.Prepend() };
@@ -209,7 +209,14 @@ internal static class Tests
                         2 => builder.Sum("int", false, false),
                         3 => builder.Aggregate(),
                         4 => builder.ToHashSet(),
-                        _ => builder.ExtremeBy(true, element, false, false),
+                        5 => builder.ExtremeBy(true, element, false, false),
+                        6 => builder.Count(),
+                        7 => builder.Any(),
+                        8 => builder.First(),
+                        9 => builder.Last(true),
+                        10 => builder.ElementAt(),
+                        11 => builder.ElementAt(true),
+                        _ => builder.Contains(),
                     };
                 }
     }
