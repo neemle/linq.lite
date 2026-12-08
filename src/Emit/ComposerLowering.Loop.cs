@@ -47,12 +47,26 @@ public sealed partial class ComposerLowering
         else output.Add(Cs.If(Lower(loop.Guard), new CsBody(scoped)));
     }
 
-    private CsBody LoopBody(EnumerateLoop loop, CsStatement item)
+    private CsBody LoopBody(EnumerateLoop loop, CsStatement item) => LoopBody(loop.Level, loop.Body, item);
+
+    // The body of a loop of any kind: the statements of the program, then the label of the Next edges that cross an inner loop, if there is one.
+    private CsBody LoopBody(LevelId level, IEnumerable<Stmt> body, CsStatement? first = null)
     {
-        var statements = new List<CsStatement> { item };
-        foreach (var statement in loop.Body) Lower(statement, statements);
-        var next = labels.NextLabelOf(loop.Level);
+        var statements = new List<CsStatement>();
+        if (first != null) statements.Add(first);
+        foreach (var statement in body) Lower(statement, statements);
+        var next = labels.NextLabelOf(level);
         if (next != null) statements.Add(Label(next));
         return new CsBody(statements.ToArray());
     }
+
+    private void LowerWhile(WhileLoop loop, List<CsStatement> output)
+    {
+        output.Add(Cs.While(Lower(loop.Condition), LoopBody(loop.Level, loop.Body)));
+        var stop = labels.StopLabelOf(loop.Level);
+        if (stop != null) output.Add(Label(stop));
+    }
+
+    private CsStatement LowerTryFinally(TryFinally guarded) =>
+        Cs.Try(new CsBody(LowerAll(guarded.Body).ToArray()), null, new CsBody(LowerAll(guarded.Finally).ToArray()));
 }

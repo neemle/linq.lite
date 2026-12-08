@@ -50,11 +50,22 @@ public sealed class LabelAllocator
                 foreach (var inner in branch.Then.Concat(branch.Else)) Walk(inner);
                 break;
             case EnumerateLoop loop:
-                open.Add(loop.Level);
-                foreach (var inner in loop.Body) Walk(inner);
-                open.RemoveAt(open.Count - 1);
+                WalkLoop(loop.Level, loop.Body);
+                break;
+            case WhileLoop loop:
+                WalkLoop(loop.Level, loop.Body);
+                break;
+            case TryFinally guarded:
+                foreach (var inner in guarded.Body.Concat(guarded.Finally)) Walk(inner);
                 break;
         }
+    }
+
+    private void WalkLoop(LevelId level, IEnumerable<Stmt> body)
+    {
+        open.Add(level);
+        foreach (var inner in body) Walk(inner);
+        open.RemoveAt(open.Count - 1);
     }
 
     private Jump Resolve(Edge edge)

@@ -9,6 +9,9 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Core/Core.csproj" />
     <ProjectReference Include="../../src/Emit/Emit.csproj" />
+    <ProjectReference Include="../../src/Runtime/Runtime.csproj" />
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll" />
+    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" />
     <Compile Include="../Shared/Harness.cs" Link="Harness.cs" />
     <Compile Include="../Shared/TrivialSite.cs" Link="TrivialSite.cs" />
     <Compile Include="../Shared/NestedSite.cs" Link="NestedSite.cs" />

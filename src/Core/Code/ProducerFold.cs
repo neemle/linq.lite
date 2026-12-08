@@ -9,17 +9,19 @@ namespace Neemle.LinqLite.Core.Code;
 /// </summary>
 public static class ProducerFold
 {
-    private static readonly TypeRef IntType = new("int");
-    private static readonly TypeRef BoolType = new("bool");
+    internal static readonly TypeRef IntType = new("int");
+    internal static readonly TypeRef BoolType = new("bool");
 
     public static Folded Fold(ProgramBuilder builder, Producer producer, Consumer consumer)
     {
         var (source, steps) = Flatten(producer);
         var state = new FoldState(builder, source.Element, builder.NewLocal("item", source.Element));
         foreach (var step in steps) ApplyStep(state, step);
-        var after = ApplyConsumer(state, consumer);
+        var tail = FoldConsumers.Apply(state, consumer);
         var loop = new EnumerateLoop(builder.NewLevel(), state.Item, source.Source, source.Kind, state.Guard, [.. state.Body]);
-        return new Folded([.. state.Before, loop, .. after.Statements], after.Returns);
+        IEnumerable<Stmt> inner = [.. state.Before, loop, .. tail.After];
+        Stmt[] body = tail.Finally.IsDefaultOrEmpty ? [.. tail.Prologue, .. inner] : [.. tail.Prologue, new TryFinally([.. inner], tail.Finally)];
+        return new Folded([.. body], tail.Returns);
     }
 
     private static (Enumerate Source, List<PipeStep> Steps) Flatten(Producer producer)
@@ -76,28 +78,8 @@ public static class ProducerFold
         state.Guard = state.Guard == null ? open : new Binary(BinaryOp.And, state.Guard, open);
     }
 
-    private static (List<Stmt> Statements, TypeRef Returns) ApplyConsumer(FoldState state, Consumer consumer)
-    {
-        switch (consumer)
-        {
-            case ConsumeCount:
-                var count = state.Builder.NewLocal("count", IntType);
-                state.Before.Add(state.Builder.DeclareLocal(count, new IntConst(0)));
-                state.Body.Add(new Assign(count, new Binary(BinaryOp.Add, new LocalRef(count), new IntConst(1), Checked: true)));
-                return ([new Return(new LocalRef(count))], IntType);
-            case ConsumeAny:
-                state.Body.Add(new Return(new BoolConst(true)));
-                return ([new Return(new BoolConst(false))], BoolType);
-            case ConsumeFirst first:
-                state.Body.Add(new Return(state.Current));
-                Stmt end = first.OrDefault ? new Return(new DefaultOf(state.CurrentType)) : new Throw(ThrowKind.NoElements, null);
-                return ([end], state.CurrentType);
-            default:
-                throw new ArgumentException("unknown consumer", nameof(consumer));
-        }
-    }
-
-    private sealed class FoldState(ProgramBuilder builder, TypeRef element, LocalVar item)
+    /// <summary>The mutable state of one fold: the statements before the loop and in its body, the guard, and the expression the next step reads.</summary>
+    internal sealed class FoldState(ProgramBuilder builder, TypeRef element, LocalVar item)
     {
         public ProgramBuilder Builder { get; } = builder;
         public List<Stmt> Before { get; } = [];
@@ -107,4 +89,7 @@ public static class ProducerFold
         public TypeRef CurrentType { get; set; } = element;
         public Expr? Guard { get; set; }
     }
+
+    /// <summary>What a consumer adds around the loop: statements before everything (a builder declared outside its try), the statements after the loop, those of a finally block, and the type the helper returns.</summary>
+    internal sealed record Tail(ImmutableArray<Stmt> Prologue, ImmutableArray<Stmt> After, ImmutableArray<Stmt> Finally, TypeRef Returns);
 }
