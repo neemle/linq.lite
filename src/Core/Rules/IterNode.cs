@@ -9,8 +9,11 @@ namespace Neemle.LinqLite.Core.Rules;
 /// source is another iterator of the chain (a Where after a Select), that iterator in <see cref="Inner"/>. The predicates and selectors are what `CombinePredicates` and `CombineSelectors` made of them: the calls nest inner first, which is the order the
 /// BCL runs them.
 /// </summary>
-public sealed record IterNode(BclClass Class, ElementType Input, ElementType Output, ImmutableArray<LambdaSlot> Predicates, ImmutableArray<LambdaSlot> Selectors, Source Leaf, IterNode? Inner = null)
+public sealed record IterNode(BclClass Class, ElementType Input, ElementType Output, ImmutableArray<LambdaSlot> Predicates, ImmutableArray<LambdaSlot> Selectors, Source Leaf, IterNode? Inner = null, ImmutableArray<ValueSlot> Prepended = default, ImmutableArray<ValueSlot> Appended = default)
 {
+    /// <summary>`AppendPrepend1Iterator` or `AppendPrependN`: the values of the call before and after the items of the sequence it wraps (<see cref="Inner"/>, or the source itself).</summary>
+    public bool IsAppendPrepend => Class is BclClass.AppendPrepend1Iterator or BclClass.AppendPrependNIterator;
+
     public bool HasPredicate => !Predicates.IsEmpty;
 
     public bool HasSelector => !Selectors.IsEmpty;

@@ -19,7 +19,33 @@ public sealed class RuleStop(Reason? reason, string? outOfScope) : Exception(rea
 /// </summary>
 internal static class Ladders
 {
-    internal static (Folded Folded, string Rung) Compile(AnswerContext c, Resolved resolved) => resolved.Top == null ? BareSource(c) : OverChain(c, resolved.Top);
+    internal static (Folded Folded, string Rung) Compile(AnswerContext c, Resolved resolved)
+    {
+        if (resolved.Top != null) AppendPrependRules(c, resolved.Top);
+        return resolved.Top == null ? BareSource(c) : OverChain(c, resolved.Top);
+    }
+
+    // AppendPrepend.SpeedOpt.cs: the iterator answers GetCount, ToArray, ToList, TryGetFirst, TryGetLast, TryGetElementAt and Contains itself (and so Count, Any, First, Last, ElementAt, Contains, ToArray, ToList and the capacity of ToDictionary), by the run-time
+    // class of what it wraps; those answers are not written yet, so the old planner keeps them. Every other terminal reads it through its enumerator. A Select over it is an IEnumerableSelectIterator, which hands the same questions to it.
+    private static void AppendPrependRules(AnswerContext c, IterNode top)
+    {
+        var any = false;
+        for (var node = top; node != null; node = node.Inner) any |= node.IsAppendPrepend;
+        if (!any) return;
+        for (var node = top; node != null; node = node.Inner)
+        {
+            if (node.IsAppendPrepend)
+            {
+                for (var wrapped = node.Inner; wrapped != null; wrapped = wrapped.Inner)
+                    if (wrapped.IsAppendPrepend) throw new RuleStop(new Reason(new BclRef("AppendPrepend.cs", "AppendPrependIterator.MoveNext"), "an Append or a Prepend over a sequence that holds another one is read through two nested enumerators, which the one loop of the phases does not write yet"), null);
+                var plain = ReferenceEquals(node, top) && c.Plan.Terminal is CountT { Predicate: null } or AnyT { Predicate: null } or FirstT { Predicate: null } or LastT { Predicate: null } or ElementAtT or ContainsT or ToArrayT or ToListT or ToDictionaryT;
+                if (plain) throw new RuleStop(new Reason(new BclRef("AppendPrepend.SpeedOpt.cs", node.Class == BclClass.AppendPrepend1Iterator ? "AppendPrepend1Iterator" : "AppendPrependN"), "the iterator answers this terminal from its own overrides (GetCount, ToArray, ToList, TryGetFirst, TryGetLast, TryGetElementAt, Contains), which depend on the run-time class of the sequence it wraps; they are not written yet"), null);
+                return;
+            }
+            if (node.Inner != null && !(node.Class == BclClass.IEnumerableWhereIterator && node.Selectors.IsEmpty))
+                throw new RuleStop(new Reason(new BclRef("Select.SpeedOpt.cs", "IEnumerableSelectIterator"), "a Select over an Append or a Prepend hands GetCount, TryGetFirst, TryGetLast and TryGetElementAt to the iterator it selects over, which are not written yet"), null);
+        }
+    }
 
     private static (Folded, string) OverChain(AnswerContext c, IterNode top) => c.Plan.Terminal switch
     {

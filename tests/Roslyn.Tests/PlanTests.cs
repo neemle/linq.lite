@@ -136,6 +136,10 @@ internal static class PlanTests
             var unit = Set(call, "IEnumerable<int> e, int[] a").Outer;
             Harness.Require(expected(unit.Plan.Terminal) && unit.Arguments.Select(Text).First() == "e", call + " is " + unit.Plan.Terminal);
         }
+        // Append and Prepend are operators with a value of the call each, in call order, then the terminal's own.
+        var appended = Set("a.Append(limit).Where(x => x > 1).Prepend(limit + 1).Count(x => x > 2)").Outer;
+        Harness.Require(appended.Plan.Operators.Length == 3 && appended.Plan.Operators[0] is AppendOp { Element.Name: "element0" } && appended.Plan.Operators[2] is PrependOp { Element.Name: "element1" }, "the operators: " + string.Join(", ", appended.Plan.Operators));
+        Harness.Require(appended.Arguments.Select(Text).SequenceEqual(["a", "limit", "limit + 1"]), "the values of the call come in call order: " + string.Join(" | ", appended.Arguments.Select(Text)));
         var contains = Set("e.Contains(limit)", "IEnumerable<int> e, int limit").Outer;
         Harness.Require(contains.Plan.Terminal is ContainsT { Value: { Name: "value", Type.Display: "int" } } && contains.Arguments.Select(Text).SequenceEqual(["e", "limit"]), "Contains takes its value after the source");
         var element = Set("a.ElementAt(limit + 1)").Outer;

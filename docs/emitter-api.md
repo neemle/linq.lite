@@ -28,6 +28,8 @@ The vector nodes (`VecLoad`, `VecBroadcast`, `VecConstant`, `VecInfo`, `VecUnary
 
 `NewHashSet` and `SetAdd`, `NewDictionary` and `DictionaryAdd` are the construction and the adds of `ToHashSet` and `ToDictionary` (a null key or a key that is present throws what `Dictionary.Add` throws). `AsType` (`value as T`), `EqualsBy` (`comparer.Equals(left, right)`), `ComparerOr` with its `Equality` flag (`comparer ?? EqualityComparer<T>.Default`), `GetEnumeratorOf`, `MoveNextOf`, `CurrentOf` and `DisposeEnumerator` are the nodes of `SequenceEqual`, which tests the run-time types of its two sequences through interfaces (never `GetType`) and otherwise walks two enumerators it takes by hand and disposes in reverse order inside `try`/`finally`.
 
+`Phases` is a producer whose parts share one consumer: the prepended values, the items of a flat inner producer and the appended values. Its fold is one `WhileLoop` over a phase counter with the consumer once, after the point where the item is known; the enumerator of the inner producer is taken by hand (`GetEnumeratorOf`, `MoveNextOf`, `CurrentOf`) when the first of its items is asked for, disposed (`DisposeEnumerator`) when it is exhausted and, on an early exit, in a `finally`. The values of an Append or a Prepend are parameters of the helper after the source, in call order.
+
 A front builds a program with `ProgramBuilder` (handles for parameters, locals, loop levels and edges; a second declaration of a local or a slot is refused with `InvalidOperationException`) and folds a producer with a consumer into statements with `ProducerFold.Fold`.
 
 Rules the emitter holds a program to:
