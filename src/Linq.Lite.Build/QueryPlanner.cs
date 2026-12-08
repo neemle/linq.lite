@@ -560,6 +560,28 @@ internal static partial class QueryPlanner
                 terminal = terminalName;
             }
         }
+        // Reverse, then one or more Select calls, then First or Last: the Select iterator over the ReverseIterator asks its source for the first or last element and runs the selectors on that one element (IteratorSelectIterator.TryGetFirst,
+        // TryGetLast, with the selectors combined), so the query is the Select calls over the source of the Reverse with the opposite terminal, whose iterator does the same with the other end. (Count, Any and Contains are not: they enumerate the reversed
+        // sequence and run the selectors in reverse order.)
+        if (steps.Count >= 3 && steps[^1].Args.Count == 0 && steps[^1].Method.Name is "First" or "FirstOrDefault" or "Last" or "LastOrDefault" && steps[^1].Method.ContainingType.ToDisplayString() == "System.Linq.Enumerable" && steps[^1].Parameters.Length == 0)
+        {
+            var reverseAt = steps.Count - 2;
+            while (reverseAt > 0 && steps[reverseAt].Method.Name == "Select" && steps[reverseAt].Parameters.Length == 1 && steps[reverseAt].Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 }) reverseAt--;
+            // (Over a source that is no array or List<T>, ReverseIterator.TryGetFirst enumerates it and disposes the enumerator before the selector runs, where the Select over that source runs it inside the enumeration: the order is seen.)
+            if (reverseAt < steps.Count - 2 && steps[reverseAt].Method.Name == "Reverse" && steps[reverseAt].Args.Count == 0 && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)) && steps.Take(reverseAt).All(x => x.Method.Name is "Where" or "Select" && x.Parameters.Length == 1 && x.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 }))
+            {
+                var terminalName = steps[^1].Method.Name switch { "First" => "Last", "Last" => "First", "FirstOrDefault" => "LastOrDefault", _ => "FirstOrDefault" };
+                var opposite = model.Compilation.GetTypeByMetadataName("System.Linq.Enumerable")!.GetMembers(terminalName).OfType<IMethodSymbol>().FirstOrDefault(m => m.Parameters.Length == 1 && m.TypeParameters.Length == 1)?.Construct(steps[^1].Method.TypeArguments[0]);
+                if (opposite != null)
+                {
+                    var selectTerminal = steps[^1];
+                    steps.RemoveAt(steps.Count - 1);
+                    steps.RemoveAt(reverseAt);
+                    steps.Add(selectTerminal with { Method = opposite, Parameters = opposite.Parameters.Skip(1).ToArray() });
+                    terminal = terminalName;
+                }
+            }
+        }
         if (TryVectorPredicate(steps, terminal, sourceType, cursor, model, id, longCount, out var vectorReplacement, out var vectorHelper, out var vectorReason)) { helper = vectorHelper; replacement = vectorReplacement; reason = vectorReason; return true; }
         // Take(range) directly on an array or a List<T>, with literal bounds (a, ^a, or none) (Take.cs, Take.SpeedOpt.cs, v10.0.0): a range that is empty by its bounds is the empty sequence; two bounds from the start are the IList skip-take partition of [a, b),
         // which is what Skip(a) followed by Take(b - a) builds; a bound from the end is turned into an index with the count of the source (an array or a List is countable: TryGetNonEnumeratedCount), as TakeRangeFromEndIterator does
@@ -727,7 +749,10 @@ internal static partial class QueryPlanner
                 else if (steps[first].Method.Name == "Concat") while (end < steps.Count - 1 && steps[end].Method.Name == "Concat" && steps[end].Args.Count == 1) end++;
                 else while (end < steps.Count - 1 && steps[end].Method.Name is "Append" or "Prepend") end++;
                 var downstream = steps.Skip(end).Take(Math.Max(steps.Count - 1 - end, 0)).ToList();
-                var upstreamOnly = steps.Take(first).All(x => x.Method.Name is "Where" or "Select");
+                // A window in front of the stage (Skip and Take of an array, nothing else): the BCL builds a partition iterator over the array, whose elements, counts and ends are those of the array, so the stage sees the elements of the window and
+                // nothing else can be told apart. A Take that has taken its count ends the phase of the source before the next MoveNext (IEnumerableSkipTakeIterator) and a count of zero or less never enumerates the source.
+                var windowPrefix = first > 0 && sourceType is IArrayTypeSymbol { Rank: 1 } && steps.Take(first).All(x => x.Method.Name is "Skip" or "Take" && x.Args.Count == 1 && x.Args[0].NameColon == null && x.Parameters.Length == 1 && x.Parameters[0].Type.SpecialType == SpecialType.System_Int32);
+                var upstreamOnly = windowPrefix || steps.Take(first).All(x => x.Method.Name is "Where" or "Select");
                 var consumesAll = terminal is "Sum" or "Min" or "Max" or "Average" or "Aggregate" or "All";
                 var predicateTerminal = terminal is "Count" or "Any" or "First" or "FirstOrDefault" or "Single" or "SingleOrDefault" or "Last" or "LastOrDefault" && steps[^1].Parameters.Length > 0 && steps[^1].Parameters[0].Type.TypeKind == TypeKind.Delegate;
                 // A Select directly after an iterator (Append, Prepend, DefaultIfEmpty) is the BCL's IteratorSelectIterator, which presizes from the count; after a Where it is fused into it, and after a Chunk (a C# iterator) it is plain.
@@ -754,7 +779,7 @@ internal static partial class QueryPlanner
                 // (GetCount(false) of AppendPrepend, DefaultIfEmpty, Concat and of the Where and Select iterators enumerates and runs every predicate and selector; TryGetFirst asks the source for its first element, a Select runs one selector).
                 // Any over a Select asks for the cheap count (no selector runs) and Last is answered from the end or from the item, and Contains tests the added items first: those are not the loop.
                 var firstArgument = steps[^1].Args.Count == 1 && steps[^1].Args[0].NameColon == null;
-                var upstreamWhereOnly = steps.Take(first).All(x => x.Method.Name == "Where");
+                var upstreamWhereOnly = windowPrefix || steps.Take(first).All(x => x.Method.Name == "Where");
                 // Concat asks its operands for TryGetNonEnumeratedCount, so a Select in front of it answers Count from its cheap count and runs no selector: that is the helper of QueryPlanner.StageTerminals.cs, not the loop.
                 var stageDirect = first > 0 && stageKinds && (terminal == "Count" && steps[^1].Args.Count == 0 && !(steps[first].Method.Name == "Concat" && !upstreamWhereOnly) || terminal is "First" or "FirstOrDefault" && steps[^1].Args.Count == 0
                     || terminal == "Any" && steps[^1].Args.Count == 0 && upstreamWhereOnly
@@ -766,7 +791,9 @@ internal static partial class QueryPlanner
                 // UnionIterator (Union.SpeedOpt.cs) enumerates for Last (the base TryGetLast) and Count (FillSet); First, Any, ElementAt and Contains ask its operands, which is QueryPlanner.UnionTerminals.cs.
                 var zipDirect = steps[first].Method.Name == "Union" && terminal is "Count" or "Last" or "LastOrDefault" && steps[^1].Args.Count == 0 || enumeratesAll && (terminal is "ToArray" or "ToList" or "Count" or "LongCount" or "Any" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" && steps[^1].Args.Count == 0 || terminal is "ElementAt" or "ElementAtOrDefault" or "Contains" && firstArgument && (terminal == "Contains" || steps[^1].Parameters[0].Type.SpecialType == SpecialType.System_Int32));
                 midStageDirect = stageDirect || zipDirect;
-                var directGeneric = stageDirect || zipDirect || dictionaryDirect || chunkDirect || consumesAll || predicateTerminal || terminal is "MinBy" or "MaxBy" or "ToHashSet" or "Single" or "SingleOrDefault" || terminal == "Contains" && steps[^1].Args.Count == 2;
+                // Concat2Iterator.ToArray and UnionIterator.ToArray enumerate the operands in order (the one that is no collection through the builder, the others copied) and return an array of exactly the elements: the loop reads the same elements in the same order.
+                var arrayOfStage = first > 0 && terminal == "ToArray" && steps[first].Method.Name is "Concat" or "Union";
+                var directGeneric = stageDirect || zipDirect || arrayOfStage || dictionaryDirect || chunkDirect || consumesAll || predicateTerminal || terminal is "MinBy" or "MaxBy" or "ToHashSet" or "Single" or "SingleOrDefault" || terminal == "Contains" && steps[^1].Args.Count == 2;
                 if (!lastOverDefault && end < steps.Count - 1 && upstreamOnly && downstreamOnly && noneElse && (consumesAll || predicateTerminal || plainTerminal) || !lastOverDefault && end == steps.Count - 1 && upstreamOnly && noneElse && directGeneric) { midRunStart = first; midRunEnd = end; }
             }
         }
@@ -1436,7 +1463,7 @@ internal static partial class QueryPlanner
             if (i == 0 && runLength > 0) init.AppendLine($"global::System.Collections.Generic.IList<{TypeName(steps[0].Input)}> __plist = __source;\n{PartitionWindow(steps, runLength)}");
             if (name is "Skip" or "Take" && i >= runLength) init.AppendLine($"int __remaining{i} = __arg{i}_0;");
             // The jump over an empty Take comes after every eager validation (BCL validates all arguments when the chain is built) and after the prepended elements.
-            if (name == "Take" && i >= runLength && !(joinAt > 0 && i < joinAt && joinKind == "RightJoin")) { takeJumps.AppendLine($"if (__remaining{i} <= 0) goto __done;"); takeCount++; }
+            if (name == "Take" && i >= runLength && !(midRun && i < midRunStart) && !(joinAt > 0 && i < joinAt && joinKind == "RightJoin")) { takeJumps.AppendLine($"if (__remaining{i} <= 0) goto __done;"); takeCount++; }
             if (i == steps.Count - 1) break;
             var inJoinPrefix = joinAt > 0 && i < joinAt;
             var inPrefix = bufferCount != 0 && i < bufferStart || groupAt > 0 && i < groupAt || inJoinPrefix;
@@ -1901,6 +1928,12 @@ internal static partial class QueryPlanner
         var releaseGuard = terminal == "ToArray" && takeLastAt < 0 && !distinctList && !orderedExact ? body.Length : -1;
         body.Append(tailDecls);
         body.Append(init);
+        // ToArray of Append, Prepend or Concat directly over a Skip and Take window of an array (AppendPrependN.ToArray, Concat2Iterator.ToArray; ConcatNIterator copies only the sources that have items: the window iterator is an ICollection<T> and is copied with CopyTo, which takes
+        // Slice(start, 0) of the array): a window that starts past the end of the array has a count of zero and a start past the length, and the slice refuses it. The window is merged here exactly as the iterator merges it.
+        var windowEnd = steps.FindIndex(x => x.Method.Name is not ("Skip" or "Take"));
+        if (terminal == "ToArray" && sourceType is IArrayTypeSymbol { Rank: 1 } && windowEnd > 0 && steps.Take(windowEnd).Any(x => x.Method.Name == "Skip") && steps.Take(windowEnd).All(x => x.Args.Count == 1 && x.Args[0].NameColon == null && x.Parameters.Length == 1 && x.Parameters[0].Type.SpecialType == SpecialType.System_Int32)
+            && steps.Count >= windowEnd + 2 && (steps.Skip(windowEnd).Take(steps.Count - 1 - windowEnd).All(x => x.Method.Name is "Append" or "Prepend") || steps.Count == windowEnd + 2 && steps[windowEnd].Method.Name == "Concat"))
+            body.AppendLine("{ " + PartitionWindow(steps, windowEnd) + "if (!__pempty && __pmin > __source.Length) throw new global::System.ArgumentOutOfRangeException(\"start\"); }");
         body.Append(sequenceSetup);
         body.Append(setBuilding);
         body.Append(tailPrepends);
@@ -2083,9 +2116,9 @@ internal static partial class QueryPlanner
             // Last.cs TryGetLast(predicate): `source is IList` (a non-empty array returned by DefaultIfEmpty itself) is scanned from the end, the first match is the answer; an empty array is the iterator over it, which is the loop below.
             var lastIndex = steps.Count - 1;
             body.AppendLine($"if (__source.Length > 0) {{ for (int __ri = __source.Length - 1; __ri >= 0; --__ri) {{ var __rv = __source[__ri]; if (__arg{lastIndex}_0(__rv)) return __rv; }} {(terminal == "Last" ? "throw new global::System.InvalidOperationException(\"Sequence contains no matching element\");" : $"return {(steps[^1].Args.Count == 2 ? $"__arg{lastIndex}_1" : "default!")};")} }}");
-            body.AppendLine(MidRunHeader(steps, midRunStart, midRunEnd, operations.ToString()[..midBeforeLength], midBeforeCurrent, TypeName(steps[midRunEnd - 1].Output), TypeName(steps[0].Input), midRunStart > 0, TypeName(steps[midRunStart].Input), steps[midRunStart].Method.TypeArguments.Length > 1 ? TypeName(steps[midRunStart].Method.TypeArguments[1]) : string.Empty, IsTripleZip(steps[midRunStart]) ? TypeName(steps[midRunStart].Method.TypeArguments[2]) : string.Empty));
+            body.AppendLine(MidRunHeaderGuarded(steps, midRunStart, midRunEnd, operations.ToString()[..midBeforeLength], midBeforeCurrent, TypeName(steps[midRunEnd - 1].Output), TypeName(steps[0].Input), midRunStart > 0, TypeName(steps[midRunStart].Input), steps[midRunStart].Method.TypeArguments.Length > 1 ? TypeName(steps[midRunStart].Method.TypeArguments[1]) : string.Empty, IsTripleZip(steps[midRunStart]) ? TypeName(steps[midRunStart].Method.TypeArguments[2]) : string.Empty));
         }
-        else if (midRun) body.AppendLine(MidRunHeader(steps, midRunStart, midRunEnd, operations.ToString()[..midBeforeLength], midBeforeCurrent, TypeName(steps[midRunEnd - 1].Output), TypeName(steps[0].Input), midRunStart > 0, TypeName(steps[midRunStart].Input), steps[midRunStart].Method.TypeArguments.Length > 1 ? TypeName(steps[midRunStart].Method.TypeArguments[1]) : string.Empty, IsTripleZip(steps[midRunStart]) ? TypeName(steps[midRunStart].Method.TypeArguments[2]) : string.Empty));
+        else if (midRun) body.AppendLine(MidRunHeaderGuarded(steps, midRunStart, midRunEnd, operations.ToString()[..midBeforeLength], midBeforeCurrent, TypeName(steps[midRunEnd - 1].Output), TypeName(steps[0].Input), midRunStart > 0, TypeName(steps[midRunStart].Input), steps[midRunStart].Method.TypeArguments.Length > 1 ? TypeName(steps[midRunStart].Method.TypeArguments[1]) : string.Empty, IsTripleZip(steps[midRunStart]) ? TypeName(steps[midRunStart].Method.TypeArguments[2]) : string.Empty));
         else if (runLength > 0) body.AppendLine($"for (int __pi = 0; !__pempty && (uint)__pi <= (uint)(__pmax - __pmin) && __pi < __plist.Count - __pmin; __pi++) {{ {TypeName(steps[0].Input)} __item = __plist[__pmin + __pi];");
         else body.AppendLine($"{(groupBy ? "foreach (var __item in __lookup) {" : concat ? $"for (int __ci = 0; __ci < __arr.Length; __ci++) {{ {TypeName(steps[0].Input)} __item = __arr[__ci];" : joinHeader.Length != 0 ? joinHeader : "foreach (var __item in __source) {")}");
         if (joinAt > 0 && !joinGroup && joinKind != "RightJoin") body.Append(prefixOperations);
@@ -2173,7 +2206,7 @@ internal static partial class QueryPlanner
             // A Take in front of the join ends the driving sequence once its last element went through all its matches.
             for (var j = 0; j < joinAt; j++) if (steps[j].Method.Name == "Take") body.AppendLine($"if (__remaining{j} <= 0) break;");
         }
-        for (var j = bufferCount == 0 ? runLength : bufferStart + bufferCount; j < steps.Count - 1; j++) if (steps[j].Method.Name == "Take" && joinClose.Length == 0 && loopCloses.Count == 0 && !(joinGroup && j < groupAt)) body.AppendLine($"if (__remaining{j} <= 0) break;");
+        for (var j = bufferCount == 0 ? runLength : bufferStart + bufferCount; j < steps.Count - 1; j++) if (steps[j].Method.Name == "Take" && joinClose.Length == 0 && loopCloses.Count == 0 && !(joinGroup && j < groupAt) && !(midRun && j < midRunStart)) body.AppendLine($"if (__remaining{j} <= 0) break;");
         body.AppendLine(loopClose);
         if (join2Used) body.AppendLine("__join_end:;");
         if (joinConcat)
