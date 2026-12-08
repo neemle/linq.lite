@@ -20,6 +20,13 @@ internal static partial class QueryPlanner
         && !type.AllInterfaces.Any(t => t.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>")
         && type.OriginalDefinition.ToDisplayString() != "System.Collections.Generic.IEnumerable<T>";
 
+    // A class, array or interface that is a sequence of something else: its static type is no IEnumerable<T> (variance included), so Cast<T> and OfType<T> read it through the non-generic enumerator unless its run-time object is also an IEnumerable<T>,
+    // which the dispatch tests. (A struct is boxed by the call and is not taken here.)
+    private static bool IsOtherElementCollection(ITypeSymbol type, ITypeSymbol element, SemanticModel model) =>
+        type is { IsReferenceType: true, TypeKind: not (TypeKind.TypeParameter or TypeKind.Dynamic) } && PlainType(type)
+        && (type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T || type.AllInterfaces.Any(t => t.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T))
+        && !model.Compilation.ClassifyConversion(type, model.Compilation.GetSpecialType(SpecialType.System_Collections_Generic_IEnumerable_T).Construct(element)).IsImplicit;
+
     // The Cast or OfType call at the bottom of the chain (its receiver is not a LINQ call), or null.
     private static InvocationExpressionSyntax? BottomCast(InvocationExpressionSyntax root, SemanticModel model)
     {
@@ -30,7 +37,7 @@ internal static partial class QueryPlanner
             cursor = Unparenthesized(cursor);
             if (cursor is not InvocationExpressionSyntax call || IsOverridden(call) || model.GetSymbolInfo(call).Symbol is not IMethodSymbol method || !IsLinq(method) || method.ContainingType.ToDisplayString() != "System.Linq.Enumerable") return found;
             if (ReceiverOf(call, method) is not { } receiver) return found;
-            if (method.Name is "Cast" or "OfType" && method.TypeArguments.Length == 1 && model.GetTypeInfo(Unparenthesized(receiver)).Type is { } receiverType && IsNonGenericCollection(receiverType) && LinqCall(receiver, model) == null) found = call;
+            if (method.Name is "Cast" or "OfType" && method.TypeArguments.Length == 1 && model.GetTypeInfo(Unparenthesized(receiver)).Type is { } receiverType && (IsNonGenericCollection(receiverType) || IsOtherElementCollection(receiverType, method.TypeArguments[0], model)) && LinqCall(receiver, model) == null) found = call;
             cursor = receiver;
         }
     }

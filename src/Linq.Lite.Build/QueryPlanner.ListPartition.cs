@@ -23,8 +23,7 @@ internal static partial class QueryPlanner
     private static bool NonGenericOfType(Step step, ITypeSymbol sourceType, SemanticModel model) =>
         step.Method.Name == "OfType" && step.Args.Count == 0 && step.Output is { IsReferenceType: true, TypeKind: not TypeKind.TypeParameter }
         && sourceType is { IsReferenceType: true, TypeKind: not (TypeKind.Array or TypeKind.TypeParameter) }
-        && (sourceType.ToDisplayString() == "System.Collections.IEnumerable" || sourceType.AllInterfaces.Any(t => t.ToDisplayString() == "System.Collections.IEnumerable"))
-        && !sourceType.AllInterfaces.Any(t => t.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>");
+        && (sourceType.ToDisplayString() == "System.Collections.IEnumerable" || sourceType.AllInterfaces.Any(t => t.ToDisplayString() == "System.Collections.IEnumerable"));
 
     // A sealed class of the project that implements IList<T> and is no List<T>: no BCL iterator can be that object and it cannot be a subclass, so the BCL takes the IList<T> partition path (SpeedOptimizedSkipIterator,
     // SpeedOptimizedTakeIterator), and it reads the source through the interface members exactly as it does a List<T>.
