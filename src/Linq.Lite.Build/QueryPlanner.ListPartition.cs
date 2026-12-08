@@ -249,12 +249,21 @@ internal static partial class QueryPlanner
 
     // The loop of a chain with one Append/Prepend run in the middle (AppendPrepend.cs, AppendPrependN: prepended items, then the source enumerated through GetEnumerator when they are used up, disposed when it ends,
     // then the appended items). The stages before the run see only the source's items (phase 1); every stage after it sees the merged item.
-    private static string MidRunHeader(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType)
+    private static string MidRunHeader(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType)
     {
         var kind = steps[start].Method.Name;
         if (kind == "Chunk") mergedType = itemType + "[]";
         var header = new StringBuilder();
         header.AppendLine($"global::System.Collections.Generic.IEnumerator<{sourceElement}> __en = null!; int __ph = 0, __pn = 0;");
+        if (kind is "Concat" or "Union" or "UnionBy") header.AppendLine($"global::System.Collections.Generic.IEnumerator<{mergedType}> __en2 = null!;");
+        if (kind == "Zip") header.AppendLine($"global::System.Collections.Generic.IEnumerator<{secondType}> __en2 = null!;");
+        if (kind is "Union" or "UnionBy")
+        {
+            // Union.cs: one set over the first sequence and the operand (UnionIterator, UnionByIterator), the comparer of the call or none, created with DefaultInternalSetCapacity (7) as the BCL does (the same growth, the same allocation).
+            var unionKey = kind == "Union" ? itemType : secondType;
+            var comparer = kind == "Union" ? (steps[start].Args.Count == 2 ? $"__arg{start}_1" : "null!") : (steps[start].Args.Count == 3 ? $"__arg{start}_2" : "null!");
+            header.AppendLine($"var __set = new global::System.Collections.Generic.HashSet<{unionKey}>(7, (global::System.Collections.Generic.IEqualityComparer<{unionKey}>){comparer});");
+        }
         if (kind == "Chunk") header.AppendLine($"{itemType}[] __chunk = null!; int __cn = 0; int __cap = global::System.Math.Min(__chunkSize{start}, 4);");
         header.AppendLine("try {");
         header.AppendLine("for (;;) {");
@@ -288,6 +297,38 @@ internal static partial class QueryPlanner
             header.AppendLine($"if (__cn == 0) __chunk = new {chunkElement}[__cap]; else if (__cn == __chunk.Length) {{ __cap = (int)global::System.Math.Min((uint)__chunkSize{start}, 2 * (uint)__chunk.Length); global::System.Array.Resize(ref __chunk, __cap); }}");
             header.AppendLine($"__chunk[__cn++] = {beforeCurrent}; if (__cn < __chunkSize{start}) goto __next; __merged = __chunk; __cn = 0; }} }}");
             header.AppendLine("else goto __end;");
+            return header.ToString();
+        }
+        if (kind == "Zip")
+        {
+            // Zip.cs (ZipIterator): both enumerators are taken when the first MoveNext runs (the second before the first one's own when the first sequence is an iterator that enumerates lazily), the first is advanced, and only when it has
+            // an item the second; either ending ends the sequence.
+            var secondEnum = $"__en2 = ((global::System.Collections.Generic.IEnumerable<{secondType}>)__arg{start}_0).GetEnumerator();";
+            var firstEnum = $"__en = ((global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source).GetEnumerator();";
+            var selector = steps[start].Args.Count == 2 ? $"__arg{start}_1({beforeCurrent}, __en2.Current)" : $"({beforeCurrent}, __en2.Current)";
+            header.AppendLine($"if (__ph == 0) {{ {(upstream ? secondEnum + " " + firstEnum : firstEnum + " " + secondEnum)} __ph = 1; continue; }}");
+            header.AppendLine("if (!__en.MoveNext()) goto __end;");
+            header.AppendLine("var __item = __en.Current;");
+            header.Append(beforeOperations);
+            header.AppendLine($"if (!__en2.MoveNext()) goto __end; __merged = {selector};");
+            return header.ToString();
+        }
+        if (kind is "Concat" or "Union" or "UnionBy")
+        {
+            // Concat.cs (Concat2Iterator, ConcatNIterator, ConcatIterator.MoveNext): the first sequence is enumerated, disposed when it ends, then each next operand in turn; every enumerator is created when the previous one is done.
+            header.AppendLine($"if (__ph == 0) {{ __en = ((global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source).GetEnumerator(); __ph = 1; continue; }}");
+            header.AppendLine("else if (__ph == 1) {");
+            header.AppendLine("if (!__en.MoveNext()) { __en.Dispose(); __en = null!; __ph = 2; __pn = 0; continue; }");
+            header.AppendLine("var __item = __en.Current;");
+            header.Append(beforeOperations);
+            header.AppendLine($"__merged = {beforeCurrent}; }}");
+            header.AppendLine("else {");
+            header.AppendLine("if (__en2 != null && __en2.MoveNext()) __merged = __en2.Current;");
+            header.AppendLine("else { if (__en2 != null) { __en2.Dispose(); __en2 = null!; } switch (__pn++) {");
+            for (var i = start; i < end; i++) header.AppendLine($"case {i - start}: __en2 = ((global::System.Collections.Generic.IEnumerable<{mergedType}>)__arg{i}_0).GetEnumerator(); break;");
+            header.AppendLine("default: goto __end; } continue; } }");
+            if (kind == "Union") header.AppendLine("if (!__set.Add(__merged)) goto __next;");
+            if (kind == "UnionBy") header.AppendLine($"if (!__set.Add(__arg{start}_1(__merged))) goto __next;");
             return header.ToString();
         }
         var prepends = new List<string>();
