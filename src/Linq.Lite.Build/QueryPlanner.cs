@@ -1070,9 +1070,11 @@ internal static partial class QueryPlanner
             if (i == 0 && name is "Concat" or "Union" or "UnionBy" or "Zip" && !midRun) init.AppendLine("global::System.ArgumentNullException.ThrowIfNull(__arg0_0, \"second\");");
             if (midRun && i >= midRunStart && i < midRunEnd && name is "Concat" or "Union" or "UnionBy" or "Zip") init.AppendLine($"global::System.ArgumentNullException.ThrowIfNull(__arg{i}_0, \"second\");");
             // Union, Intersect and Except of int elements without a comparer: the order of the result is the order of the first sequence, so the set only has to answer Add and Remove like a HashSet<int> (LinqLiteIntSet: a bitmap when the keys are close together).
-            var intElements = step.Input.SpecialType == SpecialType.System_Int32 && comparer.Length == 0 && args.Count == 1;
+            var intElements = step.Input.SpecialType == SpecialType.System_Int32 && comparer.Length == 0 && args.Count == (name == "Distinct" ? 0 : 1);
             var intSetOverFirst = i == 0 && !midRun && sourceType is IArrayTypeSymbol { Rank: 1 } && intElements;
-            if (name == "Distinct" && i == 0 && steps.Count == 2 && terminal is "ToArray" or "ToList" or "Count" && sourceType is IArrayTypeSymbol { Rank: 1 })
+            if (name == "Distinct" && intSetOverFirst && !distinctFirstOnly && terminal is "ToArray" or "Count")
+                init.AppendLine($"var __set{i} = global::LinqLiteIntSet.ForDistinct(__source);");
+            else if (name == "Distinct" && i == 0 && steps.Count == 2 && terminal is "ToArray" or "ToList" or "Count" && sourceType is IArrayTypeSymbol { Rank: 1 })
                 // BCL builds the set from the array and so presizes it to the array length when the whole set is materialized (ToArray, ToList, Count); do the same for arrays up to 16384 elements, never for a short-circuiting chain (a larger array may hold few distinct values, and the table would be wasted).
                 init.AppendLine($"var __set{i} = new {setOf}(__source.Length <= 16384 ? __source.Length : 0{(comparer.Length == 0 ? string.Empty : ", " + comparer)});");
             else if (name == "Union" && intSetOverFirst && concat && model.GetTypeInfo(steps[0].Args[0].Expression).Type is IArrayTypeSymbol { Rank: 1 })
@@ -1486,7 +1488,9 @@ internal static partial class QueryPlanner
         var body = new StringBuilder();
         var sequenceSetup = string.Empty;
         // Distinct().ToList()/ToArray(): the set already holds the elements in encounter order (nothing is removed), so the result is built once with its exact size.
-        var distinctList = steps.Count == 2 && steps[0].Method.Name == "Distinct" && terminal is "ToList" or "ToArray" && !distinctFirstOnly;
+        // Distinct of int elements over an int array without a comparer, answered by ToArray: the keys are tracked in LinqLiteIntSet and the result is built in the order of the first sequence (the exact-size array of the builder).
+        var distinctIntSet = steps.Count == 2 && steps[0].Method.Name == "Distinct" && steps[0].Args.Count == 0 && terminal == "ToArray" && !distinctFirstOnly && sourceType is IArrayTypeSymbol { Rank: 1 } && steps[0].Input.SpecialType == SpecialType.System_Int32 && !midRun;
+        var distinctList = steps.Count == 2 && steps[0].Method.Name == "Distinct" && terminal is "ToList" or "ToArray" && !distinctFirstOnly && !distinctIntSet;
         if (takeLastAt >= 0 || distinctList) { /* the queue or the set is the result: no builder or list */ }
         else if (terminal == "ToArray") body.AppendLine($"var __result = new global::LinqLiteArrayBuilder<{elementType}>();");
         else if (terminal == "ToList" && groupCapacity) body.AppendLine($"global::System.Collections.Generic.List<{elementType}> __result = null!;");

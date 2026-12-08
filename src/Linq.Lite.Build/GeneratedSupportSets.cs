@@ -33,6 +33,14 @@ internal sealed class LinqLiteIntSet
 
     private static LinqLiteIntSet Create(int lo, int hi) => hi < lo ? new LinqLiteIntSet(0, 0) : new LinqLiteIntSet(lo, (uint)((long)hi - lo + 1));
 
+    // Distinct: an empty set that will see the keys of the array.
+    internal static LinqLiteIntSet ForDistinct(int[] first)
+    {
+        int lo = int.MaxValue, hi = int.MinValue;
+        Scan(first, ref lo, ref hi);
+        return Fits(lo, hi, first.Length) ? Create(lo, hi) : new LinqLiteIntSet(new global::System.Collections.Generic.HashSet<int>());
+    }
+
     // Union: an empty set that will see the keys of both arrays.
     internal static LinqLiteIntSet ForUnion(int[] first, int[] second)
     {

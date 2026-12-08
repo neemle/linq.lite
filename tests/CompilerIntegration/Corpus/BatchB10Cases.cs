@@ -64,6 +64,24 @@ internal static partial class Program
         Outcome("b10-union-null-second", () => Show(small.Union(nullArray!).ToArray()));
         Outcome("b10-intersect-null-second", () => Show(small.Intersect(null!).ToArray()));
         Outcome("b10-except-null-first", () => Show(nullArray!.Except(small).ToArray()));
+        var dups = new int[400]; for (var i = 0; i < dups.Length; i++) dups[i] = (i * 37) % 123 - 40;
+        var liveD = new[] { 1, 2, 2, 3, 4, 5, 6, 7, 8, 8 };
+        Outcome("b10-distinct-large", () => Show(a.Distinct().ToArray()));
+        Outcome("b10-distinct-dups", () => Show(dups.Distinct().ToArray()));
+        Outcome("b10-distinct-count", () => Show(dups.Distinct().Count()));
+        Outcome("b10-distinct-tolist", () => Show(dups.Distinct().ToList()));
+        Outcome("b10-distinct-small", () => Show(small.Distinct().ToArray()));
+        Outcome("b10-distinct-wide", () => Show(wideA.Distinct().ToArray()));
+        Outcome("b10-distinct-extreme", () => Show(extremeA.Distinct().ToArray()));
+        Outcome("b10-distinct-empty", () => Show(empty.Distinct().ToArray()));
+        Outcome("b10-distinct-empty-same-instance", () => Show(ReferenceEquals(empty.Distinct().ToArray(), empty.Distinct().ToArray())));
+        Outcome("b10-distinct-first", () => Show(dups.Distinct().First()));
+        Outcome("b10-distinct-any", () => Show(dups.Distinct().Any()));
+        Outcome("b10-distinct-sum", () => Show(dups.Distinct().Sum()));
+        Outcome("b10-distinct-select-after", () => Show(small.Distinct().Select(x => x * 2).ToArray()));
+        Outcome("b10-distinct-where-after", () => Show(dups.Distinct().Where(x => x > 0).ToArray()));
+        Outcome("b10-distinct-null-source", () => Show(nullArray!.Distinct().ToArray()));
+        Outcome("b10-distinct-source-changes", () => Show(liveD.Distinct().Select(x => SetAtB10(liveD, 9, 700_000, x)).ToArray()));
         // The first array changes while the query is read: a key outside the range of the bitmap shows up (the BCL's set takes any key).
         var sec1 = new[] { 2, 4 }; var sec2 = new[] { 2 }; var sec3 = new[] { 20, 30 };
         var live = new[] { 1, 2, 3, 4, 5, 6, 7, 8 };
