@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The semantic layer (docs/design-stage-composition.md, 2.1): the plan, the BCL rules, the statement language. Pure: it references nothing but the base class library (tests/Layering.Tests). -->
+  <PropertyGroup>
+    <AssemblyName>$(LinqLiteRoot).Core</AssemblyName>
+    <RootNamespace>$(LinqLiteRoot).Core</RootNamespace>
+  </PropertyGroup>
+</Project>

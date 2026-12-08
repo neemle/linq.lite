@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The NuGet package of the library (docs/design-stage-composition.md, 16.2): it carries the build-time assemblies under analyzers/dotnet/cs, the runtime assembly under lib, and declares the one package dependency of the emit layer.
+       It has no code of its own. `dotnet pack` of this project is the only way the package is made. -->
+  <PropertyGroup>
+    <PackageId>$(LinqLiteRoot)</PackageId>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <DevelopmentDependency>false</DevelopmentDependency>
+    <SuppressDependenciesWhenPacking>false</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <Authors>neemle</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <NoWarn>$(NoWarn);NU5039</NoWarn>
+    <Description>Query rewriting for System.Linq: the plan, the BCL rules and the emitters.</Description>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Core.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Roslyn/Roslyn.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Emit/Emit.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Runtime/Runtime.csproj" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Neemle.CSharpComposer" Version="$(LinqLiteComposerVersion)" PrivateAssets="none" />
+  </ItemGroup>
+  <!-- The assemblies are taken from the output path each project reports for the current configuration, after the projects are built. Core, Roslyn and Emit load inside a compiler or the rewrite tool; Runtime is what the
+       emitted code references in the consumer's application. -->
+  <Target Name="LinqLitePackAssemblies" BeforeTargets="_GetPackageFiles" DependsOnTargets="ResolveProjectReferences">
+    <MSBuild Projects="../Core/Core.csproj;../Roslyn/Roslyn.csproj;../Emit/Emit.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_LinqLiteBuildTime" />
+    </MSBuild>
+    <MSBuild Projects="../Runtime/Runtime.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_LinqLiteRuntime" />
+    </MSBuild>
+    <ItemGroup>
+      <None Include="@(_LinqLiteBuildTime)" Pack="true" PackagePath="analyzers/dotnet/cs" />
+      <None Include="@(_LinqLiteRuntime)" Pack="true" PackagePath="lib/$(TargetFramework)" />
+    </ItemGroup>
+  </Target>
+</Project>

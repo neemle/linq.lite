@@ -91,14 +91,23 @@ internal static partial class SelfCheck
     // network. RestoreChecks and RestoreEngine (SelfCheck.Restore.cs) ask for it with withRestoreProject.
     private const string RestoreProject = "tests/ComposerRestore/";
 
+    // Every directory of the checkout that holds a lock file, as a relative prefix with '/': the projects that use a package (LINQ-16 and the emit layer of LINQ-100). The copies of the stub arms leave all of them out, with their entries of the solution.
+    private static List<string> LockDirectories(IEnumerable<string> tracked) =>
+        tracked.Where(f => f.EndsWith("/packages.lock.json", StringComparison.Ordinal)).Select(f => f[..(f.Length - "packages.lock.json".Length)]).Distinct(StringComparer.Ordinal).ToList();
+
+    private static string WithoutLockProjects(string solution, List<string> lockDirectories) =>
+        System.Text.RegularExpressions.Regex.Replace(solution, "<Project Path=\"([^\"]+)\" />", match => lockDirectories.Any(d => match.Groups[1].Value.StartsWith(d, StringComparison.Ordinal)) ? string.Empty : match.Value);
+
     private static string MakeTree(string name, bool withRestoreProject = false)
     {
         var tree = Path.Combine(tmp, name);
         var (code, list) = Exec("git", ["ls-files", "-co", "--exclude-standard", "-z"], root);
         Require(code == 0, "git ls-files failed");
-        foreach (var relative in list.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        var trackedFiles = list.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        var lockDirectories = LockDirectories(trackedFiles);
+        foreach (var relative in trackedFiles)
         {
-            if (!withRestoreProject && relative.StartsWith(RestoreProject, StringComparison.Ordinal)) continue;
+            if (!withRestoreProject && lockDirectories.Any(d => relative.StartsWith(d, StringComparison.Ordinal))) continue;
             var source = Path.Combine(root, relative);
             if (!File.Exists(source)) continue;
             var target = Path.Combine(tree, relative);
@@ -111,7 +120,7 @@ internal static partial class SelfCheck
             var entry = $"<Project Path=\"{RestoreProject}ComposerRestore.csproj\" />";
             var text = File.ReadAllText(solution);
             Require(text.Contains(entry, StringComparison.Ordinal), "Linq.Lite.slnx does not list the restore project");
-            File.WriteAllText(solution, text.Replace(entry, string.Empty));
+            File.WriteAllText(solution, WithoutLockProjects(text, lockDirectories));
         }
         var binary = Path.Combine(tree, "artifacts", "runner", "linq-runner");
         Directory.CreateDirectory(Path.GetDirectoryName(binary)!);
@@ -591,7 +600,7 @@ internal static partial class SelfCheck
 
     // The solution of the checkout, as the copies of the engine arms have it (without the project that needs the package feed, see MakeTree).
     private static void UseRealSolution(string tree) =>
-        File.WriteAllText(Path.Combine(tree, "Linq.Lite.slnx"), File.ReadAllText(Path.Combine(root, "Linq.Lite.slnx")).Replace($"<Project Path=\"{RestoreProject}ComposerRestore.csproj\" />", string.Empty));
+        File.WriteAllText(Path.Combine(tree, "Linq.Lite.slnx"), WithoutLockProjects(File.ReadAllText(Path.Combine(root, "Linq.Lite.slnx")), LockDirectories(Exec("git", ["ls-files", "-co", "--exclude-standard", "-z"], root).Output.Split('\0', StringSplitOptions.RemoveEmptyEntries))));
 
     private static void UseSolution(string tree, string project) =>
         File.WriteAllText(Path.Combine(tree, "Linq.Lite.slnx"), $"<Solution><Project Path=\"{project}\" /></Solution>\n");
