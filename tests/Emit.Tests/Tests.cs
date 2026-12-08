@@ -61,7 +61,7 @@ internal static class Tests
         Harness.Require(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
-    private static readonly string[] Terminals = ["Count", "Count(p)", "Any", "Any(p)", "First", "FirstOrDefault(p)", "Last", "Last(p)", "LastOrDefault", "ElementAt", "ElementAtOrDefault", "Contains", "ToArray", "ToList"];
+    private static readonly string[] Terminals = ["Count", "Count(p)", "Any", "Any(p)", "All(p)", "First", "FirstOrDefault(p)", "Last", "Last(p)", "LastOrDefault", "ElementAt", "ElementAtOrDefault", "Contains", "ToArray", "ToList"];
 
     private static IEnumerable<QueryPlan> RulePlans()
     {
@@ -78,6 +78,7 @@ internal static class Tests
                     {
                         "Count" => builder.Count(p),
                         "Any" => builder.Any(p),
+                        "All" => builder.All(),
                         "First" => builder.First(false, p),
                         "FirstOrDefault" => builder.First(true, p),
                         "Last" => builder.Last(false, p),
@@ -91,11 +92,31 @@ internal static class Tests
                 }
     }
 
+    // The vector elision's programs (3.6): every shape the rule answers over the trees of VectorFacts, so every node of the fact is lowered, rendered, re-parsed and compiled.
+    private static IEnumerable<QueryPlan> VectorPlans()
+    {
+        var element = new ElementType("int");
+        foreach (var tree in VectorFacts.All(40))
+        {
+            var fact = tree.Fact;
+            PlanBuilder Array() => PlanBuilder.From(new ArraySource(element));
+            yield return Array().Count(true, fact);
+            yield return Array().Any(true, fact);
+            yield return Array().All(fact);
+            yield return Array().First(false, true, fact);
+            yield return Array().First(true, true, fact);
+            yield return Array().Where(fact).Count();
+            yield return Array().Where(fact).Any();
+            yield return Array().Where(fact).First();
+            yield return Array().Where(fact).First(true);
+        }
+    }
+
     private static void EveryRuleSite()
     {
         var failures = new List<string>();
         var compiled = 0;
-        foreach (var plan in RulePlans())
+        foreach (var plan in RulePlans().Concat(VectorPlans()))
         {
             if (SiteCompiler.Compile(plan) is not Compiled outcome) continue;
             compiled++;
@@ -104,7 +125,7 @@ internal static class Tests
             var facts = Facts.Of(Render(program));
             // A lambda the BCL does not call on the path of the terminal (the selector of a Select before an Any over an array) has no local function.
             var found = Properties.All(facts, program.Slots.Where(s => facts.Text.Contains($"__arg{s.Id.Value}(", StringComparison.Ordinal)).Select(s => ((TextFragment)s.Inline!).Text));
-            if (found.Count > 0 && failures.Count < 8) failures.Add($"{outcome.Evidence.ChainText} {plan.Terminal}: {string.Join("; ", found)}");
+            if (found.Count > 0 && failures.Count < 8) failures.Add($"{outcome.Evidence.ChainText} {plan.Terminal}: {string.Join("; ", found)}" + (outcome.IsElided && failures.Count == 0 ? Environment.NewLine + facts.Text : ""));
         }
         Harness.Require(compiled > 100, "only " + compiled + " plans compiled");
         Harness.Require(failures.Count == 0, string.Join(Environment.NewLine, failures));
@@ -118,7 +139,7 @@ internal static class Tests
     {
         var queries = new List<EmittedQuery>();
         var index = 0;
-        foreach (var plan in RulePlans())
+        foreach (var plan in RulePlans().Concat(VectorPlans()))
         {
             if (SiteCompiler.Compile(plan) is not Compiled outcome) continue;
             var program = outcome.Program with { Slots = [.. outcome.Program.Slots.Select(s => s with { Inline = new TextFragment(Function(s)) })] };

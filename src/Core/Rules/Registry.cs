@@ -15,7 +15,7 @@ internal static class Registry
     {
         foreach (var op in plan.Operators)
             if (op is not (WhereOp or SelectOp)) throw new RuleStop(null, "the operator " + op + " has no rule yet");
-        if (plan.Terminal is not (CountT or AnyT or FirstT or LastT or ElementAtT or ContainsT or ToArrayT or ToListT)) throw new RuleStop(null, "the terminal " + plan.Terminal + " has no rule yet");
+        if (plan.Terminal is not (CountT or AnyT or AllT or FirstT or LastT or ElementAtT or ContainsT or ToArrayT or ToListT)) throw new RuleStop(null, "the terminal " + plan.Terminal + " has no rule yet");
     }
 
     /// <summary>The source is one the rules can answer for: an opaque source only for the combinations the BCL treats alike for every class it can have.</summary>
@@ -31,7 +31,7 @@ internal static class Registry
     private static void CheckOpaque(QueryPlan plan, OpaqueSource source)
     {
         if (TrustOpaque) return;
-        if (plan.Operators.Length == 0 && plan.Terminal is not (CountT { Predicate: not null } or AnyT { Predicate: not null } or FirstT { Predicate: not null } or LastT { Predicate: not null })) return;
+        if (plan.Operators.Length == 0 && plan.Terminal is not (CountT { Predicate: not null } or AnyT { Predicate: not null } or AllT or FirstT { Predicate: not null } or LastT { Predicate: not null })) return;
         if (source.IsCollection && !source.IsList)
             throw new RuleStop(new Reason(new BclRef("Enumerable.cs", "TryGetNonEnumeratedCount"), "an ICollection<T> that is no IList<T> may be a HashSet, a Dictionary or any class: what the BCL does with it depends on its run-time class"), null);
         if (!OpaqueTable.Contains(Key(plan, source)))
@@ -49,6 +49,7 @@ internal static class Registry
     {
         CountT t => t.Predicate == null ? "Count" : "Count(p)",
         AnyT t => t.Predicate == null ? "Any" : "Any(p)",
+        AllT => "All(p)",
         FirstT t => (t.OrDefault ? "FirstOrDefault" : "First") + (t.Predicate == null ? "" : "(p)"),
         LastT t => (t.OrDefault ? "LastOrDefault" : "Last") + (t.Predicate == null ? "" : "(p)"),
         ElementAtT t => t.OrDefault ? "ElementAtOrDefault" : "ElementAt",
@@ -60,6 +61,7 @@ internal static class Registry
 
     internal static readonly HashSet<string> OpaqueTable =
     [
+        "IEnumerable S All(p)",
         "IEnumerable S Any(p)",
         "IEnumerable S Contains",
         "IEnumerable S Count",
@@ -72,6 +74,7 @@ internal static class Registry
         "IEnumerable S LastOrDefault(p)",
         "IEnumerable S ToArray",
         "IEnumerable S ToList",
+        "IEnumerable SS All(p)",
         "IEnumerable SS Any(p)",
         "IEnumerable SS Contains",
         "IEnumerable SS Count",
@@ -84,6 +87,7 @@ internal static class Registry
         "IEnumerable SS LastOrDefault(p)",
         "IEnumerable SS ToArray",
         "IEnumerable SS ToList",
+        "IEnumerable SSS All(p)",
         "IEnumerable SSS Any(p)",
         "IEnumerable SSS Contains",
         "IEnumerable SSS Count",
@@ -96,6 +100,7 @@ internal static class Registry
         "IEnumerable SSS LastOrDefault(p)",
         "IEnumerable SSS ToArray",
         "IEnumerable SSS ToList",
+        "IEnumerable SSW All(p)",
         "IEnumerable SSW Any",
         "IEnumerable SSW Any(p)",
         "IEnumerable SSW Contains",
@@ -113,6 +118,7 @@ internal static class Registry
         "IEnumerable SSW LastOrDefault(p)",
         "IEnumerable SSW ToArray",
         "IEnumerable SSW ToList",
+        "IEnumerable SW All(p)",
         "IEnumerable SW Any",
         "IEnumerable SW Any(p)",
         "IEnumerable SW Contains",
@@ -130,6 +136,7 @@ internal static class Registry
         "IEnumerable SW LastOrDefault(p)",
         "IEnumerable SW ToArray",
         "IEnumerable SW ToList",
+        "IEnumerable SWS All(p)",
         "IEnumerable SWS Any",
         "IEnumerable SWS Any(p)",
         "IEnumerable SWS Contains",
@@ -147,6 +154,7 @@ internal static class Registry
         "IEnumerable SWS LastOrDefault(p)",
         "IEnumerable SWS ToArray",
         "IEnumerable SWS ToList",
+        "IEnumerable SWW All(p)",
         "IEnumerable SWW Any",
         "IEnumerable SWW Any(p)",
         "IEnumerable SWW Contains",
@@ -164,6 +172,7 @@ internal static class Registry
         "IEnumerable SWW LastOrDefault(p)",
         "IEnumerable SWW ToArray",
         "IEnumerable SWW ToList",
+        "IEnumerable W All(p)",
         "IEnumerable W Any",
         "IEnumerable W Any(p)",
         "IEnumerable W Contains",
@@ -179,6 +188,7 @@ internal static class Registry
         "IEnumerable W LastOrDefault(p)",
         "IEnumerable W ToArray",
         "IEnumerable W ToList",
+        "IEnumerable WS All(p)",
         "IEnumerable WS Any",
         "IEnumerable WS Any(p)",
         "IEnumerable WS Contains",
@@ -194,6 +204,7 @@ internal static class Registry
         "IEnumerable WS LastOrDefault(p)",
         "IEnumerable WS ToArray",
         "IEnumerable WS ToList",
+        "IEnumerable WSS All(p)",
         "IEnumerable WSS Any",
         "IEnumerable WSS Any(p)",
         "IEnumerable WSS Contains",
@@ -209,6 +220,7 @@ internal static class Registry
         "IEnumerable WSS LastOrDefault(p)",
         "IEnumerable WSS ToArray",
         "IEnumerable WSS ToList",
+        "IEnumerable WSW All(p)",
         "IEnumerable WSW Any",
         "IEnumerable WSW Any(p)",
         "IEnumerable WSW Contains",
@@ -226,6 +238,7 @@ internal static class Registry
         "IEnumerable WSW LastOrDefault(p)",
         "IEnumerable WSW ToArray",
         "IEnumerable WSW ToList",
+        "IEnumerable WW All(p)",
         "IEnumerable WW Any",
         "IEnumerable WW Any(p)",
         "IEnumerable WW Contains",
@@ -241,6 +254,7 @@ internal static class Registry
         "IEnumerable WW LastOrDefault(p)",
         "IEnumerable WW ToArray",
         "IEnumerable WW ToList",
+        "IEnumerable WWS All(p)",
         "IEnumerable WWS Any",
         "IEnumerable WWS Any(p)",
         "IEnumerable WWS Contains",
@@ -256,6 +270,7 @@ internal static class Registry
         "IEnumerable WWS LastOrDefault(p)",
         "IEnumerable WWS ToArray",
         "IEnumerable WWS ToList",
+        "IEnumerable WWW All(p)",
         "IEnumerable WWW Any",
         "IEnumerable WWW Any(p)",
         "IEnumerable WWW Contains",
@@ -271,6 +286,7 @@ internal static class Registry
         "IEnumerable WWW LastOrDefault(p)",
         "IEnumerable WWW ToArray",
         "IEnumerable WWW ToList",
+        "IList S All(p)",
         "IList S Any",
         "IList S Any(p)",
         "IList S Contains",
@@ -288,6 +304,7 @@ internal static class Registry
         "IList S LastOrDefault(p)",
         "IList S ToArray",
         "IList S ToList",
+        "IList SS All(p)",
         "IList SS Any",
         "IList SS Any(p)",
         "IList SS Contains",
@@ -305,6 +322,7 @@ internal static class Registry
         "IList SS LastOrDefault(p)",
         "IList SS ToArray",
         "IList SS ToList",
+        "IList SSS All(p)",
         "IList SSS Any",
         "IList SSS Any(p)",
         "IList SSS Contains",
@@ -322,6 +340,7 @@ internal static class Registry
         "IList SSS LastOrDefault(p)",
         "IList SSS ToArray",
         "IList SSS ToList",
+        "IList SSW All(p)",
         "IList SSW Any",
         "IList SSW Any(p)",
         "IList SSW Contains",
@@ -339,6 +358,7 @@ internal static class Registry
         "IList SSW LastOrDefault(p)",
         "IList SSW ToArray",
         "IList SSW ToList",
+        "IList SW All(p)",
         "IList SW Any",
         "IList SW Any(p)",
         "IList SW Contains",
@@ -356,6 +376,7 @@ internal static class Registry
         "IList SW LastOrDefault(p)",
         "IList SW ToArray",
         "IList SW ToList",
+        "IList SWS All(p)",
         "IList SWS Any",
         "IList SWS Any(p)",
         "IList SWS Contains",
@@ -373,6 +394,7 @@ internal static class Registry
         "IList SWS LastOrDefault(p)",
         "IList SWS ToArray",
         "IList SWS ToList",
+        "IList SWW All(p)",
         "IList SWW Any",
         "IList SWW Any(p)",
         "IList SWW Contains",
@@ -390,6 +412,7 @@ internal static class Registry
         "IList SWW LastOrDefault(p)",
         "IList SWW ToArray",
         "IList SWW ToList",
+        "IList W All(p)",
         "IList W Any",
         "IList W Any(p)",
         "IList W Contains",
@@ -405,6 +428,7 @@ internal static class Registry
         "IList W LastOrDefault(p)",
         "IList W ToArray",
         "IList W ToList",
+        "IList WS All(p)",
         "IList WS Any",
         "IList WS Any(p)",
         "IList WS Contains",
@@ -420,6 +444,7 @@ internal static class Registry
         "IList WS LastOrDefault(p)",
         "IList WS ToArray",
         "IList WS ToList",
+        "IList WSS All(p)",
         "IList WSS Any",
         "IList WSS Any(p)",
         "IList WSS Contains",
@@ -435,6 +460,7 @@ internal static class Registry
         "IList WSS LastOrDefault(p)",
         "IList WSS ToArray",
         "IList WSS ToList",
+        "IList WSW All(p)",
         "IList WSW Any",
         "IList WSW Any(p)",
         "IList WSW Contains",
@@ -452,6 +478,7 @@ internal static class Registry
         "IList WSW LastOrDefault(p)",
         "IList WSW ToArray",
         "IList WSW ToList",
+        "IList WW All(p)",
         "IList WW Any",
         "IList WW Any(p)",
         "IList WW Contains",
@@ -467,6 +494,7 @@ internal static class Registry
         "IList WW LastOrDefault(p)",
         "IList WW ToArray",
         "IList WW ToList",
+        "IList WWS All(p)",
         "IList WWS Any",
         "IList WWS Any(p)",
         "IList WWS Contains",
@@ -482,6 +510,7 @@ internal static class Registry
         "IList WWS LastOrDefault(p)",
         "IList WWS ToArray",
         "IList WWS ToList",
+        "IList WWW All(p)",
         "IList WWW Any",
         "IList WWW Any(p)",
         "IList WWW Contains",

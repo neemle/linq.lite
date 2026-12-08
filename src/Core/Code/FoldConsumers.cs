@@ -13,6 +13,7 @@ internal static class FoldConsumers
     {
         ConsumeCount count => Count(state, count),
         ConsumeAny => Any(state),
+        ConsumeAll => All(state),
         ConsumeFirst first => First(state, first),
         ConsumeLast last => Last(state, last),
         ConsumeElementAt at => ElementAt(state, at),
@@ -36,6 +37,13 @@ internal static class FoldConsumers
     {
         state.Body.Add(new Return(new BoolConst(true)));
         return Plain(BoolType, new Return(new BoolConst(false)));
+    }
+
+    // The items that reach the consumer are those the predicate rejects (the filter is negated): the first one answers false.
+    private static ProducerFold.Tail All(ProducerFold.FoldState state)
+    {
+        state.Body.Add(new Return(new BoolConst(false)));
+        return Plain(BoolType, new Return(new BoolConst(true)));
     }
 
     private static ProducerFold.Tail First(ProducerFold.FoldState state, ConsumeFirst first)

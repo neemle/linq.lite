@@ -25,6 +25,7 @@ internal static class Ladders
     {
         CountT { Predicate: { } p } => (Predicated(c, top, p, new ConsumeCount()), "Count(predicate): foreach over the iterator"),
         AnyT { Predicate: { } p } => (Predicated(c, top, p, new ConsumeAny()), "Any(predicate): foreach over the iterator"),
+        AllT { Predicate: var p } => (Streams.Fold(c, top, ListAccess.Enumerator, new ConsumeAll(), filter: p.Id, negate: true), "All(predicate): foreach over the iterator"),
         FirstT { Predicate: { } p } t => (Predicated(c, top, p, new ConsumeFirst(t.OrDefault, ThrowKind.NoMatch)), "First(predicate): foreach over the iterator"),
         LastT { Predicate: { } p } t => (Predicated(c, top, p, new ConsumeLast(t.OrDefault, ThrowKind.NoMatch)), "Last(predicate): the enumerator, the last match"),
         CountT => Count(c, top),
@@ -108,7 +109,7 @@ internal static class Ladders
     // Over the source itself. Only the predicate overloads over an array are written (the span loop of Count.cs, AnyAll.cs, First.cs, and the IList loop of Last.cs); a List or any other source takes TryGetSpan or `is IList`, which the exact run-time type decides.
     private static (Folded, string) BareSource(AnswerContext c)
     {
-        if (c.Plan.Terminal is not (CountT { Predicate: not null } or AnyT { Predicate: not null } or FirstT { Predicate: not null } or LastT { Predicate: not null })) throw new RuleStop(null, "nothing to fuse: the BCL call over the source is already the loop");
+        if (c.Plan.Terminal is not (CountT { Predicate: not null } or AnyT { Predicate: not null } or AllT or FirstT { Predicate: not null } or LastT { Predicate: not null })) throw new RuleStop(null, "nothing to fuse: the BCL call over the source is already the loop");
         if (c.Plan.Source is not ArraySource) throw new RuleStop(new Reason(new BclRef("Enumerable.cs", "TryGetSpan"), "the loop of the predicate overload depends on the exact run-time type of the source (a span for T[] and List<T>, the enumerator otherwise), which generated code cannot ask without GetType"), null);
         return BareArray(c);
     }
@@ -121,6 +122,7 @@ internal static class Ladders
         {
             case CountT { Predicate: { } p }: return (Plain(c, leaf, p, new ConsumeCount(Checked: false)), "Count(predicate): the span loop");
             case AnyT { Predicate: { } p }: return (Plain(c, leaf, p, new ConsumeAny()), "Any(predicate): the span loop");
+            case AllT { Predicate: var p }: return (ProducerFold.Fold(c.Builder, new Pipe(leaf, new Filter(p.Id, Negate: true)), new ConsumeAll()), "All(predicate): the span loop");
             case FirstT { Predicate: { } p } t: return (Plain(c, leaf, p, new ConsumeFirst(t.OrDefault, ThrowKind.NoMatch)), "First(predicate): the span loop");
             case LastT { Predicate: { } p } t: return (LastOfArray(c, p, t.OrDefault), "Last(predicate): the IList loop from the end");
             default: throw new RuleStop(null, "the terminal is not registered");

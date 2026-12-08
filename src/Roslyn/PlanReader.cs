@@ -59,7 +59,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             var terminal = spine[^1];
             if (!PlanReader.Terminals.Contains(terminal.Method.Name)) return $"{terminal.Method.Name} is not a terminal of the chain";
             // What has no plan record is refused by name before anything is read, so a nested unit is never made for a chain that cannot be modelled.
-            if (terminal.Method.Name is not ("Count" or "Any" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList")) return $"the terminal {terminal.Method.Name} has no plan record yet";
+            if (terminal.Method.Name is not ("Count" or "Any" or "All" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList")) return $"the terminal {terminal.Method.Name} has no plan record yet";
             if (spine.Take(spine.Count - 1).FirstOrDefault(s => s.Method.Name is not ("Where" or "Select")) is { Method: { } unmodelled }) return $"the operator {unmodelled.Name} has no plan record yet";
             if (spine.Any(s => s.Method.TypeArguments.Length == 0)) return $"{spine.First(s => s.Method.TypeArguments.Length == 0).Method.Name} is not generic in its source";
             var types = new TypeCatalog();
@@ -198,10 +198,11 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             }
             switch (method.Name)
             {
-                case "Count" or "Any" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault":
+                case "Count" or "Any" or "All" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault":
                     if (written.Count > 1 || written.Count == 1 && parameters[0].Type is not INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: 1 } }) return Fail<Terminal>($"{method.Name}: the overload is not the one of a predicate");
                     var predicate = Predicate();
                     if (written.Count == 1 && predicate == null) return null;
+                    if (method.Name == "All") return predicate == null ? Fail<Terminal>("All takes a predicate") : new AllT(predicate);
                     return method.Name switch
                     {
                         "Count" => new CountT(predicate),

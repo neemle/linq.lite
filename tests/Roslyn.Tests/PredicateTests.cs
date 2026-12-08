@@ -42,6 +42,35 @@ internal static class PredicateTests
         Harness.Require(Accepted("x => (x ^ cap) == int.MinValue").Body is BoolCompare { Left: IntBinary { Op: IntBinaryOp.Xor } }, "xor with a capture");
     }
 
+    // && and || are a fact when both operands are, and mean the same as & and | for them: the operands have no effect and cannot throw.
+    internal static void ShortCircuitOperators()
+    {
+        Harness.Require(Accepted("x => x > 1 && x < 5").Body is BoolBinary { Op: BoolOp.And, Left: BoolCompare { Op: CompareOp.Greater }, Right: BoolCompare { Op: CompareOp.Less } }, "&& of two comparisons");
+        Harness.Require(Accepted("x => x < 1 || x > 5").Body is BoolBinary { Op: BoolOp.Or, Left: BoolCompare { Op: CompareOp.Less }, Right: BoolCompare { Op: CompareOp.Greater } }, "|| of two comparisons");
+        Harness.Require(Accepted("x => x > 0 && x < cap || x == limit").Body is BoolBinary { Op: BoolOp.Or, Left: BoolBinary { Op: BoolOp.And } }, "&& binds tighter than ||");
+        Harness.Require(Accepted("x => !(x > 1 && x < 5) || (x & 1) == 0").Body is BoolBinary { Op: BoolOp.Or, Left: BoolNot { Operand: BoolBinary { Op: BoolOp.And } } }, "! of a && and a || with a bit test");
+    }
+
+    // The impure-operand rows: an operand that is a call, an increment, an assignment, a division or a conversion has no node, so the predicate has no fact whichever side it is on and however the operands are joined. The short circuit
+    // of such a predicate is observable (the right operand runs only when the left does not decide), so it must stay the BCL's loop.
+    internal static void ImpureOperandsOfShortCircuitHaveNoFact()
+    {
+        NotApplied("x => x > 1 && Calls(x) > 1", "call");
+        NotApplied("x => Calls(x) > 1 && x > 1", "call");
+        NotApplied("x => x < 1 || Calls(x) > 1", "call");
+        NotApplied("x => Calls(x) > 1 || x < 1", "call");
+        NotApplied("x => x > 1 && x++ < 5", "increment");
+        NotApplied("x => x < 1 || --x > 5", "increment");
+        NotApplied("x => x > 1 && (cap = x) < 5", "assignment");
+        NotApplied("x => x > 1 && x / 2 < 5", "division");
+        NotApplied("x => x > 1 || x % 2 == 0", "division");
+        NotApplied("x => x > 1 && (long)x < 5", "conversion");
+        NotApplied("x => x > 1 && x < 5 && Calls(x) > 1", "call");
+        NotApplied("x => (x > 1 || x < 0) && Calls(x) > 1", "call");
+        NotApplied("x => x > 1 & Calls(x) > 1", "call");
+        NotApplied("x => x > 1 && new V(x) + new V(1) > 2", "operator");
+    }
+
     private static void NotApplied(string predicate, string reason)
     {
         var fact = Read(predicate);
@@ -79,8 +108,6 @@ internal static class PredicateTests
         NotApplied("x => x << cap != 0", "shift");
         NotApplied("x => x << 32 != 0", "shift");
         NotApplied("x => x << -1 != 0", "shift");
-        NotApplied("x => x > 1 && x < 5", "&&");
-        NotApplied("x => x < 1 || x > 5", "||");
         NotApplied("x => true", "TrueLiteralExpression");
         NotApplied("x => 1 < 2", "does not read its parameter");
         NotApplied("x => x.ToString().Length > 1", "member");

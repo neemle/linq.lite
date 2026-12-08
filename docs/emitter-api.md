@@ -20,6 +20,8 @@ An embedding generator compiles against the constant and compares it with `Loade
 
 `Neemle.LinqLite.Core.Code.Program` is the value the emitter lowers: the parameters of the helper in the order the call site passes them, the lambda slots, the construction-time checks in chain order, the body, the type it returns, the support kinds it needs and the type parameters it repeats from the enclosing method (a name and constraints as the front spells them: `class`, `struct`, `unmanaged`, `notnull`, `new()` or a type). The statements and expressions are public records of the same namespace. They carry no Composer type, so the semantic layer stays pure; the emitter is the only project that names Composer.
 
+The vector nodes (`VecLoad`, `VecBroadcast`, `VecConstant`, `VecInfo`, `VecUnary`, `VecBinary`, `VecShift`, `VecSelect`, `VecEqualsAll`, `VecSum`) are System.Numerics `Vector<int>` operations and are used by the vector elision only: a vector is read from an `int[]` through its data reference without a bounds check (the program's loop condition is the check), a mask is a vector whose lanes are all bits set or zero, and the per-lane arithmetic is unchecked. A program that uses them needs no support kind (the types are the BCL's own). `BinaryOp` also has the bit operators and the shifts by a count (`BitAnd`, `BitOr`, `BitXor`, `ShiftLeft`, `ShiftRight`) and `UnaryOp` has `Complement`.
+
 A front builds a program with `ProgramBuilder` (handles for parameters, locals, loop levels and edges; a second declaration of a local or a slot is refused with `InvalidOperationException`) and folds a producer with a consumer into statements with `ProducerFold.Fold`.
 
 Rules the emitter holds a program to:

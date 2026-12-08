@@ -296,7 +296,7 @@ facts). `EmptyArray` is absorbing for `Where`, `Select`, `Skip`, `Take`, `Revers
 `Program` is a small typed statement language (about two dozen node kinds: `Local`, `Assign`, `If`, `Switch`,
 `For`, `ForEach(source, item)`, `While`, `DoWhile`, `Return`, `Throw(kind, parameter)`, `Call(slot, args)`,
 `LocalFunction`, `ReadCount(source)`, `ReadAt(source, index)`, `EqDefault`, `Default`, checked/unchecked
-arithmetic, `CopyTo`, `SetCountAndGetSpan`, `NewArray`, `NewList`, and the closed vector set `VecBroadcast`, `VecLoad`, `VecCompare`, `VecSelect`, `VecShift`, `VecSum`, `VecAllZero`, `VecAllOnes` used only by the vector elision, 3.6). The ported BCL methods are builders of this
+arithmetic, `CopyTo`, `SetCountAndGetSpan`, `NewArray`, `NewList`, and the closed vector set `VecLoad`, `VecBroadcast`, `VecConstant` (zero, all bits set), `VecInfo` (hardware accelerated, width), `VecUnary`, `VecBinary` (arithmetic, bit operators and the per-lane comparisons that give a mask), `VecShift`, `VecSelect`, `VecEqualsAll`, `VecSum` used only by the vector elision, 3.6; as built in PR 2). The ported BCL methods are builders of this
 language, each at most 30 lines, written against the BCL line they port. A `Program` also carries `Requires`
 (support kinds), `Parameters` (helper parameters in order) and `Checks` (construction-time argument checks, in
 chain order).

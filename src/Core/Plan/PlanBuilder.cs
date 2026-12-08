@@ -25,9 +25,10 @@ public sealed class PlanBuilder
 
     public static PlanBuilder From(Source source, SiteId? site = null, bool @checked = false) => new(source, new PlanContext(site ?? new SiteId(1), @checked));
 
-    private LambdaSlot Lambda(ElementType output) => new(new SlotId(slots++), element, output);
+    private LambdaSlot Lambda(ElementType output, PredicateFact? fact = null) => new(new SlotId(slots++), element, output, fact);
 
-    public PlanBuilder Where() => Add(new WhereOp(Lambda(new ElementType("bool"))));
+    /// <summary>`Where` with a predicate; <paramref name="fact"/> is what the generator knows of it (3.6): an <see cref="IntPredicate"/> lets the vector elision read an int array a vector at a time.</summary>
+    public PlanBuilder Where(PredicateFact? fact = null) => Add(new WhereOp(Lambda(new ElementType("bool"), fact)));
 
     public PlanBuilder Select(ElementType output)
     {
@@ -45,15 +46,17 @@ public sealed class PlanBuilder
 
     private QueryPlan Build(Terminal terminal) => new(context, source, [.. operators], terminal);
 
-    private LambdaSlot? Predicate(bool withPredicate) => withPredicate ? Lambda(new ElementType("bool")) : null;
+    private LambdaSlot? Predicate(bool withPredicate, PredicateFact? fact = null) => withPredicate ? Lambda(new ElementType("bool"), fact) : null;
 
-    public QueryPlan Count(bool withPredicate = false) => Build(new CountT(Predicate(withPredicate)));
+    public QueryPlan Count(bool withPredicate = false, PredicateFact? fact = null) => Build(new CountT(Predicate(withPredicate, fact)));
 
-    public QueryPlan Any(bool withPredicate = false) => Build(new AnyT(Predicate(withPredicate)));
+    public QueryPlan Any(bool withPredicate = false, PredicateFact? fact = null) => Build(new AnyT(Predicate(withPredicate, fact)));
 
-    public QueryPlan First(bool orDefault = false, bool withPredicate = false) => Build(new FirstT(orDefault, Predicate(withPredicate)));
+    public QueryPlan All(PredicateFact? fact = null) => Build(new AllT(Lambda(new ElementType("bool"), fact)));
 
-    public QueryPlan Last(bool orDefault = false, bool withPredicate = false) => Build(new LastT(orDefault, Predicate(withPredicate)));
+    public QueryPlan First(bool orDefault = false, bool withPredicate = false, PredicateFact? fact = null) => Build(new FirstT(orDefault, Predicate(withPredicate, fact)));
+
+    public QueryPlan Last(bool orDefault = false, bool withPredicate = false, PredicateFact? fact = null) => Build(new LastT(orDefault, Predicate(withPredicate, fact)));
 
     public QueryPlan ElementAt(bool orDefault = false) => Build(new ElementAtT(new ValueSlot("index", new ElementType("int")), orDefault));
 

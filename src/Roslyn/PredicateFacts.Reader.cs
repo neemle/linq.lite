@@ -101,9 +101,14 @@ public static partial class PredicateFacts
         private BoolExpr? BoolBinaryNode(BinaryExpressionSyntax binary)
         {
             var kind = binary.Kind();
-            // Roslyn binds && and || without an operator symbol, so the planner's check of the built-in operator has never accepted them; & and | on bools have one. This keeps what the planner did (a later PR may accept && and ||: the operands have no
-            // effect and cannot throw, so the short circuit is not observable).
-            if (kind is SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression) return Fail<BoolExpr>("&& and || have no built-in operator symbol, so they have no fact yet (& and | on bools do)");
+            // && and || have no operator symbol in Roslyn (the operands are bools, so they are the built-in operators), and are a fact only when both operands are: an operand that is a call, an increment or any write has no node, so the whole predicate has no fact
+            // and the short circuit stays what the BCL's loop runs. Two operands of the fact have no effect and cannot throw, so evaluating both is not observable and the short circuit need not be kept.
+            if (kind is SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression)
+            {
+                var shortLeft = Bool(binary.Left);
+                var shortRight = Bool(binary.Right);
+                return shortLeft == null || shortRight == null ? null : new BoolBinary(kind is SyntaxKind.LogicalAndExpression ? BoolOp.And : BoolOp.Or, shortLeft, shortRight);
+            }
             if (model.GetSymbolInfo(binary).Symbol is not IMethodSymbol { MethodKind: MethodKind.BuiltinOperator }) return Fail<BoolExpr>("an operator that is not the built-in operator");
             if (kind is SyntaxKind.BitwiseAndExpression or SyntaxKind.BitwiseOrExpression)
             {

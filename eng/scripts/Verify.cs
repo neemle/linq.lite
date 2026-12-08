@@ -41,19 +41,23 @@ try
     const int ProcessLimitMilliseconds = 480000;
     // A child that outlives the call (a build server or a compiler server the build started) can keep the redirected pipes open after the process itself has ended, and a child that hangs would hold the whole script until the job's own limit. So the
     // wait for the process is bounded (the process tree is killed and the call reports exit code -1 with the reason), and so is the wait for the pipes after the process has ended; what the pipes held by then is returned.
-    (int ExitCode, string Stdout, string Stderr) ProcessDotnet(params string[] arguments)
+    (int ExitCode, string Stdout, string Stderr) ProcessDotnet(params string[] arguments) => RunDotnet(ProcessLimitMilliseconds, arguments);
+    // The corpus builds are bounded by the job's own timeout and not by this limit: the time of one shard's corpus phase varies a lot between runs on the same code (275 to 645 s were seen), so a cap below that range would turn runner variance into a red job.
+    // A corpus build that hangs is still stopped by the job's timeout, and the log still names the process.
+    (int ExitCode, string Stdout, string Stderr) ProcessDotnetUnbounded(params string[] arguments) => RunDotnet(Timeout.Infinite, arguments);
+    (int ExitCode, string Stdout, string Stderr) RunDotnet(int limitMilliseconds, string[] arguments)
     {
         var start = new ProcessStartInfo("dotnet") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("could not start dotnet");
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
-        var exited = process.WaitForExit(ProcessLimitMilliseconds);
+        var exited = process.WaitForExit(limitMilliseconds);
         if (!exited) { try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } process.WaitForExit(); }
         Task.WaitAll([stdout, stderr], 20000);
         var output = stdout.IsCompletedSuccessfully ? stdout.Result : "";
         var error = stderr.IsCompletedSuccessfully ? stderr.Result : "";
-        return exited ? (process.ExitCode, output, error) : (-1, output, error + $"\nthe process did not end within {ProcessLimitMilliseconds / 1000} s and was stopped: dotnet {string.Join(' ', arguments.Select(a => Path.GetFileName(a)))}");
+        return exited ? (process.ExitCode, output, error) : (-1, output, error + $"\nthe process did not end within {limitMilliseconds / 1000} s and was stopped: dotnet {string.Join(' ', arguments.Select(a => Path.GetFileName(a)))}");
     }
     // The builds of the planted mutant hosts: no build node that outlives the build (its processes can hold the pipes of the build), and no vulnerability query to a feed that a stage container cannot reach (it only costs time there).
     string[] MutantBuildArguments(string project) => ["build", project, "-nologo", "-nodeReuse:false", "-p:NuGetAudit=false"];
@@ -155,7 +159,7 @@ try
     {
         var directory = Path.IsPathRooted(name) ? name : Path.Combine(root, "tests/CompilerIntegration", name);
         var output = Path.Combine(artifacts, (label ?? name).Replace('/', '-') + "-" + mode);
-        var result = ProcessDotnet(host, mode, directory, output, scenario);
+        var result = ProcessDotnetUnbounded(host, mode, directory, output, scenario);
         // The aggregate cost of composing the helpers, printed by the host, goes into the log next to the PHASE lines.
         foreach (var line in result.Stdout.Split('\n').Where(l => l.StartsWith("EMIT-COST", StringComparison.Ordinal))) Console.WriteLine($"{line.TrimEnd()} ({label ?? name} {mode})");
         Interlocked.Increment(ref statuses);
@@ -380,7 +384,7 @@ try
         var generatorBaseline = CorpusBuild(name, "Baseline", "supported");
         var generatorSoft = CorpusBuild(name, "Soft", "supported");
         Assert(CorpusOutput(generatorBaseline).SequenceEqual(CorpusOutput(generatorSoft)), name + " Soft output changed");
-        var generatorStrict = ProcessDotnet(host, "Strict", Path.Combine(root, "tests/CompilerIntegration", name), Path.Combine(artifacts, name + "-Strict"), "supported");
+        var generatorStrict = ProcessDotnetUnbounded(host, "Strict", Path.Combine(root, "tests/CompilerIntegration", name), Path.Combine(artifacts, name + "-Strict"), "supported");
         var audit = Lines(generatorStrict.Stderr).Where(line => line.Contains("LL9002", StringComparison.Ordinal)).ToArray();
         Assert(generatorStrict.ExitCode != 0 && audit.Length > 0, $"{name} Strict: exit {generatorStrict.ExitCode}, {audit.Length} LL9002 lines, expected at least one\n{generatorStrict.Stdout}\n{generatorStrict.Stderr}");
     }

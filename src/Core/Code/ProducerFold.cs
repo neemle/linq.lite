@@ -42,7 +42,8 @@ public static class ProducerFold
         switch (step)
         {
             case Filter filter:
-                state.Body.Add(new If(new Unary(UnaryOp.Not, new CallSlot(filter.Slot, [state.Current])), [state.Builder.NewEdge(EdgeKind.Next)], []));
+                Expr called = new CallSlot(filter.Slot, [state.Current]);
+                state.Body.Add(new If(filter.Negate ? called : new Unary(UnaryOp.Not, called), [state.Builder.NewEdge(EdgeKind.Next)], []));
                 break;
             case Map map:
                 var mapped = state.Builder.NewLocal("mapped", map.Output);

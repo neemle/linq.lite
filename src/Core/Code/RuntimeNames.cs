@@ -9,6 +9,9 @@ public static class RuntimeNames
 
     public static string ArrayBuilderOf(string element) => "global::Neemle.LinqLite.ArrayBuilder<" + element + ">";
 
+    /// <summary>`Vector<int>`: the vector type of the elision of 3.6.</summary>
+    public static readonly string VectorOfInt = "global::System.Numerics.Vector<int>";
+
     public static string ListOf(string element) => "global::System.Collections.Generic.List<" + element + ">";
 
     public static string SpanOf(string element) => "global::System.ReadOnlySpan<" + element + ">";

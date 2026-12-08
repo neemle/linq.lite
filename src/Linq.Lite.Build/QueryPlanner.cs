@@ -567,11 +567,10 @@ internal static partial class QueryPlanner
                 }
             }
         }
-        if (TryVectorPredicate(steps, terminal, sourceType, cursor, model, id, longCount, out var vectorReplacement, out var vectorHelper, out var vectorReason)) { helper = vectorHelper; replacement = vectorReplacement; reason = vectorReason; return true; }
-        if (!longCount && TryChunkCount(steps, terminal, sourceType, cursor, model, id, out var chunkReplacement, out var chunkHelper, out var chunkReason)) { helper = chunkHelper; replacement = chunkReplacement; reason = chunkReason; return true; }
-        // The stage-composition pipeline (10.1), below the two Reverse blocks and after the two elisions that have not moved yet (a dispatch in front of TryVectorPredicate would take `Where(p).Count()` over an int[] and lose the vector loop). It reads the
-        // original syntax and model of the root, never the locals of this method; a chain it does not register, or the rules decline, goes on through the code below.
+        // The stage-composition pipeline (10.1), below the two Reverse blocks and in front of the chunk count that has not moved yet. It reads the original syntax and model of the root, never the locals of this method; a chain it does not register, or the rules
+        // decline, goes on through the code below. The vector elision of a predicate over an int array is one of its rules (3.6).
         if (TryCompose(root, model, id, out var composedReplacement, out var composedHelper, out var composedReason)) { helper = composedHelper; replacement = composedReplacement; reason = composedReason; return true; }
+        if (!longCount && TryChunkCount(steps, terminal, sourceType, cursor, model, id, out var chunkReplacement, out var chunkHelper, out var chunkReason)) { helper = chunkHelper; replacement = chunkReplacement; reason = chunkReason; return true; }
         // Take(range) directly on an array or a List<T>, with literal bounds (a, ^a, or none) (Take.cs, Take.SpeedOpt.cs, v10.0.0): a range that is empty by its bounds is the empty sequence; two bounds from the start are the IList skip-take partition of [a, b),
         // which is what Skip(a) followed by Take(b - a) builds; a bound from the end is turned into an index with the count of the source (an array or a List is countable: TryGetNonEnumeratedCount), as TakeRangeFromEndIterator does
         // when it enumerates, and then it is the same partition. The count is read from the source variable, which has no effect; a null source is refused by the helper before the arguments are read.

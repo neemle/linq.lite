@@ -11,6 +11,8 @@ public sealed record CountT(LambdaSlot? Predicate = null) : Terminal;
 public sealed record AnyT(LambdaSlot? Predicate = null) : Terminal;
 
 /// <summary>`First`, `FirstOrDefault`, with or without a predicate.</summary>
+public sealed record AllT(LambdaSlot Predicate) : Terminal;
+
 public sealed record FirstT(bool OrDefault, LambdaSlot? Predicate = null) : Terminal;
 
 /// <summary>`Last`, `LastOrDefault`, with or without a predicate.</summary>
