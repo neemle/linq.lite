@@ -21,6 +21,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `OrderedEnumerable.cs` (`CachingComparer`, `CachingComparerWithChild`, `OrderedIterator.TryGetLast(predicate)`), `OrderedEnumerable.SpeedOpt.cs` (`TryGetFirst` and `TryGetLast` of one key without a parent), `Where.SpeedOpt.cs` (`IEnumerableWhereIterator` over an ordering), `Last.cs` (`TryGetLast(predicate)`), `ToCollection.cs` (`ToDictionary` over a partition: count first, empty dictionary for 0) and `Take.cs` (`Take(Range)` from a `Range` variable: the bounds as indexes with the count): `QueryPlanner.cs`, `QueryPlanner.ListPartition.cs`.
 - `Iterator.SpeedOpt.cs` and `SkipTake.SpeedOpt.cs` (`IEnumerableSkipTakeIterator`: `Skip` and `Take` after `Concat`, `Union`, `UnionBy` and `Zip`): `QueryPlanner.cs` (the counters of the phase loop).
 - `DefaultIfEmpty.cs` and `Last.cs` (`TryGetLast` with a predicate over the array that `DefaultIfEmpty` returns itself: scanned from the end): `QueryPlanner.cs` (the prelude of the DefaultIfEmpty phase loop).
+- `AppendPrepend.SpeedOpt.cs` (`AppendPrepend1Iterator` and `AppendPrependN`: `GetCount`, `ToArray`, `ToList`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`) with the defaults of `Iterator.SpeedOpt.cs`: `QueryPlanner.AppendTerminals.cs`.
 
 ## .NET runtime license
 
