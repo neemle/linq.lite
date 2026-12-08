@@ -36,27 +36,78 @@ internal sealed class RewriteEngine
 
     // Only what the replacement can change is bound: the member that holds the replaced expression, and in the generated tree the support types and the new helper (the helpers
     // accepted earlier were checked when they were accepted). Binding the whole tree for every one of thousands of sites made the corpus build quadratic (13 minutes for 3232 sites).
+    // Where the time of the trial compilations went (HOST-COST line of the host): the text and parse of the generated tree, the candidate compilation, the diagnostics of the rewritten member and of the generated parts.
+    internal static readonly System.Diagnostics.Stopwatch TrialText = new(), TrialParse = new(), TrialCandidate = new(), TrialRewritten = new(), TrialGenerated = new();
+    internal static readonly System.Diagnostics.Stopwatch SiteModel = new(), SitePlan = new(), SiteRecord = new(), SiteReplace = new();
+    internal static int Trials;
+    internal static long TrialChars;
+
+    // The generated tree of a trial is the accepted helpers with the one under trial added. It is derived from the tree of the accepted helpers by a text change (an incremental parse that reuses every unchanged node), not parsed again from its text: a full parse of the
+    // whole text for each of thousands of sites made the corpus build quadratic in the number of helpers. The tree is the one a parse of the same text gives; the text of the generated file is not changed by it.
+    private SyntaxTree? acceptedTree;
+    private string acceptedText = "";
+    private (string Text, SyntaxTree Tree)? lastTrial;
+
+    private SyntaxTree TrialTree(string trialText)
+    {
+        var accepted = GeneratedSource(Helpers);
+        if (acceptedTree == null || acceptedText != accepted)
+        {
+            acceptedTree = lastTrial is { } last && last.Text == accepted ? last.Tree : CSharpSyntaxTree.ParseText(accepted, parse, "LinqLiteTrial.g.cs", Encoding.UTF8);
+            acceptedText = accepted;
+        }
+        var from = 0;
+        var limit = Math.Min(accepted.Length, trialText.Length);
+        while (from < limit && accepted[from] == trialText[from]) from++;
+        var oldEnd = accepted.Length;
+        var newEnd = trialText.Length;
+        while (oldEnd > from && newEnd > from && accepted[oldEnd - 1] == trialText[newEnd - 1]) { oldEnd--; newEnd--; }
+        var changed = acceptedTree.GetText().WithChanges(new Microsoft.CodeAnalysis.Text.TextChange(new Microsoft.CodeAnalysis.Text.TextSpan(from, oldEnd - from), trialText.Substring(from, newEnd - from)));
+        var tree = acceptedTree.WithChangedText(changed);
+        lastTrial = (trialText, tree);
+        return tree;
+    }
+
+    // The failures of the support types at the head of the generated tree, by the text of the head: the same text binds the same way whatever helpers follow, so it is bound once.
+    private readonly Dictionary<string, string[]> headerFailures = new(StringComparer.Ordinal);
+
+    private static string[] FailuresOf(IEnumerable<Diagnostic> diagnostics, SyntaxTree generated) =>
+        [.. diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error || d.Severity == DiagnosticSeverity.Warning && d.Id.StartsWith("CS86", StringComparison.Ordinal) && d.Location.SourceTree == generated).Select(d => d.Id + " " + d.GetMessage())];
+
     private bool Compiles(CSharpCompilation basis, SyntaxTree tree, SyntaxNode newRoot, string helper, int position)
     {
+        Trials++;
         var rewritten = tree.WithRootAndOptions(newRoot, tree.Options);
+        TrialText.Start();
         var generatedText = GeneratedSource(Helpers.Append(helper));
-        var generated = CSharpSyntaxTree.ParseText(generatedText, parse, "LinqLiteTrial.g.cs", Encoding.UTF8);
+        TrialText.Stop();
+        TrialChars += generatedText.Length;
+        TrialParse.Start();
+        var generated = TrialTree(generatedText);
+        TrialParse.Stop();
+        TrialCandidate.Start();
         var candidate = basis.ReplaceSyntaxTree(tree, rewritten).AddSyntaxTrees(generated);
         var rewrittenModel = candidate.GetSemanticModel(rewritten);
         var generatedModel = candidate.GetSemanticModel(generated);
+        TrialCandidate.Stop();
+        TrialRewritten.Start();
         // Errors anywhere in the checked parts, and nullable warnings (CS86xx) in the generated tree: its support types are nullable-enabled, and a warning there would fail a project that treats warnings as errors.
         var member = newRoot.FindToken(Math.Min(position, Math.Max(0, newRoot.FullSpan.End - 1))).Parent?.AncestorsAndSelf().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.MemberDeclarationSyntax>().FirstOrDefault();
         var rewrittenDiagnostics = member == null || member is Microsoft.CodeAnalysis.CSharp.Syntax.GlobalStatementSyntax ? rewrittenModel.GetDiagnostics() : rewrittenModel.GetDiagnostics(member.FullSpan);
+        var failures = FailuresOf(rewrittenDiagnostics, generated);
+        TrialRewritten.Stop();
+        TrialGenerated.Start();
         var helperStart = generatedText.Length - 2 - helper.Length;
         var headerEnd = generatedText.IndexOf(" internal static class LinqLiteGenerated { ", StringComparison.Ordinal);
-        IEnumerable<Diagnostic> generatedDiagnostics;
         if (helperStart > 0 && headerEnd >= 0 && string.CompareOrdinal(generatedText, helperStart, helper, 0, helper.Length) == 0)
-            generatedDiagnostics = generatedModel.GetDiagnostics(new Microsoft.CodeAnalysis.Text.TextSpan(0, headerEnd + 1)).Concat(generatedModel.GetDiagnostics(new Microsoft.CodeAnalysis.Text.TextSpan(helperStart, helper.Length)));
-        else
-            generatedDiagnostics = generatedModel.GetDiagnostics();
-        var diagnostics = rewrittenDiagnostics.Concat(generatedDiagnostics);
-        var failures = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error || d.Severity == DiagnosticSeverity.Warning && d.Id.StartsWith("CS86", StringComparison.Ordinal) && d.Location.SourceTree == generated).ToArray();
-        TrialFailure = failures.Length == 0 ? "" : ": " + string.Join("; ", failures.Take(3).Select(d => d.Id + " " + d.GetMessage()));
+        {
+            var head = generatedText.Substring(0, headerEnd + 1);
+            if (!headerFailures.TryGetValue(head, out var headFailures)) headerFailures[head] = headFailures = FailuresOf(generatedModel.GetDiagnostics(new Microsoft.CodeAnalysis.Text.TextSpan(0, headerEnd + 1)), generated);
+            failures = [.. failures, .. headFailures, .. FailuresOf(generatedModel.GetDiagnostics(new Microsoft.CodeAnalysis.Text.TextSpan(helperStart, helper.Length)), generated)];
+        }
+        else failures = [.. failures, .. FailuresOf(generatedModel.GetDiagnostics(), generated)];
+        TrialGenerated.Stop();
+        TrialFailure = failures.Length == 0 ? "" : ": " + string.Join("; ", failures.Take(3));
         return failures.Length == 0;
     }
 
@@ -179,11 +230,15 @@ internal sealed class RewriteEngine
                 Records.Add(new { location = lost.Location, status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = "an inner query inside this site was rewritten first; the outer site is not planned again (BCL)", allocation = "ExternalUnknown", rule = "none", family = lost.Family, lambdas = "none", operators = lost.Operators, clauses = Array.Empty<string>(), context = lost.Context });
                 continue;
             }
+            SiteModel.Start();
             model = changedInside ? Compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(GeneratedSource(Helpers), parse, "LinqLiteHelpers.g.cs", Encoding.UTF8)).GetSemanticModel(tree) : Compilation.GetSemanticModel(tree);
             var operators = QueryPlanner.Operators(node, model);
+            SiteModel.Stop();
+            SitePlan.Start();
             QueryPlanner.BeginSite();
             var supported = QueryPlanner.TryRewrite(node, model, Helpers.Count, out var expression, out var helper, out var reason);
             var family = FamilyOf(node, model);
+            SitePlan.Stop();
             // A family without a lowering (Queryable, PLINQ, async): Soft keeps the call, Strict refuses it (LL1001); the planner is not asked to explain it.
             if (!supported && family != "sync") reason = "family-not-lowered";
             var rewrittenRoot = supported ? root.ReplaceNode(node, expression!.WithTriviaFrom(node)) : root;
@@ -232,15 +287,19 @@ internal sealed class RewriteEngine
                 }
                 if (supported && !bound) { supported = false; reason = "generated helper could not be compiled" + (TrialFailure.Contains("CS86", StringComparison.Ordinal) ? TrialFailure : ""); }
             }
+            SiteRecord.Start();
             var status = baseline ? "Baseline" : supported ? "Compiled" : mode == "Strict" ? "Error" : "Fallback";
             Records.Add(new { location = originals[span].Location, status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none", family, lambdas = supported && !baseline ? Lambdas(retried) : "none", operators, clauses = Array.Empty<string>(), context = Context(node, model), bclChain = QueryPlanner.ChainField ?? "", emission = supported && !baseline ? QueryPlanner.Emission : "text" });
+            SiteRecord.Stop();
             if (!supported || baseline) continue;
+            SiteReplace.Start();
             var rewritten = tree.WithRootAndOptions(rewrittenRoot, tree.Options);
             Compilation = Compilation.ReplaceSyntaxTree(tree, rewritten);
             tree = rewritten;
             Helpers.Add(helper!);
             RewrittenPaths.Add(tree.FilePath);
             rewrittenSpans.Add(span);
+            SiteReplace.Stop();
         }
         model = Compilation.GetSemanticModel(tree);
         foreach (var query in tree.GetRoot().DescendantNodes().OfType<QueryExpressionSyntax>())
