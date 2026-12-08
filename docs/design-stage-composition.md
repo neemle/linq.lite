@@ -102,7 +102,7 @@ is a proposal (open question 5); the repository's present assembly names (`Linq.
 | Project | Namespace root | Contents | TFM | References |
 |---|---|---|---|---|
 | `src/Core` | `Neemle.LinqLite.Core` | `.Plan` (the IR), `.Rules` (BCL operator rules, ladders, elisions), `.Code` (statement IR, `Producer` algebra), `.Ports`, `.Application` (`SiteCompiler`), `PlanBuilder` (the programmatic front) | `net10.0` | nothing |
-| `src/Roslyn` | `Neemle.LinqLite.Roslyn` | `PlanReader` (syntax + semantic model -> `QueryPlan`), `SourceClassifier`, `OperandPolicy` (today's `PureOperand`/`LazyOperand`), `LambdaSlots` + `LambdaInliner`, pre-passes for nested terminals and runtime dispatch | `net10.0` | Core, Microsoft.CodeAnalysis.CSharp 4.8.0 (as the siblings) |
+| `src/Roslyn` | `Neemle.LinqLite.Roslyn` | `PlanReader` (syntax + semantic model -> `QueryPlan`), `SourceClassifier`, `OperandPolicy` (today's `PureOperand`/`LazyOperand`), `LambdaSlots` + `LambdaInliner`, pre-passes for nested terminals and runtime dispatch | `net10.0` | Core, the Roslyn of the pinned SDK by `HintPath`, as `Linq.Lite.Build.csproj` does today (16.3) |
 | `src/Emit` | `Neemle.LinqLite.Emit` | `LinqLiteEmitter` (the versioned contract, section 16), `ComposerLowering` (`Program` -> Composer nodes), `NameAllocator`, `LabelAllocator`, `RuntimeCatalog` (support kind -> Runtime type reference) | `net10.0` | Core, Neemle.CSharpComposer 0.7.1 |
 | `src/Runtime` | `Neemle.LinqLite` | the support types the emitted code uses (section 17.3) | `net10.0`, AOT analyzers on | nothing |
 | `src/Tool` | `Neemle.LinqLite.Tool` | the rewrite host (today's `Linq.Lite.Build` exe): `Program`, `RewriteEngine`, `RewriteCommand`, report writers, `Audit`, the deferred planner (unchanged) | `net10.0` | all of the above |
@@ -162,6 +162,25 @@ adapter; the retry after a failed trial compilation is the composition root aski
   the rules. They are not part of this work.
 - Composer, the Runtime types and the lowering can change without touching the BCL ports.
 
+### 2.6 Nested sites (a terminal inside another query)
+
+`TryRewrite` today rewrites a terminal nested inside another chain (`x.ToDictionary(...).OrderBy(...)`, a `ToArray()` as the source
+of a join) as its own query: the inner site is planned with `id + 100000`, its replacement text is stored in `Overrides` for the
+outer chain's source, the outer chain is planned over it, and the two helpers are concatenated. The same structure is kept, in the
+front, with no global state:
+
+- `PlanReader.Read(site)` returns a `PlanSet`: an ordered list of `PlanUnit`s, inner first. Each unit has a `SiteId` (the outer is the
+  site; an inner is `SiteId.Nested(parent, ordinal)`, which replaces the `+ 100000` arithmetic and cannot collide).
+- The outer unit's source is `ExpressionSource(CodeFragment call, ElementType, SourceClass)`, where the call is the inner unit's call
+  expression (known only after the inner unit is compiled) and the class comes from the inner terminal's static result type: a
+  `ToArray()` is an `ArraySource`, a `ToList()` a `ListSource`, a `ToDictionary` an opaque dictionary source. This is better than
+  today, where the inner result is an opaque text.
+- `SiteCompiler.CompileAll(PlanSet)` compiles the units in order, hands each unit the call text of the previous, and returns the helpers in
+  order; the evidence records one entry per unit. A decline of an inner unit declines the set (the outer keeps the BCL call over the
+  BCL inner), as today.
+- `Overrides` (source text of a base already rewritten) disappears: it was this mechanism. The splits that `TrySplitBeforeOrdering`
+  and `SplitOver` do by inserting `.ToArray()` into the syntax are `Buffer` parts of one plan and are not nested sites at all.
+
 ## 3. The intermediate representation
 
 ### 3.1 Form 1: `QueryPlan` (typed call chain)
@@ -182,8 +201,9 @@ Terminal   = CountT, LongCountT, AnyT, AllT, FirstT, LastT, SingleT (each with O
 Slot       = LambdaSlot | OperandSlot(plan or opaque) | IntSlot(literal | expression) | ComparerSlot | ValueSlot
 ```
 
-`SourceClass` facts live on the source record: `IsICollection`, `IsIList`, `ExactTypeTestNeeded` (the `TryGetSpan`
-test of `Enumerable.cs` is `GetType() == typeof(T[])`; a covariant or derived runtime type changes the path),
+`SourceClass` facts live on the source record: `IsICollection`, `IsIList`, `ExactTypeDecides` (the `TryGetSpan`
+rung of `Enumerable.cs` branches on the exact run-time type; see 3.4 for what the generated code does instead, because it may
+not call `GetType`),
 `EnumeratorKind` (array, `List<T>.Enumerator`, interface), `MayBeBclIterator` (true for `IEnumerable<T>`,
 `IList<T>`, `ICollection<T>` typed sources and type parameters: the run-time object may be a private
 `Iterator<T>`; section 12 F1). The classes are the ones `QueryPlanner.ListPartition.cs` already derives
@@ -238,6 +258,26 @@ own: the cost is linear in the number of nodes, not the product. The set is clos
 named line of the BCL source; an empty-array form behaves as an `ArraySource` of length 0 for everything
 downstream, as `IsEmptyArray` and the array dispatch of `Where.cs`/`Select.cs` do.
 
+**How forms rejoin, and when code is duplicated per form.** A node's form is a function of the form of its source (the table
+`Construct: Form(source) -> Form(self)` is computed at plan time from the BCL branches; only the discriminator values are run-time
+facts). `EmptyArray` is absorbing for `Where`, `Select`, `Skip`, `Take`, `Reverse` and the ordering and set operators (their
+`IsEmptyArray` or array branch returns `[]` again); it is not for `Concat` (returns the other operand), `Append`/`Prepend`,
+`DefaultIfEmpty`, `Union`, `Zip` and `Chunk`, which build a new node over `[]`. Two cases follow.
+- **Answers** (`GetCount`, `TryGetLast`, ...) are local functions that switch on the node's own discriminator and call the source's
+  ladder, which switches on the source's: the number of arms is the sum over the nodes of their forms (each at most a handful, from
+  named BCL lines), never the product, because a node's form is fixed by its source's form. This is what makes `Where`, `Concat`
+  and `Select` with three run-time facts three small switches and not a tree of eight terminals. `WindowConcatTerminals` forks the
+  whole terminal on `__pempty` because it has no per-node functions; the model does not.
+- **Streams** are different: a form that changes the producer changes the loop. `EmptyArray` is the empty producer (no loop at
+  all). `Concat`'s three forms (`Second`, `First`, `Concat2`) are three producers, and a chain with two form-changing nodes can have
+  as many reachable producer shapes as the product of their distinct shapes. The loop is emitted once per distinct producer
+  shape, and the code that follows it (the consumer, which holds the user's lambdas and is the only large part) is shared by the
+  consumer rule of 3.3, so the duplicated code is the small producer, not the consumer. The plan reports `shapes = n` in its
+  evidence and the instruction and size gates see a blow-up. If a chain has a number of shapes that makes the helper larger than a
+  reasonable fraction of the BCL path, the site declines with `OutOfScope("producer shapes")`: this is the one decline in the design
+  that is an engineering limit and not a BCL reason, so it needs the user's acceptance (open question 11) and a number chosen
+  from the PR 3a/3b measurements, not from this document.
+
 ### 3.3 Form 3: `Program` and the `Producer` algebra
 
 `Program` is a small typed statement language (about two dozen node kinds: `Local`, `Assign`, `If`, `Switch`,
@@ -269,11 +309,28 @@ enumeration is over). `LabelAllocator` derives every jump target from the nestin
 followed by the checks of the enclosing levels, `Done` to the end of the helper. That replaces `loopsOpened`,
 `loopCloses`, `takeLevels` and the `__nextO<n>` bookkeeping.
 
-Consumer sharing rule: a `Producer` with more than one yield point (any `Phases` whose parts own loops, a
-`Level` inside a `Phases`) lowers its consumer to one local function `bool __sink(T item)`
-(`[MethodImpl(AggressiveInlining)]`, returns false for `Stop`/`Done`) and each yield point calls it; a producer
-with a single yield point inlines the consumer. The tail is therefore never emitted twice, whatever the shape
-behind the Concat is.
+Consumer sharing rule (a candidate, to be confirmed by a measurement before it becomes the rule). A producer with several yield points
+(a `Phases` whose parts own loops, a `Level` inside a `Phases`, the several producer shapes of 3.2.1) needs its consumer at each of
+them. There are three shapes, and **the rule is whichever the measured example below favours**; until it exists, the rule is
+today's emission:
+
+1. **State machine** (today's `MidRunHeader`): one loop over a phase counter that presents one merged item at one program point; the
+   consumer exists once, inline. Possible only when every part is a flat enumeration (no nested `Level` that must keep its loop
+   position). This is the default for `Phases` of flat parts.
+2. **Inline duplicate**: the consumer text emitted at each yield point. Chosen only for a tiny consumer (one statement, no lambda call:
+   `count++`, an add to a builder, a return of the first item).
+3. **Local function** `bool __sink(T item)` (`AggressiveInlining`, a struct closure over the captured locals, returns false for
+   `Stop`/`Done`) called from each yield point. The candidate for producers with nested `Level`s, where a state machine cannot keep
+   the loop positions and a large consumer must not be duplicated.
+
+The instruction gate has already failed once on a closure-shaped change (the chunk count, 66322 instructions against 16030 for the
+plain build), so the local function is not assumed to cost nothing. PR 3a, which introduces `Phases`, carries a hosted benchmark
+example per shape (a Concat or Append run with a lambda-heavy consumer over a flat producer, and one over a join-like nested
+producer when PR 8b arrives: the nested case is measured in 8b before 8b is accepted), compares callgrind `Ir` and allocation
+against the old emission and plain LINQ, and records the choice. The fallback shape if the local function loses is shape 2 for tiny
+consumers and a `goto`-based join point after the item is computed (the producers jump to one consumer label; legal when the
+consumer does not need the loop's scope) for the rest; if neither is acceptable the nested-producer `Phases` stays on the BCL with a
+`OutOfScope` reason until a shape is chosen.
 
 ### 3.4 The ladders: terminals as the BCL writes them
 
@@ -292,8 +349,22 @@ the BCL order:
 | `ToDictionary`/`ToHashSet` | ToCollection.cs | `TryGetNonEnumeratedCount` for the capacity, then the loop |
 | `Sum`, `Min`, `Max`, `Average`, `Aggregate`, `All`, `Single`, `MinBy`, `MaxBy`, `SequenceEqual` | their own files | a `TryGetSpan` rung where the file has one, else the stream with a consumer |
 
-The `TryGetSpan` rung is written with the exact-type tests of `Enumerable.cs` (`GetType() == typeof(T[])`,
-`typeof(List<T>)`), which are public API and need no reflection.
+**The `TryGetSpan` rung without `GetType`.** `Enumerable.TryGetSpan` tests `source.GetType() == typeof(T[])` and
+`source.GetType() == typeof(List<T>)` and takes a span path, otherwise the enumerator path. The ReflectionGate of
+`eng/scripts/Verify.cs` bans `System.Object::GetType` in an assembly (`Banned`) and the call `GetType(` in rewritten
+sources (`ScanSource`); `typeof(...)` alone is not banned. So generated code never calls `GetType()`. (The `Fill` of
+`QueryPlanner.ListPartition.cs` on `main` still emits `__plist.GetType() == typeof(List<T>)`; the DEV must confirm
+whether a corpus site reaches it. The new rules do not carry it over.) The rung is compiled per source class:
+
+| Source class | Compiled form | Why it equals the BCL |
+|---|---|---|
+| `T[]` (rank 1, any `T`) | an index loop; no type test | the span path and the array enumerator path call the same user code in the same order and have no other effect. A covariant array (`string[]` held as `object[]`) is read by index without error; the BCL's exact test exists only because a `Span<T>` over a covariant array throws, and no span is made |
+| `List<T>` and the loop runs no user code (a copy, `Fill`, `CopyTo`) | the span copy (`CollectionsMarshal.AsSpan`) only when the front knows the object is exactly a `List<T>` (a local or field assigned once from `new List<T>`, a collection expression or `ToList()` in the same member, or a sealed user type); otherwise the copy through the `IList<T>` indexer | for an exact `List<T>` the two copies are equal (no user code runs); for a subclass that re-implements `IList<T>` only the indexer copy is the BCL's behaviour, and nothing but `GetType` tells the cases apart, so the span is used only where the type is known by construction. The indexer copy costs an interface call per element; the dry run (15.5) shows how often it is taken |
+| `List<T>` and user code runs in the loop (a predicate, a comparer, `Equals` of a user type) | the enumerator loop (`foreach` over the `List<T>`, version check kept) only when the front proves the user code cannot change the list (`PureLambda`-style facts); otherwise **declined** | the span path never checks the version and the enumerator path does; they differ exactly when the callback mutates the list, and which one the BCL takes depends on the exact type, which cannot be asked without `GetType` |
+| anything else | the `IEnumerable<T>` enumerator loop (F1 applies) | the BCL takes the enumerator path for every type that is not exactly `T[]` or `List<T>` |
+
+The third row is the fallback F4 of section 12, with the BCL reason `Enumerable.TryGetSpan` and the repository reason that the
+exact-type test is not expressible under the ReflectionGate. The dry run (15.5) measures how many sites in the consumers it costs.
 
 ### 3.5 Elisions: what the old planner does beyond the BCL
 
@@ -663,6 +734,18 @@ public sealed record EmittedQuery(
 The rewrite tool asks for the helper form (a static method `Query<id>`, as today); an embedding generator asks for the
 inline form and splices `Body` and `Result` into the method it is writing (section 16.1).
 
+**Type parameters, constraints and anonymous types.** Today a helper is `Query<id><generic>(...) <constraints>` with the type parameters
+of the enclosing method (`where T : notnull | class | struct | new() | a type`) and with each anonymous type of the chain turned into
+a synthetic class type parameter `__LinqLiteAnon<n>` (`where ... : class`), gated by `UsableType` (no ref structs, `dynamic`, errors,
+private or protected types) and by `PlainType`/`ContainsTypeParameter` for the special forms. In the model:
+- the front collects them (today's `AddTypeParameters`, `TypeConstraints`) into `QueryPlan.TypeParameters` (name, constraint
+  fragments) and maps every anonymous type to a synthetic parameter; element types in the plan refer to them by `ElementType.Parameter(name)`;
+- the helper form builds the `CsMethod` with Composer's `MethodBuilder.Generic(name, constraints)` and the same parameter order; the call
+  site passes no type arguments (inference from the arguments, as today);
+- `UsableType` and `PlainType` are admission checks of the front (`OutOfScope("type not usable from the helper")`), not rules of Core;
+- the inline form has no type parameters: the host method's scope already names the types, and the embedding generator passes them
+  as `ElementType`s. A type it cannot name is its own decision to decline.
+
 ### 8.2 Names and ids
 
 All generated identifiers start with `__`. `NameAllocator` hands out names from one counter per emitted query
@@ -715,6 +798,24 @@ inline form, an expression the host passes) with its null check at the position 
 `global::LinqLiteGenerated.Query<id>(args)` and parses that one expression with Roslyn for the replacement node
 (outside the emitter, in the composition root). An embedding generator has no call site: it takes the inline form.
 
+### 8.7 Cost: measured and bounded
+
+Composer renders, formats and validates the whole document, which is more work than concatenating strings, and no comparison exists
+yet; this document does not claim one. The product path is lower, render, write text: the re-parse with Composer happens in the tests
+only; the one Roslyn parse of the replacement expression (8.6) is the one that exists today. How the cost is found and bounded:
+- PR 1b builds the trivial site both ways and prints, on hosted CI, the time and allocation of lowering plus render per helper against
+  the old string emission for the same site (a measurement in the PR description, not a gate); the rewrite host prints one aggregate
+  `EMIT-COST` line per run (sites, seconds) next to the existing `PHASE` lines, from the composition root so Core stays clock-free.
+- Each family PR is accepted against the `PHASE` durations of the shard jobs relative to the previous main run (the timeouts in
+  `Workflow.cs` and `ci.yml` stay as they are; a PR that needs a higher timeout is a finding to resolve first).
+- Levers, in this order, if the numbers ask for them: render all helpers of one rewrite run into one `CsDocument` (one format pass);
+  keep the validator on in corpus and test runs and let the product build treat a validator refusal as `OutOfScope` for that site
+  (`RenderOptions.Validate = false` skips only the meaning guard, so it is a weak lever); cache the lowering of identical plans (the
+  plan is a value, so identical sites produce identical helpers).
+- Line numbers: Composer formats only the helper document `LinqLiteGenerated.rewritten.cs`, which has its own document name and no `#line`
+  mapping; the consumer sources keep their text and their `#line 1 "<original>"` header, and only the replaced call expressions change,
+  as today. So reformatting moves no line number a user can see in their own file.
+
 ## 9. (4) What the new model deletes
 
 Deleted, each in the PR that registers the operators it handled (section 10):
@@ -748,49 +849,100 @@ scans) are in the LINQ-100 comment.
 
 ## 10. (5) Migration: final shape in every PR
 
-Rules for every PR:
+### 10.1 Rules for every PR
 
-- The single writer rule: one DEV lane at a time on `QueryPlanner*.cs` and the new `src/Core`, `src/Roslyn`, `src/Emit`, `src/Runtime`.
-  Other streams finish their in-flight PRs (the open stream-A PRs and #65) and pause new planner work until the
-  chain lands; a new BCL pair requested during the freeze is a backlog item that the stage model will derive, never
-  a new `*Terminals.cs`.
-- The new pipeline runs beside the old planner. `TryRewrite` first asks `SiteCompiler`; a site is routed to it only
-  when every operator and the terminal of its chain are registered in Core, otherwise the old planner runs
-  unchanged. The routing test is a registry lookup over the plan (not a pair table); that dispatch line is the final
-  entry point and stays.
-- A PR adds only final code: no adapter, shim or compatibility layer that a later PR deletes. The old planner
-  changes only by deletion (and by pointing the moved helpers at their new namespace). A support type is added to
-  `Runtime` in the PR whose family needs it and is used by the new pipeline only; the old text copy keeps serving the old
-  paths until they are deleted.
-- The old files of the registered family are deleted in the same PR. The old generic loop in `TryRewriteCore` is one
-  function shared by all operators; its arms for an operator are provably unreachable only when every operator that
-  can co-occur with it is registered, so those arms are deleted as they become unreachable and the last of them in
-  the final PR. That is the single place where old code outlives the PR that makes it redundant; it is old code, not
-  scaffolding written for the migration.
-- Each PR passes the full hosted CI on its head (`lint`, `unit`, the four integration shards, `fixtures`,
-  `strict-set`, `probe`, `measure`, `audit`, `integration-gate`, `production`, `security`, and the `benchmark`
-  job). Locally only the fast changed slice runs through `linq-runner`.
-- Acceptance per PR: the corpus rows of the family run Baseline against Soft with equal output and allocation not
-  above plain; a site that was `Compiled` stays `Compiled` (read from the corpus status of the PR run against the
-  previous published report, section 11.4); the fallback count does not rise; the instruction gate holds; the
-  notices for the ported BCL files are in the same PR.
+- **Single writer.** One DEV lane makes every edit to `QueryPlanner*.cs` and merges every PR of the chain; the other lanes write
+  disjoint files on their own branches (section 10.4) and never touch the old planner. Other streams finish their in-flight
+  PRs and pause planner work until the chain lands; a new BCL pair requested during the freeze is a backlog item that the stage
+  model will derive, never a new `*Terminals.cs`.
+- **Routing.** The new pipeline runs beside the old planner. One dispatch line in `TryRewriteCore` asks `SiteCompiler`; a site is
+  routed to it only when every operator and the terminal of its chain are registered in Core (a registry lookup over the plan, not
+  a pair table), otherwise the old code runs unchanged. The line sits **after the old elision entry points that have not moved
+  yet**: today `TryVectorPredicate` and `TryChunkCount` run before the pair terminals, and a dispatch placed in front of them would
+  take `Where(p).Count()` over an `int[]` and lose the vector elision. So the line is placed directly after those calls; the PR that
+  moves an elision (2 for the vector rule, 7c for the chunk count) deletes the old call and the line moves up to where it was. The
+  pre-passes that run before `TryRewriteCore` (the shuffle and cast dispatch, `TryTakeBeyondElementAt`, `TrySplitBeforeOrdering`,
+  the producer and nested-terminal handling) keep running first, so a chain they transform is never seen by the new pipeline in a
+  half-rewritten state; each is deleted by the PR that registers what it handles.
+- **Final code only.** A PR adds no adapter, shim or compatibility layer that a later PR deletes. The old planner changes only by
+  deletion (and by moving a line, or pointing a moved helper at its new namespace). A `Runtime` type is added by the lane that owns
+  it in the PR just before, or inside, the first family that uses it, and the old text copy of that type keeps serving the old paths
+  until they are deleted.
+- **When a `*Terminals` file may be deleted.** Only when every chain it can serve is registered, so that "Compiled stays Compiled"
+  holds at every PR. The PR description lists the guard clauses of the file (operator kinds, source classes, terminals, type
+  checks) and the registry rows and corpus rows that cover each; a file that serves several families loses arms in the PR of each
+  family and is deleted in the last. Examples read from the code: `StageTerminals` accepts exactly `[Where|Select]` then one of
+  `Append`/`Prepend` runs, `DefaultIfEmpty` or one `Concat`, then `Last`, `Contains`, `Any`, `ElementAt` or `Count`, over an array or
+  `List<T>`, so its Append and Default arms go with PR 3a and the file with 3b (Concat); `WindowConcatTerminals` needs Skip/Take and
+  Concat, so it goes with PR 4; `RangeTerminals` needs Skip/Take, so PR 5.
+- **`QueryPlanner.ListPartition.cs` does not go in one PR.** It holds: the source taxonomy (`IsListType`, `IsUserSealedIList`,
+  `IsIListClass`, ...) and `NonGenericOfType`, which the new front needs and which the Cast gate (`castIterator`, `parameters`)
+  still calls: **moved to the Roslyn front in PR 1c** with the old callers rewired; `TryRewriteListPartition` and its terminals:
+  **PR 4**; `PartitionWindow`, `MidRunHeader`, `MidRunHeaderGuarded`, `IsTripleZip` and the `midRun` block of `TryRewriteCore`,
+  which serve the Append/Concat/Union/Zip/Chunk phase loop **and** the windows in front of it: deleted with the **last** of those
+  families, **PR 7c**, which is also where the file disappears. `PartitionWindow` also feeds `WindowConcatTerminals` and the
+  mid-run code, so PR 4 cannot delete it.
+- **Each PR passes the full hosted CI on its head** (`lint`, `unit`, the four integration shards, `fixtures`, `strict-set`,
+  `probe`, `measure`, `audit`, `integration-gate`, `production`, `security`, and the `benchmark` job). Locally only the fast changed
+  slice runs through `linq-runner`.
+- **Acceptance per PR:** the corpus rows of the family run Baseline against Soft with equal output and allocation not above plain;
+  a site that was `Compiled` stays `Compiled` (11.4); the fallback count does not rise; the instruction gate holds; the notices for
+  the ported BCL files are in the same PR; the ReflectionGate stays clean (no emitted `GetType`, section 3.4).
 
-| PR | Lands (final) | Deletes in the same PR |
-|---|---|---|
-| 0 | this document; the freeze decision recorded on LINQ-100 | |
-| 1 | The hexagon with its first real slice: `src/Core`, `src/Roslyn`, `src/Emit`, `src/Runtime`, `src/Package`, the two test projects, the ports, the `Plan`/`Resolved`/`Program` vocabulary that the slice uses, `SiteCompiler`, `ComposerLowering` with `NameAllocator`, `LabelAllocator`, `Requires`, the first `LinqLiteEmitter` contract version (section 16) with its document, the Composer dependency (pinned 0.7.1) and its notices entry, the ladders `Count`, `Any`, `First`, `Last`, `ElementAt`, `Contains`, `ToArray`, `ToList`, `TryGetNonEnumeratedCount`, leaves array / `List<T>` / sealed user collections / opaque, `Where`, `Select`, the evidence port feeding today's report fields, the Runtime types the slice calls; `LambdaInliner`, the source taxonomy and `OperandPolicy` moved to the Roslyn adapter; the dependency-direction test | `QueryPlanner.PureOperands.cs` (moved); the moved definitions in `ListPartition.cs` |
-| 2 | Stream terminals and their numeric rules: `Sum`, `Min`, `Max`, `Average`, `Aggregate`, `All`, `Single`, `MinBy`, `MaxBy`, `ToHashSet`, `ToDictionary`, `SequenceEqual`, `ToLookup`, with `TryGetSpan` rungs and the vector elision | `QueryPlanner.Vector.cs`, `SequenceEqualTerminal.cs` |
-| 3 | `AppendPrepend`, `DefaultIfEmpty`, `Concat2/N`, `Select` over `IList`/enumerable sources, `Phases`, forms for empty arrays | `StageTerminals`, `SelectStageTerminals`, `SelectAppendTerminals`, `AppendTerminals`, `DefaultTerminals`, `ConcatTerminals`, `ConcatManyTerminals` |
-| 4 | `Skip`, `Take`, `Take(Range)`, `IListSkipTake`, `IEnumerableSkipTake`, skip-take select, hooks on all registered nodes, `Index` overloads of `ElementAt` | `WindowConcatTerminals`, `ListPartition` |
-| 5 | `Range`, `Repeat`, `Empty`, `RangeSelect` | `RangeTerminals` |
-| 6 | `Reverse`, `OrderBy` family, `Distinct`, `DistinctBy`, `Except`, `Intersect` (`Buffer`, scan answers, key packing elision) | `ReverseTerminals`, the Reverse and ordering blocks that become unreachable |
-| 7 | `Union`, `UnionBy`, `Zip`, `Chunk` | `UnionTerminals`, `Counts`, the mid-run header code |
-| 8 | Loop owners: `Join`, `LeftJoin`, `RightJoin`, `GroupJoin`, `GroupBy`, `SelectMany` with `Prepare`, `Level`, `Buffer(lookup)`, the lookup / grouping / int-table types as `Runtime` types (the text copies of those types in `GeneratedSupport*.cs` are deleted when the last old path that emits them goes, PR 10) | `TrySplitBeforeOrdering`, the join and group arms that become unreachable |
-| 9 | `TakeWhile`, `SkipWhile`, `SkipLast`, `TakeLast`, `Cast`, `OfType` and `RuntimeDispatch`, `CountBy`, `AggregateBy`, `Shuffle` | `CastDispatch`, `KeyedProducerPlanner`, `Shuffle`, `TryTakeBeyondElementAt` |
-| 10 | Deletion only: what is left of `QueryPlanner.cs`; `TryRewrite` calls `SiteCompiler` and nothing else; notices sweep; the documents of the old flow updated | the old planner |
+### 10.2 The chain is strictly serial
 
-Each PR is sized by family, not by file: if a family exceeds a reviewable size it is split by operator, never by
-half of an operator (a rules file with its ladders and its tests lands whole).
+The compiled-site comparison of 11.4 reads the published `corpus-status.md` of the previous PR, and that report is written only by
+the `benchmark-publish` job of a push to `main` (after the gate, `production`, `security` and the NativeAOT proof). So PR n+1 cannot
+be accepted before the main run of PR n has finished. With a hosted run of about 30 minutes (the DEV's observation, not a bound), one PR
+costs roughly an hour of elapsed CI (its own run, merge, the main run), more with review. The sub-PRs below are therefore a strict
+sequence; they are small so that each hour buys a reviewable, final step, not so that they can run in parallel. The shards use a
+fraction of their time limits today (216 to 341 seconds of 25 minutes were reported); the chain must not push a job toward its limit
+(section 8.7).
+
+### 10.3 The PRs
+
+Lane letters are the proposed writer of the code of that PR (section 10.4). A: Append/Concat/Union/Zip/Chunk/Skip/Take/Range/Reverse
+families; C: SelectMany, joins, GroupBy, ordering; B: the Runtime types and the performance elisions.
+
+| PR | Lands (final) | Deletes in the same PR | Needs | Lane |
+|---|---|---|---|---|
+| 0 | this document; the freeze decision on LINQ-100 | | | |
+| 1a | `src/Core`, `src/Roslyn`, `src/Emit`, `src/Runtime`, `src/Package` project files, the test projects, the Composer dependency (pinned 0.7.1) with its notices entry, the dependency-direction test with its planted-violation control | | LINQ-16 (a restore path and lockfile for packages; the tree is package-free today) | A |
+| 1b | the `Program` language and its interpreter test, `ComposerLowering`, `NameAllocator`, `LabelAllocator`, `EmittedQuery`, the contract document `docs/emitter-api.md` and `ContractVersion` 1, the lowering property tests, one trivial site built by `PlanBuilder` in the tests; the measurements of 8.7 | | 1a | A |
+| 1c | the Roslyn front: `PlanReader`, `SourceClassifier` (taxonomy and `NonGenericOfType` moved), `OperandPolicy` (`PureOperands.cs` moved), `LambdaSlots` + `LambdaInliner` moved, nested sites (2.6), type parameters (8.1); a dry-run report field naming the BCL class chain of every site | `QueryPlanner.PureOperands.cs`; the moved taxonomy in `ListPartition.cs` | 1b | A |
+| 1d | the ladders `Count`, `Any`, `First*`, `Last*`, `ElementAt*`, `Contains`, `ToArray`, `ToList`, `TryGetNonEnumeratedCount`; leaves array / `List<T>` / sealed user collection / opaque; `Where`, `Select`; the Runtime types they call; the evidence port; **the dispatch line, last** (placed after `TryVectorPredicate` and `TryChunkCount`) | the arms of the old shared loop that become unreachable for these chains, none of the `*Terminals` files | 1c | A (B: Runtime `ArrayBuilder`) |
+| 2 | stream terminals and numeric rules: `Sum`, `Min`, `Max`, `Average`, `Aggregate`, `All`, `Single*`, `MinBy`, `MaxBy`, `ToHashSet`, `ToDictionary`, `SequenceEqual`, `ToLookup`; the vector elision | `QueryPlanner.Vector.cs`, `SequenceEqualTerminal.cs`; the old call of `TryVectorPredicate` (the dispatch line moves up) | 1d | B (elision), A |
+| 3a | `Append`, `Prepend`, `DefaultIfEmpty` with `Phases` and the empty-array forms; the measured consumer-shape example of 3.3 | `AppendTerminals`, `DefaultTerminals`, `SelectAppendTerminals`; the Append, Prepend and DefaultIfEmpty arms of `StageTerminals` and `SelectStageTerminals` | 2 | A |
+| 3b | `Concat2`/`ConcatN`, `ConcatIterator.ToList`, `Select` over `IList` and enumerable sources with Concat | `ConcatTerminals`, `ConcatManyTerminals`, `SelectStageTerminals`, `StageTerminals` | 3a | A |
+| 4 | `Skip`, `Take`, `Take(Range)`, `IListSkipTake`, `IEnumerableSkipTake`, skip-take select, hooks on every registered node, the `Index` overloads of `ElementAt` | `WindowConcatTerminals`, `TryRewriteListPartition` and its terminals, the range and `ElementAt(Index)` blocks | 3b | A |
+| 5 | `Range`, `Repeat`, `Empty`, `RangeSelect` | `RangeTerminals` | 4 | A |
+| 6a | `Reverse` | `ReverseTerminals` and the two Reverse blocks of `TryRewriteCore` | 5 | A |
+| 6b | `OrderBy`, `ThenBy`, `Order*`, `SkipTakeOrdered`, scan answers, the key-packing elision | the ordering blocks that become unreachable | 6a | C (B: elision) |
+| 6c | `Distinct`, `DistinctBy`, `Except`, `Intersect` (+ `By`) with the set Runtime types | the set arms that become unreachable | 6b | A (B: set types) |
+| 7a | `Union`, `UnionBy` | `UnionTerminals` | 6c | A |
+| 7b | `Zip` | the Zip arms of the phase code | 7a | A |
+| 7c | `Chunk` with its array and loop forms and the chunk-count elision (the `TryChunkCount` hook of #52) | `Counts`, `MidRunHeader*`, `IsTripleZip`, `PartitionWindow`, the `midRun` block, **`QueryPlanner.ListPartition.cs`**; the old call of `TryChunkCount` (the dispatch line moves up again) | 7b | A (B: elision) |
+| 8a | `SelectMany` (the first `Level`) | the SelectMany arms | 7c | C |
+| 8b | `Join`, `LeftJoin`, `RightJoin` (`Prepare`, `Level`, nesting, the int-table elision; Runtime `Lookup`, `IntTable`) | the join arms, `TryTakeBeyondElementAt` | 8a | C (B: Runtime types, elision) |
+| 8c | `GroupJoin` | the GroupJoin arms | 8b | C |
+| 8d | `GroupBy` and its forms after a join or a GroupBy; the key-bitmap elision of #65 (Runtime `Grouping`) | `TrySplitBeforeOrdering`, the group arms | 8c | C (B: elision, types) |
+| 9 | `TakeWhile`, `SkipWhile`, `SkipLast`, `TakeLast`, `Cast`, `OfType` with `RuntimeDispatch`, `CountBy`, `AggregateBy`, `Shuffle` (it may split by family when its size asks for it) | `CastDispatch`, `KeyedProducerPlanner`, `Shuffle`, the Cast gate | 8d | A (C: CountBy, AggregateBy) |
+| 10 | deletion only: what remains of `QueryPlanner.cs`; `TryRewrite` calls `SiteCompiler` and nothing else; notices sweep; documents of the old flow updated | the old planner | 9 | A |
+
+The old shared loop in `TryRewriteCore` is one function whose arms for an operator are unreachable only when every operator that can
+co-occur with it is registered. Its arms are deleted as they become unreachable and the last of them in PR 10; that is the single place
+where old code outlives the PR that makes it redundant, and it is old code, not scaffolding written for the migration. Each PR is sized by
+family, not by file: a family that is still too large splits by operator, never by half of an operator (a rules file with its ladders and
+its tests lands whole).
+
+### 10.4 Lanes and who writes what
+
+The writer lane of the chain makes every `QueryPlanner*.cs` edit and every merge, in the order of the table. Lane B writes the files that
+do not touch the old planner (Runtime types with their unit tests, and the elision rules files with their trace tests) on branches that
+the PR owner takes into the family PR, so that the elision that replaces an old fast path lands in the same PR and the benchmark and
+instruction gates do not move. Lane C reviews and co-authors the loop-owner families (6b, 8a to 8d) in the same way. Whether the
+branches are co-authored commits or a hand-over of files is a process choice for the orchestrator; the rule is that no lane other than
+the writer edits the old planner.
 
 ## 11. (7) Proof of no regression
 
@@ -840,7 +992,8 @@ The acceptance criterion "compiled-site count does not decrease, fallback count 
 The gate already prints the status of every site; the check is relative: the PR's run against the previous published
 `corpus-status.md` of the `benchmarks` branch, site by site (a site that was `Compiled` and is not, is a failure unless
 the PR states the BCL reason). Whether this becomes an automatic step of `integration-gate` (a change to the workflow
-grammar that needs the manual review of WV-001) or stays a reviewer step is an open question.
+grammar that needs the manual review of WV-001) or stays a reviewer step is an open question. Either way the comparison needs the
+published report of the previous PR's main run, which is why the chain is strictly serial (10.2).
 
 ## 12. (6) Risks and the source-grounded fallback list
 
@@ -850,8 +1003,8 @@ Each fallback is a `Declined(Reason(BclRef, why))` with the BCL file and member 
 |---|---|---|---|
 | F1 | A source whose static type is an interface, `object` or a type parameter (`IEnumerable<T>`, `IList<T>`, `ICollection<T>`, `IReadOnlyList<T>`, a non-sealed user type): the run-time object can be a private `Iterator<T>` | Iterator.cs (`private abstract partial class Iterator<TSource>`); Where.cs, Select.cs, Skip.cs, Take.cs, Concat.cs, AppendPrepend.cs (`source is Iterator<T> iterator ? iterator.Skip(count)`, `appendable.Append`, `firstConcat.Concat`) | The type is not nameable; `is Iterator<T>` and its virtual hooks and overrides cannot be called or tested. Allowed: `OpaqueSource` with the streaming forms where the BCL's answer is the same loop whatever the object is; every hook or ladder rung that tests the source type declines. |
 | F2 | The size-optimized BCL | Enumerable.cs `IsSizeOptimized` (`AppContext` switch `System.Linq.Enumerable.IsSizeOptimized`), Where.cs `SizeOptIListWhereIterator`, Select.cs `SizeOptIListSelectIterator`, the `!IsSizeOptimized && source is Iterator` rung of every ladder | The ported rules are the speed-optimized paths. The current planner does not look at the switch either (no occurrence in the repository). The design makes the assumption explicit in `PlanContext` and the front declines when the project sets the switch (an MSBuild property or `RuntimeHostConfigurationOption`, known at build time); until the front can read it this is an open risk to confirm, not a regression of the design. |
-| F3 | A user collection that is not sealed, or whose `GetEnumerator` pattern differs from the interface implementation | Enumerable.cs `TryGetSpan` (`GetType() == typeof(...)`), Count.cs (`is ICollection<T>`) | A subclass can re-implement the interface or hide `GetEnumerator`; the planner must call the interface exactly as the BCL does. Handled for sealed types and by the interface cast (`EnumeratesThroughOneSequence`); other types decline. |
-| F4 | Sources whose exact run-time type decides a path: covariant arrays, `List<T>` subclasses | Enumerable.cs `TryGetSpan` | Reproducible with `GetType() == typeof(...)` (public API). The old planner treats a static `List<T>` as one class; each ladder that has a `TryGetSpan` rung needs a corpus row with a subclass and a covariant array. Not a fallback; a risk of a latent difference in today's code that the port will surface. |
+| F3 | A user collection that is not sealed, or whose `GetEnumerator` pattern differs from the interface implementation | Enumerable.cs `TryGetSpan`, Count.cs (`is ICollection<T>`) | A subclass can re-implement the interface or hide `GetEnumerator`; the planner must call the interface exactly as the BCL does. Handled for sealed types and by the interface cast (`EnumeratesThroughOneSequence`); other types decline. |
+| F4 | `Enumerable.TryGetSpan` over a `List<T>`-typed source when a user callback runs in the loop and the front cannot prove it leaves the list alone | Enumerable.cs `TryGetSpan` (`GetType() == typeof(List<T>)` chooses span or enumerator) | The two paths differ exactly when the callback mutates the list (the enumerator checks the version, the span does not), and the choice needs the exact run-time type. Generated code may not call `GetType()` (ReflectionGate: `System.Object::GetType` in assemblies, `GetType(` in rewritten sources), so the site declines with this reason (3.4). Arrays are not affected (index loop), nor copies that run no user code. |
 | F5 | A different runtime than the pinned one | global.json (`rollForward: disable`), the `probe` framework identity check | The ports are v10.0.0; an app on another runtime can differ in iterator internals. Unchanged assumption of the product. |
 | F6 | `ToArray` of a sequence whose `SegmentedArrayBuilder` growth is observable | ToCollection.cs, `SegmentedArrayBuilder` | Not observable; the Runtime `ArrayBuilder` (today's `LinqLiteArrayBuilder`) stays the port. |
 | F7 | `Shuffle`/`Random.Shared` operations | Shuffle.cs, Shuffle.SpeedOpt.cs | The random sequence of the BCL cannot be reproduced; only the paths that already use `Random.Shared` through the same calls are compiled (as today). |
@@ -868,7 +1021,7 @@ Risks of the design itself:
 - The unit interpreter can drift from the lowering: the lowering property tests and the corpus (which exercises the
   lowering and Composer) are the cross-check; the interpreter and the lowering fold the same `Program`.
 - Trial compilation cost: the emitter reports `Requires`, so only the needed support types are compiled.
-- Review load: PR 1 and 8 are the largest; each lands with the unit and property tests of its families.
+- Review load: PR 1d, 4 and 8b are the largest; each lands with the unit and property tests of its families.
 - Composer is pre-1.0 (0.7.0 was a breaking release) and net10-only. It is pinned (0.7.1), isolated behind `ComposerLowering` (the
   only project that names it besides the contract types `EmittedQuery` and `NodeFragment`), and a Composer upgrade is a contract bump
   (16.5). The lowering tests re-render and re-parse with Composer, so a changed formatter or validator shows up there first.
@@ -884,7 +1037,7 @@ Risks of the design itself:
 **Composer.** `Neemle.CSharpComposer` is a declared dependency of the `Neemle.LinqLite` package and of nothing else here:
 licence MIT, `Copyright (c) 2026 Neemle`, project https://github.com/neemle/cs-composer, **pinned version 0.7.1**
 (`LinqLiteComposerVersion` in `Directory.Build.props`, one place; a pack check compares the packed dependency with it, as
-orm.lite's `scripts/PackCheck.cs` does). `THIRD-PARTY-NOTICES.md` gets an entry in PR 1, in the form orm.lite uses for the same
+orm.lite's `scripts/PackCheck.cs` does). `THIRD-PARTY-NOTICES.md` gets an entry in PR 1a, in the form orm.lite uses for the same
 dependency: "declared as a NuGet dependency, resolved by NuGet, not redistributed inside the package", with the full MIT text
 Composer ships. If a later packaging step copies `Neemle.CSharpComposer.dll` into `tools/` or next to the analyzers (the
 tool needs it at run time), that is redistribution and the entry says so and keeps the licence text with the binary. The
@@ -913,8 +1066,12 @@ checks that every `BclClass` has a header and a notices entry.
    part of this design; both would reuse Core, the Roslyn front and Emit unchanged. The status of interceptors was not verified here.
 9. The ReadyToRun case of 17.3 (a small Runtime call may not inline across the assembly): accept it, or add a measured exception
    that emits that helper inline.
-10. The Composer pin: 0.7.1 (what the three siblings use at the clone) versus the newest 0.7.x at the time of PR 1; the contract
+10. The Composer pin: 0.7.1 (what the three siblings use at the clone) versus the newest 0.7.x at the time of PR 1a; the contract
     names whichever is chosen.
+11. The one non-BCL decline (3.2.1, "producer shapes"): accept an engineering limit chosen from the PR 3a/3b measurements, or keep
+    every shape and let the gates judge.
+12. LINQ-16 (a restore path and lockfile for NuGet packages) is a prerequisite of PR 1a (Composer) and of any 4.8.0 Roslyn baseline:
+    deliver it first, or vendor the Composer package as a checked-in, hash-recorded feed under LINQ-16's rules.
 
 ## 15. Generic core, first consumers
 
@@ -941,7 +1098,7 @@ those libraries and will first be used in them, on their hottest paths, so two t
    (`AggressiveInlining`, never converted to a delegate); a source is read through its concrete type when the plan knows
    it (array, `List<T>`, sealed collection); an interface call is emitted only where the BCL makes the same call
    (a user `IList<T>` indexer, `ICollection<T>.CopyTo`), because that call is observable.
-3. No reflection, no `Type.GetType`, no `Activator`, no `dynamic`, nothing that the trimmer or ILC must be told about;
+3. No reflection, no `GetType()` (the ReflectionGate bans `System.Object::GetType`), no `Type.GetType`, no `Activator`, no `dynamic`, nothing that the trimmer or ILC must be told about;
    Runtime builds with `IsAotCompatible` on (the AOT analyzers are errors) and the final audit of the emitted assembly
    keeps its identity rule (no `System.Linq.Enumerable` reference left in a Strict build, Runtime included).
 4. Runtime holds data structures, never algorithms that call user code: `Lookup<,>`, `Grouping<,>`, `IntTable<>`,
@@ -973,11 +1130,12 @@ recorded here). The Roslyn front dry run (15.5) replaces this with a type-aware 
 | orm.lite | `Runtime`, `Sql` and the providers use LINQ heavily; chains by frequency: `Select(...).ToList()`, `Select(...).ToArray()`, `Where(...).ToArray()`/`ToList()`, `Select(...).Count()`, `OrderBy(...).ToArray()`, `Distinct()` with `Count()`/`ToList()`, `Concat(...).ToArray()`/`ToList()`, `Where(...).ToHashSet()`, `Take(...).ToArray()`; terminals `Any`, `All`, `Contains`, `FirstOrDefault`, `SingleOrDefault`, `SequenceEqual`; many sources are `IReadOnlyList<T>`/`IEnumerable<T>` members | Composer trees of loops, ordinals and calls (`MapEmitter`, `LoaderEmitter`, ...); no LINQ emitted | the query read/write path (`Query`, `EntityProjection`, `RowResolver`, statements, `InValues`, grouping) is the hot set; migrations and DDL are cold. Its LINQ-expression filtering is `Expression`/`Queryable` (a family this library does not lower). |
 | api.lite | little LINQ in `Runtime` and `Neemle.ApiLite` (small collections) | Composer trees; the emitted checks read in `ValidationEmit` are lengths and `string.Contains`, plus loops | LINQ is in the build-time generators. Hot generated code is per request; no LINQ seam found at this reading. |
 
-This sets the order of value: the plan's first slices (PR 1: `Where`, `Select`, `Count`, `Any`, `First*`, `Contains`,
-`ToArray`, `ToList`; PR 2: `All`, `Single*`, `ToHashSet`, `ToDictionary`; PR 3: `Concat`; PR 6: `OrderBy`, `Distinct`) cover the
+This sets the order of value: the plan's first slices (PR 1d: `Where`, `Select`, `Count`, `Any`, `First*`, `Contains`,
+`ToArray`, `ToList`; PR 2: `All`, `Single*`, `ToHashSet`, `ToDictionary`; PR 3b: `Concat`; PR 6b and 6c: `OrderBy`, `Distinct`) cover the
 measured chains of orm.lite. Joins, grouping and the phase operators are rare in those hot paths (a `Join` there is mostly
 `string.Join`), so the loop owners can follow later without delaying the first consumer. If the dry run shows
-`Distinct` or `OrderBy` before `Concat`, PR 3 and PR 6 swap; the families are independent.
+`Distinct` or `OrderBy` before `Concat`, PR 3b and PR 6b/6c swap; the families are independent, but a swap must keep the
+rule of 10.1 that a `*Terminals` file goes only when every chain it served is registered.
 
 ### 15.4 Integration seams per sibling (later adapters; none of this is in Core, Emit, Runtime or the package)
 
@@ -1008,7 +1166,7 @@ checkout of the sibling, never on a developer machine.
 `Neemle.LinqLite.Emit` ships in the package under `analyzers/dotnet/cs/`, so another generator references it as
 json.lite's embedding generators reference `Neemle.JsonLite.Emit.dll` (compile against it with a `Reference` and
 `GeneratePathProperty`, depend on the `Neemle.LinqLite` package without `exclude="Analyzers"`, so the compiler loads one copy
-from the analyzer directory). The contract is `docs/emitter-api.md` of this repository (written with PR 1); anything not named
+from the analyzer directory). The contract is `docs/emitter-api.md` of this repository (written with PR 1b); anything not named
 there may change in any version; a change to anything named bumps `LinqLiteEmitter.ContractVersion`.
 
 ```csharp
@@ -1053,6 +1211,12 @@ One NuGet package `Neemle.LinqLite` (the bare library name, as the siblings), as
 | `tools/` | the rewrite host (`Neemle.LinqLite.Tool`) |
 | dependency | `Neemle.CSharpComposer` 0.7.1 (a declared dependency; its compile asset is kept so an embedding generator compiles against it) |
 
+**Prerequisite: LINQ-16.** The repository is package-free and `docker/test/README.md` says that before a package is added LINQ-16 must
+deliver a separate restore path and a lockfile, and that stage containers never get the network. Composer is the first package, so PR 1a
+depends on LINQ-16 (a restore step with the network outside the stage containers, a lockfile checked by `security`, an offline
+feed for the stages), or on an equivalent decision recorded there (for example a checked-in `.nupkg` in a local feed with its hash
+in the lockfile). The design does not weaken the no-network rule.
+
 The split exists so that a lower layer never needs a higher one: Core (nothing), Emit (Core + Composer), Roslyn (Core +
 Roslyn), Tool (all). If the contract grows or the consumers want to depend on less, `Core` and `Emit` can be published as
 their own packages without changing any project reference; this is deliberately possible and deliberately not done on day
@@ -1071,8 +1235,21 @@ The siblings target `net10.0` for every project, including their analyzers and g
   compiler (Core, Emit, the Roslyn front) must not use the APIs the analyzer rules ban (file system, environment, console). Core is already pure and holds no
   static mutable state (the `[ThreadStatic]` fields of the old planner go with it); the Roslyn front and Emit are written to the same rule, and every
   file, process and environment use stays in `Tool`. A banned-symbols file (as json.lite's `BannedSymbols.txt`) enforces it.
-- **The Roslyn front compiles against Microsoft.CodeAnalysis.CSharp 4.8.0** (the siblings' version) and uses only APIs that
-  version has, so it can run inside the compiler of an embedding generator as well as in the tool (which today loads the Roslyn of the SDK).
+- **Which Roslyn the front uses.** `Linq.Lite.Build.csproj` takes Roslyn from the SDK (`HintPath` to `Roslyn/bincore`, no package, because
+  the tree is package-free and the stage containers have no network), and the tool parses with `LanguageVersion.CSharp14`
+  (`Program.cs`, `RewriteCommand.cs`), a member that Roslyn 4.8.0 does not have. The siblings' 4.8.0 package reference is therefore not
+  copied. The front references the **Roslyn of the pinned SDK (10.0.100) by the same `HintPath`** and is compiled against it. It runs
+  in two places: in the tool, against that same Roslyn; and inside the compiler of an embedding generator, which must be an SDK
+  10.0.100 or later (the siblings already require .NET 10, whose SDK ships a Roslyn at or above the one the front was built against;
+  an assembly built against a Roslyn binds to the same or a newer one at run time, never an older). An older compiler is not supported
+  by the front, and the contract states the minimum SDK. If the family later wants the 4.8.0 baseline, the front must be rebuilt
+  against the 4.8.0 package (which needs the LINQ-16 restore path, 16.2) and must not name `LanguageVersion.CSharp14`; the front
+  does not name that member.
+- **Language-version story.** The front never names a `LanguageVersion` member; it reads the integer value of the parse options of the
+  trees it is given (`CSharpParseOptions.LanguageVersion`) and maps it by a table to Composer's `CsLanguageVersion`, clamping a value
+  newer than the table to the newest Composer supports (15) and declining `OutOfScope` below the oldest the lowering can emit. The
+  tool keeps parsing with C# 14 as it does now (the documented assumption of `docs/msbuild-integration.md`); an embedding generator
+  passes the version of its own compilation. The lowering chooses constructs by `EmitOptions.LanguageVersion` (8.3).
 - **Runtime is `net10.0` with the AOT analyzers on** (`IsAotCompatible`), the only part that runs in a consumer's application.
 - The rewrite tool's present assumptions (C# 14 parse options, `net10.0` Strict) become `EmitOptions.LanguageVersion` and the
   existing `LL9003` rule; they do not widen the supported set in this work.
@@ -1146,6 +1323,6 @@ a compiled `Runtime` assembly, referenced by the consumer through the package.
 
 The costs are an ABI to maintain and a package reference. The first is handled by 16.4 and by rule 5 of 15.2 (hot helpers are emitted,
 Runtime holds data structures); the second is no cost here because every consumer is a package of the same stack that already
-depends on this one. The one thing that needs measuring, and is measured in PR 1's benchmark rows, is the ReadyToRun case; NativeAOT
+depends on this one. The one thing that needs measuring, and is measured in the PR 1d benchmark rows, is the ReadyToRun case; NativeAOT
 and JIT inline across assemblies. No "embedded copy" mode is offered, so there is one shape to test. The rewrite tool adds the
 Runtime assembly to the references of its trial compilation, as it does for the other references.
