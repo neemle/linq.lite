@@ -33,6 +33,7 @@ internal static partial class Program
         BatchB4();
         BatchC4();
         BatchB6();
+        BatchB10();
         BatchB5();
         BatchC6();
         BatchC7();
