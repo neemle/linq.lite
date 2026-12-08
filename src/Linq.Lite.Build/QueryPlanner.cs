@@ -735,6 +735,8 @@ internal static partial class QueryPlanner
         // and whose stages after it are Where, Skip and Take (and Select when the terminal only consumes): those iterators enumerate through MoveNext.
         var midRunStart = -1; var midRunEnd = -1;
         var chunkDirect = false;
+        var concatToList = false;
+        var unionToList = false;
         var midStageDirect = false;
         {
             var first = steps.FindIndex(s => s.Method.Name is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk" or "Concat" or "Union" or "UnionBy" or "Zip");
@@ -793,7 +795,14 @@ internal static partial class QueryPlanner
                 midStageDirect = stageDirect || zipDirect;
                 // Concat2Iterator.ToArray and UnionIterator.ToArray enumerate the operands in order (the one that is no collection through the builder, the others copied) and return an array of exactly the elements: the loop reads the same elements in the same order.
                 var arrayOfStage = first > 0 && terminal == "ToArray" && steps[first].Method.Name is "Concat" or "Union";
-                var directGeneric = stageDirect || zipDirect || arrayOfStage || dictionaryDirect || chunkDirect || consumesAll || predicateTerminal || terminal is "MinBy" or "MaxBy" or "ToHashSet" or "Single" or "SingleOrDefault" || terminal == "Contains" && steps[^1].Args.Count == 2;
+                // ToList directly after a Concat behind Where and Select stages (ConcatIterator.ToList, Concat.SpeedOpt.cs): a list of the cheap count of both operands when both have one (a Select over an array or a List counts without running the selector, a Where has none),
+                // an empty one otherwise, then each operand added with AddRange (a collection is copied by its count and CopyTo in one growth). The operand is an array or a List<T>, so its count is cheap; the source an array or a List<T>.
+                concatToList = first > 0 && terminal == "ToList" && steps[first].Method.Name == "Concat" && !windowPrefix && steps[first].Args.Count == 1 && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType))
+                    && steps.Take(first).All(x => x.Method.Name is "Where" or "Select" && x.Parameters.Length == 1 && x.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 })
+                    && model.GetTypeInfo(steps[first].Args[0].Expression).Type is { } concatListOperand && (concatListOperand is IArrayTypeSymbol { Rank: 1 } || IsListType(concatListOperand));
+                // UnionIterator.ToList is `new List<T>(FillSet())`: a set filled by UnionWith over the operands in order (no initial capacity), then a list of exactly its elements in the order the set holds them (the order they were added).
+                unionToList = first > 0 && terminal == "ToList" && steps[first].Method.Name == "Union";
+                var directGeneric = stageDirect || zipDirect || arrayOfStage || concatToList || unionToList || dictionaryDirect || chunkDirect || consumesAll || predicateTerminal || terminal is "MinBy" or "MaxBy" or "ToHashSet" or "Single" or "SingleOrDefault" || terminal == "Contains" && steps[^1].Args.Count == 2;
                 // Select calls after Chunk or Zip (compiler iterators, so the Select is IEnumerableSelectIterator): GetCount(true) is -1, so Any asks TryGetFirst and runs the selector on the first element; Contains, ToHashSet, MinBy, MaxBy,
                 // First, Single and the default-value forms enumerate the Select iterator and run the selector on every element they read, which is the loop. (Last, ElementAt and Count after them are picked or counted by that iterator itself.)
                 var selectsOnly = downstream.Count > 0 && downstream.All(x => x.Method.Name == "Select");
@@ -803,6 +812,10 @@ internal static partial class QueryPlanner
         }
         var midRun = midRunStart >= 0;
         chunkDirect &= midRun && midRunEnd == steps.Count - 1;
+        concatToList &= midRun && midRunEnd == steps.Count - 1;
+        unionToList &= midRun && midRunEnd == steps.Count - 1;
+        unionFillSet = unionToList;
+        concatRangeSecond = concatToList;
         midStageDirect &= midRun && midRunEnd == steps.Count - 1;
         // FirstOrDefault, LastOrDefault and SingleOrDefault take an optional predicate and an optional default value (a last parameter that is not a delegate).
         var terminalStep = steps[^1];
@@ -1894,6 +1907,17 @@ internal static partial class QueryPlanner
         else if (orderedExact) body.AppendLine($"{ArrayOf(last.Input)} __result = null!;");
         else if (terminal == "ToArray") body.AppendLine($"var __result = new global::LinqLiteArrayBuilder<{elementType}>();");
         else if (terminal == "ToList" && groupCapacity) body.AppendLine($"global::System.Collections.Generic.List<{elementType}> __result = null!;");
+        else if (terminal == "ToList" && unionToList) { /* the set is the result */ }
+        else if (terminal == "ToList" && concatToList)
+        {
+            // The first sequence of Concat is the empty array when the source is an empty array (Where and Select return it): Concat hands back the second operand itself, and ToList of that is a list of exactly its elements.
+            var upstreamCount = steps.Take(midRunStart).Any(x => x.Method.Name == "Where") ? string.Empty : sourceType is IArrayTypeSymbol ? "__source.Length" : $"((global::System.Collections.Generic.ICollection<{TypeName(steps[0].Input)}>)__source).Count";
+            var operandCount = $"((global::System.Collections.Generic.ICollection<{elementType}>)__arg{midRunStart}_0).Count";
+            if (sourceType is IArrayTypeSymbol) body.AppendLine($"if (__source.Length == 0) return new global::System.Collections.Generic.List<{elementType}>(__arg{midRunStart}_0);");
+            body.AppendLine(upstreamCount.Length == 0
+                ? $"var __result = new global::System.Collections.Generic.List<{elementType}>();"
+                : $"var __result = new global::System.Collections.Generic.List<{elementType}>(checked({upstreamCount} + {operandCount}));");
+        }
         else if (terminal == "ToList") body.AppendLine($"var __result = new global::System.Collections.Generic.List<{elementType}>();");
         else if (terminal == "ToDictionary" && dictionaryProbe)
             // Only Select stages before the terminal: the BCL asks the source of the projection for its count before enumerating (a runtime List<T> through its concrete Count, any other IList<T> or array through the interface), sizes the table with it and
@@ -2180,7 +2204,7 @@ internal static partial class QueryPlanner
             case "Single": case "SingleOrDefault": body.AppendLine($"if (__found) throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains more than one matching element" : "Sequence contains more than one element")}\"); __found = true; __result = {current};"); break;
             case "Contains": body.AppendLine(last.Args.Count == 2 ? $"if (__containsComparer.Equals({current}, __arg{ix}_0)) return true;" : $"if (global::System.Collections.Generic.EqualityComparer<{elementType}>.Default.Equals({current}, __arg{ix}_0)) return true;"); break;
             case "ToArray" when orderedExact: body.AppendLine($"__result[__bi] = {current};"); break;
-            case "ToArray": case "ToList": if (!takeLastTail && !chunkTail && !distinctList) body.AppendLine($"__result.Add({current});"); break;
+            case "ToArray": case "ToList": if (!takeLastTail && !chunkTail && !distinctList && !(terminal == "ToList" && unionToList)) body.AppendLine($"__result.Add({current});"); break;
             case "MinBy":
             case "MaxBy":
                 {
@@ -2259,6 +2283,7 @@ internal static partial class QueryPlanner
             case "ToArray" when distinctList: body.AppendLine($"var __distinct = {NewArray(last.Input, "__set0.Count")}; __set0.CopyTo(__distinct); return __distinct;"); break;
             case "ToArray" when orderedExact: body.AppendLine("return __result;"); break;
             case "ToArray": body.AppendLine(takeLastTail && takeLastTerminal != null ? $"{{ {TakeLastPost($"__queue{takeLastAt}.ToArray()")} }}" : takeLastTail ? $"return __queue{takeLastAt}.ToArray();" : "return __result.ToArray();"); break;
+            case "ToList" when unionToList: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__set);"); break;
             case "ToList" when distinctList: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__set0);"); break;
             case "ToList" when takeLastTail: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__queue{takeLastAt});"); break;
             case "MinBy":

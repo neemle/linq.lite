@@ -313,7 +313,7 @@ internal static partial class QueryPlanner
             // Union.cs: one set over the first sequence and the operand (UnionIterator, UnionByIterator), the comparer of the call or none, created with DefaultInternalSetCapacity (7) as the BCL does (the same growth, the same allocation).
             var unionKey = kind == "Union" ? itemType : secondType;
             var comparer = kind == "Union" ? (steps[start].Args.Count == 2 ? $"__arg{start}_1" : "null!") : (steps[start].Args.Count == 3 ? $"__arg{start}_2" : "null!");
-            header.AppendLine($"var __set = new global::System.Collections.Generic.HashSet<{unionKey}>(7, (global::System.Collections.Generic.IEqualityComparer<{unionKey}>){comparer});");
+            header.AppendLine(unionFillSet ? $"var __set = new global::System.Collections.Generic.HashSet<{unionKey}>((global::System.Collections.Generic.IEqualityComparer<{unionKey}>){comparer});" : $"var __set = new global::System.Collections.Generic.HashSet<{unionKey}>(7, (global::System.Collections.Generic.IEqualityComparer<{unionKey}>){comparer});");
         }
         if (kind == "Chunk") header.AppendLine($"{itemType}[] __chunk = null!; int __cn = 0; int __cap = global::System.Math.Min(__chunkSize{start}, 4);");
         header.AppendLine("try {");
@@ -376,6 +376,12 @@ internal static partial class QueryPlanner
             header.AppendLine("var __item = __en.Current;");
             header.Append(beforeOperations);
             header.AppendLine($"__merged = {beforeCurrent}; }}");
+            if (kind == "Concat" && concatRangeSecond)
+            {
+                // ConcatIterator.ToList: AddRange of each operand, so the second one is added whole (the count and CopyTo of a collection, one growth) when the first is done.
+                header.AppendLine($"else {{ __result.AddRange((global::System.Collections.Generic.IEnumerable<{mergedType}>)__arg{start}_0); goto __end; }}");
+                return header.ToString();
+            }
             header.AppendLine("else {");
             header.AppendLine("if (__en2 != null && __en2.MoveNext()) __merged = __en2.Current;");
             header.AppendLine("else { if (__en2 != null) { __en2.Dispose(); __en2 = null!; } switch (__pn++) {");

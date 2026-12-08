@@ -11,6 +11,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 internal static partial class QueryPlanner
 {
     [ThreadStatic] private static InvocationExpressionSyntax? castTyped;
+    // The Concat of the query being emitted adds its second operand with AddRange (ToList directly after it) instead of enumerating it into the loop.
+    [ThreadStatic] private static bool concatRangeSecond;
+    // The Union of the query being emitted fills a set with the default capacity (UnionIterator.FillSet, ToList directly after it) instead of the iterator's DefaultInternalSetCapacity.
+    [ThreadStatic] private static bool unionFillSet;
     [ThreadStatic] private static InvocationExpressionSyntax? castUntyped;
     [ThreadStatic] private static ITypeSymbol? sourceTypeOverride;
 
