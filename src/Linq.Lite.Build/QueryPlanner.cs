@@ -316,7 +316,12 @@ internal static partial class QueryPlanner
             cursor = received;
         }
         spine.Reverse();
-        if (spine.Count < 3 || !BufferedOrderTerminals.Contains(spine[^1].Method.Name)) return false;
+        // A GroupBy without a result selector directly in front of the ordering builds its lookup before the first group is yielded and calls nothing afterwards, so every terminal sees the same calls over the groups in an array,
+        // except Any (the BCL asks the group iterator for a cheap count, finds none and scans with the keys; over an array it is the length).
+        bool PlainGroupBy(int at) => at >= 0 && spine[at].Method.Name == "GroupBy" && !spine[at].Method.Parameters.Any(p => p.Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 2 });
+        var orderAt = spine.FindIndex(x => x.Method.Name is "OrderBy" or "OrderByDescending" or "Order" or "OrderDescending" or "Reverse");
+        var plainGroups = orderAt >= 1 && PlainGroupBy(orderAt - 1) && spine[^1].Method.Name != "Any";
+        if (spine.Count < 3 || !(plainGroups || BufferedOrderTerminals.Contains(spine[^1].Method.Name))) return false;
         var order = spine.FindIndex(x => x.Method.Name is "OrderBy" or "OrderByDescending" or "Order" or "OrderDescending" or "Reverse");
         if (order < 1 || spine.Take(order).Any(x => Terminals.Contains(x.Method.Name) || x.Method.Name is "AsEnumerable")) return false;
         if (!spine.Take(order).Any(x => x.Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" or "GroupBy")) return false;
@@ -607,7 +612,9 @@ internal static partial class QueryPlanner
         var reverseLast = !headIsGrouped && rootIsIndexed && terminal is "Last" or "LastOrDefault" && predCount == 0 && wherePrefixOk && steps.Count >= 2;
         var indexElementAt = !headIsGrouped && rootIsIndexed && terminal is "ElementAt" or "ElementAtOrDefault" && selectTail > 0 && preSelect == 0;
         var pickForward = pickSelect && !reverseLast && !indexElementAt;
-        var headForward = headIsGrouped && steps.Take(steps.Count - 1).Where((_, k) => k != headAt).All(PlainStage) && (terminal == "ToDictionary" || terminal is "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" && (selectTail == 0 || terminal is "Last" or "LastOrDefault" && predCount == 1 || pickSelect));
+        // Last of Take over a group or join head: IEnumerableSkipTakeIterator.TryGetLast finds no cheap count in the iterator in front and reads it forward through its enumerator, at most Take elements.
+        var headTakeLast = headIsGrouped && terminal is "Last" or "LastOrDefault" && steps.Take(steps.Count - 1).Where((_, k) => k != headAt).Any(w => w.Method.Name == "Take") && steps.Take(steps.Count - 1).Select((w, k) => (w, k)).Where(t => t.k != headAt).All(t => PlainStage(t.w) && (t.k < headAt || t.w.Method.Name != "Select") || t.w.Method.Name == "Take" && t.w.Parameters[0].Type.SpecialType == SpecialType.System_Int32);
+        var headForward = headIsGrouped && (headTakeLast || steps.Take(steps.Count - 1).Where((_, k) => k != headAt).All(PlainStage)) && (terminal == "ToDictionary" || terminal is "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" && (selectTail == 0 || terminal is "Last" or "LastOrDefault" && predCount == 1 || pickSelect));
         plainHead |= headForward || forwardChain && (selectTail == 0 || pickSelect) && terminal is "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault";
         // ElementAt(index) of an ordering (OrderedEnumerable.SpeedOpt.cs, v10.0.0: TryGetElementAt): a negative index is refused at once, index 0 is TryGetFirst (one scan, the selector called once per element), a larger index
         // reads the source into an array and, only when the index is inside it, computes every key and selects by the sorted map (an index past the end calls no selector). With the default comparer the element at the position of
