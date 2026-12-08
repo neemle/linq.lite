@@ -94,7 +94,7 @@ internal static class NumericDifferential
     // The plain overload over IEnumerable<int> (a chain of ints), or over the type the last Select gives.
     private static object? Plain(NumericSpec spec, IEnumerable<int> chain, int variant, List<string> trace)
     {
-        T Traced<T>(int x, string name) => (T)RulesDifferential.Traced(trace, $"{name}{variant}({x})", TypedOrNull(spec, variant, x));
+        T Traced<T>(int x, string name) => (T)RulesDifferential.Traced(trace, $"{name}{variant}({x})", TypedOrNull(spec, variant, x))!;
         if (spec.Nullable) return PlainNullable(spec, chain, variant, trace);
         switch (spec.Kind)
         {
