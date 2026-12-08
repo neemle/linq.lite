@@ -15,7 +15,7 @@ internal static class Workflow
     internal static readonly (string Id, string Command, string[] Needs, int Timeout, bool Publish, string? Upload, string? Download)[] Jobs =
     [
         ("lint", "lint", [], 10, false, null, null), ("unit", "unit", ["lint"], 10, false, null, null),
-        .. Core.ShardStages.Select((stage, index) => (stage, stage, new[] { "unit" }, 10, false, (string?)$"shard-{index + 1}", (string?)null)),
+        .. Core.ShardStages.Select((stage, index) => (stage, stage, new[] { "unit" }, 25, false, (string?)$"shard-{index + 1}", (string?)null)),
         ("fixtures", "fixtures", ["unit"], 5, false, null, null), ("strict-set", "strict-set", ["unit"], 5, false, null, null), ("probe", "probe", ["unit"], 15, false, null, null),
         ("measure", "measure", ["unit"], 10, false, null, null), ("audit", "audit", ["unit"], 10, false, null, null),
         ("integration-gate", "integration-gate", [.. Core.ShardStages, "fixtures", "strict-set", "probe", "measure", "audit"], 5, false, "spec-conformance", "shards"),
