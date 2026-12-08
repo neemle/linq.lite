@@ -101,6 +101,20 @@ try
     Console.WriteLine($"baseline {outputs[0][^1]} optimized {outputs[1][^1]}");
     var fixtureSources = new[] { soft, strict }.SelectMany(o => Directory.EnumerateFiles(o, "*.rewritten.cs", SearchOption.AllDirectories)).ToArray();
     Assert(fixtureSources.Length > 0 && fixtureSources.Sum(ReflectionGate.ScanSource) == 0, "fixtures: no rewritten source, or the reflection gate found banned references in it");
+    // The generated helpers are compiled in memory by the host; it also writes their source as LinqLiteGenerated.rewritten.cs, and that file is scanned like every rewritten file (it must exist where a site was compiled).
+    Assert(fixtureSources.Any(path => Path.GetFileName(path) == "LinqLiteGenerated.rewritten.cs"), "fixtures: the host wrote no generated helper source, so the reflection gate did not scan the helpers");
+    // Planted violations: the gate must fail on a helper source that holds a GetType or GetTypeHandle call (any object-to-type capability), an Activator, a System.Reflection use or a MakeGenericType call, and must pass an indexer loop.
+    var plantedDirectory = Path.Combine(artifacts, "reflection-planted");
+    Directory.CreateDirectory(plantedDirectory);
+    var plantedPath = Path.Combine(plantedDirectory, "LinqLiteGenerated.rewritten.cs");
+    foreach (var violation in new[] { "if (__plist.GetType() == typeof(global::System.Collections.Generic.List<int>)) return;", "if (global::System.Type.GetTypeHandle(__plist).Equals(typeof(int).TypeHandle)) return;", "var o = global::System.Activator.CreateInstance(typeof(int));", "var m = typeof(int).GetMethod(\"ToString\");", "var t = typeof(System.Collections.Generic.List<>).MakeGenericType(typeof(int));", "var a = global::System.Reflection.Assembly.GetExecutingAssembly();" })
+    {
+        File.WriteAllText(plantedPath, "internal static class Planted { static void F(System.Collections.Generic.IList<int> __plist) { " + violation + " } }\n");
+        Assert(ReflectionGate.ScanSource(plantedPath) >= 1, "reflection gate planted violation not caught: " + violation);
+    }
+    File.WriteAllText(plantedPath, "internal static class Planted { static void F(System.Collections.Generic.IList<int> __plist, int[] __array) { for (int __i = 0; __i < __array.Length; __i++) __array[__i] = __plist[__i]; } }\n");
+    Assert(ReflectionGate.ScanSource(plantedPath) == 0, "reflection gate flags an indexer loop");
+    Directory.Delete(plantedDirectory, true);
     Phase("fixture builds and differential");
     }
 
@@ -196,6 +210,7 @@ try
         // The reflection gate over the sources this shard generated (the measure job scans the ones of its own projects).
         var shardSources = Directory.EnumerateFiles(corpus[1], "*.rewritten.cs", SearchOption.AllDirectories).ToArray();
         Assert(shardSources.Length > 0 && shardSources.Sum(ReflectionGate.ScanSource) == 0, $"corpus shard {shard}: no rewritten source, or the reflection gate found banned references in it");
+        Assert(shardSources.Any(path => Path.GetFileName(path) == "LinqLiteGenerated.rewritten.cs"), $"corpus shard {shard}: the host wrote no generated helper source, so the reflection gate did not scan the helpers");
         Assert(softAllocation <= baselineAllocation, $"corpus shard {shard} allocation: baseline {baselineAllocation} soft {softAllocation}");
         // The shard file: what the gate merges. It names the files it owns, so a missing, duplicated or foreign file is detected there.
         Directory.CreateDirectory(shardDirectory);
@@ -735,7 +750,7 @@ static class ReflectionGate
     {
         "GetType", "MakeGenericType", "GetMethod", "GetMethods", "GetField", "GetFields", "GetProperty", "GetProperties",
         "InvokeMember", "GetInterfaces", "GetInterface", "GetGenericTypeDefinition", "GetGenericArguments",
-        "GetMember", "GetMembers", "GetConstructor", "GetConstructors", "GetNestedType", "GetNestedTypes"
+        "GetMember", "GetMembers", "GetConstructor", "GetConstructors", "GetNestedType", "GetNestedTypes", "GetTypeHandle"
     };
     private static bool Banned(string type, string member) =>
         (type.StartsWith("System.Reflection.", StringComparison.Ordinal) &&
@@ -791,7 +806,7 @@ static class ReflectionGate
         // Namespace imports and SDK-generated identity annotations do not perform reflection.
         text = Regex.Replace(text, @"(?m)^\s*(?:global\s+)?using\s+System\.Reflection\s*;\s*$", "");
         text = Regex.Replace(text, @"\[assembly:\s*(?:global::)?System\.Reflection\.Assembly(?:Company|Configuration|FileVersion|InformationalVersion|Product|Title|Version|Metadata)Attribute\([^\r\n]*\)\]", "");
-        var pattern = @"\b(?:System\s*\.\s*Reflection|System\s*\.\s*Activator|Activator\s*\.|(?:Assembly|MethodInfo|PropertyInfo|FieldInfo|ConstructorInfo|BindingFlags)\s*\.|dynamic\b|(?:GetType|MakeGenericType|MakeGenericMethod|GetMethod|GetMethods|GetField|GetFields|GetProperty|GetProperties|InvokeMember|GetInterfaces|GetGenericTypeDefinition|GetGenericArguments|DynamicInvoke|Compile)\s*\()";
+        var pattern = @"\b(?:System\s*\.\s*Reflection|System\s*\.\s*Activator|Activator\s*\.|(?:Assembly|MethodInfo|PropertyInfo|FieldInfo|ConstructorInfo|BindingFlags)\s*\.|dynamic\b|(?:GetType|GetTypeHandle|MakeGenericType|MakeGenericMethod|GetMethod|GetMethods|GetField|GetFields|GetProperty|GetProperties|InvokeMember|GetInterfaces|GetGenericTypeDefinition|GetGenericArguments|DynamicInvoke|Compile)\s*\()";
         var count = Regex.Matches(text, pattern).Count;
         foreach (Match match in Regex.Matches(text, pattern)) Console.Error.WriteLine($"REFLECTION-GATE: {path}: {text.Substring(Math.Max(0, match.Index - 50), Math.Min(text.Length - Math.Max(0, match.Index - 50), 160))}");
         return count;
