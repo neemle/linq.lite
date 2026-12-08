@@ -251,21 +251,21 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
                         _ => new LastT(method.Name == "LastOrDefault", predicate),
                     };
                 case "Single" or "SingleOrDefault":
-                {
-                    // Single(), Single(predicate), SingleOrDefault(), SingleOrDefault(defaultValue), SingleOrDefault(predicate), SingleOrDefault(predicate, defaultValue).
-                    var isPredicate = written.Count > 0 && parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: 1 } };
-                    var hasDefault = written.Count == 2 || written.Count == 1 && !isPredicate;
-                    if (written.Count > 2 || written.Count == 2 && !isPredicate) return Fail<Terminal>($"{method.Name}: the overload is not one of Single.cs");
-                    var matched = isPredicate ? Predicate() : null;
-                    if (isPredicate && matched == null) return null;
-                    ValueSlot? fallback = null;
-                    if (hasDefault)
                     {
-                        arguments.Add(new TextArgument(written[^1].Expression.ToString()));
-                        fallback = new ValueSlot("defaultValue", input);
+                        // Single(), Single(predicate), SingleOrDefault(), SingleOrDefault(defaultValue), SingleOrDefault(predicate), SingleOrDefault(predicate, defaultValue).
+                        var isPredicate = written.Count > 0 && parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: 1 } };
+                        var hasDefault = written.Count == 2 || written.Count == 1 && !isPredicate;
+                        if (written.Count > 2 || written.Count == 2 && !isPredicate) return Fail<Terminal>($"{method.Name}: the overload is not one of Single.cs");
+                        var matched = isPredicate ? Predicate() : null;
+                        if (isPredicate && matched == null) return null;
+                        ValueSlot? fallback = null;
+                        if (hasDefault)
+                        {
+                            arguments.Add(new TextArgument(written[^1].Expression.ToString()));
+                            fallback = new ValueSlot("defaultValue", input);
+                        }
+                        return new SingleT(method.Name == "SingleOrDefault", matched, fallback);
                     }
-                    return new SingleT(method.Name == "SingleOrDefault", matched, fallback);
-                }
                 case "Sum" or "Average" or "Min" or "Max":
                     return ReadNumeric(method, written, parameters, input, slots, types);
                 case "ElementAt" or "ElementAtOrDefault":
