@@ -62,5 +62,18 @@ internal static partial class Program
         Outcome("b5-takelast-where-zero-count", () => Show(a.Where(x => T("w", x) > 1).TakeLast(0).Count())); Value("b5-takelast-where-zero-count-log", TakeLog());
         Outcome("b5-takelast-null-source", () => Show(nullArray!.Where(x => x > 1).TakeLast(2).Count()));
         Outcome("b5-take-range-where-end-count-more", () => Show(a.Where(x => x > 1).Take(^30..).Count()));
+        Outcome("b5-elementat-index-start-prop", () => Show(a.ElementAt(Index.Start)));
+        Outcome("b5-elementat-index-end-prop", () => Show(la.ElementAtOrDefault(Index.End)));
+        Outcome("b5-elementat-index-fromstart", () => Show(a.ElementAt(Index.FromStart(3))));
+        Outcome("b5-elementat-index-fromend", () => Show(a.ElementAt(Index.FromEnd(3))));
+        Outcome("b5-elementat-index-fromend-list-out", () => Show(la.ElementAtOrDefault(Index.FromEnd(30))));
+        Outcome("b5-elementat-index-new-where-end", () => Show(a.Where(x => T("w", x) > 1).ElementAt(new Index(2, true)))); Value("b5-elementat-index-new-where-end-log", TakeLog());
+        Outcome("b5-elementat-index-new-where-start", () => Show(a.Where(x => T("w", x) > 1).ElementAt(new Index(2)))); Value("b5-elementat-index-new-where-start-log", TakeLog());
+        Outcome("b5-elementat-index-null-source-where", () => Show(nullArray!.Where(x => x > 1).ElementAtOrDefault(new Index(1, true))));
+        Outcome("b5-elementat-index-null-source", () => Show(nullArray!.ElementAt(Index.FromEnd(1))));
+        Outcome("b5-select-elementat-index-end-null", () => Show(nullArray!.Select(x => x * 2).ElementAt(^1)));
+        Outcome("b5-select-elementat-index-two-selects", () => Show(la.Select(x => T("s1", x) + 1).Select(x => T("s2", x) * 2).ElementAt(^2))); Value("b5-select-elementat-index-two-selects-log", TakeLog());
+        Outcome("b5-select-elementat-index-out", () => Show(a.Select(x => T("s", x)).ElementAt(^30)));
+        Outcome("b5-select-elementat-index-start-out", () => Show(la.Select(x => T("s", x)).ElementAtOrDefault(new Index(30))));
     }
 }
