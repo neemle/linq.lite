@@ -134,7 +134,10 @@ internal static class Aot
         return (raw <= 0 && raw >= -NoiseFloor ? 1 : raw, raw);
     }
 
-    private static Bench.Counts Dynamic(BenchRun library)
+    // The profile of one workload on one binary: the instructions that one extra operation executes and how often (Instr.cs), or the reason there is none. Fail soft: a missing profile never fails a gate, the report says why.
+    internal sealed record Hotness(Dictionary<ulong, double>? PerOperation, string Reason);
+
+    private static Bench.Counts Dynamic(BenchRun library, Dictionary<(string Binary, string Workload), Hotness> hotness)
     {
         var libraryCounts = new Dictionary<string, double>(); var plainCounts = new Dictionary<string, double>();
         var failures = new List<string>(); var readings = new List<string>();
@@ -150,27 +153,57 @@ internal static class Aot
                 }
                 if (figure is not { } measured) continue;
                 into[row.Name] = measured.Value;
-                if (measured.Value != measured.Raw) readings.Add($"{row.Name} ({(binary == "/measure/lib" ? "library" : "plain")}): raw reading {measured.Raw.ToString("F2", CultureInfo.InvariantCulture)} Ir/op, within the noise floor of {NoiseFloor}, reported as 1");
+                hotness[(binary, row.Name)] = new Hotness(measured.PerOperation, measured.Reason);
+                if (measured.Value != measured.Raw) readings.Add($"{row.Name} ({(binary == "/measure/lib" ? "library" : "plain")}): raw reading {measured.Raw.ToString("F2", CultureInfo.InvariantCulture)} Ir/op, within the noise floor of {NoiseFloor}, reported as {measured.Value.ToString("F0", CultureInfo.InvariantCulture)}");
             }
         return new Bench.Counts(failures.Count == 0 ? "measured (deterministic)" : $"incomplete: {failures.Count} failed run(s), see the evidence gate", libraryCounts, plainCounts, failures, readings);
     }
 
-    private static (double Value, double Raw)? Measure(string workload, string binary, int few, int more, List<string> failures)
+    // callgrind on one workload: the totals come from its own summary, the profile per instruction address from a file it writes inside the container, copied out before the container is removed (the container is
+    // network-less and capability-less as every container of the measurement image).
+    private static (int Code, string Text, string? Profile) RunCallgrind(string binary, string workload, int iterations)
+    {
+        var name = "linq-callgrind-" + Guid.NewGuid().ToString("N")[..12];
+        var run = DockerClient.Capture("run", "--name", name, "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "256", "--memory", "2g", MeasureImage,
+            "valgrind", "--tool=callgrind", "--dump-instr=yes", "--dump-line=no", "--callgrind-out-file=/tmp/callgrind.out", binary, "instr", workload, iterations.ToString(CultureInfo.InvariantCulture));
+        string? profile = null;
+        var file = Path.Combine(Cli.TempBase(), "linq-callgrind." + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            if (run.Code == 0 && DockerClient.Capture("cp", name + ":/tmp/callgrind.out", file).Code == 0 && File.Exists(file) && new FileInfo(file).Length <= 256L * 1024 * 1024) profile = File.ReadAllText(file);
+        }
+        finally
+        {
+            DockerClient.Capture("rm", "-f", name);
+            try { File.Delete(file); } catch (Exception) { }
+        }
+        return (run.Code, run.Error + run.Out, profile);
+    }
+
+    private static (double Value, double Raw, Dictionary<ulong, double>? PerOperation, string Reason)? Measure(string workload, string binary, int few, int more, List<string> failures)
     {
         var totals = new long[2];
+        var profiles = new Instr.Profile?[2];
+        var reason = string.Empty;
         for (var run = 0; run < 2; run++)
         {
             var iterations = run == 0 ? few : more;
-            var result = RunImage(MeasureImage, false, "valgrind", "--tool=callgrind", "--callgrind-out-file=/dev/null", binary, "instr", workload, iterations.ToString(CultureInfo.InvariantCulture));
-            var match = Collected.Match(result.Error + result.Out);
+            var result = RunCallgrind(binary, workload, iterations);
+            var match = Collected.Match(result.Text);
             if (result.Code != 0 || !match.Success)
             {
-                failures.Add($"{workload}: callgrind failed on {binary} with {iterations} iterations (exit {result.Code}): {FirstLine(result.Error + result.Out)}");
+                failures.Add($"{workload}: callgrind failed on {binary} with {iterations} iterations (exit {result.Code}): {FirstLine(result.Text)}");
                 return null;
             }
             totals[run] = long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+            if (result.Profile == null) { reason = "the callgrind output file could not be copied out of the container"; continue; }
+            var (profile, error) = Instr.ParseProfile(result.Profile);
+            profiles[run] = profile;
+            if (profile == null) reason = "the callgrind profile was refused: " + error;
         }
-        return PerCall(totals[0], totals[1], few, more);
+        var (value, raw) = PerCall(totals[0], totals[1], few, more);
+        var perOperation = profiles[0] != null && profiles[1] != null ? Instr.PerOperation(profiles[0]!, profiles[1]!, few, more) : null;
+        return (value, raw, perOperation, reason);
     }
 
     // Static counts: the symbols of the debug file and the disassembly of the stripped binary; an instruction belongs to the symbol whose range holds its address.
@@ -206,22 +239,45 @@ internal static class Aot
     // namespace and type names start with LinqLiteDemo.
     internal static bool IsGeneratedSymbol(string name) => Regex.IsMatch(name, @"(?<![A-Za-z0-9])LinqLite(Generated|Grouping|Group|Lookup|ArrayBuilder)(?![A-Za-z])");
 
-    private static Bench.StaticCounts Static()
+    // The symbol tables (the debug files) and the disassembly (the stripped binaries) of both builds, read once: the static counts and the machine-code section use the same texts.
+    internal sealed record BinaryTexts(string LibraryNm, string PlainNm, string LibraryCode, string PlainCode);
+
+    private static BinaryTexts? ReadBinaries()
     {
         string Tool(string binary, params string[] tool)
         {
             var result = RunImage(MeasureImage, false, tool.Concat([binary]).ToArray());
             return result.Code == 0 ? result.Out : string.Empty;
         }
-        var libraryDebug = Tool("/measure/lib.dbg", "nm", "-S", "-n", "--defined-only");
-        var plainDebug = Tool("/measure/baseline.dbg", "nm", "-S", "-n", "--defined-only");
-        var libraryCode = Tool("/measure/lib", "objdump", "-d", "--no-show-raw-insn");
-        var plainCode = Tool("/measure/baseline", "objdump", "-d", "--no-show-raw-insn");
-        if (libraryDebug.Length == 0 || plainDebug.Length == 0 || libraryCode.Length == 0 || plainCode.Length == 0)
-            return new Bench.StaticCounts("unavailable: nm or objdump could not read the binaries", 0, 0, 0, 0, []);
-        var lib = CountInstructions(libraryDebug, libraryCode, IsGeneratedSymbol);
-        var bcl = CountInstructions(plainDebug, plainCode, name => name.Contains("System_Linq_", StringComparison.Ordinal));
+        var texts = new BinaryTexts(Tool("/measure/lib.dbg", "nm", "-S", "-n", "--defined-only"), Tool("/measure/baseline.dbg", "nm", "-S", "-n", "--defined-only"),
+            Tool("/measure/lib", "objdump", "-d", "--no-show-raw-insn"), Tool("/measure/baseline", "objdump", "-d", "--no-show-raw-insn"));
+        return texts.LibraryNm.Length == 0 || texts.PlainNm.Length == 0 || texts.LibraryCode.Length == 0 || texts.PlainCode.Length == 0 ? null : texts;
+    }
+
+    private static Bench.StaticCounts Static(BinaryTexts? texts)
+    {
+        if (texts == null) return new Bench.StaticCounts("unavailable: nm or objdump could not read the binaries", 0, 0, 0, 0, []);
+        var lib = CountInstructions(texts.LibraryNm, texts.LibraryCode, IsGeneratedSymbol);
+        var bcl = CountInstructions(texts.PlainNm, texts.PlainCode, name => name.Contains("System_Linq_", StringComparison.Ordinal));
         return new Bench.StaticCounts("measured", lib.Instructions, lib.Symbols, bcl.Instructions, bcl.Symbols, lib.PerSymbol.OrderByDescending(x => x.Instructions).Take(40).ToList());
+    }
+
+    // LINQ-98: the hot code of every workload in both builds (Instr.cs). Fail soft in every step: a missing text or profile is a stated reason in the report, never a failure of a gate.
+    private static string MachineCode(BenchRun library, BinaryTexts? texts, Dictionary<(string Binary, string Workload), Hotness> hotness, IReadOnlyDictionary<string, Bench.SiteStatus>? statuses)
+    {
+        if (texts == null) return Instr.Section([], "unavailable: nm or objdump could not read the binaries");
+        var librarySymbols = Instr.ParseSymbols(texts.LibraryNm);
+        var plainSymbols = Instr.ParseSymbols(texts.PlainNm);
+        var rows = new List<Instr.Row>();
+        Instr.Side Side(string binary, string workload, IReadOnlyList<Instr.Symbol> symbols, string code) =>
+            hotness.TryGetValue((binary, workload), out var h) ? (h.PerOperation == null ? Instr.Unavailable(h.Reason.Length == 0 ? "no profile" : h.Reason) : Instr.Analyze(h.PerOperation, symbols, code)) : Instr.Unavailable("the workload was not measured");
+        foreach (var row in library.Rows)
+        {
+            var status = statuses != null && statuses.TryGetValue(row.Name, out var s) ? s.Status : "unknown";
+            rows.Add(new Instr.Row(row.Name, status, Side("/measure/lib", row.Name, librarySymbols, texts.LibraryCode), Side("/measure/baseline", row.Name, plainSymbols, texts.PlainCode)));
+        }
+        var usable = rows.Count(r => r.Library.Available && r.Plain.Available);
+        return Instr.Section(rows, usable == rows.Count ? "measured for every workload" : $"measured for {usable} of {rows.Count} workloads (the others are marked in the tables)");
     }
 
     private static string Facts(string key, string fallback = "unknown") => Environment.GetEnvironmentVariable(key) is { Length: > 0 } value ? value : fallback;
@@ -291,8 +347,10 @@ internal static class Aot
             if (reportBytes == null && statusError == null) statusError = "the build report could not be copied out of the report image";
         }
         var instrumented = Build(root, "instr", MeasureImage, rid).Code == 0;
-        var dynamic = instrumented ? Dynamic(library) : new Bench.Counts("unavailable: the measurement image did not build", new Dictionary<string, double>(), new Dictionary<string, double>());
-        var stat = instrumented ? Static() : new Bench.StaticCounts("unavailable: the measurement image did not build", 0, 0, 0, 0, []);
+        var hotness = new Dictionary<(string Binary, string Workload), Hotness>();
+        var dynamic = instrumented ? Dynamic(library, hotness) : new Bench.Counts("unavailable: the measurement image did not build", new Dictionary<string, double>(), new Dictionary<string, double>());
+        var texts = instrumented ? ReadBinaries() : null;
+        var stat = instrumented ? Static(texts) : new Bench.StaticCounts("unavailable: the measurement image did not build", 0, 0, 0, 0, []);
         var evidence = Bench.Evidence(library, statuses, statusError, instrumented, dynamic);
         var facts = new Dictionary<string, string>
         {
@@ -302,6 +360,10 @@ internal static class Aot
         };
         var previousText = PreviousReport(root);
         var report = Bench.Report(library, plain, dynamic, stat, facts, failures, statuses, evidence, previousText == null ? null : Bench.ParsePrevious(previousText), previousRequested: true);
+        string machine;
+        try { machine = instrumented ? MachineCode(library, texts, hotness, statuses) : Instr.Section([], "unavailable: the measurement image did not build"); }
+        catch (Exception e) when (e is IOException or FormatException or InvalidOperationException or KeyNotFoundException or ArgumentException or OutOfMemoryException) { machine = Instr.Section([], "unavailable: the analysis stopped (" + e.GetType().Name + ")"); }
+        report = report.TrimEnd('\n') + "\n\n" + machine;
         Console.WriteLine(report);
         var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
         if (!string.IsNullOrEmpty(summary) && Path.IsPathRooted(summary))
