@@ -131,11 +131,22 @@ internal sealed class RewriteEngine
         var roots = invocations.Where(i => !i.Ancestors().OfType<InvocationExpressionSyntax>().Any(a => invocations.Contains(a) && a.Expression is MemberAccessExpressionSyntax m && (m.Expression.Span.Contains(i.Span) || a.ArgumentList.Arguments.Count != 0 && a.ArgumentList.Arguments[0].Expression.Span.Contains(i.Span) && model.GetSymbolInfo(a).Symbol is IMethodSymbol method && method.ReducedFrom == null))).ToArray();
         // What the report says about a site is read from the original tree: a site that contains another site (a LINQ call inside its lambda or its second operand) has a different span once the inner one was rewritten.
         var originals = roots.ToDictionary(x => x.Span, x => (Location: Location(tree, x), Operators: QueryPlanner.Operators(x, model), Context: Context(x, model), Family: FamilyOf(x, model)));
+        // A site that holds other sites (a LINQ call inside its lambda or its second operand) is planned again after the inner ones were rewritten: it is tracked by an annotation, and the model it is planned with
+        // sees the helpers generated so far, so the calls that replaced the inner sites bind (nested queries are planned in one pass, inner first).
+        var outers = roots.Where(r => roots.Any(o => o != r && r.Span.Contains(o.Span))).ToDictionary(r => r.Span, _ => new SyntaxAnnotation());
+        if (outers.Count != 0 && !baseline)
+        {
+            var annotated = tree.WithRootAndOptions(tree.GetRoot().ReplaceNodes(roots.Where(r => outers.ContainsKey(r.Span)), (o, n) => n.WithAdditionalAnnotations(outers[o.Span])), tree.Options);
+            Compilation = Compilation.ReplaceSyntaxTree(tree, annotated);
+            tree = annotated;
+        }
+        var rewrittenSpans = new List<Microsoft.CodeAnalysis.Text.TextSpan>();
         // Each candidate is checked against the actual earlier rewrites, so sites are processed one at a time from the end of the file.
         foreach (var span in roots.Select(x => x.Span).OrderByDescending(s => s.Start))
         {
             var root = tree.GetRoot();
-            var node = root.FindNode(span, getInnermostNodeForTie: true).AncestorsAndSelf().OfType<InvocationExpressionSyntax>().FirstOrDefault(n => n.Span == span);
+            var changedInside = outers.TryGetValue(span, out var annotation) && rewrittenSpans.Any(r => span.Contains(r));
+            var node = changedInside ? root.GetAnnotatedNodes(annotation!).OfType<InvocationExpressionSyntax>().FirstOrDefault() : root.FindNode(span, getInnermostNodeForTie: true).AncestorsAndSelf().OfType<InvocationExpressionSyntax>().FirstOrDefault(n => n.Span == span);
             if (node == null)
             {
                 // The outer site is not planned again after an inner site changed it: it stays original, and the report must still list it (FR-050).
@@ -143,7 +154,7 @@ internal sealed class RewriteEngine
                 Records.Add(new { location = lost.Location, status = baseline ? "Baseline" : mode == "Strict" ? "Error" : "Fallback", reason = "an inner query inside this site was rewritten first; the outer site is not planned again (BCL)", allocation = "ExternalUnknown", rule = "none", family = lost.Family, lambdas = "none", operators = lost.Operators, clauses = Array.Empty<string>(), context = lost.Context });
                 continue;
             }
-            model = Compilation.GetSemanticModel(tree);
+            model = changedInside ? Compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(GeneratedSource(Helpers), parse, "LinqLiteHelpers.g.cs", Encoding.UTF8)).GetSemanticModel(tree) : Compilation.GetSemanticModel(tree);
             var operators = QueryPlanner.Operators(node, model);
             QueryPlanner.ResetLambdaStrategy();
             var supported = QueryPlanner.TryRewrite(node, model, Helpers.Count, out var expression, out var helper, out var reason);
@@ -169,13 +180,14 @@ internal sealed class RewriteEngine
                 if (supported && !bound) { supported = false; reason = "generated helper could not be compiled" + (TrialFailure.Contains("CS86", StringComparison.Ordinal) ? TrialFailure : ""); }
             }
             var status = baseline ? "Baseline" : supported ? "Compiled" : mode == "Strict" ? "Error" : "Fallback";
-            Records.Add(new { location = Location(tree, node), status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none", family, lambdas = supported && !baseline ? Lambdas(retried) : "none", operators, clauses = Array.Empty<string>(), context = Context(node, model) });
+            Records.Add(new { location = originals[span].Location, status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none", family, lambdas = supported && !baseline ? Lambdas(retried) : "none", operators, clauses = Array.Empty<string>(), context = Context(node, model) });
             if (!supported || baseline) continue;
             var rewritten = tree.WithRootAndOptions(rewrittenRoot, tree.Options);
             Compilation = Compilation.ReplaceSyntaxTree(tree, rewritten);
             tree = rewritten;
             Helpers.Add(helper!);
             RewrittenPaths.Add(tree.FilePath);
+            rewrittenSpans.Add(span);
         }
         model = Compilation.GetSemanticModel(tree);
         foreach (var query in tree.GetRoot().DescendantNodes().OfType<QueryExpressionSyntax>())
