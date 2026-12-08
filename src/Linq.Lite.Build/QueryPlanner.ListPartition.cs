@@ -23,8 +23,7 @@ internal static partial class QueryPlanner
     private static bool NonGenericOfType(Step step, ITypeSymbol sourceType, SemanticModel model) =>
         step.Method.Name == "OfType" && step.Args.Count == 0 && step.Output is { IsReferenceType: true, TypeKind: not TypeKind.TypeParameter }
         && sourceType is { IsReferenceType: true, TypeKind: not (TypeKind.Array or TypeKind.TypeParameter) }
-        && (sourceType.ToDisplayString() == "System.Collections.IEnumerable" || sourceType.AllInterfaces.Any(t => t.ToDisplayString() == "System.Collections.IEnumerable"))
-        && !sourceType.AllInterfaces.Any(t => t.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>");
+        && (sourceType.ToDisplayString() == "System.Collections.IEnumerable" || sourceType.AllInterfaces.Any(t => t.ToDisplayString() == "System.Collections.IEnumerable"));
 
     // A sealed class of the project that implements IList<T> and is no List<T>: no BCL iterator can be that object and it cannot be a subclass, so the BCL takes the IList<T> partition path (SpeedOptimizedSkipIterator,
     // SpeedOptimizedTakeIterator), and it reads the source through the interface members exactly as it does a List<T>.
@@ -280,21 +279,23 @@ internal static partial class QueryPlanner
     // The loop of a chain with one Append/Prepend run in the middle (AppendPrepend.cs, AppendPrependN: prepended items, then the source enumerated through GetEnumerator when they are used up, disposed when it ends,
     // then the appended items). The stages before the run see only the source's items (phase 1); every stage after it sees the merged item.
     // The window in front of the stage: a Take that has taken its count ends the phase of the source before the source is asked for another element.
-    private static string MidRunHeaderGuarded(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType)
+    private static string MidRunHeaderGuarded(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType, string thirdType)
     {
-        var header = MidRunHeader(steps, start, end, beforeOperations, beforeCurrent, mergedType, sourceElement, upstream, itemType, secondType);
+        var header = MidRunHeader(steps, start, end, beforeOperations, beforeCurrent, mergedType, sourceElement, upstream, itemType, secondType, thirdType);
         var guard = string.Concat(steps.Take(start).Select((step, j) => step.Method.Name == "Take" ? $"__remaining{j} <= 0 || " : string.Empty));
         return guard.Length == 0 ? header : header.Replace("!__en.MoveNext()", guard + "!__en.MoveNext()");
     }
 
-    private static string MidRunHeader(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType)
+    private static bool IsTripleZip(Step step) => step.Method.Name == "Zip" && step.Args.Count == 2 && step.Parameters.Length == 2 && step.Method.TypeArguments.Length == 3 && step.Parameters[1].Type.TypeKind != TypeKind.Delegate;
+
+    private static string MidRunHeader(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType, string thirdType)
     {
         var kind = steps[start].Method.Name;
         if (kind == "Chunk") mergedType = itemType + "[]";
         var header = new StringBuilder();
         header.AppendLine($"global::System.Collections.Generic.IEnumerator<{sourceElement}> __en = null!; int __ph = 0, __pn = 0;");
         if (kind is "Concat" or "Union" or "UnionBy") header.AppendLine($"global::System.Collections.Generic.IEnumerator<{mergedType}> __en2 = null!;");
-        if (kind == "Zip") header.AppendLine($"global::System.Collections.Generic.IEnumerator<{secondType}> __en2 = null!;");
+        if (kind == "Zip") header.AppendLine($"global::System.Collections.Generic.IEnumerator<{secondType}> __en2 = null!;" + (thirdType.Length != 0 ? $" global::System.Collections.Generic.IEnumerator<{thirdType}> __en3 = null!;" : string.Empty));
         if (kind is "Union" or "UnionBy")
         {
             // Union.cs: one set over the first sequence and the operand (UnionIterator, UnionByIterator), the comparer of the call or none, created with DefaultInternalSetCapacity (7) as the BCL does (the same growth, the same allocation).
@@ -343,12 +344,15 @@ internal static partial class QueryPlanner
             // an item the second; either ending ends the sequence.
             var secondEnum = $"__en2 = ((global::System.Collections.Generic.IEnumerable<{secondType}>)__arg{start}_0).GetEnumerator();";
             var firstEnum = $"__en = ((global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source).GetEnumerator();";
-            var selector = steps[start].Args.Count == 2 ? $"__arg{start}_1({beforeCurrent}, __en2.Current)" : $"({beforeCurrent}, __en2.Current)";
-            header.AppendLine($"if (__ph == 0) {{ {(upstream ? secondEnum + " " + firstEnum : firstEnum + " " + secondEnum)} __ph = 1; continue; }}");
+            // The three-sequence overload (ZipIterator of Zip.cs with e3): all three enumerators at the first MoveNext in order, then e1.MoveNext() && e2.MoveNext() && e3.MoveNext().
+            var triple = thirdType.Length != 0;
+            var thirdEnum = triple ? $"__en3 = ((global::System.Collections.Generic.IEnumerable<{thirdType}>)__arg{start}_1).GetEnumerator();" : string.Empty;
+            var selector = triple ? $"({beforeCurrent}, __en2.Current, __en3.Current)" : steps[start].Args.Count == 2 ? $"__arg{start}_1({beforeCurrent}, __en2.Current)" : $"({beforeCurrent}, __en2.Current)";
+            header.AppendLine($"if (__ph == 0) {{ {(upstream ? secondEnum + " " + thirdEnum + " " + firstEnum : firstEnum + " " + secondEnum + " " + thirdEnum)} __ph = 1; continue; }}");
             header.AppendLine("if (!__en.MoveNext()) goto __end;");
             header.AppendLine("var __item = __en.Current;");
             header.Append(beforeOperations);
-            header.AppendLine($"if (!__en2.MoveNext()) goto __end; __merged = {selector};");
+            header.AppendLine($"if (!__en2.MoveNext()) goto __end; {(triple ? "if (!__en3.MoveNext()) goto __end; " : string.Empty)}__merged = {selector};");
             return header.ToString();
         }
         if (kind is "Concat" or "Union" or "UnionBy")
