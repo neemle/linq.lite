@@ -54,6 +54,17 @@ internal static partial class QueryPlanner
     // A Skip or Take with an int count, or a Select with a one-parameter selector: the steps of the partition run.
     private static bool IsIntWindowStep(Step x) => x.Method.Name is "Skip" or "Take" && x.Args.Count == 1 && x.Args[0].NameColon == null && x.Parameters.Length == 1 && x.Parameters[0].Type.SpecialType == SpecialType.System_Int32;
 
+    // Skip and Take with int counts, then Select calls with a one-parameter selector (at least one window step in front): the run the BCL makes an IList skip-take (Select) iterator of.
+    private static bool IsWindowSelectLead(IReadOnlyList<Step> steps, int count)
+    {
+        var w = 0;
+        while (w < count && IsIntWindowStep(steps[w])) w++;
+        if (w == 0) return false;
+        for (var i = w; i < count; i++)
+            if (!(steps[i].Method.Name == "Select" && steps[i].Args.Count == 1 && steps[i].Args[0].NameColon == null && steps[i].Parameters.Length == 1 && steps[i].Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 })) return false;
+        return true;
+    }
+
     private static bool IsPartitionStep(Step step) =>
         step.Method.Name is "Skip" or "Take" or "TakeLast"
             ? step.Args.Count == 1 && step.Args[0].NameColon == null && step.Parameters.Length == 1 && step.Parameters[0].Type.SpecialType == SpecialType.System_Int32
