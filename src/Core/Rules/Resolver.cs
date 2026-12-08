@@ -22,6 +22,8 @@ public static class Resolver
             {
                 WhereOp where => Where(plan.Source, node, where.Predicate),
                 SelectOp select => Select(plan.Source, node, select.Selector),
+                AppendOp append => AppendPrepend(plan.Source, node, [], [append.Element]),
+                PrependOp prepend => AppendPrepend(plan.Source, node, [prepend.Element], []),
                 _ => throw new InvalidOperationException("the resolver has no construction rule for " + op),
             };
             chain.Add(node.Class.ToString());
@@ -43,8 +45,20 @@ public static class Resolver
         _ => BclClass.IEnumerableWhereIterator,
     };
 
+    // AppendPrepend.cs: an Append or a Prepend on an AppendPrependIterator merges into it (a new head for the prepended items, the appended ones in call order), any other sequence is wrapped by an AppendPrepend1Iterator; two values make an AppendPrependN.
+    private static IterNode AppendPrepend(Source source, IterNode? node, ImmutableArray<ValueSlot> prepend, ImmutableArray<ValueSlot> append)
+    {
+        var element = node?.Output ?? source.Element;
+        var prepended = node is { IsAppendPrepend: true } ? prepend.AddRange(node.Prepended) : prepend;
+        var appended = node is { IsAppendPrepend: true } ? node.Appended.AddRange(append) : append;
+        var inner = node is { IsAppendPrepend: true } ? node.Inner : node;
+        var count = prepended.Length + appended.Length;
+        return new IterNode(count == 1 ? BclClass.AppendPrepend1Iterator : BclClass.AppendPrependNIterator, element, element, [], [], source, inner, prepended, appended);
+    }
+
     private static IterNode Select(Source source, IterNode? node, LambdaSlot selector)
     {
+        if (node is { IsAppendPrepend: true }) return new IterNode(BclClass.IEnumerableSelectIterator, node.Output, selector.Output, [], [selector], source, node);
         if (node == null) return new IterNode(SelectOver(source), source.Element, selector.Output, [], [selector], source);
         if (node.IsSelectFamily || node.Class is BclClass.ArrayWhereSelectIterator or BclClass.ListWhereSelectIterator or BclClass.IEnumerableWhereSelectIterator)
             return node with { Selectors = node.Selectors.Add(selector), Output = selector.Output };

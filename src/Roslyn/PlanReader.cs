@@ -60,7 +60,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             if (!PlanReader.Terminals.Contains(terminal.Method.Name)) return $"{terminal.Method.Name} is not a terminal of the chain";
             // What has no plan record is refused by name before anything is read, so a nested unit is never made for a chain that cannot be modelled.
             if (terminal.Method.Name is not ("Count" or "Any" or "All" or "Single" or "SingleOrDefault" or "MinBy" or "MaxBy" or "Aggregate" or "Sum" or "Average" or "Min" or "Max" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList" or "ToHashSet" or "ToDictionary" or "SequenceEqual")) return terminal.Method.Name == "ToLookup" ? "ToLookup: it returns the BCL's Lookup, which needs the Runtime Lookup and Grouping of design 10.3b (lane B, B4 and B5); the old planner keeps it" : $"the terminal {terminal.Method.Name} has no plan record yet";
-            if (spine.Take(spine.Count - 1).FirstOrDefault(s => s.Method.Name is not ("Where" or "Select")) is { Method: { } unmodelled }) return $"the operator {unmodelled.Name} has no plan record yet";
+            if (spine.Take(spine.Count - 1).FirstOrDefault(s => s.Method.Name is not ("Where" or "Select" or "Append" or "Prepend")) is { Method: { } unmodelled }) return $"the operator {unmodelled.Name} has no plan record yet";
             if (spine.Any(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method)))) return $"{spine.First(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method))).Method.Name} is not generic in its source";
             var types = new TypeCatalog();
             var slots = new LambdaSlots(model, types, options.InlineLambdas);
@@ -73,7 +73,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             var operators = ImmutableArray.CreateBuilder<Operator>();
             foreach (var (call, method) in spine.Take(spine.Count - 1))
             {
-                if (ReadOperator(call, method, slots, types) is not { } read) return Why;
+                if (ReadOperator(call, method, slots, types, arguments) is not { } read) return Why;
                 operators.Add(read);
             }
             var terminalRead = ReadTerminal(terminal.Call, terminal.Method, slots, types, arguments);
@@ -177,10 +177,19 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
 
         private static bool Implements(ITypeSymbol type, string definition) => InterfacesOf(type).Any(i => i.OriginalDefinition.ToDisplayString() == definition);
 
-        private Operator? ReadOperator(InvocationExpressionSyntax call, IMethodSymbol method, LambdaSlots slots, TypeCatalog types)
+        private int appended;
+
+        private Operator? ReadOperator(InvocationExpressionSyntax call, IMethodSymbol method, LambdaSlots slots, TypeCatalog types, List<CallArgument> callArguments)
         {
-            if (method.Name is not ("Where" or "Select")) return Fail<Operator>($"the operator {method.Name} has no plan record yet");
+            if (method.Name is not ("Where" or "Select" or "Append" or "Prepend")) return Fail<Operator>($"the operator {method.Name} has no plan record yet");
             var arguments = ArgumentsOf(call, method).ToList();
+            if (method.Name is "Append" or "Prepend")
+            {
+                if (arguments.Count != 1 || arguments[0].NameColon != null || arguments[0].RefKindKeyword.RawKind != 0) return Fail<Operator>($"the argument of {method.Name} is not one plain value");
+                callArguments.Add(new TextArgument(arguments[0].Expression.ToString()));
+                var value = new ValueSlot("element" + appended++, types.Element(method.TypeArguments[0]));
+                return method.Name == "Append" ? new AppendOp(value) : new PrependOp(value);
+            }
             var parameters = ParametersOf(method);
             if (arguments.Count != 1 || arguments[0].NameColon != null || arguments[0].RefKindKeyword.RawKind != 0 || parameters.Count != 1) return Fail<Operator>($"the arguments of {method.Name} are not the one plain lambda");
             var input = types.Element(method.TypeArguments[0]);

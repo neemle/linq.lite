@@ -90,6 +90,8 @@ public static class SiteCompiler
         var checks = new List<Stmt> { new NullCheck(context.SourceRef, plan.Terminal is SequenceEqualT ? "first" : "source") };
         foreach (var op in plan.Operators)
         {
+            // Append and Prepend take a value, not a lambda, and make no check (AppendPrepend.cs checks only the source).
+            if (op is AppendOp or PrependOp) continue;
             var (slot, name) = op switch { WhereOp w => (w.Predicate, "predicate"), SelectOp s => (s.Selector, "selector"), _ => throw new InvalidOperationException() };
             Add(builder, checks, slot, name);
         }

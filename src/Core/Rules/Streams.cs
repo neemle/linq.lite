@@ -17,11 +17,26 @@ internal static class Streams
     internal static (Producer Producer, List<Stmt> Prologue) Of(AnswerContext c, IterNode node, ListAccess access, bool selectors = true)
     {
         var prologue = new List<Stmt>();
+        if (node.IsAppendPrepend) return (AppendPrepend(c, node), prologue);
         var producer = node.Inner != null ? Of(c, node.Inner, ListAccess.Enumerator).Producer : Leaf(c, node, access, prologue);
         foreach (var predicate in node.Predicates) producer = new Pipe(producer, new Filter(predicate.Id));
         if (selectors)
             foreach (var selector in node.Selectors) producer = new Pipe(producer, new Map(selector.Id, AnswerContext.T(selector.Output)));
         return (producer, prologue);
+    }
+
+    // AppendPrepend.cs MoveNext: the prepended values, the items of the sequence it wraps through its enumerator, the appended values.
+    private static Producer AppendPrepend(AnswerContext c, IterNode node)
+    {
+        Producer inner;
+        if (node.Inner != null) inner = Of(c, node.Inner, ListAccess.Enumerator).Producer;
+        else
+        {
+            var kind = node.Leaf switch { ArraySource => SourceKind.Array, ListSource => SourceKind.List, _ => SourceKind.Sequence };
+            inner = new Enumerate(c.SourceRef, kind, AnswerContext.T(node.Input));
+        }
+        Expr ValueOf(ValueSlot slot) => c.OperatorValue(slot);
+        return new Phases([.. node.Prepended.Select(ValueOf)], inner, [.. node.Appended.Select(ValueOf)], AnswerContext.T(node.Output));
     }
 
     private static Producer Leaf(AnswerContext c, IterNode node, ListAccess access, List<Stmt> prologue)

@@ -38,6 +38,14 @@ public sealed class PlanBuilder
         return this;
     }
 
+    private int elements;
+
+    /// <summary>`Append(element)`: the value is a parameter of the helper, named after its place in the chain.</summary>
+    public PlanBuilder Append() => Add(new AppendOp(new ValueSlot("element" + elements++, element)));
+
+    /// <summary>`Prepend(element)`.</summary>
+    public PlanBuilder Prepend() => Add(new PrependOp(new ValueSlot("element" + elements++, element)));
+
     private PlanBuilder Add(Operator op)
     {
         operators.Add(op);

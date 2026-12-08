@@ -24,6 +24,9 @@ internal static class Tests
         ("the ToHashSet and ToDictionary programs equal System.Linq for an opaque source over every run-time class, for the combinations the registry holds", () => CollectionEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
         ("the SequenceEqual program equals System.Linq in answer and trace for a first sequence of every run-time class and a second of every kind (array, List, read-only list, traced sequence, null), with and without a comparer", SequenceEqualAll),
         ("planted control: a SequenceEqual that takes the enumerators in the other order, or a ToDictionary that adds the element first, differs from System.Linq", CollectionPlanted),
+        ("the Append and Prepend programs equal System.Linq in answer and trace (every chain of Where, Select, Append and Prepend up to three steps, the terminals that read the iterator's enumerator) for an array, a list and a sealed list source", () => AppendEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
+        ("the Append and Prepend programs equal System.Linq for an opaque source over every run-time class, for the combinations the registry holds", () => AppendEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
+        ("the terminals that AppendPrepend answers by its own overrides are declined with the BCL file, and a Select over it is declined for the iterator it selects over", AppendDeclined),
         ("planted control: a generic Min that takes the other comparison, an Aggregate that folds in the other order, differ from System.Linq", GenericPlanted),
         ("planted control: a numeric program that sums without the first item's special case, or compares the other way, differs from System.Linq", NumericPlanted),
         ("a combination the BCL does not treat alike for every class of an opaque source is declined with the BCL file, and a chain with nothing to fuse is out of scope", Declines),
@@ -109,6 +112,24 @@ internal static class Tests
                 if (SequenceDifferential.Linq(spec, Runtime.Array, data) != SequenceDifferential.Interpreted(program, spec, Runtime.Array, data)) other++;
         }
         Harness.Require(other > 0, "the differential did not notice the counts compared the other way");
+    }
+
+    private static void AppendEqual(params StaticSource[] sources)
+    {
+        var found = AppendDifferential.Mismatches(AppendDifferential.All(sources), out var compiled, out _);
+        Harness.Require(found.Count == 0, string.Join(Environment.NewLine, found));
+        Harness.Require(compiled > 40, "only " + compiled + " Append and Prepend plans compiled");
+    }
+
+    private static void AppendDeclined()
+    {
+        foreach (var spec in AppendDifferential.All(StaticSource.Array).Where(s => s.Declined && s.Shape.EndsWith('A') && s.Shape.Count(c => c is 'A' or 'P') == 1))
+        {
+            var outcome = Neemle.LinqLite.Core.Application.SiteCompiler.Compile(spec.Plan());
+            Harness.Require(outcome is Neemle.LinqLite.Core.Application.Declined { Reason.Source.File: "AppendPrepend.SpeedOpt.cs" }, spec + " was not declined for AppendPrepend.SpeedOpt.cs: " + outcome.GetType().Name);
+        }
+        var selected = Neemle.LinqLite.Core.Application.SiteCompiler.Compile(PlanBuilder.From(new ArraySource(new ElementType("int"))).Append().Select(new ElementType("int")).Aggregate());
+        Harness.Require(selected is Neemle.LinqLite.Core.Application.Declined { Reason.Source.File: "Select.SpeedOpt.cs" }, "a Select over an Append was not declined: " + selected.GetType().Name);
     }
 
     private static void GenericEqual(params StaticSource[] sources)
@@ -259,6 +280,17 @@ internal static class Tests
             foreach (var group in GenericDifferential.All(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList).Where(s => s.Letters != "").GroupBy(s => Neemle.LinqLite.Core.Rules.Registry.Key(s.Source == StaticSource.OpaqueIList, s.Letters, s.TerminalName)))
             {
                 var found = GenericDifferential.Mismatches(group, out _, out _, limit: 1);
+                if (found.Count == 0) agree.Add(group.Key); else disagree[group.Key] = found[0];
+            }
+        }
+        finally { Neemle.LinqLite.Core.Rules.Registry.TrustOpaque = false; }
+        Neemle.LinqLite.Core.Rules.Registry.TrustOpaque = true;
+        try
+        {
+            foreach (var group in AppendDifferential.All(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList).GroupBy(s => Neemle.LinqLite.Core.Rules.Registry.Key(s.Source == StaticSource.OpaqueIList, s.Shape, s.TerminalName)))
+            {
+                var found = AppendDifferential.Mismatches(group, out var compiledHere, out _, limit: 1);
+                if (compiledHere == 0) continue;
                 if (found.Count == 0) agree.Add(group.Key); else disagree[group.Key] = found[0];
             }
         }

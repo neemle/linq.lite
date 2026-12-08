@@ -9,3 +9,9 @@ public sealed record WhereOp(LambdaSlot Predicate) : Operator;
 
 /// <summary>`Select(selector)` with a selector that does not take the index.</summary>
 public sealed record SelectOp(LambdaSlot Selector) : Operator;
+
+/// <summary>`Append(element)`: the element is a value of the call (its name is unique in the plan), added after the items of the sequence in front.</summary>
+public sealed record AppendOp(ValueSlot Element) : Operator;
+
+/// <summary>`Prepend(element)`: the element is a value of the call, added before the items of the sequence in front.</summary>
+public sealed record PrependOp(ValueSlot Element) : Operator;

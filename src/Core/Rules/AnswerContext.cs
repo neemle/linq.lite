@@ -16,6 +16,9 @@ internal sealed class AnswerContext
         Builder = builder;
         Plan = plan;
         Source = builder.AddParameter("source", new TypeRef(SourceType(plan.Source)));
+        foreach (var op in plan.Operators)
+            if (op is AppendOp { Element: var appended }) values[appended.Name] = builder.AddParameter(appended.Name, new TypeRef(appended.Type.Display));
+            else if (op is PrependOp { Element: var prepended }) values[prepended.Name] = builder.AddParameter(prepended.Name, new TypeRef(prepended.Type.Display));
         Value = plan.Terminal switch
         {
             ElementAtT at => builder.AddParameter(at.Index.Name, new TypeRef(at.Index.Type.Display)),
@@ -31,6 +34,11 @@ internal sealed class AnswerContext
         };
         Value2 = plan.Terminal is SequenceEqualT { Comparer: { } equality } ? builder.AddParameter(equality.Name, new TypeRef(equality.Type.Display)) : null;
     }
+
+    private readonly Dictionary<string, Parameter> values = [];
+
+    /// <summary>The parameter that holds the value of an Append or a Prepend.</summary>
+    internal Expr OperatorValue(ValueSlot slot) => new ParameterRef(values[slot.Name]);
 
     internal ProgramBuilder Builder { get; }
 

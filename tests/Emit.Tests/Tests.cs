@@ -192,11 +192,33 @@ internal static class Tests
                 }
     }
 
+    // Append and Prepend in every position behind and in front of a Where and a Select, with terminals that read the iterator through its enumerator: the phase counter, the enumerator taken by hand and disposed in a finally, and the values of the call are lowered, rendered, re-parsed and compiled.
+    private static IEnumerable<QueryPlan> AppendPlans()
+    {
+        var element = new ElementType("int");
+        foreach (var source in new Source[] { new ArraySource(element), new ListSource(element), new OpaqueSource(element, true, true), new OpaqueSource(element) })
+            foreach (var shape in new[] { "A", "P", "AA", "AP", "PA", "PP", "WA", "AW", "SP", "WAP", "SAW", "PWA", "APA" })
+                for (var terminal = 0; terminal < 6; terminal++)
+                {
+                    var builder = PlanBuilder.From(source);
+                    foreach (var c in shape) _ = c switch { 'W' => builder.Where(), 'S' => builder.Select(element), 'A' => builder.Append(), _ => builder.Prepend() };
+                    yield return terminal switch
+                    {
+                        0 => builder.Count(true),
+                        1 => builder.Any(true),
+                        2 => builder.Sum("int", false, false),
+                        3 => builder.Aggregate(),
+                        4 => builder.ToHashSet(),
+                        _ => builder.ExtremeBy(true, element, false, false),
+                    };
+                }
+    }
+
     private static void EveryRuleSite()
     {
         var failures = new List<string>();
         var compiled = 0;
-        foreach (var plan in RulePlans().Concat(VectorPlans()).Concat(NumericPlans()).Concat(GenericPlans()).Concat(CollectionPlans()))
+        foreach (var plan in RulePlans().Concat(VectorPlans()).Concat(NumericPlans()).Concat(GenericPlans()).Concat(CollectionPlans()).Concat(AppendPlans()))
         {
             if (SiteCompiler.Compile(plan) is not Compiled outcome) continue;
             compiled++;
@@ -219,7 +241,7 @@ internal static class Tests
     {
         // The helpers are written with no nullable directive and a generated file is nullable-oblivious, so a reference type (a string element or key) is compiled with the context off; the types of the other plans are all value types, and keep the stricter context.
         Compile(RulePlans().Concat(VectorPlans()).Concat(NumericPlans()), Microsoft.CodeAnalysis.NullableContextOptions.Enable);
-        Compile(GenericPlans().Concat(CollectionPlans()), Microsoft.CodeAnalysis.NullableContextOptions.Disable);
+        Compile(GenericPlans().Concat(CollectionPlans()).Concat(AppendPlans()), Microsoft.CodeAnalysis.NullableContextOptions.Disable);
     }
 
     private static void Compile(IEnumerable<QueryPlan> plans, Microsoft.CodeAnalysis.NullableContextOptions context)
