@@ -94,9 +94,11 @@ internal sealed class LambdaInliner
         if (qualifier.Failed || body == null) return null;
         var signature = string.Join(", ", parameters.Select((p, i) => typeName(invoke.Parameters[i].Type) + " " + p.Identifier.Text));
         var attribute = "[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)] ";
+        // A lambda written inside a checked or unchecked region keeps that arithmetic when it moves into a helper (the helper itself is outside the region).
+        var arithmetic = lambda.Ancestors().Select(a => a switch { CheckedExpressionSyntax c => c.Keyword.Text, CheckedStatementSyntax c => c.Keyword.Text, _ => "" }).FirstOrDefault(k => k.Length != 0);
         var text = body is BlockSyntax block
-            ? $"{attribute}{typeName(invoke.ReturnType)} {name}({signature}) {block.ToFullString().Trim()}"
-            : $"{attribute}{typeName(invoke.ReturnType)} {name}({signature}) => {body.ToFullString().Trim()};";
+            ? $"{attribute}{typeName(invoke.ReturnType)} {name}({signature}) {(arithmetic != null ? "{ " + arithmetic + " " : "")}{block.ToFullString().Trim()}{(arithmetic != null ? " }" : "")}"
+            : $"{attribute}{typeName(invoke.ReturnType)} {name}({signature}) => {(arithmetic != null && body is not ThrowExpressionSyntax ? arithmetic + "(" + body.ToFullString().Trim() + ")" : body.ToFullString().Trim())};";
         foreach (var (symbol, parameter) in pending)
         {
             captured[symbol] = parameter;
