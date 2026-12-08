@@ -111,10 +111,32 @@ internal static class Cli
             }
             catch (Exception) { Console.Error.WriteLine("runner: cannot create results directory"); return 1; }
 
+            // Packages (LINQ-16): the packages that the committed lock files list are fetched by this host process into a per-run directory that holds no repository file; the stage mounts it read-only at /feed and
+            // restores from it in locked mode. A tree without a package gets no /feed and runs as before.
+            string? feed = null;
+            try
+            {
+                var (packages, planErrors) = Restore.Plan(root);
+                if (planErrors.Count > 0) { foreach (var error in planErrors) Console.Error.WriteLine("runner: lock file refused: " + error); return 1; }
+                if (packages.Count > 0)
+                {
+                    feed = Path.Combine(parent, "feed");
+                    Directory.CreateDirectory(feed);
+                    File.SetUnixFileMode(feed, (UnixFileMode)0b111_101_101);
+                    var fetched = Restore.Fetch(packages, Restore.FeedBase, feed);
+                    if (!fetched.Ok) { Console.Error.WriteLine(fetched.Message); return 1; }
+                    var refused = Restore.CheckLicences(packages, feed);
+                    if (refused.Count > 0) { foreach (var line in refused) Console.Error.WriteLine(line); return 1; }
+                    Console.WriteLine($"FEED: {fetched.Message}, licences accepted, mounted read-only at /feed");
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("runner: cannot prepare the package feed: " + e.GetType().Name); return 1; }
+
             var shardStage = Core.ShardStages.Contains(stage);
             var exchange = stage is "unit" or "security" || shardStage;
             var resultsDestination = "/tmp/results-" + Path.GetFileName(parent);
             var mounts = new List<string> { Core.Mount(root, "/source", true), Core.Mount(tool, "/tool", true) };
+            if (feed != null) mounts.Add(Core.FeedMount(feed));
             if (exchange) mounts.Add(Core.Mount(results, resultsDestination, false));
             if (stage == "integration-gate")
             {

@@ -8,7 +8,7 @@ namespace LinqRunner;
 // The self-check (Architecture Decision v5 R4.7): a C# port of the 40-assertion shell self-check of 72efb3c, no shell, no test-framework package.
 // self-check-core needs no engine: argument validation, stale-binary, pull and invocation policy through a docker stand-in on PATH, static scans,
 // the tripwire with positive controls. self-check adds the engine-dependent assertions (stage verdicts, fixtures, mutants, isolation probes).
-internal static class SelfCheck
+internal static partial class SelfCheck
 {
     private sealed class Failure(string message) : Exception(message);
 
@@ -46,6 +46,7 @@ internal static class SelfCheck
             if (full)
             {
                 Engine();
+                RestoreEngine();
                 Require(Snapshot() == before, "host tree changed");
                 Pass("host tree unchanged");
             }
@@ -86,18 +87,31 @@ internal static class SelfCheck
 
     // A copy of the working tree as the runner copies it (tracked plus non-ignored untracked files) with its own copy of the binary, so a
     // mutant never touches the checkout and the binary's root resolution finds the copy.
-    private static string MakeTree(string name)
+    // The project that uses the first package (tests/ComposerRestore, LINQ-16) is left out of the copies the stub arms run through the real runner: its lock file would make every one of those runs fetch the package from the
+    // network. RestoreChecks and RestoreEngine (SelfCheck.Restore.cs) ask for it with withRestoreProject.
+    private const string RestoreProject = "tests/ComposerRestore/";
+
+    private static string MakeTree(string name, bool withRestoreProject = false)
     {
         var tree = Path.Combine(tmp, name);
         var (code, list) = Exec("git", ["ls-files", "-co", "--exclude-standard", "-z"], root);
         Require(code == 0, "git ls-files failed");
         foreach (var relative in list.Split('\0', StringSplitOptions.RemoveEmptyEntries))
         {
+            if (!withRestoreProject && relative.StartsWith(RestoreProject, StringComparison.Ordinal)) continue;
             var source = Path.Combine(root, relative);
             if (!File.Exists(source)) continue;
             var target = Path.Combine(tree, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(source, target, true);
+        }
+        if (!withRestoreProject)
+        {
+            var solution = Path.Combine(tree, "Linq.Lite.slnx");
+            var entry = $"<Project Path=\"{RestoreProject}ComposerRestore.csproj\" />";
+            var text = File.ReadAllText(solution);
+            Require(text.Contains(entry, StringComparison.Ordinal), "Linq.Lite.slnx does not list the restore project");
+            File.WriteAllText(solution, text.Replace(entry, string.Empty));
         }
         var binary = Path.Combine(tree, "artifacts", "runner", "linq-runner");
         Directory.CreateDirectory(Path.GetDirectoryName(binary)!);
@@ -217,6 +231,7 @@ internal static class SelfCheck
         StaticScans();
         TripwireChecks();
         WorkflowChecks();
+        RestoreChecks();
     }
 
     // A synthetic little-endian ELF64 file: the headers, optionally a PT_INTERP, a PT_DYNAMIC with the given number of DT_NEEDED entries, and a DT_NULL.
@@ -574,6 +589,10 @@ internal static class SelfCheck
 
     private static (int Code, string Output) Stage(string tree, string stage, string? stub = null) => RunRunner(tree, [stage], stub);
 
+    // The solution of the checkout, as the copies of the engine arms have it (without the project that needs the package feed, see MakeTree).
+    private static void UseRealSolution(string tree) =>
+        File.WriteAllText(Path.Combine(tree, "Linq.Lite.slnx"), File.ReadAllText(Path.Combine(root, "Linq.Lite.slnx")).Replace($"<Project Path=\"{RestoreProject}ComposerRestore.csproj\" />", string.Empty));
+
     private static void UseSolution(string tree, string project) =>
         File.WriteAllText(Path.Combine(tree, "Linq.Lite.slnx"), $"<Solution><Project Path=\"{project}\" /></Solution>\n");
 
@@ -803,7 +822,7 @@ internal static class SelfCheck
         foreach (var stage in new[] { "lint", "production", "integration" })
         {
             UseSolution(tree, "Linq.Lite.slnx".Replace("Linq.Lite.slnx", "docker/test/fixtures/real/real.csproj"));
-            File.Copy(Path.Combine(root, "Linq.Lite.slnx"), Path.Combine(tree, "Linq.Lite.slnx"), true);
+            UseRealSolution(tree);
             var result = Stage(tree, stage);
             Require(result.Code == 0 && result.Output.Contains("CHECKED:") && result.Output.Contains("NOT CHECKED:"), $"{stage} baseline or scope output");
         }
@@ -857,7 +876,7 @@ internal static class SelfCheck
         Pass("tool compiler failure visible; the offline file-based tool requires its AOT override");
 
         // SDK mismatch, missing version, missing global.json
-        File.Copy(Path.Combine(root, "Linq.Lite.slnx"), Path.Combine(tree, "Linq.Lite.slnx"), true);
+        UseRealSolution(tree);
         var globalPath = Path.Combine(tree, "global.json");
         var originalGlobal = File.ReadAllText(Path.Combine(root, "global.json"));
         File.WriteAllText(globalPath, originalGlobal.Replace(PinnedSdk, "10.0.999"));

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The first project that references a package (LINQ-16): the positive control of the restore path. The package comes from the runner's /feed (docker/test/README.md, "Packages"),
+       restored in locked mode against packages.lock.json next to this file. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Neemle.CSharpComposer" Version="0.7.1" />
+  </ItemGroup>
+</Project>

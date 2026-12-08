@@ -68,6 +68,34 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `Zip.cs` (the tuple form of `Zip`, the three-sequence form and every terminal over `ZipIterator`) and `Union.cs` (`UnionIterator` behind a `Where` or `Select`): `QueryPlanner.cs` (the phase loop).
 - `SelectMany.cs` and `SelectMany.SpeedOpt.cs` (`SelectManySingleSelectorIterator`, the plain iterators of the indexed and result-selector overloads: no `TryGetLast` or `TryGetElementAt`, so `Last` and `ElementAt` enumerate; `Take` and `Select` behind it): `QueryPlanner.cs` (the nested loops of the SelectMany stages).
 
+## Packages used by the build
+
+- `Neemle.CSharpComposer` 0.7.1 (https://github.com/neemle/cs-composer, MIT, Copyright (c) 2026 Neemle): referenced by `tests/ComposerRestore/ComposerRestore.csproj` (the positive control of the restore path, LINQ-16) and the C# composition layer of LINQ-100. It is a declared NuGet dependency, restored by NuGet from the committed `packages.lock.json` (locked mode, content hash checked), and is not copied into this repository or redistributed inside any artifact of it. Its licence text, as it ships in the package:
+
+```text
+MIT License
+
+Copyright (c) 2026 Neemle
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## .NET runtime license
 
 The MIT License (MIT)
