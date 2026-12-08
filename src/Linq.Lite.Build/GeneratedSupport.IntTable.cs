@@ -93,6 +93,4 @@ internal sealed class LinqLiteIntTable<T>
     internal int End(int group) => ends[group + 1];
 }
 """;
-
-    private static string TableSupport(IReadOnlyCollection<string> helpers) => helpers.Any(h => Uses(h, "global::LinqLiteIntTable<")) ? IntTable + " " : "";
 }

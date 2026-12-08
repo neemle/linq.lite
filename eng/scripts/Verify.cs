@@ -598,22 +598,22 @@ try
                 var killed = Assertions(copy, amutant.Mode);
                 Prove($"AuditAssertions kills the mutant: {amutant.Name} ({amutant.Mode})", killed.ExitCode != 0 && killed.Output.Contains("FAIL", StringComparison.Ordinal), $"the mutant passed {amutant.Mode}: {killed.Output}");
             }
-            // Mutants of the emitted support text: each is a host built from a copy of GeneratedSupport.cs, SupportProbe is rebuilt with it, and the probe must fail.
-            var supportMutants = new (string Name, string From, string To)[]
+            // Mutants of the emitted support text: each is a host built from a copy of the file that holds the text (GeneratedSupport.Grouping.cs, GeneratedSupport.Lookup.cs), SupportProbe is rebuilt with it, and the probe must fail.
+            var supportMutants = new (string File, string Name, string From, string To)[]
             {
-                ("initial table of eight slots", "groupings = new LinqLiteGrouping<K,V>?[7];", "groupings = new LinqLiteGrouping<K,V>?[8];"),
-                ("table grows to 2n instead of 2n+1", "checked(count * 2 + 1)", "checked(count * 2)"),
-                ("hash not masked", " & 0x7FFFFFFF", ""),
-                ("element array starts at two", "internal V[] elements = new V[1];", "internal V[] elements = new V[2];"),
-                ("element array triples", "global::System.Array.Resize(ref elements, checked(count * 2)); elements[count]", "global::System.Array.Resize(ref elements, checked(count * 3)); elements[count]"),
-                ("new group at the tail of its chain", "created.hashNext = groupings[index]; groupings[index] = created;", "if (groupings[index] == null) groupings[index] = created; else { var tail = groupings[index]!; while (tail.hashNext != null) tail = tail.hashNext; tail.hashNext = created; }"),
-                ("re-bucket appends to the chain", "g.hashNext = newGroupings[index]; newGroupings[index] = g;", "g.hashNext = null; if (newGroupings[index] == null) newGroupings[index] = g; else { var tail = newGroupings[index]!; while (tail.hashNext != null) tail = tail.hashNext; tail.hashNext = g; }"),
-                ("equality called with the arguments swapped", "comparer.Equals(g.key, key)", "comparer.Equals(key, g.key)"),
+                ("GeneratedSupport.Lookup.cs", "initial table of eight slots", "groupings = new LinqLiteGrouping<K,V>?[7];", "groupings = new LinqLiteGrouping<K,V>?[8];"),
+                ("GeneratedSupport.Lookup.cs", "table grows to 2n instead of 2n+1", "checked(count * 2 + 1)", "checked(count * 2)"),
+                ("GeneratedSupport.Lookup.cs", "hash not masked", " & 0x7FFFFFFF", ""),
+                ("GeneratedSupport.Grouping.cs", "element array starts at two", "internal V[] elements = new V[1];", "internal V[] elements = new V[2];"),
+                ("GeneratedSupport.Grouping.cs", "element array triples", "global::System.Array.Resize(ref elements, checked(count * 2)); elements[count]", "global::System.Array.Resize(ref elements, checked(count * 3)); elements[count]"),
+                ("GeneratedSupport.Lookup.cs", "new group at the tail of its chain", "created.hashNext = groupings[index]; groupings[index] = created;", "if (groupings[index] == null) groupings[index] = created; else { var tail = groupings[index]!; while (tail.hashNext != null) tail = tail.hashNext; tail.hashNext = created; }"),
+                ("GeneratedSupport.Lookup.cs", "re-bucket appends to the chain", "g.hashNext = newGroupings[index]; newGroupings[index] = g;", "g.hashNext = null; if (newGroupings[index] == null) newGroupings[index] = g; else { var tail = newGroupings[index]!; while (tail.hashNext != null) tail = tail.hashNext; tail.hashNext = g; }"),
+                ("GeneratedSupport.Lookup.cs", "equality called with the arguments swapped", "comparer.Equals(g.key, key)", "comparer.Equals(key, g.key)"),
             };
             for (var i = 0; i < supportMutants.Length; i++)
             {
                 var smutant = supportMutants[i];
-                var supportHost = BuildMutantHost(Path.Combine(mutantDirectory, "support-host-" + i), "GeneratedSupport.cs", smutant.From, smutant.To);
+                var supportHost = BuildMutantHost(Path.Combine(mutantDirectory, "support-host-" + i), smutant.File, smutant.From, smutant.To);
                 CleanProject("SupportProbe");
                 var mutantBuild = AuditBuild("SupportProbe", "Soft", hostDll: supportHost);
                 var mutantRun = mutantBuild.ExitCode == 0 ? ProbeRun() : (ExitCode: 0, Output: "the probe did not build with the mutant host\n" + mutantBuild.Output);

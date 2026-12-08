@@ -1,4 +1,4 @@
-// Second pass (LINQ-99): the set of int keys behind Union, Intersect and Except over an int array. The result order of these operators is the order of the first sequence (the set is only asked "was it there"), so the set
+// Second pass (LINQ-99): the set of int keys behind Union, Intersect, Except and Distinct over an int array, and behind the distinct-key counts of GroupBy over an int key. The result order of these operators is the order of the first sequence (the set is only asked "was it there"), so the set
 // itself is free to be anything that answers Add and Remove like HashSet<int> does: a bitmap over the range of the keys when they are close together (one word test per element, no hashing, no entries), the BCL's own
 // HashSet<int> otherwise (a wide range, a second sequence that is neither an array nor a List<int>, or a key that shows up outside the range because the array changed while the query ran).
 internal static partial class GeneratedSupport
@@ -142,6 +142,4 @@ internal sealed class LinqLiteIntSet
     }
 }
 """;
-
-    private static string SetSupport(IReadOnlyCollection<string> helpers) => helpers.Any(h => Uses(h, "global::LinqLiteIntSet")) ? IntSet + " " : "";
 }
