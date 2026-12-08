@@ -15,41 +15,6 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 // from the window, ToArray and ToList by one Count and a fill) are emitted below with the source's reads in the BCL's order and number.
 internal static partial class QueryPlanner
 {
-    // The static type is List<T> or a class derived from it: the BCL takes the IList<T> path for every such object. (For an IList<T> or IEnumerable<T> typed source the run-time object may be a private System.Linq
-    // iterator whose own Skip and Take overrides merge their window with the new one, which generated code cannot reproduce without knowing it.)
-    // OfType<T> to a reference type over a source whose static type is a non-generic collection (IEnumerable, ArrayList, ...), as the first stage. OfType.cs (v10.0.0): `default(TResult) is not null && source is IEnumerable<TResult>`
-    // is the only shortcut, and it is for value types, so a reference-type OfType is always OfTypeIterator: it takes the non-generic enumerator with IEnumerable.GetEnumerator, skips what is not a TResult and
-    // disposes the enumerator when it is IDisposable (what foreach over IEnumerable does).
-    private static bool NonGenericOfType(Step step, ITypeSymbol sourceType, SemanticModel model) =>
-        step.Method.Name == "OfType" && step.Args.Count == 0 && step.Output is { IsReferenceType: true, TypeKind: not TypeKind.TypeParameter }
-        && sourceType is { IsReferenceType: true, TypeKind: not (TypeKind.Array or TypeKind.TypeParameter) }
-        && (sourceType.ToDisplayString() == "System.Collections.IEnumerable" || sourceType.AllInterfaces.Any(t => t.ToDisplayString() == "System.Collections.IEnumerable"));
-
-    // A sealed class of the project that implements IList<T> and is no List<T>: no BCL iterator can be that object and it cannot be a subclass, so the BCL takes the IList<T> partition path (SpeedOptimizedSkipIterator,
-    // SpeedOptimizedTakeIterator), and it reads the source through the interface members exactly as it does a List<T>.
-    private static bool IsUserSealedIList(ITypeSymbol? type) =>
-        type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsSealed: true } named && named.Locations.Any(l => l.IsInSource) && !IsListType(named)
-        && named.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IList<T>");
-    // A sealed class of the project that implements ICollection<T> (and maybe IList<T>) and is no List<T>: its run-time type is that class, so no BCL iterator can be the object and the BCL reads it through ICollection<T> (Count, CopyTo, Contains)
-    // and, when it is an IList<T>, through the indexer. Terminals that only need the collection interface are ported for it; the ones that need the list are, only if it is one.
-    private static bool IsUserSealedCollection(ITypeSymbol? type) =>
-        type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsSealed: true } named && named.Locations.Any(l => l.IsInSource) && !IsListType(named)
-        && named.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.ICollection<T>");
-    private static bool IsUserSealedListCollection(ITypeSymbol? type) => IsUserSealedCollection(type) && type!.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IList<T>");
-    private static bool IsListLike(ITypeSymbol? type) => IsListType(type) || IsUserSealedIList(type);
-
-    private static bool IsListType(ITypeSymbol? type)
-    {
-        for (var current = type as INamedTypeSymbol; current != null; current = current.BaseType)
-            if (current.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.List<T>") return true;
-        return false;
-    }
-
-    // A class (not an interface, not a struct) that implements IList<T> and is no List<T>: the BCL takes the same IList<T> path for it, and every read goes through the interface, as in the generated partition. The object cannot be one of the private
-    // System.Linq iterators that are IList<T> themselves, because those are not nameable types.
-    private static bool IsIListClass(ITypeSymbol? type) =>
-        type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsAnonymousType: false } named && !IsListType(type) && named.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IList<T>");
-    private static bool IsPartitionList(ITypeSymbol? type) => IsListType(type) || IsIListClass(type);
 
     // A Skip or Take with an int count, or a Select with a one-parameter selector: the steps of the partition run.
     private static bool IsIntWindowStep(Step x) => x.Method.Name is "Skip" or "Take" && x.Args.Count == 1 && x.Args[0].NameColon == null && x.Parameters.Length == 1 && x.Parameters[0].Type.SpecialType == SpecialType.System_Int32;
