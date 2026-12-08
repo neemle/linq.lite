@@ -717,6 +717,9 @@ internal static partial class QueryPlanner
         var windowAfterSelect = selectLead > 0 && selectLead < steps.Count - 1 && steps[selectLead].Method.Name is "Skip" or "Take" or "TakeLast" && (IsPartitionList(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 }) && (terminal is "ToArray" or "ToList" or "First" or "FirstOrDefault" || !steps.Any(s => s.Method.Name == "TakeLast"));
         if ((IsPartitionList(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 } && terminal is "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "ToDictionary") && steps[0].Method.Name is "Skip" or "Take" || (steps[0].Method.Name == "TakeLast" && steps.Count > 1 && (IsPartitionList(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 }) && terminal is not ("ToArray" or "ToList")) || windowAfterSelect)
             while (runLength < steps.Count - 1 && IsPartitionStep(steps[runLength]) && (steps[runLength].Method.Name != "TakeLast" || steps.Take(runLength).All(q => q.Method.Name == "Select"))) runLength++;
+        // A List<T> window of Skip and Take (nothing else) directly before Append, Prepend, DefaultIfEmpty, Chunk, Concat, Union, UnionBy or Zip is the same IList partition iterator as over an array (SkipTake.SpeedOpt.cs
+        // IListSkipTakeIterator over the list: the count is the live Count of the list, the copy a slice of its span): the phase loop below takes the window as its upstream, as it does for an array.
+        if (runLength > 0 && IsListType(sourceType) && runLength < steps.Count - 1 && steps[runLength].Method.Name is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk" or "Concat" or "Union" or "UnionBy" or "Zip" && steps.Take(runLength).All(IsIntWindowStep)) runLength = 0;
         if (runLength > 0)
         {
             if (steps.Count - 1 == runLength && !longCount && PartitionTerminals.Contains(terminal))
@@ -753,7 +756,7 @@ internal static partial class QueryPlanner
                 var downstream = steps.Skip(end).Take(Math.Max(steps.Count - 1 - end, 0)).ToList();
                 // A window in front of the stage (Skip and Take of an array, nothing else): the BCL builds a partition iterator over the array, whose elements, counts and ends are those of the array, so the stage sees the elements of the window and
                 // nothing else can be told apart. A Take that has taken its count ends the phase of the source before the next MoveNext (IEnumerableSkipTakeIterator) and a count of zero or less never enumerates the source.
-                var windowPrefix = first > 0 && sourceType is IArrayTypeSymbol { Rank: 1 } && steps.Take(first).All(x => x.Method.Name is "Skip" or "Take" && x.Args.Count == 1 && x.Args[0].NameColon == null && x.Parameters.Length == 1 && x.Parameters[0].Type.SpecialType == SpecialType.System_Int32);
+                var windowPrefix = first > 0 && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)) && steps.Take(first).All(IsIntWindowStep);
                 var upstreamOnly = windowPrefix || steps.Take(first).All(x => x.Method.Name is "Where" or "Select");
                 var consumesAll = terminal is "Sum" or "Min" or "Max" or "Average" or "Aggregate" or "All";
                 var predicateTerminal = terminal is "Count" or "Any" or "First" or "FirstOrDefault" or "Single" or "SingleOrDefault" or "Last" or "LastOrDefault" && steps[^1].Parameters.Length > 0 && steps[^1].Parameters[0].Type.TypeKind == TypeKind.Delegate;
@@ -811,6 +814,7 @@ internal static partial class QueryPlanner
             }
         }
         var midRun = midRunStart >= 0;
+        listWindowSource = midRun && midRunStart > 0 && IsListType(sourceType) && steps.Take(midRunStart).All(IsIntWindowStep);
         chunkDirect &= midRun && midRunEnd == steps.Count - 1;
         concatToList &= midRun && midRunEnd == steps.Count - 1;
         unionToList &= midRun && midRunEnd == steps.Count - 1;
@@ -973,7 +977,7 @@ internal static partial class QueryPlanner
         // A Skip or Take after a Where (or another Skip or Take) over a List<T> is the base iterator's IEnumerable partition over that iterator: the counters below are its MoveNext.
         // OfType and Cast over a non-generic source are iterators over its non-generic enumerator (OfTypeIterator, CastIterator, CastICollectionIterator): a Skip or Take after one is the base iterator's IEnumerable partition over it.
         var castIterator = (NonGenericOfType(steps[0], sourceType, model) || castUntyped != null && steps[0].Node == castUntyped) && steps[0].Method.Name is "OfType" or "Cast";
-        var partitionOverIterator = (IsPartitionList(sourceType) || midRun || castIterator) && steps.Select((s, i) => (s, i)).Where(t => t.i >= runLength && t.s.Method.Name is "Skip" or "Take").All(t => t.i > 0 && (steps[t.i - 1].Method.Name is "OfType" or "Cast" ? castIterator && t.i == 1 : steps[t.i - 1].Method.Name is "Where" or "Skip" or "Take" or "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk" or "Concat" or "Union" or "UnionBy" or "Zip" or "SelectMany"));
+        var partitionOverIterator = (IsPartitionList(sourceType) || midRun || castIterator) && steps.Select((s, i) => (s, i)).Where(t => t.i >= runLength && !(listWindowSource && t.i < midRunStart) && t.s.Method.Name is "Skip" or "Take").All(t => t.i > 0 && (steps[t.i - 1].Method.Name is "OfType" or "Cast" ? castIterator && t.i == 1 : steps[t.i - 1].Method.Name is "Where" or "Skip" or "Take" or "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk" or "Concat" or "Union" or "UnionBy" or "Zip" or "SelectMany"));
         // A partition behind a group or join head reads that iterator, never the source collection, so only the stages in front of the first head are partitions of the source.
         var firstHeadAt = steps.FindIndex(s => s.Method.Name is "GroupBy" or "Join" or "GroupJoin" or "LeftJoin" or "RightJoin");
         if (steps.Take(firstHeadAt < 0 ? steps.Count : firstHeadAt).Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsOverridden(cursor) && !partitionOverIterator)
@@ -1971,9 +1975,9 @@ internal static partial class QueryPlanner
         // ToArray of Append, Prepend or Concat directly over a Skip and Take window of an array (AppendPrependN.ToArray, Concat2Iterator.ToArray; ConcatNIterator copies only the sources that have items: the window iterator is an ICollection<T> and is copied with CopyTo, which takes
         // Slice(start, 0) of the array): a window that starts past the end of the array has a count of zero and a start past the length, and the slice refuses it. The window is merged here exactly as the iterator merges it.
         var windowEnd = steps.FindIndex(x => x.Method.Name is not ("Skip" or "Take"));
-        if (terminal == "ToArray" && sourceType is IArrayTypeSymbol { Rank: 1 } && windowEnd > 0 && steps.Take(windowEnd).Any(x => x.Method.Name == "Skip") && steps.Take(windowEnd).All(x => x.Args.Count == 1 && x.Args[0].NameColon == null && x.Parameters.Length == 1 && x.Parameters[0].Type.SpecialType == SpecialType.System_Int32)
+        if (terminal == "ToArray" && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)) && windowEnd > 0 && steps.Take(windowEnd).Any(x => x.Method.Name == "Skip") && steps.Take(windowEnd).All(x => x.Args.Count == 1 && x.Args[0].NameColon == null && x.Parameters.Length == 1 && x.Parameters[0].Type.SpecialType == SpecialType.System_Int32)
             && steps.Count >= windowEnd + 2 && (steps.Skip(windowEnd).Take(steps.Count - 1 - windowEnd).All(x => x.Method.Name is "Append" or "Prepend") || steps.Count == windowEnd + 2 && steps[windowEnd].Method.Name == "Concat"))
-            body.AppendLine("{ " + PartitionWindow(steps, windowEnd) + "if (!__pempty && __pmin > __source.Length) throw new global::System.ArgumentOutOfRangeException(\"start\"); }");
+            body.AppendLine("{ " + PartitionWindow(steps, windowEnd) + "if (!__pempty && __pmin > __source." + (sourceType is IArrayTypeSymbol ? "Length" : "Count") + ") throw new global::System.ArgumentOutOfRangeException(\"start\"); }");
         body.Append(sequenceSetup);
         body.Append(setBuilding);
         body.Append(tailPrepends);
