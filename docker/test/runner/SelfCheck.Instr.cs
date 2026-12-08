@@ -41,17 +41,19 @@ internal static partial class SelfCheck
         Require(symbols.Count == 4 && Instr.Find(symbols, 0x401000)?.Name == "LinqLiteGenerated__Query1" && Instr.Find(symbols, 0x40103f)?.Name == "LinqLiteGenerated__Query1" && Instr.Find(symbols, 0x401040) == null && Instr.Find(symbols, 0x500000) == null, "symbol table");
         const string Listing = "\nDisassembly of section .text:\n\n0000000000401000 <LinqLiteGenerated__Query1>:\n  401000:\tpush   %rbp\n  401001:\txor    %eax,%eax\n  401003:\tadd    (%rdi,%rcx,4),%eax\n  401006:\tcmp    %esi,%ecx\n  401008:\tjl     401003 <x+0x3>\n  40100a:\tcall   403000 <RhpNewArray>\n  40100f:\tcall   *%rax\n  401011:\tcall   402000 <helper_fn>\n  401016:\tvpaddd %ymm0,%ymm1,%ymm1\n  40101b:\taddss  %xmm0,%xmm1\n  40101f:\tmovdqu (%rdi),%xmm0\n  401023:\tret\n\n0000000000402000 <helper_fn>:\n  402000:\tret\n\n0000000000403000 <RhpNewArray>:\n  403000:\tret\n";
         var hot = new Dictionary<ulong, double> { [0x401003] = 100, [0x401006] = 100, [0x401008] = 100, [0x40100a] = 1, [0x40100f] = 1, [0x401011] = 1, [0x401016] = 100, [0x401023] = 1, [0x402000] = 1, [0x403000] = 1 };
-        var side = Instr.Analyze(hot, symbols, Listing);
+        var starts = Instr.InstructionAddresses(Listing);
+        Require(starts.Length == 14 && starts[0] == 0x401000 && starts[^1] == 0x403000, "instruction starts of the listing: " + starts.Length);
+        var side = Instr.Analyze(hot, symbols, Listing, starts);
         Require(side.Available && side.Symbols.Count == 1 && side.Symbols[0].Name == "LinqLiteGenerated__Query1" && side.Symbols[0].StaticInstructions == 12 && side.StaticInstructions == 12, "hot set: " + side.Status + " " + string.Join(",", side.Symbols.Select(h => h.Name + ":" + h.StaticInstructions)));
         Require(side.Dynamic.Calls == 3 && side.Dynamic.Indirect == 1 && side.Dynamic.Allocation == 1 && side.Dynamic.Branches == 100 && side.Dynamic.Vector == 100 && side.PerOperation == 406, $"dynamic mix: {side.Dynamic} {side.PerOperation}");
         Require(side.Static.Calls == 3 && side.Static.Indirect == 1 && side.Static.Allocation == 1 && side.Static.Branches == 1 && side.Static.Vector == 2, $"static mix: {side.Static}");
         Require(side.AllocationTargets.SequenceEqual(["RhpNewArray"]) && side.CallTargets.SequenceEqual(["helper_fn"]), "call targets");
-        var shifted = Instr.Analyze(hot.ToDictionary(p => p.Key + 0x108000, p => p.Value), symbols, Listing);
+        var shifted = Instr.Analyze(hot.ToDictionary(p => p.Key + 0x7f2a000, p => p.Value), symbols, Listing, starts);
         Require(shifted.Available && shifted.StaticInstructions == 12 && shifted.Dynamic.Calls == 3, "an executable loaded at the base of a position-independent executable was not mapped: " + shifted.Status);
-        var lost = Instr.Analyze(hot.ToDictionary(p => p.Key + 0x5000000, p => p.Value), symbols, Listing);
-        Require(!lost.Available && lost.Status.Contains("do not map", StringComparison.Ordinal), "addresses outside every symbol gave a result");
-        Require(!Instr.Analyze(new Dictionary<ulong, double>(), symbols, Listing).Available && !Instr.Analyze(null, symbols, Listing).Available, "no profile gave a result");
-        Pass("hot code: symbols located by execution, instructions counted per symbol (12 static), dynamic and static mixes (calls, indirect, allocation by symbol name, branches, vector), a load bias found, unmappable addresses and an empty profile refused");
+        var lost = Instr.Analyze(hot.ToDictionary(p => p.Key * 7 + 3, p => p.Value), symbols, Listing, starts);
+        Require(!lost.Available && lost.Status.Contains("no load address", StringComparison.Ordinal), "addresses that are not the instructions of the binary under any load address gave a result: " + lost.Status);
+        Require(!Instr.Analyze(new Dictionary<ulong, double>(), symbols, Listing, starts).Available && !Instr.Analyze(null, symbols, Listing, starts).Available, "no profile gave a result");
+        Pass("hot code: symbols located by execution, instructions counted per symbol (12 static), dynamic and static mixes (calls, indirect, allocation by symbol name, branches, vector), a page-aligned load address found from the data (0 and 0x7f2a000), addresses that fit no load address and an empty profile refused");
 
         // The classification, instruction by instruction.
         (string Mnemonic, string Operands, Instr.Kind Expected)[] table =

@@ -268,13 +268,15 @@ internal static class Aot
         if (texts == null) return Instr.Section([], "unavailable: nm or objdump could not read the binaries");
         var librarySymbols = Instr.ParseSymbols(texts.LibraryNm);
         var plainSymbols = Instr.ParseSymbols(texts.PlainNm);
+        var libraryStarts = Instr.InstructionAddresses(texts.LibraryCode);
+        var plainStarts = Instr.InstructionAddresses(texts.PlainCode);
         var rows = new List<Instr.Row>();
-        Instr.Side Side(string binary, string workload, IReadOnlyList<Instr.Symbol> symbols, string code) =>
-            hotness.TryGetValue((binary, workload), out var h) ? (h.PerOperation == null ? Instr.Unavailable(h.Reason.Length == 0 ? "no profile" : h.Reason) : Instr.Analyze(h.PerOperation, symbols, code)) : Instr.Unavailable("the workload was not measured");
+        Instr.Side Side(string binary, string workload, IReadOnlyList<Instr.Symbol> symbols, string code, ulong[] starts) =>
+            hotness.TryGetValue((binary, workload), out var h) ? (h.PerOperation == null ? Instr.Unavailable(h.Reason.Length == 0 ? "no profile" : h.Reason) : Instr.Analyze(h.PerOperation, symbols, code, starts)) : Instr.Unavailable("the workload was not measured");
         foreach (var row in library.Rows)
         {
             var status = statuses != null && statuses.TryGetValue(row.Name, out var s) ? s.Status : "unknown";
-            rows.Add(new Instr.Row(row.Name, status, Side("/measure/lib", row.Name, librarySymbols, texts.LibraryCode), Side("/measure/baseline", row.Name, plainSymbols, texts.PlainCode)));
+            rows.Add(new Instr.Row(row.Name, status, Side("/measure/lib", row.Name, librarySymbols, texts.LibraryCode, libraryStarts), Side("/measure/baseline", row.Name, plainSymbols, texts.PlainCode, plainStarts)));
         }
         var usable = rows.Count(r => r.Library.Available && r.Plain.Available);
         return Instr.Section(rows, usable == rows.Count ? "measured for every workload" : $"measured for {usable} of {rows.Count} workloads (the others are marked in the tables)");

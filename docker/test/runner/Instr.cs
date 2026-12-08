@@ -245,34 +245,52 @@ internal static class Instr
 
     internal static Side Unavailable(string reason) => new(reason, 0, [], 0, new Mix(0, 0, 0, 0, 0, 0), new Mix(0, 0, 0, 0, 0, 0), [], []);
 
-    // The share of the per-operation instructions that must land inside a symbol of the table for the addresses to be trusted (otherwise the load address of the profile is not the one of the debug file).
-    internal const double MinimumCoverage = 0.9;
+    // The share of the per-operation instructions that must land on an instruction of the listing for a load bias to be trusted.
+    internal const double MinimumCoverage = 0.95;
     internal const double HotShare = 0.95;
     internal const int MaxHotSymbols = 8;
+    private const int BiasSample = 64;
 
-    // The addresses of a profile are those of the process: a position-independent executable is loaded at an address of valgrind's choosing. The candidates are the link addresses themselves (0) and the base valgrind uses
-    // for such an executable on x86-64; the one under which the executed instructions land in the symbol table decides, and none that does is a missing result, never a guess.
-    internal static readonly ulong[] LoadBiases = [0UL, 0x108000UL];
-
-    internal static (ulong Bias, double Coverage) ChooseBias(IReadOnlyDictionary<ulong, double> perOperation, IReadOnlyList<Symbol> symbols)
+    // The addresses of the instructions of a listing (objdump of the stripped binary), in the order of the listing (ascending); the instruction starts that the load address is found against.
+    internal static ulong[] InstructionAddresses(string listing)
     {
-        var total = perOperation.Values.Sum();
+        var starts = new List<ulong>();
+        foreach (var line in listing.AsSpan().EnumerateLines())
+            if (TryAddress(line, out var address, out _)) starts.Add(address);
+        starts.Sort();
+        return starts.ToArray();
+    }
+
+    // The addresses of a profile are those of the process: a position-independent executable is loaded at an address of valgrind's choosing, a fixed one at its link address. The load bias is found from the data: it is page
+    // aligned, so it is the difference between the most executed address and an instruction start with the same low twelve bits; the candidate under which the executed instructions (the most executed few dozen)
+    // all land on instruction starts of the listing is the bias. None that does is a missing result, never a guess.
+    internal static (ulong Bias, double Coverage) EstimateBias(IReadOnlyDictionary<ulong, double> perOperation, ulong[] starts)
+    {
+        if (perOperation.Count == 0 || starts.Length == 0) return (0, 0);
+        var sample = perOperation.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Take(BiasSample).ToList();
+        var weight = sample.Sum(p => p.Value);
+        var anchor = sample[0].Key;
         var best = (Bias: 0UL, Coverage: -1.0);
-        foreach (var bias in LoadBiases)
+        foreach (var start in starts)
         {
-            var covered = perOperation.Where(p => p.Key >= bias && Find(symbols, p.Key - bias) != null).Sum(p => p.Value);
-            var coverage = total <= 0 ? 0 : covered / total;
+            if (start > anchor || ((anchor - start) & 0xFFF) != 0) continue;
+            var bias = anchor - start;
+            double covered = 0;
+            foreach (var (address, count) in sample)
+                if (address >= bias && Array.BinarySearch(starts, address - bias) >= 0) covered += count;
+            var coverage = covered / weight;
             if (coverage > best.Coverage) best = (bias, coverage);
         }
         return best;
     }
 
     // The hot symbols of the per-operation profile, their disassembly and the mixes. `listing` is the objdump of the whole stripped binary.
-    internal static Side Analyze(IReadOnlyDictionary<ulong, double>? perOperation, IReadOnlyList<Symbol> symbols, string listing)
+    internal static Side Analyze(IReadOnlyDictionary<ulong, double>? perOperation, IReadOnlyList<Symbol> symbols, string listing, ulong[] starts)
     {
         if (perOperation == null || perOperation.Count == 0) return Unavailable("no instruction is executed per operation in the profile");
-        var (bias, coverage) = ChooseBias(perOperation, symbols);
-        if (coverage < MinimumCoverage) return Unavailable($"the executed addresses do not map onto the symbol table ({coverage.ToString("P0", CultureInfo.InvariantCulture)} of the instructions per operation do)");
+        var (bias, coverage) = EstimateBias(perOperation, starts);
+        if (coverage < MinimumCoverage)
+            return Unavailable($"no load address puts the executed instructions on instruction starts of the binary (best {coverage.ToString("P0", CultureInfo.InvariantCulture)}; executed addresses 0x{perOperation.Keys.Min():x} to 0x{perOperation.Keys.Max():x}, code of the binary 0x{(starts.Length == 0 ? 0 : starts[0]):x} to 0x{(starts.Length == 0 ? 0 : starts[^1]):x})");
         var perSymbol = new Dictionary<Symbol, double>();
         foreach (var (address, count) in perOperation)
         {
@@ -280,6 +298,7 @@ internal static class Instr
             perSymbol[symbol] = perSymbol.GetValueOrDefault(symbol) + count;
         }
         var total = perSymbol.Values.Sum();
+        if (total < MinimumCoverage * perOperation.Values.Sum()) return Unavailable($"the executed instructions are not inside the symbols of the debug file ({(total / perOperation.Values.Sum()).ToString("P0", CultureInfo.InvariantCulture)} are)");
         var hot = new List<Symbol>();
         double running = 0;
         foreach (var (symbol, count) in perSymbol.OrderByDescending(p => p.Value).ThenBy(p => p.Key.Start))
