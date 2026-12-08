@@ -219,12 +219,11 @@ internal static partial class QueryPlanner
         body.AppendLine($"global::System.Collections.Generic.IList<{sourceElement}> __plist = __source;");
         body.AppendLine("static int __Adjusted(int min, int max, int count) => count <= min ? 0 : global::System.Math.Min(count - 1, max) - min + 1;");
         body.Append(PartitionWindow(steps, runLength));
-        // The fill of the BCL (IListSkipTakeIterator.Fill): a list that is exactly a List<T> is copied as a span, anything else element by element through the indexer. The BCL's test is `source.GetType() == typeof(List<T>)`
-        // (TryGetSpan, Enumerable.cs, v10.0.0). The generated code must hold no GetType call (the reflection gate scans the helper source), so the same exact-type test is made on the runtime type handles:
-        // Type.GetTypeHandle(o) is o.GetType().TypeHandle without the Type object, and a List<T> subclass has another handle.
+        // The fill of the BCL (IListSkipTakeIterator.Fill): the elements of the window are read one by one through the IList<T> indexer, except for a list that is exactly a List<T>, which the BCL copies as a span (TryGetSpan tests
+        // `source.GetType() == typeof(List<T>)`, Enumerable.cs, v10.0.0). Generated helpers may not ask an object for its type (the reflection gate bans GetType and GetTypeHandle), so every list is read through the indexer: for a
+        // subclass that is the BCL's own path, and for an exact List<T> it gives the same elements (the span copy is a speed-up, not observable), only slower.
         string Fill(string destination) =>
-            $"if (global::System.Type.GetTypeHandle(__plist).Equals(typeof(global::System.Collections.Generic.List<{sourceElement}>).TypeHandle)) global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan((global::System.Collections.Generic.List<{sourceElement}>)__plist).Slice(__pmin, __n).CopyTo({destination}); " +
-            $"else for (int __i = 0, __s = __pmin; __i < __n; __i++, __s++) {destination}[__i] = __plist[__s];";
+            $"for (int __i = 0, __s = __pmin; __i < __n; __i++, __s++) {destination}[__i] = __plist[__s];";
         switch (terminal)
         {
             case "ToArray" when !projected:
