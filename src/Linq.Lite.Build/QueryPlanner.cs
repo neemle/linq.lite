@@ -483,6 +483,16 @@ internal static partial class QueryPlanner
             if (steps[orderStart].Method.Name is not ("ThenBy" or "ThenByDescending") && steps.Skip(orderStart).Take(steps.Count - 1 - orderStart).All(s => s.Args.All(a => a.Expression is LambdaExpressionSyntax || a.Expression is IdentifierNameSyntax || IsFrameworkComparerMember(a.Expression, model))))
                 steps.RemoveRange(orderStart, steps.Count - 1 - orderStart);
         }
+        // OrderBy(...).Count() (OrderedEnumerable.SpeedOpt.cs, v10.0.0: OrderedIterator.GetCount(false) is the count of the iterator in front, or _source.Count()): no key selector is called, so the ordering stages are not part of the query.
+        // OrderBy(...).Any() asks GetCount(onlyIfCheap: true): over an array or List<T> with only Select stages in front that is the count, again without the ordering (a Where in front gives -1, and the BCL scans with TryGetFirst: the scan below).
+        if (steps[^1].Method.Name == "Count" && steps[^1].Args.Count == 0 && steps.Count >= 2 && IsOrderStageOf(steps[^2]) || steps[^1].Method.Name == "Any" && steps[^1].Args.Count == 0 && steps.Count >= 2 && IsOrderStageOf(steps[^2]) && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)))
+        {
+            var orderStart = steps.Count - 1;
+            while (orderStart > 0 && IsOrderStageOf(steps[orderStart - 1])) orderStart--;
+            if (steps[orderStart].Method.Name is not ("ThenBy" or "ThenByDescending") && steps.Skip(orderStart).Take(steps.Count - 1 - orderStart).All(s => s.Args.All(a => a.Expression is LambdaExpressionSyntax || a.Expression is IdentifierNameSyntax || IsFrameworkComparerMember(a.Expression, model))) &&
+                (steps[^1].Method.Name == "Count" || steps.Take(orderStart).All(s => s.Method.Name == "Select")))
+                steps.RemoveRange(orderStart, steps.Count - 1 - orderStart);
+        }
         // A List<T> source whose chain starts with Skip or Take: the leading run of Skip, Take and Select is the BCL's IList partition iterator (QueryPlanner.ListPartition.cs).
         var runLength = 0;
         // An array is an IList<T> to the BCL too: Last, ElementAt and their default forms read the window of the partition by index (an array source is otherwise the fused loop, which reproduces the other terminals).
@@ -578,10 +588,14 @@ internal static partial class QueryPlanner
         // the stable sorted order is the same value, with the same selector calls, whichever way it is found. Several keys are not ported: TryGetFirst of a ThenBy chain compares through a CachingComparer that asks later keys only for ties.
         bool IsOrderStage(Step s) => s.Method.Name is "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" or "Order" or "OrderDescending";
         var orderedElementAt = terminal is "ElementAt" or "ElementAtOrDefault" && steps.Count >= 2 && IsOrderStage(steps[^2]) && steps[^1].Parameters.Length == 1 && steps[^1].Parameters[0].Type.SpecialType == SpecialType.System_Int32
-            && steps.Take(steps.Count - 1).Count(IsOrderStage) == 1 && steps.Take(steps.Count - 1).All(s => !IsOrderStage(s) || OrderComparerAt(s) < 0 && s.Method.Name is "OrderBy" or "OrderByDescending" or "Order" or "OrderDescending");
+            && (steps.Take(steps.Count - 1).Count(IsOrderStage) == 1 && steps.Take(steps.Count - 1).All(s => !IsOrderStage(s) || OrderComparerAt(s) < 0 && s.Method.Name is "OrderBy" or "OrderByDescending" or "Order" or "OrderDescending")
+                // A literal index above 0 with ThenBy levels: the sorted map of every level (all keys are computed, whichever way the BCL selects), no scan.
+                || steps[^1].Args[0].Expression is LiteralExpressionSyntax { Token.Value: > 0 } && steps.Take(steps.Count - 1).Count(IsOrderStage) == steps.Count - 1 - steps.FindIndex(IsOrderStage) && steps[steps.FindIndex(IsOrderStage)].Method.Name is "OrderBy" or "OrderByDescending" or "Order" or "OrderDescending" && steps.Take(steps.Count - 1).All(s => !IsOrderStage(s) || OrderComparerAt(s) < 0));
+        // ElementAt(0) and ElementAtOrDefault(0) of an ordering is TryGetFirst (OrderedEnumerable.SpeedOpt.cs: index 0 is the scan): the same scan as First, which only a literal index selects at plan time.
+        var elementAtZero = terminal is "ElementAt" or "ElementAtOrDefault" && steps[^1].Args.Count == 1 && steps[^1].Parameters[0].Type.SpecialType == SpecialType.System_Int32 && steps[^1].Args[0].Expression is LiteralExpressionSyntax { Token.Value: 0 } && steps.Count >= 2 && IsOrderStage(steps[^2]);
         var lastOrderStage = steps.Take(steps.Count - 1).ToList().FindLastIndex(IsOrderStage);
         var orderThenWhere = lastOrderStage >= 0 && lastOrderStage < steps.Count - 2 && steps.Skip(lastOrderStage + 1).Take(steps.Count - 2 - lastOrderStage).All(s => s.Method.Name == "Where");
-        if (terminal is "ElementAt" or "ElementAtOrDefault" && !plainHead && !pickSelect && !orderedElementAt && !orderThenWhere && steps.Take(steps.Count - 1).Any(p => p.Method.Name != "Where") && !(steps.Count > 2 && steps[^2].Method.Name == "TakeLast")) { reason = "BCL ElementAt may skip selector or partition work after other operators"; return false; }
+        if (terminal is "ElementAt" or "ElementAtOrDefault" && !plainHead && !pickSelect && !orderedElementAt && !orderThenWhere && !elementAtZero && steps.Take(steps.Count - 1).Any(p => p.Method.Name != "Where") && !(steps.Count > 2 && steps[^2].Method.Name == "TakeLast")) { reason = "BCL ElementAt may skip selector or partition work after other operators"; return false; }
         if (terminal == "ToHashSet" && steps[^1].Args.Count == 0 && !PureDefaultKey(steps[^1].Input)) { reason = "default equality may have observable side effects"; return false; }
         // With a comparer the BCL builds the set from the sequence it is given: a collection (array, List) pre-sizes the table from its count, which changes the chains a logging comparer sees; behind a stage it is an iterator and the set grows as it is filled.
         // A source whose public GetEnumerator is not the IEnumerable<T> implementation: foreach would bind the public pattern method, the BCL enumerates the interface. The helper takes the source as the interface (a struct is boxed once, as
@@ -741,7 +755,7 @@ internal static partial class QueryPlanner
         // Any of Select stages only over an array or List: the BCL answers from the count and never calls a selector (GetCount(onlyIfCheap: true) of the Select iterators). Count of them calls every selector, then answers the count.
         var anyCheap = terminal == "Any" && steps[^1].Args.Count == 0 && !headIsGrouped && rootIsIndexed && steps.Count >= 2 && steps.Take(steps.Count - 1).All(PlainStage) && selectTail == steps.Count - 1;
         var selectCount = terminal == "Count" && !longCount && steps[^1].Args.Count == 0 && !headIsGrouped && rootIsIndexed && steps.Count >= 2 && steps.Take(steps.Count - 1).All(PlainStage) && selectTail == steps.Count - 1;
-        if (terminal is "Any" or "Count" && steps[^1].Args.Count == 0 && steps.Any(s => s.Method.Name == "Select") && !countAnyOk)
+        if (terminal is "Any" or "Count" && steps[^1].Args.Count == 0 && steps.Any(s => s.Method.Name == "Select") && !countAnyOk && !(terminal == "Any" && IsOrderStage(steps[^2]) && steps.Take(steps.Count - 1).Any(s => s.Method.Name == "Where")))
         {
             reason = "BCL may skip selector evaluation for this terminal";
             return false;
@@ -768,7 +782,7 @@ internal static partial class QueryPlanner
             steps.Take(bufferStart).All(s => s.Method.Name is "Where" or "Select" && s.Args.Count == 1 && s.Parameters.Length == 1 && s.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 }) &&
             Enumerable.Range(0, bufferCount).All(j => steps[bufferStart + j].Method.Name is "Order" or "OrderDescending" ? steps[bufferStart + j].Method.TypeArguments.Length == 1 && steps[bufferStart + j].Args.Count <= 1 :
                 steps[bufferStart + j].Method.TypeArguments.Length == 2 && steps[bufferStart + j].Args.Count is 1 or 2) &&
-            (terminal is "First" or "FirstOrDefault" && predCount == 0 || terminal is "Last" or "LastOrDefault" && predCount <= 1);
+            (terminal is "First" or "FirstOrDefault" && predCount == 0 || terminal is "Last" or "LastOrDefault" && predCount <= 1 || terminal == "Any" && steps[^1].Args.Count == 0 && rootIsIndexed && steps.Take(bufferStart).Any(s => s.Method.Name == "Where") || elementAtZero);
         var directOrderedFirst = bufferStart == 0 && bufferCount == 1 && steps.Count == 2 && sourceType is IArrayTypeSymbol && terminal is "First" or "FirstOrDefault" && steps[^1].Args.Count == 0 &&
             steps[0].Args.Count == 1 && OrderComparerAt(steps[0]) < 0 && steps[0].Args[0].Expression is SimpleLambdaExpressionSyntax identity && identity.Body is IdentifierNameSyntax identityName && identityName.Identifier.ValueText == identity.Parameter.Identifier.ValueText;
         if (terminal is "Last" or "LastOrDefault" && steps.Count != 1 && !plainHead && !orderedScan && !reverseLast && !whereAfterOrdering && !forwardLastPredicate && !orderScanMulti && !midLastPredicate) { reason = "BCL Last may use a different evaluation strategy after other operators"; return false; }
@@ -1415,7 +1429,7 @@ internal static partial class QueryPlanner
         }
         if (orderScanMulti)
         {
-            var first = terminal is "First" or "FirstOrDefault";
+            var first = terminal is "First" or "FirstOrDefault" or "Any" || elementAtZero;
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
             var constraints = TypeConstraints();
             var scanElement = TypeName(steps[bufferStart].Input);
@@ -1428,7 +1442,7 @@ internal static partial class QueryPlanner
             {
                 var descendingLevel = steps[bufferStart + j].Method.Name.EndsWith("Descending", StringComparison.Ordinal);
                 var comparer = $"__cmp{j}";
-                if (bufferCount == 1 && predCount == 0)
+                if (bufferCount == 1 && (predCount == 0 || elementAtZero))
                 {
                     // One key without a predicate (TryGetFirst, TryGetLast of OrderedIterator): the new key is compared with the best one directly.
                     var op = first ? (descendingLevel ? ">" : "<") : (descendingLevel ? "<=" : ">=");
@@ -1447,9 +1461,10 @@ internal static partial class QueryPlanner
             }
             var levels = string.Concat(Enumerable.Range(0, bufferCount).Select(j => $"{LevelKeyType(j)} __last{j} = default!; global::System.Collections.Generic.IComparer<{LevelKeyType(j)}> __cmp{j} = {(OrderComparerAt(steps[bufferStart + j]) >= 0 ? $"__arg{bufferStart + j}_{OrderComparerAt(steps[bufferStart + j])} ?? " : "")}global::System.Collections.Generic.Comparer<{LevelKeyType(j)}>.Default; "));
             var lastPredicate = !first && predCount == 1 ? $"if (!__arg{steps.Count - 1}_0(__item)) continue; " : "";
-            var missing = terminal is "First" or "Last" ? $"throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\");" : $"return {defaultValue};";
+            var missing = terminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\");" : terminal is "First" or "Last" ? $"throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\");" : $"return {defaultValue};";
             helper = $"internal static {TypeName(last.Method.ReturnType)} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); {delegateChecks} bool __found = false; {scanElement} __value = default!; int __c = 0; {levels}" +
-                $"foreach (var __x in __source) {{ {pipeline}var __item = {scanCurrent}; {lastPredicate}if (!__found) {{ __found = true; __value = __item; {Set(0)}}} else {{ {Compare(0)}{(bufferCount == 1 && predCount == 0 ? "" : $"if ({cacheCondition}) __value = __item;")} }} }} if (!__found) {missing} return __value; }}";
+                $"foreach (var __x in __source) {{ {pipeline}var __item = {scanCurrent}; {lastPredicate}if (!__found) {{ __found = true; __value = __item; {Set(0)}}} else {{ {Compare(0)}{(bufferCount == 1 && (predCount == 0 || elementAtZero) ? "" : $"if ({cacheCondition}) __value = __item;")} }} }} if (!__found) {missing} return __value; }}";
+            if (terminal == "Any") helper = helper.Replace("if (!__found) " + missing + " return __value; }", "return __found; }");
             helper = inliner.InsertInto(helper, id);
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
             reason = "ordered First or Last by one scan with a caching comparer chain (OrderedEnumerable.SpeedOpt.cs): later key selectors run only when the earlier levels tie";
