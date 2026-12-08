@@ -93,7 +93,7 @@ public static class SiteCompiler
             var (slot, name) = op switch { WhereOp w => (w.Predicate, "predicate"), SelectOp s => (s.Selector, "selector"), _ => throw new InvalidOperationException() };
             Add(builder, checks, slot, name);
         }
-        var terminalSlot = plan.Terminal switch { CountT t => t.Predicate, AnyT t => t.Predicate, AllT t => t.Predicate, NumericT t => t.Selector, FirstT t => t.Predicate, LastT t => t.Predicate, _ => null };
+        var terminalSlot = plan.Terminal switch { CountT t => t.Predicate, AnyT t => t.Predicate, AllT t => t.Predicate, NumericT t => t.Selector, SingleT t => t.Predicate, FirstT t => t.Predicate, LastT t => t.Predicate, _ => null };
         if (terminalSlot != null) Add(builder, checks, terminalSlot, plan.Terminal is NumericT ? "selector" : "predicate");
         return [.. checks];
     }

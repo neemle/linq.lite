@@ -41,23 +41,34 @@ internal sealed record PlanSpec(StaticSource Source, string Shape, int Shift, st
         get
         {
             var all = Shape.Select(c => c == 'W').ToList();
-            if (Terminal.EndsWith("(p)")) all.Add(true);
+            if (HasPredicate) all.Add(true);
             return [.. all.Select((predicate, i) => (predicate, (i + Shift) % 3))];
         }
     }
+
+    /// <summary>The terminal takes a predicate: `Count(p)`, `SingleOrDefault(p,d)`.</summary>
+    public bool HasPredicate => Terminal.Contains("(p", StringComparison.Ordinal);
+
+    /// <summary>The terminal takes the `defaultValue` of SingleOrDefault.</summary>
+    public bool HasDefault => Terminal.EndsWith("d)", StringComparison.Ordinal);
+
+    /// <summary>The name of the operator without the shape of its arguments: `Single` for `Single(p)`.</summary>
+    public string Name => Terminal.Contains('(') ? Terminal[..Terminal.IndexOf('(')] : Terminal;
 
     public QueryPlan Plan()
     {
         var builder = PlanBuilder.From(PlanSource);
         foreach (var c in Shape) _ = c == 'W' ? builder.Where() : builder.Select(new ElementType("int"));
-        var p = Terminal.EndsWith("(p)");
-        return Terminal.Replace("(p)", "") switch
+        var p = HasPredicate;
+        return Name switch
         {
             "Count" => builder.Count(p),
             "Any" => builder.Any(p),
             "All" => builder.All(),
             "First" => builder.First(false, p),
             "FirstOrDefault" => builder.First(true, p),
+            "Single" => builder.Single(false, p),
+            "SingleOrDefault" => builder.Single(true, p, HasDefault),
             "Last" => builder.Last(false, p),
             "LastOrDefault" => builder.Last(true, p),
             "ElementAt" => builder.ElementAt(false),
@@ -73,8 +84,8 @@ internal static class RulesDifferential
 {
     public static readonly int[][] Data = [[], [3], [1, 2, 3, 4, 5, 6], [6, 5, 4, 3, 2, 1, 0], [4, 4, 2], [7, 7, 7, 9, 8, 7]];
 
-    private static readonly string[] Plain = ["Count", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "ToArray", "ToList"];
-    private static readonly string[] WithPredicate = ["Count(p)", "Any(p)", "All(p)", "First(p)", "FirstOrDefault(p)", "Last(p)", "LastOrDefault(p)"];
+    private static readonly string[] Plain = ["Count", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "Single", "SingleOrDefault", "ToArray", "ToList"];
+    private static readonly string[] WithPredicate = ["Count(p)", "Any(p)", "All(p)", "First(p)", "FirstOrDefault(p)", "Last(p)", "LastOrDefault(p)", "Single(p)", "SingleOrDefault(p)"];
 
     public static IEnumerable<PlanSpec> All(params StaticSource[] sources)
     {
@@ -86,6 +97,7 @@ internal static class RulesDifferential
                     foreach (var index in new[] { -1, 0, 2, 9 })
                         foreach (var terminal in new[] { "ElementAt", "ElementAtOrDefault" }) yield return new PlanSpec(source, shape, shift, terminal, index);
                     foreach (var value in new[] { 2, 3, 12 }) yield return new PlanSpec(source, shape, shift, "Contains", value);
+                    foreach (var terminal in new[] { "SingleOrDefault(d)", "SingleOrDefault(p,d)" }) yield return new PlanSpec(source, shape, shift, terminal, 99);
                 }
     }
 
@@ -152,7 +164,7 @@ internal static class RulesDifferential
             else { var f = Lambdas.Selector(variant); chain = chain.Select(v => Traced(trace, $"s{variant}({v})", f(v))); }
         }
         Func<int, bool>? terminalPredicate = null;
-        if (spec.Terminal.EndsWith("(p)"))
+        if (spec.HasPredicate)
         {
             var (_, variant) = lambdas[^1];
             var f = Lambdas.Predicate(variant);
@@ -161,13 +173,21 @@ internal static class RulesDifferential
         return Answer(() => Terminal(chain, spec, terminalPredicate), trace);
     }
 
-    private static object? Terminal(IEnumerable<int> chain, PlanSpec spec, Func<int, bool>? p) => spec.Terminal.Replace("(p)", "") switch
+    private static object? Terminal(IEnumerable<int> chain, PlanSpec spec, Func<int, bool>? p) => spec.Name switch
     {
         "Count" => p == null ? chain.Count() : chain.Count(p),
         "Any" => p == null ? chain.Any() : chain.Any(p),
         "All" => chain.All(p!),
         "First" => p == null ? chain.First() : chain.First(p),
         "FirstOrDefault" => p == null ? chain.FirstOrDefault() : chain.FirstOrDefault(p),
+        "Single" => p == null ? chain.Single() : chain.Single(p),
+        "SingleOrDefault" => (p, spec.HasDefault) switch
+        {
+            (null, false) => chain.SingleOrDefault(),
+            (null, true) => chain.SingleOrDefault(spec.Argument),
+            (_, false) => chain.SingleOrDefault(p),
+            _ => chain.SingleOrDefault(p, spec.Argument),
+        },
         "Last" => p == null ? chain.Last() : chain.Last(p),
         "LastOrDefault" => p == null ? chain.LastOrDefault() : chain.LastOrDefault(p),
         "ElementAt" => chain.ElementAt(spec.Argument),
@@ -182,7 +202,7 @@ internal static class RulesDifferential
         var trace = new List<string>();
         var lambdas = spec.Lambdas;
         var arguments = new List<object?> { Make(runtime, data, trace) };
-        if (spec.Terminal is "ElementAt" or "ElementAtOrDefault" or "Contains") arguments.Add(spec.Argument);
+        if (spec.Terminal is "ElementAt" or "ElementAtOrDefault" or "Contains" || spec.HasDefault) arguments.Add(spec.Argument);
         object? Slot(SlotId id, object?[] values)
         {
             var (predicate, variant) = lambdas[id.Value];

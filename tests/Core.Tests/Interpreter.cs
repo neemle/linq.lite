@@ -155,6 +155,7 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         ThrowKind.ArgumentOutOfRange => new ArgumentOutOfRangeException(thrown.ParameterName),
         ThrowKind.NoElements => new InvalidOperationException("Sequence contains no elements"),
         ThrowKind.NoMatch => new InvalidOperationException("Sequence contains no matching element"),
+        ThrowKind.MoreThanOneMatch => new InvalidOperationException("Sequence contains more than one matching element"),
         _ => new InvalidOperationException("Sequence contains more than one element"),
     };
 
@@ -180,6 +181,8 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         Unary unary => EvalUnary(unary),
         Binary binary => EvalBinary(binary),
         ConvertTo conversion => Convert(Eval(conversion.Value)!, conversion.To.Display),
+        HasValue has => Eval(has.Value) != null,
+        ValueOrDefault value => Eval(value.Value) ?? Default(value.Type),
         IsNaN nan => Eval(nan.Value) is float single ? float.IsNaN(single) : double.IsNaN((double)Eval(nan.Value)!),
         Conditional choice => Eval(choice.Condition) is true ? Eval(choice.WhenTrue) : Eval(choice.WhenFalse),
         CallSlot call => slots(call.Slot, call.Arguments.Select(Eval).ToArray()),
@@ -199,7 +202,7 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
     };
 
     // The values of a program are int, long, float, double and decimal: two of them meet in the wider type, as C# promotes them. Checked arithmetic of a program throws OverflowException where the type is integral or decimal.
-    private static object Convert(object value, string to) => to switch
+    private static object Convert(object value, string to) => to.TrimEnd('?') switch
     {
         "int" => System.Convert.ToInt32(value),
         "long" => System.Convert.ToInt64(value),

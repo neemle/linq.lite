@@ -58,20 +58,24 @@ public sealed class PlanBuilder
 
     public QueryPlan Last(bool orDefault = false, bool withPredicate = false, PredicateFact? fact = null) => Build(new LastT(orDefault, Predicate(withPredicate, fact)));
 
+    /// <summary>`Single` or `SingleOrDefault`, with a predicate and with the `defaultValue` overload when asked.</summary>
+    public QueryPlan Single(bool orDefault = false, bool withPredicate = false, bool withDefault = false, PredicateFact? fact = null) =>
+        Build(new SingleT(orDefault, Predicate(withPredicate, fact), withDefault ? new ValueSlot("defaultValue", element) : null));
+
     public QueryPlan ElementAt(bool orDefault = false) => Build(new ElementAtT(new ValueSlot("index", new ElementType("int")), orDefault));
 
     public QueryPlan Contains() => Build(new ContainsT(new ValueSlot("value", element)));
 
-    private LambdaSlot? Selector(string kind, bool withSelector) => withSelector ? Lambda(new ElementType(kind)) : null;
+    private LambdaSlot? Selector(string kind, bool withSelector, bool nullable) => withSelector ? Lambda(new ElementType(kind + (nullable ? "?" : ""))) : null;
 
     /// <summary>`Sum` over <paramref name="kind"/> (int, long, float, double or decimal): the overload over `IEnumerable&lt;kind&gt;`, or with a selector of that result type.</summary>
-    public QueryPlan Sum(string kind, bool withSelector = false) => Build(new SumT(kind, Selector(kind, withSelector)));
+    public QueryPlan Sum(string kind, bool withSelector = false, bool nullable = false) => Build(new SumT(kind, Selector(kind, withSelector, nullable), nullable));
 
-    public QueryPlan Average(string kind, bool withSelector = false) => Build(new AverageT(kind, Selector(kind, withSelector)));
+    public QueryPlan Average(string kind, bool withSelector = false, bool nullable = false) => Build(new AverageT(kind, Selector(kind, withSelector, nullable), nullable));
 
-    public QueryPlan Min(string kind, bool withSelector = false) => Build(new MinT(kind, Selector(kind, withSelector)));
+    public QueryPlan Min(string kind, bool withSelector = false, bool nullable = false) => Build(new MinT(kind, Selector(kind, withSelector, nullable), nullable));
 
-    public QueryPlan Max(string kind, bool withSelector = false) => Build(new MaxT(kind, Selector(kind, withSelector)));
+    public QueryPlan Max(string kind, bool withSelector = false, bool nullable = false) => Build(new MaxT(kind, Selector(kind, withSelector, nullable), nullable));
 
     public QueryPlan ToArray() => Build(new ToArrayT());
 

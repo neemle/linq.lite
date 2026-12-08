@@ -61,7 +61,7 @@ internal static class Tests
         Harness.Require(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
-    private static readonly string[] Terminals = ["Count", "Count(p)", "Any", "Any(p)", "All(p)", "First", "FirstOrDefault(p)", "Last", "Last(p)", "LastOrDefault", "ElementAt", "ElementAtOrDefault", "Contains", "ToArray", "ToList"];
+    private static readonly string[] Terminals = ["Count", "Count(p)", "Any", "Any(p)", "All(p)", "Single", "Single(p)", "SingleOrDefault", "SingleOrDefault(d)", "First", "FirstOrDefault(p)", "Last", "Last(p)", "LastOrDefault", "ElementAt", "ElementAtOrDefault", "Contains", "ToArray", "ToList"];
 
     private static IEnumerable<QueryPlan> RulePlans()
     {
@@ -79,6 +79,9 @@ internal static class Tests
                         "Count" => builder.Count(p),
                         "Any" => builder.Any(p),
                         "All" => builder.All(),
+                        "Single" => builder.Single(false, p),
+                        "SingleOrDefault" => builder.Single(true, p),
+                        "SingleOrDefault(d)" => builder.Single(true, false, true),
                         "First" => builder.First(false, p),
                         "FirstOrDefault" => builder.First(true, p),
                         "Last" => builder.Last(false, p),
@@ -120,13 +123,14 @@ internal static class Tests
             foreach (var shape in new[] { "", "W", "WS" })
                 foreach (var kind in new[] { "int", "long", "float", "double", "decimal" })
                     foreach (var selector in new[] { false, true })
-                        foreach (var op in new[] { "Sum", "Average", "Min", "Max" })
-                        {
-                            var builder = PlanBuilder.From(source);
-                            foreach (var c in shape) _ = c == 'W' ? builder.Where() : builder.Select(element);
-                            if (!selector && kind != "int") builder.Select(new ElementType(kind));
-                            yield return op switch { "Sum" => builder.Sum(kind, selector), "Average" => builder.Average(kind, selector), "Min" => builder.Min(kind, selector), _ => builder.Max(kind, selector) };
-                        }
+                        foreach (var nullable in new[] { false, true })
+                            foreach (var op in new[] { "Sum", "Average", "Min", "Max" })
+                            {
+                                var builder = PlanBuilder.From(source);
+                                foreach (var c in shape) _ = c == 'W' ? builder.Where() : builder.Select(element);
+                                if (!selector && (kind != "int" || nullable)) builder.Select(new ElementType(kind + (nullable ? "?" : "")));
+                                yield return op switch { "Sum" => builder.Sum(kind, selector, nullable), "Average" => builder.Average(kind, selector, nullable), "Min" => builder.Min(kind, selector, nullable), _ => builder.Max(kind, selector, nullable) };
+                            }
     }
 
     private static void EveryRuleSite()

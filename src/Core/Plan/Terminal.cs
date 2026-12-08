@@ -28,15 +28,18 @@ public sealed record ContainsT(ValueSlot Value) : Terminal;
 /// `Sum`, `Average`, `Min` and `Max` over the numeric type <see cref="Kind"/> (int, long, float, double or decimal, not nullable): over the elements of the chain, or over the values of <see cref="Selector"/> (a `Func&lt;TSource, Kind&gt;`). The plain forms are the
 /// overloads over `IEnumerable&lt;Kind&gt;`, the others the overloads with a selector (Sum.cs, Average.cs, Min.cs, Max.cs, MaxMin.cs).
 /// </summary>
-public abstract record NumericT(string Kind, LambdaSlot? Selector) : Terminal;
+public abstract record NumericT(string Kind, LambdaSlot? Selector, bool Nullable) : Terminal;
 
-public sealed record SumT(string Kind, LambdaSlot? Selector = null) : NumericT(Kind, Selector);
+public sealed record SumT(string Kind, LambdaSlot? Selector = null, bool Nullable = false) : NumericT(Kind, Selector, Nullable);
 
-public sealed record AverageT(string Kind, LambdaSlot? Selector = null) : NumericT(Kind, Selector);
+public sealed record AverageT(string Kind, LambdaSlot? Selector = null, bool Nullable = false) : NumericT(Kind, Selector, Nullable);
 
-public sealed record MinT(string Kind, LambdaSlot? Selector = null) : NumericT(Kind, Selector);
+public sealed record MinT(string Kind, LambdaSlot? Selector = null, bool Nullable = false) : NumericT(Kind, Selector, Nullable);
 
-public sealed record MaxT(string Kind, LambdaSlot? Selector = null) : NumericT(Kind, Selector);
+public sealed record MaxT(string Kind, LambdaSlot? Selector = null, bool Nullable = false) : NumericT(Kind, Selector, Nullable);
+
+/// <summary>`Single` and `SingleOrDefault` (Single.cs): of the chain, or of the items the predicate accepts; <see cref="Default"/> is the `defaultValue` of the overloads that take one (a value of the call).</summary>
+public sealed record SingleT(bool OrDefault, LambdaSlot? Predicate = null, ValueSlot? Default = null) : Terminal;
 
 public sealed record ToArrayT : Terminal;
 
