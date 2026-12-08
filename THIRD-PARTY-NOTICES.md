@@ -55,3 +55,4 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 - `Take.cs`/`SkipTake.SpeedOpt.cs` and `OrderedEnumerable.SpeedOpt.cs` (`TryGetElementAt` of the partition iterators: an index outside the limit answers without reading the source; stream C, `Take(n).ElementAt(k)` with k >= n).
+- `RightJoin.cs` (`RightJoinIterator`: the first inner element is read, then `Lookup.CreateForJoin` enumerates the outer sequence, so Where, Select, Skip, Take and Distinct stages in front of a RightJoin run in the loop that builds the lookup; stream C, RightJoin behind stages).
