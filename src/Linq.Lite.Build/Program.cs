@@ -60,6 +60,8 @@ var engine = new RewriteEngine(compilation, parse, mode);
 engine.Run();
 compilation = engine.Compilation;
 var records = engine.Records;
+// The one aggregate line of what composing the helpers cost (docs/design-stage-composition.md, 8.7), printed from this composition root next to the PHASE lines of the script that ran it.
+Console.WriteLine(QueryPlanner.CostLine());
 foreach (var tree in compilation.SyntaxTrees.Where(t => engine.RewrittenPaths.Contains(t.FilePath)))
 {
     var name = tree.FilePath.Replace('/', '_').Replace('\\', '_');
@@ -109,5 +111,8 @@ if (mode == "Strict")
         return 1;
     }
 }
+// A helper that calls a type of the Runtime library runs beside it: the compiled fixture finds the assembly in its own directory.
+foreach (var reference in compilation.References.OfType<PortableExecutableReference>().Where(r => r.FilePath != null && Path.GetFileName(r.FilePath) == "Neemle.LinqLite.dll"))
+    File.Copy(reference.FilePath!, Path.Combine(output, "Neemle.LinqLite.dll"), overwrite: true);
 File.WriteAllText(Path.Combine(output, "Fixture.runtimeconfig.json"), "{\"runtimeOptions\":{\"tfm\":\"net10.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.0\"}}}");
 return 0;

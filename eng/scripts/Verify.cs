@@ -49,9 +49,9 @@ try
         Task.WaitAll(stdout, stderr);
         return (process.ExitCode, stdout.Result, stderr.Result);
     }
-    // The rewrite host is the project src/Linq.Lite.Build and the projects it references (src/Roslyn, src/Core; LINQ-100 PR 1c moved the front's classifiers and the lambda inliner there). A mutant builds a copy of those three project trees (sources and
+    // The rewrite host is the project src/Linq.Lite.Build and the projects it references (src/Roslyn, src/Core; LINQ-100 PR 1c moved the front's classifiers and the lambda inliner there; PR 1d-3 added the emitter and the Runtime library). A mutant builds a copy of those five project trees (sources and
     // project files, in the same layout) next to a copy of Directory.Build.props, so that the references between them resolve as they do in the checkout; an edit names the file by its name, which is unique in the three trees.
-    string[] HostProjects = ["src/Linq.Lite.Build", "src/Roslyn", "src/Core"];
+    string[] HostProjects = ["src/Linq.Lite.Build", "src/Roslyn", "src/Core", "src/Emit", "src/Runtime"];
     void CopyHost(string directory)
     {
         Directory.CreateDirectory(directory);
@@ -146,6 +146,8 @@ try
         var directory = Path.IsPathRooted(name) ? name : Path.Combine(root, "tests/CompilerIntegration", name);
         var output = Path.Combine(artifacts, (label ?? name).Replace('/', '-') + "-" + mode);
         var result = ProcessDotnet(host, mode, directory, output, scenario);
+        // The aggregate cost of composing the helpers, printed by the host, goes into the log next to the PHASE lines.
+        foreach (var line in result.Stdout.Split('\n').Where(l => l.StartsWith("EMIT-COST", StringComparison.Ordinal))) Console.WriteLine($"{line.TrimEnd()} ({label ?? name} {mode})");
         Interlocked.Increment(ref statuses);
         Assert((result.ExitCode == 0) == expectSuccess, $"{name} {mode}: exit {result.ExitCode}\n{result.Stdout}\n{result.Stderr}");
         if (expectSuccess)
@@ -211,7 +213,7 @@ try
     string TreeDigest()
     {
         using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
-        var roots = new[] { "tests/CompilerIntegration/Corpus", "src/Linq.Lite.Build", "src/Roslyn", "src/Core", "src/Linq.Lite", "eng/scripts/Verify.cs" };
+        var roots = new[] { "tests/CompilerIntegration/Corpus", "src/Linq.Lite.Build", "src/Roslyn", "src/Core", "src/Emit", "src/Runtime", "src/Linq.Lite", "eng/scripts/Verify.cs" };
         foreach (var file in roots.SelectMany(r => File.Exists(Path.Combine(root, r)) ? [Path.Combine(root, r)] : Directory.EnumerateFiles(Path.Combine(root, r), "*", SearchOption.AllDirectories))
                      .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')).Where(f => !f.Split('/').Any(c => c is "bin" or "obj") && (f.EndsWith(".cs", StringComparison.Ordinal) || f.EndsWith(".csproj", StringComparison.Ordinal))).OrderBy(f => f, StringComparer.Ordinal))
         {

@@ -19,6 +19,8 @@ FROM toolchain AS host
 COPY build build
 COPY src/Core src/Core
 COPY src/Roslyn src/Roslyn
+COPY src/Emit src/Emit
+COPY src/Runtime src/Runtime
 COPY src/Linq.Lite.Build src/Linq.Lite.Build
 RUN dotnet build src/Linq.Lite.Build/Linq.Lite.Build.csproj -c Release -p:NuGetAudit=false
 

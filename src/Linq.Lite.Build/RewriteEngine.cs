@@ -66,7 +66,7 @@ internal sealed class RewriteEngine
     private static bool RetryWithoutInlining(InvocationExpressionSyntax node, SemanticModel model, int id, out ExpressionSyntax? expression, out string? helper)
     {
         QueryPlanner.InlineLambdas = false;
-        QueryPlanner.ResetLambdaStrategy();
+        QueryPlanner.BeginSite(keepChain: true);
         try { return QueryPlanner.TryRewrite(node, model, id, out expression, out helper, out _); }
         finally { QueryPlanner.InlineLambdas = true; }
     }
@@ -102,24 +102,49 @@ internal sealed class RewriteEngine
             var candidateCompilation = Compilation.ReplaceSyntaxTree(tree, candidateTree);
             var candidateRoot = candidateTree.GetRoot().GetAnnotatedNodes(marker).OfType<InvocationExpressionSyntax>().Single();
             var operators = QueryPlanner.Operators(candidateRoot, candidateCompilation.GetSemanticModel(candidateTree));
-            QueryPlanner.ResetLambdaStrategy();
+            QueryPlanner.BeginSite();
             if (!QueryPlanner.TryRewrite(candidateRoot, candidateCompilation.GetSemanticModel(candidateTree), Helpers.Count, out var expression, out var helper, out var reason)) { queryReasons[key] = reason; continue; }
             var rewrittenRoot = candidateTree.GetRoot().ReplaceNode(candidateRoot, expression!.WithTriviaFrom(target));
             var retried = false;
-            if (!Compiles(candidateCompilation, candidateTree, rewrittenRoot, helper!, target.SpanStart))
+            var candidateModel = candidateCompilation.GetSemanticModel(candidateTree);
+            var bound = Compiles(candidateCompilation, candidateTree, rewrittenRoot, helper!, target.SpanStart);
+            if (!bound && QueryPlanner.InlineLambdas && RetryWithoutInlining(candidateRoot, candidateModel, Helpers.Count, out expression, out helper))
             {
                 // The helper with its lambdas moved in did not bind: keep the delegates for this site and try again.
-                if (!QueryPlanner.InlineLambdas || !RetryWithoutInlining(candidateRoot, candidateCompilation.GetSemanticModel(candidateTree), Helpers.Count, out expression, out helper)) { queryReasons[key] = "lowered query helper could not be compiled"; continue; }
                 retried = true;
                 rewrittenRoot = candidateTree.GetRoot().ReplaceNode(candidateRoot, expression!.WithTriviaFrom(target));
-                if (!Compiles(candidateCompilation, candidateTree, rewrittenRoot, helper!, target.SpanStart)) { queryReasons[key] = "lowered query helper could not be compiled"; continue; }
+                bound = Compiles(candidateCompilation, candidateTree, rewrittenRoot, helper!, target.SpanStart);
             }
+            if (!bound && QueryPlanner.Composed)
+            {
+                // The composed helper did not bind either way: the old planner keeps the site (see RewriteRoots).
+                QueryPlanner.ComposeFallbacks++;
+                QueryPlanner.Compose = false;
+                try
+                {
+                    QueryPlanner.BeginSite(keepChain: true);
+                    retried = false;
+                    if (QueryPlanner.TryRewrite(candidateRoot, candidateModel, Helpers.Count, out expression, out helper, out reason))
+                    {
+                        rewrittenRoot = candidateTree.GetRoot().ReplaceNode(candidateRoot, expression!.WithTriviaFrom(target));
+                        bound = Compiles(candidateCompilation, candidateTree, rewrittenRoot, helper!, target.SpanStart);
+                        if (!bound && QueryPlanner.InlineLambdas && RetryWithoutInlining(candidateRoot, candidateModel, Helpers.Count, out expression, out helper))
+                        {
+                            retried = true;
+                            rewrittenRoot = candidateTree.GetRoot().ReplaceNode(candidateRoot, expression!.WithTriviaFrom(target));
+                            bound = Compiles(candidateCompilation, candidateTree, rewrittenRoot, helper!, target.SpanStart);
+                        }
+                    }
+                }
+                finally { QueryPlanner.Compose = true; }
+            }
+            if (!bound) { queryReasons[key] = "lowered query helper could not be compiled"; continue; }
             var rewritten = candidateTree.WithRootAndOptions(rewrittenRoot, candidateTree.Options);
             Compilation = candidateCompilation.ReplaceSyntaxTree(candidateTree, rewritten);
             tree = rewritten;
             Helpers.Add(helper!);
             RewrittenPaths.Add(tree.FilePath);
-            Records.Add(new { location = key, status = "Compiled", reason, allocation = "GeneratedLoop", rule = "FUSED-LOOP", family = "sync", lambdas = Lambdas(retried), operators, clauses = Clauses(query), context });
+            Records.Add(new { location = key, status = "Compiled", reason, allocation = "GeneratedLoop", rule = "FUSED-LOOP", family = "sync", lambdas = Lambdas(retried), operators, clauses = Clauses(query), context, bclChain = QueryPlanner.ChainField ?? "", emission = QueryPlanner.Emission });
         }
     }
 
@@ -156,7 +181,7 @@ internal sealed class RewriteEngine
             }
             model = changedInside ? Compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(GeneratedSource(Helpers), parse, "LinqLiteHelpers.g.cs", Encoding.UTF8)).GetSemanticModel(tree) : Compilation.GetSemanticModel(tree);
             var operators = QueryPlanner.Operators(node, model);
-            QueryPlanner.ResetLambdaStrategy();
+            QueryPlanner.BeginSite();
             var supported = QueryPlanner.TryRewrite(node, model, Helpers.Count, out var expression, out var helper, out var reason);
             var family = FamilyOf(node, model);
             // A family without a lowering (Queryable, PLINQ, async): Soft keeps the call, Strict refuses it (LL1001); the planner is not asked to explain it.
@@ -177,10 +202,38 @@ internal sealed class RewriteEngine
                     }
                     else supported = false;
                 }
+                if (supported && !bound && QueryPlanner.Composed)
+                {
+                    // The composed helper did not bind, with the lambdas inlined or as delegates: the old planner keeps the site, so the compiled count cannot fall. The count of these is in the EMIT-COST line.
+                    QueryPlanner.ComposeFallbacks++;
+                    QueryPlanner.Compose = false;
+                    try
+                    {
+                        QueryPlanner.BeginSite(keepChain: true);
+                        supported = QueryPlanner.TryRewrite(node, model, Helpers.Count, out expression, out helper, out reason);
+                        retried = false;
+                        if (supported)
+                        {
+                            rewrittenRoot = root.ReplaceNode(node, expression!.WithTriviaFrom(node));
+                            bound = Compiles(Compilation, tree, rewrittenRoot, helper!, node.SpanStart);
+                            if (!bound && QueryPlanner.InlineLambdas)
+                            {
+                                if (RetryWithoutInlining(node, model, Helpers.Count, out expression, out helper))
+                                {
+                                    retried = true;
+                                    rewrittenRoot = root.ReplaceNode(node, expression!.WithTriviaFrom(node));
+                                    bound = Compiles(Compilation, tree, rewrittenRoot, helper!, node.SpanStart);
+                                }
+                                else supported = false;
+                            }
+                        }
+                    }
+                    finally { QueryPlanner.Compose = true; }
+                }
                 if (supported && !bound) { supported = false; reason = "generated helper could not be compiled" + (TrialFailure.Contains("CS86", StringComparison.Ordinal) ? TrialFailure : ""); }
             }
             var status = baseline ? "Baseline" : supported ? "Compiled" : mode == "Strict" ? "Error" : "Fallback";
-            Records.Add(new { location = originals[span].Location, status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none", family, lambdas = supported && !baseline ? Lambdas(retried) : "none", operators, clauses = Array.Empty<string>(), context = Context(node, model) });
+            Records.Add(new { location = originals[span].Location, status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none", family, lambdas = supported && !baseline ? Lambdas(retried) : "none", operators, clauses = Array.Empty<string>(), context = Context(node, model), bclChain = QueryPlanner.ChainField ?? "", emission = supported && !baseline ? QueryPlanner.Emission : "text" });
             if (!supported || baseline) continue;
             var rewritten = tree.WithRootAndOptions(rewrittenRoot, tree.Options);
             Compilation = Compilation.ReplaceSyntaxTree(tree, rewritten);

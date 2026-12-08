@@ -52,6 +52,7 @@ internal static class RewriteCommand
         var engine = new RewriteEngine(compilation, parse, args[0]);
         engine.Run();
         compilation = engine.Compilation;
+        Console.WriteLine(QueryPlanner.CostLine());
         var helpers = engine.Helpers;
         var records = engine.Records;
         if (args[0] == "Strict")
