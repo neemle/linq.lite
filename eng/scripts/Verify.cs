@@ -55,8 +55,10 @@ try
         var error = stderr.IsCompletedSuccessfully ? stderr.Result : "";
         return exited ? (process.ExitCode, output, error) : (-1, output, error + $"\nthe process did not end within {ProcessLimitMilliseconds / 1000} s and was stopped: dotnet {string.Join(' ', arguments.Select(a => Path.GetFileName(a)))}");
     }
-    // The builds of the planted mutant hosts: no shared build servers (their processes can hold the pipes of the build), and no vulnerability query to a feed that a stage container cannot reach (it only costs time there).
-    string[] MutantBuildArguments(string project) => ["build", project, "-nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false", "-p:NuGetAudit=false"];
+    // The builds of the planted mutant hosts: no build node that outlives the build (its processes can hold the pipes of the build), and no vulnerability query to a feed that a stage container cannot reach (it only costs time there).
+    string[] MutantBuildArguments(string project) => ["build", project, "-nologo", "-nodeReuse:false", "-p:NuGetAudit=false"];
+    // Hosts built side by side: a stage container has 4 GB (docker/test/runner/Core.cs), and since the host reaches the emitter and its package a build of one copy holds the memory of five projects and a compiler; four at once ran the container out of memory ("Out of memory", exit 134, in the probe job).
+    const int MutantHostBuilds = 2;
     // The rewrite host is the project src/Linq.Lite.Build and the projects it references (src/Roslyn, src/Core; LINQ-100 PR 1c moved the front's classifiers and the lambda inliner there; PR 1d-3 added the emitter and the Runtime library). A mutant builds a copy of those five project trees (sources and
     // project files, in the same layout) next to a copy of Directory.Build.props, so that the references between them resolve as they do in the checkout; an edit names the file by its name, which is unique in the three trees.
     string[] HostProjects = ["src/Linq.Lite.Build", "src/Roslyn", "src/Core", "src/Emit", "src/Runtime"];
@@ -430,8 +432,8 @@ try
     var captureRoot = Path.Combine(Path.GetTempPath(), "linqlite-capture-" + Guid.NewGuid().ToString("N"));
     try
     {
-        // Each mutant is its own copy of the host: they build and run side by side (four at a time).
-        var gate = new SemaphoreSlim(4);
+        // Each mutant is its own copy of the host: they build and run side by side (MutantHostBuilds at a time).
+        var gate = new SemaphoreSlim(MutantHostBuilds);
         var mutantRuns = captureMutants.Select((mutant, index) => Task.Run(() =>
         {
             gate.Wait();
