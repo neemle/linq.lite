@@ -38,6 +38,9 @@ try
         Interlocked.Increment(ref assertions);
         if (!condition) throw new AssertionException(message);
     }
+    const int ProcessLimitMilliseconds = 480000;
+    // A child that outlives the call (a build server or a compiler server the build started) can keep the redirected pipes open after the process itself has ended, and a child that hangs would hold the whole script until the job's own limit. So the
+    // wait for the process is bounded (the process tree is killed and the call reports exit code -1 with the reason), and so is the wait for the pipes after the process has ended; what the pipes held by then is returned.
     (int ExitCode, string Stdout, string Stderr) ProcessDotnet(params string[] arguments)
     {
         var start = new ProcessStartInfo("dotnet") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
@@ -45,10 +48,15 @@ try
         using var process = Process.Start(start) ?? throw new InvalidOperationException("could not start dotnet");
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
-        Task.WaitAll(stdout, stderr);
-        return (process.ExitCode, stdout.Result, stderr.Result);
+        var exited = process.WaitForExit(ProcessLimitMilliseconds);
+        if (!exited) { try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } process.WaitForExit(); }
+        Task.WaitAll([stdout, stderr], 20000);
+        var output = stdout.IsCompletedSuccessfully ? stdout.Result : "";
+        var error = stderr.IsCompletedSuccessfully ? stderr.Result : "";
+        return exited ? (process.ExitCode, output, error) : (-1, output, error + $"\nthe process did not end within {ProcessLimitMilliseconds / 1000} s and was stopped: dotnet {string.Join(' ', arguments.Select(a => Path.GetFileName(a)))}");
     }
+    // The builds of the planted mutant hosts: no shared build servers (their processes can hold the pipes of the build), and no vulnerability query to a feed that a stage container cannot reach (it only costs time there).
+    string[] MutantBuildArguments(string project) => ["build", project, "-nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false", "-p:NuGetAudit=false"];
     // The rewrite host is the project src/Linq.Lite.Build and the projects it references (src/Roslyn, src/Core; LINQ-100 PR 1c moved the front's classifiers and the lambda inliner there; PR 1d-3 added the emitter and the Runtime library). A mutant builds a copy of those five project trees (sources and
     // project files, in the same layout) next to a copy of Directory.Build.props, so that the references between them resolve as they do in the checkout; an edit names the file by its name, which is unique in the three trees.
     string[] HostProjects = ["src/Linq.Lite.Build", "src/Roslyn", "src/Core", "src/Emit", "src/Runtime"];
@@ -430,6 +438,7 @@ try
             try
             {
                 var directory = Path.Combine(captureRoot, "host-" + index);
+                Console.WriteLine($"CAPTURE-MUTANT start: {mutant.Name}");
                 CopyHost(directory);
                 foreach (var (file, from, to) in mutant.Edits)
                 {
@@ -438,7 +447,7 @@ try
                     if (text.Split(from).Length != 2) return $"capture mutant '{mutant.Name}': {file} must contain exactly one {from}";
                     File.WriteAllText(path, text.Replace(from, to, StringComparison.Ordinal));
                 }
-                var built = ProcessDotnet("build", HostProject(directory), "-nologo");
+                var built = ProcessDotnet(MutantBuildArguments(HostProject(directory)));
                 Interlocked.Increment(ref statuses);
                 if (built.ExitCode != 0) return $"capture mutant '{mutant.Name}' did not build\n{built.Stdout}";
                 var outputDirectory = Path.Combine(artifacts, "CorpusCapture-mutant-" + index);
@@ -501,7 +510,7 @@ try
             var mutated = File.ReadAllText(path);
             if (!mutated.Contains(from, StringComparison.Ordinal)) throw new AssertionException($"mutant source {file} does not contain {from}");
             File.WriteAllText(path, mutated.Replace(from, to, StringComparison.Ordinal));
-            var built = ProcessDotnet("build", HostProject(directory), "-nologo");
+            var built = ProcessDotnet(MutantBuildArguments(HostProject(directory)));
             statuses++;
             if (built.ExitCode != 0) throw new AssertionException("mutant host did not build\n" + built.Stdout);
             return HostDll(directory);
