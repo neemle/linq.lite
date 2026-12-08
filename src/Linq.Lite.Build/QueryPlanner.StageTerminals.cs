@@ -17,7 +17,7 @@ internal static partial class QueryPlanner
         replacement = null; helper = null; reason = string.Empty;
         var terminalStep = steps[^1];
         var terminal = terminalStep.Method.Name;
-        if (steps.Count < 3 || terminal is not ("Last" or "LastOrDefault" or "Contains" or "Any" or "ElementAt" or "ElementAtOrDefault")) return false;
+        if (steps.Count < 3 || terminal is not ("Last" or "LastOrDefault" or "Contains" or "Any" or "ElementAt" or "ElementAtOrDefault" or "Count") || terminal == "Count" && (steps[1].Method.Name != "Concat" || steps[0].Method.Name != "Select" || terminalStep.Args.Count != 0)) return false;
         if (!(sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)) || !PlainType(sourceType)) return false;
         var up = steps[0].Method.Name;
         if (up is not ("Where" or "Select") || steps[0].Args.Count != 1 || steps[0].Args[0].NameColon != null || steps[0].Parameters.Length != 1 || steps[0].Parameters[0].Type is not INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 }) return false;
@@ -34,7 +34,7 @@ internal static partial class QueryPlanner
         var valued = terminal == "Contains";
         if (terminalStep.Args.Count != (indexed || valued ? 1 : 0) || terminalStep.Args.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return false;
         if (indexed && (terminalStep.Parameters.Length != 1 || terminalStep.Parameters[0].Type.SpecialType != SpecialType.System_Int32)) return false;
-        if (up == "Where" && terminal is "Any" or "ElementAt" or "ElementAtOrDefault") return false; // Where: Any and ElementAt are the forward scans of the loop
+        if (up == "Where" && terminal is "Any" or "ElementAt" or "ElementAtOrDefault" or "Count") return false; // Where: Any and ElementAt are the forward scans of the loop
         if (!PlainType(steps[0].Input) || !PlainType(steps[0].Output)) return false;
         string TypeName(ITypeSymbol type) => type.ToDisplayString(TypeFormat);
         var sourceElement = TypeName(steps[0].Input);
@@ -113,7 +113,7 @@ internal static partial class QueryPlanner
             ? $"foreach (var __w in __source) {{ if (__arg0_0(__w)) {{ {visit("__w")} }} }}\n"
             : $"foreach (var __w in __source) {{ var __sv = __arg0_0(__w); {visit("__sv")} }}\n";
         var body = new StringBuilder(checks.ToString());
-        string returnType = terminal switch { "Any" or "Contains" => "bool", _ => element };
+        string returnType = terminal switch { "Any" or "Contains" => "bool", "Count" => "int", _ => element };
         var prepends = Enumerable.Range(kStart, kEnd - kStart).Where(i => steps[i].Method.Name == "Prepend").Reverse().ToList();
         var appends = Enumerable.Range(kStart, kEnd - kStart).Where(i => steps[i].Method.Name == "Append").ToList();
         string Item(int i) => $"__arg{i}_0";
@@ -179,6 +179,7 @@ internal static partial class QueryPlanner
                 body.AppendLine($"global::System.ArgumentNullException.ThrowIfNull({o}, \"second\");");
                 switch (terminal)
                 {
+                    case "Count": body.Append($"{ol}\nreturn checked(__UpCheap() + __ol.Count);"); break;
                     case "Last" or "LastOrDefault": body.Append($"{ol}\nint __n = __ol.Count; if (__n > 0) return __ol[__n - 1]; if (__UpLast(out var __v)) return __v; {lastNotFound}"); break;
                     case "Contains": body.Append($"{oc}\nif (__UpContains({x})) return true; return __oc.Contains({x});"); break;
                     case "Any": body.Append($"{ol}\nint __c = __UpCheap(); if (__c >= 0) return checked(__c + __ol.Count) != 0; if (__UpFirst(out _)) return true; return __ol.Count > 0;"); break;
