@@ -1,0 +1,214 @@
+using System.Collections.Immutable;
+using Neemle.CSharpComposer.Model;
+using Neemle.LinqLite.Core.Code;
+using Neemle.LinqLite.Emit;
+
+// The checks of Emit.Tests: properties of lowered, rendered and re-parsed helpers (docs/design-stage-composition.md, 8.5). No check compares generated text with a stored copy, and no test row uses the reflection calls the ReflectionGate bans.
+internal static class Tests
+{
+    private static readonly EmitOptions Options = EmitOptions.Default;
+
+    private static int Main(string[] args) => Harness.Run(args, "Emit.Tests",
+    [
+        ("the contract version is 1 and the loaded version is the one compiled against", ContractVersion),
+        ("every trivial site of up to two steps lowers, renders, re-parses and holds the properties of 8.5", EverySite),
+        ("the helper of a site has the parameters of the program in order, then the delegates of the slots that are not inlined", ParameterOrder),
+        ("a lambda slot is a local function under the inline policy and a delegate parameter under the delegates policy", Policies),
+        ("a program with nested loops lowers to continue, break and gotos, and a label exists exactly where a goto to it exists", NestedLoops),
+        ("a site with no jump across loops has neither a goto nor a label", NoLabelsWithoutGotos),
+        ("an array is read through an index that moves where the element is read, so a body that always returns leaves no unreachable iterator", ArrayLoopShape),
+        ("the enumerator of a guarded loop is taken inside the guard, and an edge outside its loop is refused", GuardAndEdges),
+        ("the same program renders to the same bytes twice and in either order of a document", Determinism),
+        ("names come from one counter, start with the prefix, skip what the host reserved, and two prefixes do not clash", Names),
+        ("a name the front has fixed and the host reserved is refused as OutOfScope instead of renamed", ReservedFixedName),
+        ("a local declared twice is refused by the lowering as the second line of defence", DoubleDeclaration),
+        ("arithmetic is checked or unchecked as the program says in a host of either context", CheckedContext),
+        ("the support kinds a program needs are the Requires of the query", Requires),
+        ("planted control: each property finds the defect it is for", PlantedDefects),
+        ("the EMIT-COST comparison of the trivial site runs and prints (a measurement, not a gate)", Cost.Report),
+    ]);
+
+    private static string Render(Program program, EmitOptions? options = null, string name = "Query1")
+    {
+        var query = LinqLiteEmitter.BuildHelper(program, name, options ?? Options);
+        Harness.Require(query.Succeeded, string.Join("; ", query.Diagnostics.Select(d => d.Message)));
+        return LinqLiteEmitter.RenderHelpers([query], options ?? Options);
+    }
+
+    private static void ContractVersion()
+    {
+        Harness.Require(LinqLiteEmitter.ContractVersion == 1, "the contract version is " + LinqLiteEmitter.ContractVersion);
+        Harness.Require(LinqLiteEmitter.LoadedContractVersion == LinqLiteEmitter.ContractVersion, "the loaded version differs");
+    }
+
+    private static void EverySite()
+    {
+        var failures = new List<string>();
+        foreach (var spec in TrivialSite.All(2, SourceKind.Array, SourceKind.List, SourceKind.Sequence))
+        {
+            var site = TrivialSite.Build(spec);
+            var facts = Facts.Of(Render(site.Program));
+            var fragments = site.Program.Slots.Select(s => ((TextFragment)s.Inline!).Text);
+            var found = Properties.All(facts, fragments);
+            if (found.Count > 0 && failures.Count < 8) failures.Add($"{spec}: {string.Join("; ", found)}");
+        }
+        Harness.Require(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    private static void ParameterOrder()
+    {
+        var spec = new SiteSpec(SourceKind.Sequence, [new StepSpec(StepKind.Where, 0), new StepSpec(StepKind.Skip, 1), new StepSpec(StepKind.Select, 1), new StepSpec(StepKind.Take, 2)], ConsumerKind.Count);
+        var site = TrivialSite.Build(spec);
+        var options = Options with { Lambdas = InlinePolicy.DelegatesOnly };
+        var method = LinqLiteEmitter.BuildHelper(site.Program, "Query1", options).Helpers.Single();
+        var names = method.Parameters.Select(p => p.Name).ToArray();
+        Harness.Require(names.Length == 5 && names[3] == "__arg0" && names[4] == "__arg1", "parameters: " + string.Join(", ", names));
+        Harness.Require(names[0].StartsWith("__llsource", StringComparison.Ordinal) && names[1].StartsWith("__llskipCount", StringComparison.Ordinal) && names[2].StartsWith("__lltakeCount", StringComparison.Ordinal), "parameters: " + string.Join(", ", names));
+    }
+
+    private static void Policies()
+    {
+        var site = TrivialSite.Build(new SiteSpec(SourceKind.Array, [new StepSpec(StepKind.Where, 0)], ConsumerKind.Count));
+        var inlined = Facts.Of(Render(site.Program));
+        Harness.Require(inlined.Occurrences("bool __arg0(int value)") == 1 && !inlined.Text.Contains("Func<int, bool> __arg0", StringComparison.Ordinal), "the inline policy did not place the local function");
+        var delegates = Facts.Of(Render(site.Program, Options with { Lambdas = InlinePolicy.DelegatesOnly }));
+        Harness.Require(delegates.Occurrences("bool __arg0(int value)") == 0 && delegates.Text.Contains("global::System.Func<int, bool> __arg0", StringComparison.Ordinal), "the delegates policy kept the fragment or lost the parameter");
+        Harness.Require(delegates.Declared.Count(n => n == "__arg0") == 1, "the delegate parameter is not declared once");
+    }
+
+    private static void NestedLoops()
+    {
+        var facts = Facts.Of(Render(NestedSite.Build()));
+        var found = Properties.All(facts, []);
+        Harness.Require(found.Count == 0, string.Join("; ", found) + Environment.NewLine + facts.Text);
+        Harness.Require(facts.Gotos.Distinct().Count() == 3 && facts.Labels.Count == 3, $"gotos {string.Join(",", facts.Gotos)} labels {string.Join(",", facts.Labels)}");
+        Harness.Require(facts.Text.Contains("continue;", StringComparison.Ordinal) && facts.Text.Contains("break;", StringComparison.Ordinal), "the edges of the innermost loop are not continue and break");
+        Harness.Require(new[] { "next0", "stop0", "done" }.All(k => facts.Labels.Any(l => l == "__ll" + k)), "labels: " + string.Join(",", facts.Labels));
+    }
+
+    private static void NoLabelsWithoutGotos()
+    {
+        var site = TrivialSite.Build(new SiteSpec(SourceKind.Sequence, [new StepSpec(StepKind.Where, 0), new StepSpec(StepKind.Take, 2), new StepSpec(StepKind.Select, 0)], ConsumerKind.First));
+        var facts = Facts.Of(Render(site.Program));
+        Harness.Require(facts.Gotos.Count == 0 && facts.Labels.Count == 0, "labels or gotos in a site of one loop");
+        Harness.Require(facts.Text.Contains("continue;", StringComparison.Ordinal), "the dropped item of the filter is not a continue");
+    }
+
+    private static void ArrayLoopShape()
+    {
+        var site = TrivialSite.Build(new SiteSpec(SourceKind.Array, [new StepSpec(StepKind.Take, 2), new StepSpec(StepKind.Select, 0)], ConsumerKind.First));
+        var facts = Facts.Of(Render(site.Program));
+        Harness.Require(!facts.Text.Contains("for (", StringComparison.Ordinal), "the array loop is a for loop");
+        Harness.Require(facts.Text.Contains("++]", StringComparison.Ordinal), "the index does not move where the element is read:" + Environment.NewLine + facts.Text);
+    }
+
+    private static void GuardAndEdges()
+    {
+        var site = TrivialSite.Build(new SiteSpec(SourceKind.Sequence, [new StepSpec(StepKind.Take, 2)], ConsumerKind.Count));
+        var text = Render(site.Program);
+        var guard = text.IndexOf("if (__llremaining", StringComparison.Ordinal);
+        Harness.Require(guard >= 0 && guard < text.IndexOf("GetEnumerator", StringComparison.Ordinal), "the enumerator is taken before the guard of the take:" + Environment.NewLine + text);
+        var builder = new ProgramBuilder();
+        var outside = builder.Build(new TypeRef("int"), [], [builder.NewEdge(EdgeKind.Next), new Return(new IntConst(0))]);
+        var unopened = builder.Build(new TypeRef("int"), [], [new EnumerateLoop(builder.NewLevel(), builder.NewLocal("item", new TypeRef("int")), new NullConst(), SourceKind.Sequence, null, [builder.NewEdge(EdgeKind.Next, new LevelId(9))]), new Return(new IntConst(0))]);
+        foreach (var program in new[] { outside, unopened })
+        {
+            var refused = false;
+            try { LinqLiteEmitter.BuildHelper(program, "Query1", Options); }
+            catch (InvalidOperationException) { refused = true; }
+            Harness.Require(refused, "a malformed edge was lowered");
+        }
+    }
+
+    private static void Determinism()
+    {
+        var a = TrivialSite.Build(new SiteSpec(SourceKind.List, [new StepSpec(StepKind.Skip, 1)], ConsumerKind.Any)).Program;
+        var b = NestedSite.Build();
+        Harness.Require(Render(a) == Render(a) && Render(b) == Render(b), "a program rendered to different bytes twice");
+        var qa = LinqLiteEmitter.BuildHelper(a, "QueryA", Options);
+        var qb = LinqLiteEmitter.BuildHelper(b, "QueryB", Options);
+        var ab = LinqLiteEmitter.RenderHelpers([qa, qb], Options);
+        var ba = LinqLiteEmitter.RenderHelpers([qb, qa], Options);
+        foreach (var query in new[] { qa, qb })
+        {
+            var alone = LinqLiteEmitter.RenderHelpers([query], Options);
+            var block = alone[(alone.IndexOf('{') + 1)..alone.LastIndexOf('}')].Trim();
+            Harness.Require(ab.Contains(block, StringComparison.Ordinal) && ba.Contains(block, StringComparison.Ordinal), "a helper is not the same text in a document of two helpers in either order");
+        }
+    }
+
+    private static void Names()
+    {
+        var site = TrivialSite.Build(new SiteSpec(SourceKind.Sequence, [new StepSpec(StepKind.Where, 0), new StepSpec(StepKind.Take, 2)], ConsumerKind.Count));
+        var reserved = Options with { ReservedNames = ["__llitem1", "__llsource0"] };
+        var facts = Facts.Of(Render(site.Program, reserved));
+        Harness.Require(!facts.Declared.Contains("__llitem1") && !facts.Declared.Contains("__llsource0"), "a reserved name was handed out: " + string.Join(",", facts.Declared));
+        var other = Facts.Of(Render(site.Program, Options with { NamePrefix = "__x" }));
+        var own = Properties.FragmentNames(site.Program.Slots.Select(s => ((TextFragment)s.Inline!).Text));
+        Harness.Require(other.Declared.All(n => n.StartsWith("__x", StringComparison.Ordinal) || n.StartsWith("__arg", StringComparison.Ordinal) || own.Contains(n)), "a name without the prefix: " + string.Join(",", other.Declared));
+        Harness.Require(!facts.Declared.Intersect(other.Declared.Where(n => n.StartsWith("__x", StringComparison.Ordinal))).Any(), "two prefixes produced the same name");
+        var allocator = new NameAllocator("__ll", []);
+        Harness.Require(allocator.New("item") == "__llitem0" && allocator.New("item") == "__llitem1", "the counter is not shared by the names of a query");
+    }
+
+    private static void ReservedFixedName()
+    {
+        var site = TrivialSite.Build(new SiteSpec(SourceKind.Array, [new StepSpec(StepKind.Where, 0)], ConsumerKind.Count));
+        var query = LinqLiteEmitter.BuildHelper(site.Program, "Query1", Options with { ReservedNames = ["__arg0"] });
+        Harness.Require(!query.Succeeded && query.Helpers.IsEmpty && query.Diagnostics.Single().Kind == LinqLiteDiagnosticKind.OutOfScope, "a clash with a fixed name was not reported as OutOfScope");
+    }
+
+    private static void DoubleDeclaration()
+    {
+        var local = new LocalVar(0, "twice", new TypeRef("int"));
+        var program = new Program([], [], [], [new Declare(local, new IntConst(1)), new Declare(local, new IntConst(2)), new Return(new LocalRef(local))], new TypeRef("int"), []);
+        var refused = false;
+        try { LinqLiteEmitter.BuildHelper(program, "Query1", Options); }
+        catch (InvalidOperationException) { refused = true; }
+        Harness.Require(refused, "a handle declared twice was lowered");
+    }
+
+    private static void CheckedContext()
+    {
+        var site = TrivialSite.Build(new SiteSpec(SourceKind.Array, [new StepSpec(StepKind.Skip, 1)], ConsumerKind.Count));
+        var plain = Render(site.Program);
+        Harness.Require(plain.Contains("checked(", StringComparison.Ordinal) && !plain.Contains("unchecked(", StringComparison.Ordinal), "in an unchecked host the count is wrapped in checked and nothing else");
+        var inChecked = Render(site.Program, Options with { Checked = true });
+        Harness.Require(inChecked.Contains("unchecked(", StringComparison.Ordinal), "in a checked host the unchecked decrement is wrapped in unchecked");
+        Harness.Require(inChecked.Replace("unchecked(", "").Contains("checked(", StringComparison.Ordinal) == false, "in a checked host the checked count needs no wrapper");
+    }
+
+    private static void Requires()
+    {
+        var builder = new ProgramBuilder();
+        builder.Require(new SupportKind("Neemle.LinqLite.Runtime.ArrayBuilder`1"));
+        builder.Require(new SupportKind("Neemle.LinqLite.Runtime.ArrayBuilder`1"));
+        builder.Require(new SupportKind("Neemle.LinqLite.Runtime.Buffer`1"));
+        var program = builder.Build(new TypeRef("int"), [], [new Return(new IntConst(0))]);
+        var query = LinqLiteEmitter.BuildHelper(program, "Query1", Options);
+        Harness.Require(query.Requires.SequenceEqual(["Neemle.LinqLite.Runtime.ArrayBuilder`1", "Neemle.LinqLite.Runtime.Buffer`1"]), "requires: " + string.Join(",", query.Requires));
+    }
+
+    private static void PlantedDefects()
+    {
+        string Wrap(string body) => "internal static class C { internal static int M(int __p) {\n" + body + "\n} }";
+        var cases = new (string Name, string Body, Func<Facts, IEnumerable<string>> Property)[]
+        {
+            ("a goto without a label", "goto __missing; return 0;", Properties.GotosAndLabels),
+            ("a label without a goto", "__orphan: ; return 0;", Properties.GotosAndLabels),
+            ("a name declared twice", "{ int __a = 1; } { int __a = 2; } return 0;", f => Properties.UniqueNames(f)),
+            ("a use before the declaration", "return __b; int __b = 1;", Properties.DeclaredBeforeUse),
+            ("a user-looking name", "int value = 1; return value;", f => Properties.GeneratedNamesStartWithUnderscores(f)),
+            ("a System.Linq reference", "return global::System.Linq.Enumerable.Count(new int[0]);", Properties.NoLinq),
+        };
+        foreach (var (name, body, property) in cases)
+        {
+            var text = Wrap(body);
+            var parsed = Neemle.CSharpComposer.Cs.Parse(text);
+            Harness.Require(!parsed.HasErrors, name + ": the planted text does not parse");
+            Harness.Require(property(Facts.Of(text)).Any(), name + " was not found by its property");
+        }
+        var once = Facts.Of(Wrap("return 1;"));
+        Harness.Require(Properties.FragmentsOnce(once, ["return 2;"]).Any() && Properties.FragmentsOnce(once, ["return"]).Count() == 0 && Properties.FragmentsOnce(Facts.Of(Wrap("return 1; return 1;")), ["return 1;"]).Any(), "the fragment property does not count");
+    }
+}

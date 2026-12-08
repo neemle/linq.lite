@@ -346,6 +346,25 @@ internal static partial class SelfCheck
         Require(counted.Instructions == 4 && counted.Symbols == 2 && counted.PerSymbol.Count == 2, "static instruction counting attributed instructions to the wrong symbols");
         Pass("static counting attributes disassembled instructions to the selected symbols only");
 
+        // The per-call instruction figure of a workload that costs next to nothing: the difference of two process runs can read below zero (chunk-count read -3). Within the noise floor it is reported as 1 with the raw reading kept; below the floor, or
+        // with a missing, zero or non-finite figure, the gate still fails.
+        var negative = Aot.PerCall(1000, 970, 2, 12);
+        var zero = Aot.PerCall(1000, 1000, 2, 12);
+        var ordinary = Aot.PerCall(1000, 17000, 2, 12);
+        var broken = Aot.PerCall(10000, 9000, 2, 12);
+        Require(negative == (1, -3) && zero == (1, 0) && ordinary == (1600, 1600), "the per-call figure is wrong: " + negative + " " + zero + " " + ordinary);
+        Require(broken.Value == -100 && broken.Raw == -100, "a reading below the noise floor was clamped");
+        var tinyLibrary = BenchLines("x", ("a", 0, "5"));
+        var tinyRun = Bench.Parse(tinyLibrary, out _)!;
+        var tinyStatuses = new Dictionary<string, Bench.SiteStatus> { ["a"] = new("Compiled", "planted") };
+        Bench.Counts Counted(double lib, double plain) => new("measured", new Dictionary<string, double> { ["a"] = lib }, new Dictionary<string, double> { ["a"] = plain });
+        Require(Bench.InstructionGate(tinyRun, Counted(negative.Value, 16035), tinyStatuses).Count == 0, "a clamped near-zero library figure failed the gate against a plain figure of 16035");
+        Require(Bench.InstructionGate(tinyRun, Counted(broken.Value, 16035), tinyStatuses).Count == 1 && Bench.InstructionGate(tinyRun, Counted(-3, 16035), tinyStatuses).Count == 1, "the gate accepted a negative figure that was not clamped");
+        Require(Bench.InstructionGate(tinyRun, Counted(double.NaN, 16035), tinyStatuses).Count == 1 && Bench.InstructionGate(tinyRun, Counted(0, 16035), tinyStatuses).Count == 1 && Bench.InstructionGate(tinyRun, Counted(1, double.PositiveInfinity), tinyStatuses).Count == 1, "the gate accepted a non-finite or zero figure");
+        var clamped = new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 1 }, new Dictionary<string, double> { ["a"] = 16035 }, null, ["a (library): raw reading -3.00 Ir/op, within the noise floor of 50, reported as 1"]);
+        Require(Bench.Report(tinyRun, tinyRun, clamped, new Bench.StaticCounts("unavailable: planted", 0, 0, 0, 0, []), new Dictionary<string, string>(), []).Contains("raw reading -3.00"), "the report does not carry the raw reading of a clamped figure");
+        Pass("instruction figures: a near-zero workload reads below zero within the noise floor and is reported as 1 with its raw reading; a reading below the floor, a missing, zero or non-finite figure still fails the gate (planted)");
+
         Require(Aot.NegativeControl(0, "IL3050") != null && Aot.NegativeControl(1, "error NU1301") != null && Aot.NegativeControl(1, "error IL3050: x") == null, "the negative control verdict is wrong");
         var env = new Dictionary<string, string> { ["GITHUB_ACTIONS"] = "true", ["GITHUB_EVENT_NAME"] = "push", ["GITHUB_REF"] = "refs/heads/main", ["GITHUB_SHA"] = "0123456789abcdef", ["GITHUB_RUN_ID"] = "1" };
         string? Refusal(Action<Dictionary<string, string>> change) { var copy = new Dictionary<string, string>(env); change(copy); return Aot.PublishRefusal(k => copy.GetValueOrDefault(k)); }

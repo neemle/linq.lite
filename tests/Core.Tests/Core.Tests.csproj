@@ -1,0 +1,19 @@
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <!-- Unit tests of the plan, the rules, the statement language and its interpreter (docs/design-stage-composition.md, 11.2): no Roslyn, no Composer, no compilation. The project references Core only. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Core/Core.csproj" />
+    <Compile Include="../Shared/Harness.cs" Link="Harness.cs" />
+    <Compile Include="../Shared/TrivialSite.cs" Link="TrivialSite.cs" />
+    <Compile Include="../Shared/NestedSite.cs" Link="NestedSite.cs" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="../../build/Linq.Lite.Tasks.targets" />
+  <Target Name="VSTest" DependsOnTargets="Build">
+    <ItemGroup><_RunArg Include="$(TargetPath);--trx;$(VSTestResultsDirectory)" /></ItemGroup>
+    <LinqLiteRun File="dotnet" Arguments="@(_RunArg)" />
+  </Target>
+</Project>

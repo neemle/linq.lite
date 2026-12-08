@@ -1,0 +1,22 @@
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <!-- Tests of the emit adapter (docs/design-stage-composition.md, 8.5 and 11.2): a program is lowered, rendered and checked by properties of the rendered text and of its re-parse with Composer's own parser, never against a stored text. The project reaches the Composer
+       package through Emit, so it has its own lock file (docker/test/README.md, "Packages"). It also prints the EMIT-COST comparison of 8.7 (a measurement, not a gate). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Core/Core.csproj" />
+    <ProjectReference Include="../../src/Emit/Emit.csproj" />
+    <Compile Include="../Shared/Harness.cs" Link="Harness.cs" />
+    <Compile Include="../Shared/TrivialSite.cs" Link="TrivialSite.cs" />
+    <Compile Include="../Shared/NestedSite.cs" Link="NestedSite.cs" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="../../build/Linq.Lite.Tasks.targets" />
+  <Target Name="VSTest" DependsOnTargets="Build">
+    <ItemGroup><_RunArg Include="$(TargetPath);--trx;$(VSTestResultsDirectory)" /></ItemGroup>
+    <LinqLiteRun File="dotnet" Arguments="@(_RunArg)" />
+  </Target>
+</Project>

@@ -119,33 +119,58 @@ internal static class Aot
 
     private static string FirstLine(string text) => text.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length != 0) ?? string.Empty;
 
-    // Dynamic instruction counts: callgrind counts every instruction of the whole process, so each workload is run twice (few and more iterations) and the difference is divided by the extra operations.
+    // Dynamic instruction counts: callgrind counts every instruction of the whole process, so each workload is run twice (few and more iterations) and the difference is divided by the extra operations. The process itself is not
+    // perfectly repeatable (a collection, a tiering decision or a lazily initialised type can shift a few dozen instructions from one run to the next), so for a workload that costs next to nothing per call the difference of
+    // two short runs can come out slightly below zero (chunk-count, answered from the length, read -3). Such a workload is measured again over many more calls, where that fixed noise is divided by a thousand; a reading that is
+    // still not above zero but lies within the noise floor is reported as 1 (the least a call can cost, never zero) with the raw reading kept in the report; a reading below the floor stays negative and fails the gate, as do a
+    // missing, zero (planted) or non-finite figure. The figure is never made up for a run that failed.
+    internal const int NoiseFloor = 50;
+    internal const int CheapPerCall = 500;
+
+    // The per-call figure of two totals and its raw reading: the raw difference over the extra calls, clamped to 1 when it is zero or negative but within the noise floor.
+    internal static (double Value, double Raw) PerCall(long fewTotal, long moreTotal, int fewCalls, int moreCalls)
+    {
+        var raw = (moreTotal - fewTotal) / (double)(moreCalls - fewCalls);
+        return (raw <= 0 && raw >= -NoiseFloor ? 1 : raw, raw);
+    }
+
     private static Bench.Counts Dynamic(BenchRun library)
     {
         var libraryCounts = new Dictionary<string, double>(); var plainCounts = new Dictionary<string, double>();
-        var failures = new List<string>();
-        const int Few = 2, More = 12;
+        var failures = new List<string>(); var readings = new List<string>();
         // A workload whose run fails is a failure of that workload (named, with the image and the tool's last line); the counts already collected stay, and the other workloads are still measured.
         foreach (var row in library.Rows)
             foreach (var (binary, into) in new[] { ("/measure/lib", libraryCounts), ("/measure/baseline", plainCounts) })
             {
-                var totals = new long[2];
-                var failed = false;
-                for (var run = 0; run < 2 && !failed; run++)
+                var figure = Measure(row.Name, binary, 2, 12, failures);
+                if (figure is { Raw: < CheapPerCall })
                 {
-                    var iterations = run == 0 ? Few : More;
-                    var result = RunImage(MeasureImage, false, "valgrind", "--tool=callgrind", "--callgrind-out-file=/dev/null", binary, "instr", row.Name, iterations.ToString(CultureInfo.InvariantCulture));
-                    var match = Collected.Match(result.Error + result.Out);
-                    if (result.Code != 0 || !match.Success)
-                    {
-                        failures.Add($"{row.Name}: callgrind failed on {binary} with {iterations} iterations (exit {result.Code}): {FirstLine(result.Error + result.Out)}");
-                        failed = true;
-                    }
-                    else totals[run] = long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+                    var again = Measure(row.Name, binary, 12, 1012, failures);
+                    if (again != null) figure = again;
                 }
-                if (!failed) into[row.Name] = (totals[1] - totals[0]) / (double)(More - Few);
+                if (figure is not { } measured) continue;
+                into[row.Name] = measured.Value;
+                if (measured.Value != measured.Raw) readings.Add($"{row.Name} ({(binary == "/measure/lib" ? "library" : "plain")}): raw reading {measured.Raw.ToString("F2", CultureInfo.InvariantCulture)} Ir/op, within the noise floor of {NoiseFloor}, reported as 1");
             }
-        return new Bench.Counts(failures.Count == 0 ? "measured (deterministic)" : $"incomplete: {failures.Count} failed run(s), see the evidence gate", libraryCounts, plainCounts, failures);
+        return new Bench.Counts(failures.Count == 0 ? "measured (deterministic)" : $"incomplete: {failures.Count} failed run(s), see the evidence gate", libraryCounts, plainCounts, failures, readings);
+    }
+
+    private static (double Value, double Raw)? Measure(string workload, string binary, int few, int more, List<string> failures)
+    {
+        var totals = new long[2];
+        for (var run = 0; run < 2; run++)
+        {
+            var iterations = run == 0 ? few : more;
+            var result = RunImage(MeasureImage, false, "valgrind", "--tool=callgrind", "--callgrind-out-file=/dev/null", binary, "instr", workload, iterations.ToString(CultureInfo.InvariantCulture));
+            var match = Collected.Match(result.Error + result.Out);
+            if (result.Code != 0 || !match.Success)
+            {
+                failures.Add($"{workload}: callgrind failed on {binary} with {iterations} iterations (exit {result.Code}): {FirstLine(result.Error + result.Out)}");
+                return null;
+            }
+            totals[run] = long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+        }
+        return PerCall(totals[0], totals[1], few, more);
     }
 
     // Static counts: the symbols of the debug file and the disassembly of the stripped binary; an instruction belongs to the symbol whose range holds its address.
