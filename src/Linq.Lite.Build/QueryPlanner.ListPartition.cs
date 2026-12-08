@@ -298,9 +298,9 @@ internal static partial class QueryPlanner
     // The loop of a chain with one Append/Prepend run in the middle (AppendPrepend.cs, AppendPrependN: prepended items, then the source enumerated through GetEnumerator when they are used up, disposed when it ends,
     // then the appended items). The stages before the run see only the source's items (phase 1); every stage after it sees the merged item.
     // The window in front of the stage: a Take that has taken its count ends the phase of the source before the source is asked for another element.
-    private static string MidRunHeaderGuarded(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType, string thirdType, bool arrayChunk = false, bool intSetUnion = false)
+    private static string MidRunHeaderGuarded(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType, string thirdType, bool arrayChunk = false, bool intSetUnion = false, bool arraySource = false)
     {
-        var header = MidRunHeader(steps, start, end, beforeOperations, beforeCurrent, mergedType, sourceElement, upstream, itemType, secondType, thirdType, arrayChunk, intSetUnion);
+        var header = MidRunHeader(steps, start, end, beforeOperations, beforeCurrent, mergedType, sourceElement, upstream, itemType, secondType, thirdType, arrayChunk, intSetUnion, arraySource);
         var guard = string.Concat(steps.Take(start).Select((step, j) => step.Method.Name == "Take" ? $"__remaining{j} <= 0 || " : string.Empty));
         if (guard.Length != 0) header = header.Replace("!__en.MoveNext()", guard + "!__en.MoveNext()");
         if (!listWindowSource) return header;
@@ -312,7 +312,7 @@ internal static partial class QueryPlanner
 
     private static bool IsTripleZip(Step step) => step.Method.Name == "Zip" && step.Args.Count == 2 && step.Parameters.Length == 2 && step.Method.TypeArguments.Length == 3 && step.Parameters[1].Type.TypeKind != TypeKind.Delegate;
 
-    private static string MidRunHeader(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType, string thirdType, bool arrayChunk = false, bool intSetUnion = false)
+    private static string MidRunHeader(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType, string thirdType, bool arrayChunk = false, bool intSetUnion = false, bool arraySource = false)
     {
         var kind = steps[start].Method.Name;
         if (kind == "Chunk" && arrayChunk)
@@ -416,10 +416,22 @@ internal static partial class QueryPlanner
             if (steps[i].Method.Name == "Prepend") prepends.Insert(0, $"__arg{i}_0"); else appends.Add($"__arg{i}_0");
         header.AppendLine("if (__ph == 0) { switch (__pn++) {");
         for (var k = 0; k < prepends.Count; k++) header.AppendLine($"case {k}: __merged = {prepends[k]}; break;");
-        header.AppendLine($"default: __ph = 1; __en = ((global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source).GetEnumerator(); continue; }} }}");
-        header.AppendLine("else if (__ph == 1) {");
-        header.AppendLine("if (!__en.MoveNext()) { __en.Dispose(); __en = null!; __ph = 2; __pn = 0; continue; }");
-        header.AppendLine("var __item = __en.Current;");
+        // The source is an array that is read directly (no stage before the run): the enumerator of an array reads the elements live, in order, and cannot fail, so the items are read by index (__pn counts them in phase 1)
+        // and no enumerator is allocated; the items before it, the items after it and the stages behind the run are the same.
+        if (arraySource && !upstream)
+        {
+            header.AppendLine("default: __ph = 1; __pn = 0; continue; } }");
+            header.AppendLine("else if (__ph == 1) {");
+            header.AppendLine("if (__pn >= __source.Length) { __ph = 2; __pn = 0; continue; }");
+            header.AppendLine("var __item = __source[__pn++];");
+        }
+        else
+        {
+            header.AppendLine($"default: __ph = 1; __en = ((global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source).GetEnumerator(); continue; }} }}");
+            header.AppendLine("else if (__ph == 1) {");
+            header.AppendLine("if (!__en.MoveNext()) { __en.Dispose(); __en = null!; __ph = 2; __pn = 0; continue; }");
+            header.AppendLine("var __item = __en.Current;");
+        }
         header.Append(beforeOperations);
         header.AppendLine($"__merged = {beforeCurrent}; }}");
         header.AppendLine("else { switch (__pn++) {");
