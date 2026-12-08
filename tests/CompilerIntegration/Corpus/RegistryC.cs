@@ -1,0 +1,13 @@
+internal static partial class Program
+{
+    // Stream C: one call per line, new batches are appended here only.
+    static partial void ExtraC()
+    {
+        BatchC1();
+        BatchC2();
+        BatchC3();
+        BatchC4();
+        BatchC6();
+        BatchC7();
+    }
+}

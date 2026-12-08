@@ -1,0 +1,12 @@
+internal static partial class Program
+{
+    // Stream B: one call per line, new batches are appended here only.
+    static partial void ExtraB()
+    {
+        BatchB1();
+        BatchB2();
+        BatchB3();
+        BatchB4();
+        BatchB6();
+    }
+}
