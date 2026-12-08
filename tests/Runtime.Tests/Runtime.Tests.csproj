@@ -6,7 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Runtime/Runtime.csproj" />
-    <Compile Include="../Layering.Tests/AssemblyScan.cs" Link="AssemblyScan.cs" />
+    <Compile Include="../Shared/AssemblyScan.cs" Link="AssemblyScan.cs" />
     <AssemblyMetadata Include="LinqLiteRoot" Value="$(LinqLiteRoot)" />
   </ItemGroup>
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />

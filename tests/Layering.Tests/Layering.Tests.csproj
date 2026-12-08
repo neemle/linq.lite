@@ -10,6 +10,7 @@
     <ProjectReference Include="../../src/Core/Core.csproj" />
     <ProjectReference Include="../../src/Roslyn/Roslyn.csproj" />
     <ProjectReference Include="../../src/Emit/Emit.csproj" />
+    <Compile Include="../Shared/AssemblyScan.cs" Link="AssemblyScan.cs" />
     <AssemblyMetadata Include="LinqLiteRoot" Value="$(LinqLiteRoot)" />
   </ItemGroup>
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />

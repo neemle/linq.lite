@@ -1,7 +1,7 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
-// The metadata scan of the layering tests and of the Runtime tests (tests/Runtime.Tests links this file): what an assembly references, read without loading it.
+// The metadata scan of the layering tests and of the Runtime tests (tests/Layering.Tests and tests/Runtime.Tests link this file; it lives outside both so that a tree without the lock-file projects still builds the other): what an assembly references, read without loading it.
 internal static class AssemblyScan
 {
     // What a pure layer may not name, besides the assemblies it may not reference: namespaces, types and members whose use is a file, process, environment, clock or reflection effect.
