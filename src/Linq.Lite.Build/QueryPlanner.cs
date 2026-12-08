@@ -1172,10 +1172,15 @@ internal static partial class QueryPlanner
                         var driveName = right ? innerName : outerName;
                         var driveIsArray = !right && (sourceType is IArrayTypeSymbol || i > 0);
                         var buildSequence = right ? (sourceType is IArrayTypeSymbol ? "__source" : $"(global::System.Collections.Generic.IEnumerable<{outerName}>)__source") : jp + "0";
-                        var lookupType = $"global::LinqLiteLookup<{keyName}, {lookupElement}>";
+                        // Join over an int key without a comparer, the inner sequence an array whose key selector is a pure lambda (it cannot change the array between the key calls): the inner elements are laid out group after group behind a table of int keys
+                        // (LinqLiteIntTable) instead of a Lookup of group objects; the outer keys are looked up in it, and the elements of a group are read in the order they were added, which is what the Lookup's group array gives.
+                        var intJoin = name == "Join" && args.Count == 4 && joinKey.SpecialType == SpecialType.System_Int32 && model.GetTypeInfo(args[0].Expression).Type is IArrayTypeSymbol { Rank: 1 } innerArrayType
+                            && SymbolEqualityComparer.Default.Equals(innerArrayType.ElementType, step.Method.TypeArguments[1]) && args[2].Expression is LambdaExpressionSyntax innerKeyLambda && DeferredPlanner.PureLambda(innerKeyLambda, model);
+                        var lookupType = intJoin ? $"global::LinqLiteIntTable<{lookupElement}>" : $"global::LinqLiteLookup<{keyName}, {lookupElement}>";
                         // An array is read by index (the enumerator of an array reads the elements live in the same order, and allocates; the hosted benchmark shows the interface calls of the enumerator in the join rows).
                         var buildStep = $"var __k = {buildKey}(__x); {(keyCanBeNull ? "if (__k is not null) " : "")}__lookup.GetGrouping(__k, true)!.Add(__x);";
-                        var build = $"__lookup = new {lookupType}({comparerText}); if ((object){buildSequence} is {ArrayOf(step.Method.TypeArguments[right ? 0 : 1])} __xs) {{ for (int __xi = 0; __xi < __xs.Length; __xi++) {{ var __x = __xs[__xi]; {buildStep} }} }} else foreach (var __x in {buildSequence}) {{ {buildStep} }}";
+                        var build = intJoin ? $"var __xs = ({ArrayOf(step.Method.TypeArguments[1])}){jp}0; var __ks = new int[__xs.Length]; for (int __xi = 0; __xi < __xs.Length; __xi++) __ks[__xi] = {buildKey}(__xs[__xi]); __lookup = {lookupType}.Build(__xs, __ks);"
+                            : $"__lookup = new {lookupType}({comparerText}); if ((object){buildSequence} is {ArrayOf(step.Method.TypeArguments[right ? 0 : 1])} __xs) {{ for (int __xi = 0; __xi < __xs.Length; __xi++) {{ var __x = __xs[__xi]; {buildStep} }} }} else foreach (var __x in {buildSequence}) {{ {buildStep} }}";
                         if (driveIsArray)
                         {
                             // An array has no enumerator to reimplement and none is allocated; the lookup is allocated when the first element exists (an empty outer array allocates nothing).
@@ -1192,6 +1197,11 @@ internal static partial class QueryPlanner
                         var grouping = $"var __grouping = __lookup.GetGrouping({probeKey}({outerItem}), false);\n";
                         if (name == "GroupJoin")
                             joinOpen = grouping + $"var __jvalue = {jp}3({outerItem}, __grouping != null ? (global::System.Collections.Generic.IEnumerable<{innerName}>)__grouping : global::System.Array.Empty<{innerName}>());\n";
+                        else if (name == "Join" && intJoin)
+                        {
+                            joinOpen = $"int __g = __lookup.Find({probeKey}({outerItem})); if (__g >= 0) {{ int __j0 = __lookup.Begin(__g), __j1 = __lookup.End(__g); var __pl = __lookup.Placed; for (int __j = __j0; __j < __j1; ++__j) {{ var __jvalue = {jp}3({outerItem}, __pl[__j]);\n";
+                            joinClose = "} }";
+                        }
                         else if (name == "Join")
                         {
                             joinOpen = grouping + $"if (__grouping != null) {{ int __n = __grouping.count; var __els = __grouping.elements; for (int __j = 0; __j != __n; ++__j) {{ var __jvalue = {jp}3({outerItem}, __els[__j]);\n";

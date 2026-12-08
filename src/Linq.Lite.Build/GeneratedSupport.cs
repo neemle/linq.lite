@@ -2,7 +2,7 @@
 // They are compiled in an explicit nullable context whatever the project says (the generated file counts as generated code, which is oblivious by default), so they must be free of
 // nullable warnings in a project that enables annotations and treats warnings as errors: the trial compilation of every site rejects a nullable warning (CS86xx) in them, and
 // tests/StrictAudit/SupportProbe builds them through the real targets with Nullable and TreatWarningsAsErrors.
-internal static class GeneratedSupport
+internal static partial class GeneratedSupport
 {
     private const string Group = "internal sealed class LinqLiteGroup<K,V> : global::System.Linq.IGrouping<K,V> { private readonly global::System.Collections.Generic.List<V> values = new(); public K Key { get; } internal LinqLiteGroup(K key) { Key = key; } internal void Add(V value) => values.Add(value); public global::System.Collections.Generic.IEnumerator<V> GetEnumerator() => values.GetEnumerator(); global::System.Collections.IEnumerator global::System.Collections.IEnumerable.GetEnumerator() => GetEnumerator(); }";
 
@@ -61,6 +61,7 @@ internal static class GeneratedSupport
         if (helpers.Any(h => Uses(h, "global::LinqLiteLookup<"))) text += Grouping + " " + Lookup + " ";
         if (helpers.Any(h => Uses(h, "global::LinqLiteEmptyLookup<"))) text += EmptyLookup + " ";
         if (helpers.Any(h => Uses(h, "global::LinqLiteArrayBuilder<"))) text += ArrayBuilder + " ";
+        text += TableSupport(helpers);
         // The helpers that follow keep the oblivious context they always had.
         return text.Length == 0 ? text : "\n#nullable enable\n" + text + "\n#nullable disable\n";
     }
