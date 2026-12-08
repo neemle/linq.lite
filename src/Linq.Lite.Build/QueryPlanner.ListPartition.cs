@@ -285,16 +285,16 @@ internal static partial class QueryPlanner
     // The loop of a chain with one Append/Prepend run in the middle (AppendPrepend.cs, AppendPrependN: prepended items, then the source enumerated through GetEnumerator when they are used up, disposed when it ends,
     // then the appended items). The stages before the run see only the source's items (phase 1); every stage after it sees the merged item.
     // The window in front of the stage: a Take that has taken its count ends the phase of the source before the source is asked for another element.
-    private static string MidRunHeaderGuarded(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType, string thirdType, bool arrayChunk = false)
+    private static string MidRunHeaderGuarded(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType, string thirdType, bool arrayChunk = false, bool intSetUnion = false)
     {
-        var header = MidRunHeader(steps, start, end, beforeOperations, beforeCurrent, mergedType, sourceElement, upstream, itemType, secondType, thirdType, arrayChunk);
+        var header = MidRunHeader(steps, start, end, beforeOperations, beforeCurrent, mergedType, sourceElement, upstream, itemType, secondType, thirdType, arrayChunk, intSetUnion);
         var guard = string.Concat(steps.Take(start).Select((step, j) => step.Method.Name == "Take" ? $"__remaining{j} <= 0 || " : string.Empty));
         return guard.Length == 0 ? header : header.Replace("!__en.MoveNext()", guard + "!__en.MoveNext()");
     }
 
     private static bool IsTripleZip(Step step) => step.Method.Name == "Zip" && step.Args.Count == 2 && step.Parameters.Length == 2 && step.Method.TypeArguments.Length == 3 && step.Parameters[1].Type.TypeKind != TypeKind.Delegate;
 
-    private static string MidRunHeader(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType, string thirdType, bool arrayChunk = false)
+    private static string MidRunHeader(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType, string thirdType, bool arrayChunk = false, bool intSetUnion = false)
     {
         var kind = steps[start].Method.Name;
         if (kind == "Chunk" && arrayChunk)
@@ -313,7 +313,8 @@ internal static partial class QueryPlanner
             // Union.cs: one set over the first sequence and the operand (UnionIterator, UnionByIterator), the comparer of the call or none, created with DefaultInternalSetCapacity (7) as the BCL does (the same growth, the same allocation).
             var unionKey = kind == "Union" ? itemType : secondType;
             var comparer = kind == "Union" ? (steps[start].Args.Count == 2 ? $"__arg{start}_1" : "null!") : (steps[start].Args.Count == 3 ? $"__arg{start}_2" : "null!");
-            header.AppendLine($"var __set = new global::System.Collections.Generic.HashSet<{unionKey}>(7, (global::System.Collections.Generic.IEqualityComparer<{unionKey}>){comparer});");
+            // Over an int array and an int array operand, no comparer: the set is the bitmap set (the order of the result is the order of the sequences, the set only answers Add).
+            header.AppendLine(intSetUnion ? $"var __set = global::LinqLiteIntSet.ForUnion(__source, (int[])__arg{start}_0);" : $"var __set = new global::System.Collections.Generic.HashSet<{unionKey}>(7, (global::System.Collections.Generic.IEqualityComparer<{unionKey}>){comparer});");
         }
         if (kind == "Chunk") header.AppendLine($"{itemType}[] __chunk = null!; int __cn = 0; int __cap = global::System.Math.Min(__chunkSize{start}, 4);");
         header.AppendLine("try {");
