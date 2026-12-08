@@ -866,6 +866,12 @@ internal static partial class QueryPlanner
         // still called once per element in source order, and the BCL's answer is the number of groups of its lookup.
         var groupKeysOnly = groupBy && groupAt == 0 && !longCount && terminal == "Count" && steps.Count == 2 && steps[^1].Args.Count == 0 && groupShape!.Value.Element < 0 && groupShape.Value.Result < 0 && groupShape.Value.Comparer < 0
             && steps[0].Method.TypeArguments[1].SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_Int16 or SpecialType.System_SByte or SpecialType.System_Byte or SpecialType.System_UInt16 or SpecialType.System_UInt32 or SpecialType.System_UInt64 or SpecialType.System_Char or SpecialType.System_Boolean or SpecialType.System_String;
+        // GroupBy(key).Select(g => g.Key).ToArray() with a key type whose default equality nobody can observe: the groups are never read, only their keys in the order the groups appear (the order of the first element of each key), so a set of
+        // keys and one array of the keys in first-seen order replace the lookup and its group objects. The key selector is still called once per element in source order.
+        var groupKeysSelect = groupBy && groupAt == 0 && terminal == "ToArray" && steps.Count == 3 && steps[0].Args.Count == 1 && groupShape!.Value.Element < 0 && groupShape.Value.Result < 0 && groupShape.Value.Comparer < 0
+            && steps[1].Method.Name == "Select" && steps[1].Args.Count == 1 && steps[1].Args[0].Expression is LambdaExpressionSyntax { ExpressionBody: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Key", Expression: IdentifierNameSyntax keyOwner } } keyLambda
+            && (keyLambda is SimpleLambdaExpressionSyntax { Parameter.Identifier.ValueText: var keyParameter } && keyParameter == keyOwner.Identifier.ValueText || keyLambda is ParenthesizedLambdaExpressionSyntax { ParameterList.Parameters: { Count: 1 } keyParameters } && keyParameters[0].Identifier.ValueText == keyOwner.Identifier.ValueText)
+            && steps[0].Method.TypeArguments[1].SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_Int16 or SpecialType.System_SByte or SpecialType.System_Byte or SpecialType.System_UInt16 or SpecialType.System_UInt32 or SpecialType.System_UInt64 or SpecialType.System_Char or SpecialType.System_Boolean or SpecialType.System_String;
         string joinBuild = "", joinOpen = "", joinClose = "", joinHeader = "", loopClose = "}";
         var takeCount = 0;
         var takeLastTail = false;
@@ -1288,6 +1294,19 @@ internal static partial class QueryPlanner
             helper = inliner.InsertInto(helper, id);
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
             reason = "GroupBy(key).Count() over a primitive key: the distinct keys are counted in a set";
+            return true;
+        }
+        if (groupKeysSelect)
+        {
+            var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
+            var constraints = TypeConstraints();
+            var keySequence = sourceType is IArrayTypeSymbol ? "__source" : $"(global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>)__source";
+            var keyType = TypeName(steps[0].Method.TypeArguments[1]);
+            helper = $"internal static {keyType}[] Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); " +
+                $"var __keySet = new global::System.Collections.Generic.HashSet<{keyType}>(); var __result = new global::LinqLiteArrayBuilder<{keyType}>(); try {{ foreach (var __value in {keySequence}) {{ var __key = __arg0_0(__value); if (__keySet.Add(__key)) __result.Add(__key); }} return __result.ToArray(); }} finally {{ __result.Dispose(); }} }}";
+            helper = inliner.InsertInto(helper, id);
+            replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
+            reason = "GroupBy(key).Select(g => g.Key).ToArray() over a primitive key: the distinct keys in first-seen order, no groups";
             return true;
         }
         // Chunk directly on an array: no user code runs between the reads, so each chunk is one exact-size copy (the streaming growth policy of the general
