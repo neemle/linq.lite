@@ -177,7 +177,7 @@ internal sealed class RewriteEngine
                     }
                     else supported = false;
                 }
-                if (supported && !bound) { supported = false; reason = "generated helper could not be compiled" + ((TrialFailure.Contains("CS86", StringComparison.Ordinal) || Environment.GetEnvironmentVariable("LINQLITE_TRIAL") == "1") ? TrialFailure : ""); }
+                if (supported && !bound) { supported = false; reason = "generated helper could not be compiled" + (TrialFailure.Contains("CS86", StringComparison.Ordinal) ? TrialFailure : ""); }
             }
             var status = baseline ? "Baseline" : supported ? "Compiled" : mode == "Strict" ? "Error" : "Fallback";
             Records.Add(new { location = originals[span].Location, status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none", family, lambdas = supported && !baseline ? Lambdas(retried) : "none", operators, clauses = Array.Empty<string>(), context = Context(node, model) });
