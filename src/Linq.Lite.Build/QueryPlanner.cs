@@ -583,6 +583,7 @@ internal static partial class QueryPlanner
             }
         }
         if (TryVectorPredicate(steps, terminal, sourceType, cursor, model, id, longCount, out var vectorReplacement, out var vectorHelper, out var vectorReason)) { helper = vectorHelper; replacement = vectorReplacement; reason = vectorReason; return true; }
+        if (!longCount && TryChunkCount(steps, terminal, sourceType, cursor, model, id, out var chunkReplacement, out var chunkHelper, out var chunkReason)) { helper = chunkHelper; replacement = chunkReplacement; reason = chunkReason; return true; }
         // Take(range) directly on an array or a List<T>, with literal bounds (a, ^a, or none) (Take.cs, Take.SpeedOpt.cs, v10.0.0): a range that is empty by its bounds is the empty sequence; two bounds from the start are the IList skip-take partition of [a, b),
         // which is what Skip(a) followed by Take(b - a) builds; a bound from the end is turned into an index with the count of the source (an array or a List is countable: TryGetNonEnumeratedCount), as TakeRangeFromEndIterator does
         // when it enumerates, and then it is the same partition. The count is read from the source variable, which has no effect; a null source is refused by the helper before the arguments are read.
