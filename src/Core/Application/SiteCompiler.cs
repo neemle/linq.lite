@@ -20,20 +20,38 @@ public static class SiteCompiler
         return outcome;
     }
 
+    /// <summary>
+    /// Compiles the units of a plan set in order, inner first (2.6). A unit that is not compiled declines the set: the outer chain then keeps the BCL call over the BCL inner, as the old planner did. Every unit records its evidence, those after the failing
+    /// one are not compiled and are not recorded.
+    /// </summary>
+    public static SetOutcome CompileAll(PlanSet set, IEvidenceSink? sink = null)
+    {
+        var done = ImmutableArray.CreateBuilder<UnitOutcome>();
+        foreach (var unit in set.Units)
+        {
+            var outcome = Compile(unit.Plan, sink);
+            done.Add(new UnitOutcome(unit, outcome));
+            if (outcome is not Compiled) return new SetOutcome(done.ToImmutable(), false);
+        }
+        return new SetOutcome(done.ToImmutable(), true);
+    }
+
     private static SiteOutcome Run(QueryPlan plan)
     {
         var chain = ImmutableArray.CreateBuilder<string>();
         chain.Add(plan.Source.Element.Display + " " + SourceName(plan.Source));
         try
         {
-            Registry.Check(plan);
+            Registry.CheckShape(plan);
             var resolved = Resolver.Resolve(plan);
             chain.AddRange(resolved.Chain);
+            Registry.CheckSource(plan);
             var builder = new ProgramBuilder();
             var context = new AnswerContext(builder, plan);
+            foreach (var capture in plan.Captures) builder.AddParameter(capture.Name, new TypeRef(capture.Type.Display), exact: true);
             var checks = Declare(builder, context, plan);
             var (folded, rung) = Ladders.Compile(context, resolved);
-            var program = builder.Build(folded.Returns, checks, folded.Body);
+            var program = builder.Build(folded.Returns, checks, folded.Body, plan.TypeParameters.Select(p => new TypeParameterDecl(p.Name, p.Constraints)));
             return new Compiled(program, Evidence(plan, chain, [rung], SiteEvidence.CompiledStatus, null));
         }
         catch (RuleStop stop) when (stop.Reason != null)

@@ -1,0 +1,228 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Neemle.LinqLite.Core.Plan;
+using Neemle.LinqLite.Core.Ports;
+
+namespace Neemle.LinqLite.Roslyn;
+
+/// <summary>
+/// The Roslyn adapter of the plan port (docs/design-stage-composition.md, 2.3): the syntax and the semantic model of a call chain to a <see cref="PlanSet"/>. It reads the original syntax of the root and nothing the planner computed (10.1), so what it cannot
+/// model is a <see cref="PlanOutOfScope"/> with the reason in the front's own words, never a guess: the old planner keeps such a site.
+/// A terminal in the middle of the chain (`x.ToArray().Select(f).Count()`) is a unit of its own with a nested id, inner first, and the unit that uses its result takes it as <see cref="UnitResultArgument"/> (2.6).
+/// </summary>
+public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpressionSyntax?> locate, ReadOptions? options = null) : IPlanSource
+{
+    public PlanOutcome Read(SiteId site) => locate(site) is { } root ? Read(root, model, site, options) : new PlanOutOfScope($"there is no site {site}");
+
+    public static PlanOutcome Read(InvocationExpressionSyntax root, SemanticModel model, SiteId site, ReadOptions? options = null)
+    {
+        var units = ImmutableArray.CreateBuilder<PlanUnit>();
+        var reading = new UnitReader(model, options ?? ReadOptions.Default, site, units);
+        return reading.Read(root, site) is { } why ? new PlanOutOfScope(why) : new PlanRead(new PlanSet(units.ToImmutable()));
+    }
+
+    internal static readonly string[] Terminals =
+        ["Any", "All", "Count", "LongCount", "First", "FirstOrDefault", "Last", "LastOrDefault", "ElementAt", "ElementAtOrDefault", "ToHashSet", "Single", "SingleOrDefault", "Contains", "ToArray", "ToList", "Sum", "Min", "Max", "Average", "Aggregate",
+         "ToDictionary", "MinBy", "MaxBy", "ToLookup", "SequenceEqual"];
+
+    internal static bool IsChainCall(SemanticModel model, ExpressionSyntax node, out InvocationExpressionSyntax call, out IMethodSymbol method)
+    {
+        call = null!; method = null!;
+        if (node is not InvocationExpressionSyntax invocation || model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol symbol) return false;
+        if (!FrameworkLinqSymbols.IsFrameworkLinq(symbol) || symbol.ContainingType.Name != "Enumerable" || symbol.Name is "Range" or "Repeat" or "Empty") return false;
+        (call, method) = (invocation, symbol);
+        return true;
+    }
+
+    private sealed class UnitReader(SemanticModel model, ReadOptions options, SiteId outerSite, ImmutableArray<PlanUnit>.Builder units)
+    {
+        private int ordinal;
+
+        /// <summary>Reads the chain that ends in <paramref name="root"/> as the unit <paramref name="site"/>: its nested units first, then itself. Returns the reason when the chain cannot be modelled.</summary>
+        internal string? Read(InvocationExpressionSyntax root, SiteId site)
+        {
+            var spine = new List<(InvocationExpressionSyntax Call, IMethodSymbol Method)>();
+            ExpressionSyntax cursor = root;
+            while (true)
+            {
+                cursor = Unparenthesized(cursor);
+                if (!IsChainCall(model, cursor, out var call, out var method) || call != root && options.OverriddenText?.Invoke(call) != null) break;
+                if (call != root && PlanReader.Terminals.Contains(method.Name)) break;
+                spine.Add((call, method));
+                if (CallReceiver.Of(call, method) is not { } received) return "a call of the chain has no receiver";
+                cursor = received;
+            }
+            spine.Reverse();
+            if (spine.Count == 0 || spine[^1].Call != root) return "the site is not a call of framework LINQ";
+            var terminal = spine[^1];
+            if (!PlanReader.Terminals.Contains(terminal.Method.Name)) return $"{terminal.Method.Name} is not a terminal of the chain";
+            // What has no plan record is refused by name before anything is read, so a nested unit is never made for a chain that cannot be modelled.
+            if (terminal.Method.Name is not ("Count" or "Any" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList")) return $"the terminal {terminal.Method.Name} has no plan record yet";
+            if (spine.Take(spine.Count - 1).FirstOrDefault(s => s.Method.Name is not ("Where" or "Select")) is { Method: { } unmodelled }) return $"the operator {unmodelled.Name} has no plan record yet";
+            if (spine.Any(s => s.Method.TypeArguments.Length == 0)) return $"{spine.First(s => s.Method.TypeArguments.Length == 0).Method.Name} is not generic in its source";
+            var types = new TypeCatalog();
+            var slots = new LambdaSlots(model, types, options.InlineLambdas);
+            var arguments = new List<CallArgument>();
+
+            var (source, sourceArgument, failure) = ReadSource(cursor, spine[0].Method, site, types);
+            if (failure != null) return failure;
+            arguments.Add(sourceArgument!);
+
+            var operators = ImmutableArray.CreateBuilder<Operator>();
+            foreach (var (call, method) in spine.Take(spine.Count - 1))
+            {
+                if (ReadOperator(call, method, slots, types) is not { } read) return Why;
+                operators.Add(read);
+            }
+            var terminalRead = ReadTerminal(terminal.Call, terminal.Method, slots, types, arguments);
+            if (terminalRead == null) return Why;
+            foreach (var step in spine) if (!Usable(step.Method, types)) return $"a type of {step.Method.Name} cannot be named from the helper";
+            if (types.Refusal is { } refusal) return refusal;
+            var typeParameters = types.TypeParameters();
+            if (types.Refusal is { } late) return late;
+            var captures = slots.Captures();
+            arguments.AddRange(captures.Select(c => (CallArgument)new TextArgument(c.Argument)));
+            arguments.AddRange(slots.DelegateArguments().Select(d => (CallArgument)new TextArgument(d)));
+            var plan = new QueryPlan(new PlanContext(site, IsChecked(root)), source!, operators.ToImmutable(), terminalRead, typeParameters, captures);
+            units.Add(new PlanUnit(site, plan, [.. arguments]));
+            return null;
+        }
+
+        private string Why = "";
+
+        private bool Usable(IMethodSymbol method, TypeCatalog types) =>
+            TypeAdmission.Usable(method.ReturnType) && method.TypeArguments.All(TypeAdmission.Usable) && (method.ReducedFrom ?? method).Parameters.All(p => TypeAdmission.Usable(p.Type));
+
+        private bool IsChecked(SyntaxNode node)
+        {
+            foreach (var ancestor in node.Ancestors())
+            {
+                if (ancestor is CheckedExpressionSyntax expression) return expression.IsKind(SyntaxKind.CheckedExpression);
+                if (ancestor is CheckedStatementSyntax statement) return statement.IsKind(SyntaxKind.CheckedStatement);
+            }
+            return model.Compilation.Options is CSharpCompilationOptions { CheckOverflow: true };
+        }
+
+        private static ExpressionSyntax Unparenthesized(ExpressionSyntax expression)
+        {
+            while (expression is ParenthesizedExpressionSyntax parenthesized) expression = parenthesized.Expression;
+            return expression;
+        }
+
+        // The arguments of a call that are not the receiver: all of them for an extension call written with the dot, all but the first for a call of the static method.
+        private static IEnumerable<ArgumentSyntax> ArgumentsOf(InvocationExpressionSyntax call, IMethodSymbol method) => method.ReducedFrom != null ? call.ArgumentList.Arguments : call.ArgumentList.Arguments.Skip(1);
+
+        private static IReadOnlyList<IParameterSymbol> ParametersOf(IMethodSymbol method) => method.ReducedFrom != null ? method.Parameters : [.. method.Parameters.Skip(1)];
+
+        // The source of the chain: a nested terminal (a unit of its own), an expression already rewritten by the old planner, or the expression as it is written. Its class comes from its static type.
+        private (Source? Source, CallArgument? Argument, string? Failure) ReadSource(ExpressionSyntax node, IMethodSymbol first, SiteId site, TypeCatalog types)
+        {
+            if (node is InvocationExpressionSyntax generator && model.GetSymbolInfo(generator).Symbol is IMethodSymbol { Name: "Range" or "Repeat" or "Empty" } generating && FrameworkLinqSymbols.IsFrameworkLinq(generating))
+                return (null, null, $"the source is Enumerable.{generating.Name}, which has no plan record yet");
+            CallArgument argument;
+            if (options.OverriddenText?.Invoke(node) is { } overridden) argument = new TextArgument(overridden);
+            else if (IsChainCall(model, node, out var inner, out _) && PlanReader.Terminals.Contains(((IMethodSymbol)model.GetSymbolInfo(inner).Symbol!).Name))
+            {
+                var innerSite = SiteId.Nested(outerSite, ++ordinal);
+                if (Read(inner, innerSite) is { } why) return (null, null, "a terminal inside the chain: " + why);
+                argument = new UnitResultArgument(innerSite);
+            }
+            else argument = new TextArgument(node.ToString());
+            if (model.GetTypeInfo(node).Type is not { } type || !TypeAdmission.Usable(type)) return (null, null, "the type of the source cannot be named from the helper");
+            if (ElementOf(type) is not { } element || !SymbolEqualityComparer.Default.Equals(element, first.TypeArguments[0])) return (null, null, $"the element type of the source ({ElementOf(type)?.ToDisplayString()}) is not the type argument of the first call ({first.TypeArguments[0].ToDisplayString()})");
+            return (ClassOf(type, types.Element(element), types), argument, null);
+        }
+
+        // The element type of an IEnumerable<T> the type is: an array's, or the one construction of IEnumerable<T> among its interfaces (none or two: null).
+        private static ITypeSymbol? ElementOf(ITypeSymbol type)
+        {
+            if (type is IArrayTypeSymbol { Rank: 1 } array) return array.ElementType;
+            var constructions = InterfacesOf(type).Where(i => i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T).Distinct(SymbolEqualityComparer.Default).ToList();
+            return constructions.Count == 1 ? ((INamedTypeSymbol)constructions[0]!).TypeArguments[0] : null;
+        }
+
+        private static Source ClassOf(ITypeSymbol type, ElementType element, TypeCatalog types)
+        {
+            if (type is IArrayTypeSymbol) return new ArraySource(element);
+            if (SourceClassifier.IsListType(type)) return new ListSource(element);
+            if (SourceClassifier.IsUserSealedIList(type)) return new UserSealedIListSource(element, types.Spell(type));
+            if (SourceClassifier.IsUserSealedCollection(type)) return new UserSealedCollectionSource(element, types.Spell(type));
+            var isList = Implements(type, "System.Collections.Generic.IList<T>");
+            return new OpaqueSource(element, isList || Implements(type, "System.Collections.Generic.ICollection<T>"), isList);
+        }
+
+        // The interfaces a type is, itself included: for a type parameter the ones of its constraints (Roslyn lists none for it).
+        private static IEnumerable<INamedTypeSymbol> InterfacesOf(ITypeSymbol type) => type switch
+        {
+            ITypeParameterSymbol parameter => parameter.ConstraintTypes.SelectMany(InterfacesOf),
+            INamedTypeSymbol named => named.AllInterfaces.Add(named),
+            _ => type.AllInterfaces,
+        };
+
+        private static bool Implements(ITypeSymbol type, string definition) => InterfacesOf(type).Any(i => i.OriginalDefinition.ToDisplayString() == definition);
+
+        private Operator? ReadOperator(InvocationExpressionSyntax call, IMethodSymbol method, LambdaSlots slots, TypeCatalog types)
+        {
+            if (method.Name is not ("Where" or "Select")) return Fail<Operator>($"the operator {method.Name} has no plan record yet");
+            var arguments = ArgumentsOf(call, method).ToList();
+            var parameters = ParametersOf(method);
+            if (arguments.Count != 1 || arguments[0].NameColon != null || arguments[0].RefKindKeyword.RawKind != 0 || parameters.Count != 1) return Fail<Operator>($"the arguments of {method.Name} are not the one plain lambda");
+            var input = types.Element(method.TypeArguments[0]);
+            var isWhere = method.Name == "Where";
+            var output = isWhere ? new ElementType("bool") : types.Element(method.TypeArguments[1]);
+            var slot = slots.Read(arguments[0], parameters[0], input, output, isWhere, out var failure);
+            if (slot == null) return Fail<Operator>($"{method.Name}: {failure}");
+            return isWhere ? new WhereOp(slot) : new SelectOp(slot);
+        }
+
+        private T? Fail<T>(string why) where T : class
+        {
+            Why = why;
+            return null;
+        }
+
+        private Terminal? ReadTerminal(InvocationExpressionSyntax call, IMethodSymbol method, LambdaSlots slots, TypeCatalog types, List<CallArgument> arguments)
+        {
+            var written = ArgumentsOf(call, method).ToList();
+            var parameters = ParametersOf(method);
+            if (written.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0) || written.Count != parameters.Count) return Fail<Terminal>($"the arguments of {method.Name} are not plain");
+            var input = types.Element(method.TypeArguments[0]);
+            LambdaSlot? Predicate()
+            {
+                if (written.Count == 0) return null;
+                var slot = slots.Read(written[0], parameters[0], input, new ElementType("bool"), true, out var failure);
+                if (slot == null) Why = $"{method.Name}: {failure}";
+                return slot;
+            }
+            switch (method.Name)
+            {
+                case "Count" or "Any" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault":
+                    if (written.Count > 1 || written.Count == 1 && parameters[0].Type is not INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: 1 } }) return Fail<Terminal>($"{method.Name}: the overload is not the one of a predicate");
+                    var predicate = Predicate();
+                    if (written.Count == 1 && predicate == null) return null;
+                    return method.Name switch
+                    {
+                        "Count" => new CountT(predicate),
+                        "Any" => new AnyT(predicate),
+                        "First" or "FirstOrDefault" => new FirstT(method.Name == "FirstOrDefault", predicate),
+                        _ => new LastT(method.Name == "LastOrDefault", predicate),
+                    };
+                case "ElementAt" or "ElementAtOrDefault":
+                    if (written.Count != 1 || parameters[0].Type.SpecialType != SpecialType.System_Int32) return Fail<Terminal>($"{method.Name}: the index is not an int");
+                    arguments.Add(new TextArgument(written[0].Expression.ToString()));
+                    return new ElementAtT(new ValueSlot("index", new ElementType("int")), method.Name == "ElementAtOrDefault");
+                case "Contains":
+                    if (written.Count != 1) return Fail<Terminal>("Contains with a comparer is not modelled");
+                    arguments.Add(new TextArgument(written[0].Expression.ToString()));
+                    return new ContainsT(new ValueSlot("value", input));
+                case "ToArray" or "ToList":
+                    if (written.Count != 0) return Fail<Terminal>($"{method.Name} takes no argument");
+                    return method.Name == "ToArray" ? new ToArrayT() : new ToListT();
+                default:
+                    return Fail<Terminal>($"the terminal {method.Name} has no plan record yet");
+            }
+        }
+    }
+}

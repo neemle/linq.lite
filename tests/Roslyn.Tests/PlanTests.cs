@@ -1,0 +1,254 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Neemle.LinqLite.Core.Application;
+using Neemle.LinqLite.Core.Plan;
+using Neemle.LinqLite.Roslyn;
+
+// The plan reader (docs/design-stage-composition.md, 2.3, 2.6, 8.1 and 3.1) on small compilations: the plan of each chain shape, the source classes, what is out of scope and why, the lambda slots with their captures and delegates, nested sites, type parameters, and the dry
+// run's class chain. The negative controls are the sites the front must not model.
+internal static class PlanTests
+{
+    private const string Types = """
+        using System;
+        using System.Collections;
+        using System.Collections.Generic;
+        using System.Linq;
+        public sealed class Sealed : IList<int>
+        {
+            private readonly List<int> items = new();
+            public int this[int index] { get => items[index]; set => items[index] = value; }
+            public int Count => items.Count;
+            public bool IsReadOnly => false;
+            public void Add(int item) => items.Add(item);
+            public void Clear() => items.Clear();
+            public bool Contains(int item) => items.Contains(item);
+            public void CopyTo(int[] array, int arrayIndex) => items.CopyTo(array, arrayIndex);
+            public IEnumerator<int> GetEnumerator() => items.GetEnumerator();
+            IEnumerator IEnumerable.GetEnumerator() => items.GetEnumerator();
+            public int IndexOf(int item) => items.IndexOf(item);
+            public void Insert(int index, int item) => items.Insert(index, item);
+            public bool Remove(int item) => items.Remove(item);
+            public void RemoveAt(int index) => items.RemoveAt(index);
+        }
+        public sealed class SealedBag : ICollection<int>
+        {
+            private readonly List<int> items = new();
+            public int Count => items.Count;
+            public bool IsReadOnly => false;
+            public void Add(int item) => items.Add(item);
+            public void Clear() => items.Clear();
+            public bool Contains(int item) => items.Contains(item);
+            public void CopyTo(int[] array, int arrayIndex) => items.CopyTo(array, arrayIndex);
+            public IEnumerator<int> GetEnumerator() => items.GetEnumerator();
+            IEnumerator IEnumerable.GetEnumerator() => items.GetEnumerator();
+            public bool Remove(int item) => items.Remove(item);
+        }
+        public class Derived : List<int> { }
+        public class Open : IList<int> { public int this[int i] { get => 0; set { } } public int Count => 0; public bool IsReadOnly => true; public void Add(int x) { } public void Clear() { } public bool Contains(int x) => false; public void CopyTo(int[] a, int i) { } public IEnumerator<int> GetEnumerator() => null!; IEnumerator IEnumerable.GetEnumerator() => null!; public int IndexOf(int x) => 0; public void Insert(int i, int x) { } public bool Remove(int x) => false; public void RemoveAt(int i) { } }
+        """;
+
+    /// <summary>A method `M` with the given parameters (and type parameters, `("<T>", "where T : class")`) whose one statement is the expression; the root is that call.</summary>
+    private static (InvocationExpressionSyntax Root, Compilations.Result Compilation) Compile(string expression, string parameters, string members = "", bool checkedArithmetic = false, (string Parameters, string Constraints)? generic = null, string around = "$")
+    {
+        var compilation = Compilations.Of($$"""
+            {{Types}}
+            public static class C
+            {
+                private sealed class Hidden { }
+                {{members}}
+                public static object M{{generic?.Parameters}}({{parameters}}) {{generic?.Constraints}}
+                {
+                    var r = {{around.Replace("$", expression)}};
+                    return r;
+                }
+            }
+            """, checkedArithmetic);
+        return (compilation.Tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>().First(i => i.ToString() == expression), compilation);
+    }
+
+    private static PlanOutcome Read(string expression, string parameters = "int[] a, int limit", string members = "", ReadOptions? options = null, (string, string)? generic = null, bool checkedArithmetic = false)
+    {
+        var (root, compilation) = Compile(expression, parameters, members, checkedArithmetic, generic);
+        return PlanReader.Read(root, compilation.Model, new SiteId(7), options);
+    }
+
+    private static PlanSet Set(string expression, string parameters = "int[] a, int limit", string members = "", ReadOptions? options = null, (string, string)? generic = null, bool checkedArithmetic = false)
+    {
+        var outcome = Read(expression, parameters, members, options, generic, checkedArithmetic);
+        Harness.Require(outcome is PlanRead, $"{expression}: {(outcome as PlanOutOfScope)?.Why}");
+        return ((PlanRead)outcome).Set;
+    }
+
+    private static string Why(string expression, string parameters = "int[] a, int limit", string members = "")
+    {
+        var outcome = Read(expression, parameters, members);
+        Harness.Require(outcome is PlanOutOfScope, $"{expression} was read as a plan");
+        return ((PlanOutOfScope)outcome).Why;
+    }
+
+    internal static void Shapes()
+    {
+        var set = Set("a.Where(x => x > 2).Select(x => x * 2).Count(x => x != 4)");
+        var plan = set.Outer.Plan;
+        Harness.Require(set.Units.Length == 1 && set.Outer.Site == new SiteId(7) && plan.Context == new PlanContext(new SiteId(7), false), "one unit with the site id and an unchecked context");
+        Harness.Require(plan.Source is ArraySource { Element.Display: "int" }, "the source is an int array: " + plan.Source);
+        Harness.Require(plan.Operators.Length == 2 && plan.Operators[0] is WhereOp { Predicate: { Id.Value: 0, Input.Display: "int", Output.Display: "bool" } } && plan.Operators[1] is SelectOp { Selector: { Id.Value: 1, Output.Display: "int" } }, "the operators are Where then Select with slots 0 and 1");
+        Harness.Require(plan.Terminal is CountT { Predicate.Id.Value: 2 }, "the terminal is Count with the predicate in slot 2: " + plan.Terminal);
+        Harness.Require(((WhereOp)plan.Operators[0]).Predicate.Fact is IntPredicate && ((SelectOp)plan.Operators[1]).Selector.Fact == null && ((CountT)plan.Terminal).Predicate!.Fact is IntPredicate, "the predicates have a fact and the selector has none");
+        Harness.Require(set.Outer.Arguments.Length == 1 && set.Outer.Arguments[0] is TextArgument { Text: "a" }, "the call passes the source, the lambdas are local functions");
+        Harness.Require(((WhereOp)plan.Operators[0]).Predicate.Inline is not null, "the lambda is inlined");
+        // The same chain written as static calls.
+        var statics = Set("Enumerable.Count(Enumerable.Select(Enumerable.Where(a, x => x > 2), x => x * 2), x => x != 4)").Outer.Plan;
+        Harness.Require(statics.Operators.Length == 2 && statics.Terminal is CountT { Predicate: not null } && statics.Source is ArraySource, "the static call form reads as the dotted one");
+    }
+
+    internal static void Terminals()
+    {
+        (string Call, Func<Terminal, bool> Is)[] rows =
+        [
+            ("a.Count()", t => t is CountT { Predicate: null }), ("a.Any(x => x > 1)", t => t is AnyT { Predicate: not null }), ("a.First()", t => t is FirstT { OrDefault: false, Predicate: null }),
+            ("a.FirstOrDefault(x => x > 1)", t => t is FirstT { OrDefault: true, Predicate: not null }), ("a.Last()", t => t is LastT { OrDefault: false }), ("a.LastOrDefault()", t => t is LastT { OrDefault: true }),
+            ("a.ElementAt(limit + 1)", t => t is ElementAtT { OrDefault: false, Index.Name: "index" }), ("a.ElementAtOrDefault(2)", t => t is ElementAtT { OrDefault: true }),
+            ("a.ToArray()", t => t is ToArrayT), ("a.ToList()", t => t is ToListT),
+        ];
+        foreach (var (call, expected) in rows)
+        {
+            var unit = Set(call).Outer;
+            Harness.Require(expected(unit.Plan.Terminal), call + " is " + unit.Plan.Terminal);
+        }
+        var contains = Set("e.Contains(limit)", "IEnumerable<int> e, int limit").Outer;
+        Harness.Require(contains.Plan.Terminal is ContainsT { Value: { Name: "value", Type.Display: "int" } } && contains.Arguments.Select(Text).SequenceEqual(["e", "limit"]), "Contains takes its value after the source");
+        var element = Set("a.ElementAt(limit + 1)").Outer;
+        Harness.Require(element.Arguments.Select(Text).SequenceEqual(["a", "limit + 1"]), "the index is passed after the source: " + string.Join(" | ", element.Arguments.Select(Text)));
+    }
+
+    private static string Text(CallArgument argument) => argument is TextArgument text ? text.Text : "unit " + ((UnitResultArgument)argument).Unit;
+
+    internal static void Sources()
+    {
+        (string Parameters, Func<Source, bool> Is)[] rows =
+        [
+            ("int[] s", c => c is ArraySource), ("List<int> s", c => c is ListSource), ("Derived s", c => c is ListSource), ("Sealed s", c => c is UserSealedIListSource { TypeName: "global::Sealed" }),
+            ("SealedBag s", c => c is UserSealedCollectionSource { IsCollection: true, IsList: false }), ("Open s", c => c is OpaqueSource { IsCollection: true, IsList: true }),
+            ("IEnumerable<int> s", c => c is OpaqueSource { IsCollection: false, IsList: false }), ("IList<int> s", c => c is OpaqueSource { IsCollection: true, IsList: true }),
+            ("ICollection<int> s", c => c is OpaqueSource { IsCollection: true, IsList: false }), ("HashSet<int> s", c => c is OpaqueSource { IsCollection: true, IsList: false }),
+            ("IReadOnlyList<int> s", c => c is OpaqueSource { IsCollection: false }), ("string s", c => c is OpaqueSource { Element.Display: "char" }),
+        ];
+        foreach (var (parameters, expected) in rows)
+        {
+            var plan = Set(parameters.Contains("string") ? "s.Where(x => x != 'a').Count()" : "s.Where(x => x != 1).Count()", parameters).Outer.Plan;
+            Harness.Require(expected(plan.Source), parameters + " is " + plan.Source);
+        }
+        var parameter = Set("s.Where(x => x > 1).Count()", "TList s", generic: ("<TList>", "where TList : IList<int>")).Outer.Plan;
+        Harness.Require(parameter.Source is OpaqueSource { IsCollection: true, IsList: true } && parameter.TypeParameters.IsEmpty, "a source that is a type parameter is opaque with the traits of its constraint, and the helper takes the interface: " + parameter.Source);
+    }
+
+    internal static void NotModelled()
+    {
+        (string Call, string Fragment)[] rows =
+        [
+            ("a.Skip(1).Count()", "Skip"), ("a.Where(x => x > 1).Take(2).ToArray()", "Take"), ("a.Sum()", "Sum"), ("a.Max()", "Max"), ("a.Single()", "Single"), ("a.LongCount()", "LongCount"), ("a.All(x => x > 0)", "All"),
+            ("a.Where((x, i) => x > i).Count()", "Where"), ("a.Select((x, i) => x + i).Count()", "Select"), ("a.Where(Even).Count()", "Where"), ("a.Count(Even)", "Count"),
+            ("a.FirstOrDefault(5)", "FirstOrDefault"), ("a.ElementAt(^1)", "ElementAt"), ("e.Contains(1, null)", "Contains"), ("a.Where(predicate: x => x > 1).Count()", "Where"),
+            ("a.OrderBy(x => x).ToArray()", "OrderBy"), ("a.AsEnumerable().Count()", "AsEnumerable"),
+        ];
+        foreach (var (call, fragment) in rows)
+        {
+            string why;
+            try { why = Why(call, "int[] a, int limit, IEnumerable<int> e", "private static bool Even(int x) => x % 2 == 0;"); }
+            catch (IndexOutOfRangeException) { throw new InvalidOperationException("crash on " + call); }
+            Harness.Require(why.Contains(fragment, StringComparison.Ordinal), $"{call}: the reason does not name {fragment}: {why}");
+        }
+        Harness.Require(Why("a.AsQueryable().Count()").Contains("not a call of framework LINQ", StringComparison.Ordinal), "a Queryable call is not framework LINQ over enumerables");
+        foreach (var generator in new[] { "Enumerable.Range(0, 3)", "Enumerable.Repeat(1, 3)", "Enumerable.Empty<int>()" })
+            Harness.Require(Why(generator + ".Count()").Contains("no plan record", StringComparison.Ordinal), generator + " is a source with no plan record, so the old planner keeps its range and repeat loops");
+    }
+
+    internal static void Slots()
+    {
+        var inlined = Set("a.Where(x => x > limit).Select(x => x + limit).Count()").Outer;
+        var plan = inlined.Plan;
+        Harness.Require(plan.Captures.Length == 1 && plan.Captures[0] is { Name: "__c0", Argument: "limit", Type.Display: "int" }, "one capture, shared by both lambdas: " + string.Join(",", plan.Captures));
+        Harness.Require(inlined.Arguments.Select(Text).SequenceEqual(["a", "limit"]), "the call passes the source then the capture: " + string.Join(" | ", inlined.Arguments.Select(Text)));
+        Harness.Require(((WhereOp)plan.Operators[0]).Predicate.Inline is Neemle.LinqLite.Core.Code.TextFragment { Text: var text } && text.Contains("__arg0(", StringComparison.Ordinal), "the predicate is a local function named after its slot");
+        var kept = Set("a.Where(x => a.Any(y => y == x)).Count()").Outer;
+        Harness.Require(((WhereOp)kept.Plan.Operators[0]).Predicate.Inline == null && kept.Arguments.Select(Text).SequenceEqual(["a", "x => a.Any(y => y == x)"]), "a lambda that cannot move stays a delegate and the call passes it: " + string.Join(" | ", kept.Arguments.Select(Text)));
+        var delegates = Set("a.Where(x => x > limit).ElementAt(limit)", options: new ReadOptions(InlineLambdas: false)).Outer;
+        Harness.Require(delegates.Plan.Captures.IsEmpty && ((WhereOp)delegates.Plan.Operators[0]).Predicate.Inline == null && delegates.Arguments.Select(Text).SequenceEqual(["a", "limit", "x => x > limit"]), "the delegates policy inlines nothing: " + string.Join(" | ", delegates.Arguments.Select(Text)));
+        var mixed = Set("a.Where(x => x > limit).Where(x => a.Any(y => y == x)).Select(x => x - limit).ElementAt(limit * 2)").Outer;
+        Harness.Require(mixed.Arguments.Select(Text).SequenceEqual(["a", "limit * 2", "limit", "x => a.Any(y => y == x)"]), "the order is source, values, captures, delegates: " + string.Join(" | ", mixed.Arguments.Select(Text)));
+        var notInt = Set("a.Where(x => x * 3 > 6).Count()").Outer.Plan.Operators[0];
+        Harness.Require(((WhereOp)notInt).Predicate.Fact is IntPredicate, "the fact of a pure int predicate is kept in the slot");
+        var impure = Set("a.Where(x => Bump(x) > 1).Count()", members: "private static int Bump(int x) => x;").Outer.Plan.Operators[0];
+        Harness.Require(((WhereOp)impure).Predicate.Fact is NotApplied, "a call is no fact");
+    }
+
+    internal static void Nested()
+    {
+        var set = Set("a.Where(x => x > 1).ToArray().Select(x => x + 1).Count()");
+        Harness.Require(set.Units.Length == 2 && set.Units[0].Site == SiteId.Nested(new SiteId(7), 1) && set.Units[1].Site == new SiteId(7), "the inner unit comes first with a nested id: " + string.Join(",", set.Units.Select(u => u.Site)));
+        Harness.Require(set.Units[0].Plan.Terminal is ToArrayT && set.Units[0].Plan.Source is ArraySource, "the inner terminal is ToArray over the array");
+        Harness.Require(set.Outer.Plan.Source is ArraySource && set.Outer.Arguments[0] is UnitResultArgument { Unit: var inner } && inner == set.Units[0].Site, "the outer source is the array the inner unit makes, passed as its call");
+        var twice = Set("a.Where(x => x > 1).ToArray().Where(x => x < 9).ToList().Select(x => x + 1).Count()");
+        Harness.Require(twice.Units.Length == 3 && twice.Units.Select(u => u.Site).Distinct().Count() == 3 && twice.Units[0].Plan.Terminal is ToArrayT && twice.Units[1].Plan.Terminal is ToListT && twice.Outer.Plan.Source is ListSource, "two nested terminals give three units, inner first, each class from its static type");
+        Harness.Require(twice.Units[0].Site.IsNested && twice.Units[1].Site.IsNested && !twice.Outer.Site.IsNested, "only the inner ones are nested");
+        Harness.Require(Why("a.Select(x => x).ToHashSet().Where(x => x > 1).Count()").Contains("ToHashSet", StringComparison.Ordinal), "a nested terminal without a plan record is out of scope with its name");
+        var compiled = SiteCompiler.CompileAll(set);
+        Harness.Require(compiled.Compiled && compiled.Units.Length == 2 && compiled.Failure == null, "both units compile");
+        var declined = SiteCompiler.CompileAll(Set("s.Where(x => x > 1).ToArray().Select(x => x + 1).Count()", "ICollection<int> s"));
+        Harness.Require(!declined.Compiled && declined.Units.Length == 1 && declined.Failure is Declined, "a declined inner unit declines the set and the outer is not compiled");
+        var replaced = Set("a.ToArray().Select(x => x + 1).Count()", options: new ReadOptions(OverriddenText: node => node.ToString() == "a.ToArray()" ? "Prepared(a)" : null));
+        Harness.Require(replaced.Units.Length == 1 && replaced.Outer.Arguments[0] is TextArgument { Text: "Prepared(a)" } && replaced.Outer.Plan.Source is ArraySource, "a node the old planner rewrote is the source text of the plan, its class from its static type");
+    }
+
+    internal static void TypeParameters()
+    {
+        var plan = Set("s.Where(x => x != null).Select(x => x).ToArray()", "T[] s", generic: ("<T>", "where T : class, IComparable<T>, new()")).Outer.Plan;
+        Harness.Require(plan.Source is ArraySource { Element: { Display: "T", IsTypeParameter: true } }, "the element is the type parameter, by name: " + plan.Source);
+        Harness.Require(plan.TypeParameters.Length == 1 && plan.TypeParameters[0].Name == "T" && plan.TypeParameters[0].Constraints.SequenceEqual(["class", "global::System.IComparable<T>", "new()"]), "the constraints are repeated: " + string.Join(";", plan.TypeParameters.SelectMany(p => p.Constraints)));
+        var unmanaged = Set("s.Count()", "T[] s", generic: ("<T>", "where T : unmanaged")).Outer.Plan;
+        Harness.Require(unmanaged.TypeParameters[0].Constraints.SequenceEqual(["unmanaged"]), "unmanaged");
+        var notnull = Set("s.Count()", "T[] s", generic: ("<T, U>", "where T : notnull where U : struct")).Outer.Plan;
+        Harness.Require(notnull.TypeParameters.Length == 1 && notnull.TypeParameters[0].Constraints.SequenceEqual(["notnull"]), "only the type parameters the chain names are repeated");
+        var related = Set("s.Select(x => ts).Count()", "T[] s, U ts", generic: ("<T, U>", "where U : IEquatable<T>")).Outer.Plan;
+        Harness.Require(related.TypeParameters.Select(p => p.Name).OrderBy(n => n).SequenceEqual(["T", "U"]) || related.TypeParameters.Select(p => p.Name).SequenceEqual(["U", "T"]), "a type parameter named by a constraint is repeated: " + string.Join(",", related.TypeParameters.Select(p => p.Name)));
+        var anonymous = Set("a.Select(x => new { A = x, B = x + 1 }).Where(p => p.A > 1).Select(p => p.B).Count()").Outer.Plan;
+        Harness.Require(anonymous.TypeParameters.Length == 1 && anonymous.TypeParameters[0] is { Name: "__LinqLiteAnon0", Constraints: ["class"] }, "an anonymous type is a synthetic class type parameter: " + string.Join(",", anonymous.TypeParameters.Select(p => p.Name)));
+        Harness.Require(((WhereOp)anonymous.Operators[1]).Predicate.Input.Display == "__LinqLiteAnon0", "the element of the Where is the synthetic parameter");
+        var program = SiteCompiler.Compile(anonymous) as Compiled;
+        Harness.Require(program != null && program.Program.TypeParameters.Length == 1 && program.Program.TypeParameters[0].Name == "__LinqLiteAnon0", "the program repeats the type parameters");
+        Harness.Require(Why("s.Where(x => true).Count()", "List<Hidden> s").Contains("cannot be named", StringComparison.Ordinal), "a private type cannot be named from the helper");
+    }
+
+    internal static void Checked()
+    {
+        Harness.Require(!Set("a.Count()").Outer.Plan.Context.Checked, "the default is unchecked");
+        Harness.Require(Set("a.Count()", checkedArithmetic: true).Outer.Plan.Context.Checked, "the project option makes it checked");
+        foreach (var (around, expected) in new[] { ("checked($)", true), ("unchecked($)", false) })
+        {
+            var (root, compilation) = Compile("a.Count()", "int[] a, int limit", around: around);
+            var read = (PlanRead)PlanReader.Read(root, compilation.Model, new SiteId(1));
+            Harness.Require(read.Set.Outer.Plan.Context.Checked == expected, around);
+            var (projectRoot, projectCompilation) = Compile("a.Count()", "int[] a, int limit", checkedArithmetic: true, around: around);
+            Harness.Require(((PlanRead)PlanReader.Read(projectRoot, projectCompilation.Model, new SiteId(1))).Set.Outer.Plan.Context.Checked == expected, around + " under the project option");
+        }
+    }
+
+    internal static void DryRunChain()
+    {
+        var (root, compilation) = Compile("a.Where(x => x > 1).Select(x => x + 1).ToArray()", "int[] a, int limit");
+        var units = DryRun.Run(root, compilation.Model, new SiteId(3));
+        Harness.Require(units.Length == 1 && units[0].Status == "Compiled" && units[0].Chain == "int [] > ArrayWhereIterator > ArrayWhereSelectIterator" && DryRun.FieldName == "bclChain", "the class chain of the site: " + string.Join(";", units.Select(u => u.Chain)));
+        var (listRoot, listCompilation) = Compile("s.Select(x => x + 1).Where(x => x > 1).Count()", "List<int> s");
+        Harness.Require(DryRun.Run(listRoot, listCompilation.Model, new SiteId(4))[0].Chain == "int List > ListSelectIterator > IEnumerableWhereIterator", "a Where over a Select is a Where over the iterator");
+        var (declinedRoot, declinedCompilation) = Compile("s.Select(x => x + 1).Any()", "IEnumerable<int> s");
+        var declined = DryRun.Run(declinedRoot, declinedCompilation.Model, new SiteId(5))[0];
+        Harness.Require(declined.Status == "Declined" && declined.Chain == "int IEnumerable > IEnumerableSelectIterator" && declined.Reason!.Contains("Select.SpeedOpt.cs", StringComparison.Ordinal), "a declined site still names the chain and the BCL file: " + declined);
+        var (otherRoot, otherCompilation) = Compile("a.Skip(1).Count()", "int[] a, int limit");
+        var other = DryRun.Run(otherRoot, otherCompilation.Model, new SiteId(6))[0];
+        Harness.Require(other.Status == "OutOfScope" && other.Reason!.Contains("Skip", StringComparison.Ordinal), "a chain the front does not model is out of scope: " + other);
+        var (nestedRoot, nestedCompilation) = Compile("a.Where(x => x > 1).ToArray().Select(x => x + 1).Count()", "int[] a, int limit");
+        var nested = DryRun.Run(nestedRoot, nestedCompilation.Model, new SiteId(8));
+        Harness.Require(nested.Length == 2 && nested[0].Site.IsNested && nested[0].Chain == "int [] > ArrayWhereIterator" && nested[1].Chain == "int [] > ArraySelectIterator", "one entry per unit, inner first: " + string.Join(" / ", nested.Select(u => u.Chain)));
+    }
+}
