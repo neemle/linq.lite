@@ -532,7 +532,7 @@ internal static class SelfCheck
             ("gate job removed", WithoutJob("integration-gate", "production")),
             ("audit job removed", WithoutJob("audit", "integration-gate")),
             ("old combined integration job re-added", text.Replace("  production:\n", "  integration:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 30\n    needs: unit\n    steps:\n      - name: x\n  production:\n")),
-            ("shard timeout raised", InJob("integration-2", "timeout-minutes: 10", "timeout-minutes: 60")),
+            ("shard timeout raised", InJob("integration-2", "timeout-minutes: 25", "timeout-minutes: 60")),
             ("shard job runs the gate command", InJob("integration-1", "linq-runner integration-1", "linq-runner integration-gate")),
             ("shard job runs another shard", InJob("integration-4", "linq-runner integration-4", "linq-runner integration-3")),
             ("gate runs the one-process stage", InJob("integration-gate", "linq-runner integration-gate", "linq-runner integration")),
