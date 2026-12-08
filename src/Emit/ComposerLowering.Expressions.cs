@@ -23,11 +23,21 @@ public sealed partial class ComposerLowering
         ReadCount count => Lower(count.Source).Member(count.Kind == SourceKind.Array ? "Length" : "Count"),
         NewArray array => new CsExpression(ExpressionKind.Array, "", new[] { Lower(array.Length) }) { Type = Type(array.Element) },
         NewList list => LowerNewList(list),
+        EqDefault equal => Cs.RawExpression($"global::System.Collections.Generic.EqualityComparer<{equal.Type.Display}>.Default.Equals").Call(Lower(equal.Left), Lower(equal.Right)),
+        EmptyArrayOf empty => Cs.RawExpression($"global::System.Array.Empty<{empty.Element.Display}>").Call(),
+        ListAsSpan span => Cs.RawExpression("global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan").Call(Lower(span.List)),
+        NewBuilder builder => new CsExpression(ExpressionKind.New, "", System.Array.Empty<CsExpression>()) { Type = Cs.RawType(RuntimeNames.ArrayBuilderOf(builder.Element.Display)) },
+        BuilderToArray array => Cs.Id(LocalName(array.Builder)).Member("ToArray").Call(),
+        BuilderToList list => Cs.Id(LocalName(list.Builder)).Member("ToList").Call(),
         _ => throw new InvalidOperationException("the lowering has no case for the expression " + expression.ToString()),
     };
 
-    private string SlotName(SlotId slot) =>
-        slotNames.TryGetValue(slot.Value, out var name) ? name : throw new InvalidOperationException($"the slot {slot.Value} is not declared by the program");
+    private string SlotName(SlotId slot)
+    {
+        if (!slotNames.TryGetValue(slot.Value, out var name)) throw new InvalidOperationException($"the slot {slot.Value} is not declared by the program");
+        usedSlots.Add(slot.Value);
+        return name;
+    }
 
     private CsExpression Index(Expr source, Expr index) => Index(Lower(source), Lower(index));
 

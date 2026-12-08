@@ -15,10 +15,15 @@ public sealed partial class ComposerLowering
             case If branch: output.Add(LowerIf(branch)); break;
             case Return result: output.Add(Cs.Return(result.Value == null ? null : Lower(result.Value))); break;
             case Throw thrown: output.Add(LowerThrow(thrown)); break;
-            case NullCheck check: output.Add(LowerNullCheck(check)); break;
+            case NullCheck check: if (!IsInlinedSlot(check.Value)) output.Add(LowerNullCheck(check)); break;
             case WriteAt write: output.Add(Cs.Statement(Cs.Assign(Index(write.Target, write.Index), Lower(write.Value)))); break;
             case Edge edge: output.Add(LowerEdge(edge)); break;
             case EnumerateLoop loop: LowerLoop(loop, output); break;
+            case WhileLoop loop: LowerWhile(loop, output); break;
+            case TryFinally guarded: output.Add(LowerTryFinally(guarded)); break;
+            case ListAdd add: output.Add(Cs.Statement(Cs.Id(LocalName(add.List)).Member("Add").Call(Lower(add.Value)))); break;
+            case BuilderAdd add: output.Add(Cs.Statement(Cs.Id(LocalName(add.Builder)).Member("Add").Call(Lower(add.Value)))); break;
+            case BuilderDispose dispose: output.Add(Cs.Statement(Cs.Id(LocalName(dispose.Builder)).Member("Dispose").Call())); break;
             default: throw new InvalidOperationException("the lowering has no case for the statement " + statement.ToString());
         }
     }

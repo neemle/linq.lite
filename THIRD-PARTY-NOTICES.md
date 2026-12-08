@@ -67,6 +67,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `Concat.cs`, `Intersect.cs`, `Except.cs`, `Zip.cs` with a deferred LINQ chain as the second operand (built where the call builds it, enumerated by the same iterators): `src/Roslyn/OperandPolicy.cs` (`LazyOperand`), `QueryPlanner.cs`.
 - `Zip.cs` (the tuple form of `Zip`, the three-sequence form and every terminal over `ZipIterator`) and `Union.cs` (`UnionIterator` behind a `Where` or `Select`): `QueryPlanner.cs` (the phase loop).
 - `SelectMany.cs` and `SelectMany.SpeedOpt.cs` (`SelectManySingleSelectorIterator`, the plain iterators of the indexed and result-selector overloads: no `TryGetLast` or `TryGetElementAt`, so `Last` and `ElementAt` enumerate; `Take` and `Select` behind it): `QueryPlanner.cs` (the nested loops of the SelectMany stages).
+- `Where.SpeedOpt.cs`, `Select.SpeedOpt.cs`, `Count.cs`, `AnyAll.cs`, `First.cs`, `Last.cs`, `ElementAt.cs`, `Contains.cs` and `ToCollection.cs` (the construction of the Where and Select iterators and what each terminal asks of them: `GetCount`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`, `ToArray`, `ToList`; the growth buffer of `ToCollection.cs`): `src/Core/Rules` (the rules that compose a site from a typed plan) and `src/Runtime/ArrayBuilder.cs`.
 
 ## Packages used by the build
 

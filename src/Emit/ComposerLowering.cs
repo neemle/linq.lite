@@ -18,6 +18,7 @@ public sealed partial class ComposerLowering
     private readonly Dictionary<int, string> parameterNames = [];
     private readonly Dictionary<int, string> localNames = [];
     private readonly Dictionary<int, string> slotNames = [];
+    private readonly HashSet<int> usedSlots = [];
 
     private ComposerLowering(Program program, EmitOptions options)
     {
@@ -47,18 +48,24 @@ public sealed partial class ComposerLowering
     private IEnumerable<CsParameter> DelegateParameters() =>
         program.Slots.Where(IsDelegate).Select(slot => new CsParameter(Type(slot.DelegateType), slotNames[slot.Id.Value]));
 
+    /// <summary>A lambda that is a local function of the helper cannot be null, so the check of its argument is not written.</summary>
+    private bool IsInlinedSlot(Expr value) => value is SlotRef reference && program.Slots.Any(s => s.Id == reference.Slot && !IsDelegate(s));
+
     private bool IsDelegate(SlotDecl slot) => slot.Inline == null || options.Lambdas == InlinePolicy.DelegatesOnly;
 
+    // The body is lowered first so that a lambda the BCL never calls on this path (the selector of a Select before an Any over an array) leaves no local function behind: it would be a warning in the host.
     private IEnumerable<CsStatement> MethodStatements()
     {
-        var output = new List<CsStatement>();
-        foreach (var slot in program.Slots.Where(s => !IsDelegate(s))) output.Add(InlineFunction(slot));
-        foreach (var statement in program.Checks) Lower(statement, output);
+        var body = new List<CsStatement>();
+        foreach (var statement in program.Checks) Lower(statement, body);
         for (var index = 0; index < program.Body.Length; index++)
         {
-            Lower(program.Body[index], output);
-            if (index == labels.DoneAfter) output.Add(Label(labels.DoneLabel!));
+            Lower(program.Body[index], body);
+            if (index == labels.DoneAfter) body.Add(Label(labels.DoneLabel!));
         }
+        var output = new List<CsStatement>();
+        foreach (var slot in program.Slots.Where(s => !IsDelegate(s) && usedSlots.Contains(s.Id.Value))) output.Add(InlineFunction(slot));
+        output.AddRange(body);
         return output;
     }
 

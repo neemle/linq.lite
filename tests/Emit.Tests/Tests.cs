@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using Neemle.CSharpComposer.Model;
+using Neemle.LinqLite.Core.Application;
 using Neemle.LinqLite.Core.Code;
+using Neemle.LinqLite.Core.Plan;
 using Neemle.LinqLite.Emit;
 
 // The checks of Emit.Tests: properties of lowered, rendered and re-parsed helpers (docs/design-stage-composition.md, 8.5). No check compares generated text with a stored copy, and no test row uses the reflection calls the ReflectionGate bans.
@@ -12,6 +14,8 @@ internal static class Tests
     [
         ("the contract version is 1 and the loaded version is the one compiled against", ContractVersion),
         ("every trivial site of up to two steps lowers, renders, re-parses and holds the properties of 8.5", EverySite),
+        ("every program the rules make for chains of up to two operators and every terminal lowers, renders, re-parses and holds the properties of 8.5", EveryRuleSite),
+        ("every program the rules make compiles with the C# compiler against the Runtime project, with no error and no warning", RuleSitesCompile),
         ("the helper of a site has the parameters of the program in order, then the delegates of the slots that are not inlined", ParameterOrder),
         ("a lambda slot is a local function under the inline policy and a delegate parameter under the delegates policy", Policies),
         ("a program with nested loops lowers to continue, break and gotos, and a label exists exactly where a goto to it exists", NestedLoops),
@@ -54,6 +58,81 @@ internal static class Tests
         }
         Harness.Require(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
+
+    private static readonly string[] Terminals = ["Count", "Count(p)", "Any", "Any(p)", "First", "FirstOrDefault(p)", "Last", "Last(p)", "LastOrDefault", "ElementAt", "ElementAtOrDefault", "Contains", "ToArray", "ToList"];
+
+    private static IEnumerable<QueryPlan> RulePlans()
+    {
+        var element = new ElementType("int");
+        Source[] sources = [new ArraySource(element), new ListSource(element), new OpaqueSource(element, true, true), new UserSealedIListSource(element, "global::Sample.SealedList")];
+        foreach (var source in sources)
+            foreach (var shape in new[] { "", "W", "S", "WS", "SW", "WW", "SS" })
+                foreach (var terminal in Terminals)
+                {
+                    var builder = PlanBuilder.From(source);
+                    foreach (var c in shape) _ = c == 'W' ? builder.Where() : builder.Select(element);
+                    var p = terminal.EndsWith("(p)");
+                    yield return terminal.Replace("(p)", "") switch
+                    {
+                        "Count" => builder.Count(p),
+                        "Any" => builder.Any(p),
+                        "First" => builder.First(false, p),
+                        "FirstOrDefault" => builder.First(true, p),
+                        "Last" => builder.Last(false, p),
+                        "LastOrDefault" => builder.Last(true, p),
+                        "ElementAt" => builder.ElementAt(false),
+                        "ElementAtOrDefault" => builder.ElementAt(true),
+                        "Contains" => builder.Contains(),
+                        "ToArray" => builder.ToArray(),
+                        _ => builder.ToList(),
+                    };
+                }
+    }
+
+    private static void EveryRuleSite()
+    {
+        var failures = new List<string>();
+        var compiled = 0;
+        foreach (var plan in RulePlans())
+        {
+            if (SiteCompiler.Compile(plan) is not Compiled outcome) continue;
+            compiled++;
+            // The front prints the local function of each lambda; the test prints a fixed one.
+            var program = outcome.Program with { Slots = [.. outcome.Program.Slots.Select(s => s with { Inline = new TextFragment(Function(s)) })] };
+            var facts = Facts.Of(Render(program));
+            // A lambda the BCL does not call on the path of the terminal (the selector of a Select before an Any over an array) has no local function.
+            var found = Properties.All(facts, program.Slots.Where(s => facts.Text.Contains($"__arg{s.Id.Value}(", StringComparison.Ordinal)).Select(s => ((TextFragment)s.Inline!).Text));
+            if (found.Count > 0 && failures.Count < 8) failures.Add($"{outcome.Evidence.ChainText} {plan.Terminal}: {string.Join("; ", found)}");
+        }
+        Harness.Require(compiled > 100, "only " + compiled + " plans compiled");
+        Harness.Require(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    private static readonly Microsoft.CodeAnalysis.MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+        .Where(p => Path.GetFileName(p) is "System.Private.CoreLib.dll" or "System.Runtime.dll" or "System.Collections.dll" or "System.Memory.dll" or "System.Buffers.dll" or "Neemle.LinqLite.dll")
+        .Select(p => (Microsoft.CodeAnalysis.MetadataReference)Microsoft.CodeAnalysis.MetadataReference.CreateFromFile(p)).ToArray();
+
+    private static void RuleSitesCompile()
+    {
+        var queries = new List<EmittedQuery>();
+        var index = 0;
+        foreach (var plan in RulePlans())
+        {
+            if (SiteCompiler.Compile(plan) is not Compiled outcome) continue;
+            var program = outcome.Program with { Slots = [.. outcome.Program.Slots.Select(s => s with { Inline = new TextFragment(Function(s)) })] };
+            queries.Add(LinqLiteEmitter.BuildHelper(program, "Query" + index++, Options));
+        }
+        var text = LinqLiteEmitter.RenderHelpers(queries, Options);
+        var tree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(text);
+        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("probe", [tree], References,
+            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: Microsoft.CodeAnalysis.NullableContextOptions.Enable));
+        var problems = compilation.GetDiagnostics().Where(d => d.Severity >= Microsoft.CodeAnalysis.DiagnosticSeverity.Warning).ToArray();
+        Harness.Require(problems.Length == 0, $"{problems.Length} problems in {queries.Count} helpers: " + string.Join(Environment.NewLine, problems.Take(8).Select(d => d.ToString())));
+    }
+
+    private static string Function(SlotDecl slot) => slot.DelegateType.Display.EndsWith("bool>", StringComparison.Ordinal)
+        ? $"bool __arg{slot.Id.Value}(int value) => value > 2;"
+        : $"int __arg{slot.Id.Value}(int value) => value + 1;";
 
     private static void ParameterOrder()
     {

@@ -1,4 +1,5 @@
 // Part of the statement language of docs/design-stage-composition.md, 3.3.
 namespace Neemle.LinqLite.Core.Code;
 
-public enum BinaryOp { Add, Subtract, Multiply, Less, LessOrEqual, Greater, GreaterOrEqual, Equal, NotEqual, And, Or }
+/// <summary>UnsignedLess is `(uint)left &lt; (uint)right`, the BCL's one-comparison range check of an index (`(uint)index &lt; (uint)length`).</summary>
+public enum BinaryOp { Add, Subtract, Multiply, Less, LessOrEqual, Greater, GreaterOrEqual, Equal, NotEqual, And, Or, UnsignedLess }
