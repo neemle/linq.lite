@@ -21,9 +21,9 @@ internal static partial class QueryPlanner
         && type.OriginalDefinition.ToDisplayString() != "System.Collections.Generic.IEnumerable<T>";
 
     // A class, array or interface that is a sequence of something else: its static type is no IEnumerable<T> (variance included), so Cast<T> and OfType<T> read it through the non-generic enumerator unless its run-time object is also an IEnumerable<T>,
-    // which the dispatch tests. (A struct is boxed by the call and is not taken here.)
+    // which the dispatch tests. (A struct is boxed by the call and is not taken here; an array of object is the case the planner compiles on its own.)
     private static bool IsOtherElementCollection(ITypeSymbol type, ITypeSymbol element, SemanticModel model) =>
-        type is { IsReferenceType: true, TypeKind: not (TypeKind.TypeParameter or TypeKind.Dynamic) } && PlainType(type)
+        type is { IsReferenceType: true, TypeKind: not (TypeKind.TypeParameter or TypeKind.Dynamic) } && type is not IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Object } && PlainType(type)
         && (type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T || type.AllInterfaces.Any(t => t.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T))
         && !model.Compilation.ClassifyConversion(type, model.Compilation.GetSpecialType(SpecialType.System_Collections_Generic_IEnumerable_T).Construct(element)).IsImplicit;
 
