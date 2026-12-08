@@ -30,6 +30,12 @@ internal static partial class QueryPlanner
     private static bool IsUserSealedIList(ITypeSymbol? type) =>
         type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsSealed: true } named && named.Locations.Any(l => l.IsInSource) && !IsListType(named)
         && named.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IList<T>");
+    // A sealed class of the project that implements ICollection<T> (and maybe IList<T>) and is no List<T>: its run-time type is that class, so no BCL iterator can be the object and the BCL reads it through ICollection<T> (Count, CopyTo, Contains)
+    // and, when it is an IList<T>, through the indexer. Terminals that only need the collection interface are ported for it; the ones that need the list are, only if it is one.
+    private static bool IsUserSealedCollection(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsSealed: true } named && named.Locations.Any(l => l.IsInSource) && !IsListType(named)
+        && named.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.ICollection<T>");
+    private static bool IsUserSealedListCollection(ITypeSymbol? type) => IsUserSealedCollection(type) && type!.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IList<T>");
     private static bool IsListLike(ITypeSymbol? type) => IsListType(type) || IsUserSealedIList(type);
 
     private static bool IsListType(ITypeSymbol? type)
