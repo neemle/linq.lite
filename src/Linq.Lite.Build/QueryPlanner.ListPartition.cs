@@ -279,6 +279,14 @@ internal static partial class QueryPlanner
 
     // The loop of a chain with one Append/Prepend run in the middle (AppendPrepend.cs, AppendPrependN: prepended items, then the source enumerated through GetEnumerator when they are used up, disposed when it ends,
     // then the appended items). The stages before the run see only the source's items (phase 1); every stage after it sees the merged item.
+    // The window in front of the stage: a Take that has taken its count ends the phase of the source before the source is asked for another element.
+    private static string MidRunHeaderGuarded(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType)
+    {
+        var header = MidRunHeader(steps, start, end, beforeOperations, beforeCurrent, mergedType, sourceElement, upstream, itemType, secondType);
+        var guard = string.Concat(steps.Take(start).Select((step, j) => step.Method.Name == "Take" ? $"__remaining{j} <= 0 || " : string.Empty));
+        return guard.Length == 0 ? header : header.Replace("!__en.MoveNext()", guard + "!__en.MoveNext()");
+    }
+
     private static string MidRunHeader(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType)
     {
         var kind = steps[start].Method.Name;
