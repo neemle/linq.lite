@@ -15,7 +15,7 @@ internal sealed record CollectionSpec(StaticSource Source, string Shape, int Shi
     public string TerminalName => Neemle.LinqLite.Core.Rules.Registry.TerminalName(Plan().Terminal);
 
     // A List static type can hold a subclass that reimplements the interface Count, and so can an opaque one.
-    public Runtime[] Runtimes => [.. new PlanSpec(Source, "", 0, "Count", 0).Runtimes, .. Source is StaticSource.List or StaticSource.OpaqueEnumerable or StaticSource.OpaqueIList ? new[] { Runtime.DispatchList } : []];
+    public Runtime[] Runtimes => [.. new PlanSpec(Source, "", 0, "Count", 0).Runtimes, .. Source is StaticSource.List or StaticSource.OpaqueEnumerable or StaticSource.OpaqueIList ? new[] { Runtime.DispatchList } : [], .. Source is StaticSource.UserSealedIList or StaticSource.OpaqueEnumerable or StaticSource.OpaqueIList ? new[] { Runtime.TracedList } : []];
 
     private static ElementType Of(string name) => new(name);
 

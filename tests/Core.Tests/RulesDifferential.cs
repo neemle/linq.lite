@@ -11,6 +11,8 @@ internal enum Runtime
     IteratorWhereSelect, Range, Repeat, Empty, Reversed, SkipPartition, TakePartition, Concatenated, Appended, Prepended, DefaultIfEmpty,
     /// <summary>A List subclass that reimplements the interface Count and logs it: only the differentials that name it run over it.</summary>
     DispatchList,
+    /// <summary>A user IList that logs its members (count, indexer, enumerator, Contains, CopyTo): only the differentials that name it run over it.</summary>
+    TracedList,
 }
 
 internal enum StaticSource { Array, List, UserSealedIList, OpaqueEnumerable, OpaqueIList }
@@ -34,7 +36,7 @@ internal sealed record PlanSpec(StaticSource Source, string Shape, int Shift, st
         StaticSource.List => [Runtime.List],
         StaticSource.UserSealedIList => [Runtime.ReadOnlyList],
         StaticSource.OpaqueIList => [Runtime.Array, Runtime.List, Runtime.ReadOnlyList],
-        _ => [.. Enum.GetValues<Runtime>().Where(r => r != Runtime.DispatchList)],
+        _ => [.. Enum.GetValues<Runtime>().Where(r => r is not (Runtime.DispatchList or Runtime.TracedList))],
     };
 
     /// <summary>The lambda variant of each slot in plan order: the operators, then the predicate of the terminal.</summary>
@@ -139,6 +141,7 @@ internal static class RulesDifferential
         Runtime.Prepended => data.Skip(1).Prepend(data[0]),
         Runtime.DefaultIfEmpty => data.DefaultIfEmpty(),
         Runtime.DispatchList => new DispatchList(data, trace),
+        Runtime.TracedList => new TracedList(data, trace),
         Runtime.Array => data,
         Runtime.List => new List<int>(data),
         Runtime.Sequence => new TracedSource(data, trace),
@@ -279,4 +282,40 @@ internal sealed class DispatchList(IEnumerable<int> items, List<string> trace) :
             return Count;
         }
     }
+}
+
+/// <summary>A user IList&lt;int&gt; that logs what it is asked, so that a program that reads a count, an item or an enumerator the BCL does not read differs in the trace.</summary>
+internal sealed class TracedList(IEnumerable<int> items, List<string> trace) : IList<int>
+{
+    private readonly int[] data = [.. items];
+
+    public int Count { get { trace.Add("l:count"); return data.Length; } }
+
+    public bool IsReadOnly => true;
+
+    public int this[int index]
+    {
+        get { trace.Add("l:item" + index); return data[index]; }
+        set => throw new NotSupportedException();
+    }
+
+    public IEnumerator<int> GetEnumerator() { trace.Add("l:get"); return ((IEnumerable<int>)data).GetEnumerator(); }
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+    public bool Contains(int item) { trace.Add("l:contains"); return Array.IndexOf(data, item) >= 0; }
+
+    public int IndexOf(int item) { trace.Add("l:indexof"); return Array.IndexOf(data, item); }
+
+    public void CopyTo(int[] array, int index) { trace.Add("l:copy"); data.CopyTo(array, index); }
+
+    public void Add(int item) => throw new NotSupportedException();
+
+    public void Clear() => throw new NotSupportedException();
+
+    public void Insert(int index, int item) => throw new NotSupportedException();
+
+    public bool Remove(int item) => throw new NotSupportedException();
+
+    public void RemoveAt(int index) => throw new NotSupportedException();
 }

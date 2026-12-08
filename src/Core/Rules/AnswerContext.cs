@@ -55,7 +55,10 @@ internal sealed class AnswerContext
 
     internal Expr SourceRef => new ParameterRef(Source);
 
-    internal Expr ValueRef => new ParameterRef(Value ?? throw new InvalidOperationException("the terminal takes no value"));
+    /// <summary>A value the rules put in the place of the terminal's own while they compile a sub-answer (the index of an ElementAt behind a Prepend is one less).</summary>
+    internal Expr? ValueOverride { get; set; }
+
+    internal Expr ValueRef => ValueOverride ?? new ParameterRef(Value ?? throw new InvalidOperationException("the terminal takes no value"));
 
     internal static TypeRef T(ElementType type) => new(type.Display);
 
