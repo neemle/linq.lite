@@ -26,6 +26,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `Iterator.SpeedOpt.cs` and `SkipTake.SpeedOpt.cs` (`IEnumerableSkipTakeIterator`: `Skip` and `Take` after `Concat`, `Union`, `UnionBy` and `Zip`): `QueryPlanner.cs` (the counters of the phase loop).
 - `DefaultIfEmpty.cs` and `Last.cs` (`TryGetLast` with a predicate over the array that `DefaultIfEmpty` returns itself: scanned from the end): `QueryPlanner.cs` (the prelude of the DefaultIfEmpty phase loop).
 - `AppendPrepend.SpeedOpt.cs` (`AppendPrepend1Iterator` and `AppendPrependN`: `GetCount`, `ToArray`, `ToList`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`) with the defaults of `Iterator.SpeedOpt.cs`: `QueryPlanner.AppendTerminals.cs`.
+- `Select.SpeedOpt.cs` and `Where.SpeedOpt.cs` (`GetCount(onlyIfCheap: false)` of the Select, Where and merged Where-Select iterators: the selectors and predicates run over every element the source yields), `Count.cs`: `QueryPlanner.cs`.
 - `Take.cs` (`TakeLast`: `TakeRangeFromEndIterator` with a countable source starts the window at the count minus n; an opaque iterator for `Last`/`ElementAt`/`Count`, kept as BCL fallback after a `Select`), `Select.SpeedOpt.cs` (`IListSelectIterator` partition: `Skip`/`Take` before the selector) and `Skip.cs`/`Take.SpeedOpt.cs` (`IListSkipTakeSelectIterator`): `QueryPlanner.cs`, `QueryPlanner.ListPartition.cs`.
 - `DefaultIfEmpty.SpeedOpt.cs` (`DefaultIfEmptyIterator`: `GetCount`, `ToArray`, `ToList`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`): `QueryPlanner.DefaultTerminals.cs`.
 - `Concat.cs` and `Concat.SpeedOpt.cs` (`Concat2Iterator`: `GetCount`, `ToArray`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`, `ConcatIterator.ToList`; the empty-array shortcuts of `Concat`): `QueryPlanner.ConcatTerminals.cs`.
@@ -68,3 +69,4 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+- `Take.cs`/`SkipTake.SpeedOpt.cs` and `OrderedEnumerable.SpeedOpt.cs` (`TryGetElementAt` of the partition iterators: an index outside the limit answers without reading the source; stream C, `Take(n).ElementAt(k)` with k >= n).

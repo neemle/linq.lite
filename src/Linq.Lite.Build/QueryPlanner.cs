@@ -246,6 +246,7 @@ internal static partial class QueryPlanner
             return true;
         }
         if (transparentShuffle == null && sampling == null && castTyped == null && castUntyped == null && TryRewriteCastDispatch(root, model, id, out replacement, out helper, out reason) is { } dispatched) return dispatched;
+        if (TryTakeBeyondElementAt(root, model, id, out replacement, out helper)) return true;
         if (TrySplitBeforeOrdering(root, model, id, out replacement, out helper, out reason)) return true;
         // CountBy and AggregateBy anywhere in the chain are replaced first by a generated method that reproduces the BCL iterator (KeyedProducerPlanner); the rest of the chain is then planned over that call.
         var producer = FindProducer(root, model);
@@ -337,6 +338,65 @@ internal static partial class QueryPlanner
         var splitModel = model.Compilation.ReplaceSyntaxTree(tree, changed).GetSemanticModel(changed);
         var splitRoot = changed.GetRoot().GetAnnotatedNodes(mark).OfType<InvocationExpressionSyntax>().Single();
         return TryRewrite(splitRoot, splitModel, id, out replacement, out helper, out reason);
+    }
+
+    // Take(n).ElementAt(k) and ElementAtOrDefault(k) with literal n >= 0 and k >= n (OrderedEnumerable.SpeedOpt.cs, SkipTake.SpeedOpt.cs, v10.0.0: every partition iterator checks the index against its limit in TryGetElementAt before it reads
+    // anything): the sequence is never enumerated, no lambda runs. What the BCL still does is what happens when the chain is built: the source and the operands of the stages are evaluated and null-checked in order, then ElementAt throws
+    // ArgumentOutOfRangeException("index") or ElementAtOrDefault returns default. Only stages whose arguments are lambdas (never null) and the inner operand of a join are planned this way.
+    private static bool TryTakeBeyondElementAt(InvocationExpressionSyntax root, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper)
+    {
+        replacement = null; helper = null;
+        if (model.GetSymbolInfo(root).Symbol is not IMethodSymbol { Name: "ElementAt" or "ElementAtOrDefault" } terminal || !IsLinq(terminal)) return false;
+        var spine = new List<(InvocationExpressionSyntax Call, IMethodSymbol Method)>();
+        ExpressionSyntax cursor = root;
+        while (true)
+        {
+            cursor = Unparenthesized(cursor);
+            if (cursor is not InvocationExpressionSyntax call || IsOverridden(call) || model.GetSymbolInfo(call).Symbol is not IMethodSymbol method || !IsLinq(method) || method.ContainingType.ToDisplayString() != "System.Linq.Enumerable" || call.Expression is not MemberAccessExpressionSyntax) break;
+            spine.Add((call, method));
+            if (ReceiverOf(call, method) is not { } received) return false;
+            cursor = received;
+        }
+        spine.Reverse();
+        if (spine.Count < 3 || spine[^1].Method.Name is not ("ElementAt" or "ElementAtOrDefault") || spine[^2].Method.Name != "Take") return false;
+        IEnumerable<ArgumentSyntax> ArgumentsOf(int at) => spine[at].Method.ReducedFrom != null ? spine[at].Call.ArgumentList.Arguments : spine[at].Call.ArgumentList.Arguments.Skip(1);
+        var elementArgs = ArgumentsOf(spine.Count - 1).ToList();
+        var takeArgs = ArgumentsOf(spine.Count - 2).ToList();
+        if (elementArgs.Count != 1 || takeArgs.Count != 1 || takeArgs[0].Expression is not LiteralExpressionSyntax { Token.Value: int limit } || elementArgs[0].Expression is not LiteralExpressionSyntax { Token.Value: int index } || limit < 0 || index < limit) return false;
+        if (spine[^1].Method.Parameters.Last().Type.SpecialType != SpecialType.System_Int32 || spine[^2].Method.Parameters.Last().Type.SpecialType != SpecialType.System_Int32) return false;
+        bool Plain(ITypeSymbol type) => UsableType(type) && !type.IsAnonymousType && !ContainsTypeParameter(type);
+        static bool ContainsTypeParameter(ITypeSymbol type) => type is ITypeParameterSymbol || type is IArrayTypeSymbol array && ContainsTypeParameter(array.ElementType) || type is INamedTypeSymbol named && (named.TypeArguments.Any(ContainsTypeParameter) || named.TypeArguments.Any(t => t.IsAnonymousType));
+        string Name(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var sourceType = model.GetTypeInfo(cursor).Type;
+        if (sourceType == null || !Plain(sourceType) || model.GetTypeInfo(root).Type is not { } resultType || !Plain(resultType)) return false;
+        var parameters = new List<string> { $"{Name(sourceType)} __source" };
+        var arguments = new List<string> { SourceText(cursor) };
+        var checks = new List<string> { $"global::System.ArgumentNullException.ThrowIfNull(__source, \"{(spine[0].Method.ReducedFrom ?? spine[0].Method).Parameters[0].Name}\");" };
+        for (var at = 0; at < spine.Count - 2; at++)
+        {
+            var method = spine[at].Method; var args = ArgumentsOf(at).ToList();
+            if (args.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return false;
+            switch (method.Name)
+            {
+                case "Where" or "Select" or "SelectMany" or "GroupBy" or "Distinct":
+                    if (args.Any(a => a.Expression is not LambdaExpressionSyntax) || method.Name == "Distinct" && args.Count != 0 || method.Name == "GroupBy" && args.Count is < 1 or > 3 || method.Name is "Where" or "Select" && args.Count != 1 || method.Name == "SelectMany" && args.Count is < 1 or > 2) return false;
+                    break;
+                case "Skip" or "Take":
+                    if (args.Count != 1 || args[0].Expression is not LiteralExpressionSyntax { Token.Value: int }) return false;
+                    break;
+                case "Join" or "GroupJoin" or "LeftJoin":
+                    if (args.Count != 4 || args.Skip(1).Any(a => a.Expression is not LambdaExpressionSyntax) || args[0].Expression is LambdaExpressionSyntax || args[0].Expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(n => IsFrameworkLinq(model.GetSymbolInfo(n).Symbol)) || model.GetTypeInfo(args[0].Expression).Type is not { } innerType || !Plain(innerType)) return false;
+                    parameters.Add($"{Name(innerType)} __inner{at}");
+                    arguments.Add(args[0].Expression.ToString());
+                    checks.Add($"global::System.ArgumentNullException.ThrowIfNull(__inner{at}, \"inner\");");
+                    break;
+                default: return false;
+            }
+        }
+        var body = spine[^1].Method.Name == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\");" : "return default!;";
+        helper = $"internal static {Name(resultType)} Query{id}({string.Join(", ", parameters)}) {{ {string.Join(" ", checks)} {body} }}";
+        replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
+        return true;
     }
 
     private static ExpressionSyntax? ReceiverOf(InvocationExpressionSyntax call, IMethodSymbol method) =>
@@ -904,7 +964,10 @@ internal static partial class QueryPlanner
         // Any of Select stages only over an array or List: the BCL answers from the count and never calls a selector (GetCount(onlyIfCheap: true) of the Select iterators). Count of them calls every selector, then answers the count.
         var anyCheap = terminal == "Any" && steps[^1].Args.Count == 0 && !headIsGrouped && rootIsIndexed && steps.Count >= 2 && steps.Take(steps.Count - 1).All(PlainStage) && selectTail == steps.Count - 1;
         var selectCount = terminal == "Count" && !longCount && steps[^1].Args.Count == 0 && !headIsGrouped && rootIsIndexed && steps.Count >= 2 && steps.Take(steps.Count - 1).All(PlainStage) && selectTail == steps.Count - 1;
-        if (terminal is "Any" or "Count" && steps[^1].Args.Count == 0 && steps.Any(s => s.Method.Name == "Select") && !countAnyOk && !manySelect && !(midRun && terminal == "Count" && (midRunEnd == steps.Count - 2 && steps[^2].Method.Name == "Select" || midRunEnd == steps.Count - 1 && midStageDirect)) && !(terminal == "Any" && IsOrderStage(steps[^2]) && steps.Take(steps.Count - 1).Any(s => s.Method.Name == "Where")))
+        // Count of Where and Select stages over a source that is not an array or a List<T> (Select.SpeedOpt.cs, Where.SpeedOpt.cs: every GetCount(onlyIfCheap: false) of a Select iterator, of a Where iterator and of the merged Where-Select ones runs the
+        // selectors and predicates over the elements it enumerates, so the loop that reads the source and counts is the same calls in the same order).
+        var countByEnumeration = terminal == "Count" && !headIsGrouped && steps.Take(steps.Count - 1).All(PlainStage);
+        if (terminal is "Any" or "Count" && steps[^1].Args.Count == 0 && steps.Any(s => s.Method.Name == "Select") && !countAnyOk && !manySelect && !(midRun && terminal == "Count" && (midRunEnd == steps.Count - 2 && steps[^2].Method.Name == "Select" || midRunEnd == steps.Count - 1 && midStageDirect)) && !(terminal == "Any" && IsOrderStage(steps[^2]) && steps.Take(steps.Count - 1).Any(s => s.Method.Name == "Where")) && !countByEnumeration)
         {
             reason = "BCL may skip selector evaluation for this terminal";
             return false;
