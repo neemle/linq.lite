@@ -127,14 +127,16 @@ try
     var shardDirectory = args.Length == 3 ? Path.GetFullPath(args[2]) : Path.Combine(artifacts, "shards");
     // The corpus is partitioned by case file: a file that declares an entry method called from Program.cs is a case file, owned by the shard that the hash of its relative path selects (stable, no table to maintain);
     // every other file (Program.cs, the strict-set host, support types) is compiled into every shard and its sites are owned by shard 1.
+    static bool IsRegistryFile(string file) => file == "Program.cs" || file.StartsWith("Registry", StringComparison.Ordinal) && file.EndsWith(".cs", StringComparison.Ordinal) && !file.Contains('/');
     List<(string File, string[] Entries, int Shard)> Partition()
     {
-        var program = File.ReadAllText(Path.Combine(corpusDir, "Program.cs"));
+        // The entry calls are in Program.cs and in the registry files of the streams (RegistryA.cs, RegistryB.cs, RegistryC.cs): they are all base files.
+        var program = string.Concat(Directory.EnumerateFiles(corpusDir, "*.cs", SearchOption.TopDirectoryOnly).Where(f => IsRegistryFile(Path.GetFileName(f))).OrderBy(f => f, StringComparer.Ordinal).Select(File.ReadAllText));
         var result = new List<(string, string[], int)>();
         foreach (var file in Directory.EnumerateFiles(corpusDir, "*.cs", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(corpusDir, f).Replace('\\', '/')).OrderBy(f => f, StringComparer.Ordinal))
         {
             var text = File.ReadAllText(Path.Combine(corpusDir, file));
-            var entries = file == "Program.cs" ? [] : Regex.Matches(text, @"\bstatic void (\w+)\(\)").Select(m => m.Groups[1].Value).Where(name => Regex.IsMatch(program, @"\b" + name + @"\(\);")).Distinct().ToArray();
+            var entries = IsRegistryFile(file) ? [] : Regex.Matches(text, @"\bstatic void (\w+)\(\)").Select(m => m.Groups[1].Value).Where(name => Regex.IsMatch(program, @"\b" + name + @"\(\);")).Distinct().ToArray();
             var shard = entries.Length == 0 ? 1 : 1 + (int)(BitConverter.ToUInt32(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(file)), 0) % ShardCount);
             result.Add((file, entries, shard));
         }
@@ -168,7 +170,7 @@ try
             var target = Path.Combine(shardFixtureDirectory, part.File);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             var text = File.ReadAllText(Path.Combine(corpusDir, part.File));
-            if (part.File == "Program.cs") foreach (var name in removed) text = Regex.Replace(text, @"\b" + name + @"\(\);", "");
+            if (IsRegistryFile(part.File)) foreach (var name in removed) text = Regex.Replace(text, @"\b" + name + @"\(\);", "");
             File.WriteAllText(target, text);
         }
         // The two builds are independent processes; they run side by side.
