@@ -125,6 +125,8 @@ internal static partial class QueryPlanner
         replacement = null; helper = null; reason = string.Empty;
         if (longCount || sourceType is not IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Int32 } || terminal is not ("Count" or "Any" or "All" or "First" or "FirstOrDefault")) return false;
         if (model.Compilation.Options is CSharpCompilationOptions { CheckOverflow: true }) return false;
+        // A checked or unchecked region changes what the arithmetic of the lambda does (the lambda keeps it when it moves into a helper); the vector code is the default arithmetic only.
+        if (cursor.Ancestors().Any(a => a is CheckedExpressionSyntax or CheckedStatementSyntax)) return false;
         // Either the terminal carries the predicate, or one Where in front of it does (Where(p).Count(), Where(p).Any(), Where(p).First()).
         var last = steps[^1];
         ExpressionSyntax? predicate;
