@@ -256,7 +256,7 @@ internal static class Bench
     private static string F(double value, int digits = 1) => value.ToString("F" + digits, CultureInfo.InvariantCulture);
     private static string Ratio(double top, double bottom) => bottom <= 0 ? "-" : F(top / bottom, 2) + "x";
 
-    internal sealed record Counts(string Status, Dictionary<string, double> Library, Dictionary<string, double> Plain, IReadOnlyList<string>? Failures = null);
+    internal sealed record Counts(string Status, Dictionary<string, double> Library, Dictionary<string, double> Plain, IReadOnlyList<string>? Failures = null, IReadOnlyList<string>? Readings = null);
     internal sealed record StaticCounts(string Status, long LibraryInstructions, int LibrarySymbols, long PlainInstructions, int PlainSymbols, List<(string Name, long Instructions)> Helpers);
 
     internal static string Report(BenchRun library, BenchRun plain, Counts dynamic, StaticCounts stat, IReadOnlyDictionary<string, string> facts, IReadOnlyList<string> failures, IReadOnlyDictionary<string, SiteStatus>? statuses = null, IReadOnlyList<string>? evidenceFailures = null, Previous? previous = null, bool previousRequested = false)
@@ -344,6 +344,8 @@ internal static class Bench
             text.AppendLine("|---|---|---|---|");
             foreach (var row in library.Rows.Where(r => dynamic.Library.ContainsKey(r.Name) && dynamic.Plain.ContainsKey(r.Name)))
                 text.AppendLine($"| {row.Name} | {F(dynamic.Library[row.Name], 0)} | {F(dynamic.Plain[row.Name], 0)} | {Ratio(dynamic.Plain[row.Name], dynamic.Library[row.Name])} |");
+            foreach (var reading in dynamic.Readings ?? [])
+                text.AppendLine().AppendLine("Raw reading clamped: " + reading);
         }
         text.AppendLine();
         text.AppendLine($"Static count (machine instructions in the compiled binary, disassembled with objdump; no run involved): {stat.Status}");
