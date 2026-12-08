@@ -939,8 +939,8 @@ internal static partial class QueryPlanner
         // (so it never calls a comparer either): without a comparer the Distinct stage has no effect on these terminals.
         var distinctFirstOnly = steps.Count == 2 && steps[0].Method.Name == "Distinct" && steps[0].Args.Count == 0 && terminal is "Any" or "First" or "FirstOrDefault" && steps[1].Args.Count == 0;
         var secondFirst = steps.FindIndex(s => s.Method.Name is "Intersect" or "Except" or "IntersectBy" or "ExceptBy");
-        if (secondFirst >= 0 && (steps.Any(s => s.Method.Name is "Take" or "TakeWhile" or "TakeLast") || terminal is "ElementAt" or "ElementAtOrDefault"))
-        { reason = "the second sequence is consumed on the first MoveNext, and a Take, TakeWhile, TakeLast or an invalid ElementAt index can end the query before that (BCL fallback)"; return false; }
+        // The second sequence of Except, Intersect, ExceptBy and IntersectBy is read on the first MoveNext of the iterator (ExceptIterator, IntersectIterator): a Take or TakeLast of zero or less after the stage, and an
+        // ElementAt with a negative index, answer without ever enumerating it, so the set is built behind a guard for each of them (below), in the order the iterators would reach their first MoveNext.
         var manyCount = steps.Count(s => s.Method.Name == "SelectMany");
         // SelectMany anywhere among Where, Select, SelectMany and at most two joins (nested loops: every stage jumps to the end of the loop body it is in, see loopsOpened), or alone as the first stage with anything after it.
         var manyNested = manyCount != 0 && (steps.Take(steps.Count - 1).All(s => s.Method.Name is "Where" or "Select" or "SelectMany" or "Join" or "LeftJoin" or "GroupJoin" or "GroupBy" or "Take" or "TakeWhile" || s.Method.Name == "Concat" && joinConcat)) && !steps.Select((s, k) => s.Method.Name == "Take" && steps.Skip(k + 1).Any(q => q.Method.Name == "SelectMany")).Any(b => b) && (joinAt < 0 && !steps.Take(steps.Count - 1).Any(s => s.Method.Name is "Join" or "LeftJoin" or "GroupJoin") || steps.Take(joinAt < 0 ? 0 : joinAt).All(LoopPrefixStage));
@@ -1330,7 +1330,9 @@ internal static partial class QueryPlanner
                 // The outermost stage reads its second sequence first (BCL: each iterator reads its own on its first MoveNext, outermost first).
                 var intSetText = name == "Intersect" && intElements && !midRun ? $"global::LinqLiteIntSet.ForIntersect(__arg{i}_0)"
                     : name == "Except" && intSetOverFirst ? $"global::LinqLiteIntSet.ForExcept(__source, __arg{i}_0)" : null;
-                setBuilding.Insert(0, intSetText != null ? $"var __set{i} = {intSetText};\n" : $"var __set{i} = new {setOf}(__arg{i}_0{(comparer.Length == 0 ? string.Empty : ", " + comparer)});\n");
+                var endsEarly = string.Join(" || ", steps.Select((q, j) => (q, j)).Where(t => t.j > i && t.j >= runLength && t.j < steps.Count - 1 && t.q.Method.Name is "Take" or "TakeLast" && t.q.Args.Count == 1).Select(t => $"__arg{t.j}_0 <= 0"));
+                if (endsEarly.Length != 0) takeCount++;
+                setBuilding.Insert(0, (endsEarly.Length != 0 ? $"if ({endsEarly}) goto __done;\n" : string.Empty) + (intSetText != null ? $"var __set{i} = {intSetText};\n" : $"var __set{i} = new {setOf}(__arg{i}_0{(comparer.Length == 0 ? string.Empty : ", " + comparer)});\n"));
             }
             if (name == "Prepend" && !midRun) tailPrepends.Insert(0, $"__result.Add(__arg{i}_0);\n");
             if (name == "Append" && !midRun) tailAppends.AppendLine($"__result.Add(__arg{i}_0);");
