@@ -7,6 +7,7 @@ internal static partial class Program
         BatchB2();
         BatchB3();
         BatchB4();
+        BatchB5();
         BatchB6();
     }
 }
