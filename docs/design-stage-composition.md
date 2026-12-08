@@ -353,8 +353,10 @@ the BCL order:
 `source.GetType() == typeof(List<T>)` and takes a span path, otherwise the enumerator path. The ReflectionGate of
 `eng/scripts/Verify.cs` bans `System.Object::GetType` in an assembly (`Banned`) and the call `GetType(` in rewritten
 sources (`ScanSource`); `typeof(...)` alone is not banned. So generated code never calls `GetType()`. (The `Fill` of
-`QueryPlanner.ListPartition.cs` on `main` still emits `__plist.GetType() == typeof(List<T>)`; the DEV must confirm
-whether a corpus site reaches it. The new rules do not carry it over.) The rung is compiled per source class:
+`QueryPlanner.ListPartition.cs` on `main` emits `__plist.GetType() == typeof(List<T>)` for `ToArray` and `ToList` over a window
+that has no projection; the DEV confirmed 26 helpers of BatchA1 contain `GetType(`. The gate did not see it because it scans only the
+`*.rewritten.cs` files, never the helper source that the host compiles in memory (`Program.cs`, and the shard run of `Verify.cs`).
+This is tracked as a bug; PR G below heals the gate and the emission.) The rung is compiled per source class:
 
 | Source class | Compiled form | Why it equals the BCL |
 |---|---|---|
@@ -363,7 +365,9 @@ whether a corpus site reaches it. The new rules do not carry it over.) The rung 
 | `List<T>` and user code runs in the loop (a predicate, a comparer, `Equals` of a user type) | the enumerator loop (`foreach` over the `List<T>`, version check kept) only when the front proves the user code cannot change the list (`PureLambda`-style facts); otherwise **declined** | the span path never checks the version and the enumerator path does; they differ exactly when the callback mutates the list, and which one the BCL takes depends on the exact type, which cannot be asked without `GetType` |
 | anything else | the `IEnumerable<T>` enumerator loop (F1 applies) | the BCL takes the enumerator path for every type that is not exactly `T[]` or `List<T>` |
 
-The third row is the fallback F4 of section 12, with the BCL reason `Enumerable.TryGetSpan` and the repository reason that the
+The helpers of the new pipeline contain no `GetType` at all, and the corpus keeps rows for `List<T>` subclasses, `T[]` held as a
+covariant array and a re-implemented `IList<T>` so that the rung is exercised in PR 2 (the terminals with a span rung), PR 4 (the
+window copies of `IListSkipTakeIterator.Fill`, `TakeLast`) and PR 5 (`Range`/`Repeat` `CopyTo`, `ToList`). The third row is the fallback F4 of section 12, with the BCL reason `Enumerable.TryGetSpan` and the repository reason that the
 exact-type test is not expressible under the ReflectionGate. The dry run (15.5) measures how many sites in the consumers it costs.
 
 ### 3.5 Elisions: what the old planner does beyond the BCL
@@ -435,7 +439,8 @@ file); "Hooks" are the construction overrides; "Answers" are the `Iterator.Speed
 | Join, LeftJoin, RightJoin, GroupJoin | Join.cs `JoinIterator`, LeftJoin.cs, RightJoin.cs, GroupJoin.cs `GroupJoinIterator` (compiler iterators), Lookup.cs `CreateForJoin` | argument checks at call time | none (every terminal enumerates) | `Prepare` + `Level` (RightJoin: drives the inner, `Prepare` builds from the prefix plan) |
 | GroupBy | Grouping.cs `GroupByIterator`, `GroupByResultIterator`, Grouping.SpeedOpt.cs, Lookup.cs `Create` | | `ToArray`, `ToList`, `GetCount(false)` builds the lookup and calls no result selector, `GetCount(true) == -1` | `Buffer(lookup)` + `Level` |
 | SelectMany | SelectMany.cs, SelectMany.SpeedOpt.cs | | per class | `Level` |
-| TakeWhile, SkipWhile, SkipLast, TakeLast | Take.cs, Skip.cs (compiler iterators, `TakeRangeFromEndIterator`) | | none | `Pipe` / `Buffer` + `Tail` |
+| TakeWhile, SkipWhile, SkipLast | Take.cs, Skip.cs (compiler iterators) | | none | `Pipe` / `Buffer` + `Tail` |
+| TakeLast | Take.cs `TakeRangeFromEndIterator` (a compiler iterator; TakeLast.cs does not exist in v10.0.0) | the empty-array form for a count of zero or less | none | `Buffer(queue)` + `Tail`, or the countable-source form; registered with Skip/Take in PR 4 |
 | Cast, OfType | Cast.cs, Cast.SpeedOpt.cs `CastICollectionIterator`, OfType.cs | source returned itself when already `IEnumerable<T>` | `GetCount`, `ToArray`, `ToList`, picks, `Contains` of the collection iterator | `RuntimeDispatch` source |
 | Range, Repeat, Empty | Range.cs, Range.SpeedOpt.cs `RangeIterator`, Repeat.cs, Repeat.SpeedOpt.cs `RepeatIterator`, Enumerable.cs `Empty` | `Select` hook gives `RangeSelectIterator`; `Skip`/`Take` hooks | all answers, IList | leaf |
 | CountBy, AggregateBy | CountBy.cs, AggregateBy.cs (compiler iterators over a dictionary) | | none | `Prepare` (first element) + `Buffer(dictionary)` + `Level` |
@@ -861,6 +866,14 @@ scans) are in the LINQ-100 comment.
   yet**: today `TryVectorPredicate` and `TryChunkCount` run before the pair terminals, and a dispatch placed in front of them would
   take `Where(p).Count()` over an `int[]` and lose the vector elision. So the line is placed directly after those calls; the PR that
   moves an elision (2 for the vector rule, 7c for the chunk count) deletes the old call and the line moves up to where it was. The
+  The dispatch line also sits **below the two Reverse blocks** at the top of `TryRewriteCore` (the `Reverse().First()` -> `Last()` and
+  `Reverse().Select(...).First()` rewrites), which change the local `steps` and `terminal`. The plan reader therefore **reads the
+  original syntax and the semantic model of `root` only, never `steps`, `terminal`, `syntheticArguments` or any other local of
+  `TryRewriteCore`**: before PR 6a a chain with `Reverse` is not registered, the new pipeline declines it, and the old code continues
+  with its rewritten locals; from PR 6a the new pipeline handles `Reverse` from the syntax and the old blocks are deleted in the same PR
+  (if they were still present they would run first and do nothing the new pipeline reads). The one old structure the reader does
+  consult is the existing `SourceText`/`IsOverridden` pair for a node already rewritten as a nested terminal (2.6), as an
+  `ExpressionSource`; it is the old planner's own function and disappears with it in PR 10. The
   pre-passes that run before `TryRewriteCore` (the shuffle and cast dispatch, `TryTakeBeyondElementAt`, `TrySplitBeforeOrdering`,
   the producer and nested-terminal handling) keep running first, so a chain they transform is never seen by the new pipeline in a
   half-rewritten state; each is deleted by the PR that registers what it handles.
@@ -877,8 +890,8 @@ scans) are in the LINQ-100 comment.
   Concat, so it goes with PR 4; `RangeTerminals` needs Skip/Take, so PR 5.
 - **`QueryPlanner.ListPartition.cs` does not go in one PR.** It holds: the source taxonomy (`IsListType`, `IsUserSealedIList`,
   `IsIListClass`, ...) and `NonGenericOfType`, which the new front needs and which the Cast gate (`castIterator`, `parameters`)
-  still calls: **moved to the Roslyn front in PR 1c** with the old callers rewired; `TryRewriteListPartition` and its terminals:
-  **PR 4**; `PartitionWindow`, `MidRunHeader`, `MidRunHeaderGuarded`, `IsTripleZip` and the `midRun` block of `TryRewriteCore`,
+  still calls: **moved to the Roslyn front in PR 1c** with the old callers rewired; `TryRewriteListPartition` and its terminals, with the `TakeLast` runs it handles (so `TakeLast` is registered in PR 4, not
+  PR 9): **PR 4**; `PartitionWindow`, `MidRunHeader`, `MidRunHeaderGuarded`, `IsTripleZip` and the `midRun` block of `TryRewriteCore`,
   which serve the Append/Concat/Union/Zip/Chunk phase loop **and** the windows in front of it: deleted with the **last** of those
   families, **PR 7c**, which is also where the file disappears. `PartitionWindow` also feeds `WindowConcatTerminals` and the
   mid-run code, so PR 4 cannot delete it.
@@ -887,7 +900,7 @@ scans) are in the LINQ-100 comment.
   slice runs through `linq-runner`.
 - **Acceptance per PR:** the corpus rows of the family run Baseline against Soft with equal output and allocation not above plain;
   a site that was `Compiled` stays `Compiled` (11.4); the fallback count does not rise; the instruction gate holds; the notices for
-  the ported BCL files are in the same PR; the ReflectionGate stays clean (no emitted `GetType`, section 3.4).
+  the ported BCL files are in the same PR; the ReflectionGate is clean over both the `*.rewritten.cs` files and the generated helper source (no emitted `GetType`, section 3.4).
 
 ### 10.2 The chain is strictly serial
 
@@ -907,6 +920,7 @@ families; C: SelectMany, joins, GroupBy, ordering; B: the Runtime types and the 
 | PR | Lands (final) | Deletes in the same PR | Needs | Lane |
 |---|---|---|---|---|
 | 0 | this document; the freeze decision on LINQ-100 | | | |
+| G | gate-heal (10.3a): the ReflectionGate scans the generated helper source too, with a planted-violation control; the `Fill` emission and any other emitted `GetType(` fixed by the rule of 3.4 | | | B or C |
 | 1a | `src/Core`, `src/Roslyn`, `src/Emit`, `src/Runtime`, `src/Package` project files, the test projects, the Composer dependency (pinned 0.7.1) with its notices entry, the dependency-direction test with its planted-violation control | | LINQ-16 (a restore path and lockfile for packages; the tree is package-free today) | A |
 | 1b | the `Program` language and its interpreter test, `ComposerLowering`, `NameAllocator`, `LabelAllocator`, `EmittedQuery`, the contract document `docs/emitter-api.md` and `ContractVersion` 1, the lowering property tests, one trivial site built by `PlanBuilder` in the tests; the measurements of 8.7 | | 1a | A |
 | 1c | the Roslyn front: `PlanReader`, `SourceClassifier` (taxonomy and `NonGenericOfType` moved), `OperandPolicy` (`PureOperands.cs` moved), `LambdaSlots` + `LambdaInliner` moved, nested sites (2.6), type parameters (8.1); a dry-run report field naming the BCL class chain of every site | `QueryPlanner.PureOperands.cs`; the moved taxonomy in `ListPartition.cs` | 1b | A |
@@ -914,7 +928,7 @@ families; C: SelectMany, joins, GroupBy, ordering; B: the Runtime types and the 
 | 2 | stream terminals and numeric rules: `Sum`, `Min`, `Max`, `Average`, `Aggregate`, `All`, `Single*`, `MinBy`, `MaxBy`, `ToHashSet`, `ToDictionary`, `SequenceEqual`, `ToLookup`; the vector elision | `QueryPlanner.Vector.cs`, `SequenceEqualTerminal.cs`; the old call of `TryVectorPredicate` (the dispatch line moves up) | 1d | B (elision), A |
 | 3a | `Append`, `Prepend`, `DefaultIfEmpty` with `Phases` and the empty-array forms; the measured consumer-shape example of 3.3 | `AppendTerminals`, `DefaultTerminals`, `SelectAppendTerminals`; the Append, Prepend and DefaultIfEmpty arms of `StageTerminals` and `SelectStageTerminals` | 2 | A |
 | 3b | `Concat2`/`ConcatN`, `ConcatIterator.ToList`, `Select` over `IList` and enumerable sources with Concat | `ConcatTerminals`, `ConcatManyTerminals`, `SelectStageTerminals`, `StageTerminals` | 3a | A |
-| 4 | `Skip`, `Take`, `Take(Range)`, `IListSkipTake`, `IEnumerableSkipTake`, skip-take select, hooks on every registered node, the `Index` overloads of `ElementAt` | `WindowConcatTerminals`, `TryRewriteListPartition` and its terminals, the range and `ElementAt(Index)` blocks | 3b | A |
+| 4 | `Skip`, `Take`, `Take(Range)`, **`TakeLast`** (the whole `TakeRangeFromEndIterator` rule: the count of a countable source, the queue otherwise; `TryRewriteListPartition` and `PartitionWindow` handle `TakeLast` runs over arrays and lists, so it must be registered before they go), `IListSkipTake`, `IEnumerableSkipTake`, skip-take select, hooks on every registered node, the `Index` overloads of `ElementAt` | `WindowConcatTerminals`, `TryRewriteListPartition` and its terminals, the range and `ElementAt(Index)` blocks | 3b | A |
 | 5 | `Range`, `Repeat`, `Empty`, `RangeSelect` | `RangeTerminals` | 4 | A |
 | 6a | `Reverse` | `ReverseTerminals` and the two Reverse blocks of `TryRewriteCore` | 5 | A |
 | 6b | `OrderBy`, `ThenBy`, `Order*`, `SkipTakeOrdered`, scan answers, the key-packing elision | the ordering blocks that become unreachable | 6a | C (B: elision) |
@@ -926,7 +940,7 @@ families; C: SelectMany, joins, GroupBy, ordering; B: the Runtime types and the 
 | 8b | `Join`, `LeftJoin`, `RightJoin` (`Prepare`, `Level`, nesting, the int-table elision; Runtime `Lookup`, `IntTable`) | the join arms, `TryTakeBeyondElementAt` | 8a | C (B: Runtime types, elision) |
 | 8c | `GroupJoin` | the GroupJoin arms | 8b | C |
 | 8d | `GroupBy` and its forms after a join or a GroupBy; the key-bitmap elision of #65 (Runtime `Grouping`) | `TrySplitBeforeOrdering`, the group arms | 8c | C (B: elision, types) |
-| 9 | `TakeWhile`, `SkipWhile`, `SkipLast`, `TakeLast`, `Cast`, `OfType` with `RuntimeDispatch`, `CountBy`, `AggregateBy`, `Shuffle` (it may split by family when its size asks for it) | `CastDispatch`, `KeyedProducerPlanner`, `Shuffle`, the Cast gate | 8d | A (C: CountBy, AggregateBy) |
+| 9 | `TakeWhile`, `SkipWhile`, `SkipLast`, `Cast`, `OfType` with `RuntimeDispatch`, `CountBy`, `AggregateBy`, `Shuffle` (it may split by family when its size asks for it) | `CastDispatch`, `KeyedProducerPlanner`, `Shuffle`, the Cast gate | 8d | A (C: CountBy, AggregateBy) |
 | 10 | deletion only: what remains of `QueryPlanner.cs`; `TryRewrite` calls `SiteCompiler` and nothing else; notices sweep; documents of the old flow updated | the old planner | 9 | A |
 
 The old shared loop in `TryRewriteCore` is one function whose arms for an operator are unreachable only when every operator that can
@@ -935,12 +949,40 @@ where old code outlives the PR that makes it redundant, and it is old code, not 
 family, not by file: a family that is still too large splits by operator, never by half of an operator (a rules file with its ladders and
 its tests lands whole).
 
+### 10.3a Before the chain, and ahead of the families
+
+**PR G (gate-heal), independent, before PR 1a; lane B or C writes it, the writer merges it.** It makes the ReflectionGate scan the helper
+source that the host generates and compiles in memory (the host writes it as a file under the shard's output so that the existing
+`*.rewritten.cs` scan, or an added scan of the helper file, covers it) with a planted-violation control, and it fixes the emission that
+the healed gate then finds (the `Fill` of `ListPartition.cs`, and any other `GetType(` in the helpers of BatchA1) by the rule of 3.4. It is
+a bug fix of old code, tracked as the new bug; it is the one edit of the old planner outside the writer's chain and is allowed
+because it precedes the freeze. It adds nothing that a later PR deletes beyond what PR 4 removes with the old file anyway.
+
+**Lane B branches land ahead of their consumers.** A late lane B branch would stall the serial chain, so each consumer PR starts only when
+its B branch is *ready*: reviewed, its unit and trace tests green, run once on hosted CI as a draft PR, rebased on the current main. The
+order, one branch per row, each a PR ahead of its consumer:
+
+| B branch | Contents | Ready before |
+|---|---|---|
+| B1 | Runtime `ArrayBuilder`, the vector elision rules file | PR 1d (the array builder), PR 2 (the vector elision) |
+| B2 | the key-packing elision for ordering; Runtime set types | PR 6b, PR 6c |
+| B3 | the chunk-count elision; the int-set union elision | PR 7a, PR 7c |
+| B4 | Runtime `Lookup`, `IntTable`; the join int-table elision | PR 8b |
+| B5 | Runtime `Grouping`; the key-bitmap elision (#65) | PR 8d |
+
+**PR 6b (ordering) has a pre-review step before it starts.** The ordering code is the most tangled part of the old loop (`bufferStart`,
+`bufferCount`, `compositeKey`, `orderedScan`, `orderScanMulti`, `directOrderedFirst`, `directOrderedCount`, `tailSelects`,
+`whereAfterOrdering`, `countAfterOrdering`, the buffer and prefix operation lists). Before the PR is opened, lane C writes a flag-to-rule
+table (every old flag and branch of the ordering path mapped to a rule of `OrderedIterator`, `SkipTakeOrderedIterator`, a ladder rung or
+an elision, or marked as a behaviour the BCL does not have and must go), and the TL reviews it against the code. It is recorded on
+LINQ-100; the PR then implements the table and nothing outside it.
+
 ### 10.4 Lanes and who writes what
 
 The writer lane of the chain makes every `QueryPlanner*.cs` edit and every merge, in the order of the table. Lane B writes the files that
 do not touch the old planner (Runtime types with their unit tests, and the elision rules files with their trace tests) on branches that
 the PR owner takes into the family PR, so that the elision that replaces an old fast path lands in the same PR and the benchmark and
-instruction gates do not move. Lane C reviews and co-authors the loop-owner families (6b, 8a to 8d) in the same way. Whether the
+instruction gates do not move (10.3a gives the order). Lane C reviews and co-authors the loop-owner families (6b, 8a to 8d) in the same way. Whether the
 branches are co-authored commits or a hand-over of files is a process choice for the orchestrator; the rule is that no lane other than
 the writer edits the old planner.
 
