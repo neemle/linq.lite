@@ -14,7 +14,8 @@ internal sealed record CollectionSpec(StaticSource Source, string Shape, int Shi
 
     public string TerminalName => Neemle.LinqLite.Core.Rules.Registry.TerminalName(Plan().Terminal);
 
-    public Runtime[] Runtimes => new PlanSpec(Source, "", 0, "Count", 0).Runtimes;
+    // A List static type can hold a subclass that reimplements the interface Count, and so can an opaque one.
+    public Runtime[] Runtimes => [.. new PlanSpec(Source, "", 0, "Count", 0).Runtimes, .. Source is StaticSource.List or StaticSource.OpaqueEnumerable or StaticSource.OpaqueIList ? new[] { Runtime.DispatchList } : []];
 
     private static ElementType Of(string name) => new(name);
 
@@ -178,7 +179,7 @@ internal sealed record SequenceSpec(StaticSource Source, string Second, bool Com
 {
     public override string ToString() => $"{Source} second {Second}{(Comparer ? " comparer" : "")} variant {Variant}";
 
-    public Runtime[] Runtimes => new PlanSpec(Source, "", 0, "Count", 0).Runtimes;
+    public Runtime[] Runtimes => [.. new PlanSpec(Source, "", 0, "Count", 0).Runtimes, .. Source is StaticSource.List or StaticSource.OpaqueEnumerable or StaticSource.OpaqueIList ? new[] { Runtime.DispatchList } : []];
 
     public QueryPlan Plan() => PlanBuilder.From(new PlanSpec(Source, "", 0, "Count", 0).PlanSource).SequenceEqual(Comparer);
 

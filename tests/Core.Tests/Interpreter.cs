@@ -163,6 +163,9 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         _ => new InvalidOperationException("Sequence contains more than one element"),
     };
 
+    // The static type of an operand: a member read on a List<T> is the concrete Count, on an interface the interface member (a subclass can reimplement it).
+    private static string StaticType(Expr expression) => expression switch { ParameterRef parameter => parameter.Parameter.Type.Display, LocalRef local => local.Local.Type.Display, _ => "" };
+
     private static object? Default(TypeRef type) => type.Display switch
     {
         "int" => 0,
@@ -192,7 +195,7 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         Conditional choice => Eval(choice.Condition) is true ? Eval(choice.WhenTrue) : Eval(choice.WhenFalse),
         CallSlot call => slots(call.Slot, call.Arguments.Select(Eval).ToArray()),
         ReadAt read => ((IList<int>)Eval(read.Source)!)[(int)Eval(read.Index)!],
-        ReadCount count => Eval(count.Source) switch { HashSet<object?> set => set.Count, var other => ((ICollection<int>)other!).Count },
+        ReadCount count => Eval(count.Source) switch { HashSet<object?> set => set.Count, List<int> list when StaticType(count.Source).StartsWith("global::System.Collections.Generic.List<", StringComparison.Ordinal) => list.Count, var other => ((ICollection<int>)other!).Count },
         SlotRef => new object(),
         NewArray created => new int[(int)Eval(created.Length)!],
         NewList => new List<int>(),

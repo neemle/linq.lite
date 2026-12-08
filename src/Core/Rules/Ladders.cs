@@ -217,7 +217,15 @@ internal static class Ladders
             prologue.Add(c.Builder.DeclareLocal(span, new ListAsSpan(c.SourceRef, element)));
             source = new LocalRef(span);
         }
-        var folded = ProducerFold.Fold(c.Builder, new Enumerate(source, SourceKind.Array, element), DictionaryConsumer(c, t, new ReadCount(c.SourceRef, array ? SourceKind.Array : SourceKind.List)));
+        // The count is read through ICollection<T> (TryGetNonEnumeratedCount), so a List<T> subclass that reimplements the interface member is seen.
+        Expr count = new ReadCount(c.SourceRef, SourceKind.Array);
+        if (!array)
+        {
+            var collection = c.Builder.NewLocal("collection", new TypeRef($"global::System.Collections.Generic.ICollection<{c.Plan.Source.Element.Display}>"));
+            prologue.Add(c.Builder.DeclareLocal(collection, new AsType(c.SourceRef, collection.Type)));
+            count = new ReadCount(new LocalRef(collection), SourceKind.List);
+        }
+        var folded = ProducerFold.Fold(c.Builder, new Enumerate(source, SourceKind.Array, element), DictionaryConsumer(c, t, count));
         return (new Folded([.. prologue, .. folded.Body], folded.Returns), "ToDictionary: the span loop after the count");
     }
 
