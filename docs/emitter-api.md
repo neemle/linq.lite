@@ -1,0 +1,76 @@
+# The emitter contract
+
+This is the contract of `Neemle.LinqLite.Emit` that docs/design-stage-composition.md names in section 16.1: what another program that embeds the emitter may rely on. Anything not named here may change in any version. A change to anything named here bumps `LinqLiteEmitter.ContractVersion`, and the change is stated in this file and in the notices.
+
+Version 1 is the contract of the first PR that lowers a program (LINQ-100, PR 1b). It is deliberately small: the program language, the helper form, the options and the output type. The plan types (`QueryPlan`, `PlanBuilder`) and the inline form arrive with the PRs that need them and are added as new members, which is an additive change inside the major line of the contract (section 16.3 of the design).
+
+## Version
+
+```csharp
+public static class LinqLiteEmitter
+{
+    public const int ContractVersion = 1;            // inlined at compile time into the embedding generator
+    public static int LoadedContractVersion { get; } // read at run time; the generator compares the two and refuses a mismatch
+}
+```
+
+An embedding generator compiles against the constant and compares it with `LoadedContractVersion` when it starts. A mismatch is reported by the generator as a diagnostic and not as a missing-member crash.
+
+## The program
+
+`Neemle.LinqLite.Core.Code.Program` is the value the emitter lowers: the parameters of the helper in the order the call site passes them, the lambda slots, the construction-time checks in chain order, the body, the type it returns and the support kinds it needs. The statements and expressions are public records of the same namespace. They carry no Composer type, so the semantic layer stays pure; the emitter is the only project that names Composer.
+
+A front builds a program with `ProgramBuilder` (handles for parameters, locals, loop levels and edges; a second declaration of a local or a slot is refused with `InvalidOperationException`) and folds a producer with a consumer into statements with `ProducerFold.Fold`.
+
+Rules the emitter holds a program to:
+
+- A local is declared once. The emitter refuses a second declaration of the same handle (`InvalidOperationException`), as the builder does.
+- An edge of the language is typed. `Next` goes to the end of the body of its level, `Stop` to the statement after the loop of its level, `Done` to the statement after the last top-level statement that holds a `Done` edge. An edge outside every loop, or naming a level that is not open, is refused.
+- A loop guard is checked before the source is asked for an element, and the enumerator of a `List` or a sequence is not taken when the guard is false at the start.
+- Arithmetic is checked or unchecked as the program says, whatever context the host compiles in (`EmitOptions.Checked`).
+
+## The helper form
+
+```csharp
+public static EmittedQuery BuildHelper(Program program, string methodName, EmitOptions options);
+public static string RenderHelpers(IEnumerable<EmittedQuery> queries, EmitOptions options, RenderOptions? rendering = null);
+```
+
+`BuildHelper` returns one `internal static` method of that name. Its parameters are the parameters of the program in order, then one delegate parameter for each slot that is not inlined, in slot order, named `__arg<slotId>`. Without a diagnostic the method is complete; with one nothing is written (below).
+
+`RenderHelpers` renders the helpers of any number of queries into one class named `LinqLiteGenerated` in one document, as the rewrite tool writes them. Composer validates, formats and checks; the emitter writes no layout.
+
+```csharp
+public sealed record EmittedQuery(
+    CsBody Body,                                   // helper form: empty
+    CsExpression Result,                           // helper form: the callee, global::LinqLiteGenerated.<methodName>
+    ImmutableArray<CsMethod> Helpers,              // helper form: the one method
+    ImmutableArray<string> Requires,               // the full names of the Runtime support types the code uses
+    ImmutableArray<LinqLiteDiagnostic> Diagnostics);
+```
+
+`Requires` lists each support kind once, in the order the program asked for it. `Diagnostics` is empty when the emitter wrote code. A `LinqLiteDiagnostic` is `Declined` or `OutOfScope` with a message; in version 1 the emitter reports `OutOfScope` when a name it must use as it is (a slot, a label) is reserved by the host.
+
+The inline form (`BuildInline`: statements and a result expression to splice into a host method) is not part of version 1.
+
+## Options
+
+```csharp
+public sealed record EmitOptions(
+    CsLanguageVersion LanguageVersion,      // the consumer's C# version (a Composer type)
+    ImmutableArray<string> ReservedNames,   // identifiers in scope in the host
+    string NamePrefix,                      // "__ll" by default
+    NullableMode Nullable,                  // the nullable context of the rendered document (a Composer type)
+    bool Checked,                           // the host compiles in a checked context
+    InlinePolicy Lambdas);                  // Inline | DelegatesOnly
+```
+
+`EmitOptions.Default` is C# 14, no reserved names, the default prefix, no nullable context, an unchecked host and inlined lambdas. `InlinePolicy.Inline` places a slot that carries a fragment as a local function; a slot without one, and every slot under `DelegatesOnly` (the retry of the rewrite tool), is a delegate parameter.
+
+## Names
+
+Every identifier the emitter makes starts with `__`. Locals and parameters are `<NamePrefix><hint><n>` with one counter for the whole query, so two queries rendered with different prefixes cannot clash and a name in `ReservedNames` is never handed out. Labels are `<NamePrefix>next<level>`, `<NamePrefix>stop<level>` and `<NamePrefix>done`, and a label exists only where a `goto` to it exists; an edge to the innermost loop is a `continue` or a `break`. Slots are `__arg<slotId>`: the front has written that name into the text of the lambda, so the emitter claims it as it is and reports a clash as `OutOfScope`.
+
+## What is not promised
+
+The text of the output (layout, the numbers in the names, the order of declarations) is not part of the contract and no test compares it with a stored copy. What is promised is checked by properties (design section 8.5): the output renders without a Composer validation error, parses back with Composer's parser, declares every name once and before use, has a label for every `goto` and a `goto` for every label, contains each fragment exactly once, refers to no `System.Linq`, and renders to the same bytes for the same program.
