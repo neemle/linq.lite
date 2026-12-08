@@ -6,7 +6,7 @@ Sources: the operator table of `Linq.Lite-Specification.md` FR-020 (family and o
 
 Gate: the integration stage fails when a listed operator has no corpus row, when the report names an overload the pinned System.Linq does not have, (the corpus rows state their own claims: a line without a `// fallback` marker must compile, a line with it must stay on the BCL, a `lambdas:` marker pins what became of the lambdas).
 
-Corpus sites: 8443 (7907 Compiled, 536 Fallback). Operators of FR-020 checked: 80: 16 Compiled, 54 Compiled with fallback-by-design shapes, 2 Fallback-by-design only, 0 Unsupported without a designed reason, 8 PLINQ operators not lowered (Strict LL1001), 0 without a corpus row.
+Corpus sites: 8443 (7908 Compiled, 535 Fallback). Operators of FR-020 checked: 80: 16 Compiled, 54 Compiled with fallback-by-design shapes, 2 Fallback-by-design only, 0 Unsupported without a designed reason, 8 PLINQ operators not lowered (Strict LL1001), 0 without a corpus row.
 
 Fallback counts are site counts, per operator: a site is counted for each operator of its chain, so the columns do not add up to the total of Fallback sites above. A fallback site is attributed to every operator in its chain: the own-reason column counts the sites whose reason names the operator (or has no designed text, or whose chain is the operator alone), the other column counts the sites declined for a neighbour's reason.
 
@@ -16,13 +16,13 @@ Status words: **Compiled** every corpus row of the operator is compiled (no fall
 
 | Family | Operator | Overloads in the TFM | Overloads with a corpus row | Corpus rows | Compiled | Fallback (own reason) | Fallback (another operator's reason) | Status | Compiled shapes (chain, source first) | Fallback reasons of this operator |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Filtering | Where | 2 (+2 Queryable) | 2 | 1234 | 1191 | 3 | 40 | Compiled + fallback-by-design | Where; Where>All; Where>Any; Where>Max (+530 more) | 3x escaping deferred sequence may expose LINQ terminal optimizations |
+| Filtering | Where | 2 (+2 Queryable) | 2 | 1234 | 1192 | 3 | 39 | Compiled + fallback-by-design | Where; Where>All; Where>Any; Where>Max (+530 more) | 3x escaping deferred sequence may expose LINQ terminal optimizations |
 | Filtering | OfType | 1 (+1 Queryable) | 1 | 71 | 64 | 2 | 5 | Compiled + fallback-by-design | OfType>Any; OfType>Sum; OfType>Count; OfType>First (+15 more) | 1x Cast, and OfType to a value type, over a source that is not an array of object: the BCL returns the source its...; 1x generated helper could not be compiled |
 | Projection | Select | 2 (+2 Queryable) | 2 | 1945 | 1868 | 27 | 50 | Compiled + fallback-by-design | Select; Select>All; Select>Any; Select>Max (+602 more) | 1x Skip can bypass an earlier Select in BCL partitions; 6x Skip, SkipLast and TakeLast can bypass an earlier Select in BCL partitions; 19x escaping deferred sequence may expose LINQ terminal optimizations; 1x unsupported query shape or overload |
 | Projection | SelectMany | 4 (+4 Queryable) | 4 | 229 | 219 | 6 | 4 | Compiled + fallback-by-design | SelectMany; SelectMany>Max; SelectMany>Sum; SelectMany>Last (+126 more) | 6x SelectMany shape requires unsupported nested control flow |
 | Quantification | Any | 2 (+2 Queryable) | 2 | 424 | 420 | 1 | 3 | Compiled + fallback-by-design | Any; Zip>Any; Cast>Any; Join>Any (+96 more) | 1x source may be a LINQ iterator with optimized count behavior |
 | Quantification | All | 1 (+1 Queryable) | 1 | 179 | 179 | 0 | 0 | Compiled | All; Zip>All; Cast>All; Join>All (+33 more) | - |
-| Quantification | Contains | 2 (+2 Queryable) | 2 | 297 | 295 | 0 | 2 | Compiled + fallback-by-design | Contains; Zip>Contains; Join>Contains; Chunk>Contains (+68 more) | - |
+| Quantification | Contains | 2 (+2 Queryable) | 2 | 297 | 296 | 0 | 1 | Compiled + fallback-by-design | Contains; Zip>Contains; Join>Contains; Chunk>Contains (+68 more) | - |
 | Aggregation | Count | 2 (+2 Queryable) | 2 | 740 | 715 | 12 | 13 | Compiled + fallback-by-design | Count; Zip>Count; Cast>Count; Join>Count (+146 more) | 1x LINQ method group cannot be rewritten; 11x source may be a LINQ iterator with optimized count behavior |
 | Aggregation | LongCount | 2 (+2 Queryable) | 2 | 119 | 117 | 1 | 1 | Compiled + fallback-by-design | LongCount; Zip>LongCount; Join>LongCount; Chunk>LongCount (+34 more) | 1x source may be a LINQ iterator with optimized count behavior |
 | Aggregation | TryGetNonEnumeratedCount | 1 (+0 Queryable) | 1 | 1 | 0 | 1 | 0 | Fallback-by-design | - | 1x escaping deferred sequence may expose LINQ terminal optimizations |
@@ -122,7 +122,7 @@ Counted over the `Enumerable` overloads of the pinned SDK. 'Compiled rows' count
 
 | Construct | Corpus rows | Compiled | Fallback | Status |
 |---|---|---|---|---|
-| extension-method call | 8376 | 7843 | 533 | Compiled + fallback-by-design |
+| extension-method call | 8376 | 7844 | 532 | Compiled + fallback-by-design |
 | static call (Enumerable.X(source, ...)) | 5 | 5 | 0 | Compiled |
 | query clause from | 61 | 59 | 2 | Compiled + fallback-by-design |
 | query clause where | 17 | 17 | 0 | Compiled |
@@ -139,14 +139,14 @@ Counted over the `Enumerable` overloads of the pinned SDK. 'Compiled rows' count
 | local function | 1 | 1 | 0 | Compiled |
 | lambda with a block body | 166 | 136 | 30 | Compiled + fallback-by-design |
 | expression-bodied member | 32 | 17 | 15 | Compiled + fallback-by-design |
-| partial type | 8441 | 7905 | 536 | Compiled + fallback-by-design |
+| partial type | 8441 | 7906 | 535 | Compiled + fallback-by-design |
 | top-level statements | 0 | 0 | 0 | no corpus row |
 
 ## Terminal x first stage
 
 Each corpus site of the synchronous operators is placed by its terminal operator (rows: the overload shape, from the pinned `Enumerable`) and by what the chain starts with (columns: the source type when the chain is the terminal alone, otherwise the first stage). Cells: `-` no corpus row; `Cn` n sites, all Compiled; `Fn` n sites, all Fallback by design; `Un` n sites, Fallback with no designed reason (Unsupported); `MaCbF` a Compiled and b Fallback sites. Chains that end without a terminal (a deferred iterator, a foreach) are in the last row.
 
-Cells: 663 Compiled, 73 mixed, 23 Fallback by design, 0 Unsupported, 217 without a corpus row, of 976.
+Cells: 664 Compiled, 72 mixed, 23 Fallback by design, 0 Unsupported, 217 without a corpus row, of 976.
 
 | Terminal | array | List<T> | IEnumerable<T> | other source | Where | Select | Skip/Take | OrderBy | Distinct | Join | GroupJoin | GroupBy | set | Concat/Zip | Append/Prepend/DefaultIfEmpty/Chunk | other stage |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -179,7 +179,7 @@ Cells: 663 Compiled, 73 mixed, 23 Fallback by design, 0 Unsupported, 217 without
 | ElementAt | C4 | C2 | C1 | C1 | C33 | C94 | C54 | M37C2F | C4 | C21 | C6 | M28C1F | M19C1F | C25 | C56 | M26C3F |
 | ElementAtOrDefault(index) | C5 | C5 | - | - | C6 | C2 | C5 | - | - | - | - | - | - | - | - | - |
 | ElementAtOrDefault | C3 | C1 | C1 | - | C13 | C16 | M17C1F | M15C1F | C5 | C15 | C3 | C13 | C10 | C6 | C18 | C7 |
-| Contains(default) | - | - | C3 | - | M18C1F | C51 | C22 | C17 | C4 | C16 | C4 | C8 | C11 | C11 | C21 | M12C1F |
+| Contains(default) | - | - | C3 | - | C19 | C51 | C22 | C17 | C4 | C16 | C4 | C8 | C11 | C11 | C21 | M12C1F |
 | Contains(default, comparer) | - | C3 | C3 | - | C6 | C5 | C2 | C11 | C8 | C22 | C4 | C12 | C10 | C4 | C7 | - |
 | Min | F54 | F14 | F12 | - | C12 | C9 | C1 | C4 | C4 | C12 | C2 | C6 | C10 | C2 | C4 | C1 |
 | Min(selector) | C26 | C14 | C12 | - | C2 | C1 | C1 | C4 | C4 | C11 | C2 | C7 | C5 | C2 | C3 | - |
@@ -257,7 +257,6 @@ Fallback reasons by cell:
 - ElementAt x other stage: 3x BCL ElementAt may skip selector or partition work after other operators
 - ElementAtOrDefault x Skip/Take: 1x BCL ElementAt may skip selector or partition work after other operators
 - ElementAtOrDefault x OrderBy: 1x BCL ElementAt may skip selector or partition work after other operators
-- Contains(default) x Where: 1x 
 - Contains(default) x other stage: 1x after Shuffle only ToArray and ToList are compiled (over a chain, not over a bare source): the BCL answers Count from the count of the source, picks F...
 - Min x array: 54x a bare Sum, Average, Min or Max has nothing to fuse: the BCL already runs one loop over the source, vectorized for int and long, and a generated loop ...
 - Min x List<T>: 14x a bare Sum, Average, Min or Max has nothing to fuse: the BCL already runs one loop over the source, vectorized for int and long, and a generated loop ...
@@ -388,7 +387,7 @@ Fallback reasons by cell:
 | Enumerable.Cast(IEnumerable) | 61 | 50 | 11 | Compiled + Fallback |
 | Enumerable.Chunk(IEnumerable<TSource>, int) | 299 | 291 | 8 | Compiled + Fallback |
 | Enumerable.Concat(IEnumerable<TSource>, IEnumerable<TSource>) | 593 | 570 | 23 | Compiled + Fallback |
-| Enumerable.Contains(IEnumerable<TSource>, TSource) | 200 | 198 | 2 | Compiled + Fallback |
+| Enumerable.Contains(IEnumerable<TSource>, TSource) | 200 | 199 | 1 | Compiled + Fallback |
 | Enumerable.Contains(IEnumerable<TSource>, TSource, IEqualityComparer<TSource>) | 97 | 97 | 0 | Compiled |
 | Enumerable.Count(IEnumerable<TSource>) | 532 | 507 | 25 | Compiled + Fallback |
 | Enumerable.Count(IEnumerable<TSource>, Func<TSource, bool>) | 208 | 208 | 0 | Compiled |
@@ -575,7 +574,7 @@ Fallback reasons by cell:
 | Enumerable.Union(IEnumerable<TSource>, IEnumerable<TSource>, IEqualityComparer<TSource>) | 11 | 9 | 2 | Compiled + Fallback |
 | Enumerable.UnionBy(IEnumerable<TSource>, IEnumerable<TSource>, Func<TSource, TKey>) | 17 | 17 | 0 | Compiled |
 | Enumerable.UnionBy(IEnumerable<TSource>, IEnumerable<TSource>, Func<TSource, TKey>, IEqualityComparer<TKey>) | 3 | 3 | 0 | Compiled |
-| Enumerable.Where(IEnumerable<TSource>, Func<TSource, bool>) | 1229 | 1187 | 42 | Compiled + Fallback |
+| Enumerable.Where(IEnumerable<TSource>, Func<TSource, bool>) | 1229 | 1188 | 41 | Compiled + Fallback |
 | Enumerable.Where(IEnumerable<TSource>, Func<TSource, int, bool>) | 5 | 5 | 0 | Compiled |
 | Enumerable.Zip(IEnumerable<TFirst>, IEnumerable<TSecond>) | 38 | 38 | 0 | Compiled |
 | Enumerable.Zip(IEnumerable<TFirst>, IEnumerable<TSecond>, Func<TFirst, TSecond, TResult>) | 85 | 78 | 7 | Compiled + Fallback |
