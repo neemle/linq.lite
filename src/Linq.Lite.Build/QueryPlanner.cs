@@ -564,7 +564,7 @@ internal static partial class QueryPlanner
             && steps.Take(steps.Count - 1).Count(IsOrderStage) == 1 && steps.Take(steps.Count - 1).All(s => !IsOrderStage(s) || OrderComparerAt(s) < 0 && s.Method.Name is "OrderBy" or "OrderByDescending" or "Order" or "OrderDescending");
         var lastOrderStage = steps.Take(steps.Count - 1).ToList().FindLastIndex(IsOrderStage);
         var orderThenWhere = lastOrderStage >= 0 && lastOrderStage < steps.Count - 2 && steps.Skip(lastOrderStage + 1).Take(steps.Count - 2 - lastOrderStage).All(s => s.Method.Name == "Where");
-        if (terminal is "ElementAt" or "ElementAtOrDefault" && !plainHead && !pickSelect && !orderedElementAt && !orderThenWhere && steps.Take(steps.Count - 1).Any(p => p.Method.Name != "Where")) { reason = "BCL ElementAt may skip selector or partition work after other operators"; return false; }
+        if (terminal is "ElementAt" or "ElementAtOrDefault" && !plainHead && !pickSelect && !orderedElementAt && !orderThenWhere && steps.Take(steps.Count - 1).Any(p => p.Method.Name != "Where") && !(steps.Count > 2 && steps[^2].Method.Name == "TakeLast")) { reason = "BCL ElementAt may skip selector or partition work after other operators"; return false; }
         if (terminal == "ToHashSet" && steps[^1].Args.Count == 0 && !PureDefaultKey(steps[^1].Input)) { reason = "default equality may have observable side effects"; return false; }
         // With a comparer the BCL builds the set from the sequence it is given: a collection (array, List) pre-sizes the table from its count, which changes the chains a logging comparer sees; behind a stage it is an iterator and the set grows as it is filled.
         // A source whose public GetEnumerator is not the IEnumerable<T> implementation: foreach would bind the public pattern method, the BCL enumerates the interface. The helper takes the source as the interface (a struct is boxed once, as
@@ -626,13 +626,61 @@ internal static partial class QueryPlanner
         // ElementAt(Index) and ElementAtOrDefault(Index) straight on an array (ElementAt.cs, v10.0.0): an Index from the start is the int overload, one from the end asks the source for its count (TryGetNonEnumeratedCount: the array length)
         // and calls the int overload with count - value; the int overload reads an IList<T> through its indexer and refuses an index outside it.
         bool IndexOperand(ExpressionSyntax e) => e is PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.IndexExpression } fromEnd ? fromEnd.Operand is LiteralExpressionSyntax or IdentifierNameSyntax { } && (fromEnd.Operand is LiteralExpressionSyntax || model.GetSymbolInfo(fromEnd.Operand).Symbol is ILocalSymbol or IParameterSymbol)
-            : e is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier).Symbol is ILocalSymbol or IParameterSymbol;
+            : e is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier).Symbol is ILocalSymbol or IParameterSymbol || IndexLiteral(e);
+        // An Index built from literals (new Index(2), new Index(2, true), Index.FromStart(2), Index.FromEnd(2), Index.Start, Index.End) has no effect and cannot throw, so it may be evaluated ahead of the earlier stages like a local.
+        bool IndexLiteral(ExpressionSyntax e)
+        {
+            if (model.GetTypeInfo(e).Type is not { Name: "Index" } indexValueType || indexValueType.ContainingNamespace.ToDisplayString() != "System") return false;
+            static bool NonNegative(ExpressionSyntax x) => x is LiteralExpressionSyntax { Token.Value: int and >= 0 };
+            return e switch
+            {
+                ObjectCreationExpressionSyntax { ArgumentList.Arguments: { } creation } => creation.Count is 1 or 2 && NonNegative(creation[0].Expression) && (creation.Count == 1 || creation[1].Expression is LiteralExpressionSyntax { Token.Value: bool }),
+                ImplicitObjectCreationExpressionSyntax { ArgumentList.Arguments: { } implicitCreation } => implicitCreation.Count is 1 or 2 && NonNegative(implicitCreation[0].Expression) && (implicitCreation.Count == 1 || implicitCreation[1].Expression is LiteralExpressionSyntax { Token.Value: bool }),
+                InvocationExpressionSyntax { ArgumentList.Arguments: { Count: 1 } factory } => model.GetSymbolInfo(e).Symbol is IMethodSymbol { Name: "FromStart" or "FromEnd", IsStatic: true } && NonNegative(factory[0].Expression),
+                MemberAccessExpressionSyntax access => model.GetSymbolInfo(access).Symbol is IPropertySymbol { Name: "Start" or "End", IsStatic: true },
+                _ => false,
+            };
+        }
+        // ElementAt(Index) after Select stages over an array or a List<T> held in a local (ElementAt.cs, Select.SpeedOpt.cs, v10.0.0): an Index from the start is the int overload, one from the end asks the source of the projection for its count (the Select iterators
+        // of an array and a List<T> have a cheap one, and it calls no selector) and calls the int overload with count - value, which selects only the element it returns. So the stage is the int overload with that position.
+        if (steps.Count >= 2 && terminal is "ElementAt" or "ElementAtOrDefault" && steps[^1].Args.Count == 1 && steps[^1].Args[0].NameColon == null && steps[^1].Parameters[0].Type is { Name: "Index" } selectIndexType && selectIndexType.ContainingNamespace.ToDisplayString() == "System"
+            && IndexOperand(steps[^1].Args[0].Expression) && steps.Take(steps.Count - 1).All(s => s.Method.Name == "Select" && s.Parameters.Length == 1 && s.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 })
+            && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)) && Unparenthesized(cursor) is IdentifierNameSyntax selectSource && model.GetSymbolInfo(selectSource).Symbol is ILocalSymbol or IParameterSymbol)
+        {
+            var lastStep = steps[^1];
+            var intOverload = model.Compilation.GetTypeByMetadataName("System.Linq.Enumerable")!.GetMembers(terminal).OfType<IMethodSymbol>().First(m => m.Parameters.Length == 2 && m.Parameters[1].Type.SpecialType == SpecialType.System_Int32).Construct(lastStep.Input);
+            var position = SyntaxFactory.ParseExpression($"(({lastStep.Args[0].Expression}).IsFromEnd ? ({selectSource.Identifier.ValueText} == null ? 0 : {selectSource.Identifier.ValueText}.{(sourceType is IArrayTypeSymbol ? "Length" : "Count")}) - ({lastStep.Args[0].Expression}).Value : ({lastStep.Args[0].Expression}).Value)");
+            syntheticArguments.Add(position);
+            steps[^1] = new Step(intOverload, lastStep.Node, lastStep.Input, lastStep.Output, SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(position)), intOverload.Parameters.Skip(1).ToArray());
+        }
         var indexElementAtSource = steps.Count == 1 && terminal is "ElementAt" or "ElementAtOrDefault" && steps[0].Args.Count == 1 && steps[0].Parameters[0].Type is { Name: "Index" } indexType && indexType.ContainingNamespace.ToDisplayString() == "System" && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)) && IndexOperand(steps[0].Args[0].Expression) && steps[0].Args[0].NameColon == null;
         // ElementAt(Index) after Where stages only: a Where iterator has no cheap count, so the BCL takes the int overload for an index from the start (the loop) and the queue of TryGetElementFromEnd for one from the end.
         var indexChain = steps.Count > 1 && terminal is "ElementAt" or "ElementAtOrDefault" && steps[^1].Args.Count == 1 && steps[^1].Parameters[0].Type is { Name: "Index" } chainIndexType && chainIndexType.ContainingNamespace.ToDisplayString() == "System" && IndexOperand(steps[^1].Args[0].Expression) && steps.Take(steps.Count - 1).All(s => s.Method.Name == "Where");
         if (!indexElementAtSource && !indexChain && steps.Any(s => s.Parameters.Any(p => p.Type.Name is "Index" or "Range" && p.Type.ContainingNamespace.ToDisplayString() == "System")))
         { reason = "Index and Range arguments need the source count or the BCL partition strategy (the count of an iterator, the queue of a from-end index, the range partition) that a fused loop cannot reproduce (BCL fallback)"; return false; }
         var takeLastAt = steps.FindIndex(s => s.Method.Name == "TakeLast");
+        // TakeLast before a terminal that only reads the sequence (TakeLast.cs, v10.0.0): the BCL takes the range [count - n, count) of the source in an iterator of its own, which is no list and no cheap-count iterator, so Count, Any, First, Last and ElementAt
+        // enumerate it: the whole source is read into the queue first, then the terminal reads the queue forwards. The chain is compiled as the ToArray of the queue, and the terminal is applied to that array.
+        string? takeLastTerminal = null;
+        if (takeLastAt > 0 && takeLastAt == steps.Count - 2 && !longCount && terminal is "Count" or "Any" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault"
+            && (terminal is not ("ElementAt" or "ElementAtOrDefault") || steps[^1].Parameters[0].Type.SpecialType == SpecialType.System_Int32))
+        { takeLastTerminal = terminal; terminal = "ToArray"; }
+        string TakeLastPost(string source)
+        {
+            var predicate = predCount == 1 ? $"__arg{steps.Count - 1}_0" : null;
+            var element = TypeName(steps[takeLastAt].Output);
+            var noElements = $"throw new global::System.InvalidOperationException(\"{(predicate != null ? "Sequence contains no matching element" : "Sequence contains no elements")}\");";
+            var head = $"{element}[] __ta = {source}; ";
+            var each = predicate == null ? "" : $"foreach (var __te in __ta) ";
+            return head + takeLastTerminal switch
+            {
+                "Count" => predicate == null ? "return __ta.Length;" : $"int __tn = 0; {each}if ({predicate}(__te)) checked {{ __tn++; }} return __tn;",
+                "Any" => predicate == null ? "return __ta.Length > 0;" : $"{each}if ({predicate}(__te)) return true; return false;",
+                "First" or "FirstOrDefault" => (predicate == null ? "if (__ta.Length > 0) return __ta[0]; " : $"{each}if ({predicate}(__te)) return __te; ") + (takeLastTerminal == "First" ? noElements : $"return {defaultValue};"),
+                "Last" or "LastOrDefault" => (predicate == null ? "if (__ta.Length > 0) return __ta[__ta.Length - 1]; " : $"bool __tf = false; {element} __tr = default!; {each}if ({predicate}(__te)) {{ __tf = true; __tr = __te; }} if (__tf) return __tr; ") + (takeLastTerminal == "Last" ? noElements : $"return {defaultValue};"),
+                _ => $"int __ti = __arg{steps.Count - 1}_0; if ((uint)__ti < (uint)__ta.Length) return __ta[__ti]; " + (takeLastTerminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\");" : $"return {defaultValue};"),
+            };
+        }
         if (takeLastAt >= 0 && (takeLastAt != steps.Count - 2 || terminal is not ("ToArray" or "ToList")))
         { reason = "TakeLast emits after the source ends, so it is compiled only directly before ToArray or ToList (BCL fallback otherwise)"; return false; }
         // The first element of a sequence is always distinct, and the BCL answers Distinct().Any()/First()/FirstOrDefault() from it without building the set
@@ -934,7 +982,7 @@ internal static partial class QueryPlanner
                 // Non-lambda argument expressions can change the timing of source validation.
                 // The inner sequence and the comparer of a join or a GroupBy are evaluated as arguments of that call, in order after the source, exactly where the BCL evaluates them (the call is the first stage, so no earlier stage can throw before them): any expression without LINQ in it.
                 var innerOperand = (i == joinAt && joinKind != null || i == groupAt && groupBy || name == "ToLookup" && IsEqualityComparer(p.Type) || name == "SequenceEqual") && args[a].Expression is not LambdaExpressionSyntax && !args[a].Expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(n => IsFrameworkLinq(model.GetSymbolInfo(n).Symbol));
-                if (!innerOperand && !(indexChain && IndexOperand(args[a].Expression)) && !(syntheticArguments.Count != 0 && !model.Compilation.ContainsSyntaxTree(args[a].Expression.SyntaxTree)) && args[a].Expression is not LambdaExpressionSyntax && !(p.OriginalDefinition.Type.TypeKind == TypeKind.Delegate && DelegateOperand(args[a].Expression, model)) && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax } && !IsFrameworkComparerMember(args[a].Expression, model)) return false;
+                if (!innerOperand && !((indexChain || indexElementAtSource) && IndexOperand(args[a].Expression)) && !(syntheticArguments.Count != 0 && !model.Compilation.ContainsSyntaxTree(args[a].Expression.SyntaxTree)) && args[a].Expression is not LambdaExpressionSyntax && !(p.OriginalDefinition.Type.TypeKind == TypeKind.Delegate && DelegateOperand(args[a].Expression, model)) && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax } && !IsFrameworkComparerMember(args[a].Expression, model)) return false;
                 if (args[a].Expression is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier).Symbol is not (ILocalSymbol or IParameterSymbol) && !(p.OriginalDefinition.Type.TypeKind == TypeKind.Delegate && DelegateOperand(identifier, model))) return false;
                 // A hoisted argument is converted when the helper is called, ahead of every check an earlier stage performs; the BCL converts it only when its own call is reached. A user-defined conversion can have effects, so it stays on the BCL path.
                 // A local that needs a user-defined implicit conversion: the BCL runs the conversion when its own call is reached, after the calls of the earlier stages. The helper takes the local as it is and converts it where this stage's
@@ -1022,7 +1070,7 @@ internal static partial class QueryPlanner
             if (name == "TakeLast")
             {
                 takeLastTail = true;
-                init.AppendLine($"int __takeLast{i} = __arg{i}_0; if (__takeLast{i} <= 0) return {(terminal == "ToArray" ? $"global::System.Array.Empty<{TypeName(step.Input)}>()" : $"new global::System.Collections.Generic.List<{TypeName(step.Input)}>()")}; var __queue{i} = new global::System.Collections.Generic.Queue<{TypeName(step.Input)}>(global::System.Math.Min(__takeLast{i}, 64));");
+                init.AppendLine($"int __takeLast{i} = __arg{i}_0; if (__takeLast{i} <= 0) {(takeLastTerminal != null ? $"{{ {TakeLastPost($"global::System.Array.Empty<{TypeName(step.Input)}>()")} }}" : $"return {(terminal == "ToArray" ? $"global::System.Array.Empty<{TypeName(step.Input)}>()" : $"new global::System.Collections.Generic.List<{TypeName(step.Input)}>()")};")} var __queue{i} = new global::System.Collections.Generic.Queue<{TypeName(step.Input)}>(global::System.Math.Min(__takeLast{i}, 64));");
             }
             var indexed = name is "Where" or "Select" or "SelectMany" or "TakeWhile" or "SkipWhile" && step.Parameters[0].Type is INamedTypeSymbol dt && dt.DelegateInvokeMethod!.Parameters.Length == 2;
             if (indexed) init.AppendLine($"int __index{i} = -1;");
@@ -1690,7 +1738,7 @@ internal static partial class QueryPlanner
             case "Last": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
             case "Single": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
             case "ToArray" when distinctList: body.AppendLine($"var __distinct = {NewArray(last.Input, "__set0.Count")}; __set0.CopyTo(__distinct); return __distinct;"); break;
-            case "ToArray": body.AppendLine(takeLastTail ? $"return __queue{takeLastAt}.ToArray();" : "return __result.ToArray();"); break;
+            case "ToArray": body.AppendLine(takeLastTail && takeLastTerminal != null ? $"{{ {TakeLastPost($"__queue{takeLastAt}.ToArray()")} }}" : takeLastTail ? $"return __queue{takeLastAt}.ToArray();" : "return __result.ToArray();"); break;
             case "ToList" when distinctList: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__set0);"); break;
             case "ToList" when takeLastTail: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__queue{takeLastAt});"); break;
             case "MinBy":
