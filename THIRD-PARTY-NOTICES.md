@@ -26,6 +26,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `Take.cs` (`TakeLast`: `TakeRangeFromEndIterator` with a countable source starts the window at the count minus n; an opaque iterator for `Last`/`ElementAt`/`Count`, kept as BCL fallback after a `Select`), `Select.SpeedOpt.cs` (`IListSelectIterator` partition: `Skip`/`Take` before the selector) and `Skip.cs`/`Take.SpeedOpt.cs` (`IListSkipTakeSelectIterator`): `QueryPlanner.cs`, `QueryPlanner.ListPartition.cs`.
 - `Union.cs`, `Intersect.cs`, `Except.cs` (the sets behind `UnionIterator`, `IntersectIterator`, `ExceptIterator`: `Add` and `Remove` of a `HashSet<T>`; the result order is the order of the first sequence, so a bitmap over int keys answers the same): `GeneratedSupportSets.cs`, `QueryPlanner.cs`.
 - `OrderedEnumerable.cs` (`EnumerableSorter`: the stable order by key, ties by position; the counting placement is the same permutation) and `OrderedEnumerable.SpeedOpt.cs` (`ToArray` of an ordering: the buffer is the source's array, the result has the size of the buffer): `QueryPlanner.cs`.
+- `Union.cs`, `Union.SpeedOpt.cs` (`UnionIterator`: one set over the first sequence and the operand, `Add` per element, the elements yielded in the order of the sequences): the same phase loop with the bitmap set of `GeneratedSupportSets.cs` for int arrays: `QueryPlanner.ListPartition.cs`, `QueryPlanner.cs`.
 
 ## .NET runtime license
 
