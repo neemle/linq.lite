@@ -226,6 +226,7 @@ internal static partial class QueryPlanner
     internal static bool TryRewrite(InvocationExpressionSyntax root, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
     {
         replacement = null; helper = null; reason = "unsupported query shape or overload";
+        if (transparentShuffle == null && sampling == null && TryRewriteShuffleTerminal(root, model, id, out replacement, out helper, out reason) is { } shuffled) return shuffled;
         if (transparentShuffle == null && ShuffleBeforeTerminal(root, model) is { } shuffle)
         {
             var shuffleMethod = (IMethodSymbol)model.GetSymbolInfo(shuffle).Symbol!;
@@ -277,7 +278,9 @@ internal static partial class QueryPlanner
             else break;
         }
         if (nested == null) return TryRewriteCore(root, model, id, out replacement, out helper, out reason);
-        if (!TryRewriteCore(nested, model, id + 100000, out var innerExpression, out var innerHelper, out reason)) return false;
+        ExpressionSyntax? innerExpression = null; string? innerHelper = null;
+        var nestedShuffle = transparentShuffle == null && sampling == null ? TryRewriteShuffleTerminal(nested, model, id + 100000, out innerExpression, out innerHelper, out reason) : null;
+        if (!(nestedShuffle ?? TryRewriteCore(nested, model, id + 100000, out innerExpression, out innerHelper, out reason))) return false;
         var saved = Overrides;
         Overrides = new Dictionary<SyntaxNode, string>(saved ?? new Dictionary<SyntaxNode, string>()) { [nested] = innerExpression!.ToString() };
         try
@@ -351,7 +354,7 @@ internal static partial class QueryPlanner
             var reduced = method.ReducedFrom != null;
             // AsEnumerable returns its argument itself and the BCL operators downstream look at the runtime type of that object, never at the static type AsEnumerable gave it: in the middle of a chain it is transparent, so the chain
             // is planned from the expression it was called on. As the whole site (the root) there is nothing to fuse; that is reported below.
-            if (call == transparentShuffle && method.Name == "Shuffle")
+            if (call == transparentShuffle && method.Name == "Shuffle" || sampling is { } sample && (call == sample.Terminal || call == sample.Take))
             {
                 cursor = ReceiverOf(call, method)!;
                 continue;
@@ -373,6 +376,12 @@ internal static partial class QueryPlanner
             cursor = reduced ? member.Expression : call.ArgumentList.Arguments[0].Expression;
         }
         steps.Reverse();
+        // Sampling after Shuffle (QueryPlanner.Shuffle.cs): the chain before Shuffle is planned as a ToList, which the sampling helper reads.
+        if (sampling != null && steps.Count > 0)
+        {
+            var listMethod = model.Compilation.GetTypeByMetadataName("System.Linq.Enumerable")!.GetMembers("ToList").OfType<IMethodSymbol>().First(m => m.TypeParameters.Length == 1 && m.Parameters.Length == 1).Construct(steps[^1].Output);
+            steps.Add(new Step(listMethod, sampling.Shuffle, steps[^1].Output, listMethod.ReturnType, default, []));
+        }
         if (steps.Count == 0)
         {
             if (model.GetSymbolInfo(root).Symbol is IMethodSymbol { Name: "AsEnumerable" }) reason = "AsEnumerable returns its source unchanged: there is nothing to fuse, and the operators downstream see the runtime type of that object (BCL fallback)";
