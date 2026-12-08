@@ -27,6 +27,7 @@ public sealed partial class ComposerLowering
         BinaryOp.Add => CsOperator.Add,
         BinaryOp.Subtract => CsOperator.Subtract,
         BinaryOp.Multiply => CsOperator.Multiply,
+        BinaryOp.Divide => CsOperator.Divide,
         BinaryOp.Less => CsOperator.LessThan,
         BinaryOp.LessOrEqual => CsOperator.LessThanOrEqual,
         BinaryOp.Greater => CsOperator.GreaterThan,

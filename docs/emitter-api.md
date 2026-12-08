@@ -22,6 +22,8 @@ An embedding generator compiles against the constant and compares it with `Loade
 
 The vector nodes (`VecLoad`, `VecBroadcast`, `VecConstant`, `VecInfo`, `VecUnary`, `VecBinary`, `VecShift`, `VecSelect`, `VecEqualsAll`, `VecSum`) are System.Numerics `Vector<int>` operations and are used by the vector elision only: a vector is read from an `int[]` through its data reference without a bounds check (the program's loop condition is the check), a mask is a vector whose lanes are all bits set or zero, and the per-lane arithmetic is unchecked. A program that uses them needs no support kind (the types are the BCL's own). `BinaryOp` also has the bit operators and the shifts by a count (`BitAnd`, `BitOr`, `BitXor`, `ShiftLeft`, `ShiftRight`) and `UnaryOp` has `Complement`.
 
+`ConvertTo` (a numeric conversion, `(double)value`), `IsNaN` (of a float or a double) and `BinaryOp.Divide` are the nodes of the numeric terminals (Sum, Average, Min, Max): the values of a program may be int, long, float, double and decimal, and an operation marked `Checked` is a `checked` operation of its type.
+
 A front builds a program with `ProgramBuilder` (handles for parameters, locals, loop levels and edges; a second declaration of a local or a slot is refused with `InvalidOperationException`) and folds a producer with a consumer into statements with `ProducerFold.Fold`.
 
 Rules the emitter holds a program to:

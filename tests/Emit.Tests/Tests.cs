@@ -112,11 +112,28 @@ internal static class Tests
         }
     }
 
+    // Sum, Average, Min and Max over the five numeric types, plain and with a selector, over a bare source and two chains: every conversion, NaN test, division and checked sum of the numeric consumers is lowered, rendered, re-parsed and compiled.
+    private static IEnumerable<QueryPlan> NumericPlans()
+    {
+        var element = new ElementType("int");
+        foreach (var source in new Source[] { new ArraySource(element), new ListSource(element), new OpaqueSource(element, true, true) })
+            foreach (var shape in new[] { "", "W", "WS" })
+                foreach (var kind in new[] { "int", "long", "float", "double", "decimal" })
+                    foreach (var selector in new[] { false, true })
+                        foreach (var op in new[] { "Sum", "Average", "Min", "Max" })
+                        {
+                            var builder = PlanBuilder.From(source);
+                            foreach (var c in shape) _ = c == 'W' ? builder.Where() : builder.Select(element);
+                            if (!selector && kind != "int") builder.Select(new ElementType(kind));
+                            yield return op switch { "Sum" => builder.Sum(kind, selector), "Average" => builder.Average(kind, selector), "Min" => builder.Min(kind, selector), _ => builder.Max(kind, selector) };
+                        }
+    }
+
     private static void EveryRuleSite()
     {
         var failures = new List<string>();
         var compiled = 0;
-        foreach (var plan in RulePlans().Concat(VectorPlans()))
+        foreach (var plan in RulePlans().Concat(VectorPlans()).Concat(NumericPlans()))
         {
             if (SiteCompiler.Compile(plan) is not Compiled outcome) continue;
             compiled++;
@@ -139,7 +156,7 @@ internal static class Tests
     {
         var queries = new List<EmittedQuery>();
         var index = 0;
-        foreach (var plan in RulePlans().Concat(VectorPlans()))
+        foreach (var plan in RulePlans().Concat(VectorPlans()).Concat(NumericPlans()))
         {
             if (SiteCompiler.Compile(plan) is not Compiled outcome) continue;
             var program = outcome.Program with { Slots = [.. outcome.Program.Slots.Select(s => s with { Inline = new TextFragment(Function(s)) })] };

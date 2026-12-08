@@ -34,10 +34,30 @@ internal static class Ladders
         LastT t => Last(c, top, t.OrDefault),
         ElementAtT t => ElementAt(c, top, t.OrDefault),
         ContainsT => Contains(c, top),
+        NumericT t => Numeric(c, top, t),
         ToArrayT => ToCollection(c, top, array: true),
         ToListT => ToCollection(c, top, array: false),
         _ => throw new RuleStop(null, "the terminal is not registered"),
     };
+
+    // Sum.cs, Average.cs, Min.cs, Max.cs and MaxMin.cs: over an iterator the source is not a span, so each is a loop over the iterator's enumerator; the selector of the terminal, when it has one, runs on each item after the selectors of the chain.
+    private static (Folded, string) Numeric(AnswerContext c, IterNode top, NumericT t) =>
+        (Streams.Fold(c, top, ListAccess.Enumerator, NumericConsumer(t), map: t.Selector), NumericRung(t) + ": the loop over the iterator's enumerator");
+
+    private static Consumer NumericConsumer(NumericT t)
+    {
+        var kind = new TypeRef(t.Kind);
+        var wide = t.Kind == "float" ? new TypeRef("double") : t.Kind == "int" ? new TypeRef("long") : kind;
+        return t switch
+        {
+            SumT => new ConsumeSum(t.Kind == "float" ? new TypeRef("double") : kind, kind),
+            AverageT => new ConsumeAverage(wide, t.Kind is "int" or "long" or "float" ? new TypeRef("double") : kind, t.Kind == "int" || t.Kind == "long" ? new TypeRef("double") : kind),
+            MinT => new ConsumeExtreme(false, t.Kind is "float" or "double"),
+            _ => new ConsumeExtreme(true, t.Kind is "float" or "double"),
+        };
+    }
+
+    private static string NumericRung(NumericT t) => t switch { SumT => "Sum", AverageT => "Average", MinT => "Min", _ => "Max" } + (t.Selector == null ? "" : "(selector)");
 
     // The terminals with a predicate over an iterator: Enumerable.X(source, predicate) runs a foreach over the iterator (TryGetSpan is false for it), so the iterator's own stream is read and the predicate is one more step.
     private static Folded Predicated(AnswerContext c, IterNode top, LambdaSlot predicate, Consumer consumer) => Streams.Fold(c, top, ListAccess.Enumerator, consumer, filter: predicate.Id);
@@ -109,9 +129,21 @@ internal static class Ladders
     // Over the source itself. Only the predicate overloads over an array are written (the span loop of Count.cs, AnyAll.cs, First.cs, and the IList loop of Last.cs); a List or any other source takes TryGetSpan or `is IList`, which the exact run-time type decides.
     private static (Folded, string) BareSource(AnswerContext c)
     {
+        if (c.Plan.Terminal is NumericT { Selector: not null } numeric) return NumericOverSource(c, numeric);
         if (c.Plan.Terminal is not (CountT { Predicate: not null } or AnyT { Predicate: not null } or AllT or FirstT { Predicate: not null } or LastT { Predicate: not null })) throw new RuleStop(null, "nothing to fuse: the BCL call over the source is already the loop");
         if (c.Plan.Source is not ArraySource) throw new RuleStop(new Reason(new BclRef("Enumerable.cs", "TryGetSpan"), "the loop of the predicate overload depends on the exact run-time type of the source (a span for T[] and List<T>, the enumerator otherwise), which generated code cannot ask without GetType"), null);
         return BareArray(c);
+    }
+
+    // With a selector the BCL loops over `source` with a foreach, whatever class the source has (no span is asked for), so the loop is the plan's own: an array by index, a List through its enumerator, any other source through its enumerator.
+    // Without a selector the BCL takes a span of an array or a List (vectorized for Sum and the integer Min and Max), so the call of the BCL stays (nothing to fuse above).
+    private static (Folded, string) NumericOverSource(AnswerContext c, NumericT t)
+    {
+        var element = AnswerContext.T(c.Plan.Source.Element);
+        var kind = c.Plan.Source switch { ArraySource => SourceKind.Array, ListSource => SourceKind.List, _ => SourceKind.Sequence };
+        var leaf = new Enumerate(c.SourceRef, kind, element);
+        var folded = ProducerFold.Fold(c.Builder, new Pipe(leaf, new Map(t.Selector!.Id, AnswerContext.T(t.Selector.Output))), NumericConsumer(t));
+        return (folded, NumericRung(t) + ": the loop over the source");
     }
 
     private static (Folded, string) BareArray(AnswerContext c)

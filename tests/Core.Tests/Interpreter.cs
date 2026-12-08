@@ -158,7 +158,16 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         _ => new InvalidOperationException("Sequence contains more than one element"),
     };
 
-    private static object? Default(TypeRef type) => type.Display == "int" ? 0 : type.Display == "bool" ? false : null;
+    private static object? Default(TypeRef type) => type.Display switch
+    {
+        "int" => 0,
+        "bool" => false,
+        "long" => 0L,
+        "double" => 0.0,
+        "float" => 0f,
+        "decimal" => 0m,
+        _ => null,
+    };
 
     private object? Eval(Expr expression) => expression switch
     {
@@ -170,6 +179,8 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         ParameterRef parameter => arguments[parameter.Parameter.Id],
         Unary unary => EvalUnary(unary),
         Binary binary => EvalBinary(binary),
+        ConvertTo conversion => Convert(Eval(conversion.Value)!, conversion.To.Display),
+        IsNaN nan => Eval(nan.Value) is float single ? float.IsNaN(single) : double.IsNaN((double)Eval(nan.Value)!),
         Conditional choice => Eval(choice.Condition) is true ? Eval(choice.WhenTrue) : Eval(choice.WhenFalse),
         CallSlot call => slots(call.Slot, call.Arguments.Select(Eval).ToArray()),
         ReadAt read => ((IList<int>)Eval(read.Source)!)[(int)Eval(read.Index)!],
@@ -187,6 +198,46 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         _ => throw new InvalidOperationException("the interpreter has no case for " + expression.ToString()),
     };
 
+    // The values of a program are int, long, float, double and decimal: two of them meet in the wider type, as C# promotes them. Checked arithmetic of a program throws OverflowException where the type is integral or decimal.
+    private static object Convert(object value, string to) => to switch
+    {
+        "int" => System.Convert.ToInt32(value),
+        "long" => System.Convert.ToInt64(value),
+        "float" => System.Convert.ToSingle(value),
+        "double" => System.Convert.ToDouble(value),
+        "decimal" => System.Convert.ToDecimal(value),
+        _ => throw new InvalidOperationException("the interpreter converts to no " + to),
+    };
+
+    private static object Numeric(Binary binary, object left, object right)
+    {
+        var wide = left is decimal || right is decimal ? "decimal" : left is double || right is double ? "double" : left is float || right is float ? "float" : "long";
+        var l = Convert(left, wide);
+        var r = Convert(right, wide);
+        return wide switch
+        {
+            "decimal" => Arithmetic((decimal)l, (decimal)r, binary),
+            "double" => Arithmetic((double)l, (double)r, binary),
+            "float" => Arithmetic((float)l, (float)r, binary),
+            _ => Arithmetic((long)l, (long)r, binary),
+        };
+    }
+
+    private static object Arithmetic<T>(T l, T r, Binary binary) where T : struct, System.Numerics.INumber<T> => binary.Op switch
+    {
+        BinaryOp.Add => binary.Checked ? checked(l + r) : unchecked(l + r),
+        BinaryOp.Subtract => binary.Checked ? checked(l - r) : unchecked(l - r),
+        BinaryOp.Multiply => binary.Checked ? checked(l * r) : unchecked(l * r),
+        BinaryOp.Divide => l / r,
+        BinaryOp.Less => l < r,
+        BinaryOp.LessOrEqual => l <= r,
+        BinaryOp.Greater => l > r,
+        BinaryOp.GreaterOrEqual => l >= r,
+        BinaryOp.Equal => l == r,
+        BinaryOp.NotEqual => l != r,
+        _ => throw new InvalidOperationException("the interpreter has no case for the operator " + binary.Op),
+    };
+
     private object EvalUnary(Unary unary) => unary.Op switch
     {
         UnaryOp.Not => Eval(unary.Operand) is not true,
@@ -198,8 +249,11 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
     {
         if (binary.Op == BinaryOp.And) return Eval(binary.Left) is true && Eval(binary.Right) is true;
         if (binary.Op == BinaryOp.Or) return Eval(binary.Left) is true || Eval(binary.Right) is true;
-        var left = (int)Eval(binary.Left)!;
-        var right = (int)Eval(binary.Right)!;
+        var leftValue = Eval(binary.Left)!;
+        var rightValue = Eval(binary.Right)!;
+        if (leftValue is not int || rightValue is not int) return Numeric(binary, leftValue, rightValue);
+        var left = (int)leftValue;
+        var right = (int)rightValue;
         return binary.Op switch
         {
             BinaryOp.Add => binary.Checked ? checked(left + right) : unchecked(left + right),

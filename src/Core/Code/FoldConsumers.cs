@@ -14,6 +14,9 @@ internal static class FoldConsumers
         ConsumeCount count => Count(state, count),
         ConsumeAny => Any(state),
         ConsumeAll => All(state),
+        ConsumeSum sum => Sum(state, sum),
+        ConsumeAverage average => Average(state, average),
+        ConsumeExtreme extreme => Extreme(state, extreme),
         ConsumeFirst first => First(state, first),
         ConsumeLast last => Last(state, last),
         ConsumeElementAt at => ElementAt(state, at),
@@ -37,6 +40,65 @@ internal static class FoldConsumers
     {
         state.Body.Add(new Return(new BoolConst(true)));
         return Plain(BoolType, new Return(new BoolConst(false)));
+    }
+
+    private static Expr Widen(Expr value, TypeRef from, TypeRef to) => from == to ? value : new ConvertTo(value, to);
+
+    // Sum.cs: `TAccumulator sum = TAccumulator.Zero; foreach (value) { checked { sum += TAccumulator.CreateChecked(value); } } return TResult.CreateTruncating(sum);`
+    private static ProducerFold.Tail Sum(ProducerFold.FoldState state, ConsumeSum consume)
+    {
+        var sum = state.Builder.NewLocal("sum", consume.Accumulator);
+        state.Before.Add(state.Builder.DeclareLocal(sum, new DefaultOf(consume.Accumulator)));
+        state.Body.Add(new Assign(sum, new Binary(BinaryOp.Add, new LocalRef(sum), Widen(state.Current, state.CurrentType, consume.Accumulator), Checked: true)));
+        return Plain(consume.Result, new Return(Widen(new LocalRef(sum), consume.Accumulator, consume.Result)));
+    }
+
+    // Average.cs: the first item is the sum and the count is 1, each other item is added checked and counted; `TResult.CreateChecked(sum) / TResult.CreateChecked(count)`; no item throws.
+    private static ProducerFold.Tail Average(ProducerFold.FoldState state, ConsumeAverage consume)
+    {
+        var sum = state.Builder.NewLocal("sum", consume.Accumulator);
+        var count = state.Builder.NewLocal("count", new TypeRef("long"));
+        state.Before.Add(state.Builder.DeclareLocal(sum, new DefaultOf(consume.Accumulator)));
+        state.Before.Add(state.Builder.DeclareLocal(count, new DefaultOf(new TypeRef("long"))));
+        var item = Widen(state.Current, state.CurrentType, consume.Accumulator);
+        state.Body.Add(new If(new Binary(BinaryOp.Equal, new LocalRef(count), new IntConst(0)),
+            [new Assign(sum, item)],
+            [new Assign(sum, new Binary(BinaryOp.Add, new LocalRef(sum), item, Checked: true))]));
+        state.Body.Add(new Assign(count, new Binary(BinaryOp.Add, new LocalRef(count), new IntConst(1))));
+        Expr quotient = new Binary(BinaryOp.Divide, Widen(new LocalRef(sum), consume.Accumulator, consume.Result), Widen(new LocalRef(count), new TypeRef("long"), consume.Result));
+        return Plain(consume.Final, new If(new Binary(BinaryOp.Equal, new LocalRef(count), new IntConst(0)), [new Throw(ThrowKind.NoElements, null)], []), new Return(Widen(quotient, consume.Result, consume.Final)));
+    }
+
+    // Min.cs, Max.cs and MaxMin.cs, the enumerator loops. An integer or a decimal: the first item is the value, a later one replaces it when it is smaller (larger). A float or a double (NaN below every value):
+    // Min returns at the first NaN, the first item or a later one; Max replaces a NaN value by the next item and compares only once the value is no NaN.
+    private static ProducerFold.Tail Extreme(ProducerFold.FoldState state, ConsumeExtreme consume)
+    {
+        var type = state.CurrentType;
+        var found = state.Builder.NewLocal("found", BoolType);
+        var value = state.Builder.NewLocal("value", type);
+        state.Before.Add(state.Builder.DeclareLocal(found, new BoolConst(false)));
+        state.Before.Add(state.Builder.DeclareLocal(value, new DefaultOf(type)));
+        var item = state.Current;
+        var better = new Binary(consume.Max ? BinaryOp.Greater : BinaryOp.Less, item, new LocalRef(value));
+        Stmt replace = new Assign(value, item);
+        Stmt first;
+        Stmt later;
+        if (!consume.Floating)
+        {
+            first = new If(new Unary(UnaryOp.Not, new LocalRef(found)), [replace, new Assign(found, new BoolConst(true))], [new If(better, [replace], [])]);
+            state.Body.Add(first);
+        }
+        else if (consume.Max)
+        {
+            later = new If(new IsNaN(new LocalRef(value), type), [replace], [new If(better, [replace], [])]);
+            state.Body.Add(new If(new Unary(UnaryOp.Not, new LocalRef(found)), [replace, new Assign(found, new BoolConst(true))], [later]));
+        }
+        else
+        {
+            Stmt stopAtNaN = new If(new IsNaN(item, type), [new Return(item)], []);
+            state.Body.Add(new If(new Unary(UnaryOp.Not, new LocalRef(found)), [replace, new Assign(found, new BoolConst(true)), stopAtNaN], [new If(better, [replace], [stopAtNaN])]));
+        }
+        return Plain(type, new If(new Unary(UnaryOp.Not, new LocalRef(found)), [new Throw(ThrowKind.NoElements, null)], []), new Return(new LocalRef(value)));
     }
 
     // The items that reach the consumer are those the predicate rejects (the filter is negated): the first one answers false.
