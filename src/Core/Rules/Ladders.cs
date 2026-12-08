@@ -35,6 +35,7 @@ internal static class Ladders
         ElementAtT t => ElementAt(c, top, t.OrDefault),
         ContainsT => Contains(c, top),
         NumericT t => Numeric(c, top, t),
+        SingleT t => Single(c, top, t),
         ToArrayT => ToCollection(c, top, array: true),
         ToListT => ToCollection(c, top, array: false),
         _ => throw new RuleStop(null, "the terminal is not registered"),
@@ -48,16 +49,25 @@ internal static class Ladders
     {
         var kind = new TypeRef(t.Kind);
         var wide = t.Kind == "float" ? new TypeRef("double") : t.Kind == "int" ? new TypeRef("long") : kind;
+        var optional = t.Nullable ? "?" : "";
+        TypeRef Of(string name) => new(name + optional);
         return t switch
         {
-            SumT => new ConsumeSum(t.Kind == "float" ? new TypeRef("double") : kind, kind),
-            AverageT => new ConsumeAverage(wide, t.Kind is "int" or "long" or "float" ? new TypeRef("double") : kind, t.Kind == "int" || t.Kind == "long" ? new TypeRef("double") : kind),
-            MinT => new ConsumeExtreme(false, t.Kind is "float" or "double"),
-            _ => new ConsumeExtreme(true, t.Kind is "float" or "double"),
+            SumT => new ConsumeSum(t.Kind == "float" ? new TypeRef("double") : kind, Of(t.Kind), t.Nullable),
+            AverageT => new ConsumeAverage(wide, t.Kind is "int" or "long" or "float" ? new TypeRef("double") : kind, Of(t.Kind is "int" or "long" ? "double" : t.Kind), t.Nullable),
+            MinT => new ConsumeExtreme(false, t.Kind is "float" or "double", t.Nullable),
+            _ => new ConsumeExtreme(true, t.Kind is "float" or "double", t.Nullable),
         };
     }
 
-    private static string NumericRung(NumericT t) => t switch { SumT => "Sum", AverageT => "Average", MinT => "Min", _ => "Max" } + (t.Selector == null ? "" : "(selector)");
+    private static string NumericRung(NumericT t) => t switch { SumT => "Sum", AverageT => "Average", MinT => "Min", _ => "Max" } + (t.Nullable ? " of nullables" : "") + (t.Selector == null ? "" : "(selector)");
+
+    // Single.cs, `TryGetSingle`: over an iterator the source is no IList (the `is IList<T>` branch is the bare array and List), so the enumerator is read: the first item, then one more item to see that there is none (the predicate form tests every later item).
+    private static (Folded, string) Single(AnswerContext c, IterNode top, SingleT t) =>
+        (Streams.Fold(c, top, ListAccess.Enumerator, SingleConsumer(c, t), filter: t.Predicate?.Id), "Single" + (t.OrDefault ? "OrDefault" : "") + (t.Predicate == null ? "" : "(predicate)") + ": the loop over the iterator's enumerator");
+
+    private static ConsumeSingle SingleConsumer(AnswerContext c, SingleT t) =>
+        new(t.OrDefault, t.Predicate == null ? ThrowKind.NoElements : ThrowKind.NoMatch, t.Predicate == null ? ThrowKind.MoreThanOne : ThrowKind.MoreThanOneMatch, t.Default == null ? null : c.ValueRef);
 
     // The terminals with a predicate over an iterator: Enumerable.X(source, predicate) runs a foreach over the iterator (TryGetSpan is false for it), so the iterator's own stream is read and the predicate is one more step.
     private static Folded Predicated(AnswerContext c, IterNode top, LambdaSlot predicate, Consumer consumer) => Streams.Fold(c, top, ListAccess.Enumerator, consumer, filter: predicate.Id);
@@ -130,7 +140,7 @@ internal static class Ladders
     private static (Folded, string) BareSource(AnswerContext c)
     {
         if (c.Plan.Terminal is NumericT { Selector: not null } numeric) return NumericOverSource(c, numeric);
-        if (c.Plan.Terminal is not (CountT { Predicate: not null } or AnyT { Predicate: not null } or AllT or FirstT { Predicate: not null } or LastT { Predicate: not null })) throw new RuleStop(null, "nothing to fuse: the BCL call over the source is already the loop");
+        if (c.Plan.Terminal is not (CountT { Predicate: not null } or AnyT { Predicate: not null } or AllT or FirstT { Predicate: not null } or LastT { Predicate: not null } or SingleT { Predicate: not null })) throw new RuleStop(null, "nothing to fuse: the BCL call over the source is already the loop");
         if (c.Plan.Source is not ArraySource) throw new RuleStop(new Reason(new BclRef("Enumerable.cs", "TryGetSpan"), "the loop of the predicate overload depends on the exact run-time type of the source (a span for T[] and List<T>, the enumerator otherwise), which generated code cannot ask without GetType"), null);
         return BareArray(c);
     }
@@ -154,6 +164,7 @@ internal static class Ladders
         {
             case CountT { Predicate: { } p }: return (Plain(c, leaf, p, new ConsumeCount(Checked: false)), "Count(predicate): the span loop");
             case AnyT { Predicate: { } p }: return (Plain(c, leaf, p, new ConsumeAny()), "Any(predicate): the span loop");
+            case SingleT { Predicate: { } p } t: return (Plain(c, leaf, p, SingleConsumer(c, t)), "Single(predicate): the span loop");
             case AllT { Predicate: var p }: return (ProducerFold.Fold(c.Builder, new Pipe(leaf, new Filter(p.Id, Negate: true)), new ConsumeAll()), "All(predicate): the span loop");
             case FirstT { Predicate: { } p } t: return (Plain(c, leaf, p, new ConsumeFirst(t.OrDefault, ThrowKind.NoMatch)), "First(predicate): the span loop");
             case LastT { Predicate: { } p } t: return (LastOfArray(c, p, t.OrDefault), "Last(predicate): the IList loop from the end");

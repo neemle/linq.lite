@@ -18,6 +18,8 @@ public sealed partial class ComposerLowering
         DefaultOf value => new CsExpression(ExpressionKind.Default, "", System.Array.Empty<CsExpression>()) { Type = Type(value.Type) },
         Binary binary => LowerBinary(binary),
         ConvertTo conversion => new CsExpression(ExpressionKind.Cast, "", new[] { Lower(conversion.Value) }) { Type = Type(conversion.To) },
+        HasValue has => Lower(has.Value).Member("HasValue"),
+        ValueOrDefault value => Lower(value.Value).Member("GetValueOrDefault").Call(),
         IsNaN nan => Cs.RawExpression(nan.Type.Display == "float" ? "global::System.Single.IsNaN" : "global::System.Double.IsNaN").Call(Lower(nan.Value)),
         Unary unary => Cs.Unary(unary.Op switch { UnaryOp.Not => CsOperator.Not, UnaryOp.Negate => CsOperator.Negate, _ => CsOperator.Complement }, Lower(unary.Operand)),
         Conditional choice => new CsExpression(ExpressionKind.Conditional, "", new[] { Lower(choice.Condition), Lower(choice.WhenTrue), Lower(choice.WhenFalse) }),

@@ -15,6 +15,7 @@ public sealed partial class ComposerLowering
             ThrowKind.NoElements => ("InvalidOperationException", "Sequence contains no elements"),
             ThrowKind.NoMatch => ("InvalidOperationException", "Sequence contains no matching element"),
             ThrowKind.MoreThanOne => ("InvalidOperationException", "Sequence contains more than one element"),
+            ThrowKind.MoreThanOneMatch => ("InvalidOperationException", "Sequence contains more than one matching element"),
             _ => throw new InvalidOperationException("the lowering has no exception for " + thrown.Kind),
         };
         var arguments = message == null ? System.Array.Empty<CsExpression>() : new[] { Cs.Literal(message) };

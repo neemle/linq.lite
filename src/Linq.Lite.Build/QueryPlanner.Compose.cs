@@ -87,5 +87,5 @@ internal static partial class QueryPlanner
         return true;
     }
 
-    private static LambdaSlot? PredicateOf(Terminal terminal) => terminal switch { CountT t => t.Predicate, AnyT t => t.Predicate, AllT t => t.Predicate, NumericT t => t.Selector, FirstT t => t.Predicate, LastT t => t.Predicate, _ => null };
+    private static LambdaSlot? PredicateOf(Terminal terminal) => terminal switch { CountT t => t.Predicate, AnyT t => t.Predicate, AllT t => t.Predicate, NumericT t => t.Selector, SingleT t => t.Predicate, FirstT t => t.Predicate, LastT t => t.Predicate, _ => null };
 }

@@ -14,6 +14,7 @@ internal static class FoldConsumers
         ConsumeCount count => Count(state, count),
         ConsumeAny => Any(state),
         ConsumeAll => All(state),
+        ConsumeSingle single => Single(state, single),
         ConsumeSum sum => Sum(state, sum),
         ConsumeAverage average => Average(state, average),
         ConsumeExtreme extreme => Extreme(state, extreme),
@@ -44,35 +45,46 @@ internal static class FoldConsumers
 
     private static Expr Widen(Expr value, TypeRef from, TypeRef to) => from == to ? value : new ConvertTo(value, to);
 
-    // Sum.cs: `TAccumulator sum = TAccumulator.Zero; foreach (value) { checked { sum += TAccumulator.CreateChecked(value); } } return TResult.CreateTruncating(sum);`
+    // The type under a nullable item (`int?` is `int`) and the item's value: the unwrapped value of the Nullable.
+    private static TypeRef Under(TypeRef type) => type.Display.EndsWith('?') ? new TypeRef(type.Display[..^1]) : type;
+
+    private static Expr Value(Expr item, TypeRef type) => new ValueOrDefault(item, Under(type));
+
+    // Sum.cs: `TAccumulator sum = TAccumulator.Zero; foreach (value) { checked { sum += TAccumulator.CreateChecked(value); } } return TResult.CreateTruncating(sum);` The nullable forms add only the items that have a value.
     private static ProducerFold.Tail Sum(ProducerFold.FoldState state, ConsumeSum consume)
     {
         var sum = state.Builder.NewLocal("sum", consume.Accumulator);
         state.Before.Add(state.Builder.DeclareLocal(sum, new DefaultOf(consume.Accumulator)));
-        state.Body.Add(new Assign(sum, new Binary(BinaryOp.Add, new LocalRef(sum), Widen(state.Current, state.CurrentType, consume.Accumulator), Checked: true)));
+        Stmt add = new Assign(sum, new Binary(BinaryOp.Add, new LocalRef(sum), Widen(consume.Nullable ? Value(state.Current, state.CurrentType) : state.Current, Under(state.CurrentType), consume.Accumulator), Checked: true));
+        state.Body.Add(consume.Nullable ? new If(new HasValue(state.Current), [add], []) : add);
         return Plain(consume.Result, new Return(Widen(new LocalRef(sum), consume.Accumulator, consume.Result)));
     }
 
-    // Average.cs: the first item is the sum and the count is 1, each other item is added checked and counted; `TResult.CreateChecked(sum) / TResult.CreateChecked(count)`; no item throws.
+    // Average.cs: the first item is the sum and the count is 1, each other item is added checked and counted; `TResult.CreateChecked(sum) / TResult.CreateChecked(count)`; no item throws. The nullable forms start at the first item that has a value,
+    // skip the ones that have none, and give null when there is no value.
     private static ProducerFold.Tail Average(ProducerFold.FoldState state, ConsumeAverage consume)
     {
         var sum = state.Builder.NewLocal("sum", consume.Accumulator);
         var count = state.Builder.NewLocal("count", new TypeRef("long"));
         state.Before.Add(state.Builder.DeclareLocal(sum, new DefaultOf(consume.Accumulator)));
         state.Before.Add(state.Builder.DeclareLocal(count, new DefaultOf(new TypeRef("long"))));
-        var item = Widen(state.Current, state.CurrentType, consume.Accumulator);
-        state.Body.Add(new If(new Binary(BinaryOp.Equal, new LocalRef(count), new IntConst(0)),
+        var item = Widen(consume.Nullable ? Value(state.Current, state.CurrentType) : state.Current, Under(state.CurrentType), consume.Accumulator);
+        Stmt step = new If(new Binary(BinaryOp.Equal, new LocalRef(count), new IntConst(0)),
             [new Assign(sum, item)],
-            [new Assign(sum, new Binary(BinaryOp.Add, new LocalRef(sum), item, Checked: true))]));
-        state.Body.Add(new Assign(count, new Binary(BinaryOp.Add, new LocalRef(count), new IntConst(1))));
+            [new Assign(sum, new Binary(BinaryOp.Add, new LocalRef(sum), item, Checked: true))]);
+        Stmt counted = new Assign(count, new Binary(BinaryOp.Add, new LocalRef(count), new IntConst(1)));
+        if (consume.Nullable) state.Body.Add(new If(new HasValue(state.Current), [step, counted], []));
+        else { state.Body.Add(step); state.Body.Add(counted); }
         Expr quotient = new Binary(BinaryOp.Divide, Widen(new LocalRef(sum), consume.Accumulator, consume.Result), Widen(new LocalRef(count), new TypeRef("long"), consume.Result));
-        return Plain(consume.Final, new If(new Binary(BinaryOp.Equal, new LocalRef(count), new IntConst(0)), [new Throw(ThrowKind.NoElements, null)], []), new Return(Widen(quotient, consume.Result, consume.Final)));
+        Stmt none = consume.Nullable ? new Return(new NullConst()) : new Throw(ThrowKind.NoElements, null);
+        return Plain(consume.Final, new If(new Binary(BinaryOp.Equal, new LocalRef(count), new IntConst(0)), [none], []), new Return(Widen(quotient, consume.Result, consume.Final)));
     }
 
     // Min.cs, Max.cs and MaxMin.cs, the enumerator loops. An integer or a decimal: the first item is the value, a later one replaces it when it is smaller (larger). A float or a double (NaN below every value):
     // Min returns at the first NaN, the first item or a later one; Max replaces a NaN value by the next item and compares only once the value is no NaN.
     private static ProducerFold.Tail Extreme(ProducerFold.FoldState state, ConsumeExtreme consume)
     {
+        if (consume.Nullable) return NullableExtreme(state, consume);
         var type = state.CurrentType;
         var found = state.Builder.NewLocal("found", BoolType);
         var value = state.Builder.NewLocal("value", type);
@@ -81,24 +93,59 @@ internal static class FoldConsumers
         var item = state.Current;
         var better = new Binary(consume.Max ? BinaryOp.Greater : BinaryOp.Less, item, new LocalRef(value));
         Stmt replace = new Assign(value, item);
-        Stmt first;
-        Stmt later;
         if (!consume.Floating)
-        {
-            first = new If(new Unary(UnaryOp.Not, new LocalRef(found)), [replace, new Assign(found, new BoolConst(true))], [new If(better, [replace], [])]);
-            state.Body.Add(first);
-        }
+            state.Body.Add(new If(new Unary(UnaryOp.Not, new LocalRef(found)), [replace, new Assign(found, new BoolConst(true))], [new If(better, [replace], [])]));
         else if (consume.Max)
-        {
-            later = new If(new IsNaN(new LocalRef(value), type), [replace], [new If(better, [replace], [])]);
-            state.Body.Add(new If(new Unary(UnaryOp.Not, new LocalRef(found)), [replace, new Assign(found, new BoolConst(true))], [later]));
-        }
+            state.Body.Add(new If(new Unary(UnaryOp.Not, new LocalRef(found)), [replace, new Assign(found, new BoolConst(true))], [new If(new IsNaN(new LocalRef(value), type), [replace], [new If(better, [replace], [])])]));
         else
         {
             Stmt stopAtNaN = new If(new IsNaN(item, type), [new Return(item)], []);
             state.Body.Add(new If(new Unary(UnaryOp.Not, new LocalRef(found)), [replace, new Assign(found, new BoolConst(true)), stopAtNaN], [new If(better, [replace], [stopAtNaN])]));
         }
         return Plain(type, new If(new Unary(UnaryOp.Not, new LocalRef(found)), [new Throw(ThrowKind.NoElements, null)], []), new Return(new LocalRef(value)));
+    }
+
+    // MinInteger, MinFloat and the decimal forms over `T?` (Min.cs, Max.cs): the items with no value are skipped, the first item with a value starts the value (kept both as the nullable and as its value), and no value at all gives null.
+    private static ProducerFold.Tail NullableExtreme(ProducerFold.FoldState state, ConsumeExtreme consume)
+    {
+        var type = state.CurrentType;
+        var under = Under(type);
+        var found = state.Builder.NewLocal("found", BoolType);
+        var value = state.Builder.NewLocal("value", type);
+        var valueVal = state.Builder.NewLocal("valueVal", under);
+        state.Before.Add(state.Builder.DeclareLocal(found, new BoolConst(false)));
+        state.Before.Add(state.Builder.DeclareLocal(value, new NullConst()));
+        state.Before.Add(state.Builder.DeclareLocal(valueVal, new DefaultOf(under)));
+        var item = state.Current;
+        var x = Value(item, type);
+        Expr has = new HasValue(item);
+        Stmt replace = new Assign(value, item);
+        Stmt replaceVal = new Assign(valueVal, x);
+        var better = new Binary(consume.Max ? BinaryOp.Greater : BinaryOp.Less, x, new LocalRef(valueVal));
+        Stmt start = new If(has, [replace, replaceVal, new Assign(found, new BoolConst(true))], []);
+        if (consume.Floating && !consume.Max)
+            start = new If(has, [replace, replaceVal, new Assign(found, new BoolConst(true)), new If(new IsNaN(new LocalRef(valueVal), under), [new Return(new LocalRef(value))], [])], []);
+        Stmt later;
+        if (!consume.Floating) later = new If(new Binary(BinaryOp.And, has, better), [replaceVal, replace], []);
+        else if (consume.Max) later = new If(new IsNaN(new LocalRef(valueVal), under), [new If(has, [replace, replaceVal], [])], [new If(new Binary(BinaryOp.And, has, better), [replaceVal, replace], [])]);
+        else later = new If(has, [new If(better, [replaceVal, replace], [new If(new IsNaN(x, under), [new Return(item)], [])])], []);
+        state.Body.Add(new If(new Unary(UnaryOp.Not, new LocalRef(found)), [start], [later]));
+        return Plain(type, new Return(new LocalRef(value)));
+    }
+
+    // Single.cs, `TryGetSingle`: the first item (that passes the predicate, if there is one) is the result, a second one throws as soon as it arrives; none is the exception of the form, or the default of the OrDefault forms.
+    private static ProducerFold.Tail Single(ProducerFold.FoldState state, ConsumeSingle consume)
+    {
+        var type = state.CurrentType;
+        var found = state.Builder.NewLocal("found", BoolType);
+        var result = state.Builder.NewLocal("result", type);
+        state.Before.Add(state.Builder.DeclareLocal(found, new BoolConst(false)));
+        state.Before.Add(state.Builder.DeclareLocal(result, new DefaultOf(type)));
+        state.Body.Add(new If(new LocalRef(found), [new Throw(consume.More, null)], []));
+        state.Body.Add(new Assign(result, state.Current));
+        state.Body.Add(new Assign(found, new BoolConst(true)));
+        Stmt missing = consume.OrDefault ? new Return(consume.Default ?? new DefaultOf(type)) : new Throw(consume.Missing, null);
+        return Plain(type, new If(new Unary(UnaryOp.Not, new LocalRef(found)), [missing], []), new Return(new LocalRef(result)));
     }
 
     // The items that reach the consumer are those the predicate rejects (the filter is negated): the first one answers false.

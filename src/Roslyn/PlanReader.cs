@@ -59,7 +59,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             var terminal = spine[^1];
             if (!PlanReader.Terminals.Contains(terminal.Method.Name)) return $"{terminal.Method.Name} is not a terminal of the chain";
             // What has no plan record is refused by name before anything is read, so a nested unit is never made for a chain that cannot be modelled.
-            if (terminal.Method.Name is not ("Count" or "Any" or "All" or "Sum" or "Average" or "Min" or "Max" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList")) return $"the terminal {terminal.Method.Name} has no plan record yet";
+            if (terminal.Method.Name is not ("Count" or "Any" or "All" or "Single" or "SingleOrDefault" or "Sum" or "Average" or "Min" or "Max" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList")) return $"the terminal {terminal.Method.Name} has no plan record yet";
             if (spine.Take(spine.Count - 1).FirstOrDefault(s => s.Method.Name is not ("Where" or "Select")) is { Method: { } unmodelled }) return $"the operator {unmodelled.Name} has no plan record yet";
             if (spine.Any(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method)))) return $"{spine.First(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method))).Method.Name} is not generic in its source";
             var types = new TypeCatalog();
@@ -139,7 +139,12 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
         private static ITypeSymbol ElementTypeOfCall(IMethodSymbol method) =>
             method.TypeArguments.Length > 0 ? method.TypeArguments[0] : ((INamedTypeSymbol)(method.ReducedFrom ?? method).Parameters[0].Type).TypeArguments[0];
 
-        private static bool IsNumeric(ITypeSymbol? type) => type?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal;
+        private static bool IsNumber(ITypeSymbol? type) => type?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal;
+
+        // int, long, float, double or decimal, or one of them as a nullable (`int?`).
+        private static bool IsNumeric(ITypeSymbol? type) => IsNumber(type) || IsNullableNumber(type);
+
+        private static bool IsNullableNumber(ITypeSymbol? type) => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T, TypeArguments: [var inner] } && IsNumber(inner);
 
         // The overloads of Sum, Average, Min and Max over IEnumerable<int>, IEnumerable<long>, ... have no type argument.
         private static bool IsNumericTerminal(IMethodSymbol method) => method.Name is "Sum" or "Average" or "Min" or "Max" && method.Parameters.Length + (method.ReducedFrom != null ? 1 : 0) == 1 && method.Parameters.Length <= 1 && IsNumeric(ElementTypeOfCall(method));
@@ -193,20 +198,22 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             if (written.Count == 0 && parameters.Count == 0) selected = ElementTypeOfCall(method);
             else if (written.Count == 1 && parameters.Count == 1 && parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: 1 } invoke }) selected = invoke.ReturnType;
             else return Fail<Terminal>($"{method.Name}: the overload is not the one over a numeric type or the one with a selector");
-            if (!IsNumeric(selected)) return Fail<Terminal>($"{method.Name}: the type {selected?.ToDisplayString()} is not int, long, float, double or decimal (nullable and other types have no rule yet)");
-            var kind = types.Element(selected!);
+            if (!IsNumeric(selected)) return Fail<Terminal>($"{method.Name}: the type {selected?.ToDisplayString()} is not int, long, float, double or decimal or a nullable of one of them (other types have no rule yet)");
+            var nullable = IsNullableNumber(selected);
+            var kind = types.Element(nullable ? ((INamedTypeSymbol)selected!).TypeArguments[0] : selected!);
+            var shown = types.Element(selected!);
             LambdaSlot? selector = null;
             if (written.Count == 1)
             {
-                selector = slots.Read(written[0], parameters[0], input, kind, false, out var failure);
+                selector = slots.Read(written[0], parameters[0], input, shown, false, out var failure);
                 if (selector == null) return Fail<Terminal>($"{method.Name}: {failure}");
             }
             return method.Name switch
             {
-                "Sum" => new SumT(kind.Display, selector),
-                "Average" => new AverageT(kind.Display, selector),
-                "Min" => new MinT(kind.Display, selector),
-                _ => new MaxT(kind.Display, selector),
+                "Sum" => new SumT(kind.Display, selector, nullable),
+                "Average" => new AverageT(kind.Display, selector, nullable),
+                "Min" => new MinT(kind.Display, selector, nullable),
+                _ => new MaxT(kind.Display, selector, nullable),
             };
         }
 
@@ -243,6 +250,22 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
                         "First" or "FirstOrDefault" => new FirstT(method.Name == "FirstOrDefault", predicate),
                         _ => new LastT(method.Name == "LastOrDefault", predicate),
                     };
+                case "Single" or "SingleOrDefault":
+                {
+                    // Single(), Single(predicate), SingleOrDefault(), SingleOrDefault(defaultValue), SingleOrDefault(predicate), SingleOrDefault(predicate, defaultValue).
+                    var isPredicate = written.Count > 0 && parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: 1 } };
+                    var hasDefault = written.Count == 2 || written.Count == 1 && !isPredicate;
+                    if (written.Count > 2 || written.Count == 2 && !isPredicate) return Fail<Terminal>($"{method.Name}: the overload is not one of Single.cs");
+                    var matched = isPredicate ? Predicate() : null;
+                    if (isPredicate && matched == null) return null;
+                    ValueSlot? fallback = null;
+                    if (hasDefault)
+                    {
+                        arguments.Add(new TextArgument(written[^1].Expression.ToString()));
+                        fallback = new ValueSlot("defaultValue", input);
+                    }
+                    return new SingleT(method.Name == "SingleOrDefault", matched, fallback);
+                }
                 case "Sum" or "Average" or "Min" or "Max":
                     return ReadNumeric(method, written, parameters, input, slots, types);
                 case "ElementAt" or "ElementAtOrDefault":

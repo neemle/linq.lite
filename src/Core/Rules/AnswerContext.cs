@@ -20,6 +20,7 @@ internal sealed class AnswerContext
         {
             ElementAtT at => builder.AddParameter(at.Index.Name, new TypeRef(at.Index.Type.Display)),
             ContainsT contains => builder.AddParameter(contains.Value.Name, new TypeRef(contains.Value.Type.Display)),
+            SingleT { Default: { } fallback } => builder.AddParameter(fallback.Name, new TypeRef(fallback.Type.Display)),
             _ => null,
         };
     }
