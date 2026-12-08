@@ -36,6 +36,9 @@ internal static class Ladders
         ContainsT => Contains(c, top),
         NumericT t => Numeric(c, top, t),
         SingleT t => Single(c, top, t),
+        ExtremeT t => (Streams.Fold(c, top, ListAccess.Enumerator, GenericConsumer(c, t), map: t.Selector), ExtremeRung(t) + ": the loop over the iterator's enumerator"),
+        ExtremeByT t => (Streams.Fold(c, top, ListAccess.Enumerator, ExtremeByConsumer(c, t, AnswerContext.T(top.Output))), (t.Max ? "MaxBy" : "MinBy") + ": the loop over the iterator's enumerator"),
+        AggregateT t => (Streams.Fold(c, top, ListAccess.Enumerator, AggregateConsumer(c, t, top.Output)), "Aggregate: the loop over the iterator's enumerator"),
         ToArrayT => ToCollection(c, top, array: true),
         ToListT => ToCollection(c, top, array: false),
         _ => throw new RuleStop(null, "the terminal is not registered"),
@@ -68,6 +71,19 @@ internal static class Ladders
 
     private static ConsumeSingle SingleConsumer(AnswerContext c, SingleT t) =>
         new(t.OrDefault, t.Predicate == null ? ThrowKind.NoElements : ThrowKind.NoMatch, t.Predicate == null ? ThrowKind.MoreThanOne : ThrowKind.MoreThanOneMatch, t.Default == null ? null : c.ValueRef);
+
+    private static string ExtremeRung(ExtremeT t) => (t.Max ? "Max" : "Min") + (t.Selector == null ? "" : "(selector)") + (t.Comparer == null ? "" : "(comparer)");
+
+    private static Consumer GenericConsumer(AnswerContext c, ExtremeT t) => new ConsumeGenericExtreme(t.Max, AnswerContext.T(t.Type), t.AcceptsNull, t.Comparer == null ? null : c.ValueRef);
+
+    private static Consumer ExtremeByConsumer(AnswerContext c, ExtremeByT t, TypeRef element) =>
+        new ConsumeExtremeBy(t.Max, t.KeySelector.Id, AnswerContext.T(t.Key), element, t.KeyAcceptsNull, t.ElementAcceptsNull, t.Comparer == null ? null : c.ValueRef);
+
+    private static Consumer AggregateConsumer(AnswerContext c, AggregateT t, ElementType item)
+    {
+        var accumulator = AnswerContext.T(t.Seed?.Type ?? item);
+        return new ConsumeAggregate(t.Func.Id, accumulator, t.ResultSelector == null ? accumulator : AnswerContext.T(t.ResultSelector.Output), t.Seed == null ? null : c.ValueRef, t.ResultSelector?.Id);
+    }
 
     // The terminals with a predicate over an iterator: Enumerable.X(source, predicate) runs a foreach over the iterator (TryGetSpan is false for it), so the iterator's own stream is read and the predicate is one more step.
     private static Folded Predicated(AnswerContext c, IterNode top, LambdaSlot predicate, Consumer consumer) => Streams.Fold(c, top, ListAccess.Enumerator, consumer, filter: predicate.Id);
@@ -140,20 +156,25 @@ internal static class Ladders
     private static (Folded, string) BareSource(AnswerContext c)
     {
         if (c.Plan.Terminal is NumericT { Selector: not null } numeric) return NumericOverSource(c, numeric);
-        if (c.Plan.Terminal is not (CountT { Predicate: not null } or AnyT { Predicate: not null } or AllT or FirstT { Predicate: not null } or LastT { Predicate: not null } or SingleT { Predicate: not null })) throw new RuleStop(null, "nothing to fuse: the BCL call over the source is already the loop");
+        // Min, Max, MinBy and MaxBy of a generic type take no span: the BCL loops over the enumerator of the source whatever class it has, as it does for the selector forms above.
+        if (c.Plan.Terminal is ExtremeT extreme) return (BareFold(c, GenericConsumer(c, extreme), extreme.Selector), ExtremeRung(extreme) + ": the loop over the source");
+        if (c.Plan.Terminal is ExtremeByT by) return (BareFold(c, ExtremeByConsumer(c, by, AnswerContext.T(c.Plan.Source.Element)), null), (by.Max ? "MaxBy" : "MinBy") + ": the loop over the source");
+        if (c.Plan.Terminal is not (CountT { Predicate: not null } or AnyT { Predicate: not null } or AllT or FirstT { Predicate: not null } or LastT { Predicate: not null } or SingleT { Predicate: not null } or AggregateT)) throw new RuleStop(null, "nothing to fuse: the BCL call over the source is already the loop");
         if (c.Plan.Source is not ArraySource) throw new RuleStop(new Reason(new BclRef("Enumerable.cs", "TryGetSpan"), "the loop of the predicate overload depends on the exact run-time type of the source (a span for T[] and List<T>, the enumerator otherwise), which generated code cannot ask without GetType"), null);
         return BareArray(c);
     }
 
     // With a selector the BCL loops over `source` with a foreach, whatever class the source has (no span is asked for), so the loop is the plan's own: an array by index, a List through its enumerator, any other source through its enumerator.
     // Without a selector the BCL takes a span of an array or a List (vectorized for Sum and the integer Min and Max), so the call of the BCL stays (nothing to fuse above).
-    private static (Folded, string) NumericOverSource(AnswerContext c, NumericT t)
+    private static (Folded, string) NumericOverSource(AnswerContext c, NumericT t) => (BareFold(c, NumericConsumer(t), t.Selector), NumericRung(t) + ": the loop over the source");
+
+    private static Folded BareFold(AnswerContext c, Consumer consumer, LambdaSlot? map)
     {
         var element = AnswerContext.T(c.Plan.Source.Element);
         var kind = c.Plan.Source switch { ArraySource => SourceKind.Array, ListSource => SourceKind.List, _ => SourceKind.Sequence };
-        var leaf = new Enumerate(c.SourceRef, kind, element);
-        var folded = ProducerFold.Fold(c.Builder, new Pipe(leaf, new Map(t.Selector!.Id, AnswerContext.T(t.Selector.Output))), NumericConsumer(t));
-        return (folded, NumericRung(t) + ": the loop over the source");
+        Producer producer = new Enumerate(c.SourceRef, kind, element);
+        if (map != null) producer = new Pipe(producer, new Map(map.Id, AnswerContext.T(map.Output)));
+        return ProducerFold.Fold(c.Builder, producer, consumer);
     }
 
     private static (Folded, string) BareArray(AnswerContext c)
@@ -164,6 +185,7 @@ internal static class Ladders
         {
             case CountT { Predicate: { } p }: return (Plain(c, leaf, p, new ConsumeCount(Checked: false)), "Count(predicate): the span loop");
             case AnyT { Predicate: { } p }: return (Plain(c, leaf, p, new ConsumeAny()), "Any(predicate): the span loop");
+            case AggregateT t: return (ProducerFold.Fold(c.Builder, leaf, AggregateConsumer(c, t, c.Plan.Source.Element)), "Aggregate: the span loop");
             case SingleT { Predicate: { } p } t: return (Plain(c, leaf, p, SingleConsumer(c, t)), "Single(predicate): the span loop");
             case AllT { Predicate: var p }: return (ProducerFold.Fold(c.Builder, new Pipe(leaf, new Filter(p.Id, Negate: true)), new ConsumeAll()), "All(predicate): the span loop");
             case FirstT { Predicate: { } p } t: return (Plain(c, leaf, p, new ConsumeFirst(t.OrDefault, ThrowKind.NoMatch)), "First(predicate): the span loop");

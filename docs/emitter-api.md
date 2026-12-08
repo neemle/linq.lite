@@ -24,6 +24,8 @@ The vector nodes (`VecLoad`, `VecBroadcast`, `VecConstant`, `VecInfo`, `VecUnary
 
 `ConvertTo` (a numeric conversion, `(double)value`), `IsNaN` (of a float or a double) and `BinaryOp.Divide` and `HasValue` and `ValueOrDefault` (of a nullable value) are the nodes of the numeric terminals (Sum, Average, Min, Max) and Single: the values of a program may be int, long, float, double and decimal, and an operation marked `Checked` is a `checked` operation of its type.
 
+`ComparerOr` (`comparer ?? Comparer<T>.Default`, or `Comparer<T>.Default` when the call has no comparer), `CompareBy` (`comparer.Compare(left, right)`) and `IsNull` (`value is null` and `value is not null`, the pattern test no user-defined operator can answer differently) are the nodes of `Min` and `Max` of a generic type, `MinBy` and `MaxBy`. A `SlotDecl` may have two parameters (the lambda of `Aggregate` takes the accumulator and the item), and its delegate type is then `Func<TAccumulate, TSource, TAccumulate>`; the lambda is a local function with two parameters under the inline policy.
+
 A front builds a program with `ProgramBuilder` (handles for parameters, locals, loop levels and edges; a second declaration of a local or a slot is refused with `InvalidOperationException`) and folds a producer with a consumer into statements with `ProducerFold.Fold`.
 
 Rules the emitter holds a program to:

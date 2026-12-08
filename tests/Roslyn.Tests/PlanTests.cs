@@ -115,6 +115,13 @@ internal static class PlanTests
             ("a.Single()", t => t is SingleT { OrDefault: false, Predicate: null, Default: null }), ("a.Single(x => x > 1)", t => t is SingleT { OrDefault: false, Predicate: not null, Default: null }),
             ("a.SingleOrDefault(7)", t => t is SingleT { OrDefault: true, Predicate: null, Default.Name: "defaultValue" }), ("a.SingleOrDefault(x => x > 1, limit)", t => t is SingleT { OrDefault: true, Predicate: not null, Default: not null }), ("a.Sum(x => x * 2L)", t => t is SumT { Kind: "long", Selector: { Output.Display: "long" } }), ("a.Average(x => x * 1.5f)", t => t is AverageT { Kind: "float", Selector: not null }),
             ("a.Min(x => x * 1.5)", t => t is MinT { Kind: "double", Selector: not null }), ("a.Select(x => x * 2m).Max()", t => t is MaxT { Kind: "decimal", Selector: null }), ("a.Max()", t => t is MaxT { Kind: "int", Selector: null }),
+            ("a.Select(x => x.ToString()).Min()", t => t is ExtremeT { Max: false, Type.Display: "string", AcceptsNull: true, Selector: null, Comparer: null }), ("a.Select(x => x.ToString()).Max(StringComparer.Ordinal)", t => t is ExtremeT { Max: true, AcceptsNull: true, Comparer.Name: "comparer" }),
+            ("a.Min(Comparer<int>.Default)", t => t is ExtremeT { Max: false, Type.Display: "int", AcceptsNull: false, Comparer: not null }), ("a.Select(x => (int?)x).Max(Comparer<int?>.Default)", t => t is ExtremeT { Max: true, Type.Display: "int?", AcceptsNull: true, Comparer: not null }),
+            ("a.Max(x => x.ToString())", t => t is ExtremeT { Max: true, Type.Display: "string", Selector.Output.Display: "string" }), ("a.Min(x => (char)x)", t => t is ExtremeT { Max: false, Type.Display: "char", AcceptsNull: false, Selector: not null }), ("a.Max(x => (short)x)", t => t is ExtremeT { Type.Display: "short", Selector: not null }),
+            ("a.MinBy(x => x % 3)", t => t is ExtremeByT { Max: false, Key.Display: "int", KeyAcceptsNull: false, ElementAcceptsNull: false, Comparer: null }), ("a.MaxBy(x => x.ToString(), StringComparer.Ordinal)", t => t is ExtremeByT { Max: true, Key.Display: "string", KeyAcceptsNull: true, Comparer.Name: "comparer" }),
+            ("a.Select(x => x.ToString()).MinBy(s => s.Length)", t => t is ExtremeByT { ElementAcceptsNull: true, KeyAcceptsNull: false }), ("a.MaxBy(x => (int?)x)", t => t is ExtremeByT { Key.Display: "int?", KeyAcceptsNull: true }),
+            ("a.Aggregate((s, x) => s + x)", t => t is AggregateT { Seed: null, ResultSelector: null, Func: { Input.Display: "int", Input2.Display: "int", Output.Display: "int" } }), ("a.Aggregate(limit, (s, x) => s + x)", t => t is AggregateT { Seed.Name: "seed", ResultSelector: null, Func.Input2.Display: "int" }),
+            ("a.Aggregate(\"\", (s, x) => s + x, s => s.Length)", t => t is AggregateT { Seed: { Type.Display: "string" }, Func: { Input.Display: "string", Input2.Display: "int", Output.Display: "string" }, ResultSelector: { Input.Display: "string", Output.Display: "int" } }),
         ];
         foreach (var (call, expected) in rows)
         {
@@ -152,7 +159,7 @@ internal static class PlanTests
     {
         (string Call, string Fragment)[] rows =
         [
-            ("a.Skip(1).Count()", "Skip"), ("a.Where(x => x > 1).Take(2).ToArray()", "Take"), ("a.Max(x => (short)x)", "int, long, float, double or decimal"), ("a.Min(x => x.ToString())", "int, long, float, double or decimal"), ("a.Single(Even)", "Single"), ("a.LongCount()", "LongCount"),
+            ("a.Skip(1).Count()", "Skip"), ("a.Where(x => x > 1).Take(2).ToArray()", "Take"), ("a.Aggregate(Add)", "Aggregate"), ("a.Aggregate(0, Add)", "Aggregate"), ("a.MinBy(Even2)", "MinBy"), ("a.Min(Even2)", "Min"), ("a.Single(Even)", "Single"), ("a.LongCount()", "LongCount"),
             ("a.Where((x, i) => x > i).Count()", "Where"), ("a.Select((x, i) => x + i).Count()", "Select"), ("a.Where(Even).Count()", "Where"), ("a.Count(Even)", "Count"), ("a.All(Even)", "All"),
             ("a.FirstOrDefault(5)", "FirstOrDefault"), ("a.ElementAt(^1)", "ElementAt"), ("e.Contains(1, null)", "Contains"), ("a.Where(predicate: x => x > 1).Count()", "Where"),
             ("a.OrderBy(x => x).ToArray()", "OrderBy"), ("a.AsEnumerable().Count()", "AsEnumerable"),
@@ -160,9 +167,14 @@ internal static class PlanTests
         foreach (var (call, fragment) in rows)
         {
             string why;
-            try { why = Why(call, "int[] a, int limit, IEnumerable<int> e", "private static bool Even(int x) => x % 2 == 0;"); }
+            try { why = Why(call, "int[] a, int limit, IEnumerable<int> e", "private static bool Even(int x) => x % 2 == 0; private static int Add(int s, int x) => s + x; private static int Even2(int x) => x % 2;"); }
             catch (IndexOutOfRangeException) { throw new InvalidOperationException("crash on " + call); }
             Harness.Require(why.Contains(fragment, StringComparison.Ordinal), $"{call}: the reason does not name {fragment}: {why}");
+        }
+        foreach (var call in new[] { "e.Min()", "e.Max(Comparer<T>.Default)", "e.MinBy(x => 1)", "e.Max(x => x)" })
+        {
+            var outcome = Read(call, "IEnumerable<T> e", "", null, ("<T>", ""));
+            Harness.Require(outcome is PlanOutOfScope { Why: var reason } && reason.Contains("type parameter", StringComparison.Ordinal), $"{call} over a type parameter was not refused for it: {(outcome as PlanOutOfScope)?.Why}");
         }
         Harness.Require(Why("a.AsQueryable().Count()").Contains("not a call of framework LINQ", StringComparison.Ordinal), "a Queryable call is not framework LINQ over enumerables");
         foreach (var generator in new[] { "Enumerable.Range(0, 3)", "Enumerable.Repeat(1, 3)", "Enumerable.Empty<int>()" })

@@ -41,6 +41,18 @@ public sealed record MaxT(string Kind, LambdaSlot? Selector = null, bool Nullabl
 /// <summary>`Single` and `SingleOrDefault` (Single.cs): of the chain, or of the items the predicate accepts; <see cref="Default"/> is the `defaultValue` of the overloads that take one (a value of the call).</summary>
 public sealed record SingleT(bool OrDefault, LambdaSlot? Predicate = null, ValueSlot? Default = null) : Terminal;
 
+/// <summary>
+/// `Min` or `Max` of a type the numeric overloads do not cover (Min.cs, Max.cs): `Min&lt;TSource&gt;(source)`, `Min&lt;TSource&gt;(source, comparer)` and `Min&lt;TSource, TResult&gt;(source, selector)` compare with the comparer (a value of the call) or `Comparer&lt;T&gt;.Default`.
+/// <see cref="Type"/> is the type compared (the element, or the result of the selector) and <see cref="AcceptsNull"/> is `default(T) is null` (a reference type or a nullable value type), which the BCL decides at JIT time and the front tells here.
+/// </summary>
+public sealed record ExtremeT(bool Max, ElementType Type, bool AcceptsNull, LambdaSlot? Selector = null, ValueSlot? Comparer = null) : Terminal;
+
+/// <summary>`MinBy` or `MaxBy` (Min.cs, Max.cs): the element with the smallest (largest) key; <see cref="KeyAcceptsNull"/> and <see cref="ElementAcceptsNull"/> are `default(TKey) is null` and `default(TSource) is null`.</summary>
+public sealed record ExtremeByT(bool Max, ElementType Key, bool KeyAcceptsNull, bool ElementAcceptsNull, LambdaSlot KeySelector, ValueSlot? Comparer = null) : Terminal;
+
+/// <summary>`Aggregate` (Aggregate.cs): the function of two items alone, or with the seed (a value of the call), and a result selector. <see cref="Func"/> has the second input, the item.</summary>
+public sealed record AggregateT(LambdaSlot Func, ValueSlot? Seed = null, LambdaSlot? ResultSelector = null) : Terminal;
+
 public sealed record ToArrayT : Terminal;
 
 public sealed record ToListT : Terminal;

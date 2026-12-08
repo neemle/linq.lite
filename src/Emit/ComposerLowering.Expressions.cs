@@ -18,6 +18,9 @@ public sealed partial class ComposerLowering
         DefaultOf value => new CsExpression(ExpressionKind.Default, "", System.Array.Empty<CsExpression>()) { Type = Type(value.Type) },
         Binary binary => LowerBinary(binary),
         ConvertTo conversion => new CsExpression(ExpressionKind.Cast, "", new[] { Lower(conversion.Value) }) { Type = Type(conversion.To) },
+        CompareBy compare => Lower(compare.Comparer).Member("Compare").Call(Lower(compare.Left), Lower(compare.Right)),
+        ComparerOr comparer => LowerComparer(comparer),
+        IsNull isNull => new CsExpression(ExpressionKind.Is, "", new[] { Lower(isNull.Value) }) { Pattern = isNull.Negated ? Cs.NotPattern(Cs.ConstantPattern(Cs.Literal(null))) : Cs.ConstantPattern(Cs.Literal(null)) },
         HasValue has => Lower(has.Value).Member("HasValue"),
         ValueOrDefault value => Lower(value.Value).Member("GetValueOrDefault").Call(),
         IsNaN nan => Cs.RawExpression(nan.Type.Display == "float" ? "global::System.Single.IsNaN" : "global::System.Double.IsNaN").Call(Lower(nan.Value)),
@@ -38,6 +41,12 @@ public sealed partial class ComposerLowering
         _ when IsVector(expression) => LowerVector(expression),
         _ => throw new InvalidOperationException("the lowering has no case for the expression " + expression.ToString()),
     };
+
+    private CsExpression LowerComparer(ComparerOr comparer)
+    {
+        var standard = Cs.RawExpression($"global::System.Collections.Generic.Comparer<{comparer.Type.Display}>.Default");
+        return comparer.Comparer == null ? standard : Cs.Binary(CsOperator.Coalesce, Lower(comparer.Comparer), standard);
+    }
 
     private string SlotName(SlotId slot)
     {

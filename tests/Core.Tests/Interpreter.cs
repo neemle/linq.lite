@@ -167,6 +167,7 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         "double" => 0.0,
         "float" => 0f,
         "decimal" => 0m,
+        "char" => '\0',
         _ => null,
     };
 
@@ -196,6 +197,9 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         BuilderToList done => new List<int>((List<int>)locals[done.Builder.Id]!),
         EmptyArrayOf => System.Array.Empty<int>(),
         ListAsSpan span => ((List<int>)Eval(span.List)!).ToArray(),
+        ComparerOr chosen => chosen.Comparer == null ? DefaultBoxedComparer.Instance : Eval(chosen.Comparer) ?? DefaultBoxedComparer.Instance,
+        CompareBy compare => ((IBoxedComparer)Eval(compare.Comparer)!).CompareBoxed(Eval(compare.Left), Eval(compare.Right)),
+        IsNull test => (Eval(test.Value) == null) != test.Negated,
         EqDefault same => Eval(same.Left)!.Equals(Eval(same.Right)),
         _ when IsVector(expression) => EvalVector(expression),
         _ => throw new InvalidOperationException("the interpreter has no case for " + expression.ToString()),

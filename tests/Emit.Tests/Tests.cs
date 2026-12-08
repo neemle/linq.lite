@@ -133,11 +133,44 @@ internal static class Tests
                             }
     }
 
+    // Min and Max of a generic type, MinBy, MaxBy and Aggregate in every form, over a bare source and two chains: the comparer coalesce, the comparison of the comparer, the null pattern and the two-parameter lambda are lowered, rendered, re-parsed and compiled.
+    private static IEnumerable<QueryPlan> GenericPlans()
+    {
+        var element = new ElementType("int");
+        foreach (var source in new Source[] { new ArraySource(element), new ListSource(element), new OpaqueSource(element, true, true) })
+            foreach (var shape in new[] { "", "W", "WS" })
+                foreach (var domain in new[] { "int", "int?", "string" })
+                {
+                    PlanBuilder Chain()
+                    {
+                        var builder = PlanBuilder.From(source);
+                        foreach (var c in shape) _ = c == 'W' ? builder.Where() : builder.Select(element);
+                        if (domain != "int") builder.Select(new ElementType(domain));
+                        return builder;
+                    }
+                    var type = new ElementType(domain);
+                    var acceptsNull = domain != "int";
+                    foreach (var max in new[] { false, true })
+                        foreach (var comparer in new[] { false, true })
+                        {
+                            yield return Chain().Extreme(max, type, acceptsNull, false, comparer);
+                            yield return Chain().ExtremeBy(max, new ElementType("int"), false, acceptsNull, comparer);
+                            yield return Chain().ExtremeBy(max, new ElementType("string"), true, acceptsNull, comparer);
+                            yield return Chain().ExtremeBy(max, new ElementType("int?"), true, acceptsNull, comparer);
+                        }
+                    yield return Chain().Extreme(false, new ElementType("char"), false, true);
+                    yield return Chain().Extreme(true, new ElementType("string"), true, true);
+                    yield return Chain().Aggregate();
+                    yield return Chain().Aggregate(new ElementType("int"));
+                    yield return Chain().Aggregate(new ElementType("string"), new ElementType("int"));
+                }
+    }
+
     private static void EveryRuleSite()
     {
         var failures = new List<string>();
         var compiled = 0;
-        foreach (var plan in RulePlans().Concat(VectorPlans()).Concat(NumericPlans()))
+        foreach (var plan in RulePlans().Concat(VectorPlans()).Concat(NumericPlans()).Concat(GenericPlans()))
         {
             if (SiteCompiler.Compile(plan) is not Compiled outcome) continue;
             compiled++;
@@ -158,9 +191,16 @@ internal static class Tests
 
     private static void RuleSitesCompile()
     {
+        // The helpers are written with no nullable directive and a generated file is nullable-oblivious, so a reference type (a string element or key) is compiled with the context off; the types of the other plans are all value types, and keep the stricter context.
+        Compile(RulePlans().Concat(VectorPlans()).Concat(NumericPlans()), Microsoft.CodeAnalysis.NullableContextOptions.Enable);
+        Compile(GenericPlans(), Microsoft.CodeAnalysis.NullableContextOptions.Disable);
+    }
+
+    private static void Compile(IEnumerable<QueryPlan> plans, Microsoft.CodeAnalysis.NullableContextOptions context)
+    {
         var queries = new List<EmittedQuery>();
         var index = 0;
-        foreach (var plan in RulePlans().Concat(VectorPlans()).Concat(NumericPlans()))
+        foreach (var plan in plans)
         {
             if (SiteCompiler.Compile(plan) is not Compiled outcome) continue;
             var program = outcome.Program with { Slots = [.. outcome.Program.Slots.Select(s => s with { Inline = new TextFragment(Function(s)) })] };
@@ -169,7 +209,7 @@ internal static class Tests
         var text = LinqLiteEmitter.RenderHelpers(queries, Options);
         var tree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(text);
         var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("probe", [tree], References,
-            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: Microsoft.CodeAnalysis.NullableContextOptions.Enable));
+            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: context));
         var problems = compilation.GetDiagnostics().Where(d => d.Severity >= Microsoft.CodeAnalysis.DiagnosticSeverity.Warning).ToArray();
         Harness.Require(problems.Length == 0, $"{problems.Length} problems in {queries.Count} helpers: " + string.Join(Environment.NewLine, problems.Take(8).Select(d => d.ToString())));
     }
@@ -212,9 +252,16 @@ internal static class Tests
         Harness.Require(wrapped.Text.Contains("Query5", StringComparison.Ordinal), "the members parse inside a class of the host's");
     }
 
-    private static string Function(SlotDecl slot) => slot.DelegateType.Display.EndsWith("bool>", StringComparison.Ordinal)
-        ? $"bool __arg{slot.Id.Value}(int value) => value > 2;"
-        : $"int __arg{slot.Id.Value}(int value) => value + 1;";
+    private static string Function(SlotDecl slot)
+    {
+        var display = slot.DelegateType.Display;
+        if (display.EndsWith("Func<int, bool>", StringComparison.Ordinal)) return $"bool __arg{slot.Id.Value}(int value) => value > 2;";
+        if (display.EndsWith("Func<int, int>", StringComparison.Ordinal)) return $"int __arg{slot.Id.Value}(int value) => value + 1;";
+        // A slot of another shape (a selector to another type, the two-parameter lambda of Aggregate): a function of those types that returns the default.
+        var arguments = display[(display.IndexOf('<') + 1)..^1].Split(", ");
+        var parameters = string.Join(", ", arguments[..^1].Select((type, i) => $"{type} p{i}"));
+        return $"{arguments[^1]} __arg{slot.Id.Value}({parameters}) => default!;";
+    }
 
     private static void ParameterOrder()
     {

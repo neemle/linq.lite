@@ -17,12 +17,17 @@ internal sealed class LambdaSlots(SemanticModel model, TypeCatalog types, bool i
     private int next;
 
     /// <summary>Reads one lambda argument: null with the reason when the argument is not a lambda of the shape the plan models (a method group, a delegate variable, a lambda with the index, an async lambda).</summary>
-    internal LambdaSlot? Read(ArgumentSyntax argument, IParameterSymbol parameter, ElementType input, ElementType output, bool predicate, out string? failure)
+    internal LambdaSlot? Read(ArgumentSyntax argument, IParameterSymbol parameter, ElementType input, ElementType output, bool predicate, out string? failure) =>
+        Read(argument, parameter, input, null, output, predicate, out failure);
+
+    /// <summary>Reads a lambda argument of two parameters (the function of Aggregate): <paramref name="input"/> and <paramref name="second"/> are the types of its parameters.</summary>
+    internal LambdaSlot? Read(ArgumentSyntax argument, IParameterSymbol parameter, ElementType input, ElementType? second, ElementType output, bool predicate, out string? failure)
     {
         failure = null;
-        if (argument.Expression is not (SimpleLambdaExpressionSyntax or ParenthesizedLambdaExpressionSyntax) || parameter.Type is not INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: 1 } invoke })
+        var arity = second == null ? 1 : 2;
+        if (argument.Expression is not (SimpleLambdaExpressionSyntax or ParenthesizedLambdaExpressionSyntax) || parameter.Type is not INamedTypeSymbol { DelegateInvokeMethod: { } invoke } || invoke.Parameters.Length != arity)
         {
-            failure = "the argument is not a lambda of one parameter";
+            failure = "the argument is not a lambda of " + (arity == 1 ? "one parameter" : "two parameters");
             return null;
         }
         var lambda = (LambdaExpressionSyntax)argument.Expression;
@@ -31,7 +36,7 @@ internal sealed class LambdaSlots(SemanticModel model, TypeCatalog types, bool i
         if (inline && inliner.TryInline(lambda, invoke, "__arg" + id.Value) is { } text) fragment = new TextFragment(text);
         else delegates.Add((id.Value, lambda.ToString()));
         PredicateFact? fact = predicate ? PredicateFacts.Read(lambda, model) : null;
-        return new LambdaSlot(id, input, output, fact, fragment);
+        return new LambdaSlot(id, input, output, fact, fragment, second);
     }
 
     /// <summary>The variables the inlined lambdas read, as helper parameters and the arguments that pass them.</summary>
