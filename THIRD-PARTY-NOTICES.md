@@ -38,6 +38,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `Where.SpeedOpt.cs`, `Select.SpeedOpt.cs`, `AppendPrepend.SpeedOpt.cs`, `DefaultIfEmpty.SpeedOpt.cs`, `Concat.SpeedOpt.cs` (`GetCount(false)`, `TryGetFirst`, `TryGetElementAt` of the iterators in front of and behind `Append`, `Prepend`, `DefaultIfEmpty`, `Concat` and `Chunk`): `QueryPlanner.cs` (the phase loop).
 - `Where.SpeedOpt.cs` (`ArrayWhereIterator`, `ListWhereIterator`: `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`) and `Select.SpeedOpt.cs` (`ArraySelectIterator`, `ListSelectIterator`) with the overrides of `AppendPrepend.SpeedOpt.cs`, `DefaultIfEmpty.SpeedOpt.cs` and `Concat.SpeedOpt.cs`: `QueryPlanner.StageTerminals.cs`.
 - `Skip.cs`, `Take.cs`, `SkipTake.SpeedOpt.cs` (`IListSkipTakeIterator` over a sealed class of the project that implements `IList<T>`): `QueryPlanner.ListPartition.cs` (`IsUserSealedIList`).
+- `Zip.cs` (the tuple form of `Zip`) and `Union.cs` (`UnionIterator` behind a `Where` or `Select`): `QueryPlanner.cs` (the phase loop).
 
 ## .NET runtime license
 
