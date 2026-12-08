@@ -26,7 +26,7 @@ internal static partial class QueryPlanner
 
     // A Skip or Take with an int count, or a Select with a one-parameter selector: the steps of the partition run.
     private static bool IsPartitionStep(Step step) =>
-        step.Method.Name is "Skip" or "Take"
+        step.Method.Name is "Skip" or "Take" or "TakeLast"
             ? step.Args.Count == 1 && step.Args[0].NameColon == null && step.Parameters.Length == 1 && step.Parameters[0].Type.SpecialType == SpecialType.System_Int32
             : step.Method.Name == "Select" && step.Args.Count == 1 && step.Args[0].NameColon == null && step.Parameters.Length == 1 && step.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 };
 
@@ -43,6 +43,14 @@ internal static partial class QueryPlanner
             var name = steps[i].Method.Name;
             if (name == "Select") continue;
             var count = $"__arg{i}_0";
+            if (name == "TakeLast")
+            {
+                // TakeLast.cs: a count of zero or less is the empty array; otherwise TakeRangeFromEndIterator reads the count of the source (TryGetNonEnumeratedCount: the Count of the list or array, or of the Select iterator over it, cheap
+                // and without the selector) and takes the range [count - n, count) as the iterator's Take(end) followed by Skip(start): the window starts at count - n. Only as the first window step of the run.
+                window.AppendLine($"if ({count} <= 0) __pempty = true; else __pmin = global::System.Math.Max(0, __plist.Count - {count});");
+                first = false;
+                continue;
+            }
             if (name == "Skip")
                 // Skip.cs: a count of zero or less skips nothing (the source of a first step is not an iterator, so it is wrapped; an iterator is returned as it is); IListSkipTakeIterator.Skip: the new first index, empty when it passes the last.
                 window.AppendLine(first
