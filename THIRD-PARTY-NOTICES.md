@@ -17,6 +17,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `ToCollection.cs` (`ToHashSet` with a comparer) and `Distinct.SpeedOpt.cs` (`DistinctIterator` `ToArray`, `ToList`, `GetCount`): both are the `HashSet<T>(IEnumerable<T>, IEqualityComparer<T>)` constructor over the source; `QueryPlanner.cs` (the generated `Query<id>` methods of `ToHashSet(comparer)` and `Distinct(comparer)` over a source that is not an array).
 - `Min.cs` and `Max.cs` (generic `Min`, `Max`, `MinBy`, `MaxBy` with a comparer: null keys skipped, the comparer or `Comparer<T>.Default`), `OrderedEnumerable.cs` (`CompareAnyKeys`: the call and sign convention for a given comparer), `SelectMany.cs`, `SkipWhile.cs`, `TakeWhile.cs` (index overloads) and `ToCollection.cs` (`ToDictionary` over pairs: the `Dictionary` constructor): `QueryPlanner.cs`.
 - `OrderedEnumerable.SpeedOpt.cs` (`TryGetElementAt`, `TryGetFirst`, `TryGetLast`, `Contains` of the ordered iterator), `ElementAt.cs` (`TryGetElementFromEnd`, the `Index` overloads), `Take.cs` and `Take.SpeedOpt.cs` (`Take(Range)`: the range partition, `TakeIteratorRange`, `TakeRangeFromEndIterator` with a countable source), `Single.cs`, `First.cs` and `Count.cs` (what is enumerated for an ordering): `QueryPlanner.cs`.
+- `OfType.cs` and `Cast.cs` (`OfTypeIterator` to a reference type over a non-generic source: the non-generic enumerator, the type test, disposal when IDisposable): `QueryPlanner.ListPartition.cs` (`NonGenericOfType`) and `QueryPlanner.cs`.
 
 ## .NET runtime license
 
