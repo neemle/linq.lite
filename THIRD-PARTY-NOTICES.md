@@ -20,6 +20,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `OrderedEnumerable.cs` (`CachingComparer` and `CachingComparerWithChild`, `TryGetLast(predicate)`: the comparer chain of ThenBy, with a Where or Select stage in front) and `OrderedEnumerable.SpeedOpt.cs` (`TryGetFirst`, `TryGetLast` scans)
 - `OrderedEnumerable.SpeedOpt.cs` (`TryGetElementAt`, `TryGetFirst`, `TryGetLast`, `Contains` of the ordered iterator), `ElementAt.cs` (`TryGetElementFromEnd`, the `Index` overloads), `Take.cs` and `Take.SpeedOpt.cs` (`Take(Range)`: the range partition, `TakeIteratorRange`, `TakeRangeFromEndIterator` with a countable source), `Single.cs`, `First.cs` and `Count.cs` (what is enumerated for an ordering): `QueryPlanner.cs`.
 - `OrderedEnumerable.cs` (`CachingComparer`, `CachingComparerWithChild`, `OrderedIterator.TryGetLast(predicate)`), `OrderedEnumerable.SpeedOpt.cs` (`TryGetFirst` and `TryGetLast` of one key without a parent), `Where.SpeedOpt.cs` (`IEnumerableWhereIterator` over an ordering), `Last.cs` (`TryGetLast(predicate)`), `ToCollection.cs` (`ToDictionary` over a partition: count first, empty dictionary for 0) and `Take.cs` (`Take(Range)` from a `Range` variable: the bounds as indexes with the count): `QueryPlanner.cs`, `QueryPlanner.ListPartition.cs`.
+- `Select.SpeedOpt.cs` and `Where.SpeedOpt.cs` (`GetCount(onlyIfCheap: false)` of the Select, Where and merged Where-Select iterators: the selectors and predicates run over every element the source yields), `Count.cs`: `QueryPlanner.cs`.
 
 ## .NET runtime license
 

@@ -26,5 +26,22 @@ internal static partial class Program
         Outcome("b8-aggregateby-null-key", () => Show(words.Append(null).AggregateBy(x => x, 0, (acc, x) => acc + 1).ToArray()));
         Outcome("b8-countby-null-source-query", () => Show(((int[])null!).Where(x => x > 1).CountBy(x => x).ToArray()));
         Outcome("b8-countby-nested-terminal", () => Show(a.Where(x => x > 1).ToArray().CountBy(x => x % 2).Select(p => p.Key + "=" + p.Value).ToArray()));
+        IEnumerable<int> ea = a;
+        IEnumerable<int> lazy = a.Where(x => x > 1);
+        var hs = new HashSet<int>(a);
+        var dict = new Dictionary<int, string> { [1] = "a", [2] = "b", [3] = "c" };
+        Outcome("b8-select-count-enumerable", () => Show(ea.Select(x => T("s", x)).Count())); Value("b8-select-count-enumerable-log", TakeLog());
+        Outcome("b8-select-count-lazy-source", () => Show(lazy.Select(x => T("s", x)).Count())); Value("b8-select-count-lazy-source-log", TakeLog());
+        Outcome("b8-where-select-count-enumerable", () => Show(ea.Where(x => T("w", x) > 1).Select(x => T("s", x)).Count())); Value("b8-where-select-count-enumerable-log", TakeLog());
+        Outcome("b8-select-where-count-enumerable", () => Show(ea.Select(x => T("s", x)).Where(x => T("w", x) > 1).Count())); Value("b8-select-where-count-enumerable-log", TakeLog());
+        Outcome("b8-select-count-hashset", () => Show(hs.Select(x => T("s", x)).Count())); Value("b8-select-count-hashset-log", TakeLog());
+        Outcome("b8-select-count-dictionary-values", () => Show(dict.Values.Select(x => T("s", x.Length)).Count())); Value("b8-select-count-dictionary-values-log", TakeLog());
+        Outcome("b8-select-count-traced", () => Show(new TracedSource<int>("t", 1, 2, 3).Select(x => T("s", x)).Count())); Value("b8-select-count-traced-log", TakeLog());
+        Outcome("b8-select-count-empty", () => Show(Enumerable.Empty<int>().Select(y => T("s", y)).Count())); Value("b8-select-count-empty-log", TakeLog());
+        Outcome("b8-select-count-range", () => Show(Enumerable.Range(0, 4).Select(y => T("s", y)).Count())); Value("b8-select-count-range-log", TakeLog());
+        Outcome("b8-select-select-count-enumerable", () => Show(ea.Select(x => T("s1", x)).Select(x => T("s2", x)).Count())); Value("b8-select-select-count-enumerable-log", TakeLog());
+        Outcome("b8-select-longcount-enumerable", () => Show(ea.Select(x => T("s", x)).LongCount())); Value("b8-select-longcount-enumerable-log", TakeLog());
+        Outcome("b8-select-count-null-enumerable", () => Show(((IEnumerable<int>)null!).Select(x => x).Count()));
+        Outcome("b8-select-count-null-selector", () => Show(ea.Select((Func<int, int>)null!).Count()));
     }
 }
