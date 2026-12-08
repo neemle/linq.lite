@@ -39,7 +39,7 @@ internal static partial class QueryPlanner
             ? step.Args.Count == 1 && step.Args[0].NameColon == null && step.Parameters.Length == 1 && step.Parameters[0].Type.SpecialType == SpecialType.System_Int32
             : step.Method.Name == "Select" && step.Args.Count == 1 && step.Args[0].NameColon == null && step.Parameters.Length == 1 && step.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 };
 
-    private static readonly string[] PartitionTerminals = ["ToArray", "ToList", "Count", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "ElementAt", "ElementAtOrDefault", "Single", "SingleOrDefault"];
+    private static readonly string[] PartitionTerminals = ["ToArray", "ToList", "Count", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "ElementAt", "ElementAtOrDefault", "Single", "SingleOrDefault", "ToDictionary"];
 
     // The statements that merge the steps of the run into the window (the BCL merges them when the chain is built, which is when the query is evaluated here).
     // pmin, pmax: the first and last index of the window (pmax is int.MaxValue when there is no Take); pempty: the run produced the empty array.
@@ -79,7 +79,7 @@ internal static partial class QueryPlanner
         var terminalStep = steps[^1];
         var terminal = terminalStep.Method.Name;
         var indexed = terminal is "ElementAt" or "ElementAtOrDefault";
-        if (terminalStep.Args.Count != (indexed ? 1 : 0) || indexed && (terminalStep.Args[0].NameColon != null || terminalStep.Parameters.Length != 1 || terminalStep.Parameters[0].Type.SpecialType != SpecialType.System_Int32))
+        if (terminal != "ToDictionary" && (terminalStep.Args.Count != (indexed ? 1 : 0) || indexed && (terminalStep.Args[0].NameColon != null || terminalStep.Parameters.Length != 1 || terminalStep.Parameters[0].Type.SpecialType != SpecialType.System_Int32)))
             return false; // a predicate, comparer or default value: the BCL enumerates, which the fused loop reproduces
         if (!PlainType(sourceType) || steps.Take(runLength).Any(s => !PlainType(s.Input) || !PlainType(s.Output)))
         { reason = "a type of the query is a type parameter, an anonymous type or not accessible: the Skip, Take and Select run is not compiled (BCL fallback)"; return false; }
@@ -115,6 +115,46 @@ internal static partial class QueryPlanner
             parameters.Add($"{TypeName(parameter.Type)} __arg{i}_0");
             arguments.Add(argument.ToString());
         }
+        // ToDictionary (ToCollection.cs, v10.0.0): the BCL asks the source for its count without enumerating (TryGetNonEnumeratedCount: the count of the window, no selector of the run), returns the empty dictionary for a count of 0, sizes the table
+        // with the count otherwise and adds the elements of the partition enumerator. The key (and element) selector and the comparer of the terminal are arguments of the helper.
+        var dictionarySelectors = 0; var dictionaryComparerAt = -1;
+        if (terminal == "ToDictionary")
+        {
+            (dictionarySelectors, dictionaryComparerAt) = DictionaryShape(terminalStep.Parameters);
+            if (dictionarySelectors is not (1 or 2) || terminalStep.Parameters.Length != terminalStep.Args.Count || terminalStep.Args.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return false;
+            if (!PlainType(terminalStep.Method.ReturnType) || !PlainType(terminalStep.Method.TypeArguments[1])) return false;
+            for (var k = 0; k < terminalStep.Args.Count; k++)
+            {
+                var terminalArgument = terminalStep.Args[k].Expression;
+                var terminalParameter = terminalStep.Parameters[k];
+                if (k == dictionaryComparerAt)
+                {
+                    if (!(terminalArgument is IdentifierNameSyntax comparerName && model.GetSymbolInfo(comparerName).Symbol is ILocalSymbol or IParameterSymbol || IsNullOperand(terminalArgument) || IsFrameworkComparerMember(terminalArgument, model))) return false;
+                    parameters.Add($"{TypeName(terminalParameter.Type)} __arg{runLength}_{k}");
+                    arguments.Add(terminalArgument.ToString());
+                    continue;
+                }
+                if (terminalParameter.Type is not INamedTypeSymbol { DelegateInvokeMethod: { } terminalInvoke }) return false;
+                if (terminalArgument is not LambdaExpressionSyntax terminalLambda)
+                {
+                    // A delegate that is not a lambda: the BCL refuses a null one with the parameter's ArgumentNullException (after the source).
+                    if (!DelegateOperand(terminalArgument, model)) return false;
+                    checks.AppendLine($"global::System.ArgumentNullException.ThrowIfNull(__arg{runLength}_{k}, \"{terminalParameter.Name}\");");
+                    parameters.Add($"{TypeName(terminalParameter.Type)} __arg{runLength}_{k}");
+                    arguments.Add(terminalArgument.ToString());
+                    continue;
+                }
+                CountLambdaArgument();
+                if (InlineLambdas && inliner.TryInline(terminalLambda, terminalInvoke, $"__arg{runLength}_{k}") != null)
+                {
+                    CountLambdaInlined();
+                    for (; inlinedCaptures < inliner.CapturedParameters.Count; inlinedCaptures++) { captureParameters.Add(inliner.CapturedParameters[inlinedCaptures].Parameter); captureArguments.Add(inliner.CapturedParameters[inlinedCaptures].Argument); }
+                    continue;
+                }
+                parameters.Add($"{TypeName(terminalParameter.Type)} __arg{runLength}_{k}");
+                arguments.Add(terminalArgument.ToString());
+            }
+        }
         parameters.AddRange(captureParameters);
         arguments.AddRange(captureArguments);
         var indexName = $"__arg{runLength}_0";
@@ -133,6 +173,7 @@ internal static partial class QueryPlanner
             "ToList" => $"global::System.Collections.Generic.List<{element}>",
             "Count" => "int",
             "Any" => "bool",
+            "ToDictionary" => TypeName(terminalStep.Method.ReturnType),
             _ => element,
         };
         var body = new StringBuilder(checks.ToString());
@@ -189,6 +230,16 @@ internal static partial class QueryPlanner
                 body.AppendLine($"if (__pempty) {(terminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\");" : "return default!;")} " +
                     $"if ((uint){indexName} <= (uint)(__pmax - __pmin) && {indexName} < __plist.Count - __pmin) return {Element($"__pmin + {indexName}")}; " + (terminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\");" : "return default!;"));
                 break;
+            case "ToDictionary":
+                {
+                    var dictionaryType = TypeName(terminalStep.Method.ReturnType);
+                    var keyType = TypeName(terminalStep.Method.TypeArguments[1]);
+                    var comparerText = dictionaryComparerAt >= 0 ? $"__arg{runLength}_{dictionaryComparerAt}" : $"(global::System.Collections.Generic.IEqualityComparer<{keyType}>)null!";
+                    var valueText = dictionarySelectors == 2 ? $"__arg{runLength}_1(__e)" : "__e";
+                    body.AppendLine($"if (__pempty) return new {dictionaryType}({comparerText}); int __cap = {Adjusted}; if (__cap == 0) return new {dictionaryType}({comparerText}); var __d = new {dictionaryType}(__cap, {comparerText}); " +
+                        $"for (int __i = __pmin; __i <= __pmax && __i < __plist.Count; __i++) {{ var __e = {Element("__i")}; __d.Add(__arg{runLength}_0(__e), {valueText}); }} return __d;");
+                    break;
+                }
             case "Single" or "SingleOrDefault":
                 // TryGetSingle of an IList<T> (the plain partition is one): the count of the list, a single element through the indexer, otherwise more than one.
                 body.AppendLine($"if (__pempty) {(terminal == "Single" ? noElements : "return default!;")} int __c = {Adjusted}; if (__c == 0) {(terminal == "Single" ? noElements : "return default!;")} " +
