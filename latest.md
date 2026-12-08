@@ -2,12 +2,12 @@
 
 Library: the demo rewritten by Linq.Lite (Soft). Plain: the same source through System.Linq. Both are NativeAOT, statically linked (linux musl) and were run from `FROM scratch` containers on the machine below.
 
-- commit: 69f30e93c8c92ae763eb633adbafc8f04f9970cb
-- run: 47962129783 (attempt 1)
+- commit: 5a77c9d88e008c9584534de3378cc7da30f7825b
+- run: 47963618189 (attempt 1)
 - event: push refs/heads/main
-- date (UTC): 2026-12-08 01:40:40
+- date (UTC): 2026-12-08 02:04:23
 - runner: Linux X64, image ubuntu24 20261129.29.1
-- cpu: AMD EPYC 9V74 80-Core Processor, 4 logical processors
+- cpu: Intel(R) Xeon(R) 6975P-C, 4 logical processors
 - docker host architecture: X64
 - runtime identifier: linux-musl-x64
 
@@ -20,74 +20,73 @@ Each workload is warmed up, calibrated so one window lasts at least the target, 
 
 | workload | family | library status | ns/op min (lib) | ns/op min (plain) | ns/op median (lib) | ns/op median (plain) | speedup (median) | bytes/op (lib) | bytes/op (plain) | window ms (lib / plain) | operations per window (lib / plain) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| where-select-sum | filter/project/aggregate | Compiled | 880.5 | 11348.1 | 882.3 | 11384.4 | 12.90x | 0.000 | 144.000 | 75 / 68 | 84968 / 5740 |
-| where-captured-count | filter/project/aggregate | Compiled | 496.5 | 1536.0 | 511.4 | 1537.5 | 3.01x | 0.000 | 0.000 | 74 / 75 | 144798 / 48777 |
-| select-captured-sum | filter/project/aggregate | Compiled | 443.2 | 13209.2 | 444.0 | 13320.4 | 30.00x | 0.000 | 88.000 | 74 / 76 | 168608 / 5569 |
-| where-select-toarray | filter/project/aggregate | Compiled | 1061.8 | 14747.4 | 1098.0 | 15220.1 | 13.86x | 2024.000 | 2168.000 | 75 / 75 | 69682 / 5074 |
-| orderby-toarray | sort | Compiled | 25065.4 | 33862.2 | 25150.5 | 34581.1 | 1.37x | 8096.000 | 16288.000 | 75 / 75 | 2980 / 2150 |
-| orderby-first | sort | Compiled | 1005.0 | 27362.9 | 1005.4 | 27519.7 | 27.37x | 0.000 | 12264.000 | 75 / 72 | 74603 / 2743 |
-| distinct-toarray | set operators | Compiled | 5824.4 | 20813.5 | 5887.8 | 21265.5 | 3.61x | 21792.000 | 62680.000 | 71 / 74 | 12034 / 3392 |
-| intersect-toarray | set operators | Compiled | 7916.3 | 18752.5 | 7966.7 | 18884.2 | 2.37x | 10512.000 | 10640.000 | 75 / 74 | 9374 / 3939 |
-| except-count | set operators | Compiled | 9024.0 | 17322.9 | 9107.7 | 17582.6 | 1.93x | 26192.000 | 26320.000 | 70 / 75 | 8181 / 4294 |
-| union-toarray | set operators | Compiled | 12195.0 | 28423.6 | 12244.7 | 28743.4 | 2.35x | 62688.000 | 62720.000 | 71 / 72 | 5794 / 2509 |
-| join-toarray | join | Compiled | 20467.1 | 38917.5 | 20560.5 | 39719.7 | 1.93x | 56312.000 | 56536.000 | 71 / 73 | 3452 / 1864 |
-| join-count | join | Compiled | 17786.9 | 34844.7 | 18067.4 | 35068.0 | 1.94x | 52288.000 | 52512.000 | 75 / 73 | 4227 / 2107 |
-| groupby-select-key | group-by | Compiled | 13978.2 | 19858.6 | 14089.3 | 20332.4 | 1.44x | 32016.000 | 32176.000 | 73 / 73 | 5361 / 3477 |
-| groupby-count | group-by | Compiled | 4280.3 | 18293.7 | 4297.8 | 18528.1 | 4.31x | 6000.000 | 31704.000 | 72 / 74 | 16780 / 3622 |
-| todictionary | ToDictionary | Compiled | 6556.8 | 6641.4 | 6586.2 | 6676.6 | 1.01x | 22192.000 | 22192.000 | 74 / 75 | 10934 / 11272 |
-| sum-selector | numeric terminals | Compiled | 420.8 | 6572.7 | 421.2 | 6848.2 | 16.26x | 0.000 | 32.000 | 76 / 76 | 181491 / 11404 |
-| average-selector | numeric terminals | Compiled | 520.4 | 6575.4 | 520.9 | 6578.8 | 12.63x | 0.000 | 32.000 | 75 / 75 | 143470 / 11402 |
-| max-selector | numeric terminals | Compiled | 1216.2 | 6863.2 | 1217.5 | 6866.7 | 5.64x | 0.000 | 32.000 | 75 / 75 | 61221 / 10905 |
-| any-predicate | search terminals | Compiled | 100.2 | 448.0 | 102.8 | 448.5 | 4.36x | 0.000 | 0.000 | 70 / 75 | 668500 / 167389 |
-| first-predicate | search terminals | Compiled | 71.9 | 414.8 | 72.1 | 415.3 | 5.76x | 0.000 | 0.000 | 75 / 75 | 1042747 / 180871 |
-| count-predicate | search terminals | Compiled | 493.6 | 1536.2 | 511.0 | 1537.0 | 3.01x | 0.000 | 0.000 | 73 / 75 | 152400 / 48829 |
-| aggregate-seed | search terminals | Compiled | 284.2 | 1369.9 | 285.3 | 1371.5 | 4.81x | 0.000 | 0.000 | 75 / 75 | 264476 / 54738 |
-| append-sum | kept on the BCL | Compiled | 6022.9 | 15067.7 | 6026.9 | 15077.9 | 2.50x | 32.000 | 88.000 | 75 / 73 | 12395 / 4739 |
-| union-sum | kept on the BCL | Compiled | 16523.5 | 24430.8 | 16821.1 | 24534.8 | 1.46x | 58688.000 | 58696.000 | 74 / 73 | 4371 / 2968 |
-| sequenceequal | kept on the BCL | Compiled | 3.3 | 72.4 | 3.3 | 72.7 | 21.91x | 0.000 | 120.000 | 76 / 74 | 22906926 / 1003593 |
-| tolookup-count | kept on the BCL | Compiled | 10249.5 | 12591.1 | 10287.8 | 12711.3 | 1.24x | 12992.000 | 13024.000 | 74 / 74 | 7175 / 5867 |
-| chunk-count | kept on the BCL | Fallback | 1063.7 | 1125.4 | 1086.9 | 1163.3 | 1.07x | 6464.000 | 6464.000 | 75 / 71 | 69039 / 61381 |
+| where-select-sum | filter/project/aggregate | Compiled | 1144.0 | 9542.4 | 1151.3 | 9557.5 | 8.30x | 0.000 | 144.000 | 73 / 75 | 64947 / 7824 |
+| where-captured-count | filter/project/aggregate | Compiled | 656.3 | 1433.4 | 663.2 | 1436.6 | 2.17x | 0.000 | 0.000 | 74 / 75 | 110848 / 52280 |
+| select-captured-sum | filter/project/aggregate | Compiled | 422.6 | 9199.1 | 423.3 | 9209.8 | 21.76x | 0.000 | 88.000 | 75 / 74 | 176513 / 8058 |
+| where-select-toarray | filter/project/aggregate | Compiled | 1168.6 | 12069.4 | 1175.4 | 12107.0 | 10.30x | 2024.000 | 2168.000 | 51 / 75 | 43237 / 6116 |
+| orderby-toarray | sort | Compiled | 20098.5 | 28610.3 | 20342.6 | 28728.4 | 1.41x | 8096.000 | 16288.000 | 74 / 73 | 3639 / 2543 |
+| orderby-first | sort | Compiled | 790.4 | 23069.5 | 791.7 | 23214.6 | 29.32x | 0.000 | 12264.000 | 75 / 75 | 94216 / 3245 |
+| distinct-toarray | set operators | Compiled | 6155.0 | 21987.2 | 6179.2 | 22179.8 | 3.59x | 21792.000 | 62680.000 | 74 / 74 | 11999 / 3418 |
+| intersect-toarray | set operators | Compiled | 7738.4 | 15030.8 | 7766.7 | 15088.8 | 1.94x | 10512.000 | 10640.000 | 74 / 75 | 9561 / 4973 |
+| except-count | set operators | Compiled | 9976.9 | 15030.4 | 10072.4 | 15064.3 | 1.50x | 26192.000 | 26320.000 | 74 / 75 | 7394 / 5008 |
+| union-toarray | set operators | Compiled | 15648.7 | 26575.3 | 15743.8 | 26675.6 | 1.69x | 62688.000 | 62720.000 | 74 / 75 | 4731 / 2798 |
+| join-toarray | join | Compiled | 19952.1 | 34189.3 | 20038.1 | 34269.0 | 1.71x | 56312.000 | 56536.000 | 75 / 75 | 3708 / 2187 |
+| join-count | join | Compiled | 17951.8 | 28594.9 | 18051.8 | 28712.3 | 1.59x | 52288.000 | 52512.000 | 75 / 74 | 4165 / 2608 |
+| groupby-select-key | group-by | Compiled | 13160.0 | 20343.8 | 13239.7 | 20410.1 | 1.54x | 32016.000 | 32176.000 | 75 / 75 | 5613 / 3692 |
+| groupby-count | group-by | Compiled | 4092.6 | 18012.3 | 4120.3 | 18088.7 | 4.39x | 6000.000 | 31704.000 | 75 / 74 | 18194 / 4121 |
+| todictionary | ToDictionary | Compiled | 5545.2 | 6687.7 | 5559.2 | 6716.8 | 1.21x | 22192.000 | 22192.000 | 74 / 74 | 13198 / 11031 |
+| sum-selector | numeric terminals | Compiled | 277.9 | 4708.1 | 278.3 | 4721.9 | 16.97x | 0.000 | 32.000 | 75 / 74 | 268666 / 15978 |
+| average-selector | numeric terminals | Compiled | 430.5 | 4963.0 | 431.3 | 4976.7 | 11.54x | 0.000 | 32.000 | 74 / 75 | 171967 / 15026 |
+| max-selector | numeric terminals | Compiled | 921.7 | 5045.7 | 922.3 | 5057.7 | 5.48x | 0.000 | 32.000 | 75 / 75 | 81034 / 14835 |
+| any-predicate | search terminals | Compiled | 97.1 | 347.2 | 97.4 | 348.2 | 3.58x | 0.000 | 0.000 | 75 / 75 | 771178 / 215018 |
+| first-predicate | search terminals | Compiled | 75.4 | 331.7 | 75.5 | 333.8 | 4.42x | 0.000 | 0.000 | 75 / 75 | 990328 / 224438 |
+| count-predicate | search terminals | Compiled | 642.0 | 1436.9 | 667.3 | 1443.0 | 2.16x | 0.000 | 0.000 | 75 / 74 | 102300 / 51580 |
+| aggregate-seed | search terminals | Compiled | 275.4 | 1045.5 | 275.9 | 1046.8 | 3.79x | 0.000 | 0.000 | 75 / 75 | 272075 / 71500 |
+| append-sum | kept on the BCL | Compiled | 4699.7 | 9701.4 | 4704.5 | 9710.8 | 2.06x | 32.000 | 88.000 | 75 / 73 | 15879 / 7512 |
+| union-sum | kept on the BCL | Compiled | 19598.9 | 25410.0 | 19679.0 | 25862.2 | 1.31x | 58688.000 | 58696.000 | 74 / 74 | 3744 / 2897 |
+| sequenceequal | kept on the BCL | Compiled | 3.2 | 59.2 | 3.3 | 59.3 | 18.05x | 0.000 | 120.000 | 73 / 74 | 22330716 / 1244287 |
+| tolookup-count | kept on the BCL | Compiled | 6684.6 | 10156.2 | 6707.4 | 10185.4 | 1.52x | 12992.000 | 13024.000 | 75 / 74 | 11153 / 7307 |
+| chunk-count | kept on the BCL | Fallback | 1221.2 | 1260.5 | 1235.6 | 1271.8 | 1.03x | 6464.000 | 6464.000 | 74 / 73 | 59407 / 57396 |
 
 ## Change since the previous report
 
-Previous report: commit 696a0cdd2f00cb70b7006e0cd24b61cc0185040f, run 47960480637 (attempt 1). Speed-up is by median time (informational, one shared host each time; the rows kept on the BCL show the noise floor); the instruction ratio is plain / library (callgrind `Ir`, deterministic); bytes are the library's exact bytes per operation.
+Previous report: commit 69f30e93c8c92ae763eb633adbafc8f04f9970cb, run 47962129783 (attempt 1). Speed-up is by median time (informational, one shared host each time; the rows kept on the BCL show the noise floor); the instruction ratio is plain / library (callgrind `Ir`, deterministic); bytes are the library's exact bytes per operation.
 
 | workload | speed-up before -> now | instruction ratio before -> now | bytes/op (lib) before -> now |
 |---|---|---|---|
-| where-select-sum | 14.07x -> 12.90x | 5.57x -> 5.57x | 0.000 -> 0.000 |
-| where-captured-count | 2.96x -> 3.01x | 2.27x -> 2.27x | 0.000 -> 0.000 |
-| select-captured-sum | 25.48x -> 30.00x | 10.62x -> 10.62x | 0.000 -> 0.000 |
-| where-select-toarray | 11.34x -> 13.86x | 6.06x -> 6.07x | 2024.000 -> 2024.000 |
-| orderby-toarray | 1.36x -> 1.37x | 1.65x -> 1.65x | 8096.000 -> 8096.000 |
-| orderby-first | 27.26x -> 27.37x | 25.40x -> 25.45x | 0.000 -> 0.000 |
-| distinct-toarray | 3.73x -> 3.61x | 2.31x -> 2.30x | 21792.000 -> 21792.000 |
-| intersect-toarray | 2.07x -> 2.37x | 1.43x -> 1.43x | 10512.000 -> 10512.000 |
-| except-count | 1.62x -> 1.93x | 1.37x -> 1.37x | 26192.000 -> 26192.000 |
-| union-toarray | 2.06x -> 2.35x | 1.49x -> 1.49x | 62688.000 -> 62688.000 |
-| join-toarray | 1.78x -> 1.93x | 1.43x -> 1.43x | 56312.000 -> 56312.000 |
-| join-count | 1.73x -> 1.94x | 1.51x -> 1.51x | 52288.000 -> 52288.000 |
-| groupby-select-key | 1.44x -> 1.44x | 1.30x -> 1.30x | 32016.000 -> 32016.000 |
-| groupby-count | 3.99x -> 4.31x | 2.53x -> 2.54x | 6000.000 -> 6000.000 |
-| todictionary | 1.41x -> 1.01x | 1.18x -> 1.18x | 22192.000 -> 22192.000 |
-| sum-selector | 22.82x -> 16.26x | 6.56x -> 6.56x | 0.000 -> 0.000 |
-| average-selector | 13.81x -> 12.63x | 4.69x -> 4.69x | 0.000 -> 0.000 |
-| max-selector | 5.86x -> 5.64x | 2.89x -> 2.89x | 0.000 -> 0.000 |
-| any-predicate | 4.51x -> 4.36x | 2.42x -> 2.39x | 0.000 -> 0.000 |
-| first-predicate | 5.24x -> 5.76x | 2.35x -> 2.27x | 0.000 -> 0.000 |
-| count-predicate | 2.95x -> 3.01x | 2.27x -> 2.25x | 0.000 -> 0.000 |
-| aggregate-seed | 4.80x -> 4.81x | 2.20x -> 2.22x | 0.000 -> 0.000 |
-| append-sum | 2.18x -> 2.50x | 2.09x -> 2.09x | 32.000 -> 32.000 |
-| union-sum | 1.37x -> 1.46x | 1.20x -> 1.20x | 58688.000 -> 58688.000 |
-| sequenceequal | 16.29x -> 21.91x | 10.44x -> 9.94x | 0.000 -> 0.000 |
-| tolookup-count | 1.27x -> 1.24x | 1.39x -> 1.39x | 12992.000 -> 12992.000 |
-| chunk-count | 1.02x -> 1.07x | 1.00x -> 1.00x | 6464.000 -> 6464.000 |
+| where-select-sum | 12.90x -> 8.30x | 5.57x -> 5.57x | 0.000 -> 0.000 |
+| where-captured-count | 3.01x -> 2.17x | 2.27x -> 2.27x | 0.000 -> 0.000 |
+| select-captured-sum | 30.00x -> 21.76x | 10.62x -> 10.63x | 0.000 -> 0.000 |
+| where-select-toarray | 13.86x -> 10.30x | 6.07x -> 6.06x | 2024.000 -> 2024.000 |
+| orderby-toarray | 1.37x -> 1.41x | 1.65x -> 1.65x | 8096.000 -> 8096.000 |
+| orderby-first | 27.37x -> 29.32x | 25.45x -> 25.40x | 0.000 -> 0.000 |
+| distinct-toarray | 3.61x -> 3.59x | 2.30x -> 2.31x | 21792.000 -> 21792.000 |
+| intersect-toarray | 2.37x -> 1.94x | 1.43x -> 1.43x | 10512.000 -> 10512.000 |
+| except-count | 1.93x -> 1.50x | 1.37x -> 1.37x | 26192.000 -> 26192.000 |
+| union-toarray | 2.35x -> 1.69x | 1.49x -> 1.49x | 62688.000 -> 62688.000 |
+| join-toarray | 1.93x -> 1.71x | 1.43x -> 1.43x | 56312.000 -> 56312.000 |
+| join-count | 1.94x -> 1.59x | 1.51x -> 1.51x | 52288.000 -> 52288.000 |
+| groupby-select-key | 1.44x -> 1.54x | 1.30x -> 1.30x | 32016.000 -> 32016.000 |
+| groupby-count | 4.31x -> 4.39x | 2.54x -> 2.53x | 6000.000 -> 6000.000 |
+| todictionary | 1.01x -> 1.21x | 1.18x -> 1.18x | 22192.000 -> 22192.000 |
+| sum-selector | 16.26x -> 16.97x | 6.56x -> 6.56x | 0.000 -> 0.000 |
+| average-selector | 12.63x -> 11.54x | 4.69x -> 4.69x | 0.000 -> 0.000 |
+| max-selector | 5.64x -> 5.48x | 2.89x -> 2.90x | 0.000 -> 0.000 |
+| any-predicate | 4.36x -> 3.58x | 2.39x -> 2.42x | 0.000 -> 0.000 |
+| first-predicate | 5.76x -> 4.42x | 2.27x -> 2.33x | 0.000 -> 0.000 |
+| count-predicate | 3.01x -> 2.16x | 2.25x -> 2.27x | 0.000 -> 0.000 |
+| aggregate-seed | 4.81x -> 3.79x | 2.22x -> 2.20x | 0.000 -> 0.000 |
+| append-sum | 2.50x -> 2.06x | 2.09x -> 2.09x | 32.000 -> 32.000 |
+| union-sum | 1.46x -> 1.31x | 1.20x -> 1.20x | 58688.000 -> 58688.000 |
+| sequenceequal | 21.91x -> 18.05x | 9.94x -> 10.44x | 0.000 -> 0.000 |
+| tolookup-count | 1.24x -> 1.52x | 1.39x -> 1.39x | 12992.000 -> 12992.000 |
+| chunk-count | 1.07x -> 1.03x | 1.00x -> 1.00x | 6464.000 -> 6464.000 |
 
 ## Where the library is not faster
 
 Rows kept on the BCL by design compare the BCL with itself (status `Fallback`: the ratio is noise around 1.00x and is not a result). Compiled rows below 1.05x speed-up (median) are listed so they stay visible; timing on a shared host is informational, the instruction counts below decide.
 
-- todictionary: compiled, speed-up 1.01x, bytes 22192.000 against 22192.000
-- chunk-count: Fallback (Append, Prepend, DefaultIfEmpty and Chunk are compiled only directly before ToArray or ToList (one DefaultIfEmpty or Chunk, or a run of Append/Prepend); elsewhere the downstream operators would have to be emitted for an element outside the source loop (BCL fallback)); speed-up 1.07x, bytes 6464.000 against 6464.000
+- chunk-count: Fallback (Append, Prepend, DefaultIfEmpty and Chunk are compiled only directly before ToArray or ToList (one DefaultIfEmpty or Chunk, or a run of Append/Prepend); elsewhere the downstream operators would have to be emitted for an element outside the source loop (BCL fallback)); speed-up 1.03x, bytes 6464.000 against 6464.000
 
 ## CPU work per operation
 
@@ -100,31 +99,31 @@ Instruction counter tool (dynamic, deterministic, valgrind callgrind `Ir`, whole
 |---|---|---|---|
 | where-select-sum | 15033 | 83726 | 5.57x |
 | where-captured-count | 5530 | 12557 | 2.27x |
-| select-captured-sum | 8038 | 85382 | 10.62x |
-| where-select-toarray | 15581 | 94640 | 6.07x |
-| orderby-toarray | 332062 | 548094 | 1.65x |
-| orderby-first | 18999 | 483481 | 25.45x |
-| distinct-toarray | 100771 | 232223 | 2.30x |
-| intersect-toarray | 130135 | 185860 | 1.43x |
-| except-count | 151904 | 208428 | 1.37x |
-| union-toarray | 200256 | 297969 | 1.49x |
-| join-toarray | 271348 | 389187 | 1.43x |
-| join-count | 245596 | 370324 | 1.51x |
-| groupby-select-key | 168147 | 218021 | 1.30x |
-| groupby-count | 80552 | 204255 | 2.54x |
-| todictionary | 86522 | 101702 | 1.18x |
-| sum-selector | 7033 | 46127 | 6.56x |
+| select-captured-sum | 8033 | 85382 | 10.63x |
+| where-select-toarray | 15619 | 94604 | 6.06x |
+| orderby-toarray | 332068 | 548126 | 1.65x |
+| orderby-first | 19036 | 483520 | 25.40x |
+| distinct-toarray | 100739 | 232223 | 2.31x |
+| intersect-toarray | 130103 | 185860 | 1.43x |
+| except-count | 151942 | 208422 | 1.37x |
+| union-toarray | 200250 | 297938 | 1.49x |
+| join-toarray | 271353 | 389187 | 1.43x |
+| join-count | 245596 | 370360 | 1.51x |
+| groupby-select-key | 168189 | 217990 | 1.30x |
+| groupby-count | 80584 | 204255 | 2.53x |
+| todictionary | 86522 | 101665 | 1.18x |
+| sum-selector | 7028 | 46127 | 6.56x |
 | average-selector | 10045 | 47138 | 4.69x |
-| max-selector | 19045 | 55105 | 2.89x |
-| any-predicate | 1638 | 3920 | 2.39x |
-| first-predicate | 1556 | 3535 | 2.27x |
-| count-predicate | 5566 | 12551 | 2.25x |
-| aggregate-seed | 4989 | 11061 | 2.22x |
+| max-selector | 19045 | 55136 | 2.90x |
+| any-predicate | 1638 | 3957 | 2.42x |
+| first-predicate | 1518 | 3535 | 2.33x |
+| count-predicate | 5529 | 12556 | 2.27x |
+| aggregate-seed | 5026 | 11058 | 2.20x |
 | append-sum | 46152 | 96404 | 2.09x |
-| union-sum | 242425 | 290234 | 1.20x |
-| sequenceequal | 63 | 629 | 9.94x |
-| tolookup-count | 105960 | 147092 | 1.39x |
-| chunk-count | 16058 | 16025 | 1.00x |
+| union-sum | 242457 | 290234 | 1.20x |
+| sequenceequal | 63 | 661 | 10.44x |
+| tolookup-count | 105960 | 147087 | 1.39x |
+| chunk-count | 16021 | 16030 | 1.00x |
 
 Static count (machine instructions in the compiled binary, disassembled with objdump; no run involved): measured
 
