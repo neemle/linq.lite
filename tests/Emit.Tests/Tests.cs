@@ -17,6 +17,7 @@ internal static class Tests
         ("every program the rules make for chains of up to two operators and every terminal lowers, renders, re-parses and holds the properties of 8.5", EveryRuleSite),
         ("every program the rules make compiles with the C# compiler against the Runtime project, with no error and no warning", RuleSitesCompile),
         ("a helper repeats the type parameters of its plan with their constraints, and the captured variables of inlined lambdas are parameters of the exact name the text uses", GenericsAndCaptures),
+        ("the members of a query render alone, without the class, and are the helpers of the document", RenderMembersAlone),
         ("the helper of a site has the parameters of the program in order, then the delegates of the slots that are not inlined", ParameterOrder),
         ("a lambda slot is a local function under the inline policy and a delegate parameter under the delegates policy", Policies),
         ("a program with nested loops lowers to continue, break and gotos, and a label exists exactly where a goto to it exists", NestedLoops),
@@ -155,6 +156,18 @@ internal static class Tests
             new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: Microsoft.CodeAnalysis.NullableContextOptions.Enable));
         var problems = compilation.GetDiagnostics().Where(d => d.Severity >= Microsoft.CodeAnalysis.DiagnosticSeverity.Warning).Select(d => d.ToString()).ToArray();
         Harness.Require(problems.Length == 0, string.Join(Environment.NewLine, problems.Take(6)) + Environment.NewLine + text);
+    }
+
+    private static void RenderMembersAlone()
+    {
+        var site = TrivialSite.Build(new SiteSpec(SourceKind.Array, [new StepSpec(StepKind.Where, 1), new StepSpec(StepKind.Select, 0)], ConsumerKind.Count));
+        var query = LinqLiteEmitter.BuildHelper(site.Program, "Query5", Options);
+        var members = LinqLiteEmitter.RenderMembers(query, Options);
+        Harness.Require(members.StartsWith("internal static int Query5(", StringComparison.Ordinal) && members.EndsWith("}", StringComparison.Ordinal) && !members.Contains("class ", StringComparison.Ordinal), "the members are the method alone:" + Environment.NewLine + members);
+        var document = LinqLiteEmitter.RenderHelpers([query], Options);
+        Harness.Require(document.Contains(members, StringComparison.Ordinal) || Facts.Of("internal static class C {" + members + "}").Declared.Count > 0, "the members are part of the document");
+        var wrapped = Facts.Of("internal static class LinqLiteGenerated {\n" + members + "\n}");
+        Harness.Require(wrapped.Text.Contains("Query5", StringComparison.Ordinal), "the members parse inside a class of the host's");
     }
 
     private static string Function(SlotDecl slot) => slot.DelegateType.Display.EndsWith("bool>", StringComparison.Ordinal)

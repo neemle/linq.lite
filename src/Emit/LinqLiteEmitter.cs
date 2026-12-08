@@ -42,4 +42,17 @@ public static class LinqLiteEmitter
         file.Class(HelperClassName).Internal().Static().AddRange(members).End();
         return file.Render(rendering);
     }
+
+    /// <summary>
+    /// The text of the helper methods of one query alone, with no class around them: for a host that keeps its own class of helpers and puts them in it one by one (the rewrite tool, which trial-compiles each helper as it is accepted). Composer renders,
+    /// validates and formats exactly as in <see cref="RenderHelpers"/>.
+    /// </summary>
+    public static string RenderMembers(EmittedQuery query, EmitOptions options, RenderOptions? rendering = null)
+    {
+        var text = RenderHelpers([query], options, rendering);
+        var open = text.IndexOf('{', text.IndexOf("class " + HelperClassName, StringComparison.Ordinal));
+        var close = text.LastIndexOf('}');
+        if (open < 0 || close < open) throw new InvalidOperationException("the rendered document has no class body");
+        return text[(open + 1)..close].Trim();
+    }
 }

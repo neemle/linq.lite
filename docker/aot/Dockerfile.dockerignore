@@ -5,6 +5,8 @@
 !build
 !src/Core
 !src/Roslyn
+!src/Emit
+!src/Runtime
 !src/Linq.Lite.Build
 !samples
 **/bin
