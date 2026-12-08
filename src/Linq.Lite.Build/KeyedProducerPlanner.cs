@@ -17,8 +17,6 @@ internal static class KeyedProducerPlanner
 
     internal static bool IsProducer(IMethodSymbol method) => method.Name is "CountBy" or "AggregateBy" && QueryPlanner.IsLinq(method) && method.ContainingType.ToDisplayString() == "System.Linq.Enumerable";
 
-    private static bool Generic(ITypeSymbol type) => type.IsAnonymousType || type is ITypeParameterSymbol || type is IArrayTypeSymbol array && Generic(array.ElementType) || type is INamedTypeSymbol named && (named.TypeArguments.Any(Generic) || named.ContainingType != null && Generic(named.ContainingType));
-
     internal static bool TryRewrite(InvocationExpressionSyntax call, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
     {
         replacement = null; helper = null; reason = string.Empty;
@@ -44,13 +42,58 @@ internal static class KeyedProducerPlanner
         if (args.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0) || args.Count > parameters.Length) { reason = Declined("an argument is named or passed by reference"); return false; }
         foreach (var lambda in call.Ancestors().OfType<LambdaExpressionSyntax>())
             if (model.GetTypeInfo(lambda).ConvertedType is INamedTypeSymbol type && type.OriginalDefinition.ToDisplayString() == "System.Linq.Expressions.Expression<TDelegate>") { reason = "query occurs in an expression tree"; return false; }
-        if (call.Ancestors().Any(a => a is CheckedExpressionSyntax || a is CheckedStatementSyntax)) { reason = "checked context is not yet supported"; return false; }
-        if (method.TypeArguments.Any(Generic) || Generic(method.ReturnType) || !method.TypeArguments.All(t => QueryPlanner.UsableType(t))) { reason = Declined("a type of the call is a type parameter, an anonymous type or not accessible"); return false; }
+        // Type parameters of the enclosing method and anonymous types become type parameters of the helpers (as in QueryPlanner): an anonymous type is a class.
+        var typeParameters = new Dictionary<string, ITypeParameterSymbol>(StringComparer.Ordinal);
+        var anonymousTypes = new Dictionary<ITypeSymbol, string>(SymbolEqualityComparer.Default);
+        bool Collect(ITypeSymbol type)
+        {
+            if (type.IsAnonymousType)
+            {
+                if (!anonymousTypes.ContainsKey(type)) anonymousTypes[type] = "__LinqLiteAnon" + anonymousTypes.Count;
+                return ((INamedTypeSymbol)type).GetMembers().OfType<IPropertySymbol>().All(m => Collect(m.Type));
+            }
+            if (type is ITypeParameterSymbol tp)
+            {
+                if (!SyntaxFacts.IsValidIdentifier(tp.Name)) return false;
+                if (typeParameters.TryGetValue(tp.Name, out var existing) && !SymbolEqualityComparer.Default.Equals(existing, tp)) return false;
+                typeParameters[tp.Name] = tp;
+                return true;
+            }
+            if (type is IArrayTypeSymbol array) return Collect(array.ElementType);
+            if (type is not INamedTypeSymbol named) return true;
+            if (named.IsTupleType && named.TypeArguments.Any(t => t.IsAnonymousType)) return false;
+            return (named.ContainingType == null || Collect(named.ContainingType)) && named.TypeArguments.All(Collect);
+        }
+        // A type parameter of the enclosing method may carry constraints: the helper repeats them.
+        bool Usable(ITypeSymbol t) => t is ITypeParameterSymbol || t is IArrayTypeSymbol arrayType && Usable(arrayType.ElementType) || t is INamedTypeSymbol { IsAnonymousType: false, TypeArguments.Length: > 0 } constructed && constructed.TypeArguments.Any(a => a is ITypeParameterSymbol or IArrayTypeSymbol or INamedTypeSymbol { TypeArguments.Length: > 0 })
+            ? t is not INamedTypeSymbol generic || QueryPlanner.UsableType(generic.OriginalDefinition) && generic.TypeArguments.All(Usable) : QueryPlanner.UsableType(t);
+        if (!method.TypeArguments.All(t => Usable(t) && Collect(t)) || anonymousTypes.Values.Any(typeParameters.ContainsKey)) { reason = Declined("a type of the call is not accessible or is a type parameter the helper cannot repeat"); return false; }
+        bool ContainsAnonymous(ITypeSymbol type) => type.IsAnonymousType || type is IArrayTypeSymbol array && ContainsAnonymous(array.ElementType) || type is INamedTypeSymbol named && named.TypeArguments.Any(ContainsAnonymous);
+        var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
+        var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class").Concat(typeParameters.Values.Select(Constraints).Where(c => c.Length != 0)));
         bool Query(SyntaxNode node) => node.DescendantNodesAndSelf().Any(n => n is QueryExpressionSyntax || n is InvocationExpressionSyntax invocation && QueryPlanner.IsFrameworkLinq(model.GetSymbolInfo(invocation).Symbol));
         if (Query(receiver) || args.Any(a => a.Expression is not LambdaExpressionSyntax && Query(a.Expression))) { reason = Declined("the source or an argument is itself a query"); return false; }
         if (name == "CountBy" ? parameters.Length is < 1 or > 2 : parameters.Length is < 3 or > 4) { reason = Declined("the overload is not one of the framework's"); return false; }
 
-        string TypeName(ITypeSymbol type) => type.ToDisplayString(TypeFormat);
+        string Constraints(ITypeParameterSymbol tp)
+        {
+            var parts = new List<string>();
+            if (tp.HasReferenceTypeConstraint) parts.Add("class");
+            if (tp.HasValueTypeConstraint) parts.Add("struct");
+            if (tp.HasUnmanagedTypeConstraint) parts.Add("unmanaged");
+            if (tp.HasNotNullConstraint) parts.Add("notnull");
+            parts.AddRange(tp.ConstraintTypes.Select(TypeName));
+            if (tp.HasConstructorConstraint) parts.Add("new()");
+            return parts.Count == 0 ? "" : $"where {tp.Name} : {string.Join(", ", parts)}";
+        }
+        string TypeName(ITypeSymbol type)
+        {
+            if (type.IsAnonymousType) return anonymousTypes[type];
+            if (!ContainsAnonymous(type)) return type.ToDisplayString(TypeFormat);
+            if (type is IArrayTypeSymbol array) return TypeName(array.ElementType) + "[" + new string(',', array.Rank - 1) + "]";
+            var named = (INamedTypeSymbol)type;
+            return named.ConstructedFrom.ToDisplayString(TypeFormat.WithGenericsOptions(SymbolDisplayGenericsOptions.None)) + "<" + string.Join(", ", named.TypeArguments.Select(TypeName)) + ">";
+        }
         var source = TypeName(method.TypeArguments[0]);
         var key = TypeName(method.TypeArguments[1]);
         var accumulate = name == "CountBy" ? "int" : TypeName(method.TypeArguments[2]);
@@ -100,11 +143,11 @@ internal static class KeyedProducerPlanner
         // iterator, and the inlined lambdas are local functions of this method only).
         var names = string.Concat(common.Select(c => ", " + c[(c.LastIndexOf(' ') + 1)..]));
         var declarations = string.Concat(common.Select(c => ", " + c));
-        var wrapper = $"internal static global::System.Collections.Generic.IEnumerable<{pair}> Query{id}(global::System.Collections.Generic.IEnumerable<{source}> __source{declarations}) {{ {checks}" +
-            $"if (__source is {source}[] __array && __array.Length == 0) return global::System.Array.Empty<{pair}>(); return Query{id}Iterate(__source{names}); }}";
-        var iterate = $"private static global::System.Collections.Generic.IEnumerable<{pair}> Query{id}Iterate(global::System.Collections.Generic.IEnumerable<{source}> __source{declarations}) {{ " +
-            $"using var __enumerator = __source.GetEnumerator(); if (!__enumerator.MoveNext()) yield break; foreach (var __pair in Query{id}Fill(__enumerator{names})) yield return __pair; }}";
-        var fill = $"private static global::System.Collections.Generic.Dictionary<{key}, {accumulate}> Query{id}Fill(global::System.Collections.Generic.IEnumerator<{source}> __enumerator{declarations}) {{ " +
+        var wrapper = $"internal static global::System.Collections.Generic.IEnumerable<{pair}> Query{id}{generic}(global::System.Collections.Generic.IEnumerable<{source}> __source{declarations}) {constraints} {{ {checks}" +
+            $"if (__source is {source}[] __array && __array.Length == 0) return global::System.Array.Empty<{pair}>(); return Query{id}Iterate{generic}(__source{names}); }}";
+        var iterate = $"private static global::System.Collections.Generic.IEnumerable<{pair}> Query{id}Iterate{generic}(global::System.Collections.Generic.IEnumerable<{source}> __source{declarations}) {constraints} {{ " +
+            $"using var __enumerator = __source.GetEnumerator(); if (!__enumerator.MoveNext()) yield break; foreach (var __pair in Query{id}Fill{generic}(__enumerator{names})) yield return __pair; }}";
+        var fill = $"private static global::System.Collections.Generic.Dictionary<{key}, {accumulate}> Query{id}Fill{generic}(global::System.Collections.Generic.IEnumerator<{source}> __enumerator{declarations}) {constraints} {{ " +
             $"var __dictionary = new global::System.Collections.Generic.Dictionary<{key}, {accumulate}>({comparer}); do {{ {build} }} while (__enumerator.MoveNext()); return __dictionary; }}";
         helper = wrapper + "\n" + iterate + "\n" + inliner.InsertInto(fill, id);
         replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
