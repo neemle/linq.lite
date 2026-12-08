@@ -63,6 +63,14 @@ internal static partial class Program
         Outcome("c13-selectmany-null-inner", () => Show(a.Where(x => x > 1).SelectMany(x => (int[])null!).ToArray())); Value("c13-selectmany-null-inner-log", TakeLog());
         Outcome("c13-selectmany-throws", () => Show(a.Where(x => x > 1).SelectMany(x => x == 3 ? throw new InvalidOperationException("sm") : new[] { x }).ToArray())); Value("c13-selectmany-throws-log", TakeLog());
         Outcome("c13-q-two-from", () => Show((from x in a where x > 1 from y in b where y == x select x + y).ToArray()));
+        Outcome("c13-q-from-from-select", () => Show((from x in a from y in b select x * 10 + y).Take(5).ToArray())); Value("c13-q-from-from-select-log", TakeLog());
+        Outcome("c13-q-from-from-where", () => Show((from x in a where T("w1", x) > 1 from y in b where T("w2", y) == x select x + y).ToArray())); Value("c13-q-from-from-where-log", TakeLog());
+        Outcome("c13-q-three-from", () => Show((from x in a from y in new[] { x, x + 1 } from z in new[] { y * 2 } select x + y + z).ToArray()));
+        Outcome("c13-q-from-let", () => Show((from x in a from y in new[] { x, x + 1 } let w = x * y select w).ToArray()));
+        Outcome("c13-q-from-from-orderby", () => Show((from x in a from y in new[] { x, x + 1 } orderby y descending, x select x * 100 + y).ToArray()));
+        Outcome("c13-q-from-from-group", () => Show((from x in a from y in new[] { x % 2 } group x by y into g select g.Key + ":" + g.Count()).ToArray()));
+        Outcome("c13-q-from-from-count", () => Show((from x in a from y in b where x == y select x).Count()));
+        Outcome("c13-q-from-join", () => Show((from x in a from y in new[] { x, x + 1 } join z in b on y equals z select x + z).ToArray()));
         Outcome("c13-q-join-from", () => Show((from x in a join y in b on x equals y from z in new[] { 1, 2 } select x + y + z).ToArray()));
     }
 }
