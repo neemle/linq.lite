@@ -12,8 +12,8 @@ internal static partial class Program
         var la = new List<int>(a);
         IEnumerable<int> ea = a;
         string[] words = { "pear", "fig", "apple", "kiwi", "plum", "date", "lime" };
-        var rev = new ReverseComparerB1<int>();
-        var revS = new ReverseComparerB1<string>();
+        var rev = new ReverseComparerB3<int>();
+        var revS = new ReverseComparerB3<string>();
         int[] none = new int[0]; int[]? nullArr = null;
         Outcome("b3-thenby-comparers-first", () => Show(a.OrderBy(x => T("k0", x % 4), rev).ThenBy(x => T("k1", x), rev).First())); Value("b3-thenby-comparers-first-log", TakeLog());
         Outcome("b3-thenby-comparers-last", () => Show(la.OrderBy(x => T("k0", x % 4), rev).ThenByDescending(x => T("k1", x), rev).Last())); Value("b3-thenby-comparers-last-log", TakeLog());
@@ -59,4 +59,9 @@ internal static partial class Program
         Outcome("b3-todict-zip", () => Show(a.Zip(cap, (x, y) => T("zs", x + y)).ToDictionary(v => T("dk", v)).Count)); Value("b3-todict-zip-log", TakeLog());
         Outcome("b3-todict-zip-capacity", () => Show(cap.Zip(cap, (x, y) => x + y).ToDictionary(v => v).EnsureCapacity(0)));
     }
+}
+
+internal sealed class ReverseComparerB3<T> : IComparer<T>
+{
+    public int Compare(T? x, T? y) { FamilyLog.Log.Add("cmp"); return Comparer<T>.Default.Compare(y, x); }
 }
