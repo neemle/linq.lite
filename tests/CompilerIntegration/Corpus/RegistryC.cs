@@ -12,5 +12,6 @@ internal static partial class Program
         BatchC9();
         BatchC10();
         BatchC11();
+        BatchC12();
     }
 }

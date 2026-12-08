@@ -603,6 +603,9 @@ internal static partial class QueryPlanner
         var join2At = joinAt >= 0 && groupAt < 0 && steps[joinAt].Method.Name != "RightJoin" ? steps.FindIndex(joinAt + 1, s => s.Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin") : -1;
         if (join2At >= 0 && (steps[join2At].Method.Name == "RightJoin" || !steps.Skip(joinAt + 1).Take(join2At - joinAt - 1).All(PlainStage) || steps.Skip(join2At + 1).Take(steps.Count - join2At - 2).Any(s => s.Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" or "GroupBy"))) join2At = -1;
         var join2Used = false;
+        // A GroupBy after a join (and Where and Select between them): the BCL's Lookup.Create enumerates the join iterator, so the lookup is filled inside the match loop of the join, the groups are read afterwards.
+        var joinGroup = joinAt >= 0 && groupAt > joinAt && steps[groupAt].Method.Name == "GroupBy" && (steps[joinAt].Method.Name != "RightJoin" || joinAt == 0) && steps.Skip(joinAt + 1).Take(groupAt - joinAt - 1).All(PlainStage);
+        var betweenOps = new StringBuilder();
         var headAt = groupAt >= 0 ? groupAt : joinAt;
         var headIsGrouped = steps[0].Method.Name is "GroupBy" or "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" || headAt > 0 && steps.Take(headAt).All(PlainStage);
         var rootIsIndexed = sourceType is IArrayTypeSymbol { Rank: 1 } || sourceType is INamedTypeSymbol rootNamed && SymbolEqualityComparer.Default.Equals(rootNamed.OriginalDefinition, model.Compilation.GetTypeByMetadataName("System.Collections.Generic.List`1"));
@@ -769,13 +772,13 @@ internal static partial class QueryPlanner
         // comparer calls, first-occurrence group order and per-key element order). ToLookup returns the lookup to the caller, so its groups are held by user code (checked above, before dispatch).
         // A join is the first stage or follows Where and Select stages (RightJoin only the first): the driving sequence is then the iterator those stages make, read by the same loop, and the lookup is built once its first element exists.
         var joinKind = joinAt >= 0 ? steps[joinAt].Method.Name : null;
-        if (joinAt > 0 && (joinKind == "RightJoin" || !steps.Take(joinAt).All(PlainStage) || groupAt >= 0)) { reason = "a join behind a stage other than Where and Select, a RightJoin behind any stage, or a join beside a GroupBy is compiled only as the first stage (BCL fallback)"; return false; }
+        if (joinAt > 0 && (joinKind == "RightJoin" || !steps.Take(joinAt).All(PlainStage) || groupAt >= 0 && !joinGroup)) { reason = "a join behind a stage other than Where and Select, a RightJoin behind any stage, or a join beside a GroupBy is compiled only as the first stage (BCL fallback)"; return false; }
         // GroupBy is the first stage or follows Where and Select stages only: those run in a loop over the source that fills the lookup (the BCL's Lookup.Create enumerates the iterator in front of it), the groups are read by a second loop.
-        if (groupAt > 0 && !steps.Take(groupAt).All(PlainStage)) { reason = "GroupBy behind a stage other than Where and Select is compiled only as the first stage (BCL fallback)"; return false; }
+        if (groupAt > 0 && !steps.Take(groupAt).Where((x, k) => !(joinGroup && k == joinAt)).All(PlainStage)) { reason = "GroupBy behind a stage other than Where and Select is compiled only as the first stage (BCL fallback)"; return false; }
         var groupBy = groupAt >= 0;
         var groupShape = groupBy ? GroupByShape(steps[groupAt].Parameters) : null;
         if (groupBy && groupShape == null) return false;
-        if (steps.Where((s, k) => k != groupAt && k != joinAt && k != join2At && s.Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" or "GroupBy").Any() || groupAt >= 0 && joinAt >= 0)
+        if (steps.Where((s, k) => k != groupAt && k != joinAt && k != join2At && s.Method.Name is "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" or "GroupBy").Any() || groupAt >= 0 && joinAt >= 0 && !joinGroup)
         { reason = "Join, GroupJoin, LeftJoin, RightJoin and GroupBy are compiled only as the first stage of a chain (BCL fallback)"; return false; }
         if (joinKind != null || groupBy)
         {
@@ -1163,8 +1166,9 @@ internal static partial class QueryPlanner
             if (i == steps.Count - 1) break;
             var inJoinPrefix = joinAt > 0 && i < joinAt;
             var inPrefix = bufferCount != 0 && i < bufferStart || groupAt > 0 && i < groupAt || inJoinPrefix;
-            var target = inPrefix ? prefixOperations : operations;
-            var next = inJoinPrefix ? "__join_next" : inPrefix ? "__prefix_next" : join2At > 0 && i < join2At ? "__next1" : "__next";
+            var inBetween = joinGroup && i > joinAt && i < groupAt;
+            var target = inBetween ? betweenOps : inPrefix ? prefixOperations : operations;
+            var next = inBetween ? "__between_next" : inJoinPrefix ? "__join_next" : inPrefix ? "__prefix_next" : join2At > 0 && i < join2At ? "__next1" : "__next";
             if (indexed && name != "SkipWhile") target.AppendLine($"checked {{ __index{i}++; }}");
             var valueArgs = indexed ? $"{current}, __index{i}" : current;
             switch (midRun && i >= midRunStart && i < midRunEnd ? string.Empty : name)
@@ -1206,7 +1210,7 @@ internal static partial class QueryPlanner
                         var outerName = TypeName(step.Method.TypeArguments[0]); var innerName = TypeName(step.Method.TypeArguments[1]); var keyName = TypeName(step.Method.TypeArguments[2]);
                         var jp = $"__arg{i}_";
                         var second = i == join2At;
-                        var sf = second ? "2" : "";
+                        var sf = second ? "2" : joinGroup ? "J" : "";
                         var outerItem = current;
                         var comparerText = args.Count == 5 ? jp + "4" : "null";
                         var right = name == "RightJoin";
@@ -1236,8 +1240,8 @@ internal static partial class QueryPlanner
                         }
                         else
                         {
-                            tailDecls.AppendLine($"{lookupType} __lookup = null!;");
-                            joinHeader = $"using (var __e = ((global::System.Collections.Generic.IEnumerable<{driveName}>){(right ? jp + "0" : "__source")}).GetEnumerator()) {{ if (__e.MoveNext()) {{ {build} {(name == "Join" ? "if (__lookup.Count != 0) " : "")}do {{ var __item = __e.Current;";
+                            tailDecls.AppendLine($"{lookupType} __lookup{sf} = null!;");
+                            joinHeader = $"using (var __e = ((global::System.Collections.Generic.IEnumerable<{driveName}>){(right ? jp + "0" : "__source")}).GetEnumerator()) {{ if (__e.MoveNext()) {{ {build} {(name == "Join" ? $"if (__lookup{sf}.Count != 0) " : "")}do {{ var __item = __e.Current;";
                             loopClose = "} while (__e.MoveNext()); } }";
                         }
                         var grouping = $"var __grouping{sf} = __lookup{sf}.GetGrouping({probeKey}({outerItem}), false);\n";
@@ -1590,7 +1594,10 @@ internal static partial class QueryPlanner
             var groupSequence = sourceType is IArrayTypeSymbol ? "__source" : $"(global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>)__source";
             var groupLoop = groupAt == 0
                 ? $"foreach (var __value in {groupSequence}) {{ __lookup.GetGrouping(__arg0_0(__value), true)!.Add({(shape.Element >= 0 ? $"__arg0_{shape.Element}(__value)" : "__value")}); }}"
+                : joinGroup
+                ? $"{joinHeader}\n{prefixOperations}{joinBuild}{joinOpen}{betweenOps}__lookup.GetGrouping(__arg{groupAt}_0({prefixCurrent}), true)!.Add({(shape.Element >= 0 ? $"__arg{groupAt}_{shape.Element}({prefixCurrent})" : prefixCurrent)});\n{(betweenOps.ToString().Contains("goto __between_next;", StringComparison.Ordinal) ? "__between_next:;\n" : "")}{joinClose}\n{(joinAt > 0 ? "__join_next:;\n" : "")}{loopClose}"
                 : $"foreach (var __item in {groupSequence}) {{\n{prefixOperations}__lookup.GetGrouping(__arg{groupAt}_0({prefixCurrent}), true)!.Add({(shape.Element >= 0 ? $"__arg{groupAt}_{shape.Element}({prefixCurrent})" : prefixCurrent)}); __prefix_next:; }}";
+            if (joinGroup) { joinHeader = ""; joinBuild = ""; joinOpen = ""; joinClose = ""; loopClose = "}"; }
             body.AppendLine($"var __lookup = new global::LinqLiteLookup<{groupKey}, {groupElement}>({groupComparer}); {groupLoop}{(groupCapacity ? $" __result = new global::System.Collections.Generic.List<{elementType}>(__lookup.Count);" : "")}");
             // GroupByResultIterator.GetCount (Grouping.SpeedOpt.cs): Count builds the lookup and answers its Count, the result selector never runs (LongCount and Any enumerate the groups, which calls it).
             if (shape.Result >= 0 && terminal == "Count" && !longCount && steps.Count == groupAt + 2 && steps[^1].Args.Count == 0)
@@ -1725,7 +1732,7 @@ internal static partial class QueryPlanner
         else if (midRun) body.AppendLine(MidRunHeader(steps, midRunStart, midRunEnd, operations.ToString()[..midBeforeLength], midBeforeCurrent, TypeName(steps[midRunEnd - 1].Output), TypeName(steps[0].Input), midRunStart > 0, TypeName(steps[midRunStart].Input), steps[midRunStart].Method.TypeArguments.Length > 1 ? TypeName(steps[midRunStart].Method.TypeArguments[1]) : string.Empty));
         else if (runLength > 0) body.AppendLine($"for (int __pi = 0; !__pempty && (uint)__pi <= (uint)(__pmax - __pmin) && __pi < __plist.Count - __pmin; __pi++) {{ {TypeName(steps[0].Input)} __item = __plist[__pmin + __pi];");
         else body.AppendLine($"{(groupBy ? "foreach (var __item in __lookup) {" : concat ? $"for (int __ci = 0; __ci < __arr.Length; __ci++) {{ {TypeName(steps[0].Input)} __item = __arr[__ci];" : joinHeader.Length != 0 ? joinHeader : "foreach (var __item in __source) {")}");
-        if (joinAt > 0) body.Append(prefixOperations);
+        if (joinAt > 0 && !joinGroup) body.Append(prefixOperations);
         body.Append(joinBuild);
         body.Append(joinOpen);
         body.Append(midRun ? operations.ToString()[midBeforeLength..] : operations.ToString());
@@ -1794,7 +1801,7 @@ internal static partial class QueryPlanner
         // The second join closes inside the match loop of the first; the stages between them jump to the end of that loop body.
         if (join2At >= 0) { body.AppendLine(join2Close); if (operations.ToString().Contains("goto __next1;", StringComparison.Ordinal)) body.AppendLine("__next1:;"); }
         if (joinClose.Length != 0) body.AppendLine(joinClose);
-        if (joinAt > 0) body.AppendLine("__join_next:;");
+        if (joinAt > 0 && !joinGroup) body.AppendLine("__join_next:;");
         for (var j = bufferCount == 0 ? runLength : bufferStart + bufferCount; j < steps.Count - 1; j++) if (steps[j].Method.Name == "Take" && joinClose.Length == 0) body.AppendLine($"if (__remaining{j} <= 0) break;");
         if (manyCount != 0) body.AppendLine("}");
         body.AppendLine(loopClose);
