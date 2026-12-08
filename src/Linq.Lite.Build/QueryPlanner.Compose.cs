@@ -76,7 +76,7 @@ internal static partial class QueryPlanner
         helper = LinqLiteEmitter.RenderMembers(emitted, emit);
         replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", passed.Select(a => ((TextArgument)a).Text))})");
         if (!compiled.IsElided)
-            foreach (var slot in unit.Plan.Operators.Select(o => o switch { WhereOp w => w.Predicate, SelectOp s => s.Selector, _ => null }).Append(PredicateOf(unit.Plan.Terminal)).OfType<LambdaSlot>())
+            foreach (var slot in unit.Plan.Operators.Select(o => o switch { WhereOp w => w.Predicate, SelectOp s => s.Selector, _ => null }).Concat(TerminalSlots.Of(unit.Plan.Terminal).Select(t => t.Slot)).OfType<LambdaSlot>())
             {
                 CountLambdaArgument();
                 if (slot.Inline != null) CountLambdaInlined();
@@ -86,6 +86,4 @@ internal static partial class QueryPlanner
         ComposedSites++;
         return true;
     }
-
-    private static LambdaSlot? PredicateOf(Terminal terminal) => terminal switch { CountT t => t.Predicate, AnyT t => t.Predicate, AllT t => t.Predicate, NumericT t => t.Selector, SingleT t => t.Predicate, FirstT t => t.Predicate, LastT t => t.Predicate, _ => null };
 }

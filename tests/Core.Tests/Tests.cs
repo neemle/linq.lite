@@ -18,6 +18,9 @@ internal static class Tests
         ("the rules' programs equal System.Linq in answer and trace for an opaque source over every run-time class, for the combinations the registry holds", () => RuleEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
         ("the numeric rules' programs (Sum, Average, Min, Max over int, long, float, double and decimal, plain and with a selector) equal System.Linq in answer and trace for an array and a list source", () => NumericEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
         ("the numeric rules' programs equal System.Linq for an opaque source over every run-time class, for the combinations the registry holds", () => NumericEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
+        ("the generic Min and Max, MinBy, MaxBy and Aggregate programs equal System.Linq in answer and trace for an array and a list source", () => GenericEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
+        ("the generic Min and Max, MinBy, MaxBy and Aggregate programs equal System.Linq for an opaque source over every run-time class, for the combinations the registry holds", () => GenericEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
+        ("planted control: a generic Min that takes the other comparison, an Aggregate that folds in the other order, differ from System.Linq", GenericPlanted),
         ("planted control: a numeric program that sums without the first item's special case, or compares the other way, differs from System.Linq", NumericPlanted),
         ("a combination the BCL does not treat alike for every class of an opaque source is declined with the BCL file, and a chain with nothing to fuse is out of scope", Declines),
         ("the checks of a site are the null checks of the BCL in call order, and the evidence names the BCL classes of the chain, deterministically", ChecksAndEvidence),
@@ -65,6 +68,38 @@ internal static class Tests
         var found = NumericDifferential.Mismatches(NumericDifferential.All(sources), out var compiled, out _);
         Harness.Require(found.Count == 0, string.Join(Environment.NewLine, found));
         Harness.Require(compiled > 40, "only " + compiled + " numeric plans compiled");
+    }
+
+    private static void GenericEqual(params StaticSource[] sources)
+    {
+        var found = GenericDifferential.Mismatches(GenericDifferential.All(sources), out var compiled, out _);
+        Harness.Require(found.Count == 0, string.Join(Environment.NewLine, found));
+        Harness.Require(compiled > 40, "only " + compiled + " generic plans compiled");
+    }
+
+    private static void GenericPlanted()
+    {
+        // A comparison turned around is found by the answer of a Min and a MinBy; the operands of the comparer swapped are found by the trace of the comparisons; the fold with its arguments swapped is found by an Aggregate; a null test turned around by a MinBy over nullable keys.
+        var mutations = new (string Case, Func<Expr, Expr> Mutation)[]
+        {
+            ("Min-string", e => e is Binary { Op: BinaryOp.Less } less ? less with { Op = BinaryOp.Greater } : e),
+            ("MinBy-int-int", e => e is Binary { Op: BinaryOp.Less } less ? less with { Op = BinaryOp.Greater } : e),
+            ("MaxC-string", e => e is CompareBy compare ? compare with { Left = compare.Right, Right = compare.Left } : e),
+            ("Aggregate-sf", e => e is CallSlot { Arguments.Length: 2 } call ? call with { Arguments = [call.Arguments[1], call.Arguments[0]] } : e),
+            ("MinBy-int-nint", e => e is IsNull isNull ? isNull with { Negated = !isNull.Negated } : e),
+        };
+        foreach (var (name, mutation) in mutations)
+        {
+            var found = 0;
+            foreach (var spec in GenericDifferential.All(StaticSource.Array).Where(s => s.Case == name && s.Shape.Length < 2))
+            {
+                var program = GenericDifferential.Compile(spec)!;
+                program = program with { Body = [.. program.Body.Select(s => VectorElisionTests.RewriteStatement(s, mutation))] };
+                foreach (var data in GenericDifferential.Data)
+                    if (GenericDifferential.Linq(spec, Runtime.Array, data) != GenericDifferential.Interpreted(program, spec, Runtime.Array, data)) found++;
+            }
+            Harness.Require(found > 0, "the differential did not notice the planted change in " + name);
+        }
     }
 
     private static void NumericPlanted()
@@ -173,6 +208,16 @@ internal static class Tests
             foreach (var group in NumericDifferential.All(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList).Where(s => s.Operators != "").GroupBy(s => Neemle.LinqLite.Core.Rules.Registry.Key(s.Source == StaticSource.OpaqueIList, s.Operators, s.TerminalName)))
             {
                 var found = NumericDifferential.Mismatches(group, out _, out _, limit: 1);
+                if (found.Count == 0) agree.Add(group.Key); else disagree[group.Key] = found[0];
+            }
+        }
+        finally { Neemle.LinqLite.Core.Rules.Registry.TrustOpaque = false; }
+        Neemle.LinqLite.Core.Rules.Registry.TrustOpaque = true;
+        try
+        {
+            foreach (var group in GenericDifferential.All(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList).Where(s => s.Letters != "").GroupBy(s => Neemle.LinqLite.Core.Rules.Registry.Key(s.Source == StaticSource.OpaqueIList, s.Letters, s.TerminalName)))
+            {
+                var found = GenericDifferential.Mismatches(group, out _, out _, limit: 1);
                 if (found.Count == 0) agree.Add(group.Key); else disagree[group.Key] = found[0];
             }
         }

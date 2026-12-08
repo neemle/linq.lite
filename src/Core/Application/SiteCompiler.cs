@@ -93,14 +93,13 @@ public static class SiteCompiler
             var (slot, name) = op switch { WhereOp w => (w.Predicate, "predicate"), SelectOp s => (s.Selector, "selector"), _ => throw new InvalidOperationException() };
             Add(builder, checks, slot, name);
         }
-        var terminalSlot = plan.Terminal switch { CountT t => t.Predicate, AnyT t => t.Predicate, AllT t => t.Predicate, NumericT t => t.Selector, SingleT t => t.Predicate, FirstT t => t.Predicate, LastT t => t.Predicate, _ => null };
-        if (terminalSlot != null) Add(builder, checks, terminalSlot, plan.Terminal is NumericT ? "selector" : "predicate");
+        foreach (var (slot, name) in TerminalSlots.Of(plan.Terminal)) Add(builder, checks, slot, name);
         return [.. checks];
     }
 
     private static void Add(ProgramBuilder builder, List<Stmt> checks, LambdaSlot slot, string name)
     {
-        builder.AddSlot(slot.Id, new TypeRef($"global::System.Func<{slot.Input.Display}, {slot.Output.Display}>"), slot.Inline);
+        builder.AddSlot(slot.Id, new TypeRef($"global::System.Func<{slot.Input.Display}, {(slot.Input2 == null ? "" : slot.Input2.Display + ", ")}{slot.Output.Display}>"), slot.Inline);
         checks.Add(new NullCheck(new SlotRef(slot.Id), name));
     }
 }

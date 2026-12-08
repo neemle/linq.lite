@@ -59,7 +59,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             var terminal = spine[^1];
             if (!PlanReader.Terminals.Contains(terminal.Method.Name)) return $"{terminal.Method.Name} is not a terminal of the chain";
             // What has no plan record is refused by name before anything is read, so a nested unit is never made for a chain that cannot be modelled.
-            if (terminal.Method.Name is not ("Count" or "Any" or "All" or "Single" or "SingleOrDefault" or "Sum" or "Average" or "Min" or "Max" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList")) return $"the terminal {terminal.Method.Name} has no plan record yet";
+            if (terminal.Method.Name is not ("Count" or "Any" or "All" or "Single" or "SingleOrDefault" or "MinBy" or "MaxBy" or "Aggregate" or "Sum" or "Average" or "Min" or "Max" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList")) return $"the terminal {terminal.Method.Name} has no plan record yet";
             if (spine.Take(spine.Count - 1).FirstOrDefault(s => s.Method.Name is not ("Where" or "Select")) is { Method: { } unmodelled }) return $"the operator {unmodelled.Name} has no plan record yet";
             if (spine.Any(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method)))) return $"{spine.First(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method))).Method.Name} is not generic in its source";
             var types = new TypeCatalog();
@@ -192,12 +192,15 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
         }
 
         // Sum, Average, Min and Max over a numeric type that is not nullable: the overload over IEnumerable<T> (no argument) or the one with a selector (one lambda whose result is that type).
-        private Terminal? ReadNumeric(IMethodSymbol method, List<ArgumentSyntax> written, IReadOnlyList<IParameterSymbol> parameters, ElementType input, LambdaSlots slots, TypeCatalog types)
+        private Terminal? ReadNumeric(IMethodSymbol method, List<ArgumentSyntax> written, IReadOnlyList<IParameterSymbol> parameters, ElementType input, LambdaSlots slots, TypeCatalog types, List<CallArgument> arguments)
         {
             ITypeSymbol? selected;
             if (written.Count == 0 && parameters.Count == 0) selected = ElementTypeOfCall(method);
             else if (written.Count == 1 && parameters.Count == 1 && parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: 1 } invoke }) selected = invoke.ReturnType;
+            else if (method.Name is "Min" or "Max" && written.Count == 1 && parameters.Count == 1) selected = null;
             else return Fail<Terminal>($"{method.Name}: the overload is not the one over a numeric type or the one with a selector");
+            // Min and Max of any other type compare with a comparer (Min.cs, Max.cs).
+            if (method.Name is "Min" or "Max" && !IsNumeric(selected)) return ReadGenericExtreme(method, written, parameters, input, slots, types, arguments);
             if (!IsNumeric(selected)) return Fail<Terminal>($"{method.Name}: the type {selected?.ToDisplayString()} is not int, long, float, double or decimal or a nullable of one of them (other types have no rule yet)");
             var nullable = IsNullableNumber(selected);
             var kind = types.Element(nullable ? ((INamedTypeSymbol)selected!).TypeArguments[0] : selected!);
@@ -215,6 +218,79 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
                 "Min" => new MinT(kind.Display, selector, nullable),
                 _ => new MaxT(kind.Display, selector, nullable),
             };
+        }
+
+        // `default(T) is null`, which the BCL decides at JIT time: a reference type or a nullable value type. A type parameter of the enclosing method is not known (null).
+        private static bool? AcceptsNull(ITypeSymbol type) => type switch
+        {
+            ITypeParameterSymbol => null,
+            INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } => true,
+            _ => type.IsReferenceType ? true : type.IsValueType ? false : null,
+        };
+
+        // Min and Max of a type with no numeric overload: Min<T>(source), Min<T>(source, comparer), Min<TSource, TResult>(source, selector).
+        private Terminal? ReadGenericExtreme(IMethodSymbol method, List<ArgumentSyntax> written, IReadOnlyList<IParameterSymbol> parameters, ElementType input, LambdaSlots slots, TypeCatalog types, List<CallArgument> arguments)
+        {
+            var max = method.Name == "Max";
+            var selectorForm = written.Count == 1 && parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: 1 } };
+            var compared = selectorForm ? ((INamedTypeSymbol)parameters[0].Type).DelegateInvokeMethod!.ReturnType : ElementTypeOfCall(method);
+            if (AcceptsNull(compared) is not { } acceptsNull) return Fail<Terminal>($"{method.Name}: whether {compared.ToDisplayString()} accepts null is not known (a type parameter)");
+            var type = types.Element(compared);
+            if (selectorForm)
+            {
+                var selector = slots.Read(written[0], parameters[0], input, type, false, out var failure);
+                return selector == null ? Fail<Terminal>($"{method.Name}: {failure}") : new ExtremeT(max, type, acceptsNull, selector);
+            }
+            ValueSlot? comparer = null;
+            if (written.Count == 1)
+            {
+                arguments.Add(new TextArgument(written[0].Expression.ToString()));
+                comparer = new ValueSlot("comparer", new ElementType("global::System.Collections.Generic.IComparer<" + type.Display + ">"));
+            }
+            return new ExtremeT(max, type, acceptsNull, null, comparer);
+        }
+
+        // MinBy(keySelector[, comparer]) and MaxBy.
+        private Terminal? ReadExtremeBy(IMethodSymbol method, List<ArgumentSyntax> written, IReadOnlyList<IParameterSymbol> parameters, ElementType input, LambdaSlots slots, TypeCatalog types, List<CallArgument> arguments)
+        {
+            if (written.Count is < 1 or > 2 || parameters.Count != written.Count) return Fail<Terminal>($"{method.Name}: the overload is not one of Min.cs and Max.cs");
+            var element = ElementTypeOfCall(method);
+            var key = method.TypeArguments[1];
+            if (AcceptsNull(key) is not { } keyAcceptsNull || AcceptsNull(element) is not { } elementAcceptsNull) return Fail<Terminal>($"{method.Name}: whether the key or the element type accepts null is not known (a type parameter)");
+            var keyType = types.Element(key);
+            var selector = slots.Read(written[0], parameters[0], input, keyType, false, out var failure);
+            if (selector == null) return Fail<Terminal>($"{method.Name}: {failure}");
+            ValueSlot? comparer = null;
+            if (written.Count == 2)
+            {
+                arguments.Add(new TextArgument(written[1].Expression.ToString()));
+                comparer = new ValueSlot("comparer", new ElementType("global::System.Collections.Generic.IComparer<" + keyType.Display + ">"));
+            }
+            return new ExtremeByT(method.Name == "MaxBy", keyType, keyAcceptsNull, elementAcceptsNull, selector, comparer);
+        }
+
+        // Aggregate(func), Aggregate(seed, func), Aggregate(seed, func, resultSelector).
+        private Terminal? ReadAggregate(IMethodSymbol method, List<ArgumentSyntax> written, IReadOnlyList<IParameterSymbol> parameters, ElementType input, LambdaSlots slots, TypeCatalog types, List<CallArgument> arguments)
+        {
+            if (written.Count is < 1 or > 3 || parameters.Count != written.Count) return Fail<Terminal>("Aggregate: the overload is not one of Aggregate.cs");
+            var accumulate = written.Count == 1 ? input : types.Element(method.TypeArguments[1]);
+            ValueSlot? seed = null;
+            var at = 0;
+            if (written.Count > 1)
+            {
+                arguments.Add(new TextArgument(written[0].Expression.ToString()));
+                seed = new ValueSlot("seed", accumulate);
+                at = 1;
+            }
+            var func = slots.Read(written[at], parameters[at], accumulate, input, accumulate, false, out var failure);
+            if (func == null) return Fail<Terminal>($"Aggregate: {failure}");
+            LambdaSlot? resultSelector = null;
+            if (written.Count == 3)
+            {
+                resultSelector = slots.Read(written[2], parameters[2], accumulate, types.Element(method.TypeArguments[2]), false, out failure);
+                if (resultSelector == null) return Fail<Terminal>($"Aggregate: {failure}");
+            }
+            return new AggregateT(func, seed, resultSelector);
         }
 
         private T? Fail<T>(string why) where T : class
@@ -266,8 +342,12 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
                         }
                         return new SingleT(method.Name == "SingleOrDefault", matched, fallback);
                     }
+                case "MinBy" or "MaxBy":
+                    return ReadExtremeBy(method, written, parameters, input, slots, types, arguments);
+                case "Aggregate":
+                    return ReadAggregate(method, written, parameters, input, slots, types, arguments);
                 case "Sum" or "Average" or "Min" or "Max":
-                    return ReadNumeric(method, written, parameters, input, slots, types);
+                    return ReadNumeric(method, written, parameters, input, slots, types, arguments);
                 case "ElementAt" or "ElementAtOrDefault":
                     if (written.Count != 1 || parameters[0].Type.SpecialType != SpecialType.System_Int32) return Fail<Terminal>($"{method.Name}: the index is not an int");
                     arguments.Add(new TextArgument(written[0].Expression.ToString()));

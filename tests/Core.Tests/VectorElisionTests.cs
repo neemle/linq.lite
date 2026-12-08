@@ -202,6 +202,9 @@ internal static class VectorElisionTests
         VecBroadcast broadcast => broadcast with { Value = Deep(broadcast.Value, change) },
         Conditional choice => choice with { Condition = Deep(choice.Condition, change), WhenTrue = Deep(choice.WhenTrue, change), WhenFalse = Deep(choice.WhenFalse, change) },
         ReadAt read => read with { Source = Deep(read.Source, change), Index = Deep(read.Index, change) },
+        CompareBy compare => compare with { Comparer = Deep(compare.Comparer, change), Left = Deep(compare.Left, change), Right = Deep(compare.Right, change) },
+        IsNull isNull => isNull with { Value = Deep(isNull.Value, change) },
+        CallSlot call => call with { Arguments = [.. call.Arguments.Select(a => Deep(a, change))] },
         _ => expression,
     });
 }

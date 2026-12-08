@@ -62,6 +62,26 @@ public sealed class PlanBuilder
     public QueryPlan Single(bool orDefault = false, bool withPredicate = false, bool withDefault = false, PredicateFact? fact = null) =>
         Build(new SingleT(orDefault, Predicate(withPredicate, fact), withDefault ? new ValueSlot("defaultValue", element) : null));
 
+    private LambdaSlot Lambda2(ElementType first, ElementType second, ElementType output) => new(new SlotId(slots++), first, output, null, null, second);
+
+    /// <summary>`Min` or `Max` of a type that has no numeric overload; with a selector the result is <paramref name="type"/>, otherwise the elements are.</summary>
+    public QueryPlan Extreme(bool max, ElementType type, bool acceptsNull, bool withSelector = false, bool withComparer = false) =>
+        Build(new ExtremeT(max, type, acceptsNull, withSelector ? Lambda(type) : null, withComparer ? new ValueSlot("comparer", new ElementType("global::System.Collections.Generic.IComparer<" + type.Display + ">")) : null));
+
+    /// <summary>`MinBy` or `MaxBy` with a key selector of type <paramref name="key"/>.</summary>
+    public QueryPlan ExtremeBy(bool max, ElementType key, bool keyAcceptsNull, bool elementAcceptsNull, bool withComparer = false) =>
+        Build(new ExtremeByT(max, key, keyAcceptsNull, elementAcceptsNull, Lambda(key), withComparer ? new ValueSlot("comparer", new ElementType("global::System.Collections.Generic.IComparer<" + key.Display + ">")) : null));
+
+    /// <summary>`Aggregate(func)`, `Aggregate(seed, func)` or `Aggregate(seed, func, resultSelector)`; <paramref name="accumulate"/> is the type of the seed and <paramref name="result"/> the type the result selector gives.</summary>
+    public QueryPlan Aggregate(ElementType? accumulate = null, ElementType? result = null)
+    {
+        var item = element;
+        var seed = accumulate == null ? null : new ValueSlot("seed", accumulate);
+        var func = Lambda2(accumulate ?? item, item, accumulate ?? item);
+        var resultSelector = result == null ? null : new LambdaSlot(new SlotId(slots++), accumulate!, result);
+        return Build(new AggregateT(func, seed, resultSelector));
+    }
+
     public QueryPlan ElementAt(bool orDefault = false) => Build(new ElementAtT(new ValueSlot("index", new ElementType("int")), orDefault));
 
     public QueryPlan Contains() => Build(new ContainsT(new ValueSlot("value", element)));

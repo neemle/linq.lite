@@ -15,6 +15,9 @@ internal static class FoldConsumers
         ConsumeAny => Any(state),
         ConsumeAll => All(state),
         ConsumeSingle single => Single(state, single),
+        ConsumeGenericExtreme extreme => GenericExtreme(state, extreme),
+        ConsumeExtremeBy by => ExtremeBy(state, by),
+        ConsumeAggregate aggregate => Aggregate(state, aggregate),
         ConsumeSum sum => Sum(state, sum),
         ConsumeAverage average => Average(state, average),
         ConsumeExtreme extreme => Extreme(state, extreme),
@@ -146,6 +149,88 @@ internal static class FoldConsumers
         state.Body.Add(new Assign(found, new BoolConst(true)));
         Stmt missing = consume.OrDefault ? new Return(consume.Default ?? new DefaultOf(type)) : new Throw(consume.Missing, null);
         return Plain(type, new If(new Unary(UnaryOp.Not, new LocalRef(found)), [missing], []), new Return(new LocalRef(result)));
+    }
+
+    private static TypeRef ComparerType(TypeRef type) => new("global::System.Collections.Generic.IComparer<" + type.Display + ">");
+
+    private static Expr Ordered(bool max, Expr comparison) => new Binary(max ? BinaryOp.Greater : BinaryOp.Less, comparison, new IntConst(0));
+
+    // Min.cs and Max.cs, `Min<TSource>(source[, comparer])` and `Min<TSource, TResult>(source, selector)`: `comparer ??= Comparer<T>.Default`; a type that accepts null skips the null items (the value stays null when there is none), another throws for no items.
+    private static ProducerFold.Tail GenericExtreme(ProducerFold.FoldState state, ConsumeGenericExtreme consume)
+    {
+        var type = consume.Type;
+        var comparer = state.Builder.NewLocal("comparer", ComparerType(type));
+        var found = state.Builder.NewLocal("found", BoolType);
+        var value = state.Builder.NewLocal("value", type);
+        state.Before.Add(state.Builder.DeclareLocal(comparer, new ComparerOr(type, consume.Comparer)));
+        state.Before.Add(state.Builder.DeclareLocal(found, new BoolConst(false)));
+        state.Before.Add(state.Builder.DeclareLocal(value, new DefaultOf(type)));
+        var item = state.Current;
+        Stmt replace = new Assign(value, item);
+        var better = Ordered(consume.Max, new CompareBy(new LocalRef(comparer), item, new LocalRef(value)));
+        if (consume.AcceptsNull)
+        {
+            state.Body.Add(new If(new Unary(UnaryOp.Not, new LocalRef(found)),
+                [new If(new IsNull(item, Negated: true), [replace, new Assign(found, new BoolConst(true))], [])],
+                [new If(new Binary(BinaryOp.And, new IsNull(item, Negated: true), better), [replace], [])]));
+            return Plain(type, new Return(new LocalRef(value)));
+        }
+        state.Body.Add(new If(new Unary(UnaryOp.Not, new LocalRef(found)), [replace, new Assign(found, new BoolConst(true))], [new If(better, [replace], [])]));
+        return Plain(type, new If(new Unary(UnaryOp.Not, new LocalRef(found)), [new Throw(ThrowKind.NoElements, null)], []), new Return(new LocalRef(value)));
+    }
+
+    // Min.cs and Max.cs, `MinBy` and `MaxBy`: the key of each item is selected once; with a key type that accepts null the items with a null key are skipped, and when every key is null the first item is the result (`firstValue`).
+    private static ProducerFold.Tail ExtremeBy(ProducerFold.FoldState state, ConsumeExtremeBy consume)
+    {
+        var comparer = state.Builder.NewLocal("comparer", ComparerType(consume.Key));
+        var started = state.Builder.NewLocal("started", BoolType);
+        var value = state.Builder.NewLocal("value", consume.Element);
+        var key = state.Builder.NewLocal("key", consume.Key);
+        var firstValue = state.Builder.NewLocal("firstValue", consume.Element);
+        state.Before.Add(state.Builder.DeclareLocal(comparer, new ComparerOr(consume.Key, consume.Comparer)));
+        state.Before.Add(state.Builder.DeclareLocal(started, new BoolConst(false)));
+        state.Before.Add(state.Builder.DeclareLocal(value, new DefaultOf(consume.Element)));
+        state.Before.Add(state.Builder.DeclareLocal(key, new DefaultOf(consume.Key)));
+        if (consume.KeyAcceptsNull) state.Before.Add(state.Builder.DeclareLocal(firstValue, new DefaultOf(consume.Element)));
+        var item = state.Current;
+        var next = state.Builder.NewLocal("nextKey", consume.Key);
+        state.Body.Add(state.Builder.DeclareLocal(next, new CallSlot(consume.KeySelector, [item])));
+        Stmt replace = new Assign(value, item);
+        Stmt rekey = new Assign(key, new LocalRef(next));
+        var better = Ordered(consume.Max, new CompareBy(new LocalRef(comparer), new LocalRef(next), new LocalRef(key)));
+        Stmt start = new Assign(started, new BoolConst(true));
+        if (consume.KeyAcceptsNull)
+            state.Body.Add(new If(new Unary(UnaryOp.Not, new LocalRef(started)),
+                [start, replace, rekey, new Assign(firstValue, item)],
+                [new If(new IsNull(new LocalRef(key)),
+                    [replace, rekey],
+                    [new If(new Binary(BinaryOp.And, new IsNull(new LocalRef(next), Negated: true), better), [rekey, replace], [])])]));
+        else
+            state.Body.Add(new If(new Unary(UnaryOp.Not, new LocalRef(started)), [start, replace, rekey], [new If(better, [rekey, replace], [])]));
+        Stmt none = consume.ElementAcceptsNull ? new Return(new DefaultOf(consume.Element)) : new Throw(ThrowKind.NoElements, null);
+        var after = new List<Stmt> { new If(new Unary(UnaryOp.Not, new LocalRef(started)), [none], []) };
+        if (consume.KeyAcceptsNull) after.Add(new If(new IsNull(new LocalRef(key)), [new Return(new LocalRef(firstValue))], []));
+        after.Add(new Return(new LocalRef(value)));
+        return Plain(consume.Element, [.. after]);
+    }
+
+    // Aggregate.cs: the seed (or the first item) is the result, `result = func(result, item)` for each item, then the result selector on the result.
+    private static ProducerFold.Tail Aggregate(ProducerFold.FoldState state, ConsumeAggregate consume)
+    {
+        var result = state.Builder.NewLocal("result", consume.Accumulator);
+        state.Before.Add(state.Builder.DeclareLocal(result, consume.Seed ?? new DefaultOf(consume.Accumulator)));
+        Stmt fold = new Assign(result, new CallSlot(consume.Func, [new LocalRef(result), state.Current]));
+        if (consume.Seed != null)
+        {
+            state.Body.Add(fold);
+            Expr done = new LocalRef(result);
+            if (consume.ResultSelector is { } selector) done = new CallSlot(selector, [done]);
+            return Plain(consume.Result, new Return(done));
+        }
+        var found = state.Builder.NewLocal("found", BoolType);
+        state.Before.Add(state.Builder.DeclareLocal(found, new BoolConst(false)));
+        state.Body.Add(new If(new Unary(UnaryOp.Not, new LocalRef(found)), [new Assign(result, state.Current), new Assign(found, new BoolConst(true))], [fold]));
+        return Plain(consume.Result, new If(new Unary(UnaryOp.Not, new LocalRef(found)), [new Throw(ThrowKind.NoElements, null)], []), new Return(new LocalRef(result)));
     }
 
     // The items that reach the consumer are those the predicate rejects (the filter is negated): the first one answers false.
