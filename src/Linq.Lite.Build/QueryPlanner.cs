@@ -155,7 +155,7 @@ internal static partial class QueryPlanner
     internal static bool UsableType(ITypeSymbol type)
     {
         if (type is IArrayTypeSymbol array) return UsableType(array.ElementType);
-        if (type is ITypeParameterSymbol tp) return !tp.HasReferenceTypeConstraint && !tp.HasValueTypeConstraint && !tp.HasUnmanagedTypeConstraint && !tp.HasNotNullConstraint && !tp.HasConstructorConstraint && tp.ConstraintTypes.Length == 0;
+        if (type is ITypeParameterSymbol) return true;
         if (type.IsAnonymousType) return true;
         if (type.IsRefLikeType || type.TypeKind is TypeKind.Dynamic or TypeKind.Error) return false;
         if (type is not INamedTypeSymbol named) return false;
@@ -403,7 +403,6 @@ internal static partial class QueryPlanner
         { reason = "after Shuffle only ToArray and ToList are compiled (over a chain, not over a bare source): the BCL answers Count from the count of the source, picks First, Last and ElementAt by a random index or by reservoir sampling, samples Take with a reservoir and enumerates the rest, so each reads the source in its own way (BCL fallback)"; return false; }
         var sourceType = model.GetTypeInfo(cursor).Type;
         if (sourceType == null || !UsableType(sourceType)) return false;
-        if (root.Ancestors().Any(a => a is CheckedExpressionSyntax || a is CheckedStatementSyntax)) { reason = "checked context is not yet supported"; return false; }
         var longCount = steps[^1].Method.Name == "LongCount";
         var terminal = longCount ? "Count" : steps[^1].Method.Name;
         var syntheticArguments = new HashSet<SyntaxNode>();
@@ -582,7 +581,7 @@ internal static partial class QueryPlanner
             && steps.Take(steps.Count - 1).Count(IsOrderStage) == 1 && steps.Take(steps.Count - 1).All(s => !IsOrderStage(s) || OrderComparerAt(s) < 0 && s.Method.Name is "OrderBy" or "OrderByDescending" or "Order" or "OrderDescending");
         var lastOrderStage = steps.Take(steps.Count - 1).ToList().FindLastIndex(IsOrderStage);
         var orderThenWhere = lastOrderStage >= 0 && lastOrderStage < steps.Count - 2 && steps.Skip(lastOrderStage + 1).Take(steps.Count - 2 - lastOrderStage).All(s => s.Method.Name == "Where");
-        if (terminal is "ElementAt" or "ElementAtOrDefault" && !plainHead && !pickSelect && !orderedElementAt && !orderThenWhere && steps.Take(steps.Count - 1).Any(p => p.Method.Name != "Where")) { reason = "BCL ElementAt may skip selector or partition work after other operators"; return false; }
+        if (terminal is "ElementAt" or "ElementAtOrDefault" && !plainHead && !pickSelect && !orderedElementAt && !orderThenWhere && steps.Take(steps.Count - 1).Any(p => p.Method.Name != "Where") && !(steps.Count > 2 && steps[^2].Method.Name == "TakeLast")) { reason = "BCL ElementAt may skip selector or partition work after other operators"; return false; }
         if (terminal == "ToHashSet" && steps[^1].Args.Count == 0 && !PureDefaultKey(steps[^1].Input)) { reason = "default equality may have observable side effects"; return false; }
         // With a comparer the BCL builds the set from the sequence it is given: a collection (array, List) pre-sizes the table from its count, which changes the chains a logging comparer sees; behind a stage it is an iterator and the set grows as it is filled.
         // A source whose public GetEnumerator is not the IEnumerable<T> implementation: foreach would bind the public pattern method, the BCL enumerates the interface. The helper takes the source as the interface (a struct is boxed once, as
@@ -644,13 +643,61 @@ internal static partial class QueryPlanner
         // ElementAt(Index) and ElementAtOrDefault(Index) straight on an array (ElementAt.cs, v10.0.0): an Index from the start is the int overload, one from the end asks the source for its count (TryGetNonEnumeratedCount: the array length)
         // and calls the int overload with count - value; the int overload reads an IList<T> through its indexer and refuses an index outside it.
         bool IndexOperand(ExpressionSyntax e) => e is PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.IndexExpression } fromEnd ? fromEnd.Operand is LiteralExpressionSyntax or IdentifierNameSyntax { } && (fromEnd.Operand is LiteralExpressionSyntax || model.GetSymbolInfo(fromEnd.Operand).Symbol is ILocalSymbol or IParameterSymbol)
-            : e is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier).Symbol is ILocalSymbol or IParameterSymbol;
+            : e is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier).Symbol is ILocalSymbol or IParameterSymbol || IndexLiteral(e);
+        // An Index built from literals (new Index(2), new Index(2, true), Index.FromStart(2), Index.FromEnd(2), Index.Start, Index.End) has no effect and cannot throw, so it may be evaluated ahead of the earlier stages like a local.
+        bool IndexLiteral(ExpressionSyntax e)
+        {
+            if (model.GetTypeInfo(e).Type is not { Name: "Index" } indexValueType || indexValueType.ContainingNamespace.ToDisplayString() != "System") return false;
+            static bool NonNegative(ExpressionSyntax x) => x is LiteralExpressionSyntax { Token.Value: int and >= 0 };
+            return e switch
+            {
+                ObjectCreationExpressionSyntax { ArgumentList.Arguments: { } creation } => creation.Count is 1 or 2 && NonNegative(creation[0].Expression) && (creation.Count == 1 || creation[1].Expression is LiteralExpressionSyntax { Token.Value: bool }),
+                ImplicitObjectCreationExpressionSyntax { ArgumentList.Arguments: { } implicitCreation } => implicitCreation.Count is 1 or 2 && NonNegative(implicitCreation[0].Expression) && (implicitCreation.Count == 1 || implicitCreation[1].Expression is LiteralExpressionSyntax { Token.Value: bool }),
+                InvocationExpressionSyntax { ArgumentList.Arguments: { Count: 1 } factory } => model.GetSymbolInfo(e).Symbol is IMethodSymbol { Name: "FromStart" or "FromEnd", IsStatic: true } && NonNegative(factory[0].Expression),
+                MemberAccessExpressionSyntax access => model.GetSymbolInfo(access).Symbol is IPropertySymbol { Name: "Start" or "End", IsStatic: true },
+                _ => false,
+            };
+        }
+        // ElementAt(Index) after Select stages over an array or a List<T> held in a local (ElementAt.cs, Select.SpeedOpt.cs, v10.0.0): an Index from the start is the int overload, one from the end asks the source of the projection for its count (the Select iterators
+        // of an array and a List<T> have a cheap one, and it calls no selector) and calls the int overload with count - value, which selects only the element it returns. So the stage is the int overload with that position.
+        if (steps.Count >= 2 && terminal is "ElementAt" or "ElementAtOrDefault" && steps[^1].Args.Count == 1 && steps[^1].Args[0].NameColon == null && steps[^1].Parameters[0].Type is { Name: "Index" } selectIndexType && selectIndexType.ContainingNamespace.ToDisplayString() == "System"
+            && IndexOperand(steps[^1].Args[0].Expression) && steps.Take(steps.Count - 1).All(s => s.Method.Name == "Select" && s.Parameters.Length == 1 && s.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 })
+            && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)) && Unparenthesized(cursor) is IdentifierNameSyntax selectSource && model.GetSymbolInfo(selectSource).Symbol is ILocalSymbol or IParameterSymbol)
+        {
+            var lastStep = steps[^1];
+            var intOverload = model.Compilation.GetTypeByMetadataName("System.Linq.Enumerable")!.GetMembers(terminal).OfType<IMethodSymbol>().First(m => m.Parameters.Length == 2 && m.Parameters[1].Type.SpecialType == SpecialType.System_Int32).Construct(lastStep.Input);
+            var position = SyntaxFactory.ParseExpression($"(({lastStep.Args[0].Expression}).IsFromEnd ? ({selectSource.Identifier.ValueText} == null ? 0 : {selectSource.Identifier.ValueText}.{(sourceType is IArrayTypeSymbol ? "Length" : "Count")}) - ({lastStep.Args[0].Expression}).Value : ({lastStep.Args[0].Expression}).Value)");
+            syntheticArguments.Add(position);
+            steps[^1] = new Step(intOverload, lastStep.Node, lastStep.Input, lastStep.Output, SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(position)), intOverload.Parameters.Skip(1).ToArray());
+        }
         var indexElementAtSource = steps.Count == 1 && terminal is "ElementAt" or "ElementAtOrDefault" && steps[0].Args.Count == 1 && steps[0].Parameters[0].Type is { Name: "Index" } indexType && indexType.ContainingNamespace.ToDisplayString() == "System" && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)) && IndexOperand(steps[0].Args[0].Expression) && steps[0].Args[0].NameColon == null;
         // ElementAt(Index) after Where stages only: a Where iterator has no cheap count, so the BCL takes the int overload for an index from the start (the loop) and the queue of TryGetElementFromEnd for one from the end.
         var indexChain = steps.Count > 1 && terminal is "ElementAt" or "ElementAtOrDefault" && steps[^1].Args.Count == 1 && steps[^1].Parameters[0].Type is { Name: "Index" } chainIndexType && chainIndexType.ContainingNamespace.ToDisplayString() == "System" && IndexOperand(steps[^1].Args[0].Expression) && steps.Take(steps.Count - 1).All(s => s.Method.Name == "Where");
         if (!indexElementAtSource && !indexChain && steps.Any(s => s.Parameters.Any(p => p.Type.Name is "Index" or "Range" && p.Type.ContainingNamespace.ToDisplayString() == "System")))
         { reason = "Index and Range arguments need the source count or the BCL partition strategy (the count of an iterator, the queue of a from-end index, the range partition) that a fused loop cannot reproduce (BCL fallback)"; return false; }
         var takeLastAt = steps.FindIndex(s => s.Method.Name == "TakeLast");
+        // TakeLast before a terminal that only reads the sequence (TakeLast.cs, v10.0.0): the BCL takes the range [count - n, count) of the source in an iterator of its own, which is no list and no cheap-count iterator, so Count, Any, First, Last and ElementAt
+        // enumerate it: the whole source is read into the queue first, then the terminal reads the queue forwards. The chain is compiled as the ToArray of the queue, and the terminal is applied to that array.
+        string? takeLastTerminal = null;
+        if (takeLastAt > 0 && takeLastAt == steps.Count - 2 && !longCount && terminal is "Count" or "Any" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault"
+            && (terminal is not ("ElementAt" or "ElementAtOrDefault") || steps[^1].Parameters[0].Type.SpecialType == SpecialType.System_Int32))
+        { takeLastTerminal = terminal; terminal = "ToArray"; }
+        string TakeLastPost(string source)
+        {
+            var predicate = predCount == 1 ? $"__arg{steps.Count - 1}_0" : null;
+            var element = TypeName(steps[takeLastAt].Output);
+            var noElements = $"throw new global::System.InvalidOperationException(\"{(predicate != null ? "Sequence contains no matching element" : "Sequence contains no elements")}\");";
+            var head = $"{element}[] __ta = {source}; ";
+            var each = predicate == null ? "" : $"foreach (var __te in __ta) ";
+            return head + takeLastTerminal switch
+            {
+                "Count" => predicate == null ? "return __ta.Length;" : $"int __tn = 0; {each}if ({predicate}(__te)) checked {{ __tn++; }} return __tn;",
+                "Any" => predicate == null ? "return __ta.Length > 0;" : $"{each}if ({predicate}(__te)) return true; return false;",
+                "First" or "FirstOrDefault" => (predicate == null ? "if (__ta.Length > 0) return __ta[0]; " : $"{each}if ({predicate}(__te)) return __te; ") + (takeLastTerminal == "First" ? noElements : $"return {defaultValue};"),
+                "Last" or "LastOrDefault" => (predicate == null ? "if (__ta.Length > 0) return __ta[__ta.Length - 1]; " : $"bool __tf = false; {element} __tr = default!; {each}if ({predicate}(__te)) {{ __tf = true; __tr = __te; }} if (__tf) return __tr; ") + (takeLastTerminal == "Last" ? noElements : $"return {defaultValue};"),
+                _ => $"int __ti = __arg{steps.Count - 1}_0; if ((uint)__ti < (uint)__ta.Length) return __ta[__ti]; " + (takeLastTerminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\");" : $"return {defaultValue};"),
+            };
+        }
         if (takeLastAt >= 0 && (takeLastAt != steps.Count - 2 || terminal is not ("ToArray" or "ToList")))
         { reason = "TakeLast emits after the source ends, so it is compiled only directly before ToArray or ToList (BCL fallback otherwise)"; return false; }
         // The first element of a sequence is always distinct, and the BCL answers Distinct().Any()/First()/FirstOrDefault() from it without building the set
@@ -758,6 +805,23 @@ internal static partial class QueryPlanner
         }
         if (!AddTypeParameters(sourceType) || steps.Any(s => !AddTypeParameters(s.Input) || !AddTypeParameters(s.Output) || !AddTypeParameters(s.Method.ReturnType) || s.Parameters.Any(p => !AddTypeParameters(p.Type)))) return false;
         if (anonymousTypes.Values.Any(typeParameters.ContainsKey)) return false;
+        // The helpers repeat the constraints of the enclosing method's type parameters (where T : notnull, class, struct, new(), a type) and make an anonymous type a class.
+        string TypeConstraints()
+        {
+            var clauses = anonymousTypes.Values.Select(n => $"where {n} : class").ToList();
+            foreach (var tp in typeParameters.Values)
+            {
+                var parts = new List<string>();
+                if (tp.HasReferenceTypeConstraint) parts.Add("class");
+                if (tp.HasValueTypeConstraint) parts.Add("struct");
+                if (tp.HasUnmanagedTypeConstraint) parts.Add("unmanaged");
+                if (tp.HasNotNullConstraint) parts.Add("notnull");
+                parts.AddRange(tp.ConstraintTypes.Select(TypeName));
+                if (tp.HasConstructorConstraint) parts.Add("new()");
+                if (parts.Count != 0) clauses.Add($"where {tp.Name} : {string.Join(", ", parts)}");
+            }
+            return string.Join(" ", clauses);
+        }
         bool ContainsAnonymous(ITypeSymbol type) => type.IsAnonymousType || type is IArrayTypeSymbol array && ContainsAnonymous(array.ElementType) || type is INamedTypeSymbol named && named.TypeArguments.Any(ContainsAnonymous);
         string TypeName(ITypeSymbol type)
         {
@@ -814,7 +878,7 @@ internal static partial class QueryPlanner
         if (indexElementAtSource)
         {
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
-            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            var constraints = TypeConstraints();
             helper = $"internal static {TypeName(steps[0].Method.ReturnType)} Query{id}{generic}({TypeName(sourceType)} __source, global::System.Index __index) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); " +
                 $"int __length = __source.{(sourceType is IArrayTypeSymbol ? "Length" : "Count")}; int __at = __index.IsFromEnd ? __length - __index.Value : __index.Value; if ((uint)__at >= (uint)__length) {(terminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\")" : "return default!")}; return __source[__at]; }}";
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({SourceText(cursor)}, {steps[0].Args[0].Expression})");
@@ -952,7 +1016,7 @@ internal static partial class QueryPlanner
                 // Non-lambda argument expressions can change the timing of source validation.
                 // The inner sequence and the comparer of a join or a GroupBy are evaluated as arguments of that call, in order after the source, exactly where the BCL evaluates them (the call is the first stage, so no earlier stage can throw before them): any expression without LINQ in it.
                 var innerOperand = (i == joinAt && joinKind != null || i == groupAt && groupBy || name == "ToLookup" && IsEqualityComparer(p.Type) || name == "SequenceEqual") && args[a].Expression is not LambdaExpressionSyntax && !args[a].Expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(n => IsFrameworkLinq(model.GetSymbolInfo(n).Symbol));
-                if (!innerOperand && !(indexChain && IndexOperand(args[a].Expression)) && !(syntheticArguments.Count != 0 && !model.Compilation.ContainsSyntaxTree(args[a].Expression.SyntaxTree)) && args[a].Expression is not LambdaExpressionSyntax && !(p.OriginalDefinition.Type.TypeKind == TypeKind.Delegate && DelegateOperand(args[a].Expression, model)) && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax } && !IsFrameworkComparerMember(args[a].Expression, model)) return false;
+                if (!innerOperand && !((indexChain || indexElementAtSource) && IndexOperand(args[a].Expression)) && !(syntheticArguments.Count != 0 && !model.Compilation.ContainsSyntaxTree(args[a].Expression.SyntaxTree)) && args[a].Expression is not LambdaExpressionSyntax && !(p.OriginalDefinition.Type.TypeKind == TypeKind.Delegate && DelegateOperand(args[a].Expression, model)) && args[a].Expression is not LiteralExpressionSyntax && args[a].Expression is not IdentifierNameSyntax && args[a].Expression is not PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.UnaryMinusExpression, Operand: LiteralExpressionSyntax } && !IsFrameworkComparerMember(args[a].Expression, model)) return false;
                 if (args[a].Expression is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier).Symbol is not (ILocalSymbol or IParameterSymbol) && !(p.OriginalDefinition.Type.TypeKind == TypeKind.Delegate && DelegateOperand(identifier, model))) return false;
                 // A hoisted argument is converted when the helper is called, ahead of every check an earlier stage performs; the BCL converts it only when its own call is reached. A user-defined conversion can have effects, so it stays on the BCL path.
                 // A local that needs a user-defined implicit conversion: the BCL runs the conversion when its own call is reached, after the calls of the earlier stages. The helper takes the local as it is and converts it where this stage's
@@ -1040,7 +1104,7 @@ internal static partial class QueryPlanner
             if (name == "TakeLast")
             {
                 takeLastTail = true;
-                init.AppendLine($"int __takeLast{i} = __arg{i}_0; if (__takeLast{i} <= 0) return {(terminal == "ToArray" ? $"global::System.Array.Empty<{TypeName(step.Input)}>()" : $"new global::System.Collections.Generic.List<{TypeName(step.Input)}>()")}; var __queue{i} = new global::System.Collections.Generic.Queue<{TypeName(step.Input)}>(global::System.Math.Min(__takeLast{i}, 64));");
+                init.AppendLine($"int __takeLast{i} = __arg{i}_0; if (__takeLast{i} <= 0) {(takeLastTerminal != null ? $"{{ {TakeLastPost($"global::System.Array.Empty<{TypeName(step.Input)}>()")} }}" : $"return {(terminal == "ToArray" ? $"global::System.Array.Empty<{TypeName(step.Input)}>()" : $"new global::System.Collections.Generic.List<{TypeName(step.Input)}>()")};")} var __queue{i} = new global::System.Collections.Generic.Queue<{TypeName(step.Input)}>(global::System.Math.Min(__takeLast{i}, 64));");
             }
             var indexed = name is "Where" or "Select" or "SelectMany" or "TakeWhile" or "SkipWhile" && step.Parameters[0].Type is INamedTypeSymbol dt && dt.DelegateInvokeMethod!.Parameters.Length == 2;
             if (indexed) init.AppendLine($"int __index{i} = -1;");
@@ -1171,7 +1235,7 @@ internal static partial class QueryPlanner
         (string Helper, ExpressionSyntax Replacement) SpecialHelper(string text)
         {
             var specialGenerics = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
-            var text2 = $"internal static {TypeName(steps[^1].Method.ReturnType)} Query{id}{specialGenerics}({string.Join(", ", parameters)}) {string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"))} {{\n{text}\n}}";
+            var text2 = $"internal static {TypeName(steps[^1].Method.ReturnType)} Query{id}{specialGenerics}({string.Join(", ", parameters)}) {TypeConstraints()} {{\n{text}\n}}";
             return (inliner.InsertInto(text2, id), SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})"));
         }
         var sourceCount = rootIsArray ? "__source.Length" : "__source.Count";
@@ -1217,7 +1281,7 @@ internal static partial class QueryPlanner
         if (groupKeysOnly)
         {
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
-            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            var constraints = TypeConstraints();
             var keySequence = sourceType is IArrayTypeSymbol ? "__source" : $"(global::System.Collections.Generic.IEnumerable<{TypeName(steps[0].Input)}>)__source";
             helper = $"internal static int Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); " +
                 $"var __keySet = new global::System.Collections.Generic.HashSet<{TypeName(steps[0].Method.TypeArguments[1])}>(); foreach (var __value in {keySequence}) {{ __keySet.Add(__arg0_0(__value)); }} return __keySet.Count; }}";
@@ -1231,7 +1295,7 @@ internal static partial class QueryPlanner
         if (steps.Count == 2 && steps[0].Method.Name == "Chunk" && terminal is "ToArray" or "ToList" && sourceType is IArrayTypeSymbol { Rank: 1 })
         {
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
-            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            var constraints = TypeConstraints();
             var toList = terminal == "ToList";
             helper = $"internal static {TypeName(last.Method.ReturnType)} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); int __size = __arg0_0; if (__size < 1) throw new global::System.ArgumentOutOfRangeException(\"size\"); " +
                 $"int __chunks = __source.Length == 0 ? 0 : (int)(((long)__source.Length + __size - 1) / __size); " +
@@ -1246,7 +1310,7 @@ internal static partial class QueryPlanner
         if (steps.Count == 2 && steps[0].Method.Name is "TakeLast" or "SkipLast" && terminal is "ToArray" or "ToList" && sourceType is IArrayTypeSymbol { Rank: 1 })
         {
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
-            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            var constraints = TypeConstraints();
             var windowType = TypeName(steps[0].Input);
             var toList = terminal == "ToList";
             var empty = toList ? $"new global::System.Collections.Generic.List<{windowType}>()" : $"global::System.Array.Empty<{windowType}>()";
@@ -1267,7 +1331,7 @@ internal static partial class QueryPlanner
         if (steps.Count == 1 && terminal == "ToHashSet" && last.Args.Count == 1 || distinctSetSource && sourceType is not IArrayTypeSymbol)
         {
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
-            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            var constraints = TypeConstraints();
             var setElement = TypeName(steps[0].Input);
             var setCreate = $"new global::System.Collections.Generic.HashSet<{setElement}>((global::System.Collections.Generic.IEnumerable<{setElement}>)__source, __arg0_0)";
             var setTail = terminal switch
@@ -1294,7 +1358,7 @@ internal static partial class QueryPlanner
         if (terminal == "ToDictionary" && steps.Count == 1 && dictionarySelectors == 0 && !last.Input.IsTupleType)
         {
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
-            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            var constraints = TypeConstraints();
             var dictionary = TypeName(last.Method.ReturnType);
             helper = $"internal static {dictionary} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); return new {dictionary}((global::System.Collections.Generic.IEnumerable<{TypeName(last.Input)}>)__source, {(dictionaryComparer.Length == 0 ? "null" : dictionaryComparer)}); }}";
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
@@ -1304,7 +1368,7 @@ internal static partial class QueryPlanner
         if (terminal == "ToDictionary" && steps.Count == 1)
         {
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
-            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            var constraints = TypeConstraints();
             var element = TypeName(last.Input);
             var dictionary = TypeName(last.Method.ReturnType);
             var comparerSuffix = dictionaryComparer.Length == 0 ? string.Empty : ", " + dictionaryComparer;
@@ -1324,7 +1388,7 @@ internal static partial class QueryPlanner
         if (directOrderedCount)
         {
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
-            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            var constraints = TypeConstraints();
             helper = $"internal static {TypeName(last.Method.ReturnType)} Query{id}{generic}({string.Join(", ", parameters)}) {constraints} {{ global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); {delegateChecks} return {(terminal == "Any" ? "__source.Length != 0" : "__source.Length")}; }}";
             replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
             reason = "ordered array count without evaluating keys";
@@ -1337,7 +1401,7 @@ internal static partial class QueryPlanner
             var keyType = TypeName(keyBare ? steps[0].Method.TypeArguments[0] : steps[0].Method.TypeArguments[1]);
             var scanType = TypeName(steps[0].Input);
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
-            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            var constraints = TypeConstraints();
             var comparerText = (keyBare ? steps[0].Method.TypeArguments[0] : steps[0].Method.TypeArguments[1]).SpecialType == SpecialType.System_String ? "global::System.StringComparer.CurrentCulture" : $"global::System.Collections.Generic.Comparer<{keyType}>.Default";
             var first = terminal is "First" or "FirstOrDefault";
             var compare = descending ? "__comparer.Compare(__lastKey, __key)" : "__comparer.Compare(__key, __lastKey)";
@@ -1353,7 +1417,7 @@ internal static partial class QueryPlanner
         {
             var first = terminal is "First" or "FirstOrDefault";
             var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
-            var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+            var constraints = TypeConstraints();
             var scanElement = TypeName(steps[bufferStart].Input);
             bool NoSelector(int j) => steps[bufferStart + j].Method.Name is "Order" or "OrderDescending";
             string LevelKeyType(int j) => TypeName(steps[bufferStart + j].Method.TypeArguments[NoSelector(j) ? 0 : 1]);
@@ -1479,7 +1543,7 @@ internal static partial class QueryPlanner
             {
                 body.AppendLine("return __lookup.Count;");
                 var countGenerics = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
-                helper = $"internal static {resultType} Query{id}{countGenerics}({string.Join(", ", parameters)}) {string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"))} {{\n{body}\n}}";
+                helper = $"internal static {resultType} Query{id}{countGenerics}({string.Join(", ", parameters)}) {TypeConstraints()} {{\n{body}\n}}";
                 helper = inliner.InsertInto(helper, id);
                 replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
                 reason = "Count of a GroupBy with a result selector: the lookup is built and counted, the selector is never called";
@@ -1708,7 +1772,7 @@ internal static partial class QueryPlanner
             case "Last": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
             case "Single": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
             case "ToArray" when distinctList: body.AppendLine($"var __distinct = {NewArray(last.Input, "__set0.Count")}; __set0.CopyTo(__distinct); return __distinct;"); break;
-            case "ToArray": body.AppendLine(takeLastTail ? $"return __queue{takeLastAt}.ToArray();" : "return __result.ToArray();"); break;
+            case "ToArray": body.AppendLine(takeLastTail && takeLastTerminal != null ? $"{{ {TakeLastPost($"__queue{takeLastAt}.ToArray()")} }}" : takeLastTail ? $"return __queue{takeLastAt}.ToArray();" : "return __result.ToArray();"); break;
             case "ToList" when distinctList: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__set0);"); break;
             case "ToList" when takeLastTail: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__queue{takeLastAt});"); break;
             case "MinBy":
@@ -1734,7 +1798,7 @@ internal static partial class QueryPlanner
         }
         var genericParameters = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
         if (releaseGuard >= 0) { body.Insert(releaseGuard, "try {\n"); body.AppendLine("} finally { __result.Dispose(); }"); }
-        var genericConstraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class"));
+        var genericConstraints = TypeConstraints();
         helper = $"internal static {resultType} Query{id}{genericParameters}({string.Join(", ", parameters)}) {genericConstraints} {{\n{body}\n}}";
         helper = inliner.InsertInto(helper, id);
         replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
