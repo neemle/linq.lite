@@ -17,6 +17,15 @@ internal static partial class QueryPlanner
 {
     // The static type is List<T> or a class derived from it: the BCL takes the IList<T> path for every such object. (For an IList<T> or IEnumerable<T> typed source the run-time object may be a private System.Linq
     // iterator whose own Skip and Take overrides merge their window with the new one, which generated code cannot reproduce without knowing it.)
+    // OfType<T> to a reference type over a source whose static type is a non-generic collection (IEnumerable, ArrayList, ...), as the first stage. OfType.cs (v10.0.0): `default(TResult) is not null && source is IEnumerable<TResult>`
+    // is the only shortcut, and it is for value types, so a reference-type OfType is always OfTypeIterator: it takes the non-generic enumerator with IEnumerable.GetEnumerator, skips what is not a TResult and
+    // disposes the enumerator when it is IDisposable (what foreach over IEnumerable does).
+    private static bool NonGenericOfType(Step step, ITypeSymbol sourceType, SemanticModel model) =>
+        step.Method.Name == "OfType" && step.Args.Count == 0 && step.Output is { IsReferenceType: true, TypeKind: not TypeKind.TypeParameter }
+        && sourceType is { IsReferenceType: true, TypeKind: not (TypeKind.Array or TypeKind.TypeParameter) }
+        && (sourceType.ToDisplayString() == "System.Collections.IEnumerable" || sourceType.AllInterfaces.Any(t => t.ToDisplayString() == "System.Collections.IEnumerable"))
+        && !sourceType.AllInterfaces.Any(t => t.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>");
+
     private static bool IsListType(ITypeSymbol? type)
     {
         for (var current = type as INamedTypeSymbol; current != null; current = current.BaseType)
@@ -26,7 +35,7 @@ internal static partial class QueryPlanner
 
     // A Skip or Take with an int count, or a Select with a one-parameter selector: the steps of the partition run.
     private static bool IsPartitionStep(Step step) =>
-        step.Method.Name is "Skip" or "Take"
+        step.Method.Name is "Skip" or "Take" or "TakeLast"
             ? step.Args.Count == 1 && step.Args[0].NameColon == null && step.Parameters.Length == 1 && step.Parameters[0].Type.SpecialType == SpecialType.System_Int32
             : step.Method.Name == "Select" && step.Args.Count == 1 && step.Args[0].NameColon == null && step.Parameters.Length == 1 && step.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 };
 
@@ -43,6 +52,14 @@ internal static partial class QueryPlanner
             var name = steps[i].Method.Name;
             if (name == "Select") continue;
             var count = $"__arg{i}_0";
+            if (name == "TakeLast")
+            {
+                // TakeLast.cs: a count of zero or less is the empty array; otherwise TakeRangeFromEndIterator reads the count of the source (TryGetNonEnumeratedCount: the Count of the list or array, or of the Select iterator over it, cheap
+                // and without the selector) and takes the range [count - n, count) as the iterator's Take(end) followed by Skip(start): the window starts at count - n. Only as the first window step of the run.
+                window.AppendLine($"if ({count} <= 0) __pempty = true; else __pmin = global::System.Math.Max(0, __plist.Count - {count});");
+                first = false;
+                continue;
+            }
             if (name == "Skip")
                 // Skip.cs: a count of zero or less skips nothing (the source of a first step is not an iterator, so it is wrapped; an iterator is returned as it is); IListSkipTakeIterator.Skip: the new first index, empty when it passes the last.
                 window.AppendLine(first
