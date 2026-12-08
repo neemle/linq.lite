@@ -29,6 +29,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `Take.cs` (`TakeLast`: `TakeRangeFromEndIterator` with a countable source starts the window at the count minus n; an opaque iterator for `Last`/`ElementAt`/`Count`, kept as BCL fallback after a `Select`), `Select.SpeedOpt.cs` (`IListSelectIterator` partition: `Skip`/`Take` before the selector) and `Skip.cs`/`Take.SpeedOpt.cs` (`IListSkipTakeSelectIterator`): `QueryPlanner.cs`, `QueryPlanner.ListPartition.cs`.
 - `DefaultIfEmpty.SpeedOpt.cs` (`DefaultIfEmptyIterator`: `GetCount`, `ToArray`, `ToList`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`): `QueryPlanner.DefaultTerminals.cs`.
 - `Concat.cs` and `Concat.SpeedOpt.cs` (`Concat2Iterator`: `GetCount`, `ToArray`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`, `ConcatIterator.ToList`; the empty-array shortcuts of `Concat`): `QueryPlanner.ConcatTerminals.cs`.
+- `Chunk.cs` (`ArrayChunkIterator`, `EnumerableChunkIterator`: no `Iterator<T>` overrides, so `Count`, `Any`, `First`, `Last`, `ElementAt` and `Contains` enumerate it): `QueryPlanner.cs` (the Chunk phase loop).
 
 ## .NET runtime license
 
