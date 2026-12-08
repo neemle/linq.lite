@@ -545,7 +545,10 @@ internal static partial class QueryPlanner
                 // Chunk is a compiler iterator, not an Iterator<T>: Count, LongCount, Any, First, Last, ElementAt and Contains have no override for it, so they enumerate it (Count.cs, AnyAll.cs, First.cs, Last.cs, ElementAt.cs, Contains.cs:
                 // TryGetFirstNonIterator, TryGetLastNonIterator, TryGetElementAtNonIterator, ContainsIterate).
                 chunkDirect = steps[first].Method.Name == "Chunk" && (terminal is "Count" or "Any" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" && steps[^1].Args.Count == 0 || terminal is "ElementAt" or "ElementAtOrDefault" or "Contains" && steps[^1].Args.Count == 1 && steps[^1].Args[0].NameColon == null && (terminal == "Contains" || steps[^1].Parameters[0].Type.SpecialType == SpecialType.System_Int32));
-                var directGeneric = chunkDirect || consumesAll || predicateTerminal || terminal is "MinBy" or "MaxBy" or "ToHashSet" or "Single" or "SingleOrDefault" || terminal == "Contains" && steps[^1].Args.Count == 2;
+                // ToDictionary right after the stage (nothing before it): the BCL asks the iterator for its cheap count (TryGetNonEnumeratedCount) and sizes the table with it; the capacity is computed in the init below.
+                var dictionaryDirect = terminal == "ToDictionary" && first == 0 && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)) && (steps[first].Method.Name is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk"
+                    || steps[first].Method.Name == "Concat" && end == 1 && steps[0].Args.Count == 1 && model.GetTypeInfo(steps[0].Args[0].Expression).Type is { } concatOperand && (concatOperand is IArrayTypeSymbol { Rank: 1 } || IsListType(concatOperand)));
+                var directGeneric = dictionaryDirect || chunkDirect || consumesAll || predicateTerminal || terminal is "MinBy" or "MaxBy" or "ToHashSet" or "Single" or "SingleOrDefault" || terminal == "Contains" && steps[^1].Args.Count == 2;
                 if (!lastOverDefault && end < steps.Count - 1 && upstreamOnly && downstreamOnly && noneElse && (consumesAll || predicateTerminal || plainTerminal) || !lastOverDefault && end == steps.Count - 1 && upstreamOnly && noneElse && directGeneric) { midRunStart = first; midRunEnd = end; }
             }
         }
@@ -620,7 +623,7 @@ internal static partial class QueryPlanner
         // is also counted by the BCL, which the probe of this helper does not repeat).
         var dictionaryChain = terminal == "ToDictionary" && steps.Count > 1 && steps.Take(steps.Count - 1).All(s => s.Method.Name is "Where" or "Select" && PlainStage(s) || s.Method.Name == "Distinct" && s.Args.Count == 0 || s.Method.Name is "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" or "Order" or "OrderDescending" or "Reverse")
             && (rootIsIndexed || steps.Take(steps.Count - 1).All(s => s.Method.Name is "Where" or "Select" or "Distinct"));
-        if (terminal == "ToDictionary" && !dictionaryChain && steps.Take(steps.Count - 1).Any(s => CheapCountOperators.Contains(s.Method.Name)))
+        if (terminal == "ToDictionary" && !dictionaryChain && !midRun && steps.Take(steps.Count - 1).Any(s => CheapCountOperators.Contains(s.Method.Name)))
         { reason = "ToDictionary after a stage whose BCL iterator reports a cheap count (partition, concatenation, ordering, ...): the BCL reads the count of the source first and sizes the table with it (BCL fallback)"; return false; }
         if (steps.Where((s, i) => i >= Math.Max(runLength, midRunEnd) && s.Method.Name is "Skip" or "SkipLast" or "TakeLast" && steps.Skip(Math.Max(runLength, midRunEnd)).Take(i - Math.Max(runLength, midRunEnd)).Any(p => p.Method.Name == "Select")).Any())
         { reason = "Skip, SkipLast and TakeLast can bypass an earlier Select in BCL partitions"; return false; }
@@ -1498,6 +1501,21 @@ internal static partial class QueryPlanner
             // Only Select stages before the terminal: the BCL asks the source of the projection for its count before enumerating (a runtime List<T> through its concrete Count, any other IList<T> or array through the interface), sizes the table with it and
             // returns an empty dictionary without enumerating when it is zero. Any other source has no cheap count and is not asked.
             body.AppendLine($"int __capacity = 0; bool __sized = false; if ((object)__source is global::System.Collections.Generic.List<{TypeName(steps[0].Input)}> __list) {{ __capacity = __list.Count; __sized = true; }} else if ((object)__source is global::System.Collections.Generic.IList<{TypeName(steps[0].Input)}> __ilist) {{ __capacity = __ilist.Count; __sized = true; }} if (__sized && __capacity == 0) return new {resultType}({dictionaryComparer}); var __result = new {resultType}(__capacity{(dictionaryComparer.Length == 0 ? "" : ", " + dictionaryComparer)});");
+        else if (terminal == "ToDictionary" && midRun)
+        {
+            // TryGetNonEnumeratedCount of the iterator (GetCount(onlyIfCheap: true)): Append and Prepend add their items to the count of the source, DefaultIfEmpty is the count of the source (1 for an empty one), Concat the checked sum
+            // of the counts of the two collections; Chunk is no Iterator<T> and has no count. A count of 0 is the empty dictionary without enumerating.
+            var kind = steps[midRunStart].Method.Name;
+            var sourceItem = TypeName(steps[0].Input);
+            var capacityCode = kind switch
+            {
+                "Append" or "Prepend" => $"if ((object)__source is global::System.Collections.Generic.ICollection<{sourceItem}> __sc) {{ __capacity = __sc.Count + {midRunEnd - midRunStart}; __sized = true; }}",
+                "DefaultIfEmpty" => $"if ((object)__source is global::System.Collections.Generic.ICollection<{sourceItem}> __sc) {{ __capacity = __sc.Count; if (__capacity == 0) __capacity = 1; __sized = true; }}",
+                "Concat" => $"if ((object)__source is global::System.Collections.Generic.ICollection<{sourceItem}> __sc && (object)__arg{midRunStart}_0 is global::System.Collections.Generic.ICollection<{sourceItem}> __sc2) {{ __capacity = checked(__sc.Count + __sc2.Count); __sized = true; }}",
+                _ => string.Empty,
+            };
+            body.AppendLine($"int __capacity = 0; bool __sized = false; {capacityCode} if (__sized && __capacity == 0) return new {resultType}({dictionaryComparer}); var __result = new {resultType}(__capacity{(dictionaryComparer.Length == 0 ? "" : ", " + dictionaryComparer)});");
+        }
         else if (terminal == "ToDictionary") body.AppendLine($"var __result = new {resultType}({dictionaryComparer});");
         else if (terminal == "SequenceEqual")
         {

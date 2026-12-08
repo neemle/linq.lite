@@ -30,6 +30,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `DefaultIfEmpty.SpeedOpt.cs` (`DefaultIfEmptyIterator`: `GetCount`, `ToArray`, `ToList`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`): `QueryPlanner.DefaultTerminals.cs`.
 - `Concat.cs` and `Concat.SpeedOpt.cs` (`Concat2Iterator`: `GetCount`, `ToArray`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`, `ConcatIterator.ToList`; the empty-array shortcuts of `Concat`): `QueryPlanner.ConcatTerminals.cs`.
 - `Chunk.cs` (`ArrayChunkIterator`, `EnumerableChunkIterator`: no `Iterator<T>` overrides, so `Count`, `Any`, `First`, `Last`, `ElementAt` and `Contains` enumerate it): `QueryPlanner.cs` (the Chunk phase loop).
+- `ToCollection.cs` (`ToDictionary`: `TryGetNonEnumeratedCount` sizes the table, a count of 0 is the empty dictionary) after `Append`, `Prepend`, `DefaultIfEmpty` and `Concat` iterators (`GetCount(onlyIfCheap: true)` of `AppendPrepend.SpeedOpt.cs`, `DefaultIfEmpty.SpeedOpt.cs`, `Concat.SpeedOpt.cs`): `QueryPlanner.cs` (the table size of the phase loop).
 
 ## .NET runtime license
 
