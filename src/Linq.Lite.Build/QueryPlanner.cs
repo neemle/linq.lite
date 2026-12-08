@@ -628,6 +628,7 @@ internal static partial class QueryPlanner
         if (steps.Count >= 3 && !longCount && TryRewriteStageTerminal(steps, cursor, sourceType!, model, id, out replacement, out helper, out reason)) return true;
         if (steps.Count >= 3 && steps[0].Method.Name == "Concat" && TryRewriteConcatManyTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
         if (steps.Count == 2 && steps[0].Method.Name == "Concat" && TryRewriteConcatTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
+        if (steps.Count == 1 && steps[0].Method.Name == "SequenceEqual" && TryRewriteSequenceEqualTerminal(steps, cursor, model, id, out replacement, out helper, out reason)) return true;
         if (steps.Count == 2 && !longCount && steps[0].Method.Name == "Union" && TryRewriteUnionTerminal(steps, cursor, sourceType!, model, id, out replacement, out helper, out reason)) return true;
         if (steps.Count == 2 && steps[0].Method.Name == "DefaultIfEmpty" && TryRewriteDefaultTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
         // OrderBy(...).Count() (OrderedEnumerable.SpeedOpt.cs, v10.0.0: OrderedIterator.GetCount(false) is the count of the iterator in front, or _source.Count()): no key selector is called, so the ordering stages are not part of the query.
