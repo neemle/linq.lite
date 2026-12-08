@@ -107,7 +107,8 @@ internal static partial class SelfCheck
         var lockDirectories = LockDirectories(trackedFiles);
         foreach (var relative in trackedFiles)
         {
-            if (!withRestoreProject && lockDirectories.Any(d => relative.StartsWith(d, StringComparison.Ordinal))) continue;
+            // The restore arms (withRestoreProject) keep the one project they were written for: a second lock file with the same package is a different tree (a tampered hash in one of them is the runner's own conflict refusal, not NuGet's NU1403).
+            if (lockDirectories.Any(d => (!withRestoreProject || d != RestoreProject) && relative.StartsWith(d, StringComparison.Ordinal))) continue;
             var source = Path.Combine(root, relative);
             if (!File.Exists(source)) continue;
             var target = Path.Combine(tree, relative);
