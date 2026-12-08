@@ -17,6 +17,15 @@ internal static partial class QueryPlanner
 {
     // The static type is List<T> or a class derived from it: the BCL takes the IList<T> path for every such object. (For an IList<T> or IEnumerable<T> typed source the run-time object may be a private System.Linq
     // iterator whose own Skip and Take overrides merge their window with the new one, which generated code cannot reproduce without knowing it.)
+    // OfType<T> to a reference type over a source whose static type is a non-generic collection (IEnumerable, ArrayList, ...), as the first stage. OfType.cs (v10.0.0): `default(TResult) is not null && source is IEnumerable<TResult>`
+    // is the only shortcut, and it is for value types, so a reference-type OfType is always OfTypeIterator: it takes the non-generic enumerator with IEnumerable.GetEnumerator, skips what is not a TResult and
+    // disposes the enumerator when it is IDisposable (what foreach over IEnumerable does).
+    private static bool NonGenericOfType(Step step, ITypeSymbol sourceType, SemanticModel model) =>
+        step.Method.Name == "OfType" && step.Args.Count == 0 && step.Output is { IsReferenceType: true, TypeKind: not TypeKind.TypeParameter }
+        && sourceType is { IsReferenceType: true, TypeKind: not (TypeKind.Array or TypeKind.TypeParameter) }
+        && (sourceType.ToDisplayString() == "System.Collections.IEnumerable" || sourceType.AllInterfaces.Any(t => t.ToDisplayString() == "System.Collections.IEnumerable"))
+        && !sourceType.AllInterfaces.Any(t => t.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>");
+
     private static bool IsListType(ITypeSymbol? type)
     {
         for (var current = type as INamedTypeSymbol; current != null; current = current.BaseType)
