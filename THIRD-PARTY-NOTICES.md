@@ -19,6 +19,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `OrderedEnumerable.cs` (`CachingComparer` and `CachingComparerWithChild`, `TryGetLast(predicate)`: the comparer chain of ThenBy, with a Where or Select stage in front) and `OrderedEnumerable.SpeedOpt.cs` (`TryGetFirst`, `TryGetLast` scans)
 - `OrderedEnumerable.SpeedOpt.cs` (`TryGetElementAt`, `TryGetFirst`, `TryGetLast`, `Contains` of the ordered iterator), `ElementAt.cs` (`TryGetElementFromEnd`, the `Index` overloads), `Take.cs` and `Take.SpeedOpt.cs` (`Take(Range)`: the range partition, `TakeIteratorRange`, `TakeRangeFromEndIterator` with a countable source), `Single.cs`, `First.cs` and `Count.cs` (what is enumerated for an ordering): `QueryPlanner.cs`.
 - `Take.cs` (`TakeLast`, `TakeRangeFromEndIterator`: an iterator that is no list and has no cheap count, so `Count`, `Any`, `First`, `Last` and `ElementAt` of `Count.cs`, `Any.cs`, `First.cs`, `Last.cs` and `ElementAt.cs` enumerate it after the whole source went into its queue): `QueryPlanner.cs`.
+- `ElementAt.cs` (the `Index` overloads: an index from the end is the count of the source, `TryGetNonEnumeratedCount`, minus its value, then the `int` overload) and `Select.SpeedOpt.cs` (`TryGetElementAt` of the array and list Select iterators: one selector call): `QueryPlanner.cs`.
 
 ## .NET runtime license
 
