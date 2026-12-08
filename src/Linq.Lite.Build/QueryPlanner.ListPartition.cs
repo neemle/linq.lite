@@ -30,6 +30,12 @@ internal static partial class QueryPlanner
     private static bool IsUserSealedIList(ITypeSymbol? type) =>
         type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsSealed: true } named && named.Locations.Any(l => l.IsInSource) && !IsListType(named)
         && named.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IList<T>");
+    // A sealed class of the project that implements ICollection<T> (and maybe IList<T>) and is no List<T>: its run-time type is that class, so no BCL iterator can be the object and the BCL reads it through ICollection<T> (Count, CopyTo, Contains)
+    // and, when it is an IList<T>, through the indexer. Terminals that only need the collection interface are ported for it; the ones that need the list are, only if it is one.
+    private static bool IsUserSealedCollection(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsSealed: true } named && named.Locations.Any(l => l.IsInSource) && !IsListType(named)
+        && named.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.ICollection<T>");
+    private static bool IsUserSealedListCollection(ITypeSymbol? type) => IsUserSealedCollection(type) && type!.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IList<T>");
     private static bool IsListLike(ITypeSymbol? type) => IsListType(type) || IsUserSealedIList(type);
 
     private static bool IsListType(ITypeSymbol? type)
@@ -279,18 +285,24 @@ internal static partial class QueryPlanner
     // The loop of a chain with one Append/Prepend run in the middle (AppendPrepend.cs, AppendPrependN: prepended items, then the source enumerated through GetEnumerator when they are used up, disposed when it ends,
     // then the appended items). The stages before the run see only the source's items (phase 1); every stage after it sees the merged item.
     // The window in front of the stage: a Take that has taken its count ends the phase of the source before the source is asked for another element.
-    private static string MidRunHeaderGuarded(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType, string thirdType, bool intSetUnion = false)
+    private static string MidRunHeaderGuarded(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType, string thirdType, bool arrayChunk = false, bool intSetUnion = false)
     {
-        var header = MidRunHeader(steps, start, end, beforeOperations, beforeCurrent, mergedType, sourceElement, upstream, itemType, secondType, thirdType, intSetUnion);
+        var header = MidRunHeader(steps, start, end, beforeOperations, beforeCurrent, mergedType, sourceElement, upstream, itemType, secondType, thirdType, arrayChunk, intSetUnion);
         var guard = string.Concat(steps.Take(start).Select((step, j) => step.Method.Name == "Take" ? $"__remaining{j} <= 0 || " : string.Empty));
         return guard.Length == 0 ? header : header.Replace("!__en.MoveNext()", guard + "!__en.MoveNext()");
     }
 
     private static bool IsTripleZip(Step step) => step.Method.Name == "Zip" && step.Args.Count == 2 && step.Parameters.Length == 2 && step.Method.TypeArguments.Length == 3 && step.Parameters[1].Type.TypeKind != TypeKind.Delegate;
 
-    private static string MidRunHeader(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType, string thirdType, bool intSetUnion = false)
+    private static string MidRunHeader(IReadOnlyList<Step> steps, int start, int end, string beforeOperations, string beforeCurrent, string mergedType, string sourceElement, bool upstream, string itemType, string secondType, string thirdType, bool arrayChunk = false, bool intSetUnion = false)
     {
         var kind = steps[start].Method.Name;
+        if (kind == "Chunk" && arrayChunk)
+        {
+            // Chunk.cs (ArrayChunkIterator, a compiler iterator over an array that is not empty): each chunk is the slice of the array that starts where the last one ended, copied into an array of its own
+            // (ReadOnlySpan.ToArray), so the source has no enumerator and a chunk is exactly as long as the elements left allow.
+            return $"global::System.Collections.Generic.IEnumerator<{sourceElement}> __en = null!; int __ci = 0;\ntry {{\nfor (;;) {{\n{itemType}[] __merged;\nif (__ci >= __source.Length) goto __end;\n__merged = new global::System.ReadOnlySpan<{itemType}>(__source, __ci, global::System.Math.Min(__chunkSize{start}, __source.Length - __ci)).ToArray(); __ci += __merged.Length;\n";
+        }
         if (kind == "Chunk") mergedType = itemType + "[]";
         var header = new StringBuilder();
         header.AppendLine($"global::System.Collections.Generic.IEnumerator<{sourceElement}> __en = null!; int __ph = 0, __pn = 0;");

@@ -16,7 +16,7 @@ internal static partial class QueryPlanner
         replacement = null; helper = null; reason = string.Empty;
         var terminalStep = steps[^1];
         var terminal = longCount ? "Count" : terminalStep.Method.Name;
-        if (steps.Count != 2 || steps[0].Method.Name != "DefaultIfEmpty" || !AppendTerminalNames.Contains(terminal) || !(sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType))) return false;
+        if (steps.Count != 2 || steps[0].Method.Name != "DefaultIfEmpty" || !AppendTerminalNames.Contains(terminal) || !(sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType) || IsUserSealedListCollection(sourceType) || IsUserSealedCollection(sourceType) && terminal is "Count" or "Any" or "Contains" or "ToArray" or "ToList")) return false;
         var defaultStep = steps[0];
         if (defaultStep.Args.Count > 1 || defaultStep.Args.Any(a => a.NameColon != null) || defaultStep.Parameters.Length != defaultStep.Args.Count) return false;
         var indexed = terminal is "ElementAt" or "ElementAtOrDefault";
@@ -90,7 +90,7 @@ internal static partial class QueryPlanner
         }
         var body = new StringBuilder("global::System.ArgumentNullException.ThrowIfNull(__source, \"source\");\n");
         body.AppendLine($"global::System.Collections.Generic.ICollection<{element}> __c = __source;");
-        body.AppendLine($"global::System.Collections.Generic.IList<{element}> __list = __source;");
+        if (sourceType is IArrayTypeSymbol || IsListType(sourceType) || IsUserSealedListCollection(sourceType)) body.AppendLine($"global::System.Collections.Generic.IList<{element}> __list = __source;");
         if (sourceType is IArrayTypeSymbol) body.Append($"if (__source.Length > 0) {{ {itself} }}\n{{ {iterator} }}");
         else body.Append(iterator);
         helper = $"internal static {returnType} Query{id}({string.Join(", ", parameters)})\n{{\n{body}\n}}";

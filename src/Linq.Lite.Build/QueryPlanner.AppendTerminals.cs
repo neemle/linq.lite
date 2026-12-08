@@ -21,7 +21,7 @@ internal static partial class QueryPlanner
         var terminalStep = steps[^1];
         var terminal = longCount ? "Count" : terminalStep.Method.Name;
         var run = steps.Count - 1;
-        if (run < 1 || !AppendTerminalNames.Contains(terminal) || !(sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType))) return false;
+        if (run < 1 || !AppendTerminalNames.Contains(terminal) || !(sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType) || IsUserSealedListCollection(sourceType) || IsUserSealedCollection(sourceType) && terminal is "Count" or "Any" or "Contains" or "ToArray" or "ToList")) return false;
         if (steps.Take(run).Any(s => s.Method.Name is not ("Append" or "Prepend") || s.Args.Count != 1 || s.Args[0].NameColon != null || s.Parameters.Length != 1)) return false;
         var indexed = terminal is "ElementAt" or "ElementAtOrDefault";
         var valued = terminal == "Contains";
