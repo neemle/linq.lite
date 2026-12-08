@@ -27,6 +27,9 @@ internal static class QuerySyntaxLowering
                     case JoinClauseSyntax join:
                         if (join.Type != null || !EnumerableOperation(model.GetQueryClauseInfo(clause).OperationInfo.Symbol)) return null;
                         break;
+                    case FromClauseSyntax more:
+                        if (more.Type != null || !EnumerableOperation(model.GetQueryClauseInfo(clause).OperationInfo.Symbol)) return null;
+                        break;
                     case OrderByClauseSyntax order:
                         foreach (var ordering in order.Orderings)
                             if (!EnumerableOperation(model.GetSymbolInfo(ordering).Symbol)) return null;
@@ -81,6 +84,24 @@ internal static class QuerySyntaxLowering
                         tuple = true;
                         if (last) return SyntaxFactory.ParseExpression(text.ToString());
                         break;
+                    case FromClauseSyntax more:
+                        {
+                            // from x in e1 from y in e2 ...: SelectMany(x => e2, (x, y) => ...), the range variables travelling in the tuple as for let and join.
+                            var added = more.Identifier.Text;
+                            var finalFrom = i == clauses.Count - 1 && queryBody.SelectOrGroup is SelectClauseSyntax && queryBody.Continuation == null;
+                            string selector;
+                            if (finalFrom)
+                            {
+                                var select = (SelectClauseSyntax)queryBody.SelectOrGroup;
+                                selector = tuple ? $"(__t, {added}) => {{ var ({string.Join(", ", names)}) = __t; return {select.Expression}; }}" : $"({names[0]}, {added}) => {select.Expression}";
+                            }
+                            else selector = tuple ? $"(__t, {added}) => {{ var ({string.Join(", ", names)}) = __t; return {Tuple(added)}; }}" : $"({names[0]}, {added}) => {Tuple(added)}";
+                            text.Append(".SelectMany(").Append(Lambda("(" + more.Expression + ")")).Append(", ").Append(selector).Append(')');
+                            names.Add(added);
+                            tuple = true;
+                            if (finalFrom) return SyntaxFactory.ParseExpression(text.ToString());
+                            break;
+                        }
                     case OrderByClauseSyntax order:
                         var first = true;
                         foreach (var key in order.Orderings)
