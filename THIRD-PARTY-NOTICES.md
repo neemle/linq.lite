@@ -68,6 +68,7 @@ structure, the order of calls and the exceptions of the original, so that a rewr
 - `Zip.cs` (the tuple form of `Zip`, the three-sequence form and every terminal over `ZipIterator`) and `Union.cs` (`UnionIterator` behind a `Where` or `Select`): `QueryPlanner.cs` (the phase loop).
 - `SelectMany.cs` and `SelectMany.SpeedOpt.cs` (`SelectManySingleSelectorIterator`, the plain iterators of the indexed and result-selector overloads: no `TryGetLast` or `TryGetElementAt`, so `Last` and `ElementAt` enumerate; `Take` and `Select` behind it): `QueryPlanner.cs` (the nested loops of the SelectMany stages).
 - `Where.SpeedOpt.cs`, `Select.SpeedOpt.cs`, `Count.cs`, `AnyAll.cs` (also the `All` ladder), `First.cs`, `Last.cs`, `ElementAt.cs`, `Contains.cs` and `ToCollection.cs` (the construction of the Where and Select iterators and what each terminal asks of them: `GetCount`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`, `ToArray`, `ToList`; the growth buffer of `ToCollection.cs`): `src/Core/Rules` (the rules that compose a site from a typed plan) and `src/Runtime/ArrayBuilder.cs`.
+- `Sum.cs`, `Average.cs`, `Min.cs`, `Max.cs` and `MaxMin.cs` (the enumerator loops of `Sum`, `Average`, `Min` and `Max` over int, long, float, double and decimal, plain and with a selector: the checked sum, the first item as the start of the sum or the value, the NaN order of the float `Min` and `Max`): `src/Core/Code/FoldConsumers.cs` and `src/Core/Rules/Ladders.cs`.
 
 ## Packages used by the build
 

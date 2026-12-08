@@ -62,6 +62,17 @@ public sealed class PlanBuilder
 
     public QueryPlan Contains() => Build(new ContainsT(new ValueSlot("value", element)));
 
+    private LambdaSlot? Selector(string kind, bool withSelector) => withSelector ? Lambda(new ElementType(kind)) : null;
+
+    /// <summary>`Sum` over <paramref name="kind"/> (int, long, float, double or decimal): the overload over `IEnumerable&lt;kind&gt;`, or with a selector of that result type.</summary>
+    public QueryPlan Sum(string kind, bool withSelector = false) => Build(new SumT(kind, Selector(kind, withSelector)));
+
+    public QueryPlan Average(string kind, bool withSelector = false) => Build(new AverageT(kind, Selector(kind, withSelector)));
+
+    public QueryPlan Min(string kind, bool withSelector = false) => Build(new MinT(kind, Selector(kind, withSelector)));
+
+    public QueryPlan Max(string kind, bool withSelector = false) => Build(new MaxT(kind, Selector(kind, withSelector)));
+
     public QueryPlan ToArray() => Build(new ToArrayT());
 
     public QueryPlan ToList() => Build(new ToListT());

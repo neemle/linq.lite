@@ -59,9 +59,9 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             var terminal = spine[^1];
             if (!PlanReader.Terminals.Contains(terminal.Method.Name)) return $"{terminal.Method.Name} is not a terminal of the chain";
             // What has no plan record is refused by name before anything is read, so a nested unit is never made for a chain that cannot be modelled.
-            if (terminal.Method.Name is not ("Count" or "Any" or "All" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList")) return $"the terminal {terminal.Method.Name} has no plan record yet";
+            if (terminal.Method.Name is not ("Count" or "Any" or "All" or "Sum" or "Average" or "Min" or "Max" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList")) return $"the terminal {terminal.Method.Name} has no plan record yet";
             if (spine.Take(spine.Count - 1).FirstOrDefault(s => s.Method.Name is not ("Where" or "Select")) is { Method: { } unmodelled }) return $"the operator {unmodelled.Name} has no plan record yet";
-            if (spine.Any(s => s.Method.TypeArguments.Length == 0)) return $"{spine.First(s => s.Method.TypeArguments.Length == 0).Method.Name} is not generic in its source";
+            if (spine.Any(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method)))) return $"{spine.First(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method))).Method.Name} is not generic in its source";
             var types = new TypeCatalog();
             var slots = new LambdaSlots(model, types, options.InlineLambdas);
             var arguments = new List<CallArgument>();
@@ -131,9 +131,18 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             }
             else argument = new TextArgument(node.ToString());
             if (model.GetTypeInfo(node).Type is not { } type || !TypeAdmission.Usable(type)) return (null, null, "the type of the source cannot be named from the helper");
-            if (ElementOf(type) is not { } element || !SymbolEqualityComparer.Default.Equals(element, first.TypeArguments[0])) return (null, null, $"the element type of the source ({ElementOf(type)?.ToDisplayString()}) is not the type argument of the first call ({first.TypeArguments[0].ToDisplayString()})");
+            if (ElementOf(type) is not { } element || !SymbolEqualityComparer.Default.Equals(element, ElementTypeOfCall(first))) return (null, null, $"the element type of the source ({ElementOf(type)?.ToDisplayString()}) is not the type argument of the first call ({ElementTypeOfCall(first).ToDisplayString()})");
             return (ClassOf(type, types.Element(element), types), argument, null);
         }
+
+        // The element type a call reads from its source: the first type argument of a generic call, the T of the `IEnumerable<T>` of Sum, Average, Min and Max over a numeric type (they are not generic).
+        private static ITypeSymbol ElementTypeOfCall(IMethodSymbol method) =>
+            method.TypeArguments.Length > 0 ? method.TypeArguments[0] : ((INamedTypeSymbol)(method.ReducedFrom ?? method).Parameters[0].Type).TypeArguments[0];
+
+        private static bool IsNumeric(ITypeSymbol? type) => type?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal;
+
+        // The overloads of Sum, Average, Min and Max over IEnumerable<int>, IEnumerable<long>, ... have no type argument.
+        private static bool IsNumericTerminal(IMethodSymbol method) => method.Name is "Sum" or "Average" or "Min" or "Max" && method.Parameters.Length + (method.ReducedFrom != null ? 1 : 0) == 1 && method.Parameters.Length <= 1 && IsNumeric(ElementTypeOfCall(method));
 
         // The element type of an IEnumerable<T> the type is: an array's, or the one construction of IEnumerable<T> among its interfaces (none or two: null).
         private static ITypeSymbol? ElementOf(ITypeSymbol type)
@@ -177,6 +186,30 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             return isWhere ? new WhereOp(slot) : new SelectOp(slot);
         }
 
+        // Sum, Average, Min and Max over a numeric type that is not nullable: the overload over IEnumerable<T> (no argument) or the one with a selector (one lambda whose result is that type).
+        private Terminal? ReadNumeric(IMethodSymbol method, List<ArgumentSyntax> written, IReadOnlyList<IParameterSymbol> parameters, ElementType input, LambdaSlots slots, TypeCatalog types)
+        {
+            ITypeSymbol? selected;
+            if (written.Count == 0 && parameters.Count == 0) selected = ElementTypeOfCall(method);
+            else if (written.Count == 1 && parameters.Count == 1 && parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: 1 } invoke }) selected = invoke.ReturnType;
+            else return Fail<Terminal>($"{method.Name}: the overload is not the one over a numeric type or the one with a selector");
+            if (!IsNumeric(selected)) return Fail<Terminal>($"{method.Name}: the type {selected?.ToDisplayString()} is not int, long, float, double or decimal (nullable and other types have no rule yet)");
+            var kind = types.Element(selected!);
+            LambdaSlot? selector = null;
+            if (written.Count == 1)
+            {
+                selector = slots.Read(written[0], parameters[0], input, kind, false, out var failure);
+                if (selector == null) return Fail<Terminal>($"{method.Name}: {failure}");
+            }
+            return method.Name switch
+            {
+                "Sum" => new SumT(kind.Display, selector),
+                "Average" => new AverageT(kind.Display, selector),
+                "Min" => new MinT(kind.Display, selector),
+                _ => new MaxT(kind.Display, selector),
+            };
+        }
+
         private T? Fail<T>(string why) where T : class
         {
             Why = why;
@@ -188,7 +221,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             var written = ArgumentsOf(call, method).ToList();
             var parameters = ParametersOf(method);
             if (written.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0) || written.Count != parameters.Count) return Fail<Terminal>($"the arguments of {method.Name} are not plain");
-            var input = types.Element(method.TypeArguments[0]);
+            var input = types.Element(ElementTypeOfCall(method));
             LambdaSlot? Predicate()
             {
                 if (written.Count == 0) return null;
@@ -210,6 +243,8 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
                         "First" or "FirstOrDefault" => new FirstT(method.Name == "FirstOrDefault", predicate),
                         _ => new LastT(method.Name == "LastOrDefault", predicate),
                     };
+                case "Sum" or "Average" or "Min" or "Max":
+                    return ReadNumeric(method, written, parameters, input, slots, types);
                 case "ElementAt" or "ElementAtOrDefault":
                     if (written.Count != 1 || parameters[0].Type.SpecialType != SpecialType.System_Int32) return Fail<Terminal>($"{method.Name}: the index is not an int");
                     arguments.Add(new TextArgument(written[0].Expression.ToString()));

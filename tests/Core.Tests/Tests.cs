@@ -16,6 +16,9 @@ internal static class Tests
         ("a program with nested loops, edges to the outer level and a done edge runs as the plain loops it stands for", NestedLoops),
         ("the rules' programs equal System.Linq in answer and trace for an array and a list source (every chain up to three steps, every terminal)", () => RuleEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
         ("the rules' programs equal System.Linq in answer and trace for an opaque source over every run-time class, for the combinations the registry holds", () => RuleEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
+        ("the numeric rules' programs (Sum, Average, Min, Max over int, long, float, double and decimal, plain and with a selector) equal System.Linq in answer and trace for an array and a list source", () => NumericEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
+        ("the numeric rules' programs equal System.Linq for an opaque source over every run-time class, for the combinations the registry holds", () => NumericEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
+        ("planted control: a numeric program that sums without the first item's special case, or compares the other way, differs from System.Linq", NumericPlanted),
         ("a combination the BCL does not treat alike for every class of an opaque source is declined with the BCL file, and a chain with nothing to fuse is out of scope", Declines),
         ("the checks of a site are the null checks of the BCL in call order, and the evidence names the BCL classes of the chain, deterministically", ChecksAndEvidence),
         ("planted control: a rule's program with a lambda called twice differs from System.Linq", () => RulePlanted(Twice)),
@@ -55,6 +58,34 @@ internal static class Tests
     {
         var found = RulesDifferential.Mismatches(RulesDifferential.All(sources), out var compiled, out var declined);
         Harness.Require(found.Count == 0, string.Join(Environment.NewLine, found));
+    }
+
+    private static void NumericEqual(params StaticSource[] sources)
+    {
+        var found = NumericDifferential.Mismatches(NumericDifferential.All(sources), out var compiled, out _);
+        Harness.Require(found.Count == 0, string.Join(Environment.NewLine, found));
+        Harness.Require(compiled > 40, "only " + compiled + " numeric plans compiled");
+    }
+
+    private static void NumericPlanted()
+    {
+        // A Min that takes the other comparison, and a count of the average that starts one too high, are found by the answers.
+        foreach (var mutation in new Func<Expr, Expr>[]
+        {
+            e => e is Binary { Op: BinaryOp.Less } less ? less with { Op = BinaryOp.Greater } : e,
+            e => e is Binary { Op: BinaryOp.Add, Right: IntConst { Value: 1 } } add ? add with { Right = new IntConst(2) } : e,
+        })
+        {
+            var found = 0;
+            foreach (var spec in NumericDifferential.All(StaticSource.Array).Where(s => s.Op is "Min" or "Average" && s.Kind is "int" or "double" && s.Selector))
+            {
+                var program = NumericDifferential.Compile(spec)!;
+                program = program with { Body = [.. program.Body.Select(s => VectorElisionTests.RewriteStatement(s, mutation))] };
+                foreach (var data in NumericDifferential.Data.Take(4))
+                    if (NumericDifferential.Linq(spec, Runtime.Array, data) != NumericDifferential.Interpreted(program, spec, Runtime.Array, data)) found++;
+            }
+            Harness.Require(found > 0, "the differential did not notice the planted change");
+        }
     }
 
     private static void RulePlanted(Func<Stmt, Stmt> mutation)
@@ -132,6 +163,16 @@ internal static class Tests
             foreach (var group in RulesDifferential.All(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList).Where(s => s.Shape != "").GroupBy(Key))
             {
                 var found = RulesDifferential.Mismatches(group, out _, out _, limit: 1);
+                if (found.Count == 0) agree.Add(group.Key); else disagree[group.Key] = found[0];
+            }
+        }
+        finally { Neemle.LinqLite.Core.Rules.Registry.TrustOpaque = false; }
+        Neemle.LinqLite.Core.Rules.Registry.TrustOpaque = true;
+        try
+        {
+            foreach (var group in NumericDifferential.All(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList).Where(s => s.Operators != "").GroupBy(s => Neemle.LinqLite.Core.Rules.Registry.Key(s.Source == StaticSource.OpaqueIList, s.Operators, s.TerminalName)))
+            {
+                var found = NumericDifferential.Mismatches(group, out _, out _, limit: 1);
                 if (found.Count == 0) agree.Add(group.Key); else disagree[group.Key] = found[0];
             }
         }

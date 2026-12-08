@@ -174,12 +174,16 @@ internal static class VectorElisionTests
         _ => statement,
     };
 
+    internal static Stmt RewriteStatement(Stmt statement, Func<Expr, Expr> change) => Rewrite(statement, change);
+
     private static Stmt Rewrite(Stmt statement, Func<Expr, Expr> change) => statement switch
     {
         Declare declare => declare with { Initializer = declare.Initializer == null ? null : Deep(declare.Initializer, change) },
         Assign assign => assign with { Value = Deep(assign.Value, change) },
         If branch => branch with { Condition = Deep(branch.Condition, change), Then = [.. branch.Then.Select(s => Rewrite(s, change))], Else = [.. branch.Else.Select(s => Rewrite(s, change))] },
         WhileLoop loop => loop with { Condition = Deep(loop.Condition, change), Body = [.. loop.Body.Select(s => Rewrite(s, change))] },
+        EnumerateLoop loop => loop with { Body = [.. loop.Body.Select(s => Rewrite(s, change))] },
+        TryFinally guarded => guarded with { Body = [.. guarded.Body.Select(s => Rewrite(s, change))] },
         Return { Value: { } value } => new Return(Deep(value, change)),
         _ => statement,
     };

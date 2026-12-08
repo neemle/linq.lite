@@ -110,6 +110,8 @@ internal static class PlanTests
             ("a.FirstOrDefault(x => x > 1)", t => t is FirstT { OrDefault: true, Predicate: not null }), ("a.Last()", t => t is LastT { OrDefault: false }), ("a.LastOrDefault()", t => t is LastT { OrDefault: true }),
             ("a.ElementAt(limit + 1)", t => t is ElementAtT { OrDefault: false, Index.Name: "index" }), ("a.ElementAtOrDefault(2)", t => t is ElementAtT { OrDefault: true }),
             ("a.ToArray()", t => t is ToArrayT), ("a.ToList()", t => t is ToListT),
+            ("a.Sum()", t => t is SumT { Kind: "int", Selector: null }), ("a.Sum(x => x * 2L)", t => t is SumT { Kind: "long", Selector: { Output.Display: "long" } }), ("a.Average(x => x * 1.5f)", t => t is AverageT { Kind: "float", Selector: not null }),
+            ("a.Min(x => x * 1.5)", t => t is MinT { Kind: "double", Selector: not null }), ("a.Select(x => x * 2m).Max()", t => t is MaxT { Kind: "decimal", Selector: null }), ("a.Max()", t => t is MaxT { Kind: "int", Selector: null }),
         ];
         foreach (var (call, expected) in rows)
         {
@@ -147,7 +149,7 @@ internal static class PlanTests
     {
         (string Call, string Fragment)[] rows =
         [
-            ("a.Skip(1).Count()", "Skip"), ("a.Where(x => x > 1).Take(2).ToArray()", "Take"), ("a.Sum()", "Sum"), ("a.Max()", "Max"), ("a.Single()", "Single"), ("a.LongCount()", "LongCount"),
+            ("a.Skip(1).Count()", "Skip"), ("a.Where(x => x > 1).Take(2).ToArray()", "Take"), ("a.Sum(x => (int?)x)", "nullable"), ("a.Max(x => (short)x)", "int, long, float, double or decimal"), ("a.Min(x => x.ToString())", "int, long, float, double or decimal"), ("a.Select(x => (int?)x).Sum()", "Sum"), ("a.Single()", "Single"), ("a.LongCount()", "LongCount"),
             ("a.Where((x, i) => x > i).Count()", "Where"), ("a.Select((x, i) => x + i).Count()", "Select"), ("a.Where(Even).Count()", "Where"), ("a.Count(Even)", "Count"), ("a.All(Even)", "All"),
             ("a.FirstOrDefault(5)", "FirstOrDefault"), ("a.ElementAt(^1)", "ElementAt"), ("e.Contains(1, null)", "Contains"), ("a.Where(predicate: x => x > 1).Count()", "Where"),
             ("a.OrderBy(x => x).ToArray()", "OrderBy"), ("a.AsEnumerable().Count()", "AsEnumerable"),

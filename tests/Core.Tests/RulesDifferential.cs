@@ -111,7 +111,7 @@ internal static class RulesDifferential
     };
 
     // The source of a run: the runtime class and the trace its events go to.
-    private static IEnumerable<int> Make(Runtime runtime, int[] data, List<string> trace) => runtime switch
+    internal static IEnumerable<int> Make(Runtime runtime, int[] data, List<string> trace) => runtime switch
     {
         Runtime.IteratorWhereSelect => data.Where(v => Traced(trace, $"p({v})", true)).Select(v => Traced(trace, $"q({v})", v)),
         Runtime.Range => Enumerable.Range(data.Length == 0 ? 0 : data[0], data.Length),
@@ -134,7 +134,7 @@ internal static class RulesDifferential
         _ => new List<int>(data).Select(v => Traced(trace, $"q({v})", v)),
     };
 
-    private static T Traced<T>(List<string> trace, string call, T value)
+    internal static T Traced<T>(List<string> trace, string call, T value)
     {
         trace.Add($"{call}={value}");
         return value;
@@ -192,7 +192,7 @@ internal static class RulesDifferential
         return Answer(() => new Interpreter(program, [.. arguments], Slot).Run(), trace);
     }
 
-    private static Differential.Outcome Answer(Func<object?> run, List<string> trace)
+    internal static Differential.Outcome Answer(Func<object?> run, List<string> trace)
     {
         string answer;
         try { answer = Text(run()); }
@@ -200,6 +200,7 @@ internal static class RulesDifferential
         catch (ArgumentOutOfRangeException) { answer = "ArgumentOutOfRangeException"; }
         catch (InvalidOperationException) { answer = "InvalidOperationException"; }
         catch (IndexOutOfRangeException) { answer = "IndexOutOfRangeException"; }
+        catch (OverflowException) { answer = "OverflowException"; }
         return new Differential.Outcome(answer, string.Join(" ", trace));
     }
 
@@ -207,6 +208,9 @@ internal static class RulesDifferential
     {
         null => "null",
         IEnumerable<int> items => "[" + string.Join(",", items) + "]",
+        double number => number.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+        float number => number.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+        decimal number => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
         _ => value.ToString() ?? "null",
     };
 

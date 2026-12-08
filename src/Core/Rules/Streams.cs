@@ -36,9 +36,10 @@ internal static class Streams
     }
 
     /// <summary>The fold of a stream with a consumer, behind the statements the stream needs first.</summary>
-    internal static Folded Fold(AnswerContext c, IterNode node, ListAccess access, Consumer consumer, bool selectors = true, SlotId? filter = null, bool negate = false)
+    internal static Folded Fold(AnswerContext c, IterNode node, ListAccess access, Consumer consumer, bool selectors = true, SlotId? filter = null, bool negate = false, LambdaSlot? map = null)
     {
         var (producer, prologue) = Of(c, node, access, selectors);
+        if (map != null) producer = new Pipe(producer, new Map(map.Id, AnswerContext.T(map.Output)));
         if (filter is { } slot) producer = new Pipe(producer, new Filter(slot, negate));
         var folded = ProducerFold.Fold(c.Builder, producer, consumer);
         return new Folded([.. prologue, .. folded.Body], folded.Returns);

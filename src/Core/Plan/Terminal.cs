@@ -24,6 +24,20 @@ public sealed record ElementAtT(ValueSlot Index, bool OrDefault) : Terminal;
 /// <summary>`Contains(value)` without a comparer.</summary>
 public sealed record ContainsT(ValueSlot Value) : Terminal;
 
+/// <summary>
+/// `Sum`, `Average`, `Min` and `Max` over the numeric type <see cref="Kind"/> (int, long, float, double or decimal, not nullable): over the elements of the chain, or over the values of <see cref="Selector"/> (a `Func&lt;TSource, Kind&gt;`). The plain forms are the
+/// overloads over `IEnumerable&lt;Kind&gt;`, the others the overloads with a selector (Sum.cs, Average.cs, Min.cs, Max.cs, MaxMin.cs).
+/// </summary>
+public abstract record NumericT(string Kind, LambdaSlot? Selector) : Terminal;
+
+public sealed record SumT(string Kind, LambdaSlot? Selector = null) : NumericT(Kind, Selector);
+
+public sealed record AverageT(string Kind, LambdaSlot? Selector = null) : NumericT(Kind, Selector);
+
+public sealed record MinT(string Kind, LambdaSlot? Selector = null) : NumericT(Kind, Selector);
+
+public sealed record MaxT(string Kind, LambdaSlot? Selector = null) : NumericT(Kind, Selector);
+
 public sealed record ToArrayT : Terminal;
 
 public sealed record ToListT : Terminal;
