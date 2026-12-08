@@ -1432,7 +1432,10 @@ internal static partial class QueryPlanner
         var sequenceSetup = string.Empty;
         // Distinct().ToList()/ToArray(): the set already holds the elements in encounter order (nothing is removed), so the result is built once with its exact size.
         var distinctList = steps.Count == 2 && steps[0].Method.Name == "Distinct" && terminal is "ToList" or "ToArray" && !distinctFirstOnly;
+        // OrderBy, ThenBy, Order(Descending) as the last stage before ToArray: the result has exactly as many elements as the ordering buffered, so it is allocated once, at its size, and written by position (no builder, no copy out of it).
+        var orderedExact = bufferCount != 0 && steps[bufferStart].Method.Name != "Reverse" && terminal == "ToArray" && bufferStart + bufferCount == steps.Count - 1 && takeLastAt < 0 && !distinctList;
         if (takeLastAt >= 0 || distinctList) { /* the queue or the set is the result: no builder or list */ }
+        else if (orderedExact) body.AppendLine($"{ArrayOf(last.Input)} __result = null!;");
         else if (terminal == "ToArray") body.AppendLine($"var __result = new global::LinqLiteArrayBuilder<{elementType}>();");
         else if (terminal == "ToList" && groupCapacity) body.AppendLine($"global::System.Collections.Generic.List<{elementType}> __result = null!;");
         else if (terminal == "ToList") body.AppendLine($"var __result = new global::System.Collections.Generic.List<{elementType}>();");
@@ -1467,7 +1470,7 @@ internal static partial class QueryPlanner
         else if (pickForward && terminal is "Last" or "LastOrDefault") body.AppendLine($"bool __found = false; {TypeName(steps[preSelect].Input)} __pick = default!;");
         else if (terminal is "Single" or "SingleOrDefault" or "Last" or "LastOrDefault") body.AppendLine($"bool __found = false; {elementType} __result = default!;");
         else if (terminal is "MinBy" or "MaxBy") body.AppendLine($"bool __found = false; {elementType} __result = default!; {TypeName(last.Method.TypeArguments[1])} __bestKey = default!; global::System.Collections.Generic.IComparer<{TypeName(last.Method.TypeArguments[1])}> __cmp = {(last.Args.Count == 2 ? $"__arg{steps.Count - 1}_1 ?? " : "")}global::System.Collections.Generic.Comparer<{TypeName(last.Method.TypeArguments[1])}>.Default;");
-        var releaseGuard = terminal == "ToArray" && takeLastAt < 0 && !distinctList ? body.Length : -1;
+        var releaseGuard = terminal == "ToArray" && takeLastAt < 0 && !distinctList && !orderedExact ? body.Length : -1;
         body.Append(tailDecls);
         body.Append(init);
         body.Append(sequenceSetup);
@@ -1539,7 +1542,13 @@ internal static partial class QueryPlanner
         {
             var inputType = TypeName(steps[bufferStart].Input);
             body.AppendLine($"{ArrayOf(steps[bufferStart].Input)} __buffer;");
-            if (bufferStart == 0)
+            // An array sorted whole into an array or a list: when every key selector is a pure lambda (primitive arithmetic over its parameter and locals), nothing runs between the sort and the last read that could change the source
+            // (no comparer, no stage after the ordering, no terminal argument), so the sort reads the source array itself where the BCL reads its private copy; the result is a new array either way.
+            var sortInPlaceSource = bufferStart == 0 && sourceType is IArrayTypeSymbol { Rank: 1 } && steps[bufferStart].Method.Name != "Reverse" && terminal is "ToArray" or "ToList" && bufferStart + bufferCount == steps.Count - 1
+                && Enumerable.Range(0, bufferCount).All(j => steps[bufferStart + j].Method.Name is "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" && steps[bufferStart + j].Args.Count == 1 && steps[bufferStart + j].Args[0].Expression is LambdaExpressionSyntax keyLambda && DeferredPlanner.PureLambda(keyLambda, model)
+                    || steps[bufferStart + j].Method.Name is "Order" or "OrderDescending" && steps[bufferStart + j].Args.Count == 0);
+            if (sortInPlaceSource) body.AppendLine("__buffer = __source;");
+            else if (bufferStart == 0)
             {
                 body.AppendLine($"if ((object)__source is global::System.Collections.Generic.ICollection<{inputType}> __bufferCollection) {{ __buffer = {NewArray(steps[bufferStart].Input, "__bufferCollection.Count")}; if (__buffer.Length != 0) __bufferCollection.CopyTo(__buffer, 0); }}");
                 body.AppendLine($"else {{ var __items = new global::LinqLiteArrayBuilder<{inputType}>(); try {{ foreach (var __value in __source) __items.Add(__value); __buffer = __items.ToArray(); }} finally {{ __items.Dispose(); }} }}");
@@ -1572,7 +1581,7 @@ internal static partial class QueryPlanner
             {
                 // Every rented array is owned by this try block and returned exactly once on every exit: normal end, early return, Take exit, exception.
                 for (var j = 0; j < bufferCount; j++) body.AppendLine($"{KeysType(j)}[] __keys{j} = null!;");
-                body.AppendLine("int[] __indexes = null!;");
+                body.AppendLine("int[] __indexes = null!; int[] __counts = null!; long[] __sorted = null!;");
                 body.AppendLine("try {");
                 if (compositeKey)
                 {
@@ -1580,8 +1589,25 @@ internal static partial class QueryPlanner
                     var unsignedKey = KeySymbol(0).SpecialType == SpecialType.System_UInt32;
                     var keyValue = unsignedKey ? (descendingKey ? $"~{KeyOf(0, "__buffer[__i]")}" : KeyOf(0, "__buffer[__i]")) : (descendingKey ? $"~(int){KeyOf(0, "__buffer[__i]")}" : $"(int){KeyOf(0, "__buffer[__i]")}");
                     var wide = unsignedKey ? "ulong" : "long";
-                    body.AppendLine($"__keys0 = global::System.Buffers.ArrayPool<{wide}>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __keys0[__i] = (({wide})({keyValue}) << 32) | (uint)__i;");
-                    body.AppendLine("global::System.MemoryExtensions.Sort(new global::System.Span<" + wide + ">(__keys0, 0, __bn));");
+                    if (unsignedKey)
+                    {
+                        body.AppendLine($"__keys0 = global::System.Buffers.ArrayPool<{wide}>.Shared.Rent(__bn); for (int __i = 0; __i < __bn; __i++) __keys0[__i] = (({wide})({keyValue}) << 32) | (uint)__i;");
+                        body.AppendLine("global::System.MemoryExtensions.Sort(new global::System.Span<" + wide + ">(__keys0, 0, __bn));");
+                    }
+                    else
+                    {
+                        // Stable counting sort when the keys span a small range (the order is the order of (key, index), and a stable placement by key alone is the same permutation): one histogram and one placement pass replace the
+                        // comparison sort; the keys come out of the packed words, so no key is computed twice. A wide range keeps the sort of the packed words.
+                        body.AppendLine($"__keys0 = global::System.Buffers.ArrayPool<{wide}>.Shared.Rent(__bn); int __kmin = int.MaxValue, __kmax = int.MinValue; for (int __i = 0; __i < __bn; __i++) {{ int __k = {keyValue}; if (__k < __kmin) __kmin = __k; if (__k > __kmax) __kmax = __k; __keys0[__i] = ((long)__k << 32) | (uint)__i; }}");
+                        body.AppendLine("if (__bn >= 32 && (long)__kmax - __kmin <= (long)__bn * 4 + 1024)");
+                        body.AppendLine("{ int __range = (int)((long)__kmax - __kmin) + 1; __counts = global::System.Buffers.ArrayPool<int>.Shared.Rent(__range + 1); global::System.Array.Clear(__counts, 0, __range + 1);");
+                        body.AppendLine("for (int __i = 0; __i < __bn; __i++) __counts[(int)(__keys0[__i] >> 32) - __kmin + 1]++;");
+                        body.AppendLine("for (int __r = 0; __r < __range; __r++) __counts[__r + 1] += __counts[__r];");
+                        body.AppendLine("__sorted = global::System.Buffers.ArrayPool<long>.Shared.Rent(__bn);");
+                        body.AppendLine("for (int __i = 0; __i < __bn; __i++) { long __w = __keys0[__i]; __sorted[__counts[(int)(__w >> 32) - __kmin]++] = __w; }");
+                        body.AppendLine("var __swap = __keys0; __keys0 = __sorted; __sorted = __swap; }");
+                        body.AppendLine("else global::System.MemoryExtensions.Sort(new global::System.Span<long>(__keys0, 0, __bn));");
+                    }
                     // The index of each element is the low half of its sorted word and is read from there while the elements are consumed (no second array, no second pass); the words hold keys, so the finally
                     // block returns the array cleared after the consumption (or when the query is abandoned).
                 }
@@ -1619,6 +1645,7 @@ internal static partial class QueryPlanner
         // Both operands are arrays: read by index. The earlier shape enumerated an IEnumerable<T>[] of the two operands, which allocated the segment array and an enumerator per operand (32 bytes more than the BCL on Union.ToArray).
         if (concat) body.AppendLine($"for (int __seg = 0; __seg < 2; __seg++) {{ {ArrayOf(steps[0].Input)} __arr = __seg == 0 ? __source : ({ArrayOf(steps[0].Input)})__arg0_0;");
         if (zip) body.AppendLine("for (int __z = 0; __z < __source.Length && __z < __second.Length; __z++) { var __item = __arg0_1(__source[__z], __second[__z]);");
+        else if (bufferCount != 0 && orderedExact) body.AppendLine($"__result = __bn == 0 ? global::System.Array.Empty<{elementType}>() : {NewArray(last.Input, "__bn")}; for (int __bi = 0; __bi < __bn; __bi++) {{ var __item = __buffer[{(compositeKey ? "unchecked((int)__keys0[__bi])" : "__indexes[__bi]")}];");
         else if (bufferCount != 0) body.AppendLine($"for (int __bi = 0; __bi < __bn; __bi++) {{ var __item = __buffer[{(steps[bufferStart].Method.Name == "Reverse" ? "__bi" : compositeKey ? "unchecked((int)__keys0[__bi])" : "__indexes[__bi]")}];");
         else if (midRun) body.AppendLine(MidRunHeader(steps, midRunStart, midRunEnd, operations.ToString()[..midBeforeLength], midBeforeCurrent, TypeName(steps[midRunEnd - 1].Output), TypeName(steps[0].Input), midRunStart > 0, TypeName(steps[midRunStart].Input), steps[midRunStart].Method.TypeArguments.Length > 1 ? TypeName(steps[midRunStart].Method.TypeArguments[1]) : string.Empty));
         else if (runLength > 0) body.AppendLine($"for (int __pi = 0; !__pempty && (uint)__pi <= (uint)(__pmax - __pmin) && __pi < __plist.Count - __pmin; __pi++) {{ {TypeName(steps[0].Input)} __item = __plist[__pmin + __pi];");
@@ -1663,6 +1690,7 @@ internal static partial class QueryPlanner
             case "Last": case "LastOrDefault": body.AppendLine("__found = true; __result = " + current + ";"); break;
             case "Single": case "SingleOrDefault": body.AppendLine($"if (__found) throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains more than one matching element" : "Sequence contains more than one element")}\"); __found = true; __result = {current};"); break;
             case "Contains": body.AppendLine(last.Args.Count == 2 ? $"if (__containsComparer.Equals({current}, __arg{ix}_0)) return true;" : $"if (global::System.Collections.Generic.EqualityComparer<{elementType}>.Default.Equals({current}, __arg{ix}_0)) return true;"); break;
+            case "ToArray" when orderedExact: body.AppendLine($"__result[__bi] = {current};"); break;
             case "ToArray": case "ToList": if (!takeLastTail && !chunkTail && !distinctList) body.AppendLine($"__result.Add({current});"); break;
             case "MinBy":
             case "MaxBy":
@@ -1701,7 +1729,7 @@ internal static partial class QueryPlanner
             // The keys are returned and nulled right after the sort on the normal path, so this finally only still holds them when the query was abandoned while they were being filled
             // (a throwing key selector): they are cleared then, because they hold values of the caller's elements that no later renter of the pool may see.
             var returns = string.Concat(Enumerable.Range(0, bufferCount).Select(j => $"if (__keys{j} != null) global::System.Buffers.ArrayPool<{KeysType(j)}>.Shared.Return(__keys{j}, true); "));
-            body.AppendLine($"}} finally {{ {returns}if (__indexes != null) global::System.Buffers.ArrayPool<int>.Shared.Return(__indexes); }}");
+            body.AppendLine($"}} finally {{ {returns}if (__indexes != null) global::System.Buffers.ArrayPool<int>.Shared.Return(__indexes); if (__counts != null) global::System.Buffers.ArrayPool<int>.Shared.Return(__counts); if (__sorted != null) global::System.Buffers.ArrayPool<long>.Shared.Return(__sorted, true); }}");
         }
         if (takeCount != 0) body.AppendLine("__done:;");
         body.Append(tailAppends);
@@ -1724,6 +1752,7 @@ internal static partial class QueryPlanner
             case "Last": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
             case "Single": body.AppendLine($"if (!__found) throw new global::System.InvalidOperationException(\"{(predCount == 1 ? "Sequence contains no matching element" : "Sequence contains no elements")}\"); return __result;"); break;
             case "ToArray" when distinctList: body.AppendLine($"var __distinct = {NewArray(last.Input, "__set0.Count")}; __set0.CopyTo(__distinct); return __distinct;"); break;
+            case "ToArray" when orderedExact: body.AppendLine("return __result;"); break;
             case "ToArray": body.AppendLine(takeLastTail ? $"return __queue{takeLastAt}.ToArray();" : "return __result.ToArray();"); break;
             case "ToList" when distinctList: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__set0);"); break;
             case "ToList" when takeLastTail: body.AppendLine($"return new global::System.Collections.Generic.List<{elementType}>(__queue{takeLastAt});"); break;
