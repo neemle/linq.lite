@@ -57,3 +57,4 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 - `Take.cs`/`SkipTake.SpeedOpt.cs` and `OrderedEnumerable.SpeedOpt.cs` (`TryGetElementAt` of the partition iterators: an index outside the limit answers without reading the source; stream C, `Take(n).ElementAt(k)` with k >= n).
+- `Grouping.cs`/`Lookup.cs` (`Lookup.Create` reads the whole group iterator before the second key selector runs: GroupBy over GroupBy), `Select.SpeedOpt.cs` (`IteratorSelectIterator.Take` hands the Take to the iterator under the Select, `TryGetLast` selects only the last element), `Join.cs` (a second join behind Take, Skip or SelectMany builds its lookup when the first element of the stages in front exists); stream C, joins and GroupBy behind other loop stages.
