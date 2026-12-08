@@ -17,5 +17,11 @@ internal static partial class Program
         BatchC14();
         BatchC5();
         BatchC8();
+        BatchC15();
+        BatchC16();
+        BatchC17();
+        BatchC18();
+        BatchC19();
+        BatchC20();
     }
 }
