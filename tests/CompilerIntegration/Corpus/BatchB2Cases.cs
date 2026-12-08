@@ -47,6 +47,43 @@ internal static partial class Program
         Outcome("b2-conv-elementat", () => Show(a.Where(x => x > 0).ElementAt(idx3))); Value("b2-conv-elementat-calls", ConvB2.Calls);
         ConvB2.Calls = 0;
         Outcome("b2-conv-select-take-count", () => Show(a.Select(x => x + 1).Take(take2).Count())); Value("b2-conv-select-take-count-calls", ConvB2.Calls);
+        // Last and ElementAt over a Skip and Take window of an array: the partition is an IList<T>, the element is read by index.
+        Outcome("b2-arr-window-last", () => Show(a.Skip(1).Take(4).Last())); Value("b2-arr-window-last-log", TakeLog());
+        Outcome("b2-arr-window-lastordefault", () => Show(a.Skip(2).LastOrDefault()));
+        Outcome("b2-arr-window-last-empty", () => Show(a.Skip(50).Take(3).Last()));
+        Outcome("b2-arr-window-lastordefault-empty", () => Show(a.Skip(50).LastOrDefault()));
+        Outcome("b2-arr-window-last-take-beyond", () => Show(a.Take(100).Last()));
+        Outcome("b2-arr-window-last-take-zero", () => Show(a.Take(0).LastOrDefault()));
+        Outcome("b2-arr-window-last-skip-take-skip", () => Show(a.Skip(1).Take(5).Skip(2).Last()));
+        Outcome("b2-arr-window-elementat", () => Show(a.Skip(1).Take(4).ElementAt(2)));
+        Outcome("b2-arr-window-elementat-past", () => Show(a.Skip(1).Take(4).ElementAt(4)));
+        Outcome("b2-arr-window-elementat-negative", () => Show(a.Skip(1).ElementAt(-1)));
+        Outcome("b2-arr-window-elementatordefault", () => Show(a.Skip(3).ElementAtOrDefault(2)));
+        Outcome("b2-arr-window-elementatordefault-past", () => Show(a.Take(3).ElementAtOrDefault(20)));
+        Outcome("b2-arr-window-elementat-select", () => Show(a.Skip(1).Select(x => T("s", x) * 3).Take(4).ElementAt(1))); Value("b2-arr-window-elementat-select-log", TakeLog());
+        Outcome("b2-arr-window-last-select", () => Show(a.Take(5).Select(x => T("s", x) * 3).Last())); Value("b2-arr-window-last-select-log", TakeLog());
+        Outcome("b2-arr-window-null-source", () => Show(((int[])null!).Skip(1).Last()));
+        // Last with a predicate over iterators that are not lists, and terminals of an ordering followed by Where.
+        Outcome("b2-last-pred-select", () => Show(a.Select(x => T("s", x)).Last(v => T("p", v) > 3))); Value("b2-last-pred-select-log", TakeLog());
+        Outcome("b2-lastordefault-pred-default-select", () => Show(la.Select(x => T("s", x)).LastOrDefault(v => T("p", v) > 100, -1))); Value("b2-lastordefault-pred-default-select-log", TakeLog());
+        Outcome("b2-last-pred-where", () => Show(a.Where(x => T("w", x) % 2 == 0).Last(v => T("p", v) > 3))); Value("b2-last-pred-where-log", TakeLog());
+        Outcome("b2-last-pred-where-none", () => Show(a.Where(x => T("w", x) > 0).LastOrDefault(v => T("p", v) > 100, -1))); Value("b2-last-pred-where-none-log", TakeLog());
+        Outcome("b2-last-pred-where-throw", () => Show(a.Where(x => T("w", x) > 100).Last(v => T("p", v) > 3))); Value("b2-last-pred-where-throw-log", TakeLog());
+        Outcome("b2-last-pred-select-where", () => Show(a.Select(x => x * 2).Where(x => T("w", x) > 2).Last(v => v % 4 == 0)));
+        Outcome("b2-ord-where-first", () => Show(a.OrderBy(x => T("ok", x)).Where(v => T("w", v) > 1).First())); Value("b2-ord-where-first-log", TakeLog());
+        Outcome("b2-ord-where-firstordefault", () => Show(a.OrderBy(x => T("ok", x)).Where(v => T("w", v) > 100).FirstOrDefault(-3))); Value("b2-ord-where-firstordefault-log", TakeLog());
+        Outcome("b2-ord-where-last", () => Show(a.OrderBy(x => T("ok", x)).Where(v => T("w", v) > 1).Last())); Value("b2-ord-where-last-log", TakeLog());
+        Outcome("b2-ord-where-lastordefault", () => Show(a.OrderByDescending(x => T("ok", x)).Where(v => T("w", v) > 100).LastOrDefault())); Value("b2-ord-where-lastordefault-log", TakeLog());
+        Outcome("b2-ord-where-last-pred", () => Show(a.OrderBy(x => T("ok", x)).Where(v => T("w", v) > 1).Last(v => T("p", v) > 3))); Value("b2-ord-where-last-pred-log", TakeLog());
+        Outcome("b2-ord-where-contains", () => Show(a.OrderBy(x => T("ok", x)).Where(v => T("w", v) > 1).Contains(14))); Value("b2-ord-where-contains-log", TakeLog());
+        Outcome("b2-ord-where-elementat", () => Show(a.OrderBy(x => T("ok", x)).Where(v => T("w", v) > 1).ElementAt(2))); Value("b2-ord-where-elementat-log", TakeLog());
+        Outcome("b2-ord-where-elementatordefault", () => Show(a.OrderBy(x => T("ok", x)).Where(v => T("w", v) > 1).ElementAtOrDefault(20))); Value("b2-ord-where-elementatordefault-log", TakeLog());
+        Outcome("b2-ord-thenby-where-first", () => Show(a.OrderByDescending(x => T("ok", x % 3)).ThenBy(x => T("tk", x)).Where(v => v > 1).First())); Value("b2-ord-thenby-where-first-log", TakeLog());
+        // Count and Any of an ordering with ThenBy: the count of the source, no key is computed.
+        Outcome("b2-ord-thenby-count", () => Show(a.OrderByDescending(x => T("ok", x % 3)).ThenBy(x => T("tk", x)).Count())); Value("b2-ord-thenby-count-log", TakeLog());
+        Outcome("b2-ord-thenby-any", () => Show(a.OrderBy(x => T("ok", x % 3)).ThenByDescending(x => T("tk", x)).Any())); Value("b2-ord-thenby-any-log", TakeLog());
+        Outcome("b2-ord-thenby-any-empty", () => Show(new int[0].OrderBy(x => x).ThenBy(x => x).Any()));
+        Outcome("b2-ord-3keys-count", () => Show(a.OrderBy(x => x % 2).ThenBy(x => x % 3).ThenBy(x => x).Count()));
     }
 }
 
