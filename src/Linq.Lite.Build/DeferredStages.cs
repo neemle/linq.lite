@@ -14,7 +14,7 @@ internal static partial class DeferredPlanner
 
     // A lambda is pure when evaluating it more or fewer times than the BCL would cannot be observed:
     // primitive arithmetic and comparison only, no calls, no property getters, no division by a non-literal, unchecked.
-    private static bool PureLambda(LambdaExpressionSyntax lambda, SemanticModel model)
+    internal static bool PureLambda(LambdaExpressionSyntax lambda, SemanticModel model)
     {
         if (lambda.ExpressionBody is not { } body || model.Compilation.Options is CSharpCompilationOptions { CheckOverflow: true }) return false;
         foreach (var node in body.DescendantNodesAndSelf())
