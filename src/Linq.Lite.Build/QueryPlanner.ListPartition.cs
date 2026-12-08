@@ -52,6 +52,8 @@ internal static partial class QueryPlanner
     private static bool IsPartitionList(ITypeSymbol? type) => IsListType(type) || IsIListClass(type);
 
     // A Skip or Take with an int count, or a Select with a one-parameter selector: the steps of the partition run.
+    private static bool IsIntWindowStep(Step x) => x.Method.Name is "Skip" or "Take" && x.Args.Count == 1 && x.Args[0].NameColon == null && x.Parameters.Length == 1 && x.Parameters[0].Type.SpecialType == SpecialType.System_Int32;
+
     private static bool IsPartitionStep(Step step) =>
         step.Method.Name is "Skip" or "Take" or "TakeLast"
             ? step.Args.Count == 1 && step.Args[0].NameColon == null && step.Parameters.Length == 1 && step.Parameters[0].Type.SpecialType == SpecialType.System_Int32
@@ -289,7 +291,12 @@ internal static partial class QueryPlanner
     {
         var header = MidRunHeader(steps, start, end, beforeOperations, beforeCurrent, mergedType, sourceElement, upstream, itemType, secondType, thirdType, arrayChunk, intSetUnion, arraySource);
         var guard = string.Concat(steps.Take(start).Select((step, j) => step.Method.Name == "Take" ? $"__remaining{j} <= 0 || " : string.Empty));
-        return guard.Length == 0 ? header : header.Replace("!__en.MoveNext()", guard + "!__en.MoveNext()");
+        if (guard.Length != 0) header = header.Replace("!__en.MoveNext()", guard + "!__en.MoveNext()");
+        if (!listWindowSource) return header;
+        // SkipTake.SpeedOpt.cs (IListSkipTakeIterator.MoveNext): the window reads the list through its indexer while the index is below the list's current Count, so the list has no enumerator, no version and a change is seen.
+        var source = $"((global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source).GetEnumerator()";
+        var window = $"__window(__source).GetEnumerator()";
+        return $"static global::System.Collections.Generic.IEnumerable<{sourceElement}> __window(global::System.Collections.Generic.List<{sourceElement}> __list) {{ for (int __wi = 0; __wi < __list.Count; __wi++) yield return __list[__wi]; }}\n" + header.Replace(source, window);
     }
 
     private static bool IsTripleZip(Step step) => step.Method.Name == "Zip" && step.Args.Count == 2 && step.Parameters.Length == 2 && step.Method.TypeArguments.Length == 3 && step.Parameters[1].Type.TypeKind != TypeKind.Delegate;
@@ -314,7 +321,7 @@ internal static partial class QueryPlanner
             var unionKey = kind == "Union" ? itemType : secondType;
             var comparer = kind == "Union" ? (steps[start].Args.Count == 2 ? $"__arg{start}_1" : "null!") : (steps[start].Args.Count == 3 ? $"__arg{start}_2" : "null!");
             // Over an int array and an int array operand, no comparer: the set is the bitmap set (the order of the result is the order of the sequences, the set only answers Add).
-            header.AppendLine(intSetUnion ? $"var __set = global::LinqLiteIntSet.ForUnion(__source, (int[])__arg{start}_0);" : $"var __set = new global::System.Collections.Generic.HashSet<{unionKey}>(7, (global::System.Collections.Generic.IEqualityComparer<{unionKey}>){comparer});");
+            header.AppendLine(intSetUnion ? $"var __set = global::LinqLiteIntSet.ForUnion(__source, (int[])__arg{start}_0);" : unionFillSet ? $"var __set = new global::System.Collections.Generic.HashSet<{unionKey}>((global::System.Collections.Generic.IEqualityComparer<{unionKey}>){comparer});" : $"var __set = new global::System.Collections.Generic.HashSet<{unionKey}>(7, (global::System.Collections.Generic.IEqualityComparer<{unionKey}>){comparer});");
         }
         if (kind == "Chunk") header.AppendLine($"{itemType}[] __chunk = null!; int __cn = 0; int __cap = global::System.Math.Min(__chunkSize{start}, 4);");
         header.AppendLine("try {");
@@ -377,6 +384,12 @@ internal static partial class QueryPlanner
             header.AppendLine("var __item = __en.Current;");
             header.Append(beforeOperations);
             header.AppendLine($"__merged = {beforeCurrent}; }}");
+            if (kind == "Concat" && concatRangeSecond)
+            {
+                // ConcatIterator.ToList: AddRange of each operand, so the second one is added whole (the count and CopyTo of a collection, one growth) when the first is done.
+                header.AppendLine($"else {{ __result.AddRange((global::System.Collections.Generic.IEnumerable<{mergedType}>)__arg{start}_0); goto __end; }}");
+                return header.ToString();
+            }
             header.AppendLine("else {");
             header.AppendLine("if (__en2 != null && __en2.MoveNext()) __merged = __en2.Current;");
             header.AppendLine("else { if (__en2 != null) { __en2.Dispose(); __en2 = null!; } switch (__pn++) {");

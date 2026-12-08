@@ -1,0 +1,71 @@
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+// Ported from dotnet/runtime v10.0.0 System.Linq SkipTake.SpeedOpt.cs (IListSkipTakeIterator: Count, TryGetLast, TryGetElementAt, IndexOf over the IList), Concat.SpeedOpt.cs (Concat2Iterator.TryGetLast, TryGetElementAt, Contains)
+// with Last.cs, ElementAt.cs and Contains.cs; MIT, (c) .NET Foundation and Contributors, see THIRD-PARTY-NOTICES.md.
+//
+// A window of an array or a List<T> (Skip and Take with int counts) and one Concat of an array or a List<T>, directly before Last, ElementAt, Contains or their default forms. The BCL builds the IList partition iterator over the
+// source and Concat2Iterator over it: Last asks the second operand and then the window (its last element is read by index, min(count - 1, last index)), ElementAt walks both by their counts (the window's count is the live
+// count of the source clipped to the window), Contains asks the window (IndexOf over the span of the source) and then the second operand. A window the run made empty is the empty array, which Concat answers with the second
+// operand itself; nothing in these answers runs user code but the equality of Contains.
+internal static partial class QueryPlanner
+{
+    private static bool TryRewriteWindowConcatTerminal(IReadOnlyList<Step> steps, ExpressionSyntax cursor, ITypeSymbol sourceType, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
+    {
+        replacement = null; helper = null; reason = string.Empty;
+        var terminalStep = steps[^1];
+        var terminal = terminalStep.Method.Name;
+        if (terminal is not ("Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains") || !(sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType))) return false;
+        var windowEnd = steps.Count - 2;
+        if (windowEnd < 1 || steps[windowEnd].Method.Name != "Concat" || !steps.Take(windowEnd).All(IsIntWindowStep)) return false;
+        var concat = steps[windowEnd];
+        if (concat.Args.Count != 1 || concat.Args[0].NameColon != null || concat.Parameters.Length != 1) return false;
+        var secondType = model.GetTypeInfo(concat.Args[0].Expression).Type;
+        if (secondType == null || !(secondType is IArrayTypeSymbol { Rank: 1 } || IsListType(secondType)) || !PlainType(secondType) || !PlainType(sourceType) || !PlainType(concat.Input)) return false;
+        string TypeName(ITypeSymbol type) => type.ToDisplayString(TypeFormat);
+        ITypeSymbol? ElementOf(ITypeSymbol type)
+        {
+            if (type is IArrayTypeSymbol array) return array.ElementType;
+            for (var current = type as INamedTypeSymbol; current != null; current = current.BaseType)
+                if (current.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.List<T>") return current.TypeArguments[0];
+            return null;
+        }
+        if (!SymbolEqualityComparer.Default.Equals(ElementOf(sourceType), concat.Input) || !SymbolEqualityComparer.Default.Equals(ElementOf(secondType), concat.Input)) return false;
+        var indexed = terminal is "ElementAt" or "ElementAtOrDefault";
+        // LastOrDefault(defaultValue): the value comes back when nothing is found.
+        var withDefault = terminal == "LastOrDefault" && terminalStep.Args.Count == 1 && terminalStep.Parameters.Length == 1 && SymbolEqualityComparer.Default.Equals(terminalStep.Parameters[0].Type, concat.Input);
+        if (terminalStep.Args.Count != (indexed || terminal == "Contains" || withDefault ? 1 : 0) || terminalStep.Args.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return false;
+        if (indexed && (terminalStep.Parameters.Length != 1 || terminalStep.Parameters[0].Type.SpecialType != SpecialType.System_Int32)) return false;
+        if (terminal == "Contains" && terminalStep.Parameters.Length != 1) return false;
+        var element = TypeName(concat.Input);
+        var parameters = new List<string> { $"{TypeName(sourceType)} __source" };
+        var arguments = new List<string> { SourceText(cursor) };
+        for (var i = 0; i < windowEnd; i++) { parameters.Add($"int __arg{i}_0"); arguments.Add(steps[i].Args[0].Expression.ToString()); }
+        parameters.Add($"{TypeName(secondType)} __second"); arguments.Add(concat.Args[0].Expression.ToString());
+        if (indexed || terminal == "Contains" || withDefault) { parameters.Add($"{TypeName(terminalStep.Parameters[0].Type)} __targ"); arguments.Add(terminalStep.Args[0].Expression.ToString()); }
+        var notFound = terminal == "ElementAt" ? "throw new global::System.ArgumentOutOfRangeException(\"index\");" : withDefault ? "return __targ;" : "return default!;";
+        var returnType = terminal == "Contains" ? "bool" : element;
+        var firstSpan = sourceType is IArrayTypeSymbol ? "new global::System.ReadOnlySpan<" + element + ">(__source)" : $"global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(__source)";
+        var count = sourceType is IArrayTypeSymbol ? "__source.Length" : "__source.Count";
+        var body = new StringBuilder("global::System.ArgumentNullException.ThrowIfNull(__source, \"source\");\nglobal::System.ArgumentNullException.ThrowIfNull(__second, \"second\");\n");
+        body.Append(PartitionWindow(steps, windowEnd));
+        body.AppendLine($"global::System.Collections.Generic.ICollection<{element}> __s = __second;");
+        body.AppendLine($"global::System.Collections.Generic.IList<{element}> __sl = __second;");
+        // The run that made the window empty returned the empty array: Concat returns the second operand and the terminal runs on it.
+        body.AppendLine($"if (__pempty) {{ {PlainCollectionTerminal(terminal, false, element, "__s", "__sl", "__second", "__targ", notFound)} }}");
+        // IListSkipTakeIterator.Count: GetAdjustedCount over the live count of the source.
+        body.AppendLine($"int __wn = {count}; int __fc = __wn <= __pmin ? 0 : global::System.Math.Min(__wn - 1, __pmax) - __pmin + 1;");
+        body.Append(terminal switch
+        {
+            "Last" or "LastOrDefault" => $"int __sn = __sl.Count; if (__sn > 0) return __sl[__sn - 1]; if (__fc > 0) return __source[global::System.Math.Min(__wn - 1, __pmax)]; {(terminal == "Last" ? "throw new global::System.InvalidOperationException(\"Sequence contains no elements\");" : withDefault ? "return __targ;" : "return default!;")}",
+            "ElementAt" or "ElementAtOrDefault" => $"int __i = __targ; if (__i >= 0) {{ if (__i < __fc) return __source[__pmin + __i]; __i -= __fc; int __c = __s.Count; if (__i < __c) return __sl[__i]; }} {notFound}",
+            _ => $"var __window = {firstSpan}; for (int __k = 0; __k < __fc; __k++) if (global::System.Collections.Generic.EqualityComparer<{element}>.Default.Equals(__window[__pmin + __k], __targ)) return true; return __s.Contains(__targ);",
+        });
+        helper = $"internal static {returnType} Query{id}({string.Join(", ", parameters)})\n{{\n{body}\n}}";
+        replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", arguments)})");
+        reason = "Skip and Take window of a collection, then Concat of a collection, answered as IListSkipTakeIterator and Concat2Iterator answer it";
+        return true;
+    }
+}
