@@ -6,7 +6,7 @@ Sources: the operator table of `Linq.Lite-Specification.md` FR-020 (family and o
 
 Gate: the integration stage fails when a listed operator has no corpus row, when the report names an overload the pinned System.Linq does not have, (the corpus rows state their own claims: a line without a `// fallback` marker must compile, a line with it must stay on the BCL, a `lambdas:` marker pins what became of the lambdas).
 
-Corpus sites: 8443 (7908 Compiled, 535 Fallback). Operators of FR-020 checked: 80: 16 Compiled, 54 Compiled with fallback-by-design shapes, 2 Fallback-by-design only, 0 Unsupported without a designed reason, 8 PLINQ operators not lowered (Strict LL1001), 0 without a corpus row.
+Corpus sites: 8488 (7953 Compiled, 535 Fallback). Operators of FR-020 checked: 80: 16 Compiled, 54 Compiled with fallback-by-design shapes, 2 Fallback-by-design only, 0 Unsupported without a designed reason, 8 PLINQ operators not lowered (Strict LL1001), 0 without a corpus row.
 
 Fallback counts are site counts, per operator: a site is counted for each operator of its chain, so the columns do not add up to the total of Fallback sites above. A fallback site is attributed to every operator in its chain: the own-reason column counts the sites whose reason names the operator (or has no designed text, or whose chain is the operator alone), the other column counts the sites declined for a neighbour's reason.
 
@@ -16,14 +16,14 @@ Status words: **Compiled** every corpus row of the operator is compiled (no fall
 
 | Family | Operator | Overloads in the TFM | Overloads with a corpus row | Corpus rows | Compiled | Fallback (own reason) | Fallback (another operator's reason) | Status | Compiled shapes (chain, source first) | Fallback reasons of this operator |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Filtering | Where | 2 (+2 Queryable) | 2 | 1234 | 1192 | 3 | 39 | Compiled + fallback-by-design | Where; Where>All; Where>Any; Where>Max (+530 more) | 3x escaping deferred sequence may expose LINQ terminal optimizations |
+| Filtering | Where | 2 (+2 Queryable) | 2 | 1241 | 1199 | 3 | 39 | Compiled + fallback-by-design | Where; Where>All; Where>Any; Where>Max (+530 more) | 3x escaping deferred sequence may expose LINQ terminal optimizations |
 | Filtering | OfType | 1 (+1 Queryable) | 1 | 71 | 64 | 2 | 5 | Compiled + fallback-by-design | OfType>Any; OfType>Sum; OfType>Count; OfType>First (+15 more) | 1x Cast, and OfType to a value type, over a source that is not an array of object: the BCL returns the source its...; 1x generated helper could not be compiled |
-| Projection | Select | 2 (+2 Queryable) | 2 | 1945 | 1868 | 27 | 50 | Compiled + fallback-by-design | Select; Select>All; Select>Any; Select>Max (+602 more) | 1x Skip can bypass an earlier Select in BCL partitions; 6x Skip, SkipLast and TakeLast can bypass an earlier Select in BCL partitions; 19x escaping deferred sequence may expose LINQ terminal optimizations; 1x unsupported query shape or overload |
+| Projection | Select | 2 (+2 Queryable) | 2 | 1946 | 1869 | 27 | 50 | Compiled + fallback-by-design | Select; Select>All; Select>Any; Select>Max (+603 more) | 1x Skip can bypass an earlier Select in BCL partitions; 6x Skip, SkipLast and TakeLast can bypass an earlier Select in BCL partitions; 19x escaping deferred sequence may expose LINQ terminal optimizations; 1x unsupported query shape or overload |
 | Projection | SelectMany | 4 (+4 Queryable) | 4 | 229 | 219 | 6 | 4 | Compiled + fallback-by-design | SelectMany; SelectMany>Max; SelectMany>Sum; SelectMany>Last (+126 more) | 6x SelectMany shape requires unsupported nested control flow |
-| Quantification | Any | 2 (+2 Queryable) | 2 | 424 | 420 | 1 | 3 | Compiled + fallback-by-design | Any; Zip>Any; Cast>Any; Join>Any (+96 more) | 1x source may be a LINQ iterator with optimized count behavior |
-| Quantification | All | 1 (+1 Queryable) | 1 | 179 | 179 | 0 | 0 | Compiled | All; Zip>All; Cast>All; Join>All (+33 more) | - |
+| Quantification | Any | 2 (+2 Queryable) | 2 | 433 | 429 | 1 | 3 | Compiled + fallback-by-design | Any; Zip>Any; Cast>Any; Join>Any (+96 more) | 1x source may be a LINQ iterator with optimized count behavior |
+| Quantification | All | 1 (+1 Queryable) | 1 | 185 | 185 | 0 | 0 | Compiled | All; Zip>All; Cast>All; Join>All (+33 more) | - |
 | Quantification | Contains | 2 (+2 Queryable) | 2 | 297 | 296 | 0 | 1 | Compiled + fallback-by-design | Contains; Zip>Contains; Join>Contains; Chunk>Contains (+68 more) | - |
-| Aggregation | Count | 2 (+2 Queryable) | 2 | 740 | 715 | 12 | 13 | Compiled + fallback-by-design | Count; Zip>Count; Cast>Count; Join>Count (+146 more) | 1x LINQ method group cannot be rewritten; 11x source may be a LINQ iterator with optimized count behavior |
+| Aggregation | Count | 2 (+2 Queryable) | 2 | 758 | 733 | 12 | 13 | Compiled + fallback-by-design | Count; Zip>Count; Cast>Count; Join>Count (+147 more) | 1x LINQ method group cannot be rewritten; 11x source may be a LINQ iterator with optimized count behavior |
 | Aggregation | LongCount | 2 (+2 Queryable) | 2 | 119 | 117 | 1 | 1 | Compiled + fallback-by-design | LongCount; Zip>LongCount; Join>LongCount; Chunk>LongCount (+34 more) | 1x source may be a LINQ iterator with optimized count behavior |
 | Aggregation | TryGetNonEnumeratedCount | 1 (+0 Queryable) | 1 | 1 | 0 | 1 | 0 | Fallback-by-design | - | 1x escaping deferred sequence may expose LINQ terminal optimizations |
 | Aggregation | Sum | 20 (+20 Queryable) | 20 | 344 | 256 | 80 | 8 | Compiled + fallback-by-design | Sum; Zip>Sum; Cast>Sum; Join>Sum (+77 more) | 80x a bare Sum, Average, Min or Max has nothing to fuse: the BCL already runs one loop over the source, vectorized... |
@@ -35,11 +35,11 @@ Status words: **Compiled** every corpus row of the operator is compiled (no fall
 | Aggregation | Aggregate | 3 (+3 Queryable) | 3 | 145 | 145 | 0 | 0 | Compiled | Aggregate; Zip>Aggregate; Cast>Aggregate; Join>Aggregate (+31 more) | - |
 | Aggregation | AggregateBy | 2 (+2 Queryable) | 2 | 41 | 39 | 0 | 2 | Compiled + fallback-by-design | AggregateBy; AggregateBy>Max; AggregateBy>First; AggregateBy>ToArray (+5 more) | - |
 | Aggregation | CountBy | 1 (+1 Queryable) | 1 | 68 | 63 | 0 | 5 | Compiled + fallback-by-design | CountBy; CountBy>Sum; CountBy>Last; CountBy>First (+18 more) | - |
-| Element | First | 2 (+2 Queryable) | 2 | 532 | 524 | 0 | 8 | Compiled + fallback-by-design | First; Zip>First; Cast>First; Join>First (+157 more) | - |
+| Element | First | 2 (+2 Queryable) | 2 | 537 | 529 | 0 | 8 | Compiled + fallback-by-design | First; Zip>First; Cast>First; Join>First (+157 more) | - |
 | Element | Last | 2 (+2 Queryable) | 2 | 438 | 424 | 9 | 5 | Compiled + fallback-by-design | Last; Zip>Last; Join>Last; Skip>Last (+132 more) | 8x BCL Last may use a different evaluation strategy after other operators; 1x Skip, SkipLast and TakeLast can bypass an earlier Select in BCL partitions |
 | Element | Single | 2 (+2 Queryable) | 2 | 104 | 104 | 0 | 0 | Compiled | Single; Zip>Single; Join>Single; Skip>Single (+31 more) | - |
 | Element | ElementAt | 2 (+2 Queryable) | 2 | 465 | 454 | 10 | 1 | Compiled + fallback-by-design | ElementAt; Zip>ElementAt; Join>ElementAt; Skip>ElementAt (+94 more) | 9x BCL ElementAt may skip selector or partition work after other operators; 1x Index and Range arguments need the source count or the BCL partition strategy (the count of an iterator, the q... |
-| Element | FirstOrDefault | 4 (+4 Queryable) | 4 | 357 | 353 | 1 | 3 | Compiled + fallback-by-design | FirstOrDefault; Zip>FirstOrDefault; Join>FirstOrDefault; Skip>FirstOrDefault (+51 more) | 1x  |
+| Element | FirstOrDefault | 4 (+4 Queryable) | 4 | 364 | 360 | 1 | 3 | Compiled + fallback-by-design | FirstOrDefault; Zip>FirstOrDefault; Join>FirstOrDefault; Skip>FirstOrDefault (+51 more) | 1x  |
 | Element | LastOrDefault | 4 (+4 Queryable) | 4 | 176 | 174 | 0 | 2 | Compiled + fallback-by-design | LastOrDefault; Zip>LastOrDefault; Join>LastOrDefault; Skip>LastOrDefault (+57 more) | - |
 | Element | SingleOrDefault | 4 (+4 Queryable) | 4 | 183 | 183 | 0 | 0 | Compiled | SingleOrDefault; Zip>SingleOrDefault; Join>SingleOrDefault; Skip>SingleOrDefault (+29 more) | - |
 | Element | ElementAtOrDefault | 2 (+2 Queryable) | 2 | 168 | 166 | 0 | 2 | Compiled + fallback-by-design | ElementAtOrDefault; Zip>ElementAtOrDefault; Join>ElementAtOrDefault; Skip>ElementAtOrDefault (+58 more) | - |
@@ -83,7 +83,7 @@ Status words: **Compiled** every corpus row of the operator is compiled (no fall
 | Conversion | Cast | 1 (+1 Queryable) | 1 | 61 | 50 | 6 | 5 | Compiled + fallback-by-design | Cast>All; Cast>Any; Cast>Max; Cast>Min (+18 more) | 6x Cast, and OfType to a value type, over a source that is not an array of object: the BCL returns the source its... |
 | Conversion | AsEnumerable | 1 (+0 Queryable) | 1 | 18 | 17 | 1 | 0 | Compiled + fallback-by-design | AsEnumerable>Count; AsEnumerable>Select>Sum; AsEnumerable>Where>Count; AsEnumerable>Where>First (+8 more) | 1x escaping deferred sequence may expose LINQ terminal optimizations |
 | Conversion | AsQueryable | 0 (+2 Queryable) | 0 | 1 | 0 | 0 | 1 | Fallback-by-design | - | - |
-| Conversion | ToArray | 1 (+0 Queryable) | 1 | 1832 | 1746 | 19 | 67 | Compiled + fallback-by-design | ToArray; Zip>ToArray; Cast>ToArray; Join>ToArray (+529 more) | 8x Append, Prepend, DefaultIfEmpty and Chunk are compiled only directly before ToArray or ToList (one DefaultIfEm...; 1x Concat is compiled only as the first step over an array with an array second operand, ToArray or ToList (Conca...; 1x Shuffle directly on a source: the BCL copies the source with ToArray (or ToList) and shuffles the copy, so the...; 2x TakeLast emits after the source ends, so it is compiled only directly before ToArray or ToList (BCL fallback o...; 3x after Shuffle only ToArray and ToList are compiled (over a chain, not over a bare source): the BCL answers Cou...; 2x generated helper could not be compiled; 2x unsupported query shape or overload |
+| Conversion | ToArray | 1 (+0 Queryable) | 1 | 1833 | 1747 | 19 | 67 | Compiled + fallback-by-design | ToArray; Zip>ToArray; Cast>ToArray; Join>ToArray (+530 more) | 8x Append, Prepend, DefaultIfEmpty and Chunk are compiled only directly before ToArray or ToList (one DefaultIfEm...; 1x Concat is compiled only as the first step over an array with an array second operand, ToArray or ToList (Conca...; 1x Shuffle directly on a source: the BCL copies the source with ToArray (or ToList) and shuffles the copy, so the...; 2x TakeLast emits after the source ends, so it is compiled only directly before ToArray or ToList (BCL fallback o...; 3x after Shuffle only ToArray and ToList are compiled (over a chain, not over a bare source): the BCL answers Cou...; 2x generated helper could not be compiled; 2x unsupported query shape or overload |
 | Conversion | ToList | 1 (+0 Queryable) | 1 | 349 | 339 | 1 | 9 | Compiled + fallback-by-design | ToList; Zip>ToList; Join>ToList; Skip>ToList (+148 more) | 1x Shuffle directly on a source: the BCL copies the source with ToArray (or ToList) and shuffles the copy, so the... |
 | Conversion | ToDictionary | 8 (+0 Queryable) | 8 | 361 | 341 | 9 | 11 | Compiled + fallback-by-design | ToDictionary; Join>ToDictionary; Skip>ToDictionary; Take>ToDictionary (+75 more) | 9x ToDictionary after a stage whose BCL iterator reports a cheap count (partition, concatenation, ordering, ...):... |
 | Conversion | ToHashSet | 2 (+0 Queryable) | 2 | 161 | 161 | 0 | 0 | Compiled | ToHashSet; Zip>ToHashSet; Join>ToHashSet; Order>ToHashSet (+36 more) | - |
@@ -122,7 +122,7 @@ Counted over the `Enumerable` overloads of the pinned SDK. 'Compiled rows' count
 
 | Construct | Corpus rows | Compiled | Fallback | Status |
 |---|---|---|---|---|
-| extension-method call | 8376 | 7844 | 532 | Compiled + fallback-by-design |
+| extension-method call | 8421 | 7889 | 532 | Compiled + fallback-by-design |
 | static call (Enumerable.X(source, ...)) | 5 | 5 | 0 | Compiled |
 | query clause from | 61 | 59 | 2 | Compiled + fallback-by-design |
 | query clause where | 17 | 17 | 0 | Compiled |
@@ -139,7 +139,7 @@ Counted over the `Enumerable` overloads of the pinned SDK. 'Compiled rows' count
 | local function | 1 | 1 | 0 | Compiled |
 | lambda with a block body | 166 | 136 | 30 | Compiled + fallback-by-design |
 | expression-bodied member | 32 | 17 | 15 | Compiled + fallback-by-design |
-| partial type | 8441 | 7906 | 535 | Compiled + fallback-by-design |
+| partial type | 8486 | 7951 | 535 | Compiled + fallback-by-design |
 | top-level statements | 0 | 0 | 0 | no corpus row |
 
 ## Terminal x first stage
@@ -150,17 +150,17 @@ Cells: 664 Compiled, 72 mixed, 23 Fallback by design, 0 Unsupported, 217 without
 
 | Terminal | array | List<T> | IEnumerable<T> | other source | Where | Select | Skip/Take | OrderBy | Distinct | Join | GroupJoin | GroupBy | set | Concat/Zip | Append/Prepend/DefaultIfEmpty/Chunk | other stage |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Count | C3 | C1 | F11 | M16C1F | M60C2F | M67C2F | C53 | C16 | C12 | C35 | M7C2F | C63 | M27C1F | C29 | M62C1F | M56C5F |
-| Count(predicate) | C148 | C3 | C2 | C1 | C3 | C2 | C3 | C5 | C5 | C11 | C2 | C6 | C7 | C3 | C5 | C2 |
+| Count | C3 | C1 | F11 | M16C1F | M63C2F | M67C2F | C53 | C16 | C12 | C35 | M7C2F | C63 | M27C1F | C29 | M62C1F | M56C5F |
+| Count(predicate) | C162 | C3 | C2 | C1 | C3 | C3 | C3 | C5 | C5 | C11 | C2 | C6 | C7 | C3 | C5 | C2 |
 | LongCount | C3 | C1 | F1 | - | C4 | C3 | C1 | C6 | C4 | C12 | C2 | C11 | C6 | C6 | M9C1F | C2 |
 | LongCount(predicate) | C4 | C1 | C1 | - | C1 | C1 | C1 | C5 | C4 | C11 | C2 | C6 | C5 | C2 | C3 | - |
-| Any | C2 | C1 | F1 | - | C31 | C46 | C17 | C13 | C5 | M23C1F | C7 | C21 | C12 | C12 | C26 | M19C2F |
-| Any(predicate) | C130 | C1 | C1 | C3 | C4 | C1 | C1 | C7 | C4 | C11 | C2 | C7 | C6 | C3 | C3 | C1 |
-| All(predicate) | C125 | C1 | C1 | - | C4 | C1 | C1 | C5 | C4 | C12 | C2 | C7 | C5 | C6 | C4 | C1 |
-| First | C4 | C1 | C2 | C5 | M54C2F | C48 | M41C1F | M49C2F | C9 | C27 | C6 | C19 | C17 | C17 | M42C1F | C35 |
-| First(predicate) | C92 | C1 | C1 | C2 | C3 | C1 | C2 | C5 | C4 | C11 | C2 | C6 | C5 | C5 | C7 | C1 |
-| FirstOrDefault | C2 | C1 | C1 | - | C15 | C8 | C6 | C11 | C4 | C12 | C2 | C6 | C7 | C6 | C7 | C5 |
-| FirstOrDefault(predicate) | C120 | C1 | C1 | - | C1 | C1 | C1 | C4 | C4 | C11 | C2 | C6 | C5 | C2 | C3 | - |
+| Any | C2 | C1 | F1 | - | C32 | C46 | C17 | C13 | C5 | M23C1F | C7 | C21 | C12 | C12 | C26 | M19C2F |
+| Any(predicate) | C138 | C1 | C1 | C3 | C4 | C1 | C1 | C7 | C4 | C11 | C2 | C7 | C6 | C3 | C3 | C1 |
+| All(predicate) | C131 | C1 | C1 | - | C4 | C1 | C1 | C5 | C4 | C12 | C2 | C7 | C5 | C6 | C4 | C1 |
+| First | C4 | C1 | C2 | C5 | M56C2F | C48 | M41C1F | M49C2F | C9 | C27 | C6 | C19 | C17 | C17 | M42C1F | C35 |
+| First(predicate) | C95 | C1 | C1 | C2 | C3 | C1 | C2 | C5 | C4 | C11 | C2 | C6 | C5 | C5 | C7 | C1 |
+| FirstOrDefault | C2 | C1 | C1 | - | C16 | C8 | C6 | C11 | C4 | C12 | C2 | C6 | C7 | C6 | C7 | C5 |
+| FirstOrDefault(predicate) | C126 | C1 | C1 | - | C1 | C1 | C1 | C4 | C4 | C11 | C2 | C6 | C5 | C2 | C3 | - |
 | FirstOrDefault(predicate, default) | C2 | C1 | C1 | - | C1 | C1 | C1 | C6 | C4 | C11 | C2 | C6 | C5 | C2 | C3 | - |
 | FirstOrDefault(default) | M1C1F | C1 | C1 | - | C5 | C2 | C1 | C10 | C4 | C11 | C2 | C6 | M4C1F | C2 | M2C2F | - |
 | Last | C3 | C1 | C1 | - | M43C1F | M55C1F | M32C2F | M36C2F | C4 | C23 | C7 | C38 | C12 | C17 | M33C1F | M26C4F |
@@ -359,9 +359,9 @@ Fallback reasons by cell:
 | Enumerable.Aggregate(IEnumerable<TSource>, TAccumulate, Func<TAccumulate, TSource, TAccumulate>, Func<TAccumulate, TResult>) | 43 | 43 | 0 | Compiled |
 | Enumerable.AggregateBy(IEnumerable<TSource>, Func<TSource, TKey>, Func<TKey, TAccumulate>, Func<TAccumulate, TSource, TAccumulate>, IEqualityComparer<TKey>) | 8 | 8 | 0 | Compiled |
 | Enumerable.AggregateBy(IEnumerable<TSource>, Func<TSource, TKey>, TAccumulate, Func<TAccumulate, TSource, TAccumulate>, IEqualityComparer<TKey>) | 33 | 31 | 2 | Compiled + Fallback |
-| Enumerable.All(IEnumerable<TSource>, Func<TSource, bool>) | 179 | 179 | 0 | Compiled |
-| Enumerable.Any(IEnumerable<TSource>) | 239 | 235 | 4 | Compiled + Fallback |
-| Enumerable.Any(IEnumerable<TSource>, Func<TSource, bool>) | 185 | 185 | 0 | Compiled |
+| Enumerable.All(IEnumerable<TSource>, Func<TSource, bool>) | 185 | 185 | 0 | Compiled |
+| Enumerable.Any(IEnumerable<TSource>) | 240 | 236 | 4 | Compiled + Fallback |
+| Enumerable.Any(IEnumerable<TSource>, Func<TSource, bool>) | 193 | 193 | 0 | Compiled |
 | Enumerable.Append(IEnumerable<TSource>, TSource) | 446 | 428 | 18 | Compiled + Fallback |
 | Enumerable.AsEnumerable(IEnumerable<TSource>) | 18 | 17 | 1 | Compiled + Fallback |
 | Enumerable.Average(IEnumerable<TSource>, Func<TSource, decimal>) | 7 | 7 | 0 | Compiled |
@@ -389,8 +389,8 @@ Fallback reasons by cell:
 | Enumerable.Concat(IEnumerable<TSource>, IEnumerable<TSource>) | 593 | 570 | 23 | Compiled + Fallback |
 | Enumerable.Contains(IEnumerable<TSource>, TSource) | 200 | 199 | 1 | Compiled + Fallback |
 | Enumerable.Contains(IEnumerable<TSource>, TSource, IEqualityComparer<TSource>) | 97 | 97 | 0 | Compiled |
-| Enumerable.Count(IEnumerable<TSource>) | 532 | 507 | 25 | Compiled + Fallback |
-| Enumerable.Count(IEnumerable<TSource>, Func<TSource, bool>) | 208 | 208 | 0 | Compiled |
+| Enumerable.Count(IEnumerable<TSource>) | 535 | 510 | 25 | Compiled + Fallback |
+| Enumerable.Count(IEnumerable<TSource>, Func<TSource, bool>) | 223 | 223 | 0 | Compiled |
 | Enumerable.CountBy(IEnumerable<TSource>, Func<TSource, TKey>, IEqualityComparer<TKey>) | 68 | 63 | 5 | Compiled + Fallback |
 | Enumerable.DefaultIfEmpty(IEnumerable<TSource>) | 72 | 71 | 1 | Compiled + Fallback |
 | Enumerable.DefaultIfEmpty(IEnumerable<TSource>, TSource) | 171 | 167 | 4 | Compiled + Fallback |
@@ -407,10 +407,10 @@ Fallback reasons by cell:
 | Enumerable.Except(IEnumerable<TSource>, IEnumerable<TSource>, IEqualityComparer<TSource>) | 5 | 5 | 0 | Compiled |
 | Enumerable.ExceptBy(IEnumerable<TSource>, IEnumerable<TKey>, Func<TSource, TKey>) | 57 | 57 | 0 | Compiled |
 | Enumerable.ExceptBy(IEnumerable<TSource>, IEnumerable<TKey>, Func<TSource, TKey>, IEqualityComparer<TKey>) | 2 | 2 | 0 | Compiled |
-| Enumerable.First(IEnumerable<TSource>) | 384 | 376 | 8 | Compiled + Fallback |
-| Enumerable.First(IEnumerable<TSource>, Func<TSource, bool>) | 148 | 148 | 0 | Compiled |
-| Enumerable.FirstOrDefault(IEnumerable<TSource>) | 93 | 93 | 0 | Compiled |
-| Enumerable.FirstOrDefault(IEnumerable<TSource>, Func<TSource, bool>) | 162 | 162 | 0 | Compiled |
+| Enumerable.First(IEnumerable<TSource>) | 386 | 378 | 8 | Compiled + Fallback |
+| Enumerable.First(IEnumerable<TSource>, Func<TSource, bool>) | 151 | 151 | 0 | Compiled |
+| Enumerable.FirstOrDefault(IEnumerable<TSource>) | 94 | 94 | 0 | Compiled |
+| Enumerable.FirstOrDefault(IEnumerable<TSource>, Func<TSource, bool>) | 168 | 168 | 0 | Compiled |
 | Enumerable.FirstOrDefault(IEnumerable<TSource>, Func<TSource, bool>, TSource) | 46 | 46 | 0 | Compiled |
 | Enumerable.FirstOrDefault(IEnumerable<TSource>, TSource) | 56 | 52 | 4 | Compiled + Fallback |
 | Enumerable.GroupBy(IEnumerable<TSource>, Func<TSource, TKey>) | 467 | 458 | 9 | Compiled + Fallback |
@@ -505,7 +505,7 @@ Fallback reasons by cell:
 | Enumerable.Reverse(TSource[]) | 41 | 41 | 0 | Compiled |
 | Enumerable.RightJoin(IEnumerable<TOuter>, IEnumerable<TInner>, Func<TOuter, TKey>, Func<TInner, TKey>, Func<TOuter, TInner, TResult>) | 111 | 110 | 1 | Compiled + Fallback |
 | Enumerable.RightJoin(IEnumerable<TOuter>, IEnumerable<TInner>, Func<TOuter, TKey>, Func<TInner, TKey>, Func<TOuter, TInner, TResult>, IEqualityComparer<TKey>) | 2 | 2 | 0 | Compiled |
-| Enumerable.Select(IEnumerable<TSource>, Func<TSource, TResult>) | 1939 | 1863 | 76 | Compiled + Fallback |
+| Enumerable.Select(IEnumerable<TSource>, Func<TSource, TResult>) | 1940 | 1864 | 76 | Compiled + Fallback |
 | Enumerable.Select(IEnumerable<TSource>, Func<TSource, int, TResult>) | 6 | 5 | 1 | Compiled + Fallback |
 | Enumerable.SelectMany(IEnumerable<TSource>, Func<TSource, IEnumerable<TCollection>>, Func<TSource, TCollection, TResult>) | 29 | 29 | 0 | Compiled |
 | Enumerable.SelectMany(IEnumerable<TSource>, Func<TSource, IEnumerable<TResult>>) | 188 | 178 | 10 | Compiled + Fallback |
@@ -553,7 +553,7 @@ Fallback reasons by cell:
 | Enumerable.ThenBy(IOrderedEnumerable<TSource>, Func<TSource, TKey>, IComparer<TKey>) | 6 | 6 | 0 | Compiled |
 | Enumerable.ThenByDescending(IOrderedEnumerable<TSource>, Func<TSource, TKey>) | 11 | 10 | 1 | Compiled + Fallback |
 | Enumerable.ThenByDescending(IOrderedEnumerable<TSource>, Func<TSource, TKey>, IComparer<TKey>) | 4 | 4 | 0 | Compiled |
-| Enumerable.ToArray(IEnumerable<TSource>) | 1832 | 1746 | 86 | Compiled + Fallback |
+| Enumerable.ToArray(IEnumerable<TSource>) | 1833 | 1747 | 86 | Compiled + Fallback |
 | Enumerable.ToDictionary(IEnumerable<KeyValuePair<TKey, TValue>>) | 9 | 9 | 0 | Compiled |
 | Enumerable.ToDictionary(IEnumerable<KeyValuePair<TKey, TValue>>, IEqualityComparer<TKey>) | 4 | 4 | 0 | Compiled |
 | Enumerable.ToDictionary(IEnumerable<TSource>, Func<TSource, TKey>) | 191 | 178 | 13 | Compiled + Fallback |
@@ -574,7 +574,7 @@ Fallback reasons by cell:
 | Enumerable.Union(IEnumerable<TSource>, IEnumerable<TSource>, IEqualityComparer<TSource>) | 11 | 9 | 2 | Compiled + Fallback |
 | Enumerable.UnionBy(IEnumerable<TSource>, IEnumerable<TSource>, Func<TSource, TKey>) | 17 | 17 | 0 | Compiled |
 | Enumerable.UnionBy(IEnumerable<TSource>, IEnumerable<TSource>, Func<TSource, TKey>, IEqualityComparer<TKey>) | 3 | 3 | 0 | Compiled |
-| Enumerable.Where(IEnumerable<TSource>, Func<TSource, bool>) | 1229 | 1188 | 41 | Compiled + Fallback |
+| Enumerable.Where(IEnumerable<TSource>, Func<TSource, bool>) | 1236 | 1195 | 41 | Compiled + Fallback |
 | Enumerable.Where(IEnumerable<TSource>, Func<TSource, int, bool>) | 5 | 5 | 0 | Compiled |
 | Enumerable.Zip(IEnumerable<TFirst>, IEnumerable<TSecond>) | 38 | 38 | 0 | Compiled |
 | Enumerable.Zip(IEnumerable<TFirst>, IEnumerable<TSecond>, Func<TFirst, TSecond, TResult>) | 85 | 78 | 7 | Compiled + Fallback |
