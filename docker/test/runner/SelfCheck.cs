@@ -242,6 +242,7 @@ internal static partial class SelfCheck
         TripwireChecks();
         WorkflowChecks();
         RestoreChecks();
+        InstrChecks();
     }
 
     // A synthetic little-endian ELF64 file: the headers, optionally a PT_INTERP, a PT_DYNAMIC with the given number of DT_NEEDED entries, and a DT_NULL.
