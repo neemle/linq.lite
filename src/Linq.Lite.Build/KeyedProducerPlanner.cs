@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 // Dictionary (the key selector, then GetValueRefOrAddDefault, then the checked increment or the accumulator; the seed selector only for a new key) while the source enumerator stays open, and then yields the
 // dictionary's entries in its own order; the source enumerator is disposed when the result enumeration ends or is disposed. Each enumeration of the result starts over. What changes is that the lambdas of the
 // call are inlined into the method (LambdaInliner) and no delegate invocation is left per element. The rest of the chain is planned as an ordinary chain over this call (QueryPlanner.TryRewrite).
-// Shapes that are not matched keep the BCL with a designed reason: a source or an argument that is itself a query, a generic method or an anonymous type, a checked or expression-tree context, named or ref arguments.
+// Shapes that are not matched keep the BCL with a designed reason: a generic method or an anonymous type, a checked or expression-tree context, named or ref arguments.
 internal static class KeyedProducerPlanner
 {
     private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat;
@@ -24,7 +24,7 @@ internal static class KeyedProducerPlanner
         replacement = null; helper = null; reason = string.Empty;
         if (model.GetSymbolInfo(call).Symbol is not IMethodSymbol method || !IsProducer(method)) { reason = "unsupported query shape or overload"; return false; }
         var name = method.Name;
-        string Declined(string why) => $"{name} is compiled over a source and arguments that are not queries themselves, in a method without type parameters, outside a checked context and an expression tree: {why} (BCL fallback)";
+        string Declined(string why) => $"{name} is compiled in a method without type parameters, over types that can be named, outside a checked context and an expression tree: {why} (BCL fallback)";
         var reduced = method.ReducedFrom != null;
         ExpressionSyntax receiver;
         List<ArgumentSyntax> args;
