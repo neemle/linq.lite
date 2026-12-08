@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 // Dictionary (the key selector, then GetValueRefOrAddDefault, then the checked increment or the accumulator; the seed selector only for a new key) while the source enumerator stays open, and then yields the
 // dictionary's entries in its own order; the source enumerator is disposed when the result enumeration ends or is disposed. Each enumeration of the result starts over. What changes is that the lambdas of the
 // call are inlined into the method (LambdaInliner) and no delegate invocation is left per element. The rest of the chain is planned as an ordinary chain over this call (QueryPlanner.TryRewrite).
-// Shapes that are not matched keep the BCL with a designed reason: a source or an argument that is itself a query, a generic method or an anonymous type, a checked or expression-tree context, named or ref arguments.
+// Shapes that are not matched keep the BCL with a designed reason: a generic method or an anonymous type, a checked or expression-tree context, named or ref arguments.
 internal static class KeyedProducerPlanner
 {
     private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat;
@@ -22,7 +22,7 @@ internal static class KeyedProducerPlanner
         replacement = null; helper = null; reason = string.Empty;
         if (model.GetSymbolInfo(call).Symbol is not IMethodSymbol method || !IsProducer(method)) { reason = "unsupported query shape or overload"; return false; }
         var name = method.Name;
-        string Declined(string why) => $"{name} is compiled over a source and arguments that are not queries themselves, in a method without type parameters, outside a checked context and an expression tree: {why} (BCL fallback)";
+        string Declined(string why) => $"{name} is compiled in a method without type parameters, over types that can be named, outside a checked context and an expression tree: {why} (BCL fallback)";
         var reduced = method.ReducedFrom != null;
         ExpressionSyntax receiver;
         List<ArgumentSyntax> args;
@@ -71,8 +71,9 @@ internal static class KeyedProducerPlanner
         bool ContainsAnonymous(ITypeSymbol type) => type.IsAnonymousType || type is IArrayTypeSymbol array && ContainsAnonymous(array.ElementType) || type is INamedTypeSymbol named && named.TypeArguments.Any(ContainsAnonymous);
         var generic = typeParameters.Count + anonymousTypes.Count == 0 ? "" : "<" + string.Join(", ", typeParameters.Keys.Concat(anonymousTypes.Values)) + ">";
         var constraints = string.Join(" ", anonymousTypes.Values.Select(n => $"where {n} : class").Concat(typeParameters.Values.Select(Constraints).Where(c => c.Length != 0)));
-        bool Query(SyntaxNode node) => node.DescendantNodesAndSelf().Any(n => n is QueryExpressionSyntax || n is InvocationExpressionSyntax invocation && QueryPlanner.IsFrameworkLinq(model.GetSymbolInfo(invocation).Symbol));
-        if (Query(receiver) || args.Any(a => a.Expression is not LambdaExpressionSyntax && Query(a.Expression))) { reason = Declined("the source or an argument is itself a query"); return false; }
+
+        // The source and the non-lambda arguments are evaluated at the call, in the order of the BCL call, whatever they are made of (a query that is a source is the iterator the BCL would read): their text is the call-site text, which is the
+        // rewritten text for a nested terminal query.
         if (name == "CountBy" ? parameters.Length is < 1 or > 2 : parameters.Length is < 3 or > 4) { reason = Declined("the overload is not one of the framework's"); return false; }
 
         string Constraints(ITypeParameterSymbol tp)
@@ -105,7 +106,7 @@ internal static class KeyedProducerPlanner
         var inliner = new LambdaInliner(model, TypeName);
         // Everything the three generated methods share, as explicit parameters (no closure: an iterator that captured variables would allocate one more object than the BCL's iterator).
         var common = new List<string>();
-        var arguments = new List<string> { receiver.ToString() };
+        var arguments = new List<string> { QueryPlanner.SourceText(receiver) };
         var checks = new StringBuilder();
         var inlinedCaptures = 0;
         var captureParameters = new List<string>();
@@ -127,7 +128,7 @@ internal static class KeyedProducerPlanner
                 }
             }
             common.Add($"{TypeName(parameter.Type)} __arg0_{a}");
-            arguments.Add(args[a].Expression.ToString());
+            arguments.Add(QueryPlanner.SourceText(args[a].Expression));
         }
         // The BCL checks its arguments in this order when the method is called; an inlined lambda is never null.
         checks.Append("global::System.ArgumentNullException.ThrowIfNull(__source, \"source\"); ");
