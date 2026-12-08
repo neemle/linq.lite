@@ -55,6 +55,11 @@ internal static partial class Program
         var calls = 0;
         Outcome("b11-join-impure-inner-key", () => { calls = 0; var r = small.Join(small2, x => x, y => { calls++; return y; }, (x, y) => x + y).ToArray(); return Show(r) + "/" + calls; });
         Outcome("b11-join-key-selector-negative", () => Show(small.Join(small2, x => -x, y => -y, (x, y) => x + y).ToArray()));
+        var third = new[] { 2, 4, 4, 9, 1 };
+        Outcome("b11-join-two-joins", () => Show(small.Join(small2, x => x, y => y, (x, y) => x * 10 + y).Join(third, v => v % 7, z => z, (v, z) => v + z).ToArray()));
+        Outcome("b11-join-two-joins-count", () => Show(small.Join(small2, x => x, y => y, (x, y) => x * 10 + y).Join(third, v => v % 7, z => z, (v, z) => v + z).Count()));
+        Outcome("b11-join-then-groupjoin", () => Show(small.Join(small2, x => x, y => y, (x, y) => x + y).GroupJoin(third, v => v % 5, z => z, (v, zs) => v * 100 + zs.Count()).ToArray()));
+        Outcome("b11-join-where-join", () => Show(small.Where(x => x > 1).Join(small2, x => x, y => y, (x, y) => x * 10 + y).Join(third, v => v % 7, z => z, (v, z) => v + z).ToArray()));
         Outcome("b11-join-captured", () => { var shift = 3; return Show(small.Join(small2, x => x + shift, y => y + shift, (x, y) => x + y).ToArray()); });
     }
 
