@@ -221,3 +221,47 @@ internal static class GenericDifferential
         return found;
     }
 }
+
+/// <summary>A comparer of equality the interpreter can call without knowing the type argument: the test-side stand-in of an `IEqualityComparer&lt;T&gt;` value.</summary>
+internal interface IBoxedEquality
+{
+    bool EqualsBoxed(object? left, object? right);
+
+    int HashBoxed(object? value);
+}
+
+internal sealed class TracedEquality<T>(List<string> trace) : IEqualityComparer<T>, IBoxedEquality
+{
+    public bool Equals(T? left, T? right)
+    {
+        trace.Add($"e({left},{right})");
+        return EqualityComparer<T>.Default.Equals(left, right);
+    }
+
+    public int GetHashCode(T value)
+    {
+        trace.Add($"h({value})");
+        return EqualityComparer<T>.Default.GetHashCode(value!);
+    }
+
+    public bool EqualsBoxed(object? left, object? right) => Equals((T?)left, (T?)right);
+
+    public int HashBoxed(object? value) => GetHashCode((T)value!);
+}
+
+internal sealed class DefaultBoxedEquality : IBoxedEquality
+{
+    public static readonly DefaultBoxedEquality Instance = new();
+
+    public bool EqualsBoxed(object? left, object? right) => Equals(left, right);
+
+    public int HashBoxed(object? value) => value?.GetHashCode() ?? 0;
+}
+
+/// <summary>The boxed comparer as the `IEqualityComparer&lt;object&gt;` of the interpreter's sets and dictionaries.</summary>
+internal sealed class BoxedEqualityAdapter(IBoxedEquality inner) : IEqualityComparer<object?>
+{
+    public new bool Equals(object? left, object? right) => inner.EqualsBoxed(left, right);
+
+    public int GetHashCode(object? value) => inner.HashBoxed(value);
+}

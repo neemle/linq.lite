@@ -216,18 +216,20 @@ internal static class RulesDifferential
     {
         string answer;
         try { answer = Text(run()); }
-        catch (ArgumentNullException) { answer = "ArgumentNullException"; }
+        catch (ArgumentNullException exception) { answer = "ArgumentNullException:" + exception.ParamName; }
         catch (ArgumentOutOfRangeException) { answer = "ArgumentOutOfRangeException"; }
         catch (InvalidOperationException) { answer = "InvalidOperationException"; }
         catch (IndexOutOfRangeException) { answer = "IndexOutOfRangeException"; }
         catch (OverflowException) { answer = "OverflowException"; }
+        catch (ArgumentException exception) { answer = "ArgumentException:" + exception.GetType().Name; }
         return new Differential.Outcome(answer, string.Join(" ", trace));
     }
 
-    private static string Text(object? value) => value switch
+    internal static string Text(object? value) => value switch
     {
         null => "null",
-        IEnumerable<int> items => "[" + string.Join(",", items) + "]",
+        string text => text,
+        System.Collections.IEnumerable items => "[" + string.Join(",", items.Cast<object?>().Select(Text)) + "]",
         double number => number.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
         float number => number.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
         decimal number => number.ToString(System.Globalization.CultureInfo.InvariantCulture),

@@ -59,7 +59,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             var terminal = spine[^1];
             if (!PlanReader.Terminals.Contains(terminal.Method.Name)) return $"{terminal.Method.Name} is not a terminal of the chain";
             // What has no plan record is refused by name before anything is read, so a nested unit is never made for a chain that cannot be modelled.
-            if (terminal.Method.Name is not ("Count" or "Any" or "All" or "Single" or "SingleOrDefault" or "MinBy" or "MaxBy" or "Aggregate" or "Sum" or "Average" or "Min" or "Max" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList")) return $"the terminal {terminal.Method.Name} has no plan record yet";
+            if (terminal.Method.Name is not ("Count" or "Any" or "All" or "Single" or "SingleOrDefault" or "MinBy" or "MaxBy" or "Aggregate" or "Sum" or "Average" or "Min" or "Max" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList" or "ToHashSet" or "ToDictionary" or "SequenceEqual")) return terminal.Method.Name == "ToLookup" ? "ToLookup: it returns the BCL's Lookup, which needs the Runtime Lookup and Grouping of design 10.3b (lane B, B4 and B5); the old planner keeps it" : $"the terminal {terminal.Method.Name} has no plan record yet";
             if (spine.Take(spine.Count - 1).FirstOrDefault(s => s.Method.Name is not ("Where" or "Select")) is { Method: { } unmodelled }) return $"the operator {unmodelled.Name} has no plan record yet";
             if (spine.Any(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method)))) return $"{spine.First(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method))).Method.Name} is not generic in its source";
             var types = new TypeCatalog();
@@ -269,6 +269,37 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             return new ExtremeByT(method.Name == "MaxBy", keyType, keyAcceptsNull, elementAcceptsNull, selector, comparer);
         }
 
+        private static bool IsEqualityComparer(ITypeSymbol type) => type is INamedTypeSymbol { OriginalDefinition.Name: "IEqualityComparer", TypeArguments.Length: 1 };
+
+        private static bool IsSelector(ITypeSymbol type) => type is INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: 1 } };
+
+        // ToDictionary(keySelector[, comparer]) and ToDictionary(keySelector, elementSelector[, comparer]); the forms over pairs are the Dictionary constructor.
+        private Terminal? ReadToDictionary(IMethodSymbol method, List<ArgumentSyntax> written, IReadOnlyList<IParameterSymbol> parameters, ElementType input, LambdaSlots slots, TypeCatalog types, List<CallArgument> arguments)
+        {
+            if (parameters.Count == 0 || !IsSelector(parameters[0].Type) || parameters.Count != written.Count) return Fail<Terminal>("ToDictionary: the forms over pairs are the Dictionary constructor, which has no rule yet (the old planner keeps them)");
+            var key = types.Element(method.TypeArguments[1]);
+            var keySelector = slots.Read(written[0], parameters[0], input, key, false, out var failure);
+            if (keySelector == null) return Fail<Terminal>($"ToDictionary: {failure}");
+            var at = 1;
+            ElementType? value = null;
+            LambdaSlot? elementSelector = null;
+            if (written.Count > at && IsSelector(parameters[at].Type))
+            {
+                value = types.Element(method.TypeArguments[2]);
+                elementSelector = slots.Read(written[at], parameters[at], input, value, false, out failure);
+                if (elementSelector == null) return Fail<Terminal>($"ToDictionary: {failure}");
+                at++;
+            }
+            ValueSlot? comparer = null;
+            if (written.Count > at)
+            {
+                if (written.Count != at + 1 || !IsEqualityComparer(parameters[at].Type)) return Fail<Terminal>("ToDictionary: the overload is not one of ToCollection.cs");
+                arguments.Add(new TextArgument(written[at].Expression.ToString()));
+                comparer = new ValueSlot("comparer", new ElementType("global::System.Collections.Generic.IEqualityComparer<" + key.Display + ">"));
+            }
+            return new ToDictionaryT(key, value ?? input, keySelector, elementSelector, comparer);
+        }
+
         // Aggregate(func), Aggregate(seed, func), Aggregate(seed, func, resultSelector).
         private Terminal? ReadAggregate(IMethodSymbol method, List<ArgumentSyntax> written, IReadOnlyList<IParameterSymbol> parameters, ElementType input, LambdaSlots slots, TypeCatalog types, List<CallArgument> arguments)
         {
@@ -341,6 +372,27 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
                             fallback = new ValueSlot("defaultValue", input);
                         }
                         return new SingleT(method.Name == "SingleOrDefault", matched, fallback);
+                    }
+                case "ToHashSet":
+                    {
+                        if (written.Count > 1 || written.Count == 1 && !IsEqualityComparer(parameters[0].Type)) return Fail<Terminal>("ToHashSet: the overload is not one of ToCollection.cs");
+                        if (written.Count == 0) return new ToHashSetT();
+                        arguments.Add(new TextArgument(written[0].Expression.ToString()));
+                        return new ToHashSetT(new ValueSlot("comparer", new ElementType("global::System.Collections.Generic.IEqualityComparer<" + input.Display + ">")));
+                    }
+                case "ToDictionary":
+                    return ReadToDictionary(method, written, parameters, input, slots, types, arguments);
+                case "SequenceEqual":
+                    {
+                        if (written.Count is < 1 or > 2 || parameters.Count != written.Count || written.Count == 2 && !IsEqualityComparer(parameters[1].Type)) return Fail<Terminal>("SequenceEqual: the overload is not one of SequenceEqual.cs");
+                        arguments.Add(new TextArgument(written[0].Expression.ToString()));
+                        ValueSlot? comparer = null;
+                        if (written.Count == 2)
+                        {
+                            arguments.Add(new TextArgument(written[1].Expression.ToString()));
+                            comparer = new ValueSlot("comparer", new ElementType("global::System.Collections.Generic.IEqualityComparer<" + input.Display + ">"));
+                        }
+                        return new SequenceEqualT(new ValueSlot("second", new ElementType("global::System.Collections.Generic.IEnumerable<" + input.Display + ">")), comparer);
                     }
                 case "MinBy" or "MaxBy":
                     return ReadExtremeBy(method, written, parameters, input, slots, types, arguments);

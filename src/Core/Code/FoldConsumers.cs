@@ -25,6 +25,8 @@ internal static class FoldConsumers
         ConsumeLast last => Last(state, last),
         ConsumeElementAt at => ElementAt(state, at),
         ConsumeContains contains => Contains(state, contains),
+        ConsumeToHashSet hashSet => ToHashSet(state, hashSet),
+        ConsumeToDictionary dictionary => ToDictionary(state, dictionary),
         ConsumeToArray => ToCollection(state, array: true),
         ConsumeToList => ToCollection(state, array: false),
         _ => throw new ArgumentException("unknown consumer", nameof(consumer)),
@@ -212,6 +214,39 @@ internal static class FoldConsumers
         if (consume.KeyAcceptsNull) after.Add(new If(new IsNull(new LocalRef(key)), [new Return(new LocalRef(firstValue))], []));
         after.Add(new Return(new LocalRef(value)));
         return Plain(consume.Element, [.. after]);
+    }
+
+    // ToCollection.cs `ToHashSet`: `new HashSet<T>(source, comparer)` adds the items of the source in order (UnionWith: a foreach over the source and an add of each item, the duplicates dropped by the set's own comparer calls).
+    private static ProducerFold.Tail ToHashSet(ProducerFold.FoldState state, ConsumeToHashSet consume)
+    {
+        var set = state.Builder.NewLocal("set", new TypeRef("global::System.Collections.Generic.HashSet<" + consume.Element.Display + ">"));
+        state.Before.Add(state.Builder.DeclareLocal(set, new NewHashSet(consume.Element, consume.Comparer)));
+        state.Body.Add(new SetAdd(set, state.Current));
+        // The constructor trims a set that holds far fewer items than its capacity (`_entries.Length / _count > ShrinkThreshold`, the threshold is 3), which the capacity of the result shows.
+        var count = new ReadCount(new LocalRef(set), SourceKind.List);
+        var sparse = new Binary(BinaryOp.And, new Binary(BinaryOp.Greater, count, new IntConst(0)), new Binary(BinaryOp.Greater, new Binary(BinaryOp.Divide, new SetCapacity(set), count), new IntConst(3)));
+        return Plain(new TypeRef("global::System.Collections.Generic.HashSet<" + consume.Element.Display + ">"), new If(sparse, [new SetTrim(set)], []), new Return(new LocalRef(set)));
+    }
+
+    // ToCollection.cs `ToDictionary`: the capacity is the count that `TryGetNonEnumeratedCount` gives without enumerating (none: 0), and a count of zero answers an empty dictionary without enumerating at all; then `d.Add(keySelector(item), elementSelector(item))`.
+    private static ProducerFold.Tail ToDictionary(ProducerFold.FoldState state, ConsumeToDictionary consume)
+    {
+        var type = new TypeRef($"global::System.Collections.Generic.Dictionary<{consume.Key.Display}, {consume.Value.Display}>");
+        var prologue = new List<Stmt>();
+        Expr? capacity = null;
+        if (consume.EmptyCount != null)
+        {
+            var count = state.Builder.NewLocal("capacity", IntType);
+            prologue.Add(state.Builder.DeclareLocal(count, consume.EmptyCount));
+            prologue.Add(new If(new Binary(BinaryOp.Equal, new LocalRef(count), new IntConst(0)), [new Return(new NewDictionary(consume.Key, consume.Value, null, consume.Comparer))], []));
+            capacity = new LocalRef(count);
+        }
+        var dictionary = state.Builder.NewLocal("dictionary", type);
+        state.Before.Add(state.Builder.DeclareLocal(dictionary, new NewDictionary(consume.Key, consume.Value, capacity, consume.Comparer)));
+        var key = new CallSlot(consume.KeySelector, [state.Current]);
+        Expr value = consume.ElementSelector is { } element ? new CallSlot(element, [state.Current]) : state.Current;
+        state.Body.Add(new DictionaryAdd(dictionary, key, value));
+        return new([.. prologue], [new Return(new LocalRef(dictionary))], [], type);
     }
 
     // Aggregate.cs: the seed (or the first item) is the result, `result = func(result, item)` for each item, then the result selector on the result.

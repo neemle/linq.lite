@@ -185,6 +185,8 @@ internal static class VectorElisionTests
         EnumerateLoop loop => loop with { Body = [.. loop.Body.Select(s => Rewrite(s, change))] },
         TryFinally guarded => guarded with { Body = [.. guarded.Body.Select(s => Rewrite(s, change))] },
         Return { Value: { } value } => new Return(Deep(value, change)),
+        DictionaryAdd add => add with { Key = Deep(add.Key, change), Value = Deep(add.Value, change) },
+        SetAdd add => add with { Value = Deep(add.Value, change) },
         _ => statement,
     };
 

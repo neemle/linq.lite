@@ -20,6 +20,14 @@ public sealed partial class ComposerLowering
         ConvertTo conversion => new CsExpression(ExpressionKind.Cast, "", new[] { Lower(conversion.Value) }) { Type = Type(conversion.To) },
         CompareBy compare => Lower(compare.Comparer).Member("Compare").Call(Lower(compare.Left), Lower(compare.Right)),
         ComparerOr comparer => LowerComparer(comparer),
+        EqualsBy equal => Lower(equal.Comparer).Member("Equals").Call(Lower(equal.Left), Lower(equal.Right)),
+        AsType asType => new CsExpression(ExpressionKind.As, "", new[] { Lower(asType.Value) }) { Type = Type(asType.Type) },
+        GetEnumeratorOf enumerator => new CsExpression(ExpressionKind.Parenthesized, "", new[] { new CsExpression(ExpressionKind.Cast, "", new[] { Lower(enumerator.Source) }) { Type = Cs.RawType($"global::System.Collections.Generic.IEnumerable<{enumerator.Element.Display}>") } }).Member("GetEnumerator").Call(),
+        SetCapacity capacity => Cs.Id(LocalName(capacity.Set)).Member("EnsureCapacity").Call(Cs.Literal(0)),
+        MoveNextOf next => Cs.Id(LocalName(next.Enumerator)).Member("MoveNext").Call(),
+        CurrentOf current => Cs.Id(LocalName(current.Enumerator)).Member("Current"),
+        NewHashSet set => new CsExpression(ExpressionKind.New, "", set.Comparer == null ? System.Array.Empty<CsExpression>() : new[] { Lower(set.Comparer) }) { Type = Cs.RawType($"global::System.Collections.Generic.HashSet<{set.Element.Display}>") },
+        NewDictionary dictionary => new CsExpression(ExpressionKind.New, "", new[] { dictionary.Capacity, dictionary.Comparer }.Where(a => a != null).Select(a => Lower(a!)).ToArray()) { Type = Cs.RawType($"global::System.Collections.Generic.Dictionary<{dictionary.Key.Display}, {dictionary.Value.Display}>") },
         IsNull isNull => new CsExpression(ExpressionKind.Is, "", new[] { Lower(isNull.Value) }) { Pattern = isNull.Negated ? Cs.NotPattern(Cs.ConstantPattern(Cs.Literal(null))) : Cs.ConstantPattern(Cs.Literal(null)) },
         HasValue has => Lower(has.Value).Member("HasValue"),
         ValueOrDefault value => Lower(value.Value).Member("GetValueOrDefault").Call(),
@@ -44,7 +52,7 @@ public sealed partial class ComposerLowering
 
     private CsExpression LowerComparer(ComparerOr comparer)
     {
-        var standard = Cs.RawExpression($"global::System.Collections.Generic.Comparer<{comparer.Type.Display}>.Default");
+        var standard = Cs.RawExpression($"global::System.Collections.Generic.{(comparer.Equality ? "EqualityComparer" : "Comparer")}<{comparer.Type.Display}>.Default");
         return comparer.Comparer == null ? standard : Cs.Binary(CsOperator.Coalesce, Lower(comparer.Comparer), standard);
     }
 

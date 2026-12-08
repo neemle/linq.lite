@@ -120,6 +120,9 @@ internal static class PlanTests
             ("a.Max(x => x.ToString())", t => t is ExtremeT { Max: true, Type.Display: "string", Selector.Output.Display: "string" }), ("a.Min(x => (char)x)", t => t is ExtremeT { Max: false, Type.Display: "char", AcceptsNull: false, Selector: not null }), ("a.Max(x => (short)x)", t => t is ExtremeT { Type.Display: "short", Selector: not null }),
             ("a.MinBy(x => x % 3)", t => t is ExtremeByT { Max: false, Key.Display: "int", KeyAcceptsNull: false, ElementAcceptsNull: false, Comparer: null }), ("a.MaxBy(x => x.ToString(), StringComparer.Ordinal)", t => t is ExtremeByT { Max: true, Key.Display: "string", KeyAcceptsNull: true, Comparer.Name: "comparer" }),
             ("a.Select(x => x.ToString()).MinBy(s => s.Length)", t => t is ExtremeByT { ElementAcceptsNull: true, KeyAcceptsNull: false }), ("a.MaxBy(x => (int?)x)", t => t is ExtremeByT { Key.Display: "int?", KeyAcceptsNull: true }),
+            ("a.Where(x => x > 1).ToHashSet()", t => t is ToHashSetT { Comparer: null }), ("a.Select(x => x.ToString()).ToHashSet(StringComparer.Ordinal)", t => t is ToHashSetT { Comparer.Name: "comparer" }),
+            ("a.ToDictionary(x => x % 3)", t => t is ToDictionaryT { Key.Display: "int", Value.Display: "int", ElementSelector: null, Comparer: null }), ("a.ToDictionary(x => x.ToString(), x => x * 2)", t => t is ToDictionaryT { Key.Display: "string", Value.Display: "int", ElementSelector: not null, Comparer: null }),
+            ("a.ToDictionary(x => x, x => x.ToString(), EqualityComparer<int>.Default)", t => t is ToDictionaryT { Value.Display: "string", ElementSelector: not null, Comparer.Name: "comparer" }), ("a.ToDictionary(x => x.ToString(), StringComparer.Ordinal)", t => t is ToDictionaryT { Key.Display: "string", ElementSelector: null, Comparer: not null }),
             ("a.Aggregate((s, x) => s + x)", t => t is AggregateT { Seed: null, ResultSelector: null, Func: { Input.Display: "int", Input2.Display: "int", Output.Display: "int" } }), ("a.Aggregate(limit, (s, x) => s + x)", t => t is AggregateT { Seed.Name: "seed", ResultSelector: null, Func.Input2.Display: "int" }),
             ("a.Aggregate(\"\", (s, x) => s + x, s => s.Length)", t => t is AggregateT { Seed: { Type.Display: "string" }, Func: { Input.Display: "string", Input2.Display: "int", Output.Display: "string" }, ResultSelector: { Input.Display: "string", Output.Display: "int" } }),
         ];
@@ -127,6 +130,11 @@ internal static class PlanTests
         {
             var unit = Set(call).Outer;
             Harness.Require(expected(unit.Plan.Terminal), call + " is " + unit.Plan.Terminal);
+        }
+        foreach (var (call, expected) in new (string, Func<Terminal, bool>)[] { ("e.SequenceEqual(a)", t => t is SequenceEqualT { Second.Name: "second", Comparer: null }), ("e.SequenceEqual(a, EqualityComparer<int>.Default)", t => t is SequenceEqualT { Comparer.Name: "comparer" }) })
+        {
+            var unit = Set(call, "IEnumerable<int> e, int[] a").Outer;
+            Harness.Require(expected(unit.Plan.Terminal) && unit.Arguments.Select(Text).First() == "e", call + " is " + unit.Plan.Terminal);
         }
         var contains = Set("e.Contains(limit)", "IEnumerable<int> e, int limit").Outer;
         Harness.Require(contains.Plan.Terminal is ContainsT { Value: { Name: "value", Type.Display: "int" } } && contains.Arguments.Select(Text).SequenceEqual(["e", "limit"]), "Contains takes its value after the source");
@@ -159,7 +167,7 @@ internal static class PlanTests
     {
         (string Call, string Fragment)[] rows =
         [
-            ("a.Skip(1).Count()", "Skip"), ("a.Where(x => x > 1).Take(2).ToArray()", "Take"), ("a.Aggregate(Add)", "Aggregate"), ("a.Aggregate(0, Add)", "Aggregate"), ("a.MinBy(Even2)", "MinBy"), ("a.Min(Even2)", "Min"), ("a.Single(Even)", "Single"), ("a.LongCount()", "LongCount"),
+            ("a.Skip(1).Count()", "Skip"), ("a.Where(x => x > 1).Take(2).ToArray()", "Take"), ("a.Aggregate(Add)", "Aggregate"), ("a.ToLookup(x => x)", "Runtime Lookup"), ("a.ToDictionary(Even2)", "ToDictionary"), ("a.Select(x => new KeyValuePair<int, int>(x, x)).ToDictionary()", "pairs"), ("a.Skip(1).ToHashSet()", "Skip"), ("a.Aggregate(0, Add)", "Aggregate"), ("a.MinBy(Even2)", "MinBy"), ("a.Min(Even2)", "Min"), ("a.Single(Even)", "Single"), ("a.LongCount()", "LongCount"),
             ("a.Where((x, i) => x > i).Count()", "Where"), ("a.Select((x, i) => x + i).Count()", "Select"), ("a.Where(Even).Count()", "Where"), ("a.Count(Even)", "Count"), ("a.All(Even)", "All"),
             ("a.FirstOrDefault(5)", "FirstOrDefault"), ("a.ElementAt(^1)", "ElementAt"), ("e.Contains(1, null)", "Contains"), ("a.Where(predicate: x => x > 1).Count()", "Where"),
             ("a.OrderBy(x => x).ToArray()", "OrderBy"), ("a.AsEnumerable().Count()", "AsEnumerable"),
@@ -209,7 +217,7 @@ internal static class PlanTests
         var twice = Set("a.Where(x => x > 1).ToArray().Where(x => x < 9).ToList().Select(x => x + 1).Count()");
         Harness.Require(twice.Units.Length == 3 && twice.Units.Select(u => u.Site).Distinct().Count() == 3 && twice.Units[0].Plan.Terminal is ToArrayT && twice.Units[1].Plan.Terminal is ToListT && twice.Outer.Plan.Source is ListSource, "two nested terminals give three units, inner first, each class from its static type");
         Harness.Require(twice.Units[0].Site.IsNested && twice.Units[1].Site.IsNested && !twice.Outer.Site.IsNested, "only the inner ones are nested");
-        Harness.Require(Why("a.Select(x => x).ToHashSet().Where(x => x > 1).Count()").Contains("ToHashSet", StringComparison.Ordinal), "a nested terminal without a plan record is out of scope with its name");
+        Harness.Require(Why("a.Select(x => x).ToLookup(x => x).Where(x => x.Key > 1).Count()").Contains("ToLookup", StringComparison.Ordinal), "a nested terminal without a plan record is out of scope with its name");
         var compiled = SiteCompiler.CompileAll(set);
         Harness.Require(compiled.Compiled && compiled.Units.Length == 2 && compiled.Failure == null, "both units compile");
         var declined = SiteCompiler.CompileAll(Set("s.Where(x => x > 1).ToArray().Select(x => x + 1).Count()", "ICollection<int> s"));

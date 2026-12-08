@@ -24,8 +24,12 @@ internal sealed class AnswerContext
             ExtremeByT { Comparer: { } comparer } => builder.AddParameter(comparer.Name, new TypeRef(comparer.Type.Display)),
             AggregateT { Seed: { } seed } => builder.AddParameter(seed.Name, new TypeRef(seed.Type.Display)),
             SingleT { Default: { } fallback } => builder.AddParameter(fallback.Name, new TypeRef(fallback.Type.Display)),
+            ToHashSetT { Comparer: { } comparer } => builder.AddParameter(comparer.Name, new TypeRef(comparer.Type.Display)),
+            ToDictionaryT { Comparer: { } comparer } => builder.AddParameter(comparer.Name, new TypeRef(comparer.Type.Display)),
+            SequenceEqualT second => builder.AddParameter(second.Second.Name, new TypeRef(second.Second.Type.Display)),
             _ => null,
         };
+        Value2 = plan.Terminal is SequenceEqualT { Comparer: { } equality } ? builder.AddParameter(equality.Name, new TypeRef(equality.Type.Display)) : null;
     }
 
     internal ProgramBuilder Builder { get; }
@@ -35,6 +39,11 @@ internal sealed class AnswerContext
     internal Parameter Source { get; }
 
     internal Parameter? Value { get; }
+
+    /// <summary>The second value of the terminal (the comparer of SequenceEqual, which follows the second sequence).</summary>
+    internal Parameter? Value2 { get; }
+
+    internal Expr? Value2Ref => Value2 == null ? null : new ParameterRef(Value2);
 
     internal Expr SourceRef => new ParameterRef(Source);
 

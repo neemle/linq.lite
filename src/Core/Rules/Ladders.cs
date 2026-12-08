@@ -39,6 +39,8 @@ internal static class Ladders
         ExtremeT t => (Streams.Fold(c, top, ListAccess.Enumerator, GenericConsumer(c, t), map: t.Selector), ExtremeRung(t) + ": the loop over the iterator's enumerator"),
         ExtremeByT t => (Streams.Fold(c, top, ListAccess.Enumerator, ExtremeByConsumer(c, t, AnswerContext.T(top.Output))), (t.Max ? "MaxBy" : "MinBy") + ": the loop over the iterator's enumerator"),
         AggregateT t => (Streams.Fold(c, top, ListAccess.Enumerator, AggregateConsumer(c, t, top.Output)), "Aggregate: the loop over the iterator's enumerator"),
+        ToHashSetT t => (Streams.Fold(c, top, ListAccess.Enumerator, new ConsumeToHashSet(AnswerContext.T(top.Output), t.Comparer == null ? null : c.ValueRef)), "ToHashSet: new HashSet(source), the enumerator of the iterator"),
+        ToDictionaryT t => (Streams.Fold(c, top, ListAccess.Enumerator, DictionaryConsumer(c, t, top.IsIndexedSelect ? new ReadCount(c.SourceRef, top.IsArray ? SourceKind.Array : SourceKind.List) : null)), "ToDictionary: " + (top.IsIndexedSelect ? "the cheap count of the iterator, then the enumerator" : "no cheap count, the enumerator of the iterator")),
         ToArrayT => ToCollection(c, top, array: true),
         ToListT => ToCollection(c, top, array: false),
         _ => throw new RuleStop(null, "the terminal is not registered"),
@@ -78,6 +80,9 @@ internal static class Ladders
 
     private static Consumer ExtremeByConsumer(AnswerContext c, ExtremeByT t, TypeRef element) =>
         new ConsumeExtremeBy(t.Max, t.KeySelector.Id, AnswerContext.T(t.Key), element, t.KeyAcceptsNull, t.ElementAcceptsNull, t.Comparer == null ? null : c.ValueRef);
+
+    private static Consumer DictionaryConsumer(AnswerContext c, ToDictionaryT t, Expr? count) =>
+        new ConsumeToDictionary(t.KeySelector.Id, t.ElementSelector?.Id, AnswerContext.T(t.Key), AnswerContext.T(t.Value), t.Comparer == null ? null : c.ValueRef, count);
 
     private static Consumer AggregateConsumer(AnswerContext c, AggregateT t, ElementType item)
     {
@@ -159,6 +164,8 @@ internal static class Ladders
         // Min, Max, MinBy and MaxBy of a generic type take no span: the BCL loops over the enumerator of the source whatever class it has, as it does for the selector forms above.
         if (c.Plan.Terminal is ExtremeT extreme) return (BareFold(c, GenericConsumer(c, extreme), extreme.Selector), ExtremeRung(extreme) + ": the loop over the source");
         if (c.Plan.Terminal is ExtremeByT by) return (BareFold(c, ExtremeByConsumer(c, by, AnswerContext.T(c.Plan.Source.Element)), null), (by.Max ? "MaxBy" : "MinBy") + ": the loop over the source");
+        if (c.Plan.Terminal is SequenceEqualT equal) return (SequenceEqualBare(c, equal), "SequenceEqual: the tests of SequenceEqual.cs on the two run-time types");
+        if (c.Plan.Terminal is ToDictionaryT dictionary) return BareDictionary(c, dictionary);
         if (c.Plan.Terminal is not (CountT { Predicate: not null } or AnyT { Predicate: not null } or AllT or FirstT { Predicate: not null } or LastT { Predicate: not null } or SingleT { Predicate: not null } or AggregateT)) throw new RuleStop(null, "nothing to fuse: the BCL call over the source is already the loop");
         if (c.Plan.Source is not ArraySource) throw new RuleStop(new Reason(new BclRef("Enumerable.cs", "TryGetSpan"), "the loop of the predicate overload depends on the exact run-time type of the source (a span for T[] and List<T>, the enumerator otherwise), which generated code cannot ask without GetType"), null);
         return BareArray(c);
@@ -192,6 +199,88 @@ internal static class Ladders
             case LastT { Predicate: { } p } t: return (LastOfArray(c, p, t.OrDefault), "Last(predicate): the IList loop from the end");
             default: throw new RuleStop(null, "the terminal is not registered");
         }
+    }
+
+    // ToCollection.cs ToDictionary over a source itself: an array or a List<T> is read as a span after the count has been read (a count of zero answers the empty dictionary without a loop); any other source takes `TryGetNonEnumeratedCount` or an
+    // enumerator by its run-time class, which generated code cannot ask without GetType.
+    private static (Folded, string) BareDictionary(AnswerContext c, ToDictionaryT t)
+    {
+        if (c.Plan.Source is not (ArraySource or ListSource))
+            throw new RuleStop(new Reason(new BclRef("ToCollection.cs", "ToDictionary"), "the loop depends on the exact run-time type of the source (a span for T[] and List<T>, the count and the enumerator otherwise), which generated code cannot ask without GetType"), null);
+        var element = AnswerContext.T(c.Plan.Source.Element);
+        var array = c.Plan.Source is ArraySource;
+        var prologue = new List<Stmt>();
+        Expr source = c.SourceRef;
+        if (!array)
+        {
+            var span = c.Builder.NewLocal("span", new TypeRef(RuntimeNames.SpanOf(c.Plan.Source.Element.Display)));
+            prologue.Add(c.Builder.DeclareLocal(span, new ListAsSpan(c.SourceRef, element)));
+            source = new LocalRef(span);
+        }
+        var folded = ProducerFold.Fold(c.Builder, new Enumerate(source, SourceKind.Array, element), DictionaryConsumer(c, t, new ReadCount(c.SourceRef, array ? SourceKind.Array : SourceKind.List)));
+        return (new Folded([.. prologue, .. folded.Body], folded.Returns), "ToDictionary: the span loop after the count");
+    }
+
+    // SequenceEqual.cs on a source itself, the tests it makes on the run-time types (only interfaces, never GetType): both ICollection<T> and the counts differ is false, both IList<T> compares by index (the span path of arrays and lists
+    // makes the same comparisons), otherwise the two enumerators are taken (first, second), walked together and disposed (second, first).
+    private static Folded SequenceEqualBare(AnswerContext c, SequenceEqualT t)
+    {
+        var element = AnswerContext.T(c.Plan.Source.Element);
+        TypeRef Of(string name) => new($"global::System.Collections.Generic.{name}<{element.Display}>");
+        var b = c.Builder;
+        var second = new ParameterRef(c.Value!);
+        var comparer = b.NewLocal("comparer", Of("IEqualityComparer"));
+        var firstCollection = b.NewLocal("firstCollection", Of("ICollection"));
+        var secondCollection = b.NewLocal("secondCollection", Of("ICollection"));
+        var firstList = b.NewLocal("firstList", Of("IList"));
+        var secondList = b.NewLocal("secondList", Of("IList"));
+        var count = b.NewLocal("count", AnswerContext.Int);
+        var index = b.NewLocal("index", AnswerContext.Int);
+        var first = b.NewLocal("first", Of("IEnumerator"));
+        var other = b.NewLocal("second", Of("IEnumerator"));
+        Expr False = new BoolConst(false);
+        static Expr NotNull(LocalVar local) => new IsNull(new LocalRef(local), Negated: true);
+        Expr Same(Expr left, Expr right) => new EqualsBy(new LocalRef(comparer), left, right);
+        var byIndex = new Stmt[]
+        {
+            b.DeclareLocal(count, new ReadCount(new LocalRef(firstCollection), SourceKind.List)),
+            b.DeclareLocal(index, new IntConst(0)),
+            new WhileLoop(b.NewLevel(), new Binary(BinaryOp.Less, new LocalRef(index), new LocalRef(count)),
+            [
+                new If(new Unary(UnaryOp.Not, Same(new ReadAt(new LocalRef(firstList), new LocalRef(index), SourceKind.List), new ReadAt(new LocalRef(secondList), new LocalRef(index), SourceKind.List))), [new Return(False)], []),
+                new Assign(index, new Binary(BinaryOp.Add, new LocalRef(index), new IntConst(1))),
+            ]),
+            new Return(new BoolConst(true)),
+        };
+        var collections = new Stmt[]
+        {
+            new If(new Binary(BinaryOp.NotEqual, new ReadCount(new LocalRef(firstCollection), SourceKind.List), new ReadCount(new LocalRef(secondCollection), SourceKind.List)), [new Return(False)], []),
+            b.DeclareLocal(firstList, new AsType(new LocalRef(firstCollection), Of("IList"))),
+            b.DeclareLocal(secondList, new AsType(new LocalRef(secondCollection), Of("IList"))),
+            new If(new Binary(BinaryOp.And, NotNull(firstList), NotNull(secondList)), [.. byIndex], []),
+        };
+        var walk = new Stmt[]
+        {
+            new WhileLoop(b.NewLevel(), new MoveNextOf(first),
+            [
+                new If(new Unary(UnaryOp.Not, new Binary(BinaryOp.And, new MoveNextOf(other), Same(new CurrentOf(first), new CurrentOf(other)))), [new Return(False)], []),
+            ]),
+            new Return(new Unary(UnaryOp.Not, new MoveNextOf(other))),
+        };
+        var body = new Stmt[]
+        {
+            b.DeclareLocal(comparer, new ComparerOr(element, c.Value2Ref, Equality: true)),
+            b.DeclareLocal(firstCollection, new AsType(c.SourceRef, Of("ICollection"))),
+            b.DeclareLocal(secondCollection, new AsType(second, Of("ICollection"))),
+            new If(new Binary(BinaryOp.And, NotNull(firstCollection), NotNull(secondCollection)), [.. collections], []),
+            b.DeclareLocal(first, new GetEnumeratorOf(c.SourceRef, element)),
+            new TryFinally(
+            [
+                b.DeclareLocal(other, new GetEnumeratorOf(second, element)),
+                new TryFinally([.. walk], [new DisposeEnumerator(other)]),
+            ], [new DisposeEnumerator(first)]),
+        };
+        return new Folded([.. body], AnswerContext.Bool);
     }
 
     private static Folded Plain(AnswerContext c, Producer leaf, LambdaSlot predicate, Consumer consumer) =>
