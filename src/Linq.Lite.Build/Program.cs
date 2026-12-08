@@ -52,12 +52,17 @@ if (!File.Exists(runtime))
 if (File.Exists(runtime) && !paths.Any(p => Path.GetFullPath(p) == runtime)) trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(runtime), parse, "Linq.Lite/Provider.cs", Encoding.UTF8));
 var publicSurface = Path.Combine(Path.GetDirectoryName(runtime)!, "PublicSurface.cs");
 if (File.Exists(publicSurface) && !paths.Any(p => Path.GetFullPath(p) == publicSurface)) trees.Add(CSharpSyntaxTree.ParseText("using System;\n" + File.ReadAllText(publicSurface), parse, "Linq.Lite/PublicSurface.cs", Encoding.UTF8));
+var hostClock = System.Diagnostics.Stopwatch.StartNew();
 var compilation = CSharpCompilation.Create("Fixture", trees, references,
     new CSharpCompilationOptions(OutputKind.ConsoleApplication, optimizationLevel: OptimizationLevel.Release, deterministic: true));
 var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
 if (errors.Length != 0) { foreach (var e in errors) Console.Error.WriteLine(e); return 1; }
+var checkSeconds = hostClock.Elapsed.TotalSeconds;
+hostClock.Restart();
 var engine = new RewriteEngine(compilation, parse, mode);
 engine.Run();
+var runSeconds = hostClock.Elapsed.TotalSeconds;
+hostClock.Restart();
 compilation = engine.Compilation;
 var records = engine.Records;
 // The one aggregate line of what composing the helpers cost (docs/design-stage-composition.md, 8.7), printed from this composition root next to the PHASE lines of the script that ran it.
@@ -91,6 +96,8 @@ File.WriteAllText(Path.Combine(output, "report.json"), JsonSerializer.Serialize(
 using var pe = File.Create(Path.Combine(output, "Fixture.dll"));
 using var pdb = File.Create(Path.Combine(output, "Fixture.pdb"));
 var result = compilation.Emit(pe, pdb, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
+// Where the host's own time went (docs/ci.md): the diagnostics of the fixture as it was written, the rewrite of every site (the rules and the old planner, the helpers they compose), and the emit of the rewritten compilation.
+Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"HOST-COST check={checkSeconds:F1} run={runSeconds:F1} emit={hostClock.Elapsed.TotalSeconds:F1}"));
 foreach (var d in result.Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error)) Console.Error.WriteLine(d);
 if (!result.Success)
 {

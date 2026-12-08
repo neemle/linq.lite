@@ -140,6 +140,9 @@ internal static class PlanTests
         var appended = Set("a.Append(limit).Where(x => x > 1).Prepend(limit + 1).Count(x => x > 2)").Outer;
         Harness.Require(appended.Plan.Operators.Length == 3 && appended.Plan.Operators[0] is AppendOp { Element.Name: "element0" } && appended.Plan.Operators[2] is PrependOp { Element.Name: "element1" }, "the operators: " + string.Join(", ", appended.Plan.Operators));
         Harness.Require(appended.Arguments.Select(Text).SequenceEqual(["a", "limit", "limit + 1"]), "the values of the call come in call order: " + string.Join(" | ", appended.Arguments.Select(Text)));
+        // DefaultIfEmpty is an operator with a value of the call when it is given one, and LongCount is the Count terminal that counts in a long.
+        var defaults = Set("a.DefaultIfEmpty().Where(x => x > 1).DefaultIfEmpty(limit).LongCount()").Outer;
+        Harness.Require(defaults.Plan.Operators is [DefaultIfEmptyOp { Default: null }, WhereOp, DefaultIfEmptyOp { Default.Name: "element0" }] && defaults.Plan.Terminal is CountT { Long: true, Predicate: null } && defaults.Arguments.Select(Text).SequenceEqual(["a", "limit"]), "the plan of DefaultIfEmpty and LongCount: " + string.Join(", ", defaults.Plan.Operators) + " " + defaults.Plan.Terminal);
         var contains = Set("e.Contains(limit)", "IEnumerable<int> e, int limit").Outer;
         Harness.Require(contains.Plan.Terminal is ContainsT { Value: { Name: "value", Type.Display: "int" } } && contains.Arguments.Select(Text).SequenceEqual(["e", "limit"]), "Contains takes its value after the source");
         var element = Set("a.ElementAt(limit + 1)").Outer;
@@ -171,7 +174,7 @@ internal static class PlanTests
     {
         (string Call, string Fragment)[] rows =
         [
-            ("a.Skip(1).Count()", "Skip"), ("a.Where(x => x > 1).Take(2).ToArray()", "Take"), ("a.Aggregate(Add)", "Aggregate"), ("a.ToLookup(x => x)", "Runtime Lookup"), ("a.ToDictionary(Even2)", "ToDictionary"), ("a.Select(x => new KeyValuePair<int, int>(x, x)).ToDictionary()", "pairs"), ("a.Skip(1).ToHashSet()", "Skip"), ("a.Aggregate(0, Add)", "Aggregate"), ("a.MinBy(Even2)", "MinBy"), ("a.Min(Even2)", "Min"), ("a.Single(Even)", "Single"), ("a.LongCount()", "LongCount"),
+            ("a.Skip(1).Count()", "Skip"), ("a.Where(x => x > 1).Take(2).ToArray()", "Take"), ("a.Aggregate(Add)", "Aggregate"), ("a.ToLookup(x => x)", "Runtime Lookup"), ("a.ToDictionary(Even2)", "ToDictionary"), ("a.Select(x => new KeyValuePair<int, int>(x, x)).ToDictionary()", "pairs"), ("a.Skip(1).ToHashSet()", "Skip"), ("a.Aggregate(0, Add)", "Aggregate"), ("a.MinBy(Even2)", "MinBy"), ("a.Min(Even2)", "Min"), ("a.Single(Even)", "Single"), ("a.LongCount(Even)", "LongCount"),
             ("a.Where((x, i) => x > i).Count()", "Where"), ("a.Select((x, i) => x + i).Count()", "Select"), ("a.Where(Even).Count()", "Where"), ("a.Count(Even)", "Count"), ("a.All(Even)", "All"),
             ("a.FirstOrDefault(5)", "FirstOrDefault"), ("a.ElementAt(^1)", "ElementAt"), ("e.Contains(1, null)", "Contains"), ("a.Where(predicate: x => x > 1).Count()", "Where"),
             ("a.OrderBy(x => x).ToArray()", "OrderBy"), ("a.AsEnumerable().Count()", "AsEnumerable"),

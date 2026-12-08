@@ -44,8 +44,8 @@ internal static class VectorPredicateElision
     // The one predicate: on the terminal with no operator, or the one Where in front of a terminal that has none (not All).
     private static LambdaSlot? PredicateOf(QueryPlan plan) => plan.Operators.Length switch
     {
-        0 => plan.Terminal switch { CountT t => t.Predicate, AnyT t => t.Predicate, AllT t => t.Predicate, FirstT t => t.Predicate, _ => null },
-        1 when plan.Operators[0] is WhereOp where => plan.Terminal switch { CountT { Predicate: null } or AnyT { Predicate: null } or FirstT { Predicate: null } => where.Predicate, _ => null },
+        0 => plan.Terminal switch { CountT { Long: false } t => t.Predicate, AnyT t => t.Predicate, AllT t => t.Predicate, FirstT t => t.Predicate, _ => null },
+        1 when plan.Operators[0] is WhereOp where => plan.Terminal switch { CountT { Predicate: null, Long: false } or AnyT { Predicate: null } or FirstT { Predicate: null } => where.Predicate, _ => null },
         _ => null,
     };
 

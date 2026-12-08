@@ -15,7 +15,7 @@ public static class ProducerFold
     public static Folded Fold(ProgramBuilder builder, Producer producer, Consumer consumer)
     {
         var (leaf, steps) = Flatten(producer);
-        if (leaf is Phases phases) return FoldPhases(builder, phases, steps, consumer);
+        if (leaf is Phases or OrDefault) return FoldPhases(builder, leaf, steps, consumer);
         var source = (Enumerate)leaf;
         var state = new FoldState(builder, source.Element, builder.NewLocal("item", source.Element));
         foreach (var step in steps) ApplyStep(state, step);
@@ -35,36 +35,56 @@ public static class ProducerFold
             steps.Insert(0, pipe.Step);
             leaf = pipe.Source;
         }
-        if (leaf is not (Enumerate or Phases)) throw new ArgumentException("a producer ends in a leaf", nameof(producer));
+        if (leaf is not (Enumerate or Phases or OrDefault)) throw new ArgumentException("a producer ends in a leaf", nameof(producer));
         return (leaf, steps);
     }
 
-    /// <summary>One part of the sequence of phases: the values of an Append or a Prepend, or the items of the one source, with the steps that lie between the part and the consumer's own (a select or a where over an iterator that wraps another).</summary>
-    private sealed record Segment(ImmutableArray<Expr> Values, Enumerate? Source, TypeRef Element, List<PipeStep> Steps);
+    /// <summary>One part of the sequence of phases: the values of an Append, a Prepend or a DefaultIfEmpty, or the items of the one source, with the steps that lie between the part and the consumer's own (a select or a where over an iterator that wraps another).</summary>
+    private sealed record Segment(ImmutableArray<Expr> Values, Enumerate? Source, TypeRef Element, List<PipeStep> Steps, LocalVar? SkipWhenSeen = null, LocalVar? KeepOpenUnlessSeen = null);
 
     // The parts in the order the iterators read them: an AppendPrepend that wraps a select or a where over another AppendPrepend reads the prepended values of the outer one, then the inner one's prepended values, the source, the inner one's appended values (each
-    // through the steps of the select or where), then the appended values of the outer one.
-    private static void Collect(Phases phases, List<PipeStep> above, List<Segment> segments)
+    // through the steps of the select or where), then the appended values of the outer one. A DefaultIfEmpty reads what it wraps and, when no item came out of it, its default value.
+    private static void Collect(ProgramBuilder builder, Producer producer, List<PipeStep> above, List<Segment> segments, List<LocalVar> flags)
     {
-        if (!phases.Prepended.IsEmpty) segments.Add(new Segment(phases.Prepended, null, phases.Element, above));
-        var (leaf, steps) = Flatten(phases.Inner);
+        var (leaf, steps) = Flatten(producer);
         List<PipeStep> within = [.. steps, .. above];
-        if (leaf is Enumerate source) segments.Add(new Segment([], source, source.Element, within));
-        else Collect((Phases)leaf, within, segments);
-        if (!phases.Appended.IsEmpty) segments.Add(new Segment(phases.Appended, null, phases.Element, above));
+        switch (leaf)
+        {
+            case Enumerate source:
+                segments.Add(new Segment([], source, source.Element, within));
+                break;
+            case Phases phases:
+                if (!phases.Prepended.IsEmpty) segments.Add(new Segment(phases.Prepended, null, phases.Element, within));
+                Collect(builder, phases.Inner, within, segments, flags);
+                if (!phases.Appended.IsEmpty) segments.Add(new Segment(phases.Appended, null, phases.Element, within));
+                break;
+            case OrDefault defaults:
+                var seen = builder.NewLocal("seen", BoolType);
+                flags.Add(seen);
+                var first = segments.Count;
+                Collect(builder, defaults.Inner, [new MarkSeen(seen), .. within], segments, flags);
+                // The source's own enumerator is closed when the iterator is asked for the item after the default one, not before it (DefaultIfEmpty.cs, state 1 and -1); an iterator in between has closed it when it ended.
+                if (segments.Count == first + 1 && segments[first].Source != null && segments[first].Steps.Count == within.Count + 1) segments[first] = segments[first] with { KeepOpenUnlessSeen = seen };
+                segments.Add(new Segment([defaults.Default], null, defaults.Element, within, SkipWhenSeen: seen));
+                break;
+            default:
+                throw new ArgumentException("the leaf of a producer is not a part of phases", nameof(producer));
+        }
     }
 
     // `AppendPrepend1Iterator.MoveNext` and `AppendPrependN.MoveNext` as one loop over a phase counter that presents each item at one program point (the state machine shape of 3.3): the prepended values by index, then the items of the inner producer
     // through an enumerator taken when the first of them is asked for and disposed when it is exhausted, then the appended values by index. The consumer exists once, after the point where the item is known. When the inner producer holds another
-    // AppendPrepend, its parts follow the same counter, each with the steps between it and this one.
-    private static Folded FoldPhases(ProgramBuilder builder, Phases phases, List<PipeStep> steps, Consumer consumer)
+    // AppendPrepend, its parts follow the same counter, each with the steps between it and this one. `DefaultIfEmptyIterator.MoveNext` is the same loop with one more part, the default value, which is skipped when an item went by.
+    private static Folded FoldPhases(ProgramBuilder builder, Producer root, List<PipeStep> steps, Consumer consumer)
     {
         var segments = new List<Segment>();
-        Collect(phases, [], segments);
-        if (segments.Count(s => s.Source != null) != 1) throw new ArgumentException("the phases read one source", nameof(phases));
+        var flags = new List<LocalVar>();
+        Collect(builder, root, [], segments, flags);
+        if (segments.Count(s => s.Source != null) != 1) throw new ArgumentException("the phases read one source", nameof(root));
         var source = segments.Single(s => s.Source != null).Source!;
-        var item = builder.NewLocal("item", phases.Element);
-        var state = new FoldState(builder, phases.Element, item);
+        var elementType = root is Phases ph ? ph.Element : ((OrDefault)root).Element;
+        var item = builder.NewLocal("item", elementType);
+        var state = new FoldState(builder, elementType, item);
         foreach (var step in steps) ApplyStep(state, step);
         var tail = FoldConsumers.Apply(state, consumer);
 
@@ -76,6 +96,7 @@ public static class ProducerFold
         state.Before.Add(builder.DeclareLocal(phase, new IntConst(0)));
         state.Before.Add(builder.DeclareLocal(index, new IntConst(0)));
         state.Before.Add(builder.DeclareLocal(enumerator, new NullConst()));
+        foreach (var flag in flags) state.Before.Add(builder.DeclareLocal(flag, new BoolConst(false)));
 
         Expr Value(ImmutableArray<Expr> values)
         {
@@ -86,6 +107,7 @@ public static class ProducerFold
 
         Stmt Advance() => new Assign(index, new Binary(BinaryOp.Add, new LocalRef(index), new IntConst(1)));
         Expr Phase(int number) => new Binary(BinaryOp.Equal, new LocalRef(phase), new IntConst(number));
+        Stmt Close() => new If(new IsNull(new LocalRef(enumerator), Negated: true), [new DisposeEnumerator(enumerator), new Assign(enumerator, new NullConst())], []);
 
         // The steps of a part run on the item it gives, before the item is the one the consumer's steps see.
         List<Stmt> Through(Segment segment, LocalVar x)
@@ -93,16 +115,17 @@ public static class ProducerFold
             var inner = new FoldState(builder, segment.Element, x);
             foreach (var step in segment.Steps)
             {
-                if (step is SkipCount or TakeCount) throw new ArgumentException("a Skip or a Take between phases is not written yet", nameof(phases));
+                if (step is SkipCount or TakeCount) throw new ArgumentException("a Skip or a Take between phases is not written yet", nameof(root));
                 ApplyStep(inner, step);
             }
             return [.. inner.Body, new Assign(item, inner.Current)];
         }
 
-        // What a part does when it has no more items: the next part is started, or the loop ends after the last.
+        // What a part does when it has no more items: the next part is started, or the loop ends after the last (a source left open by a DefaultIfEmpty is closed there).
         List<Stmt> Leave(int number, bool last, params Stmt[] first)
         {
             List<Stmt> done = [.. first];
+            if (segments[number].SkipWhenSeen != null) done.Add(Close());
             if (last) done.Add(builder.NewEdge(EdgeKind.Stop, level));
             else { done.Add(new Assign(phase, new IntConst(number + 1))); done.Add(new Assign(index, new IntConst(0))); done.Add(builder.NewEdge(EdgeKind.Next, level)); }
             return done;
@@ -116,7 +139,8 @@ public static class ProducerFold
             {
                 // The branch of the source: the enumerator of it, taken when first asked for, the item it gives after its own steps, and the end of the part.
                 var x = builder.NewLocal("current", source.Element);
-                var exhausted = Leave(number, last, new DisposeEnumerator(enumerator), new Assign(enumerator, new NullConst()));
+                var closed = new Stmt[] { new DisposeEnumerator(enumerator), new Assign(enumerator, new NullConst()) };
+                var exhausted = segment.KeepOpenUnlessSeen is { } seen ? Leave(number, last, new If(new LocalRef(seen), [.. closed], [])) : Leave(number, last, closed);
                 return
                 [
                     new If(new IsNull(new LocalRef(enumerator)), [new Assign(enumerator, new GetEnumeratorOf(source.Source, source.Element))], []),
@@ -125,18 +149,19 @@ public static class ProducerFold
                     .. Through(segment, x),
                 ];
             }
+            Expr open = new Binary(BinaryOp.Less, new LocalRef(index), new IntConst(segment.Values.Length));
+            if (segment.SkipWhenSeen != null) open = new Binary(BinaryOp.And, new Unary(UnaryOp.Not, new LocalRef(segment.SkipWhenSeen)), open);
             if (segment.Steps.Count == 0)
-                return [new If(new Binary(BinaryOp.Less, new LocalRef(index), new IntConst(segment.Values.Length)), [new Assign(item, Value(segment.Values)), Advance()], [.. Leave(number, last)])];
+                return [new If(open, [new Assign(item, Value(segment.Values)), Advance()], [.. Leave(number, last)])];
             var value = builder.NewLocal("value", segment.Element);
-            return [new If(new Binary(BinaryOp.Less, new LocalRef(index), new IntConst(segment.Values.Length)), [builder.DeclareLocal(value, Value(segment.Values)), Advance(), .. Through(segment, value)], [.. Leave(number, last)])];
+            return [new If(open, [builder.DeclareLocal(value, Value(segment.Values)), Advance(), .. Through(segment, value)], [.. Leave(number, last)])];
         }
 
         Stmt[] chain = Branch(segments.Count - 1);
         for (var number = segments.Count - 2; number >= 0; number--) chain = [new If(Phase(number), [.. Branch(number)], [.. chain])];
-        List<Stmt> loopBody = [builder.DeclareLocal(item, new DefaultOf(phases.Element)), .. chain, .. state.Body];
+        List<Stmt> loopBody = [builder.DeclareLocal(item, new DefaultOf(elementType)), .. chain, .. state.Body];
         var loop = new WhileLoop(level, state.Guard ?? new BoolConst(true), [.. loopBody]);
-        var dispose = new If(new IsNull(new LocalRef(enumerator), Negated: true), [new DisposeEnumerator(enumerator)], []);
-        var guarded = new TryFinally([loop], [dispose]);
+        var guarded = new TryFinally([loop], [Close()]);
         IEnumerable<Stmt> inner = [.. state.Before, guarded, .. tail.After];
         Stmt[] body = tail.Finally.IsDefaultOrEmpty ? [.. tail.Prologue, .. inner] : [.. tail.Prologue, new TryFinally([.. inner], tail.Finally)];
         return new Folded([.. body], tail.Returns);
@@ -155,6 +180,9 @@ public static class ProducerFold
                 state.Body.Add(state.Builder.DeclareLocal(mapped, new CallSlot(map.Slot, [state.Current])));
                 state.Current = new LocalRef(mapped);
                 state.CurrentType = map.Output;
+                break;
+            case MarkSeen mark:
+                state.Body.Add(new Assign(mark.Flag, new BoolConst(true)));
                 break;
             case SkipCount skip:
                 ApplySkip(state, skip);

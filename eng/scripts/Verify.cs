@@ -159,9 +159,11 @@ try
     {
         var directory = Path.IsPathRooted(name) ? name : Path.Combine(root, "tests/CompilerIntegration", name);
         var output = Path.Combine(artifacts, (label ?? name).Replace('/', '-') + "-" + mode);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var result = ProcessDotnetUnbounded(host, mode, directory, output, scenario);
-        // The aggregate cost of composing the helpers, printed by the host, goes into the log next to the PHASE lines.
-        foreach (var line in result.Stdout.Split('\n').Where(l => l.StartsWith("EMIT-COST", StringComparison.Ordinal))) Console.WriteLine($"{line.TrimEnd()} ({label ?? name} {mode})");
+        // The aggregate cost of composing the helpers and where the host's time went, printed by the host, go into the log next to the PHASE lines, and the time of this build alone (the two builds of a shard run side by side, so the PHASE line of the shard is the longer of them).
+        foreach (var line in result.Stdout.Split('\n').Where(l => l.StartsWith("EMIT-COST", StringComparison.Ordinal) || l.StartsWith("HOST-COST", StringComparison.Ordinal))) Console.WriteLine($"{line.TrimEnd()} ({label ?? name} {mode})");
+        Console.WriteLine($"BUILD-TIME {label ?? name} {mode}: {clock.Elapsed.TotalSeconds:F1} s");
         Interlocked.Increment(ref statuses);
         Assert((result.ExitCode == 0) == expectSuccess, $"{name} {mode}: exit {result.ExitCode}\n{result.Stdout}\n{result.Stderr}");
         if (expectSuccess)

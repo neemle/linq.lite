@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 // Ported from dotnet/runtime v10.0.0 System.Linq AppendPrepend.cs and AppendPrepend.SpeedOpt.cs (AppendPrepend1Iterator, AppendPrependN), with Iterator.SpeedOpt.cs (the defaults of TryGetFirst, TryGetLast, TryGetElementAt
 // and Contains), First.cs, Last.cs, ElementAt.cs, Count.cs, AnyAll.cs, Contains.cs and ToArray.cs; MIT, (c) .NET Foundation and Contributors, see THIRD-PARTY-NOTICES.md.
 //
-// A run of Append and Prepend calls directly followed by LongCount over an array, a List<T> or a sealed collection of the project, or by Count, Any, Contains, ToArray or ToList over a sealed ICollection<T> that is no IList<T> (every other source and terminal is the new pipeline's, src/Core/Rules/AppendPrependAnswers.cs). The BCL answers it from the iterator. The BCL merges the run into one iterator over the source: AppendPrepend1Iterator for one call,
+// A run of Append and Prepend calls directly followed by Count, LongCount, Any, Contains, ToArray or ToList over a sealed ICollection<T> that is no IList<T> (every other source and terminal is the new pipeline's, src/Core/Rules/AppendPrependAnswers.cs). The BCL answers it from the iterator. The BCL merges the run into one iterator over the source: AppendPrepend1Iterator for one call,
 // AppendPrependN for more, the prepended items latest first before the source and the appended items in call order after it. Its overrides: GetCount(onlyIfCheap) is the Count of the source plus the number of items for a
 // source that is an ICollection<T> (Count, Any, and the size of ToArray and ToList), ToArray copies the source with ICollection.CopyTo into an array of that size, ToList creates a List of that capacity and AddRange the source;
 // TryGetFirst, TryGetLast and TryGetElementAt of AppendPrepend1Iterator ask the source (read as an IList<T>) only on the side where the item is not, the rest of the cases are the defaults of Iterator (enumerate the
@@ -21,8 +21,8 @@ internal static partial class QueryPlanner
         var terminalStep = steps[^1];
         var terminal = longCount ? "Count" : terminalStep.Method.Name;
         var run = steps.Count - 1;
-        // The new pipeline answers a run over an array, a List<T> and a sealed IList<T> for every terminal but LongCount (src/Core/Rules/AppendPrependAnswers.cs); this answers LongCount over those and the terminals over a sealed ICollection<T> that is no IList<T>.
-        var served = longCount ? sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType) || IsUserSealedCollection(sourceType) : IsUserSealedCollection(sourceType) && !IsUserSealedListCollection(sourceType) && terminal is "Count" or "Any" or "Contains" or "ToArray" or "ToList";
+        // The new pipeline answers a run over an array, a List<T> and a sealed IList<T> for every terminal, LongCount included (src/Core/Rules/AppendPrependAnswers.cs); this answers the terminals over a sealed ICollection<T> that is no IList<T>.
+        var served = IsUserSealedCollection(sourceType) && !IsUserSealedListCollection(sourceType) && terminal is "Count" or "Any" or "Contains" or "ToArray" or "ToList";
         if (run < 1 || !AppendTerminalNames.Contains(terminal) || !served) return false;
         if (steps.Take(run).Any(s => s.Method.Name is not ("Append" or "Prepend") || s.Args.Count != 1 || s.Args[0].NameColon != null || s.Parameters.Length != 1)) return false;
         var valued = terminal == "Contains";

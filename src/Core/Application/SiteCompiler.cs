@@ -91,7 +91,7 @@ public static class SiteCompiler
         foreach (var op in plan.Operators)
         {
             // Append and Prepend take a value, not a lambda, and make no check (AppendPrepend.cs checks only the source).
-            if (op is AppendOp or PrependOp) continue;
+            if (op is AppendOp or PrependOp or DefaultIfEmptyOp) continue;
             var (slot, name) = op switch { WhereOp w => (w.Predicate, "predicate"), SelectOp s => (s.Selector, "selector"), _ => throw new InvalidOperationException() };
             Add(builder, checks, slot, name);
         }

@@ -5,7 +5,7 @@ namespace Neemle.LinqLite.Core.Plan;
 public abstract record Terminal;
 
 /// <summary>`Count()` or `Count(predicate)`.</summary>
-public sealed record CountT(LambdaSlot? Predicate = null) : Terminal;
+public sealed record CountT(LambdaSlot? Predicate = null, bool Long = false) : Terminal;
 
 /// <summary>`Any()` or `Any(predicate)`.</summary>
 public sealed record AnyT(LambdaSlot? Predicate = null) : Terminal;

@@ -20,10 +20,32 @@ public sealed class RuleStop(Reason? reason, string? outOfScope) : Exception(rea
 internal static class Ladders
 {
     internal static (Folded Folded, string Rung) Compile(AnswerContext c, Resolved resolved)
+        => c.Plan.Source is ArraySource && DefaultsLeading(c.Plan) is > 0 and var leading ? Split(c, resolved, leading) : Chain(c, resolved);
+
+    private static (Folded Folded, string Rung) Chain(AnswerContext c, Resolved resolved)
         => resolved.Top == null ? BareSource(c) : OverChain(c, resolved.Top);
 
-    private static (Folded, string) OverChain(AnswerContext c, IterNode top) => top.IsAppendPrepend && AppendPrependAnswers.Answers(c.Plan.Terminal) ? AppendPrependAnswers.Compile(c, top) : c.Plan.Terminal switch
+    private static int DefaultsLeading(QueryPlan plan) => plan.Operators.TakeWhile(o => o is DefaultIfEmptyOp).Count();
+
+    // DefaultIfEmpty.cs: `source is TSource[] { Length: > 0 }` returns the array itself, so the operators after the leading DefaultIfEmpty calls run over the array; an array with no item is wrapped by the iterator. The test is the one the BCL makes.
+    private static (Folded, string) Split(AnswerContext c, Resolved resolved, int leading)
     {
+        var plain = c.Plan with { Operators = c.Plan.Operators.RemoveRange(0, leading) };
+        var over = c.Over(plain);
+        var (none, noneRung) = Chain(c, resolved);
+        (Folded, string) kept;
+        try { kept = Chain(over, Resolver.Resolve(plain)); }
+        // Nothing follows the leading calls and the BCL call over the array is already the loop (nothing to fuse): the answers over the iterator are the answers over the array.
+        catch (RuleStop stop) when (stop.Reason == null && plain.Operators.Length == 0) { return (none, noneRung); }
+        var (items, itemsRung) = kept;
+        var test = new Binary(BinaryOp.Greater, new ReadCount(c.SourceRef, SourceKind.Array), new IntConst(0));
+        return (new Folded([new If(test, items.Body, none.Body)], items.Returns), "DefaultIfEmpty: an array with items is returned as it is (" + itemsRung + "); an array with none is wrapped (" + noneRung + ")");
+    }
+
+    private static (Folded, string) OverChain(AnswerContext c, IterNode top) => top.IsAppendPrepend && AppendPrependAnswers.Answers(c.Plan.Terminal) ? AppendPrependAnswers.Compile(c, top) : top.IsDefaultIfEmpty && DefaultIfEmptyAnswers.Answers(c.Plan.Terminal) ? DefaultIfEmptyAnswers.Compile(c, top) : c.Plan.Terminal switch
+    {
+        CountT { Long: true, Predicate: { } p } => (Predicated(c, top, p, new ConsumeCount(Long: true)), "LongCount(predicate): foreach over the iterator, a checked long"),
+        CountT { Long: true } => (Streams.Fold(c, top, ListAccess.Enumerator, new ConsumeCount(Long: true)), "LongCount: the enumerator of the iterator, a checked long"),
         CountT { Predicate: { } p } => (Predicated(c, top, p, new ConsumeCount()), "Count(predicate): foreach over the iterator"),
         AnyT { Predicate: { } p } => (Predicated(c, top, p, new ConsumeAny()), "Any(predicate): foreach over the iterator"),
         AllT { Predicate: var p } => (Streams.Fold(c, top, ListAccess.Enumerator, new ConsumeAll(), filter: p.Id, negate: true), "All(predicate): foreach over the iterator"),
@@ -42,11 +64,10 @@ internal static class Ladders
         AggregateT t => (Streams.Fold(c, top, ListAccess.Enumerator, AggregateConsumer(c, t, top.Output)), "Aggregate: the loop over the iterator's enumerator"),
         ToHashSetT t => (Streams.Fold(c, top, ListAccess.Enumerator, new ConsumeToHashSet(AnswerContext.T(top.Output), t.Comparer == null ? null : c.ValueRef)), "ToHashSet: new HashSet(source), the enumerator of the iterator"),
         ToDictionaryT t when top.IsSelectOverAppendPrepend => AppendPrependAnswers.ToDictionary(c, top, t),
+        ToDictionaryT t when top.IsSelectOverDefaultIfEmpty => DefaultIfEmptyAnswers.ToDictionary(c, top, t),
         ToDictionaryT t => (Streams.Fold(c, top, ListAccess.Enumerator, DictionaryConsumer(c, t, top.IsIndexedSelect ? new ReadCount(c.SourceRef, top.IsArray ? SourceKind.Array : SourceKind.List) : null)), "ToDictionary: " + (top.IsIndexedSelect ? "the cheap count of the iterator, then the enumerator" : "no cheap count, the enumerator of the iterator")),
-        ToArrayT when top.IsSelectOverAppendPrepend => AppendPrependAnswers.ToArray(c, top),
-        ToListT when top.IsSelectOverAppendPrepend => AppendPrependAnswers.ToList(c, top),
-        ToArrayT => ToCollection(c, top, array: true),
-        ToListT => ToCollection(c, top, array: false),
+        ToArrayT => ToArrayOf(c, top),
+        ToListT => ToListOf(c, top),
         _ => throw new RuleStop(null, "the terminal is not registered"),
     };
 
@@ -97,21 +118,22 @@ internal static class Ladders
     // The terminals with a predicate over an iterator: Enumerable.X(source, predicate) runs a foreach over the iterator (TryGetSpan is false for it), so the iterator's own stream is read and the predicate is one more step.
     private static Folded Predicated(AnswerContext c, IterNode top, LambdaSlot predicate, Consumer consumer) => Streams.Fold(c, top, ListAccess.Enumerator, consumer, filter: predicate.Id);
 
-    internal static (Folded, string) Count(AnswerContext c, IterNode top) => top.IsIndexedSelect
+    internal static (Folded, string) Count(AnswerContext c, IterNode top) => top.IsAppendPrepend ? AppendPrependAnswers.Count(c, top) : top.IsDefaultIfEmpty ? DefaultIfEmptyAnswers.Compile(c, top) : top.IsIndexedSelect
         ? (IndexedAnswers.GetCount(c, top), "Iterator.GetCount(onlyIfCheap: false): the selector of every element")
         : (Streams.Fold(c, top, ListAccess.Span, new ConsumeCount()), "Iterator.GetCount(onlyIfCheap: false)");
 
-    internal static (Folded, string) Any(AnswerContext c, IterNode top) => top.IsSelectOverAppendPrepend ? AppendPrependAnswers.Any(c, top) : top.IsIndexedSelect
+    internal static (Folded, string) Any(AnswerContext c, IterNode top) => top.IsAppendPrepend || top.IsSelectOverAppendPrepend ? AppendPrependAnswers.Any(c, top) : top.IsDefaultIfEmpty || top.IsSelectOverDefaultIfEmpty ? DefaultIfEmptyAnswers.Any(c, top) : top.IsIndexedSelect
         ? (IndexedAnswers.Any(c, top), "Iterator.GetCount(onlyIfCheap: true)")
         : (Streams.Fold(c, top, ListAccess.Span, new ConsumeAny()), "Iterator.GetCount(onlyIfCheap: true) is -1, then TryGetFirst");
 
-    internal static (Folded, string) First(AnswerContext c, IterNode top, bool orDefault) => top.IsSelectOverAppendPrepend ? AppendPrependAnswers.First(c, top, orDefault) : top.IsIndexedSelect
+    internal static (Folded, string) First(AnswerContext c, IterNode top, bool orDefault) => top.IsAppendPrepend || top.IsSelectOverAppendPrepend ? AppendPrependAnswers.First(c, top, orDefault) : top.IsDefaultIfEmpty || top.IsSelectOverDefaultIfEmpty ? DefaultIfEmptyAnswers.First(c, top, orDefault) : top.IsIndexedSelect
         ? (IndexedAnswers.First(c, top, orDefault), "Iterator.TryGetFirst")
         : (Streams.Fold(c, top, ListAccess.Span, new ConsumeFirst(orDefault)), "Iterator.TryGetFirst");
 
     internal static (Folded, string) Last(AnswerContext c, IterNode top, bool orDefault)
     {
-        if (top.IsSelectOverAppendPrepend) return AppendPrependAnswers.Last(c, top, orDefault);
+        if (top.IsAppendPrepend || top.IsSelectOverAppendPrepend) return AppendPrependAnswers.Last(c, top, orDefault);
+        if (top.IsDefaultIfEmpty || top.IsSelectOverDefaultIfEmpty) return DefaultIfEmptyAnswers.Last(c, top, orDefault);
         if (top.IsIndexedSelect) return (IndexedAnswers.Last(c, top, orDefault), "Iterator.TryGetLast");
         if ((top.IsArray || top.IsList) && top.HasPredicate) return (BackwardLast(c, top, orDefault), "Iterator.TryGetLast: from the end of the array");
         var consumer = new ConsumeLast(orDefault, ThrowKind.NoElements, AnswerContext.Ids(top.Selectors), AnswerContext.T(top.Output));
@@ -120,16 +142,21 @@ internal static class Ladders
 
     internal static (Folded, string) ElementAt(AnswerContext c, IterNode top, bool orDefault)
     {
-        if (top.IsSelectOverAppendPrepend) return AppendPrependAnswers.ElementAt(c, top, orDefault);
+        if (top.IsAppendPrepend || top.IsSelectOverAppendPrepend) return AppendPrependAnswers.ElementAt(c, top, orDefault);
+        if (top.IsDefaultIfEmpty || top.IsSelectOverDefaultIfEmpty) return DefaultIfEmptyAnswers.ElementAt(c, top, orDefault);
         if (top.IsIndexedSelect) return (IndexedAnswers.ElementAt(c, top, orDefault), "Iterator.TryGetElementAt: by index");
         var consumer = new ConsumeElementAt(c.ValueRef, orDefault, AnswerContext.Ids(top.Selectors), AnswerContext.T(top.Output));
         return (Streams.Fold(c, top, ListAccess.Span, consumer, selectors: false), "Iterator.TryGetElementAt: the enumerator, the selector of the element found");
     }
 
     // Contains of an iterator: the loop of its class. A List or IList select reads the count once and each element by index, a List where reads the list through its enumerator, every other class loops over its source.
-    internal static (Folded, string) Contains(AnswerContext c, IterNode top) => top.Class is BclClass.ListSelectIterator or BclClass.IListSelectIterator
+    internal static (Folded, string) Contains(AnswerContext c, IterNode top) => top.IsAppendPrepend ? AppendPrependAnswers.Contains(c, top) : top.IsDefaultIfEmpty ? DefaultIfEmptyAnswers.Contains(c, top) : top.Class is BclClass.ListSelectIterator or BclClass.IListSelectIterator
         ? (IndexedAnswers.Contains(c, top), "Iterator.Contains: by index")
         : (Streams.Fold(c, top, ListAccess.Enumerator, new ConsumeContains(c.ValueRef)), "Iterator.Contains");
+
+    internal static (Folded, string) ToArrayOf(AnswerContext c, IterNode top) => top.IsAppendPrepend || top.IsSelectOverAppendPrepend ? AppendPrependAnswers.ToArray(c, top) : top.IsDefaultIfEmpty || top.IsSelectOverDefaultIfEmpty ? DefaultIfEmptyAnswers.ToArray(c, top) : ToCollection(c, top, array: true);
+
+    internal static (Folded, string) ToListOf(AnswerContext c, IterNode top) => top.IsAppendPrepend || top.IsSelectOverAppendPrepend ? AppendPrependAnswers.ToList(c, top) : top.IsDefaultIfEmpty || top.IsSelectOverDefaultIfEmpty ? DefaultIfEmptyAnswers.ToList(c, top) : ToCollection(c, top, array: false);
 
     private static (Folded, string) ToCollection(AnswerContext c, IterNode top, bool array)
     {
@@ -172,6 +199,7 @@ internal static class Ladders
         if (c.Plan.Terminal is ExtremeByT by) return (BareFold(c, ExtremeByConsumer(c, by, AnswerContext.T(c.Plan.Source.Element)), null), (by.Max ? "MaxBy" : "MinBy") + ": the loop over the source");
         if (c.Plan.Terminal is SequenceEqualT equal) return (SequenceEqualBare(c, equal), "SequenceEqual: the tests of SequenceEqual.cs on the two run-time types");
         if (c.Plan.Terminal is ToDictionaryT dictionary) return BareDictionary(c, dictionary);
+        if (c.Plan.Terminal is CountT { Long: true }) throw new RuleStop(null, "nothing to fuse: LongCount over the source itself is already the enumerator loop");
         if (c.Plan.Terminal is not (CountT { Predicate: not null } or AnyT { Predicate: not null } or AllT or FirstT { Predicate: not null } or LastT { Predicate: not null } or SingleT { Predicate: not null } or AggregateT)) throw new RuleStop(null, "nothing to fuse: the BCL call over the source is already the loop");
         if (c.Plan.Source is not ArraySource) throw new RuleStop(new Reason(new BclRef("Enumerable.cs", "TryGetSpan"), "the loop of the predicate overload depends on the exact run-time type of the source (a span for T[] and List<T>, the enumerator otherwise), which generated code cannot ask without GetType"), null);
         return BareArray(c);

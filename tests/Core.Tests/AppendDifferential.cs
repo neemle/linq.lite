@@ -2,7 +2,7 @@ using Neemle.LinqLite.Core.Application;
 using Neemle.LinqLite.Core.Code;
 using Neemle.LinqLite.Core.Plan;
 
-// The differential of Append and Prepend (docs/design-stage-composition.md, 11.2): chains of Where, Select, Append and Prepend (every shape up to four steps) end in a terminal that reads the AppendPrepend iterator through its enumerator; the plan is compiled
+// The differential of Append and Prepend (docs/design-stage-composition.md, 11.2): chains of Where, Select, Append, Prepend, DefaultIfEmpty() and DefaultIfEmpty(value) (every shape up to three steps) end in a terminal that reads the AppendPrepend iterator through its enumerator; the plan is compiled
 // by the rules and its program runs in the interpreter, the same chain runs as real System.Linq with traced lambdas, and the answer and the whole trace (every lambda call and every enumerator event of a sequence source) must be equal. The terminals the iterator
 // answers by its own overrides are declined with the BCL file, and the test says so.
 internal sealed record AppendSpec(StaticSource Source, string Shape, int Shift, string Case)
@@ -19,10 +19,12 @@ internal sealed record AppendSpec(StaticSource Source, string Shape, int Shift, 
     {
         var builder = PlanBuilder.From(new PlanSpec(Source, "", 0, "Count", 0).PlanSource);
         foreach (var c in Shape)
-            _ = c switch { 'W' => builder.Where(), 'S' => builder.Select(Int), 'A' => builder.Append(), _ => builder.Prepend() };
+            _ = c switch { 'W' => builder.Where(), 'S' => builder.Select(Int), 'A' => builder.Append(), 'P' => builder.Prepend(), 'D' => builder.DefaultIfEmpty(), _ => builder.DefaultIfEmpty(true) };
         return Case switch
         {
             "Count(p)" => builder.Count(true),
+            "LongCount" => builder.Count(false, null, true),
+            "LongCount(p)" => builder.Count(true, null, true),
             "Any(p)" => builder.Any(true),
             "All(p)" => builder.All(),
             "First(p)" => builder.First(false, true),
@@ -71,7 +73,7 @@ internal sealed record AppendSpec(StaticSource Source, string Shape, int Shift, 
             case "Aggregate-f": all.Add(v => unchecked((int)v[0]! * 3 + (int)v[1]!)); break;
             // A key that is a count of the calls: never a duplicate, so that the dictionary is built and its capacity is seen.
             case "Dict-kn": { var calls = 0; all.Add(v => calls++); break; }
-            case "Count(p)" or "Any(p)" or "All(p)" or "First(p)" or "Last(p)" or "Single(p)": { var f = Lambdas.Predicate(terminal); all.Add(v => f((int)v[0]!)); break; }
+            case "Count(p)" or "LongCount(p)" or "Any(p)" or "All(p)" or "First(p)" or "Last(p)" or "Single(p)": { var f = Lambdas.Predicate(terminal); all.Add(v => f((int)v[0]!)); break; }
         }
         return [.. all];
     }
@@ -79,7 +81,7 @@ internal sealed record AppendSpec(StaticSource Source, string Shape, int Shift, 
 
 internal static class AppendDifferential
 {
-    public static readonly string[] Cases = ["Count(p)", "Any(p)", "All(p)", "First(p)", "Last(p)", "Single(p)", "Sum", "Aggregate-f", "ToHashSet", "MinBy-k", "Count", "Any", "First", "Last", "FirstOrDefault", "LastOrDefault", "ElementAt", "ElementAt0", "ElementAt9", "ElementAt-1", "ElementAtOrDefault9", "Contains", "Contains100", "Contains101", "Contains102", "ToArray", "ToList", "Dict-kn"];
+    public static readonly string[] Cases = ["Count(p)", "LongCount", "LongCount(p)", "Any(p)", "All(p)", "First(p)", "Last(p)", "Single(p)", "Sum", "Aggregate-f", "ToHashSet", "MinBy-k", "Count", "Any", "First", "Last", "FirstOrDefault", "LastOrDefault", "ElementAt", "ElementAt0", "ElementAt9", "ElementAt-1", "ElementAtOrDefault9", "Contains", "Contains100", "Contains101", "Contains102", "ToArray", "ToList", "Dict-kn"];
 
     public static readonly int[][] Data = [[], [3], [1, 2, 3, 4, 5, 6], [6, 5, 4, 3, 2, 1, 0], [4, 4, 2], [2, 4, 6, 8]];
 
@@ -88,8 +90,8 @@ internal static class AppendDifferential
         var level = new List<string> { "" };
         for (var i = 0; i < 3; i++)
         {
-            level = [.. level.SelectMany(prefix => new[] { prefix + "W", prefix + "S", prefix + "A", prefix + "P" })];
-            foreach (var shape in level) if (shape.Contains('A') || shape.Contains('P')) yield return shape;
+            level = [.. level.SelectMany(prefix => new[] { prefix + "W", prefix + "S", prefix + "A", prefix + "P", prefix + "D", prefix + "E" })];
+            foreach (var shape in level) if (shape.Any(c => c is 'A' or 'P' or 'D' or 'E')) yield return shape;
         }
     }
 
@@ -109,6 +111,8 @@ internal static class AppendDifferential
         return spec.Case switch
         {
             "Count(p)" => chain.Count(P),
+            "LongCount" => chain.LongCount(),
+            "LongCount(p)" => chain.LongCount(P),
             "Any(p)" => chain.Any(P),
             "All(p)" => chain.All(P),
             "First(p)" => chain.First(P),
@@ -148,7 +152,9 @@ internal static class AppendDifferential
                 case 'W': chain = chain.Where(v => (bool)Call(slot, [v])!); place++; break;
                 case 'S': chain = chain.Select(v => (int)Call(slot, [v])!); place++; break;
                 case 'A': chain = chain.Append(AppendSpec.ValueOf(i)); break;
-                default: chain = chain.Prepend(AppendSpec.ValueOf(i)); break;
+                case 'P': chain = chain.Prepend(AppendSpec.ValueOf(i)); break;
+                case 'D': chain = chain.DefaultIfEmpty(); break;
+                default: chain = chain.DefaultIfEmpty(AppendSpec.ValueOf(i)); break;
             }
         }
         return RulesDifferential.Answer(() => RulesDifferential.Text(CollectionDifferential.Describe(Terminal(spec, chain, Call))), trace);
@@ -160,7 +166,7 @@ internal static class AppendDifferential
         var slots = spec.Slots();
         var arguments = new List<object?> { RulesDifferential.Make(runtime, data, trace) };
         for (var i = 0; i < spec.Shape.Length; i++)
-            if (spec.Shape[i] is 'A' or 'P') arguments.Add(AppendSpec.ValueOf(i));
+            if (spec.Shape[i] is 'A' or 'P' or 'E') arguments.Add(AppendSpec.ValueOf(i));
         if (spec.Argument != null) arguments.Add(spec.Argument);
         object? Slot(SlotId id, object?[] values) => RulesDifferential.Traced(trace, $"f{id.Value}({string.Join(",", values)})", slots[id.Value](values));
         return RulesDifferential.Answer(() => RulesDifferential.Text(CollectionDifferential.Describe(new Interpreter(program, [.. arguments], Slot).Run())), trace);
