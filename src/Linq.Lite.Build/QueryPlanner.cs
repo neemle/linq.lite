@@ -637,6 +637,15 @@ internal static partial class QueryPlanner
         // A GroupBy after a join (and Where and Select between them): the BCL's Lookup.Create enumerates the join iterator, so the lookup is filled inside the match loop of the join, the groups are read afterwards.
         var joinGroup = joinAt >= 0 && groupAt > joinAt && steps[groupAt].Method.Name == "GroupBy" && (steps[joinAt].Method.Name != "RightJoin" || joinAt == 0) && steps.Skip(joinAt + 1).Take(groupAt - joinAt - 1).All(PlainStage);
         var betweenOps = new StringBuilder();
+        // Concat after a join (and Where and Select stages between them and after): the ConcatIterator reads the join to its end, then the second sequence; the stages and the terminal after the Concat are emitted twice, once inside the
+        // loops of the join and once in a loop over the second sequence.
+        var concatAt = steps.FindIndex(x => x.Method.Name == "Concat");
+        var joinConcat = joinAt >= 0 && concatAt > joinAt && groupAt < 0 && join2At < 0 && steps[joinAt].Method.Name != "RightJoin" && steps.Count(x => x.Method.Name == "Concat") == 1 && steps[concatAt].Args.Count == 1 && !steps.Any(x => x.Method.Name is "SelectMany")
+            && (model.GetTypeInfo(steps[concatAt].Args[0].Expression).Type is IArrayTypeSymbol || model.GetTypeInfo(steps[concatAt].Args[0].Expression).Type is INamedTypeSymbol { OriginalDefinition.MetadataName: "List`1" }) && steps.Take(joinAt).All(PlainStage)
+            && steps.Skip(joinAt + 1).Take(concatAt - joinAt - 1).All(PlainStage) && steps.Skip(concatAt + 1).Take(steps.Count - concatAt - 2).All(PlainStage) && (terminal is "ToArray" or "ToList" || ConsumingTerminal(terminal) && terminal is not ("Single" or "SingleOrDefault" or "MinBy" or "MaxBy"));
+        var concatSplit = -1;
+        var concatCurrent = "";
+        var concatTail = "";
         var headAt = groupAt >= 0 ? groupAt : joinAt;
         var headIsGrouped = steps[0].Method.Name is "GroupBy" or "Join" or "GroupJoin" or "LeftJoin" or "RightJoin" || headAt > 0 && steps.Take(headAt).All(PlainStage);
         var rootIsIndexed = sourceType is IArrayTypeSymbol { Rank: 1 } || sourceType is INamedTypeSymbol rootNamed && SymbolEqualityComparer.Default.Equals(rootNamed.OriginalDefinition, model.Compilation.GetTypeByMetadataName("System.Collections.Generic.List`1"));
@@ -869,7 +878,7 @@ internal static partial class QueryPlanner
             !(terminal is "Any" or "Count" && (steps[^1].Args.Count == 1 || steps.Skip(bufferStart + bufferCount).Take(steps.Count - bufferStart - bufferCount - 1).Any(s => s.Method.Name == "Where"))))
         { reason = "ordered terminal may use a different BCL evaluation strategy"; return false; }
         if (steps.Take(steps.Count - 1).Where((s, i) => bufferCount == 0 || i < bufferStart || i >= bufferStart + bufferCount).Any(s => !new[] { "Where", "Select", "SelectMany", "Concat", "Zip", "GroupBy", "Join", "GroupJoin", "LeftJoin", "RightJoin", "Skip", "Take", "Distinct", "TakeWhile", "SkipWhile", "DistinctBy", "Intersect", "Except", "IntersectBy", "ExceptBy", "Union", "UnionBy", "OfType", "Cast", "SkipLast", "TakeLast", "Append", "Prepend", "DefaultIfEmpty", "Chunk" }.Contains(s.Method.Name))) return false;
-        if ((manyCount != 0 || concat || zip || groupBy || joinKind != null) && bufferCount != 0 || steps.Select((s, i) => (s, i)).Skip(1).Any(t => t.s.Method.Name is "Concat" or "Zip" or "Union" or "UnionBy" && !(midRun && t.i >= midRunStart && t.i < midRunEnd))) return false;
+        if ((manyCount != 0 || concat || zip || groupBy || joinKind != null) && bufferCount != 0 || steps.Select((s, i) => (s, i)).Skip(1).Any(t => t.s.Method.Name is "Concat" or "Zip" or "Union" or "UnionBy" && !(midRun && t.i >= midRunStart && t.i < midRunEnd) && !(joinConcat && t.i == concatAt))) return false;
         var typeParameters = new Dictionary<string, ITypeParameterSymbol>(StringComparer.Ordinal);
         var anonymousTypes = new Dictionary<ITypeSymbol, string>(SymbolEqualityComparer.Default);
         bool AddTypeParameters(ITypeSymbol type)
@@ -1156,6 +1165,7 @@ internal static partial class QueryPlanner
             var comparer = comparerAt >= 0 && args.Count > comparerAt ? $"__arg{i}_{comparerAt}" : string.Empty;
             var setOf = $"global::System.Collections.Generic.HashSet<{TypeName(name is "DistinctBy" or "UnionBy" or "IntersectBy" or "ExceptBy" ? step.Method.TypeArguments[1] : step.Input)}>";
             if (i == 0 && name is "Concat" or "Union" or "UnionBy" or "Zip" && !midRun) init.AppendLine("global::System.ArgumentNullException.ThrowIfNull(__arg0_0, \"second\");");
+            if (joinConcat && i == concatAt) init.AppendLine($"global::System.ArgumentNullException.ThrowIfNull(__arg{i}_0, \"second\");");
             if (midRun && i >= midRunStart && i < midRunEnd && name is "Concat" or "Union" or "UnionBy" or "Zip") init.AppendLine($"global::System.ArgumentNullException.ThrowIfNull(__arg{i}_0, \"second\");");
             if (name == "Distinct" && i == 0 && steps.Count == 2 && terminal is "ToArray" or "ToList" or "Count" && sourceType is IArrayTypeSymbol { Rank: 1 })
                 // BCL builds the set from the array and so presizes it to the array length when the whole set is materialized (ToArray, ToList, Count); do the same for arrays up to 16384 elements, never for a short-circuiting chain (a larger array may hold few distinct values, and the table would be wasted).
@@ -1302,6 +1312,7 @@ internal static partial class QueryPlanner
                         current = "__jvalue" + sf;
                         break;
                     }
+                case "Concat" when joinConcat && i == concatAt: concatSplit = operations.Length; concatCurrent = current; break;
                 case "TakeLast": target.AppendLine($"if (__queue{i}.Count >= __takeLast{i}) __queue{i}.Dequeue(); __queue{i}.Enqueue({current});"); break;
                 case "Skip" when i >= runLength: target.AppendLine($"if (__remaining{i} > 0) {{ __remaining{i}--; goto {next}; }}"); break;
                 case "Take" when i >= runLength: target.AppendLine($"__remaining{i}--;"); if (ReferenceEquals(target, operations)) takeLevels[i] = loopsOpened; break;
@@ -1802,7 +1813,9 @@ internal static partial class QueryPlanner
         if (joinAt > 0 && !joinGroup) body.Append(prefixOperations);
         body.Append(joinBuild);
         body.Append(joinOpen);
-        body.Append(midRun ? operations.ToString()[midBeforeLength..] : operations.ToString());
+        var concatTailStart = -1;
+        if (joinConcat) { body.Append(operations.ToString(0, concatSplit)); concatTailStart = body.Length; body.Append(operations.ToString(concatSplit, operations.Length - concatSplit)); }
+        else body.Append(midRun ? operations.ToString()[midBeforeLength..] : operations.ToString());
         var ix = steps.Count - 1;
         if (predCount == 1 && terminal is "Any" or "Count" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "Single" or "SingleOrDefault") body.AppendLine($"if (!__arg{ix}_0({current})) goto __next;");
         if (last.Args.Count == 1 && !minMaxComparer && IsNumericTerminal(terminal)) { body.AppendLine($"var __numeric = __arg{ix}_0({current});"); current = "__numeric"; }
@@ -1864,6 +1877,7 @@ internal static partial class QueryPlanner
             case "ElementAt": case "ElementAtOrDefault": body.AppendLine(indexChain ? $"if (__fromEnd) {{ if (__lastQueue.Count == __elementIndex) __lastQueue.Dequeue(); __lastQueue.Enqueue({current}); }} else if (__elementIndex-- == 0) return {current};" : $"if (__elementIndex-- == 0) return {current};"); break;
         }
         body.AppendLine("__next:;");
+        if (joinConcat) concatTail = body.ToString(concatTailStart, body.Length - concatTailStart);
         // A Take behind a join ends the query as soon as its last element went through, even in the middle of the matches of one outer element: the check is inside the match loops and leaves them all.
         // A Take ends the query once its last element went through everything after it: the check is at the end of the body of the loop it is in (after the closer of the loop opened behind it), and leaves every loop.
         if (joinClose.Length != 0 || loopCloses.Count != 0) foreach (var (j, level) in takeLevels) if (level == loopCloses.Count && j > joinAt) body.AppendLine($"if (__remaining{j} <= 0) goto __done;");
@@ -1884,6 +1898,8 @@ internal static partial class QueryPlanner
         for (var j = bufferCount == 0 ? runLength : bufferStart + bufferCount; j < steps.Count - 1; j++) if (steps[j].Method.Name == "Take" && joinClose.Length == 0 && loopCloses.Count == 0 && !(joinGroup && j < groupAt)) body.AppendLine($"if (__remaining{j} <= 0) break;");
         body.AppendLine(loopClose);
         if (join2Used) body.AppendLine("__join_end:;");
+        if (joinConcat)
+            body.AppendLine($"foreach (var __concat in __arg{concatAt}_0) {{ {TypeName(steps[concatAt].Input)} {concatCurrent} = __concat;\n{concatTail.Replace("__next", "__cnext")}}}");
         if (midRun) body.AppendLine("__end:;\n} finally { " + (steps[midRunStart].Method.Name == "Zip" ? "if (__en2 != null) __en2.Dispose(); " : "") + "if (__en != null) __en.Dispose(); " + (steps[midRunStart].Method.Name is "Concat" or "Union" or "UnionBy" ? "if (__en2 != null) __en2.Dispose(); " : "") + "}");
         if (concat) body.AppendLine("}");
         if (sortedBuffer)
