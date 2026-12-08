@@ -183,21 +183,9 @@ try
     // Program.cs; they are compiled into every shard and their sites are owned by shard 1. The case files are spread over the shards by weight (their cost, below), largest first, each to the lightest shard so far: balanced, and
     // computed from the files themselves (no table to maintain; the shard files carry the tree digest, so a shard file of another corpus is refused).
     var entryPattern = new Regex(@"\[CorpusEntry\]\s*(?:(?:internal|private|public)\s+)?static\s+void\s+(\w+)\s*\(\s*\)", RegexOptions.CultureInvariant);
-    // The cost of a file: the trial compilation of a rewrite binds the member that holds the replaced expression, so a member costs about (its sites) x (its size); the weight is that product summed over the members of the
-    // file (a site is a line with a call chain or an Outcome row). A large member with many rows is what makes a shard slow; its size alone does not.
-    var memberStart = new Regex(@"^    (?:\[CorpusEntry\] )?(?:(?:internal|private|public) )?static [^=;]*\(", RegexOptions.Multiline | RegexOptions.CultureInvariant);
-    var siteLine = new Regex(@"\)\s*\.\s*[A-Z]\w*\(|Outcome\(", RegexOptions.CultureInvariant);
-    long Weight(string text)
-    {
-        var starts = memberStart.Matches(text).Select(m => m.Index).Append(text.Length).ToArray();
-        long weight = 0;
-        for (var i = 0; i + 1 < starts.Length; i++)
-        {
-            var member = text[starts[i]..starts[i + 1]];
-            weight += member.Split('\n').Count(line => siteLine.IsMatch(line)) * (long)member.Length;
-        }
-        return Math.Max(weight, 1);
-    }
+    // The cost of a file is its length in characters. The corpus phase of a shard (the Baseline and the Soft build together) tracks the size of the case files it holds much better than it tracks the sites of a member times its size, which is what the weight was
+    // before and which left some shards much lighter than others; composing the sites is a small share of the phase, so the number of composed sites is not the cost; and the phase varies a lot from run to run on the same code, so a single shard can read high.
+    long Weight(string text) => Math.Max(text.Length, 1);
     List<(string File, string[] Entries, int Shard)> Partition()
     {
         var files = Directory.EnumerateFiles(corpusDir, "*.cs", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(corpusDir, f).Replace('\\', '/')).OrderBy(f => f, StringComparer.Ordinal).ToArray();

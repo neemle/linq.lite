@@ -166,11 +166,37 @@ internal static class Tests
                 }
     }
 
+    // ToHashSet, ToDictionary and SequenceEqual in every form, over a bare source and two chains: the set and dictionary constructors, the adds, the type tests, the two enumerators taken by hand and the try blocks that dispose them are lowered, rendered, re-parsed and compiled.
+    private static IEnumerable<QueryPlan> CollectionPlans()
+    {
+        var element = new ElementType("int");
+        foreach (var source in new Source[] { new ArraySource(element), new ListSource(element), new OpaqueSource(element, true, true), new OpaqueSource(element) })
+            foreach (var shape in new[] { "", "W", "WS" })
+                foreach (var domain in new[] { "int", "string" })
+                {
+                    PlanBuilder Chain()
+                    {
+                        var builder = PlanBuilder.From(source);
+                        foreach (var c in shape) _ = c == 'W' ? builder.Where() : builder.Select(element);
+                        if (domain != "int") builder.Select(new ElementType(domain));
+                        return builder;
+                    }
+                    foreach (var comparer in new[] { false, true })
+                    {
+                        yield return Chain().ToHashSet(comparer);
+                        yield return Chain().ToDictionary(new ElementType("int"), null, comparer);
+                        yield return Chain().ToDictionary(new ElementType("string"), new ElementType("int"), comparer);
+                        yield return Chain().ToDictionary(new ElementType("int?"), new ElementType(domain), comparer);
+                        yield return Chain().SequenceEqual(comparer);
+                    }
+                }
+    }
+
     private static void EveryRuleSite()
     {
         var failures = new List<string>();
         var compiled = 0;
-        foreach (var plan in RulePlans().Concat(VectorPlans()).Concat(NumericPlans()).Concat(GenericPlans()))
+        foreach (var plan in RulePlans().Concat(VectorPlans()).Concat(NumericPlans()).Concat(GenericPlans()).Concat(CollectionPlans()))
         {
             if (SiteCompiler.Compile(plan) is not Compiled outcome) continue;
             compiled++;
@@ -193,7 +219,7 @@ internal static class Tests
     {
         // The helpers are written with no nullable directive and a generated file is nullable-oblivious, so a reference type (a string element or key) is compiled with the context off; the types of the other plans are all value types, and keep the stricter context.
         Compile(RulePlans().Concat(VectorPlans()).Concat(NumericPlans()), Microsoft.CodeAnalysis.NullableContextOptions.Enable);
-        Compile(GenericPlans(), Microsoft.CodeAnalysis.NullableContextOptions.Disable);
+        Compile(GenericPlans().Concat(CollectionPlans()), Microsoft.CodeAnalysis.NullableContextOptions.Disable);
     }
 
     private static void Compile(IEnumerable<QueryPlan> plans, Microsoft.CodeAnalysis.NullableContextOptions context)

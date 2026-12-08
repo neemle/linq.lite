@@ -56,3 +56,12 @@ public sealed record AggregateT(LambdaSlot Func, ValueSlot? Seed = null, LambdaS
 public sealed record ToArrayT : Terminal;
 
 public sealed record ToListT : Terminal;
+
+/// <summary>`ToHashSet()` and `ToHashSet(comparer)`.</summary>
+public sealed record ToHashSetT(ValueSlot? Comparer = null) : Terminal;
+
+/// <summary>`ToDictionary(keySelector[, comparer])` and `ToDictionary(keySelector, elementSelector[, comparer])` (the pair forms are the Dictionary constructor and have no plan record).</summary>
+public sealed record ToDictionaryT(ElementType Key, ElementType Value, LambdaSlot KeySelector, LambdaSlot? ElementSelector = null, ValueSlot? Comparer = null) : Terminal;
+
+/// <summary>`SequenceEqual(second[, comparer])`: the second sequence is a value of the call, as is the comparer.</summary>
+public sealed record SequenceEqualT(ValueSlot Second, ValueSlot? Comparer = null) : Terminal;

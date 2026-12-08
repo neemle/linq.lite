@@ -9,6 +9,8 @@ internal enum Runtime
 {
     Array, List, Sequence, ReadOnlyList, IteratorWhere, IteratorSelect, IteratorWhereList, IteratorSelectList,
     IteratorWhereSelect, Range, Repeat, Empty, Reversed, SkipPartition, TakePartition, Concatenated, Appended, Prepended, DefaultIfEmpty,
+    /// <summary>A List subclass that reimplements the interface Count and logs it: only the differentials that name it run over it.</summary>
+    DispatchList,
 }
 
 internal enum StaticSource { Array, List, UserSealedIList, OpaqueEnumerable, OpaqueIList }
@@ -32,7 +34,7 @@ internal sealed record PlanSpec(StaticSource Source, string Shape, int Shift, st
         StaticSource.List => [Runtime.List],
         StaticSource.UserSealedIList => [Runtime.ReadOnlyList],
         StaticSource.OpaqueIList => [Runtime.Array, Runtime.List, Runtime.ReadOnlyList],
-        _ => Enum.GetValues<Runtime>(),
+        _ => [.. Enum.GetValues<Runtime>().Where(r => r != Runtime.DispatchList)],
     };
 
     /// <summary>The lambda variant of each slot in plan order: the operators, then the predicate of the terminal.</summary>
@@ -136,6 +138,7 @@ internal static class RulesDifferential
         Runtime.Appended => data.Take(data.Length - 1).Append(data[^1]),
         Runtime.Prepended => data.Skip(1).Prepend(data[0]),
         Runtime.DefaultIfEmpty => data.DefaultIfEmpty(),
+        Runtime.DispatchList => new DispatchList(data, trace),
         Runtime.Array => data,
         Runtime.List => new List<int>(data),
         Runtime.Sequence => new TracedSource(data, trace),
@@ -216,18 +219,20 @@ internal static class RulesDifferential
     {
         string answer;
         try { answer = Text(run()); }
-        catch (ArgumentNullException) { answer = "ArgumentNullException"; }
+        catch (ArgumentNullException exception) { answer = "ArgumentNullException:" + exception.ParamName; }
         catch (ArgumentOutOfRangeException) { answer = "ArgumentOutOfRangeException"; }
         catch (InvalidOperationException) { answer = "InvalidOperationException"; }
         catch (IndexOutOfRangeException) { answer = "IndexOutOfRangeException"; }
         catch (OverflowException) { answer = "OverflowException"; }
+        catch (ArgumentException exception) { answer = "ArgumentException:" + exception.GetType().Name; }
         return new Differential.Outcome(answer, string.Join(" ", trace));
     }
 
-    private static string Text(object? value) => value switch
+    internal static string Text(object? value) => value switch
     {
         null => "null",
-        IEnumerable<int> items => "[" + string.Join(",", items) + "]",
+        string text => text,
+        System.Collections.IEnumerable items => "[" + string.Join(",", items.Cast<object?>().Select(Text)) + "]",
         double number => number.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
         float number => number.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
         decimal number => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -260,5 +265,18 @@ internal static class RulesDifferential
         }
         if (count > found.Count) found.Add($"... {count} differences in all");
         return found;
+    }
+}
+
+/// <summary>A List&lt;int&gt; subclass that reimplements the interface Count: the BCL reads a List through the concrete Count in a projection and through the interface member in `TryGetNonEnumeratedCount`.</summary>
+internal sealed class DispatchList(IEnumerable<int> items, List<string> trace) : List<int>(items), ICollection<int>
+{
+    int ICollection<int>.Count
+    {
+        get
+        {
+            trace.Add("dispatch:count");
+            return Count;
+        }
     }
 }

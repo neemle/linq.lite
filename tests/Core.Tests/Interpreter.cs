@@ -70,6 +70,10 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
             case WriteAt write: Write(write); break;
             case WhileLoop loop: While(loop); break;
             case TryFinally guarded: Guarded(guarded); break;
+            case SetAdd add: ((HashSet<object?>)locals[add.Set.Id]!).Add(Eval(add.Value)); break;
+            case DictionaryAdd add: ((Dictionary<object, object?>)locals[add.Dictionary.Id]!).Add(Eval(add.Key)!, Eval(add.Value)); break;
+            case SetTrim trim: ((HashSet<object?>)locals[trim.Set.Id]!).TrimExcess(); break;
+            case DisposeEnumerator dispose: ((IDisposable)locals[dispose.Enumerator.Id]!).Dispose(); break;
             case ListAdd add: ((List<int>)locals[add.List.Id]!).Add((int)Eval(add.Value)!); break;
             case BuilderAdd add: ((List<int>)locals[add.Builder.Id]!).Add((int)Eval(add.Value)!); break;
             case BuilderDispose dispose: locals[dispose.Builder.Id] = null; break;
@@ -159,6 +163,9 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         _ => new InvalidOperationException("Sequence contains more than one element"),
     };
 
+    // The static type of an operand: a member read on a List<T> is the concrete Count, on an interface the interface member (a subclass can reimplement it).
+    private static string StaticType(Expr expression) => expression switch { ParameterRef parameter => parameter.Parameter.Type.Display, LocalRef local => local.Local.Type.Display, _ => "" };
+
     private static object? Default(TypeRef type) => type.Display switch
     {
         "int" => 0,
@@ -188,7 +195,7 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         Conditional choice => Eval(choice.Condition) is true ? Eval(choice.WhenTrue) : Eval(choice.WhenFalse),
         CallSlot call => slots(call.Slot, call.Arguments.Select(Eval).ToArray()),
         ReadAt read => ((IList<int>)Eval(read.Source)!)[(int)Eval(read.Index)!],
-        ReadCount count => ((ICollection<int>)Eval(count.Source)!).Count,
+        ReadCount count => Eval(count.Source) switch { HashSet<object?> set => set.Count, List<int> list when StaticType(count.Source).StartsWith("global::System.Collections.Generic.List<", StringComparison.Ordinal) => list.Count, var other => ((ICollection<int>)other!).Count },
         SlotRef => new object(),
         NewArray created => new int[(int)Eval(created.Length)!],
         NewList => new List<int>(),
@@ -197,7 +204,21 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         BuilderToList done => new List<int>((List<int>)locals[done.Builder.Id]!),
         EmptyArrayOf => System.Array.Empty<int>(),
         ListAsSpan span => ((List<int>)Eval(span.List)!).ToArray(),
+        ComparerOr { Equality: true } chosen => chosen.Comparer == null ? DefaultBoxedEquality.Instance : Eval(chosen.Comparer) ?? DefaultBoxedEquality.Instance,
         ComparerOr chosen => chosen.Comparer == null ? DefaultBoxedComparer.Instance : Eval(chosen.Comparer) ?? DefaultBoxedComparer.Instance,
+        EqualsBy same => ((IBoxedEquality)Eval(same.Comparer)!).EqualsBoxed(Eval(same.Left), Eval(same.Right)),
+        AsType cast => cast.Type.Display switch
+        {
+            var d when d.Contains("ICollection<", StringComparison.Ordinal) => Eval(cast.Value) as ICollection<int>,
+            var d when d.Contains("IList<", StringComparison.Ordinal) => Eval(cast.Value) as IList<int>,
+            _ => throw new InvalidOperationException("the interpreter has no cast to " + cast.Type.Display),
+        },
+        GetEnumeratorOf taken => ((IEnumerable<int>)Eval(taken.Source)!).GetEnumerator(),
+        SetCapacity capacity => ((HashSet<object?>)locals[capacity.Set.Id]!).EnsureCapacity(0),
+        MoveNextOf next => ((IEnumerator<int>)locals[next.Enumerator.Id]!).MoveNext(),
+        CurrentOf current => ((IEnumerator<int>)locals[current.Enumerator.Id]!).Current,
+        NewHashSet set => new HashSet<object?>(set.Comparer == null ? null : new BoxedEqualityAdapter((IBoxedEquality)Eval(set.Comparer)!)),
+        NewDictionary created => new Dictionary<object, object?>(created.Capacity == null ? 0 : (int)Eval(created.Capacity)!, created.Comparer == null ? null : new BoxedEqualityAdapter((IBoxedEquality)Eval(created.Comparer)!)!),
         CompareBy compare => ((IBoxedComparer)Eval(compare.Comparer)!).CompareBoxed(Eval(compare.Left), Eval(compare.Right)),
         IsNull test => (Eval(test.Value) == null) != test.Negated,
         EqDefault same => Eval(same.Left)!.Equals(Eval(same.Right)),
@@ -266,6 +287,7 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
             BinaryOp.Add => binary.Checked ? checked(left + right) : unchecked(left + right),
             BinaryOp.Subtract => binary.Checked ? checked(left - right) : unchecked(left - right),
             BinaryOp.Multiply => binary.Checked ? checked(left * right) : unchecked(left * right),
+            BinaryOp.Divide => left / right,
             BinaryOp.Less => left < right,
             BinaryOp.LessOrEqual => left <= right,
             BinaryOp.Greater => left > right,

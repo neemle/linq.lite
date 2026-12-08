@@ -26,6 +26,8 @@ The vector nodes (`VecLoad`, `VecBroadcast`, `VecConstant`, `VecInfo`, `VecUnary
 
 `ComparerOr` (`comparer ?? Comparer<T>.Default`, or `Comparer<T>.Default` when the call has no comparer), `CompareBy` (`comparer.Compare(left, right)`) and `IsNull` (`value is null` and `value is not null`, the pattern test no user-defined operator can answer differently) are the nodes of `Min` and `Max` of a generic type, `MinBy` and `MaxBy`. A `SlotDecl` may have two parameters (the lambda of `Aggregate` takes the accumulator and the item), and its delegate type is then `Func<TAccumulate, TSource, TAccumulate>`; the lambda is a local function with two parameters under the inline policy.
 
+`NewHashSet` and `SetAdd`, `NewDictionary` and `DictionaryAdd` are the construction and the adds of `ToHashSet` and `ToDictionary` (a null key or a key that is present throws what `Dictionary.Add` throws). `AsType` (`value as T`), `EqualsBy` (`comparer.Equals(left, right)`), `ComparerOr` with its `Equality` flag (`comparer ?? EqualityComparer<T>.Default`), `GetEnumeratorOf`, `MoveNextOf`, `CurrentOf` and `DisposeEnumerator` are the nodes of `SequenceEqual`, which tests the run-time types of its two sequences through interfaces (never `GetType`) and otherwise walks two enumerators it takes by hand and disposes in reverse order inside `try`/`finally`.
+
 A front builds a program with `ProgramBuilder` (handles for parameters, locals, loop levels and edges; a second declaration of a local or a slot is refused with `InvalidOperationException`) and folds a producer with a consumer into statements with `ProducerFold.Fold`.
 
 Rules the emitter holds a program to:

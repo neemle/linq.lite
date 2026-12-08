@@ -22,6 +22,10 @@ public static class TerminalSlots
             case NumericT t: Add(t.Selector, "selector"); break;
             case ExtremeT t: Add(t.Selector, "selector"); break;
             case ExtremeByT t: Add(t.KeySelector, "keySelector"); break;
+            case ToDictionaryT t:
+                Add(t.KeySelector, "keySelector");
+                Add(t.ElementSelector, "elementSelector");
+                break;
             case AggregateT t:
                 Add(t.Func, "func");
                 Add(t.ResultSelector, "resultSelector");

@@ -82,6 +82,23 @@ public sealed class PlanBuilder
         return Build(new AggregateT(func, seed, resultSelector));
     }
 
+    private static ValueSlot Comparer(ElementType type) => new("comparer", new ElementType("global::System.Collections.Generic.IEqualityComparer<" + type.Display + ">"));
+
+    /// <summary>`ToHashSet()` or `ToHashSet(comparer)`.</summary>
+    public QueryPlan ToHashSet(bool withComparer = false) => Build(new ToHashSetT(withComparer ? Comparer(element) : null));
+
+    /// <summary>`ToDictionary` with a key selector of type <paramref name="key"/> and, when <paramref name="value"/> is given, an element selector.</summary>
+    public QueryPlan ToDictionary(ElementType key, ElementType? value = null, bool withComparer = false)
+    {
+        var keySelector = Lambda(key);
+        var elementSelector = value == null ? null : Lambda(value);
+        return Build(new ToDictionaryT(key, value ?? element, keySelector, elementSelector, withComparer ? Comparer(key) : null));
+    }
+
+    /// <summary>`SequenceEqual(second)` or `SequenceEqual(second, comparer)`.</summary>
+    public QueryPlan SequenceEqual(bool withComparer = false) =>
+        Build(new SequenceEqualT(new ValueSlot("second", new ElementType("global::System.Collections.Generic.IEnumerable<" + element.Display + ">")), withComparer ? Comparer(element) : null));
+
     public QueryPlan ElementAt(bool orDefault = false) => Build(new ElementAtT(new ValueSlot("index", new ElementType("int")), orDefault));
 
     public QueryPlan Contains() => Build(new ContainsT(new ValueSlot("value", element)));

@@ -20,6 +20,10 @@ internal static class Tests
         ("the numeric rules' programs equal System.Linq for an opaque source over every run-time class, for the combinations the registry holds", () => NumericEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
         ("the generic Min and Max, MinBy, MaxBy and Aggregate programs equal System.Linq in answer and trace for an array and a list source", () => GenericEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
         ("the generic Min and Max, MinBy, MaxBy and Aggregate programs equal System.Linq for an opaque source over every run-time class, for the combinations the registry holds", () => GenericEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
+        ("the ToHashSet and ToDictionary programs equal System.Linq in answer and trace (every chain up to three steps, with and without a comparer) for an array and a list source", () => CollectionEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
+        ("the ToHashSet and ToDictionary programs equal System.Linq for an opaque source over every run-time class, for the combinations the registry holds", () => CollectionEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
+        ("the SequenceEqual program equals System.Linq in answer and trace for a first sequence of every run-time class and a second of every kind (array, List, read-only list, traced sequence, null), with and without a comparer", SequenceEqualAll),
+        ("planted control: a SequenceEqual that takes the enumerators in the other order, or a ToDictionary that adds the element first, differs from System.Linq", CollectionPlanted),
         ("planted control: a generic Min that takes the other comparison, an Aggregate that folds in the other order, differ from System.Linq", GenericPlanted),
         ("planted control: a numeric program that sums without the first item's special case, or compares the other way, differs from System.Linq", NumericPlanted),
         ("a combination the BCL does not treat alike for every class of an opaque source is declined with the BCL file, and a chain with nothing to fuse is out of scope", Declines),
@@ -68,6 +72,43 @@ internal static class Tests
         var found = NumericDifferential.Mismatches(NumericDifferential.All(sources), out var compiled, out _);
         Harness.Require(found.Count == 0, string.Join(Environment.NewLine, found));
         Harness.Require(compiled > 40, "only " + compiled + " numeric plans compiled");
+    }
+
+    private static void CollectionEqual(params StaticSource[] sources)
+    {
+        var found = CollectionDifferential.Mismatches(CollectionDifferential.All(sources), out var compiled, out _);
+        Harness.Require(found.Count == 0, string.Join(Environment.NewLine, found));
+        Harness.Require(compiled > 40, "only " + compiled + " collection plans compiled");
+    }
+
+    private static void SequenceEqualAll()
+    {
+        var found = SequenceDifferential.Mismatches(SequenceDifferential.All(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList, StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList), out var compiled);
+        Harness.Require(found.Count == 0, string.Join(Environment.NewLine, found));
+        Harness.Require(compiled > 40, "only " + compiled + " SequenceEqual plans compiled");
+    }
+
+    private static void CollectionPlanted()
+    {
+        // The key and the element selected in the other order are found by the trace of a ToDictionary; the counts compared the other way by the answer.
+        var found = 0;
+        foreach (var spec in CollectionDifferential.All(StaticSource.Array).Where(s => s.Case == "Dict-ke" && s.Shape.Length < 2))
+        {
+            var program = CollectionDifferential.Compile(spec)!;
+            program = program with { Body = [.. program.Body.Select(st => VectorElisionTests.RewriteStatement(st, e => e is CallSlot { Arguments.Length: 1 } call && call.Slot.Value % 2 == 1 ? call with { Slot = new SlotId(call.Slot.Value - 1) } : e))] };
+            foreach (var data in CollectionDifferential.Data)
+                if (CollectionDifferential.Linq(spec, Runtime.Array, data) != CollectionDifferential.Interpreted(program, spec, Runtime.Array, data)) found++;
+        }
+        Harness.Require(found > 0, "the differential did not notice an element selector replaced by the key selector");
+        var other = 0;
+        foreach (var spec in SequenceDifferential.All(StaticSource.OpaqueEnumerable).Where(s => s.Second == "list" && !s.Comparer))
+        {
+            var outcome = (Neemle.LinqLite.Core.Application.Compiled)Neemle.LinqLite.Core.Application.SiteCompiler.Compile(spec.Plan());
+            var program = outcome.Program with { Body = [.. outcome.Program.Body.Select(st => VectorElisionTests.RewriteStatement(st, e => e is Binary { Op: BinaryOp.NotEqual } ne ? ne with { Op = BinaryOp.Equal } : e))] };
+            foreach (var data in CollectionDifferential.Data)
+                if (SequenceDifferential.Linq(spec, Runtime.Array, data) != SequenceDifferential.Interpreted(program, spec, Runtime.Array, data)) other++;
+        }
+        Harness.Require(other > 0, "the differential did not notice the counts compared the other way");
     }
 
     private static void GenericEqual(params StaticSource[] sources)
@@ -218,6 +259,16 @@ internal static class Tests
             foreach (var group in GenericDifferential.All(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList).Where(s => s.Letters != "").GroupBy(s => Neemle.LinqLite.Core.Rules.Registry.Key(s.Source == StaticSource.OpaqueIList, s.Letters, s.TerminalName)))
             {
                 var found = GenericDifferential.Mismatches(group, out _, out _, limit: 1);
+                if (found.Count == 0) agree.Add(group.Key); else disagree[group.Key] = found[0];
+            }
+        }
+        finally { Neemle.LinqLite.Core.Rules.Registry.TrustOpaque = false; }
+        Neemle.LinqLite.Core.Rules.Registry.TrustOpaque = true;
+        try
+        {
+            foreach (var group in CollectionDifferential.All(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList).Where(s => s.Letters != "").GroupBy(s => Neemle.LinqLite.Core.Rules.Registry.Key(s.Source == StaticSource.OpaqueIList, s.Letters, s.TerminalName)))
+            {
+                var found = CollectionDifferential.Mismatches(group, out _, out _, limit: 1);
                 if (found.Count == 0) agree.Add(group.Key); else disagree[group.Key] = found[0];
             }
         }
