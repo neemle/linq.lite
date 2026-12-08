@@ -15,5 +15,14 @@ internal static class Tests
         ("operand policy: lazy operands", OperandTests.LazyOperands),
         ("lambda inliner: lambdas that pass become local functions", InlinerTests.Inlined),
         ("lambda inliner: lambdas that must keep the delegate keep it", InlinerTests.DelegatesKept),
+        ("plan reader: the plan of a chain, with its slots, facts and call arguments", PlanTests.Shapes),
+        ("plan reader: every terminal of the registry", PlanTests.Terminals),
+        ("plan reader: the source class of each static type", PlanTests.Sources),
+        ("negative control: operators, terminals and arguments that have no plan record are out of scope with their name", PlanTests.NotModelled),
+        ("lambda slots: inlined with shared captures, kept as delegates, and the order of the call arguments", PlanTests.Slots),
+        ("nested sites: a terminal inside the chain is a unit of its own, inner first, with a nested id", PlanTests.Nested),
+        ("type parameters: constraints repeated, anonymous types as synthetic parameters, types that cannot be named refused", PlanTests.TypeParameters),
+        ("the context is checked by the project option or an enclosing region", PlanTests.Checked),
+        ("the dry run reports the BCL class chain, the status and the reason of every unit", PlanTests.DryRunChain),
     ]);
 }

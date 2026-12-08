@@ -16,6 +16,7 @@ internal static class Tests
         ("every trivial site of up to two steps lowers, renders, re-parses and holds the properties of 8.5", EverySite),
         ("every program the rules make for chains of up to two operators and every terminal lowers, renders, re-parses and holds the properties of 8.5", EveryRuleSite),
         ("every program the rules make compiles with the C# compiler against the Runtime project, with no error and no warning", RuleSitesCompile),
+        ("a helper repeats the type parameters of its plan with their constraints, and the captured variables of inlined lambdas are parameters of the exact name the text uses", GenericsAndCaptures),
         ("the helper of a site has the parameters of the program in order, then the delegates of the slots that are not inlined", ParameterOrder),
         ("a lambda slot is a local function under the inline policy and a delegate parameter under the delegates policy", Policies),
         ("a program with nested loops lowers to continue, break and gotos, and a label exists exactly where a goto to it exists", NestedLoops),
@@ -128,6 +129,32 @@ internal static class Tests
             new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: Microsoft.CodeAnalysis.NullableContextOptions.Enable));
         var problems = compilation.GetDiagnostics().Where(d => d.Severity >= Microsoft.CodeAnalysis.DiagnosticSeverity.Warning).ToArray();
         Harness.Require(problems.Length == 0, $"{problems.Length} problems in {queries.Count} helpers: " + string.Join(Environment.NewLine, problems.Take(8).Select(d => d.ToString())));
+    }
+
+    private static void GenericsAndCaptures()
+    {
+        var element = ElementType.Parameter("T");
+        var plan = PlanBuilder.From(new ArraySource(element)).Where().Select(new ElementType("int")).Count(withPredicate: true) with
+        {
+            TypeParameters = [new PlanTypeParameter("T", ["class", "global::System.IComparable<T>", "new()"]), new PlanTypeParameter("U", ["struct"]), new PlanTypeParameter("V", ["unmanaged"]), new PlanTypeParameter("W", ["notnull"])],
+            Captures = [new Capture("__c0", new ElementType("int"), "limit")],
+        };
+        var outcome = (Compiled)SiteCompiler.Compile(plan);
+        var inline = new[] { "bool __arg0(T value) => value != null && __c0 > 0;", "int __arg1(T value) => __c0;", "bool __arg2(int value) => value > __c0;" };
+        var program = outcome.Program with { Slots = [.. outcome.Program.Slots.Select((s, i) => s with { Inline = new TextFragment(inline[i]) })] };
+        var query = LinqLiteEmitter.BuildHelper(program, "Query1", Options);
+        Harness.Require(query.Succeeded, string.Join("; ", query.Diagnostics.Select(d => d.Message)));
+        var text = LinqLiteEmitter.RenderHelpers([query], Options);
+        var facts = Facts.Of(text);
+        Harness.Require(text.Contains("Query1<T, U, V, W>(", StringComparison.Ordinal) && text.Contains("where T : class, global::System.IComparable<T>, new()", StringComparison.Ordinal) && text.Contains("where U : struct", StringComparison.Ordinal)
+            && text.Contains("where V : unmanaged", StringComparison.Ordinal) && text.Contains("where W : notnull", StringComparison.Ordinal), "the type parameters and their constraints are repeated:" + Environment.NewLine + text);
+        Harness.Require(text.Contains("int __c0", StringComparison.Ordinal) && !text.Contains("__ll__c0", StringComparison.Ordinal) && facts.Occurrences("T[]") >= 1, "the capture is a parameter of exactly the name the lambda text uses:" + Environment.NewLine + text);
+        var clash = LinqLiteEmitter.BuildHelper(program, "Query1", Options with { ReservedNames = ["__c0"] });
+        Harness.Require(!clash.Succeeded && clash.Diagnostics.Any(d => d.Kind == LinqLiteDiagnosticKind.OutOfScope), "a name the host reserved is refused for a captured variable instead of renamed");
+        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("generics", [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(text)], References,
+            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: Microsoft.CodeAnalysis.NullableContextOptions.Enable));
+        var problems = compilation.GetDiagnostics().Where(d => d.Severity >= Microsoft.CodeAnalysis.DiagnosticSeverity.Warning).Select(d => d.ToString()).ToArray();
+        Harness.Require(problems.Length == 0, string.Join(Environment.NewLine, problems.Take(6)) + Environment.NewLine + text);
     }
 
     private static string Function(SlotDecl slot) => slot.DelegateType.Display.EndsWith("bool>", StringComparison.Ordinal)

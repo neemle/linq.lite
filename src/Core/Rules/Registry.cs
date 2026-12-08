@@ -10,12 +10,19 @@ namespace Neemle.LinqLite.Core.Rules;
 /// </summary>
 internal static class Registry
 {
-    internal static void Check(QueryPlan plan)
+    /// <summary>The operators and the terminal have a rule.</summary>
+    internal static void CheckShape(QueryPlan plan)
     {
         foreach (var op in plan.Operators)
             if (op is not (WhereOp or SelectOp)) throw new RuleStop(null, "the operator " + op + " has no rule yet");
         if (plan.Terminal is not (CountT or AnyT or FirstT or LastT or ElementAtT or ContainsT or ToArrayT or ToListT)) throw new RuleStop(null, "the terminal " + plan.Terminal + " has no rule yet");
+    }
+
+    /// <summary>The source is one the rules can answer for: an opaque source only for the combinations the BCL treats alike for every class it can have.</summary>
+    internal static void CheckSource(QueryPlan plan)
+    {
         if (plan.Source is OpaqueSource opaque) CheckOpaque(plan, opaque);
+        if (plan.Source is UserSealedCollectionSource) throw new RuleStop(new Reason(new BclRef("Enumerable.cs", "TryGetNonEnumeratedCount"), "a sealed collection that is no IList<T> is read through ICollection<T> (Count, CopyTo, Contains) and its enumerator: its combinations are not derived yet, so the old planner keeps it"), null);
     }
 
     /// <summary>Set by the derivation test only: the table is not consulted, so the rules can be run over every combination to learn which agree.</summary>

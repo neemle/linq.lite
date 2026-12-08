@@ -5,7 +5,11 @@ using Neemle.LinqLite.Core.Plan;
 
 // The differential of the rules (docs/design-stage-composition.md, 11.2): a plan is compiled by the rules and its program runs in the interpreter; the same chain runs as real System.Linq. The answer (or the kind of exception) and the whole trace (every
 // lambda call, and for a sequence source every enumerator event) must be equal, with no tolerance. A source of an opaque static type runs over every run-time class it can have, which is how the registry of opaque combinations is derived.
-internal enum Runtime { Array, List, Sequence, ReadOnlyList, IteratorWhere, IteratorSelect, IteratorWhereList, IteratorSelectList }
+internal enum Runtime
+{
+    Array, List, Sequence, ReadOnlyList, IteratorWhere, IteratorSelect, IteratorWhereList, IteratorSelectList,
+    IteratorWhereSelect, Range, Repeat, Empty, Reversed, SkipPartition, TakePartition, Concatenated, Appended, Prepended, DefaultIfEmpty,
+}
 
 internal enum StaticSource { Array, List, UserSealedIList, OpaqueEnumerable, OpaqueIList }
 
@@ -95,9 +99,30 @@ internal static class RulesDifferential
         }
     }
 
+    /// <summary>Whether a run-time class can deliver these items: a range is consecutive, a repeat is one value, empty is empty, and the iterators that are built from a first or a last item need one.</summary>
+    internal static bool Applicable(Runtime runtime, int[] data) => runtime switch
+    {
+        Runtime.Range => data.Zip(data.Skip(1)).All(p => p.Second == p.First + 1),
+        Runtime.Repeat => data.Distinct().Count() <= 1,
+        Runtime.Empty => data.Length == 0,
+        Runtime.Appended or Runtime.Prepended or Runtime.DefaultIfEmpty => data.Length > 0,
+        _ => true,
+    };
+
     // The source of a run: the runtime class and the trace its events go to.
     private static IEnumerable<int> Make(Runtime runtime, int[] data, List<string> trace) => runtime switch
     {
+        Runtime.IteratorWhereSelect => data.Where(v => Traced(trace, $"p({v})", true)).Select(v => Traced(trace, $"q({v})", v)),
+        Runtime.Range => Enumerable.Range(data.Length == 0 ? 0 : data[0], data.Length),
+        Runtime.Repeat => Enumerable.Repeat(data.Length == 0 ? 0 : data[0], data.Length),
+        Runtime.Empty => Enumerable.Empty<int>(),
+        Runtime.Reversed => Enumerable.Reverse(Enumerable.Reverse(data).ToArray()),
+        Runtime.SkipPartition => new[] { -1 }.Concat(data).ToArray().Skip(1),
+        Runtime.TakePartition => data.Concat([-1]).ToArray().Take(data.Length),
+        Runtime.Concatenated => data.Take(data.Length / 2).Concat(data.Skip(data.Length / 2)),
+        Runtime.Appended => data.Take(data.Length - 1).Append(data[^1]),
+        Runtime.Prepended => data.Skip(1).Prepend(data[0]),
+        Runtime.DefaultIfEmpty => data.DefaultIfEmpty(),
         Runtime.Array => data,
         Runtime.List => new List<int>(data),
         Runtime.Sequence => new TracedSource(data, trace),
@@ -198,7 +223,7 @@ internal static class RulesDifferential
             compiled++;
             if (mutate != null) program = mutate(program);
             foreach (var runtime in spec.Runtimes)
-                foreach (var data in Data)
+                foreach (var data in Data.Where(d => Applicable(runtime, d)))
                 {
                     var expected = Linq(spec, runtime, data);
                     var actual = Interpreted(program, spec, runtime, data);

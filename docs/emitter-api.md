@@ -18,7 +18,7 @@ An embedding generator compiles against the constant and compares it with `Loade
 
 ## The program
 
-`Neemle.LinqLite.Core.Code.Program` is the value the emitter lowers: the parameters of the helper in the order the call site passes them, the lambda slots, the construction-time checks in chain order, the body, the type it returns and the support kinds it needs. The statements and expressions are public records of the same namespace. They carry no Composer type, so the semantic layer stays pure; the emitter is the only project that names Composer.
+`Neemle.LinqLite.Core.Code.Program` is the value the emitter lowers: the parameters of the helper in the order the call site passes them, the lambda slots, the construction-time checks in chain order, the body, the type it returns, the support kinds it needs and the type parameters it repeats from the enclosing method (a name and constraints as the front spells them: `class`, `struct`, `unmanaged`, `notnull`, `new()` or a type). The statements and expressions are public records of the same namespace. They carry no Composer type, so the semantic layer stays pure; the emitter is the only project that names Composer.
 
 A front builds a program with `ProgramBuilder` (handles for parameters, locals, loop levels and edges; a second declaration of a local or a slot is refused with `InvalidOperationException`) and folds a producer with a consumer into statements with `ProducerFold.Fold`.
 
@@ -69,7 +69,7 @@ public sealed record EmitOptions(
 
 ## Names
 
-Every identifier the emitter makes starts with `__`. Locals and parameters are `<NamePrefix><hint><n>` with one counter for the whole query, so two queries rendered with different prefixes cannot clash and a name in `ReservedNames` is never handed out. Labels are `<NamePrefix>next<level>`, `<NamePrefix>stop<level>` and `<NamePrefix>done`, and a label exists only where a `goto` to it exists; an edge to the innermost loop is a `continue` or a `break`. Slots are `__arg<slotId>`: the front has written that name into the text of the lambda, so the emitter claims it as it is and reports a clash as `OutOfScope`.
+Every identifier the emitter makes starts with `__`. Locals and parameters are `<NamePrefix><hint><n>` with one counter for the whole query, so two queries rendered with different prefixes cannot clash and a name in `ReservedNames` is never handed out. Labels are `<NamePrefix>next<level>`, `<NamePrefix>stop<level>` and `<NamePrefix>done`, and a label exists only where a `goto` to it exists; an edge to the innermost loop is a `continue` or a `break`. Slots are `__arg<slotId>`: the front has written that name into the text of the lambda, so the emitter claims it as it is and reports a clash as `OutOfScope`. A parameter the front marks `Exact` (the captured variable of an inlined lambda, `__c<n>`) is claimed the same way. The type parameters of the helper keep their names, which the text of the lambdas and the types use.
 
 ## What is not promised
 

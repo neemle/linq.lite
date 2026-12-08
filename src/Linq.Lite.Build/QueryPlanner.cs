@@ -148,17 +148,7 @@ internal static partial class QueryPlanner
         found.Reverse();
         return found.ToArray();
     }
-    internal static bool UsableType(ITypeSymbol type)
-    {
-        if (type is IArrayTypeSymbol array) return UsableType(array.ElementType);
-        if (type is ITypeParameterSymbol) return true;
-        if (type.IsAnonymousType) return true;
-        if (type.IsRefLikeType || type.TypeKind is TypeKind.Dynamic or TypeKind.Error) return false;
-        if (type is not INamedTypeSymbol named) return false;
-        for (var parent = named; parent != null; parent = parent.ContainingType)
-            if (parent.DeclaredAccessibility is Accessibility.Private or Accessibility.Protected or Accessibility.ProtectedAndInternal) return false;
-        return (named.ContainingType == null || UsableType(named.ContainingType)) && named.TypeArguments.All(UsableType);
-    }
+    internal static bool UsableType(ITypeSymbol type) => TypeAdmission.Usable(type);
     private static bool PureDefaultKey(ITypeSymbol type)
     {
         if (type is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T) return PureDefaultKey(n.TypeArguments[0]);

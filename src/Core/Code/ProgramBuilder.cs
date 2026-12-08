@@ -14,9 +14,9 @@ public sealed class ProgramBuilder
     private readonly HashSet<int> declared = [];
     private int locals, levels, edges;
 
-    public Parameter AddParameter(string hint, TypeRef type)
+    public Parameter AddParameter(string hint, TypeRef type, bool exact = false)
     {
-        var parameter = new Parameter(parameters.Count, hint, type);
+        var parameter = new Parameter(parameters.Count, hint, type, exact);
         parameters.Add(parameter);
         return parameter;
     }
@@ -46,6 +46,6 @@ public sealed class ProgramBuilder
         if (!requires.Contains(kind)) requires.Add(kind);
     }
 
-    public Program Build(TypeRef returns, IEnumerable<Stmt> checks, IEnumerable<Stmt> body) =>
-        new([.. parameters], [.. slots], [.. checks], [.. body], returns, [.. requires]);
+    public Program Build(TypeRef returns, IEnumerable<Stmt> checks, IEnumerable<Stmt> body, IEnumerable<TypeParameterDecl>? typeParameters = null) =>
+        new([.. parameters], [.. slots], [.. checks], [.. body], returns, [.. requires], [.. typeParameters ?? []]);
 }

@@ -35,12 +35,13 @@ public sealed partial class ComposerLowering
     {
         labels.Analyse(program);
         foreach (var slot in program.Slots) slotNames[slot.Id.Value] = names.Claim("__arg" + slot.Id.Value);
-        foreach (var parameter in program.Parameters) parameterNames[parameter.Id] = names.New(parameter.Hint);
+        foreach (var parameter in program.Parameters) parameterNames[parameter.Id] = parameter.Exact ? names.Claim(parameter.Hint) : names.New(parameter.Hint);
         var parameters = program.Parameters.Select(p => new CsParameter(Type(p.Type), parameterNames[p.Id])).Concat(DelegateParameters()).ToArray();
         return new CsMethod(Type(program.Returns), methodName)
         {
             Modifiers = new[] { "internal", "static" },
             Parameters = parameters,
+            TypeParameters = program.TypeParameters.Select(TypeParameterOf).ToArray(),
             Body = new CsBody(MethodStatements().ToArray()),
         };
     }
@@ -73,6 +74,12 @@ public sealed partial class ComposerLowering
     {
         TextFragment text => Cs.RawStatement(text.Text),
         _ => throw new InvalidOperationException($"the slot {slot.Id.Value} holds a fragment the lowering does not place"),
+    };
+
+    // `where T : class, IComparable<T>, new()`: the kind words are Composer's constraint kinds, anything else is a type.
+    private static TypeParameter TypeParameterOf(TypeParameterDecl declaration) => new(declaration.Name)
+    {
+        Constraints = declaration.Constraints.Select(c => c is "class" or "struct" or "unmanaged" or "notnull" or "new()" ? Cs.Constraint(c) : Cs.Constraint(Cs.RawType(c))).ToArray(),
     };
 
     private static CsType Type(TypeRef type) => Cs.RawType(type.Display);
