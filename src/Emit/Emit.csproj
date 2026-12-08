@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The emit adapter: a program of the core to Composer nodes. The only project of the tree (with its consumers) that depends on a package; the lock file next to it pins the content hash (docker/test/README.md, "Packages"). -->
+  <PropertyGroup>
+    <AssemblyName>$(LinqLiteRoot).Emit</AssemblyName>
+    <RootNamespace>$(LinqLiteRoot).Emit</RootNamespace>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Core.csproj" />
+    <PackageReference Include="Neemle.CSharpComposer" Version="$(LinqLiteComposerVersion)" />
+  </ItemGroup>
+</Project>

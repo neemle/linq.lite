@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The support types that emitted code calls (design 17.3): the only part that runs in a consumer's application. References nothing. -->
+  <PropertyGroup>
+    <AssemblyName>$(LinqLiteRoot)</AssemblyName>
+    <RootNamespace>$(LinqLiteRoot)</RootNamespace>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(LinqLiteAotAnalyzers)' == 'true'">
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

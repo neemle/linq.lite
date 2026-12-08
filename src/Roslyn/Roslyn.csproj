@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Roslyn front: syntax and semantic model to a plan. It uses the Roslyn of the SDK that runs the build, as Linq.Lite.Build does, and nothing else outside Core. -->
+  <PropertyGroup>
+    <AssemblyName>$(LinqLiteRoot).Roslyn</AssemblyName>
+    <RootNamespace>$(LinqLiteRoot).Roslyn</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Core.csproj" />
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll" Private="false" />
+    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" Private="false" />
+  </ItemGroup>
+</Project>

@@ -4,6 +4,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
+    <!-- The library root of the new projects of LINQ-100 (docs/design-stage-composition.md, 2.1): assembly names, root namespaces, the package id and the names the layering test expects all come from this one property.
+         Changing it renames the projects; the namespaces written in source files follow in the same commit. The folder names (src/Core, src/Emit, ...) do not carry it. -->
+    <LinqLiteRoot Condition="'$(LinqLiteRoot)' == ''">Neemle.LinqLite</LinqLiteRoot>
+    <!-- The version of the one package the emit layer depends on (the lock files next to the projects that use it pin its content hash). -->
+    <LinqLiteComposerVersion>0.7.1</LinqLiteComposerVersion>
     <LinqLiteAotAnalyzers Condition="'$(LinqLiteAotAnalyzers)' == ''">false</LinqLiteAotAnalyzers>
   </PropertyGroup>
   <PropertyGroup Condition="'$(LinqLiteAotAnalyzers)' == 'true' And ('$(MSBuildProjectName)' == 'Linq.Lite' Or '$(MSBuildProjectName)' == 'Linq.Lite.Contracts' Or '$(MSBuildProjectName)' == 'Linq.Lite.Providers.InMemory.Plans' Or '$(MSBuildProjectName)' == 'Linq.Lite.Providers.InMemory' Or '$(MSBuildProjectName)' == 'ConsumerSample')">

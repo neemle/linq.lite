@@ -1,0 +1,22 @@
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <!-- The dependency direction of the new projects (docs/design-stage-composition.md, 2.1): the assemblies of Core, Roslyn and Emit are read as metadata, and what each references is held against the layer's rule.
+       The library root comes from Directory.Build.props through the assembly metadata below, so the rule follows a rename of the root. The project references only put the built assemblies next to the test. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Core/Core.csproj" />
+    <ProjectReference Include="../../src/Roslyn/Roslyn.csproj" />
+    <ProjectReference Include="../../src/Emit/Emit.csproj" />
+    <Compile Include="../Shared/AssemblyScan.cs" Link="AssemblyScan.cs" />
+    <AssemblyMetadata Include="LinqLiteRoot" Value="$(LinqLiteRoot)" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="../../build/Linq.Lite.Tasks.targets" />
+  <Target Name="VSTest" DependsOnTargets="Build">
+    <ItemGroup><_RunArg Include="$(TargetPath);--trx;$(VSTestResultsDirectory)" /></ItemGroup>
+    <LinqLiteRun File="dotnet" Arguments="@(_RunArg)" />
+  </Target>
+</Project>

@@ -1,0 +1,18 @@
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <!-- Unit tests of every public Runtime type as a library: no plan, no Roslyn, no Composer (docs/design-stage-composition.md, 2.1). The first test is the one the Runtime assembly owes from the start: no reflection and no System.Linq. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Runtime/Runtime.csproj" />
+    <Compile Include="../Shared/AssemblyScan.cs" Link="AssemblyScan.cs" />
+    <AssemblyMetadata Include="LinqLiteRoot" Value="$(LinqLiteRoot)" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="../../build/Linq.Lite.Tasks.targets" />
+  <Target Name="VSTest" DependsOnTargets="Build">
+    <ItemGroup><_RunArg Include="$(TargetPath);--trx;$(VSTestResultsDirectory)" /></ItemGroup>
+    <LinqLiteRun File="dotnet" Arguments="@(_RunArg)" />
+  </Target>
+</Project>
