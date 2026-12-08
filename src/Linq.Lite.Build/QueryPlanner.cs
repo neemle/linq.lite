@@ -533,6 +533,28 @@ internal static partial class QueryPlanner
                 terminal = terminalName;
             }
         }
+        // Reverse, then one or more Select calls, then First or Last: the Select iterator over the ReverseIterator asks its source for the first or last element and runs the selectors on that one element (IteratorSelectIterator.TryGetFirst,
+        // TryGetLast, with the selectors combined), so the query is the Select calls over the source of the Reverse with the opposite terminal, whose iterator does the same with the other end. (Count, Any and Contains are not: they enumerate the reversed
+        // sequence and run the selectors in reverse order.)
+        if (steps.Count >= 3 && steps[^1].Args.Count == 0 && steps[^1].Method.Name is "First" or "FirstOrDefault" or "Last" or "LastOrDefault" && steps[^1].Method.ContainingType.ToDisplayString() == "System.Linq.Enumerable" && steps[^1].Parameters.Length == 0)
+        {
+            var reverseAt = steps.Count - 2;
+            while (reverseAt > 0 && steps[reverseAt].Method.Name == "Select" && steps[reverseAt].Parameters.Length == 1 && steps[reverseAt].Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 }) reverseAt--;
+            // (Over a source that is no array or List<T>, ReverseIterator.TryGetFirst enumerates it and disposes the enumerator before the selector runs, where the Select over that source runs it inside the enumeration: the order is seen.)
+            if (reverseAt < steps.Count - 2 && steps[reverseAt].Method.Name == "Reverse" && steps[reverseAt].Args.Count == 0 && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)) && steps.Take(reverseAt).All(x => x.Method.Name is "Where" or "Select" && x.Parameters.Length == 1 && x.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 }))
+            {
+                var terminalName = steps[^1].Method.Name switch { "First" => "Last", "Last" => "First", "FirstOrDefault" => "LastOrDefault", _ => "FirstOrDefault" };
+                var opposite = model.Compilation.GetTypeByMetadataName("System.Linq.Enumerable")!.GetMembers(terminalName).OfType<IMethodSymbol>().FirstOrDefault(m => m.Parameters.Length == 1 && m.TypeParameters.Length == 1)?.Construct(steps[^1].Method.TypeArguments[0]);
+                if (opposite != null)
+                {
+                    var selectTerminal = steps[^1];
+                    steps.RemoveAt(steps.Count - 1);
+                    steps.RemoveAt(reverseAt);
+                    steps.Add(selectTerminal with { Method = opposite, Parameters = opposite.Parameters.Skip(1).ToArray() });
+                    terminal = terminalName;
+                }
+            }
+        }
         if (TryVectorPredicate(steps, terminal, sourceType, cursor, model, id, longCount, out var vectorReplacement, out var vectorHelper, out var vectorReason)) { helper = vectorHelper; replacement = vectorReplacement; reason = vectorReason; return true; }
         // Take(range) directly on an array or a List<T>, with literal bounds (a, ^a, or none) (Take.cs, Take.SpeedOpt.cs, v10.0.0): a range that is empty by its bounds is the empty sequence; two bounds from the start are the IList skip-take partition of [a, b),
         // which is what Skip(a) followed by Take(b - a) builds; a bound from the end is turned into an index with the count of the source (an array or a List is countable: TryGetNonEnumeratedCount), as TakeRangeFromEndIterator does
