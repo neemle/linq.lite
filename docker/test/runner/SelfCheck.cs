@@ -589,6 +589,10 @@ internal static partial class SelfCheck
 
     private static (int Code, string Output) Stage(string tree, string stage, string? stub = null) => RunRunner(tree, [stage], stub);
 
+    // The solution of the checkout, as the copies of the engine arms have it (without the project that needs the package feed, see MakeTree).
+    private static void UseRealSolution(string tree) =>
+        File.WriteAllText(Path.Combine(tree, "Linq.Lite.slnx"), File.ReadAllText(Path.Combine(root, "Linq.Lite.slnx")).Replace($"<Project Path=\"{RestoreProject}ComposerRestore.csproj\" />", string.Empty));
+
     private static void UseSolution(string tree, string project) =>
         File.WriteAllText(Path.Combine(tree, "Linq.Lite.slnx"), $"<Solution><Project Path=\"{project}\" /></Solution>\n");
 
@@ -818,7 +822,7 @@ internal static partial class SelfCheck
         foreach (var stage in new[] { "lint", "production", "integration" })
         {
             UseSolution(tree, "Linq.Lite.slnx".Replace("Linq.Lite.slnx", "docker/test/fixtures/real/real.csproj"));
-            File.Copy(Path.Combine(root, "Linq.Lite.slnx"), Path.Combine(tree, "Linq.Lite.slnx"), true);
+            UseRealSolution(tree);
             var result = Stage(tree, stage);
             Require(result.Code == 0 && result.Output.Contains("CHECKED:") && result.Output.Contains("NOT CHECKED:"), $"{stage} baseline or scope output");
         }
@@ -872,7 +876,7 @@ internal static partial class SelfCheck
         Pass("tool compiler failure visible; the offline file-based tool requires its AOT override");
 
         // SDK mismatch, missing version, missing global.json
-        File.Copy(Path.Combine(root, "Linq.Lite.slnx"), Path.Combine(tree, "Linq.Lite.slnx"), true);
+        UseRealSolution(tree);
         var globalPath = Path.Combine(tree, "global.json");
         var originalGlobal = File.ReadAllText(Path.Combine(root, "global.json"));
         File.WriteAllText(globalPath, originalGlobal.Replace(PinnedSdk, "10.0.999"));
