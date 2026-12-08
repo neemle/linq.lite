@@ -10,5 +10,20 @@ internal static partial class Program
         BatchA5();
         BatchA6();
         BatchA7();
+        BatchA8();
+        BatchA9();
+        BatchA10();
+        BatchA11();
+        BatchA12();
+        BatchA13();
+        BatchA14();
+        BatchA15();
+        BatchA16();
+        BatchA17();
+        BatchA18();
+        BatchA19();
+        BatchA20();
+        BatchA21();
+        BatchA22();
     }
 }
