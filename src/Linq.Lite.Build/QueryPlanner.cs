@@ -469,8 +469,13 @@ internal static partial class QueryPlanner
         // A List<T> source whose chain starts with Skip or Take: the leading run of Skip, Take and Select is the BCL's IList partition iterator (QueryPlanner.ListPartition.cs).
         var runLength = 0;
         // An array is an IList<T> to the BCL too: Last, ElementAt and their default forms read the window of the partition by index (an array source is otherwise the fused loop, which reproduces the other terminals).
-        if ((IsListType(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 } && terminal is "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "ToDictionary") && steps[0].Method.Name is "Skip" or "Take")
-            while (runLength < steps.Count - 1 && IsPartitionStep(steps[runLength])) runLength++;
+        // Select stages first, then a Skip or a Take (Select.SpeedOpt.cs: ArraySelectIterator and ListSelectIterator turn Skip and Take into the same IList skip-take partition with the selector composed onto it, so a skipped element is never
+        // selected): over an array or a List<T> that is the same run as one that starts with the Skip or Take.
+        var selectLead = 0;
+        while (selectLead < steps.Count - 1 && steps[selectLead].Method.Name == "Select" && IsPartitionStep(steps[selectLead])) selectLead++;
+        var windowAfterSelect = selectLead > 0 && selectLead < steps.Count - 1 && steps[selectLead].Method.Name is "Skip" or "Take" or "TakeLast" && (IsListType(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 }) && (terminal is "ToArray" or "ToList" or "First" or "FirstOrDefault" || !steps.Any(s => s.Method.Name == "TakeLast"));
+        if ((IsListType(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 } && terminal is "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "ToDictionary") && steps[0].Method.Name is "Skip" or "Take" || (steps[0].Method.Name == "TakeLast" && steps.Count > 1 && (IsListType(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 }) && terminal is not ("ToArray" or "ToList")) || windowAfterSelect)
+            while (runLength < steps.Count - 1 && IsPartitionStep(steps[runLength]) && (steps[runLength].Method.Name != "TakeLast" || steps.Take(runLength).All(q => q.Method.Name == "Select"))) runLength++;
         if (runLength > 0)
         {
             if (steps.Count - 1 == runLength && !longCount && PartitionTerminals.Contains(terminal))
