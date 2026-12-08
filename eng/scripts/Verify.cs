@@ -9,7 +9,7 @@ using System.Text.Json;
 try
 {
     // Slices of one script (CI runs them as separate jobs, see docs/ci.md): "fixtures" (the first fixture builds), "shard:K" (the corpus sites of shard K, differential Baseline against Soft; writes the shard file),
-    // "gate" (merges the shard files: pinned status table, spec matrix, marker and Strict-set rules), "strict-set", "probe" (unsupported, source-defined and generator corpora, framework identity), "measure"
+    // "gate" (merges the shard files: spec matrix, status report and Strict-set rules), "strict-set", "probe" (unsupported, source-defined and generator corpora, framework identity), "measure"
     // (provider builds, efficiency gate, reflection gate), "audit" (the final-audit proofs and their planted mutants), "core" (fixtures, every shard, gate, strict-set, probe, measure: one process) and "all" (core and audit).
     // Arguments: repository root, slice, and optionally the directory of the shard files (default artifacts/shards).
     if (args.Length is not (1 or 2 or 3)) throw new ArgumentException("expected repository root, an optional slice and an optional shard directory");
@@ -125,22 +125,49 @@ try
 
     var corpusDir = Path.Combine(root, "tests/CompilerIntegration/Corpus");
     var shardDirectory = args.Length == 3 ? Path.GetFullPath(args[2]) : Path.Combine(artifacts, "shards");
-    // The corpus is partitioned by case file: a file that declares an entry method called from Program.cs is a case file, owned by the shard that the hash of its relative path selects (stable, no table to maintain);
-    // every other file (Program.cs, the strict-set host, support types) is compiled into every shard and its sites are owned by shard 1.
-    static bool IsRegistryFile(string file) => file == "Program.cs" || file.StartsWith("Registry", StringComparison.Ordinal) && file.EndsWith(".cs", StringComparison.Ordinal) && !file.Contains('/');
+    // The corpus is partitioned by case file. A case file lives in a family folder under Corpus/ (ordering/, grouping-joins/, ...) and declares at least one entry method, marked [CorpusEntry]; the shard fixture calls the entry
+    // methods of its files itself (a generated file, below), so no registry has to be edited when a file is added. Every file directly under Corpus/ and the strict-set host are base files: support types, the output helpers,
+    // Program.cs; they are compiled into every shard and their sites are owned by shard 1. The case files are spread over the shards by weight (their cost, below), largest first, each to the lightest shard so far: balanced, and
+    // computed from the files themselves (no table to maintain; the shard files carry the tree digest, so a shard file of another corpus is refused).
+    var entryPattern = new Regex(@"\[CorpusEntry\]\s*(?:(?:internal|private|public)\s+)?static\s+void\s+(\w+)\s*\(\s*\)", RegexOptions.CultureInvariant);
+    // The cost of a file: the trial compilation of a rewrite binds the member that holds the replaced expression, so a member costs about (its sites) x (its size); the weight is that product summed over the members of the
+    // file (a site is a line with a call chain or an Outcome row). A large member with many rows is what makes a shard slow; its size alone does not.
+    var memberStart = new Regex(@"^    (?:\[CorpusEntry\] )?(?:(?:internal|private|public) )?static [^=;]*\(", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    var siteLine = new Regex(@"\)\s*\.\s*[A-Z]\w*\(|Outcome\(", RegexOptions.CultureInvariant);
+    long Weight(string text)
+    {
+        var starts = memberStart.Matches(text).Select(m => m.Index).Append(text.Length).ToArray();
+        long weight = 0;
+        for (var i = 0; i + 1 < starts.Length; i++)
+        {
+            var member = text[starts[i]..starts[i + 1]];
+            weight += member.Split('\n').Count(line => siteLine.IsMatch(line)) * (long)member.Length;
+        }
+        return Math.Max(weight, 1);
+    }
     List<(string File, string[] Entries, int Shard)> Partition()
     {
-        // The entry calls are in Program.cs and in the registry files of the streams (RegistryA.cs, RegistryB.cs, RegistryC.cs): they are all base files.
-        var program = string.Concat(Directory.EnumerateFiles(corpusDir, "*.cs", SearchOption.TopDirectoryOnly).Where(f => IsRegistryFile(Path.GetFileName(f))).OrderBy(f => f, StringComparer.Ordinal).Select(File.ReadAllText));
+        var files = Directory.EnumerateFiles(corpusDir, "*.cs", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(corpusDir, f).Replace('\\', '/')).OrderBy(f => f, StringComparer.Ordinal).ToArray();
+        var cases = new List<(string File, string[] Entries, long Weight)>();
         var result = new List<(string, string[], int)>();
-        foreach (var file in Directory.EnumerateFiles(corpusDir, "*.cs", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(corpusDir, f).Replace('\\', '/')).OrderBy(f => f, StringComparer.Ordinal))
+        foreach (var file in files)
         {
+            var isBase = !file.Contains('/') || file.StartsWith("strict-set/", StringComparison.Ordinal);
             var text = File.ReadAllText(Path.Combine(corpusDir, file));
-            var entries = IsRegistryFile(file) ? [] : Regex.Matches(text, @"\bstatic void (\w+)\(\)").Select(m => m.Groups[1].Value).Where(name => Regex.IsMatch(program, @"\b" + name + @"\(\);")).Distinct().ToArray();
-            var shard = entries.Length == 0 ? 1 : 1 + (int)(BitConverter.ToUInt32(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(file)), 0) % ShardCount);
-            result.Add((file, entries, shard));
+            var entries = entryPattern.Matches(text).Select(m => m.Groups[1].Value).Distinct().ToArray();
+            if (isBase) { Assert(entries.Length == 0, "a base file declares an entry method (move it into a family folder): " + file); result.Add((file, entries, 1)); }
+            else { Assert(entries.Length != 0, "a case file declares no [CorpusEntry] method, so its rows would never run: " + file); cases.Add((file, entries, Weight(text))); }
         }
-        return result;
+        var load = new long[ShardCount];
+        foreach (var (file, entries, weight) in cases.OrderByDescending(c => c.Weight).ThenBy(c => c.File, StringComparer.Ordinal))
+        {
+            var lightest = Array.IndexOf(load, load.Min());
+            load[lightest] += weight;
+            result.Add((file, entries, lightest + 1));
+        }
+        var allEntries = result.SelectMany(r => r.Item2).ToArray();
+        Assert(allEntries.Distinct(StringComparer.Ordinal).Count() == allEntries.Length, "two case files declare the same entry method: " + string.Join(", ", allEntries.GroupBy(n => n).Where(g => g.Count() > 1).Select(g => g.Key)));
+        return result.OrderBy(r => r.Item1, StringComparer.Ordinal).ToList();
     }
     var parts = Partition();
     // What a shard file was computed from: the corpus, the compiler host and the runtime sources, and this script. A shard file of another tree (an old local run) is refused by the gate.
@@ -161,18 +188,16 @@ try
     int SiteLine(string location) => int.Parse(location[(location.LastIndexOf(':') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
     foreach (var shard in shardList)
     {
-        // The fixture of a shard: the base files and its case files; the calls of the entry methods of the other shards are removed from Program.cs (on their own line positions, so no line number moves).
+        // The fixture of a shard: the base files, its case files and a generated file that calls their entry methods (the Extra partial method of Program.cs), in the order of the file paths.
         var shardFixtureDirectory = Path.Combine(artifacts, "corpus-shard-" + shard);
         if (Directory.Exists(shardFixtureDirectory)) Directory.Delete(shardFixtureDirectory, true);
-        var removed = parts.Where(part => part.Entries.Length != 0 && part.Shard != shard).SelectMany(part => part.Entries).ToArray();
         foreach (var part in parts.Where(part => part.Entries.Length == 0 || part.Shard == shard))
         {
             var target = Path.Combine(shardFixtureDirectory, part.File);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            var text = File.ReadAllText(Path.Combine(corpusDir, part.File));
-            if (IsRegistryFile(part.File)) foreach (var name in removed) text = Regex.Replace(text, @"\b" + name + @"\(\);", "");
-            File.WriteAllText(target, text);
+            File.Copy(Path.Combine(corpusDir, part.File), target);
         }
+        File.WriteAllText(Path.Combine(shardFixtureDirectory, "CorpusEntries.g.cs"), "internal static partial class Program\n{\n    static partial void Extra()\n    {\n" + string.Concat(parts.Where(part => part.Entries.Length != 0 && part.Shard == shard).SelectMany(part => part.Entries).Select(name => "        " + name + "();\n")) + "    }\n}\n");
         // The two builds are independent processes; they run side by side.
         var corpusBuilds = new[] { Task.Run(() => CorpusBuild(shardFixtureDirectory, "Baseline", "supported", label: "corpus-shard-" + shard)), Task.Run(() => CorpusBuild(shardFixtureDirectory, "Soft", "supported", label: "corpus-shard-" + shard)) };
         Task.WaitAll(corpusBuilds);
