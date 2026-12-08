@@ -13,6 +13,7 @@ internal static partial class Program
         try { var value = action(); return Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) + "|" + TakeLog(); }
         catch (Exception e) { return (e is InvalidOperationException ? "InvalidOperationException" : e is ArgumentNullException ? "ArgumentNullException" : e is ArgumentOutOfRangeException ? "ArgumentOutOfRangeException" : "Exception") + "|" + TakeLog(); }
     }
+    static string Cap36(List<int> l) => Join36(l) + "#" + l.Capacity;
     static string Join36<T>(IEnumerable<T> items) => string.Join(",", items.Select(i => i?.ToString()));
     static bool WA36(int x) { FamilyLog.Log.Add("w" + x); return x > 1; }
     static int SA36(int x) { FamilyLog.Log.Add("s" + x); return x * 2; }
@@ -77,6 +78,7 @@ internal static partial class Program
         Value("bA36-take-union-where", CallsA36(() => Join36(a.Take(3).Union(b).Where(x => WA36(x)).ToList())));
         Value("bA36-where-concat-toarray", CallsA36(() => Join36(a.Where(x => WA36(x)).Concat(b).ToArray())));
         Value("bA36-select-union-toarray", CallsA36(() => Join36(a.Select(x => SA36(x)).Union(b).ToArray())));
+        int[] arr = { 3, 1, 2, 4, 5 };
         List<int> lb = new() { 2, 4, 9 };
         List<int> lnone = new();
         Value("bA36-list-take-concat-list", CallsA36(() => Join36(a.Take(2).Concat(lb).ToArray())));
@@ -93,6 +95,60 @@ internal static partial class Program
         Value("bA36-list-skip-select-concat-count", CallsA36(() => a.Skip(1).Select(x => SA36(x)).Concat(b).Count()));
         Value("bA36-list-skip-select-append", CallsA36(() => Join36(a.Skip(1).Select(x => SA36(x)).Append(9).ToArray())));
         Value("bA36-list-skip-where-concat", CallsA36(() => Join36(a.Skip(1).Where(x => WA36(x)).Concat(b).ToArray())));
+        Value("bA36-list-dict-take-append", CallsA36(() => a.Take(3).Append(7).ToDictionary(x => x, x => x * 2).Count));
+        Value("bA36-list-dict-skip-prepend", CallsA36(() => a.Skip(2).Prepend(7).ToDictionary(x => x).Count));
+        Value("bA36-list-dict-skip-all-prepend", CallsA36(() => a.Skip(9).Prepend(7).ToDictionary(x => x).Count));
+        Value("bA36-list-dict-skip-defaultifempty", CallsA36(() => a.Skip(9).DefaultIfEmpty(-1).ToDictionary(x => x).Count));
+        Value("bA36-list-dict-take-defaultifempty", CallsA36(() => a.Take(2).DefaultIfEmpty(-1).ToDictionary(x => x).Count));
+        Value("bA36-list-dict-take-concat", CallsA36(() => a.Take(2).Concat(b).ToDictionary(x => x).Count));
+        Value("bA36-list-dict-take0-concat", CallsA36(() => a.Take(0).Concat(b).ToDictionary(x => x).Count));
+        Value("bA36-list-dict-skip-all-concat-none", CallsA36(() => a.Skip(9).Concat(none).ToDictionary(x => x).Count));
+        Value("bA36-list-dict-duplicate", CallsA36(() => a.Skip(1).Concat(b).ToDictionary(x => x).Count));
+        Value("bA36-list-last-take-concat-none", CallsA36(() => a.Take(2).Concat(none).Last()));
+        Value("bA36-list-last-take0-concat-none", CallsA36(() => a.Take(0).Concat(none).LastOrDefault()));
+        Value("bA36-list-last-skip-all-concat-none", CallsA36(() => a.Skip(9).Concat(none).LastOrDefault(-5)));
+        Value("bA36-list-last-skip-all-concat-none-throws", CallsA36(() => a.Skip(9).Concat(none).Last()));
+        Value("bA36-list-last-skip-take-concat", CallsA36(() => a.Skip(1).Take(2).Concat(b).Last()));
+        Value("bA36-list-elementat-in-window", CallsA36(() => a.Skip(1).Take(2).Concat(b).ElementAt(1)));
+        Value("bA36-list-elementat-in-second", CallsA36(() => a.Skip(1).Take(2).Concat(b).ElementAt(3)));
+        Value("bA36-list-elementat-negative", CallsA36(() => a.Take(2).Concat(b).ElementAt(-1)));
+        Value("bA36-list-elementat-past", CallsA36(() => a.Take(2).Concat(b).ElementAt(20)));
+        Value("bA36-list-elementatordefault-past", CallsA36(() => a.Take(2).Concat(b).ElementAtOrDefault(20)));
+        Value("bA36-list-elementat-take0", CallsA36(() => a.Take(0).Concat(b).ElementAt(1)));
+        Value("bA36-list-contains-window-hit", CallsA36(() => a.Skip(1).Take(2).Concat(b).Contains(1)));
+        Value("bA36-list-contains-window-miss", CallsA36(() => a.Skip(1).Take(2).Concat(b).Contains(3)));
+        Value("bA36-list-contains-second", CallsA36(() => a.Skip(1).Take(2).Concat(b).Contains(9)));
+        Value("bA36-list-contains-none", CallsA36(() => a.Skip(1).Take(2).Concat(b).Contains(77)));
+        Value("bA36-list-concat-tolist-window-cap", CallsA36(() => Cap36(a.Skip(1).Take(2).Concat(lb).ToList())));
+        Value("bA36-list-concat-tolist-take0-cap", CallsA36(() => Cap36(a.Take(0).Concat(lb).ToList())));
+        Value("bA36-list-concat-tolist-skip-all-cap", CallsA36(() => Cap36(a.Skip(9).Concat(lb).ToList())));
+        Value("bA36-array-dict-take-append", CallsA36(() => arr.Take(3).Append(7).ToDictionary(x => x, x => x * 2).Count));
+        Value("bA36-array-dict-skip-prepend", CallsA36(() => arr.Skip(2).Prepend(7).ToDictionary(x => x).Count));
+        Value("bA36-array-dict-skip-all-prepend", CallsA36(() => arr.Skip(9).Prepend(7).ToDictionary(x => x).Count));
+        Value("bA36-array-dict-skip-defaultifempty", CallsA36(() => arr.Skip(9).DefaultIfEmpty(-1).ToDictionary(x => x).Count));
+        Value("bA36-array-dict-take-defaultifempty", CallsA36(() => arr.Take(2).DefaultIfEmpty(-1).ToDictionary(x => x).Count));
+        Value("bA36-array-dict-take-concat", CallsA36(() => arr.Take(2).Concat(b).ToDictionary(x => x).Count));
+        Value("bA36-array-dict-take0-concat", CallsA36(() => arr.Take(0).Concat(b).ToDictionary(x => x).Count));
+        Value("bA36-array-dict-skip-all-concat-none", CallsA36(() => arr.Skip(9).Concat(none).ToDictionary(x => x).Count));
+        Value("bA36-array-dict-duplicate", CallsA36(() => arr.Skip(1).Concat(b).ToDictionary(x => x).Count));
+        Value("bA36-array-last-take-concat-none", CallsA36(() => arr.Take(2).Concat(none).Last()));
+        Value("bA36-array-last-take0-concat-none", CallsA36(() => arr.Take(0).Concat(none).LastOrDefault()));
+        Value("bA36-array-last-skip-all-concat-none", CallsA36(() => arr.Skip(9).Concat(none).LastOrDefault(-5)));
+        Value("bA36-array-last-skip-all-concat-none-throws", CallsA36(() => arr.Skip(9).Concat(none).Last()));
+        Value("bA36-array-last-skip-take-concat", CallsA36(() => arr.Skip(1).Take(2).Concat(b).Last()));
+        Value("bA36-array-elementat-in-window", CallsA36(() => arr.Skip(1).Take(2).Concat(b).ElementAt(1)));
+        Value("bA36-array-elementat-in-second", CallsA36(() => arr.Skip(1).Take(2).Concat(b).ElementAt(3)));
+        Value("bA36-array-elementat-negative", CallsA36(() => arr.Take(2).Concat(b).ElementAt(-1)));
+        Value("bA36-array-elementat-past", CallsA36(() => arr.Take(2).Concat(b).ElementAt(20)));
+        Value("bA36-array-elementatordefault-past", CallsA36(() => arr.Take(2).Concat(b).ElementAtOrDefault(20)));
+        Value("bA36-array-elementat-take0", CallsA36(() => arr.Take(0).Concat(b).ElementAt(1)));
+        Value("bA36-array-contains-window-hit", CallsA36(() => arr.Skip(1).Take(2).Concat(b).Contains(1)));
+        Value("bA36-array-contains-window-miss", CallsA36(() => arr.Skip(1).Take(2).Concat(b).Contains(3)));
+        Value("bA36-array-contains-second", CallsA36(() => arr.Skip(1).Take(2).Concat(b).Contains(9)));
+        Value("bA36-array-contains-none", CallsA36(() => arr.Skip(1).Take(2).Concat(b).Contains(77)));
+        Value("bA36-array-concat-tolist-window-cap", CallsA36(() => Cap36(arr.Skip(1).Take(2).Concat(lb).ToList())));
+        Value("bA36-array-concat-tolist-take0-cap", CallsA36(() => Cap36(arr.Take(0).Concat(lb).ToList())));
+        Value("bA36-array-concat-tolist-skip-all-cap", CallsA36(() => Cap36(arr.Skip(9).Concat(lb).ToList())));
         Value("bA36-null-second", CallsA36(() => Join36(a.Take(2).Concat((int[])null!).ToArray())));
     }
 }

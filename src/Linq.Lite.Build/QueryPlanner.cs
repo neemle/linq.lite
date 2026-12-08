@@ -692,6 +692,7 @@ internal static partial class QueryPlanner
         if (TryRewriteRangeTerminal(steps, cursor, model, id, longCount, out replacement, out helper, out reason)) return true;
         if (steps.Count >= 3 && !longCount && TryRewriteStageTerminal(steps, cursor, sourceType!, model, id, out replacement, out helper, out reason)) return true;
         if (steps.Count >= 3 && steps[0].Method.Name == "Concat" && TryRewriteConcatManyTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
+        if (steps.Count >= 3 && !longCount && TryRewriteWindowConcatTerminal(steps, cursor, sourceType!, model, id, out replacement, out helper, out reason)) return true;
         if (steps.Count == 2 && steps[0].Method.Name == "Concat" && TryRewriteConcatTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
         if (steps.Count == 2 && !longCount && steps[0].Method.Name == "Reverse" && TryRewriteReverseTerminal(steps, cursor, sourceType!, id, out replacement, out helper, out reason)) return true;
         if (steps.Count == 1 && steps[0].Method.Name == "SequenceEqual" && TryRewriteSequenceEqualTerminal(steps, cursor, model, id, out replacement, out helper, out reason)) return true;
@@ -719,7 +720,7 @@ internal static partial class QueryPlanner
             while (runLength < steps.Count - 1 && IsPartitionStep(steps[runLength]) && (steps[runLength].Method.Name != "TakeLast" || steps.Take(runLength).All(q => q.Method.Name == "Select"))) runLength++;
         // A List<T> window of Skip and Take (nothing else) directly before Append, Prepend, DefaultIfEmpty, Chunk, Concat, Union, UnionBy or Zip is the same IList partition iterator as over an array (SkipTake.SpeedOpt.cs
         // IListSkipTakeIterator over the list: the count is the live Count of the list, the copy a slice of its span): the phase loop below takes the window as its upstream, as it does for an array.
-        if (runLength > 0 && IsListType(sourceType) && runLength < steps.Count - 1 && steps[runLength].Method.Name is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk" or "Concat" or "Union" or "UnionBy" or "Zip" && steps.Take(runLength).All(IsIntWindowStep)) runLength = 0;
+        if (runLength > 0 && (IsListType(sourceType) || sourceType is IArrayTypeSymbol { Rank: 1 }) && runLength < steps.Count - 1 && steps[runLength].Method.Name is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk" or "Concat" or "Union" or "UnionBy" or "Zip" && steps.Take(runLength).All(IsIntWindowStep)) runLength = 0;
         if (runLength > 0)
         {
             if (steps.Count - 1 == runLength && !longCount && PartitionTerminals.Contains(terminal))
@@ -778,8 +779,8 @@ internal static partial class QueryPlanner
                 // TryGetFirstNonIterator, TryGetLastNonIterator, TryGetElementAtNonIterator, ContainsIterate).
                 chunkDirect = steps[first].Method.Name == "Chunk" && (sourceType is not IArrayTypeSymbol || first == 0 && sourceType is IArrayTypeSymbol { Rank: 1 }) && !(terminal is "Count" or "Any" && steps.Count == 2 && sourceType is IArrayTypeSymbol) && (terminal is "Count" or "Any" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" && steps[^1].Args.Count == 0 || terminal is "ElementAt" or "ElementAtOrDefault" or "Contains" && steps[^1].Args.Count == 1 && steps[^1].Args[0].NameColon == null && (terminal == "Contains" || steps[^1].Parameters[0].Type.SpecialType == SpecialType.System_Int32));
                 // ToDictionary right after the stage (nothing before it): the BCL asks the iterator for its cheap count (TryGetNonEnumeratedCount) and sizes the table with it; the capacity is computed in the init below.
-                var dictionaryDirect = terminal == "ToDictionary" && first == 0 && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)) && (steps[first].Method.Name is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk"
-                    || steps[first].Method.Name == "Concat" && end == 1 && steps[0].Args.Count == 1 && model.GetTypeInfo(steps[0].Args[0].Expression).Type is { } concatOperand && (concatOperand is IArrayTypeSymbol { Rank: 1 } || IsListType(concatOperand)));
+                var dictionaryDirect = terminal == "ToDictionary" && (first == 0 || windowPrefix) && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)) && (steps[first].Method.Name is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk" && (first == 0 || steps[first].Method.Name != "Chunk")
+                    || steps[first].Method.Name == "Concat" && end == first + 1 && steps[first].Args.Count == 1 && model.GetTypeInfo(steps[first].Args[0].Expression).Type is { } concatOperand && (concatOperand is IArrayTypeSymbol { Rank: 1 } || IsListType(concatOperand)));
                 // A stage with a Where or Select in front of it, directly before Count, LongCount, First, Any or ElementAt: the iterators in front hand the terminal to their source in a way that is the same reads in the same order as the loop
                 // (GetCount(false) of AppendPrepend, DefaultIfEmpty, Concat and of the Where and Select iterators enumerates and runs every predicate and selector; TryGetFirst asks the source for its first element, a Select runs one selector).
                 // Any over a Select asks for the cheap count (no selector runs) and Last is answered from the end or from the item, and Contains tests the added items first: those are not the loop.
@@ -800,8 +801,8 @@ internal static partial class QueryPlanner
                 var arrayOfStage = first > 0 && terminal == "ToArray" && steps[first].Method.Name is "Concat" or "Union";
                 // ToList directly after a Concat behind Where and Select stages (ConcatIterator.ToList, Concat.SpeedOpt.cs): a list of the cheap count of both operands when both have one (a Select over an array or a List counts without running the selector, a Where has none),
                 // an empty one otherwise, then each operand added with AddRange (a collection is copied by its count and CopyTo in one growth). The operand is an array or a List<T>, so its count is cheap; the source an array or a List<T>.
-                concatToList = first > 0 && terminal == "ToList" && steps[first].Method.Name == "Concat" && !windowPrefix && steps[first].Args.Count == 1 && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType))
-                    && steps.Take(first).All(x => x.Method.Name is "Where" or "Select" && x.Parameters.Length == 1 && x.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 })
+                concatToList = first > 0 && terminal == "ToList" && steps[first].Method.Name == "Concat" && steps[first].Args.Count == 1 && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType))
+                    && (windowPrefix || steps.Take(first).All(x => x.Method.Name is "Where" or "Select" && x.Parameters.Length == 1 && x.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 }))
                     && model.GetTypeInfo(steps[first].Args[0].Expression).Type is { } concatListOperand && (concatListOperand is IArrayTypeSymbol { Rank: 1 } || IsListType(concatListOperand));
                 // UnionIterator.ToList is `new List<T>(FillSet())`: a set filled by UnionWith over the operands in order (no initial capacity), then a list of exactly its elements in the order the set holds them (the order they were added).
                 unionToList = first > 0 && terminal == "ToList" && steps[first].Method.Name == "Union";
@@ -975,12 +976,18 @@ internal static partial class QueryPlanner
         // where the generated loop enumerates it. A runtime List<T> subclass that reimplements those members, a user collection or a traced list sees the difference, and the static type
         // does not tell which one it is (a List<T> variable can hold a subclass), so every terminal falls back; only an array, or the result of a query this planner generated, is known.
         // A Skip or Take after a Where (or another Skip or Take) over a List<T> is the base iterator's IEnumerable partition over that iterator: the counters below are its MoveNext.
+        // A window of a List<T> (Skip and Take, nothing else) and then a run of Append and Prepend, or one DefaultIfEmpty, directly before ToArray or ToList: the window is the IList partition iterator, which reads the list by index, and the
+        // stage copies it with its count and CopyTo; nothing between can change the list, so the loop below reads it by index as it does an array (the guard before ToArray is the BCL's CopyTo of a window past the end).
+        var windowLead = steps.TakeWhile(IsIntWindowStep).Count();
+        var listWindowTail = !midRun && IsListType(sourceType) && runLength == 0 && windowLead > 0 && terminal is "ToArray" or "ToList" && windowLead < steps.Count - 1
+            && (steps.Skip(windowLead).Take(steps.Count - 1 - windowLead).All(x => x.Method.Name is "Append" or "Prepend") || steps.Count - 1 == windowLead + 1 && steps[windowLead].Method.Name == "DefaultIfEmpty");
+        listWindowIndexLoop = listWindowTail;
         // OfType and Cast over a non-generic source are iterators over its non-generic enumerator (OfTypeIterator, CastIterator, CastICollectionIterator): a Skip or Take after one is the base iterator's IEnumerable partition over it.
         var castIterator = (NonGenericOfType(steps[0], sourceType, model) || castUntyped != null && steps[0].Node == castUntyped) && steps[0].Method.Name is "OfType" or "Cast";
         var partitionOverIterator = (IsPartitionList(sourceType) || midRun || castIterator) && steps.Select((s, i) => (s, i)).Where(t => t.i >= runLength && !(listWindowSource && t.i < midRunStart) && t.s.Method.Name is "Skip" or "Take").All(t => t.i > 0 && (steps[t.i - 1].Method.Name is "OfType" or "Cast" ? castIterator && t.i == 1 : steps[t.i - 1].Method.Name is "Where" or "Skip" or "Take" or "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk" or "Concat" or "Union" or "UnionBy" or "Zip" or "SelectMany"));
         // A partition behind a group or join head reads that iterator, never the source collection, so only the stages in front of the first head are partitions of the source.
         var firstHeadAt = steps.FindIndex(s => s.Method.Name is "GroupBy" or "Join" or "GroupJoin" or "LeftJoin" or "RightJoin");
-        if (steps.Take(firstHeadAt < 0 ? steps.Count : firstHeadAt).Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsOverridden(cursor) && !partitionOverIterator)
+        if (steps.Take(firstHeadAt < 0 ? steps.Count : firstHeadAt).Any(s => s.Method.Name is "Skip" or "Take") && sourceType is not IArrayTypeSymbol && !IsOverridden(cursor) && !partitionOverIterator && !listWindowTail)
         { reason = "Skip or Take over a source that is not an array: the BCL partition reads an IList<T> through its interface members and skips List version checks where the generated loop enumerates it (BCL fallback)"; return false; }
         // Append, Prepend, DefaultIfEmpty and Chunk emit outside the source loop. Directly before ToArray or ToList the emitted element goes straight
         // into the result, so that tail is exact; anywhere else the downstream operators would have to run for an element that is not in the loop.
@@ -994,7 +1001,7 @@ internal static partial class QueryPlanner
         { reason = "Append, Prepend, DefaultIfEmpty and Chunk are compiled only directly before ToArray or ToList (one DefaultIfEmpty or Chunk, or a run of Append/Prepend); elsewhere the downstream operators would have to be emitted for an element outside the source loop (BCL fallback)"; return false; }
         // Append, Prepend and DefaultIfEmpty over a collection (directly, or behind Select/Skip/Take, whose iterators know the count cheaply): the BCL asks the source for Count and copies with CopyTo
         // where this loop would enumerate, and a collection can observe the difference. Arrays cannot, and any other stage in between makes the BCL enumerate.
-        if (!midRun && sourceType is not IArrayTypeSymbol && steps.Take(tailStart).All(s => s.Method.Name is "Select" or "Skip" or "Take") && steps.Skip(tailStart).Take(steps.Count - 1 - tailStart).Any(s => s.Method.Name is "Append" or "Prepend" or "DefaultIfEmpty"))
+        if (!midRun && sourceType is not IArrayTypeSymbol && !listWindowTail && steps.Take(tailStart).All(s => s.Method.Name is "Select" or "Skip" or "Take") && steps.Skip(tailStart).Take(steps.Count - 1 - tailStart).Any(s => s.Method.Name is "Append" or "Prepend" or "DefaultIfEmpty"))
         { reason = "Append, Prepend and DefaultIfEmpty directly over a collection: the BCL uses Count and CopyTo where the loop would enumerate (BCL fallback)"; return false; }
         // ElementAt(Index) and ElementAtOrDefault(Index) straight on an array (ElementAt.cs, v10.0.0): an Index from the start is the int overload, one from the end asks the source for its count (TryGetNonEnumeratedCount: the array length)
         // and calls the int overload with count - value; the int overload reads an IList<T> through its indexer and refuses an index outside it.
@@ -1915,9 +1922,17 @@ internal static partial class QueryPlanner
         else if (terminal == "ToList" && concatToList)
         {
             // The first sequence of Concat is the empty array when the source is an empty array (Where and Select return it): Concat hands back the second operand itself, and ToList of that is a list of exactly its elements.
-            var upstreamCount = steps.Take(midRunStart).Any(x => x.Method.Name == "Where") ? string.Empty : sourceType is IArrayTypeSymbol ? "__source.Length" : $"((global::System.Collections.Generic.ICollection<{TypeName(steps[0].Input)}>)__source).Count";
+            var windowFirst = steps.Take(midRunStart).All(IsIntWindowStep);
+            var upstreamCount = windowFirst ? "__fc" : steps.Take(midRunStart).Any(x => x.Method.Name == "Where") ? string.Empty : sourceType is IArrayTypeSymbol ? "__source.Length" : $"((global::System.Collections.Generic.ICollection<{TypeName(steps[0].Input)}>)__source).Count";
             var operandCount = $"((global::System.Collections.Generic.ICollection<{elementType}>)__arg{midRunStart}_0).Count";
-            if (sourceType is IArrayTypeSymbol) body.AppendLine($"if (__source.Length == 0) return new global::System.Collections.Generic.List<{elementType}>(__arg{midRunStart}_0);");
+            if (windowFirst)
+            {
+                // IListSkipTakeIterator.Count (GetAdjustedCount over the live count of the source); a window the run made empty is the empty array, which Concat answers with the other operand.
+                body.AppendLine(PartitionWindow(steps, midRunStart));
+                body.AppendLine($"if (__pempty) return new global::System.Collections.Generic.List<{elementType}>(__arg{midRunStart}_0);");
+                body.AppendLine($"int __wn = {(sourceType is IArrayTypeSymbol ? "__source.Length" : "__source.Count")}; int __fc = __wn <= __pmin ? 0 : global::System.Math.Min(__wn - 1, __pmax) - __pmin + 1;");
+            }
+            else if (sourceType is IArrayTypeSymbol) body.AppendLine($"if (__source.Length == 0) return new global::System.Collections.Generic.List<{elementType}>(__arg{midRunStart}_0);");
             body.AppendLine(upstreamCount.Length == 0
                 ? $"var __result = new global::System.Collections.Generic.List<{elementType}>();"
                 : $"var __result = new global::System.Collections.Generic.List<{elementType}>(checked({upstreamCount} + {operandCount}));");
@@ -1933,13 +1948,22 @@ internal static partial class QueryPlanner
             // of the counts of the two collections; Chunk is no Iterator<T> and has no count. A count of 0 is the empty dictionary without enumerating.
             var kind = steps[midRunStart].Method.Name;
             var sourceItem = TypeName(steps[0].Input);
-            var capacityCode = kind switch
+            var windowDict = midRunStart > 0 && steps.Take(midRunStart).All(IsIntWindowStep);
+            var capacityCode = windowDict ? kind switch
+            {
+                // The window in front is the IList partition iterator: its count is the live count of the source clipped to the window; a window the run made empty is the empty array.
+                "Append" or "Prepend" => $"__capacity = __fc + {midRunEnd - midRunStart}; __sized = true;",
+                "DefaultIfEmpty" => "__capacity = __fc == 0 ? 1 : __fc; __sized = true;",
+                "Concat" => $"if ((object)__arg{midRunStart}_0 is global::System.Collections.Generic.ICollection<{sourceItem}> __sc2) {{ __capacity = __pempty ? __sc2.Count : checked(__fc + __sc2.Count); __sized = true; }}",
+                _ => string.Empty,
+            } : kind switch
             {
                 "Append" or "Prepend" => $"if ((object)__source is global::System.Collections.Generic.ICollection<{sourceItem}> __sc) {{ __capacity = __sc.Count + {midRunEnd - midRunStart}; __sized = true; }}",
                 "DefaultIfEmpty" => $"if ((object)__source is global::System.Collections.Generic.ICollection<{sourceItem}> __sc) {{ __capacity = __sc.Count; if (__capacity == 0) __capacity = 1; __sized = true; }}",
                 "Concat" => $"if ((object)__source is global::System.Collections.Generic.ICollection<{sourceItem}> __sc && (object)__arg{midRunStart}_0 is global::System.Collections.Generic.ICollection<{sourceItem}> __sc2) {{ __capacity = checked(__sc.Count + __sc2.Count); __sized = true; }}",
                 _ => string.Empty,
             };
+            if (windowDict) body.AppendLine(PartitionWindow(steps, midRunStart) + $"int __wn = {(sourceType is IArrayTypeSymbol ? "__source.Length" : "__source.Count")}; int __fc = __pempty || __wn <= __pmin ? 0 : global::System.Math.Min(__wn - 1, __pmax) - __pmin + 1;");
             body.AppendLine($"int __capacity = 0; bool __sized = false; {capacityCode} if (__sized && __capacity == 0) return new {resultType}({dictionaryComparer}); var __result = new {resultType}(__capacity{(dictionaryComparer.Length == 0 ? "" : ", " + dictionaryComparer)});");
         }
         else if (terminal == "ToDictionary") body.AppendLine($"var __result = new {resultType}({dictionaryComparer});");
@@ -2164,7 +2188,7 @@ internal static partial class QueryPlanner
         }
         else if (midRun) body.AppendLine(MidRunHeaderGuarded(steps, midRunStart, midRunEnd, operations.ToString()[..midBeforeLength], midBeforeCurrent, TypeName(steps[midRunEnd - 1].Output), TypeName(steps[0].Input), midRunStart > 0, TypeName(steps[midRunStart].Input), steps[midRunStart].Method.TypeArguments.Length > 1 ? TypeName(steps[midRunStart].Method.TypeArguments[1]) : string.Empty, IsTripleZip(steps[midRunStart]) ? TypeName(steps[midRunStart].Method.TypeArguments[2]) : string.Empty, steps[midRunStart].Method.Name == "Chunk" && midRunStart == 0 && sourceType is IArrayTypeSymbol { Rank: 1 }, midRunStart == 0 && midRunEnd == 1 && steps[0].Method.Name == "Union" && steps[0].Args.Count == 1 && sourceType is IArrayTypeSymbol { Rank: 1 } && steps[0].Input.SpecialType == SpecialType.System_Int32 && model.GetTypeInfo(steps[0].Args[0].Expression).Type is IArrayTypeSymbol { Rank: 1 }));
         else if (runLength > 0) body.AppendLine($"for (int __pi = 0; !__pempty && (uint)__pi <= (uint)(__pmax - __pmin) && __pi < __plist.Count - __pmin; __pi++) {{ {TypeName(steps[0].Input)} __item = __plist[__pmin + __pi];");
-        else body.AppendLine($"{(groupBy ? "foreach (var __item in __lookup) {" : concat ? $"for (int __ci = 0; __ci < __arr.Length; __ci++) {{ {TypeName(steps[0].Input)} __item = __arr[__ci];" : joinHeader.Length != 0 ? joinHeader : "foreach (var __item in __source) {")}");
+        else body.AppendLine($"{(groupBy ? "foreach (var __item in __lookup) {" : concat ? $"for (int __ci = 0; __ci < __arr.Length; __ci++) {{ {TypeName(steps[0].Input)} __item = __arr[__ci];" : joinHeader.Length != 0 ? joinHeader : listWindowIndexLoop ? $"for (int __wi = 0; __wi < __source.Count; __wi++) {{ {TypeName(steps[0].Input)} __item = __source[__wi];" : "foreach (var __item in __source) {")}");
         if (joinAt > 0 && !joinGroup && joinKind != "RightJoin") body.Append(prefixOperations);
         body.Append(joinBuild);
         body.Append(joinOpen);
