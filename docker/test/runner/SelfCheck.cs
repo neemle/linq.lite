@@ -132,6 +132,19 @@ internal static partial class SelfCheck
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(source, target, true);
         }
+        // A project that stays in the copy may link a source file out of a project that does not (src/Roslyn compiles FrameworkLinq.cs of the rewrite host): the file goes with it, so the project builds as it does in the checkout.
+        if (!full)
+            foreach (var project in trackedFiles.Where(f => f.EndsWith(".csproj", StringComparison.Ordinal) && !lockDirectories.Any(d => f.StartsWith(d, StringComparison.Ordinal)) && File.Exists(Path.Combine(root, f))))
+                foreach (System.Text.RegularExpressions.Match link in System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(root, project)), "<Compile Include=\"([^\"$]+)\""))
+                {
+                    var linked = Path.GetRelativePath(root, Path.GetFullPath(Path.Combine(root, Path.GetDirectoryName(project) ?? "", link.Groups[1].Value.Replace('\\', '/')))).Replace('\\', '/');
+                    var target = Path.Combine(tree, linked);
+                    if (File.Exists(Path.Combine(root, linked)) && !File.Exists(target) && lockDirectories.Any(d => linked.StartsWith(d, StringComparison.Ordinal)))
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        File.Copy(Path.Combine(root, linked), target, true);
+                    }
+                }
         if (!withRestoreProject && !full)
         {
             var solution = Path.Combine(tree, "Linq.Lite.slnx");
@@ -875,7 +888,7 @@ internal static partial class SelfCheck
             UseSolution(tree, "Linq.Lite.slnx".Replace("Linq.Lite.slnx", "docker/test/fixtures/real/real.csproj"));
             UseRealSolution(tree);
             var result = Stage(stage == "integration" ? fullTree : tree, stage);
-            Require(result.Code == 0 && result.Output.Contains("CHECKED:") && result.Output.Contains("NOT CHECKED:"), $"{stage} baseline or scope output");
+            Require(result.Code == 0 && result.Output.Contains("CHECKED:") && result.Output.Contains("NOT CHECKED:"), $"{stage} baseline or scope output: " + Tail(result.Output));
         }
         var scope = forwardSecurity.Output;
         Require(scope.Contains("not a security audit pass") && !scope.Contains("security passed", StringComparison.OrdinalIgnoreCase), "security audit overclaim");
