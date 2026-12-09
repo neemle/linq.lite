@@ -130,7 +130,7 @@ internal static class ConcatLazyTests
 
     private static void SetOperand()
     {
-        const string call = "a.Concat(b).Concat(new HashSet<Key> { k }).Count()";
+        const string call = "a.Concat(b).Concat(new HashSet<int> { n }).Count()";
         var (root, compilation) = Compile(call);
         var outcome = PlanReader.Read(root, compilation.Model, new SiteId(7));
         Harness.Require(outcome is PlanOutOfScope, call + " was read as a plan");
