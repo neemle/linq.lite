@@ -109,7 +109,7 @@ internal static class Program
         return result;
     }
 
-    // Shape 1 as the typed pipeline emitted it for an array until PR 3a-4 (it still emits it for a DefaultIfEmpty and for a Take bound): one loop over a phase counter, the array taken through its enumerator when the second phase starts, one consumer.
+    // Shape 1 as the typed pipeline emitted it for an array until PR 3a-4: one loop over a phase counter, the array taken through its enumerator when the second phase starts, one consumer. The pipeline keeps the state machine for a DefaultIfEmpty and for the index of ElementAt, with the array read by index.
     private static long ShapeStateMachine(int[] source, int first, int second, int last)
     {
         var count = 0;

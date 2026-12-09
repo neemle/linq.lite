@@ -29,7 +29,7 @@ The family `append/prepend consumer shapes` of the demo measures one query, `dat
 |---|---|
 | `append-prepend-count` | the query itself: the library build emits it through the typed pipeline (since PR 3a-4 one loop per part, the array read by index, the consumer a local function: the shape of `shape-local-function`), the plain build runs System.Linq; it is declared `// tracks shape-local-function` |
 | `shape-old-emission` | the emission that the old planner made for the same query, written out by hand: the same state machine, the array read by index |
-| `shape-state-machine` | the emission of the typed pipeline for the same query until PR 3a-4, written out by hand (it still emits it for a DefaultIfEmpty and for a Take bound) |
+| `shape-state-machine` | the emission of the typed pipeline for the same query until PR 3a-4, written out by hand (the state machine stays for a DefaultIfEmpty and for the index of ElementAt, with the array read by index) |
 | `shape-inline-duplicate` | the consumer text at each yield point, one loop per part, the array read by index |
 | `shape-local-function` | the consumer as an `AggressiveInlining` local function over the captured counter, called from each yield point, the array read by index |
 
