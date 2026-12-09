@@ -103,10 +103,11 @@ the same tree. It checks:
   `Neemle.LinqLite.Core`, `.Roslyn` and `.Emit` under `analyzers/dotnet/cs`,
   which run inside the compiler and the rewrite tool. The package may depend
   only on `Neemle.CSharpComposer`, whose assembly is NOT scanned. No entry
-  name may occur twice in the archive, compared without case: a package that
-  repeats a name is refused whole, before any entry is hashed or scanned, because
-  the hash and the scan would otherwise cover one entry while the consumer's
-  extraction may take the other;
+  name may be non-canonical (a percent-encoded name, a backslash, an empty, `.`
+  or `..` segment) or occur twice in the archive, compared without case: a
+  package with such a name is refused whole, before any entry is hashed or
+  scanned, because the hash and the scan would otherwise cover one entry while
+  the consumer's extraction, which decodes names, may take another;
 - that every project under `src` is named as controlled or as excluded (Core,
   Roslyn, Emit, the rewrite host, the package project without code, Tree).
 
@@ -128,8 +129,10 @@ refused; the runtime asset moved to `analyzers/dotnet/cs`, put under
 `lib/net9.0` or removed must each be refused; the runtime asset in the stage's output changed after the stage and
 before the package is made must be reported as not what the stage built; the
 runtime asset path entered twice with different bytes must be refused, and so
-must the nuspec entry entered twice, once under an upper-case name, with exactly
-one finding for each; one assembly that uses each of
+must the nuspec entry entered twice, once under an upper-case name, and the
+runtime asset entered under a percent-encoded, a backslash, a dot-segment and an
+empty-segment name, with exactly one finding for each; a package that repeats
+the runtime asset must be refused without its bytes being hashed; one assembly that uses each of
 the member families must be reported with exactly those references; and each
 name of the source pattern has a planted line (`fixtures` slice).
 

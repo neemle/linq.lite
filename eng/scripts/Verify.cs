@@ -847,14 +847,11 @@ try
     string HashOf(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
     List<string> ScanPackageFindings(string package) =>
         ReflectionGate.ScanPackage(package, runtimeNames, compileTime, unscannedDependencies, runtimeAsset);
-    (List<string> Findings, string Package) PackFindings(string name, string stageRuntimeHash)
+    List<string> PackedFindings(string package, string stageRuntimeHash)
     {
-        var packages = Path.Combine(gateDirectory, name);
-        Run(0, "pack", Path.Combine(root, "src/Package/Package.csproj"), "-c", "Release", "-nologo", "--no-restore",
-            "--no-build", "-p:BuildProjectReferences=false", "-p:NuGetAudit=false", "-o", packages);
-        var package = Directory.GetFiles(packages, "*.nupkg").Single();
         var findings = ScanPackageFindings(package);
         using var archive = ZipFile.OpenRead(package);
+        if (ReflectionGate.NameFindings(archive).Count != 0) return findings;
         if (archive.GetEntry(runtimeAsset) is { } packed)
         {
             using var bytes = new MemoryStream();
@@ -862,7 +859,15 @@ try
             if (HashOf(bytes.ToArray()) != stageRuntimeHash)
                 findings.Add($"package: {runtimeAsset} is not what the production stage built");
         }
-        return (findings, package);
+        return findings;
+    }
+    (List<string> Findings, string Package) PackFindings(string name, string stageRuntimeHash)
+    {
+        var packages = Path.Combine(gateDirectory, name);
+        Run(0, "pack", Path.Combine(root, "src/Package/Package.csproj"), "-c", "Release", "-nologo", "--no-restore",
+            "--no-build", "-p:BuildProjectReferences=false", "-p:NuGetAudit=false", "-o", packages);
+        var package = Directory.GetFiles(packages, "*.nupkg").Single();
+        return (PackedFindings(package, stageRuntimeHash), package);
     }
     List<string> SwappedFindings()
     {
@@ -1078,6 +1083,38 @@ try
         Assert(ScanPackageFindings(variant).Count != 0,
             "package accepted an encoded alias of the runtime asset");
     }
+    void EncodedNameControl(string package)
+    {
+        string[] names =
+        [
+            "lib/net10.0/Neemle.LinqLite%2Edll", "lib/net10.0/%4Eeemle.LinqLite.dll",
+            "lib\\net10.0\\Neemle.LinqLite.dll", "lib/net10.0/../net10.0/Neemle.LinqLite.dll",
+            "lib//net10.0/Neemle.LinqLite.dll",
+        ];
+        for (var i = 0; i < names.Length; i++)
+        {
+            var variant = Path.Combine(gateDirectory, $"noncanonical-{i}.nupkg");
+            File.Copy(package, variant);
+            using (var archive = ZipFile.Open(variant, ZipArchiveMode.Update))
+                CopyEntry(archive, archive.GetEntry(runtimeAsset)!, names[i]);
+            var reported = ScanPackageFindings(variant);
+            Console.WriteLine($"REFLECTION-GATE NEGATIVE CONTROL (entry named {names[i]}): findings={reported.Count}");
+            AssertReportsExactly(reported, [$"package: {names[i]} is not a canonical entry name"],
+                "a non-canonical entry name in the package");
+        }
+    }
+    void RepeatedAssetHashControl(string package)
+    {
+        var variant = Path.Combine(gateDirectory, "repeated-asset.nupkg");
+        File.Copy(package, variant);
+        using (var archive = ZipFile.Open(variant, ZipArchiveMode.Update))
+            CopyEntry(archive, archive.GetEntry(runtimeAsset)!, runtimeAsset);
+        var reported = PackedFindings(variant, HashOf([0]));
+        Console.WriteLine($"REFLECTION-GATE NEGATIVE CONTROL (runtime asset repeated, hash wrong): "
+            + $"findings={reported.Count}");
+        AssertReportsExactly(reported, [$"package: {runtimeAsset} is in the archive 2 times"],
+            "a package with a repeated runtime asset is refused before its bytes are hashed");
+    }
     void RunReflectionGate()
     {
         try
@@ -1086,6 +1123,8 @@ try
             DuplicateAssetControl(package);
             RepeatedNameControl(package);
             EncodedAssetControl(package);
+            EncodedNameControl(package);
+            RepeatedAssetHashControl(package);
             RuntimeAssetChangedControl();
             RuntimePlantedControl();
             MisplacedAssemblyControl(package);
@@ -1438,8 +1477,8 @@ static class ReflectionGate
         var assetDirectory = asset[..(asset.LastIndexOf('/') + 1)];
         string? held = null;
         using var archive = ZipFile.OpenRead(package);
-        var repeated = RepeatedEntries(archive);
-        if (repeated.Count != 0) return repeated;
+        var refused = NameFindings(archive);
+        if (refused.Count != 0) return refused;
         foreach (var entry in archive.Entries.Where(IsAssembly))
         {
             var (name, scanned) = ScanEntry(entry, controlled, compileTime, assetDirectory);
@@ -1450,6 +1489,17 @@ static class ReflectionGate
         findings.AddRange(UnexpectedDependencies(archive, dependencies));
         return findings;
     }
+
+    public static List<string> NameFindings(ZipArchive archive) =>
+    [
+        .. archive.Entries.Where(entry => !IsCanonical(entry.FullName))
+            .Select(entry => $"package: {entry.FullName} is not a canonical entry name"),
+        .. RepeatedEntries(archive),
+    ];
+
+    private static bool IsCanonical(string name) =>
+        name == Uri.UnescapeDataString(name) && !name.Contains('\\')
+        && !name.TrimEnd('/').Split('/').Any(segment => segment is "" or "." or "..");
 
     private static List<string> RepeatedEntries(ZipArchive archive) =>
         archive.Entries.GroupBy(entry => entry.FullName, StringComparer.OrdinalIgnoreCase)
