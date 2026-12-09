@@ -44,16 +44,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
         internal string? Read(InvocationExpressionSyntax root, SiteId site)
         {
             var spine = new List<(InvocationExpressionSyntax Call, IMethodSymbol Method)>();
-            ExpressionSyntax cursor = root;
-            while (true)
-            {
-                cursor = Unparenthesized(cursor);
-                if (!IsChainCall(model, cursor, out var call, out var method) || call != root && options.OverriddenText?.Invoke(call) != null) break;
-                if (call != root && PlanReader.Terminals.Contains(method.Name)) break;
-                spine.Add((call, method));
-                if (CallReceiver.Of(call, method) is not { } received) return "a call of the chain has no receiver";
-                cursor = received;
-            }
+            if (Walk(root, spine, out var cursor) is { } walked) return walked;
             spine.Reverse();
             if (spine.Count == 0 || spine[^1].Call != root) return "the site is not a call of framework LINQ";
             var terminal = spine[^1];
@@ -89,6 +80,29 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             units.Add(new PlanUnit(site, plan, [.. arguments]));
             return null;
         }
+
+        private string? Walk(
+            InvocationExpressionSyntax root, List<(InvocationExpressionSyntax Call, IMethodSymbol Method)> spine,
+            out ExpressionSyntax cursor)
+        {
+            cursor = root;
+            var concats = 0;
+            while (true)
+            {
+                cursor = Unparenthesized(cursor);
+                if (!IsChainCall(model, cursor, out var call, out var method) || AtBoundary(root, call, method))
+                    return null;
+                spine.Add((call, method));
+                if (method.Name == "Concat" && ++concats >= ConcatLimit.Most) return ConcatLimit.Reason;
+                if (CallReceiver.Of(call, method) is not { } received) return "a call of the chain has no receiver";
+                cursor = received;
+            }
+        }
+
+        private bool AtBoundary(
+            InvocationExpressionSyntax root, InvocationExpressionSyntax call, IMethodSymbol method) =>
+            call != root
+            && (options.OverriddenText?.Invoke(call) != null || PlanReader.Terminals.Contains(method.Name));
 
         private string Why = "";
 

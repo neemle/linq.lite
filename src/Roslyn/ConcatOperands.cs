@@ -11,16 +11,42 @@ public static class ConcatOperands
         ConcatChain.Later(call, model).All(e => Moves(e, model))
         && (ConcatChain.IsFirst(call, method, model) || Moves(operand, model));
 
+    public static bool StepsMove(
+        IReadOnlyList<(string Method, IReadOnlyList<ExpressionSyntax> Arguments)> steps, SemanticModel model)
+    {
+        var at = steps.ToList().FindIndex(step => step.Method == "Concat");
+        return at < 0 || OperandMoves(steps[at].Arguments, at, model)
+            && steps.Skip(at + 1).SelectMany(step => step.Arguments).All(a => Moves(a, model));
+    }
+
+    private static bool OperandMoves(IReadOnlyList<ExpressionSyntax> operand, int at, SemanticModel model) =>
+        at == 0 || operand.All(a => Moves(a, model) || OperandPolicy.LazyOperand(a, model) && Harmless(a, model));
+
     public static bool Moves(ExpressionSyntax expression, SemanticModel model) =>
         expression is LambdaExpressionSyntax
         || (OperandPolicy.PureOperand(expression, model) || IsDefaultComparer(expression, model))
         && Harmless(expression, model);
 
+    private static readonly string[] Comparers =
+        ["System.Collections.Generic.EqualityComparer`1", "System.Collections.Generic.Comparer`1"];
+
     private static bool IsDefaultComparer(ExpressionSyntax expression, SemanticModel model) =>
         expression is MemberAccessExpressionSyntax
         && model.GetSymbolInfo(expression).Symbol is IPropertySymbol { IsStatic: true, Name: "Default" } property
-        && property.ContainingType.OriginalDefinition.ToDisplayString()
-            is "System.Collections.Generic.EqualityComparer<T>" or "System.Collections.Generic.Comparer<T>";
+        && Comparers.Any(name => IsFrameworkType(property.ContainingType.OriginalDefinition, name, model.Compilation));
+
+    private static bool IsFrameworkType(INamedTypeSymbol type, string metadataName, Compilation compilation) =>
+        compilation.GetTypesByMetadataName(metadataName)
+            .Where(found => IsGlobalReference(found, compilation))
+            .Distinct(SymbolEqualityComparer.Default)
+            .ToList() is [var framework]
+        && SymbolEqualityComparer.Default.Equals(framework, type);
+
+    private static bool IsGlobalReference(INamedTypeSymbol type, Compilation compilation) =>
+        type.ContainingAssembly is { } assembly
+        && !SymbolEqualityComparer.Default.Equals(assembly, compilation.Assembly)
+        && compilation.GetMetadataReference(assembly) is { Properties.Aliases: var aliases }
+        && (aliases.IsEmpty || aliases.Contains("global"));
 
     private static bool Harmless(ExpressionSyntax expression, SemanticModel model) =>
         expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>().All(node => Safe(node, model));

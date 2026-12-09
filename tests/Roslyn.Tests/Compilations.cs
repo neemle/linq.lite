@@ -21,6 +21,36 @@ internal static class Compilations
         return new Result(tree, compilation.GetSemanticModel(tree), compilation);
     }
 
+    internal static Result CoreLibAliased(string source, params string[] aliases)
+    {
+        var references = References.Select(
+            r => r is PortableExecutableReference { FilePath: { } path } core
+                && Path.GetFileName(path) == "System.Private.CoreLib.dll" ? core.WithAliases(aliases) : r);
+        var tree = CSharpSyntaxTree.ParseText(source);
+        var options = new CSharpCompilationOptions(
+            OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable);
+        var compilation = CSharpCompilation.Create("probe", [tree], references, options);
+        return new Result(tree, compilation.GetSemanticModel(tree), compilation);
+    }
+
+    internal static Result Referencing(
+        string source, string alias, string referenced, byte[]? publicKey = null)
+    {
+        var tree = CSharpSyntaxTree.ParseText(referenced);
+        var libraryOptions = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
+        if (publicKey != null) libraryOptions = libraryOptions.WithCryptoPublicKey([.. publicKey]).WithDelaySign(true);
+        var library = CSharpCompilation.Create("referenced", [tree], References, libraryOptions);
+        using var image = new MemoryStream();
+        var emitted = library.Emit(image);
+        if (!emitted.Success) throw new InvalidOperationException(string.Join("; ", emitted.Diagnostics));
+        var reference = MetadataReference.CreateFromImage(image.ToArray()).WithAliases([alias]);
+        var consumer = CSharpSyntaxTree.ParseText(source);
+        var options = new CSharpCompilationOptions(
+            OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable);
+        var compilation = CSharpCompilation.Create("probe", [consumer], [.. References, reference], options);
+        return new Result(consumer, compilation.GetSemanticModel(consumer), compilation);
+    }
+
     // The predicate lambda of `a.Count(<predicate>)` in a method that has the parameters a, cap, limit, wide, a ref and an in parameter.
     internal static Result Predicate(string predicate)
     {
