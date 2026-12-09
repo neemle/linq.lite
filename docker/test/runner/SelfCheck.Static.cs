@@ -141,6 +141,21 @@ internal static partial class SelfCheck
         };
     }
 
+    private static Dictionary<string, string> OptionMutants(string readme)
+    {
+        var bootstrap = FencedLines(readme).Single(IsBootstrapLine);
+        string WithOption(string option) =>
+            readme.Replace(bootstrap, bootstrap.Replace("--rm ", "--rm " + option + " "));
+        return new Dictionary<string, string>
+        {
+            ["entrypoint replaced"] = WithOption("--entrypoint /bin/true"),
+            ["shell expansion before the image"] = WithOption("$EXTRA"),
+            ["published port"] = WithOption("-p 127.0.0.1:8080:8080"),
+            ["extra host entry"] = WithOption("--add-host x:127.0.0.1"),
+            ["dns server"] = WithOption("--dns 1.1.1.1"),
+        };
+    }
+
     private static Dictionary<string, string> NetworkMutants(string readme)
     {
         var bootstrap = FencedLines(readme).Single(IsBootstrapLine);
@@ -158,16 +173,21 @@ internal static partial class SelfCheck
 
     private static void BootstrapCases(string readme)
     {
-        foreach (var (name, text) in BootstrapMutants(readme).Concat(NetworkMutants(readme)))
+        foreach (var (name, text) in BootstrapMutants(readme).Concat(NetworkMutants(readme)).Concat(OptionMutants(readme)))
             Require(BootstrapViolations(text).Count != 0, $"bootstrap mutant [{name}] accepted");
         Pass(
             "README V1 over fenced command lines (planted violations flagged, prose not) and the bootstrap command "
             + "checked textually, with a mutant per rule");
     }
 
+    private static bool ScannedByV1(string relative) => !PlantingPart.IsMatch(Path.GetFileName(relative));
+
+    private static bool ScannedForPins(string relative) =>
+        !Path.GetFileName(relative).StartsWith("SelfCheck", StringComparison.Ordinal);
+
     private static Dictionary<string, string> RunnerSources() =>
         Directory.EnumerateFiles(Path.Combine(root, "docker", "test", "runner"), "*.cs", SearchOption.AllDirectories)
-            .Where(p => !Path.GetFileName(p).StartsWith("SelfCheck", StringComparison.Ordinal)
+            .Where(p => ScannedForPins(p)
                 && !p.EndsWith("DockerStub.cs", StringComparison.Ordinal))
             .ToDictionary(p => p, File.ReadAllText);
 
@@ -246,7 +266,7 @@ internal static partial class SelfCheck
     private static Dictionary<string, string> ScannedSources() =>
         Directory.EnumerateFiles(Path.Combine(root, "docker", "test", "runner"), "*.cs", SearchOption.AllDirectories)
             .Where(p => !p.Contains("/tools/", StringComparison.Ordinal)
-                && !PlantingPart.IsMatch(Path.GetFileName(p))
+                && ScannedByV1(p)
                 && !p.EndsWith("Tripwire.cs", StringComparison.Ordinal)
                 && !p.EndsWith("Aot.cs", StringComparison.Ordinal)
                 && !p.EndsWith("DockerStub.cs", StringComparison.Ordinal)
@@ -293,6 +313,22 @@ internal static partial class SelfCheck
         Require(fromLines.All(l => l.StartsWith("FROM scratch", StringComparison.Ordinal) || l.Contains("@sha256:", StringComparison.Ordinal) || l.Split(' ')[1] is "toolchain" or "host" or "publish-lib"), "a FROM line of docker/aot/Dockerfile is neither scratch, a digest, nor a stage of the file");
         Require(Regex.IsMatch(dockerfile, @"FROM scratch AS lib\nCOPY --from=publish-lib /out/LinqLiteDemo /linq-lite-demo\nUSER 65532:65532\nENTRYPOINT \[""/linq-lite-demo""\]\n\nFROM scratch AS report\nCOPY --from=report-source /out/report.json /report.json\n?$") && Regex.Matches(dockerfile, @"(?m)^FROM scratch AS (lib|baseline|report)$").Count == 3 && !Regex.IsMatch(dockerfile, @"FROM scratch AS \w+\n(?:(?!FROM ).*\n)*?(RUN|ADD|ENV) "), "the final stage must be FROM scratch with one COPY of the single file, a numeric user and the entrypoint, and no RUN, ADD or ENV");
         Pass("static scans V1 and pin agreement with mutants (build, network, pull, Dockerfile, digest in Pin.cs/README/global.json)");
+    }
+
+    [Case(Slice.Core, 50)]
+    private static void ScanSelectionCases()
+    {
+        var nested = "docker/test/runner/tools/SelfCheck.Entry.cs";
+        Require(ScannedByV1(nested) && V1Findings(nested, "docker " + "build x").Count != 0,
+            "a nested file named like a self-check part escaped the V1 scan");
+        var extra = "docker/test/runner/SelfCheckExtra.cs";
+        var pin = new Dictionary<string, string> { [extra] = "mcr.microsoft.com/" + "dotnet/sdk:1" };
+        Require(ScannedForPins(extra) && ForeignPins(pin).Count != 0,
+            "an unlisted SelfCheck file escaped the second-pin scan");
+        Require(!ScannedByV1("docker/test/runner/SelfCheck.Entry.cs")
+            && !ScannedForPins("docker/test/runner/SelfCheck.Engine.cs"),
+            "control: a listed planting part is scanned and trips its own samples");
+        Pass("V1 and pin scans skip exact repository paths only (nested and unlisted self-check names are scanned)");
     }
 
     [Case(Slice.Core, 40)]

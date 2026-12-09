@@ -121,6 +121,10 @@ internal static partial class SelfCheck
         ("secret by the long option with an equals sign", c => InsertBeforeImage(c, "--env=TOKEN=1")),
         ("secret by the short option written together", c => InsertBeforeImage(c, "-eTOKEN=1")),
         ("environment file", c => InsertBeforeImage(c, "--env-file", "/x")),
+        ("conflicting network option after none", c => ConflictingNetwork(FirstRun(c))),
+        ("privileged added", c => InsertBeforeImage(c, "--privileged")),
+        ("capability added", c => InsertBeforeImage(c, "--cap-add=SYS_ADMIN")),
+        ("security option overridden", c => InsertBeforeImage(c, "--security-opt=seccomp=unconfined")),
         ("tag-only image", TagOnlyImage),
         ("image build", c => c.Add(["build", "-q", "."])),
         ("image commit", c => c.Add(["commit", "x", "y"])),
@@ -228,6 +232,8 @@ internal static partial class SelfCheck
         run.Insert(run.IndexOf(Pin.ImageRef), "-e");
         run.Insert(run.IndexOf(Pin.ImageRef), "TOKEN=1");
     }
+
+    private static void ConflictingNetwork(List<string> run) => run.Insert(run.IndexOf("--network") + 2, "--network=host");
 
     private static void InsertBeforeImage(List<List<string>> calls, params string[] tokens)
     {

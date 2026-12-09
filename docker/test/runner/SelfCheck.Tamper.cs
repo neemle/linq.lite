@@ -22,6 +22,9 @@ internal static partial class SelfCheck
 
     private static readonly (string Name, RunEdit Edit)[] ContainerMutants =
     [
+        ("conflicting network option in the checker", (_, second, _) => ConflictingNetwork(second)),
+        ("conflicting network option in the stage container", (first, _, _) => ConflictingNetwork(first)),
+        ("privileged checker", (_, second, _) => second.Insert(second.IndexOf(Pin.ImageRef), "--privileged")),
         ("checker keeps capabilities", (_, second, _) => RemoveFlag(second, "--cap-drop")),
         ("checker on the network", (_, second, _) => second[second.IndexOf("--network") + 1] = "bridge"),
         ("checker pulls", (_, second, _) => second[second.IndexOf("--pull") + 1] = "always"),
@@ -170,6 +173,7 @@ internal static partial class SelfCheck
             ["cache not discovered"] = Edit(project, DiscoveryTest, DiscoveryTest.Replace("runfile", "elsewhere")),
             ["shell"] =
                 Edit(project, "<MakeDir Directories", "<Ex" + "ec Command=\"true\" />\n    <MakeDir Directories"),
+            ["refusal flag set before its check"] = Edit(project, "if (!refused)", "refused = true; if (!refused)"),
             ["tool marker in an unreachable block"] =
                 Edit(project, toolCall, "if (false) { " + toolCall + " }"),
             ["checker marker in an unreachable block"] =

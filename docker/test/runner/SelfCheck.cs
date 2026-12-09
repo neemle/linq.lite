@@ -32,7 +32,14 @@ internal static partial class SelfCheck
 
     private static void Skip(string text) { skipped++; Console.WriteLine("SKIP: " + text); }
 
-    private static void Require(bool condition, string message) { if (!condition) throw new Failure(message); }
+    private static readonly List<string> reds = [];
+
+    private static void Require(bool condition, string message)
+    {
+        if (condition) return;
+        reds.Add(message);
+        Console.WriteLine("RED: " + message);
+    }
 
     [DllImport("libc")] private static extern int kill(int pid, int signal);
 
@@ -75,7 +82,8 @@ internal static partial class SelfCheck
         (Slice.Core,
         [
             nameof(EntryCases), nameof(TamperStructureChecks), nameof(MutantClassificationCases),
-            nameof(ReadmeAndBootstrapChecks), nameof(TripwireAllowlistCases), nameof(RegistryCases),
+            nameof(ReadmeAndBootstrapChecks), nameof(TripwireAllowlistCases), nameof(ScanSelectionCases),
+            nameof(RegistryCases),
         ]),
         (Slice.Verdict, [nameof(ArmChecks), nameof(TrxChecks)]),
         (Slice.Full, [nameof(KnownLimitHollowProgramStaysGreen)]),
@@ -90,6 +98,16 @@ internal static partial class SelfCheck
         [Case(Slice.Core)] internal static void TakesAnArgument(int value) { }
 
         [Case(Slice.Core)] internal static void WellFormed() { }
+    }
+
+    private static void RegistryGuard(List<(Slice Slice, int Order, string Name)> found, List<string> malformed)
+    {
+    }
+
+    private static bool Failed(Action action)
+    {
+        try { action(); return false; }
+        catch (Failure) { return true; }
     }
 
     private static List<string> MalformedCases(Type type) =>
@@ -123,6 +141,13 @@ internal static partial class SelfCheck
         Require(RegistryProblems([.. found, found[0]]).Count != 0, "a case registered twice was accepted");
         Require(MalformedCases(typeof(SelfCheck)).Count == 0, "a case method is not a static parameterless void");
         Require(MalformedCases(typeof(RegistrySamples)).Count == 3, "malformed case signatures were not all found");
+        Require(!Failed(() => RegistryGuard(found, [])), "control: the complete registry was refused");
+        Require(Failed(() => RegistryGuard(found.Where(f => f.Name != nameof(RegistryCases)).ToList(), [])),
+            "a registry without its own validation case was accepted");
+        Require(Failed(() => RegistryGuard(found.Where(f => f.Name != nameof(ArmChecks)).ToList(), [])),
+            "a registry without the arm checks was accepted");
+        Require(Failed(() => RegistryGuard([.. found, ((Slice)999, 0, "Unplaced")], [])),
+            "a case in an undefined slice was accepted");
         Require(RegisteredNames(Slice.Core).Contains(nameof(RegistryCases))
             && !RegisteredNames(Slice.Full).Contains(nameof(RegistryCases))
             && !RegisteredNames(Slice.Core).Contains(nameof(Pass)),
@@ -152,6 +177,7 @@ internal static partial class SelfCheck
                 Require(Snapshot() == before, "host tree changed");
                 Pass("host tree unchanged");
             }
+            if (reds.Count > 0) { Console.Error.WriteLine($"FAIL: {reds.Count} red assertions"); return 1; }
             foreach (var item in Owed) Console.WriteLine("OWED: " + item);
             Console.WriteLine($"SELF-CHECK: exit 0, {assertions} assertions, {skipped} skipped, {Owed.Length} owed ({(full ? "full" : slice == Slice.Verdict ? "verdict slice, engine" : "core slice, no engine")})");
             return 0;
