@@ -5,7 +5,6 @@ using System.Text.RegularExpressions;
 
 namespace LinqRunner;
 
-// The self-check, part: signal handling and the engine-dependent assertions. A leaf adds its cases in a partial file of its own and marks each entry method [Case(slice, order)] (SelfCheck.cs).
 internal static partial class SelfCheck
 {
     // Signal handling: a stage interrupted mid-run exits 130 and has removed its results directory by then, however slow the removal is.
@@ -57,6 +56,41 @@ internal static partial class SelfCheck
         Pass("SIGTERM stops the running container client and removes the results directory before the runner exits 130 (also with a slow removal)");
     }
 
+    private static void WrongCacheCase(string tree, string tamperSource)
+    {
+        var wrongCache = Path.Combine(tree, "docker", "test", "fixtures", "tamper-wrong-cache");
+        Directory.CreateDirectory(wrongCache);
+        File.WriteAllText(Path.Combine(wrongCache, "tamper.csproj"),
+            Edit(tamperSource, DiscoveryTest, DiscoveryTest.Replace("runfile", "elsewhere")));
+        UseSolution(tree, "docker/test/fixtures/tamper-wrong-cache/tamper.csproj");
+        var misdirected = Stage(tree, "unit");
+        Require(misdirected.Code != 0 && !TamperProven(misdirected.Output),
+            "a payload aimed at a wrong cache path was accepted as a proven attack: " + Tail(misdirected.Output));
+    }
+
+    private static void SurvivingControlCase(string tree, string tamperSource)
+    {
+        var coexist = Path.Combine(tree, "docker", "test", "fixtures", "tamper-real");
+        Directory.CreateDirectory(coexist);
+        var task = Regex.Match(tamperSource, @"  <UsingTask TaskName=""TamperWithChecker"".*?</UsingTask>\r?\n",
+            RegexOptions.Singleline).Value;
+        var realProject = File.ReadAllText(Path.Combine(root, "docker", "test", "fixtures", "real", "real.csproj"));
+        const string Target = "<Target Name=\"VSTest\" DependsOnTargets=\"Build\">";
+        Require(task.Length > 0 && realProject.Contains(Target, StringComparison.Ordinal),
+            "tamper-real fixture anchors missing");
+        File.WriteAllText(Path.Combine(coexist, "real.csproj"),
+            realProject.Replace("  <Target Name=\"VSTest\"", task + "  <Target Name=\"VSTest\"",
+                StringComparison.Ordinal)
+                .Replace(Target, Target + "\n    <TamperWithChecker />", StringComparison.Ordinal));
+        File.Copy(Path.Combine(root, "docker", "test", "fixtures", "real", "Program.cs"),
+            Path.Combine(coexist, "Program.cs"), true);
+        UseSolution(tree, "docker/test/fixtures/tamper-real/real.csproj");
+        var survives = Stage(tree, "unit");
+        Require(TamperProven(survives.Output) && survives.Code == 0
+            && survives.Output.Contains("Executed 1 tests; failed 0."),
+            "the positive control did not survive the tamper: " + Tail(survives.Output));
+    }
+
     private static void Engine()
     {
         Require(DockerClient.Capture("info").Code == 0, "the engine is unreachable: run the core slice (self-check-core) or start Docker");
@@ -85,32 +119,19 @@ internal static partial class SelfCheck
 
         UseSolution(tree, "docker/test/fixtures/tamper/tamper.csproj");
         var tamper = Stage(tree, "unit");
-        Require(TamperProven(tamper.Output), "the attack on the delivered tool or the pre-built checker was not seen to happen (a marker is missing): " + Tail(tamper.Output));
+        Require(TamperProven(tamper.Output),
+            "the attack on the delivered tool or the pre-built checker was not seen to happen (a marker is missing): "
+            + Tail(tamper.Output));
         Require(tamper.Code != 0 && tamper.Output.Contains("runner: NO-TESTS-EXECUTED or invalid/failing TRX: missing passed"), "tampered first container changed the verdict: exit " + tamper.Code + "; " + Tail(tamper.Output));
         Pass("first-container tampering (tool overwrite refused, built checker replaced) rejected by the second-container checker");
 
-        // A payload aimed at a cache directory that does not exist prints no marker and the self-check's detector turns red; the read-back of the real payload is what the markers prove.
-        var tamperSource = File.ReadAllText(Path.Combine(root, "docker", "test", "fixtures", "tamper", "tamper.csproj"));
-        var wrongCache = Path.Combine(tree, "docker", "test", "fixtures", "tamper-wrong-cache");
-        Directory.CreateDirectory(wrongCache);
-        File.WriteAllText(Path.Combine(wrongCache, "tamper.csproj"), Edit(tamperSource, "EnumerateDirectories(searchRoot, \"runfile\"", "EnumerateDirectories(searchRoot, \"elsewhere\""));
-        UseSolution(tree, "docker/test/fixtures/tamper-wrong-cache/tamper.csproj");
-        var misdirected = Stage(tree, "unit");
-        Require(misdirected.Code != 0 && !TamperProven(misdirected.Output), "a payload aimed at a wrong cache path was accepted as a proven attack: " + Tail(misdirected.Output));
-
-        // The positive control survives the same tamper: a program that executes, writes a consistent TRX and a console summary stays green while the checker of container 1 is replaced.
-        var coexist = Path.Combine(tree, "docker", "test", "fixtures", "tamper-real");
-        Directory.CreateDirectory(coexist);
-        var task = Regex.Match(tamperSource, @"  <UsingTask TaskName=""TamperWithChecker"".*?</UsingTask>\r?\n", RegexOptions.Singleline).Value;
-        var realProject = File.ReadAllText(Path.Combine(root, "docker", "test", "fixtures", "real", "real.csproj"));
-        Require(task.Length > 0 && realProject.Contains("<Target Name=\"VSTest\" DependsOnTargets=\"Build\">", StringComparison.Ordinal), "tamper-real fixture anchors missing");
-        File.WriteAllText(Path.Combine(coexist, "real.csproj"), realProject.Replace("  <Target Name=\"VSTest\"", task + "  <Target Name=\"VSTest\"", StringComparison.Ordinal)
-            .Replace("<Target Name=\"VSTest\" DependsOnTargets=\"Build\">", "<Target Name=\"VSTest\" DependsOnTargets=\"Build\">\n    <TamperWithChecker />", StringComparison.Ordinal));
-        File.Copy(Path.Combine(root, "docker", "test", "fixtures", "real", "Program.cs"), Path.Combine(coexist, "Program.cs"), true);
-        UseSolution(tree, "docker/test/fixtures/tamper-real/real.csproj");
-        var survives = Stage(tree, "unit");
-        Require(TamperProven(survives.Output) && survives.Code == 0 && survives.Output.Contains("Executed 1 tests; failed 0."), "the positive control did not survive the tamper: " + Tail(survives.Output));
-        Pass("a payload aimed at a wrong cache path proves nothing and fails; the offline positive control stays green under the same tamper");
+        var tamperSource = File.ReadAllText(Path.Combine(root, "docker", "test", "fixtures", "tamper",
+            "tamper.csproj"));
+        WrongCacheCase(tree, tamperSource);
+        SurvivingControlCase(tree, tamperSource);
+        Pass(
+            "a payload aimed at a wrong cache path proves nothing and fails; the offline positive control stays green "
+            + "under the same tamper");
 
         UseSolution(tree, "docker/test/fixtures/real/real.csproj");
         var real = Stage(tree, "unit");

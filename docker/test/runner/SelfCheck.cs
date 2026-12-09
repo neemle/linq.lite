@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -37,8 +38,6 @@ internal static partial class SelfCheck
 
     internal enum Slice { Core, Verdict, Full }
 
-    // A case group registers itself: a parameterless static method in any partial file marked [Case(slice, order)] runs after the fixed cases of its slice
-    // (Core: no engine; Verdict: the container checker; Full: the whole engine), by order and then by name. A leaf adds a partial file and touches no shared file.
     [AttributeUsage(AttributeTargets.Method)]
     private sealed class CaseAttribute(Slice slice, int order = 0) : Attribute
     {
@@ -46,24 +45,31 @@ internal static partial class SelfCheck
         internal int Order { get; } = order;
     }
 
+    private const BindingFlags StaticMethods = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+
     private static List<string> RegisteredNames(Slice slice) =>
-        typeof(SelfCheck).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)
+        typeof(SelfCheck).GetMethods(StaticMethods)
             .Select(m => (Method: m, Attribute: (CaseAttribute?)Attribute.GetCustomAttribute(m, typeof(CaseAttribute))))
             .Where(x => x.Attribute != null && x.Attribute.Slice == slice)
-            .OrderBy(x => x.Attribute!.Order).ThenBy(x => x.Method.Name, StringComparer.Ordinal).Select(x => x.Method.Name).ToList();
+            .OrderBy(x => x.Attribute!.Order).ThenBy(x => x.Method.Name, StringComparer.Ordinal)
+            .Select(x => x.Method.Name).ToList();
 
     private static void Registered(Slice slice)
     {
         foreach (var name in RegisteredNames(slice))
-            typeof(SelfCheck).GetMethod(name, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!.Invoke(null, null);
+            typeof(SelfCheck).GetMethod(name, StaticMethods)!.Invoke(null, null);
     }
 
-    // Proof of the registry itself: this very method is found, the slices are separate and a method without the attribute is not.
     [Case(Slice.Core, 1000)]
     private static void RegistryCases()
     {
-        Require(RegisteredNames(Slice.Core).Contains(nameof(RegistryCases)) && !RegisteredNames(Slice.Full).Contains(nameof(RegistryCases)) && !RegisteredNames(Slice.Core).Contains(nameof(Pass)), "the case registry does not find a registered method, mixes slices or lists an unmarked one");
-        Pass("case registry: a partial file registers its cases with an attribute (found by slice, in order, unmarked methods ignored)");
+        Require(RegisteredNames(Slice.Core).Contains(nameof(RegistryCases))
+            && !RegisteredNames(Slice.Full).Contains(nameof(RegistryCases))
+            && !RegisteredNames(Slice.Core).Contains(nameof(Pass)),
+            "the case registry does not find a registered method, mixes slices or lists an unmarked one");
+        Pass(
+            "case registry: a partial file registers its cases with an attribute (found by slice, in order, unmarked "
+            + "methods ignored)");
     }
 
     internal static int Run(string rootPath, Slice slice)

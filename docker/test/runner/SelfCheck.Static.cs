@@ -5,20 +5,45 @@ using System.Text.RegularExpressions;
 
 namespace LinqRunner;
 
-// The self-check, part: the static scans (V1), the README bootstrap, pins, the tripwire and the workflow grammar. A leaf adds its cases in a partial file of its own and marks each entry method [Case(slice, order)] (SelfCheck.cs).
 internal static partial class SelfCheck
 {
-    // V1: no image build, commit, load or import, no --network value other than none, no pull of anything (the pinned pull is made by the client code with an argument list, never written as a command line).
+    private const string SourceMount = "type=bind,src=\"$PWD/docker/test/runner\",dst=/src,readonly";
+
+    private const string OutputMount = "type=bind,src=\"$PWD/artifacts/runner\",dst=/out";
+
+    private static readonly Regex ImageVerb =
+        new(@"docker (build|buildx|commit|load|import)\b|""(build|buildx|commit|load|import)""");
+
+    private static readonly string[] RequiredBootstrapText =
+    [
+        " --cap-drop ALL ", " --security-opt no-new-privileges ", " --pids-limit ", " --memory ",
+        $" mcr.microsoft.com/dotnet/sdk:{PinnedSdk}@sha256:{PinnedDigest} dotnet publish /src ",
+    ];
+
+    private static readonly string[] BannedBootstrapText =
+    [
+        "docker." + "sock", "--priv" + "ileged", "--network host", "--network=host", "--net=host", "--net host",
+        "--pid ", "--pid=", "--ipc", "--cap-add", "--device", "--volume", " -v ", "--userns",
+        "--security-opt seccomp", "--security-opt apparmor", "--mount type=volume", "--mount type=tmpfs",
+    ];
+
+    private static readonly string[] PlantedV1 =
+    [
+        "docker " + "build -q .", "docker " + "buildx bake", "docker " + "commit c i", "docker " + "load -i x",
+        "docker " + "import x", "docker " + "pull alpine", "--net" + "work host", "--net" + "work=bridge",
+        "docker run --net" + "work custom x",
+    ];
+
     private static List<string> V1Findings(string path, string text)
     {
         var found = new List<string>();
-        if (Regex.IsMatch(text, @"docker (build|buildx|commit|load|import)\b|""(build|buildx|commit|load|import)""")) found.Add(path + ": docker build/commit/load/import");
-        foreach (Match network in Regex.Matches(text, @"--network[ =""]+(\w+)")) if (network.Groups[1].Value != "none") found.Add(path + ": --network " + network.Groups[1].Value);
+        if (ImageVerb.IsMatch(text)) found.Add(path + ": docker build/commit/load/import");
+        foreach (Match network in Regex.Matches(text, @"--network[ =""]+(\w+)"))
+            if (network.Groups[1].Value != "none") found.Add(path + ": --network " + network.Groups[1].Value);
         foreach (Match pull in Regex.Matches(text, @"docker pull [^\r\n]*")) found.Add(path + ": " + pull.Value);
         return found;
     }
 
-    // The lines inside fenced code blocks of a Markdown text: the only part of the README that V1 judges (prose may name what is banned).
     private static IEnumerable<string> FencedLines(string markdown)
     {
         var inside = false;
@@ -29,96 +54,181 @@ internal static partial class SelfCheck
         }
     }
 
-    private static bool IsBootstrapLine(string line) => line.StartsWith("mkdir -p artifacts/runner && docker run ", StringComparison.Ordinal);
+    private static bool IsBootstrapLine(string line) =>
+        line.StartsWith("mkdir -p artifacts/runner && docker run ", StringComparison.Ordinal);
 
-    // The one documented docker run that builds the runner (it needs the network for the runtime packs): checked textually.
+    private static IEnumerable<string> MountViolations(string line)
+    {
+        var mounts = Regex.Matches(line, @"--mount (\S+)").Select(m => m.Groups[1].Value).ToList();
+        var exact = mounts.Count == 2 && mounts.Contains(SourceMount) && mounts.Contains(OutputMount);
+        return exact ? [] : ["bootstrap mounts are not exactly the runner sources (read-only) and the output"];
+    }
+
     private static List<string> BootstrapViolations(string readme)
     {
-        var found = new List<string>();
         var lines = FencedLines(readme).Where(IsBootstrapLine).ToList();
-        if (lines.Count != 1) { found.Add($"expected exactly one bootstrap command line, found {lines.Count}"); return found; }
+        if (lines.Count != 1) return [$"expected exactly one bootstrap command line, found {lines.Count}"];
         var line = lines[0];
-        if (Regex.Matches(line, @"(?<![/\w""$.-])docker(?= )").Count != 1) found.Add("more than one docker invocation in the bootstrap");
-        foreach (var required in new[] { " --cap-drop ALL ", " --security-opt no-new-privileges ", " --pids-limit ", " --memory ", $" mcr.microsoft.com/dotnet/sdk:{PinnedSdk}@sha256:{PinnedDigest} dotnet publish /src " })
-            if (!line.Contains(required, StringComparison.Ordinal)) found.Add("bootstrap lacks" + required);
-        foreach (var banned in new[] { "docker." + "sock", "--priv" + "ileged", "--network host", "--network=host", "--net=host", "--net host", "--pid ", "--pid=", "--ipc", "--cap-add", "--device", "--volume", " -v ", "--userns", "--security-opt seccomp", "--security-opt apparmor", "--mount type=volume", "--mount type=tmpfs" })
-            if (line.Contains(banned, StringComparison.Ordinal)) found.Add("bootstrap contains " + banned);
-        var mounts = Regex.Matches(line, @"--mount (\S+)").Select(m => m.Groups[1].Value).ToList();
-        if (mounts.Count != 2 || !mounts.Contains("type=bind,src=\"$PWD/docker/test/runner\",dst=/src,readonly") || !mounts.Contains("type=bind,src=\"$PWD/artifacts/runner\",dst=/out"))
-            found.Add("bootstrap mounts are not exactly the runner sources (read-only) and the output directory");
+        var found = new List<string>();
+        if (Regex.Matches(line, @"(?<![/\w""$.-])docker(?= )").Count != 1)
+            found.Add("more than one docker invocation in the bootstrap");
+        found.AddRange(RequiredBootstrapText.Where(t => !line.Contains(t, StringComparison.Ordinal))
+            .Select(t => "bootstrap lacks" + t));
+        found.AddRange(BannedBootstrapText.Where(t => line.Contains(t, StringComparison.Ordinal))
+            .Select(t => "bootstrap contains " + t));
+        found.AddRange(MountViolations(line));
         return found;
     }
 
-    // A pin literal of the stage image belongs to Pin.cs alone: a second one in another runner source could drift unseen.
     private static List<string> ForeignPins(IDictionary<string, string> sources) =>
-        sources.Where(p => !p.Key.EndsWith("Pin.cs", StringComparison.Ordinal) && !p.Key.EndsWith(".md", StringComparison.Ordinal) && Regex.IsMatch(p.Value, @"mcr\.microsoft\.com/|@sha256:[0-9a-f]{64}")).Select(p => p.Key + ": a second image pin").ToList();
+        sources.Where(p => !p.Key.EndsWith("Pin.cs", StringComparison.Ordinal)
+            && !p.Key.EndsWith(".md", StringComparison.Ordinal)
+            && Regex.IsMatch(p.Value, @"mcr\.microsoft\.com/|@sha256:[0-9a-f]{64}"))
+            .Select(p => p.Key + ": a second image pin").ToList();
 
-    private static void ReadmeAndBootstrapChecks()
+    private static List<string> ReadmeFindings(string text) =>
+        FencedLines(text).Where(l => !IsBootstrapLine(l)).SelectMany(l => V1Findings("README", l)).ToList();
+
+    private static void ReadmeV1Cases(string readme)
     {
-        var readme = Read("docker/test/README.md");
-        List<string> ReadmeFindings(string text) => FencedLines(text).Where(l => !IsBootstrapLine(l)).SelectMany(l => V1Findings("README", l)).ToList();
-        Require(ReadmeFindings(readme).Count == 0, "V1 over the README command lines: " + string.Join("; ", ReadmeFindings(readme)));
+        Require(ReadmeFindings(readme).Count == 0,
+            "V1 over the README command lines: " + string.Join("; ", ReadmeFindings(readme)));
         Require(BootstrapViolations(readme).Count == 0, "bootstrap: " + string.Join("; ", BootstrapViolations(readme)));
         Require(FencedLines(readme).Any(IsBootstrapLine), "the README has no bootstrap command line in a fenced block");
-        // Planted violations are assembled at run time; each is flagged inside a fenced block, none outside one (the prose may name the bans).
-        var planted = new[] { "docker " + "build -q .", "docker " + "buildx bake", "docker " + "commit c i", "docker " + "load -i x", "docker " + "import x", "docker " + "pull alpine", "--net" + "work host", "--net" + "work=bridge", "docker run --net" + "work custom x" };
-        foreach (var violation in planted)
+        foreach (var violation in PlantedV1)
         {
-            Require(ReadmeFindings(readme + "\n```text\n" + violation + "\n```\n").Count != 0, $"README V1 mutant [{violation}] in a fenced block accepted");
-            Require(ReadmeFindings(readme + "\nProse may say: " + violation + "\n").Count == 0, $"README V1 flagged prose [{violation}]");
+            Require(ReadmeFindings(readme + "\n```text\n" + violation + "\n```\n").Count != 0,
+                $"README V1 mutant [{violation}] in a fenced block accepted");
+            Require(ReadmeFindings(readme + "\nProse may say: " + violation + "\n").Count == 0,
+                $"README V1 flagged prose [{violation}]");
         }
+    }
+
+    private static Dictionary<string, string> BootstrapMutants(string readme)
+    {
         var bootstrap = FencedLines(readme).Single(IsBootstrapLine);
-        string Replace(string from, string to) { Require(bootstrap.Contains(from, StringComparison.Ordinal), "bootstrap mutation anchor missing: " + from); return readme.Replace(bootstrap, bootstrap.Replace(from, to, StringComparison.Ordinal)); }
-        var mutants = new Dictionary<string, string>
+        string Replace(string from, string to)
         {
-            ["socket mount"] = Replace("--mount type=bind,src=\"$PWD/artifacts/runner\"", "--mount type=bind,src=/var/run/" + "docker.sock,dst=/x --mount type=bind,src=\"$PWD/artifacts/runner\""),
+            Require(bootstrap.Contains(from, StringComparison.Ordinal), "bootstrap mutation anchor missing: " + from);
+            return readme.Replace(bootstrap, bootstrap.Replace(from, to, StringComparison.Ordinal));
+        }
+        const string output = "--mount type=bind,src=\"$PWD/artifacts/runner\"";
+        return new Dictionary<string, string>
+        {
+            ["socket mount"] = Replace(output, "--mount type=bind,src=/var/run/" + "docker.sock,dst=/x " + output),
             ["privileged"] = Replace("--cap-drop ALL", "--priv" + "ileged --cap-drop ALL"),
             ["network host"] = Replace("--rm ", "--rm --network host "),
             ["capabilities kept"] = Replace("--cap-drop ALL ", string.Empty),
             ["new privileges"] = Replace("--security-opt no-new-privileges ", string.Empty),
             ["capability added"] = Replace("--cap-drop ALL", "--cap-drop ALL --cap-add SYS_ADMIN"),
             ["checkout writable"] = Replace(",dst=/src,readonly", ",dst=/src"),
-            ["second checkout mount"] = Replace("--mount type=bind,src=\"$PWD/artifacts/runner\"", "--mount type=bind,src=\"$PWD\",dst=/w --mount type=bind,src=\"$PWD/artifacts/runner\""),
+            ["second checkout mount"] = Replace(output, "--mount type=bind,src=\"$PWD\",dst=/w " + output),
             ["wrong output mount"] = Replace("src=\"$PWD/artifacts/runner\"", "src=\"$PWD\""),
             ["tag-only image"] = Replace("@sha256:" + PinnedDigest, string.Empty),
             ["other image"] = Replace("mcr.microsoft.com/dotnet/sdk", "mcr.microsoft.com/dotnet/runtime"),
-            ["second docker command"] = Replace("dotnet publish", "dotnet publish && docker " + "pull alpine && dotnet publish"),
+            ["second docker command"] =
+                Replace("dotnet publish", "dotnet publish && docker " + "pull alpine && dotnet publish"),
             ["bootstrap removed"] = readme.Replace(bootstrap, "removed"),
             ["bootstrap twice"] = readme + "\n```text\n" + bootstrap + "\n```\n",
         };
-        foreach (var (name, text) in mutants) Require(BootstrapViolations(text).Count != 0, $"bootstrap mutant [{name}] accepted");
-        Pass("README V1 over fenced command lines (planted violations flagged, prose not) and the bootstrap command checked textually, with a mutant per rule");
+    }
 
-        var sources = Directory.EnumerateFiles(Path.Combine(root, "docker", "test", "runner"), "*.cs", SearchOption.AllDirectories)
-            .Where(p => !Path.GetFileName(p).StartsWith("SelfCheck", StringComparison.Ordinal) && !p.EndsWith("DockerStub.cs", StringComparison.Ordinal)).ToDictionary(p => p, File.ReadAllText);
-        Require(ForeignPins(sources).Count == 0, "image pin literal outside Pin.cs: " + string.Join("; ", ForeignPins(sources)));
-        var secondPin = new Dictionary<string, string>(sources) { ["Second.cs"] = "const string X = \"mcr.microsoft.com/" + "dotnet/sdk:10.0.100\";" };
-        var secondDigest = new Dictionary<string, string>(sources) { ["Second.cs"] = "// @sha256:" + new string('b', 64) };
-        Require(ForeignPins(secondPin).Count != 0 && ForeignPins(secondDigest).Count != 0, "second checkout pin mutant accepted");
-        var interpreter = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains("/.git/") && !f.Contains("/artifacts/") && !f.Contains("/bin/") && !f.Contains("/obj/")).Where(f => File.ReadLines(f).FirstOrDefault()?.StartsWith("#!", StringComparison.Ordinal) == true).ToList();
-        Require(interpreter.Count == 0, "a .cs file starts with an interpreter line: " + string.Join(", ", interpreter));
-        Require(("#" + "!/usr/bin/env dotnet\n// x").StartsWith("#!", StringComparison.Ordinal), "control: the interpreter-line detector cannot match");
-        // The pin goes through the pure core as a parameter: two different pins back to back, without editing the runner.
+    private static void BootstrapCases(string readme)
+    {
+        foreach (var (name, text) in BootstrapMutants(readme))
+            Require(BootstrapViolations(text).Count != 0, $"bootstrap mutant [{name}] accepted");
+        Pass(
+            "README V1 over fenced command lines (planted violations flagged, prose not) and the bootstrap command "
+            + "checked textually, with a mutant per rule");
+    }
+
+    private static Dictionary<string, string> RunnerSources() =>
+        Directory.EnumerateFiles(Path.Combine(root, "docker", "test", "runner"), "*.cs", SearchOption.AllDirectories)
+            .Where(p => !Path.GetFileName(p).StartsWith("SelfCheck", StringComparison.Ordinal)
+                && !p.EndsWith("DockerStub.cs", StringComparison.Ordinal))
+            .ToDictionary(p => p, File.ReadAllText);
+
+    private static List<string> InterpreterLineFiles() =>
+        Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains("/.git/") && !f.Contains("/artifacts/") && !f.Contains("/bin/")
+                && !f.Contains("/obj/"))
+            .Where(f => File.ReadLines(f).FirstOrDefault()?.StartsWith("#!", StringComparison.Ordinal) == true)
+            .ToList();
+
+    private static void ArgvPinParameterCase()
+    {
         var other = "mcr.microsoft.com/dotnet/sdk:0.0.0@sha256:" + new string('c', 64);
         var first = Core.ContainerArgv(Pin.ImageRef, [], ["x"], false);
         var second = Core.ContainerArgv(other, [], ["x"], false);
-        Require(first.Contains(Pin.ImageRef) && !first.Contains(other) && second.Contains(other) && !second.Contains(Pin.ImageRef), "the image reference of a container is not the parameter of the argv builder");
-        Pass("no second image pin in the runner sources, no interpreter line in any .cs file, the pin is a parameter of the argv builder (mutants and controls)");
+        Require(first.Contains(Pin.ImageRef) && !first.Contains(other) && second.Contains(other)
+            && !second.Contains(Pin.ImageRef),
+            "the image reference of a container is not the parameter of the argv builder");
+    }
 
-        // Each pair of the pin has its own mutant (expected values are the self-check's own independent literals, the fourth copy of the bump rule).
+    private static void PinSourceCases()
+    {
+        var sources = RunnerSources();
+        Require(ForeignPins(sources).Count == 0,
+            "image pin literal outside Pin.cs: " + string.Join("; ", ForeignPins(sources)));
+        var secondPin = new Dictionary<string, string>(sources)
+        {
+            ["Second.cs"] = "const string X = \"mcr.microsoft.com/" + "dotnet/sdk:10.0.100\";",
+        };
+        var secondDigest = new Dictionary<string, string>(sources)
+        {
+            ["Second.cs"] = "// @sha256:" + new string('b', 64),
+        };
+        Require(ForeignPins(secondPin).Count != 0 && ForeignPins(secondDigest).Count != 0,
+            "second checkout pin mutant accepted");
+        var interpreter = InterpreterLineFiles();
+        Require(interpreter.Count == 0,
+            "a .cs file starts with an interpreter line: " + string.Join(", ", interpreter));
+        Require(("#" + "!/usr/bin/env dotnet\n// x").StartsWith("#!", StringComparison.Ordinal),
+            "control: the interpreter-line detector cannot match");
+        ArgvPinParameterCase();
+        Pass(
+            "no second image pin in the runner sources, no interpreter line in any .cs file, the pin is a parameter "
+            + "of the argv builder (mutants and controls)");
+    }
+
+    private static bool PinAgrees(string pin, string readmeText, string globalText) =>
+        pin == $"mcr.microsoft.com/dotnet/sdk:{PinnedSdk}@sha256:{PinnedDigest}"
+        && readmeText.Contains($"sdk:{PinnedSdk}@sha256:{PinnedDigest}")
+        && Regex.IsMatch(globalText, "\"version\"\\s*:\\s*\"" + Regex.Escape(PinnedSdk) + "\"");
+
+    private static void PinTagDriftCases(string readme)
+    {
         var global = Read("global.json");
-        bool Agree(string pin, string readmeText, string globalText) =>
-            pin == $"mcr.microsoft.com/dotnet/sdk:{PinnedSdk}@sha256:{PinnedDigest}" && readmeText.Contains($"sdk:{PinnedSdk}@sha256:{PinnedDigest}") && Regex.IsMatch(globalText, "\"version\"\\s*:\\s*\"" + Regex.Escape(PinnedSdk) + "\"");
-        Require(Agree(Pin.ImageRef, readme, global), "Pin.cs, README and global.json disagree with the expected pin");
-        Require(!Agree(Pin.ImageRef.Replace("sdk:" + PinnedSdk, "sdk:10.0.101"), readme, global), "pin tag mutant (Pin.cs) accepted");
-        Require(!Agree(Pin.ImageRef, readme.Replace("sdk:" + PinnedSdk, "sdk:10.0.101"), global), "pin tag mutant (README) accepted");
-        Pass("pin tag drift in Pin.cs and README detected (digest and global.json mutants are in the static scan case)");
+        var drifted = "sdk:10.0.101";
+        Require(PinAgrees(Pin.ImageRef, readme, global),
+            "Pin.cs, README and global.json disagree with the expected pin");
+        Require(!PinAgrees(Pin.ImageRef.Replace("sdk:" + PinnedSdk, drifted), readme, global),
+            "pin tag mutant (Pin.cs) accepted");
+        Require(!PinAgrees(Pin.ImageRef, readme.Replace("sdk:" + PinnedSdk, drifted), global),
+            "pin tag mutant (README) accepted");
+        Pass(
+            "pin tag drift in Pin.cs and README detected (digest and global.json mutants are in the static scan case)");
+    }
+
+    private static void ReadmeAndBootstrapChecks()
+    {
+        var readme = Read("docker/test/README.md");
+        ReadmeV1Cases(readme);
+        BootstrapCases(readme);
+        PinSourceCases();
+        PinTagDriftCases(readme);
     }
 
     private static void StaticScans()
     {
         var files = Directory.EnumerateFiles(Path.Combine(root, "docker", "test", "runner"), "*.cs", SearchOption.AllDirectories)
-            .Where(p => !p.Contains("/tools/", StringComparison.Ordinal) && !Path.GetFileName(p).StartsWith("SelfCheck", StringComparison.Ordinal) && !p.EndsWith("Tripwire.cs", StringComparison.Ordinal) && !p.EndsWith("Aot.cs", StringComparison.Ordinal) && !p.EndsWith("DockerStub.cs", StringComparison.Ordinal) && !p.EndsWith("Workflow.cs", StringComparison.Ordinal) && !p.EndsWith("AotProof.cs", StringComparison.Ordinal)).ToDictionary(p => p, File.ReadAllText);
+            .Where(p => !p.Contains("/tools/", StringComparison.Ordinal)
+                && !Path.GetFileName(p).StartsWith("SelfCheck", StringComparison.Ordinal)
+                && !p.EndsWith("Tripwire.cs", StringComparison.Ordinal)
+                && !p.EndsWith("Aot.cs", StringComparison.Ordinal)
+                && !p.EndsWith("DockerStub.cs", StringComparison.Ordinal)
+                && !p.EndsWith("Workflow.cs", StringComparison.Ordinal)
+                && !p.EndsWith("AotProof.cs", StringComparison.Ordinal)).ToDictionary(p => p, File.ReadAllText);
         files[Path.Combine(root, "docker/test/README.md")] = Read("docker/test/README.md");
         List<string> Violations(IDictionary<string, string> sources)
         {
@@ -141,8 +251,7 @@ internal static partial class SelfCheck
         // The pin: Pin.cs, the README bootstrap line and global.json agree, each pair with its own mutant; expected values are written here independently.
         var readme = Read("docker/test/README.md");
         var global = Read("global.json");
-        bool Agree(string pin, string readmeText, string globalText) =>
-            pin == $"mcr.microsoft.com/dotnet/sdk:{PinnedSdk}@sha256:{PinnedDigest}" && readmeText.Contains($"sdk:{PinnedSdk}@sha256:{PinnedDigest}") && Regex.IsMatch(globalText, "\"version\"\\s*:\\s*\"" + Regex.Escape(PinnedSdk) + "\"");
+        bool Agree(string pin, string readmeText, string globalText) => PinAgrees(pin, readmeText, globalText);
         Require(Agree(Pin.ImageRef, readme, global), "Pin.cs, README and global.json disagree with the expected pin");
         Require(!Agree(Pin.ImageRef.Replace(PinnedDigest, new string('a', 64)), readme, global), "pin mutant (Pin.cs) accepted");
         Require(!Agree(Pin.ImageRef, readme.Replace(PinnedDigest, new string('a', 64)), global), "pin mutant (README) accepted");

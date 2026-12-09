@@ -5,7 +5,6 @@ using System.Text.RegularExpressions;
 
 namespace LinqRunner;
 
-// The self-check, part: the container checker: arms, TRX fixtures, verdict container refusals and the helpers that run the checker. A leaf adds its cases in a partial file of its own and marks each entry method [Case(slice, order)] (SelfCheck.cs).
 internal static partial class SelfCheck
 {
     // ---- engine-dependent assertions -----------------------------------------------------------------------------------------------------
@@ -37,9 +36,11 @@ internal static partial class SelfCheck
     private static void UseSolution(string tree, string project) =>
         File.WriteAllText(Path.Combine(tree, "Linq.Lite.slnx"), $"<Solution><Project Path=\"{project}\" /></Solution>\n");
 
-    // ---- the cross-check arms of the container checker (LINQ-75): each in its own case with every other arm satisfied -----------------------------
+    private sealed record TrxShape(string Rows, string Counters, string Storage);
 
-    private sealed record ArmCase(string Name, string? Message, string Rows, string Counters, string Storage, string Console);
+    private sealed record ArmCase(string Name, string? Message, TrxShape Shape, string Console);
+
+    private sealed record TrxCase(string Name, Func<string> Prepare, string? Message, bool PrefixOnly = false);
 
     private const string FixtureRow = "<UnitTestResult testName=\"Fixture\" outcome=\"Passed\" />";
 
@@ -47,42 +48,73 @@ internal static partial class SelfCheck
 
     private const string FixtureCounters = "total=\"1\" executed=\"1\" passed=\"1\" failed=\"0\"";
 
-    // Message null means the control: every arm satisfied, accepted. The texts are independent literals of the arms' rejection reasons.
+    private const string ArithmeticArm =
+        @"\n[ ]*if \(total != f \+ p \+ skipped\) throw new FormatException\(""console totals mismatch""\);";
+
+    private const string ComparisonArm =
+        @"\n[ ]*if \(consolePassed != passed[^\n]*\n[ ]*throw new FormatException\(""console/TRX mismatch""\);";
+
+    private const string AssemblyArm = @"\n[ ]*if \(!assemblyFound\) throw new FormatException\([^\n]*\);";
+
+    private const string SummaryArm = @"\n[ ]*if \(summaries\.Count == 0\) throw new FormatException\([^\n]*\);";
+
+    private const string EntryArm =
+        @"\n[ ]*if \(\(File\.GetAttributes\(file\)[^\n]*\n[ ]*throw new FormatException\("
+        + @"""TRX entry is a directory or symlink""\);";
+
+    private static readonly TrxShape Coherent = new(FixtureRow, FixtureCounters, "Fixture.dll");
+
     private static readonly ArmCase[] Arms =
     [
-        new("control", null, FixtureRow, FixtureCounters, "Fixture.dll", FixtureConsole),
-        new("zero tests forged", "executed=0, failed=0", string.Empty, "total=\"0\" executed=\"0\" passed=\"0\" failed=\"0\"", "Fixture.dll", "Passed!  - Failed: 0, Passed: 0, Skipped: 0, Total: 0\n"),
-        new("console arithmetic", "console totals mismatch", FixtureRow, FixtureCounters, "Fixture.dll", "Passed!  - Failed: 0, Passed: 2, Skipped: 0, Total: 1\n"),
-        new("comparison", "console/TRX mismatch", string.Concat(Enumerable.Repeat(FixtureRow, 5)), "total=\"5\" executed=\"5\" passed=\"5\" failed=\"0\"", "Fixture.dll", FixtureConsole),
-        new("test assembly", "no TRX test assembly exists in built output", FixtureRow, FixtureCounters, "missing.dll", FixtureConsole),
-        new("passed counter", "missing passed", FixtureRow, "total=\"1\" executed=\"1\" failed=\"0\"", "Fixture.dll", FixtureConsole),
-        new("console summary", "missing console test summary", FixtureRow, FixtureCounters, "Fixture.dll", "no summary line here\n"),
+        new("control", null, Coherent, FixtureConsole),
+        new("zero tests forged", "executed=0, failed=0",
+            new(string.Empty, "total=\"0\" executed=\"0\" passed=\"0\" failed=\"0\"", "Fixture.dll"),
+            "Passed!  - Failed: 0, Passed: 0, Skipped: 0, Total: 0\n"),
+        new("console arithmetic", "console totals mismatch", Coherent,
+            "Passed!  - Failed: 0, Passed: 2, Skipped: 0, Total: 1\n"),
+        new("comparison", "console/TRX mismatch",
+            new(Repeated(FixtureRow, 5), "total=\"5\" executed=\"5\" passed=\"5\" failed=\"0\"", "Fixture.dll"),
+            FixtureConsole),
+        new("test assembly", "no TRX test assembly exists in built output", Coherent with { Storage = "missing.dll" },
+            FixtureConsole),
+        new("passed counter", "missing passed",
+            Coherent with { Counters = "total=\"1\" executed=\"1\" failed=\"0\"" }, FixtureConsole),
+        new("console summary", "missing console test summary", Coherent, "no summary line here\n"),
     ];
 
-    // Runs one case through the checker of `tool`; returns null when the checker behaves as the case says, else what it did instead.
+    private static string ArmTrx(ArmCase arm) =>
+        $"<TestRun><Results>{arm.Shape.Rows}</Results>"
+        + $"<TestDefinitions><UnitTest name=\"Fixture\" storage=\"{arm.Shape.Storage}\" /></TestDefinitions>"
+        + $"<ResultSummary outcome=\"Completed\"><Counters {arm.Shape.Counters} /></ResultSummary></TestRun>";
+
     private static string? RunArm(string tool, ArmCase arm)
     {
         var directory = Path.Combine(tmp, "arm-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Combine(directory, "case.trx"),
-            $"<TestRun><Results>{arm.Rows}</Results><TestDefinitions><UnitTest name=\"Fixture\" storage=\"{arm.Storage}\" /></TestDefinitions><ResultSummary outcome=\"Completed\"><Counters {arm.Counters} /></ResultSummary></TestRun>");
+        File.WriteAllText(Path.Combine(directory, "case.trx"), ArmTrx(arm));
         File.WriteAllText(Path.Combine(directory, "assemblies.txt"), "Fixture.dll\n");
         File.WriteAllText(Path.Combine(directory, "console.txt"), arm.Console);
-        var (code, output) = InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx-verified", "/results", "/results/console.txt"], [Core.Mount(directory, "/results", true)]);
-        if (arm.Message == null) return code == 0 && output.Contains("Executed 1 tests; failed 0.") ? null : $"the control was rejected ({code}): {Tail(output)}";
+        var (code, output) = InContainer(tool,
+            ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx-verified", "/results", "/results/console.txt"],
+            [Core.Mount(directory, "/results", true)]);
+        if (arm.Message == null)
+            return code == 0 && output.Contains("Executed 1 tests; failed 0.")
+                ? null : $"the control was rejected ({code}): {Tail(output)}";
         var expected = "runner: NO-TESTS-EXECUTED or invalid/failing TRX: " + arm.Message;
-        return code != 0 && output.Split('\n').Contains(expected) ? null : $"expected [{expected}], got exit {code}: {Tail(output)}";
+        return code != 0 && output.Split('\n').Contains(expected) ? null
+            : $"expected [{expected}], got exit {code}: {Tail(output)}";
     }
 
-    // Source mutation of a copied checker: the anchor must exist exactly once, so a mutant that changed nothing cannot pass for a caught one.
     private static string Edit(string text, string anchor, string replacement)
     {
         var at = text.IndexOf(anchor, StringComparison.Ordinal);
-        Require(at >= 0 && text.IndexOf(anchor, at + 1, StringComparison.Ordinal) < 0, "checker mutant anchor missing or not unique: " + anchor);
+        Require(at >= 0 && text.IndexOf(anchor, at + 1, StringComparison.Ordinal) < 0,
+            "checker mutant anchor missing or not unique: " + anchor);
         return text.Remove(at, anchor.Length).Insert(at, replacement);
     }
 
-    private static string Swap(string text, string a, string b) => Edit(Edit(Edit(text, a, "\u0001"), b, a), "\u0001", b);
+    private static string Swap(string text, string a, string b) =>
+        Edit(Edit(Edit(text, a, "\u0001"), b, a), "\u0001", b);
 
     private static string DeleteLines(string text, string pattern)
     {
@@ -91,25 +123,26 @@ internal static partial class SelfCheck
         return text.Remove(match[0].Index, match[0].Length);
     }
 
-    private static void ArmChecks()
-    {
-        var real = ToolDirectory("tool-arms");
-        foreach (var arm in Arms) { var failure = RunArm(real, arm); Require(failure == null, $"arm case [{arm.Name}]: {failure}"); }
-        Pass("checker arms, each with its own case and an arm-identifying text (zero tests forged, console arithmetic, comparison, test assembly, passed counter, console summary) and a coherent control");
+    private static (string Name, string Source, string[] Cases)[] ArmMutants(string source) =>
+    [
+        ("swap console arithmetic and comparison texts",
+            Swap(source, "\"console totals mismatch\"", "\"console/TRX mismatch\""),
+            ["console arithmetic", "comparison"]),
+        ("swap summary and assembly texts",
+            Swap(source, "\"missing console test summary\"", "\"no TRX test assembly exists in built output\""),
+            ["console summary", "test assembly"]),
+        ("delete the arithmetic arm", DeleteLines(source, ArithmeticArm), ["console arithmetic"]),
+        ("delete the comparison arm", DeleteLines(source, ComparisonArm), ["comparison"]),
+        ("delete the assembly arm", DeleteLines(source, AssemblyArm), ["test assembly"]),
+        ("delete the passed-counter arm",
+            Edit(source, "verified ? Count(counters, \"passed\") : count - failures", "count - failures"),
+            ["passed counter"]),
+        ("delete the summary arm", DeleteLines(source, SummaryArm), ["console summary"]),
+    ];
 
-        // Mutants of the checker source: swapping two arm texts and deleting an arm must each turn at least one arm case red.
-        var source = File.ReadAllText(Path.Combine(real, "RunnerTools.cs"));
-        var mutants = new (string Name, string Source, string[] Cases)[]
-        {
-            ("swap console arithmetic and comparison texts", Swap(source, "\"console totals mismatch\"", "\"console/TRX mismatch\""), ["console arithmetic", "comparison"]),
-            ("swap summary and assembly texts", Swap(source, "\"missing console test summary\"", "\"no TRX test assembly exists in built output\""), ["console summary", "test assembly"]),
-            ("delete the arithmetic arm", DeleteLines(source, @"\n[ ]*if \(total != f \+ p \+ skipped\) throw new FormatException\(""console totals mismatch""\);"), ["console arithmetic"]),
-            ("delete the comparison arm", DeleteLines(source, @"\n[ ]*if \(consolePassed != passed[^\n]*\n[ ]*throw new FormatException\(""console/TRX mismatch""\);"), ["comparison"]),
-            ("delete the assembly arm", DeleteLines(source, @"\n[ ]*if \(!assemblyFound\) throw new FormatException\([^\n]*\);"), ["test assembly"]),
-            ("delete the passed-counter arm", Edit(source, "verified ? Count(counters, \"passed\") : count - failures", "count - failures"), ["passed counter"]),
-            ("delete the summary arm", DeleteLines(source, @"\n[ ]*if \(summaries\.Count == 0\) throw new FormatException\([^\n]*\);"), ["console summary"]),
-        };
-        foreach (var (name, mutated, cases) in mutants)
+    private static void ArmMutantChecks(string source)
+    {
+        foreach (var (name, mutated, cases) in ArmMutants(source))
         {
             Require(mutated != source, $"checker mutant [{name}] changed nothing");
             var directory = ToolDirectory("tool-mutant-" + Guid.NewGuid().ToString("N")[..8]);
@@ -117,12 +150,22 @@ internal static partial class SelfCheck
             var red = cases.Select(c => RunArm(directory, Arms.Single(a => a.Name == c))).Any(f => f != null);
             Require(red, $"checker mutant [{name}] was not caught by any arm case");
         }
-        Pass("checker mutants (two arm-text swaps, deletion of each of the five arms) turn an arm case red");
     }
 
-    // ---- the TRX fixture matrix and the bounds of the checker (LINQ-91) ---------------------------------------------------------------------
-
-    private sealed record TrxCase(string Name, Func<string> Prepare, string? Message, bool PrefixOnly = false);
+    private static void ArmChecks()
+    {
+        var real = ToolDirectory("tool-arms");
+        foreach (var arm in Arms)
+        {
+            var failure = RunArm(real, arm);
+            Require(failure == null, $"arm case [{arm.Name}]: {failure}");
+        }
+        Pass(
+            "checker arms, each with its own case and an arm-identifying text (zero tests forged, console arithmetic, "
+            + "comparison, test assembly, passed counter, console summary) and a coherent control");
+        ArmMutantChecks(File.ReadAllText(Path.Combine(real, "RunnerTools.cs")));
+        Pass("checker mutants (two arm-text swaps, deletion of each of the five arms) turn an arm case red");
+    }
 
     private static string TrxDirectory(string name, Action<string> fill)
     {
@@ -132,11 +175,32 @@ internal static partial class SelfCheck
         return directory;
     }
 
-    private static string Fixture(string name) => TrxDirectory(name, d => File.Copy(Path.Combine(root, "docker", "test", "fixtures", name, "result.trx"), Path.Combine(d, "result.trx")));
+    private static string Fixture(string name) =>
+        TrxDirectory(name,
+            d => File.Copy(Path.Combine(root, "docker", "test", "fixtures", name, "result.trx"),
+                Path.Combine(d, "result.trx")));
 
     private static string Passed(string name) => Path.Combine(root, "docker", "test", "fixtures", name, "result.trx");
 
-    private static List<TrxCase> TrxCases() =>
+    private static string Repeated(string text, int times) => string.Concat(Enumerable.Repeat(text, times));
+
+    private static string NestedTrx(string name, int depth, string inner) =>
+        TrxDirectory(name, d => File.WriteAllText(Path.Combine(d, name + ".trx"),
+            Repeated("<x>", depth) + inner + Repeated("</x>", depth)));
+
+    private static string CounterTrx(string name, int digits) =>
+        TrxDirectory(name, d => File.WriteAllText(Path.Combine(d, name + ".trx"),
+            $"<TestRun><ResultSummary><Counters executed=\"1{new string('0', digits)}\" failed=\"0\" />"
+            + "</ResultSummary></TestRun>"));
+
+    private static string EntryTrx(string name, Action<string> plant) =>
+        TrxDirectory(name, d =>
+        {
+            File.Copy(Passed("passed"), Path.Combine(d, "ok.trx"));
+            plant(d);
+        });
+
+    private static List<TrxCase> FixtureTrxCases() =>
     [
         new("passed", () => Fixture("passed"), null),
         new("zero", () => Fixture("zero"), "executed=0, failed=0"),
@@ -147,42 +211,60 @@ internal static partial class SelfCheck
         new("timeout counter", () => Fixture("trx-timeout"), "timeout counter is nonzero"),
         new("aborted counter", () => Fixture("trx-aborted"), "aborted counter is nonzero"),
         new("notExecuted counter", () => Fixture("trx-notexecuted"), "notExecuted counter is nonzero"),
-        new("directory named *.trx", () => TrxDirectory("directory", d => { Directory.CreateDirectory(Path.Combine(d, "x.trx")); File.Copy(Passed("passed"), Path.Combine(d, "ok.trx")); }), "TRX entry is a directory or symlink"),
-        new("symlink named *.trx", () => TrxDirectory("symlink", d => { File.Copy(Passed("passed"), Path.Combine(d, "ok.trx")); File.CreateSymbolicLink(Path.Combine(d, "link.trx"), "ok.trx"); }), "TRX entry is a directory or symlink"),
-        new("deep nesting", () => TrxDirectory("deep", d => File.WriteAllText(Path.Combine(d, "deep.trx"), string.Concat(Enumerable.Repeat("<x>", 2000)) + string.Concat(Enumerable.Repeat("</x>", 2000)))), "TRX nesting exceeds 64 levels"),
-        new("moderate nesting (control)", () => TrxDirectory("moderate", d => File.WriteAllText(Path.Combine(d, "ok.trx"), string.Concat(Enumerable.Repeat("<x>", 10)) + File.ReadAllText(Passed("passed")) + string.Concat(Enumerable.Repeat("</x>", 10)))), null),
-        new("counter of thousands of digits", () => TrxDirectory("long", d => File.WriteAllText(Path.Combine(d, "long.trx"), $"<TestRun><ResultSummary><Counters executed=\"1{new string('0', 5000)}\" failed=\"0\" /></ResultSummary></TestRun>")), "counter too long"),
-        new("long but bounded counter (control)", () => TrxDirectory("bounded", d => File.WriteAllText(Path.Combine(d, "bounded.trx"), $"<TestRun><ResultSummary><Counters executed=\"1{new string('0', 100)}\" failed=\"0\" /></ResultSummary></TestRun>")), null),
     ];
+
+    private static List<TrxCase> ShapedTrxCases() =>
+    [
+        new("directory named *.trx",
+            () => EntryTrx("directory", d => Directory.CreateDirectory(Path.Combine(d, "x.trx"))),
+            "TRX entry is a directory or symlink"),
+        new("symlink named *.trx",
+            () => EntryTrx("symlink", d => File.CreateSymbolicLink(Path.Combine(d, "link.trx"), "ok.trx")),
+            "TRX entry is a directory or symlink"),
+        new("deep nesting", () => NestedTrx("deep", 2000, string.Empty), "TRX nesting exceeds 64 levels"),
+        new("moderate nesting (control)",
+            () => NestedTrx("moderate", 10, File.ReadAllText(Passed("passed"))), null),
+        new("counter of thousands of digits", () => CounterTrx("long", 5000), "counter too long"),
+        new("long but bounded counter (control)", () => CounterTrx("bounded", 100), null),
+    ];
+
+    private static List<TrxCase> TrxCases() => [.. FixtureTrxCases(), .. ShapedTrxCases()];
 
     private static string? RunTrx(string tool, TrxCase trx)
     {
-        var (code, output) = InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx", "/results"], [Core.Mount(trx.Prepare(), "/results", true)]);
-        if (trx.Message == null) return code == 0 && Regex.IsMatch(output, @"Executed \d+ tests; failed 0\.") ? null : $"the control was rejected ({code}): {Tail(output)}";
+        var (code, output) = InContainer(tool, ["dotnet", "run", "/tool/RunnerTools.cs", "--", "trx", "/results"],
+            [Core.Mount(trx.Prepare(), "/results", true)]);
+        if (trx.Message == null)
+            return code == 0 && Regex.IsMatch(output, @"Executed \d+ tests; failed 0\.")
+                ? null : $"the control was rejected ({code}): {Tail(output)}";
         var expected = "runner: NO-TESTS-EXECUTED or invalid/failing TRX: " + trx.Message;
-        var matched = output.Split('\n').Any(l => trx.PrefixOnly ? l.StartsWith(expected, StringComparison.Ordinal) : l == expected);
+        var matched = output.Split('\n')
+            .Any(l => trx.PrefixOnly ? l.StartsWith(expected, StringComparison.Ordinal) : l == expected);
         return code != 0 && matched ? null : $"expected [{expected}], got exit {code}: {Tail(output)}";
     }
 
-    private static void TrxChecks()
+    private static List<(string Name, string Source, string[] Cases)> TrxMutants(string source)
     {
-        var real = ToolDirectory("tool-trx");
-        foreach (var trx in TrxCases()) { var failure = RunTrx(real, trx); Require(failure == null, $"TRX case [{trx.Name}]: {failure}"); }
-        Pass("TRX fixture matrix with the reason of each rejection (zero, failed, malformed, missing, error/timeout/aborted/notExecuted counters, directory and symlink entries, nesting, counter length) and accepting controls");
-
-        // The old checker (shell scripts and tools/runner-tools.cs) no longer exists in the tree, so its verdicts cannot be re-run here; the behaviour is asserted instead, by the reason text of each rejection.
-        var source = File.ReadAllText(Path.Combine(real, "RunnerTools.cs"));
         var mutants = new List<(string Name, string Source, string[] Cases)>
         {
-            ("accept a directory or symlink named *.trx", DeleteLines(source, @"\n[ ]*if \(\(File\.GetAttributes\(file\)[^\n]*\n[ ]*throw new FormatException\(""TRX entry is a directory or symlink""\);"), ["directory named *.trx", "symlink named *.trx"]),
-            ("drop the depth bound", Edit(source, "depthReader.Depth > 64", "depthReader.Depth > 640000"), ["deep nesting"]),
-            ("drop the counter length bound", Edit(source, "value.Length > 4300", "value.Length > 4300000"), ["counter of thousands of digits"]),
+            ("accept a directory or symlink named *.trx", DeleteLines(source, EntryArm),
+                ["directory named *.trx", "symlink named *.trx"]),
+            ("drop the depth bound", Edit(source, "depthReader.Depth > 64", "depthReader.Depth > 640000"),
+                ["deep nesting"]),
+            ("drop the counter length bound", Edit(source, "value.Length > 4300", "value.Length > 4300000"),
+                ["counter of thousands of digits"]),
             ("accept zero executed tests", Edit(source, "executed == 0 || failed != 0", "failed != 0"), ["zero"]),
             ("accept failed tests", Edit(source, "executed == 0 || failed != 0", "executed == 0"), ["failed"]),
         };
         foreach (var counter in new[] { "error", "timeout", "aborted", "notExecuted" })
-            mutants.Add(($"ignore the {counter} counter", Edit(source, "\"" + counter + "\"", "\"" + counter + "Ignored\""), [counter + " counter"]));
-        foreach (var (name, mutated, cases) in mutants)
+            mutants.Add(($"ignore the {counter} counter",
+                Edit(source, "\"" + counter + "\"", "\"" + counter + "Ignored\""), [counter + " counter"]));
+        return mutants;
+    }
+
+    private static void TrxMutantChecks(string source)
+    {
+        foreach (var (name, mutated, cases) in TrxMutants(source))
         {
             Require(mutated != source, $"checker mutant [{name}] changed nothing");
             var directory = ToolDirectory("tool-trx-mutant-" + Guid.NewGuid().ToString("N")[..8]);
@@ -190,7 +272,24 @@ internal static partial class SelfCheck
             var red = cases.Select(c => RunTrx(directory, TrxCases().Single(t => t.Name == c))).Any(f => f != null);
             Require(red, $"checker mutant [{name}] was not caught by any TRX case");
         }
-        Pass("TRX checker mutants (directory or symlink accepted, depth bound dropped, counter bound dropped, zero or failed tests accepted, each of the four counters ignored) turn a TRX case red");
+    }
+
+    private static void TrxChecks()
+    {
+        var real = ToolDirectory("tool-trx");
+        foreach (var trx in TrxCases())
+        {
+            var failure = RunTrx(real, trx);
+            Require(failure == null, $"TRX case [{trx.Name}]: {failure}");
+        }
+        Pass(
+            "TRX fixture matrix with the reason of each rejection (zero, failed, malformed, missing, "
+            + "error/timeout/aborted/notExecuted counters, directory and symlink entries, nesting, counter length) and "
+            + "accepting controls");
+        TrxMutantChecks(File.ReadAllText(Path.Combine(real, "RunnerTools.cs")));
+        Pass(
+            "TRX checker mutants (directory or symlink accepted, depth bound dropped, counter bound dropped, zero or "
+            + "failed tests accepted, each of the four counters ignored) turn a TRX case red");
     }
 
     // The container checker (RunnerTools verdict arms): fixtures, red-first controls, and the mount refusals. Needs the engine and the pinned image.

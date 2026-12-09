@@ -5,7 +5,6 @@ using System.Text.RegularExpressions;
 
 namespace LinqRunner;
 
-// The self-check, part: argument validation, daemon and pull policy, the docker stand-in log, decoys, root discovery and the stale-binary regression (engine-free). A leaf adds its cases in a partial file of its own and marks each entry method [Case(slice, order)] (SelfCheck.cs).
 internal static partial class SelfCheck
 {
     // ---- assertions that need no engine --------------------------------------------------------------------------------------------------
@@ -101,15 +100,49 @@ internal static partial class SelfCheck
         InstrChecks();
     }
 
-    // ---- entry cases (LINQ-71, LINQ-90): everything here needs only the built binary and the docker stand-in ---------------------------------
+    private const UnixFileMode ExecutableMode = (UnixFileMode)0b111_101_101;
 
-    private static bool HasRunnerLine(string output) => output.Split('\n').Any(l => l.StartsWith("runner:", StringComparison.Ordinal));
+    private const string SourceMountStart = "type=bind,src=";
 
-    // A checkout of just what the runner needs to start (its own sources, which the stale check compares) plus a copy of the binary.
+    private const string SourceMountEnd = ",dst=/source,readonly";
+
+    private static readonly (string Flag, string Value)[] ConstantFlags =
+    [
+        ("--network", "none"), ("--pull", "never"), ("--cap-drop", "ALL"), ("--security-opt", "no-new-privileges"),
+    ];
+
+    private static readonly string[] ForbiddenVerbs =
+        ["build", "buildx", "commit", "load", "import", "tag", "push", "save"];
+
+    private static readonly (string Name, Action<List<List<string>>> Edit)[] CallMutants =
+    [
+        ("network bridge", c => FirstRun(c)[FirstRun(c).IndexOf("--network") + 1] = "bridge"),
+        ("no pull policy", c => DropFlag(c, "--pull")),
+        ("capabilities kept", c => DropFlag(c, "--cap-drop")),
+        ("secret in the environment", AddSecretEnvironment),
+        ("tag-only image", TagOnlyImage),
+        ("image build", c => c.Add(["build", "-q", "."])),
+        ("image commit", c => c.Add(["commit", "x", "y"])),
+        ("foreign pull", c => c.Add(["pull", "-q", "alpine"])),
+        ("double pull", c => { c.Add(["pull", "-q", Pin.ImageRef]); c.Add(["pull", "-q", Pin.ImageRef]); }),
+        ("no container", c => c.RemoveAll(x => x[0] == "run")),
+    ];
+
+    private static bool HasRunnerLine(string output) =>
+        output.Split('\n').Any(l => l.StartsWith("runner:", StringComparison.Ordinal));
+
+    private static void CopyBinary(string target)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.Copy(Environment.ProcessPath!, target, true);
+        File.SetUnixFileMode(target, ExecutableMode);
+    }
+
     private static string MakeLightTree(string name)
     {
         var tree = Path.Combine(tmp, name);
-        var (code, list) = Exec("git", ["ls-files", "-co", "--exclude-standard", "-z", "--", "docker/test/runner"], root);
+        string[] arguments = ["ls-files", "-co", "--exclude-standard", "-z", "--", "docker/test/runner"];
+        var (code, list) = Exec("git", arguments, root);
         Require(code == 0, "git ls-files failed");
         foreach (var relative in list.Split('\0', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -117,240 +150,391 @@ internal static partial class SelfCheck
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(Path.Combine(root, relative), target, true);
         }
-        var binary = Path.Combine(tree, "artifacts", "runner", "linq-runner");
-        Directory.CreateDirectory(Path.GetDirectoryName(binary)!);
-        File.Copy(Environment.ProcessPath!, binary, true);
-        File.SetUnixFileMode(binary, (UnixFileMode)0b111_101_101);
+        CopyBinary(Path.Combine(tree, "artifacts", "runner", "linq-runner"));
         return tree;
     }
 
-    // The dynamic V2 policy over one stand-in log and the runner's output: every container is isolated and pinned, the environment is an allowlist,
-    // the only pull is the pinned reference, no image is built, committed, loaded, imported or tagged, the identity line appears once, a green run says nothing as `runner:`.
+    private static IEnumerable<string> EnvironmentViolations(List<string> run) =>
+        Enumerable.Range(0, run.Count - 1)
+            .Where(i => run[i] == "-e" && !Regex.IsMatch(run[i + 1], "^DOTNET_[A-Z_]+=."))
+            .Select(i => "environment variable outside the allowlist: " + run[i + 1].Split('=')[0]);
+
+    private static List<string> ContainerViolations(List<string> run)
+    {
+        var found = ConstantFlags.Where(f => !FlagIs(run, f.Flag, f.Value))
+            .Select(f => $"{f.Flag} is missing or not {f.Value}").ToList();
+        if (!run.Contains(Pin.ImageRef)) found.Add("the container does not use the pinned reference");
+        found.AddRange(EnvironmentViolations(run));
+        return found;
+    }
+
     private static List<string> V2Violations(List<List<string>> calls, string output, bool green)
     {
         var found = new List<string>();
         var runs = calls.Where(c => c.Count > 0 && c[0] == "run").ToList();
         if (runs.Count == 0) found.Add("no container was started");
-        foreach (var run in runs)
-        {
-            foreach (var (flag, value) in new[] { ("--network", "none"), ("--pull", "never"), ("--cap-drop", "ALL"), ("--security-opt", "no-new-privileges") })
-            {
-                var at = Enumerable.Range(0, run.Count - 1).Where(i => run[i] == flag).ToList();
-                if (at.Count == 0 || at.Any(i => run[i + 1] != value)) found.Add($"{flag} is missing or not {value}");
-            }
-            if (!run.Contains(Pin.ImageRef)) found.Add("the container does not use the pinned reference");
-            for (var i = 0; i < run.Count - 1; i++)
-                if (run[i] == "-e" && !Regex.IsMatch(run[i + 1], "^DOTNET_[A-Z_]+=.")) found.Add("environment variable outside the allowlist: " + run[i + 1].Split('=')[0]);
-        }
+        found.AddRange(runs.SelectMany(ContainerViolations));
         var pulls = calls.Where(c => c.Count > 0 && c[0] == "pull").ToList();
-        if (pulls.Count > 1 || pulls.Any(p => !p.SequenceEqual(["pull", "-q", Pin.ImageRef]))) found.Add("a pull other than the single pinned one");
-        foreach (var verb in new[] { "build", "buildx", "commit", "load", "import", "tag", "push", "save" })
-            if (calls.Any(c => c.Count > 0 && c[0] == verb)) found.Add("forbidden docker verb " + verb);
-        if (output.Split('\n').Count(l => l.StartsWith("IMAGE: ref=", StringComparison.Ordinal)) != 1) found.Add("the IMAGE line does not appear exactly once");
+        if (pulls.Count > 1 || pulls.Any(p => !p.SequenceEqual(["pull", "-q", Pin.ImageRef])))
+            found.Add("a pull other than the single pinned one");
+        found.AddRange(ForbiddenVerbs.Where(v => calls.Any(c => c.Count > 0 && c[0] == v))
+            .Select(v => "forbidden docker verb " + v));
+        var images = output.Split('\n').Count(l => l.StartsWith("IMAGE: ref=", StringComparison.Ordinal));
+        if (images != 1) found.Add("the IMAGE line does not appear exactly once");
         if (green && HasRunnerLine(output)) found.Add("a green run printed a runner: line");
         return found;
     }
 
-    // The directory name of the checkout a container call mounts as /source (names compared, not full paths: a temporary directory may sit behind a symlink).
+    private static bool IsSourceMountOf(string argument, string tree) =>
+        argument.StartsWith(SourceMountStart, StringComparison.Ordinal)
+        && argument.EndsWith(SourceMountEnd, StringComparison.Ordinal)
+        && Path.GetFileName(argument[SourceMountStart.Length..^SourceMountEnd.Length]) == Path.GetFileName(tree);
+
     private static bool MountsSourceOf(List<List<string>> calls, string tree) =>
-        calls.Where(c => c[0] == "run").All(c => c.Any(a => a.StartsWith("type=bind,src=", StringComparison.Ordinal) && a.EndsWith(",dst=/source,readonly", StringComparison.Ordinal)
-            && Path.GetFileName(a["type=bind,src=".Length..^",dst=/source,readonly".Length]) == Path.GetFileName(tree)));
+        calls.Where(c => c[0] == "run").All(c => c.Any(a => IsSourceMountOf(a, tree)));
 
     private static List<List<string>> CloneCalls(List<List<string>> calls) => calls.Select(c => c.ToList()).ToList();
+
+    private static List<string> FirstRun(List<List<string>> calls) => calls.First(c => c[0] == "run");
+
+    private static void DropFlag(List<List<string>> calls, string flag)
+    {
+        var run = FirstRun(calls);
+        run.RemoveRange(run.IndexOf(flag), 2);
+    }
+
+    private static void AddSecretEnvironment(List<List<string>> calls)
+    {
+        var run = FirstRun(calls);
+        run.Insert(run.IndexOf(Pin.ImageRef), "-e");
+        run.Insert(run.IndexOf(Pin.ImageRef), "TOKEN=1");
+    }
+
+    private static void TagOnlyImage(List<List<string>> calls)
+    {
+        var run = FirstRun(calls);
+        run[run.IndexOf(Pin.ImageRef)] = Pin.ImageRef[..Pin.ImageRef.IndexOf('@')];
+    }
 
     private static void EntryCases()
     {
         var tree = MakeLightTree("entry-tree");
+        InjectionCases(tree);
+        DistinctOutcomeCases(tree);
+        UnmountablePathCases(tree);
+        DockerLookupCases(tree);
+        RootDiscoveryCases(tree);
+        StaleRegressionCases(tree);
+        V2Cases(tree);
+        HostShimCases(tree);
+    }
 
-        // Injection shapes: rejected at the argument check with the usage text (and no runner: line), nothing started, no injected command ran.
+    private static string[] InjectionShapes(string marker) =>
+    [
+        "lint ", " lint", "lint\n", "\nlint", "'lint'", "\"lint\"", "-lint", "--lint", "lint x", "lint\nunit",
+        "lint\tunit", "LINT", "lint;touch " + marker, "lint&&touch " + marker, "lint|touch " + marker,
+        "$(touch " + marker + ")", "`touch " + marker + "`", "lint\ntouch " + marker, "..", "/", "lint/../lint",
+        "-", "--",
+    ];
+
+    private static void InjectionCases(string tree)
+    {
         var marker = Path.Combine(tmp, "injection-marker");
-        var shapes = new[]
-        {
-            "lint ", " lint", "lint\n", "\nlint", "'lint'", "\"lint\"", "-lint", "--lint", "lint x", "lint\nunit", "lint\tunit", "LINT",
-            "lint;touch " + marker, "lint&&touch " + marker, "lint|touch " + marker, "$(touch " + marker + ")", "`touch " + marker + "`", "lint\ntouch " + marker, "..", "/", "lint/../lint", "-", "--",
-        };
         var inject = MakeStub("stub-inject", "info=99");
-        foreach (var shape in shapes)
+        foreach (var shape in InjectionShapes(marker))
         {
             var (code, output) = RunRunner(tree, [shape], inject);
-            Require(code == 2 && output.Contains("Usage:") && !HasRunnerLine(output), $"argument shape [{shape.Replace("\n", "\\n")}] accepted, wrong status or mixed with a runner: line");
+            Require(code == 2 && output.Contains("Usage:") && !HasRunnerLine(output),
+                $"argument shape [{shape.Replace("\n", "\\n")}] accepted, wrong status or mixed with a runner: line");
         }
         Require(!File.Exists(marker), "an injected command ran");
         Require(Calls(inject).Count == 0, "an injection shape started the Docker client");
-        // Controls: the detectors can fail. A valid word starts the client and gives no usage; the marker detector sees a file created by a direct exec.
         var control = MakeStub("stub-inject-control", "info=99");
         var accepted = RunRunner(tree, ["lint"], control);
-        Require(!accepted.Output.Contains("Usage:") && Calls(control).Count > 0, "control: a valid stage word was not accepted");
+        Require(!accepted.Output.Contains("Usage:") && Calls(control).Count > 0,
+            "control: a valid stage word was not accepted");
         Exec("touch", [marker]);
         Require(File.Exists(marker), "control: the marker detector cannot see a created file");
         File.Delete(marker);
-        Pass("argument injection shapes (quotes, newlines, tabs, spaces, leading dash, substitution, separators): usage, nothing started, nothing executed; controls");
+        Pass(
+            "argument injection shapes (quotes, newlines, tabs, spaces, leading dash, substitution, separators): "
+            + "usage, nothing started, nothing executed; controls");
+    }
 
-        // Usage, stage failure and daemon failure are told apart by the runner: prefix and the status.
+    private static void DistinctOutcomeCases(string tree)
+    {
         var failing = MakeStub("stub-distinct-fail", "run=3", "started=1");
         var failed = RunRunner(tree, ["lint"], failing);
-        Require(failed.Code == 3 && !HasRunnerLine(failed.Output) && !failed.Output.Contains("Usage:"), "a failing stage is masked, or reported as usage or as a runner failure");
+        Require(failed.Code == 3 && !HasRunnerLine(failed.Output) && !failed.Output.Contains("Usage:"),
+            "a failing stage is masked, or reported as usage or as a runner failure");
         var down = RunRunner(tree, ["lint"], MakeStub("stub-distinct-down", "info=1"));
-        Require(down.Code != 0 && down.Code != 2 && down.Output.Split('\n').Contains("runner: Docker daemon unavailable") && !down.Output.Contains("Usage:"), "daemon unavailable looks like usage or lacks the runner: line");
+        Require(down.Code != 0 && down.Code != 2
+            && down.Output.Split('\n').Contains("runner: Docker daemon unavailable") && !down.Output.Contains("Usage:"),
+            "daemon unavailable looks like usage or lacks the runner: line");
         var usage = RunRunner(tree, ["nothing"], MakeStub("stub-distinct-usage"));
-        Require(usage.Code == 2 && usage.Output.Contains("Usage:") && !HasRunnerLine(usage.Output), "usage carries a runner: line");
+        Require(usage.Code == 2 && usage.Output.Contains("Usage:") && !HasRunnerLine(usage.Output),
+            "usage carries a runner: line");
         Pass("usage, stage failure and daemon failure are distinguishable (status and runner: prefix)");
+    }
 
-        // A checkout path or temporary directory the --mount CSV cannot carry is refused with a runner: line before any process starts.
+    private static bool RefusedAs(string output, string refusal) =>
+        output.Split('\n').Any(l => l.StartsWith(refusal, StringComparison.Ordinal));
+
+    private static void CheckoutPathCases()
+    {
         foreach (var name in new[] { "tree,comma", "tree\nbreak", "tree\rreturn" })
         {
             var odd = MakeLightTree(name);
-            var oddStub = MakeStub("stub-path-" + Math.Abs(name.GetHashCode()), "run=0");
-            var (code, output) = RunRunner(odd, ["lint"], oddStub);
-            Require(code != 0 && output.Split('\n').Any(l => l.StartsWith("runner: unsupported checkout path", StringComparison.Ordinal)) && Calls(oddStub).Count == 0, $"checkout path [{name.Replace("\n", "\\n").Replace("\r", "\\r")}] was not refused before any process");
+            var stub = MakeStub("stub-path-" + Math.Abs(name.GetHashCode()), "run=0");
+            var (code, output) = RunRunner(odd, ["lint"], stub);
+            Require(code != 0 && RefusedAs(output, "runner: unsupported checkout path") && Calls(stub).Count == 0,
+                $"checkout path [{name.Replace("\n", "\\n").Replace("\r", "\\r")}] was not refused before any process");
         }
-        foreach (var temporary in new[] { Path.Combine(tmp, "tmp,comma"), Path.Combine(tmp, "tmp\nbreak"), "relative-tmp" })
-        {
-            var stubTemporary = MakeStub("stub-tmp-" + Math.Abs(temporary.GetHashCode()), "run=0");
-            var (code, output) = RunRunner(tree, ["lint"], stubTemporary, new Dictionary<string, string> { ["TMPDIR"] = temporary });
-            Require(code != 0 && output.Split('\n').Any(l => l.StartsWith("runner: unsupported temporary directory", StringComparison.Ordinal)) && Calls(stubTemporary).Count == 0, "temporary directory with a CSV character or a relative one was not refused before any process");
-        }
-        var okTemporary = Path.Combine(tmp, "tmp ok");
-        Directory.CreateDirectory(okTemporary);
-        var okStub = MakeStub("stub-tmp-ok", "run=0");
-        Require(RunRunner(tree, ["lint"], okStub, new Dictionary<string, string> { ["TMPDIR"] = okTemporary }).Code == 0 && Calls(okStub).Any(c => c[0] == "run"), "control: a temporary directory with a space was refused");
-        Pass("checkout and temporary paths with a comma, newline or carriage return (or relative) are refused before any process; control with a space");
+    }
 
-        // The docker client is found through PATH only: a decoy in the working directory or beside the binary is not chosen.
+    private static (int Code, string Output) RunWithTemporary(string tree, string stub, string temporary) =>
+        RunRunner(tree, ["lint"], stub, new Dictionary<string, string> { ["TMPDIR"] = temporary });
+
+    private static void TemporaryDirectoryCases(string tree)
+    {
+        var refused = new[] { Path.Combine(tmp, "tmp,comma"), Path.Combine(tmp, "tmp\nbreak"), "relative-tmp" };
+        foreach (var temporary in refused)
+        {
+            var stub = MakeStub("stub-tmp-" + Math.Abs(temporary.GetHashCode()), "run=0");
+            var (code, output) = RunWithTemporary(tree, stub, temporary);
+            Require(code != 0 && RefusedAs(output, "runner: unsupported temporary directory") && Calls(stub).Count == 0,
+                "temporary directory with a CSV character or a relative one was not refused before any process");
+        }
+        var accepted = Path.Combine(tmp, "tmp ok");
+        Directory.CreateDirectory(accepted);
+        var okStub = MakeStub("stub-tmp-ok", "run=0");
+        Require(RunWithTemporary(tree, okStub, accepted).Code == 0 && Calls(okStub).Any(c => c[0] == "run"),
+            "control: a temporary directory with a space was refused");
+    }
+
+    private static void UnmountablePathCases(string tree)
+    {
+        CheckoutPathCases();
+        TemporaryDirectoryCases(tree);
+        Pass(
+            "checkout and temporary paths with a comma, newline or carriage return (or relative) are refused before "
+            + "any process; control with a space");
+    }
+
+    private static void PlantDecoys(params string[] directories)
+    {
+        foreach (var directory in directories)
+        {
+            CopyBinary(Path.Combine(directory, "docker"));
+            File.WriteAllLines(Path.Combine(directory, "scenario"), ["run=0"]);
+        }
+    }
+
+    private static string[] PathVariants(string chosen, string? path) =>
+    [
+        chosen + ":" + path, ":" + chosen + ":" + path, chosen + "::" + path,
+        ".:" + chosen + ":" + path, "relative:" + chosen + ":" + path, "./:" + chosen + ":" + path,
+    ];
+
+    private static (int Code, string Output) RunWithPath(string tree, string path, string? cwd) =>
+        RunRunner(tree, ["lint"], null, new Dictionary<string, string> { ["PATH"] = path }, cwd);
+
+    private static void DecoyControls(string tree, string cwdDecoy, string binaryDecoy, string? path)
+    {
+        var decoyFirst = MakeStub("stub-decoy-control", "run=0");
+        RunWithPath(tree, cwdDecoy + ":" + decoyFirst + ":" + path, null);
+        Require(File.Exists(Path.Combine(cwdDecoy, "calls.log")),
+            "control: the working-directory decoy does not win when PATH names its directory");
+        File.Delete(Path.Combine(cwdDecoy, "calls.log"));
+        RunWithPath(tree, binaryDecoy + ":" + decoyFirst + ":" + path, cwdDecoy);
+        Require(File.Exists(Path.Combine(binaryDecoy, "calls.log")),
+            "control: the binary-directory decoy does not win when PATH names that directory");
+        File.Delete(Path.Combine(binaryDecoy, "calls.log"));
+        File.Delete(Path.Combine(binaryDecoy, "docker"));
+    }
+
+    private static void DockerLookupCases(string tree)
+    {
         var cwdDecoy = Path.Combine(tmp, "decoy-cwd");
         Directory.CreateDirectory(cwdDecoy);
         var binaryDecoy = Path.Combine(tree, "artifacts", "runner");
-        foreach (var directory in new[] { cwdDecoy, binaryDecoy })
-        {
-            File.Copy(Environment.ProcessPath!, Path.Combine(directory, "docker"), true);
-            File.SetUnixFileMode(Path.Combine(directory, "docker"), (UnixFileMode)0b111_101_101);
-            File.WriteAllLines(Path.Combine(directory, "scenario"), ["run=0"]);
-        }
+        PlantDecoys(cwdDecoy, binaryDecoy);
         var chosen = MakeStub("stub-chosen", "run=0");
         var path = Environment.GetEnvironmentVariable("PATH");
-        foreach (var variant in new[] { chosen + ":" + path, ":" + chosen + ":" + path, chosen + "::" + path, ".:" + chosen + ":" + path, "relative:" + chosen + ":" + path, "./:" + chosen + ":" + path })
-        {
-            var result = RunRunner(tree, ["lint"], null, new Dictionary<string, string> { ["PATH"] = variant }, cwdDecoy);
-            Require(result.Code == 0, "decoy case: the run failed");
-        }
-        Require(Calls(chosen).Count > 0 && !File.Exists(Path.Combine(cwdDecoy, "calls.log")) && !File.Exists(Path.Combine(binaryDecoy, "calls.log")), "a decoy docker in the working directory or the binary directory was chosen");
-        // Controls: both decoys are working docker clients that DO win when a PATH entry names their directory.
-        var decoyFirst = MakeStub("stub-decoy-control", "run=0");
-        RunRunner(tree, ["lint"], null, new Dictionary<string, string> { ["PATH"] = cwdDecoy + ":" + decoyFirst + ":" + path });
-        Require(File.Exists(Path.Combine(cwdDecoy, "calls.log")), "control: the working-directory decoy does not win when PATH names its directory");
-        File.Delete(Path.Combine(cwdDecoy, "calls.log"));
-        RunRunner(tree, ["lint"], null, new Dictionary<string, string> { ["PATH"] = binaryDecoy + ":" + decoyFirst + ":" + path }, cwdDecoy);
-        Require(File.Exists(Path.Combine(binaryDecoy, "calls.log")), "control: the binary-directory decoy does not win when PATH names that directory");
-        File.Delete(Path.Combine(binaryDecoy, "calls.log"));
-        File.Delete(Path.Combine(binaryDecoy, "docker"));
-        Pass("docker is resolved through PATH only (decoys in the working and binary directories, empty and relative PATH entries); controls that each decoy wins when PATH names its directory");
+        foreach (var variant in PathVariants(chosen, path))
+            Require(RunWithPath(tree, variant, cwdDecoy).Code == 0, "decoy case: the run failed");
+        Require(Calls(chosen).Count > 0 && !File.Exists(Path.Combine(cwdDecoy, "calls.log"))
+            && !File.Exists(Path.Combine(binaryDecoy, "calls.log")),
+            "a decoy docker in the working directory or the binary directory was chosen");
+        DecoyControls(tree, cwdDecoy, binaryDecoy, path);
+        Pass(
+            "docker is resolved through PATH only (decoys in the working and binary directories, empty and relative "
+            + "PATH entries); controls that each decoy wins when PATH names its directory");
+    }
 
-        // Root discovery follows the real binary: any working directory, a copy, a hardlink; a symlink resolves back to the real tree.
+    private static void WorkingDirectoryCases(string tree)
+    {
         var location = MakeStub("stub-location", "run=0");
-        foreach (var cwd in new[] { Path.Combine(tree, "docker", "test"), Path.Combine(tree, "docker", "test", "runner"), Path.Combine(tmp, "foreign-cwd") })
+        var directories = new[]
+        {
+            Path.Combine(tree, "docker", "test"), Path.Combine(tree, "docker", "test", "runner"),
+            Path.Combine(tmp, "foreign-cwd"),
+        };
+        foreach (var cwd in directories)
         {
             Directory.CreateDirectory(cwd);
             var result = RunRunner(tree, ["lint"], location, null, cwd);
-            Require(result.Code == 0 && !HasRunnerLine(result.Output), $"the runner failed from the working directory {Path.GetRelativePath(tmp, cwd)}");
+            Require(result.Code == 0 && !HasRunnerLine(result.Output),
+                $"the runner failed from the working directory {Path.GetRelativePath(tmp, cwd)}");
         }
-        Require(Calls(location).Any(c => c[0] == "run") && MountsSourceOf(Calls(location), tree), "the source mount is not the checkout of the binary");
+        Require(Calls(location).Any(c => c[0] == "run") && MountsSourceOf(Calls(location), tree),
+            "the source mount is not the checkout of the binary");
+    }
+
+    private static void HardlinkedBinaryCase(string tree)
+    {
         var linked = MakeLightTree("linked-tree");
         var linkedBinary = Path.Combine(linked, "artifacts", "runner", "linq-runner");
         File.Delete(linkedBinary);
-        Require(Exec("ln", [Path.Combine(tree, "artifacts", "runner", "linq-runner"), linkedBinary]).Code == 0, "hardlink creation failed");
-        var linkedStub = MakeStub("stub-linked", "run=0");
-        Require(RunRunner(linked, ["lint"], linkedStub, null, Path.Combine(tmp, "foreign-cwd")).Code == 0 && Calls(linkedStub).Any(c => c[0] == "run") && MountsSourceOf(Calls(linkedStub), linked), "a hardlinked binary did not find its own checkout");
+        var real = Path.Combine(tree, "artifacts", "runner", "linq-runner");
+        Require(Exec("ln", [real, linkedBinary]).Code == 0, "hardlink creation failed");
+        var stub = MakeStub("stub-linked", "run=0");
+        var result = RunRunner(linked, ["lint"], stub, null, Path.Combine(tmp, "foreign-cwd"));
+        Require(result.Code == 0 && Calls(stub).Any(c => c[0] == "run") && MountsSourceOf(Calls(stub), linked),
+            "a hardlinked binary did not find its own checkout");
+    }
+
+    private static void SymlinkedBinaryCase(string tree)
+    {
         var symlinked = MakeLightTree("symlinked-tree");
         var symlink = Path.Combine(symlinked, "artifacts", "runner", "linq-runner");
         File.Delete(symlink);
         File.CreateSymbolicLink(symlink, Path.Combine(tree, "artifacts", "runner", "linq-runner"));
-        var symlinkStub = MakeStub("stub-symlinked", "run=0");
-        Require(RunRunner(symlinked, ["lint"], symlinkStub).Code == 0 && Calls(symlinkStub).Any(c => c[0] == "run") && MountsSourceOf(Calls(symlinkStub), tree) && !MountsSourceOf(Calls(symlinkStub), symlinked), "a symlinked binary did not resolve to the real checkout");
-        // A binary outside any checkout, and one in a tree that only imitates the marker, fail closed before any container.
+        var stub = MakeStub("stub-symlinked", "run=0");
+        var calls = () => Calls(stub);
+        Require(RunRunner(symlinked, ["lint"], stub).Code == 0 && calls().Any(c => c[0] == "run")
+            && MountsSourceOf(calls(), tree) && !MountsSourceOf(calls(), symlinked),
+            "a symlinked binary did not resolve to the real checkout");
+    }
+
+    private static void LostBinaryCase(string tree)
+    {
         var lost = Path.Combine(tmp, "lost", "artifacts", "runner");
-        Directory.CreateDirectory(lost);
-        File.Copy(Environment.ProcessPath!, Path.Combine(lost, "linq-runner"), true);
-        File.SetUnixFileMode(Path.Combine(lost, "linq-runner"), (UnixFileMode)0b111_101_101);
-        var lostStub = MakeStub("stub-lost", "run=0");
-        var lostResult = Exec(Path.Combine(lost, "linq-runner"), ["lint"], tree, new Dictionary<string, string> { ["PATH"] = lostStub + ":" + path });
-        Require(lostResult.Code != 0 && lostResult.Output.Contains("runner: cannot locate the checkout") && Calls(lostStub).Count == 0, "a binary outside a checkout ran");
+        CopyBinary(Path.Combine(lost, "linq-runner"));
+        var stub = MakeStub("stub-lost", "run=0");
+        var path = Environment.GetEnvironmentVariable("PATH");
+        var env = new Dictionary<string, string> { ["PATH"] = stub + ":" + path };
+        var result = Exec(Path.Combine(lost, "linq-runner"), ["lint"], tree, env);
+        Require(result.Code != 0 && result.Output.Contains("runner: cannot locate the checkout")
+            && Calls(stub).Count == 0, "a binary outside a checkout ran");
+    }
+
+    private static void ImitationCase()
+    {
         var imitation = Path.Combine(tmp, "imitation");
         Directory.CreateDirectory(Path.Combine(imitation, "docker", "test", "runner"));
-        Directory.CreateDirectory(Path.Combine(imitation, "artifacts", "runner"));
         File.WriteAllText(Path.Combine(imitation, "docker", "test", "runner", "Pin.cs"), "// not the runner\n");
-        File.Copy(Environment.ProcessPath!, Path.Combine(imitation, "artifacts", "runner", "linq-runner"), true);
-        File.SetUnixFileMode(Path.Combine(imitation, "artifacts", "runner", "linq-runner"), (UnixFileMode)0b111_101_101);
-        var imitationStub = MakeStub("stub-imitation", "run=0");
-        var imitationResult = RunRunner(imitation, ["lint"], imitationStub);
-        Require(imitationResult.Code != 0 && imitationResult.Output.Contains("runner: runner binary is stale") && Calls(imitationStub).Count == 0, "a checkout that only imitates the marker file ran a stage");
-        Pass("root discovery: any working directory, copied and hardlinked binary, symlink resolves to the real tree, a binary outside a checkout or beside an imitation fails closed");
+        CopyBinary(Path.Combine(imitation, "artifacts", "runner", "linq-runner"));
+        var stub = MakeStub("stub-imitation", "run=0");
+        var result = RunRunner(imitation, ["lint"], stub);
+        Require(result.Code != 0 && result.Output.Contains("runner: runner binary is stale") && Calls(stub).Count == 0,
+            "a checkout that only imitates the marker file ran a stage");
+    }
 
-        // Stale-binary regression on the light tree: unchanged passes, one byte in a runner source or tool fails closed, an edit outside the runner does not.
-        var staleStub = MakeStub("stub-stale-regression", "run=0");
-        Require(RunRunner(tree, ["lint"], staleStub).Code == 0, "an unmodified copy was refused");
+    private static void RootDiscoveryCases(string tree)
+    {
+        WorkingDirectoryCases(tree);
+        HardlinkedBinaryCase(tree);
+        SymlinkedBinaryCase(tree);
+        LostBinaryCase(tree);
+        ImitationCase();
+        Pass(
+            "root discovery: any working directory, copied and hardlinked binary, symlink resolves to the real tree, "
+            + "a binary outside a checkout or beside an imitation fails closed");
+    }
+
+    private static void ChangedByteCase(string tree, string stub, string relative)
+    {
+        var file = Path.Combine(tree, relative);
+        var original = File.ReadAllBytes(file);
+        var before = Calls(stub).Count;
+        File.AppendAllText(file, " ");
+        var result = RunRunner(tree, ["lint"], stub);
+        File.WriteAllBytes(file, original);
+        Require(result.Code != 0 && result.Output.Contains("runner: runner binary is stale")
+            && Calls(stub).Count == before, $"one changed byte in {relative} was accepted or reached Docker");
+    }
+
+    private static void StaleRegressionCases(string tree)
+    {
+        var stub = MakeStub("stub-stale-regression", "run=0");
+        Require(RunRunner(tree, ["lint"], stub).Code == 0, "an unmodified copy was refused");
         var outside = Path.Combine(tree, "docs-outside-runner.txt");
         File.WriteAllText(outside, "an edit outside docker/test/runner\n");
-        Require(RunRunner(tree, ["lint"], staleStub).Code == 0, "an edit outside docker/test/runner made the binary stale");
+        Require(RunRunner(tree, ["lint"], stub).Code == 0, "an edit outside docker/test/runner made the binary stale");
         File.Delete(outside);
         foreach (var relative in new[] { "docker/test/runner/Core.cs", "docker/test/runner/tools/RunnerTools.cs" })
-        {
-            var file = Path.Combine(tree, relative);
-            var original = File.ReadAllBytes(file);
-            var before = Calls(staleStub).Count;
-            File.AppendAllText(file, " ");
-            var result = RunRunner(tree, ["lint"], staleStub);
-            File.WriteAllBytes(file, original);
-            Require(result.Code != 0 && result.Output.Contains("runner: runner binary is stale") && Calls(staleStub).Count == before, $"one changed byte in {relative} was accepted or reached Docker");
-        }
-        Require(RunRunner(tree, ["lint"], staleStub).Code == 0, "control: the restored copy is refused");
-        Pass("stale-binary regression: unchanged and outside edits pass; one byte in a runner source or tool fails closed before Docker");
+            ChangedByteCase(tree, stub, relative);
+        Require(RunRunner(tree, ["lint"], stub).Code == 0, "control: the restored copy is refused");
+        Pass(
+            "stale-binary regression: unchanged and outside edits pass; one byte in a runner source or tool fails "
+            + "closed before Docker");
+    }
 
-        // Dynamic V2 over the stand-in log for lint, integration and production; the detector is shown on doctored logs.
-        List<List<string>> sample = [];
-        string sampleOutput = string.Empty;
+    private static (List<List<string>> Calls, string Output) SampleV2Run(string tree)
+    {
+        (List<List<string>> Calls, string Output) sample = ([], string.Empty);
         foreach (var stage in new[] { "lint", "integration", "production" })
         {
-            var v2 = MakeStub("stub-v2-" + stage, "run=0");
-            var result = RunRunner(tree, [stage], v2);
-            var calls = Calls(v2);
-            var violations = V2Violations(calls, result.Output, green: true);
+            var stub = MakeStub("stub-v2-" + stage, "run=0");
+            var result = RunRunner(tree, [stage], stub);
+            var violations = V2Violations(Calls(stub), result.Output, green: true);
             Require(result.Code == 0 && violations.Count == 0, $"V2 for {stage}: " + string.Join("; ", violations));
-            sample = calls; sampleOutput = result.Output;
+            sample = (Calls(stub), result.Output);
         }
-        var absentV2 = MakeStub("stub-v2-absent", "absent=1", "run=0");
-        var absentResult = RunRunner(tree, ["production"], absentV2);
-        Require(V2Violations(Calls(absentV2), absentResult.Output, true).Count == 0 && Calls(absentV2).Count(c => c[0] == "pull") == 1, "V2 with an absent image");
-        List<List<string>> Doctor(Action<List<List<string>>> edit) { var copy = CloneCalls(sample); edit(copy); return copy; }
-        var run = (List<List<string>> calls) => calls.First(c => c[0] == "run");
-        var mutants = new Dictionary<string, (List<List<string>> Calls, string Output, bool Green)>
-        {
-            ["network bridge"] = (Doctor(c => run(c)[run(c).IndexOf("--network") + 1] = "bridge"), sampleOutput, true),
-            ["no pull policy"] = (Doctor(c => { var r = run(c); var i = r.IndexOf("--pull"); r.RemoveRange(i, 2); }), sampleOutput, true),
-            ["capabilities kept"] = (Doctor(c => { var r = run(c); var i = r.IndexOf("--cap-drop"); r.RemoveRange(i, 2); }), sampleOutput, true),
-            ["secret in the environment"] = (Doctor(c => { var r = run(c); r.Insert(r.IndexOf(Pin.ImageRef), "-e"); r.Insert(r.IndexOf(Pin.ImageRef), "TOKEN=1"); }), sampleOutput, true),
-            ["tag-only image"] = (Doctor(c => { var r = run(c); r[r.IndexOf(Pin.ImageRef)] = Pin.ImageRef[..Pin.ImageRef.IndexOf('@')]; }), sampleOutput, true),
-            ["image build"] = (Doctor(c => c.Add(["build", "-q", "."])), sampleOutput, true),
-            ["image commit"] = (Doctor(c => c.Add(["commit", "x", "y"])), sampleOutput, true),
-            ["foreign pull"] = (Doctor(c => c.Add(["pull", "-q", "alpine"])), sampleOutput, true),
-            ["double pull"] = (Doctor(c => { c.Add(["pull", "-q", Pin.ImageRef]); c.Add(["pull", "-q", Pin.ImageRef]); }), sampleOutput, true),
-            ["no container"] = (Doctor(c => c.RemoveAll(x => x[0] == "run")), sampleOutput, true),
-            ["IMAGE line twice"] = (CloneCalls(sample), sampleOutput + sampleOutput, true),
-            ["IMAGE line missing"] = (CloneCalls(sample), string.Join('\n', sampleOutput.Split('\n').Where(l => !l.StartsWith("IMAGE:", StringComparison.Ordinal))), true),
-            ["runner: line in a green run"] = (CloneCalls(sample), sampleOutput + "runner: something\n", true),
-        };
-        foreach (var (name, doctored) in mutants)
-            Require(V2Violations(doctored.Calls, doctored.Output, doctored.Green).Count != 0, $"V2 mutant [{name}] accepted");
-        Pass("dynamic V2 over the stand-in log for lint, integration and production (flags, pin, environment allowlist, pulls, forbidden verbs, IMAGE once, no runner: on green) with doctored-log mutants");
+        return sample;
+    }
 
-        // The host tools the runner must never start: every stage run leaves no record, and each shim is shown to record when started directly.
-        var hostShims = MakeStub("shims-entry", "run=0");
-        foreach (var stage in new[] { "lint", "integration", "production" }) RunRunner(tree, [stage], hostShims);
-        Require(!File.Exists(Path.Combine(hostShims, "host-tool-called")), "a host tool was started by a stage run");
+    private static (string Name, string Output)[] OutputMutants(string output) =>
+    [
+        ("IMAGE line twice", output + output),
+        ("IMAGE line missing", string.Join('\n', output.Split('\n').Where(l => !l.StartsWith("IMAGE:")))),
+        ("runner: line in a green run", output + "runner: something\n"),
+    ];
+
+    private static void V2Cases(string tree)
+    {
+        var (sample, output) = SampleV2Run(tree);
+        var absent = MakeStub("stub-v2-absent", "absent=1", "run=0");
+        var absentResult = RunRunner(tree, ["production"], absent);
+        Require(V2Violations(Calls(absent), absentResult.Output, true).Count == 0
+            && Calls(absent).Count(c => c[0] == "pull") == 1, "V2 with an absent image");
+        foreach (var (name, edit) in CallMutants)
+        {
+            var doctored = CloneCalls(sample);
+            edit(doctored);
+            Require(V2Violations(doctored, output, true).Count != 0, $"V2 mutant [{name}] accepted");
+        }
+        foreach (var (name, doctoredOutput) in OutputMutants(output))
+            Require(V2Violations(CloneCalls(sample), doctoredOutput, true).Count != 0, $"V2 mutant [{name}] accepted");
+        Pass(
+            "dynamic V2 over the stand-in log for lint, integration and production (flags, pin, environment "
+            + "allowlist, pulls, forbidden verbs, IMAGE once, no runner: on green) with doctored-log mutants");
+    }
+
+    private static void HostShimCases(string tree)
+    {
+        var shims = MakeStub("shims-entry", "run=0");
+        foreach (var stage in new[] { "lint", "integration", "production" }) RunRunner(tree, [stage], shims);
+        Require(!File.Exists(Path.Combine(shims, "host-tool-called")), "a host tool was started by a stage run");
         foreach (var tool in new[] { "dotnet", "python", "python3", "pip" })
         {
-            Exec(Path.Combine(hostShims, tool), ["x"]);
-            Require(File.ReadAllText(Path.Combine(hostShims, "host-tool-called")).Split('\n').Contains(tool), $"control: the {tool} shim does not record");
+            Exec(Path.Combine(shims, tool), ["x"]);
+            Require(File.ReadAllText(Path.Combine(shims, "host-tool-called")).Split('\n').Contains(tool),
+                $"control: the {tool} shim does not record");
         }
-        Pass("no host dotnet, python, python3 or pip is started by lint, integration or production (each shim shown to record)");
+        Pass(
+            "no host dotnet, python, python3 or pip is started by lint, integration or production (each shim shown to "
+            + "record)");
     }
 }
