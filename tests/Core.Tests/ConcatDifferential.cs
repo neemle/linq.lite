@@ -68,11 +68,11 @@ internal static class ConcatDifferential
 
     private static IEnumerable<int> Make(
         StaticSource kind, int[] data, List<string> trace, bool derived, int place) => kind switch
-    {
-        StaticSource.Array => data,
-        StaticSource.List => RulesDifferential.Make(derived ? Runtime.DispatchList : Runtime.List, data, trace),
-        _ => new FailingList(data, trace, "none", "s" + place + ":"),
-    };
+        {
+            StaticSource.Array => data,
+            StaticSource.List => RulesDifferential.Make(derived ? Runtime.DispatchList : Runtime.List, data, trace),
+            _ => new FailingList(data, trace, "none", "s" + place + ":"),
+        };
 
     private static object? Terminal(IEnumerable<int> chain, string name)
     {
