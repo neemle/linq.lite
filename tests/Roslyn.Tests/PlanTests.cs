@@ -166,7 +166,7 @@ internal static class PlanTests
 
     internal static void ConcatStageMoves()
     {
-        const string parameters = "int[] a, int[] b, int limit";
+        const string parameters = "int[] a, int[] b, int limit, object o";
         const string members = "static int[] Make() => new int[1];";
         string[] refused =
         [
@@ -174,6 +174,8 @@ internal static class PlanTests
             "a.Where(x => x > 1).Select(x => x + 1).Concat(Make()).ToArray()",
             "Enumerable.Concat(a.Where(x => x > 1), Make()).Count()",
             "Enumerable.Concat(a.Select(x => x + 1), Make()).Last()",
+            "a.Where(x => x > 1).Concat((int[])o).Count()",
+            "a.Select(x => x + 1).Concat(((int[])o).Where(y => y > 1)).ToArray()",
         ];
         foreach (var call in refused)
             Harness.Require(Why(call, parameters, members).Contains("evaluated before", StringComparison.Ordinal),
@@ -209,10 +211,19 @@ internal static class PlanTests
 
     internal static void ConcatStepsMoveBehindCalls()
     {
-        const string parameters = "int[] a, int[] b, int limit";
-        const string members = "static int[] Make() => new int[1];";
+        const string parameters = "int[] a, int[] b, int limit, object o, Cv cv";
+        const string members = """
+            static int[] Make() => new int[1];
+            public sealed class Cv { public static explicit operator int[](Cv value) => new int[1]; }
+            """;
         (string Call, bool Moves)[] rows =
         [
+            ("a.Where(x => x > 1).Concat((int[])o).Count()", false),
+            ("a.Select(x => x + 1).Concat((int[])o).Last()", false),
+            ("a.Where(x => x > 1).Concat(((int[])o).Select(y => y + 1)).ToArray()", false),
+            ("a.Where(x => x > 1).Concat((System.Collections.Generic.IEnumerable<int>)o).Count()", false),
+            ("a.Select(x => x + 1).Concat((int[])cv).Last()", false),
+            ("a.Where(x => x > 1).Concat((int[])null!).Count()", true),
             ("a.Where(x => x > 1).Concat(Make()).Count()", false),
             ("a.Select(x => x + 1).Concat(Make()).Last()", false),
             ("a.Skip(1).Take(2).Concat(Make()).Last()", false), ("a.Where(x => x > 1).Concat(b).Count()", true),

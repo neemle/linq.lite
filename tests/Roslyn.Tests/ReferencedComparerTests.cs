@@ -59,6 +59,16 @@ internal static class ReferencedComparerTests
         }
     }
 
+    internal static void FrameworkUnderTwoAliases()
+    {
+        var compilation = Compilations.CoreLibAliased(
+            "using System.Collections.Generic; using System.Linq; public static class C { public static bool M("
+            + "int[] a, int[] b) => a.Concat(b).Contains(1, EqualityComparer<int>.Default); }",
+            "global", "Core");
+        Harness.Require(ConcatOperands.Moves(LastArgument(compilation), compilation.Model),
+            "the default comparer did not move with the framework reference under the aliases global and Core");
+    }
+
     private static ImmutableArray<byte> TokenOf(Compilations.Result compilation) =>
         compilation.Model.GetSymbolInfo(LastArgument(compilation)).Symbol?.ContainingAssembly?.Identity.PublicKeyToken
         ?? default;

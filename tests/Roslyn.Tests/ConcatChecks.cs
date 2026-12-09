@@ -30,6 +30,8 @@ internal static class ConcatChecks
             ReferencedComparerTests.ReferencedLookAlike),
         ("a type of a referenced assembly signed with the public key of the framework is not the framework comparer",
             ReferencedComparerTests.ReferencedSignedLookAlike),
+        ("the default comparer of the framework moves when its reference carries the alias global and another one",
+            ReferencedComparerTests.FrameworkUnderTwoAliases),
         ("the default comparers of the framework move, with a library of an extern alias in the build",
             ReferencedComparerTests.FrameworkComparers),
     ];

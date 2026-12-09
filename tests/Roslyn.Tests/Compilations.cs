@@ -21,6 +21,18 @@ internal static class Compilations
         return new Result(tree, compilation.GetSemanticModel(tree), compilation);
     }
 
+    internal static Result CoreLibAliased(string source, params string[] aliases)
+    {
+        var references = References.Select(
+            r => r is PortableExecutableReference { FilePath: { } path } core
+                && Path.GetFileName(path) == "System.Private.CoreLib.dll" ? core.WithAliases(aliases) : r);
+        var tree = CSharpSyntaxTree.ParseText(source);
+        var options = new CSharpCompilationOptions(
+            OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable);
+        var compilation = CSharpCompilation.Create("probe", [tree], references, options);
+        return new Result(tree, compilation.GetSemanticModel(tree), compilation);
+    }
+
     // The source with a second assembly built here from the source `referenced`, referenced under the extern alias.
     internal static Result Referencing(
         string source, string alias, string referenced, byte[]? publicKey = null)
