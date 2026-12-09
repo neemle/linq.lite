@@ -10,7 +10,8 @@ internal static class ConcatScalingTests
     internal static readonly (string Name, Action Check)[] All =
     [
         ("the guard makes as many conversion queries for a lazy chain of ten times the length", Shape),
-        ("the guard makes a linear number of queries for a lazy chain, one symbol query per call and no other", Scaling),
+        ("the guard makes a linear number of queries for a lazy chain, one symbol query per call and no other",
+            Scaling),
     ];
 
     private sealed record Measured(QueryCounter Counter, IReadOnlySet<ExpressionSyntax> Inside, long Milliseconds);
@@ -68,6 +69,7 @@ internal static class ConcatScalingTests
             $"the guard made {counts[2]} queries for {4 * Calls} calls against {counts[0]} for {Calls}, "
             + $"and {counts[3]} for {8 * Calls} against {counts[1]} for {2 * Calls}, with {c} for none");
         var misused = totals.Select(Inside).FirstOrDefault(found => found != null);
-        Harness.Require(misused == null, "a node inside the chain was queried other than once for its symbol: " + misused);
+        Harness.Require(misused == null,
+            "a node inside the chain was queried other than once for its symbol: " + misused);
     }
 }

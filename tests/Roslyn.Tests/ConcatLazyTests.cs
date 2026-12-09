@@ -27,8 +27,8 @@ internal static class ConcatLazyTests
             }
         """;
 
-    private const string Parameters =
-        "int[] a, int[] b, int[] c, int n, object o, Func<int, bool> p, Func<int, bool> q, Func<int, int> s, Loud e, Key k";
+    private const string Parameters = "int[] a, int[] b, int[] c, int n, object o, "
+        + "Func<int, bool> p, Func<int, bool> q, Func<int, int> s, Loud e, Key k";
 
     private static readonly string[] Admitted =
     [

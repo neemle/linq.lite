@@ -13,8 +13,8 @@ internal static partial class ConcatBoundaryTests
             GuardUsesTheDoor),
     ];
 
-    [GeneratedRegex("^(Get(Symbol|Type|Alias|Speculative|Declared|Operation|Constant|Member|Conversion|Diagnostic)|"
-        + "ClassifyConversion|Analyze|Lookup)")]
+    [GeneratedRegex("^(Get(SymbolInfo|TypeInfo|AliasInfo|Speculative\\w*|DeclaredSymbol|Operation|ConstantValue|"
+        + "MemberGroup|Conversion|\\w*Diagnostics)|ClassifyConversion|Analyze\\w*|Lookup\\w*)$")]
     private static partial Regex ModelApi();
 
     private static void GuardUsesTheDoor()
@@ -30,10 +30,12 @@ internal static partial class ConcatBoundaryTests
                     .OfType<MemberAccessExpressionSyntax>()
                     .Where(access => ModelApi().IsMatch(access.Name.Identifier.Text))
                     .Select(access => access.ToString()).FirstOrDefault();
-                Harness.Require(direct == null, $"{file}: {method.Identifier.Text} asks the model directly: {direct}");
+                Harness.Require(direct == null,
+                    $"{file}: {method.Identifier.Text} asks the model directly: {direct}");
                 var model = method.ParameterList.Parameters
                     .Any(parameter => parameter.Type?.ToString().Contains("SemanticModel") == true);
-                Harness.Require(!model, $"{file}: {method.Identifier.Text} takes a semantic model next to ModelQueries");
+                Harness.Require(!model,
+                    $"{file}: {method.Identifier.Text} takes a semantic model next to ModelQueries");
             }
         }
         Harness.Require(checkedMethods >= 10, "the scan found only " + checkedMethods + " functions of the guard");
