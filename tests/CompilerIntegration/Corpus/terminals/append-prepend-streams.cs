@@ -28,6 +28,7 @@ internal static partial class Program
         finally { FamilyLog.Log.Add("seq:end"); }
     }
 
+    // Split in three entries (the trial compilation of a rewrite binds the whole member that holds the site): the terminals that read the iterator through its enumerator and the ones it answers itself.
     [CorpusEntry] static void AppendPrependStreams()
     {
         var sets = new[] { new int[0], new[] { 3 }, new[] { 4 }, new[] { 2, 3, 5 }, new[] { 4, 3, 5, 6, 9 }, new[] { 1, 1, 1 } };
@@ -90,6 +91,20 @@ internal static partial class Program
             Outcome($"app-contains-missing-{id}", () => Show(a.Append(7).Append(8).Contains(99))); Value($"app-contains-missing-log-{id}", TakeLog());
             Outcome($"app-contains-select-{id}", () => Show(a.Select(x => ApMap(x)).Prepend(7).Contains(6))); Value($"app-contains-select-log-{id}", TakeLog());
             Outcome($"app-contains-list-{id}", () => Show(list.Append(7).Contains(4))); Value($"app-contains-list-log-{id}", TakeLog());
+        }
+    }
+
+    // ToArray, ToList and the capacity of ToDictionary of the iterator, a sequence whose class the static type does not tell (the first of the two entries that follow).
+    [CorpusEntry] static void AppendPrependStreamsToCollection()
+    {
+        var sets = new[] { new int[0], new[] { 3 }, new[] { 4 }, new[] { 2, 3, 5 }, new[] { 4, 3, 5, 6, 9 }, new[] { 1, 1, 1 } };
+        foreach (var a in sets)
+        {
+            var id = a.Length == 0 ? "empty" : string.Join("_", a);
+            var list = new List<int>(a);
+            var subclass = new ApList(a);
+            List<int> view = subclass;
+            IEnumerable<int> seq = a;
             // LINQ-100 PR 3a-1c: ToArray and ToList of the iterator (an array and a list of the cheap count, the values around the copy of what it wraps; a growth buffer when it has none), the capacity of ToDictionary, a Select over the iterator, an Append
             // over a sequence that holds another iterator, and a sequence whose class the static type does not tell.
             var sealedList = new TracedList<int>("tl", a);
@@ -122,6 +137,22 @@ internal static partial class Program
             Outcome($"app-todictionary-select-{id}", () => ApDictionary(a.Select(x => ApMap(x)).Append(7).ToDictionary(x => ApKey(x)))); Value($"app-todictionary-select-log-{id}", TakeLog());
             Outcome($"app-todictionary-list-{id}", () => ApDictionary(list.Append(7).ToDictionary(x => ApKey(x)))); Value($"app-todictionary-list-log-{id}", TakeLog());
             Outcome($"app-todictionary-sequence-{id}", () => ApDictionary(seq.Append(7).ToDictionary(x => ApKey(x)))); Value($"app-todictionary-sequence-log-{id}", TakeLog());
+        }
+    }
+
+    // A Select over the iterator, nested Append and Prepend, and the views of an unknown class.
+    [CorpusEntry] static void AppendPrependStreamsSelectOver()
+    {
+        var sets = new[] { new int[0], new[] { 3 }, new[] { 4 }, new[] { 2, 3, 5 }, new[] { 4, 3, 5, 6, 9 }, new[] { 1, 1, 1 } };
+        foreach (var a in sets)
+        {
+            var id = a.Length == 0 ? "empty" : string.Join("_", a);
+            var list = new List<int>(a);
+            var subclass = new ApList(a);
+            List<int> view = subclass;
+            IEnumerable<int> seq = a;
+            var sealedList = new TracedList<int>("tl", a);
+            var views = new IEnumerable<int>[] { seq, list, a, a.Select(x => x), new Queue<int>(a) };
             Outcome($"app-selectover-count-{id}", () => Show(a.Append(7).Select(x => ApMap(x)).Count())); Value($"app-selectover-count-log-{id}", TakeLog());
             Outcome($"app-selectover-any-{id}", () => Show(a.Append(7).Select(x => ApMap(x)).Any())); Value($"app-selectover-any-log-{id}", TakeLog());
             Outcome($"app-selectover-any-where-{id}", () => Show(a.Where(x => ApTest(x)).Append(7).Select(x => ApMap(x)).Any())); Value($"app-selectover-any-where-log-{id}", TakeLog());

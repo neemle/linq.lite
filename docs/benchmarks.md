@@ -21,6 +21,20 @@ The last section of every report compares the machine code that the library buil
 - Per workload and build the table shows the dynamic figures (Ir/op over the hot set, and per operation: calls, indirect calls, allocation calls, conditional branches, vector instructions) and the static figures (instructions of the hot symbols, and their calls, indirect calls and vector instructions), from `objdump -d` of the stripped binary. Calls to the NativeAOT allocation helpers (`RhpNew*`, `RhpGcAlloc*`) count as allocation calls by the symbol name of the target; the targets that were counted, and the other direct targets of the hot paths, are listed under the table so a helper that the rule misses is visible. Vector counts instructions on SIMD registers that are not scalar floating point, by mnemonic.
 - The verdict compares the two sides of one workload in one run: `leaner` (fewer instructions per operation and no more calls, indirect calls or allocation calls), `same` (within 2%), `not leaner` (with the reasons), `no verdict`. The workloads where the library side is not leaner are listed by name. The section is informational and feeds no gate; the allocation gate and the evidence gate are unchanged.
 
+## Consumer shapes of Append and Prepend (LINQ-100, PR 3a-3)
+
+The family `append/prepend consumer shapes` of the demo measures one query, `data.Prepend(5).Prepend(6).Append(7).Count(x => ...)` (a lambda-heavy consumer over the three parts: the prepended values, the array, the appended value), in the four shapes of docs/design-stage-composition.md, 3.3:
+
+| row | what it is |
+|---|---|
+| `append-prepend-count` | the query itself: the library build emits it through the typed pipeline (the state machine over a phase counter, the array taken through its enumerator), the plain build runs System.Linq |
+| `shape-old-emission` | the emission that the old planner made for the same query, written out by hand: the same state machine, the array read by index |
+| `shape-state-machine` | the emission of the typed pipeline for the same query, written out by hand (as `append-prepend-count` in the library build) |
+| `shape-inline-duplicate` | the consumer text at each yield point, one loop per part, the array read by index |
+| `shape-local-function` | the consumer as an `AggressiveInlining` local function over the captured counter, called from each yield point, the array read by index |
+
+The four `shape-*` rows carry the trailing comment `// hand-written consumer shape`: they are no query, both builds run the same code, the evidence gate takes them as they are and the instruction gate does not apply to them (a site on such a line is refused as ambiguous). They are read against each other and against the compiled row in the same report: Ir per operation (callgrind) and bytes per operation. The demo's own output check fails if a shape counts anything other than what the query counts.
+
 ## Noise
 
 A GitHub-hosted runner is a shared VM: the ns/op of one run moves by several percent (occasionally more) with the neighbours, and the minimum and the median differ for that reason. Time is therefore informational and no check depends on it. Allocation and the `Ir` counts do not depend on the load. Compare the ratio columns across runs, not single ns/op values.

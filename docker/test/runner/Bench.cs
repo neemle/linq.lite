@@ -111,6 +111,7 @@ internal static class Bench
     {
         var lineOf = new Dictionary<string, int>(StringComparer.Ordinal);
         var intentional = new HashSet<string>(StringComparer.Ordinal);
+        var handWritten = new HashSet<string>(StringComparer.Ordinal);
         var lines = demoSource.Replace("\r", string.Empty).Split('\n');
         for (var i = 0; i < lines.Length; i++)
             if (Regex.Match(lines[i], "^\\s*new\\(\"([a-z0-9-]+)\",") is { Success: true } m)
@@ -118,6 +119,8 @@ internal static class Bench
                 lineOf[m.Groups[1].Value] = i + 1;
                 // A workload that stays on the BCL on purpose says so in its own declaration (a trailing comment); nothing else, no list and no count, states it.
                 if (lines[i].TrimEnd().EndsWith(IntentionalMarker, StringComparison.Ordinal)) intentional.Add(m.Groups[1].Value);
+                // A workload that is no query at all, the code of one consumer shape written by hand, says so the same way: it runs the same code in both builds.
+                if (lines[i].TrimEnd().EndsWith(HandWrittenMarker, StringComparison.Ordinal)) handWritten.Add(m.Groups[1].Value);
             }
         var sites = new Dictionary<int, List<(string Status, string Reason)>>();
         using var document = JsonDocument.Parse(reportJson);
@@ -132,6 +135,12 @@ internal static class Bench
         var result = new Dictionary<string, SiteStatus>(StringComparer.Ordinal);
         foreach (var (name, line) in lineOf)
         {
+            // A hand-written shape has no query on its line: a site there would be measured as if it were one, so it is an ambiguity, not a result.
+            if (handWritten.Contains(name))
+            {
+                result[name] = sites.TryGetValue(line, out var written) ? new SiteStatus("ambiguous", $"{written.Count} site(s) on a line declared as a hand-written shape") : new SiteStatus("Hand-written", "no query: the same code in both builds", true);
+                continue;
+            }
             // One workload is one line with one query: a line with two sites cannot say which one a measurement belongs to, so it is reported as ambiguous (a failure of the evidence gate), never as a mixture.
             if (!sites.TryGetValue(line, out var list)) { result[name] = new SiteStatus("not reported", "the build report has no site on this line"); continue; }
             if (list.Count != 1) { result[name] = new SiteStatus("ambiguous", $"{list.Count} sites on this line: one workload must be exactly one query"); continue; }
@@ -142,6 +151,9 @@ internal static class Bench
 
     // The trailing comment of a workload declaration in the demo source that keeps that workload on the BCL on purpose (nothing to fuse: the BCL is not beaten there).
     internal const string IntentionalMarker = "// kept on the BCL by design";
+
+    // The trailing comment of a workload declaration whose body is the code of one consumer shape of docs/design-stage-composition.md, 3.3, written by hand (no LINQ call): both builds run it as it is, the rows are read against each other and against the compiled workload they imitate.
+    internal const string HandWrittenMarker = "// hand-written consumer shape";
 
     // Fails closed: the build report must have been read, every measured workload must have exactly one site and be Compiled unless its own declaration marks it as kept on the BCL by design, and every workload the demo
     // source declares must be measured.
@@ -310,12 +322,13 @@ internal static class Bench
         {
             var lib = library.Rows[i]; var bcl = plain.Rows[i];
             var status = StatusOf(lib.Name);
+            if (status == "Hand-written") continue;
             if (status is "Fallback" or "not reported" or "ambiguous") weak.Add($"- {lib.Name}: {status}{(statuses != null && statuses.TryGetValue(lib.Name, out var why) ? " (" + why.Reason + ")" : string.Empty)}; speed-up {Ratio(bcl.NsMedian, lib.NsMedian)}, bytes {F(lib.Bytes, 3)} against {F(bcl.Bytes, 3)}");
             else if (lib.NsMedian > 0 && bcl.NsMedian / lib.NsMedian < 1.05) weak.Add($"- {lib.Name}: {(status == "Compiled" ? "compiled" : status)}, speed-up {Ratio(bcl.NsMedian, lib.NsMedian)}, bytes {F(lib.Bytes, 3)} against {F(bcl.Bytes, 3)}");
         }
         // The rows kept on the BCL run the same framework code in both builds: their spread is the noise floor of this host and of binary layout, and the yardstick for every other row.
-        var floor = Enumerable.Range(0, library.Rows.Count).Where(i => StatusOf(library.Rows[i].Name) == "Fallback" && library.Rows[i].NsMedian > 0).Select(i => plain.Rows[i].NsMedian / library.Rows[i].NsMedian).ToList();
-        if (floor.Count >= 2) text.AppendLine($"Noise floor of this run: the {floor.Count} rows kept on the BCL (identical framework code in both builds) differ by {F(floor.Min(), 2)}x to {F(floor.Max(), 2)}x; a compiled row inside that band is not distinguishable from the BCL by time.\n");
+        var floor = Enumerable.Range(0, library.Rows.Count).Where(i => StatusOf(library.Rows[i].Name) is "Fallback" or "Hand-written" && library.Rows[i].NsMedian > 0).Select(i => plain.Rows[i].NsMedian / library.Rows[i].NsMedian).ToList();
+        if (floor.Count >= 2) text.AppendLine($"Noise floor of this run: the {floor.Count} rows kept on the BCL or written by hand (identical code in both builds) differ by {F(floor.Min(), 2)}x to {F(floor.Max(), 2)}x; a compiled row inside that band is not distinguishable from the BCL by time.\n");
         if (weak.Count == 0) text.AppendLine("None.");
         foreach (var line in weak) text.AppendLine(line);
         text.AppendLine();
