@@ -15,6 +15,8 @@ internal static class ConcatChecks
             ConcatFailureDifferential.Overflow),
         ("a null first or second operand names the same parameter as System.Linq, in call order",
             ConcatFailureDifferential.Nulls),
+        ("two or more null operands name the first of them as System.Linq does: the first operand before the second",
+            ConcatFailureDifferential.NullsMany),
     ];
 
     private static void Equal(int operands, bool wide, bool derived = false)

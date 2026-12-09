@@ -19,7 +19,7 @@ internal static class Terms
 
     internal static Expr Minus(Expr left, Expr right) => new Binary(BinaryOp.Subtract, left, right);
 
-    internal static Expr Take(Expr left, Expr right) => new Binary(BinaryOp.Subtract, left, right, true);
+    internal static Expr CheckedMinus(Expr left, Expr right) => new Binary(BinaryOp.Subtract, left, right, true);
 
     internal static Expr Less(Expr left, Expr right) => new Binary(BinaryOp.Less, left, right);
 

@@ -164,6 +164,62 @@ internal static class PlanTests
             .Contains("evaluated before", StringComparison.Ordinal), "a later argument that throws was admitted");
     }
 
+    internal static void ConcatStageMoves()
+    {
+        const string parameters = "int[] a, int[] b, int limit";
+        const string members = "static int[] Make() => new int[1];";
+        string[] refused =
+        [
+            "a.Where(x => x > 1).Concat(Make()).Count()", "a.Select(x => x + 1).Concat(Make()).Last()",
+            "a.Where(x => x > 1).Select(x => x + 1).Concat(Make()).ToArray()",
+            "Enumerable.Concat(a.Where(x => x > 1), Make()).Count()",
+            "Enumerable.Concat(a.Select(x => x + 1), Make()).Last()",
+        ];
+        foreach (var call in refused)
+            Harness.Require(Why(call, parameters, members).Contains("evaluated before", StringComparison.Ordinal),
+                call + " was read as a plan or refused for another reason");
+        string[] admitted =
+        [
+            "a.Where(x => x > 1).Concat(b).Count()", "a.Select(x => x + 1).Concat(new[] { 1 }).Count()",
+            "a.Where(x => x > 1).Concat((int[])null!).Count()", "a.Where(x => x > 1).Select(x => x).Concat(b).Last()",
+        ];
+        foreach (var call in admitted)
+            Harness.Require(Set(call, parameters, members).Outer.Plan.Operators is [.., ConcatOp],
+                call + " has no Concat after its stages");
+    }
+
+    internal static void ConcatStepsMove()
+    {
+        const string parameters = "int[] a, int[] b, int limit";
+        const string members = "static int[] Make() => new int[1];";
+        (string Call, bool Moves)[] rows =
+        [
+            ("a.Concat(b).Count()", true), ("a.Count()", true), ("a.Concat(Make()).Count()", true),
+            ("a.Concat(b).ElementAt(Make().Length)", false), ("a.Concat(b).Concat(Make()).Count()", false),
+            ("a.Concat(b).Where(x => x > 1).ElementAt(Make().Length)", false),
+            ("a.Concat(b).Where(x => x > 1).Count()", true), ("a.Concat(b).ElementAt(limit)", true),
+        ];
+        foreach (var (call, moves) in rows)
+        {
+            var (root, compilation) = Compile(call, parameters, members);
+            Harness.Require(ConcatOperands.StepsMove(StepsOf(root), compilation.Model) == moves,
+                call + " was misjudged");
+        }
+    }
+
+    private static List<(string Method, IReadOnlyList<ExpressionSyntax> Arguments)> StepsOf(
+        InvocationExpressionSyntax root)
+    {
+        var steps = new List<(string, IReadOnlyList<ExpressionSyntax>)>();
+        ExpressionSyntax? at = root;
+        while (at is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax member } call)
+        {
+            steps.Insert(0, (member.Name.Identifier.Text, [.. call.ArgumentList.Arguments.Select(x => x.Expression)]));
+            at = member.Expression;
+        }
+        return steps;
+    }
+
     internal static void Shapes()
     {
         var set = Set("a.Where(x => x > 2).Select(x => x * 2).Count(x => x != 4)");

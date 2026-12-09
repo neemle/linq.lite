@@ -36,7 +36,8 @@ internal static class ConcatCopies
         var second = b.NewLocal("secondCount", Terms.Int);
         var empty = Terms.When(Terms.Same(Terms.Ref(total), Terms.Num(0)), Terms.Give(new EmptyArrayOf(f.Item)));
         var secondCopy = Terms.When(Terms.Over(Terms.Ref(second), Terms.Num(0)),
-            new CopyToArray(f.Part(Terms.Num(1)), Terms.Ref(array), Terms.Take(Terms.Ref(at), Terms.Ref(second))));
+            new CopyToArray(f.Part(Terms.Num(1)), Terms.Ref(array),
+                Terms.CheckedMinus(Terms.Ref(at), Terms.Ref(second))));
         var firstCopy = Terms.When(Terms.Over(Terms.Ref(at), Terms.Ref(second)),
             new CopyToArray(f.Part(Terms.Num(0)), Terms.Ref(array), Terms.Num(0)));
         return Terms.Block([.. counted, empty, b.DeclareLocal(array, new NewArray(f.Item, Terms.Ref(total))),
@@ -51,7 +52,7 @@ internal static class ConcatCopies
         var index = b.NewLocal("index", Terms.Int);
         var length = b.NewLocal("length", Terms.Int);
         var copy = Terms.When(Terms.Over(Terms.Ref(length), Terms.Num(0)),
-            Terms.Set(at, Terms.Take(Terms.Ref(at), Terms.Ref(length))),
+            Terms.Set(at, Terms.CheckedMinus(Terms.Ref(at), Terms.Ref(length))),
             new CopyToArray(f.Part(Terms.Ref(index)), Terms.Ref(array), Terms.Ref(at)));
         var size = Terms.Length(f.Part(Terms.Ref(index)));
         var step = Terms.Block(b.DeclareLocal(length, size), copy, Terms.Bump(index, -1));

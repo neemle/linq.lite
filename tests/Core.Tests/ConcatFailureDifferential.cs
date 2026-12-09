@@ -101,17 +101,22 @@ internal static class ConcatFailureDifferential
         }
     }
 
-    public static void Nulls()
+    public static void Nulls() => NullSets(single: true);
+
+    public static void NullsMany() => NullSets(single: false);
+
+    private static void NullSets(bool single)
     {
         foreach (var parts in new[] { 2, 3 })
-            for (var missing = 0; missing < parts; missing++)
-                NullAt(parts, missing);
+            for (var mask = 1; mask < 1 << parts; mask++)
+                if (single == (int.PopCount(mask) == 1))
+                    NullAt(parts, mask);
     }
 
-    private static void NullAt(int parts, int missing)
+    private static void NullAt(int parts, int mask)
     {
         var program = Compiled(new bool[parts], "Count");
-        int[]?[] operands = [.. Enumerable.Range(0, parts).Select(i => i == missing ? null : new[] { i })];
+        int[]?[] operands = [.. Enumerable.Range(0, parts).Select(i => (mask >> i & 1) == 1 ? null : new[] { i })];
         IEnumerable<int> Chain() =>
             operands.Skip(1).Aggregate((IEnumerable<int>)operands[0]!, (left, right) => left.Concat(right!));
         var expected = RulesDifferential.Answer(() => Chain().Count(), []);
@@ -119,6 +124,6 @@ internal static class ConcatFailureDifferential
         var actual = RulesDifferential.Answer(() => new Interpreter(program, arguments, (_, _) => null).Run(), []);
         var thrown = expected.Answer.StartsWith("ArgumentNullException", StringComparison.Ordinal);
         Harness.Require(thrown, "System.Linq did not throw: " + expected);
-        Harness.Require(expected == actual, $"{parts} operands, null at {missing}: linq {expected} / program {actual}");
+        Harness.Require(expected == actual, $"{parts} operands, null set {mask}: linq {expected} / program {actual}");
     }
 }
