@@ -10,6 +10,7 @@ internal static class ConcatLazyTests
         using System.Collections.Generic;
         using System.Linq;
         public sealed class Loud { public static implicit operator int(Loud value) => 0; }
+        public sealed class Key { public override int GetHashCode() => throw new NotImplementedException(); }
         namespace Other
         {
             public static class Enumerable
@@ -27,7 +28,7 @@ internal static class ConcatLazyTests
         """;
 
     private const string Parameters =
-        "int[] a, int[] b, int[] c, int n, object o, Func<int, bool> p, Func<int, bool> q, Func<int, int> s, Loud e";
+        "int[] a, int[] b, int[] c, int n, object o, Func<int, bool> p, Func<int, bool> q, Func<int, int> s, Loud e, Key k";
 
     private static readonly string[] Admitted =
     [
@@ -39,6 +40,8 @@ internal static class ConcatLazyTests
         "a.Where(x => x > 1).Concat((b.Where(y => y > 1))).ToArray()",
         "a.Where(x => x > 1).Concat((b).Where(y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(b.Where(predicate: y => y > 1)).ToArray()",
+        "a.Where(x => x > 1).Concat(new List<int> { n }.Where(y => y > 1)).ToArray()",
+        "a.Where(x => x > 1).Concat(new HashSet<int>().Where(y => y > 1)).ToArray()",
     ];
 
     private static readonly string[] Refused =
@@ -53,6 +56,11 @@ internal static class ConcatLazyTests
         "a.Where(x => x > 1).Concat(b.Where((Func<int, bool>)null!)).ToArray()",
         "Enumerable.Concat(Enumerable.Where(a, x => x > 1), Enumerable.Where(b, q)).ToArray()",
         "Enumerable.Concat(Enumerable.Where(a, p), Enumerable.Where(b, y => y > 1)).ToArray()",
+        "a.Where(x => x > 1).Concat(new HashSet<Key> { k }.Select(y => 1)).ToArray()",
+        "a.Where(x => x > 1).Concat(new SortedSet<Key> { k }.Select(y => 1)).ToArray()",
+        "a.Where(x => x > 1).Concat(new HashSet<int> { n }.Where(y => y > 1)).ToArray()",
+        "a.Where(x => x > 1).Concat(new HashSet<int> { n }).ToArray()",
+        "a.Where(x => x > 1).Concat(new SortedSet<int> { 1 }).ToArray()",
     ];
 
     private static readonly string[] Characterized =
@@ -78,6 +86,8 @@ internal static class ConcatLazyTests
             $"a lazy operand with an argument or a root that does not move stays refused: {call}",
             (Action)(() => RequireMoves(call, false)))),
         ("a Concat operand of a type that the helper cannot name is refused by the plan reader", HiddenOperand),
+        ("a set built from a local is not an operand that the plan reader moves across the checks of the calls",
+            SetOperand),
     ];
 
     internal static (InvocationExpressionSyntax Root, Compilations.Result Compilation) Compile(string call) =>
@@ -116,6 +126,14 @@ internal static class ConcatLazyTests
             at = isStatic ? arguments[0] : member.Expression;
         }
         return steps;
+    }
+
+    private static void SetOperand()
+    {
+        const string call = "a.Concat(b).Concat(new HashSet<Key> { k }).Count()";
+        var (root, compilation) = Compile(call);
+        var outcome = PlanReader.Read(root, compilation.Model, new SiteId(7));
+        Harness.Require(outcome is PlanOutOfScope, call + " was read as a plan");
     }
 
     private static void HiddenOperand()

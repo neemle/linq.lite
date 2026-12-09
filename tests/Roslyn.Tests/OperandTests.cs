@@ -38,7 +38,7 @@ internal static class OperandTests
 
     internal static void ImpureOperands()
     {
-        foreach (var operand in new[] { "Effect()", "a.Length", "i++", "a[0]", "n + 1", "new List<int>(list)", "new List<int> { Effect() }", "new int[Effect()]", "(object)n", "list.Count", "s.ToString()", "a.Select(x => x)" })
+        foreach (var operand in new[] { "Effect()", "a.Length", "i++", "a[0]", "n + 1", "new List<int>(list)", "new List<int> { Effect() }", "new HashSet<int> { n }", "new HashSet<int> { 1 }", "new SortedSet<int> { n }", "new int[Effect()]", "(object)n", "list.Count", "s.ToString()", "a.Select(x => x)" })
             Harness.Require(!Pure(operand), operand + " is not pure");
     }
 
