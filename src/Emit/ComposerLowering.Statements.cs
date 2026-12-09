@@ -21,6 +21,8 @@ public sealed partial class ComposerLowering
             case EnumerateLoop loop: LowerLoop(loop, output); break;
             case WhileLoop loop: LowerWhile(loop, output); break;
             case TryFinally guarded: output.Add(LowerTryFinally(guarded)); break;
+            case SinkFunction sink: output.Add(LowerSink(sink)); break;
+            case SinkReturn done: output.Add(Cs.Return(Cs.Literal(done.Continue))); break;
             case SetAdd add: output.Add(Cs.Statement(Cs.Id(LocalName(add.Set)).Member("Add").Call(Lower(add.Value)))); break;
             case DictionaryAdd add: output.Add(Cs.Statement(Cs.Id(LocalName(add.Dictionary)).Member("Add").Call(Lower(add.Key), Lower(add.Value)))); break;
             case SetTrim trim: output.Add(Cs.Statement(Cs.Id(LocalName(trim.Set)).Member("TrimExcess").Call())); break;

@@ -23,15 +23,18 @@ The last section of every report compares the machine code that the library buil
 
 ## Consumer shapes of Append and Prepend (LINQ-100, PR 3a-3)
 
-The family `append/prepend consumer shapes` of the demo measures one query, `data.Prepend(5).Prepend(6).Append(7).Count(x => ...)` (a lambda-heavy consumer over the three parts: the prepended values, the array, the appended value), in the four shapes of docs/design-stage-composition.md, 3.3:
+The family `append/prepend consumer shapes` of the demo measures one query, `data.Prepend(5).Prepend(6).Append(7).Count(x => ...)` (a lambda-heavy consumer over the three parts: the prepended values, the array, the appended value), in the four shapes of docs/design-stage-composition.md, 3.3, and one more query over the same parts:
 
 | row | what it is |
 |---|---|
-| `append-prepend-count` | the query itself: the library build emits it through the typed pipeline (the state machine over a phase counter, the array taken through its enumerator), the plain build runs System.Linq |
+| `append-prepend-count` | the query itself: the library build emits it through the typed pipeline (since PR 3a-4 one loop per part, the array read by index, the consumer a local function: the shape of `shape-local-function`), the plain build runs System.Linq; it is declared `// tracks shape-local-function` |
 | `shape-old-emission` | the emission that the old planner made for the same query, written out by hand: the same state machine, the array read by index |
-| `shape-state-machine` | the emission of the typed pipeline for the same query, written out by hand (as `append-prepend-count` in the library build) |
+| `shape-state-machine` | the emission of the typed pipeline for the same query until PR 3a-4, written out by hand (the state machine stays for a DefaultIfEmpty and for the index of ElementAt, with the array read by index) |
 | `shape-inline-duplicate` | the consumer text at each yield point, one loop per part, the array read by index |
 | `shape-local-function` | the consumer as an `AggressiveInlining` local function over the captured counter, called from each yield point, the array read by index |
+| `append-prepend-captured` | a second query over the same three parts with a large consumer: `Aggregate` with an accumulator and a lambda that reads six captured variables; the library build emits the local function sink, the plain build runs System.Linq, and the instruction gate holds it to plain LINQ (it tracks no hand-written row) |
+
+A compiled workload that is the query of a hand-written shape ends its declaration with `// tracks <that row>`: the instruction gate then also requires the library build of the workload to execute no more than the tolerance (the one it applies against plain LINQ) above the library build of the hand-written row, and fails when that count is missing or when the tracked row is not a hand-written shape. Nothing is pinned: the numbers are those of the run.
 
 The four `shape-*` rows carry the trailing comment `// hand-written consumer shape`: they are no query, both builds run the same code, the evidence gate takes them as they are and the instruction gate does not apply to them (a site on such a line is refused as ambiguous). They are read against each other and against the compiled row in the same report: Ir per operation (callgrind) and bytes per operation. The demo's own output check fails if a shape counts anything other than what the query counts.
 

@@ -67,6 +67,24 @@ public sealed partial class ComposerLowering
         if (stop != null) output.Add(Label(stop));
     }
 
+    // The consumer of a producer with several yield points: a local function of the helper over the locals declared
+    // before it, `bool Sink(T item)`, which the compiler inlines (a struct closure, no delegate). The parameter and the
+    // function are named where they are declared.
+    private CsStatement LowerSink(SinkFunction sink)
+    {
+        var name = NameOf(sink.Function);
+        var parameter = new CsParameter(Type(sink.Item.Type), NameOf(sink.Item));
+        var inlining = Cs.RawExpression("global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining");
+        var attribute = Cs.RawType("global::System.Runtime.CompilerServices.MethodImpl");
+        var function = new CsMethod(Cs.RawType("bool"), name)
+        {
+            Parameters = new[] { parameter },
+            Body = new CsBody(LowerAll(sink.Body).ToArray()),
+            Attributes = new[] { Cs.Attribute(attribute, Cs.Arg(inlining, null)) },
+        };
+        return new CsStatement(StatementKind.LocalFunction) { Function = function };
+    }
+
     private CsStatement LowerTryFinally(TryFinally guarded) =>
         Cs.Try(new CsBody(LowerAll(guarded.Body).ToArray()), null, new CsBody(LowerAll(guarded.Finally).ToArray()));
 }

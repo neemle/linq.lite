@@ -137,12 +137,13 @@ internal static class AppendDifferential
         };
     }
 
-    public static Differential.Outcome Linq(AppendSpec spec, Runtime runtime, int[] data)
+    public static Differential.Outcome Linq(AppendSpec spec, Runtime runtime, int[] data,
+        Func<int[], List<string>, IEnumerable<int>>? source = null)
     {
         var trace = new List<string>();
         var slots = spec.Slots();
         object? Call(int slot, object?[] arguments) => RulesDifferential.Traced(trace, $"f{slot}({string.Join(",", arguments)})", slots[slot](arguments));
-        var chain = RulesDifferential.Make(runtime, data, trace);
+        var chain = source?.Invoke(data, trace) ?? RulesDifferential.Make(runtime, data, trace);
         var place = 0;
         for (var i = 0; i < spec.Shape.Length; i++)
         {
@@ -160,11 +161,13 @@ internal static class AppendDifferential
         return RulesDifferential.Answer(() => RulesDifferential.Text(CollectionDifferential.Describe(Terminal(spec, chain, Call))), trace);
     }
 
-    public static Differential.Outcome Interpreted(Program program, AppendSpec spec, Runtime runtime, int[] data)
+    public static Differential.Outcome Interpreted(Program program, AppendSpec spec, Runtime runtime, int[] data,
+        Func<int[], List<string>, IEnumerable<int>>? source = null)
     {
         var trace = new List<string>();
         var slots = spec.Slots();
-        var arguments = new List<object?> { RulesDifferential.Make(runtime, data, trace) };
+        var read = source?.Invoke(data, trace) ?? RulesDifferential.Make(runtime, data, trace);
+        var arguments = new List<object?> { read };
         for (var i = 0; i < spec.Shape.Length; i++)
             if (spec.Shape[i] is 'A' or 'P' or 'E') arguments.Add(AppendSpec.ValueOf(i));
         if (spec.Argument != null) arguments.Add(spec.Argument);
