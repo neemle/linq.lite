@@ -12,7 +12,14 @@ public static class ConcatOperands
 
     public static bool Moves(ExpressionSyntax expression, SemanticModel model) =>
         expression is LambdaExpressionSyntax
-        || OperandPolicy.PureOperand(expression, model) && Harmless(expression, model);
+        || (OperandPolicy.PureOperand(expression, model) || IsDefaultComparer(expression, model))
+        && Harmless(expression, model);
+
+    private static bool IsDefaultComparer(ExpressionSyntax expression, SemanticModel model) =>
+        expression is MemberAccessExpressionSyntax
+        && model.GetSymbolInfo(expression).Symbol is IPropertySymbol { IsStatic: true, Name: "Default" } property
+        && property.ContainingType.OriginalDefinition.ToDisplayString()
+            is "System.Collections.Generic.EqualityComparer<T>" or "System.Collections.Generic.Comparer<T>";
 
     private static bool Harmless(ExpressionSyntax expression, SemanticModel model) =>
         expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>().All(node => Safe(node, model));

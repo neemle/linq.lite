@@ -129,6 +129,22 @@ internal static class PlanTests
             var operators = Set(call, parameters, members).Outer.Plan.Operators;
             Harness.Require(operators is [ConcatOp { Class: ArraySource }, ..], call + " was refused for its operand");
         }
+        DefaultComparers(parameters, members);
+    }
+
+    private static void DefaultComparers(string parameters, string members)
+    {
+        foreach (var (call, expected) in new[]
+            {
+                ("a.Concat(b).Contains(limit, EqualityComparer<int>.Default)", true),
+                ("a.Concat(b).Contains(limit, Probe.Comparer)", false),
+            })
+        {
+            var (root, compilation) = Compile(call, parameters, members + " static class Probe { "
+                + "public static IEqualityComparer<int> Comparer => EqualityComparer<int>.Default; }");
+            var argument = root.ArgumentList.Arguments[1].Expression;
+            Harness.Require(ConcatOperands.Moves(argument, compilation.Model) == expected, call + " was misjudged");
+        }
     }
 
     internal static void Shapes()
