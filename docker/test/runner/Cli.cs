@@ -85,9 +85,10 @@ internal static class Cli
         using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, OnSignal);
         try
         {
-            if (!PrepareImage()) return 1;
+            // The results directory is bind-mounted through a --mount CSV: a temporary directory the CSV cannot carry is refused before any process starts.
             var parent = Path.Combine(TempBase(), "linq12." + Guid.NewGuid().ToString("N")[..8]);
-            if (!Core.PathIsMountable(parent)) { Console.Error.WriteLine("runner: cannot create results directory"); return 1; }
+            if (!Core.PathIsMountable(parent)) { Console.Error.WriteLine("runner: unsupported temporary directory (must be absolute, without commas or line breaks)"); return 1; }
+            if (!PrepareImage()) return 1;
             string results, tool;
             try
             {

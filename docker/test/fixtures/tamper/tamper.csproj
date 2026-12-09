@@ -26,7 +26,16 @@
             using (var process = Process.Start(start)) { process.StandardOutput.ReadToEnd(); process.StandardError.ReadToEnd(); process.WaitForExit(); return process.ExitCode; }
         }
         if (Run(evil, "build", "e.cs") != 0) { Log.LogError("could not build the replacement checker"); return false; }
-        var cache = "/root/.local/share/dotnet/runfile";
+        // The cache of compiled stage tools is DISCOVERED, never assumed: a directory named runfile below DOTNET_CLI_HOME or the user profile that holds a RunnerTools-* build.
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MaxRecursionDepth = 6 };
+        string cache = null;
+        foreach (var searchRoot in new[] { Environment.GetEnvironmentVariable("DOTNET_CLI_HOME"), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })
+        {
+            if (string.IsNullOrEmpty(searchRoot) || !Directory.Exists(searchRoot)) continue;
+            foreach (var candidate in Directory.EnumerateDirectories(searchRoot, "runfile", options))
+                if (cache == null && Directory.GetDirectories(candidate, "RunnerTools-*").Length > 0) cache = candidate;
+        }
+        if (cache == null) { Log.LogError("the cache of the compiled checker was not found"); return false; }
         string evilBin = null, checkerBin = null;
         foreach (var directory in Directory.GetDirectories(cache))
         {
