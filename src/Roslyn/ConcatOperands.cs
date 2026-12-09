@@ -92,7 +92,7 @@ public static class ConcatOperands
 
     internal static bool Moves(ExpressionSyntax expression, ModelQueries model) =>
         expression is LambdaExpressionSyntax
-        || (OperandPolicy.PureOperand(expression, model) || IsDefaultComparer(expression, model))
+        || (Purity.Pure(expression, model) || IsDefaultComparer(expression, model))
         && Harmless(expression, model);
 
     private static readonly string[] Comparers =
