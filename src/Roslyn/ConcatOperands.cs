@@ -15,8 +15,12 @@ public static class ConcatOperands
         IReadOnlyList<(string Method, IReadOnlyList<ExpressionSyntax> Arguments)> steps, SemanticModel model)
     {
         var at = steps.ToList().FindIndex(step => step.Method == "Concat");
-        return at < 0 || steps.Skip(at + 1).SelectMany(step => step.Arguments).All(a => Moves(a, model));
+        return at < 0 || OperandMoves(steps[at].Arguments, at, model)
+            && steps.Skip(at + 1).SelectMany(step => step.Arguments).All(a => Moves(a, model));
     }
+
+    private static bool OperandMoves(IReadOnlyList<ExpressionSyntax> operand, int at, SemanticModel model) =>
+        at == 0 || operand.All(a => Moves(a, model) || OperandPolicy.LazyOperand(a, model));
 
     public static bool Moves(ExpressionSyntax expression, SemanticModel model) =>
         expression is LambdaExpressionSyntax
@@ -26,6 +30,7 @@ public static class ConcatOperands
     private static bool IsDefaultComparer(ExpressionSyntax expression, SemanticModel model) =>
         expression is MemberAccessExpressionSyntax
         && model.GetSymbolInfo(expression).Symbol is IPropertySymbol { IsStatic: true, Name: "Default" } property
+        && property.ContainingType.Locations.All(l => !l.IsInSource)
         && property.ContainingType.OriginalDefinition.ToDisplayString()
             is "System.Collections.Generic.EqualityComparer<T>" or "System.Collections.Generic.Comparer<T>";
 
