@@ -33,7 +33,7 @@ The family `append/prepend consumer shapes` of the demo measures one query, `dat
 | `shape-inline-duplicate` | the consumer text at each yield point, one loop per part, the array read by index |
 | `shape-local-function` | the consumer as an `AggressiveInlining` local function over the captured counter, called from each yield point, the array read by index |
 
-A compiled workload that is the query of a hand-written shape ends its declaration with `// tracks <that row>`: the instruction gate then also requires the library build of the workload to execute no more than the tolerance (the one it applies against plain LINQ) above the library build of the hand-written row, and fails when that count is missing. Nothing is pinned: the numbers are those of the run.
+A compiled workload that is the query of a hand-written shape ends its declaration with `// tracks <that row>`: the instruction gate then also requires the library build of the workload to execute no more than the tolerance (the one it applies against plain LINQ) above the library build of the hand-written row, and fails when that count is missing or when the tracked row is not a hand-written shape. Nothing is pinned: the numbers are those of the run.
 
 The four `shape-*` rows carry the trailing comment `// hand-written consumer shape`: they are no query, both builds run the same code, the evidence gate takes them as they are and the instruction gate does not apply to them (a site on such a line is refused as ambiguous). They are read against each other and against the compiled row in the same report: Ir per operation (callgrind) and bytes per operation. The demo's own output check fails if a shape counts anything other than what the query counts.
 

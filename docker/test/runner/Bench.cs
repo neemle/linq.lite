@@ -255,7 +255,8 @@ internal static class Bench
             // A compiled row that tracks a hand-written shape (the shape the design chose for it) runs about as many instructions as that shape: the same tolerance, against the library build of the hand-written row.
             if (status.Tracks is { } twin)
             {
-                if (!dynamic.Library.TryGetValue(twin, out var written) || !double.IsFinite(written) || written <= 0) failures.Add($"{row.Name}: tracks {twin} but the instruction count of {twin} is missing");
+                if (!statuses.TryGetValue(twin, out var tracked) || tracked.Status != "Hand-written") failures.Add($"{row.Name}: tracks {twin}, which is no hand-written consumer shape");
+                else if (!dynamic.Library.TryGetValue(twin, out var written) || !double.IsFinite(written) || written <= 0) failures.Add($"{row.Name}: tracks {twin} but the instruction count of {twin} is missing");
                 else if (lib > written * InstructionTolerance) failures.Add($"{row.Name}: executes more instructions than {twin}, the hand-written shape it tracks ({F(lib, 0)} > {F(written, 0)} Ir/op, tolerance {F((InstructionTolerance - 1) * 100, 0)}%)");
             }
         }

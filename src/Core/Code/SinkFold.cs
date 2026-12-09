@@ -10,7 +10,9 @@ namespace Neemle.LinqLite.Core.Code;
 /// (a dropped item) is the function returning true; a return of the helper from inside it (Any, First, ...) keeps its
 /// value in a local and ends the enumeration, the helper returning it after the loops. The array of a static array type
 /// is read by index, any other source through its enumerator, taken when the part starts and disposed when it ends.
-/// The parts, the order of the calls and of the enumerator events are those of `AppendPrepend.MoveNext`.
+/// The parts, the order of the calls and of the enumerator events are those of `AppendPrepend.MoveNext`, also when the
+/// disposal of the source throws: `LoadFromEnumerator` disposes at the end of the source and `Dispose` clears the
+/// enumerator only after that call returned, so the disposal of the iterator makes the call again.
 /// </summary>
 internal sealed class SinkFold
 {
@@ -18,12 +20,14 @@ internal sealed class SinkFold
     private readonly TypeRef returns;
     private readonly LocalVar sink;
     private readonly LevelId parts;
+    private readonly bool disposesAgain;
     private (LocalVar Returned, LocalVar Result)? exit;
 
-    private SinkFold(ProgramBuilder builder, TypeRef returns)
+    private SinkFold(ProgramBuilder builder, TypeRef returns, bool disposesAgain)
     {
         this.builder = builder;
         this.returns = returns;
+        this.disposesAgain = disposesAgain;
         sink = builder.NewLocal("sink", ProducerFold.BoolType);
         parts = builder.NewLevel();
     }
@@ -44,10 +48,16 @@ internal sealed class SinkFold
         var state = new ProducerFold.FoldState(builder, element, item);
         foreach (var step in steps) ProducerFold.ApplyStep(state, step);
         var tail = FoldConsumers.Apply(state, consumer);
-        var fold = new SinkFold(builder, tail.Returns);
+        var fold = new SinkFold(builder, tail.Returns, PullsAnIterator(steps, consumer, segments));
         var function = new SinkFunction(fold.sink, item, fold.Body(state.Body));
         return ProducerFold.Around(tail, [.. state.Before, .. fold.Enumeration(function, segments), .. tail.After]);
     }
+
+    // `AppendPrepend.SpeedOpt.cs`, `LazyToArray`: the builder adds the sequence it wraps with a foreach of its own,
+    // which disposes once. Every other consumer of a sink pulls an iterator that disposes at the end of what it wraps:
+    // the Append or Prepend itself, or a Where or a Select between it and the source.
+    private static bool PullsAnIterator(List<PipeStep> steps, Consumer consumer, List<ProducerFold.Segment> segments) =>
+        consumer is not ConsumeToArray || steps.Count != 0 || segments.Any(segment => segment.Steps.Count != 0);
 
     // The end of the consumer takes the next item, unless every way through it has already returned: a statement after
     // a return would be unreachable code in the consumer's build.
@@ -112,16 +122,35 @@ internal sealed class SinkFold
         var inner = ProducerFold.Within(builder, segment, current);
         ImmutableArray<Stmt> each = [.. inner.Body, Call(inner.Current)];
         var level = builder.NewLevel();
-        if (source.Kind == SourceKind.Array)
-            return [new EnumerateLoop(level, current, source.Source, SourceKind.Array, null, each)];
+        if (source.Kind == SourceKind.Array) return Indexed(source, current, level, each);
         var type = new TypeRef($"global::System.Collections.Generic.IEnumerator<{source.Element.Display}>");
         var enumerator = builder.NewLocal("enumerator", type);
+        var declared = builder.DeclareLocal(enumerator, new GetEnumeratorOf(source.Source, source.Element));
         var read = builder.DeclareLocal(current, new CurrentOf(enumerator));
-        var loop = new WhileLoop(level, new MoveNextOf(enumerator), [read, .. each]);
-        return
-        [
-            builder.DeclareLocal(enumerator, new GetEnumeratorOf(source.Source, source.Element)),
-            new TryFinally([loop], [new DisposeEnumerator(enumerator)]),
-        ];
+        return [declared, Disposing(enumerator, new WhileLoop(level, new MoveNextOf(enumerator), [read, .. each]))];
+    }
+
+    // The array by index, the increment a statement of its own directly after the read. Read as `source[index++]`, as
+    // `EnumerateLoop` writes it, the JIT keeps the old and the new index and does not turn the loop into a pointer and
+    // a down-counter: more instructions on every element than the hand-written shape (3.3).
+    private Stmt[] Indexed(Enumerate source, LocalVar current, LevelId level, ImmutableArray<Stmt> each)
+    {
+        var index = builder.NewLocal("index", ProducerFold.IntType);
+        var length = new ReadCount(source.Source, SourceKind.Array);
+        var within = new Binary(BinaryOp.Less, new LocalRef(index), length);
+        var read = builder.DeclareLocal(current, new ReadAt(source.Source, new LocalRef(index), SourceKind.Array));
+        var advance = new Assign(index, new Binary(BinaryOp.Add, new LocalRef(index), new IntConst(1)));
+        return [builder.DeclareLocal(index, new IntConst(0)), new WhileLoop(level, within, [read, advance, .. each])];
+    }
+
+    // The loop over the enumerator and its disposal. Pulled through an iterator, the enumerator is disposed at the end
+    // of the loop and forgotten only when that returned; the finally block disposes what is still held, whether the
+    // loop was left early, threw, or the disposal at its end threw.
+    private TryFinally Disposing(LocalVar enumerator, WhileLoop loop)
+    {
+        var dispose = new DisposeEnumerator(enumerator);
+        if (!disposesAgain) return new TryFinally([loop], [dispose]);
+        var held = new IsNull(new LocalRef(enumerator), Negated: true);
+        return new TryFinally([loop, dispose, new Assign(enumerator, new NullConst())], [new If(held, [dispose], [])]);
     }
 }

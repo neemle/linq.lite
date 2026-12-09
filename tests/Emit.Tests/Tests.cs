@@ -245,6 +245,8 @@ internal static class Tests
         {
             var array = Text(new ArraySource(element), shape);
             Harness.Require(!array.Contains("GetEnumerator", StringComparison.Ordinal) && array.Contains(".Length", StringComparison.Ordinal) && array.Contains("AggressiveInlining", StringComparison.Ordinal), "an array under " + shape + " was not read by index with a sink: " + array);
+            // The index moves in a statement of its own: read as `source[index++]` the JIT keeps both the old and the new index in the loop (3.3).
+            Harness.Require(!array.Contains("++]", StringComparison.Ordinal), "the array loop of the sink under " + shape + " moves the index inside the read: " + array);
             foreach (var other in new Source[] { new ListSource(element), new OpaqueSource(element, true, true), new OpaqueSource(element) })
                 Harness.Require(Text(other, shape).Contains("GetEnumerator", StringComparison.Ordinal), other + " under " + shape + " did not keep the enumerator");
         }
