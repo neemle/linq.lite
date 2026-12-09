@@ -1274,6 +1274,14 @@ pre-change failing assertion (10.3c). The carry-ins are the content of the first
 
 1. The limits in `ConcatRunTests` (`RunLimit`, `RunLimitStatic`) say 30 and 31; they become `ConcatLimit.Most - 1` and
    `ConcatLimit.Most`. Slice S1 touches `ConcatRunTests` first and carries this change as its first commit group.
+   Recorded decision (review of the note, round 2, finding 1). `ConcatLimit.Most` is a tunable of the project, the number
+   of Concat calls in a run that the project compiles; 31 is its choice, not a value of the BCL, and no test restates it.
+   The contract that the rows pin is the relation: a run of `Most - 1` calls is read and compiled, a run of `Most` calls
+   is refused by the walk and by the rule, and the walk visits exactly `Most` Concat calls and stops. The mutant that
+   changes `Most` by one moves the production constant and the rows together and is declared a deliberate equivalent; the
+   mutants that move one boundary against the other (`>=` to `>` in the walk, in the rule) are red. An independent
+   literal would be a pinned count, which the standing rule of the project forbids; the reviewer's finding asks for one,
+   so it is a decision of the user, who is asked to waive it.
 2. **An operand that is a cast, evaluated where the BCL evaluates it (slice S1).**
    - What the BCL does. For `a.Concat(b).Concat((int[])o)` and for `a.Where(p).Concat((int[])o)` the cast is evaluated
      after the calls in front have checked their arguments (the source, each lambda, the second operand of an earlier
@@ -1352,11 +1360,19 @@ pre-change failing assertion (10.3c). The carry-ins are the content of the first
      they are the results of calls whose symbol was checked to be a framework method of the list returning
      `IEnumerable<T>`, so no conversion of theirs is user-defined, and every expression that is not such a result (the
      root and the arguments) is checked on its own. A lambda is not entered.
-   - Evidence of linear cost. The check reports the number of conversion queries it made to an optional counter (null
-     in production). A row builds a chain of some length and one of ten times that length and asserts that the two
-     counts are equal: the count of the quadratic form grows with the chain (its cost per query grows with the depth as
-     well, which a count cannot show, and which the hosted job log of the same row records as a measured time next to
-     the count, as supporting evidence only). A time limit alone is not a test: it depends on the load of the runner.
+   - Evidence of linear cost. The guard reaches the semantic model only through a small internal class (`ModelQueries`,
+     built from the model and an optional counter that is null in production): every symbol, type, conversion and
+     operation query that the guard makes is one of its methods, and the functions of the guard take it instead of the
+     model, so a query that bypasses it does not compile. The counter keeps the number of queries of each kind. Two rows
+     use it, and each claims only what it proves. `ConcatLazyShape` asserts that the number of conversion queries is
+     equal for a chain of some length and for one of ten times that length: that is the property that no interior node is
+     queried, nothing more. `ConcatLazyScaling` asserts that the total of all queries grows linearly: for chains of
+     lengths n, 2n, 4n and 8n, `total(4n) <= 4 * total(n) + c` and `total(8n) <= 4 * total(2n) + c`, where `c` is the number of
+     queries of a chain that has no call (the root alone), measured by the row itself, so that no absolute count is pinned. A
+     query whose own cost grows with the depth is a single query among a number that grows linearly only if the count of
+     the deep ones is constant, so the row also asserts that the number of queries on nodes inside the chain does not
+     grow, and the hosted job log of the same rows records the measured time of the guard for the four lengths as
+     supporting evidence, which no row asserts: a time limit depends on the load of the runner.
 
 **Old arms, read against the code and the hosted per-site report of the main run before this row.**
 
@@ -1401,40 +1417,39 @@ constructor line, the new checks join the table `ConcatChecks.All` that `Main` a
 behaviour-identical extraction of at least as many lines. `QueryPlanner*.cs` change by deletion only. No comment is
 added to code.
 
-**Acceptance of row 3b-2b is strict.** No benchmark row of the run is above plain `System.Linq` on bytes or on `Ir`; QA
-reads the figures from the run and a row at 1.04 times plain fails although the gate passes. A cell no row measures is
-declined or probed, never claimed. The gate itself, with its 5 percent tolerance, is not touched by this row; tightening
+**Acceptance of row 3b-2b is strict.** No benchmark row of the run is above plain `System.Linq` on bytes or on `Ir`: the ratio of
+the library to plain is at most 1.00 on both, read by QA from the run (a row at 1.04 times plain fails although the gate passes).
+A cell is a pair of a lead class and a terminal family (`Count`, `LongCount`, `Any`, `First` with `FirstOrDefault`, `Last` with
+`LastOrDefault`, `ElementAt` with `ElementAtOrDefault`, `Contains`, `ToArray`, `ToList`). A cell is registered only with a
+benchmark row of its own, on an input that represents it (non-empty lead and operand, a predicate or selector that does real
+work, sizes that the other rows use), and only when that row meets the ratio. A cell without such a row, or whose row does not
+meet it, is declined with the BCL file and the old arm keeps its sites; a registered cell with no measurement does not exist.
+The programs that drop a part are measured on one class per terminal family: the program that drops the lead is the code
+of `ConcatPlain` over the operand, which does not depend on the class, and the program that drops the second is the ladder of
+the lead alone, which the benchmark rows of the single-iterator chains measure; each such row is part of the group that
+registers the terminal family. The cost of this rule is the time of the benchmark job: if the rows of a group do not fit
+in it, the group registers the cells that have rows and declines the rest, and an old arm is deleted only when every cell
+it serves is registered and measured. The gate itself, with its 5 percent tolerance, is not touched by this row; tightening
 it is LINQ-142.
 
 **Benchmarks and what they prove.** What is enforced: per row of the benchmark job, exact allocation of the library not
-above plain, and the instruction count of the library within 5 percent of plain (`Bench.cs`, the gate is never relaxed);
-per corpus site, equal output and allocation not above plain, over every row of the corpus matrix (all lead classes,
-operand
-classes, terminals and the three programs); the instruction gate sees only the benchmark rows. So every combination
-has its
-allocation checked by the corpus, and an instruction check only where a row covers it.
+above plain, and the instruction count of the library within 5 percent of plain (`Bench.cs`, the gate is never relaxed); per
+corpus site, equal output and allocation not above plain, over the rows of the corpus matrix. The instruction gate sees only
+the benchmark rows, and the acceptance above is what makes the rows cover every registered cell: the corpus checks the
+allocation and the answer of a cell, the benchmark row its instructions.
 
-Rows (one query, one line of at most 120 characters, in a new method `ConcatStageWorkloads` that `ConcatWorkloads`
-spreads,
-so `Workloads` does not grow). Lead class by terminal family, and the program of the row:
-- ArrayWhere: Count (`concat-where-count`), Last with `second` winning (`concat-where-last`), ElementAt inside the lead
-  (`concat-where-elementat`), ToArray (`concat-where-toarray`), LongCount (`concat-where-longcount`).
-- ArraySelect: Count (`concat-select-count`), ElementAt past the lead (`concat-select-elementat`), ToList with the
-  presized list (`concat-select-tolist`).
-- ArrayWhereSelect: Count (`concat-whereselect-count`), ToArray (`concat-whereselect-toarray`).
-- ListWhere: Any (`concat-list-where-any`), Contains through the list enumerator (`concat-list-where-contains`), ToList
-  with growth (`concat-list-where-tolist`).
-- ListWhereSelect: ToArray (`concat-list-ws-toarray`). ListSelect: Any (`concat-list-select-any`), ToArray
-  (`concat-list-select-toarray`).
-- Lead dropped (`concat-empty-lead-toarray`: an empty array source); second dropped (`concat-select-empty-second-count`:
-  an empty array operand).
-- IListSelect over a sealed `IList<T>`: `concat-ilist-select-toarray`, with a small nested sealed `IList<T>` in the demo
-  if `Program.cs` stays within its limits; if not, the cell is recorded as not measured for instructions (allocation is
-  still checked by the corpus) and nothing else is claimed for it.
-A cell with no row is listed in the PR as not measured. The code the rule writes for the dropped programs is the code of
-the existing ladders and of `ConcatPlain`, which the rows of the other cells and of row 3b already measure. A text that
-quotes the ratio of a `ToArray` row carries the note that the hosted plain figure of those rows is far above a local JIT
-figure and is no claim of speed over `System.Linq` in general (Q7); this row quotes none.
+Rows (one query, one line of at most 120 characters, in methods of the demo that `ConcatWorkloads` spreads, one method per lead
+class and each within 30 lines, so that `Workloads` does not grow). One row per registered cell, named
+`concat-<class>-<terminal>` (for example `concat-where-count`, `concat-select-elementat`, `concat-list-where-contains`,
+`concat-ilist-select-toarray`), and one row per terminal family for each of the two programs that drop a part
+(`concat-empty-lead-<terminal>`, `concat-empty-second-<terminal>`). The rows that the first design named (ArrayWhere Count and
+Last with `second` winning, ElementAt inside the lead, ToArray, LongCount; ArraySelect Count, ElementAt past the lead, ToList
+with the presized list; and so on) are the inputs of those cells: a cell with two distinct programs (Last with the second
+winning and with the lead answering, ElementAt inside the lead and past it) has a row for each. The cell of `IListSelect` over
+a sealed `IList<T>` needs a small nested sealed `IList<T>` in the demo; if the demo cannot hold it within its limits, the
+cell is declined, not recorded as not measured. A text that quotes the ratio of a `ToArray` row carries the note that the
+hosted plain figure of those rows is far above a local JIT figure and is no claim of speed over `System.Linq` in general
+(Q7); this row quotes none.
 
 ### 10.3c Slices of row 3b-2b
 
@@ -1454,18 +1469,18 @@ the interpreter of `Core.Tests` learns the reference conversion of `ConvertTo`. 
 
 | Commit group | Row | Before the change | Mutant that kills it |
 |---|---|---|---|
-| 1, green on main | `ConcatRunTests` limits read `ConcatLimit.Most - 1` and `ConcatLimit.Most` | passes | the constant is changed by one: both rows red |
+| 1, green on main | `ConcatRunTests` limits read `ConcatLimit.Most - 1` and `ConcatLimit.Most` | passes | `>=` to `>` in the walk or in the rule: the limit rows red; `Most` changed by one: a deliberate equivalent (carry-in 1) |
 | 1, green on main | `ConcatCastRefused` (Roslyn.Tests), one check per shape: `(int[])cv` with a user-defined conversion, `(int[])Make()`, `(int[])new int[] { e }` with an element conversion (L1), `(int[])w.Items`, a cast to a type parameter bounded by a class, a cast of a field | passes: read as `PlanOutOfScope` with "the operand of Concat cannot be evaluated before the calls in front of it" | `Harmless` dropped from `Moves` on main: the user-defined, the array and the type parameter shapes are read as plans; `PureOperand` dropped from `Moves`: the call, the member access and the field shapes |
 | 1, green on main | `(int[])null!` behind a call is read as a plan whose call argument is the text `(int[])null!` (no deferral) | passes | the null cast is deferred: the argument text changes to `null!`, red |
 | 2a, fails (pushed alone, existing API only) | `ConcatCastOperand` (Roslyn.Tests): `a.Concat(b).Concat((int[])o).Count()`, the same with `(List<int>)o` and with a sealed list, is read as a plan whose call argument is the text `o` (the read inside the cast) | on main: "not read as a plan: the operand of Concat cannot be evaluated before the calls in front of it" | the front passes the whole cast as the argument: the text is `(int[])o`: red |
 | 2a, fails | `ConcatCastAs`: `a.Concat(b).Concat(o as int[]).Count()` is read as a plan whose call argument is the text `o as int[]`; `Make() as int[]` is declined | on main: the same text as above | `as` admitted for a call: the declined shape is read |
 | 2b, fails, skeleton (pushed alone, after 2a) | `ConcatCastOrder` (Core.Tests, the interpreter against `System.Linq`): `a.Concat(b).Concat((int[])o)` with `Count` and `ToArray` over `a` null or not, `b` null or not, `o` null, an `int[]` or a string; answer or exception type and `ParamName` equal | the skeleton converts first: "a null, o a string: linq ArgumentNullException:first, program InvalidCastException" and "b null, o a string: linq ArgumentNullException:second, program InvalidCastException" | conversion first (the skeleton): both rows; conversion dropped: "a and b not null, o a string: linq InvalidCastException, program answered"; null check on the parameter instead of the local: equivalent (a null converts to null and a non-null parameter reaches the same conversion), said so in the PR |
 | 2b, fails, skeleton | corpus `concat-later-cast-operand.cs`: valid casts of an `object` local holding an array, a `List<int>` and a sealed list, then `Count`, `ToArray`, `Last`; a null local; a string (invalid); with `a` null and with `b` null; `(int[])new int[] { e }` with a logging element conversion; `(int[])cv` with a logging user-defined conversion | hosted differential on the skeleton: the rows with a wrong type and a null `a` or `b` differ (`Exception` against `ArgumentNullException(first)` and `(second)`); the rows with `e` and `cv` pass (declined, Fallback) and are labelled green | `e` admitted as the inner expression: the log row "convert" against empty; `cv` admitted: the same |
-| 3, the fix | the conversion in `Declare` at the place of the check | all rows green; per-site list: the valid rows Fallback to Compiled, nothing Compiled to Fallback | |
+| 3, the fix | the conversion in `Declare` at the place of the check | all rows green; the per-site list classifies each site of the new case from the baseline gate log of main (the valid casts are new sites, Compiled; the declined ones new sites, Fallback), every site that was Compiled stays Compiled, nothing is Compiled to Fallback | |
 
-**S2. The lazy operand: order and one pass (3b-2b-2).** Carry-in 3, LINQ-143, L2. The skeleton of group 2b is the optional counter
-of conversion queries, filled by the code of main (its `Harmless` queries every node): it compiles and counts the quadratic form,
-which is what `ConcatLazyQueries` fails on. Files: `ConcatOperands` (the rule and the
+**S2. The lazy operand: order and one pass (3b-2b-2).** Carry-in 3, LINQ-143, L2. The skeleton of group 2b is `ModelQueries` with its
+counter, through which the code of main makes its queries (its `Harmless` queries every node): it compiles and counts the
+quadratic form, which is what `ConcatLazyShape` and `ConcatLazyScaling` fail on. Files: `ConcatOperands` (the rule and the
 counter), `OperandPolicy.LazyOperand`, which no production code calls after the change and which goes with its row
 `OperandTests.LazyOperands` (the old planner keeps its own copy for `Intersect`, `Except` and `Zip`, untouched), the guard call of
 `QueryPlanner.Declines` (unchanged). No other deletion, no notice.
@@ -1474,7 +1489,8 @@ counter), `OperandPolicy.LazyOperand`, which no production code calls after the 
 |---|---|---|---|
 | 1, green on main | `ConcatLazyAdmitted`: `a.Where(x => x > 1).Concat(b.Where(y => y > 1)).ToArray()`, `Concat(b.Select(y => y + 1).Skip(1))`, `Append`, `Take(n)` with a local `n` are admitted | passes | rule (a) refuses everything lazy: red |
 | 2a, fails | `ConcatLazyRefused`, one check per shape: `Concat(b.Where(q))` with `q` a delegate parameter; `a.Where(p).Concat(b.Where(y => y > 1))` with `p` a delegate parameter; `Concat(b.Concat(c))`; `Concat(b.Where(y => y > 1).Skip((int)o))` | on main `StepsMove` is true: "... was misjudged" for each | rule (b), (d), (a) and the argument check, one mutant each: the shape that rule holds is admitted |
-| 2b, fails, skeleton | `ConcatLazyQueries`: the number of conversion queries for a chain of some length and for one of ten times that length are equal | on main: "the chain of 10n calls made K queries against J" with K about ten times J | the interior nodes are queried again: red |
+| 2b, fails, skeleton | `ConcatLazyShape`: the number of conversion queries for a chain of some length and for one of ten times that length are equal | on main: "the chain of 10n calls made K conversion queries against J" with K about ten times J | the interior nodes are queried again: red |
+| 2b, fails, skeleton | `ConcatLazyScaling`: the total of all queries of the guard at the lengths n, 2n, 4n, 8n satisfies the linear bound of carry-in 3, and the queries inside the chain do not grow | on main the total grows with the conversion queries of every node: "the guard made K queries for 4n calls against J for n" | a symbol query for every node of the arguments, or any query repeated per call over the whole chain: red |
 | 2b, hosted | corpus `concat-lazy-operand-order.cs`: `a` null, `b` not null, `q` a null delegate (`predicate` against `source`); `a.Where(p)` with a null delegate `p` and `b` null; a null `c` in `b.Concat(c)`; and as controls the same chains with lambda literals and a null `a` | predicted red on main if the old loop compiles them (the differential: `ParamName` `predicate` against `source`); if it does not, the rows pass on main, are labelled green and the Roslyn rows carry the evidence | |
 | 3, the fix | rules (a) to (d), one iterative pass | green; the per-site list names every site that leaves Compiled and why it is unsound by the BCL | |
 
@@ -1507,10 +1523,13 @@ the list an exact capacity where the BCL grows it (the capacity row), `LongCount
 (the traced disposal row); in 3c, a span replaces the enumerator or the reverse (`ListSpanElementReplaced`,
 `ListLeadMutatedByLambda`); in 3d, the user enumerator is disposed once. `ConcatLeadFailures`: the same cells with a
 throwing lambda, a null operand, counts that overflow. The corpus `concat-after-stages.cs`, cut by group, passes on main
-(the old arms are exact and the rest falls back, labelled green) and holds the rule to them; the per-site list shows each of
-its sites Fallback to Compiled, and no site Compiled to Fallback; the cast rows of S1 on a lead (valid, null, invalid,
-declined conversion) join the matrix in the group that registers the class. The benchmark rows of the list in 10.3b are
-assigned to the group of their class and terminal, and a cell with no row is listed as not measured.
+(the old arms are exact and the rest falls back, labelled green) and holds the rule to them; the per-site list of the PR classifies
+each site of the cases of the group from the baseline gate log of main at that time (Compiled to Compiled for the sites that the
+old arms compile now, Fallback to Compiled, a new site, or another transition that is then named), requires every site that was
+Compiled to stay Compiled with an equal differential result, and shows no site Compiled to Fallback; no blanket transition is
+claimed; the cast rows of S1 on a lead (valid, null, invalid,
+declined conversion) join the matrix in the group that registers the class. The benchmark rows of 10.3b, one per registered
+cell, are added in the group that registers the cell; a cell without its row is not registered.
 
 ### 10.4 Lanes and who writes what
 
