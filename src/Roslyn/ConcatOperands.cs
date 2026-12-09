@@ -4,13 +4,13 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Neemle.LinqLite.Roslyn;
 
-internal static class ConcatOperands
+public static class ConcatOperands
 {
     public static bool Admitted(
         ExpressionSyntax operand, bool first, IEnumerable<ExpressionSyntax> later, SemanticModel model) =>
         later.All(e => Moves(e, model)) && (first || Moves(operand, model));
 
-    private static bool Moves(ExpressionSyntax expression, SemanticModel model) =>
+    public static bool Moves(ExpressionSyntax expression, SemanticModel model) =>
         expression is LambdaExpressionSyntax
         || OperandPolicy.PureOperand(expression, model) && Harmless(expression, model);
 

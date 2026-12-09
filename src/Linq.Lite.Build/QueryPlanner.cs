@@ -507,6 +507,11 @@ internal static partial class QueryPlanner
             cursor = reduced ? member.Expression : call.ArgumentList.Arguments[0].Expression;
         }
         steps.Reverse();
+        if (!ConcatLaterArgumentsMove(steps, model))
+        {
+            reason = "an argument after a Concat would run before Concat validates its operands (BCL fallback)";
+            return false;
+        }
         // Sampling after Shuffle (QueryPlanner.Shuffle.cs): the chain before Shuffle is planned as a ToList, which the sampling helper reads.
         if (sampling != null && steps.Count > 0)
         {
