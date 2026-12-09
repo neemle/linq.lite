@@ -51,15 +51,14 @@ internal static class Program
             new("first-predicate", "search terminals", () => data.First(x => x > 990)),
             new("count-predicate", "search terminals", () => data.Count(x => x > 500)),
             new("aggregate-seed", "search terminals", () => data.Aggregate(0L, (sum, x) => sum + x)),
-            new("concat-count", "concat answers", () => data.Concat(other).Count()),
-            new("concat-longcount", "concat answers", () => (int)data.Concat(other).LongCount()),
-            new("concat-last", "concat answers", () => data.Concat(other).Last()),
-            new("concat-elementat", "concat answers", () => data.Concat(other).ElementAt(700)),
-            new("concat-toarray", "concat answers", () => data.Concat(other).ToArray().Length),
-            new("concat-four-toarray", "concat answers",
-                () => data.Concat(other).Concat(unique).Concat(other).ToArray().Length),
-            new("concat-three-tolist", "concat answers", () => data.Concat(other).Concat(unique).ToList().Count),
-            new("concat-lists-toarray", "concat answers", () => listData.Concat(listOther).ToArray().Length),
+            new("concat-count", "concat", () => data.Concat(other).Count()),
+            new("concat-longcount", "concat", () => (int)data.Concat(other).LongCount()),
+            new("concat-last", "concat", () => data.Concat(other).Last()),
+            new("concat-elementat", "concat", () => data.Concat(other).ElementAt(700)),
+            new("concat-toarray", "concat", () => data.Concat(other).ToArray().Length),
+            new("concat-four-toarray", "concat", () => data.Concat(other).Concat(unique).Concat(data).ToArray().Length),
+            new("concat-three-tolist", "concat", () => data.Concat(other).Concat(unique).ToList().Count),
+            new("concat-lists-toarray", "concat", () => listData.Concat(listOther).ToArray().Length),
             // Append and Prepend with a lambda-heavy consumer (docs/design-stage-composition.md, 3.3): the compiled
             // query, which tracks the local function shape the design chose (the instruction gate holds it to that
             // row), and the same query written out by hand in each consumer shape. The hand-written rows run the same
