@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Xml.Linq;
 using PlantedFamily = (string Family, string Code, string Class, string Body);
+using EvaluatedProject = (System.Collections.Generic.Dictionary<string, string> Properties, string[] ConfigFiles);
 
 try
 {
@@ -152,10 +153,20 @@ try
         File.WriteAllText(plantedPath, "internal static class Planted { static void F(System.Collections.Generic.IList<int> __plist) { " + violation + " } }\n");
         Assert(ReflectionGate.ScanSource(plantedPath) >= 1, "reflection gate planted violation not caught: " + violation);
     }
-    // And one line for each further name of the pattern (LINQ-24), each matched by that name alone.
-    foreach (var call in new[] { "__t.GetConstructor(null)", "__t.GetConstructors()", "__t.GetMember(\"x\")", "__t.GetMembers()", "__t.GetNestedType(\"x\")", "__t.GetNestedTypes()", "__t.GetInterface(\"x\")", "__t.GetRuntimeMethod(\"x\", null)", "__t.GetRuntimeMethods()", "__t.GetRuntimeProperty(\"x\")", "__t.GetRuntimeProperties()", "__t.GetRuntimeField(\"x\")", "__t.GetRuntimeFields()", "__t.GetRuntimeEvent(\"x\")", "__t.GetRuntimeEvents()", "__t.GetRuntimeInterfaceMap(null)", "__t.GetTypeInfo()", "__t.MakeArrayType()", "global::System.Array.CreateInstance(__t, 1)", "global::System.Array.CreateInstanceFromArrayType(__t, 1)" })
+    string[] furtherCalls =
+    [
+        "__t.GetConstructor(null)", "__t.GetConstructors()", "__t.GetMember(\"x\")", "__t.GetMembers()",
+        "__t.GetNestedType(\"x\")", "__t.GetNestedTypes()", "__t.GetInterface(\"x\")",
+        "__t.GetRuntimeMethod(\"x\", null)", "__t.GetRuntimeMethods()", "__t.GetRuntimeProperty(\"x\")",
+        "__t.GetRuntimeProperties()", "__t.GetRuntimeField(\"x\")", "__t.GetRuntimeFields()",
+        "__t.GetRuntimeEvent(\"x\")", "__t.GetRuntimeEvents()", "__t.GetRuntimeInterfaceMap(null)",
+        "__t.GetTypeInfo()", "__t.MakeArrayType()", "global::System.Array.CreateInstance(__t, 1)",
+        "global::System.Array.CreateInstanceFromArrayType(__t, 1)",
+    ];
+    foreach (var call in furtherCalls)
     {
-        File.WriteAllText(plantedPath, "internal static class Planted { static void F(System.Type __t) { var __x = " + call + "; } }\n");
+        File.WriteAllText(plantedPath,
+            "internal static class Planted { static void F(System.Type __t) { var __x = " + call + "; } }\n");
         Assert(ReflectionGate.ScanSource(plantedPath) >= 1, "reflection gate planted violation not caught: " + call);
     }
     File.WriteAllText(plantedPath, "internal static class Planted { static void F(System.Collections.Generic.IList<int> __plist, int[] __array) { for (int __i = 0; __i < __array.Length; __i++) __array[__i] = __plist[__i]; } }\n");
@@ -756,49 +767,74 @@ try
     }
     foreach (var name in new[] { "where-select-sum", "where-count", "count-predicate", "any-predicate", "first-predicate", "last-predicate", "min-max", "select-average", "takewhile-count", "skip-take-sum", "aggregate", "minby-array", "maxby-items", "sum-int-selector-array", "sum-double-selector-list", "average-decimal-selector", "min-long-selector-array", "sum-where-double-list", "average-where-int-list", "min-select-float" })
         Assert(rewrittenMeasure[name].Bytes == 0, $"scalar fixture {name} must be allocation-free in generated code, got {Fraction(rewrittenMeasure[name].Bytes)} bytes/op");
-    // The reflection gate (LINQ-24). Controlled: every runtime assembly the project ships. Every project under src is named here, as controlled or as not controlled with the reason; one that is neither fails the gate.
     var controlled = new (string Assembly, string Project)[]
     {
         ("Linq.Lite", "src/Linq.Lite/Linq.Lite.csproj"),
         ("Linq.Lite.Contracts", "src/Linq.Lite.Contracts/Linq.Lite.Contracts.csproj"),
-        ("Linq.Lite.Providers.InMemory.Plans", "src/Linq.Lite.Providers.InMemory.Plans/Linq.Lite.Providers.InMemory.Plans.csproj"),
+        ("Linq.Lite.Providers.InMemory.Plans",
+            "src/Linq.Lite.Providers.InMemory.Plans/Linq.Lite.Providers.InMemory.Plans.csproj"),
         ("Linq.Lite.Providers.InMemory", "src/Linq.Lite.Providers.InMemory/Linq.Lite.Providers.InMemory.csproj"),
         ("Neemle.LinqLite", "src/Runtime/Runtime.csproj"),
     };
+    var runtimeNames = controlled.Select(c => c.Assembly).ToArray();
     const string treeName = "Linq.Lite.Providers.InMemory.Tree";
     const string treeProject = "src/Linq.Lite.Providers.InMemory.Tree/Linq.Lite.Providers.InMemory.Tree.csproj";
     string[] notControlled =
     [
-        "src/Core/Core.csproj", "src/Roslyn/Roslyn.csproj", "src/Emit/Emit.csproj", // run inside the compiler and the rewrite tool; packed under analyzers/
-        "src/Linq.Lite.Build/Linq.Lite.Build.csproj", // the rewrite host, a build tool
-        "src/Package/Package.csproj", // no code
-        treeProject, // JIT-only IQueryable compatibility, not part of the AOT path
+        "src/Core/Core.csproj", "src/Roslyn/Roslyn.csproj", "src/Emit/Emit.csproj",
+        "src/Linq.Lite.Build/Linq.Lite.Build.csproj", "src/Package/Package.csproj", treeProject,
     ];
-    // What the package may hold besides controlled assemblies: these compile-time assemblies under analyzers/dotnet/cs, and this dependency, whose assembly is not scanned.
     string[] compileTime = ["Neemle.LinqLite.Core", "Neemle.LinqLite.Roslyn", "Neemle.LinqLite.Emit"];
     string[] unscannedDependencies = ["Neemle.CSharpComposer"];
-    var sourceProjects = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.csproj", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).Order(StringComparer.Ordinal).ToArray();
+    var sourceProjects = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.csproj", SearchOption.AllDirectories)
+        .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).Order(StringComparer.Ordinal).ToArray();
     var namedProjects = controlled.Select(c => c.Project).Concat(notControlled).Order(StringComparer.Ordinal).ToArray();
-    Assert(sourceProjects.SequenceEqual(namedProjects), $"reflection gate: a project under src is neither controlled nor excluded, or a named one is gone: [{string.Join(", ", sourceProjects.Except(namedProjects))}] [{string.Join(", ", namedProjects.Except(sourceProjects))}]");
-    // The analyzers of the shipped projects and the consumer sample arrive through their own lock files (an implicit package reference, which the stage's lock-file check does not see).
+    var unnamedProjects = string.Join(", ", sourceProjects.Except(namedProjects));
+    var goneProjects = string.Join(", ", namedProjects.Except(sourceProjects));
+    Assert(sourceProjects.SequenceEqual(namedProjects),
+        "reflection gate: a project under src is neither controlled nor excluded, or a named one is gone: "
+        + $"[{unnamedProjects}] [{goneProjects}]");
     var analyzed = controlled.Select(c => Path.GetDirectoryName(c.Project)!).Append("tests/ConsumerSample").ToArray();
     foreach (var directory in analyzed)
     {
         var lockFile = Path.Combine(root, directory, "packages.lock.json");
-        Assert(File.Exists(lockFile) && File.ReadAllText(lockFile).Contains("\"Microsoft.NET.ILLink.Tasks\"", StringComparison.Ordinal), $"{directory}: no packages.lock.json that pins Microsoft.NET.ILLink.Tasks");
+        var pinned = File.Exists(lockFile)
+            && File.ReadAllText(lockFile).Contains("\"Microsoft.NET.ILLink.Tasks\"", StringComparison.Ordinal);
+        Assert(pinned, $"{directory}: no packages.lock.json that pins Microsoft.NET.ILLink.Tasks");
     }
 
     var gateDirectory = Path.Combine(Path.GetTempPath(), "linqlite-reflection-gate-" + Guid.NewGuid().ToString("N"));
-    // The command of the lint and production containers is the stage tool the runner mounts at /tool: it copies /source
-    // over /work and builds Linq.Lite.slnx. The gate and the analyzer control run it on this working copy, which has
-    // every file of the build configuration (root props and targets, global.json, NuGet configuration) exactly as a
-    // stage container has it.
     const string stageTool = "/tool/RunnerTools.cs";
     Assert(root == "/work" && Directory.Exists("/source") && File.Exists(stageTool),
         "the gate and the analyzer control run only in a stage container of the runner (/source, /work, /tool)");
-    // The one runtime asset of the package: the assembly that the code emitted into a consumer's application
-    // references.
     const string runtimeAsset = "lib/net10.0/Neemle.LinqLite.dll";
+    const string memberProject = """
+        <Project Sdk="Microsoft.NET.Sdk">
+          <PropertyGroup>
+            <TargetFramework>net10.0</TargetFramework>
+            <NuGetAudit>false</NuGetAudit>
+          </PropertyGroup>
+        </Project>
+        """;
+    const string memberSource = """
+        using System;
+        using System.Linq.Expressions;
+        using System.Reflection;
+        public class Mutant
+        {
+            public object[] M(string name, Type type) => new object[]
+            {
+                typeof(string).GetMethod("ToString"),
+                Type.GetType(name),
+                Expression.Lambda<Func<int>>(Expression.Constant(1)).Compile(),
+                type.MakeArrayType(),
+                Array.CreateInstance(type, 1),
+                Array.CreateInstanceFromArrayType(type, 1),
+                type.GetRuntimeMethods(),
+                type.GetTypeInfo(),
+            };
+        }
+        """;
     string StageOutput(string project, string assembly) =>
         Path.Combine(root, Path.GetDirectoryName(project)!, "bin/Release/net10.0", assembly + ".dll");
     (int ExitCode, string Stdout, string Stderr) RunStage(string stage)
@@ -809,14 +845,15 @@ try
     }
     string StageRuntimePath() => StageOutput("src/Runtime/Runtime.csproj", "Neemle.LinqLite");
     string HashOf(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+    List<string> ScanPackageFindings(string package) =>
+        ReflectionGate.ScanPackage(package, runtimeNames, compileTime, unscannedDependencies, runtimeAsset);
     (List<string> Findings, string Package) PackFindings(string name, string stageRuntimeHash)
     {
         var packages = Path.Combine(gateDirectory, name);
         Run(0, "pack", Path.Combine(root, "src/Package/Package.csproj"), "-c", "Release", "-nologo", "--no-restore",
             "--no-build", "-p:BuildProjectReferences=false", "-p:NuGetAudit=false", "-o", packages);
         var package = Directory.GetFiles(packages, "*.nupkg").Single();
-        var findings = ReflectionGate.ScanPackage(package, controlled.Select(c => c.Assembly).ToArray(), compileTime,
-            unscannedDependencies, runtimeAsset);
+        var findings = ScanPackageFindings(package);
         using var archive = ZipFile.OpenRead(package);
         if (archive.GetEntry(runtimeAsset) is { } packed)
         {
@@ -869,33 +906,44 @@ try
         findings.AddRange(packed.Findings);
         return (findings, packed.Package);
     }
-    try
+    string[] GeneratedSources()
+    {
+        var shardOutputs = Directory.Exists(artifacts)
+            ? Directory.EnumerateFiles(artifacts, "*.rewritten.cs", SearchOption.AllDirectories) : [];
+        var sampleOutputs = Directory.EnumerateFiles(
+            Path.Combine(root, "tests/ConsumerSample/obj"), "*.rewritten.cs", SearchOption.AllDirectories);
+        var files = shardOutputs.Concat(sampleOutputs).ToArray();
+        Assert(files.Length > 0, "no rewritten sources found");
+        return files;
+    }
+    void AssertReportsExactly(IEnumerable<string> reported, string[] expected, string situation) =>
+        Assert(reported.SequenceEqual(expected), situation + ": the gate must report exactly\n"
+            + string.Join("\n", expected) + "\nbut reported\n" + string.Join("\n", reported));
+    string ScanStageOutput()
     {
         var (findings, package) = StageFindings("gate");
         var treePath = StageOutput(treeProject, treeName);
         Assert(File.Exists(treePath), "the production stage did not produce " + treePath);
         var treeBanned = ReflectionGate.ScanAssembly(treePath).Count;
-        Console.WriteLine($"REFLECTION-GATE EXCLUDED: {treeName}: JIT-only IQueryable compatibility uses Expression/Queryable; banned-references={treeBanned}");
+        Console.WriteLine($"REFLECTION-GATE EXCLUDED: {treeName}: JIT-only IQueryable compatibility uses "
+            + $"Expression/Queryable; banned-references={treeBanned}");
         Assert(treeBanned == 0, "tree assembly contains banned reflection member discovery");
-        // The sources rewritten by the corpus shards and the fixtures are scanned in their own jobs (the shard and fixtures slices); this job scans the ones of the projects it builds, and those of artifacts when present (a one-process run).
-        var generatedFiles = (Directory.Exists(artifacts) ? Directory.EnumerateFiles(artifacts, "*.rewritten.cs", SearchOption.AllDirectories) : [])
-            .Concat(Directory.EnumerateFiles(Path.Combine(root, "tests/ConsumerSample/obj"), "*.rewritten.cs", SearchOption.AllDirectories)).ToArray();
-        Assert(generatedFiles.Length > 0, "no rewritten sources found");
-        var banned = findings.Count + generatedFiles.Sum(ReflectionGate.ScanSource);
-        Console.WriteLine($"REFLECTION-GATE: scanned={controlled.Length} ({string.Join(", ", controlled.Select(c => c.Assembly))}) package={Path.GetFileName(package)} banned-references={banned}");
+        var banned = findings.Count + GeneratedSources().Sum(ReflectionGate.ScanSource);
+        Console.WriteLine($"REFLECTION-GATE: scanned={controlled.Length} ({string.Join(", ", runtimeNames)}) "
+            + $"package={Path.GetFileName(package)} banned-references={banned}");
         Assert(banned == 0, "reflection gate found banned references\n" + string.Join("\n", findings));
-
+        return package;
+    }
+    void RuntimeAssetChangedControl()
+    {
         var swapped = SwappedFindings();
-        string[] expectedSwap = [$"package: {runtimeAsset} is not what the production stage built"];
-        Console.WriteLine(
-            $"REFLECTION-GATE NEGATIVE CONTROL (runtime asset changed after the stage): findings={swapped.Count}");
-        Assert(swapped.SequenceEqual(expectedSwap),
-            "the runtime asset was changed between the stage and the package: the gate must report exactly\n"
-            + string.Join("\n", expectedSwap) + "\nbut reported\n" + string.Join("\n", swapped));
-
-        // Negative control through the stage itself: reflection that the analyzers accept (a call on a type token,
-        // which they resolve) is planted in Runtime and built by the production stage. It must be found in the build
-        // output and in the package.
+        Console.WriteLine("REFLECTION-GATE NEGATIVE CONTROL (runtime asset changed after the stage): "
+            + $"findings={swapped.Count}");
+        AssertReportsExactly(swapped, [$"package: {runtimeAsset} is not what the production stage built"],
+            "the runtime asset was changed between the stage and the package");
+    }
+    void RuntimePlantedControl()
+    {
         var plantedFile = Path.Combine(root, "src/Runtime/LinqLiteReflectionPlanted.cs");
         File.WriteAllText(plantedFile, "public static class LinqLiteReflectionPlanted\n{\n"
             + "    public static object Find() => typeof(string).GetMethod(\"ToString\", System.Type.EmptyTypes)!;\n"
@@ -907,62 +955,87 @@ try
             .SelectMany(reference => new[] { "Neemle.LinqLite: " + reference, $"package: {runtimeAsset}: {reference}" })
             .Order(StringComparer.Ordinal).ToArray();
         Console.WriteLine($"REFLECTION-GATE NEGATIVE CONTROL (Runtime): banned-references={caught.Count}");
-        Assert(caught.Order(StringComparer.Ordinal).SequenceEqual(expected),
-            "reflection planted in Runtime: the gate must report exactly\n" + string.Join("\n", expected)
-            + "\nbut reported\n" + string.Join("\n", caught));
-
-        // Negative control of the package comparison: a compile-time assembly put where a consumer's application would load it.
+        AssertReportsExactly(caught.Order(StringComparer.Ordinal), expected, "reflection planted in Runtime");
+    }
+    void MisplacedAssemblyControl(string package)
+    {
         var widened = Path.Combine(gateDirectory, "widened.nupkg");
         File.Copy(package, widened);
         const string misplaced = "lib/net10.0/Neemle.LinqLite.Core.dll";
         using (var archive = ZipFile.Open(widened, ZipArchiveMode.Update))
             archive.CreateEntryFromFile(StageOutput("src/Core/Core.csproj", "Neemle.LinqLite.Core"), misplaced);
-        var runtimeNames = controlled.Select(c => c.Assembly).ToArray();
-        var unmatched = ReflectionGate.ScanPackage(widened, runtimeNames, compileTime, unscannedDependencies,
-            runtimeAsset);
-        Assert(unmatched.Any(f => f.StartsWith($"package: {misplaced} is a runtime assembly outside the controlled set", StringComparison.Ordinal)), "package comparison accepted a compile-time assembly under lib/\n" + string.Join("\n", unmatched));
-
-        // Negative control of the runtime asset: the shipped assembly moved out of lib/net10.0 (where a consumer's
-        // build takes it from), put under another framework folder, or removed; each package must be refused.
+        var unmatched = ScanPackageFindings(widened);
+        var outside = $"package: {misplaced} is a runtime assembly outside the controlled set";
+        Assert(unmatched.Any(f => f.StartsWith(outside, StringComparison.Ordinal)),
+            "package comparison accepted a compile-time assembly under lib/\n" + string.Join("\n", unmatched));
+    }
+    void CopyEntry(ZipArchive archive, ZipArchiveEntry entry, string name)
+    {
+        using var bytes = new MemoryStream();
+        using (var stream = entry.Open()) stream.CopyTo(bytes);
+        using var moved = archive.CreateEntry(name).Open();
+        moved.Write(bytes.ToArray());
+    }
+    List<string> MovedAssetFindings(string package, string move, int index)
+    {
+        var variant = Path.Combine(gateDirectory, $"asset-{index}.nupkg");
+        File.Copy(package, variant);
+        using (var archive = ZipFile.Open(variant, ZipArchiveMode.Update))
+        {
+            var entry = archive.GetEntry(runtimeAsset);
+            Assert(entry is not null, "the produced package has no " + runtimeAsset);
+            if (move.Length > 0) CopyEntry(archive, entry!, move);
+            entry!.Delete();
+        }
+        return ScanPackageFindings(variant);
+    }
+    void RuntimeAssetControl(string package)
+    {
         string[] assetMoves = ["analyzers/dotnet/cs/Neemle.LinqLite.dll", "lib/net9.0/Neemle.LinqLite.dll", ""];
         for (var i = 0; i < assetMoves.Length; i++)
         {
-            var variant = Path.Combine(gateDirectory, $"asset-{i}.nupkg");
-            File.Copy(package, variant);
-            using (var archive = ZipFile.Open(variant, ZipArchiveMode.Update))
-            {
-                var entry = archive.GetEntry(runtimeAsset);
-                Assert(entry is not null, "the produced package has no " + runtimeAsset);
-                if (assetMoves[i].Length > 0)
-                {
-                    using var bytes = new MemoryStream();
-                    using (var stream = entry!.Open()) stream.CopyTo(bytes);
-                    using var moved = archive.CreateEntry(assetMoves[i]).Open();
-                    moved.Write(bytes.ToArray());
-                }
-                entry!.Delete();
-            }
             var label = assetMoves[i].Length > 0 ? "moved to " + assetMoves[i] : "removed";
-            var refused = ReflectionGate.ScanPackage(variant, runtimeNames, compileTime, unscannedDependencies,
-                runtimeAsset);
+            var refused = MovedAssetFindings(package, assetMoves[i], i);
             Console.WriteLine($"REFLECTION-GATE NEGATIVE CONTROL (runtime asset {label}): findings={refused.Count}");
-            Assert(refused.Any(f => f.StartsWith($"package: no runtime asset {runtimeAsset}",
-                    StringComparison.Ordinal)),
+            var expectedPrefix = $"package: no runtime asset {runtimeAsset}";
+            Assert(refused.Any(f => f.StartsWith(expectedPrefix, StringComparison.Ordinal)),
                 $"package comparison accepted the runtime asset {label}\n" + string.Join("\n", refused));
         }
-
-        // Negative control of the member list: one assembly that uses each construct; the scan must name exactly these references, so that no entry of the list can be dropped.
+    }
+    void MemberControl()
+    {
         var mutant = Path.Combine(gateDirectory, "members");
         Directory.CreateDirectory(mutant);
-        File.WriteAllText(Path.Combine(mutant, "Mutant.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup></Project>");
-        File.WriteAllText(Path.Combine(mutant, "Mutant.cs"), "using System; using System.Linq.Expressions; using System.Reflection; public class Mutant { public object[] M(string name, Type type) => new object[] { typeof(string).GetMethod(\"ToString\"), Type.GetType(name), Expression.Lambda<Func<int>>(Expression.Constant(1)).Compile(), type.MakeArrayType(), Array.CreateInstance(type, 1), Array.CreateInstanceFromArrayType(type, 1), type.GetRuntimeMethods(), type.GetTypeInfo() }; }");
+        File.WriteAllText(Path.Combine(mutant, "Mutant.csproj"), memberProject);
+        File.WriteAllText(Path.Combine(mutant, "Mutant.cs"), memberSource);
         Run(0, "build", Path.Combine(mutant, "Mutant.csproj"));
-        var reported = ReflectionGate.ScanAssembly(Path.Combine(mutant, "bin/Debug/net10.0/Mutant.dll")).Distinct().Order(StringComparer.Ordinal).ToArray();
-        var planned = new[] { "System.Type::GetMethod", "System.Type::GetType", "System.Linq.Expressions.Expression`1::Compile", "System.Type::MakeArrayType", "System.Array::CreateInstance", "System.Array::CreateInstanceFromArrayType", "System.Reflection.RuntimeReflectionExtensions::GetRuntimeMethods", "System.Reflection.IntrospectionExtensions::GetTypeInfo" }.Order(StringComparer.Ordinal).ToArray();
+        var reported = ReflectionGate.ScanAssembly(Path.Combine(mutant, "bin/Debug/net10.0/Mutant.dll"))
+            .Distinct().Order(StringComparer.Ordinal).ToArray();
+        var planned = new[]
+        {
+            "System.Type::GetMethod", "System.Type::GetType", "System.Linq.Expressions.Expression`1::Compile",
+            "System.Type::MakeArrayType", "System.Array::CreateInstance", "System.Array::CreateInstanceFromArrayType",
+            "System.Reflection.RuntimeReflectionExtensions::GetRuntimeMethods",
+            "System.Reflection.IntrospectionExtensions::GetTypeInfo",
+        }.Order(StringComparer.Ordinal).ToArray();
         Console.WriteLine($"REFLECTION-GATE NEGATIVE CONTROL: banned-references={reported.Length}");
-        Assert(reported.SequenceEqual(planned), "reflection gate member control: reported [" + string.Join(", ", reported) + "]");
+        Assert(reported.SequenceEqual(planned),
+            "reflection gate member control: reported [" + string.Join(", ", reported) + "]");
     }
-    finally { if (Directory.Exists(gateDirectory)) Directory.Delete(gateDirectory, true); }
+    void RunReflectionGate()
+    {
+        try
+        {
+            var package = ScanStageOutput();
+            RuntimeAssetChangedControl();
+            RuntimePlantedControl();
+            MisplacedAssemblyControl(package);
+            RuntimeAssetControl(package);
+            MemberControl();
+        }
+        finally { if (Directory.Exists(gateDirectory)) Directory.Delete(gateDirectory, true); }
+    }
+    RunReflectionGate();
     Phase("provider builds, efficiency measurement and reflection gate");
 
     string[][] groups =
@@ -990,19 +1063,26 @@ try
     ];
     string[] warningProperties =
         ["NoWarn", "WarningsNotAsErrors", "TreatWarningsAsErrors", "ILLinkTreatWarningsAsErrors"];
+    string[] configItems = ["GlobalAnalyzerConfigFiles", "EditorConfigFiles"];
     var trimOrAotCode = new Regex(@"^IL[23]\d{3}$", RegexOptions.IgnoreCase);
     var severityLowered = new Regex(
         @"^\s*dotnet_(?:diagnostic\.IL\w*|analyzer_diagnostic(?:\.category-\w*(?:trim|aot|single)\w*)?)"
         + @"\.severity\s*=\s*(?:none|silent|suggestion)\b", RegexOptions.IgnoreCase | RegexOptions.Multiline);
 
-    Dictionary<string, string> Evaluated(string project, string configuration, params string[] overrides)
+    string[] ItemFiles(JsonElement items) => configItems.Where(name => items.TryGetProperty(name, out _))
+        .SelectMany(name => items.GetProperty(name).EnumerateArray())
+        .Select(item => item.GetProperty("FullPath").GetString()!).Distinct().ToArray();
+    EvaluatedProject Evaluated(string project, string configuration, params string[] overrides)
     {
         var result = ProcessDotnet(["msbuild", project, "-nologo", $"-p:Configuration={configuration}", .. overrides,
-            "-getProperty:" + string.Join(",", warningProperties)]);
+            "-getProperty:" + string.Join(",", warningProperties), "-getItem:" + string.Join(",", configItems)]);
         Assert(result.ExitCode == 0, $"cannot evaluate {project} ({configuration})\n{result.Stdout}\n{result.Stderr}");
         using var json = JsonDocument.Parse(result.Stdout);
         var values = json.RootElement.GetProperty("Properties");
-        return warningProperties.ToDictionary(name => name, name => values.GetProperty(name).GetString() ?? "");
+        var properties = warningProperties.ToDictionary(
+            name => name, name => values.GetProperty(name).GetString() ?? "");
+        var files = json.RootElement.TryGetProperty("Items", out var items) ? ItemFiles(items) : [];
+        return (properties, files);
     }
     List<string> Suppressions(IReadOnlyDictionary<string, string> properties)
     {
@@ -1033,17 +1113,24 @@ try
         files.AddRange(Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(IsConfigFile));
         return files.Where(File.Exists).Distinct().ToList();
     }
+    List<string> LoweringFiles(IEnumerable<string> files) => files.Distinct()
+        .Where(file => File.Exists(file) && severityLowered.IsMatch(File.ReadAllText(file)))
+        .Select(file => $"{Path.GetRelativePath(root, file)}: lowers a trim or AOT diagnostic severity").ToList();
     List<string> ConfigurationFindings()
     {
         var findings = new List<string>();
         foreach (var directory in analyzed)
         {
             var project = $"{directory}/{Path.GetFileName(directory)}.csproj";
+            var files = ConfigFiles(directory);
             foreach (var configuration in new[] { "Debug", "Release" })
-                findings.AddRange(Suppressions(Evaluated(project, configuration))
+            {
+                var evaluated = Evaluated(project, configuration);
+                findings.AddRange(Suppressions(evaluated.Properties)
                     .Select(problem => $"{project} ({configuration}): {problem}"));
-            findings.AddRange(ConfigFiles(directory).Where(file => severityLowered.IsMatch(File.ReadAllText(file)))
-                .Select(file => $"{Path.GetRelativePath(root, file)}: lowers a trim or AOT diagnostic severity"));
+                files.AddRange(evaluated.ConfigFiles);
+            }
+            findings.AddRange(LoweringFiles(files));
         }
         return findings;
     }
@@ -1082,6 +1169,40 @@ try
         return [.. lowered.Where(text => !severityLowered.IsMatch(text)).Select(text => $"severity accepted: {text}"),
             .. kept.Where(text => severityLowered.IsMatch(text)).Select(text => $"severity refused: {text}")];
     }
+    List<string> ListedConfigFindings()
+    {
+        var directory = Directory.CreateTempSubdirectory("linqlite-config-control-").FullName;
+        try
+        {
+            var files = new[] { "quiet.globalconfig", "kept.globalconfig" }
+                .Select(name => Path.Combine(directory, name)).ToArray();
+            File.WriteAllText(files[0], "is_global = true\ndotnet_diagnostic.IL2077.severity = none\n");
+            File.WriteAllText(files[1], "is_global = true\ndotnet_diagnostic.CA1000.severity = none\n");
+            var items = string.Concat(files.Select(file => $"<GlobalAnalyzerConfigFiles Include=\"{file}\" />"));
+            var injected = Path.Combine(directory, "inject.targets");
+            File.WriteAllText(injected, $"<Project><ItemGroup>{items}</ItemGroup></Project>");
+            var evaluated = Evaluated("src/Linq.Lite/Linq.Lite.csproj", "Release",
+                $"-p:CustomAfterMicrosoftCommonTargets={injected}");
+            return LoweringFiles(evaluated.ConfigFiles);
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+    void ConfigurationControls()
+    {
+        var configurationFindings = ConfigurationFindings();
+        Assert(configurationFindings.Count == 0,
+            "trim and AOT diagnostics are suppressed or not errors\n" + string.Join("\n", configurationFindings));
+        var controlProblems = SuppressionControls().Concat(SeverityControls()).ToList();
+        Assert(controlProblems.Count == 0, "the suppression check is wrong\n" + string.Join("\n", controlProblems));
+        var noWarned = Evaluated("src/Linq.Lite/Linq.Lite.csproj", "Release", "-p:NoWarn=IL2067");
+        var hidden = Suppressions(noWarned.Properties);
+        Console.WriteLine($"AOT-CONFIG-CONTROL: evaluated project with NoWarn=IL2067: findings={hidden.Count}");
+        Assert(hidden.SequenceEqual(["NoWarn holds IL2067"]), "the evaluated configuration hides NoWarn=IL2067");
+        var listed = ListedConfigFindings();
+        Console.WriteLine($"AOT-CONFIG-CONTROL: config files added to the project by item: findings={listed.Count}");
+        Assert(listed.Count == 1 && listed[0].Contains("/quiet.globalconfig: ", StringComparison.Ordinal),
+            "the files listed by items must give exactly the one that lowers IL2077\n" + string.Join("\n", listed));
+    }
     string PlantedPath(string directory, PlantedFamily family) => Path.Combine(root, directory, family.Class + ".cs");
     string? PlantedMiss(string[] lines, string directory, PlantedFamily family)
     {
@@ -1113,21 +1234,17 @@ try
         }
         finally { foreach (var (directory, family) in planted) File.Delete(PlantedPath(directory, family)); }
     }
+    void StageControls()
+    {
+        var rejections = new List<string>();
+        foreach (var stage in new[] { "lint", "production" })
+            foreach (var group in groups) rejections.AddRange(PlantedRejections(stage, group));
+        Assert(rejections.Count == 0, "a stage did not reject every planted analyzer violation\n"
+            + string.Join("\n", rejections));
+    }
 
-    var configurationFindings = ConfigurationFindings();
-    Assert(configurationFindings.Count == 0,
-        "trim and AOT diagnostics are suppressed or not errors\n" + string.Join("\n", configurationFindings));
-    var controlProblems = SuppressionControls().Concat(SeverityControls()).ToList();
-    Assert(controlProblems.Count == 0, "the suppression check is wrong\n" + string.Join("\n", controlProblems));
-    var hidden = Suppressions(Evaluated("src/Linq.Lite/Linq.Lite.csproj", "Release", "-p:NoWarn=IL2067"));
-    Console.WriteLine($"AOT-CONFIG-CONTROL: evaluated project with NoWarn=IL2067: findings={hidden.Count}");
-    Assert(hidden.SequenceEqual(["NoWarn holds IL2067"]), "the evaluated configuration hides NoWarn=IL2067");
-
-    var rejections = new List<string>();
-    foreach (var stage in new[] { "lint", "production" })
-        foreach (var group in groups) rejections.AddRange(PlantedRejections(stage, group));
-    Assert(rejections.Count == 0, "a stage did not reject every planted analyzer violation\n"
-        + string.Join("\n", rejections));
+    ConfigurationControls();
+    StageControls();
     Phase("analyzer control through the lint and production stages");
     }
     Console.WriteLine("PASS: slice " + slice + (whole ? " (fixtures, every corpus shard, gate, strict-set, probe, measure" + (runAudit ? ", audit" : "") + ")" : ""));
@@ -1152,18 +1269,23 @@ static class ReflectionGate
     {
         "GetType", "MakeGenericType", "GetMethod", "GetMethods", "GetField", "GetFields", "GetProperty", "GetProperties",
         "InvokeMember", "GetInterfaces", "GetInterface", "GetGenericTypeDefinition", "GetGenericArguments",
-        "GetMember", "GetMembers", "GetConstructor", "GetConstructors", "GetNestedType", "GetNestedTypes", "GetTypeHandle", "MakeArrayType"
+        "GetMember", "GetMembers", "GetConstructor", "GetConstructors", "GetNestedType", "GetNestedTypes",
+        "GetTypeHandle", "MakeArrayType"
     };
+    private static readonly HashSet<(string Type, string Member)> BannedMembers = new()
+    {
+        ("System.Object", "GetType"), ("System.Array", "CreateInstance"),
+        ("System.Array", "CreateInstanceFromArrayType"), ("System.Delegate", "DynamicInvoke"),
+        ("System.MulticastDelegate", "DynamicInvoke"),
+    };
+    private static bool ReflectionMember(string type, string member) =>
+        type.StartsWith("System.Reflection.", StringComparison.Ordinal)
+        && !(member == ".ctor" && AssemblyAttributes.Contains(type["System.Reflection.".Length..]));
     private static bool Banned(string type, string member) =>
-        (type.StartsWith("System.Reflection.", StringComparison.Ordinal) &&
-         !(member == ".ctor" && AssemblyAttributes.Contains(type["System.Reflection.".Length..]))) ||
-        type == "System.Activator" ||
-        (type == "System.Object" && member == "GetType") ||
-        (type == "System.Type" && TypeDiscovery.Contains(member)) ||
-        (type == "System.Array" && member is "CreateInstance" or "CreateInstanceFromArrayType") ||
-        (type.StartsWith("System.Linq.Expressions.", StringComparison.Ordinal) && member == "Compile") ||
-        type.StartsWith("Microsoft.CSharp.RuntimeBinder.", StringComparison.Ordinal) ||
-        (type is "System.Delegate" or "System.MulticastDelegate" && member == "DynamicInvoke");
+        ReflectionMember(type, member) || type == "System.Activator" || BannedMembers.Contains((type, member))
+        || (type == "System.Type" && TypeDiscovery.Contains(member))
+        || (type.StartsWith("System.Linq.Expressions.", StringComparison.Ordinal) && member == "Compile")
+        || type.StartsWith("Microsoft.CSharp.RuntimeBinder.", StringComparison.Ordinal);
 
     public static bool ReferencesAssembly(string path, string name)
     {
@@ -1181,7 +1303,6 @@ static class ReflectionGate
         return reader.GetString(reader.GetAssemblyDefinition().Name);
     }
 
-    // The banned member references of an assembly, as Type::Member.
     public static List<string> ScanAssembly(string path)
     {
         using var stream = File.OpenRead(path);
@@ -1200,10 +1321,6 @@ static class ReflectionGate
         return found;
     }
 
-    // A produced package. The named compile-time assemblies under analyzers/dotnet/cs are left out; every other
-    // assembly must be a controlled one, must sit in the directory of the runtime asset, and its packed bytes are
-    // scanned. The package must hold the assembly the asset names AT the path `asset` (a copy elsewhere is no runtime
-    // asset: a consumer's build takes the assembly from lib/<framework>), and may depend only on the named packages.
     public static List<string> ScanPackage(string package, string[] controlled, string[] compileTime,
         string[] dependencies, string asset)
     {
@@ -1212,27 +1329,54 @@ static class ReflectionGate
         var assetDirectory = asset[..(asset.LastIndexOf('/') + 1)];
         string? held = null;
         using var archive = ZipFile.OpenRead(package);
-        foreach (var entry in archive.Entries.Where(e => e.FullName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || e.FullName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
+        foreach (var entry in archive.Entries.Where(IsAssembly))
         {
-            var extracted = Path.GetTempFileName();
-            try
-            {
-                entry.ExtractToFile(extracted, true);
-                var name = AssemblyName(extracted);
-                if (entry.FullName == asset) held = name;
-                if (entry.FullName.StartsWith("analyzers/dotnet/cs/", StringComparison.Ordinal) && compileTime.Contains(name)) continue;
-                if (!controlled.Contains(name)) { findings.Add($"package: {entry.FullName} is a runtime assembly outside the controlled set"); continue; }
-                if (!entry.FullName.StartsWith(assetDirectory, StringComparison.Ordinal))
-                    findings.Add($"package: {entry.FullName} is a controlled assembly outside {assetDirectory}");
-                findings.AddRange(ScanAssembly(extracted).Select(reference => $"package: {entry.FullName}: {reference}"));
-            }
-            finally { File.Delete(extracted); }
+            var (name, scanned) = ScanEntry(entry, controlled, compileTime, assetDirectory);
+            if (entry.FullName == asset) held = name;
+            findings.AddRange(scanned);
         }
         if (held != assetName) findings.Add($"package: no runtime asset {asset} holding the assembly {assetName}");
-        using var nuspec = archive.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase)).Open();
-        foreach (var dependency in XDocument.Load(nuspec).Descendants().Where(e => e.Name.LocalName == "dependency").Select(e => (string?)e.Attribute("id") ?? "").Distinct())
-            if (!dependencies.Contains(dependency)) findings.Add($"package: unexpected dependency {dependency}");
+        findings.AddRange(UnexpectedDependencies(archive, dependencies));
         return findings;
+    }
+
+    private static bool IsAssembly(ZipArchiveEntry entry) =>
+        entry.FullName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+        || entry.FullName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+
+    private static (string Name, List<string> Findings) ScanEntry(
+        ZipArchiveEntry entry, string[] controlled, string[] compileTime, string assetDirectory)
+    {
+        var extracted = Path.GetTempFileName();
+        try
+        {
+            entry.ExtractToFile(extracted, true);
+            var name = AssemblyName(extracted);
+            var findings = new List<string>();
+            if (entry.FullName.StartsWith("analyzers/dotnet/cs/", StringComparison.Ordinal)
+                && compileTime.Contains(name)) return (name, findings);
+            if (!controlled.Contains(name))
+                findings.Add($"package: {entry.FullName} is a runtime assembly outside the controlled set");
+            else
+            {
+                if (!entry.FullName.StartsWith(assetDirectory, StringComparison.Ordinal))
+                    findings.Add($"package: {entry.FullName} is a controlled assembly outside {assetDirectory}");
+                findings.AddRange(
+                    ScanAssembly(extracted).Select(reference => $"package: {entry.FullName}: {reference}"));
+            }
+            return (name, findings);
+        }
+        finally { File.Delete(extracted); }
+    }
+
+    private static List<string> UnexpectedDependencies(ZipArchive archive, string[] allowed)
+    {
+        var nuspec = archive.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase));
+        using var stream = nuspec.Open();
+        var dependencies = XDocument.Load(stream).Descendants().Where(e => e.Name.LocalName == "dependency")
+            .Select(e => (string?)e.Attribute("id") ?? "").Distinct();
+        return dependencies.Where(id => !allowed.Contains(id)).Select(id => $"package: unexpected dependency {id}")
+            .ToList();
     }
 
     private static string TypeName(MetadataReader reader, EntityHandle handle)
@@ -1247,18 +1391,42 @@ static class ReflectionGate
         return "";
     }
 
+    private static readonly string[] SourceNames =
+    [
+        "GetType", "GetTypeHandle", "MakeGenericType", "MakeGenericMethod", "GetMethod", "GetMethods", "GetField",
+        "GetFields", "GetProperty", "GetProperties", "InvokeMember", "GetInterfaces", "GetGenericTypeDefinition",
+        "GetGenericArguments", "DynamicInvoke", "Compile", "GetConstructor", "GetConstructors", "GetMember",
+        "GetMembers", "GetNestedType", "GetNestedTypes", "GetInterface", "GetRuntimeMethod", "GetRuntimeMethods",
+        "GetRuntimeProperty", "GetRuntimeProperties", "GetRuntimeField", "GetRuntimeFields", "GetRuntimeEvent",
+        "GetRuntimeEvents", "GetRuntimeInterfaceMap", "GetTypeInfo", "MakeArrayType",
+    ];
+    private static readonly string SourcePattern =
+        @"\b(?:System\s*\.\s*Reflection|System\s*\.\s*Activator|Activator\s*\.|"
+        + @"(?:Assembly|MethodInfo|PropertyInfo|FieldInfo|ConstructorInfo|BindingFlags)\s*\.|dynamic\b|"
+        + $@"(?:{string.Join('|', SourceNames)})\s*\(|Array\s*\.\s*CreateInstance(?:FromArrayType)?\s*\()";
+    private const string AssemblyAttributeStart = @"\[assembly:\s*(?:global::)?System\.Reflection\.Assembly";
+    private const string IdentityAttribute = AssemblyAttributeStart
+        + @"(?:Company|Configuration|FileVersion|InformationalVersion|Product|Title|Version|Metadata)"
+        + @"Attribute\([^\r\n]*\)\]";
+    private const string AotCompatibleAttribute = AssemblyAttributeStart
+        + @"Metadata\(""(?:IsTrimmable|IsAotCompatible)"",\s*""True""\)\]";
+
     public static int ScanSource(string path)
     {
         var text = File.ReadAllText(path);
-        // Namespace imports and SDK-generated identity annotations do not perform reflection.
         text = Regex.Replace(text, @"(?m)^\s*(?:global\s+)?using\s+System\.Reflection\s*;\s*$", "");
-        text = Regex.Replace(text, @"\[assembly:\s*(?:global::)?System\.Reflection\.Assembly(?:Company|Configuration|FileVersion|InformationalVersion|Product|Title|Version|Metadata)Attribute\([^\r\n]*\)\]", "");
-        // The two lines the SDK writes for IsAotCompatible (without the Attribute suffix); nothing else of that form is exempt.
-        text = Regex.Replace(text, @"\[assembly:\s*(?:global::)?System\.Reflection\.AssemblyMetadata\(""(?:IsTrimmable|IsAotCompatible)"",\s*""True""\)\]", "");
-        var pattern = @"\b(?:System\s*\.\s*Reflection|System\s*\.\s*Activator|Activator\s*\.|(?:Assembly|MethodInfo|PropertyInfo|FieldInfo|ConstructorInfo|BindingFlags)\s*\.|dynamic\b|(?:GetType|GetTypeHandle|MakeGenericType|MakeGenericMethod|GetMethod|GetMethods|GetField|GetFields|GetProperty|GetProperties|InvokeMember|GetInterfaces|GetGenericTypeDefinition|GetGenericArguments|DynamicInvoke|Compile|GetConstructor|GetConstructors|GetMember|GetMembers|GetNestedType|GetNestedTypes|GetInterface|GetRuntimeMethod|GetRuntimeMethods|GetRuntimeProperty|GetRuntimeProperties|GetRuntimeField|GetRuntimeFields|GetRuntimeEvent|GetRuntimeEvents|GetRuntimeInterfaceMap|GetTypeInfo|MakeArrayType)\s*\(|Array\s*\.\s*CreateInstance(?:FromArrayType)?\s*\()";
-        var count = Regex.Matches(text, pattern).Count;
-        foreach (Match match in Regex.Matches(text, pattern)) Console.Error.WriteLine($"REFLECTION-GATE: {path}: {text.Substring(Math.Max(0, match.Index - 50), Math.Min(text.Length - Math.Max(0, match.Index - 50), 160))}");
-        return count;
+        text = Regex.Replace(text, IdentityAttribute, "");
+        text = Regex.Replace(text, AotCompatibleAttribute, "");
+        var matches = Regex.Matches(text, SourcePattern);
+        foreach (Match match in matches)
+            Console.Error.WriteLine($"REFLECTION-GATE: {path}: {Snippet(text, match.Index)}");
+        return matches.Count;
+    }
+
+    private static string Snippet(string text, int index)
+    {
+        var start = Math.Max(0, index - 50);
+        return text.Substring(start, Math.Min(text.Length - start, 160));
     }
 
     private sealed class TypeNames : ISignatureTypeProvider<string, object?>

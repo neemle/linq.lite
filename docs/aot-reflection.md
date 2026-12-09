@@ -24,12 +24,17 @@ build), it evaluates the project with MSBuild, so that imported props and
 targets count, and requires that `NoWarn` and `WarningsNotAsErrors` name no
 `IL2xxx` or `IL3xxx` code and that `TreatWarningsAsErrors` and
 `ILLinkTreatWarningsAsErrors` are `true`. It also reads every `.editorconfig`
-and `.globalconfig` above or below the project (not under `bin` or `obj`) and
-refuses a line that sets an `IL` diagnostic, the trim, AOT or single-file
+and `.globalconfig` above or below the project (not under `bin` or `obj`), and
+every file that MSBuild lists for the project in the items
+`GlobalAnalyzerConfigFiles` and `EditorConfigFiles` (read with `-getItem`,
+wherever the file is: a props file can add one from outside the project tree).
+It refuses a line that sets an `IL` diagnostic, the trim, AOT or single-file
 category, or all analyzer diagnostics to `none`, `silent` or `suggestion`. The
 checks have their own controls: a table of clean and suppressed property sets
-and of configuration lines, and the real project evaluated with
-`-p:NoWarn=IL2067`, which must be reported.
+and of configuration lines, the real project evaluated with
+`-p:NoWarn=IL2067`, which must be reported, and the real project evaluated with
+two `.globalconfig` files added by item from a temporary directory, of which
+exactly the one that lowers `IL2077` must be reported.
 
 The slice then adds four files to each of those projects, one per kind of
 diagnostic: a call of a member that requires unreferenced code (trim, IL2026),
@@ -44,11 +49,16 @@ editorconfig or in one project) turns the control red, and the message names the
 family, the project and the stage.
 
 Limits: the configuration checks see what MSBuild evaluates and what the
-config files say; a target that sets a property while the build runs, a
-`#pragma` or a `SuppressMessage` in a source file, and a diagnostic other than
-the four planted ones that such a target or file lowers, are not seen by them.
-The stage commands themselves are fixed by the runner (`docker/test/runner`),
-which this check runs and does not read.
+config files say; a target that sets a property or adds a config file while the
+build runs, a `#pragma` or a `SuppressMessage` in a source file, and a
+diagnostic other than the four planted ones that such a target or file lowers,
+are not seen by them. A `#pragma warning disable IL...` or an
+`[UnconditionalSuppressMessage]` in a source file of a controlled project hides
+the analyzer finding it names, and the reflection gate does not see it either
+(it has no entry for reflection reached through a framework API such as
+`System.Text.Json` serialization); the gate does not read source for
+suppressions (stated limit R2). The stage commands themselves are fixed by the
+runner (`docker/test/runner`), which this check runs and does not read.
 
 ## JIT-only tree path
 
@@ -104,6 +114,13 @@ refused; the runtime asset moved to `analyzers/dotnet/cs`, put under
 before the package is made must be reported as not what the stage built; one assembly that uses each of
 the member families must be reported with exactly those references; and each
 name of the source pattern has a planted line (`fixtures` slice).
+
+The package that the gate scans is the one it makes itself, from the output of
+the `production` stage with `pack --no-restore --no-build
+-p:BuildProjectReferences=false`. A package made another way (for example a pack
+that builds the project references and so packs a further assembly) is not what
+the gate scanned. No release pack exists yet (LINQ-11): the release process must
+apply the same package check to the package it publishes (stated limit R3).
 
 This targeted denylist and source scan cannot detect every indirect or
 obfuscated reflection path, framework implementation behavior, arbitrary

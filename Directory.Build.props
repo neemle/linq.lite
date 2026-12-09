@@ -24,9 +24,11 @@
     <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
     <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- The analyzers come with the SDK's package Microsoft.NET.ILLink.Tasks; the lock file next to the project pins its content hash and puts it into the offline feed of the stages. -->
+    <!-- The analyzers come with the SDK's package Microsoft.NET.ILLink.Tasks; the lock file next to the project
+         pins its content hash and puts it into the offline feed of the stages. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-    <!-- NU1900 says that the vulnerability data could not be fetched, which is always so in the stage containers (no network); a finding (NU1901 to NU1904) stays an error. -->
+    <!-- NU1900 says that the vulnerability data could not be fetched, which is always so in the stage containers
+         (no network); a finding (NU1901 to NU1904) stays an error. -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1900</WarningsNotAsErrors>
   </PropertyGroup>
 </Project>
