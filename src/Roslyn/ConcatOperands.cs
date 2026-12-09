@@ -121,9 +121,8 @@ public static class ConcatOperands
 
     private static bool Safe(ExpressionSyntax node, ModelQueries model)
     {
-        if (model.Conversion(node).IsUserDefined) return false;
+        if (model.Type(node) is { TypeKind: TypeKind.Dynamic } || model.Conversion(node).IsUserDefined) return false;
         if (node is not CastExpressionSyntax cast) return true;
-        if (model.Type(cast.Expression) is { TypeKind: TypeKind.Dynamic }) return false;
         var target = model.Type(cast);
         return IsNull(cast.Expression) || target != null && Cannot(model.Classify(cast.Expression, target));
     }
