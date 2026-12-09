@@ -1584,15 +1584,16 @@ Compiled on main and are sound: leads of `Skip`, `Take` and `Skip.Take` with lit
 delegate which is null, `Distinct` as the operand, and a `HashSet<T>` or `SortedSet<T>` initializer as the root. None
 is a site of the corpus; each of them is performance only. The lead rule has to win them back: every one of these
 shapes is Compiled again in the group that registers its lead class, each with its measured benchmark row and a
-differential row, and a shape that stays declined is named with the BCL reason. Defects of Compiled sites of the old
-arms that the review of S2 found, identical on main, filed under LINQ-100: LINQ-151 (`ToList` of a lead plus a null
-operand, wrong exception and parameter name) is fixed by group 3b, where the `ToList` program of the lead classes
-replaces the old arm; LINQ-152 (`Skip(1).Concat(b)` with an empty lead) and the first half of LINQ-153 (a `Skip` index
-beyond the length of the operand) belong to the window leads, which `WindowConcatTerminals` serves until row 4, and
-are fixed there (the clamp of the start index) unless a cheaper fix of the old arm is accepted for the planner, which
-is a change of `QueryPlanner*.cs` and no deletion; the second half of LINQ-153 (the `Select` lambda not run for an
-empty operand) is group 3a, with the `Count` and `Any` programs. Each has its differential row red on hosted CI before
-its fix.
+differential row, and a shape that stays declined is named with the BCL reason.
+
+Defects of Compiled sites of the old arms that the review of S2 found, identical on main, and in the scope of this
+item (QA probes P1 to P3 of S2): P1, `ToList` of a lead plus a null operand (wrong exception and parameter name), is
+fixed by group 3b, where the `ToList` program of the lead classes replaces the old arm; P2, `Skip(1).Concat(b)` with
+an empty lead throwing `ArgumentOutOfRangeException` where System.Linq returns the operand, and the first half of P3,
+a `Skip` index beyond the length of the operand, belong to the window leads, which `WindowConcatTerminals` serves
+until row 4, and are fixed there by the clamp of the start index, because an earlier fix is an edit of
+`QueryPlanner*.cs` that is no deletion; the second half of P3, the `Select` lambda not run for an empty operand, is
+group 3a, with the `Count` and `Any` programs. Each has its differential row red on hosted CI before its fix.
 
 ### 10.4 Lanes and who writes what
 
