@@ -21,6 +21,21 @@ internal static class Compilations
         return new Result(tree, compilation.GetSemanticModel(tree), compilation);
     }
 
+    // The source with a second assembly, built here from <paramref name="referenced"/> and referenced under the extern alias <paramref name="alias"/>.
+    internal static Result Referencing(string source, string alias, string referenced)
+    {
+        var tree = CSharpSyntaxTree.ParseText(referenced);
+        var library = CSharpCompilation.Create("referenced", [tree], References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var image = new MemoryStream();
+        var emitted = library.Emit(image);
+        if (!emitted.Success) throw new InvalidOperationException(string.Join("; ", emitted.Diagnostics));
+        var reference = MetadataReference.CreateFromImage(image.ToArray()).WithAliases([alias]);
+        var consumer = CSharpSyntaxTree.ParseText(source);
+        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable);
+        var compilation = CSharpCompilation.Create("probe", [consumer], [.. References, reference], options);
+        return new Result(consumer, compilation.GetSemanticModel(consumer), compilation);
+    }
+
     // The predicate lambda of `a.Count(<predicate>)` in a method that has the parameters a, cap, limit, wide, a ref and an in parameter.
     internal static Result Predicate(string predicate)
     {

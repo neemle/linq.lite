@@ -48,12 +48,63 @@ internal static class ConcatRunTests
         Harness.Require(read.Result is PlanOutOfScope, "2000 Concat calls were read as a plan");
     }
 
-    private static PlanOutcome Read(int calls)
+    internal static void RunWalkBounded()
+    {
+        var visited = 0;
+        var options = new ReadOptions(OverriddenText: _ => { visited++; return null; });
+        var outcome = OnLargeStack(() => Read(20000, options));
+        Harness.Require(outcome is PlanOutOfScope, "20000 Concat calls were read as a plan");
+        Harness.Require(visited <= ConcatLimit.Most + 2,
+            $"the walk of a chain of 20000 Concat calls visited {visited} calls, the limit is {ConcatLimit.Most}");
+    }
+
+    internal static void RunLimitStatic()
+    {
+        var thirty = ReadChain("using System.Linq; public static class C { public static int M(int[] a, int[] b) => "
+            + StaticChain(30) + "; }");
+        Harness.Require(thirty is PlanRead, "30 Concat calls of the static form were not read: " + (thirty as PlanOutOfScope)?.Why);
+        var many = ReadChain("using System.Linq; public static class C { public static int M(int[] a, int[] b) => "
+            + StaticChain(31) + "; }");
+        Harness.Require(many is PlanOutOfScope { Why: var why } && why.Contains("this many Concat calls", StringComparison.Ordinal),
+            "31 Concat calls of the static form were not refused for their number");
+    }
+
+    internal static void RunLimitNested()
+    {
+        var inner = "b" + string.Concat(Enumerable.Repeat(".Concat(b)", 40)) + ".Any()";
+        var outcome = ReadChain("using System.Linq; public static class C { public static int M(int[] a, int[] b) => "
+            + $"a.Concat(b).Where(x => {inner}).Count(); }}");
+        var refused = outcome is PlanOutOfScope { Why: var why } && why.Contains("this many Concat calls", StringComparison.Ordinal);
+        Harness.Require(!refused, "Concat calls inside a lambda were counted toward the chain around it");
+    }
+
+    private static string StaticChain(int calls)
+    {
+        var chain = "a";
+        for (var i = 0; i < calls; i++) chain = $"Enumerable.Concat({chain}, b)";
+        return $"Enumerable.Count({chain})";
+    }
+
+    private static PlanOutcome OnLargeStack(Func<PlanOutcome> read)
+    {
+        PlanOutcome? outcome = null;
+        var thread = new Thread(() => outcome = read(), 256 * 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        return outcome!;
+    }
+
+    private static PlanOutcome Read(int calls, ReadOptions? options = null)
     {
         var chain = "a" + string.Concat(Enumerable.Repeat(".Concat(b)", calls)) + ".Count()";
-        var compilation = Compilations.Of(
-            "using System.Linq; public static class C { public static int M(int[] a, int[] b) => " + chain + "; }");
+        return ReadChain(
+            "using System.Linq; public static class C { public static int M(int[] a, int[] b) => " + chain + "; }", options);
+    }
+
+    private static PlanOutcome ReadChain(string source, ReadOptions? options = null)
+    {
+        var compilation = Compilations.Of(source);
         var root = compilation.Tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>().First();
-        return PlanReader.Read(root, compilation.Model, new SiteId(7));
+        return PlanReader.Read(root, compilation.Model, new SiteId(7), options);
     }
 }
