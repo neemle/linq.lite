@@ -44,6 +44,7 @@ public sealed partial class ComposerLowering
         NewList list => LowerNewList(list),
         NewListOf listOf => new CsExpression(ExpressionKind.New, "", new[] { new CsExpression(ExpressionKind.Cast, "", new[] { Lower(listOf.Source) }) { Type = Cs.RawType($"global::System.Collections.Generic.IEnumerable<{listOf.Element.Display}>") } }) { Type = Cs.RawType($"global::System.Collections.Generic.List<{listOf.Element.Display}>") },
         OneForNone one => LowerOneForNone(one),
+        CallSink call => Cs.Id(LocalName(call.Function)).Call(Lower(call.Item)),
         EqDefault equal => Cs.RawExpression($"global::System.Collections.Generic.EqualityComparer<{equal.Type.Display}>.Default.Equals").Call(Lower(equal.Left), Lower(equal.Right)),
         EmptyArrayOf empty => Cs.RawExpression($"global::System.Array.Empty<{empty.Element.Display}>").Call(),
         ListAsSpan span => Cs.RawExpression("global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan").Call(Lower(span.List)),

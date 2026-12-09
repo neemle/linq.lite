@@ -13,8 +13,55 @@ internal sealed class ApList : List<int>, ICollection<int>
     int ICollection<int>.Count { get { FamilyLog.Log.Add("ap:count"); return base.Count; } }
 }
 
+// A sequence whose enumerator cannot be disposed: each call is logged with its number and throws.
+internal sealed class ApStuck(int[] items) : IEnumerable<int>
+{
+    private int disposals;
+
+    public IEnumerator<int> GetEnumerator() => new Cursor(this, items);
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+    private sealed class Cursor(ApStuck owner, int[] items) : IEnumerator<int>
+    {
+        private int index = -1;
+
+        public int Current => items[index];
+
+        object System.Collections.IEnumerator.Current => Current;
+
+        public bool MoveNext() => ++index < items.Length;
+
+        public void Reset() => index = -1;
+
+        public void Dispose()
+        {
+            FamilyLog.Log.Add("stuck:dispose" + ++owner.disposals);
+            throw new InvalidOperationException("dispose " + owner.disposals);
+        }
+    }
+}
+
 internal static partial class Program
 {
+    // LINQ-100 PR 3a-4: a source whose disposal throws at its end. The iterator disposes it there and again when the
+    // terminal disposes the iterator; a First that stops before the end disposes it once.
+    [CorpusEntry] static void AppendPrependStreamsDisposalThrows()
+    {
+        var sets = new[] { new int[0], new[] { 4, 3 } };
+        foreach (var a in sets)
+        {
+            var id = a.Length == 0 ? "empty" : string.Join("_", a);
+            IEnumerable<int> counted = new ApStuck(a), summed = new ApStuck(a), stopped = new ApStuck(a);
+            Outcome($"app-stuck-longcount-{id}", () => Show(counted.Append(9).LongCount()));
+            Value($"app-stuck-longcount-log-{id}", TakeLog());
+            Outcome($"app-stuck-sum-{id}", () => Show(summed.Prepend(9).Sum()));
+            Value($"app-stuck-sum-log-{id}", TakeLog());
+            Outcome($"app-stuck-first-{id}", () => Show(stopped.Append(9).First(x => ApTest(x))));
+            Value($"app-stuck-first-log-{id}", TakeLog());
+        }
+    }
+
     private static bool ApTest(int x) { FamilyLog.Log.Add("p" + x); return x > 3; }
 
     private static int ApMap(int x) { FamilyLog.Log.Add("m" + x); return x * 2; }

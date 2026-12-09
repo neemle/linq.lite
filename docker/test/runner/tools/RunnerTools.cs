@@ -2,13 +2,16 @@
 #:property NuGetAudit=false
 using System.Globalization;
 using System.Numerics;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
+#if !LINQ_RUNNER_LIBRARY
 [DllImport("libc")] static extern uint umask(uint mask);
 
 static string Clip(string value) => value.Length <= 32 ? value : value[..32] + "...";
@@ -142,7 +145,7 @@ static int Stage(string[] a)
             if ((code = RunProcess("/work", "dotnet", ["test", "Linq.Lite.slnx", "--logger", "trx", "--results-directory", a[2], .. noRestore])) != 0) return code;
             File.WriteAllLines(Path.Combine(a[2], "assemblies.txt"), Directory.EnumerateFiles("/work", "*.dll", SearchOption.AllDirectories)
                 .Where(p => p.Replace('\\', '/').Contains("/bin/")).Select(p => Path.GetFileName(p)!));
-            return 0;
+            return TestExpectation.WriteList("/work", a[2]);
         case "integration":
             Console.WriteLine("CHECKED: compiler host build and the core slice of eng/scripts/Verify.cs in one process (fixtures, every corpus shard, gate, strict-set, probe, efficiency, reflection gate). NOT CHECKED: unit tests, advisory audit, the final-audit slice (stage audit).");
             if ((code = RunProcess("/work", "dotnet", "build", "src/Linq.Lite.Build/Linq.Lite.Build.csproj")) != 0) return code;
@@ -199,8 +202,10 @@ static int Stage(string[] a)
 try
 {
     if (args.Length is 2 or 3 && args[0] == "stage") return Stage(args);
+    var verdictContainer = false;
     if (args.Length == 2 && args[0] == "verdict")
     {
+        verdictContainer = true;
         // Verdict container: results and this tool are mounted read-only; the console text of the first container arrives on stdin.
         static bool Writable(string[] lines, string prefix) => lines.Select(l => l.Split(' ')).Any(f => f.Length >= 6 && (f[4] == prefix || f[4].StartsWith(prefix + "/", StringComparison.Ordinal)) && !f[5].Split(',').Contains("ro"));
         var mountLines = File.ReadAllLines("/proc/self/mountinfo");
@@ -308,6 +313,7 @@ try
                 if (summaries.Count == 0) throw new FormatException("missing console test summary");
                 if (consolePassed != passed || consoleFailed != failed || consolePassed + consoleFailed != executed)
                     throw new FormatException("console/TRX mismatch");
+                if (verdictContainer && TestExpectation.VerdictFails(args[1])) return 1;
             }
             Console.WriteLine($"Executed {executed} tests; failed {failed}.");
         }
@@ -334,3 +340,223 @@ try
     return 0;
 }
 catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }
+#endif
+
+internal static class TestExpectation
+{
+    internal const string ListFile = "test-assemblies.txt";
+    internal const long MaxScanLength = 1 << 20;
+    private const string NoFacts = "runner: unit: cannot read the test-project facts of ";
+
+    internal static int WriteList(string treeRoot, string resultsDirectory)
+    {
+        var (assemblies, errors) = Discover(treeRoot, "Linq.Lite.slnx");
+        if (Report(errors)) return 1;
+        File.WriteAllLines(Path.Combine(resultsDirectory, ListFile), assemblies);
+        Console.WriteLine("TEST-ASSEMBLIES: " + string.Join(", ", assemblies));
+        return 0;
+    }
+
+    internal static bool VerdictFails(string resultsDirectory) => Report(Unexecuted(resultsDirectory));
+
+    private static bool Report(List<string> lines)
+    {
+        foreach (var line in lines) Console.Error.WriteLine(line);
+        return lines.Count > 0;
+    }
+
+    internal static (List<string> Assemblies, List<string> Errors) Discover(string treeRoot, string solutionFile)
+    {
+        var assemblies = new List<string>();
+        var errors = new List<string>();
+        List<string> projects;
+        try { projects = ProjectPaths(Path.Combine(treeRoot, solutionFile)); }
+        catch (Exception) { return ([], ["runner: unit: cannot read " + solutionFile]); }
+        foreach (var relative in projects)
+        {
+            try { AddTestProject(treeRoot, relative, assemblies, errors); }
+            catch (Exception) { errors.Add(NoFacts + relative); }
+        }
+        assemblies.Sort(StringComparer.Ordinal);
+        return (assemblies, [.. errors, .. TargetsOutsideProjectFiles(treeRoot)]);
+    }
+
+    private static List<string> ProjectPaths(string solution) => Load(solution).Descendants()
+        .Where(e => e.Name.LocalName == "Project")
+        .Select(e => ((string)e.Attribute("Path")!).Replace('\\', '/')).ToList();
+
+    private static void AddTestProject(string treeRoot, string relative, List<string> assemblies, List<string> errors)
+    {
+        var path = Path.Combine(treeRoot, relative);
+        var project = Load(path);
+        if (!DeclaresVsTest(project))
+        {
+            var assets = Path.Combine(Path.GetDirectoryName(path)!, "obj", "project.assets.json");
+            if (!File.Exists(assets)) { errors.Add("runner: unit: no restore result for " + relative); return; }
+            if (!ListsTestSdk(assets)) return;
+        }
+        var name = AssemblyNameOf(project, path);
+        if (name.Length == 0) errors.Add("runner: unit: cannot tell the assembly name of test project " + relative);
+        else if (assemblies.Contains(name + ".dll", StringComparer.OrdinalIgnoreCase))
+            errors.Add($"runner: unit: two test projects build {name}.dll");
+        else assemblies.Add(name + ".dll");
+    }
+
+    private static bool ListsTestSdk(string assets)
+    {
+        using var json = JsonDocument.Parse(File.ReadAllBytes(assets));
+        return json.RootElement.GetProperty("libraries").EnumerateObject().Any(l =>
+            l.Name.StartsWith("Microsoft.NET.Test.Sdk/", StringComparison.OrdinalIgnoreCase)
+            && l.Value.GetProperty("type").GetString() == "package");
+    }
+
+    private static string AssemblyNameOf(XContainer project, string path)
+    {
+        var names = project.Descendants()
+            .Where(e => e.Name.LocalName == "AssemblyName" && e.Parent?.Name.LocalName == "PropertyGroup").ToList();
+        if (names.Count == 0) return Path.GetFileNameWithoutExtension(path);
+        return names.Count == 1 && !names[0].Value.Contains("$(", StringComparison.Ordinal)
+            && !names[0].AncestorsAndSelf().Any(e => e.Attribute("Condition") != null) ? names[0].Value.Trim() : "";
+    }
+
+    private static bool DeclaresVsTest(XContainer xml) =>
+        xml.Descendants().Any(e => e.Name.LocalName == "Target" && IsVsTestName((string?)e.Attribute("Name")));
+
+    private static bool IsVsTestName(string? name) =>
+        string.Equals(Uri.UnescapeDataString(name ?? ""), "VSTest", StringComparison.OrdinalIgnoreCase);
+
+    private static string Relative(string treeRoot, string path) =>
+        Path.GetRelativePath(treeRoot, path).Replace('\\', '/');
+
+    private static List<string> TargetsOutsideProjectFiles(string treeRoot)
+    {
+        var errors = new List<string>();
+        var pending = new Stack<string>([treeRoot]);
+        while (pending.TryPop(out var directory))
+        {
+            try
+            {
+                foreach (var child in Directory.EnumerateDirectories(directory))
+                    if (Path.GetFileName(child) is not ("bin" or "obj") && new DirectoryInfo(child).LinkTarget == null)
+                        pending.Push(child);
+                errors.AddRange(Directory.EnumerateFiles(directory)
+                    .Select(file => TargetOutsideProjectFile(treeRoot, file)).OfType<string>());
+            }
+            catch (Exception) { errors.Add(NoFacts + Relative(treeRoot, directory)); }
+        }
+        errors.Sort(StringComparer.Ordinal);
+        return errors;
+    }
+
+    private static string? TargetOutsideProjectFile(string treeRoot, string file)
+    {
+        if (file.EndsWith(".csproj", StringComparison.Ordinal)) return null;
+        var relative = Relative(treeRoot, file);
+        try
+        {
+            var bytes = ReadScannable(file);
+            if (bytes == null) return IsMsBuildFile(file) ? NoFacts + relative : null;
+            var xml = ReadLikeMsBuild(bytes);
+            if (xml.Root!.Name.LocalName != "Project" || !DeclaresVsTest(xml)) return null;
+            return $"runner: unit: {relative} declares a VSTest target outside a project file: " +
+                "declare it in the test project's file";
+        }
+        catch (XmlException) when (!IsMsBuildFile(file)) { return null; }
+        catch (Exception) { return NoFacts + relative; }
+    }
+
+    private static byte[]? ReadScannable(string file)
+    {
+        using var stream = OpenWithoutBlocking(file);
+        if (!stream.CanSeek) return null;
+        var bytes = ReadAtMost(stream, MaxScanLength);
+        return bytes.Length is > 0 and <= (int)MaxScanLength ? bytes : null;
+    }
+
+    [DllImport("libc", EntryPoint = "open", SetLastError = true)]
+    private static extern int PosixOpen(string path, int flags);
+
+    private static int NonBlockingFlag() => OperatingSystem.IsLinux() ? 0x800
+        : OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD() ? 0x4
+        : throw new PlatformNotSupportedException("no O_NONBLOCK value is known for this platform");
+
+    private static FileStream OpenWithoutBlocking(string path)
+    {
+        var descriptor = PosixOpen(path, NonBlockingFlag());
+        if (descriptor < 0) throw new IOException($"cannot open {path}: error {Marshal.GetLastPInvokeError()}");
+        var handle = new SafeFileHandle(descriptor, ownsHandle: true);
+        try { return new FileStream(handle, FileAccess.Read, 1); }
+        catch (Exception) { handle.Dispose(); throw; }
+    }
+
+    internal static byte[] ReadAtMost(Stream stream, long limit)
+    {
+        using var memory = new MemoryStream();
+        var chunk = new byte[8192];
+        while (memory.Length <= limit)
+        {
+            var read = stream.Read(chunk, 0, (int)Math.Min(chunk.Length, limit + 1 - memory.Length));
+            if (read == 0) break;
+            memory.Write(chunk, 0, read);
+        }
+        return memory.ToArray();
+    }
+
+    private static bool IsMsBuildFile(string file) =>
+        file.EndsWith(".props", StringComparison.Ordinal) || file.EndsWith(".targets", StringComparison.Ordinal);
+
+    internal static List<string> Unexecuted(string resultsDirectory)
+    {
+        var list = Path.Combine(resultsDirectory, ListFile);
+        var expected = File.Exists(list)
+            ? File.ReadAllLines(list).Where(l => !string.IsNullOrWhiteSpace(l)).ToList() : [];
+        if (expected.Count == 0) return ["runner: unit: test assembly list is missing or empty"];
+        var failures = new List<string>();
+        var credited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in Directory.GetFileSystemEntries(resultsDirectory)
+            .Where(p => p.EndsWith(".trx", StringComparison.Ordinal)).OrderBy(p => p, StringComparer.Ordinal))
+        {
+            var document = Load(file);
+            if (Executed(document) <= 0) continue;
+            var named = NamedAssemblies(document);
+            var listed = expected.Where(named.Contains).ToList();
+            if (listed.Count > 1) failures.Add(Shared(file, listed));
+            else if (named.Count == 1) credited.UnionWith(listed);
+        }
+        failures.AddRange(expected.Where(n => !credited.Contains(n))
+            .Select(n => $"runner: unit: test assembly {n} has no executed test result"));
+        return failures;
+    }
+
+    private static BigInteger Executed(XContainer trx)
+    {
+        var counters = trx.Descendants().Where(e => e.Name.LocalName == "ResultSummary")
+            .SelectMany(e => e.Elements().Where(c => c.Name.LocalName == "Counters")).First();
+        return BigInteger.Parse((string)counters.Attribute("executed")!, NumberStyles.Integer,
+            CultureInfo.InvariantCulture);
+    }
+
+    private static HashSet<string> NamedAssemblies(XContainer trx) => trx.Descendants()
+        .Where(e => e.Name.LocalName is "UnitTest" or "UnitTestResult" or "TestMethod")
+        .Attributes().Where(a => a.Name.LocalName is "storage" or "codeBase")
+        .Select(a => Path.GetFileName(a.Value.Replace('\\', '/'))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static string Shared(string file, List<string> listed) =>
+        $"runner: unit: {Path.GetFileName(file)} names more than one test assembly ({string.Join(", ", listed)}): " +
+        "its results cannot be attributed";
+
+    private static XDocument Load(string path)
+    {
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+        using var reader = XmlReader.Create(path, settings);
+        return XDocument.Load(reader);
+    }
+
+    private static XDocument ReadLikeMsBuild(byte[] bytes)
+    {
+        using var text = new StreamReader(new MemoryStream(bytes), new UTF8Encoding(false),
+            detectEncodingFromByteOrderMarks: true);
+        using var reader = new XmlTextReader(text) { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null };
+        return XDocument.Load(reader);
+    }
+}
