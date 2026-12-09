@@ -16,6 +16,23 @@ internal static partial class Program
         LaterCastOrder(first, second, text);
         LaterCastAs(first, second, valid, text);
         LaterCastDeclined(second, new LoudElement(), new LoudBox());
+        LaterCastTargets();
+    }
+
+    static void LaterCastTargets()
+    {
+        object[] head = ["a"];
+        object[] tail = ["b"];
+        object objects = new object[] { "c" };
+        object strings = new string[] { "d" };
+        Outcome("target-string-array-of-objects", () => Show(head.Concat(tail).Concat((string[])objects).Count()));
+        Value("target-string-array-of-objects-log", TakeLog());
+        Outcome("target-string-array-of-strings", () => Show(head.Concat(tail).Concat((string[])strings).Count()));
+        Value("target-string-array-of-strings-log", TakeLog());
+        Outcome("target-object-array-of-strings", () => Show(head.Concat(tail).Concat((object[])strings).Count()));
+        Value("target-object-array-of-strings-log", TakeLog());
+        Outcome("target-object-array-of-objects", () => Show(head.Concat(tail).Concat((object[])objects).Count()));
+        Value("target-object-array-of-objects-log", TakeLog());
     }
 
     static void LaterCastValid(int[] first, int[] second, object valid, object validList, object? missing)
