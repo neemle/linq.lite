@@ -51,30 +51,33 @@ end in `.csproj` is read the way MSBuild was observed to read an import: the byt
 order mark says UTF-16 or UTF-32, the encoding named in the XML declaration is ignored, and the text is parsed with DTD
 processing ignored and no resolver. The scan uses no `XmlReader.Create` (on a path it obeys the declared encoding,
 rejects bytes MSBuild replaces and, by default, rejects characters MSBuild accepts) and registers no code page provider.
-A file is opened only if its length is above zero and not above one constant of the tool (a design limit far above any
-MSBuild file of the tree, changed only by a reviewed code change), the length being that of the final target when the
-file is a link. A FIFO, a device or any other special file reports length zero and is never opened, so the scan cannot
-block on it; an empty regular file holds nothing. A file outside these bounds is treated like one the reading cannot
+Each file is opened ONCE, with the operating system's open call and its non-blocking flag (a second libc function of the
+tool, beside `umask`; the flag is `0x800` on Linux and `0x4` on macOS and BSD, and another platform needs its value
+added), and the handle is wrapped in a stream. What is checked is the opened handle, never the path: a stream that
+cannot seek (a FIFO, a pipe, a terminal) is not read; one that can seek is read for at most one byte more than one
+constant of the tool (a design limit far above any MSBuild file of the tree, changed only by a reviewed code change),
+and a longer file is oversized. A file that is empty, cannot seek or is oversized is treated like one the reading cannot
 parse: refused with the line below if it is named `.props` or `.targets`, skipped otherwise. A link to a directory is
 not followed (one back to the root would not end; what it reaches inside the working copy is scanned where it is); a
-link to a file is read like a file once its final target passes the length rule. A file with root element `Project` that
-declares a `Target` named `VSTest` (conditions and imports are not read, so an unused file fails too) is reported as
-`runner: unit: <path> declares a VSTest target outside a project file: declare it in the test project's file`. A file or
-directory that cannot be read (a dangling link or a link loop included), and a `.props` or `.targets` file that cannot
-be parsed, fail with `runner: unit: cannot read the test-project facts of <path>`; any other file this reading cannot
-parse is skipped. That skip rests on the reading accepting whatever MSBuild imports, which was observed on the cases of
-the self-check and is not proven. Test projects therefore declare their own `VSTest` target; sharing one needs a new
-architecture decision (LINQ-16, trigger T-L16-14).
+link to a file is opened like a file. A file with root element `Project` that declares a `Target` named `VSTest`
+(conditions and imports are not read, so an unused file fails too) is reported as `runner: unit: <path> declares a
+VSTest target outside a project file: declare it in the test project's file`. A file or directory that cannot be opened
+or read (a dangling link or a link loop included), and a `.props` or `.targets` file that cannot be parsed, fail with
+`runner: unit: cannot read the test-project facts of <path>`; any other file this reading cannot parse is skipped. That
+skip rests on the reading accepting whatever MSBuild imports, which was observed on the cases of the self-check and is
+not proven. Test projects therefore declare their own `VSTest` target; sharing one needs a new architecture decision
+(LINQ-16, trigger T-L16-14).
 
 A `Target` is named `VSTest`, in discovery and in the scan alike, if its `Name` equals `VSTest` ignoring case after one
 pass of percent-unescaping (a percent sign and two hexadecimal digits become that character, as MSBuild does; any other
 percent sign stays) and with no trimming: `VS%54est` is `VSTest`; `VSTest%20` and `VS%5Gest` are not. No property, item
 or condition is expanded. An `AssemblyName` spelled with an escape is not decoded (the listed name then matches no TRX
 and the stage fails). Guarantee: after a green `unit` run, every `Target` in a file of the working copy outside `bin`
-and `obj`, reached without a directory link, of a length within the bound above and parseable by the reading above,
-whose `Name` is `VSTest` after XML parsing and one pass of percent-unescaping (ignoring case) is in a `.csproj`; a
-target MSBuild would run as `VSTest` through any other spelling is outside the guarantee (none known). The check can
-fail a harmless tree; it never credits an assembly.
+and `obj`, reached without a directory link, opened once by the scan, within the bound above and parseable by the
+reading above, whose `Name` is `VSTest` after XML parsing and one pass of percent-unescaping (ignoring case) is in a
+`.csproj`; a target MSBuild would run as `VSTest` through any other spelling is outside the guarantee, and so is a file
+that project code changes between the listing and the open, or after the open. The check can fail a harmless tree; it
+never credits an assembly.
 
 The verdict requires, for each listed assembly, a TRX with `executed` greater than zero that names that assembly and no
 other, and fails with `runner: unit: test assembly <name> has no executed test result`; a missing or empty list fails
@@ -91,15 +94,18 @@ under `bin` or `obj`); one in a file reached only through a link to a directory 
 or `obj`; one in a file MSBuild imports and the reading above cannot parse (none observed; other differences are not
 excluded); one whose name MSBuild resolves to `VSTest` in a way other than XML parsing and one pass of
 percent-unescaping (none known); one in a file longer than the bound, unless it is named `.props` or `.targets` (no file
-of the tree is near it); one in a special file that reports length zero and yields content only when a writer feeds it
-(needs project code); one declared in a `.csproj` that another project imports; a project that runs its tests by a
-target of another name (one hooked to `VSTest` included) or carries neither marker. The inputs that the stage's own
-tools write or that the solution names (the solution and project files, `project.assets.json`, the list, the TRX files)
-are read without a bound: a hostile one can block or exhaust the container, which ends the stage without a verdict and
-so without a pass (the runner starts the verdict container only after status 0). A definition or result with neither
-`storage` nor `codeBase` is not seen as another assembly. An `AssemblyName` set outside the project file is not read
-(the listed name then matches no TRX and the stage fails). The scanned files, the list and the TRX files are written
-where project code can write, so the check is forgeable.
+of the tree is near it); one in a FIFO, pipe or other stream that cannot seek and yields content only when a writer
+feeds it (never read; needs project code); one in a file that project code changes while the scan runs (the tree is not
+a snapshot); one declared in a `.csproj` that another project imports; a project that runs its tests by a target of
+another name (one hooked to `VSTest` included) or carries neither marker. The open call depends on two platform values
+(macOS and BSD, and Linux on the architectures of the hosted and operator machines); a wrong value makes the arms hang
+rather than pass. A mount that blocks on a plain open (a hung network file system) is not covered. The inputs that the
+stage's own tools write or that the solution names (the solution and project files, `project.assets.json`, the list, the
+TRX files) are read without a bound: a hostile one can block or exhaust the container, which ends the stage without a
+verdict and so without a pass (the runner starts the verdict container only after status 0). A definition or result with
+neither `storage` nor `codeBase` is not seen as another assembly. An `AssemblyName` set outside the project file is not
+read (the listed name then matches no TRX and the stage fails). The scanned files, the list and the TRX files are
+written where project code can write, so the check is forgeable.
 
 ## Self-check and tripwire
 

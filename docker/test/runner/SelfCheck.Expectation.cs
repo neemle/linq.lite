@@ -258,6 +258,105 @@ internal static partial class SelfCheck
         Require(discovery.Wait(TimeSpan.FromSeconds(2)), "discovery hung opening a FIFO");
     }
 
+    private static Task SwapLink(string link, string next, CancellationToken stop) => Task.Run(() =>
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            File.CreateSymbolicLink(next, "../bin/pipe");
+            File.Move(next, link, overwrite: true);
+            File.CreateSymbolicLink(next, "regular");
+            File.Move(next, link, overwrite: true);
+        }
+    });
+
+    private static void ReplacedFileMustNotHang()
+    {
+        var tree = OutsideTree("replace-race", ("shared/regular", "x"));
+        var directory = Path.Combine(tree, "shared");
+        var fifo = Path.Combine(tree, "bin", "pipe");
+        Directory.CreateDirectory(Path.GetDirectoryName(fifo)!);
+        MakeFifo(fifo);
+
+        var link = Path.Combine(directory, "race.include");
+        var next = Path.Combine(directory, "next-link");
+        File.CreateSymbolicLink(link, "regular");
+
+        using var stop = new CancellationTokenSource();
+        var swapper = SwapLink(link, next, stop.Token);
+
+        try
+        {
+            for (var i = 0; i < 1000; i++)
+            {
+                var discovery = Task.Run(() =>
+                    TestExpectation.Discover(tree, "Linq.Lite.slnx"));
+                Require(discovery.Wait(TimeSpan.FromMilliseconds(200)),
+                    "discovery hung after a checked file was replaced by a FIFO");
+            }
+        }
+        finally
+        {
+            stop.Cancel();
+            swapper.Wait();
+        }
+    }
+
+    private sealed class EndlessStream(long cap) : Stream
+    {
+        public long Handed { get; private set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var served = (int)Math.Min(count, cap - Handed);
+            Array.Fill(buffer, (byte)' ', offset, served);
+            Handed += served;
+            return served;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private static void BoundedReadCheck(List<string> wrong)
+    {
+        var bound = TestExpectation.MaxScanLength;
+        var endless = new EndlessStream(4 * bound);
+        var kept = TestExpectation.ReadAtMost(endless, bound).Length;
+        if (endless.Handed != bound + 1 || kept != bound + 1)
+            wrong.Add($"bounded-read: handed out {endless.Handed}, kept {kept}, bound {bound}");
+    }
+
+    private static FileStream LiveFifo(string path, string text)
+    {
+        MakeFifo(path);
+        var writer = new FileStream(path, FileMode.Open, FileAccess.ReadWrite);
+        writer.Write(Encoding.UTF8.GetBytes(text));
+        writer.Flush();
+        return writer;
+    }
+
+    private static void LiveWriterChecks(List<string> wrong)
+    {
+        var plain = OutsideTree("live-include", ("shared/keep.txt", "x"));
+        using (LiveFifo(Path.Combine(plain, "shared/live.include"), TargetFile("VSTest")))
+            CheckOutside(wrong, "live-fifo", plain);
+        var named = OutsideTree("live-targets", ("shared/keep.txt", "x"));
+        using (LiveFifo(Path.Combine(named, "shared/live.targets"), TargetFile("VSTest")))
+            CheckOutside(wrong, "live-fifo-named-targets", named, NoFacts("shared/live.targets"));
+    }
+
     private static void SpecialFileChecks(List<string> wrong)
     {
         var linked = OutsideTree("fifo-link", ("bin/keep.txt", "x"), ("shared/keep.txt", "x"));
@@ -272,6 +371,9 @@ internal static partial class SelfCheck
         if (File.Exists("/dev/ptmx"))
             File.CreateSymbolicLink(Path.Combine(device, "shared/master.include"), "/dev/ptmx");
         CheckOutside(wrong, "link-to-device", device);
+        var zero = OutsideTree("device-targets", ("shared/keep.txt", "x"));
+        File.CreateSymbolicLink(Path.Combine(zero, "shared/zero.targets"), "/dev/zero");
+        CheckOutside(wrong, "device-named-targets", zero, NoFacts("shared/zero.targets"));
     }
 
     private static void SizeChecks(List<string> wrong)
@@ -293,13 +395,17 @@ internal static partial class SelfCheck
     {
         var wrong = new List<string>();
         SpecialFileChecks(wrong);
+        LiveWriterChecks(wrong);
         SizeChecks(wrong);
+        BoundedReadCheck(wrong);
         Require(wrong.Count == 0, "files opened by the scan: " + string.Join("; ", wrong));
         FifoMustNotHang();
-        Pass("the scan opens a file only if its length, after links, is above zero and within the bound: a FIFO, " +
-            "a link to one and a link to a device are not opened (discovery returns), an oversized or empty .targets " +
-            "file is refused as unreadable, an oversized or empty file of another name is skipped, and a file at " +
-            "the bound is scanned");
+        ReplacedFileMustNotHang();
+        Pass("the scan opens each file once without blocking and reads a stream that can seek for at most the bound " +
+            "plus one byte: a FIFO (also with a live writer), a link to one and a link to a device are never read " +
+            "(discovery returns), an oversized, empty or unseekable .targets file is refused as unreadable, such a " +
+            "file of another name is skipped, a file at the bound is scanned, and a path swapped to a FIFO during " +
+            "repeated discoveries does not hang them (a timing guard: a pass proves no absence of the race)");
     }
 
     private static void ExpectRefusal(

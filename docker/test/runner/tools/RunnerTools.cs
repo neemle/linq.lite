@@ -9,6 +9,7 @@ using System.Xml;
 using System.Xml.Linq;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 #if !LINQ_RUNNER_LIBRARY
 [DllImport("libc")] static extern uint umask(uint mask);
@@ -453,8 +454,9 @@ internal static class TestExpectation
         var relative = Relative(treeRoot, file);
         try
         {
-            if (!IsScannable(new FileInfo(file))) return IsMsBuildFile(file) ? NoFacts + relative : null;
-            var xml = ReadLikeMsBuild(file);
+            var bytes = ReadScannable(file);
+            if (bytes == null) return IsMsBuildFile(file) ? NoFacts + relative : null;
+            var xml = ReadLikeMsBuild(bytes);
             if (xml.Root!.Name.LocalName != "Project" || !DeclaresVsTest(xml)) return null;
             return $"runner: unit: {relative} declares a VSTest target outside a project file: " +
                 "declare it in the test project's file";
@@ -463,10 +465,41 @@ internal static class TestExpectation
         catch (Exception) { return NoFacts + relative; }
     }
 
-    private static bool IsScannable(FileInfo file)
+    private static byte[]? ReadScannable(string file)
     {
-        var length = ((FileInfo)(file.LinkTarget == null ? file : file.ResolveLinkTarget(true))!).Length;
-        return length > 0 && length <= MaxScanLength;
+        using var stream = OpenWithoutBlocking(file);
+        if (!stream.CanSeek) return null;
+        var bytes = ReadAtMost(stream, MaxScanLength);
+        return bytes.Length is > 0 and <= (int)MaxScanLength ? bytes : null;
+    }
+
+    [DllImport("libc", EntryPoint = "open", SetLastError = true)]
+    private static extern int PosixOpen(string path, int flags);
+
+    private static int NonBlockingFlag() => OperatingSystem.IsLinux() ? 0x800
+        : OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD() ? 0x4
+        : throw new PlatformNotSupportedException("no O_NONBLOCK value is known for this platform");
+
+    private static FileStream OpenWithoutBlocking(string path)
+    {
+        var descriptor = PosixOpen(path, NonBlockingFlag());
+        if (descriptor < 0) throw new IOException($"cannot open {path}: error {Marshal.GetLastPInvokeError()}");
+        var handle = new SafeFileHandle(descriptor, ownsHandle: true);
+        try { return new FileStream(handle, FileAccess.Read, 1); }
+        catch (Exception) { handle.Dispose(); throw; }
+    }
+
+    internal static byte[] ReadAtMost(Stream stream, long limit)
+    {
+        using var memory = new MemoryStream();
+        var chunk = new byte[8192];
+        while (memory.Length <= limit)
+        {
+            var read = stream.Read(chunk, 0, (int)Math.Min(chunk.Length, limit + 1 - memory.Length));
+            if (read == 0) break;
+            memory.Write(chunk, 0, read);
+        }
+        return memory.ToArray();
     }
 
     private static bool IsMsBuildFile(string file) =>
@@ -519,9 +552,10 @@ internal static class TestExpectation
         return XDocument.Load(reader);
     }
 
-    private static XDocument ReadLikeMsBuild(string path)
+    private static XDocument ReadLikeMsBuild(byte[] bytes)
     {
-        using var text = new StreamReader(path, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: true);
+        using var text = new StreamReader(new MemoryStream(bytes), new UTF8Encoding(false),
+            detectEncodingFromByteOrderMarks: true);
         using var reader = new XmlTextReader(text) { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null };
         return XDocument.Load(reader);
     }
