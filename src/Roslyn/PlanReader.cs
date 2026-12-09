@@ -99,7 +99,6 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             }
         }
 
-        // A call below the root that is rewritten already, or that ends a unit of its own (a terminal in the middle).
         private bool AtBoundary(
             InvocationExpressionSyntax root, InvocationExpressionSyntax call, IMethodSymbol method) =>
             call != root

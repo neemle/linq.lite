@@ -20,7 +20,7 @@ public static class ConcatOperands
     }
 
     private static bool OperandMoves(IReadOnlyList<ExpressionSyntax> operand, int at, SemanticModel model) =>
-        at == 0 || operand.All(a => Moves(a, model) || OperandPolicy.LazyOperand(a, model));
+        at == 0 || operand.All(a => Moves(a, model) || OperandPolicy.LazyOperand(a, model) && Harmless(a, model));
 
     public static bool Moves(ExpressionSyntax expression, SemanticModel model) =>
         expression is LambdaExpressionSyntax
@@ -35,8 +35,6 @@ public static class ConcatOperands
         && model.GetSymbolInfo(expression).Symbol is IPropertySymbol { IsStatic: true, Name: "Default" } property
         && Comparers.Any(name => IsFrameworkType(property.ContainingType.OriginalDefinition, name, model.Compilation));
 
-    // The type the compilation takes from its own references, the ones the code reaches without an extern alias,
-    // never one of the code itself or of a library behind an alias; no key or name of an assembly is proof of origin.
     private static bool IsFrameworkType(INamedTypeSymbol type, string metadataName, Compilation compilation) =>
         compilation.GetTypesByMetadataName(metadataName)
             .Where(found => IsGlobalReference(found, compilation))

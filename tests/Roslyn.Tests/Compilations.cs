@@ -33,7 +33,6 @@ internal static class Compilations
         return new Result(tree, compilation.GetSemanticModel(tree), compilation);
     }
 
-    // The source with a second assembly built here from the source `referenced`, referenced under the extern alias.
     internal static Result Referencing(
         string source, string alias, string referenced, byte[]? publicKey = null)
     {
