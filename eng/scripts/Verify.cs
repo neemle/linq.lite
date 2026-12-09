@@ -7,6 +7,7 @@ using System.Reflection.PortableExecutable;
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Xml.Linq;
+using PlantedFamily = (string Family, string Code, string Class, string Body);
 
 try
 {
@@ -806,20 +807,42 @@ try
         statuses++;
         return result;
     }
-    // One evaluation of the gate over what the real stage produces. The Release outputs are removed first, so that
-    // every assembly read here was built by the production stage from this working copy. The package is made from the
-    // same tree and its runtime asset must hold the very bytes of the stage's output. The gate and its negative control
-    // share this.
-    (List<string> Findings, string Package) StageFindings(string name)
+    string StageRuntimePath() => StageOutput("src/Runtime/Runtime.csproj", "Neemle.LinqLite");
+    string HashOf(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+    (List<string> Findings, string Package) PackFindings(string name, string stageRuntimeHash)
     {
-        foreach (var project in sourceProjects)
-            foreach (var part in new[] { "bin/Release", "obj/Release" })
-            {
-                var directory = Path.Combine(root, Path.GetDirectoryName(project)!, part);
-                if (Directory.Exists(directory)) Directory.Delete(directory, true);
-            }
-        var stage = RunStage("production");
-        Assert(stage.ExitCode == 0, $"the production stage failed ({name})\n{stage.Stdout}\n{stage.Stderr}");
+        var packages = Path.Combine(gateDirectory, name);
+        Run(0, "pack", Path.Combine(root, "src/Package/Package.csproj"), "-c", "Release", "-nologo", "--no-restore",
+            "--no-build", "-p:BuildProjectReferences=false", "-p:NuGetAudit=false", "-o", packages);
+        var package = Directory.GetFiles(packages, "*.nupkg").Single();
+        var findings = ReflectionGate.ScanPackage(package, controlled.Select(c => c.Assembly).ToArray(), compileTime,
+            unscannedDependencies, runtimeAsset);
+        using var archive = ZipFile.OpenRead(package);
+        if (archive.GetEntry(runtimeAsset) is { } packed)
+        {
+            using var bytes = new MemoryStream();
+            using (var stream = packed.Open()) stream.CopyTo(bytes);
+            if (HashOf(bytes.ToArray()) != stageRuntimeHash)
+                findings.Add($"package: {runtimeAsset} is not what the production stage built");
+        }
+        return (findings, package);
+    }
+    List<string> SwappedFindings()
+    {
+        var path = StageRuntimePath();
+        var original = File.ReadAllBytes(path);
+        File.WriteAllBytes(path, [.. original, 0]);
+        try { return PackFindings("runtime-swapped", HashOf(original)).Findings; }
+        finally { File.WriteAllBytes(path, original); }
+    }
+    void ClearReleaseOutputs()
+    {
+        var outputs = sourceProjects.SelectMany(project => new[] { "bin/Release", "obj/Release" }
+            .Select(part => Path.Combine(root, Path.GetDirectoryName(project)!, part)));
+        foreach (var directory in outputs.Where(Directory.Exists)) Directory.Delete(directory, true);
+    }
+    List<string> AssemblyFindings()
+    {
         var findings = new List<string>();
         foreach (var (assembly, project) in controlled)
         {
@@ -829,25 +852,22 @@ try
                 findings.Add($"{assembly}: the production stage did not produce {path}");
                 continue;
             }
-            if (ReflectionGate.ReferencesAssembly(path, treeName)) findings.Add($"{assembly}: depends on the excluded {treeName}");
+            if (ReflectionGate.ReferencesAssembly(path, treeName))
+                findings.Add($"{assembly}: depends on the excluded {treeName}");
             findings.AddRange(ReflectionGate.ScanAssembly(path).Select(reference => $"{assembly}: {reference}"));
         }
-        var packages = Path.Combine(gateDirectory, name);
-        Run(0, "pack", Path.Combine(root, "src/Package/Package.csproj"), "-c", "Release", "-nologo", "--no-restore",
-            "-p:NuGetAudit=false", "-o", packages);
-        var package = Directory.GetFiles(packages, "*.nupkg").Single();
-        findings.AddRange(ReflectionGate.ScanPackage(package, controlled.Select(c => c.Assembly).ToArray(), compileTime,
-            unscannedDependencies, runtimeAsset));
-        using var archive = ZipFile.OpenRead(package);
-        if (archive.GetEntry(runtimeAsset) is { } packed)
-        {
-            using var bytes = new MemoryStream();
-            using (var stream = packed.Open()) stream.CopyTo(bytes);
-            var built = File.ReadAllBytes(StageOutput("src/Runtime/Runtime.csproj", "Neemle.LinqLite"));
-            if (!bytes.ToArray().AsSpan().SequenceEqual(built))
-                findings.Add($"package: {runtimeAsset} is not what the production stage built");
-        }
-        return (findings, package);
+        return findings;
+    }
+    (List<string> Findings, string Package) StageFindings(string name)
+    {
+        ClearReleaseOutputs();
+        var stage = RunStage("production");
+        Assert(stage.ExitCode == 0, $"the production stage failed ({name})\n{stage.Stdout}\n{stage.Stderr}");
+        var stageRuntimeHash = HashOf(File.ReadAllBytes(StageRuntimePath()));
+        var findings = AssemblyFindings();
+        var packed = PackFindings(name, stageRuntimeHash);
+        findings.AddRange(packed.Findings);
+        return (findings, packed.Package);
     }
     try
     {
@@ -864,6 +884,14 @@ try
         var banned = findings.Count + generatedFiles.Sum(ReflectionGate.ScanSource);
         Console.WriteLine($"REFLECTION-GATE: scanned={controlled.Length} ({string.Join(", ", controlled.Select(c => c.Assembly))}) package={Path.GetFileName(package)} banned-references={banned}");
         Assert(banned == 0, "reflection gate found banned references\n" + string.Join("\n", findings));
+
+        var swapped = SwappedFindings();
+        string[] expectedSwap = [$"package: {runtimeAsset} is not what the production stage built"];
+        Console.WriteLine(
+            $"REFLECTION-GATE NEGATIVE CONTROL (runtime asset changed after the stage): findings={swapped.Count}");
+        Assert(swapped.SequenceEqual(expectedSwap),
+            "the runtime asset was changed between the stage and the package: the gate must report exactly\n"
+            + string.Join("\n", expectedSwap) + "\nbut reported\n" + string.Join("\n", swapped));
 
         // Negative control through the stage itself: reflection that the analyzers accept (a call on a type token,
         // which they resolve) is planted in Runtime and built by the production stage. It must be found in the build
@@ -937,60 +965,167 @@ try
     finally { if (Directory.Exists(gateDirectory)) Directory.Delete(gateDirectory, true); }
     Phase("provider builds, efficiency measurement and reflection gate");
 
-    // The analyzers in the real stages (LINQ-24). Each shipped project and the consumer sample gets one file per
-    // analyzer family with a violation of it: a call of a member that requires unreferenced code (trim, IL2026),
-    // dynamic code (AOT, IL3050) or assembly files (single-file, IL3002). Then the command of the lint and of the
-    // production container is run (the stage tool, see above; it leaves the added files). For every project and family
-    // the output must hold the error code and, on a line of that code, the project's own planted file: the code (the
-    // family is enforced anywhere) and the file (it is enforced in that project) are checked one after the other. An
-    // opt-out in a stage, in the build properties or in a project turns this red. A project whose reference fails to
-    // build is not compiled, so the projects are planted in groups without references between them. This is the last
-    // work of the slice, because the stage tool writes over the working copy.
-    string[][] groups = [["src/Linq.Lite", "src/Linq.Lite.Contracts", "src/Runtime"], ["src/Linq.Lite.Providers.InMemory.Plans", "tests/ConsumerSample"], ["src/Linq.Lite.Providers.InMemory"]];
-    Assert(groups.SelectMany(g => g).Order(StringComparer.Ordinal).SequenceEqual(analyzed.Order(StringComparer.Ordinal)), "the analyzer control does not cover the controlled projects and the consumer sample");
-    (string Family, string Code, string Attribute, string Class)[] families =
+    string[][] groups =
     [
-        ("trim", "IL2026", "RequiresUnreferencedCode", "LinqLiteTrimPlanted"),
-        ("AOT", "IL3050", "RequiresDynamicCode", "LinqLiteAotPlanted"),
-        ("single-file", "IL3002", "RequiresAssemblyFiles", "LinqLiteSingleFilePlanted"),
+        ["src/Linq.Lite", "src/Linq.Lite.Contracts", "src/Runtime"],
+        ["src/Linq.Lite.Providers.InMemory.Plans", "tests/ConsumerSample"],
+        ["src/Linq.Lite.Providers.InMemory"],
     ];
+    var plantedDirectories = groups.SelectMany(g => g).Order(StringComparer.Ordinal);
+    Assert(plantedDirectories.SequenceEqual(analyzed.Order(StringComparer.Ordinal)),
+        "the analyzer control does not cover the controlled projects and the consumer sample");
+    string PlantedAnnotated(string attribute) =>
+        $"    [System.Diagnostics.CodeAnalysis.{attribute}(\"planted\")]\n"
+        + "    internal static int Annotated() => 1;\n    internal static int Call() => Annotated();\n";
+    const string dataFlowBody =
+        "    internal static void Required([System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(\n"
+        + "        System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicMethods)]\n"
+        + "        System.Type type) { }\n    internal static void Call(System.Type type) => Required(type);\n";
+    PlantedFamily[] families =
+    [
+        ("trim", "IL2026", "LinqLiteTrimPlanted", PlantedAnnotated("RequiresUnreferencedCode")),
+        ("AOT", "IL3050", "LinqLiteAotPlanted", PlantedAnnotated("RequiresDynamicCode")),
+        ("single-file", "IL3002", "LinqLiteSingleFilePlanted", PlantedAnnotated("RequiresAssemblyFiles")),
+        ("trim data-flow", "IL2067", "LinqLiteDataFlowPlanted", dataFlowBody),
+    ];
+    string[] warningProperties =
+        ["NoWarn", "WarningsNotAsErrors", "TreatWarningsAsErrors", "ILLinkTreatWarningsAsErrors"];
+    var trimOrAotCode = new Regex(@"^IL[23]\d{3}$", RegexOptions.IgnoreCase);
+    var severityLowered = new Regex(
+        @"^\s*dotnet_(?:diagnostic\.IL\w*|analyzer_diagnostic(?:\.category-\w*(?:trim|aot|single)\w*)?)"
+        + @"\.severity\s*=\s*(?:none|silent|suggestion)\b", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+
+    Dictionary<string, string> Evaluated(string project, string configuration, params string[] overrides)
+    {
+        var result = ProcessDotnet(["msbuild", project, "-nologo", $"-p:Configuration={configuration}", .. overrides,
+            "-getProperty:" + string.Join(",", warningProperties)]);
+        Assert(result.ExitCode == 0, $"cannot evaluate {project} ({configuration})\n{result.Stdout}\n{result.Stderr}");
+        using var json = JsonDocument.Parse(result.Stdout);
+        var values = json.RootElement.GetProperty("Properties");
+        return warningProperties.ToDictionary(name => name, name => values.GetProperty(name).GetString() ?? "");
+    }
+    List<string> Suppressions(IReadOnlyDictionary<string, string> properties)
+    {
+        var problems = new List<string>();
+        foreach (var name in new[] { "NoWarn", "WarningsNotAsErrors" })
+        {
+            var tokens = properties[name].Split(
+                [';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            problems.AddRange(tokens.Where(token => trimOrAotCode.IsMatch(token))
+                .Select(token => $"{name} holds {token}"));
+        }
+        foreach (var name in new[] { "TreatWarningsAsErrors", "ILLinkTreatWarningsAsErrors" })
+            if (properties[name] != "true") problems.Add($"{name} is '{properties[name]}', not 'true'");
+        return problems;
+    }
+    bool IsConfigFile(string file) =>
+        (Path.GetFileName(file) == ".editorconfig" || file.EndsWith(".globalconfig", StringComparison.Ordinal))
+        && !file.Contains("/bin/", StringComparison.Ordinal) && !file.Contains("/obj/", StringComparison.Ordinal);
+    List<string> ConfigFiles(string directory)
+    {
+        var folder = Path.GetFullPath(Path.Combine(root, directory));
+        var files = new List<string>();
+        for (var above = folder; above.Length >= root.Length; above = Path.GetDirectoryName(above)!)
+        {
+            files.Add(Path.Combine(above, ".editorconfig"));
+            files.AddRange(Directory.GetFiles(above, "*.globalconfig"));
+        }
+        files.AddRange(Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(IsConfigFile));
+        return files.Where(File.Exists).Distinct().ToList();
+    }
+    List<string> ConfigurationFindings()
+    {
+        var findings = new List<string>();
+        foreach (var directory in analyzed)
+        {
+            var project = $"{directory}/{Path.GetFileName(directory)}.csproj";
+            foreach (var configuration in new[] { "Debug", "Release" })
+                findings.AddRange(Suppressions(Evaluated(project, configuration))
+                    .Select(problem => $"{project} ({configuration}): {problem}"));
+            findings.AddRange(ConfigFiles(directory).Where(file => severityLowered.IsMatch(File.ReadAllText(file)))
+                .Select(file => $"{Path.GetRelativePath(root, file)}: lowers a trim or AOT diagnostic severity"));
+        }
+        return findings;
+    }
+    List<string> SuppressionControls()
+    {
+        var clean = new Dictionary<string, string>
+        {
+            ["NoWarn"] = "1701;1702;NU5128", ["WarningsNotAsErrors"] = ";NU1900",
+            ["TreatWarningsAsErrors"] = "true", ["ILLinkTreatWarningsAsErrors"] = "true",
+        };
+        var problems = new List<string>();
+        if (Suppressions(clean).Count != 0) problems.Add("a clean configuration is refused");
+        (string Name, string Value)[] bad =
+        [
+            ("NoWarn", "1701;IL2067"), ("NoWarn", "il3050"), ("WarningsNotAsErrors", "NU1900,IL2026"),
+            ("TreatWarningsAsErrors", "false"), ("ILLinkTreatWarningsAsErrors", ""),
+        ];
+        foreach (var (name, value) in bad)
+            if (Suppressions(new Dictionary<string, string>(clean) { [name] = value }).Count != 1)
+                problems.Add($"{name}={value} is accepted");
+        return problems;
+    }
+    List<string> SeverityControls()
+    {
+        string[] lowered =
+        [
+            "dotnet_diagnostic.IL2067.severity = none", "[*.cs]\ndotnet_diagnostic.IL3050.severity=suggestion",
+            "dotnet_analyzer_diagnostic.severity = silent",
+            "dotnet_analyzer_diagnostic.category-Trimming.severity = none",
+        ];
+        string[] kept =
+        [
+            "dotnet_diagnostic.IL2067.severity = error", "dotnet_diagnostic.CA1000.severity = none",
+            "dotnet_analyzer_diagnostic.category-Style.severity = none", "generated_code = true",
+        ];
+        return [.. lowered.Where(text => !severityLowered.IsMatch(text)).Select(text => $"severity accepted: {text}"),
+            .. kept.Where(text => severityLowered.IsMatch(text)).Select(text => $"severity refused: {text}")];
+    }
+    string PlantedPath(string directory, PlantedFamily family) => Path.Combine(root, directory, family.Class + ".cs");
+    string? PlantedMiss(string[] lines, string directory, PlantedFamily family)
+    {
+        var coded = lines.Where(line => line.Contains($"error {family.Code}:", StringComparison.Ordinal)).ToArray();
+        if (coded.Length == 0) return $"{family.Family} analyzer: no error {family.Code} in the output ({directory})";
+        var file = PlantedPath(directory, family);
+        return coded.Any(line => line.Contains(file, StringComparison.Ordinal)) ? null
+            : $"{family.Family} analyzer: {family.Code} is not reported in {file}";
+    }
+    List<string> PlantedRejections(string stage, string[] group)
+    {
+        var planted = group.SelectMany(directory => families.Select(family => (directory, family))).ToArray();
+        try
+        {
+            foreach (var (directory, family) in planted)
+                File.WriteAllText(PlantedPath(directory, family),
+                    $"internal static class {family.Class}\n{{\n{family.Body}}}\n");
+            var result = RunStage(stage);
+            var lines = Lines(result.Stdout + "\n" + result.Stderr);
+            var missed = planted.Select(item => PlantedMiss(lines, item.directory, item.family))
+                .OfType<string>().ToList();
+            if (result.ExitCode == 0) missed.Add("exit code 0: the stage built the planted violations");
+            Console.WriteLine($"AOT-STAGE-CONTROL: {stage}: exit {result.ExitCode}, "
+                + $"{string.Join(", ", families.Select(f => f.Code))} expected in {string.Join(", ", group)}: "
+                + (missed.Count == 0 ? "all reported" : $"{missed.Count} missing"));
+            if (missed.Count == 0) return [];
+            var errors = lines.Where(line => line.Contains(": error ", StringComparison.Ordinal)).Distinct().Take(20);
+            return [.. missed.Select(m => $"stage {stage}: {m}"), .. errors.Select(l => $"stage {stage} output: {l}")];
+        }
+        finally { foreach (var (directory, family) in planted) File.Delete(PlantedPath(directory, family)); }
+    }
+
+    var configurationFindings = ConfigurationFindings();
+    Assert(configurationFindings.Count == 0,
+        "trim and AOT diagnostics are suppressed or not errors\n" + string.Join("\n", configurationFindings));
+    var controlProblems = SuppressionControls().Concat(SeverityControls()).ToList();
+    Assert(controlProblems.Count == 0, "the suppression check is wrong\n" + string.Join("\n", controlProblems));
+    var hidden = Suppressions(Evaluated("src/Linq.Lite/Linq.Lite.csproj", "Release", "-p:NoWarn=IL2067"));
+    Console.WriteLine($"AOT-CONFIG-CONTROL: evaluated project with NoWarn=IL2067: findings={hidden.Count}");
+    Assert(hidden.SequenceEqual(["NoWarn holds IL2067"]), "the evaluated configuration hides NoWarn=IL2067");
+
     var rejections = new List<string>();
     foreach (var stage in new[] { "lint", "production" })
-        foreach (var group in groups)
-        {
-            var planted = group.SelectMany(directory => families.Select(family =>
-                (Directory: directory, Family: family,
-                    File: Path.Combine(root, directory, family.Class + ".cs")))).ToArray();
-            try
-            {
-                foreach (var item in planted)
-                    File.WriteAllText(item.File, $"internal static class {item.Family.Class}\n{{\n"
-                        + $"    [System.Diagnostics.CodeAnalysis.{item.Family.Attribute}(\"planted\")]\n"
-                        + "    internal static int Annotated() => 1;\n"
-                        + "    internal static int Call() => Annotated();\n}\n");
-                var result = RunStage(stage);
-                var lines = Lines(result.Stdout + "\n" + result.Stderr);
-                var missed = new List<string>();
-                if (result.ExitCode == 0) missed.Add("exit code 0: the stage built the planted violations");
-                foreach (var (directory, family, file) in planted)
-                {
-                    var coded = lines.Where(line => line.Contains($"error {family.Code}:", StringComparison.Ordinal))
-                        .ToArray();
-                    if (coded.Length == 0)
-                        missed.Add($"{family.Family} analyzer: no error {family.Code} in the output ({directory})");
-                    else if (!coded.Any(line => line.Contains(file, StringComparison.Ordinal)))
-                        missed.Add($"{family.Family} analyzer: {family.Code} is not reported in {file}");
-                }
-                Console.WriteLine($"AOT-STAGE-CONTROL: {stage}: exit {result.ExitCode}, "
-                    + $"{string.Join(", ", families.Select(f => f.Code))} expected in {string.Join(", ", group)}: "
-                    + (missed.Count == 0 ? "all reported" : $"{missed.Count} missing"));
-                if (missed.Count == 0) continue;
-                rejections.AddRange(missed.Select(m => $"stage {stage}: {m}"));
-                rejections.AddRange(lines.Where(line => line.Contains(": error ", StringComparison.Ordinal)).Distinct()
-                    .Take(20).Select(line => $"stage {stage} output: {line}"));
-            }
-            finally { foreach (var item in planted) File.Delete(item.File); }
-        }
+        foreach (var group in groups) rejections.AddRange(PlantedRejections(stage, group));
     Assert(rejections.Count == 0, "a stage did not reject every planted analyzer violation\n"
         + string.Join("\n", rejections));
     Phase("analyzer control through the lint and production stages");

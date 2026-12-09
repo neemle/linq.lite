@@ -11,8 +11,10 @@
     <LinqLiteComposerVersion>0.7.1</LinqLiteComposerVersion>
     <!-- Trim, single-file and AOT analyzers (LINQ-24): on in every build of the shipped projects and the consumer
          sample, so IL2xxx and IL3xxx fail the stages lint and production. The measure slice of eng/scripts/Verify.cs
-         plants one violation of each analyzer family in every one of those projects and runs both stages; an opt-out
-         (this property set to false, or one analyzer disabled in a stage, here or in a project) turns it red. -->
+         evaluates the warning properties of every one of those projects, plants one violation of each analyzer family
+         and a data-flow case in them and runs both stages; an opt-out (this property set to false, an IL code in
+         NoWarn or WarningsNotAsErrors, TreatWarningsAsErrors off, or one analyzer disabled in a stage, here or in a
+         project) turns it red. -->
     <LinqLiteAotAnalyzers Condition="'$(LinqLiteAotAnalyzers)' == ''">true</LinqLiteAotAnalyzers>
   </PropertyGroup>
   <PropertyGroup Condition="'$(LinqLiteAotAnalyzers)' == 'true' And ('$(MSBuildProjectName)' == 'Linq.Lite' Or '$(MSBuildProjectName)' == 'Linq.Lite.Contracts' Or '$(MSBuildProjectName)' == 'Linq.Lite.Providers.InMemory.Plans' Or '$(MSBuildProjectName)' == 'Linq.Lite.Providers.InMemory' Or '$(MSBuildProjectName)' == 'ConsumerSample')">

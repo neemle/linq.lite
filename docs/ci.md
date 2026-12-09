@@ -25,7 +25,7 @@ One job for the whole integration stage outgrew its time limit, so the stage is 
 | `fixtures` | the first fixture builds, PDB documents, report determinism, provider modes, fail-closed Strict |
 | `strict-set` | the Strict-set corpus: Strict and Baseline builds, equal output, allocation |
 | `probe` | the unsupported, source-defined and generator corpora, the framework identity of the SDK, the capture-timing fixture with its planted mutants |
-| `measure` | provider builds, the efficiency gate (`generated <= plain` bytes per operation), the reflection gate (the output of the `production` stage and the package made from it, with its negative controls), the control that plants a trim, an AOT and a single-file violation per project and runs the `lint` and `production` stage commands (docs/aot-reflection.md) |
+| `measure` | provider builds, the efficiency gate (`generated <= plain` bytes per operation), the reflection gate (the output of the `production` stage and the package made from it, with its negative controls), the checks of the effective warning configuration of each project and the control that plants a trim, an AOT, a single-file and a trim data-flow violation per project and runs the `lint` and `production` stage commands (docs/aot-reflection.md) |
 | `audit` | the Strict audit proofs and the planted mutants of the audit and the support code |
 | `integration-gate` | `gate`: merges the shard files, applies the substantive matrix rules (an operator of the specification without any corpus row, an overload the SDK does not have), the Strict-set sites; generates the conformance matrix and the corpus status report |
 

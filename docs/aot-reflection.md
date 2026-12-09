@@ -18,15 +18,37 @@ and the stages restore it offline from the runner's feed. NuGet's `NU1900`
 (vulnerability data not reachable) is not an error in these projects; the
 findings `NU1901` to `NU1904` are.
 
-The `measure` slice adds three files to each of those projects, one per
-analyzer family: a call of a member that requires unreferenced code (trim,
-IL2026), dynamic code (AOT, IL3050) or assembly files (single-file, IL3002). It
+The `measure` slice first checks that nothing lowers the diagnostics. For each
+of those projects, in Debug (the `lint` build) and Release (the `production`
+build), it evaluates the project with MSBuild, so that imported props and
+targets count, and requires that `NoWarn` and `WarningsNotAsErrors` name no
+`IL2xxx` or `IL3xxx` code and that `TreatWarningsAsErrors` and
+`ILLinkTreatWarningsAsErrors` are `true`. It also reads every `.editorconfig`
+and `.globalconfig` above or below the project (not under `bin` or `obj`) and
+refuses a line that sets an `IL` diagnostic, the trim, AOT or single-file
+category, or all analyzer diagnostics to `none`, `silent` or `suggestion`. The
+checks have their own controls: a table of clean and suppressed property sets
+and of configuration lines, and the real project evaluated with
+`-p:NoWarn=IL2067`, which must be reported.
+
+The slice then adds four files to each of those projects, one per kind of
+diagnostic: a call of a member that requires unreferenced code (trim, IL2026),
+dynamic code (AOT, IL3050) or assembly files (single-file, IL3002), and a
+data-flow case (trim, IL2067: a `Type` parameter that is not annotated passed to
+one that requires `PublicMethods`). It
 then runs the stage tool for `lint` and for `production`, the command those
-containers run. For every project and every family the output must hold the
+containers run. For every project and every kind the output must hold the
 error code, and on a line of that code the project's own planted file: so a
-family disabled anywhere (in a stage, in the build properties or in one
-project) turns the control red, and the message names the family, the project
-and the stage.
+diagnostic disabled anywhere (in a stage, in the build properties, in an
+editorconfig or in one project) turns the control red, and the message names the
+family, the project and the stage.
+
+Limits: the configuration checks see what MSBuild evaluates and what the
+config files say; a target that sets a property while the build runs, a
+`#pragma` or a `SuppressMessage` in a source file, and a diagnostic other than
+the four planted ones that such a target or file lowers, are not seen by them.
+The stage commands themselves are fixed by the runner (`docker/test/runner`),
+which this check runs and does not read.
 
 ## JIT-only tree path
 
@@ -53,7 +75,9 @@ the same tree. It checks:
   references the Tree assembly;
 - the produced package: the runtime asset `lib/net10.0/Neemle.LinqLite.dll`
   must be present at that path, hold the assembly `Neemle.LinqLite` and be the
-  very bytes the stage built; every other assembly in it must be a controlled
+  very bytes the stage built (its hash is taken from the stage's output before
+  the package is made, and the package is made with `--no-build`, so nothing
+  rebuilds it in between); every other assembly in it must be a controlled
   one inside `lib/net10.0/` (its packed bytes are scanned), except
   `Neemle.LinqLite.Core`, `.Roslyn` and `.Emit` under `analyzers/dotnet/cs`,
   which run inside the compiler and the rewrite tool. The package may depend
@@ -76,7 +100,8 @@ the analyzers accept) and `Activator.CreateInstance` planted in Runtime and
 built by the same `production` stage must be reported from both the build
 output and the package; a compile-time assembly added under `lib/` must be
 refused; the runtime asset moved to `analyzers/dotnet/cs`, put under
-`lib/net9.0` or removed must each be refused; one assembly that uses each of
+`lib/net9.0` or removed must each be refused; the runtime asset in the stage's output changed after the stage and
+before the package is made must be reported as not what the stage built; one assembly that uses each of
 the member families must be reported with exactly those references; and each
 name of the source pattern has a planted line (`fixtures` slice).
 
