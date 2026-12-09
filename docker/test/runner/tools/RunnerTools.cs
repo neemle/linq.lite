@@ -391,7 +391,7 @@ internal static class TestExpectation
         return (assemblies, errors);
     }
 
-    // The failures of the rule, empty when it holds. Results are attributed per TRX file (the package-free writers do not link a result to its definition), so a file with executed tests that names two listed assemblies credits neither.
+    // The failures of the rule, empty when it holds. Results are attributed per TRX file (the package-free writers do not link a result to its definition), so only a file with executed tests that names one assembly, listed or not, credits it; a file that names two listed assemblies also fails.
     internal static List<string> Unexecuted(string resultsDirectory)
     {
         var list = Path.Combine(resultsDirectory, ListFile);
@@ -408,7 +408,7 @@ internal static class TestExpectation
                 .Select(a => Path.GetFileName(a.Value.Replace('\\', '/'))).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var listed = expected.Where(named.Contains).ToList();
             if (listed.Count > 1) failures.Add($"runner: unit: {Path.GetFileName(file)} names more than one test assembly ({string.Join(", ", listed)}): its results cannot be attributed");
-            else credited.UnionWith(listed);
+            else if (named.Count == 1) credited.UnionWith(listed);
         }
         failures.AddRange(expected.Where(n => !credited.Contains(n)).Select(n => $"runner: unit: test assembly {n} has no executed test result"));
         return failures;

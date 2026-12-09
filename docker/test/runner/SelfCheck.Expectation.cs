@@ -90,15 +90,20 @@ internal static partial class SelfCheck
         Expect("zero-beside-running-sibling", both, [(5, Definition(Alpha)), (0, Definition(Beta))], NoResult(Beta));
         Expect("named-by-no-trx", both, [(5, Definition(Alpha))], NoResult(Beta));
         Expect("only-the-sibling-named", both, [(1, Definition(Alpha)), (1, Definition(Alpha))], NoResult(Beta));
-        // One TRX that names two listed assemblies cannot say which of them ran: it credits neither, even when the counter is positive.
+        // One TRX that names two assemblies cannot say which of them ran: it credits neither, even when the counter is positive. Two listed names also fail on their own.
         var shared = $"runner: unit: run0.trx names more than one test assembly ({Alpha}, {Beta}): its results cannot be attributed";
         Expect("shared-trx", both, [(1, Definition(Alpha) + Definition(Beta))], shared, NoResult(Alpha), NoResult(Beta));
         Expect("shared-trx-beside-own-files", both, [(1, Definition(Alpha) + Definition(Beta)), (1, Definition(Alpha)), (1, Definition(Beta))], shared);
         Expect("shared-trx-with-nothing-executed", both, [(0, Definition(Alpha) + Definition(Beta)), (1, Definition(Alpha)), (1, Definition(Beta))]);
-        Expect("unlisted-second-name", [Alpha], [(1, Definition(Alpha) + Definition("Lib.dll"))]);
+        Expect("unlisted-assembly-supplies-count",
+            [Alpha],
+            [(1, Definition(Alpha) + Definition("Lib.dll"))],
+            NoResult(Alpha));
+        // Its control: the same mixed TRX does no harm when the listed assembly has a TRX of its own.
+        Expect("mixed-trx-beside-own-file", [Alpha], [(1, Definition(Alpha) + Definition("Lib.dll")), (1, Definition(Alpha))]);
         Expect("list-missing", null, [(1, Definition(Alpha))], NoList);
         Expect("list-empty", ["", " "], [(1, Definition(Alpha))], NoList);
-        Pass("per-assembly rule: all executed passes; a zero-test sibling, an assembly in no TRX, a TRX shared by two listed assemblies and a missing or empty list each fail naming the case");
+        Pass("per-assembly rule: all executed passes; a zero-test sibling, an assembly in no TRX, a TRX shared with another assembly (listed or not) and a missing or empty list each fail naming the case");
     }
 
     // The verdict entry as the runner starts it (same words, mounts and stdin): the rule must be called there, after the checks that already passed.
