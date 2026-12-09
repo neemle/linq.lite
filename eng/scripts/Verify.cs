@@ -403,6 +403,9 @@ try
         return rows;
     }
     var captureLambdas = CaptureRows(captureSoft);
+    // A variable that two sites of a member read is inlined at both, whichever site is planned first (the argument of a rewritten call is no write); a variable another site's lambda writes keeps the delegate at both.
+    foreach (var (row, expected) in new[] { ("earlier-read-a", "inlined"), ("earlier-read-b", "inlined"), ("earlier-write-a", "delegate"), ("earlier-write-b", "delegate") })
+        Assert(captureLambdas.GetValueOrDefault(row) == expected, $"capture row {row}: the lambdas are {captureLambdas.GetValueOrDefault(row)}, expected {expected}");
     // Each planted mutant removes one exactness rule of the inliner or the planner (an edit of one source file of the host). Its own witnesses must change: a line of the program output that starts with the witness name, or the `lambdas`
     // report of the row of that name. A mutant is not credited for what another mutant or another rule changes.
     var captureMutants = new (string Name, (string File, string From, string To)[] Edits, string[] Witnesses)[]
