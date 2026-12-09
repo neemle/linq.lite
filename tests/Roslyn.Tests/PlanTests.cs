@@ -99,10 +99,18 @@ internal static class PlanTests
         var outcome = SiteCompiler.Compile(opaque.Plan);
         Harness.Require(outcome is Declined { Reason.Source.File: "Concat.cs" }, "an opaque operand is declined");
         string[] refused =
-            ["a.Concat(Make()).Count()", "a.Concat(b.Where(x => x > 1)).Count()", "a.Concat((int[])o).Count()"];
+        [
+            "a.Concat(b).Concat(Make()).Count()", "a.Concat(b).Concat(b.Where(x => x > 1)).Count()",
+            "a.Concat(b).Concat((int[])o).Count()", "a.Concat(Make()).ElementAt(Make().Length)",
+        ];
         foreach (var call in refused)
             Harness.Require(Why(call, "int[] a, int[] b, object o", "static int[] Make() => new int[1];")
                 .Contains("evaluated before", StringComparison.Ordinal), call + " was not refused for its operand");
+        string[] admitted =
+            ["a.Concat(Make()).Count()", "a.Concat((int[])null!).Count()", "a.Concat(Make()).Count(x => x > 1)"];
+        foreach (var call in admitted)
+            Harness.Require(Set(call, "int[] a, int[] b, object o", "static int[] Make() => new int[1];")
+                .Outer.Plan.Operators is [ConcatOp { Class: ArraySource }], call + " was refused for its operand");
         var none = Why("a.Concat(null!).Count()");
         Harness.Require(none.Contains("type of the operand", StringComparison.Ordinal), "a null literal has no class");
     }

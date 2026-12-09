@@ -71,6 +71,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             if (failure != null) return failure;
             arguments.Add(sourceArgument!);
 
+            chain = spine;
             var operators = ImmutableArray.CreateBuilder<Operator>();
             foreach (var (call, method) in spine.Take(spine.Count - 1))
             {
@@ -180,20 +181,25 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
 
         private int appended;
 
+        private List<(InvocationExpressionSyntax Call, IMethodSymbol Method)> chain = [];
+
         private static readonly string[] Operators =
             ["Where", "Select", "Append", "Prepend", "DefaultIfEmpty", "Concat"];
 
         private static bool IsSequenceOf(ITypeSymbol type, ITypeSymbol element) =>
             ElementOf(type) is { } item && SymbolEqualityComparer.Default.Equals(item, element);
 
-        private Operator? ReadConcat(IMethodSymbol method, List<ArgumentSyntax> arguments, TypeCatalog types,
-            List<CallArgument> callArguments)
+        private Operator? ReadConcat(
+            InvocationExpressionSyntax call, IMethodSymbol method, List<ArgumentSyntax> arguments,
+            TypeCatalog types, List<CallArgument> callArguments)
         {
             if (arguments.Count != 1 || arguments[0].NameColon != null || arguments[0].RefKindKeyword.RawKind != 0)
                 return Fail<Operator>("the argument of Concat is not one plain sequence");
             var expression = arguments[0].Expression;
-            var casts = expression.DescendantNodesAndSelf().OfType<CastExpressionSyntax>().Any();
-            if (!OperandPolicy.PureOperand(expression, model) || casts)
+            var position = chain.FindIndex(step => step.Call == call);
+            var later = chain.Skip(position + 1)
+                .SelectMany(step => ArgumentsOf(step.Call, step.Method)).Select(a => a.Expression);
+            if (!ConcatOperands.Admitted(expression, position == 0, later, model))
                 return Fail<Operator>("the operand of Concat cannot be evaluated before the calls in front of it");
             var type = model.GetTypeInfo(expression).Type;
             if (type == null || !TypeAdmission.Usable(type) || !IsSequenceOf(type, method.TypeArguments[0]))
@@ -208,7 +214,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             if (!Operators.Contains(method.Name))
                 return Fail<Operator>($"the operator {method.Name} has no plan record yet");
             var arguments = ArgumentsOf(call, method).ToList();
-            if (method.Name == "Concat") return ReadConcat(method, arguments, types, callArguments);
+            if (method.Name == "Concat") return ReadConcat(call, method, arguments, types, callArguments);
             if (method.Name == "DefaultIfEmpty")
             {
                 if (arguments.Count > 1 || arguments.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return Fail<Operator>("the argument of DefaultIfEmpty is not one plain value");
