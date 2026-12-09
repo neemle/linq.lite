@@ -507,7 +507,6 @@ internal static partial class QueryPlanner
             cursor = reduced ? member.Expression : call.ArgumentList.Arguments[0].Expression;
         }
         steps.Reverse();
-        if (!ConcatLaterArgumentsMove(steps, model)) return DeclineConcatArguments(out reason);
         // Sampling after Shuffle (QueryPlanner.Shuffle.cs): the chain before Shuffle is planned as a ToList, which the sampling helper reads.
         if (sampling != null && steps.Count > 0)
         {
@@ -567,6 +566,7 @@ internal static partial class QueryPlanner
         // The stage-composition pipeline (10.1), below the two Reverse blocks and in front of the chunk count that has not moved yet. It reads the original syntax and model of the root, never the locals of this method; a chain it does not register, or the rules
         // decline, goes on through the code below. The vector elision of a predicate over an int array is one of its rules (3.6).
         if (TryCompose(root, model, id, out var composedReplacement, out var composedHelper, out var composedReason)) { helper = composedHelper; replacement = composedReplacement; reason = composedReason; return true; }
+        if (!ConcatLaterArgumentsMove(steps, model)) return DeclineConcatArguments(out reason);
         if (!longCount && TryChunkCount(steps, terminal, sourceType, cursor, model, id, out var chunkReplacement, out var chunkHelper, out var chunkReason)) { helper = chunkHelper; replacement = chunkReplacement; reason = chunkReason; return true; }
         // Take(range) directly on an array or a List<T>, with literal bounds (a, ^a, or none) (Take.cs, Take.SpeedOpt.cs, v10.0.0): a range that is empty by its bounds is the empty sequence; two bounds from the start are the IList skip-take partition of [a, b),
         // which is what Skip(a) followed by Take(b - a) builds; a bound from the end is turned into an index with the count of the source (an array or a List is countable: TryGetNonEnumeratedCount), as TakeRangeFromEndIterator does
