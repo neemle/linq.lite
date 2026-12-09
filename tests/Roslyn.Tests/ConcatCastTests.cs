@@ -14,6 +14,8 @@ internal static class ConcatCastTests
         public sealed class Wrap { public int[] Items = new int[1]; }
         """;
 
+    private static readonly string[] Deferred = ["(int[])o", "((int[])o)", "(List<int>)o"];
+
     private static readonly string[] Refused =
     [
         "(int[])cv", "(int[])Make()", "(int[])new int[] { e }", "(int[])w.Items", "(int[])Field"
@@ -27,6 +29,13 @@ internal static class ConcatCastTests
         ("a cast of a type parameter that is a class is refused as the operand of a Concat behind a Concat",
             RefusedTypeParameter),
         ("a cast of null behind a Concat is read as a plan with the whole cast as its argument", NullCast),
+        .. Deferred.Select(operand => (
+            $"the read inside a cast is the argument of a Concat behind a Concat: {operand}",
+            (Action)(() => RequireArgument($"a.Concat(b).Concat({operand}).Count()", "o")))),
+        ("the read of a local with as is the argument of a Concat behind a Concat as it is",
+            () => RequireArgument("a.Concat(b).Concat(o as int[]).Count()", "o as int[]")),
+        ("a call with as is refused as the operand of a Concat behind a Concat",
+            () => RequireRefused("a.Concat(b).Concat(Make() as int[]).Count()")),
     ];
 
     private static PlanOutcome Read(string call, string generic = "", string parameters = "", string where = "")
@@ -56,15 +65,20 @@ internal static class ConcatCastTests
     private static string Describe(PlanOutcome outcome) =>
         outcome is PlanOutOfScope scope ? scope.Why : "read as a plan";
 
+    private static void RequireArgument(string call, string expected)
+    {
+        var outcome = Read(call);
+        Harness.Require(outcome is PlanRead, call + " was not read as a plan: " + Describe(outcome));
+        var texts = ((PlanRead)outcome).Set.Outer.Arguments.OfType<TextArgument>().Select(t => t.Text).ToList();
+        Harness.Require(texts[^1] == expected, call + ": the argument of the operand was " + texts[^1]);
+    }
+
     private static void RefusedTypeParameter() =>
         RequireRefused("a.Concat(b).Concat((TList)o).Count()", "<TList>", ", TList list",
             "where TList : class, IEnumerable<int>");
 
     private static void NullCast()
     {
-        var outcome = Read("a.Concat(b).Concat((int[])null!).Count()");
-        Harness.Require(outcome is PlanRead, "a cast of null was not read as a plan: " + Describe(outcome));
-        var texts = ((PlanRead)outcome).Set.Outer.Arguments.OfType<TextArgument>().Select(t => t.Text).ToList();
-        Harness.Require(texts[^1] == "(int[])null!", "the argument of the null cast was " + texts[^1]);
+        RequireArgument("a.Concat(b).Concat((int[])null!).Count()", "(int[])null!");
     }
 }
