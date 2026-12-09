@@ -1483,9 +1483,11 @@ the interpreter of `Core.Tests` learns the reference conversion of `ConvertTo`. 
 **S2. The lazy operand: order and one pass (3b-2b-2).** Carry-in 3, LINQ-143, L2. The skeleton of group 2b is `ModelQueries` with its
 counter, through which the code of main makes its queries (its `Harmless` queries every node): it compiles and counts the
 quadratic form, which is what `ConcatLazyShape` and `ConcatLazyScaling` fail on. Files: `ConcatOperands` (the rule and the
-counter), `OperandPolicy.LazyOperand`, which no production code calls after the change and which goes with its row
-`OperandTests.LazyOperands` (the old planner keeps its own copy for `Intersect`, `Except` and `Zip`, untouched), the guard call of
-`QueryPlanner.Declines` (unchanged). No other deletion, no notice.
+counter), the new `ConcatLazy` (the rule), `ConcatChain.Arguments` (made internal), the guard call of `QueryPlanner.Declines`
+(unchanged). `OperandPolicy.LazyOperand` stays: the old planner has no copy of it, it reads it through the global `using static`
+of `OperandPolicy` in the arms of `Concat`, `Union`, `Intersect`, `Except` and `Zip`, so a deletion would be a change of
+`QueryPlanner.cs` that is no deletion; `ConcatOperands` no longer calls it and its row `OperandTests.LazyOperands` stays. No
+other deletion, no notice.
 
 | Commit group | Row | Before the change | Mutant that kills it |
 |---|---|---|---|
@@ -1495,6 +1497,15 @@ counter), `OperandPolicy.LazyOperand`, which no production code calls after the 
 | 2b, fails, skeleton | `ConcatLazyScaling`: the total of all queries of the guard at the lengths n, 2n, 4n, 8n satisfies the linear bound of carry-in 3, and the queries inside the chain do not grow | on main the total grows with the conversion queries of every node: "the guard made K queries for 4n calls against J for n" | a symbol query for every node of the arguments, or any query repeated per call over the whole chain: red |
 | 2b, hosted | corpus `concat-lazy-operand-order.cs`: `a` null, `b` not null, `q` a null delegate (`predicate` against `source`); `a.Where(p)` with a null delegate `p` and `b` null; a null `c` in `b.Concat(c)`; and as controls the same chains with lambda literals and a null `a` | predicted red on main if the old loop compiles them (the differential: `ParamName` `predicate` against `source`); if it does not, the rows pass on main, are labelled green and the Roslyn rows carry the evidence | |
 | 3, the fix | rules (a) to (d), one iterative pass | green; the per-site list names every site that leaves Compiled and why it is unsound by the BCL | |
+
+As built. The count of the queries of main is linear (one conversion query per node, and the nodes of the lambdas are a
+constant per call), so the linear bound of `ConcatLazyScaling` holds on main and the row fails on its second assertion,
+the queries of the kinds that cost the depth (conversion, type, classification) on the nodes inside the chain, which
+grow with the length on main (two per call) and are none after the change; the cost of the quadratic form shows only in
+the time that the row prints (2044 ms for 200 calls on main against 34 ms after the change on the same machine). The
+argument check of rule (b) does not test the name colon or the ref kind of an argument: a lambda is never null whatever
+its position, and an argument of `Skip`, `Take`, `Append` or `Prepend` is checked by `Moves`. Carry-in 2 of the review
+of S1 (the operand type that the helper cannot name, `TypeAdmission.Usable`) has its row in `ConcatLazyTests`.
 
 **S4. A run of any length as one flat concatenation (LINQ-149).** The user's decision: the purpose of the library is speed through
 less work and fewer allocations, a run of N Concat calls is one concatenation of N operands (System.Linq flattens it into one
