@@ -51,25 +51,30 @@ end in `.csproj` is read the way MSBuild was observed to read an import: the byt
 order mark says UTF-16 or UTF-32, the encoding named in the XML declaration is ignored, and the text is parsed with DTD
 processing ignored and no resolver. The scan uses no `XmlReader.Create` (on a path it obeys the declared encoding,
 rejects bytes MSBuild replaces and, by default, rejects characters MSBuild accepts) and registers no code page provider.
-A link to a directory is not followed (one back to the root would not end; what it reaches inside the working copy is
-scanned where it is); a link to a file is read like a file. A file with root element `Project` that declares a `Target`
-named `VSTest` (conditions and imports are not read, so an unused file fails too) is reported as `runner: unit: <path>
-declares a VSTest target outside a project file: declare it in the test project's file`. A file or directory that cannot
-be read (a dangling link included), and a `.props` or `.targets` file that cannot be parsed, fail with `runner: unit:
-cannot read the test-project facts of <path>`; any other file this reading cannot parse is skipped. That skip rests on
-the reading accepting whatever MSBuild imports, which was observed on the cases of the self-check and is not proven.
-Test projects therefore declare their own `VSTest` target; sharing one needs a new architecture decision (LINQ-16,
-trigger T-L16-14).
+A file is opened only if its length is above zero and not above one constant of the tool (a design limit far above any
+MSBuild file of the tree, changed only by a reviewed code change), the length being that of the final target when the
+file is a link. A FIFO, a device or any other special file reports length zero and is never opened, so the scan cannot
+block on it; an empty regular file holds nothing. A file outside these bounds is treated like one the reading cannot
+parse: refused with the line below if it is named `.props` or `.targets`, skipped otherwise. A link to a directory is
+not followed (one back to the root would not end; what it reaches inside the working copy is scanned where it is); a
+link to a file is read like a file once its final target passes the length rule. A file with root element `Project` that
+declares a `Target` named `VSTest` (conditions and imports are not read, so an unused file fails too) is reported as
+`runner: unit: <path> declares a VSTest target outside a project file: declare it in the test project's file`. A file or
+directory that cannot be read (a dangling link or a link loop included), and a `.props` or `.targets` file that cannot
+be parsed, fail with `runner: unit: cannot read the test-project facts of <path>`; any other file this reading cannot
+parse is skipped. That skip rests on the reading accepting whatever MSBuild imports, which was observed on the cases of
+the self-check and is not proven. Test projects therefore declare their own `VSTest` target; sharing one needs a new
+architecture decision (LINQ-16, trigger T-L16-14).
 
 A `Target` is named `VSTest`, in discovery and in the scan alike, if its `Name` equals `VSTest` ignoring case after one
 pass of percent-unescaping (a percent sign and two hexadecimal digits become that character, as MSBuild does; any other
 percent sign stays) and with no trimming: `VS%54est` is `VSTest`; `VSTest%20` and `VS%5Gest` are not. No property, item
 or condition is expanded. An `AssemblyName` spelled with an escape is not decoded (the listed name then matches no TRX
 and the stage fails). Guarantee: after a green `unit` run, every `Target` in a file of the working copy outside `bin`
-and `obj`, reached without a directory link and parseable by the reading above, whose `Name` is `VSTest` after XML
-parsing and one pass of percent-unescaping (ignoring case) is in a `.csproj`; a target MSBuild would run as `VSTest`
-through any other spelling is outside the guarantee (none known). The check can fail a harmless tree; it never credits
-an assembly.
+and `obj`, reached without a directory link, of a length within the bound above and parseable by the reading above,
+whose `Name` is `VSTest` after XML parsing and one pass of percent-unescaping (ignoring case) is in a `.csproj`; a
+target MSBuild would run as `VSTest` through any other spelling is outside the guarantee (none known). The check can
+fail a harmless tree; it never credits an assembly.
 
 The verdict requires, for each listed assembly, a TRX with `executed` greater than zero that names that assembly and no
 other, and fails with `runner: unit: test assembly <name> has no executed test result`; a missing or empty list fails
@@ -85,11 +90,16 @@ does not bring `Microsoft.NET.Test.Sdk`, an MSBuild SDK, the dotnet installation
 under `bin` or `obj`); one in a file reached only through a link to a directory outside the working copy or into `bin`
 or `obj`; one in a file MSBuild imports and the reading above cannot parse (none observed; other differences are not
 excluded); one whose name MSBuild resolves to `VSTest` in a way other than XML parsing and one pass of
-percent-unescaping (none known); one declared in a `.csproj` that another project imports; a project that runs its tests
-by a target of another name (one hooked to `VSTest` included) or carries neither marker. A definition or result with
-neither `storage` nor `codeBase` is not seen as another assembly. An `AssemblyName` set outside the project file is not
-read (the listed name then matches no TRX and the stage fails). The scanned files, the list and the TRX files are
-written where project code can write, so the check is forgeable.
+percent-unescaping (none known); one in a file longer than the bound, unless it is named `.props` or `.targets` (no file
+of the tree is near it); one in a special file that reports length zero and yields content only when a writer feeds it
+(needs project code); one declared in a `.csproj` that another project imports; a project that runs its tests by a
+target of another name (one hooked to `VSTest` included) or carries neither marker. The inputs that the stage's own
+tools write or that the solution names (the solution and project files, `project.assets.json`, the list, the TRX files)
+are read without a bound: a hostile one can block or exhaust the container, which ends the stage without a verdict and
+so without a pass (the runner starts the verdict container only after status 0). A definition or result with neither
+`storage` nor `codeBase` is not seen as another assembly. An `AssemblyName` set outside the project file is not read
+(the listed name then matches no TRX and the stage fails). The scanned files, the list and the TRX files are written
+where project code can write, so the check is forgeable.
 
 ## Self-check and tripwire
 
@@ -125,6 +135,8 @@ A tree without a `packages.lock.json` is package-free and runs exactly as before
 - The stage checks `/source` and nested mounts are read-only. Kernels older than 5.12 were only simulated with a writable submount.
 - An OOM kill or daemon death after startup may have no `runner:` marker; any nonzero exit means not passed.
 - The whole repository root, including ignored files, is mounted and copied; LINQ-17 tracks replacing that boundary.
+- The copy of the working tree into the first container blocks on a FIFO of the checkout (a git checkout holds none; a
+  local working copy can); that copy is outside the expectation check and is not changed by it.
 - Validated on aarch64 and the containerd image store on Docker Desktop for macOS only; amd64, native Linux and hosted CI (LINQ-25) remain unchecked. The non-root results exchange was emulated by the shell self-check on a Docker volume; that emulation is NOT ported (owed) and the first hosted Linux run is its real test.
 - The SIGTERM check of the self-check (core slice) injects a slow results-directory removal through the test seam `LINQ_RUNNER_TEST_CLEANUP_DELAY_MS`; the runner honours no other test variable. A hosted run once failed that check (exit 130 with the results directory left behind) because the signal thread and the main thread both cleaned up and the second caller returned while the first was still deleting; cleanup is now serialized by a lock.
 - The file-based C# tools and the runner project are not style-checked by `lint`.

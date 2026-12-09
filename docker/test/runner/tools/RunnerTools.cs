@@ -344,6 +344,7 @@ catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }
 internal static class TestExpectation
 {
     internal const string ListFile = "test-assemblies.txt";
+    internal const long MaxScanLength = 1 << 20;
     private const string NoFacts = "runner: unit: cannot read the test-project facts of ";
 
     internal static int WriteList(string treeRoot, string resultsDirectory)
@@ -452,15 +453,24 @@ internal static class TestExpectation
         var relative = Relative(treeRoot, file);
         try
         {
+            if (!IsScannable(new FileInfo(file))) return IsMsBuildFile(file) ? NoFacts + relative : null;
             var xml = ReadLikeMsBuild(file);
             if (xml.Root!.Name.LocalName != "Project" || !DeclaresVsTest(xml)) return null;
             return $"runner: unit: {relative} declares a VSTest target outside a project file: " +
                 "declare it in the test project's file";
         }
-        catch (XmlException) when (!file.EndsWith(".props", StringComparison.Ordinal)
-            && !file.EndsWith(".targets", StringComparison.Ordinal)) { return null; }
+        catch (XmlException) when (!IsMsBuildFile(file)) { return null; }
         catch (Exception) { return NoFacts + relative; }
     }
+
+    private static bool IsScannable(FileInfo file)
+    {
+        var length = ((FileInfo)(file.LinkTarget == null ? file : file.ResolveLinkTarget(true))!).Length;
+        return length > 0 && length <= MaxScanLength;
+    }
+
+    private static bool IsMsBuildFile(string file) =>
+        file.EndsWith(".props", StringComparison.Ordinal) || file.EndsWith(".targets", StringComparison.Ordinal);
 
     internal static List<string> Unexecuted(string resultsDirectory)
     {

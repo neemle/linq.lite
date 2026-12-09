@@ -9,6 +9,7 @@ internal static partial class SelfCheck
     private const string Alpha = "Alpha.Tests.dll";
     private const string Beta = "Beta.Tests.dll";
     private const string NoList = "runner: unit: test assembly list is missing or empty";
+    private static readonly TimeSpan ArmWait = TimeSpan.FromSeconds(5);
     private const string PassedResult = "<UnitTestResult testName=\"t\" outcome=\"Passed\" />";
 
     private static string RestoreResult(string library) =>
@@ -77,11 +78,18 @@ internal static partial class SelfCheck
         return tree;
     }
 
+    private static (List<string> Assemblies, List<string> Errors)? DiscoverWithinWait(string tree)
+    {
+        var discovery = Task.Run(() => TestExpectation.Discover(tree, "Linq.Lite.slnx"));
+        return discovery.Wait(ArmWait) ? discovery.Result : null;
+    }
+
     private static void CheckOutside(List<string> wrong, string label, string tree, params string[] expected)
     {
-        var (found, errors) = TestExpectation.Discover(tree, "Linq.Lite.slnx");
-        if (!errors.SequenceEqual(expected) || !found.SequenceEqual(["Alpha.Tests.dll"]))
-            wrong.Add($"{label}: found [{string.Join(", ", found)}], errors [{string.Join(" | ", errors)}]");
+        if (DiscoverWithinWait(tree) is not { } result) { wrong.Add($"{label}: discovery did not return"); return; }
+        var (found, errors) = result;
+        if (!errors.SequenceEqual(expected) || !found.SequenceEqual([Alpha]))
+            wrong.Add($"{label}: {Described(found, errors)}");
     }
 
     private static void OutsideProjectChecks()
@@ -173,6 +181,7 @@ internal static partial class SelfCheck
         OutsideProjectChecks();
         UnreadableDiscoveryChecks();
         NameComparisonChecks();
+        FilesOpenedChecks();
         PerAssemblyChecks();
     }
 
@@ -226,6 +235,71 @@ internal static partial class SelfCheck
         if (listed.Count > 0 || !refused.SequenceEqual([noResult + "Invalid/Invalid.csproj",
                 noResult + "Padded/Padded.csproj"]))
             wrong.Add("invalid-or-padded-escape-in-a-project: " + Described(listed, refused));
+    }
+
+    private static string PaddedTarget(long length) => TargetFile("VSTest").PadRight((int)length);
+
+    private static void MakeFifo(string path)
+    {
+        using var mkfifo = System.Diagnostics.Process.Start("mkfifo", path)!;
+        mkfifo.WaitForExit();
+        Require(mkfifo.ExitCode == 0, "could not create the FIFO " + path);
+    }
+
+    private static void FifoMustNotHang()
+    {
+        var tree = OutsideTree("fifo");
+        var fifo = Path.Combine(tree, "blocked.include");
+        using var mkfifo = System.Diagnostics.Process.Start("mkfifo", fifo)!;
+        mkfifo.WaitForExit();
+        Require(mkfifo.ExitCode == 0, "could not create FIFO");
+
+        var discovery = Task.Run(() => TestExpectation.Discover(tree, "Linq.Lite.slnx"));
+        Require(discovery.Wait(TimeSpan.FromSeconds(2)), "discovery hung opening a FIFO");
+    }
+
+    private static void SpecialFileChecks(List<string> wrong)
+    {
+        var linked = OutsideTree("fifo-link", ("bin/keep.txt", "x"), ("shared/keep.txt", "x"));
+        MakeFifo(Path.Combine(linked, "bin/pipe"));
+        File.CreateSymbolicLink(Path.Combine(linked, "shared/linked.include"), "../bin/pipe");
+        CheckOutside(wrong, "link-to-fifo", linked);
+        var named = OutsideTree("fifo-targets", ("build/keep.txt", "x"));
+        MakeFifo(Path.Combine(named, "build/blocked.targets"));
+        CheckOutside(wrong, "fifo-named-targets", named, NoFacts("build/blocked.targets"));
+        var device = OutsideTree("device-link", ("shared/keep.txt", "x"));
+        File.CreateSymbolicLink(Path.Combine(device, "shared/device.include"), "/dev/zero");
+        if (File.Exists("/dev/ptmx"))
+            File.CreateSymbolicLink(Path.Combine(device, "shared/master.include"), "/dev/ptmx");
+        CheckOutside(wrong, "link-to-device", device);
+    }
+
+    private static void SizeChecks(List<string> wrong)
+    {
+        var over = TestExpectation.MaxScanLength + 1;
+        CheckOutside(wrong, "oversized-targets", OutsideTree("over-targets",
+            ("shared/over.targets", PaddedTarget(over))), NoFacts("shared/over.targets"));
+        CheckOutside(wrong, "oversized-import",
+            OutsideTree("over-include", ("shared/over.include", PaddedTarget(over))));
+        CheckOutside(wrong, "exactly-the-bound", OutsideTree("exact",
+            ("shared/exact.include", PaddedTarget(over - 1))), Outside("shared/exact.include"));
+        CheckOutside(wrong, "oversized-text", OutsideTree("over-text", ("shared/big.txt", new string('x', (int)over))));
+        CheckOutside(wrong, "empty-targets",
+            OutsideTree("empty-targets", ("shared/empty.targets", "")), NoFacts("shared/empty.targets"));
+        CheckOutside(wrong, "empty-import", OutsideTree("empty-include", ("shared/empty.include", "")));
+    }
+
+    private static void FilesOpenedChecks()
+    {
+        var wrong = new List<string>();
+        SpecialFileChecks(wrong);
+        SizeChecks(wrong);
+        Require(wrong.Count == 0, "files opened by the scan: " + string.Join("; ", wrong));
+        FifoMustNotHang();
+        Pass("the scan opens a file only if its length, after links, is above zero and within the bound: a FIFO, " +
+            "a link to one and a link to a device are not opened (discovery returns), an oversized or empty .targets " +
+            "file is refused as unreadable, an oversized or empty file of another name is skipped, and a file at " +
+            "the bound is scanned");
     }
 
     private static void ExpectRefusal(
