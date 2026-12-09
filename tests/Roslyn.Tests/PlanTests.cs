@@ -207,6 +207,27 @@ internal static class PlanTests
         }
     }
 
+    internal static void ConcatStepsMoveBehindCalls()
+    {
+        const string parameters = "int[] a, int[] b, int limit";
+        const string members = "static int[] Make() => new int[1];";
+        (string Call, bool Moves)[] rows =
+        [
+            ("a.Where(x => x > 1).Concat(Make()).Count()", false),
+            ("a.Select(x => x + 1).Concat(Make()).Last()", false),
+            ("a.Skip(1).Take(2).Concat(Make()).Last()", false), ("a.Where(x => x > 1).Concat(b).Count()", true),
+            ("a.Where(x => x > 1).Concat(b.Where(y => y > 1)).ToArray()", true),
+            ("a.Select(x => x + 1).Concat((int[])null!).Last()", true),
+            ("a.Where(x => x > 1).Concat(b).ElementAt(Make().Length)", false),
+        ];
+        foreach (var (call, moves) in rows)
+        {
+            var (root, compilation) = Compile(call, parameters, members);
+            Harness.Require(ConcatOperands.StepsMove(StepsOf(root), compilation.Model) == moves,
+                call + " was misjudged");
+        }
+    }
+
     private static List<(string Method, IReadOnlyList<ExpressionSyntax> Arguments)> StepsOf(
         InvocationExpressionSyntax root)
     {

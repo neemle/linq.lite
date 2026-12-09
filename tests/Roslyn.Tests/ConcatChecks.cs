@@ -12,5 +12,13 @@ internal static class ConcatChecks
             PlanTests.ConcatStageMoves),
         ("the planner guard: the arguments after the first Concat must move, whatever the calls in front of it",
             PlanTests.ConcatStepsMove),
+        ("the planner guard also checks the operand of a Concat that has a call in front of it",
+            PlanTests.ConcatStepsMoveBehindCalls),
+        ("a source-declared look-alike of EqualityComparer is not the default comparer of the framework",
+            ConcatRunTests.DefaultComparerLookAlike),
+        ("a run of 31 or more Concat calls is out of scope for the plan reader, 30 are read",
+            ConcatRunTests.RunLimit),
+        ("a run of thousands of Concat calls is refused in bounded time",
+            ConcatRunTests.RunTime),
     ];
 }
