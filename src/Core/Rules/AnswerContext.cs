@@ -20,6 +20,9 @@ internal sealed class AnswerContext
             if (op is AppendOp { Element: var appended }) values[appended.Name] = builder.AddParameter(appended.Name, new TypeRef(appended.Type.Display));
             else if (op is PrependOp { Element: var prepended }) values[prepended.Name] = builder.AddParameter(prepended.Name, new TypeRef(prepended.Type.Display));
             else if (op is DefaultIfEmptyOp { Default: { } fallback }) values[fallback.Name] = builder.AddParameter(fallback.Name, new TypeRef(fallback.Type.Display));
+            else if (op is ConcatOp concat)
+                values[concat.Second.Name] = builder.AddParameter(
+                    concat.Second.Name, new TypeRef(SourceType(concat.Class)));
         Value = plan.Terminal switch
         {
             ElementAtT at => builder.AddParameter(at.Index.Name, new TypeRef(at.Index.Type.Display)),
@@ -81,7 +84,7 @@ internal sealed class AnswerContext
 
     internal static TypeRef ListOf(ElementType type) => new(RuntimeNames.ListOf(type.Display));
 
-    private static string SourceType(Source source) => source switch
+    internal static string SourceType(Source source) => source switch
     {
         ArraySource => source.Element.Display + "[]",
         ListSource => RuntimeNames.ListOf(source.Element.Display),

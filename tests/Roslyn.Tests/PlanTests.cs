@@ -86,6 +86,27 @@ internal static class PlanTests
         return ((PlanOutOfScope)outcome).Why;
     }
 
+    internal static void Concats()
+    {
+        var unit = Set("a.Concat(b).Concat(l).Concat(s).Count()", "int[] a, int[] b, List<int> l, Sealed s").Outer;
+        Harness.Require(unit.Plan.Operators is [ConcatOp { Class: ArraySource, Second.Name: "operand0" },
+            ConcatOp { Class: ListSource }, ConcatOp { Class: UserSealedIListSource }],
+            "the operators: " + unit.Plan.Operators);
+        var passed = unit.Arguments.Select(Text);
+        Harness.Require(passed.SequenceEqual(["a", "b", "l", "s"]), "the operands follow the source");
+        var opaque = Set("a.Concat(e).Count()", "int[] a, IEnumerable<int> e").Outer;
+        Harness.Require(opaque.Plan.Operators is [ConcatOp { Class: OpaqueSource }], "an interface operand is opaque");
+        var outcome = SiteCompiler.Compile(opaque.Plan);
+        Harness.Require(outcome is Declined { Reason.Source.File: "Concat.cs" }, "an opaque operand is declined");
+        string[] refused =
+            ["a.Concat(Make()).Count()", "a.Concat(b.Where(x => x > 1)).Count()", "a.Concat((int[])o).Count()"];
+        foreach (var call in refused)
+            Harness.Require(Why(call, "int[] a, int[] b, object o", "static int[] Make() => new int[1];")
+                .Contains("evaluated before", StringComparison.Ordinal), call + " was not refused for its operand");
+        var none = Why("a.Concat(null!).Count()");
+        Harness.Require(none.Contains("type of the operand", StringComparison.Ordinal), "a null literal has no class");
+    }
+
     internal static void Shapes()
     {
         var set = Set("a.Where(x => x > 2).Select(x => x * 2).Count(x => x != 4)");

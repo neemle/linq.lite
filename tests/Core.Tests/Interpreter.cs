@@ -169,10 +169,15 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         }
     }
 
+    private object Created(NewArray created) => created.Element.Display.Contains("IList<", StringComparison.Ordinal)
+        ? new IList<int>[(int)Eval(created.Length)!]
+        : new int[(int)Eval(created.Length)!];
+
     private void Write(WriteAt write)
     {
-        var array = (int[])Eval(write.Target)!;
-        array[(int)Eval(write.Index)!] = (int)Eval(write.Value)!;
+        var target = Eval(write.Target)!;
+        if (target is IList<int>[] parts) parts[(int)Eval(write.Index)!] = (IList<int>)Eval(write.Value)!;
+        else ((int[])target)[(int)Eval(write.Index)!] = (int)Eval(write.Value)!;
     }
 
     private static Exception Thrown(Throw thrown) => thrown.Kind switch
@@ -217,10 +222,12 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         IsNaN nan => Eval(nan.Value) is float single ? float.IsNaN(single) : double.IsNaN((double)Eval(nan.Value)!),
         Conditional choice => Eval(choice.Condition) is true ? Eval(choice.WhenTrue) : Eval(choice.WhenFalse),
         CallSlot call => slots(call.Slot, call.Arguments.Select(Eval).ToArray()),
+        ReadAt { Kind: SourceKind.Array } read when Eval(read.Source) is IList<int>[] parts =>
+            parts[(int)Eval(read.Index)!],
         ReadAt read => ((IList<int>)Eval(read.Source)!)[(int)Eval(read.Index)!],
         ReadCount count => Eval(count.Source) switch { HashSet<object?> set => set.Count, List<int> list when StaticType(count.Source).StartsWith("global::System.Collections.Generic.List<", StringComparison.Ordinal) => list.Count, var other => ((ICollection<int>)other!).Count },
         SlotRef => new object(),
-        NewArray created => new int[(int)Eval(created.Length)!],
+        NewArray created => Created(created),
         NewList created => created.Capacity == null ? new List<int>() : new List<int>((int)Eval(created.Capacity)!),
         CallSink call => CallSinkOf(call),
         OneForNone one => Eval(one.Count) switch { 0 => 1, var counted => counted },

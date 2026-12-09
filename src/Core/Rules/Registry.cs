@@ -13,8 +13,10 @@ internal static class Registry
     /// <summary>The operators and the terminal have a rule.</summary>
     internal static void CheckShape(QueryPlan plan)
     {
+        if (ConcatRules.Has(plan)) ConcatRules.Check(plan);
         foreach (var op in plan.Operators)
-            if (op is not (WhereOp or SelectOp or AppendOp or PrependOp or DefaultIfEmptyOp)) throw new RuleStop(null, "the operator " + op + " has no rule yet");
+            if (op is not (WhereOp or SelectOp or AppendOp or PrependOp or DefaultIfEmptyOp or ConcatOp))
+                throw new RuleStop(null, "the operator " + op + " has no rule yet");
         if (plan.Terminal is SequenceEqualT && plan.Operators.Length > 0)
             throw new RuleStop(new Reason(new BclRef("SequenceEqual.cs", "SequenceEqual"), "after a stage the first sequence is an iterator and the two enumerators are taken and disposed in an order that a user sequence can observe; only the call on a source itself is written"), null);
         if (plan.Terminal is not (CountT or AnyT or AllT or FirstT or LastT or ElementAtT or ContainsT or ToArrayT or ToListT or NumericT or SingleT or ExtremeT or ExtremeByT or AggregateT or ToHashSetT or ToDictionaryT or SequenceEqualT)) throw new RuleStop(null, "the terminal " + plan.Terminal + " has no rule yet");
