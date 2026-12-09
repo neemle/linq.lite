@@ -16,9 +16,15 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <!-- tools/RunnerTools.cs is also compiled here, without its program (the symbol), so the self-check can run
+         its type TestExpectation without an engine; the feature lets a project compile accept the file's
+         `#:` lines. -->
+    <DefineConstants>$(DefineConstants);LINQ_RUNNER_LIBRARY</DefineConstants>
+    <Features>$(Features);FileBasedProgram</Features>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
+    <Compile Include="tools/RunnerTools.cs" />
     <!-- Every file of this directory is embedded byte-exact: the stale-binary check compares the embedded copy with the checkout (R4.6),
          and tools/RunnerTools.cs is the program delivered to the stage and verdict containers (R4.4). -->
     <EmbeddedResource Include="**/*" Exclude="bin/**;obj/**" LogicalName="runner/%(RecursiveDir)%(Filename)%(Extension)" />
