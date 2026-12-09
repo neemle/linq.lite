@@ -25,11 +25,9 @@ internal static partial class ConcatBoundaryTests
             foreach (var method in Methods(file).Where(TakesQueries))
             {
                 checkedMethods++;
-                var direct = method.DescendantNodes().OfType<InvocationExpressionSyntax>()
-                    .Select(call => call.Expression)
-                    .OfType<MemberAccessExpressionSyntax>()
-                    .Where(access => ModelApi().IsMatch(access.Name.Identifier.Text))
-                    .Select(access => access.ToString()).FirstOrDefault();
+                var direct = method.DescendantNodes().OfType<IdentifierNameSyntax>()
+                    .Select(name => name.Identifier.Text)
+                    .FirstOrDefault(text => ModelApi().IsMatch(text));
                 Harness.Require(direct == null,
                     $"{file}: {method.Identifier.Text} asks the model directly: {direct}");
                 var model = method.ParameterList.Parameters
