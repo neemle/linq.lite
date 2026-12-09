@@ -83,6 +83,7 @@ public static class ProducerFold
         if (segments.Count(s => s.Source != null) != 1) throw new ArgumentException("the phases read one source", nameof(root));
         var source = segments.Single(s => s.Source != null).Source!;
         var elementType = root is Phases ph ? ph.Element : ((OrDefault)root).Element;
+        if (root is Phases flat && flags.Count == 0 && !steps.Any(s => s is TakeCount) && segments.All(s => s.Source != null || s.Steps.Count == 0) && FoldSink(builder, flat, steps, consumer, segments) is { } sunk) return sunk;
         var item = builder.NewLocal("item", elementType);
         var state = new FoldState(builder, elementType, item);
         foreach (var step in steps) ApplyStep(state, step);
@@ -92,10 +93,12 @@ public static class ProducerFold
         var index = builder.NewLocal("index", IntType);
         var enumeratorType = new TypeRef($"global::System.Collections.Generic.IEnumerator<{source.Element.Display}>");
         var enumerator = builder.NewLocal("enumerator", enumeratorType);
+        // An array whose static type is an array is read by index: no user code runs, no version is checked and the order is the order of the enumerator, so the enumerator would only be an interface call per item and an allocation (3.3, measured).
+        var byIndex = source.Kind == SourceKind.Array;
         var level = builder.NewLevel();
         state.Before.Add(builder.DeclareLocal(phase, new IntConst(0)));
         state.Before.Add(builder.DeclareLocal(index, new IntConst(0)));
-        state.Before.Add(builder.DeclareLocal(enumerator, new NullConst()));
+        if (!byIndex) state.Before.Add(builder.DeclareLocal(enumerator, new NullConst()));
         foreach (var flag in flags) state.Before.Add(builder.DeclareLocal(flag, new BoolConst(false)));
 
         Expr Value(ImmutableArray<Expr> values)
@@ -107,7 +110,7 @@ public static class ProducerFold
 
         Stmt Advance() => new Assign(index, new Binary(BinaryOp.Add, new LocalRef(index), new IntConst(1)));
         Expr Phase(int number) => new Binary(BinaryOp.Equal, new LocalRef(phase), new IntConst(number));
-        Stmt Close() => new If(new IsNull(new LocalRef(enumerator), Negated: true), [new DisposeEnumerator(enumerator), new Assign(enumerator, new NullConst())], []);
+        IEnumerable<Stmt> Close() => byIndex ? [] : [new If(new IsNull(new LocalRef(enumerator), Negated: true), [new DisposeEnumerator(enumerator), new Assign(enumerator, new NullConst())], [])];
 
         // The steps of a part run on the item it gives, before the item is the one the consumer's steps see.
         List<Stmt> Through(Segment segment, LocalVar x)
@@ -125,7 +128,7 @@ public static class ProducerFold
         List<Stmt> Leave(int number, bool last, params Stmt[] first)
         {
             List<Stmt> done = [.. first];
-            if (segments[number].SkipWhenSeen != null) done.Add(Close());
+            if (segments[number].SkipWhenSeen != null) done.AddRange(Close());
             if (last) done.Add(builder.NewEdge(EdgeKind.Stop, level));
             else { done.Add(new Assign(phase, new IntConst(number + 1))); done.Add(new Assign(index, new IntConst(0))); done.Add(builder.NewEdge(EdgeKind.Next, level)); }
             return done;
@@ -139,6 +142,17 @@ public static class ProducerFold
             {
                 // The branch of the source: the enumerator of it, taken when first asked for, the item it gives after its own steps, and the end of the part.
                 var x = builder.NewLocal("current", source.Element);
+                if (byIndex)
+                {
+                    var atEnd = new Binary(BinaryOp.GreaterOrEqual, new LocalRef(index), new ReadCount(source.Source, SourceKind.Array));
+                    return
+                    [
+                        new If(atEnd, [.. Leave(number, last)], []),
+                        builder.DeclareLocal(x, new ReadAt(source.Source, new LocalRef(index), SourceKind.Array)),
+                        Advance(),
+                        .. Through(segment, x),
+                    ];
+                }
                 var closed = new Stmt[] { new DisposeEnumerator(enumerator), new Assign(enumerator, new NullConst()) };
                 var exhausted = segment.KeepOpenUnlessSeen is { } seen ? Leave(number, last, new If(new LocalRef(seen), [.. closed], [])) : Leave(number, last, closed);
                 return
@@ -161,10 +175,91 @@ public static class ProducerFold
         for (var number = segments.Count - 2; number >= 0; number--) chain = [new If(Phase(number), [.. Branch(number)], [.. chain])];
         List<Stmt> loopBody = [builder.DeclareLocal(item, new DefaultOf(elementType)), .. chain, .. state.Body];
         var loop = new WhileLoop(level, state.Guard ?? new BoolConst(true), [.. loopBody]);
-        var guarded = new TryFinally([loop], [Close()]);
+        Stmt guarded = byIndex ? loop : new TryFinally([loop], [.. Close()]);
         IEnumerable<Stmt> inner = [.. state.Before, guarded, .. tail.After];
         Stmt[] body = tail.Finally.IsDefaultOrEmpty ? [.. tail.Prologue, .. inner] : [.. tail.Prologue, new TryFinally([.. inner], tail.Finally)];
         return new Folded([.. body], tail.Returns);
+    }
+
+    // Consumer shape 3 of 3.3, measured against the state machine and the duplicated consumer (docs/benchmarks.md): the parts of a flat producer are loops of their own, one after the other, and the consumer is a local function called with each item.
+    // The consumer's statements exist once, over the locals declared before it; an edge of the consumer's steps (a dropped item) is the function returning true, and a return of the helper from inside it (Any, First, ...) keeps its value in a local
+    // and ends the enumeration, the helper returning it after the loops. The array of a static array type is read by index, any other source through its enumerator, taken when the part starts and disposed when it ends. The parts, the order of the
+    // calls and of the enumerator events are those of `AppendPrepend.MoveNext`. Null when the consumer or the producer is not of this shape (a Take bound, a guard of the consumer): the state machine of FoldPhases then folds it.
+    private static Folded? FoldSink(ProgramBuilder builder, Phases root, List<PipeStep> steps, Consumer consumer, List<Segment> segments)
+    {
+        var elementType = root.Element;
+        var item = builder.NewLocal("item", elementType);
+        var state = new FoldState(builder, elementType, item);
+        foreach (var step in steps) ApplyStep(state, step);
+        var tail = FoldConsumers.Apply(state, consumer);
+        if (state.Guard != null) return null;
+
+        var sink = builder.NewLocal("sink", BoolType);
+        var outer = builder.NewLevel();
+        LocalVar? returned = null, result = null;
+        var supported = true;
+        IEnumerable<Stmt> Sinkify(Stmt statement)
+        {
+            switch (statement)
+            {
+                case Edge { Kind: EdgeKind.Next, Level: null }: return [new SinkReturn(true)];
+                case Return { Value: { } value }:
+                    returned ??= builder.NewLocal("returned", BoolType);
+                    result ??= builder.NewLocal("result", tail.Returns);
+                    return [new Assign(result, value), new Assign(returned, new BoolConst(true)), new SinkReturn(false)];
+                case If branch: return [new If(branch.Condition, [.. branch.Then.SelectMany(Sinkify)], [.. branch.Else.SelectMany(Sinkify)])];
+                case Edge or Return or EnumerateLoop or WhileLoop or TryFinally: supported = false; return [];
+                default: return [statement];
+            }
+        }
+        List<Stmt> body = [.. state.Body.SelectMany(Sinkify)];
+        if (!supported) return null;
+        // The end of the consumer takes the next item, unless every way through it has already returned (a statement after a return would be unreachable code in the consumer's build).
+        static bool Returns(IReadOnlyList<Stmt> statements) => statements.Count != 0 && (statements[^1] is SinkReturn || statements[^1] is If { Then.IsDefaultOrEmpty: false, Else.IsDefaultOrEmpty: false } branch && Returns(branch.Then) && Returns(branch.Else));
+        if (!Returns(body)) body.Add(new SinkReturn(true));
+
+        Stmt Call(Expr value) => new If(new Unary(UnaryOp.Not, new CallSink(sink, value)), [builder.NewEdge(EdgeKind.Stop, outer)], []);
+        var parts = new List<Stmt>();
+        foreach (var segment in segments)
+        {
+            if (segment.Source == null)
+            {
+                foreach (var value in segment.Values) parts.Add(Call(value));
+                continue;
+            }
+            var source = segment.Source;
+            var x = builder.NewLocal("current", source.Element);
+            var inner = new FoldState(builder, segment.Element, x);
+            foreach (var step in segment.Steps)
+            {
+                if (step is SkipCount or TakeCount) throw new ArgumentException("a Skip or a Take between phases is not written yet", nameof(root));
+                ApplyStep(inner, step);
+            }
+            List<Stmt> each = [.. inner.Body, Call(inner.Current)];
+            var level = builder.NewLevel();
+            if (source.Kind == SourceKind.Array)
+            {
+                parts.Add(new EnumerateLoop(level, x, source.Source, SourceKind.Array, null, [.. each]));
+                continue;
+            }
+            var enumerator = builder.NewLocal("enumerator", new TypeRef($"global::System.Collections.Generic.IEnumerator<{source.Element.Display}>"));
+            parts.Add(builder.DeclareLocal(enumerator, new GetEnumeratorOf(source.Source, source.Element)));
+            parts.Add(new TryFinally([new WhileLoop(level, new MoveNextOf(enumerator), [builder.DeclareLocal(x, new CurrentOf(enumerator)), .. each])], [new DisposeEnumerator(enumerator)]));
+        }
+        parts.Add(builder.NewEdge(EdgeKind.Stop, outer));
+
+        List<Stmt> within = [.. state.Before];
+        if (returned != null && result != null)
+        {
+            within.Add(builder.DeclareLocal(returned, new BoolConst(false)));
+            within.Add(builder.DeclareLocal(result, new DefaultOf(tail.Returns)));
+        }
+        within.Add(new SinkFunction(sink, item, [.. body]));
+        within.Add(new WhileLoop(outer, new BoolConst(true), [.. parts]));
+        if (returned != null && result != null) within.Add(new If(new LocalRef(returned), [new Return(new LocalRef(result))], []));
+        within.AddRange(tail.After);
+        Stmt[] all = tail.Finally.IsDefaultOrEmpty ? [.. tail.Prologue, .. within] : [.. tail.Prologue, new TryFinally([.. within], tail.Finally)];
+        return new Folded([.. all], tail.Returns);
     }
 
     private static void ApplyStep(FoldState state, PipeStep step)

@@ -14,6 +14,8 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
     private Flow flow;
     private LevelId? target;
     private object? returned;
+    private readonly Dictionary<int, SinkFunction> sinks = [];
+    private bool sunk;
 
     public object? Run()
     {
@@ -63,6 +65,8 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
             case Assign assign: locals[assign.Target.Id] = Eval(assign.Value); break;
             case If branch: ExecAll(Eval(branch.Condition) is true ? branch.Then : branch.Else); break;
             case Return result: returned = result.Value == null ? null : Eval(result.Value); flow = Flow.Returned; break;
+            case SinkFunction function: sinks[function.Function.Id] = function; break;
+            case SinkReturn done: sunk = done.Continue; flow = Flow.Returned; break;
             case Throw thrown: throw Thrown(thrown);
             case NullCheck check: if (Eval(check.Value) == null) throw new ArgumentNullException(check.ParameterName); break;
             case Edge edge: Jump(edge); break;
@@ -83,6 +87,19 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
             case BuilderDispose dispose: locals[dispose.Builder.Id] = null; break;
             default: throw new InvalidOperationException("the interpreter has no case for " + statement.ToString());
         }
+    }
+
+    // The function of a consumer: its body runs over the same locals with the item as its parameter, and ends with a SinkReturn; the flow of the caller is not changed by it.
+    private bool CallSinkOf(CallSink call)
+    {
+        var function = sinks[call.Function.Id];
+        locals[function.Item.Id] = Eval(call.Item);
+        var (savedFlow, savedTarget, savedReturned) = (flow, target, returned);
+        flow = Flow.Normal;
+        ExecAll(function.Body);
+        if (flow != Flow.Returned) throw new InvalidOperationException("the body of a sink ended without a return");
+        (flow, target, returned) = (savedFlow, savedTarget, savedReturned);
+        return sunk;
     }
 
     private void Jump(Edge edge)
@@ -204,6 +221,7 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         SlotRef => new object(),
         NewArray created => new int[(int)Eval(created.Length)!],
         NewList created => created.Capacity == null ? new List<int>() : new List<int>((int)Eval(created.Capacity)!),
+        CallSink call => CallSinkOf(call),
         OneForNone one => Eval(one.Count) switch { 0 => 1, var counted => counted },
         NewListOf listOf => new List<int>((IEnumerable<int>)Eval(listOf.Source)!),
         NewBuilder => new List<int>(),

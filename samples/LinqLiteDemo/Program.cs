@@ -49,9 +49,9 @@ internal static class Program
             new("first-predicate", "search terminals", () => data.First(x => x > 990)),
             new("count-predicate", "search terminals", () => data.Count(x => x > 500)),
             new("aggregate-seed", "search terminals", () => data.Aggregate(0L, (sum, x) => sum + x)),
-            // Append and Prepend with a lambda-heavy consumer (docs/design-stage-composition.md, 3.3): the compiled query, and the same query written out by hand in each consumer shape. The hand-written rows run the same code in both builds;
-            // the report reads them against the compiled row (Ir per operation, bytes per operation). The prepended values are 6 then 5 (the last Prepend comes first), the appended one is 7.
-            new("append-prepend-count", "append/prepend consumer shapes", () => data.Prepend(5).Prepend(6).Append(7).Count(x => (x * 31 + 7) % 11 < 4 && ((x ^ (x >> 3)) & 3) != 2)),
+            // Append and Prepend with a lambda-heavy consumer (docs/design-stage-composition.md, 3.3): the compiled query, which tracks the local function shape the design chose (the instruction gate holds it to that row), and the same query written out
+            // by hand in each consumer shape. The hand-written rows run the same code in both builds; the report reads them against the compiled row (Ir per operation, bytes per operation). The prepended values are 6 then 5 (the last Prepend comes first), the appended one is 7.
+            new("append-prepend-count", "append/prepend consumer shapes", () => data.Prepend(5).Prepend(6).Append(7).Count(x => (x * 31 + 7) % 11 < 4 && ((x ^ (x >> 3)) & 3) != 2)), // tracks shape-local-function
             new("shape-old-emission", "append/prepend consumer shapes", () => ShapeOldEmission(data, 5, 6, 7)), // hand-written consumer shape
             new("shape-state-machine", "append/prepend consumer shapes", () => ShapeStateMachine(data, 5, 6, 7)), // hand-written consumer shape
             new("shape-inline-duplicate", "append/prepend consumer shapes", () => ShapeInlineDuplicate(data, 5, 6, 7)), // hand-written consumer shape
@@ -109,7 +109,7 @@ internal static class Program
         return result;
     }
 
-    // Shape 1 as the typed pipeline emits it (PR 3a-1): one loop over a phase counter, the array taken through its enumerator when the second phase starts, one consumer.
+    // Shape 1 as the typed pipeline emitted it for an array until PR 3a-4 (it still emits it for a DefaultIfEmpty and for a Take bound): one loop over a phase counter, the array taken through its enumerator when the second phase starts, one consumer.
     private static long ShapeStateMachine(int[] source, int first, int second, int last)
     {
         var count = 0;
