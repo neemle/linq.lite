@@ -25,9 +25,15 @@ One job for the whole integration stage outgrew its time limit, so the stage is 
 | `fixtures` | the first fixture builds, PDB documents, report determinism, provider modes, fail-closed Strict |
 | `strict-set` | the Strict-set corpus: Strict and Baseline builds, equal output, allocation |
 | `probe` | the unsupported, source-defined and generator corpora, the framework identity of the SDK, the capture-timing fixture with its planted mutants |
-| `measure` | provider builds, the efficiency gate (`generated <= plain` bytes per operation), the reflection gate |
+| `measure` | provider builds, efficiency gate, AOT analyzer checks and reflection gate (docs/aot-reflection.md) |
 | `audit` | the Strict audit proofs and the planted mutants of the audit and the support code |
 | `integration-gate` | `gate`: merges the shard files, applies the substantive matrix rules (an operator of the specification without any corpus row, an overload the SDK does not have), the Strict-set sites; generates the conformance matrix and the corpus status report |
+
+The `measure` slice builds the providers and runs the efficiency gate (`generated <= plain` bytes per operation).
+It then runs the reflection gate (the output of the `production` stage and the package made from it, with its negative
+controls), the checks of the effective warning configuration of each project and the control that plants a trim, an AOT,
+a single-file and a trim data-flow violation per project and runs the `lint` and `production` stage commands
+(docs/aot-reflection.md).
 
 The corpus claims nothing but behaviour: every site must produce the output System.Linq produces (value, call order, exceptions, the state captured variables are left in) with no more allocation. No status table, count, or marker is compared with a committed copy; a deliberate change of the corpus needs no regeneration of anything.
 

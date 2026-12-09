@@ -9,7 +9,13 @@
     <LinqLiteRoot Condition="'$(LinqLiteRoot)' == ''">Neemle.LinqLite</LinqLiteRoot>
     <!-- The version of the one package the emit layer depends on (the lock files next to the projects that use it pin its content hash). -->
     <LinqLiteComposerVersion>0.7.1</LinqLiteComposerVersion>
-    <LinqLiteAotAnalyzers Condition="'$(LinqLiteAotAnalyzers)' == ''">false</LinqLiteAotAnalyzers>
+    <!-- Trim, single-file and AOT analyzers (LINQ-24): on in every build of the shipped projects and the consumer
+         sample, so IL2xxx and IL3xxx fail the stages lint and production. The measure slice of eng/scripts/Verify.cs
+         evaluates the warning properties of every one of those projects, plants one violation of each analyzer family
+         and a data-flow case in them and runs both stages; an opt-out (this property set to false, an IL code in
+         NoWarn or WarningsNotAsErrors, TreatWarningsAsErrors off, or one analyzer disabled in a stage, here or in a
+         project) turns it red. -->
+    <LinqLiteAotAnalyzers Condition="'$(LinqLiteAotAnalyzers)' == ''">true</LinqLiteAotAnalyzers>
   </PropertyGroup>
   <PropertyGroup Condition="'$(LinqLiteAotAnalyzers)' == 'true' And ('$(MSBuildProjectName)' == 'Linq.Lite' Or '$(MSBuildProjectName)' == 'Linq.Lite.Contracts' Or '$(MSBuildProjectName)' == 'Linq.Lite.Providers.InMemory.Plans' Or '$(MSBuildProjectName)' == 'Linq.Lite.Providers.InMemory' Or '$(MSBuildProjectName)' == 'ConsumerSample')">
     <IsAotCompatible>true</IsAotCompatible>
@@ -18,5 +24,11 @@
     <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
     <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The analyzers come with the SDK's package Microsoft.NET.ILLink.Tasks; the lock file next to the project
+         pins its content hash and puts it into the offline feed of the stages. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- NU1900 says that the vulnerability data could not be fetched, which is always so in the stage containers
+         (no network); a finding (NU1901 to NU1904) stays an error. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1900</WarningsNotAsErrors>
   </PropertyGroup>
 </Project>
