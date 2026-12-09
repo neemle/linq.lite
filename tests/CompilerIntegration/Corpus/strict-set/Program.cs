@@ -21,6 +21,7 @@ internal static partial class Program
         Console.WriteLine("strict-aggregate:" + values.Where(x => x > 1).Aggregate((s, x) => s + x));
         Console.WriteLine("strict-orderby-first:" + values.OrderBy(x => x % 7).First());
         Console.WriteLine("strict-orderby-sum:" + values.OrderBy(x => x % 7).Sum(x => x));
+        ConcatCastRows(values);
         Extra();
         for (int i = 0; i < 1000; i++) Probe(values);
         long before = GC.GetAllocatedBytesForCurrentThread();
@@ -28,6 +29,13 @@ internal static partial class Program
         for (int i = 0; i < 10000; i++) if (Probe(values)) total++;
         Console.WriteLine("probe-result:" + total);
         Console.WriteLine("allocation:" + (GC.GetAllocatedBytesForCurrentThread() - before));
+    }
+    static void ConcatCastRows(int[] values)
+    {
+        object valid = new int[] { 5, 6 };
+        Console.WriteLine("strict-concat-cast-count:" + values.Concat(values).Concat((int[])valid).Count());
+        Console.WriteLine("strict-concat-cast-last:" + values.Concat(values).Concat((int[])valid).Last());
+        Console.WriteLine("strict-concat-as-count:" + values.Concat(values).Concat(valid as int[]).Count());
     }
     static bool Probe(int[] values) => values.Where(x => x > 10).Select(x => x * 2).Any(x => x > 100);
 }
