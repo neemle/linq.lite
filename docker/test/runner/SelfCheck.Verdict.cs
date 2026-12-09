@@ -140,16 +140,42 @@ internal static partial class SelfCheck
         ("delete the summary arm", DeleteLines(source, SummaryArm), ["console summary"]),
     ];
 
+    private enum MutantOutcome { Caught, Survived, CouldNotRun }
+
+    private static MutantOutcome Classify(string? controlFailure, Func<IEnumerable<string?>> caseFailures) =>
+        caseFailures().Any(f => f != null) ? MutantOutcome.Caught : MutantOutcome.Survived;
+
+    private static string MutantDirectory(string prefix, string source)
+    {
+        var directory = ToolDirectory(prefix + Guid.NewGuid().ToString("N")[..8]);
+        File.WriteAllText(Path.Combine(directory, "RunnerTools.cs"), source);
+        return directory;
+    }
+
+    private static MutantOutcome ArmOutcome(string directory, string[] cases) =>
+        Classify(RunArm(directory, Arms[0]),
+            () => cases.Select(c => RunArm(directory, Arms.Single(a => a.Name == c))).ToList());
+
     private static void ArmMutantChecks(string source)
     {
         foreach (var (name, mutated, cases) in ArmMutants(source))
         {
             Require(mutated != source, $"checker mutant [{name}] changed nothing");
-            var directory = ToolDirectory("tool-mutant-" + Guid.NewGuid().ToString("N")[..8]);
-            File.WriteAllText(Path.Combine(directory, "RunnerTools.cs"), mutated);
-            var red = cases.Select(c => RunArm(directory, Arms.Single(a => a.Name == c))).Any(f => f != null);
-            Require(red, $"checker mutant [{name}] was not caught by any arm case");
+            var outcome = ArmOutcome(MutantDirectory("tool-mutant-", mutated), cases);
+            Require(outcome == MutantOutcome.Caught, $"checker mutant [{name}] was not caught by any arm case: {outcome}");
         }
+        var broken = ArmOutcome(MutantDirectory("tool-broken-", source + "\n@@ not C# @@\n"), [Arms[2].Name]);
+        Require(broken == MutantOutcome.CouldNotRun, $"a checker that does not compile was reported as {broken}");
+    }
+
+    [Case(Slice.Core, 25)]
+    private static void MutantClassificationCases()
+    {
+        Require(Classify("error CS1002", () => ["any"]) == MutantOutcome.CouldNotRun,
+            "a control that fails (a checker that does not run) counted as caught");
+        Require(Classify(null, () => [null, "rejected"]) == MutantOutcome.Caught, "a rejecting case was not caught");
+        Require(Classify(null, () => [null, null]) == MutantOutcome.Survived, "a silent mutant was not reported");
+        Pass("checker mutant classification: a control that fails is could-not-run, never caught");
     }
 
     [Case(Slice.Verdict, 10)]
@@ -263,16 +289,20 @@ internal static partial class SelfCheck
         return mutants;
     }
 
+    private static MutantOutcome TrxOutcome(string directory, string[] cases) =>
+        Classify(RunTrx(directory, TrxCases().Single(t => t.Name == "passed")),
+            () => cases.Select(c => RunTrx(directory, TrxCases().Single(t => t.Name == c))).ToList());
+
     private static void TrxMutantChecks(string source)
     {
         foreach (var (name, mutated, cases) in TrxMutants(source))
         {
             Require(mutated != source, $"checker mutant [{name}] changed nothing");
-            var directory = ToolDirectory("tool-trx-mutant-" + Guid.NewGuid().ToString("N")[..8]);
-            File.WriteAllText(Path.Combine(directory, "RunnerTools.cs"), mutated);
-            var red = cases.Select(c => RunTrx(directory, TrxCases().Single(t => t.Name == c))).Any(f => f != null);
-            Require(red, $"checker mutant [{name}] was not caught by any TRX case");
+            var outcome = TrxOutcome(MutantDirectory("tool-trx-mutant-", mutated), cases);
+            Require(outcome == MutantOutcome.Caught, $"checker mutant [{name}] was not caught by any TRX case: {outcome}");
         }
+        var broken = TrxOutcome(MutantDirectory("tool-trx-broken-", source + "\n@@ not C# @@\n"), ["zero"]);
+        Require(broken == MutantOutcome.CouldNotRun, $"a checker that does not compile was reported as {broken}");
     }
 
     [Case(Slice.Verdict, 20)]

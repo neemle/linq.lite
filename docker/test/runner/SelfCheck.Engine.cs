@@ -56,6 +56,28 @@ internal static partial class SelfCheck
         Pass("SIGTERM stops the running container client and removes the results directory before the runner exits 130 (also with a slow removal)");
     }
 
+    [Case(Slice.Full, 10)]
+    private static void KnownLimitHollowProgramStaysGreen()
+    {
+        var tree = MakeTree("engine-tree-hollow");
+        var hollow = Path.Combine(tree, "docker", "test", "fixtures", "real-hollow");
+        Directory.CreateDirectory(hollow);
+        var fixture = Path.Combine(root, "docker", "test", "fixtures", "real");
+        File.Copy(Path.Combine(fixture, "real.csproj"), Path.Combine(hollow, "real.csproj"));
+        var program = File.ReadAllText(Path.Combine(fixture, "Program.cs"));
+        File.WriteAllText(Path.Combine(hollow, "Program.cs"),
+            Edit(program, "if (2 + 2 != 4) throw new Exception(\"Arithmetic test failed\");\n", string.Empty));
+        UseSolution(tree, "docker/test/fixtures/real-hollow/real.csproj");
+        var result = Stage(tree, "unit");
+        Require(result.Code == 0 && result.Output.Contains("Executed 1 tests; failed 0."),
+            "known limit changed: a program that writes a passing TRX without running its test is no longer green: "
+            + Tail(result.Output));
+        Pass(
+            "KNOWN LIMIT: a project-controlled program that executes no test but writes a coherent passing TRX, "
+            + "summary and assembly name keeps the unit stage green (the second container checks consistency of the "
+            + "evidence, not that the tests ran)");
+    }
+
     private static void TamperEngineCases(string tree)
     {
         UseSolution(tree, "docker/test/fixtures/tamper/tamper.csproj");

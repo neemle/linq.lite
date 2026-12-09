@@ -32,7 +32,14 @@ internal static partial class SelfCheck
 
     private static void Skip(string text) { skipped++; Console.WriteLine("SKIP: " + text); }
 
-    private static void Require(bool condition, string message) { if (!condition) throw new Failure(message); }
+    private static readonly List<string> reds = [];
+
+    private static void Require(bool condition, string message)
+    {
+        if (condition) return;
+        reds.Add(message);
+        Console.WriteLine("RED: " + message);
+    }
 
     [DllImport("libc")] private static extern int kill(int pid, int signal);
 
@@ -60,9 +67,21 @@ internal static partial class SelfCheck
             typeof(SelfCheck).GetMethod(name, StaticMethods)!.Invoke(null, null);
     }
 
+    private static List<(Slice Slice, int Order, string Name)> Discovered() =>
+        typeof(SelfCheck).GetMethods(StaticMethods)
+            .Select(m => (Method: m, Attribute: (CaseAttribute?)Attribute.GetCustomAttribute(m, typeof(CaseAttribute))))
+            .Where(x => x.Attribute != null)
+            .Select(x => (x.Attribute!.Slice, x.Attribute.Order, x.Method.Name)).ToList();
+
+    private static List<string> RegistryProblems(List<(Slice Slice, int Order, string Name)> found) => [];
+
     [Case(Slice.Core, 1000)]
     private static void RegistryCases()
     {
+        var found = Discovered();
+        Require(RegistryProblems(found).Count == 0, "the case registry differs from the expected groups");
+        var without = found.Where(f => f.Name != nameof(EntryCases)).ToList();
+        Require(RegistryProblems(without).Count != 0, "a registry without EntryCases was accepted");
         Require(RegisteredNames(Slice.Core).Contains(nameof(RegistryCases))
             && !RegisteredNames(Slice.Full).Contains(nameof(RegistryCases))
             && !RegisteredNames(Slice.Core).Contains(nameof(Pass)),
@@ -92,6 +111,7 @@ internal static partial class SelfCheck
                 Require(Snapshot() == before, "host tree changed");
                 Pass("host tree unchanged");
             }
+            if (reds.Count > 0) { Console.Error.WriteLine($"FAIL: {reds.Count} red assertions"); return 1; }
             foreach (var item in Owed) Console.WriteLine("OWED: " + item);
             Console.WriteLine($"SELF-CHECK: exit 0, {assertions} assertions, {skipped} skipped, {Owed.Length} owed ({(full ? "full" : slice == Slice.Verdict ? "verdict slice, engine" : "core slice, no engine")})");
             return 0;

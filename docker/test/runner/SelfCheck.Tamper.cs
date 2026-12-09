@@ -164,8 +164,20 @@ internal static partial class SelfCheck
             ["cache not discovered"] = Edit(project, DiscoveryTest, DiscoveryTest.Replace("runfile", "elsewhere")),
             ["shell"] =
                 Edit(project, "<MakeDir Directories", "<Ex" + "ec Command=\"true\" />\n    <MakeDir Directories"),
+            ["tool marker in an unreachable block"] =
+                Edit(project, toolCall, "if (false) { " + toolCall + " }"),
+            ["checker marker in an unreachable block"] =
+                Edit(project, checkerCall, "if (false) { " + checkerCall + " }"),
+            ["marker lines written by separate console output"] = Edit(
+                Edit(Edit(project, toolCall, "if (false) { " + toolCall + " }"),
+                    checkerCall, "if (false) { " + checkerCall + " }"),
+                "string cache = null;",
+                MarkerLines() + "\n        string cache = null;"),
         };
     }
+
+    private static string MarkerLines() =>
+        $"Console.WriteLine(\"{ToolMarker}\"); Console.WriteLine(\"{CheckerMarker}\");";
 
     private static void MarkerlessCases()
     {

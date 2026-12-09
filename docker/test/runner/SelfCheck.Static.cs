@@ -133,6 +133,11 @@ internal static partial class SelfCheck
                 Replace("dotnet publish", "dotnet publish && docker " + "pull alpine && dotnet publish"),
             ["bootstrap removed"] = readme.Replace(bootstrap, "removed"),
             ["bootstrap twice"] = readme + "\n```text\n" + bootstrap + "\n```\n",
+            ["network bridge"] = Replace("--rm ", "--rm --network bridge "),
+            ["network option spelled net"] = Replace("--rm ", "--rm --net bridge "),
+            ["network option with an equals sign"] = Replace("--rm ", "--rm --network=bridge "),
+            ["conflicting network options"] = Replace("--rm ", "--rm --network none --network bridge "),
+            ["network none"] = Replace("--rm ", "--rm --network none "),
         };
     }
 
@@ -273,6 +278,21 @@ internal static partial class SelfCheck
         Require(fromLines.All(l => l.StartsWith("FROM scratch", StringComparison.Ordinal) || l.Contains("@sha256:", StringComparison.Ordinal) || l.Split(' ')[1] is "toolchain" or "host" or "publish-lib"), "a FROM line of docker/aot/Dockerfile is neither scratch, a digest, nor a stage of the file");
         Require(Regex.IsMatch(dockerfile, @"FROM scratch AS lib\nCOPY --from=publish-lib /out/LinqLiteDemo /linq-lite-demo\nUSER 65532:65532\nENTRYPOINT \[""/linq-lite-demo""\]\n\nFROM scratch AS report\nCOPY --from=report-source /out/report.json /report.json\n?$") && Regex.Matches(dockerfile, @"(?m)^FROM scratch AS (lib|baseline|report)$").Count == 3 && !Regex.IsMatch(dockerfile, @"FROM scratch AS \w+\n(?:(?!FROM ).*\n)*?(RUN|ADD|ENV) "), "the final stage must be FROM scratch with one COPY of the single file, a numeric user and the entrypoint, and no RUN, ADD or ENV");
         Pass("static scans V1 and pin agreement with mutants (build, network, pull, Dockerfile, digest in Pin.cs/README/global.json)");
+    }
+
+    [Case(Slice.Core, 40)]
+    private static void TripwireAllowlistCases()
+    {
+        var planted = "Process.Start(\"" + "sh\", \"x\");";
+        var extra = new Tripwire.Entry("docker/test/runner/SelfCheckExtra.cs", planted);
+        Require(Tripwire.Scan([extra]).Any(f => f.Contains("shell started from C#")),
+            "an unlisted SelfCheck file escaped the shell-start scan");
+        var nested = new Tripwire.Entry("docker/test/runner/tools/SelfCheck.Entry.cs", planted);
+        Require(Tripwire.Scan([nested]).Any(f => f.Contains("shell started from C#")),
+            "a nested file named like a self-check part escaped the shell-start scan");
+        var listed = new Tripwire.Entry("docker/test/runner/SelfCheck.Entry.cs", planted);
+        Require(Tripwire.Scan([listed]).Count == 0, "control: a listed self-check part was flagged for its planted sample");
+        Pass("tripwire exemption: only the listed self-check parts may name the banned tokens (unlisted and nested names flagged)");
     }
 
     private static void TripwireChecks()

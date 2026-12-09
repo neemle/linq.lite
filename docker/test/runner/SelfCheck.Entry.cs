@@ -117,6 +117,10 @@ internal static partial class SelfCheck
         ("no pull policy", c => DropFlag(c, "--pull")),
         ("capabilities kept", c => DropFlag(c, "--cap-drop")),
         ("secret in the environment", AddSecretEnvironment),
+        ("secret by the long environment option", c => InsertBeforeImage(c, "--env", "TOKEN=1")),
+        ("secret by the long option with an equals sign", c => InsertBeforeImage(c, "--env=TOKEN=1")),
+        ("secret by the short option written together", c => InsertBeforeImage(c, "-eTOKEN=1")),
+        ("environment file", c => InsertBeforeImage(c, "--env-file", "/x")),
         ("tag-only image", TagOnlyImage),
         ("image build", c => c.Add(["build", "-q", "."])),
         ("image commit", c => c.Add(["commit", "x", "y"])),
@@ -205,6 +209,12 @@ internal static partial class SelfCheck
         var run = FirstRun(calls);
         run.Insert(run.IndexOf(Pin.ImageRef), "-e");
         run.Insert(run.IndexOf(Pin.ImageRef), "TOKEN=1");
+    }
+
+    private static void InsertBeforeImage(List<List<string>> calls, params string[] tokens)
+    {
+        var run = FirstRun(calls);
+        run.InsertRange(run.IndexOf(Pin.ImageRef), tokens);
     }
 
     private static void TagOnlyImage(List<List<string>> calls)
