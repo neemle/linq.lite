@@ -351,11 +351,14 @@ try
 catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }
 #endif
 
-// The per-project expectation of the unit verdict (LINQ-40): container 1 lists the test assemblies of the solution, the verdict requires an executed result for each of them. Evidence about accidents only: project code runs in container 1 and
-// can write both the list and the TRX files. A VSTest target that arrives only through an import, without the test SDK, is not recognised.
+// The per-project expectation of the unit verdict (LINQ-40): container 1 lists the test assemblies of the solution, the
+// verdict requires an executed result for each of them. Evidence about accidents only: project code runs in container 1
+// and can write both the list and the TRX files. A VSTest target outside a project file of the working copy fails
+// discovery; one from outside the scanned files is not recognised (limits: docker/test/README.md).
 internal static class TestExpectation
 {
     internal const string ListFile = "test-assemblies.txt";
+    private const string NoFacts = "runner: unit: cannot read the test-project facts of ";
 
     // A project of the solution is a test project if its file declares a Target named VSTest or its restore result lists Microsoft.NET.Test.Sdk. Files are read as data (no MSBuild evaluation); what cannot be decided is an error, not a skip.
     internal static (List<string> Assemblies, List<string> Errors) Discover(string treeRoot, string solutionFile)
@@ -371,7 +374,7 @@ internal static class TestExpectation
             {
                 var path = Path.Combine(treeRoot, relative);
                 var project = Load(path);
-                if (!project.Descendants().Any(e => e.Name.LocalName == "Target" && string.Equals((string?)e.Attribute("Name"), "VSTest", StringComparison.OrdinalIgnoreCase)))
+                if (!DeclaresVsTest(project))
                 {
                     var assets = Path.Combine(Path.GetDirectoryName(path)!, "obj", "project.assets.json");
                     if (!File.Exists(assets)) { errors.Add("runner: unit: no restore result for " + relative); continue; }
@@ -385,10 +388,56 @@ internal static class TestExpectation
                 else if (assemblies.Contains(name + ".dll", StringComparer.OrdinalIgnoreCase)) errors.Add($"runner: unit: two test projects build {name}.dll");
                 else assemblies.Add(name + ".dll");
             }
-            catch (Exception) { errors.Add("runner: unit: cannot read the test-project facts of " + relative); }
+            catch (Exception) { errors.Add(NoFacts + relative); }
         }
         assemblies.Sort(StringComparer.Ordinal);
-        return (assemblies, errors);
+        return (assemblies, [.. errors, .. TargetsOutsideProjectFiles(treeRoot)]);
+    }
+
+    private static bool DeclaresVsTest(XContainer xml) => xml.Descendants().Any(e => e.Name.LocalName == "Target"
+        && string.Equals((string?)e.Attribute("Name"), "VSTest", StringComparison.OrdinalIgnoreCase));
+
+    private static string Relative(string treeRoot, string path) =>
+        Path.GetRelativePath(treeRoot, path).Replace('\\', '/');
+
+    // Directory links are not followed: what they reach inside the working copy is scanned where it is.
+    private static List<string> TargetsOutsideProjectFiles(string treeRoot)
+    {
+        // MSBuild reads a file declared in a legacy code page; without this provider it would count as not parseable.
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+        var errors = new List<string>();
+        var pending = new Stack<string>([treeRoot]);
+        while (pending.TryPop(out var directory))
+        {
+            try
+            {
+                foreach (var child in Directory.EnumerateDirectories(directory))
+                    if (Path.GetFileName(child) is not ("bin" or "obj") && new DirectoryInfo(child).LinkTarget == null)
+                        pending.Push(child);
+                errors.AddRange(Directory.EnumerateFiles(directory)
+                    .Select(file => TargetOutsideProjectFile(treeRoot, file)).OfType<string>());
+            }
+            catch (Exception) { errors.Add(NoFacts + Relative(treeRoot, directory)); }
+        }
+        errors.Sort(StringComparer.Ordinal);
+        return errors;
+    }
+
+    // MSBuild imports a file of any name, with or without a DOCTYPE, so every file but a .csproj is parsed.
+    private static string? TargetOutsideProjectFile(string treeRoot, string file)
+    {
+        if (file.EndsWith(".csproj", StringComparison.Ordinal)) return null;
+        var relative = Relative(treeRoot, file);
+        try
+        {
+            var xml = Load(file, DtdProcessing.Ignore);
+            if (xml.Root!.Name.LocalName != "Project" || !DeclaresVsTest(xml)) return null;
+            return $"runner: unit: {relative} declares a VSTest target outside a project file: " +
+                "declare it in the test project's file";
+        }
+        catch (XmlException) when (!file.EndsWith(".props", StringComparison.Ordinal)
+            && !file.EndsWith(".targets", StringComparison.Ordinal)) { return null; }
+        catch (Exception) { return NoFacts + relative; }
     }
 
     // The failures of the rule, empty when it holds. Results are attributed per TRX file (the package-free writers do not link a result to its definition), so only a file with executed tests that names one assembly, listed or not, credits it; a file that names two listed assemblies also fails.
@@ -414,9 +463,9 @@ internal static class TestExpectation
         return failures;
     }
 
-    private static XDocument Load(string path)
+    private static XDocument Load(string path, DtdProcessing dtd = DtdProcessing.Prohibit)
     {
-        using var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+        using var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = dtd, XmlResolver = null });
         return XDocument.Load(reader);
     }
 }

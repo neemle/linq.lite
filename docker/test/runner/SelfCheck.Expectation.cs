@@ -3,6 +3,7 @@ namespace LinqRunner;
 // The self-check of the per-project test expectation (LINQ-40, TestExpectation in tools/RunnerTools.cs). Every fixture is generated here.
 // ExpectationChecks needs no engine: discovery and the rule over the TRX files, run in process on the same code the containers run, each negative with its positive control.
 // ExpectationEngine (full slice, hosted CI) runs the real verdict entry in the pinned image, because only that proves the verdict calls the rule.
+// Provenance of the case unlisted-assembly-supplies-count: LINQ-40, FULL, round 1.
 internal static partial class SelfCheck
 {
     private const string VsTestProject = "<Project Sdk=\"Microsoft.NET.Sdk\"><Target Name=\"VSTest\" /></Project>";
@@ -47,6 +48,96 @@ internal static partial class SelfCheck
 
     private static string NoResult(string assembly) => $"runner: unit: test assembly {assembly} has no executed test result";
 
+    private static string Outside(string path) =>
+        $"runner: unit: {path} declares a VSTest target outside a project file: declare it in the test project's file";
+
+    private static string NoFacts(string path) => "runner: unit: cannot read the test-project facts of " + path;
+
+    private static string TargetFile(string target) => $"<Project><Target Name=\"{target}\" /></Project>";
+
+    // A listed sibling, a project with neither marker, and the files of the case.
+    private static string OutsideTree(string label, params (string Path, string Text)[] files)
+    {
+        var tree = ExpectationTree("expect-outside-" + label,
+            ("Alpha.Tests", VsTestProject, null), ("Lib", PlainProject, RestoreResult("Other/x")));
+        foreach (var (path, text) in files)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(tree, path))!);
+            File.WriteAllText(Path.Combine(tree, path), text);
+        }
+        return tree;
+    }
+
+    // Every case of a group is run before the group fails, so one red run names all of them.
+    private static void CheckOutside(List<string> wrong, string label, string tree, params string[] expected)
+    {
+        var (found, errors) = TestExpectation.Discover(tree, "Linq.Lite.slnx");
+        if (!errors.SequenceEqual(expected) || !found.SequenceEqual(["Alpha.Tests.dll"]))
+            wrong.Add($"{label}: found [{string.Join(", ", found)}], errors [{string.Join(" | ", errors)}]");
+    }
+
+    private static void OutsideProjectChecks()
+    {
+        var wrong = new List<string>();
+        CheckOutside(wrong, "directory-build-targets",
+            OutsideTree("auto", ("Directory.Build.targets", TargetFile("VSTest"))), Outside("Directory.Build.targets"));
+        var importing = "<Project Sdk=\"Microsoft.NET.Sdk\">" +
+            "<Import Project=\"..\\..\\build\\run.include\" /></Project>";
+        var included = "<!DOCTYPE Project SYSTEM \"absent.dtd\">" + TargetFile("vstest");
+        CheckOutside(wrong, "imported-with-doctype",
+            OutsideTree("included", ("tests/Lib/Lib.csproj", importing), ("build/run.include", included)),
+            Outside("build/run.include"));
+        var legacy = "<?xml version=\"1.0\" encoding=\"windows-1252\"?>" + TargetFile("VSTest");
+        CheckOutside(wrong, "legacy-code-page",
+            OutsideTree("legacy", ("build/legacy.include", legacy)), Outside("build/legacy.include"));
+        foreach (var broken in new[] { "build/broken.targets", "build/broken.props" })
+        {
+            var tree = OutsideTree(Path.GetExtension(broken)[1..], (broken, "<Project>"));
+            CheckOutside(wrong, broken, tree, NoFacts(broken));
+        }
+        OutsideProjectControl(wrong);
+        Require(wrong.Count == 0, "VSTest target outside a project file: " + string.Join("; ", wrong));
+        Pass("discovery refuses a VSTest target in Directory.Build.targets or in an imported file of another " +
+            "extension, with a DOCTYPE or a legacy code page, and a broken .targets or .props file; " +
+            "a .csproj, another target and non-XML text pass");
+    }
+
+    // The control: a .csproj outside the solution, another target name, files that do not parse or are not MSBuild
+    // files, the excluded components bin and obj, and a directory link back to the root, which is not followed.
+    private static void OutsideProjectControl(List<string> wrong)
+    {
+        var control = OutsideTree("control", ("tools/Spare/Spare.csproj", TargetFile("VSTest")),
+            ("build/other.targets", TargetFile("Pack")), ("notes.txt", "not XML <"),
+            ("build/half.include", "<Project><Target Name=\"VSTest\" />"),
+            ("build/data.xml", "<Other><Target Name=\"VSTest\" /></Other>"),
+            ("build/bin/a.targets", TargetFile("VSTest")), ("build/obj/b.targets", TargetFile("VSTest")));
+        Directory.CreateSymbolicLink(Path.Combine(control, "build/up"), "..");
+        CheckOutside(wrong, "control", control);
+    }
+
+    private static void UnreadableDiscoveryChecks()
+    {
+        var wrong = new List<string>();
+        var dangling = OutsideTree("dangling", ("build/keep.txt", "x"));
+        File.CreateSymbolicLink(Path.Combine(dangling, "build/gone.include"), "absent");
+        CheckOutside(wrong, "unreadable-file", dangling, NoFacts("build/gone.include"));
+        if (Environment.IsPrivilegedProcess)
+            Skip("discovery of an unreadable directory: a privileged process reads it");
+        else
+        {
+            var tree = OutsideTree("closed", ("closed/keep.txt", "x"));
+            var closed = Path.Combine(tree, "closed");
+            File.SetUnixFileMode(closed, UnixFileMode.None);
+            try { CheckOutside(wrong, "unreadable-directory", tree, NoFacts("closed")); }
+            finally
+            {
+                File.SetUnixFileMode(closed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+        Require(wrong.Count == 0, "unreadable parts of the working copy: " + string.Join("; ", wrong));
+        Pass("discovery refuses a file or directory of the working copy that it cannot read");
+    }
+
     private static void ExpectationChecks()
     {
         const string Alpha = "Alpha.Tests.dll", Beta = "Beta.Tests.dll";
@@ -76,6 +167,8 @@ internal static partial class SelfCheck
         Refused("same-name", "runner: unit: two test projects build Same.dll", ("A", NamedProject("Same"), null), ("B", NamedProject("Same"), null));
         Require(TestExpectation.Discover(FreshDirectory("expect-no-solution"), "Linq.Lite.slnx").Errors.Contains("runner: unit: cannot read Linq.Lite.slnx"), "a missing solution was not refused");
         Pass("test-project discovery refuses a missing or broken restore result, project or solution, a computed or conditional assembly name and two test projects with one name");
+        OutsideProjectChecks();
+        UnreadableDiscoveryChecks();
 
         // The rule over the TRX files.
         string[] both = [Alpha, Beta];

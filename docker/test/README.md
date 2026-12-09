@@ -35,7 +35,41 @@ The stage logic and the checker are ONE C# file-based app, `docker/test/runner/t
 
 Results directory permissions: a private parent (mode 0700, owned by the invoking user) holds `results` (mode 0777, the only writable mount), and `tool` (mode 0755, read-only mount). The first container runs as root with every capability dropped, so it has no `CAP_DAC_OVERRIDE` and cannot use a 0700 directory owned by a non-root invoker, which is the normal case on a hosted Linux runner; the world-writable leaf is acceptable only because its parent is private. The stage tool sets `umask 000` before writing so that files created by container root stay removable by the invoking user. Rejected: `--user` for the containers, adding `CAP_DAC_OVERRIDE`, a shared world-writable directory. Unit compares TRX executed, passed and failed counts with the captured test console summary and checks for a named test assembly in the built output; each cross-check arm has its own self-check case. Reassess the console and TRX formats for Microsoft.Testing.Platform when the first test framework is added.
 
-**Expectation per test project (LINQ-40).** A test project that runs nothing must not hide behind a sibling that does. A project of `Linq.Lite.slnx` is a test project if its project file declares a `Target` named `VSTest` or its restore result (`obj/project.assets.json`) lists `Microsoft.NET.Test.Sdk`; there is no committed list or count and no MSBuild evaluation. After `dotnet test` the first container writes the assembly file names to `test-assemblies.txt` beside `assemblies.txt` and prints them (`TEST-ASSEMBLIES:`). The name is the project file name, or the one literal, unconditional `AssemblyName` of the project file. What cannot be decided fails the stage with a `runner: unit:` line: an unreadable solution, project or restore result, a project without a `VSTest` target and without a restore result, a computed or conditional assembly name, two test projects with one name. The verdict then requires, for each listed assembly, a TRX with `executed` greater than zero that names that assembly and no other, and fails with `runner: unit: test assembly <name> has no executed test result`; a missing or empty list fails (`runner: unit: test assembly list is missing or empty`). Results are attributed per TRX file. The names of a TRX are the distinct file names, case ignored, of the `storage` and `codeBase` attributes on its `UnitTest`, `UnitTestResult` and `TestMethod` elements, listed or not: a TRX that names two or more assemblies credits none of them, and if two or more of those names are listed it also fails the stage (`names more than one test assembly`), even when each has a TRX of its own. Limits: a definition or result with neither `storage` nor `codeBase` is not seen as another assembly; a `VSTest` target that arrives only through an import, without the test SDK, is not recognised; an `AssemblyName` set outside the project file is not read (the listed name then matches no TRX and the stage fails); the list and the TRX files are written where project code can write, so both are forgeable. The type that does this is also compiled into `linq-runner`, so `self-check-core` runs it without an engine; the full self-check runs the verdict entry itself.
+**Expectation per test project (LINQ-40).** A test project that runs nothing must not hide behind a sibling that does. A
+project of `Linq.Lite.slnx` is a test project if its project file declares a `Target` named `VSTest` or its restore
+result (`obj/project.assets.json`) lists `Microsoft.NET.Test.Sdk`; there is no committed list or count and no MSBuild
+evaluation. After `dotnet test` the first container writes the assembly file names to `test-assemblies.txt` beside
+`assemblies.txt` and prints them (`TEST-ASSEMBLIES:`). The name is the project file name, or the one literal,
+unconditional `AssemblyName` of the project file. What cannot be decided fails the stage with a `runner: unit:` line: an
+unreadable solution, project or restore result, a project without a `VSTest` target and without a restore result, a
+computed or conditional assembly name, two test projects with one name.
+
+**A `VSTest` target outside a project file fails the stage.** Discovery reads a target only in the project file, so one
+written elsewhere is refused. Every file of the working copy outside path components `bin` and `obj` whose name does not
+end in `.csproj` is parsed (DTDs ignored, nothing resolved; directory links are not followed). One with root element
+`Project` that declares a `Target` named `VSTest` (case ignored; conditions and imports are not read, so an unused file
+fails too) is reported as `runner: unit: <path> declares a VSTest target outside a project file: declare it in the test
+project's file`. A file or directory that cannot be read, and a `.props` or `.targets` file that is not parseable XML,
+fail with `runner: unit: cannot read the test-project facts of <path>`; any other file that does not parse is skipped.
+Test projects therefore declare their own `VSTest` target; sharing one needs a new architecture decision (LINQ-16,
+trigger T-L16-14).
+
+The verdict requires, for each listed assembly, a TRX with `executed` greater than zero that names that assembly and no
+other, and fails with `runner: unit: test assembly <name> has no executed test result`; a missing or empty list fails
+(`runner: unit: test assembly list is missing or empty`). Results are attributed per TRX file. The names of a TRX are
+the distinct file names, case ignored, of the `storage` and `codeBase` attributes on its `UnitTest`, `UnitTestResult`
+and `TestMethod` elements, listed or not: a TRX that names two or more assemblies credits none of them, and if two or
+more of those names are listed it also fails the stage (`names more than one test assembly`), even when each has a TRX
+of its own. The type that does this is also compiled into `linq-runner`, so `self-check-core` runs it without an engine;
+the full self-check runs the verdict entry itself.
+
+Limits. Not recognised: a `VSTest` target from outside the scanned files (the build files of a restored package that
+does not bring `Microsoft.NET.Test.Sdk`, an MSBuild SDK, the dotnet installation or user extension directories, a file
+under `bin` or `obj`); one declared in a `.csproj` that another project imports; a project that runs its tests by a
+target of another name (one hooked to `VSTest` included) or carries neither marker. A definition or result with neither
+`storage` nor `codeBase` is not seen as another assembly. An `AssemblyName` set outside the project file is not read
+(the listed name then matches no TRX and the stage fails). The scanned files, the list and the TRX files are written
+where project code can write, so the check is forgeable.
 
 ## Self-check and tripwire
 
