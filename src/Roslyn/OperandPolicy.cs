@@ -30,10 +30,20 @@ public static class OperandPolicy
             case ArrayCreationExpressionSyntax { Initializer: { } initializer } array: return array.Type.RankSpecifiers.All(r => r.Sizes.All(sz => sz is OmittedArraySizeExpressionSyntax)) && initializer.Expressions.All(e => PureOperand(e, model));
             case ObjectCreationExpressionSyntax creation:
                 if (creation.ArgumentList is { Arguments.Count: > 0 } || model.Type(creation) is not INamedTypeSymbol { IsReferenceType: true } type || type.ContainingNamespace.ToDisplayString() != "System.Collections.Generic" || !type.Locations.All(l => !l.IsInSource)) return false;
-                return creation.Initializer == null || creation.Initializer.Expressions.All(e => e is not AssignmentExpressionSyntax && PureOperand(e, model));
+                return PureInitializer(creation, type, model);
             default: return false;
         }
     }
+
+    private static bool PureInitializer(
+        ObjectCreationExpressionSyntax creation, INamedTypeSymbol type, ModelQueries model) =>
+        creation.Initializer is not { Expressions: { Count: > 0 } expressions }
+        || IsFrameworkList(type, model)
+        && expressions.All(e => e is not AssignmentExpressionSyntax && PureOperand(e, model));
+
+    private static bool IsFrameworkList(INamedTypeSymbol type, ModelQueries model) =>
+        SymbolEqualityComparer.Default.Equals(
+            model.Compilation.GetTypeByMetadataName("System.Collections.Generic.List`1"), type.OriginalDefinition);
 
     // A deferred LINQ chain over a pure operand (b.Where(...), b.Select(...).Skip(1)): building it has no effect and can fail only with an ArgumentNullException for a null root, the same exception the stages in front of it raise for a
     // null source, so evaluating it when the helper is called (the BCL calls it as the argument of its stage, after the stages in front were built) changes nothing a caller can tell. Its lambdas run only when the sequence is enumerated.
