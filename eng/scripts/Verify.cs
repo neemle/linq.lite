@@ -1041,12 +1041,32 @@ try
         var duplicateFindings = ScanPackageFindings(duplicate);
         Assert(duplicateFindings.Count != 0, "duplicate runtime asset was accepted");
     }
+    void RepeatedNameControl(string package)
+    {
+        string nuspec;
+        using (var archive = ZipFile.OpenRead(package))
+            nuspec = archive.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.Ordinal)).FullName;
+        string[] copies = [nuspec, nuspec.ToUpperInvariant()];
+        for (var i = 0; i < copies.Length; i++)
+        {
+            var variant = Path.Combine(gateDirectory, $"repeated-{i}.nupkg");
+            File.Copy(package, variant);
+            using (var archive = ZipFile.Open(variant, ZipArchiveMode.Update))
+                CopyEntry(archive, archive.GetEntry(nuspec)!, copies[i]);
+            var reported = ScanPackageFindings(variant);
+            Console.WriteLine($"REFLECTION-GATE NEGATIVE CONTROL (entry name repeated as {copies[i]}): "
+                + $"findings={reported.Count}");
+            AssertReportsExactly(reported, [$"package: {nuspec} is in the archive 2 times"],
+                "an entry name repeated in the package");
+        }
+    }
     void RunReflectionGate()
     {
         try
         {
             var package = ScanStageOutput();
             DuplicateAssetControl(package);
+            RepeatedNameControl(package);
             RuntimeAssetChangedControl();
             RuntimePlantedControl();
             MisplacedAssemblyControl(package);
@@ -1378,6 +1398,8 @@ static class ReflectionGate
         var assetDirectory = asset[..(asset.LastIndexOf('/') + 1)];
         string? held = null;
         using var archive = ZipFile.OpenRead(package);
+        var repeated = RepeatedEntries(archive);
+        if (repeated.Count != 0) return repeated;
         foreach (var entry in archive.Entries.Where(IsAssembly))
         {
             var (name, scanned) = ScanEntry(entry, controlled, compileTime, assetDirectory);
@@ -1388,6 +1410,12 @@ static class ReflectionGate
         findings.AddRange(UnexpectedDependencies(archive, dependencies));
         return findings;
     }
+
+    private static List<string> RepeatedEntries(ZipArchive archive) =>
+        archive.Entries.GroupBy(entry => entry.FullName, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1)
+            .Select(group => $"package: {group.Key} is in the archive {group.Count()} times")
+            .ToList();
 
     private static bool IsAssembly(ZipArchiveEntry entry) =>
         entry.FullName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
