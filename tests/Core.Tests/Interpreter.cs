@@ -89,7 +89,8 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         }
     }
 
-    // The function of a consumer: its body runs over the same locals with the item as its parameter, and ends with a SinkReturn; the flow of the caller is not changed by it.
+    // The function of a consumer: its body runs over the same locals with the item as its parameter, and ends with a
+    // SinkReturn; the flow of the caller is not changed by it.
     private bool CallSinkOf(CallSink call)
     {
         var function = sinks[call.Function.Id];

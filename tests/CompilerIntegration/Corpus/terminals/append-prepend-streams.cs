@@ -44,7 +44,8 @@ internal sealed class ApStuck(int[] items) : IEnumerable<int>
 
 internal static partial class Program
 {
-    // LINQ-100 PR 3a-4: a source whose disposal throws at its end. The iterator disposes it there and again when the terminal disposes the iterator; a First that stops before the end disposes it once.
+    // LINQ-100 PR 3a-4: a source whose disposal throws at its end. The iterator disposes it there and again when the
+    // terminal disposes the iterator; a First that stops before the end disposes it once.
     [CorpusEntry] static void AppendPrependStreamsDisposalThrows()
     {
         var sets = new[] { new int[0], new[] { 4, 3 } };
@@ -52,9 +53,12 @@ internal static partial class Program
         {
             var id = a.Length == 0 ? "empty" : string.Join("_", a);
             IEnumerable<int> counted = new ApStuck(a), summed = new ApStuck(a), stopped = new ApStuck(a);
-            Outcome($"app-stuck-longcount-{id}", () => Show(counted.Append(9).LongCount())); Value($"app-stuck-longcount-log-{id}", TakeLog());
-            Outcome($"app-stuck-sum-{id}", () => Show(summed.Prepend(9).Sum())); Value($"app-stuck-sum-log-{id}", TakeLog());
-            Outcome($"app-stuck-first-{id}", () => Show(stopped.Append(9).First(x => ApTest(x)))); Value($"app-stuck-first-log-{id}", TakeLog());
+            Outcome($"app-stuck-longcount-{id}", () => Show(counted.Append(9).LongCount()));
+            Value($"app-stuck-longcount-log-{id}", TakeLog());
+            Outcome($"app-stuck-sum-{id}", () => Show(summed.Prepend(9).Sum()));
+            Value($"app-stuck-sum-log-{id}", TakeLog());
+            Outcome($"app-stuck-first-{id}", () => Show(stopped.Append(9).First(x => ApTest(x))));
+            Value($"app-stuck-first-log-{id}", TakeLog());
         }
     }
 

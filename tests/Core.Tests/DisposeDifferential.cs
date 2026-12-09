@@ -42,7 +42,10 @@ internal static class DisposeDifferential
         Harness.Require(compiled > 40, "only " + compiled + " plans compiled");
     }
 
-    // The chains of the sink: Append and Prepend directly over the source, and the Where and Select over them.
+    // Append and Prepend directly over the source, and the Where and Select over them. Left out are the chains with a
+    // Where or a Select under an Append or a Prepend, because some of them still differ from System.Linq when Dispose
+    // throws (LINQ-109): `Any` over an Append of a Where over the source, which the sink answers with one call more,
+    // and a Select then a Where under an Append or a Prepend, which the sink does not answer, with one call fewer.
     private static bool Flat(AppendSpec spec) => spec.Shape.TrimEnd('W', 'S').All(c => c is 'A' or 'P');
 
     // One line for each shape and terminal that differs: the first data that shows it.

@@ -122,8 +122,10 @@ internal static class Bench
                 if (lines[i].TrimEnd().EndsWith(IntentionalMarker, StringComparison.Ordinal)) intentional.Add(m.Groups[1].Value);
                 // A workload that is no query at all, the code of one consumer shape written by hand, says so the same way: it runs the same code in both builds.
                 if (lines[i].TrimEnd().EndsWith(HandWrittenMarker, StringComparison.Ordinal)) handWritten.Add(m.Groups[1].Value);
-                // A compiled workload that is the query of a hand-written shape says which one: the instruction gate then holds it to that row as well as to plain LINQ.
-                if (Regex.Match(lines[i].TrimEnd(), "// tracks ([a-z0-9-]+)$") is { Success: true } t) tracks[m.Groups[1].Value] = t.Groups[1].Value;
+                // A compiled workload that is the query of a hand-written shape says which one: the instruction gate
+                // then holds it to that row as well as to plain LINQ.
+                if (Regex.Match(lines[i].TrimEnd(), "// tracks ([a-z0-9-]+)$") is { Success: true } t)
+                    tracks[m.Groups[1].Value] = t.Groups[1].Value;
             }
         var sites = new Dictionary<int, List<(string Status, string Reason)>>();
         using var document = JsonDocument.Parse(reportJson);
@@ -147,7 +149,9 @@ internal static class Bench
             // One workload is one line with one query: a line with two sites cannot say which one a measurement belongs to, so it is reported as ambiguous (a failure of the evidence gate), never as a mixture.
             if (!sites.TryGetValue(line, out var list)) { result[name] = new SiteStatus("not reported", "the build report has no site on this line"); continue; }
             if (list.Count != 1) { result[name] = new SiteStatus("ambiguous", $"{list.Count} sites on this line: one workload must be exactly one query"); continue; }
-            result[name] = list[0].Status == "Compiled" ? new SiteStatus("Compiled", list[0].Reason, intentional.Contains(name), tracks.GetValueOrDefault(name)) : new SiteStatus("Fallback", list[0].Reason, intentional.Contains(name));
+            result[name] = list[0].Status == "Compiled"
+                ? new SiteStatus("Compiled", list[0].Reason, intentional.Contains(name), tracks.GetValueOrDefault(name))
+                : new SiteStatus("Fallback", list[0].Reason, intentional.Contains(name));
         }
         return result;
     }
@@ -252,12 +256,19 @@ internal static class Bench
             if (!double.IsFinite(lib) || !double.IsFinite(bcl) || lib <= 0 || bcl <= 0) { failures.Add($"{row.Name}: compiled but an instruction count is not positive and finite (library {F(lib, 0)}, plain {F(bcl, 0)})"); continue; }
             if (lib > bcl * InstructionTolerance)
                 failures.Add($"{row.Name}: compiled but executes more instructions than plain LINQ ({F(lib, 0)} > {F(bcl, 0)} Ir/op, tolerance {F((InstructionTolerance - 1) * 100, 0)}%): the shape should stay on the BCL");
-            // A compiled row that tracks a hand-written shape (the shape the design chose for it) runs about as many instructions as that shape: the same tolerance, against the library build of the hand-written row.
+            // A compiled row that tracks a hand-written shape (the shape the design chose for it) runs about as many
+            // instructions as that shape: the same tolerance, against the library build of the hand-written row.
             if (status.Tracks is { } twin)
             {
-                if (!statuses.TryGetValue(twin, out var tracked) || tracked.Status != "Hand-written") failures.Add($"{row.Name}: tracks {twin}, which is no hand-written consumer shape");
-                else if (!dynamic.Library.TryGetValue(twin, out var written) || !double.IsFinite(written) || written <= 0) failures.Add($"{row.Name}: tracks {twin} but the instruction count of {twin} is missing");
-                else if (lib > written * InstructionTolerance) failures.Add($"{row.Name}: executes more instructions than {twin}, the hand-written shape it tracks ({F(lib, 0)} > {F(written, 0)} Ir/op, tolerance {F((InstructionTolerance - 1) * 100, 0)}%)");
+                if (!statuses.TryGetValue(twin, out var tracked) || tracked.Status != "Hand-written")
+                    failures.Add($"{row.Name}: tracks {twin}, which is no hand-written consumer shape");
+                else if (!dynamic.Library.TryGetValue(twin, out var written)
+                    || !double.IsFinite(written) || written <= 0)
+                    failures.Add($"{row.Name}: tracks {twin} but the instruction count of {twin} is missing");
+                else if (lib > written * InstructionTolerance)
+                    failures.Add($"{row.Name}: executes more instructions than {twin}, "
+                        + $"the hand-written shape it tracks ({F(lib, 0)} > {F(written, 0)} Ir/op, "
+                        + $"tolerance {F((InstructionTolerance - 1) * 100, 0)}%)");
             }
         }
         return failures;

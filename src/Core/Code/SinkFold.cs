@@ -11,8 +11,12 @@ namespace Neemle.LinqLite.Core.Code;
 /// value in a local and ends the enumeration, the helper returning it after the loops. The array of a static array type
 /// is read by index, any other source through its enumerator, taken when the part starts and disposed when it ends.
 /// The parts, the order of the calls and of the enumerator events are those of `AppendPrepend.MoveNext`, also when the
-/// disposal of the source throws: `LoadFromEnumerator` disposes at the end of the source and `Dispose` clears the
-/// enumerator only after that call returned, so the disposal of the iterator makes the call again.
+/// disposal of an exhausted source throws: `LoadFromEnumerator` disposes at the end of the source and `Dispose` clears
+/// the enumerator only after that call returned, so the disposal of the iterator makes the call again. Only exhaustion
+/// of a part leads to a second call; a part that is left early is disposed once. In two cases System.Linq disposes an
+/// exhausted source once: the direct `ToArray`, written here with one call too, and `Any()` over an Append of a Where
+/// over the source (also with a further Where or Select), where the sink still calls twice (a known difference,
+/// LINQ-109).
 /// </summary>
 internal sealed class SinkFold
 {
@@ -53,9 +57,11 @@ internal sealed class SinkFold
         return ProducerFold.Around(tail, [.. state.Before, .. fold.Enumeration(function, segments), .. tail.After]);
     }
 
-    // `AppendPrepend.SpeedOpt.cs`, `LazyToArray`: the builder adds the sequence it wraps with a foreach of its own,
-    // which disposes once. Every other consumer of a sink pulls an iterator that disposes at the end of what it wraps:
-    // the Append or Prepend itself, or a Where or a Select between it and the source.
+    // `AppendPrepend.SpeedOpt.cs`, `LazyToArray`: for the direct `ToArray` the builder adds the sequence it wraps with
+    // a foreach of its own, which disposes once. Every other consumer of a sink is written as pulling an iterator that
+    // disposes at the end of what it wraps: the Append or Prepend itself, or a Where or a Select between it and the
+    // source. That is not so for `Any()` over an Append of a Where over the source (also with a further Where or
+    // Select): System.Linq asks `TryGetFirst` of that iterator, which disposes once, and the sink twice (LINQ-109).
     private static bool PullsAnIterator(List<PipeStep> steps, Consumer consumer, List<ProducerFold.Segment> segments) =>
         consumer is not ConsumeToArray || steps.Count != 0 || segments.Any(segment => segment.Steps.Count != 0);
 
@@ -144,8 +150,8 @@ internal sealed class SinkFold
     }
 
     // The loop over the enumerator and its disposal. Pulled through an iterator, the enumerator is disposed at the end
-    // of the loop and forgotten only when that returned; the finally block disposes what is still held, whether the
-    // loop was left early, threw, or the disposal at its end threw.
+    // of the loop and forgotten only when that returned; the finally block disposes what is still held. After a loop
+    // that was left early or threw that is the one call; only after a disposal at the end that threw is it the second.
     private TryFinally Disposing(LocalVar enumerator, WhileLoop loop)
     {
         var dispose = new DisposeEnumerator(enumerator);

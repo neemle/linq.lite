@@ -24,7 +24,9 @@ internal static class Tests
         ("a site with no jump across loops has neither a goto nor a label", NoLabelsWithoutGotos),
         ("an array is read through an index that moves where the element is read, so a body that always returns leaves no unreachable iterator", ArrayLoopShape),
         ("the enumerator of a guarded loop is taken inside the guard, and an edge outside its loop is refused", GuardAndEdges),
-        ("the parts of an Append or a Prepend over an array of a static array type are read by index with the consumer once as a local function; a List, a sequence and a DefaultIfEmpty keep the enumerator", PhasesReadTheArrayByIndex),
+        ("the parts of an Append or a Prepend over an array of a static array type are read by index with the consumer "
+            + "once as a local function; a List, a sequence and a DefaultIfEmpty keep the enumerator",
+            PhasesReadTheArrayByIndex),
         ("the same program renders to the same bytes twice and in either order of a document", Determinism),
         ("names come from one counter, start with the prefix, skip what the host reserved, and two prefixes do not clash", Names),
         ("a name the front has fixed and the host reserved is refused as OutOfScope instead of renamed", ReservedFixedName),
@@ -227,32 +229,48 @@ internal static class Tests
                 }
     }
 
-    // docs/design-stage-composition.md, 3.3: an array leaf of Phases is read by index (no enumerator, no interface call: the order and the elements are those of the enumerator and no user code runs in between), the consumer is a local function called from
-    // each part; any other source keeps the enumerator the BCL takes (the interface `GetEnumerator`, which a subclass of List or a user sequence can observe), and a DefaultIfEmpty keeps its phase loop.
+    // docs/design-stage-composition.md, 3.3: an array leaf of Phases is read by index (no enumerator, no interface
+    // call: the order and the elements are those of the enumerator and no user code runs in between), the consumer is a
+    // local function called from each part; any other source keeps the enumerator the BCL takes (the interface
+    // `GetEnumerator`, which a subclass of List or a user sequence can observe), and a DefaultIfEmpty keeps its phase
+    // loop.
     private static void PhasesReadTheArrayByIndex()
     {
         var element = new ElementType("int");
         string Text(Source source, string shape)
         {
             var builder = PlanBuilder.From(source);
-            foreach (var c in shape) _ = c switch { 'A' => builder.Append(), 'P' => builder.Prepend(), _ => builder.DefaultIfEmpty() };
+            foreach (var c in shape)
+                _ = c switch { 'A' => builder.Append(), 'P' => builder.Prepend(), _ => builder.DefaultIfEmpty() };
             var outcome = SiteCompiler.Compile(builder.Count(true));
             Harness.Require(outcome is Compiled, source + " " + shape + " was not compiled: " + outcome.GetType().Name);
             var program = ((Compiled)outcome).Program;
-            return Render(program with { Slots = [.. program.Slots.Select(slot => slot with { Inline = new TextFragment(Function(slot)) })] });
+            var inlined = program.Slots.Select(slot => slot with { Inline = new TextFragment(Function(slot)) });
+            return Render(program with { Slots = [.. inlined] });
         }
         foreach (var shape in new[] { "A", "P", "PPA", "AP" })
         {
             var array = Text(new ArraySource(element), shape);
-            Harness.Require(!array.Contains("GetEnumerator", StringComparison.Ordinal) && array.Contains(".Length", StringComparison.Ordinal) && array.Contains("AggressiveInlining", StringComparison.Ordinal), "an array under " + shape + " was not read by index with a sink: " + array);
-            // The index moves in a statement of its own: read as `source[index++]` the JIT keeps both the old and the new index in the loop (3.3).
-            Harness.Require(!array.Contains("++]", StringComparison.Ordinal), "the array loop of the sink under " + shape + " moves the index inside the read: " + array);
-            foreach (var other in new Source[] { new ListSource(element), new OpaqueSource(element, true, true), new OpaqueSource(element) })
-                Harness.Require(Text(other, shape).Contains("GetEnumerator", StringComparison.Ordinal), other + " under " + shape + " did not keep the enumerator");
+            Harness.Require(!array.Contains("GetEnumerator", StringComparison.Ordinal)
+                && array.Contains(".Length", StringComparison.Ordinal)
+                && array.Contains("AggressiveInlining", StringComparison.Ordinal),
+                "an array under " + shape + " was not read by index with a sink: " + array);
+            // The index moves in a statement of its own: read as `source[index++]` the JIT keeps both the old and the
+            // new index in the loop (3.3).
+            Harness.Require(!array.Contains("++]", StringComparison.Ordinal),
+                "the array loop of the sink under " + shape + " moves the index inside the read: " + array);
+            Source[] others =
+                [new ListSource(element), new OpaqueSource(element, true, true), new OpaqueSource(element)];
+            foreach (var other in others)
+                Harness.Require(Text(other, shape).Contains("GetEnumerator", StringComparison.Ordinal),
+                    other + " under " + shape + " did not keep the enumerator");
         }
-        // A DefaultIfEmpty keeps its phase loop (the enumerator is left open until the next MoveNext, which a sink does not say), the array in it read by index.
+        // A DefaultIfEmpty keeps its phase loop (the enumerator is left open until the next MoveNext, which a sink does
+        // not say), the array in it read by index.
         var defaults = Text(new ArraySource(element), "D");
-        Harness.Require(defaults.Contains("phase", StringComparison.Ordinal) && !defaults.Contains("GetEnumerator", StringComparison.Ordinal), "a DefaultIfEmpty over an array did not keep the phase loop read by index: " + defaults);
+        Harness.Require(defaults.Contains("phase", StringComparison.Ordinal)
+            && !defaults.Contains("GetEnumerator", StringComparison.Ordinal),
+            "a DefaultIfEmpty over an array did not keep the phase loop read by index: " + defaults);
     }
 
     private static void EveryRuleSite()

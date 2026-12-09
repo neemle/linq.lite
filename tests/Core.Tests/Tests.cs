@@ -26,8 +26,10 @@ internal static class Tests
         ("planted control: a SequenceEqual that takes the enumerators in the other order, or a ToDictionary that adds the element first, differs from System.Linq", CollectionPlanted),
         ("the Append and Prepend programs equal System.Linq in answer and trace (every chain of Where, Select, Append and Prepend up to three steps, the terminals that read the iterator's enumerator) for an array, a list and a sealed list source", () => AppendEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
         ("the Append and Prepend programs equal System.Linq for an opaque source over every run-time class, for the combinations the registry holds", () => AppendEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
-        ("LongCount over an Append of a sequence whose disposal throws disposes it twice and surfaces the second exception", DisposeDifferential.LongCountDisposesAgain),
-        ("the programs of an Append or a Prepend over a sequence, with the Where and Select over it, dispose a source whose disposal throws as often as System.Linq does (every terminal)", DisposeDifferential.EqualsLinq),
+        ("LongCount over an Append of a sequence whose disposal throws disposes it twice and surfaces the second "
+            + "exception", DisposeDifferential.LongCountDisposesAgain),
+        ("the programs of an Append or a Prepend over a sequence, with the Where and Select over it, dispose a source "
+            + "whose disposal throws as often as System.Linq does (every terminal)", DisposeDifferential.EqualsLinq),
         ("the answers of the AppendPrepend iterator are written for every source whose class the static type tells, and declined with the BCL file for the ones that depend on the class of a source that it does not", AppendDeclined),
         ("planted control: a generic Min that takes the other comparison, an Aggregate that folds in the other order, differ from System.Linq", GenericPlanted),
         ("planted control: a numeric program that sums without the first item's special case, or compares the other way, differs from System.Linq", NumericPlanted),

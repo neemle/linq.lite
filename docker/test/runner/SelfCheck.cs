@@ -358,16 +358,43 @@ internal static partial class SelfCheck
         Require(shapes["a"].Status == "Hand-written" && shapes["b"].Status == "ambiguous" && shapes["c"].Status == "Compiled", "the marker of a hand-written consumer shape was not read, or a query on its line was not refused");
         var written = new Bench.StatusMap { ["a"] = new("Hand-written", "x", true), ["b"] = new("Hand-written", "x", true) };
         Require(Bench.StatusGate(library!, written).Count == 0 && Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double>(), new Dictionary<string, double>()), written).Count == 0, "a hand-written consumer shape was refused by the status gate or the instruction gate");
-        // A compiled row that tracks a hand-written shape is held to that row's instruction count; a missing count is a failure.
-        var followed = Bench.Statuses("x\n  new(\"a\", \"f\", () => 1), // tracks b\n  new(\"b\", \"f\", () => 2), // hand-written consumer shape\n", "{\"queries\":[{\"location\":\"/src/Program.cs:2\",\"status\":\"Compiled\",\"reason\":\"r\"}]}");
-        Require(followed["a"].Tracks == "b" && followed["b"].Status == "Hand-written", "the tracking marker of a compiled workload was not read");
-        Require(Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 1040, ["b"] = 1000 }, new Dictionary<string, double> { ["a"] = 2000, ["b"] = 1000 }), followed).Count == 0, "a tracking row within the tolerance of its hand-written shape failed");
-        Require(Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 1060, ["b"] = 1000 }, new Dictionary<string, double> { ["a"] = 2000, ["b"] = 1000 }), followed).Any(f => f.StartsWith("a:", StringComparison.Ordinal) && f.Contains("the hand-written shape it tracks")), "a tracking row above the tolerance of its hand-written shape passed");
-        Require(Bench.InstructionGate(library!, new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 1000 }, new Dictionary<string, double> { ["a"] = 2000 }), followed).Any(f => f.StartsWith("a: tracks b", StringComparison.Ordinal)), "a tracking row whose hand-written shape has no instruction count passed");
-        // The tracked row is a hand-written shape: a compiled row, the tracking row itself or a name that no workload has is refused, whatever the counts say.
-        var measured = new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 1000, ["b"] = 1000, ["c"] = 1000 }, new Dictionary<string, double> { ["a"] = 2000, ["b"] = 2000, ["c"] = 2000 });
+        // A compiled row that tracks a hand-written shape is held to that row's instruction count; a missing count is a
+        // failure.
+        var followed = Bench.Statuses(
+            "x\n  new(\"a\", \"f\", () => 1), // tracks b\n"
+                + "  new(\"b\", \"f\", () => 2), // hand-written consumer shape\n",
+            "{\"queries\":[{\"location\":\"/src/Program.cs:2\",\"status\":\"Compiled\",\"reason\":\"r\"}]}");
+        Require(followed["a"].Tracks == "b" && followed["b"].Status == "Hand-written",
+            "the tracking marker of a compiled workload was not read");
+        var plainCounts = new Dictionary<string, double> { ["a"] = 2000, ["b"] = 1000 };
+        List<string> Held(double compiled) => Bench.InstructionGate(library!, new Bench.Counts("measured",
+            new Dictionary<string, double> { ["a"] = compiled, ["b"] = 1000 }, plainCounts), followed);
+        Require(Held(1040).Count == 0, "a tracking row within the tolerance of its hand-written shape failed");
+        Require(Held(1060).Any(f => f.StartsWith("a:", StringComparison.Ordinal)
+                && f.Contains("the hand-written shape it tracks")),
+            "a tracking row above the tolerance of its hand-written shape passed");
+        var untracked = new Bench.Counts("measured", new Dictionary<string, double> { ["a"] = 1000 },
+            new Dictionary<string, double> { ["a"] = 2000 });
+        Require(Bench.InstructionGate(library!, untracked, followed)
+                .Any(f => f.StartsWith("a: tracks b", StringComparison.Ordinal)),
+            "a tracking row whose hand-written shape has no instruction count passed");
+        // The tracked row is a hand-written shape: a compiled row, the tracking row itself or a name that no workload
+        // has is refused, whatever the counts say.
+        var measured = new Bench.Counts("measured",
+            new Dictionary<string, double> { ["a"] = 1000, ["b"] = 1000, ["c"] = 1000 },
+            new Dictionary<string, double> { ["a"] = 2000, ["b"] = 2000, ["c"] = 2000 });
         foreach (var target in new[] { "c", "a", "nothing" })
-            Require(Bench.InstructionGate(library!, measured, new Bench.StatusMap { ["a"] = new("Compiled", "r", false, target), ["b"] = new("Hand-written", "x", true), ["c"] = new("Compiled", "r") }).Any(f => f.StartsWith($"a: tracks {target}, which is no hand-written consumer shape", StringComparison.Ordinal)), $"a row that tracks {target} passed");
+        {
+            var aimed = new Bench.StatusMap
+            {
+                ["a"] = new("Compiled", "r", false, target),
+                ["b"] = new("Hand-written", "x", true),
+                ["c"] = new("Compiled", "r"),
+            };
+            var refusal = $"a: tracks {target}, which is no hand-written consumer shape";
+            Require(Bench.InstructionGate(library!, measured, aimed)
+                    .Any(f => f.StartsWith(refusal, StringComparison.Ordinal)), $"a row that tracks {target} passed");
+        }
         // The change since the previous report: parsed from the last report's Markdown, row by row; unreadable input gives no delta, never a guess.
         var previousMarkdown = "- commit: abc123\n- run: 77 (attempt 1)\n| workload | family | library status | ns/op min (lib) | ns/op min (plain) | ns/op median (lib) | ns/op median (plain) | speedup (median) | bytes/op (lib) | bytes/op (plain) |\n|---|---|---|---|---|---|---|---|---|---|\n| a | f | Compiled | 1.0 | 2.0 | 1.0 | 2.0 | 2.00x | 24.000 | 24.000 |\n| gone | f | Compiled | 1.0 | 2.0 | 1.0 | 2.0 | 3.00x | 0.000 | 0.000 |\n\n| workload | Ir/op (lib) | Ir/op (plain) | ratio (plain / lib) |\n|---|---|---|---|\n| a | 500 | 1000 | 2.00x |\n";
         var previousParsed = Bench.ParsePrevious(previousMarkdown);

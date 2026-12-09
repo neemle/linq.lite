@@ -24,7 +24,7 @@ internal static class Program
         var unique = new int[1000];
         for (var i = 0; i < unique.Length; i++) unique[i] = i * 3 + 1;
         // Variables of this method that the queries below read (never written): their values are passed into the generated helpers, and the lambda bodies are inlined there.
-        var limit = 500; var factor = 3; var offset = 7;
+        var limit = 500; var factor = 3; var offset = 7; var floor = 17; var mask = 21; var modulus = 13;
         return
         [
             new("where-select-sum", "filter/project/aggregate", () => data.Where(x => x % 3 == 0).Select(x => x * 2).Sum()),
@@ -49,13 +49,19 @@ internal static class Program
             new("first-predicate", "search terminals", () => data.First(x => x > 990)),
             new("count-predicate", "search terminals", () => data.Count(x => x > 500)),
             new("aggregate-seed", "search terminals", () => data.Aggregate(0L, (sum, x) => sum + x)),
-            // Append and Prepend with a lambda-heavy consumer (docs/design-stage-composition.md, 3.3): the compiled query, which tracks the local function shape the design chose (the instruction gate holds it to that row), and the same query written out
-            // by hand in each consumer shape. The hand-written rows run the same code in both builds; the report reads them against the compiled row (Ir per operation, bytes per operation). The prepended values are 6 then 5 (the last Prepend comes first), the appended one is 7.
+            // Append and Prepend with a lambda-heavy consumer (docs/design-stage-composition.md, 3.3): the compiled
+            // query, which tracks the local function shape the design chose (the instruction gate holds it to that
+            // row), and the same query written out by hand in each consumer shape. The hand-written rows run the same
+            // code in both builds; the report reads them against the compiled row (Ir per operation, bytes per
+            // operation). The prepended values are 6 then 5 (the last Prepend comes first), the appended one is 7.
             new("append-prepend-count", "append/prepend consumer shapes", () => data.Prepend(5).Prepend(6).Append(7).Count(x => (x * 31 + 7) % 11 < 4 && ((x ^ (x >> 3)) & 3) != 2)), // tracks shape-local-function
             new("shape-old-emission", "append/prepend consumer shapes", () => ShapeOldEmission(data, 5, 6, 7)), // hand-written consumer shape
             new("shape-state-machine", "append/prepend consumer shapes", () => ShapeStateMachine(data, 5, 6, 7)), // hand-written consumer shape
             new("shape-inline-duplicate", "append/prepend consumer shapes", () => ShapeInlineDuplicate(data, 5, 6, 7)), // hand-written consumer shape
             new("shape-local-function", "append/prepend consumer shapes", () => ShapeLocalFunction(data, 5, 6, 7)), // hand-written consumer shape
+            // The same three parts with a large consumer: an accumulator and six captured variables, all of them held
+            // by the local function of the compiled query. The instruction gate holds this row to plain LINQ.
+            new("append-prepend-captured", "append/prepend consumer shapes", () => data.Prepend(5).Prepend(6).Append(7).Aggregate(0L, (total, x) => total + (x > limit ? (x - limit) * factor + offset : (limit - x) * offset + factor) + ((x ^ mask) % modulus) * ((x + floor) % factor + offset) + (((x * factor + floor) >> 2) & mask) - ((total & mask) < floor ? modulus : offset))),
             // Shapes the library keeps on the BCL by design (nothing to fuse; the declaration says so in a trailing comment): they are in the report so that no row compares the BCL with itself unnoticed; the status column says which rows those are.
             new("append-sum", "kept on the BCL", () => data.Append(1).Sum()), // kept on the BCL by design
             new("union-sum", "kept on the BCL", () => data.Union(other).Sum()), // kept on the BCL by design
@@ -109,7 +115,9 @@ internal static class Program
         return result;
     }
 
-    // Shape 1 as the typed pipeline emitted it for an array until PR 3a-4: one loop over a phase counter, the array taken through its enumerator when the second phase starts, one consumer. The pipeline keeps the state machine for a DefaultIfEmpty and for the index of ElementAt, with the array read by index.
+    // Shape 1 as the typed pipeline emitted it for an array until PR 3a-4: one loop over a phase counter, the array
+    // taken through its enumerator when the second phase starts, one consumer. The pipeline keeps the state machine for
+    // a DefaultIfEmpty and for the index of ElementAt, with the array read by index.
     private static long ShapeStateMachine(int[] source, int first, int second, int last)
     {
         var count = 0;

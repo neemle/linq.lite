@@ -23,7 +23,7 @@ The last section of every report compares the machine code that the library buil
 
 ## Consumer shapes of Append and Prepend (LINQ-100, PR 3a-3)
 
-The family `append/prepend consumer shapes` of the demo measures one query, `data.Prepend(5).Prepend(6).Append(7).Count(x => ...)` (a lambda-heavy consumer over the three parts: the prepended values, the array, the appended value), in the four shapes of docs/design-stage-composition.md, 3.3:
+The family `append/prepend consumer shapes` of the demo measures one query, `data.Prepend(5).Prepend(6).Append(7).Count(x => ...)` (a lambda-heavy consumer over the three parts: the prepended values, the array, the appended value), in the four shapes of docs/design-stage-composition.md, 3.3, and one more query over the same parts:
 
 | row | what it is |
 |---|---|
@@ -32,6 +32,7 @@ The family `append/prepend consumer shapes` of the demo measures one query, `dat
 | `shape-state-machine` | the emission of the typed pipeline for the same query until PR 3a-4, written out by hand (the state machine stays for a DefaultIfEmpty and for the index of ElementAt, with the array read by index) |
 | `shape-inline-duplicate` | the consumer text at each yield point, one loop per part, the array read by index |
 | `shape-local-function` | the consumer as an `AggressiveInlining` local function over the captured counter, called from each yield point, the array read by index |
+| `append-prepend-captured` | a second query over the same three parts with a large consumer: `Aggregate` with an accumulator and a lambda that reads six captured variables; the library build emits the local function sink, the plain build runs System.Linq, and the instruction gate holds it to plain LINQ (it tracks no hand-written row) |
 
 A compiled workload that is the query of a hand-written shape ends its declaration with `// tracks <that row>`: the instruction gate then also requires the library build of the workload to execute no more than the tolerance (the one it applies against plain LINQ) above the library build of the hand-written row, and fails when that count is missing or when the tracked row is not a hand-written shape. Nothing is pinned: the numbers are those of the run.
 

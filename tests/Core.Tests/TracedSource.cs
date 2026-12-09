@@ -1,7 +1,8 @@
 using System.Collections;
 
 // A sequence that is not a list and records what is asked of it: the enumerator taken, each MoveNext (with the element it delivered), the disposal. System.Linq and the interpreter run over the same kind of source, so their traces are comparable.
-// With `failing` every disposal throws and says how many there have been, so that who disposes again after a disposal that threw is seen in the trace and in the exception.
+// With `failing` every disposal throws and says how many there have been, so that who disposes again after a disposal
+// that threw is seen in the trace and in the exception.
 internal sealed class TracedSource(int[] items, List<string> trace, bool failing = false) : IEnumerable<int>
 {
     public int Disposals { get; private set; }

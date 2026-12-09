@@ -24,9 +24,14 @@ public static class ProducerFold
         return Around(tail, [.. state.Before, loop, .. tail.After]);
     }
 
-    /// <summary>The statements of a fold between what the consumer puts around them: its prologue and, when it has one, its finally block.</summary>
+    /// <summary>
+    /// The statements of a fold between what the consumer puts around them: its prologue and, when it has one, its
+    /// finally block.
+    /// </summary>
     internal static Folded Around(Tail tail, ImmutableArray<Stmt> inner) =>
-        new(tail.Finally.IsDefaultOrEmpty ? [.. tail.Prologue, .. inner] : [.. tail.Prologue, new TryFinally(inner, tail.Finally)], tail.Returns);
+        new(tail.Finally.IsDefaultOrEmpty
+            ? [.. tail.Prologue, .. inner]
+            : [.. tail.Prologue, new TryFinally(inner, tail.Finally)], tail.Returns);
 
     private static (Producer Leaf, List<PipeStep> Steps) Flatten(Producer producer)
     {
@@ -42,7 +47,8 @@ public static class ProducerFold
     }
 
     /// <summary>One part of the sequence of phases: the values of an Append, a Prepend or a DefaultIfEmpty, or the items of the one source, with the steps that lie between the part and the consumer's own (a select or a where over an iterator that wraps another).</summary>
-    internal sealed record Segment(ImmutableArray<Expr> Values, Enumerate? Source, TypeRef Element, List<PipeStep> Steps, LocalVar? SkipWhenSeen = null, LocalVar? KeepOpenUnlessSeen = null);
+    internal sealed record Segment(ImmutableArray<Expr> Values, Enumerate? Source, TypeRef Element,
+        List<PipeStep> Steps, LocalVar? SkipWhenSeen = null, LocalVar? KeepOpenUnlessSeen = null);
 
     // The parts in the order the iterators read them: an AppendPrepend that wraps a select or a where over another AppendPrepend reads the prepended values of the outer one, then the inner one's prepended values, the source, the inner one's appended values (each
     // through the steps of the select or where), then the appended values of the outer one. A DefaultIfEmpty reads what it wraps and, when no item came out of it, its default value.
@@ -85,7 +91,8 @@ public static class ProducerFold
         if (segments.Count(s => s.Source != null) != 1) throw new ArgumentException("the phases read one source", nameof(root));
         var source = segments.Single(s => s.Source != null).Source!;
         var elementType = root is Phases ph ? ph.Element : ((OrDefault)root).Element;
-        if (flags.Count == 0 && SinkFold.Takes(steps, consumer, segments)) return SinkFold.Fold(builder, elementType, steps, consumer, segments);
+        if (flags.Count == 0 && SinkFold.Takes(steps, consumer, segments))
+            return SinkFold.Fold(builder, elementType, steps, consumer, segments);
         var item = builder.NewLocal("item", elementType);
         var state = new FoldState(builder, elementType, item);
         foreach (var step in steps) ApplyStep(state, step);
@@ -95,7 +102,9 @@ public static class ProducerFold
         var index = builder.NewLocal("index", IntType);
         var enumeratorType = new TypeRef($"global::System.Collections.Generic.IEnumerator<{source.Element.Display}>");
         var enumerator = builder.NewLocal("enumerator", enumeratorType);
-        // An array whose static type is an array is read by index: no user code runs, no version is checked and the order is the order of the enumerator, so the enumerator would only be an interface call per item and an allocation (3.3, measured).
+        // An array whose static type is an array is read by index: no user code runs, no version is checked and the
+        // order is the order of the enumerator, so the enumerator would only be an interface call per item and an
+        // allocation (3.3, measured).
         var byIndex = source.Kind == SourceKind.Array;
         var level = builder.NewLevel();
         state.Before.Add(builder.DeclareLocal(phase, new IntConst(0)));
@@ -112,7 +121,10 @@ public static class ProducerFold
 
         Stmt Advance() => new Assign(index, new Binary(BinaryOp.Add, new LocalRef(index), new IntConst(1)));
         Expr Phase(int number) => new Binary(BinaryOp.Equal, new LocalRef(phase), new IntConst(number));
-        IEnumerable<Stmt> Close() => byIndex ? [] : [new If(new IsNull(new LocalRef(enumerator), Negated: true), [new DisposeEnumerator(enumerator), new Assign(enumerator, new NullConst())], [])];
+        IEnumerable<Stmt> Close() => byIndex
+            ? []
+            : [new If(new IsNull(new LocalRef(enumerator), Negated: true),
+                [new DisposeEnumerator(enumerator), new Assign(enumerator, new NullConst())], [])];
 
         // The steps of a part run on the item it gives, before the item is the one the consumer's steps see.
         List<Stmt> Through(Segment segment, LocalVar x)
@@ -141,7 +153,8 @@ public static class ProducerFold
                 var x = builder.NewLocal("current", source.Element);
                 if (byIndex)
                 {
-                    var atEnd = new Binary(BinaryOp.GreaterOrEqual, new LocalRef(index), new ReadCount(source.Source, SourceKind.Array));
+                    var length = new ReadCount(source.Source, SourceKind.Array);
+                    var atEnd = new Binary(BinaryOp.GreaterOrEqual, new LocalRef(index), length);
                     return
                     [
                         new If(atEnd, [.. Leave(number, last)], []),
@@ -176,13 +189,17 @@ public static class ProducerFold
         return Around(tail, [.. state.Before, guarded, .. tail.After]);
     }
 
-    /// <summary>The steps that lie between a part and the consumer's own, applied to the item <paramref name="x"/> the part gives.</summary>
+    /// <summary>
+    /// The steps that lie between a part and the consumer's own, applied to the item <paramref name="x"/> the part
+    /// gives.
+    /// </summary>
     internal static FoldState Within(ProgramBuilder builder, Segment segment, LocalVar x)
     {
         var inner = new FoldState(builder, segment.Element, x);
         foreach (var step in segment.Steps)
         {
-            if (step is SkipCount or TakeCount) throw new ArgumentException("a Skip or a Take between phases is not written yet", nameof(segment));
+            if (step is SkipCount or TakeCount)
+                throw new ArgumentException("a Skip or a Take between phases is not written yet", nameof(segment));
             ApplyStep(inner, step);
         }
         return inner;
