@@ -8,8 +8,8 @@ internal static class ConcatOperands
 {
     public static bool Admitted(
         ExpressionSyntax operand, bool first, IEnumerable<ExpressionSyntax> later, SemanticModel model) =>
-        first && later.All(e => e is LambdaExpressionSyntax || OperandPolicy.PureOperand(e, model))
-        || OperandPolicy.PureOperand(operand, model) && CastsCannotThrow(operand);
+        later.All(e => e is LambdaExpressionSyntax || OperandPolicy.PureOperand(e, model))
+        && (first || OperandPolicy.PureOperand(operand, model) && CastsCannotThrow(operand));
 
     private static bool CastsCannotThrow(ExpressionSyntax expression) =>
         expression.DescendantNodesAndSelf().OfType<CastExpressionSyntax>().All(cast => IsNull(cast.Expression));

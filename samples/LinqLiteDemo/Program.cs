@@ -59,6 +59,7 @@ internal static class Program
             new("concat-four-toarray", "concat", () => data.Concat(other).Concat(unique).Concat(data).ToArray().Length),
             new("concat-three-tolist", "concat", () => data.Concat(other).Concat(unique).ToList().Count),
             new("concat-lists-toarray", "concat", () => listData.Concat(listOther).ToArray().Length),
+            new("concat-lists-any", "concat", () => listData.Concat(listOther).Any() ? 1 : 0),
             // Append and Prepend with a lambda-heavy consumer (docs/design-stage-composition.md, 3.3): the compiled
             // query, which tracks the local function shape the design chose (the instruction gate holds it to that
             // row), and the same query written out by hand in each consumer shape. The hand-written rows run the same
