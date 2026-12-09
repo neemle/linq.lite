@@ -1494,6 +1494,34 @@ counter), `OperandPolicy.LazyOperand`, which no production code calls after the 
 | 2b, hosted | corpus `concat-lazy-operand-order.cs`: `a` null, `b` not null, `q` a null delegate (`predicate` against `source`); `a.Where(p)` with a null delegate `p` and `b` null; a null `c` in `b.Concat(c)`; and as controls the same chains with lambda literals and a null `a` | predicted red on main if the old loop compiles them (the differential: `ParamName` `predicate` against `source`); if it does not, the rows pass on main, are labelled green and the Roslyn rows carry the evidence | |
 | 3, the fix | rules (a) to (d), one iterative pass | green; the per-site list names every site that leaves Compiled and why it is unsound by the BCL | |
 
+**S4. A run of any length as one flat concatenation (LINQ-149).** The user's decision: the purpose of the library is speed through
+less work and fewer allocations, a run of N Concat calls is one concatenation of N operands (System.Linq flattens it into one
+`ConcatNIterator` itself), so `ConcatLimit.Most` is a guard of the build and not a semantic limit; until this slice lands the limit
+stays, and a site beyond it falls back with a warning that names the site and the reason. Where it lands, by judgement: its own
+slice, after S2 and independent of S3. It needs S2's `ModelQueries` and its counter, because its acceptance is a linear read
+proved by counted queries as in LINQ-143, and it needs nothing of the lead rule: the flat form already exists in Core. What the
+code says today. `ConcatFold` folds N operands with locals and one array of the live views and every answer of
+`ConcatAnswers`, `ConcatCopies` and `ConcatStream` loops over that array, so the emitted code is linear in N and the same for any
+N; the only things in Core that depend on N are the constant of `ConcatRules.Check` and the parameters of the helper (one per
+operand, with a limit of 255 parameters of a C# method that the other parameters share). What is not linear is the read in the
+front: `ConcatOperands.Admitted` asks `ConcatChain.Later` for the later calls of each Concat call, so a run of N is read in
+about N squared steps, each of which queries the model (the cubic time of LINQ-140), and the bound of `PlanReader` (`Walk`)
+exists because of that. A run with a call in front of it (a lead) of two or more Concat calls stays declined by 3b-2's own scope
+(`ConcatNIterator` over a head that is no collection), so S4 does not widen it. Scope of S4, then: (1) the read of the run is one
+iterative pass over the steps, the later arguments of the whole run are checked once and not once per Concat, no recursion that
+can overflow the stack, all through `ModelQueries`; (2) the limit of the rule and the walk bound become one explicit safety
+bound far above realistic use, derived from the limit of parameters of the helper, and a site beyond it falls back with a
+warning diagnostic that names the site and the reason (suppressible, not an error; a new reporting path in the host, next to the
+report of fallback reasons); (3) benchmark rows for runs of a few lengths (a run of four, of thirty, of sixty) with ratio at
+most 1.00 on bytes and Ir, and the corpus rows of the run at those lengths. Its rows: `ConcatRunLinear` (Roslyn.Tests: the total
+of queries at the lengths n, 2n, 4n, 8n, with n beyond today's limit, satisfies the linear bound of carry-in 3; fails on main
+because the run of that length is refused for its number; mutant: the later arguments checked once per Concat call, red);
+`ConcatRunDifferential` (Core.Tests: runs beyond today's limit equal `System.Linq` in answer and trace; fails on main with
+"a run of this many Concat calls is out of scope"; mutant: an operand dropped or reordered at the seam of the bound, red);
+`ConcatRunWarning` (the diagnostic names the site and the reason for a run beyond the bound; fails on main for lack of the
+diagnostic; mutant: no diagnostic or an error severity, red). The warning for the limit that stays now is the first commit group
+of S4, so that it can be reviewed before the limit moves. This does not change S1, S2 or S3.
+
 **S3. The lead rule, in four groups (3b-2b-3a to 3b-2b-3d).** Each group registers a set of lead classes by a set of
 terminals with its three programs (the lead dropped, the second dropped, `Concat2Iterator`), through the files of the
 design above, and is a pull request of its own. The groups share the front rows and the corpus matrix, cut by class and
