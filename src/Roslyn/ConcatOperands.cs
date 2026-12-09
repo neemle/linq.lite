@@ -102,6 +102,7 @@ public static class ConcatOperands
     {
         if (model.GetConversion(node).IsUserDefined) return false;
         if (node is not CastExpressionSyntax cast) return true;
+        if (model.GetTypeInfo(cast.Expression).Type is { TypeKind: TypeKind.Dynamic }) return false;
         var target = model.GetTypeInfo(cast).Type;
         return IsNull(cast.Expression) || target != null && Cannot(model.ClassifyConversion(cast.Expression, target));
     }
