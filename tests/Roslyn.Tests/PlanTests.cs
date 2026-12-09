@@ -147,6 +147,23 @@ internal static class PlanTests
         }
     }
 
+    internal static void ConcatAfterTerminal()
+    {
+        const string parameters = "int[] a, int[] b, int limit";
+        const string members = "static int[] Make() => new int[1]; static int Boom() => throw new System.Exception();";
+        string[] shapes =
+        [
+            "a.ToArray().Concat(Make()).Count()", "a.ToArray().Concat(Make()).ElementAt(limit)",
+            "Enumerable.Concat(a.ToArray(), Make()).Last()", "Enumerable.Concat(a.ToList(), Make()).Last()",
+            "a.ToList().Concat(Make()).ToArray()", "a.Concat(b).ToArray().Concat(Make()).Count()",
+        ];
+        foreach (var call in shapes)
+            Harness.Require(Set(call, parameters, members).Outer.Plan.Operators is [ConcatOp, ..],
+                call + " has no Concat in its outer unit");
+        Harness.Require(Why("a.ToArray().Concat(Make()).ElementAt(Boom())", parameters, members)
+            .Contains("evaluated before", StringComparison.Ordinal), "a later argument that throws was admitted");
+    }
+
     internal static void Shapes()
     {
         var set = Set("a.Where(x => x > 2).Select(x => x * 2).Count(x => x != 4)");

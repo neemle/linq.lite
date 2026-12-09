@@ -22,6 +22,8 @@ internal static class Tests
             PlanTests.Concats),
         ("plan reader: later expressions of a chain that move across a Concat call must not throw or convert",
             PlanTests.ConcatMoves),
+        ("plan reader: a Concat directly after a terminal in the middle of a chain is the first call of its unit",
+            PlanTests.ConcatAfterTerminal),
         ("plan reader: every terminal of the registry", PlanTests.Terminals),
         ("plan reader: the source class of each static type", PlanTests.Sources),
         ("negative control: operators, terminals and arguments that have no plan record are out of scope with their name", PlanTests.NotModelled),

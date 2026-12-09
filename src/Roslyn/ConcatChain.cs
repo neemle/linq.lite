@@ -9,7 +9,8 @@ internal static class ConcatChain
     {
         var receiver = CallReceiver.Of(call, method);
         while (receiver is ParenthesizedExpressionSyntax parenthesized) receiver = parenthesized.Expression;
-        return receiver == null || !PlanReader.IsChainCall(model, receiver, out _, out _);
+        return receiver == null || !PlanReader.IsChainCall(model, receiver, out _, out var before)
+            || PlanReader.Terminals.Contains(before.Name);
     }
 
     public static IEnumerable<ExpressionSyntax> Later(InvocationExpressionSyntax call, SemanticModel model)
