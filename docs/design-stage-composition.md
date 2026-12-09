@@ -1586,26 +1586,46 @@ is a site of the corpus; each of them is performance only. The lead rule has to 
 shapes is Compiled again in the group that registers its lead class, each with its measured benchmark row and a
 differential row, and a shape that stays declined is named with the BCL reason.
 
-The defects of Compiled sites of the old arms that the review of S2 found, identical on main and in the scope of this
-item (QA probes P1 to P3 of S2), are not fixed one shape at a time. P1 (`ToList` of a lead plus a null operand gives
-the wrong exception and parameter name), P2 (`Skip(1).Concat(b)` with an empty lead throws
-`ArgumentOutOfRangeException` where System.Linq returns the operand) and P3 (a `Skip` index beyond the length of the
-operand, and the `Select` lambda not run for an empty operand) are symptoms of the hand-written code that this item
-replaces: the stage-by-terminal arms of `QueryPlanner` for windows, `Skip` and `Take`, `WindowConcatTerminals` with
-`PlainCollectionTerminal`, and the `ToList` arms of the lead classes. They are removed by the replacing group, in
-which each stage answers `Count`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `ToArray` and `ToList` itself and
-the terminal is composed from the chain, ported from the BCL together with its clamps and its checks; a patch of the
-old code for one of these shapes is not made. The test of each is a general differential matrix and no list of chosen
-shapes: every lead class, every operand class, every terminal, with a null, an empty, a shorter, a longer and an equal
-lead and operand, and with the window parameters at their boundaries (zero, one, the length less one, the length,
-beyond the length, the largest `int`), generated from the definitions of the scheme (the registry of the classes, the
-table of the terminals, the boundaries of the parameters), so that a shape that nobody listed is also a row. The
-matrix is written and goes red on hosted CI first, on the old arms; the replacing group turns it green, and a row that
-stays red names the BCL file that explains it. Where a defect is also reachable on a site that stays Compiled until
-the replacing row lands, the PR names that site and the root rule is fixed once, in the rule, and not per terminal.
-Which group replaces what: `ToList` of the lead classes in 3b (P1), the `Count` and `Any` programs in 3a (the `Select`
-lambda of P3), and the windows with `Skip` and `Take` leads in row 4, which replaces `WindowConcatTerminals` (P2 and
-the `Skip` index of P3); no earlier fix is made in those arms, because an edit of them is no deletion.
+Method from here on. An edge case is a consequence; a defect or a finding is fixed and tested at its cause. For each
+one the note names the cause rule in one sentence (the stage contract or the composition rule that is wrong or
+missing, read in the BCL source of v10.0.0 and in the scheme), the rule is fixed once where it lives, and it has three
+tests: a unit test of the rule at the level where the cause lives (the stage answers in Core), one differential row
+against System.Linq that fails on the cause, and the mutant of the cause, which is red. No matrix of shapes is built
+and no row is added for a shape that only exercises old code that a later row replaces. The BCL tests of System.Linq
+(tag v10.0.0, `src/libraries/System.Linq/tests`: `ConcatTests`, `SkipTests`, `TakeTests`, `ToListTests`,
+`SelectTests`) are the oracle first: the inputs of the test that already encodes a contract are ported to the
+differential row, and each slice names the BCL tests of its rules.
+
+The defects that the review of S2 found, identical on main and in the scope of this item (QA probes P1 to P3), and
+their causes. Cause C1, the order of the checks: `Concat` validates `first` then `second` when it is called, and the
+lead validates its own arguments when it is called, all before any terminal answers (Concat.cs); the old `ToList` arm
+builds the list before the checks, so a null source is a `NullReferenceException` and a null second names `collection`
+(P1). Rule: the checks of the call chain, in call order, are the prelude of every terminal; it lives in
+`SiteCompiler.Declare` (S1) and is already the rule of the Core programs. Rule test: `ConcatOrder` in Core.Tests
+extended to `ToList` (answer, exception type and `ParamName` against the interpreter of System.Linq); differential
+row: `lead.Concat(b).ToList()` with a null source; mutant: the check after the answer. BCL tests:
+`ConcatTests.FirstNull`, `SecondNull`. Cause C2, the value branch of an empty array: `Skip`, `Take`, `Select`, `Where`
+over an empty array return the empty array, and `Concat` returns the other operand itself when one operand is an empty
+array (`IsEmptyArray` in Skip.cs, Take.cs, Select.cs, Where.cs and Concat.cs), so every later answer is the other
+operand's answer, including a `Count` that runs the selector of a `Select` that the old arm skipped (P3, the selector)
+and a `Skip(1)` lead over an empty array that is no window at all (P2). Rule: the construction of a stage is a branch
+on the run-time length of an array operand, in the resolver; it lives in `Resolver` and the programs that drop a part.
+Rule test: Core.Tests resolver and ladder test over an empty array operand and lead (the program that drops the part,
+the trace of the selector); differential row: `a.Select(f).Concat(emptyArray).Count()`; mutant: the branch dropped.
+BCL tests: `ConcatTests.PossiblyEmptyInputs` and `ConcatWithEmptyEnumerableData`, `SkipTests.SkipOnEmpty`. Cause C3, a
+window answers `CopyTo` without the guard of its count: `IListSkipTakeIterator.ToArray` and `ToList` return the empty
+result when the count is zero, but `CopyTo` slices the source at the first index of the window, which throws
+`ArgumentOutOfRangeException` named `start` when the window starts beyond the length of the source, and
+`Concat2Iterator.ToArray` uses `CopyTo` of an operand that is an `ICollection` (P3, the skip beyond the length; and P2
+when the lead is an empty `List<T>`, which is no empty array). Rule: the stage answer `CopyTo` of the window is `Fill`
+without the guard, ported as it is, and a composition that copies collections calls it. Rule test: Core.Tests
+stage-answer test of the window (`ToArray` and `ToList` empty, `CopyTo` throws) with the start beyond the live count;
+differential row: `a.Concat(b.Skip(i)).ToArray()` with `i` beyond the length of `b`; mutant: the guard added to
+`CopyTo`. BCL tests: `SkipTests.SkipExcessive`, `ToArray`, `ToList`; no test of System.Linq pins the throw, it is read
+from SkipTake.SpeedOpt.cs. The old arms are not patched for any of the three: the replacing groups register the
+programs by these rules (C1 in 3b with `ToList`, C2 in 3a with `Count` and in the programs that drop a part, C3 in the
+window leads of row 4, which replaces `WindowConcatTerminals`); a site that stays Compiled before its replacing row
+and reaches one of the causes is named in the PR and the rule is fixed once, in the rule.
 
 ### 10.4 Lanes and who writes what
 
