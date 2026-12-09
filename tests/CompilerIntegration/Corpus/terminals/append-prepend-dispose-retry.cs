@@ -7,8 +7,10 @@ using System.Linq;
 
 internal static partial class Program
 {
-    // The source of the review test is below as received, but for the class being partial and `Main` renamed; this
-    // entry runs it in the Baseline and in the Soft build and fails the run when its assertion does not hold.
+    // The source of the review test is below as received, but for the class being partial, `Main` renamed and
+    // `ThrowOnDispose` internal instead of private (accepted by the review: the generated helper cannot name a private
+    // type, so the query would stay on System.Linq). This entry runs it in the Baseline and in the Soft build and fails
+    // the run when its assertion does not hold.
     [CorpusEntry] static void AppendPrependDisposeRetry()
     {
         var failed = AppendDisposeRetryCase();
@@ -37,7 +39,7 @@ internal static partial class Program
         }
     }
 
-    private sealed class ThrowOnDispose : IEnumerable<int>
+    internal sealed class ThrowOnDispose : IEnumerable<int>
     {
         public int DisposeCalls;
 
