@@ -35,6 +35,8 @@ The family `append/prepend consumer shapes` of the demo measures one query, `dat
 
 The four `shape-*` rows carry the trailing comment `// hand-written consumer shape`: they are no query, both builds run the same code, the evidence gate takes them as they are and the instruction gate does not apply to them (a site on such a line is refused as ambiguous). They are read against each other and against the compiled row in the same report: Ir per operation (callgrind) and bytes per operation. The demo's own output check fails if a shape counts anything other than what the query counts.
 
+First hosted report (run 48196197015, 1000 elements, Ir per operation by callgrind, bytes per operation exact): `append-prepend-count` 68247 Ir and 32 bytes (library) against 120380 and 408 (plain); `shape-old-emission` 32862 Ir, 0 bytes; `shape-state-machine` 68273 Ir, 32 bytes; `shape-inline-duplicate` 21799 Ir, 0 bytes; `shape-local-function` 21800 Ir, 0 bytes. The choice that follows is recorded in docs/design-stage-composition.md, 3.3.
+
 ## Noise
 
 A GitHub-hosted runner is a shared VM: the ns/op of one run moves by several percent (occasionally more) with the neighbours, and the minimum and the median differ for that reason. Time is therefore informational and no check depends on it. Allocation and the `Ir` counts do not depend on the load. Compare the ratio columns across runs, not single ns/op values.
