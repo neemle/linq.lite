@@ -18,9 +18,15 @@ and the stages restore it offline from the runner's feed. NuGet's `NU1900`
 (vulnerability data not reachable) is not an error in these projects; the
 findings `NU1901` to `NU1904` are.
 
-The `measure` slice adds a file with an IL3050 violation to each of those
-projects and runs the stage tool for `lint` and for `production`, the command
-those containers run; every planted project must be rejected.
+The `measure` slice adds three files to each of those projects, one per
+analyzer family: a call of a member that requires unreferenced code (trim,
+IL2026), dynamic code (AOT, IL3050) or assembly files (single-file, IL3002). It
+then runs the stage tool for `lint` and for `production`, the command those
+containers run. For every project and every family the output must hold the
+error code, and on a line of that code the project's own planted file: so a
+family disabled anywhere (in a stage, in the build properties or in one
+project) turns the control red, and the message names the family, the project
+and the stage.
 
 ## JIT-only tree path
 
@@ -37,17 +43,21 @@ without discovering members.
 ## Reflection gate
 
 The verifier reads assembly metadata without loading assemblies. In the
-`measure` slice it copies the source projects without `bin` and `obj`, builds
-each controlled project in Release and makes the package from that copy, and
-checks:
+`measure` slice it runs the command of the `production` container (the stage
+tool, which builds `Linq.Lite.slnx` in Release) on its own working copy, which
+has every file of the build configuration, after removing the Release outputs
+of every project. It reads what that stage produced, and makes the package from
+the same tree. It checks:
 
 - the member references of every controlled assembly, and that none of them
   references the Tree assembly;
-- the produced package: every assembly in it must be a controlled one (its
-  packed bytes are scanned), except `Neemle.LinqLite.Core`, `.Roslyn` and
-  `.Emit` under `analyzers/dotnet/cs`, which run inside the compiler and the
-  rewrite tool. The package may depend only on `Neemle.CSharpComposer`, whose
-  assembly is NOT scanned;
+- the produced package: the runtime asset `lib/net10.0/Neemle.LinqLite.dll`
+  must be present at that path, hold the assembly `Neemle.LinqLite` and be the
+  very bytes the stage built; every other assembly in it must be a controlled
+  one inside `lib/net10.0/` (its packed bytes are scanned), except
+  `Neemle.LinqLite.Core`, `.Roslyn` and `.Emit` under `analyzers/dotnet/cs`,
+  which run inside the compiler and the rewrite tool. The package may depend
+  only on `Neemle.CSharpComposer`, whose assembly is NOT scanned;
 - that every project under `src` is named as controlled or as excluded (Core,
   Roslyn, Emit, the rewrite host, the package project without code, Tree).
 
@@ -61,12 +71,14 @@ object for its type). The verifier allows only the SDK-generated
 `System.Reflection` assembly identity attribute constructors; they do not
 discover members. Type tokens are also allowed.
 
-Negative controls, run every time: `Type.GetType` and `Expression.Compile`
-planted in Runtime and built with the analyzers off must be reported from both
-the build output and the package; a compile-time assembly added under `lib/`
-must be refused; one assembly that uses each of the member families must be
-reported with exactly those references; and each name of the source pattern has
-a planted line (`fixtures` slice).
+Negative controls, run every time: `Type.GetMethod` (on a type token, which
+the analyzers accept) and `Activator.CreateInstance` planted in Runtime and
+built by the same `production` stage must be reported from both the build
+output and the package; a compile-time assembly added under `lib/` must be
+refused; the runtime asset moved to `analyzers/dotnet/cs`, put under
+`lib/net9.0` or removed must each be refused; one assembly that uses each of
+the member families must be reported with exactly those references; and each
+name of the source pattern has a planted line (`fixtures` slice).
 
 This targeted denylist and source scan cannot detect every indirect or
 obfuscated reflection path, framework implementation behavior, arbitrary

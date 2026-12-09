@@ -9,8 +9,10 @@
     <LinqLiteRoot Condition="'$(LinqLiteRoot)' == ''">Neemle.LinqLite</LinqLiteRoot>
     <!-- The version of the one package the emit layer depends on (the lock files next to the projects that use it pin its content hash). -->
     <LinqLiteComposerVersion>0.7.1</LinqLiteComposerVersion>
-    <!-- Trim, single-file and AOT analyzers (LINQ-24): on in every build of the shipped projects and the consumer sample, so IL2xxx and IL3xxx fail the stages lint and production. The measure slice of eng/scripts/Verify.cs
-         plants violations and runs those two stages to prove it. `false` exists only to build the planted Runtime of the reflection gate's negative control. -->
+    <!-- Trim, single-file and AOT analyzers (LINQ-24): on in every build of the shipped projects and the consumer
+         sample, so IL2xxx and IL3xxx fail the stages lint and production. The measure slice of eng/scripts/Verify.cs
+         plants one violation of each analyzer family in every one of those projects and runs both stages; an opt-out
+         (this property set to false, or one analyzer disabled in a stage, here or in a project) turns it red. -->
     <LinqLiteAotAnalyzers Condition="'$(LinqLiteAotAnalyzers)' == ''">true</LinqLiteAotAnalyzers>
   </PropertyGroup>
   <PropertyGroup Condition="'$(LinqLiteAotAnalyzers)' == 'true' And ('$(MSBuildProjectName)' == 'Linq.Lite' Or '$(MSBuildProjectName)' == 'Linq.Lite.Contracts' Or '$(MSBuildProjectName)' == 'Linq.Lite.Providers.InMemory.Plans' Or '$(MSBuildProjectName)' == 'Linq.Lite.Providers.InMemory' Or '$(MSBuildProjectName)' == 'ConsumerSample')">

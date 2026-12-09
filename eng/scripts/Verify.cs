@@ -788,47 +788,73 @@ try
     }
 
     var gateDirectory = Path.Combine(Path.GetTempPath(), "linqlite-reflection-gate-" + Guid.NewGuid().ToString("N"));
-    // A copy of the source projects without bin and obj: whatever is scanned in it was built by this run, from these files, by the project named.
-    string FreshSources(string name)
+    // The command of the lint and production containers is the stage tool the runner mounts at /tool: it copies /source
+    // over /work and builds Linq.Lite.slnx. The gate and the analyzer control run it on this working copy, which has
+    // every file of the build configuration (root props and targets, global.json, NuGet configuration) exactly as a
+    // stage container has it.
+    const string stageTool = "/tool/RunnerTools.cs";
+    Assert(root == "/work" && Directory.Exists("/source") && File.Exists(stageTool),
+        "the gate and the analyzer control run only in a stage container of the runner (/source, /work, /tool)");
+    // The one runtime asset of the package: the assembly that the code emitted into a consumer's application
+    // references.
+    const string runtimeAsset = "lib/net10.0/Neemle.LinqLite.dll";
+    string StageOutput(string project, string assembly) =>
+        Path.Combine(root, Path.GetDirectoryName(project)!, "bin/Release/net10.0", assembly + ".dll");
+    (int ExitCode, string Stdout, string Stderr) RunStage(string stage)
     {
-        var copy = Path.Combine(gateDirectory, name);
-        Directory.CreateDirectory(copy);
-        foreach (var file in new[] { "Directory.Build.props", ".editorconfig" }) File.Copy(Path.Combine(root, file), Path.Combine(copy, file));
-        foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "src"), "*", SearchOption.AllDirectories))
-        {
-            var relative = Path.GetRelativePath(root, path);
-            if (relative.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj")) continue;
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(copy, relative))!);
-            File.Copy(path, Path.Combine(copy, relative));
-        }
-        return copy;
+        var result = ProcessDotnet("run", stageTool, "--", "stage", stage);
+        statuses++;
+        return result;
     }
-    string[] ReleaseArguments(string verb, string sources, string project, string[] properties) => [verb, Path.Combine(sources, project), "-c", "Release", "-nologo", "-p:NuGetAudit=false", .. properties];
-    string Output(string sources, string project, string assembly) => Path.Combine(sources, Path.GetDirectoryName(project)!, "bin/Release/net10.0", assembly + ".dll");
-    // One evaluation of the gate over a fresh copy: the package is made and every controlled project is built, and both are read as metadata. The gate and its negative control share this function.
-    (List<string> Findings, string Package) ReflectionFindings(string sources, params string[] properties)
+    // One evaluation of the gate over what the real stage produces. The Release outputs are removed first, so that
+    // every assembly read here was built by the production stage from this working copy. The package is made from the
+    // same tree and its runtime asset must hold the very bytes of the stage's output. The gate and its negative control
+    // share this.
+    (List<string> Findings, string Package) StageFindings(string name)
     {
+        foreach (var project in sourceProjects)
+            foreach (var part in new[] { "bin/Release", "obj/Release" })
+            {
+                var directory = Path.Combine(root, Path.GetDirectoryName(project)!, part);
+                if (Directory.Exists(directory)) Directory.Delete(directory, true);
+            }
+        var stage = RunStage("production");
+        Assert(stage.ExitCode == 0, $"the production stage failed ({name})\n{stage.Stdout}\n{stage.Stderr}");
         var findings = new List<string>();
-        var packages = Path.Combine(sources, "nupkg");
-        Run(0, [.. ReleaseArguments("pack", sources, "src/Package/Package.csproj", properties), "-o", packages]);
         foreach (var (assembly, project) in controlled)
         {
-            Run(0, ReleaseArguments("build", sources, project, properties));
-            var path = Output(sources, project, assembly);
-            if (!File.Exists(path) || ReflectionGate.AssemblyName(path) != assembly) { findings.Add($"{assembly}: the build of {project} did not produce it"); continue; }
+            var path = StageOutput(project, assembly);
+            if (!File.Exists(path) || ReflectionGate.AssemblyName(path) != assembly)
+            {
+                findings.Add($"{assembly}: the production stage did not produce {path}");
+                continue;
+            }
             if (ReflectionGate.ReferencesAssembly(path, treeName)) findings.Add($"{assembly}: depends on the excluded {treeName}");
             findings.AddRange(ReflectionGate.ScanAssembly(path).Select(reference => $"{assembly}: {reference}"));
         }
+        var packages = Path.Combine(gateDirectory, name);
+        Run(0, "pack", Path.Combine(root, "src/Package/Package.csproj"), "-c", "Release", "-nologo", "--no-restore",
+            "-p:NuGetAudit=false", "-o", packages);
         var package = Directory.GetFiles(packages, "*.nupkg").Single();
-        findings.AddRange(ReflectionGate.ScanPackage(package, controlled.Select(c => c.Assembly).ToArray(), compileTime, unscannedDependencies, "Neemle.LinqLite"));
+        findings.AddRange(ReflectionGate.ScanPackage(package, controlled.Select(c => c.Assembly).ToArray(), compileTime,
+            unscannedDependencies, runtimeAsset));
+        using var archive = ZipFile.OpenRead(package);
+        if (archive.GetEntry(runtimeAsset) is { } packed)
+        {
+            using var bytes = new MemoryStream();
+            using (var stream = packed.Open()) stream.CopyTo(bytes);
+            var built = File.ReadAllBytes(StageOutput("src/Runtime/Runtime.csproj", "Neemle.LinqLite"));
+            if (!bytes.ToArray().AsSpan().SequenceEqual(built))
+                findings.Add($"package: {runtimeAsset} is not what the production stage built");
+        }
         return (findings, package);
     }
     try
     {
-        var gateSources = FreshSources("gate");
-        var (findings, package) = ReflectionFindings(gateSources);
-        Run(0, ReleaseArguments("build", gateSources, treeProject, []));
-        var treeBanned = ReflectionGate.ScanAssembly(Output(gateSources, treeProject, treeName)).Count;
+        var (findings, package) = StageFindings("gate");
+        var treePath = StageOutput(treeProject, treeName);
+        Assert(File.Exists(treePath), "the production stage did not produce " + treePath);
+        var treeBanned = ReflectionGate.ScanAssembly(treePath).Count;
         Console.WriteLine($"REFLECTION-GATE EXCLUDED: {treeName}: JIT-only IQueryable compatibility uses Expression/Queryable; banned-references={treeBanned}");
         Assert(treeBanned == 0, "tree assembly contains banned reflection member discovery");
         // The sources rewritten by the corpus shards and the fixtures are scanned in their own jobs (the shard and fixtures slices); this job scans the ones of the projects it builds, and those of artifacts when present (a one-process run).
@@ -839,23 +865,63 @@ try
         Console.WriteLine($"REFLECTION-GATE: scanned={controlled.Length} ({string.Join(", ", controlled.Select(c => c.Assembly))}) package={Path.GetFileName(package)} banned-references={banned}");
         Assert(banned == 0, "reflection gate found banned references\n" + string.Join("\n", findings));
 
-        // Negative control through the gate itself: reflection planted in Runtime, built with the analyzers off (they would stop Type.GetType first), must be found both in the build output and in the package.
-        var planted = FreshSources("runtime-planted");
-        File.WriteAllText(Path.Combine(planted, "src/Runtime/LinqLiteReflectionPlanted.cs"), "public static class LinqLiteReflectionPlanted { public static System.Type Find(string name) => System.Type.GetType(name, true)!; public static int Run() => System.Linq.Expressions.Expression.Lambda<System.Func<int>>(System.Linq.Expressions.Expression.Constant(1)).Compile()(); }\n");
-        var caught = ReflectionFindings(planted, "-p:LinqLiteAotAnalyzers=false").Findings;
-        var expected = new[] { "System.Type::GetType", "System.Linq.Expressions.Expression`1::Compile" }
-            .SelectMany(reference => new[] { "Neemle.LinqLite: " + reference, "package: lib/net10.0/Neemle.LinqLite.dll: " + reference }).Order(StringComparer.Ordinal).ToArray();
+        // Negative control through the stage itself: reflection that the analyzers accept (a call on a type token,
+        // which they resolve) is planted in Runtime and built by the production stage. It must be found in the build
+        // output and in the package.
+        var plantedFile = Path.Combine(root, "src/Runtime/LinqLiteReflectionPlanted.cs");
+        File.WriteAllText(plantedFile, "public static class LinqLiteReflectionPlanted\n{\n"
+            + "    public static object Find() => typeof(string).GetMethod(\"ToString\", System.Type.EmptyTypes)!;\n"
+            + "    public static object Make() => System.Activator.CreateInstance<object>()!;\n}\n");
+        List<string> caught;
+        try { caught = StageFindings("runtime-planted").Findings; }
+        finally { File.Delete(plantedFile); }
+        var expected = new[] { "System.Type::GetMethod", "System.Activator::CreateInstance" }
+            .SelectMany(reference => new[] { "Neemle.LinqLite: " + reference, $"package: {runtimeAsset}: {reference}" })
+            .Order(StringComparer.Ordinal).ToArray();
         Console.WriteLine($"REFLECTION-GATE NEGATIVE CONTROL (Runtime): banned-references={caught.Count}");
-        Assert(caught.Order(StringComparer.Ordinal).SequenceEqual(expected), "reflection planted in Runtime: the gate must report exactly\n" + string.Join("\n", expected) + "\nbut reported\n" + string.Join("\n", caught));
+        Assert(caught.Order(StringComparer.Ordinal).SequenceEqual(expected),
+            "reflection planted in Runtime: the gate must report exactly\n" + string.Join("\n", expected)
+            + "\nbut reported\n" + string.Join("\n", caught));
 
         // Negative control of the package comparison: a compile-time assembly put where a consumer's application would load it.
         var widened = Path.Combine(gateDirectory, "widened.nupkg");
         File.Copy(package, widened);
         const string misplaced = "lib/net10.0/Neemle.LinqLite.Core.dll";
         using (var archive = ZipFile.Open(widened, ZipArchiveMode.Update))
-            archive.CreateEntryFromFile(Output(gateSources, "src/Core/Core.csproj", "Neemle.LinqLite.Core"), misplaced);
-        var unmatched = ReflectionGate.ScanPackage(widened, controlled.Select(c => c.Assembly).ToArray(), compileTime, unscannedDependencies, "Neemle.LinqLite");
+            archive.CreateEntryFromFile(StageOutput("src/Core/Core.csproj", "Neemle.LinqLite.Core"), misplaced);
+        var runtimeNames = controlled.Select(c => c.Assembly).ToArray();
+        var unmatched = ReflectionGate.ScanPackage(widened, runtimeNames, compileTime, unscannedDependencies,
+            runtimeAsset);
         Assert(unmatched.Any(f => f.StartsWith($"package: {misplaced} is a runtime assembly outside the controlled set", StringComparison.Ordinal)), "package comparison accepted a compile-time assembly under lib/\n" + string.Join("\n", unmatched));
+
+        // Negative control of the runtime asset: the shipped assembly moved out of lib/net10.0 (where a consumer's
+        // build takes it from), put under another framework folder, or removed; each package must be refused.
+        string[] assetMoves = ["analyzers/dotnet/cs/Neemle.LinqLite.dll", "lib/net9.0/Neemle.LinqLite.dll", ""];
+        for (var i = 0; i < assetMoves.Length; i++)
+        {
+            var variant = Path.Combine(gateDirectory, $"asset-{i}.nupkg");
+            File.Copy(package, variant);
+            using (var archive = ZipFile.Open(variant, ZipArchiveMode.Update))
+            {
+                var entry = archive.GetEntry(runtimeAsset);
+                Assert(entry is not null, "the produced package has no " + runtimeAsset);
+                if (assetMoves[i].Length > 0)
+                {
+                    using var bytes = new MemoryStream();
+                    using (var stream = entry!.Open()) stream.CopyTo(bytes);
+                    using var moved = archive.CreateEntry(assetMoves[i]).Open();
+                    moved.Write(bytes.ToArray());
+                }
+                entry!.Delete();
+            }
+            var label = assetMoves[i].Length > 0 ? "moved to " + assetMoves[i] : "removed";
+            var refused = ReflectionGate.ScanPackage(variant, runtimeNames, compileTime, unscannedDependencies,
+                runtimeAsset);
+            Console.WriteLine($"REFLECTION-GATE NEGATIVE CONTROL (runtime asset {label}): findings={refused.Count}");
+            Assert(refused.Any(f => f.StartsWith($"package: no runtime asset {runtimeAsset}",
+                    StringComparison.Ordinal)),
+                $"package comparison accepted the runtime asset {label}\n" + string.Join("\n", refused));
+        }
 
         // Negative control of the member list: one assembly that uses each construct; the scan must name exactly these references, so that no entry of the list can be dropped.
         var mutant = Path.Combine(gateDirectory, "members");
@@ -871,29 +937,62 @@ try
     finally { if (Directory.Exists(gateDirectory)) Directory.Delete(gateDirectory, true); }
     Phase("provider builds, efficiency measurement and reflection gate");
 
-    // The analyzers in the real stages (LINQ-24). A file with an AOT violation (IL3050) is added to each shipped project and to the consumer sample, and then the command of the lint and production containers is run (the stage tool
-    // the runner mounts at /tool; it copies /source over /work, which leaves the added files). An opt-out in a stage, in the build properties or in a project turns this red. A project whose reference fails to build is not compiled, so
-    // the projects are planted in groups without references between them. This is the last work of the slice, because the stage tool writes over the working copy.
+    // The analyzers in the real stages (LINQ-24). Each shipped project and the consumer sample gets one file per
+    // analyzer family with a violation of it: a call of a member that requires unreferenced code (trim, IL2026),
+    // dynamic code (AOT, IL3050) or assembly files (single-file, IL3002). Then the command of the lint and of the
+    // production container is run (the stage tool, see above; it leaves the added files). For every project and family
+    // the output must hold the error code and, on a line of that code, the project's own planted file: the code (the
+    // family is enforced anywhere) and the file (it is enforced in that project) are checked one after the other. An
+    // opt-out in a stage, in the build properties or in a project turns this red. A project whose reference fails to
+    // build is not compiled, so the projects are planted in groups without references between them. This is the last
+    // work of the slice, because the stage tool writes over the working copy.
     string[][] groups = [["src/Linq.Lite", "src/Linq.Lite.Contracts", "src/Runtime"], ["src/Linq.Lite.Providers.InMemory.Plans", "tests/ConsumerSample"], ["src/Linq.Lite.Providers.InMemory"]];
     Assert(groups.SelectMany(g => g).Order(StringComparer.Ordinal).SequenceEqual(analyzed.Order(StringComparer.Ordinal)), "the analyzer control does not cover the controlled projects and the consumer sample");
-    const string stageTool = "/tool/RunnerTools.cs";
-    Assert(root == "/work" && Directory.Exists("/source") && File.Exists(stageTool), "the analyzer control runs only in a stage container of the runner (/source, /work, /tool)");
+    (string Family, string Code, string Attribute, string Class)[] families =
+    [
+        ("trim", "IL2026", "RequiresUnreferencedCode", "LinqLiteTrimPlanted"),
+        ("AOT", "IL3050", "RequiresDynamicCode", "LinqLiteAotPlanted"),
+        ("single-file", "IL3002", "RequiresAssemblyFiles", "LinqLiteSingleFilePlanted"),
+    ];
+    var rejections = new List<string>();
     foreach (var stage in new[] { "lint", "production" })
         foreach (var group in groups)
         {
-            var files = group.Select(directory => Path.Combine(root, directory, "LinqLiteAotPlanted.cs")).ToArray();
+            var planted = group.SelectMany(directory => families.Select(family =>
+                (Directory: directory, Family: family,
+                    File: Path.Combine(root, directory, family.Class + ".cs")))).ToArray();
             try
             {
-                foreach (var file in files) File.WriteAllText(file, "internal static class LinqLiteAotPlanted { internal static System.Type Of(System.Type type) => type.MakeArrayType(); }\n");
-                var result = ProcessDotnet("run", stageTool, "--", "stage", stage);
-                statuses++;
-                var errors = Lines(result.Stdout + "\n" + result.Stderr).Where(line => line.Contains("error IL3050", StringComparison.Ordinal)).ToArray();
-                var missed = files.Where(file => !errors.Any(line => line.Contains(file, StringComparison.Ordinal))).ToArray();
-                Assert(result.ExitCode != 0 && missed.Length == 0, $"stage {stage} did not reject an AOT violation (exit {result.ExitCode}; no IL3050 for [{string.Join(", ", missed)}])\n{result.Stdout}\n{result.Stderr}");
-                Console.WriteLine($"AOT-STAGE-CONTROL: {stage}: exit {result.ExitCode}, IL3050 reported in {string.Join(", ", group)}");
+                foreach (var item in planted)
+                    File.WriteAllText(item.File, $"internal static class {item.Family.Class}\n{{\n"
+                        + $"    [System.Diagnostics.CodeAnalysis.{item.Family.Attribute}(\"planted\")]\n"
+                        + "    internal static int Annotated() => 1;\n"
+                        + "    internal static int Call() => Annotated();\n}\n");
+                var result = RunStage(stage);
+                var lines = Lines(result.Stdout + "\n" + result.Stderr);
+                var missed = new List<string>();
+                if (result.ExitCode == 0) missed.Add("exit code 0: the stage built the planted violations");
+                foreach (var (directory, family, file) in planted)
+                {
+                    var coded = lines.Where(line => line.Contains($"error {family.Code}:", StringComparison.Ordinal))
+                        .ToArray();
+                    if (coded.Length == 0)
+                        missed.Add($"{family.Family} analyzer: no error {family.Code} in the output ({directory})");
+                    else if (!coded.Any(line => line.Contains(file, StringComparison.Ordinal)))
+                        missed.Add($"{family.Family} analyzer: {family.Code} is not reported in {file}");
+                }
+                Console.WriteLine($"AOT-STAGE-CONTROL: {stage}: exit {result.ExitCode}, "
+                    + $"{string.Join(", ", families.Select(f => f.Code))} expected in {string.Join(", ", group)}: "
+                    + (missed.Count == 0 ? "all reported" : $"{missed.Count} missing"));
+                if (missed.Count == 0) continue;
+                rejections.AddRange(missed.Select(m => $"stage {stage}: {m}"));
+                rejections.AddRange(lines.Where(line => line.Contains(": error ", StringComparison.Ordinal)).Distinct()
+                    .Take(20).Select(line => $"stage {stage} output: {line}"));
             }
-            finally { foreach (var file in files) File.Delete(file); }
+            finally { foreach (var item in planted) File.Delete(item.File); }
         }
+    Assert(rejections.Count == 0, "a stage did not reject every planted analyzer violation\n"
+        + string.Join("\n", rejections));
     Phase("analyzer control through the lint and production stages");
     }
     Console.WriteLine("PASS: slice " + slice + (whole ? " (fixtures, every corpus shard, gate, strict-set, probe, measure" + (runAudit ? ", audit" : "") + ")" : ""));
@@ -966,12 +1065,17 @@ static class ReflectionGate
         return found;
     }
 
-    // A produced package. The named compile-time assemblies under analyzers/dotnet/cs are left out; every other assembly must be a controlled one, and its packed bytes are scanned. The package must hold the
-    // runtime assembly `shipped` and may depend only on the named packages.
-    public static List<string> ScanPackage(string package, string[] controlled, string[] compileTime, string[] dependencies, string shipped)
+    // A produced package. The named compile-time assemblies under analyzers/dotnet/cs are left out; every other
+    // assembly must be a controlled one, must sit in the directory of the runtime asset, and its packed bytes are
+    // scanned. The package must hold the assembly the asset names AT the path `asset` (a copy elsewhere is no runtime
+    // asset: a consumer's build takes the assembly from lib/<framework>), and may depend only on the named packages.
+    public static List<string> ScanPackage(string package, string[] controlled, string[] compileTime,
+        string[] dependencies, string asset)
     {
         var findings = new List<string>();
-        var runtime = new List<string>();
+        var assetName = Path.GetFileNameWithoutExtension(asset);
+        var assetDirectory = asset[..(asset.LastIndexOf('/') + 1)];
+        string? held = null;
         using var archive = ZipFile.OpenRead(package);
         foreach (var entry in archive.Entries.Where(e => e.FullName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || e.FullName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
         {
@@ -980,14 +1084,16 @@ static class ReflectionGate
             {
                 entry.ExtractToFile(extracted, true);
                 var name = AssemblyName(extracted);
+                if (entry.FullName == asset) held = name;
                 if (entry.FullName.StartsWith("analyzers/dotnet/cs/", StringComparison.Ordinal) && compileTime.Contains(name)) continue;
                 if (!controlled.Contains(name)) { findings.Add($"package: {entry.FullName} is a runtime assembly outside the controlled set"); continue; }
-                runtime.Add(name);
+                if (!entry.FullName.StartsWith(assetDirectory, StringComparison.Ordinal))
+                    findings.Add($"package: {entry.FullName} is a controlled assembly outside {assetDirectory}");
                 findings.AddRange(ScanAssembly(extracted).Select(reference => $"package: {entry.FullName}: {reference}"));
             }
             finally { File.Delete(extracted); }
         }
-        if (!runtime.Contains(shipped)) findings.Add($"package: no runtime assembly {shipped}");
+        if (held != assetName) findings.Add($"package: no runtime asset {asset} holding the assembly {assetName}");
         using var nuspec = archive.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase)).Open();
         foreach (var dependency in XDocument.Load(nuspec).Descendants().Where(e => e.Name.LocalName == "dependency").Select(e => (string?)e.Attribute("id") ?? "").Distinct())
             if (!dependencies.Contains(dependency)) findings.Add($"package: unexpected dependency {dependency}");
