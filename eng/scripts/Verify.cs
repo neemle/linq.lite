@@ -1102,7 +1102,9 @@ try
         ("trim data-flow", "IL2067", "LinqLiteDataFlowPlanted", dataFlowBody),
     ];
     string[] warningProperties =
-        ["NoWarn", "WarningsNotAsErrors", "TreatWarningsAsErrors", "ILLinkTreatWarningsAsErrors"];
+    [
+        "NoWarn", "WarningsNotAsErrors", "TreatWarningsAsErrors", "ILLinkTreatWarningsAsErrors", "CodeAnalysisRuleSet",
+    ];
     string[] configItems = ["GlobalAnalyzerConfigFiles", "EditorConfigFiles"];
     var trimOrAotCode = new Regex(@"^IL[23]\d{3}$", RegexOptions.IgnoreCase);
     var severityLowered = new Regex(
@@ -1136,6 +1138,8 @@ try
         }
         foreach (var name in new[] { "TreatWarningsAsErrors", "ILLinkTreatWarningsAsErrors" })
             if (properties[name] != "true") problems.Add($"{name} is '{properties[name]}', not 'true'");
+        if (properties["CodeAnalysisRuleSet"].Length != 0)
+            problems.Add($"CodeAnalysisRuleSet is '{properties["CodeAnalysisRuleSet"]}', not empty");
         return problems;
     }
     bool IsConfigFile(string file) =>
@@ -1179,7 +1183,7 @@ try
         var clean = new Dictionary<string, string>
         {
             ["NoWarn"] = "1701;1702;NU5128", ["WarningsNotAsErrors"] = ";NU1900",
-            ["TreatWarningsAsErrors"] = "true", ["ILLinkTreatWarningsAsErrors"] = "true",
+            ["TreatWarningsAsErrors"] = "true", ["ILLinkTreatWarningsAsErrors"] = "true", ["CodeAnalysisRuleSet"] = "",
         };
         var problems = new List<string>();
         if (Suppressions(clean).Count != 0) problems.Add("a clean configuration is refused");
@@ -1187,6 +1191,7 @@ try
         [
             ("NoWarn", "1701;IL2067"), ("NoWarn", "il3050"), ("WarningsNotAsErrors", "NU1900,IL2026"),
             ("TreatWarningsAsErrors", "false"), ("ILLinkTreatWarningsAsErrors", ""),
+            ("CodeAnalysisRuleSet", "eng/quiet.ruleset"),
         ];
         foreach (var (name, value) in bad)
             if (Suppressions(new Dictionary<string, string>(clean) { [name] = value }).Count != 1)
