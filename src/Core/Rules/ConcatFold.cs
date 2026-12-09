@@ -24,6 +24,9 @@ internal sealed class ConcatFold
 
     internal TypeRef Item => AnswerContext.T(c.Plan.Source.Element);
 
+    internal Stmt Missing(bool orDefault, ThrowKind kind, string? parameter) =>
+        orDefault ? Terms.Give(new DefaultOf(Item)) : new Throw(kind, parameter);
+
     internal TypeRef View => new($"global::System.Collections.Generic.IList<{c.Plan.Source.Element.Display}>");
 
     internal bool Folds => operands.Any(o => o.IsArray);

@@ -41,7 +41,7 @@ internal static class ConcatAnswers
             Terms.Give(Terms.At(Terms.Ref(part), Terms.Num(0))));
         var step = Terms.Block(b.DeclareLocal(part, f.Part(Terms.Ref(index))), found, Terms.Bump(index, 1));
         var loop = new WhileLoop(b.NewLevel(), Terms.Less(Terms.Ref(index), f.N), step);
-        var missing = Missing(f, orDefault, ThrowKind.NoElements, null);
+        var missing = f.Missing(orDefault, ThrowKind.NoElements, null);
         return Terms.Block(b.DeclareLocal(index, Terms.Num(0)), loop, missing);
     }
 
@@ -57,7 +57,7 @@ internal static class ConcatAnswers
             b.DeclareLocal(length, Terms.Length(Terms.Ref(part))), last, Terms.Bump(index, -1));
         var loop = new WhileLoop(b.NewLevel(), Terms.AtLeast(Terms.Ref(index), Terms.Num(0)), step);
         return Terms.Block(b.DeclareLocal(index, Terms.Minus(f.N, Terms.Num(1))), loop,
-            Missing(f, orDefault, ThrowKind.NoElements, null));
+            f.Missing(orDefault, ThrowKind.NoElements, null));
     }
 
     internal static ImmutableArray<Stmt> ElementAt(AnswerContext c, ConcatFold f, bool orDefault)
@@ -74,7 +74,7 @@ internal static class ConcatAnswers
             Terms.Set(at, Terms.Minus(Terms.Ref(at), Terms.Ref(length))), Terms.Bump(index, 1));
         var loop = new WhileLoop(b.NewLevel(), Terms.Less(Terms.Ref(index), f.N), step);
         var walk = Terms.When(Terms.AtLeast(Terms.Ref(at), Terms.Num(0)), b.DeclareLocal(index, Terms.Num(0)), loop);
-        var missing = Missing(f, orDefault, ThrowKind.ArgumentOutOfRange, "index");
+        var missing = f.Missing(orDefault, ThrowKind.ArgumentOutOfRange, "index");
         return Terms.Block(b.DeclareLocal(at, c.ValueRef), walk, missing);
     }
 
@@ -90,7 +90,4 @@ internal static class ConcatAnswers
             Terms.When(new CollectionContains(f.Part(Terms.Num(0)), c.ValueRef), Terms.Give(new BoolConst(true))),
             Terms.Give(new CollectionContains(f.Part(Terms.Num(1)), c.ValueRef)));
     }
-
-    private static Stmt Missing(ConcatFold f, bool orDefault, ThrowKind kind, string? parameter) =>
-        orDefault ? Terms.Give(new DefaultOf(f.Item)) : new Throw(kind, parameter);
 }

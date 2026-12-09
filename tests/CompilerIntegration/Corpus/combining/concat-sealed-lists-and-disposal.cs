@@ -10,31 +10,34 @@ internal static partial class Program
         var items = new[] { new int[0], new[] { 5 }, new[] { 1, 2, 3 } };
         foreach (var first in items)
             foreach (var second in items)
-            {
-                var id = first.Length + "_" + second.Length;
-                var a = new ConcatBag("a", "none", first);
-                var b = new ConcatBag("b", "none", second);
-                var c = new ConcatBag("c", "none", 4, 4);
-                Outcome($"cb-count-{id}", () => Show(a.Concat(b).Count()));
-                Value($"cb-count-log-{id}", TakeLog());
-                Outcome($"cb-any-{id}", () => Show(a.Concat(b).Any()));
-                Value($"cb-any-log-{id}", TakeLog());
-                Outcome($"cb-first-{id}", () => Show(a.Concat(b).First()));
-                Value($"cb-first-log-{id}", TakeLog());
-                Outcome($"cb-last-{id}", () => Show(a.Concat(b).LastOrDefault()));
-                Value($"cb-last-log-{id}", TakeLog());
-                var at = first.Length;
-                Outcome($"cb-elementat-{id}", () => Show(a.Concat(b).ElementAt(at)));
-                Value($"cb-elementat-log-{id}", TakeLog());
-                Outcome($"cb-contains-{id}", () => Show(a.Concat(b).Concat(c).Contains(4)));
-                Value($"cb-contains-log-{id}", TakeLog());
-                Outcome($"cb-toarray-{id}", () => Show(string.Join(",", a.Concat(b).ToArray())));
-                Value($"cb-toarray-log-{id}", TakeLog());
-                Outcome($"cb-toarray3-{id}", () => Show(string.Join(",", a.Concat(b).Concat(c).ToArray())));
-                Value($"cb-toarray3-log-{id}", TakeLog());
-                Outcome($"cb-tolist-{id}", () => Show(a.Concat(b).Concat(c).ToList().Capacity));
-                Value($"cb-tolist-log-{id}", TakeLog());
-            }
+                SealedListRows(first, second);
+    }
+
+    static void SealedListRows(int[] first, int[] second)
+    {
+        var id = first.Length + "_" + second.Length;
+        var a = new ConcatBag("a", "none", first);
+        var b = new ConcatBag("b", "none", second);
+        var c = new ConcatBag("c", "none", 4, 4);
+        Outcome($"cb-count-{id}", () => Show(a.Concat(b).Count()));
+        Value($"cb-count-log-{id}", TakeLog());
+        Outcome($"cb-any-{id}", () => Show(a.Concat(b).Any()));
+        Value($"cb-any-log-{id}", TakeLog());
+        Outcome($"cb-first-{id}", () => Show(a.Concat(b).First()));
+        Value($"cb-first-log-{id}", TakeLog());
+        Outcome($"cb-last-{id}", () => Show(a.Concat(b).LastOrDefault()));
+        Value($"cb-last-log-{id}", TakeLog());
+        var at = first.Length;
+        Outcome($"cb-elementat-{id}", () => Show(a.Concat(b).ElementAt(at)));
+        Value($"cb-elementat-log-{id}", TakeLog());
+        Outcome($"cb-contains-{id}", () => Show(a.Concat(b).Concat(c).Contains(4)));
+        Value($"cb-contains-log-{id}", TakeLog());
+        Outcome($"cb-toarray-{id}", () => Show(string.Join(",", a.Concat(b).ToArray())));
+        Value($"cb-toarray-log-{id}", TakeLog());
+        Outcome($"cb-toarray3-{id}", () => Show(string.Join(",", a.Concat(b).Concat(c).ToArray())));
+        Value($"cb-toarray3-log-{id}", TakeLog());
+        Outcome($"cb-tolist-{id}", () => Show(a.Concat(b).Concat(c).ToList().Capacity));
+        Value($"cb-tolist-log-{id}", TakeLog());
     }
 
     [CorpusEntry] static void ConcatSealedListOverflow()

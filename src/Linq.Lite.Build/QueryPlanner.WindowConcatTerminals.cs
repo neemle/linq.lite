@@ -12,7 +12,6 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 // operand itself; nothing in these answers runs user code but the equality of Contains.
 internal static partial class QueryPlanner
 {
-    // The terminal on a collection that is an operand returned as it is (the BCL runs the terminal on that array or list).
     private static string PlainCollectionTerminal(string terminal, bool longCount, string element, string c, string l, string x, string argument, string notFound)
     {
         return terminal switch

@@ -43,7 +43,7 @@ public static class SiteCompiler
         try
         {
             Registry.CheckShape(plan);
-            var resolved = ConcatRules.Has(plan) ? ConcatRules.Chain(plan) : Resolver.Resolve(plan);
+            var resolved = Resolve(plan);
             chain.AddRange(resolved.Chain);
             Registry.CheckSource(plan);
             var builder = new ProgramBuilder();
@@ -72,6 +72,9 @@ public static class SiteCompiler
         }
     }
 
+    private static Resolved Resolve(QueryPlan plan) =>
+        ConcatRules.Has(plan) ? ConcatRules.Chain(plan) : Resolver.Resolve(plan);
+
     private static (Folded Folded, string Rung) Answer(AnswerContext context, Resolved resolved) =>
         ConcatRules.Has(context.Plan) ? ConcatCompiler.Compile(context) : Ladders.Compile(context, resolved);
 
@@ -93,9 +96,9 @@ public static class SiteCompiler
         var checks = new List<Stmt> { new NullCheck(context.SourceRef, FirstCheckName(plan)) };
         foreach (var op in plan.Operators)
         {
-            if (op is ConcatOp concat) checks.Add(new NullCheck(context.OperatorValue(concat.Second), "second"));
+            checks.AddRange(OperandChecks(context, op));
             // Append and Prepend take a value, not a lambda, and make no check (AppendPrepend.cs checks only the source).
-            if (op is AppendOp or PrependOp or DefaultIfEmptyOp or ConcatOp) continue;
+            if (TakesNoLambda(op)) continue;
             var (slot, name) = op switch { WhereOp w => (w.Predicate, "predicate"), SelectOp s => (s.Selector, "selector"), _ => throw new InvalidOperationException() };
             Add(builder, checks, slot, name);
         }
@@ -104,6 +107,11 @@ public static class SiteCompiler
         if (plan.Terminal is SequenceEqualT) checks.Add(new NullCheck(new ParameterRef(context.Value!), "second"));
         return [.. checks];
     }
+
+    private static IEnumerable<Stmt> OperandChecks(AnswerContext context, Operator op) =>
+        op is ConcatOp concat ? [new NullCheck(context.OperatorValue(concat.Second), "second")] : [];
+
+    private static bool TakesNoLambda(Operator op) => op is AppendOp or PrependOp or DefaultIfEmptyOp or ConcatOp;
 
     private static string FirstCheckName(QueryPlan plan) =>
         plan.Terminal is SequenceEqualT || plan.Operators.FirstOrDefault() is ConcatOp ? "first" : "source";

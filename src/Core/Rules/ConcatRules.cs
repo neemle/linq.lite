@@ -10,6 +10,11 @@ internal static class ConcatRules
 
     internal static bool Has(QueryPlan plan) => plan.Operators.Any(o => o is ConcatOp);
 
+    internal static void Verify(QueryPlan plan)
+    {
+        if (Has(plan)) Check(plan);
+    }
+
     internal static void Check(QueryPlan plan)
     {
         if (plan.Operators.Any(o => o is not ConcatOp))

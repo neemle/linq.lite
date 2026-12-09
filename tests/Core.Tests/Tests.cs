@@ -31,19 +31,7 @@ internal static class Tests
         ("the programs of an Append or a Prepend over a sequence, with the Where and Select over it, dispose a source "
             + "whose disposal throws as often as System.Linq does (every terminal)", DisposeDifferential.EqualsLinq),
         ("the answers of the AppendPrepend iterator are written for every source whose class the static type tells, and declined with the BCL file for the ones that depend on the class of a source that it does not", AppendDeclined),
-        ("the Concat programs equal System.Linq in answer and trace for one operand over every class of operand and "
-            + "every content, empty arrays and lists included", () => ConcatEqual(1, true)),
-        ("the Concat programs equal System.Linq in answer and trace for two operands (nothing but arrays, lists "
-            + "and sealed lists, empty ones included)", () => ConcatEqual(2, true)),
-        ("the Concat programs equal System.Linq in answer and trace for three operands", () => ConcatEqual(3, false)),
-        ("the Concat programs read a List subclass that re-implements the interface Count through the interface, as "
-            + "System.Linq does", () => ConcatEqual(2, false, true)),
-        ("LongCount over a Concat disposes as ConcatIterator does when a part's disposal, MoveNext or GetEnumerator "
-            + "throws", ConcatFailureDifferential.Disposal),
-        ("a Concat of counts that overflow throws as System.Linq does, in Count, Any, ToArray and ToList",
-            ConcatFailureDifferential.Overflow),
-        ("a null first or second operand names the same parameter as System.Linq, in call order",
-            ConcatFailureDifferential.Nulls),
+        ..ConcatChecks.All,
         ("planted control: a generic Min that takes the other comparison, an Aggregate that folds in the other order, differ from System.Linq", GenericPlanted),
         ("planted control: a numeric program that sums without the first item's special case, or compares the other way, differs from System.Linq", NumericPlanted),
         ("a combination the BCL does not treat alike for every class of an opaque source is declined with the BCL file, and a chain with nothing to fuse is out of scope", Declines),
@@ -158,14 +146,6 @@ internal static class Tests
             }
         }
         finally { Neemle.LinqLite.Core.Rules.Registry.TrustOpaque = false; }
-    }
-
-    private static void ConcatEqual(int operands, bool wide, bool derived = false)
-    {
-        var found = ConcatDifferential.Mismatches(operands, wide, out var compiled, derived);
-        var text = string.Join(Environment.NewLine, found);
-        Harness.Require(found.Count == 0, found.Count + " differences: " + Environment.NewLine + text);
-        Harness.Require(compiled > 0, "no Concat plan was compiled");
     }
 
     private static void GenericEqual(params StaticSource[] sources)

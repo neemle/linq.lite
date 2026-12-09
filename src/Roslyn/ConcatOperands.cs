@@ -7,8 +7,9 @@ namespace Neemle.LinqLite.Roslyn;
 public static class ConcatOperands
 {
     public static bool Admitted(
-        ExpressionSyntax operand, bool first, IEnumerable<ExpressionSyntax> later, SemanticModel model) =>
-        later.All(e => Moves(e, model)) && (first || Moves(operand, model));
+        InvocationExpressionSyntax call, IMethodSymbol method, ExpressionSyntax operand, SemanticModel model) =>
+        ConcatChain.Later(call, model).All(e => Moves(e, model))
+        && (ConcatChain.IsFirst(call, method, model) || Moves(operand, model));
 
     public static bool Moves(ExpressionSyntax expression, SemanticModel model) =>
         expression is LambdaExpressionSyntax

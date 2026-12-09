@@ -173,6 +173,13 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         ? new IList<int>[(int)Eval(created.Length)!]
         : new int[(int)Eval(created.Length)!];
 
+    private object ReadPart(ReadAt read)
+    {
+        var source = Eval(read.Source)!;
+        var index = (int)Eval(read.Index)!;
+        return source is IList<int>[] parts ? parts[index] : ((IList<int>)source)[index];
+    }
+
     private void Write(WriteAt write)
     {
         var target = Eval(write.Target)!;
@@ -222,9 +229,7 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         IsNaN nan => Eval(nan.Value) is float single ? float.IsNaN(single) : double.IsNaN((double)Eval(nan.Value)!),
         Conditional choice => Eval(choice.Condition) is true ? Eval(choice.WhenTrue) : Eval(choice.WhenFalse),
         CallSlot call => slots(call.Slot, call.Arguments.Select(Eval).ToArray()),
-        ReadAt { Kind: SourceKind.Array } read when Eval(read.Source) is IList<int>[] parts =>
-            parts[(int)Eval(read.Index)!],
-        ReadAt read => ((IList<int>)Eval(read.Source)!)[(int)Eval(read.Index)!],
+        ReadAt read => ReadPart(read),
         ReadCount count => Eval(count.Source) switch { HashSet<object?> set => set.Count, List<int> list when StaticType(count.Source).StartsWith("global::System.Collections.Generic.List<", StringComparison.Ordinal) => list.Count, var other => ((ICollection<int>)other!).Count },
         SlotRef => new object(),
         NewArray created => Created(created),

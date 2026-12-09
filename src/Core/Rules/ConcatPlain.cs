@@ -27,7 +27,7 @@ internal static class ConcatPlain
     {
         var first = Terms.Give(Terms.At(plain, Terms.Num(0)));
         var found = Terms.When(Terms.Over(Terms.Length(plain), Terms.Num(0)), first);
-        return Terms.Block(found, Missing(f, orDefault, ThrowKind.NoElements, null));
+        return Terms.Block(found, f.Missing(orDefault, ThrowKind.NoElements, null));
     }
 
     private static ImmutableArray<Stmt> Last(AnswerContext c, ConcatFold f, Expr plain, bool orDefault)
@@ -36,7 +36,7 @@ internal static class ConcatPlain
         var read = Terms.At(plain, Terms.Minus(Terms.Ref(length), Terms.Num(1)));
         return Terms.Block(c.Builder.DeclareLocal(length, Terms.Length(plain)),
             Terms.When(Terms.Over(Terms.Ref(length), Terms.Num(0)), Terms.Give(read)),
-            Missing(f, orDefault, ThrowKind.NoElements, null));
+            f.Missing(orDefault, ThrowKind.NoElements, null));
     }
 
     private static ImmutableArray<Stmt> ElementAt(AnswerContext c, ConcatFold f, Expr plain, bool orDefault)
@@ -44,7 +44,7 @@ internal static class ConcatPlain
         if (!orDefault) return Terms.Block(Terms.Give(Terms.At(plain, c.ValueRef)));
         var inside = Terms.Below(c.ValueRef, Terms.Length(plain));
         return Terms.Block(Terms.When(inside, Terms.Give(Terms.At(plain, c.ValueRef))),
-            Missing(f, true, ThrowKind.ArgumentOutOfRange, null));
+            f.Missing(true, ThrowKind.ArgumentOutOfRange, null));
     }
 
     private static ImmutableArray<Stmt> ToArray(AnswerContext c, ConcatFold f, Expr plain)
@@ -56,7 +56,4 @@ internal static class ConcatPlain
         return Terms.Block(c.Builder.DeclareLocal(count, Terms.Length(plain)),
             new If(Terms.Differs(Terms.Ref(count), Terms.Num(0)), copy, []), Terms.Give(new EmptyArrayOf(f.Item)));
     }
-
-    private static Stmt Missing(ConcatFold f, bool orDefault, ThrowKind kind, string? parameter) =>
-        orDefault ? Terms.Give(new DefaultOf(f.Item)) : new Throw(kind, parameter);
 }
