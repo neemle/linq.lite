@@ -10,9 +10,6 @@ namespace Neemle.LinqLite.Roslyn;
 /// </summary>
 public static class OperandPolicy
 {
-    // An argument expression whose evaluation can neither fail nor have an effect, so evaluating it when the helper is called (before the calls of the stages in front of it, which the BCL makes first) cannot be seen:
-    // a literal (null included), a local or a parameter, `!`, a cast of such an expression to a reference type, an array of such expressions, and the empty constructor of a framework collection or the constructor of a List<T> with a collection
-    // initializer of such elements.
     public static bool PureOperand(ExpressionSyntax expression, SemanticModel model) =>
         Purity.Pure(expression, new ModelQueries(model));
 

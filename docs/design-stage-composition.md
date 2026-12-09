@@ -1483,11 +1483,11 @@ the interpreter of `Core.Tests` learns the reference conversion of `ConvertTo`. 
 **S2. The lazy operand: order and one pass (3b-2b-2).** Carry-in 3, LINQ-143, L2. The skeleton of group 2b is `ModelQueries` with its
 counter, through which the code of main makes its queries (its `Harmless` queries every node): it compiles and counts the
 quadratic form, which is what `ConcatLazyShape` and `ConcatLazyScaling` fail on. Files: `ConcatOperands` (the rule and the
-counter), the new `ConcatLazy` (the rule), `ConcatChain.Arguments` (made internal), the guard call of `QueryPlanner.Declines`
-(unchanged). `OperandPolicy.LazyOperand` stays: the old planner has no copy of it, it reads it through the global `using static`
-of `OperandPolicy` in the arms of `Concat`, `Union`, `Intersect`, `Except` and `Zip`, so a deletion would be a change of
-`QueryPlanner.cs` that is no deletion; `ConcatOperands` no longer calls it and its row `OperandTests.LazyOperands` stays. No
-other deletion, no notice.
+counter), the new `ConcatLazy` (the rule), `ConcatChain.Arguments` (made internal), the guard call of
+`QueryPlanner.Declines` (unchanged). `OperandPolicy.LazyOperand` stays: the old planner has no copy of it, it reads it
+through the global `using static` of `OperandPolicy` in the arms of `Concat`, `Union`, `Intersect`, `Except` and
+`Zip`, so a deletion would be a change of `QueryPlanner.cs` that is no deletion; `ConcatOperands` no longer calls it
+and its row `OperandTests.LazyOperands` stays. No other deletion, no notice.
 
 | Commit group | Row | Before the change | Mutant that kills it |
 |---|---|---|---|
@@ -1498,14 +1498,20 @@ other deletion, no notice.
 | 2b, hosted | corpus `concat-lazy-operand-order.cs`: `a` null, `b` not null, `q` a null delegate (`predicate` against `source`); `a.Where(p)` with a null delegate `p` and `b` null; a null `c` in `b.Concat(c)`; and as controls the same chains with lambda literals and a null `a` | predicted red on main if the old loop compiles them (the differential: `ParamName` `predicate` against `source`); if it does not, the rows pass on main, are labelled green and the Roslyn rows carry the evidence | |
 | 3, the fix | rules (a) to (d), one iterative pass | green; the per-site list names every site that leaves Compiled and why it is unsound by the BCL | |
 
-As built. The count of the queries of main is linear (one conversion query per node, and the nodes of the lambdas are a
-constant per call), so the linear bound of `ConcatLazyScaling` holds on main and the row fails on its second assertion,
-the queries of the kinds that cost the depth (conversion, type, classification) on the nodes inside the chain, which
-grow with the length on main (two per call) and are none after the change; the cost of the quadratic form shows only in
-the time that the row prints (2044 ms for 200 calls on main against 34 ms after the change on the same machine). The
-argument check of rule (b) does not test the name colon or the ref kind of an argument: a lambda is never null whatever
-its position, and an argument of `Skip`, `Take`, `Append` or `Prepend` is checked by `Moves`. Carry-in 2 of the review
-of S1 (the operand type that the helper cannot name, `TypeAdmission.Usable`) has its row in `ConcatLazyTests`.
+As built. The count of the queries of main is linear (one conversion query per node, and the nodes of the lambdas are
+a constant per call), so the linear bound of `ConcatLazyScaling` holds on main and the row fails on its second
+assertion, the queries of the kinds that cost the depth (conversion, type, classification) on the nodes inside the
+chain, which grow with the length on main (two per call) and are none after the change; the cost of the quadratic form
+shows only in the time that the row prints, which no row asserts. The argument check of rule (b) does not test the
+name colon or the ref kind of an argument: a lambda is never null whatever its position, and an argument of `Skip`,
+`Take`, `Append` or `Prepend` is checked by `Moves`. Carry-in 2 of the review of S1 (the operand type that the helper
+cannot name, `TypeAdmission.Usable`) has its row in `ConcatLazyTests`. The review of S2 found three more places where
+an early construction runs user code, all of the pure-operand policy and all present on main: a collection initializer
+of a collection whose `Add` can run user code (only `List<T>` is admitted, with elements that convert to its element
+type without a user conversion, so that the instance `Add` always binds and an extension `Add` of the user cannot), an
+element or conversion of the type `dynamic`, and a type of the namespace of the collections that is declared in
+source. The guard files are scanned by a test for any name of the model API outside `ModelQueries` (a text scan, a
+tripwire, not a proof).
 
 **S4. A run of any length as one flat concatenation (LINQ-149).** The user's decision: the purpose of the library is speed through
 less work and fewer allocations, a run of N Concat calls is one concatenation of N operands (System.Linq flattens it into one
@@ -1572,6 +1578,21 @@ Compiled to stay Compiled with an equal differential result, and shows no site C
 claimed; the cast rows of S1 on a lead (valid, null, invalid,
 declined conversion) join the matrix in the group that registers the class. The benchmark rows of 10.3b, one per registered
 cell, are added in the group that registers the cell; a cell without its row is not registered.
+
+Requirements that S2 hands to S3. The closed list of rule (a) and the lambdas-only rule (d) decline shapes that were
+Compiled on main and are sound: leads of `Skip`, `Take` and `Skip.Take` with literal arguments, leads that take a
+delegate which is null, `Distinct` as the operand, and a `HashSet<T>` or `SortedSet<T>` initializer as the root. None
+is a site of the corpus; each of them is performance only. The lead rule has to win them back: every one of these
+shapes is Compiled again in the group that registers its lead class, each with its measured benchmark row and a
+differential row, and a shape that stays declined is named with the BCL reason. Defects of Compiled sites of the old
+arms that the review of S2 found, identical on main, filed under LINQ-100: LINQ-151 (`ToList` of a lead plus a null
+operand, wrong exception and parameter name) is fixed by group 3b, where the `ToList` program of the lead classes
+replaces the old arm; LINQ-152 (`Skip(1).Concat(b)` with an empty lead) and the first half of LINQ-153 (a `Skip` index
+beyond the length of the operand) belong to the window leads, which `WindowConcatTerminals` serves until row 4, and
+are fixed there (the clamp of the start index) unless a cheaper fix of the old arm is accepted for the planner, which
+is a change of `QueryPlanner*.cs` and no deletion; the second half of LINQ-153 (the `Select` lambda not run for an
+empty operand) is group 3a, with the `Count` and `Any` programs. Each has its differential row red on hosted CI before
+its fix.
 
 ### 10.4 Lanes and who writes what
 
