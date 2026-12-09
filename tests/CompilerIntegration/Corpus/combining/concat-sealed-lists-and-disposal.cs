@@ -23,7 +23,8 @@ internal static partial class Program
                 Value($"cb-first-log-{id}", TakeLog());
                 Outcome($"cb-last-{id}", () => Show(a.Concat(b).LastOrDefault()));
                 Value($"cb-last-log-{id}", TakeLog());
-                Outcome($"cb-elementat-{id}", () => Show(a.Concat(b).ElementAt(first.Length)));
+                var at = first.Length;
+                Outcome($"cb-elementat-{id}", () => Show(a.Concat(b).ElementAt(at)));
                 Value($"cb-elementat-log-{id}", TakeLog());
                 Outcome($"cb-contains-{id}", () => Show(a.Concat(b).Concat(c).Contains(4)));
                 Value($"cb-contains-log-{id}", TakeLog());
