@@ -68,7 +68,7 @@ internal static class ConcatLazyTests
         ("a Concat operand of a type that the helper cannot name is refused by the plan reader", HiddenOperand),
     ];
 
-    private static (InvocationExpressionSyntax Root, Compilations.Result Compilation) Compile(string call) =>
+    internal static (InvocationExpressionSyntax Root, Compilations.Result Compilation) Compile(string call) =>
         Compile(call, Parameters);
 
     private static (InvocationExpressionSyntax Root, Compilations.Result Compilation) Compile(
@@ -91,7 +91,7 @@ internal static class ConcatLazyTests
             call + " was misjudged: expected " + (moves ? "to move" : "not to move"));
     }
 
-    private static List<(string Method, IReadOnlyList<ExpressionSyntax> Arguments)> StepsOf(
+    internal static List<(string Method, IReadOnlyList<ExpressionSyntax> Arguments)> StepsOf(
         InvocationExpressionSyntax root)
     {
         var steps = new List<(string, IReadOnlyList<ExpressionSyntax>)>();
