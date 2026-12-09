@@ -17,7 +17,8 @@ Choose `-r` by platform: `osx-arm64` (Apple silicon, proven on the operator host
 `artifacts/runner/linq-runner <word>` with exactly one word from a closed vocabulary, validated before any process starts (anything else prints `Usage:` and exits 2):
 
 - `lint`: warning-as-error build and format verification.
-- `unit`: `dotnet test` followed by TRX, console-total and built-assembly checks and an executed result for each test project (below).
+- `unit`: `dotnet test` followed by TRX, console-total and built-assembly checks and an executed result for each test
+  project (below).
 - `integration`: build the compiler host and run the whole core slice of `eng/scripts/Verify.cs` in one process (fixtures, every corpus shard, gate, strict-set, probe, efficiency, reflection gate; the local sequential run). CI runs the same work as parallel jobs: `integration-1` ... (one job per corpus shard, each writes `artifacts/shards/shard-K.json`), `fixtures`, `strict-set`, `probe`, `measure`, `audit` (final-audit proofs and their planted mutants) and `integration-gate` (merges the shard files from `artifacts/shards/`, applies the substantive matrix rules and generates the conformance matrix and the corpus status report, which CI publishes beside the benchmark report); see `docs/ci.md`.
 - `production`: Release build.
 - `security`: offline dependency resolution consistency and resolved package count. This is not a security audit; vulnerability advisories, licenses, SAST, secrets and memory leaks are not checked.
@@ -49,16 +50,26 @@ written elsewhere is refused. Every file of the working copy outside path compon
 end in `.csproj` is read the way MSBuild was observed to read an import: the bytes are decoded as UTF-8 unless a byte
 order mark says UTF-16 or UTF-32, the encoding named in the XML declaration is ignored, and the text is parsed with DTD
 processing ignored and no resolver. The scan uses no `XmlReader.Create` (on a path it obeys the declared encoding,
-rejects bytes MSBuild replaces and, by default, rejects characters MSBuild accepts) and registers no code page
-provider. A link to a directory is not followed (one back to the root would not end; what it reaches inside the working
-copy is scanned where it is); a link to a file is read like a file. A file with root element `Project` that declares a
-`Target` named `VSTest` (case ignored; conditions and imports are not read, so an unused file fails too) is reported as
-`runner: unit: <path> declares a VSTest target outside a project file: declare it in the test project's file`. A file or
-directory that cannot be read (a dangling link included), and a `.props` or `.targets` file that cannot be parsed, fail
-with `runner: unit: cannot read the test-project facts of <path>`; any other file this reading cannot parse is skipped.
-That skip rests on the reading accepting whatever MSBuild imports, which was observed on the cases of the self-check
-and is not proven. Test projects therefore declare their own `VSTest` target; sharing one needs a new architecture
-decision (LINQ-16, trigger T-L16-14).
+rejects bytes MSBuild replaces and, by default, rejects characters MSBuild accepts) and registers no code page provider.
+A link to a directory is not followed (one back to the root would not end; what it reaches inside the working copy is
+scanned where it is); a link to a file is read like a file. A file with root element `Project` that declares a `Target`
+named `VSTest` (conditions and imports are not read, so an unused file fails too) is reported as `runner: unit: <path>
+declares a VSTest target outside a project file: declare it in the test project's file`. A file or directory that cannot
+be read (a dangling link included), and a `.props` or `.targets` file that cannot be parsed, fail with `runner: unit:
+cannot read the test-project facts of <path>`; any other file this reading cannot parse is skipped. That skip rests on
+the reading accepting whatever MSBuild imports, which was observed on the cases of the self-check and is not proven.
+Test projects therefore declare their own `VSTest` target; sharing one needs a new architecture decision (LINQ-16,
+trigger T-L16-14).
+
+A `Target` is named `VSTest`, in discovery and in the scan alike, if its `Name` equals `VSTest` ignoring case after one
+pass of percent-unescaping (a percent sign and two hexadecimal digits become that character, as MSBuild does; any other
+percent sign stays) and with no trimming: `VS%54est` is `VSTest`; `VSTest%20` and `VS%5Gest` are not. No property, item
+or condition is expanded. An `AssemblyName` spelled with an escape is not decoded (the listed name then matches no TRX
+and the stage fails). Guarantee: after a green `unit` run, every `Target` in a file of the working copy outside `bin`
+and `obj`, reached without a directory link and parseable by the reading above, whose `Name` is `VSTest` after XML
+parsing and one pass of percent-unescaping (ignoring case) is in a `.csproj`; a target MSBuild would run as `VSTest`
+through any other spelling is outside the guarantee (none known). The check can fail a harmless tree; it never credits
+an assembly.
 
 The verdict requires, for each listed assembly, a TRX with `executed` greater than zero that names that assembly and no
 other, and fails with `runner: unit: test assembly <name> has no executed test result`; a missing or empty list fails
@@ -73,11 +84,12 @@ Limits. Not recognised: a `VSTest` target from outside the scanned files (the bu
 does not bring `Microsoft.NET.Test.Sdk`, an MSBuild SDK, the dotnet installation or user extension directories, a file
 under `bin` or `obj`); one in a file reached only through a link to a directory outside the working copy or into `bin`
 or `obj`; one in a file MSBuild imports and the reading above cannot parse (none observed; other differences are not
-excluded); one declared in a `.csproj` that another project imports; a project that runs its tests by a
-target of another name (one hooked to `VSTest` included) or carries neither marker. A definition or result with neither
-`storage` nor `codeBase` is not seen as another assembly. An `AssemblyName` set outside the project file is not read
-(the listed name then matches no TRX and the stage fails). The scanned files, the list and the TRX files are written
-where project code can write, so the check is forgeable.
+excluded); one whose name MSBuild resolves to `VSTest` in a way other than XML parsing and one pass of
+percent-unescaping (none known); one declared in a `.csproj` that another project imports; a project that runs its tests
+by a target of another name (one hooked to `VSTest` included) or carries neither marker. A definition or result with
+neither `storage` nor `codeBase` is not seen as another assembly. An `AssemblyName` set outside the project file is not
+read (the listed name then matches no TRX and the stage fails). The scanned files, the list and the TRX files are
+written where project code can write, so the check is forgeable.
 
 ## Self-check and tripwire
 
@@ -94,12 +106,16 @@ A tree without a `packages.lock.json` is package-free and runs exactly as before
 - **Licence check (host).** The nuspec of every fetched package must carry an SPDX expression that names only MIT, Apache-2.0, BSD-2-Clause or BSD-3-Clause (OR is satisfied by any operand, AND needs all). `WITH`, a trailing `+`, an unknown identifier, a licence file, a `licenseUrl` alone and a malformed expression are refused naming the package; a licence outside that set is a decision of the user and a reviewed change of `Restore.AcceptedLicences`.
 - **Stage.** The directory is mounted READ-ONLY at `/feed` in the first container of every stage (never in the verdict container). The stage runs ONE `dotnet restore Linq.Lite.slnx --source /feed --locked-mode` (no network, no other source); NuGet compares the content hash of every package with the lock file (NU1403 on a mismatch; the SHA-512 of the `.nupkg` is NOT that hash, so the runner makes no claim about it). `lint`, `unit` and `production` then build and test with `--no-restore`; `security` counts the packages of that restore. Locked mode alone is not trusted (a repository file can switch it off), so afterwards every `packages.lock.json` of the working copy is compared with the one in `/source`: one created, changed or removed by the restore fails the stage.
 - **Updating a lock file** is an operator action outside the runner: run the restore with the network in the project, review the diff of the lock file like code, and commit it. Nothing under `docker/test` starts a networked restore of repository code.
-- **Not covered.** The fetch process has the host's privileges and no container boundary (it never runs repository code; it reads the lock files as data). Package signatures are not verified by the runner. Advisories (LINQ-20) and a dispatch-only lock-update job are not part of this change. `docker/aot/Dockerfile` keeps its own networked restore of the ILCompiler packs, outside any lock file.
+- **Not covered.** The fetch process has the host's privileges and no container boundary (it never runs repository code;
+  it reads the lock files as data). Package signatures are not verified by the runner. Advisories (LINQ-20) and a
+  dispatch-only lock-update job are not part of this change. `docker/aot/Dockerfile` keeps its own networked restore of
+  the ILCompiler packs, outside any lock file.
 
 ## Residuals
 
 - A consistent forgery turns `unit` green. A project that makes `dotnet test` exit 0, executes no test, and writes a TRX with matching counters, prints one VSTest-shaped summary line and leaves one file whose name the TRX cites gets `Executed 1 tests; failed 0.` with zero tests run. The checker rejects inconsistent forgeries, each arm being tested on its own (passed counter, executed and failed counters, per-result outcomes and their number against the passed counter, summary outcome, console summary present, console versus TRX, assembly name; `security` also requires a version 3 assets file with a target graph), but not a consistent one: every input of the cross-check is project-controlled. Closing the gap needs the tests to run under a harness the runner owns (T17 in the Architecture Decision); that is not designed. `security` has the same limit.
-- The verdict is evidence about accidents, not adversaries. The expectation per test project (above) catches a test project that silently runs nothing, not one that writes the result itself.
+- The verdict is evidence about accidents, not adversaries. The expectation per test project (above) catches a test
+  project that silently runs nothing, not one that writes the result itself.
 - The results path is handed to project code, so it is visible to it and is not an integrity control.
 - The positive control, `fixtures/real`, is a console program that writes its own TRX; it is not a test-framework run (LINQ-16).
 - There is no results quota. A SIGKILL of the runner skips its cleanup: the results directory stays, and so does the running container (random name, no label, no timeout, LINQ-18).

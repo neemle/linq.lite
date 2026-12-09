@@ -16,7 +16,9 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CA1416</NoWarn>
-    <!-- tools/RunnerTools.cs is also compiled here, without its program (the symbol), so the self-check can run its type TestExpectation without an engine; the feature lets a project compile accept the file's `#:` lines. -->
+    <!-- tools/RunnerTools.cs is also compiled here, without its program (the symbol), so the self-check can run
+         its type TestExpectation without an engine; the feature lets a project compile accept the file's
+         `#:` lines. -->
     <DefineConstants>$(DefineConstants);LINQ_RUNNER_LIBRARY</DefineConstants>
     <Features>$(Features);FileBasedProgram</Features>
   </PropertyGroup>

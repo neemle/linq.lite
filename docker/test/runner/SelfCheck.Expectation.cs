@@ -6,11 +6,18 @@ internal static partial class SelfCheck
 {
     private const string VsTestProject = "<Project Sdk=\"Microsoft.NET.Sdk\"><Target Name=\"VSTest\" /></Project>";
     private const string PlainProject = "<Project Sdk=\"Microsoft.NET.Sdk\" />";
+    private const string Alpha = "Alpha.Tests.dll";
+    private const string Beta = "Beta.Tests.dll";
+    private const string NoList = "runner: unit: test assembly list is missing or empty";
+    private const string PassedResult = "<UnitTestResult testName=\"t\" outcome=\"Passed\" />";
 
-    private static string RestoreResult(string library) => $"{{\"version\":3,\"targets\":{{\"net10.0\":{{}}}},\"libraries\":{{\"{library}\":{{\"type\":\"package\"}}}}}}";
+    private static string RestoreResult(string library) =>
+        $"{{\"version\":3,\"targets\":{{\"net10.0\":{{}}}},\"libraries\":{{\"{library}\":{{\"type\":\"package\"}}}}}}";
 
     private static string NamedProject(string assemblyName, string condition = "") =>
-        $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup{condition}><AssemblyName>{assemblyName}</AssemblyName></PropertyGroup><Target Name=\"VSTest\" /></Project>";
+        "<Project Sdk=\"Microsoft.NET.Sdk\">" +
+        $"<PropertyGroup{condition}><AssemblyName>{assemblyName}</AssemblyName></PropertyGroup>" +
+        "<Target Name=\"VSTest\" /></Project>";
 
     private static string ExpectationTree(string name, params (string Project, string Xml, string? Assets)[] projects)
     {
@@ -22,7 +29,9 @@ internal static partial class SelfCheck
             File.WriteAllText(Path.Combine(directory, project + ".csproj"), xml);
             if (assets != null) File.WriteAllText(Path.Combine(directory, "obj", "project.assets.json"), assets);
         }
-        var entries = projects.Select((p, i) => i == 1 ? $"<Folder Name=\"/f/\"><Project Path=\"tests\\{p.Project}\\{p.Project}.csproj\" /></Folder>" : $"<Project Path=\"tests/{p.Project}/{p.Project}.csproj\" />");
+        var entries = projects.Select((p, i) => i == 1
+            ? $"<Folder Name=\"/f/\"><Project Path=\"tests\\{p.Project}\\{p.Project}.csproj\" /></Folder>"
+            : $"<Project Path=\"tests/{p.Project}/{p.Project}.csproj\" />");
         File.WriteAllText(Path.Combine(tree, "Linq.Lite.slnx"), "<Solution>" + string.Concat(entries) + "</Solution>");
         return tree;
     }
@@ -31,18 +40,23 @@ internal static partial class SelfCheck
 
     private static string TrxText(int executed, string definitions) =>
         "<TestRun xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\">" +
-        $"<Results>{string.Concat(Enumerable.Repeat("<UnitTestResult testName=\"t\" outcome=\"Passed\" />", executed))}</Results><TestDefinitions>{definitions}</TestDefinitions>" +
-        $"<ResultSummary outcome=\"Completed\"><Counters executed=\"{executed}\" passed=\"{executed}\" failed=\"0\" /></ResultSummary></TestRun>";
+        $"<Results>{string.Concat(Enumerable.Repeat(PassedResult, executed))}</Results>" +
+        $"<TestDefinitions>{definitions}</TestDefinitions>" +
+        $"<ResultSummary outcome=\"Completed\"><Counters executed=\"{executed}\" passed=\"{executed}\" " +
+        "failed=\"0\" /></ResultSummary></TestRun>";
 
-    private static string ExpectationResults(string name, string[]? list, params (int Executed, string Definitions)[] files)
+    private static string ExpectationResults(
+        string name, string[]? list, params (int Executed, string Definitions)[] files)
     {
         var directory = FreshDirectory(name);
         if (list != null) File.WriteAllLines(Path.Combine(directory, TestExpectation.ListFile), list);
-        for (var i = 0; i < files.Length; i++) File.WriteAllText(Path.Combine(directory, $"run{i}.trx"), TrxText(files[i].Executed, files[i].Definitions));
+        for (var i = 0; i < files.Length; i++)
+            File.WriteAllText(Path.Combine(directory, $"run{i}.trx"), TrxText(files[i].Executed, files[i].Definitions));
         return directory;
     }
 
-    private static string NoResult(string assembly) => $"runner: unit: test assembly {assembly} has no executed test result";
+    private static string NoResult(string assembly) =>
+        $"runner: unit: test assembly {assembly} has no executed test result";
 
     private static string Outside(string path) =>
         $"runner: unit: {path} declares a VSTest target outside a project file: declare it in the test project's file";
@@ -93,8 +107,9 @@ internal static partial class SelfCheck
         OutsideReadingChecks(wrong);
         Require(wrong.Count == 0, "VSTest target outside a project file: " + string.Join("; ", wrong));
         Pass("discovery refuses a VSTest target in Directory.Build.targets or in an imported file of another " +
-            "extension, with a DOCTYPE or a legacy code page, and a broken .targets or .props file; " +
-            "a .csproj, another target and non-XML text pass");
+            "extension, with a DOCTYPE, a legacy code page, a byte that is not UTF-8 in a comment, a character " +
+            "reference to a control character or UTF-16 with a byte order mark, and a broken .targets or .props " +
+            "file; a .csproj, another target and non-XML text pass");
     }
 
     private static void OutsideProjectControl(List<string> wrong)
@@ -153,75 +168,170 @@ internal static partial class SelfCheck
 
     private static void ExpectationChecks()
     {
-        const string Alpha = "Alpha.Tests.dll", Beta = "Beta.Tests.dll";
-        const string NoList = "runner: unit: test assembly list is missing or empty";
+        DiscoveryChecks();
+        RefusalChecks();
+        OutsideProjectChecks();
+        UnreadableDiscoveryChecks();
+        NameComparisonChecks();
+        PerAssemblyChecks();
+    }
 
+    private static void DiscoveryChecks()
+    {
         var tree = ExpectationTree("expect-tree",
             ("Alpha.Tests", VsTestProject, null),
             ("Beta.Tests", PlainProject, RestoreResult("Microsoft.NET.Test.Sdk/x")),
             ("Lib", PlainProject, RestoreResult("Microsoft.NET.Test.Sdk.Extensions/x")),
             ("Gamma", NamedProject("Renamed.Checks"), null));
         var (found, errors) = TestExpectation.Discover(tree, "Linq.Lite.slnx");
-        Require(errors.Count == 0 && found.SequenceEqual([Alpha, Beta, "Renamed.Checks.dll"]), $"test-project discovery: found [{string.Join(", ", found)}], errors [{string.Join(" | ", errors)}]");
-        Pass("test-project discovery: a VSTest target and a restore result with the test SDK are each recognised, a project with neither is not, a literal AssemblyName names the file");
+        Require(errors.Count == 0 && found.SequenceEqual([Alpha, Beta, "Renamed.Checks.dll"]),
+            $"test-project discovery: found [{string.Join(", ", found)}], errors [{string.Join(" | ", errors)}]");
+        Pass("test-project discovery: a VSTest target and a restore result with the test SDK are each recognised, " +
+            "a project with neither is not, a literal AssemblyName names the file");
+    }
 
-        void Refused(string label, string expected, params (string Project, string Xml, string? Assets)[] projects)
-        {
-            var (_, refused) = TestExpectation.Discover(ExpectationTree("expect-" + label, projects), "Linq.Lite.slnx");
-            Require(refused.Contains(expected), $"discovery, {label}: expected [{expected}], got [{string.Join(" | ", refused)}]");
-        }
-        Refused("no-restore-result", "runner: unit: no restore result for tests/Lib/Lib.csproj", ("Lib", PlainProject, null));
-        Refused("broken-restore-result", "runner: unit: cannot read the test-project facts of tests/Lib/Lib.csproj", ("Lib", PlainProject, "{"));
-        Refused("broken-project", "runner: unit: cannot read the test-project facts of tests/Lib/Lib.csproj", ("Lib", "<Project>", null));
-        Refused("computed-name", "runner: unit: cannot tell the assembly name of test project tests/A/A.csproj", ("A", NamedProject("$(Root).A"), null));
-        Refused("conditional-name", "runner: unit: cannot tell the assembly name of test project tests/A/A.csproj", ("A", NamedProject("B", " Condition=\"'$(X)' == ''\""), null));
-        Refused("same-name", "runner: unit: two test projects build Same.dll", ("A", NamedProject("Same"), null), ("B", NamedProject("Same"), null));
-        Require(TestExpectation.Discover(FreshDirectory("expect-no-solution"), "Linq.Lite.slnx").Errors.Contains("runner: unit: cannot read Linq.Lite.slnx"), "a missing solution was not refused");
-        Pass("test-project discovery refuses a missing or broken restore result, project or solution, a computed or conditional assembly name and two test projects with one name");
-        OutsideProjectChecks();
-        UnreadableDiscoveryChecks();
+    private static string TargetProject(string target) =>
+        $"<Project Sdk=\"Microsoft.NET.Sdk\"><Target Name=\"{target}\" /></Project>";
 
+    private static string Described(List<string> found, List<string> errors) =>
+        $"found [{string.Join(", ", found)}], errors [{string.Join(" | ", errors)}]";
+
+    private static void NameComparisonChecks()
+    {
+        var wrong = new List<string>();
+        CheckOutside(wrong, "escaped-name-outside-a-project-file",
+            OutsideTree("escaped", ("shared/escaped.include", TargetFile("VS%54est"))),
+            Outside("shared/escaped.include"));
+        CheckOutside(wrong, "invalid-or-padded-escape-outside-a-project-file",
+            OutsideTree("unescaped", ("shared/invalid.include", TargetFile("VS%5Gest")),
+                ("shared/padded.include", TargetFile("VSTest%20"))));
+        NameInProjectChecks(wrong);
+        Require(wrong.Count == 0, "target name comparison: " + string.Join("; ", wrong));
+        Pass("a VSTest target named with a percent escape (VS%54est) is recognised in an imported file of another " +
+            "extension and in a project of the solution; an invalid escape (VS%5Gest) and a name that differs " +
+            "after unescaping (VSTest%20) are neither refused nor listed");
+    }
+
+    private static void NameInProjectChecks(List<string> wrong)
+    {
+        var (found, errors) = TestExpectation.Discover(
+            ExpectationTree("expect-escaped-project", ("Escaped.Tests", TargetProject("VS%54est"), null)),
+            "Linq.Lite.slnx");
+        if (errors.Count > 0 || !found.SequenceEqual(["Escaped.Tests.dll"]))
+            wrong.Add("escaped-name-in-a-project: " + Described(found, errors));
+        var (listed, refused) = TestExpectation.Discover(
+            ExpectationTree("expect-unescaped-projects", ("Invalid", TargetProject("VS%5Gest"), null),
+                ("Padded", TargetProject("VSTest%20"), null)), "Linq.Lite.slnx");
+        var noResult = "runner: unit: no restore result for tests/";
+        if (listed.Count > 0 || !refused.SequenceEqual([noResult + "Invalid/Invalid.csproj",
+                noResult + "Padded/Padded.csproj"]))
+            wrong.Add("invalid-or-padded-escape-in-a-project: " + Described(listed, refused));
+    }
+
+    private static void ExpectRefusal(
+        string label, string expected, params (string Project, string Xml, string? Assets)[] projects)
+    {
+        var (_, refused) = TestExpectation.Discover(ExpectationTree("expect-" + label, projects), "Linq.Lite.slnx");
+        Require(refused.Contains(expected),
+            $"discovery, {label}: expected [{expected}], got [{string.Join(" | ", refused)}]");
+    }
+
+    private static void RefusalChecks()
+    {
+        const string LibFacts = "runner: unit: cannot read the test-project facts of tests/Lib/Lib.csproj";
+        const string NoName = "runner: unit: cannot tell the assembly name of test project tests/A/A.csproj";
+        ExpectRefusal("no-restore-result", "runner: unit: no restore result for tests/Lib/Lib.csproj",
+            ("Lib", PlainProject, null));
+        ExpectRefusal("broken-restore-result", LibFacts, ("Lib", PlainProject, "{"));
+        ExpectRefusal("broken-project", LibFacts, ("Lib", "<Project>", null));
+        ExpectRefusal("computed-name", NoName, ("A", NamedProject("$(Root).A"), null));
+        ExpectRefusal("conditional-name", NoName, ("A", NamedProject("B", " Condition=\"'$(X)' == ''\""), null));
+        ExpectRefusal("same-name", "runner: unit: two test projects build Same.dll",
+            ("A", NamedProject("Same"), null), ("B", NamedProject("Same"), null));
+        Require(TestExpectation.Discover(FreshDirectory("expect-no-solution"), "Linq.Lite.slnx").Errors
+            .Contains("runner: unit: cannot read Linq.Lite.slnx"), "a missing solution was not refused");
+        Pass("test-project discovery refuses a missing or broken restore result, project or solution, a computed " +
+            "or conditional assembly name and two test projects with one name");
+    }
+
+    private static void ExpectVerdict(
+        string label, string[]? list, (int Executed, string Definitions)[] files, params string[] expected)
+    {
+        var lines = TestExpectation.Unexecuted(ExpectationResults("expect-" + label, list, files));
+        Require(lines.SequenceEqual(expected),
+            $"expectation, {label}: expected [{string.Join(" | ", expected)}], got [{string.Join(" | ", lines)}]");
+    }
+
+    private static void PerAssemblyChecks()
+    {
+        AttributionCases();
+        SharedTrxCases();
+        ListCases();
+        Pass("per-assembly rule: all executed passes; a zero-test sibling, an assembly in no TRX, a TRX shared with " +
+            "another assembly (listed or not) and a missing or empty list each fail naming the case");
+    }
+
+    private static void AttributionCases()
+    {
         string[] both = [Alpha, Beta];
-        void Expect(string label, string[]? list, (int Executed, string Definitions)[] files, params string[] expected)
-        {
-            var lines = TestExpectation.Unexecuted(ExpectationResults("expect-" + label, list, files));
-            Require(lines.SequenceEqual(expected), $"expectation, {label}: expected [{string.Join(" | ", expected)}], got [{string.Join(" | ", lines)}]");
-        }
         var betaByCodeBase = "<UnitTest name=\"t\"><TestMethod codeBase=\"C:\\w\\BETA.TESTS.DLL\" /></UnitTest>";
-        Expect("all-executed", both, [(2, Definition(Alpha)), (1, betaByCodeBase)]);
-        Expect("zero-beside-running-sibling", both, [(5, Definition(Alpha)), (0, Definition(Beta))], NoResult(Beta));
-        Expect("named-by-no-trx", both, [(5, Definition(Alpha))], NoResult(Beta));
-        Expect("only-the-sibling-named", both, [(1, Definition(Alpha)), (1, Definition(Alpha))], NoResult(Beta));
-        var shared = $"runner: unit: run0.trx names more than one test assembly ({Alpha}, {Beta}): its results cannot be attributed";
-        Expect("shared-trx", both, [(1, Definition(Alpha) + Definition(Beta))], shared, NoResult(Alpha), NoResult(Beta));
-        Expect("shared-trx-beside-own-files", both, [(1, Definition(Alpha) + Definition(Beta)), (1, Definition(Alpha)), (1, Definition(Beta))], shared);
-        Expect("shared-trx-with-nothing-executed", both, [(0, Definition(Alpha) + Definition(Beta)), (1, Definition(Alpha)), (1, Definition(Beta))]);
-        Expect("unlisted-assembly-supplies-count",
+        ExpectVerdict("all-executed", both, [(2, Definition(Alpha)), (1, betaByCodeBase)]);
+        ExpectVerdict("zero-beside-running-sibling", both, [(5, Definition(Alpha)), (0, Definition(Beta))],
+            NoResult(Beta));
+        ExpectVerdict("named-by-no-trx", both, [(5, Definition(Alpha))], NoResult(Beta));
+        ExpectVerdict("only-the-sibling-named", both, [(1, Definition(Alpha)), (1, Definition(Alpha))],
+            NoResult(Beta));
+    }
+
+    private static void SharedTrxCases()
+    {
+        string[] both = [Alpha, Beta];
+        var shared = $"runner: unit: run0.trx names more than one test assembly ({Alpha}, {Beta}): " +
+            "its results cannot be attributed";
+        var together = Definition(Alpha) + Definition(Beta);
+        ExpectVerdict("shared-trx", both, [(1, together)], shared, NoResult(Alpha), NoResult(Beta));
+        ExpectVerdict("shared-trx-beside-own-files", both,
+            [(1, together), (1, Definition(Alpha)), (1, Definition(Beta))], shared);
+        ExpectVerdict("shared-trx-with-nothing-executed", both,
+            [(0, together), (1, Definition(Alpha)), (1, Definition(Beta))]);
+    }
+
+    private static void ListCases()
+    {
+        ExpectVerdict("unlisted-assembly-supplies-count",
             [Alpha],
             [(1, Definition(Alpha) + Definition("Lib.dll"))],
             NoResult(Alpha));
-        Expect("mixed-trx-beside-own-file", [Alpha], [(1, Definition(Alpha) + Definition("Lib.dll")), (1, Definition(Alpha))]);
-        Expect("list-missing", null, [(1, Definition(Alpha))], NoList);
-        Expect("list-empty", ["", " "], [(1, Definition(Alpha))], NoList);
-        Pass("per-assembly rule: all executed passes; a zero-test sibling, an assembly in no TRX, a TRX shared with another assembly (listed or not) and a missing or empty list each fail naming the case");
+        ExpectVerdict("mixed-trx-beside-own-file", [Alpha],
+            [(1, Definition(Alpha) + Definition("Lib.dll")), (1, Definition(Alpha))]);
+        ExpectVerdict("list-missing", null, [(1, Definition(Alpha))], NoList);
+        ExpectVerdict("list-empty", ["", " "], [(1, Definition(Alpha))], NoList);
+    }
+
+    private static (int Code, string Output) EngineVerdict(string tool, string label, string[]? list)
+    {
+        var directory = ExpectationResults("expect-engine-" + label, list, (1, Definition(Alpha)));
+        File.WriteAllLines(Path.Combine(directory, "assemblies.txt"), [Alpha, Beta]);
+        var argv = Core.ContainerArgv(Pin.ImageRef,
+            [Core.Mount(directory, "/results", true), Core.Mount(tool, "/tool", true)],
+            ["dotnet", "run", "/tool/RunnerTools.cs", "--", "verdict", "trx-verified"], true);
+        return Exec(RealDocker, argv, stdin: "Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1\n");
     }
 
     private static void ExpectationEngine()
     {
         var tool = ToolDirectory("expectation-tool");
-        (int Code, string Output) Run(string label, string[]? list)
-        {
-            var directory = ExpectationResults("expect-engine-" + label, list, (1, Definition("Alpha.Tests.dll")));
-            File.WriteAllLines(Path.Combine(directory, "assemblies.txt"), ["Alpha.Tests.dll", "Beta.Tests.dll"]);
-            var argv = Core.ContainerArgv(Pin.ImageRef, [Core.Mount(directory, "/results", true), Core.Mount(tool, "/tool", true)], ["dotnet", "run", "/tool/RunnerTools.cs", "--", "verdict", "trx-verified"], true);
-            return Exec(RealDocker, argv, stdin: "Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1\n");
-        }
-        var control = Run("control", ["Alpha.Tests.dll"]);
-        Require(control.Code == 0 && control.Output.Contains("Executed 1 tests; failed 0.", StringComparison.Ordinal), "verdict control with every listed assembly executed was rejected: " + control.Output);
-        var uncredited = Run("uncredited", ["Alpha.Tests.dll", "Beta.Tests.dll"]);
-        Require(uncredited.Code != 0 && uncredited.Output.Contains(NoResult("Beta.Tests.dll"), StringComparison.Ordinal), $"the verdict accepted a listed assembly without an executed result: {uncredited.Code} {uncredited.Output}");
-        var unlisted = Run("no-list", null);
-        Require(unlisted.Code != 0 && unlisted.Output.Contains("runner: unit: test assembly list is missing or empty", StringComparison.Ordinal), $"the verdict accepted results without a test assembly list: {unlisted.Code} {unlisted.Output}");
-        Pass("hosted: the verdict container fails a listed test assembly without an executed result and a missing list (control with every listed assembly executed passes)");
+        var control = EngineVerdict(tool, "control", [Alpha]);
+        Require(control.Code == 0 && control.Output.Contains("Executed 1 tests; failed 0.", StringComparison.Ordinal),
+            "verdict control with every listed assembly executed was rejected: " + control.Output);
+        var uncredited = EngineVerdict(tool, "uncredited", [Alpha, Beta]);
+        Require(uncredited.Code != 0 && uncredited.Output.Contains(NoResult(Beta), StringComparison.Ordinal),
+            "the verdict accepted a listed assembly without an executed result: " +
+            $"{uncredited.Code} {uncredited.Output}");
+        var unlisted = EngineVerdict(tool, "no-list", null);
+        Require(unlisted.Code != 0 && unlisted.Output.Contains(NoList, StringComparison.Ordinal),
+            $"the verdict accepted results without a test assembly list: {unlisted.Code} {unlisted.Output}");
+        Pass("hosted: the verdict container fails a listed test assembly without an executed result and a missing " +
+            "list (control with every listed assembly executed passes)");
     }
 }
