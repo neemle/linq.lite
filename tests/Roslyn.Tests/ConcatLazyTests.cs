@@ -11,6 +11,7 @@ internal static class ConcatLazyTests
         using System.Linq;
         public sealed class Loud { public static implicit operator int(Loud value) => 0; }
         public sealed class Key { public override int GetHashCode() => throw new NotImplementedException(); }
+        public static class Adders { public static void Add(this List<int> list, string text) { } }
         namespace Other
         {
             public static class Enumerable
@@ -41,6 +42,7 @@ internal static class ConcatLazyTests
         "a.Where(x => x > 1).Concat((b).Where(y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(b.Where(predicate: y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(new List<int> { n }.Where(y => y > 1)).ToArray()",
+        "a.Where(x => x > 1).Concat(new List<int> { 'c' }.Where(y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(new HashSet<int>().Where(y => y > 1)).ToArray()",
     ];
 
@@ -62,6 +64,12 @@ internal static class ConcatLazyTests
         "a.Where(x => x > 1).Concat(new HashSet<int> { n }).ToArray()",
         "a.Where(x => x > 1).Concat(new SortedSet<int> { 1 }).ToArray()",
         "a.Where(x => x > 1).Concat(new List<int> { d }.Where(y => y > 1)).ToArray()",
+        "a.Where(x => x > 1).Concat(new List<int> { \"abc\" }).ToArray()",
+        "a.Where(x => x > 1).Concat((IEnumerable<int>)new List<int> { \"abc\" }).ToArray()",
+        "a.Where(x => x > 1).Concat(new List<int> { \"abc\" }.Where(y => y > 1)).ToArray()",
+        "a.Where(x => x > 1).Concat(new List<int> { 1, \"abc\" }).ToArray()",
+        "a.Where(x => x > 1).Concat(b.Reverse()).ToArray()",
+        "a.Where(x => x > 1).Concat(b.Zip(c, (y, z) => y + z)).ToArray()",
         "a.Where(x => x > 1).Concat(new int[] { d }).ToArray()",
         "a.Where(x => x > 1).Concat(new List<int> { (int)(object)d }.Where(y => y > 1)).ToArray()",
     ];
@@ -80,7 +88,7 @@ internal static class ConcatLazyTests
     private static readonly string[] SetOperands =
     [
         "a.Concat(b).Concat(new HashSet<int> { n }).Count()", "a.Concat(b).Concat(new int[] { d }).Count()",
-        "a.Concat(b).Concat(new List<int> { d }).Count()",
+        "a.Concat(b).Concat(new List<int> { d }).Count()", "a.Concat(b).Concat(new List<int> { \"abc\" }).Count()",
     ];
 
     internal static readonly (string Name, Action Check)[] All =

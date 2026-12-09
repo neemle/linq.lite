@@ -14,6 +14,7 @@ internal static class OperandTests
             using System;
             using System.Collections.Generic;
             using System.Linq;
+            public static class Adders { public static void Add(this List<int> list, string text) { } }
             public static class C
             {
                 public static object Probe(int[] a, string s, int n, List<int> list)
@@ -32,7 +33,7 @@ internal static class OperandTests
 
     internal static void PureOperands()
     {
-        foreach (var operand in new[] { "null", "7", "\"text\"", "s", "n", "(s)", "-1", "(object)s", "new[] { 1, 2 }", "new int[] { n }", "new List<int>()", "new List<int> { 1, n }" })
+        foreach (var operand in new[] { "null", "7", "\"text\"", "s", "n", "(s)", "-1", "(object)s", "new[] { 1, 2 }", "new int[] { n }", "new List<int>()", "new List<int> { 1, n }", "new List<int> { 'c' }" })
             Harness.Require(Pure(operand), operand + " is pure");
     }
 
@@ -41,7 +42,7 @@ internal static class OperandTests
         string[] operands =
         [
             "Effect()", "a.Length", "i++", "a[0]", "n + 1", "new List<int>(list)", "new List<int> { Effect() }",
-            "new HashSet<int> { n }", "new HashSet<int> { 1 }", "new SortedSet<int> { n }", "new int[Effect()]",
+            "new HashSet<int> { n }", "new HashSet<int> { 1 }", "new List<int> { \"abc\" }", "new List<int> { 1, \"abc\" }", "new SortedSet<int> { n }", "new int[Effect()]",
             "(object)n", "list.Count", "s.ToString()", "a.Select(x => x)", "new System.Text.StringBuilder()"
         ];
         foreach (var operand in operands)
