@@ -32,7 +32,14 @@ internal static partial class SelfCheck
 
     private static void Skip(string text) { skipped++; Console.WriteLine("SKIP: " + text); }
 
-    private static void Require(bool condition, string message) { if (!condition) throw new Failure(message); }
+    private static readonly List<string> reds = [];
+
+    private static void Require(bool condition, string message)
+    {
+        if (condition) return;
+        reds.Add(message);
+        Console.WriteLine("RED: " + message);
+    }
 
     [DllImport("libc")] private static extern int kill(int pid, int signal);
 
@@ -54,10 +61,20 @@ internal static partial class SelfCheck
             .OrderBy(x => x.Attribute!.Order).ThenBy(x => x.Method.Name, StringComparer.Ordinal)
             .Select(x => x.Method.Name).ToList();
 
+    private static int registryValidations;
+
+    private static void RunCase(MethodInfo method) => method.Invoke(null, null);
+
+    private static Exception? CaughtBy(Action action)
+    {
+        try { action(); return null; }
+        catch (Exception exception) { return exception; }
+    }
+
     private static void Registered(Slice slice)
     {
         foreach (var name in RegisteredNames(slice))
-            typeof(SelfCheck).GetMethod(name, StaticMethods)!.Invoke(null, null);
+            RunCase(typeof(SelfCheck).GetMethod(name, StaticMethods)!);
     }
 
     private static List<(Slice Slice, int Order, string Name)> Discovered() =>
@@ -91,6 +108,8 @@ internal static partial class SelfCheck
         [Case(Slice.Core)] internal static void TakesAnArgument(int value) { }
 
         [Case(Slice.Core)] internal static void WellFormed() { }
+
+        internal static void FailsOnPurpose() => throw new Failure("a case failed on purpose");
     }
 
     private static void RegistryGuard(List<(Slice Slice, int Order, string Name)> found, List<string> malformed)
@@ -131,6 +150,11 @@ internal static partial class SelfCheck
     [Case(Slice.Core, 1000)]
     private static void RegistryCases()
     {
+        Require(registryValidations == 1, "Run did not validate the registry before dispatch");
+        var failing = typeof(RegistrySamples).GetMethod(nameof(RegistrySamples.FailsOnPurpose), AllMethods)!;
+        var caught = CaughtBy(() => RunCase(failing));
+        Require(caught is Failure { Message: "a case failed on purpose" },
+            "a failing registered case did not surface as its own failure: " + caught?.GetType().Name);
         var found = Discovered();
         Require(RegistryProblems(found).Count == 0, "the case registry differs from the expected groups");
         var without = found.Where(f => f.Name != nameof(EntryCases)).ToList();
@@ -175,6 +199,7 @@ internal static partial class SelfCheck
                 Require(Snapshot() == before, "host tree changed");
                 Pass("host tree unchanged");
             }
+            if (reds.Count > 0) { Console.Error.WriteLine($"FAIL: {reds.Count} red assertions"); return 1; }
             foreach (var item in Owed) Console.WriteLine("OWED: " + item);
             Console.WriteLine($"SELF-CHECK: exit 0, {assertions} assertions, {skipped} skipped, {Owed.Length} owed ({(full ? "full" : slice == Slice.Verdict ? "verdict slice, engine" : "core slice, no engine")})");
             return 0;
