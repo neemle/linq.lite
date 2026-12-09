@@ -33,12 +33,12 @@ internal static class ConcatRunTests
 
     internal static void RunLimit()
     {
-        var thirty = Read(30);
-        Harness.Require(thirty is PlanRead, "30 Concat calls were not read: " + (thirty as PlanOutOfScope)?.Why);
-        var many = Read(31);
+        var thirty = Read(ConcatLimit.Most - 1);
+        Harness.Require(thirty is PlanRead, "a run below the limit was not read: " + (thirty as PlanOutOfScope)?.Why);
+        var many = Read(ConcatLimit.Most);
         var refused = many is PlanOutOfScope { Why: var why }
             && why.Contains("this many Concat calls", StringComparison.Ordinal);
-        Harness.Require(refused, "31 Concat calls were read, not refused for their number");
+        Harness.Require(refused, "a run of the limit was read, not refused for its number");
     }
 
     internal static void RunTime()
@@ -67,12 +67,12 @@ internal static class ConcatRunTests
     internal static void RunLimitStatic()
     {
         var thirty = ReadChain("using System.Linq; public static class C { public static int M(int[] a, int[] b) => "
-            + StaticChain(30) + "; }");
+            + StaticChain(ConcatLimit.Most - 1) + "; }");
         Harness.Require(thirty is PlanRead,
-            "30 Concat calls of the static form were not read: " + (thirty as PlanOutOfScope)?.Why);
+            "a run of the static form below the limit was not read: " + (thirty as PlanOutOfScope)?.Why);
         var many = ReadChain("using System.Linq; public static class C { public static int M(int[] a, int[] b) => "
-            + StaticChain(31) + "; }");
-        Harness.Require(RefusedForNumber(many), "31 Concat calls of the static form were not refused for their number");
+            + StaticChain(ConcatLimit.Most) + "; }");
+        Harness.Require(RefusedForNumber(many), "a run of the static form at the limit was not refused for its number");
     }
 
     internal static void RunLimitNested()
