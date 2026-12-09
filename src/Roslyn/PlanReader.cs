@@ -215,8 +215,13 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             if (type == null || !TypeAdmission.Usable(type) || !IsSequenceOf(type, method.TypeArguments[0]))
                 return Fail<Operator>("the type of the operand of Concat cannot be named from the helper");
             var element = types.Element(method.TypeArguments[0]);
-            callArguments.Add(new TextArgument(expression.ToString()));
-            return new ConcatOp(new ValueSlot("operand" + appended++, element), ClassOf(type, element, types));
+            var read = ConcatOperands.Deferred(call, method, expression, model);
+            var readType = read == null ? null : model.GetTypeInfo(read).Type;
+            if (read != null && (readType == null || !TypeAdmission.Usable(readType)))
+                return Fail<Operator>("the type of the operand of Concat cannot be named from the helper");
+            callArguments.Add(new TextArgument((read ?? expression).ToString()));
+            var argument = readType == null ? null : types.Element(readType);
+            return new ConcatOp(new ValueSlot("operand" + appended++, element), ClassOf(type, element, types), argument);
         }
 
         private Operator? ReadStage(

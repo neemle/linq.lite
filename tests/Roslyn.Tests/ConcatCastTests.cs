@@ -26,7 +26,7 @@ internal static class ConcatCastTests
         .. Refused.Select(operand => (
             $"a cast that cannot move is refused as the operand of a Concat behind a Concat: {operand}",
             (Action)(() => RequireRefused($"a.Concat(b).Concat({operand}).Count()")))),
-        ("a cast of a type parameter that is a class is refused as the operand of a Concat behind a Concat",
+        ("a cast to a type parameter that is no class is refused as the operand of a Concat behind a Concat",
             RefusedTypeParameter),
         ("a cast of null behind a Concat is read as a plan with the whole cast as its argument", NullCast),
         .. Deferred.Select(operand => (
@@ -75,7 +75,7 @@ internal static class ConcatCastTests
 
     private static void RefusedTypeParameter() =>
         RequireRefused("a.Concat(b).Concat((TList)o).Count()", "<TList>", ", TList list",
-            "where TList : class, IEnumerable<int>");
+            "where TList : IEnumerable<int>");
 
     private static void NullCast()
     {

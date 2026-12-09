@@ -40,8 +40,8 @@ internal sealed class AnswerContext
     private void DeclareConcatOperands(ProgramBuilder builder, QueryPlan plan)
     {
         foreach (var concat in plan.Operators.OfType<ConcatOp>())
-            values[concat.Second.Name] =
-                builder.AddParameter(concat.Second.Name, new TypeRef(SourceType(concat.Class)));
+            values[concat.Second.Name] = builder.AddParameter(
+                concat.Second.Name, new TypeRef(concat.Argument?.Display ?? SourceType(concat.Class)));
     }
 
     private AnswerContext(AnswerContext shared, QueryPlan plan)
@@ -52,6 +52,7 @@ internal sealed class AnswerContext
         Value = shared.Value;
         Value2 = shared.Value2;
         values = shared.values;
+        converted = shared.converted;
         ValueOverride = shared.ValueOverride;
     }
 
@@ -60,8 +61,14 @@ internal sealed class AnswerContext
 
     private readonly Dictionary<string, Parameter> values = [];
 
-    /// <summary>The parameter that holds the value of an Append or a Prepend.</summary>
-    internal Expr OperatorValue(ValueSlot slot) => new ParameterRef(values[slot.Name]);
+    private readonly Dictionary<string, LocalVar> converted = [];
+
+    /// <summary>The local that holds the operand of a Concat once the helper has converted the argument it received.</summary>
+    internal void Convert(ValueSlot slot, LocalVar local) => converted[slot.Name] = local;
+
+    /// <summary>The parameter that holds the value of an Append or a Prepend, or the converted operand of a Concat.</summary>
+    internal Expr OperatorValue(ValueSlot slot) =>
+        converted.TryGetValue(slot.Name, out var local) ? new LocalRef(local) : new ParameterRef(values[slot.Name]);
 
     internal ProgramBuilder Builder { get; }
 

@@ -110,7 +110,7 @@ internal static class PlanTests
         string[] refused =
         [
             "a.Concat(b).Concat(Make()).Count()", "a.Concat(b).Concat(b.Where(x => x > 1)).Count()",
-            "a.Concat(b).Concat((int[])o).Count()", "a.Concat(Make()).ElementAt(Make().Length)",
+            "a.Concat(Make()).ElementAt(Make().Length)",
             "a.Concat(b).ElementAt(Make().Length)", "a.Concat(b).Concat(a).ElementAt(Make().Length)",
             "s.Concat(t).Contains((string)o)", "a.Concat(b).ElementAt(probe)",
             "a.Concat(b).Concat(new int[] { probe }).Count()",
@@ -123,6 +123,7 @@ internal static class PlanTests
             "a.Concat(Make()).Count()", "a.Concat((int[])null!).Count()", "a.Concat(Make()).Count(x => x > 1)",
             "a.Concat(b).ElementAt(0)", "a.Concat(b).ElementAt(limit)", "a.Concat(b).Count(x => Make().Length > x)",
             "s.Concat(t).Contains((string)null!)", "a.Concat(b).Contains(limit)",
+            "a.Concat(b).Concat((int[])o).Count()",
         ];
         foreach (var call in admitted)
         {
@@ -174,7 +175,6 @@ internal static class PlanTests
             "a.Where(x => x > 1).Select(x => x + 1).Concat(Make()).ToArray()",
             "Enumerable.Concat(a.Where(x => x > 1), Make()).Count()",
             "Enumerable.Concat(a.Select(x => x + 1), Make()).Last()",
-            "a.Where(x => x > 1).Concat((int[])o).Count()",
             "a.Select(x => x + 1).Concat(((int[])o).Where(y => y > 1)).ToArray()",
         ];
         foreach (var call in refused)
@@ -184,6 +184,7 @@ internal static class PlanTests
         [
             "a.Where(x => x > 1).Concat(b).Count()", "a.Select(x => x + 1).Concat(new[] { 1 }).Count()",
             "a.Where(x => x > 1).Concat((int[])null!).Count()", "a.Where(x => x > 1).Select(x => x).Concat(b).Last()",
+            "a.Where(x => x > 1).Concat((int[])o).Count()",
         ];
         foreach (var call in admitted)
             Harness.Require(Set(call, parameters, members).Outer.Plan.Operators is [.., ConcatOp],

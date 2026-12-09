@@ -13,12 +13,13 @@ internal static class ConcatChain
             || PlanReader.Terminals.Contains(before.Name);
     }
 
-    public static IEnumerable<ExpressionSyntax> Later(InvocationExpressionSyntax call, SemanticModel model)
+    public static IEnumerable<(ExpressionSyntax Expression, bool IsOperand)> Later(
+        InvocationExpressionSyntax call, SemanticModel model)
     {
         var current = call;
         while (Next(current, model) is var (next, method))
         {
-            foreach (var argument in Arguments(next, method)) yield return argument;
+            foreach (var argument in Arguments(next, method)) yield return (argument, method.Name == "Concat");
             if (PlanReader.Terminals.Contains(method.Name)) yield break;
             current = next;
         }
