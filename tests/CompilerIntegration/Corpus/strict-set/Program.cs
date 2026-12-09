@@ -42,11 +42,15 @@ internal static partial class Program
     static string Caught(Func<object> run)
     {
         try { return run().ToString()!; }
-        catch (Exception exception) { return exception.GetType().Name + ParamOf(exception); }
+        catch (Exception exception) { return Named(exception); }
     }
 
-    static string ParamOf(Exception exception) =>
-        exception is ArgumentException argument ? ":" + argument.ParamName : "";
+    static string Named(Exception exception) => exception switch
+    {
+        InvalidCastException => "InvalidCastException",
+        ArgumentNullException argument => "ArgumentNullException:" + argument.ParamName,
+        _ => "Exception",
+    };
 
     static void Print(string name, Func<object> run) =>
         Console.WriteLine("strict-concat-cast-" + name + ":" + Caught(run));
