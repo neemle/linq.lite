@@ -98,23 +98,37 @@ internal static class PlanTests
         Harness.Require(opaque.Plan.Operators is [ConcatOp { Class: OpaqueSource }], "an interface operand is opaque");
         var outcome = SiteCompiler.Compile(opaque.Plan);
         Harness.Require(outcome is Declined { Reason.Source.File: "Concat.cs" }, "an opaque operand is declined");
+        var none = Why("a.Concat(null!).Count()");
+        Harness.Require(none.Contains("type of the operand", StringComparison.Ordinal), "a null literal has no class");
+    }
+
+    internal static void ConcatMoves()
+    {
+        const string parameters = "int[] a, int[] b, object o, Probe probe, string[] s, string[] t, int limit";
+        const string members = "static int[] Make() => new int[1]; "
+            + "class Probe { public static implicit operator int(Probe p) => 0; }";
         string[] refused =
         [
             "a.Concat(b).Concat(Make()).Count()", "a.Concat(b).Concat(b.Where(x => x > 1)).Count()",
             "a.Concat(b).Concat((int[])o).Count()", "a.Concat(Make()).ElementAt(Make().Length)",
             "a.Concat(b).ElementAt(Make().Length)", "a.Concat(b).Concat(a).ElementAt(Make().Length)",
+            "s.Concat(t).Contains((string)o)", "a.Concat(b).ElementAt(probe)",
+            "a.Concat(b).Concat(new int[] { probe }).Count()",
         ];
         foreach (var call in refused)
-            Harness.Require(Why(call, "int[] a, int[] b, object o", "static int[] Make() => new int[1];")
-                .Contains("evaluated before", StringComparison.Ordinal), call + " was not refused for its operand");
+            Harness.Require(Why(call, parameters, members).Contains("evaluated before", StringComparison.Ordinal),
+                call + " was not refused for its operand");
         string[] admitted =
-            ["a.Concat(Make()).Count()", "a.Concat((int[])null!).Count()", "a.Concat(Make()).Count(x => x > 1)",
-                "a.Concat(b).ElementAt(0)", "a.Concat(b).Count(x => Make().Length > x)"];
+        [
+            "a.Concat(Make()).Count()", "a.Concat((int[])null!).Count()", "a.Concat(Make()).Count(x => x > 1)",
+            "a.Concat(b).ElementAt(0)", "a.Concat(b).ElementAt(limit)", "a.Concat(b).Count(x => Make().Length > x)",
+            "s.Concat(t).Contains((string)null!)", "a.Concat(b).Contains(limit)",
+        ];
         foreach (var call in admitted)
-            Harness.Require(Set(call, "int[] a, int[] b, object o", "static int[] Make() => new int[1];")
-                .Outer.Plan.Operators is [ConcatOp { Class: ArraySource }], call + " was refused for its operand");
-        var none = Why("a.Concat(null!).Count()");
-        Harness.Require(none.Contains("type of the operand", StringComparison.Ordinal), "a null literal has no class");
+        {
+            var operators = Set(call, parameters, members).Outer.Plan.Operators;
+            Harness.Require(operators is [ConcatOp { Class: ArraySource }, ..], call + " was refused for its operand");
+        }
     }
 
     internal static void Shapes()

@@ -8,11 +8,24 @@ internal static class ConcatOperands
 {
     public static bool Admitted(
         ExpressionSyntax operand, bool first, IEnumerable<ExpressionSyntax> later, SemanticModel model) =>
-        later.All(e => e is LambdaExpressionSyntax || OperandPolicy.PureOperand(e, model))
-        && (first || OperandPolicy.PureOperand(operand, model) && CastsCannotThrow(operand));
+        later.All(e => Moves(e, model)) && (first || Moves(operand, model));
 
-    private static bool CastsCannotThrow(ExpressionSyntax expression) =>
-        expression.DescendantNodesAndSelf().OfType<CastExpressionSyntax>().All(cast => IsNull(cast.Expression));
+    private static bool Moves(ExpressionSyntax expression, SemanticModel model) =>
+        expression is LambdaExpressionSyntax
+        || OperandPolicy.PureOperand(expression, model) && Harmless(expression, model);
+
+    private static bool Harmless(ExpressionSyntax expression, SemanticModel model) =>
+        expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>().All(node => Safe(node, model));
+
+    private static bool Safe(ExpressionSyntax node, SemanticModel model)
+    {
+        if (model.GetConversion(node).IsUserDefined) return false;
+        if (node is not CastExpressionSyntax cast) return true;
+        var target = model.GetTypeInfo(cast).Type;
+        return IsNull(cast.Expression) || target != null && Cannot(model.ClassifyConversion(cast.Expression, target));
+    }
+
+    private static bool Cannot(Conversion conversion) => conversion.IsImplicit && !conversion.IsUserDefined;
 
     private static bool IsNull(ExpressionSyntax expression) => expression switch
     {
