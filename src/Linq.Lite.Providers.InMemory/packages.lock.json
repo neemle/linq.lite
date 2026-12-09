@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "Microsoft.NET.ILLink.Tasks": {
+        "type": "Direct",
+        "requested": "[10.0.0, )",
+        "resolved": "10.0.0",
+        "contentHash": "kICGrGYEzCNI3wPzfEXcwNHgTvlvVn9yJDhSdRK+oZQy4jvYH529u7O0xf5ocQKzOMjfS07+3z9PKRIjrFMJDA=="
+      },
+      "linq.lite.contracts": {
+        "type": "Project"
+      },
+      "linq.lite.providers.inmemory.plans": {
+        "type": "Project",
+        "dependencies": {
+          "Linq.Lite.Contracts": "[1.0.0, )"
+        }
+      }
+    }
+  }
+}
