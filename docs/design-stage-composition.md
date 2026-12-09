@@ -918,6 +918,10 @@ only; the one Roslyn parse of the replacement expression (8.6) is the one that e
 - PR 1b builds the trivial site both ways and prints, on hosted CI, the time and allocation of lowering plus render per helper against
   the old string emission for the same site (a measurement in the PR description, not a gate); the rewrite host prints one aggregate
   `EMIT-COST` line per run (sites, seconds) next to the existing `PHASE` lines, from the composition root so Core stays clock-free.
+- The rewrite host (`RewriteEngine`) plans a site that holds no rewritten site on its own node and the semantic model of the tree as it was read, and tries the replacement on a compilation of the rewritten tree (3a-2b, 3a-2c; `HOST-COST` names the parts). The planner and the inliner
+  ask the model things about the site and its member (types, symbols, whether a captured variable is written or passed by reference by any nested function); the replacements of other sites do not change those answers, because a replacement has the type of what it replaces
+  and a captured variable it takes is passed by value or stays in a lambda that was kept (a lambda that writes a capture is never inlined). A call of a helper does not bind in the model (the helpers are not in that compilation), and an argument that does not bind counts as passed by
+  reference: planning on the rewritten tree made an earlier rewritten call a "write" and kept the delegate of every later site that reads the same variable. The corpus row `earlier-read-*` of `CorpusCapture` fails on that.
 - Each family PR is accepted against the `PHASE` durations of the shard jobs relative to the previous main run (the timeouts in
   `Workflow.cs` and `ci.yml` stay as they are; a PR that needs a higher timeout is a finding to resolve first).
 - Levers, in this order, if the numbers ask for them: render all helpers of one rewrite run into one `CsDocument` (one format pass);

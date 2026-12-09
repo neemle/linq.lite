@@ -44,6 +44,13 @@ internal static class Program
         // Controls: variables nobody writes while the query runs are copied exactly; a straight-line write before the call is seen.
         int k = 3; k += 1;
         Console.WriteLine("plain:" + a.Count(x => x > k) + ":" + string.Join(",", a.Where(x => x > k).Select(x => x * k).ToArray())); // row:plain
+        // A variable that two sites of one member read, each inside a lambda of its own: the call of a rewritten site passes it by value, which is no write, so both sites inline it (whichever the host plans first). A write by the lambda of one site is still seen by the other.
+        int shared = 4;
+        Func<string> readA = () => string.Join(",", a.Select(x => x + shared).ToArray()); Console.WriteLine("earlier-read:" + readA()); // row:earlier-read-a
+        Func<string> readB = () => string.Join(",", a.Where(x => x > shared).Select(x => x * 2).ToArray()); Console.WriteLine("earlier-read:" + readB()); // row:earlier-read-b
+        int written = 0;
+        Func<string> writeA = () => string.Join(",", a.Select(x => x + written).ToArray()); Console.WriteLine("earlier-write:" + writeA()); // row:earlier-write-a
+        Func<string> writeB = () => string.Join(",", a.Select(x => { written++; return x * written; }).ToArray()); Console.WriteLine("earlier-write:" + writeB() + " written=" + written); // row:earlier-write-b
         var snapshot = new List<int>();
         for (var i = 0; i < 3; i++) snapshot.Add(a.Count(x => x > i));
         Console.WriteLine("loop:" + string.Join(",", snapshot));

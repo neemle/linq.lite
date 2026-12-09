@@ -217,6 +217,11 @@ internal sealed class RewriteEngine
             tree = annotated;
         }
         var rewrittenSpans = new List<Microsoft.CodeAnalysis.Text.TextSpan>();
+        // A site that holds no rewritten site is planned on its own node and the semantic model of the tree as it was read, not on the model of the tree with the other rewrites in it. What the planner and the inliner ask of the model about such a site
+        // is the same in both trees: the sites go from the end of the file, a replacement has the type of what it replaces and moves reads of captured variables into arguments by value or leaves a lambda as it was, so no write, no
+        // reference and no type is added or removed outside the sites that were replaced. The model of the read tree has bound the tree once; the model of each rewritten tree starts again, and binding the member for each of thousands of sites made
+        // the corpus build slow (HOST-COST `model`).
+        var read = (Model: model, Nodes: roots.ToDictionary(r => r.Span));
         // Each candidate is checked against the actual earlier rewrites, so sites are processed one at a time from the end of the file.
         foreach (var span in roots.Select(x => x.Span).OrderByDescending(s => s.Start))
         {
@@ -231,13 +236,14 @@ internal sealed class RewriteEngine
                 continue;
             }
             SiteModel.Start();
-            model = changedInside ? Compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(GeneratedSource(Helpers), parse, "LinqLiteHelpers.g.cs", Encoding.UTF8)).GetSemanticModel(tree) : Compilation.GetSemanticModel(tree);
-            var operators = QueryPlanner.Operators(node, model);
+            var planned = changedInside ? node : read.Nodes[span];
+            model = changedInside ? Compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(GeneratedSource(Helpers), parse, "LinqLiteHelpers.g.cs", Encoding.UTF8)).GetSemanticModel(tree) : read.Model;
+            var operators = QueryPlanner.Operators(planned, model);
             SiteModel.Stop();
             SitePlan.Start();
             QueryPlanner.BeginSite();
-            var supported = QueryPlanner.TryRewrite(node, model, Helpers.Count, out var expression, out var helper, out var reason);
-            var family = FamilyOf(node, model);
+            var supported = QueryPlanner.TryRewrite(planned, model, Helpers.Count, out var expression, out var helper, out var reason);
+            var family = FamilyOf(planned, model);
             SitePlan.Stop();
             // A family without a lowering (Queryable, PLINQ, async): Soft keeps the call, Strict refuses it (LL1001); the planner is not asked to explain it.
             if (!supported && family != "sync") reason = "family-not-lowered";
@@ -249,7 +255,7 @@ internal sealed class RewriteEngine
                 var bound = Compiles(Compilation, tree, rewrittenRoot, helper!, node.SpanStart);
                 if (!bound && QueryPlanner.InlineLambdas)
                 {
-                    if (RetryWithoutInlining(node, model, Helpers.Count, out expression, out helper))
+                    if (RetryWithoutInlining(planned, model, Helpers.Count, out expression, out helper))
                     {
                         retried = true;
                         rewrittenRoot = root.ReplaceNode(node, expression!.WithTriviaFrom(node));
@@ -265,7 +271,7 @@ internal sealed class RewriteEngine
                     try
                     {
                         QueryPlanner.BeginSite(keepChain: true);
-                        supported = QueryPlanner.TryRewrite(node, model, Helpers.Count, out expression, out helper, out reason);
+                        supported = QueryPlanner.TryRewrite(planned, model, Helpers.Count, out expression, out helper, out reason);
                         retried = false;
                         if (supported)
                         {
@@ -273,7 +279,7 @@ internal sealed class RewriteEngine
                             bound = Compiles(Compilation, tree, rewrittenRoot, helper!, node.SpanStart);
                             if (!bound && QueryPlanner.InlineLambdas)
                             {
-                                if (RetryWithoutInlining(node, model, Helpers.Count, out expression, out helper))
+                                if (RetryWithoutInlining(planned, model, Helpers.Count, out expression, out helper))
                                 {
                                     retried = true;
                                     rewrittenRoot = root.ReplaceNode(node, expression!.WithTriviaFrom(node));
@@ -289,7 +295,7 @@ internal sealed class RewriteEngine
             }
             SiteRecord.Start();
             var status = baseline ? "Baseline" : supported ? "Compiled" : mode == "Strict" ? "Error" : "Fallback";
-            Records.Add(new { location = originals[span].Location, status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none", family, lambdas = supported && !baseline ? Lambdas(retried) : "none", operators, clauses = Array.Empty<string>(), context = Context(node, model), bclChain = QueryPlanner.ChainField ?? "", emission = supported && !baseline ? QueryPlanner.Emission : "text" });
+            Records.Add(new { location = originals[span].Location, status, reason, allocation = supported && !baseline ? "GeneratedLoop" : "ExternalUnknown", rule = supported ? "FUSED-LOOP" : "none", family, lambdas = supported && !baseline ? Lambdas(retried) : "none", operators, clauses = Array.Empty<string>(), context = Context(planned, model), bclChain = QueryPlanner.ChainField ?? "", emission = supported && !baseline ? QueryPlanner.Emission : "text" });
             SiteRecord.Stop();
             if (!supported || baseline) continue;
             SiteReplace.Start();
