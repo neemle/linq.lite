@@ -160,6 +160,16 @@ because agreeing counters or a bare list of libraries are no evidence of a test 
   nothing must not hide behind a sibling that does. The expected names come from the project files, not from the
   assembly list of the stage.
 
+### What the verdict proves
+
+The verdict proves that the evidence the first container left (TRX, console summary, assembly list) is internally consistent and was not changed after the first container finished. It does not prove that any test ran: every input of the cross-check is produced by project-controlled code in the first container, so a program that executes no test and writes a coherent passing TRX, summary and assembly name keeps `unit` green. The self-check characterizes this (`KnownLimitHollowProgramStaysGreen`). Proving execution needs the tests to run under a harness the runner owns, which is not designed.
+
+The `LINQ12-TAMPER-OBSERVED` marker lines of the tamper fixture are a self-report: project-controlled code prints them
+into output the first container controls, so they cannot be told from forged lines. The self-check requires both exact
+lines and checks the text of the fixture (each marker call stands directly after its refusal or read-back check, each
+marker text occurs once, the fixture prints no console output of its own). Those checks pin the text of the fixture;
+they say nothing about which branch ran.
+
 ## Added beyond the shell runner
 
 These are new features, not language differences.
@@ -222,7 +232,7 @@ These are new features, not language differences.
   removal, also during a pull. No handle or name is used, and the rest is as under "Signals". No reason recorded.
 - **Tripwire.** The design built the banned tokens and planted samples at run time, with an empty exemption list.
   `Tripwire.cs` skips the token rules (Python or pip names, MSBuild `Exec` or `Command=`, a shell started from C#) for
-  a fixed list of runner files that name the tokens, and exempts `docker/aot/Dockerfile` from the Dockerfile rule.
+  a fixed list of runner files that name the tokens (the self-check parts that plant tokens: `SelfCheck.cs`, `.Engine`, `.Entry`, `.Static` and `.Tamper`; another file named `SelfCheck*.cs` is scanned like any other), and exempts `docker/aot/Dockerfile` from the Dockerfile rule.
   Reasons (the code comments): the listed files hold the tokens as data, as the rules of the scan itself or as planted
   samples and probes of the self-check; the Dockerfile is the NativeAOT demo recipe of LINQ-97, a build recipe and not
   a script. Consequence: the exempt files are a coverage gap of those rules. A banned token added to one of the exempt
@@ -239,16 +249,16 @@ These are new features, not language differences.
 The shell self-check became the `self-check` commands. The self-check prints the assertions it does not port, with their
 reasons, as `OWED:` lines. That list is a constant array in `SelfCheck.cs`, not part of this document, and it does not
 hold the gaps below. They are owed in the same sense and are to be added to that list so that they are disclosed there;
-this document may not edit that file, so they are recorded here until then. Not ported, with no reason
-recorded: the mutants that add a secret environment variable or drop a capability flag, and the zero-count mutant of
-the TRX checker. The isolation probe looks for a variable named `FAKE_SECRET` that nothing in the runner code sets, so
+this document may not edit that file, so they are recorded here until then. Ported since
+(LINQ-12 pull request 100): the mutants of the dynamic argument-list check that add a secret environment variable (in
+every Docker option spelling) or drop a capability flag, and the zero-count arm of the TRX checker. The isolation probe looks for a variable named `FAKE_SECRET` that nothing in the runner code sets, so
 its variable part cannot fail.
 
-A passing self-check therefore does not establish that no secret environment variable reaches a container, nor that the
-capability restrictions stay in force. Assertions exist for both (a check of the recorded argument list for the constant
-flags and the `DOTNET_` allowlist, and a probe of the effective capabilities and of no-new-privileges inside a
-container), but no mutant shows that they fail when a variable is added or a flag is dropped, and the one variable probe
-is blind. Treat these two isolation properties as unverified by the self-check. Listing the gaps under `OWED:` only
+A passing self-check does not establish that no secret environment variable reaches a container from the host: the
+variable probe inside the container is still blind. The argument-list check for the constant flags and the `DOTNET_`
+allowlist now has mutants (an added secret variable and a dropped capability flag fail it), and a probe of the
+effective capabilities and of no-new-privileges runs inside a container. Treat the host-to-container variable
+isolation as unverified by the self-check. Listing the gaps under `OWED:` only
 discloses them and verifies nothing. The properties count as verified only when the self-check holds effective
 assertions and tests that demonstrably detect the regressions: a run with an added secret variable and a run with a
 dropped capability flag must each fail the self-check, and the variable probe must be able to fail.

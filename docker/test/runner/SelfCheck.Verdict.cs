@@ -142,8 +142,11 @@ internal static partial class SelfCheck
 
     private enum MutantOutcome { Caught, Survived, CouldNotRun }
 
-    private static MutantOutcome Classify(string? controlFailure, Func<IEnumerable<string?>> caseFailures) =>
-        caseFailures().Any(f => f != null) ? MutantOutcome.Caught : MutantOutcome.Survived;
+    private static MutantOutcome Classify(string? controlFailure, Func<IEnumerable<string?>> caseFailures)
+    {
+        if (controlFailure != null) return MutantOutcome.CouldNotRun;
+        return caseFailures().Any(f => f != null) ? MutantOutcome.Caught : MutantOutcome.Survived;
+    }
 
     private static string MutantDirectory(string prefix, string source)
     {
@@ -162,7 +165,8 @@ internal static partial class SelfCheck
         {
             Require(mutated != source, $"checker mutant [{name}] changed nothing");
             var outcome = ArmOutcome(MutantDirectory("tool-mutant-", mutated), cases);
-            Require(outcome == MutantOutcome.Caught, $"checker mutant [{name}] was not caught by any arm case: {outcome}");
+            Require(outcome == MutantOutcome.Caught,
+                $"checker mutant [{name}] was not caught by any arm case: {outcome}");
         }
         var broken = ArmOutcome(MutantDirectory("tool-broken-", source + "\n@@ not C# @@\n"), [Arms[2].Name]);
         Require(broken == MutantOutcome.CouldNotRun, $"a checker that does not compile was reported as {broken}");
@@ -299,7 +303,8 @@ internal static partial class SelfCheck
         {
             Require(mutated != source, $"checker mutant [{name}] changed nothing");
             var outcome = TrxOutcome(MutantDirectory("tool-trx-mutant-", mutated), cases);
-            Require(outcome == MutantOutcome.Caught, $"checker mutant [{name}] was not caught by any TRX case: {outcome}");
+            Require(outcome == MutantOutcome.Caught,
+                $"checker mutant [{name}] was not caught by any TRX case: {outcome}");
         }
         var broken = TrxOutcome(MutantDirectory("tool-trx-broken-", source + "\n@@ not C# @@\n"), ["zero"]);
         Require(broken == MutantOutcome.CouldNotRun, $"a checker that does not compile was reported as {broken}");

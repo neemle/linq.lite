@@ -32,14 +32,7 @@ internal static partial class SelfCheck
 
     private static void Skip(string text) { skipped++; Console.WriteLine("SKIP: " + text); }
 
-    private static readonly List<string> reds = [];
-
-    private static void Require(bool condition, string message)
-    {
-        if (condition) return;
-        reds.Add(message);
-        Console.WriteLine("RED: " + message);
-    }
+    private static void Require(bool condition, string message) { if (!condition) throw new Failure(message); }
 
     [DllImport("libc")] private static extern int kill(int pid, int signal);
 
@@ -73,7 +66,52 @@ internal static partial class SelfCheck
             .Where(x => x.Attribute != null)
             .Select(x => (x.Attribute!.Slice, x.Attribute.Order, x.Method.Name)).ToList();
 
-    private static List<string> RegistryProblems(List<(Slice Slice, int Order, string Name)> found) => [];
+    private const BindingFlags AllMethods =
+        BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public
+        | BindingFlags.DeclaredOnly;
+
+    private static readonly (Slice Slice, string[] Names)[] ExpectedCases =
+    [
+        (Slice.Core,
+        [
+            nameof(EntryCases), nameof(TamperStructureChecks), nameof(MutantClassificationCases),
+            nameof(ReadmeAndBootstrapChecks), nameof(TripwireAllowlistCases), nameof(RegistryCases),
+        ]),
+        (Slice.Verdict, [nameof(ArmChecks), nameof(TrxChecks)]),
+        (Slice.Full, [nameof(KnownLimitHollowProgramStaysGreen)]),
+    ];
+
+    private sealed class RegistrySamples
+    {
+        [Case(Slice.Core)] internal void NotStatic() { }
+
+        [Case(Slice.Core)] internal static int ReturnsAValue() => 0;
+
+        [Case(Slice.Core)] internal static void TakesAnArgument(int value) { }
+
+        [Case(Slice.Core)] internal static void WellFormed() { }
+    }
+
+    private static List<string> MalformedCases(Type type) =>
+        type.GetMethods(AllMethods)
+            .Where(m => Attribute.IsDefined(m, typeof(CaseAttribute))
+                && !(m.IsStatic && m.GetParameters().Length == 0 && m.ReturnType == typeof(void)))
+            .Select(m => m.Name).ToList();
+
+    private static List<string> RegistryProblems(List<(Slice Slice, int Order, string Name)> found)
+    {
+        var problems = found.GroupBy(f => f.Name).Where(g => g.Count() > 1)
+            .Select(g => $"{g.Key} is registered more than once").ToList();
+        foreach (var (slice, names) in ExpectedCases)
+        {
+            var actual = found.Where(f => f.Slice == slice).OrderBy(f => f.Order)
+                .ThenBy(f => f.Name, StringComparer.Ordinal).Select(f => f.Name).ToList();
+            if (!actual.SequenceEqual(names))
+                problems.Add(
+                    $"{slice}: registered [{string.Join(", ", actual)}], expected [{string.Join(", ", names)}]");
+        }
+        return problems;
+    }
 
     [Case(Slice.Core, 1000)]
     private static void RegistryCases()
@@ -82,13 +120,16 @@ internal static partial class SelfCheck
         Require(RegistryProblems(found).Count == 0, "the case registry differs from the expected groups");
         var without = found.Where(f => f.Name != nameof(EntryCases)).ToList();
         Require(RegistryProblems(without).Count != 0, "a registry without EntryCases was accepted");
+        Require(RegistryProblems([.. found, found[0]]).Count != 0, "a case registered twice was accepted");
+        Require(MalformedCases(typeof(SelfCheck)).Count == 0, "a case method is not a static parameterless void");
+        Require(MalformedCases(typeof(RegistrySamples)).Count == 3, "malformed case signatures were not all found");
         Require(RegisteredNames(Slice.Core).Contains(nameof(RegistryCases))
             && !RegisteredNames(Slice.Full).Contains(nameof(RegistryCases))
             && !RegisteredNames(Slice.Core).Contains(nameof(Pass)),
             "the case registry does not find a registered method, mixes slices or lists an unmarked one");
         Pass(
-            "case registry: a partial file registers its cases with an attribute (found by slice, in order, unmarked "
-            + "methods ignored)");
+            "case registry: the exact case groups and their order per slice, a missing or duplicated group and a "
+            + "malformed signature refused, unmarked methods ignored");
     }
 
     internal static int Run(string rootPath, Slice slice)
@@ -111,7 +152,6 @@ internal static partial class SelfCheck
                 Require(Snapshot() == before, "host tree changed");
                 Pass("host tree unchanged");
             }
-            if (reds.Count > 0) { Console.Error.WriteLine($"FAIL: {reds.Count} red assertions"); return 1; }
             foreach (var item in Owed) Console.WriteLine("OWED: " + item);
             Console.WriteLine($"SELF-CHECK: exit 0, {assertions} assertions, {skipped} skipped, {Owed.Length} owed ({(full ? "full" : slice == Slice.Verdict ? "verdict slice, engine" : "core slice, no engine")})");
             return 0;

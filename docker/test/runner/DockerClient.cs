@@ -11,8 +11,6 @@ internal static class DockerClient
 
     internal static string? Find()
     {
-        // Only absolute PATH entries count: an empty or relative entry means "the working directory" to a shell, and the process start of the
-        // platform would additionally try the binary's own directory first. A decoy there must not be chosen.
         foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(':', StringSplitOptions.RemoveEmptyEntries))
         {
             if (!Path.IsPathRooted(directory)) continue;

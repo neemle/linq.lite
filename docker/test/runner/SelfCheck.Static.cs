@@ -67,6 +67,10 @@ internal static partial class SelfCheck
         return exact ? [] : ["bootstrap mounts are not exactly the runner sources (read-only) and the output"];
     }
 
+    private static IEnumerable<string> NetworkViolations(string line) =>
+        Regex.Matches(line, @"(?<=\s)--net(?:work)?(?:=|\s+)\S+")
+            .Select(m => $"bootstrap sets a network option ({m.Value}); it uses the default network on purpose");
+
     private static List<string> BootstrapViolations(string readme)
     {
         var lines = FencedLines(readme).Where(IsBootstrapLine).ToList();
@@ -80,6 +84,7 @@ internal static partial class SelfCheck
         found.AddRange(BannedBootstrapText.Where(t => line.Contains(t, StringComparison.Ordinal))
             .Select(t => "bootstrap contains " + t));
         found.AddRange(MountViolations(line));
+        found.AddRange(NetworkViolations(line));
         return found;
     }
 
@@ -133,17 +138,27 @@ internal static partial class SelfCheck
                 Replace("dotnet publish", "dotnet publish && docker " + "pull alpine && dotnet publish"),
             ["bootstrap removed"] = readme.Replace(bootstrap, "removed"),
             ["bootstrap twice"] = readme + "\n```text\n" + bootstrap + "\n```\n",
-            ["network bridge"] = Replace("--rm ", "--rm --network bridge "),
-            ["network option spelled net"] = Replace("--rm ", "--rm --net bridge "),
-            ["network option with an equals sign"] = Replace("--rm ", "--rm --network=bridge "),
-            ["conflicting network options"] = Replace("--rm ", "--rm --network none --network bridge "),
-            ["network none"] = Replace("--rm ", "--rm --network none "),
+        };
+    }
+
+    private static Dictionary<string, string> NetworkMutants(string readme)
+    {
+        var bootstrap = FencedLines(readme).Single(IsBootstrapLine);
+        string WithOption(string option) =>
+            readme.Replace(bootstrap, bootstrap.Replace("--rm ", "--rm " + option + " "));
+        return new Dictionary<string, string>
+        {
+            ["network bridge"] = WithOption("--network bridge"),
+            ["network option spelled net"] = WithOption("--net bridge"),
+            ["network option with an equals sign"] = WithOption("--network=bridge"),
+            ["conflicting network options"] = WithOption("--network none --network bridge"),
+            ["network none"] = WithOption("--network none"),
         };
     }
 
     private static void BootstrapCases(string readme)
     {
-        foreach (var (name, text) in BootstrapMutants(readme))
+        foreach (var (name, text) in BootstrapMutants(readme).Concat(NetworkMutants(readme)))
             Require(BootstrapViolations(text).Count != 0, $"bootstrap mutant [{name}] accepted");
         Pass(
             "README V1 over fenced command lines (planted violations flagged, prose not) and the bootstrap command "
@@ -291,8 +306,11 @@ internal static partial class SelfCheck
         Require(Tripwire.Scan([nested]).Any(f => f.Contains("shell started from C#")),
             "a nested file named like a self-check part escaped the shell-start scan");
         var listed = new Tripwire.Entry("docker/test/runner/SelfCheck.Entry.cs", planted);
-        Require(Tripwire.Scan([listed]).Count == 0, "control: a listed self-check part was flagged for its planted sample");
-        Pass("tripwire exemption: only the listed self-check parts may name the banned tokens (unlisted and nested names flagged)");
+        Require(Tripwire.Scan([listed]).Count == 0,
+            "control: a listed self-check part was flagged for its planted sample");
+        Pass(
+            "tripwire exemption: only the listed self-check parts may name the banned tokens (unlisted and nested "
+            + "names flagged)");
     }
 
     private static void TripwireChecks()

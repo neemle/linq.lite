@@ -155,10 +155,28 @@ internal static partial class SelfCheck
         return tree;
     }
 
-    private static IEnumerable<string> EnvironmentViolations(List<string> run) =>
-        Enumerable.Range(0, run.Count - 1)
-            .Where(i => run[i] == "-e" && !Regex.IsMatch(run[i + 1], "^DOTNET_[A-Z_]+=."))
-            .Select(i => "environment variable outside the allowlist: " + run[i + 1].Split('=')[0]);
+    private static string? EnvironmentValue(List<string> run, int i)
+    {
+        if (run[i] is "-e" or "--env") return i + 1 < run.Count ? run[i + 1] : string.Empty;
+        if (run[i].StartsWith("--env=", StringComparison.Ordinal)) return run[i]["--env=".Length..];
+        if (!run[i].StartsWith("-e", StringComparison.Ordinal) || run[i].StartsWith("--", StringComparison.Ordinal))
+            return null;
+        return run[i][2..];
+    }
+
+    private static IEnumerable<string> EnvironmentViolations(List<string> run)
+    {
+        var imageAt = run.IndexOf(Pin.ImageRef);
+        var options = Enumerable.Range(0, imageAt < 0 ? run.Count : imageAt).ToList();
+        foreach (var i in options.Where(i => run[i].StartsWith("--env-file", StringComparison.Ordinal)))
+            yield return "environment file option, which cannot be inspected: " + run[i];
+        foreach (var i in options)
+        {
+            var value = EnvironmentValue(run, i);
+            if (value != null && !Regex.IsMatch(value, "^DOTNET_[A-Z_]+=."))
+                yield return "environment variable outside the allowlist: " + value.Split('=')[0];
+        }
+    }
 
     private static List<string> ContainerViolations(List<string> run)
     {

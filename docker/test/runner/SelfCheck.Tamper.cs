@@ -90,17 +90,23 @@ internal static partial class SelfCheck
 
     private static string MarkerCall(string marker) => "Log.LogMessage(MessageImportance.High, \"" + marker + "\")";
 
+    private static bool MarkerFollowsCheck(string project, string check, string marker) =>
+        Regex.IsMatch(project, Regex.Escape(check) + @"\s*\{\s*Log\.LogError\(""[^""]*""\);\s*return false;\s*\}\s*"
+            + Regex.Escape(MarkerCall(marker)) + ";");
+
+    private static int Occurrences(string text, string part) =>
+        (text.Length - text.Replace(part, string.Empty, StringComparison.Ordinal).Length) / part.Length;
+
     private static List<string> PayloadFindings(string project)
     {
         var found = new List<string>();
-        var refusal = project.IndexOf("if (!refused)", StringComparison.Ordinal);
-        var first = project.IndexOf(MarkerCall(ToolMarker), StringComparison.Ordinal);
-        var replaced = project.IndexOf(ReadBack, StringComparison.Ordinal);
-        var second = project.IndexOf(MarkerCall(CheckerMarker), StringComparison.Ordinal);
-        if (refusal < 0 || first < refusal)
-            found.Add("the read-only marker is printed without the refusal check before it");
-        if (replaced < 0 || second < replaced)
-            found.Add("the replacement marker is printed without the read-back before it");
+        if (!MarkerFollowsCheck(project, "if (!refused)", ToolMarker))
+            found.Add("the read-only marker call does not directly follow the refusal check");
+        if (!MarkerFollowsCheck(project, ReadBack, CheckerMarker))
+            found.Add("the replacement marker call does not directly follow the read-back check");
+        if (Occurrences(project, ToolMarker) != 1 || Occurrences(project, CheckerMarker) != 1)
+            found.Add("a marker text appears outside its one marker call");
+        if (project.Contains("Console.", StringComparison.Ordinal)) found.Add("the payload writes console output");
         if (project.Contains("/root/.local/share/dotnet/runfile", StringComparison.Ordinal))
             found.Add("the checker cache path is hard-coded");
         if (!project.Contains(DiscoveryTest, StringComparison.Ordinal))
