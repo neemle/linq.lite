@@ -27,7 +27,11 @@ targets count, and requires that `NoWarn` and `WarningsNotAsErrors` name no
 empty: a rule set (a `.ruleset` file and the rule sets it includes) can set the
 action of any diagnostic to `None`, and the check does not parse rule sets, so a
 controlled project takes none. It also reads every `.editorconfig`
-and `.globalconfig` above or below the project (not under `bin` or `obj`), and
+and `.globalconfig` in the project's directory and in every directory above it,
+up to the filesystem root (in the stage container: `/work/src/...`, `/work`,
+`/`), and every one below the project (not under `bin` or `obj`). The compiler
+stops at an `.editorconfig` that says `root = true`; the check does not, so it
+may refuse a file that the compiler would not apply, never the reverse. It reads
 every file that MSBuild lists for the project in the items
 `GlobalAnalyzerConfigFiles` and `EditorConfigFiles` (read with `-getItem`,
 wherever the file is: a props file can add one from outside the project tree).
@@ -37,7 +41,10 @@ checks have their own controls: a table of clean and suppressed property sets
 and of configuration lines, the real project evaluated with
 `-p:NoWarn=IL2067`, which must be reported, the real project evaluated with
 two `.globalconfig` files added by item from a temporary directory, of which
-exactly the one that lowers `IL2077` must be reported, and the real project
+exactly the one that lowers `IL2077` must be reported, an `.editorconfig` that
+lowers `IL2077` written into the parent of the working copy (the root of the
+stage container; the control refuses to run anywhere else) must be reported
+for the real project, and the real project
 evaluated with `-p:CodeAnalysisRuleSet=` naming a rule set that sets `IL2077`,
 a diagnostic that none of the planted files uses, to `None`, which must be
 reported.
@@ -55,8 +62,8 @@ editorconfig or in one project) turns the control red, and the message names the
 family, the project and the stage.
 
 Limits: the configuration checks see what MSBuild evaluates (the four warning
-properties and `CodeAnalysisRuleSet`), the config files above or below the
-project and the config files that the items list; they do not see any other way
+properties and `CodeAnalysisRuleSet`), the config files above (to the
+filesystem root) or below the project and the config files that the items list; they do not see any other way
 to lower a diagnostic, and they do not see one that is set while the build runs.
 A target that sets a property, names a rule set or adds a config file while the
 build runs, a `#pragma` or a `SuppressMessage` in a source file, and a

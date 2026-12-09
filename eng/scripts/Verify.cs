@@ -1207,7 +1207,7 @@ try
     {
         var folder = Path.GetFullPath(Path.Combine(root, directory));
         var files = new List<string>();
-        for (var above = folder; above.Length >= root.Length; above = Path.GetDirectoryName(above)!)
+        for (string? above = folder; above is not null; above = Path.GetDirectoryName(above))
         {
             files.Add(Path.Combine(above, ".editorconfig"));
             files.AddRange(Directory.GetFiles(above, "*.globalconfig"));
