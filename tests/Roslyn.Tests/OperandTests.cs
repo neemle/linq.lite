@@ -42,7 +42,7 @@ internal static class OperandTests
         [
             "Effect()", "a.Length", "i++", "a[0]", "n + 1", "new List<int>(list)", "new List<int> { Effect() }",
             "new HashSet<int> { n }", "new HashSet<int> { 1 }", "new SortedSet<int> { n }", "new int[Effect()]",
-            "(object)n", "list.Count", "s.ToString()", "a.Select(x => x)"
+            "(object)n", "list.Count", "s.ToString()", "a.Select(x => x)", "new System.Text.StringBuilder()"
         ];
         foreach (var operand in operands)
             Harness.Require(!Pure(operand), operand + " is not pure");
