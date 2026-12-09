@@ -14,6 +14,7 @@ internal static class OperandTests
             using System;
             using System.Collections.Generic;
             using System.Linq;
+            namespace System.Collections.Generic { public sealed class LookAlike { } }
             public static class Adders { public static void Add(this List<int> list, string text) { } }
             public static class C
             {
@@ -42,7 +43,9 @@ internal static class OperandTests
         string[] operands =
         [
             "Effect()", "a.Length", "i++", "a[0]", "n + 1", "new List<int>(list)", "new List<int> { Effect() }",
-            "new HashSet<int> { n }", "new HashSet<int> { 1 }", "new List<int> { \"abc\" }", "new List<int> { 1, \"abc\" }", "new SortedSet<int> { n }", "new int[Effect()]",
+            "new HashSet<int> { n }", "new HashSet<int> { 1 }", "new List<int> { \"abc\" }",
+            "new List<int> { 1, \"abc\" }", "new System.Collections.Generic.LookAlike()", "new int[] { Effect() }",
+            "new int[] { 1, Effect() }", "new[] { n, Effect() }", "new SortedSet<int> { n }", "new int[Effect()]",
             "(object)n", "list.Count", "s.ToString()", "a.Select(x => x)", "new System.Text.StringBuilder()"
         ];
         foreach (var operand in operands)
