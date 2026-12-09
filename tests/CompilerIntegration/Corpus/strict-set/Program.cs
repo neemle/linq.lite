@@ -21,6 +21,8 @@ internal static partial class Program
         Console.WriteLine("strict-aggregate:" + values.Where(x => x > 1).Aggregate((s, x) => s + x));
         Console.WriteLine("strict-orderby-first:" + values.OrderBy(x => x % 7).First());
         Console.WriteLine("strict-orderby-sum:" + values.OrderBy(x => x % 7).Sum(x => x));
+        ConcatCastRows(values);
+        ConcatCastFailures(values);
         Extra();
         for (int i = 0; i < 1000; i++) Probe(values);
         long before = GC.GetAllocatedBytesForCurrentThread();
@@ -29,5 +31,41 @@ internal static partial class Program
         Console.WriteLine("probe-result:" + total);
         Console.WriteLine("allocation:" + (GC.GetAllocatedBytesForCurrentThread() - before));
     }
+    static void ConcatCastRows(int[] values)
+    {
+        object valid = new int[] { 5, 6 };
+        Console.WriteLine("strict-concat-cast-count:" + values.Concat(values).Concat((int[])valid).Count());
+        Console.WriteLine("strict-concat-cast-last:" + values.Concat(values).Concat((int[])valid).Last());
+        Console.WriteLine("strict-concat-as-count:" + values.Concat(values).Concat(valid as int[]).Count());
+    }
+
+    static string Caught(Func<object> run)
+    {
+        try { return run().ToString()!; }
+        catch (Exception exception) { return Named(exception); }
+    }
+
+    static string Named(Exception exception) => exception switch
+    {
+        InvalidCastException => "InvalidCastException",
+        ArgumentNullException argument => "ArgumentNullException:" + argument.ParamName,
+        _ => "Exception",
+    };
+
+    static void Print(string name, Func<object> run) =>
+        Console.WriteLine("strict-concat-cast-" + name + ":" + Caught(run));
+
+    static void ConcatCastFailures(int[] values)
+    {
+        object text = "text";
+        int[] none = null!;
+        int[] noSecond = null!;
+        object missing = null!;
+        Print("invalid", () => values.Concat(values).Concat((int[])text).Count());
+        Print("first", () => none.Concat(values).Concat((int[])text).Count());
+        Print("second", () => values.Concat(noSecond).Concat((int[])text).Count());
+        Print("null", () => values.Concat(values).Concat((int[])missing).Count());
+    }
+
     static bool Probe(int[] values) => values.Where(x => x > 10).Select(x => x * 2).Any(x => x > 100);
 }

@@ -8,8 +8,55 @@ public static class ConcatOperands
 {
     public static bool Admitted(
         InvocationExpressionSyntax call, IMethodSymbol method, ExpressionSyntax operand, SemanticModel model) =>
-        ConcatChain.Later(call, model).All(e => Moves(e, model))
-        && (ConcatChain.IsFirst(call, method, model) || Moves(operand, model));
+        ConcatChain.Later(call, model).All(later => MovesEarly(later.Expression, model)
+            || later.IsOperand && DeferredRead(later.Expression, model) != null)
+        && (ConcatChain.IsFirst(call, method, model) || MovesEarly(operand, model)
+            || DeferredRead(operand, model) != null);
+
+    public static ExpressionSyntax? Deferred(
+        InvocationExpressionSyntax call, IMethodSymbol method, ExpressionSyntax operand, SemanticModel model) =>
+        ConcatChain.IsFirst(call, method, model) || MovesEarly(operand, model) ? null : DeferredRead(operand, model);
+
+    private static bool MovesEarly(ExpressionSyntax expression, SemanticModel model) =>
+        Moves(expression, model) || IsReadWithAs(expression, model);
+
+    private static ExpressionSyntax? DeferredRead(ExpressionSyntax operand, SemanticModel model)
+    {
+        if (Unwrapped(operand) is not CastExpressionSyntax cast) return null;
+        var read = Unwrapped(cast.Expression);
+        if (!IsLocalRead(read, model) || model.GetTypeInfo(cast).Type is not { } target) return null;
+        var conversion = model.ClassifyConversion(cast.Expression, target);
+        return conversion is { IsExplicit: true, IsReference: true, IsUserDefined: false } ? read : null;
+    }
+
+    private static bool IsReadWithAs(ExpressionSyntax expression, SemanticModel model)
+    {
+        if (Unwrapped(expression) is not BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AsExpression } cast)
+            return false;
+        if (!IsLocalRead(Unwrapped(cast.Left), model) || model.GetTypeInfo(cast).Type is not { } target) return false;
+        var conversion = model.ClassifyConversion(cast.Left, target);
+        return conversion is { IsUserDefined: false } && (conversion.IsReference || conversion.IsIdentity);
+    }
+
+    private static bool IsLocalRead(ExpressionSyntax expression, SemanticModel model) =>
+        expression is IdentifierNameSyntax
+        && model.GetSymbolInfo(expression).Symbol is ILocalSymbol or IParameterSymbol;
+
+    private static ExpressionSyntax Unwrapped(ExpressionSyntax expression)
+    {
+        while (true)
+        {
+            ExpressionSyntax? inner = expression switch
+            {
+                ParenthesizedExpressionSyntax parenthesized => parenthesized.Expression,
+                PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression } suppress =>
+                    suppress.Operand,
+                _ => null,
+            };
+            if (inner == null) return expression;
+            expression = inner;
+        }
+    }
 
     public static bool StepsMove(
         IReadOnlyList<(string Method, IReadOnlyList<ExpressionSyntax> Arguments)> steps, SemanticModel model)
@@ -55,6 +102,7 @@ public static class ConcatOperands
     {
         if (model.GetConversion(node).IsUserDefined) return false;
         if (node is not CastExpressionSyntax cast) return true;
+        if (model.GetTypeInfo(cast.Expression).Type is { TypeKind: TypeKind.Dynamic }) return false;
         var target = model.GetTypeInfo(cast).Type;
         return IsNull(cast.Expression) || target != null && Cannot(model.ClassifyConversion(cast.Expression, target));
     }

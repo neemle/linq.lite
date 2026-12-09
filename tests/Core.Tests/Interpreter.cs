@@ -223,7 +223,7 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         ParameterRef parameter => arguments[parameter.Parameter.Id],
         Unary unary => EvalUnary(unary),
         Binary binary => EvalBinary(binary),
-        ConvertTo conversion => Convert(Eval(conversion.Value)!, conversion.To.Display),
+        ConvertTo conversion => Converted(Eval(conversion.Value), conversion.To.Display),
         HasValue has => Eval(has.Value) != null,
         ValueOrDefault value => Eval(value.Value) ?? Default(value.Type),
         IsNaN nan => Eval(nan.Value) is float single ? float.IsNaN(single) : double.IsNaN((double)Eval(nan.Value)!),
@@ -263,6 +263,14 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         EqDefault same => Eval(same.Left)!.Equals(Eval(same.Right)),
         _ when IsVector(expression) => EvalVector(expression),
         _ => throw new InvalidOperationException("the interpreter has no case for " + expression.ToString()),
+    };
+
+    private static object? Converted(object? value, string to) => to switch
+    {
+        "int[]" => value == null ? null : value as int[] ?? throw new InvalidCastException(),
+        "global::System.Collections.Generic.List<int>" =>
+            value == null ? null : value as List<int> ?? throw new InvalidCastException(),
+        _ => Convert(value!, to),
     };
 
     // The values of a program are int, long, float, double and decimal: two of them meet in the wider type, as C# promotes them. Checked arithmetic of a program throws OverflowException where the type is integral or decimal.

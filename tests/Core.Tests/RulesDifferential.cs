@@ -229,6 +229,7 @@ internal static class RulesDifferential
         catch (InvalidOperationException) { answer = "InvalidOperationException"; }
         catch (IndexOutOfRangeException) { answer = "IndexOutOfRangeException"; }
         catch (OverflowException) { answer = "OverflowException"; }
+        catch (InvalidCastException) { answer = "InvalidCastException"; }
         catch (ArgumentException exception) { answer = "ArgumentException:" + exception.GetType().Name; }
         return new Differential.Outcome(answer, string.Join(" ", trace));
     }

@@ -108,8 +108,21 @@ public static class SiteCompiler
         return [.. checks];
     }
 
-    private static IEnumerable<Stmt> OperandChecks(AnswerContext context, Operator op) =>
-        op is ConcatOp concat ? [new NullCheck(context.OperatorValue(concat.Second), "second")] : [];
+    private static Stmt Conversion(AnswerContext context, ConcatOp op)
+    {
+        var local = context.Builder.NewLocal("operand", new TypeRef(AnswerContext.SourceType(op.Class)));
+        var declared = context.Builder.DeclareLocal(local, new ConvertTo(context.OperatorValue(op.Second), local.Type));
+        context.Convert(op.Second, local);
+        return declared;
+    }
+
+    private static IEnumerable<Stmt> OperandChecks(AnswerContext context, Operator op)
+    {
+        if (op is not ConcatOp concat) return [];
+        return concat.Argument == null
+            ? [new NullCheck(context.OperatorValue(concat.Second), "second")]
+            : [Conversion(context, concat), new NullCheck(context.OperatorValue(concat.Second), "second")];
+    }
 
     private static bool TakesNoLambda(Operator op) => op is AppendOp or PrependOp or DefaultIfEmptyOp or ConcatOp;
 
