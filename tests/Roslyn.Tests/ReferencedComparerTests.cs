@@ -22,7 +22,7 @@ internal static class ReferencedComparerTests
             + "a.Concat(b).Contains(1, Fake::System.Collections.Generic.EqualityComparer<int>.Default); }",
             "Fake", Referenced);
         Harness.Require(!ConcatOperands.Moves(LastArgument(compilation), compilation.Model),
-            "a type of a referenced assembly with the name of EqualityComparer<T> was taken for the framework comparer");
+            "a type of a referenced assembly with the name of EqualityComparer<T> was taken for the framework one");
     }
 
     internal static void FrameworkComparers()
@@ -38,12 +38,16 @@ internal static class ReferencedComparerTests
                 Header + "public static class C { public static object M(int[] a, int[] b) => " + shape + "; }",
                 "Fake", Referenced);
             Harness.Require(ConcatOperands.Moves(LastArgument(compilation), compilation.Model),
-                shape + ": the default comparer of the framework did not move, with a library of the alias in the build");
+                shape + ": the default comparer of the framework did not move with a library of an alias in the build");
         }
     }
 
     private static ExpressionSyntax LastArgument(Compilations.Result compilation) =>
         compilation.Tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
-            .First(i => i.ArgumentList.Arguments.Count >= 1 && i.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: "Contains" or "Order" })
+            .First(IsComparing)
             .ArgumentList.Arguments[^1].Expression;
+
+    private static bool IsComparing(InvocationExpressionSyntax call) =>
+        call.ArgumentList.Arguments.Count >= 1
+        && call.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: "Contains" or "Order" };
 }
