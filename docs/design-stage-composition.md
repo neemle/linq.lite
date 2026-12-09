@@ -1503,14 +1503,15 @@ proved by counted queries as in LINQ-143, and it needs nothing of the lead rule:
 code says today. `ConcatFold` folds N operands with locals and one array of the live views and every answer of
 `ConcatAnswers`, `ConcatCopies` and `ConcatStream` loops over that array, so the emitted code is linear in N and the same for any
 N; the only things in Core that depend on N are the constant of `ConcatRules.Check` and the parameters of the helper (one per
-operand, with a limit of 255 parameters of a C# method that the other parameters share). What is not linear is the read in the
+operand, so that the number of parameters of a method, which the other parameters share, bounds the run; a probe of the compiler
+sets the safety bound before the slice is written). What is not linear is the read in the
 front: `ConcatOperands.Admitted` asks `ConcatChain.Later` for the later calls of each Concat call, so a run of N is read in
 about N squared steps, each of which queries the model (the cubic time of LINQ-140), and the bound of `PlanReader` (`Walk`)
 exists because of that. A run with a call in front of it (a lead) of two or more Concat calls stays declined by 3b-2's own scope
 (`ConcatNIterator` over a head that is no collection), so S4 does not widen it. Scope of S4, then: (1) the read of the run is one
 iterative pass over the steps, the later arguments of the whole run are checked once and not once per Concat, no recursion that
 can overflow the stack, all through `ModelQueries`; (2) the limit of the rule and the walk bound become one explicit safety
-bound far above realistic use, derived from the limit of parameters of the helper, and a site beyond it falls back with a
+bound far above realistic use, derived from what the probe finds for the parameters of the helper, and a site beyond it falls back with a
 warning diagnostic that names the site and the reason (suppressible, not an error; a new reporting path in the host, next to the
 report of fallback reasons); (3) benchmark rows for runs of a few lengths (a run of four, of thirty, of sixty) with ratio at
 most 1.00 on bytes and Ir, and the corpus rows of the run at those lengths. Its rows: `ConcatRunLinear` (Roslyn.Tests: the total
