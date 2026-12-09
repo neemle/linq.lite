@@ -1065,7 +1065,7 @@ families; C: SelectMany, joins, GroupBy, ordering; B: the Runtime types and the 
 | 3a-3 | the measured consumer-shape example of 3.3: a hosted benchmark example per shape (state machine, inline duplicate, local function) in the benchmark job (the demo family `append/prepend consumer shapes`, `linq-runner bench`), callgrind `Ir` and allocation against the old emission and plain LINQ, and the recorded choice (3.3: the local function sink for flat parts; arrays read by index in `Phases` is the next change) | | 3a-2 | A |
 | 3a-4 | the recorded choice of 3.3 in `ProducerFold`: a `Phases` of flat parts (no `DefaultIfEmpty`, no Take bound, no `ElementAt` index) is folded as one loop per part with the consumer once as a local function (`SinkFunction`, `SinkReturn`, `CallSink`), and the array leaf of a `Phases` or a `DefaultIfEmpty` whose static type is `T[]` is read by index; the benchmark row `append-prepend-count` is held to its hand-written twin `shape-local-function` by the instruction gate (`// tracks`) | none: it changes how the existing Phases are lowered | 3a-3 | A |
 | 3b | `Concat2`/`ConcatN` over arrays, `List<T>` and sealed `IList<T>` as first sequence and operands, with no other operator in the chain: the `IsEmptyArray` forms (a fold of the operands with locals, an array of the live operands only when two or more remain), the overrides of `Concat.SpeedOpt.cs` (`GetCount`, `ToArray`, `PreallocatingToArray`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `Contains`, `ConcatIterator.ToList`) for Count, Any, First, Last, ElementAt, Contains, ToArray and ToList, the terminal over the operand that `Concat` returns as it is, and `LongCount` as the enumerator walk of `ConcatIterator.MoveNext` (the enumerator is held until the next part replaces it: the part's `Dispose` that throws, or a next `GetEnumerator` that throws, leaves the old one to be disposed again; a part left early is disposed once); a derived `List<T>` is read through `IEnumerable<T>` like every part that is not an array; every later argument of the chain (a terminal argument, a later operand), and an operand that is not the first call's, move across the `Concat` call only when it is a lambda or a pure operand (`OperandPolicy`) that cannot throw or convert: no user-defined conversion, a cast only of `null` or an implicit one, and the static `Default` of `EqualityComparer<T>` and `Comparer<T>`; the operand of the first call may be any expression when every later argument qualifies; the old planner declines such a chain by the same test (`QueryPlanner.TryRewriteCore`), so the site stays on `System.Linq`, which also holds for a chain whose later arguments are constants, `nameof`, `typeof`, arithmetic or a `Take(Limit)` style expression after a `Concat`: a known limit of this row, equal to `System.Linq` and left to a follow-up | `ConcatTerminals`, `ConcatManyTerminals` | 3a-4 | A |
-| 3b-2 | `Where` and `Select` in front of exactly one `Concat` (section 10.3b): the first operand is an iterator class (`ArrayWhereIterator`, `ListWhereIterator`, the two WhereSelect classes, `ArraySelectIterator`, `ListSelectIterator`, `IListSelectIterator`) that `Concat2Iterator` asks for its cheap count, `TryGetFirst`, `TryGetLast`, `Contains` or its enumerator; the `IsEmptyArray` forms of the lead and of the operand; every terminal row 3b registers; the guard of `TryRewriteCore` also checks the operand of a Concat that has a call before it | `StageTerminals`; the `List<T>` and sealed `IList<T>` branches of the Concat arm of `SelectStageTerminals` | 3b | A |
+| 3b-2 | `Where` and `Select` in front of exactly one `Concat` (section 10.3b): the first operand is an iterator class (`ArrayWhereIterator`, `ListWhereIterator`, the two WhereSelect classes, `ArraySelectIterator`, `ListSelectIterator`, `IListSelectIterator`) that `Concat2Iterator` asks for its cheap count, `TryGetFirst`, `TryGetLast`, `Contains` or its enumerator; the `IsEmptyArray` forms of the lead and of the operand; every terminal row 3b registers; a Concat operand that is a cast of a pure expression is converted in the helper, at the point where the BCL evaluates it (10.3b, carry-in 2); the operand check of the front is one pass over the operand (carry-in 3) | `StageTerminals`; the `List<T>` and sealed `IList<T>` branches of the Concat arm of `SelectStageTerminals` | 3b | A |
 | 3b-3 | the family of a sealed collection that is no `IList<T>` (`UserSealedCollectionSource`, `IEnumerableSelectIterator` over it), derived once for every registered operator, with a runtime that logs its members | what `AppendTerminals`, `SelectAppendTerminals`, `DefaultTerminals` and `SelectStageTerminals` still serve | 3b-2 | A |
 | 4 | `Skip`, `Take`, `Take(Range)`, **`TakeLast`** (the whole `TakeRangeFromEndIterator` rule: the count of a countable source, the queue otherwise; `TryRewriteListPartition` and `PartitionWindow` handle `TakeLast` runs over arrays and lists, so it must be registered before they go), `IListSkipTake`, `IEnumerableSkipTake`, skip-take select, hooks on every registered node, the `Index` overloads of `ElementAt` | `WindowConcatTerminals`, `TryRewriteListPartition` and its terminals, the range and `ElementAt(Index)` blocks | 3b | A |
 | 5 | `Range`, `Repeat`, `Empty`, `RangeSelect` | `RangeTerminals` | 4 | A |
@@ -1253,23 +1253,51 @@ with a lead to `ConcatLeadCompiler`, which writes the three programs of item 1; 
 - `ArrayBuilder.ToArray(extra)` needs no change: its unchecked sum of two non-negative ints is negative when it
   overflows and `new T[negative]` throws the same `OverflowException` with the same message as the `checked` sum of
   `Concat.SpeedOpt.cs` 77 (probe). The other sums (Count, Any, the capacity of ToList) are checked in the rule.
-- The Roslyn side reads these chains already; its changes are the guard and the hardening below.
+- The Roslyn side reads these chains already. Row 3b-2a (PR #98, merged as c37001d) landed the guard and the hardening that
+  this section describes; the changes of this row on that side are the carry-ins below.
 
-**The guard of the old planner.** `TryRewriteCore` calls `ConcatLaterArgumentsMove`, which checks the arguments after
-the first Concat and not the operand of that Concat when a call comes before it. The old arms that remain after this
-row (the `SelectStageTerminals` arm of a sealed collection that is no `IList<T>`, `WindowConcatTerminals`) pass that
-operand as a helper argument, so `a.Select(f).Concat(Make()).ToArray()` runs `Make()` before a null `a` throws. The
-guard moves into the Roslyn front as one function over the steps (`ConcatOperands.StepsMove`) and also checks the
-operand of a Concat that has a call before it: a lambda, a pure operand, or a deferred chain over one (the old loop's
-`LazyOperand`, which the front never claims).
+**The guard of the old planner and the hardening (landed in row 3b-2a, PR #98, merge c37001d).** `TryRewriteCore` called
+`ConcatLaterArgumentsMove`, which checked the arguments after the first Concat and not the operand of that Concat when a call
+came before it. The old arms that remain after this row (the `SelectStageTerminals` arm of a sealed collection that is no
+`IList<T>`, `WindowConcatTerminals`) pass that operand as a helper argument, so `a.Select(f).Concat(Make()).ToArray()` ran
+`Make()` before a null `a` threw. The guard is now one function over the steps (`ConcatOperands.StepsMove`) and also checks the
+operand of a Concat that has a call before it: a lambda, a pure operand, or a deferred chain over one that is harmless (no cast
+that can throw, no user-defined conversion). The same PR landed the framework test of the default comparer (the type the
+compilation resolves from its own references, never a name or a key token), `ConcatLimit` with the early refusal of a run of
+`ConcatLimit.Most` or more Concat calls inside the walk of `PlanReader`, and the rename of `Terms.Take` to `Terms.CheckedMinus`.
+After it, an operand that is a cast of a pure expression (`(int[])o`) behind a call is declined, which loses the sites that the
+old arms compiled; carry-in 2 gives them back in order.
 
-**Hardening that rides with the guard (LINQ-133 A, LINQ-140, LINQ-141).** `ConcatOperands.IsDefaultComparer` requires
-a symbol with no source location, the idiom of `OperandPolicy` for a framework collection, so a source-declared
-look-alike of `EqualityComparer<T>` is not admitted. `PlanReader` counts the Concat calls of a unit before it admits
-one and refuses a run of `ConcatLimit.Most` or more (the 31 that Core already uses) with the reason Core gives: the
-admission walks every later call of the chain for each Concat call, which is about cubic (a probe: 1000 calls took
-14 s, 2000 took 103 s). `Terms.Take`, a checked subtraction, is renamed `Terms.CheckedMinus` so that it does not read
-as the LINQ operator.
+**Carry-ins of row 3b-2b from the review of row 3b-2a.**
+
+1. The limits in `ConcatRunTests` (`RunLimit`, `RunLimitStatic`) say 30 and 31; they become `ConcatLimit.Most - 1` and
+   `ConcatLimit.Most`, so that no literal outlives the constant.
+2. An operand that is a cast of a pure expression to an array, a `List<T>` or a sealed `IList<T>` (`(int[])o`) is evaluated by
+   the BCL after the calls in front of the Concat have checked their arguments, and a cast that fails throws
+   `InvalidCastException` there, so it cannot be an argument evaluated when the helper is called (the helper would throw it
+   before `Where` throws `ArgumentNullException` for a null source), and it is not hoisted. The helper takes the pure
+   expression inside the cast (`o`) as its parameter, typed as that expression is, and converts it itself: `ConcatOp` carries
+   the type of the argument (`Argument`, null when the operand is passed as it is); `SiteCompiler.Declare` writes, in the place
+   of the check of that operand, the declaration of a local that is the conversion of the parameter followed by the check of
+   `second` on the local, and `AnswerContext.OperatorValue` gives the local. So the order is the BCL's: the null check of the
+   source, the null check of each lambda of the calls in front, then the cast (a null converts to null), then the null check
+   of `second`. The front admits the cast when the cast is a reference conversion that is not user-defined, the expression in
+   it is pure, and its type is no type that the rules decline; every other cast stays refused (a user-defined explicit
+   conversion runs code, a cast inside a deferred chain, `((int[])o).Select(f)`, stays refused with the lazy rule). The
+   later arguments of the chain keep the rule of `Moves`, which refuses a cast that can throw.
+3. LINQ-143. The operand check of a Concat behind a call, `Moves(a) || LazyOperand(a) && Harmless(a)`, takes about 5 s for
+   a lazy operand of 400 `Where` calls and 25 s for 1000 (a probe on the head of row 3b-2a: `LazyOperand` takes 80 ms for 400
+   and `Moves` nothing, the rest is `Harmless`). The cost is the conversion query that `Harmless` makes for every
+   expression node under the operand: about the depth of the chain per node on the calls, the member accesses and the method
+   names (1.2 s, 2.1 s, 5.4 s and 25 s for 100, 200, 400 and 1000 calls), while the nodes inside the lambdas cost nothing
+   more once those are bound. The check becomes one pass over the receivers of the chain, iterative, that asks no
+   conversion of a node that cannot hold one that matters: for each call the framework symbol and the name are checked once,
+   a lambda argument is not entered (its body runs when the BCL runs it, in the same order), another argument is checked by
+   the same rule, and the root, the one expression of the operand that is not the result of a framework LINQ call, is
+   checked by `Moves`. The interior nodes are results of framework LINQ calls, typed `IEnumerable<T>`, so no conversion of
+   theirs can be user-defined. A test builds an operand of a thousand calls and fails on a time limit that the quadratic
+   form exceeds by an order of magnitude; the chain length is an input of the row, not a pinned count. LINQ-144 (the cost
+   of a chain of 3000 `Where` calls that no Concat is in) is not part of this row.
 
 **Old arms, read against the code and the hosted per-site report of the main run before this row.**
 
@@ -1289,26 +1317,32 @@ as the LINQ operator.
 
 The PR text lists the guard clauses of the two files and the corpus rows that cover each (`10.1`).
 
-**Tests, red before green.** The row lands as two PRs and 3b-2b is opened only after 3b-2a has merged.
+**Tests, red before green.** The row landed as two PRs. 3b-2a (PR #98, merge c37001d) carried the guard, the hardening and the
+rows that hold them: characterization rows green on main and shown red under named mutants, rows red by construction pushed
+alone (the corpus case of the operand order, the guard behind calls, the look-alike comparer, the long run), then the fixes; its
+review added rows for a reference cast behind a call, for a look-alike comparer in a referenced assembly, signed or not, for the
+limit at the rule and for the walk that stops at the limit.
 
-3b-2a, three commits in this order. (1) Green on main, characterization: the old guard moves unchanged into
-`ConcatOperands.StepsMove` with the rows that describe today's behaviour (P2a); `ConcatStageMoves` (P1) and `NullsMany`
-(P3), which pass on main and are each shown red under their named mutants in a local run recorded in the PR; the rename.
-(2) Red by construction, pushed alone so that the hosted run shows it: the corpus rows of the operand order (C1, red on
-the hosted corpus because the old guard does not look at the operand), the rows of the widened guard (P2b), the
-look-alike
-comparer (P4, LINQ-141) and the long run (P5, LINQ-140, red after its 10 s timeout). (3) The fixes: the widened guard,
-the framework test of `IsDefaultComparer`, the early refusal in `PlanReader`; every row of (2) turns green.
+3b-2b, in this order. (0) This note goes to the LIGHT review before any test. (1) The feature tests, which must fail on hosted CI
+on the code of main (the plans are out of scope, so each row names the reason it fails with): `ConcatLeadPlans`
+(Roslyn.Tests: a `Where` or `Select` run before one Concat is read as a plan with the lead operators and a Concat in the outer
+unit, for each terminal; each declined shape of the scope above is out of scope with its reason), `ConcatCastOperand`
+(Roslyn.Tests: the cast of a pure expression to an array, a `List<T>` or a sealed `IList<T>` is read as an operand that
+carries the type of its argument, a user-defined explicit conversion, a cast of an impure expression and a cast inside a
+deferred chain are refused), `LazyOperandLinear` (Roslyn.Tests: an operand of a thousand calls is checked within a time limit);
+`ConcatLeadDifferential` and `ConcatLeadFailures` (Core.Tests: every lead class by operand class by terminal by data, empty
+arrays and lists included, the answer and the trace equal to `System.Linq`, with the rows `ListLeadMutatedByLambda`,
+`ListSpanElementReplaced` and the sealed `List<T>` subclass fixture, a throwing lambda, null operands, counts that overflow,
+the disposal of a sealed `IList<T>` lead, the three programs of item 1) and `ConcatLeadOrder` (Core.Tests: the order of the
+null checks, the cast and the lambdas); the corpus cases `concat-after-stages.cs` (the matrix: it passes on main, because the
+old arms are exact and everything else falls back to the BCL, and it holds the rule to them) and the existing
+`concat-after-stage-cast-operand.cs`, whose valid-cast rows must turn from Fallback to Compiled while the failing-cast rows
+stay equal to `System.Linq`. The rows that pass on main are said so in the PR, with the evidence; a row that fails on main
+is read from the hosted job log, per row, with the failing text. (2) The rule, the deletions and the benchmark rows; every row
+of (1) turns green, and each carries the mutant that turns it red again.
 
-3b-2b: the feature tests first (red: the plans are out of scope), then the rule, the deletions and the benchmark rows.
-The corpus matrix of this PR (F4) passes on main, because the old arms are exact; it holds the rule to them.
-
-Rows: `ConcatStageMoves` and `ConcatLeadPlans` (Roslyn.Tests); `ConcatStepsMove` (Roslyn.Tests); `NullsMany`,
-`ConcatLeadDifferential`, `ConcatLeadFailures` (Core.Tests, with the rows `ListLeadMutatedByLambda`,
-`ListSpanElementReplaced` and the sealed `List<T>` subclass fixture, the last two with the fixtures and event lists
-of the note
-on LINQ-100); `DefaultComparerLookAlike`, `LongConcatRun` (Roslyn.Tests); corpus `concat-after-stage-operand-order.cs`
-and `concat-after-stages.cs`. Each row names its mutant, the mutated step and the input that fails in the note.
+Each row names its mutant, the mutated step and the input that fails in the note on LINQ-100; a text that quotes a count
+quotes it from the run, and no test pins a count, a size or a snapshot.
 
 **Notices.** `THIRD-PARTY-NOTICES.md` names the new Core files and drops the deleted file in the same PR.
 
