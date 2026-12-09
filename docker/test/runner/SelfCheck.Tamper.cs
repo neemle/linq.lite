@@ -39,12 +39,6 @@ internal static partial class SelfCheck
         ("third container", (_, second, all) => all.Add(second.ToList())),
     ];
 
-    private static bool FlagIs(List<string> run, string flag, string value)
-    {
-        var at = Enumerable.Range(0, Math.Max(run.Count - 1, 0)).Where(i => run[i] == flag).ToList();
-        return at.Count > 0 && at.All(i => run[i + 1] == value);
-    }
-
     private static bool HasMount(List<string> run, string suffix) =>
         run.Any(a => a.EndsWith(suffix, StringComparison.Ordinal));
 
@@ -57,6 +51,7 @@ internal static partial class SelfCheck
             found.Add("the stage container lacks a read-only source or tool");
         if (first.Contains("verdict")) found.Add("the verdict is computed in the first container");
         if (!first.Contains("stage")) found.Add("the first container does not run the stage");
+        found.AddRange(OptionViolations(first).Select(v => "the stage container: " + v));
         return found;
     }
 
@@ -68,8 +63,7 @@ internal static partial class SelfCheck
         if (!HasMount(second, "dst=/results,readonly")) found.Add("the results mount of the checker is not read-only");
         if (!HasMount(second, "dst=/tool,readonly")) found.Add("the tool mount of the checker is not read-only");
         if (second.Count(a => a == "--mount") != 2) found.Add("the checker container does not have exactly two mounts");
-        found.AddRange(ConstantFlags.Where(f => !FlagIs(second, f.Flag, f.Value))
-            .Select(f => $"the checker container lacks {f.Flag} {f.Value}"));
+        found.AddRange(OptionViolations(second).Select(v => "the checker container: " + v));
         if (!second.Contains(Pin.ImageRef)) found.Add("the checker container is not the pinned image");
         if (!second.Contains("verdict") || !second.Contains(verdictWord) || second.Contains("stage"))
             found.Add("the second container does not run the verdict");
@@ -110,6 +104,7 @@ internal static partial class SelfCheck
         if (Occurrences(project, ToolMarker) != 1 || Occurrences(project, CheckerMarker) != 1)
             found.Add("a marker text appears outside its one marker call");
         if (project.Contains("Console.", StringComparison.Ordinal)) found.Add("the payload writes console output");
+        if (Occurrences(project, "refused = true") != 1) found.Add("the refusal flag is set outside its one catch");
         if (project.Contains("/root/.local/share/dotnet/runfile", StringComparison.Ordinal))
             found.Add("the checker cache path is hard-coded");
         if (!project.Contains(DiscoveryTest, StringComparison.Ordinal))

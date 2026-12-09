@@ -11,8 +11,14 @@ internal static partial class SelfCheck
 
     private const string OutputMount = "type=bind,src=\"$PWD/artifacts/runner\",dst=/out";
 
-    private static readonly Regex PlantingPart =
-        new(@"^SelfCheck(\.(Aot|Engine|Entry|Static|Tamper|Verdict))?\.cs$");
+    private static readonly string[] V1Planters =
+    [
+        "docker/test/runner/SelfCheck.Aot.cs", "docker/test/runner/SelfCheck.Entry.cs",
+        "docker/test/runner/SelfCheck.Static.cs",
+    ];
+
+    private static readonly string[] PinPlanters =
+        ["docker/test/runner/SelfCheck.Engine.cs", "docker/test/runner/SelfCheck.Static.cs"];
 
     private static readonly Regex ImageVerb =
         new(@"docker (build|buildx|commit|load|import)\b|""(build|buildx|commit|load|import)""");
@@ -67,6 +73,21 @@ internal static partial class SelfCheck
         return exact ? [] : ["bootstrap mounts are not exactly the runner sources (read-only) and the output"];
     }
 
+    private static string CanonicalBootstrap(string runtime) =>
+        "mkdir -p artifacts/runner && docker run --rm --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 "
+        + "--memory 4g --user \"$(id -u):$(id -g)\" -e HOME=/tmp -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 "
+        + "--mount type=bind,src=\"$PWD/docker/test/runner\",dst=/src,readonly "
+        + "--mount type=bind,src=\"$PWD/artifacts/runner\",dst=/out "
+        + $"mcr.microsoft.com/dotnet/sdk:{PinnedSdk}@sha256:{PinnedDigest} dotnet publish /src -c Release -r "
+        + runtime + " --self-contained -p:PublishSingleFile=true --artifacts-path /tmp/a -o /out";
+
+    private static IEnumerable<string> GrammarViolations(string line)
+    {
+        var runtime = Regex.Match(line, @"-r ([a-z0-9]+(?:-[a-z0-9]+)*) --self-contained");
+        var canonical = runtime.Success && line == CanonicalBootstrap(runtime.Groups[1].Value);
+        return canonical ? [] : ["the bootstrap is not the closed canonical command (extra or changed arguments)"];
+    }
+
     private static IEnumerable<string> NetworkViolations(string line) =>
         Regex.Matches(line, @"(?<=\s)--net(?:work)?(?:=|\s+)\S+")
             .Select(m => $"bootstrap sets a network option ({m.Value}); it uses the default network on purpose");
@@ -85,6 +106,7 @@ internal static partial class SelfCheck
             .Select(t => "bootstrap contains " + t));
         found.AddRange(MountViolations(line));
         found.AddRange(NetworkViolations(line));
+        found.AddRange(GrammarViolations(line));
         return found;
     }
 
@@ -171,23 +193,38 @@ internal static partial class SelfCheck
         };
     }
 
+    private static IEnumerable<KeyValuePair<string, string>> AllBootstrapMutants(string readme) =>
+        BootstrapMutants(readme).Concat(NetworkMutants(readme)).Concat(OptionMutants(readme));
+
+    private static void WorkflowBootstrapCase()
+    {
+        var path = Path.Combine(root, ".github", "workflows", "ci.yml");
+        if (!File.Exists(path)) { Skip("workflow bootstrap lines: no ci.yml in this checkout"); return; }
+        var lines = File.ReadAllLines(path).Select(l => l.Trim()).Where(IsBootstrapLine).ToList();
+        Require(lines.Count > 0, "the workflow has no bootstrap command line");
+        foreach (var line in lines)
+            Require(GrammarViolations(line).Count() == 0, "a workflow bootstrap line is not the canonical command");
+    }
+
     private static void BootstrapCases(string readme)
     {
-        foreach (var (name, text) in BootstrapMutants(readme).Concat(NetworkMutants(readme)).Concat(OptionMutants(readme)))
+        foreach (var (name, text) in AllBootstrapMutants(readme))
             Require(BootstrapViolations(text).Count != 0, $"bootstrap mutant [{name}] accepted");
+        WorkflowBootstrapCase();
         Pass(
             "README V1 over fenced command lines (planted violations flagged, prose not) and the bootstrap command "
             + "checked textually, with a mutant per rule");
     }
 
-    private static bool ScannedByV1(string relative) => !PlantingPart.IsMatch(Path.GetFileName(relative));
+    private static bool ScannedByV1(string relative) => !V1Planters.Contains(relative);
 
-    private static bool ScannedForPins(string relative) =>
-        !Path.GetFileName(relative).StartsWith("SelfCheck", StringComparison.Ordinal);
+    private static bool ScannedForPins(string relative) => !PinPlanters.Contains(relative);
+
+    private static string Relative(string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
 
     private static Dictionary<string, string> RunnerSources() =>
         Directory.EnumerateFiles(Path.Combine(root, "docker", "test", "runner"), "*.cs", SearchOption.AllDirectories)
-            .Where(p => ScannedForPins(p)
+            .Where(p => ScannedForPins(Relative(p))
                 && !p.EndsWith("DockerStub.cs", StringComparison.Ordinal))
             .ToDictionary(p => p, File.ReadAllText);
 
@@ -266,7 +303,7 @@ internal static partial class SelfCheck
     private static Dictionary<string, string> ScannedSources() =>
         Directory.EnumerateFiles(Path.Combine(root, "docker", "test", "runner"), "*.cs", SearchOption.AllDirectories)
             .Where(p => !p.Contains("/tools/", StringComparison.Ordinal)
-                && ScannedByV1(p)
+                && ScannedByV1(Relative(p))
                 && !p.EndsWith("Tripwire.cs", StringComparison.Ordinal)
                 && !p.EndsWith("Aot.cs", StringComparison.Ordinal)
                 && !p.EndsWith("DockerStub.cs", StringComparison.Ordinal)

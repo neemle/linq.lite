@@ -159,35 +159,55 @@ internal static partial class SelfCheck
         return tree;
     }
 
-    private static string? EnvironmentValue(List<string> run, int i)
+    private static readonly HashSet<string> FlagOptions = ["--rm", "-i"];
+
+    private static readonly HashSet<string> ValueOptions =
+        ["--network", "--pull", "--cap-drop", "--security-opt", "--pids-limit", "--memory", "--env", "--mount"];
+
+    private static (string Name, string? Inline) SplitOption(string token)
     {
-        if (run[i] is "-e" or "--env") return i + 1 < run.Count ? run[i + 1] : string.Empty;
-        if (run[i].StartsWith("--env=", StringComparison.Ordinal)) return run[i]["--env=".Length..];
-        if (!run[i].StartsWith("-e", StringComparison.Ordinal) || run[i].StartsWith("--", StringComparison.Ordinal))
-            return null;
-        return run[i][2..];
+        if (token.StartsWith("--", StringComparison.Ordinal) && token.Contains('='))
+            return (token[..token.IndexOf('=')], token[(token.IndexOf('=') + 1)..]);
+        if (token.StartsWith("-e", StringComparison.Ordinal) && token.Length > 2 && token[1] == 'e')
+            return ("-e", token[2..]);
+        return (token, null);
     }
 
-    private static IEnumerable<string> EnvironmentViolations(List<string> run)
+    private static string CanonicalOption(string name) =>
+        name switch { "--net" => "--network", "-e" => "--env", _ => name };
+
+    private static (List<(string Name, string Value)> Options, List<string> Problems) ParseOptions(List<string> run)
     {
-        var imageAt = run.IndexOf(Pin.ImageRef);
-        var options = Enumerable.Range(0, imageAt < 0 ? run.Count : imageAt).ToList();
-        foreach (var i in options.Where(i => run[i].StartsWith("--env-file", StringComparison.Ordinal)))
-            yield return "environment file option, which cannot be inspected: " + run[i];
-        foreach (var i in options)
+        var options = new List<(string Name, string Value)>();
+        var problems = new List<string>();
+        for (var i = 1; i < run.Count && run[i].StartsWith('-'); i++)
         {
-            var value = EnvironmentValue(run, i);
-            if (value != null && !Regex.IsMatch(value, "^DOTNET_[A-Z_]+=."))
-                yield return "environment variable outside the allowlist: " + value.Split('=')[0];
+            var (raw, inline) = SplitOption(run[i]);
+            var name = CanonicalOption(raw);
+            if (FlagOptions.Contains(name) && inline == null) options.Add((name, string.Empty));
+            else if (ValueOptions.Contains(name))
+                options.Add((name, inline ?? (i + 1 < run.Count ? run[++i] : string.Empty)));
+            else problems.Add("option outside the closed list: " + run[i]);
         }
+        return (options, problems);
+    }
+
+    private static IEnumerable<string> OptionViolations(List<string> run)
+    {
+        var (options, problems) = ParseOptions(run);
+        foreach (var problem in problems) yield return problem;
+        foreach (var (flag, value) in ConstantFlags)
+            if (!options.Where(o => o.Name == flag).Select(o => o.Value).SequenceEqual([value]))
+                yield return $"{flag} is missing, repeated or not {value}";
+        foreach (var (_, value) in options.Where(o => o.Name == "--env"))
+            if (!Regex.IsMatch(value, "^DOTNET_[A-Z_]+=."))
+                yield return "environment variable outside the allowlist: " + value.Split('=')[0];
     }
 
     private static List<string> ContainerViolations(List<string> run)
     {
-        var found = ConstantFlags.Where(f => !FlagIs(run, f.Flag, f.Value))
-            .Select(f => $"{f.Flag} is missing or not {f.Value}").ToList();
+        var found = OptionViolations(run).ToList();
         if (!run.Contains(Pin.ImageRef)) found.Add("the container does not use the pinned reference");
-        found.AddRange(EnvironmentViolations(run));
         return found;
     }
 
@@ -233,7 +253,8 @@ internal static partial class SelfCheck
         run.Insert(run.IndexOf(Pin.ImageRef), "TOKEN=1");
     }
 
-    private static void ConflictingNetwork(List<string> run) => run.Insert(run.IndexOf("--network") + 2, "--network=host");
+    private static void ConflictingNetwork(List<string> run) =>
+        run.Insert(run.IndexOf("--network") + 2, "--network=host");
 
     private static void InsertBeforeImage(List<List<string>> calls, params string[] tokens)
     {

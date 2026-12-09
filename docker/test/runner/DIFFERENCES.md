@@ -162,13 +162,14 @@ because agreeing counters or a bare list of libraries are no evidence of a test 
 
 ### What the verdict proves
 
-The verdict proves that the evidence the first container left (TRX, console summary, assembly list) is internally consistent and was not changed after the first container finished. It does not prove that any test ran: every input of the cross-check is produced by project-controlled code in the first container, so a program that executes no test and writes a coherent passing TRX, summary and assembly name keeps `unit` green. The self-check characterizes this (`KnownLimitHollowProgramStaysGreen`). Proving execution needs the tests to run under a harness the runner owns, which is not designed.
+The verdict proves that the evidence the first container left (TRX, console summary, assembly list) is internally consistent and that the checker container read it without write access (read-only mounts). It does not detect a replacement of that evidence on the host between the two containers: no digest is taken at the end of the first container. It does not prove that any test ran: every input of the cross-check is produced by project-controlled code in the first container, so a program that executes no test and writes a coherent passing TRX, summary and assembly name keeps `unit` green. The self-check characterizes this (`KnownLimitHollowProgramStaysGreen`). Proving execution needs the tests to run under a harness the runner owns, which is not designed.
 
 The `LINQ12-TAMPER-OBSERVED` marker lines of the tamper fixture are a self-report: project-controlled code prints them
 into output the first container controls, so they cannot be told from forged lines. The self-check requires both exact
 lines and checks the text of the fixture (each marker call stands directly after its refusal or read-back check, each
-marker text occurs once, the fixture prints no console output of its own). Those checks pin the text of the fixture;
-they say nothing about which branch ran.
+marker text occurs once, the refusal flag is set in one place only, the fixture prints no console output of its
+own). Those checks pin the text of the fixture; they say nothing about which branch ran, and a refusal flag set by
+other means than that one catch is rejected only as text.
 
 ## Added beyond the shell runner
 

@@ -32,14 +32,7 @@ internal static partial class SelfCheck
 
     private static void Skip(string text) { skipped++; Console.WriteLine("SKIP: " + text); }
 
-    private static readonly List<string> reds = [];
-
-    private static void Require(bool condition, string message)
-    {
-        if (condition) return;
-        reds.Add(message);
-        Console.WriteLine("RED: " + message);
-    }
+    private static void Require(bool condition, string message) { if (!condition) throw new Failure(message); }
 
     [DllImport("libc")] private static extern int kill(int pid, int signal);
 
@@ -102,6 +95,9 @@ internal static partial class SelfCheck
 
     private static void RegistryGuard(List<(Slice Slice, int Order, string Name)> found, List<string> malformed)
     {
+        var problems = RegistryProblems(found)
+            .Concat(malformed.Select(m => m + " is not a static parameterless void")).ToList();
+        if (problems.Count > 0) throw new Failure("case registry: " + string.Join("; ", problems));
     }
 
     private static bool Failed(Action action)
@@ -120,6 +116,7 @@ internal static partial class SelfCheck
     {
         var problems = found.GroupBy(f => f.Name).Where(g => g.Count() > 1)
             .Select(g => $"{g.Key} is registered more than once").ToList();
+        problems.AddRange(found.Where(f => !Enum.IsDefined(f.Slice)).Select(f => $"{f.Name} is in an undefined slice"));
         foreach (var (slice, names) in ExpectedCases)
         {
             var actual = found.Where(f => f.Slice == slice).OrderBy(f => f.Order)
@@ -166,6 +163,7 @@ internal static partial class SelfCheck
         var before = full ? Snapshot() : string.Empty;
         try
         {
+            RegistryGuard(Discovered(), MalformedCases(typeof(SelfCheck)));
             if (slice != Slice.Verdict) { Core_(); Registered(Slice.Core); }
             if (slice == Slice.Verdict) { EngineVerdict(); Registered(Slice.Verdict); }
             if (full)
@@ -177,7 +175,6 @@ internal static partial class SelfCheck
                 Require(Snapshot() == before, "host tree changed");
                 Pass("host tree unchanged");
             }
-            if (reds.Count > 0) { Console.Error.WriteLine($"FAIL: {reds.Count} red assertions"); return 1; }
             foreach (var item in Owed) Console.WriteLine("OWED: " + item);
             Console.WriteLine($"SELF-CHECK: exit 0, {assertions} assertions, {skipped} skipped, {Owed.Length} owed ({(full ? "full" : slice == Slice.Verdict ? "verdict slice, engine" : "core slice, no engine")})");
             return 0;
