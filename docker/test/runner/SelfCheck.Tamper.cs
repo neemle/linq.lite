@@ -104,7 +104,8 @@ internal static partial class SelfCheck
         if (Occurrences(project, ToolMarker) != 1 || Occurrences(project, CheckerMarker) != 1)
             found.Add("a marker text appears outside its one marker call");
         if (project.Contains("Console.", StringComparison.Ordinal)) found.Add("the payload writes console output");
-        if (Occurrences(project, "refused = true") != 1) found.Add("the refusal flag is set outside its one catch");
+        if (Occurrences(project, "refused = true") != 1)
+            found.Add("the refusal flag is assigned in more than one place of the payload text");
         if (project.Contains("/root/.local/share/dotnet/runfile", StringComparison.Ordinal))
             found.Add("the checker cache path is hard-coded");
         if (!project.Contains(DiscoveryTest, StringComparison.Ordinal))
@@ -200,7 +201,8 @@ internal static partial class SelfCheck
         foreach (var stage in new[] { "unit", "security" }) TwoContainerCase(tree, stage);
         Pass(
             "unit and security run exactly two containers, the second without the repository, with read-only results "
-            + "and tool, stdin and the same isolation (stand-in log, twelve doctored-log mutants each)");
+            + $"and tool, stdin and the same isolation (stand-in log, {ContainerMutants.Length} doctored-log "
+            + "mutants each)");
         var project = File.ReadAllText(Path.Combine(root, "docker", "test", "fixtures", "tamper", "tamper.csproj"));
         Require(PayloadFindings(project).Count == 0, "tamper payload: " + string.Join("; ", PayloadFindings(project)));
         foreach (var (name, mutated) in PayloadMutants(project))
