@@ -39,7 +39,8 @@ public static class ConcatOperands
     }
 
     private static bool IsLocalRead(ExpressionSyntax expression, SemanticModel model) =>
-        expression is IdentifierNameSyntax && model.GetSymbolInfo(expression).Symbol is ILocalSymbol or IParameterSymbol;
+        expression is IdentifierNameSyntax
+        && model.GetSymbolInfo(expression).Symbol is ILocalSymbol or IParameterSymbol;
 
     private static ExpressionSyntax Unwrapped(ExpressionSyntax expression)
     {

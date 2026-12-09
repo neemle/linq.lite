@@ -221,7 +221,8 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
                 return Fail<Operator>("the type of the operand of Concat cannot be named from the helper");
             callArguments.Add(new TextArgument((read ?? expression).ToString()));
             var argument = readType == null ? null : types.Element(readType);
-            return new ConcatOp(new ValueSlot("operand" + appended++, element), ClassOf(type, element, types), argument);
+            var slot = new ValueSlot("operand" + appended++, element);
+            return new ConcatOp(slot, ClassOf(type, element, types), argument);
         }
 
         private Operator? ReadStage(

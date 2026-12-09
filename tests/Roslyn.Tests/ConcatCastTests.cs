@@ -18,7 +18,8 @@ internal static class ConcatCastTests
 
     private static readonly string[] Refused =
     [
-        "(int[])cv", "(int[])Make()", "(int[])new int[] { e }", "(int[])w.Items", "(int[])Field"
+        "(int[])cv", "(int[])Make()", "(int[])new int[] { e }", "(int[])(object)new int[] { e }", "(int[])w.Items",
+        "(int[])Field",
     ];
 
     internal static readonly (string Name, Action Check)[] All =

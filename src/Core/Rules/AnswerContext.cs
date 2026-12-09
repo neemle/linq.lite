@@ -63,10 +63,9 @@ internal sealed class AnswerContext
 
     private readonly Dictionary<string, LocalVar> converted = [];
 
-    /// <summary>The local that holds the operand of a Concat once the helper has converted the argument it received.</summary>
     internal void Convert(ValueSlot slot, LocalVar local) => converted[slot.Name] = local;
 
-    /// <summary>The parameter that holds the value of an Append or a Prepend, or the converted operand of a Concat.</summary>
+    /// <summary>The parameter that holds the value of an Append or a Prepend.</summary>
     internal Expr OperatorValue(ValueSlot slot) =>
         converted.TryGetValue(slot.Name, out var local) ? new LocalRef(local) : new ParameterRef(values[slot.Name]);
 

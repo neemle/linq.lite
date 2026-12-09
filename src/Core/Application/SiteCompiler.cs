@@ -93,10 +93,7 @@ public static class SiteCompiler
     // The slots in plan order, and the checks the BCL runs when each operator is called: the source first, then the lambda of each call (a local function cannot be null, so the lowering drops the check of an inlined slot).
     private static ImmutableArray<Stmt> Declare(ProgramBuilder builder, AnswerContext context, QueryPlan plan)
     {
-        var checks = new List<Stmt>();
-        foreach (var op in plan.Operators.OfType<ConcatOp>().Where(o => o.Argument != null))
-            checks.Add(Conversion(context, op));
-        checks.Add(new NullCheck(context.SourceRef, FirstCheckName(plan)));
+        var checks = new List<Stmt> { new NullCheck(context.SourceRef, FirstCheckName(plan)) };
         foreach (var op in plan.Operators)
         {
             checks.AddRange(OperandChecks(context, op));
@@ -119,8 +116,13 @@ public static class SiteCompiler
         return declared;
     }
 
-    private static IEnumerable<Stmt> OperandChecks(AnswerContext context, Operator op) =>
-        op is ConcatOp concat ? [new NullCheck(context.OperatorValue(concat.Second), "second")] : [];
+    private static IEnumerable<Stmt> OperandChecks(AnswerContext context, Operator op)
+    {
+        if (op is not ConcatOp concat) return [];
+        return concat.Argument == null
+            ? [new NullCheck(context.OperatorValue(concat.Second), "second")]
+            : [Conversion(context, concat), new NullCheck(context.OperatorValue(concat.Second), "second")];
+    }
 
     private static bool TakesNoLambda(Operator op) => op is AppendOp or PrependOp or DefaultIfEmptyOp or ConcatOp;
 

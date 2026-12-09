@@ -59,6 +59,9 @@ internal static partial class Program
         Value("as-invalid-log", TakeLog());
         Outcome("element-conversion", () => Show(none!.Concat(second).Concat((int[])new int[] { loud }).Count()));
         Value("element-conversion-log", TakeLog());
+        Outcome("object-element-conversion",
+            () => Show(none!.Concat(second).Concat((int[])(object)new int[] { loud }).Count()));
+        Value("object-element-conversion-log", TakeLog());
         Outcome("user-conversion", () => Show(none!.Concat(second).Concat((int[])box).Count()));
         Value("user-conversion-log", TakeLog());
     }
