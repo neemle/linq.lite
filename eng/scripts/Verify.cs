@@ -1060,6 +1060,24 @@ try
                 "an entry name repeated in the package");
         }
     }
+    void EncodedAssetControl(string package)
+    {
+        var variant = Path.Combine(gateDirectory, "encoded-asset.nupkg");
+        File.Copy(package, variant);
+        using (var zip = ZipFile.Open(variant, ZipArchiveMode.Update))
+        {
+            using var bytes = new MemoryStream();
+            using (var input = zip.GetEntry(runtimeAsset)!.Open())
+                input.CopyTo(bytes);
+            bytes.WriteByte(0);
+            using var output = zip.CreateEntry(
+                "lib/net10.0/Neemle.LinqLite%2Edll").Open();
+            output.Write(bytes.ToArray());
+        }
+
+        Assert(ScanPackageFindings(variant).Count != 0,
+            "package accepted an encoded alias of the runtime asset");
+    }
     void RunReflectionGate()
     {
         try
@@ -1067,6 +1085,7 @@ try
             var package = ScanStageOutput();
             DuplicateAssetControl(package);
             RepeatedNameControl(package);
+            EncodedAssetControl(package);
             RuntimeAssetChangedControl();
             RuntimePlantedControl();
             MisplacedAssemblyControl(package);
@@ -1260,6 +1279,21 @@ try
             Directory.Delete(ruleDir, true);
         }
     }
+    void ParentEditorConfigControl()
+    {
+        Assert(root == "/work", "the parent editorconfig control writes above the working copy: stage container only");
+        var parent = Directory.GetParent(root)!.FullName;
+        var config = Path.Combine(parent, ".editorconfig");
+        Assert(!File.Exists(config), "test requires an unused parent .editorconfig");
+        try
+        {
+            File.WriteAllText(config,
+                "[*.cs]\ndotnet_diagnostic.IL2077.severity = none\n");
+            Assert(LoweringFiles(ConfigFiles("src/Linq.Lite")).Count != 0,
+                "an ancestor editorconfig lowering IL2077 was missed");
+        }
+        finally { File.Delete(config); }
+    }
     void ConfigurationControls()
     {
         var configurationFindings = ConfigurationFindings();
@@ -1276,6 +1310,7 @@ try
         Assert(listed.Count == 1 && listed[0].Contains("/quiet.globalconfig: ", StringComparison.Ordinal),
             "the files listed by items must give exactly the one that lowers IL2077\n" + string.Join("\n", listed));
         RuleSetBypassControl();
+        ParentEditorConfigControl();
     }
     string PlantedPath(string directory, PlantedFamily family) => Path.Combine(root, directory, family.Class + ".cs");
     string? PlantedMiss(string[] lines, string directory, PlantedFamily family)
