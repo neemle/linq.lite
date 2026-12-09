@@ -88,12 +88,9 @@ internal static partial class SelfCheck
         Require(RunRunner(stale, ["production"], staleStub).Output.Contains("stale"), "extra source file not detected");
         Pass("stale-binary check fails closed before any container starts (changed file, extra file)");
 
-        EntryCases();
-        TamperStructureChecks();
         AotChecks();
         SignalChecks();
         StaticScans();
-        ReadmeAndBootstrapChecks();
         TripwireChecks();
         WorkflowChecks();
         RestoreChecks();
@@ -216,6 +213,7 @@ internal static partial class SelfCheck
         run[run.IndexOf(Pin.ImageRef)] = Pin.ImageRef[..Pin.ImageRef.IndexOf('@')];
     }
 
+    [Case(Slice.Core, 10)]
     private static void EntryCases()
     {
         var tree = MakeLightTree("entry-tree");

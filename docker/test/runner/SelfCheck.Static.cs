@@ -11,6 +11,9 @@ internal static partial class SelfCheck
 
     private const string OutputMount = "type=bind,src=\"$PWD/artifacts/runner\",dst=/out";
 
+    private static readonly Regex PlantingPart =
+        new(@"^SelfCheck(\.(Aot|Engine|Entry|Static|Tamper|Verdict))?\.cs$");
+
     private static readonly Regex ImageVerb =
         new(@"docker (build|buildx|commit|load|import)\b|""(build|buildx|commit|load|import)""");
 
@@ -210,6 +213,7 @@ internal static partial class SelfCheck
             "pin tag drift in Pin.cs and README detected (digest and global.json mutants are in the static scan case)");
     }
 
+    [Case(Slice.Core, 30)]
     private static void ReadmeAndBootstrapChecks()
     {
         var readme = Read("docker/test/README.md");
@@ -219,16 +223,20 @@ internal static partial class SelfCheck
         PinTagDriftCases(readme);
     }
 
-    private static void StaticScans()
-    {
-        var files = Directory.EnumerateFiles(Path.Combine(root, "docker", "test", "runner"), "*.cs", SearchOption.AllDirectories)
+    private static Dictionary<string, string> ScannedSources() =>
+        Directory.EnumerateFiles(Path.Combine(root, "docker", "test", "runner"), "*.cs", SearchOption.AllDirectories)
             .Where(p => !p.Contains("/tools/", StringComparison.Ordinal)
-                && !Path.GetFileName(p).StartsWith("SelfCheck", StringComparison.Ordinal)
+                && !PlantingPart.IsMatch(Path.GetFileName(p))
                 && !p.EndsWith("Tripwire.cs", StringComparison.Ordinal)
                 && !p.EndsWith("Aot.cs", StringComparison.Ordinal)
                 && !p.EndsWith("DockerStub.cs", StringComparison.Ordinal)
                 && !p.EndsWith("Workflow.cs", StringComparison.Ordinal)
-                && !p.EndsWith("AotProof.cs", StringComparison.Ordinal)).ToDictionary(p => p, File.ReadAllText);
+                && !p.EndsWith("AotProof.cs", StringComparison.Ordinal))
+            .ToDictionary(p => p, File.ReadAllText);
+
+    private static void StaticScans()
+    {
+        var files = ScannedSources();
         files[Path.Combine(root, "docker/test/README.md")] = Read("docker/test/README.md");
         List<string> Violations(IDictionary<string, string> sources)
         {

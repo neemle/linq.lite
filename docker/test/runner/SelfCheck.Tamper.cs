@@ -176,6 +176,7 @@ internal static partial class SelfCheck
             && !TamperProven("") && !TamperProven(echoed), "a run without both markers is accepted as a proven attack");
     }
 
+    [Case(Slice.Core, 20)]
     private static void TamperStructureChecks()
     {
         var tree = MakeLightTree("tamper-tree");

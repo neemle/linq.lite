@@ -56,6 +56,25 @@ internal static partial class SelfCheck
         Pass("SIGTERM stops the running container client and removes the results directory before the runner exits 130 (also with a slow removal)");
     }
 
+    private static void TamperEngineCases(string tree)
+    {
+        UseSolution(tree, "docker/test/fixtures/tamper/tamper.csproj");
+        var tamper = Stage(tree, "unit");
+        Require(TamperProven(tamper.Output),
+            "the attack on the delivered tool or the pre-built checker was not seen to happen (a marker is missing): "
+            + Tail(tamper.Output));
+        Require(tamper.Code != 0 && tamper.Output.Contains("runner: NO-TESTS-EXECUTED or invalid/failing TRX: missing passed"), "tampered first container changed the verdict: exit " + tamper.Code + "; " + Tail(tamper.Output));
+        Pass("first-container tampering (tool overwrite refused, built checker replaced) rejected by the second-container checker");
+
+        var tamperSource = File.ReadAllText(Path.Combine(root, "docker", "test", "fixtures", "tamper",
+            "tamper.csproj"));
+        WrongCacheCase(tree, tamperSource);
+        SurvivingControlCase(tree, tamperSource);
+        Pass(
+            "a payload aimed at a wrong cache path proves nothing and fails; the offline positive control stays green "
+            + "under the same tamper");
+    }
+
     private static void WrongCacheCase(string tree, string tamperSource)
     {
         var wrongCache = Path.Combine(tree, "docker", "test", "fixtures", "tamper-wrong-cache");
@@ -117,21 +136,7 @@ internal static partial class SelfCheck
         Require(forged.Code != 0 && Regex.IsMatch(forged.Output, "NO-TESTS-EXECUTED|runner:.*mismatch"), "forged TRX with zero tests turned unit green or was rejected for an unrelated reason: " + Tail(forged.Output));
         Pass("forged TRX with zero tests rejected");
 
-        UseSolution(tree, "docker/test/fixtures/tamper/tamper.csproj");
-        var tamper = Stage(tree, "unit");
-        Require(TamperProven(tamper.Output),
-            "the attack on the delivered tool or the pre-built checker was not seen to happen (a marker is missing): "
-            + Tail(tamper.Output));
-        Require(tamper.Code != 0 && tamper.Output.Contains("runner: NO-TESTS-EXECUTED or invalid/failing TRX: missing passed"), "tampered first container changed the verdict: exit " + tamper.Code + "; " + Tail(tamper.Output));
-        Pass("first-container tampering (tool overwrite refused, built checker replaced) rejected by the second-container checker");
-
-        var tamperSource = File.ReadAllText(Path.Combine(root, "docker", "test", "fixtures", "tamper",
-            "tamper.csproj"));
-        WrongCacheCase(tree, tamperSource);
-        SurvivingControlCase(tree, tamperSource);
-        Pass(
-            "a payload aimed at a wrong cache path proves nothing and fails; the offline positive control stays green "
-            + "under the same tamper");
+        TamperEngineCases(tree);
 
         UseSolution(tree, "docker/test/fixtures/real/real.csproj");
         var real = Stage(tree, "unit");

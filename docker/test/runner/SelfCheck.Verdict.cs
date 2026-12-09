@@ -152,6 +152,7 @@ internal static partial class SelfCheck
         }
     }
 
+    [Case(Slice.Verdict, 10)]
     private static void ArmChecks()
     {
         var real = ToolDirectory("tool-arms");
@@ -274,6 +275,7 @@ internal static partial class SelfCheck
         }
     }
 
+    [Case(Slice.Verdict, 20)]
     private static void TrxChecks()
     {
         var real = ToolDirectory("tool-trx");
@@ -382,8 +384,6 @@ internal static partial class SelfCheck
         var (toolCode, _, toolError) = DockerClient.Capture(writableTool.ToArray());
         Require(toolCode != 0 && toolError.Contains("runner: checker tool is writable"), "writable tool mount accepted by the checker");
         Pass("verdict container fails closed on a writable results mount or a writable tool mount");
-        ArmChecks();
-        TrxChecks();
     }
 
     private static void EngineVerdict()
