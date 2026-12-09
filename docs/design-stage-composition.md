@@ -1317,8 +1317,10 @@ pre-change failing assertion (10.3c). The carry-ins are the content of the first
      the helper parameter has the type `Argument`. `SiteCompiler.Declare` writes, in the place of the check of that
      operand, the declaration of a local that is the conversion (`ConvertTo` to the type of the class, lowered as the C#
      cast) and the null check of `second` on the local; `AnswerContext.OperatorValue` gives the local. A null converts
-     to null and reaches the check of `second`, as in the BCL. The old planner is not touched: its guard keeps refusing
-     these casts, and they remain with the BCL where the front declines the chain.
+     to null and reaches the check of `second`, as in the BCL. The old planner keeps its guard, which keeps refusing these casts for every old arm, and the one call of that
+     guard in `TryRewriteCore` moves below `TryCompose`: the guard stood in front of the front, so it declined a site whose operand the
+     front can convert before the front saw it (found when the corpus rows passed on the skeleton), and a site that the front does
+     not take reaches the guard as before. The move is one line of the old planner, which is otherwise changed by deletion only.
    - Where it shows end to end. Until slice S3 registers the lead, no chain with a call in front of the Concat compiles
      in Core, so the compiled form of this carry-in is the later Concat of a run: `a.Concat(b).Concat((int[])o).Count()`
      is a plan of row 3b whose second Concat is not the first call. The corpus rows of S1 are of that shape; the chains
@@ -1461,7 +1463,7 @@ before the change and the text it fails with, and names the mutant that kills ea
 is labelled so and is held by a mutant instead. The texts below are the ones the current code gives (read from the sources
 at `c37001d`); the PR records the texts of the hosted log. The slices are independent except where said.
 
-**S1. The cast of a later operand, evaluated in order (3b-2b-1).** Carry-ins 1 and 2. The skeleton of group 2b is `ConcatOp.Argument`, the
+**S1. The cast of a later operand, evaluated in order (3b-2b-1).** Carry-ins 1 and 2, and the move of the guard call in `QueryPlanner.cs` (commit group 2b, in front of the skeleton). The skeleton of group 2b is `ConcatOp.Argument`, the
 admission in the front and a `Declare` that converts at the top of the checks, before the null check of the source: it compiles
 and has the wrong order, which is what the rows of 2b fail on. Files: `ConcatOperands` (the
 deferral and the `as` rule), `PlanReader.ReadConcat`, `ConcatOp` (`Argument`), `SiteCompiler.Declare`, `AnswerContext`;
