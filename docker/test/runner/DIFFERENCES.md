@@ -53,7 +53,7 @@ These are new features, not language differences.
 
 ## Differences from the design of the port
 
-- **Embedded files.** The leaf design (LINQ-66) names a closed list by extension without documentation. The binary embeds every file under `docker/test/runner/` outside `bin` and `obj`, as R4.6 words it. Editing this file, or any new file in the directory (an editor's metadata file too), makes the binary stale until the bootstrap is repeated.
+- **Embedded files.** The leaf design (LINQ-66) names a closed list by extension without documentation. The binary embeds every file under `docker/test/runner/` outside `bin` and `obj`, as R4.6 words it. Editing this file, or any new file in the directory (an editor's metadata file too), makes the binary stale until the bootstrap is repeated. The design had one exclusion list for embedding and comparing: here the build leaves out `bin` and `obj` at the top of the directory only and the comparison skips them at every depth, so a nested one that is present at build time makes that binary always stale.
 - **Project items.** Compiled: the `*.cs` files at the top of `docker/test/runner/` (default items are off, so `tools/` is not compiled in). Embedded: everything, as above. `TreatWarningsAsErrors` is not set, and the project is not in `Linq.Lite.slnx`, so no stage lints it.
 - **One binary.** The design had a second self-check binary and an output directory per runtime identifier. There is one binary, `artifacts/runner/linq-runner`: the self-check is a command of it, it acts as the docker or host-tool stand-in when started under that file name, and a bootstrap for another platform overwrites it.
 - **Checkout discovery.** The design takes the directory exactly two levels above that of the executable, without a walk. R5.2 rules that the walk is to be removed; it is still there.
@@ -62,6 +62,7 @@ These are new features, not language differences.
 - **Tool directory.** The design wanted a fresh one per container and `runner: tool delivery failed`. Both containers mount the same directory, which holds every file of `tools/`, and that message does not exist.
 - **Temporary names and rejection.** The design wanted a 128-bit exclusive name with a verified mode, and every mount-unsafe path refused before any process. See the two host-side entries above.
 - **Stopping a container.** The design had a container handle (an ID file or a name), stop, a bounded wait, then removal, also during a pull. No handle or name is used, and the rest is as under "Signals".
+- **Tripwire.** The design built the banned tokens and planted samples at run time, with an empty exemption list. `Tripwire.cs` skips the token rules for a fixed list of runner files that name the tokens, and exempts `docker/aot/Dockerfile` from the Dockerfile rule.
 - **Bootstrap block of the README.** The design asked for a marker, a statement that the shell runner stays authoritative, and a note about commas. There is no separate marker (the self-check and the tripwire find the command by its leading text), no shell runner is left to name, and the note is missing there: a checkout path with a comma breaks the `--mount` values of the bootstrap command.
 
 ## Self-check
