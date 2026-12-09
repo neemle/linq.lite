@@ -55,7 +55,11 @@ internal static class Purity
         ObjectCreationExpressionSyntax creation, INamedTypeSymbol type, ModelQueries model) =>
         creation.Initializer is not { Expressions: { Count: > 0 } expressions }
         || IsFrameworkList(type, model)
-        && expressions.All(element => element is not AssignmentExpressionSyntax && Pure(element, model));
+        && expressions.All(element => element is not AssignmentExpressionSyntax && Pure(element, model)
+            && Converts(element, type, model));
+
+    private static bool Converts(ExpressionSyntax element, INamedTypeSymbol list, ModelQueries model) =>
+        model.Classify(element, list.TypeArguments[0]) is { IsImplicit: true, IsUserDefined: false };
 
     private static bool IsFrameworkList(INamedTypeSymbol type, ModelQueries model) =>
         SymbolEqualityComparer.Default.Equals(
