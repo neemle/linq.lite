@@ -1,9 +1,7 @@
+using System.Text;
+
 namespace LinqRunner;
 
-// The self-check of the per-project test expectation (LINQ-40, TestExpectation in tools/RunnerTools.cs). Every fixture is generated here.
-// ExpectationChecks needs no engine: discovery and the rule over the TRX files, run in process on the same code the containers run, each negative with its positive control.
-// ExpectationEngine (full slice, hosted CI) runs the real verdict entry in the pinned image, because only that proves the verdict calls the rule.
-// Provenance of the case unlisted-assembly-supplies-count: LINQ-40, FULL, round 1.
 internal static partial class SelfCheck
 {
     private const string VsTestProject = "<Project Sdk=\"Microsoft.NET.Sdk\"><Target Name=\"VSTest\" /></Project>";
@@ -14,7 +12,6 @@ internal static partial class SelfCheck
     private static string NamedProject(string assemblyName, string condition = "") =>
         $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup{condition}><AssemblyName>{assemblyName}</AssemblyName></PropertyGroup><Target Name=\"VSTest\" /></Project>";
 
-    // A tree as the unit stage sees it after the tests: the solution, the project files and the restore result of each project that has one.
     private static string ExpectationTree(string name, params (string Project, string Xml, string? Assets)[] projects)
     {
         var tree = FreshDirectory(name);
@@ -25,7 +22,6 @@ internal static partial class SelfCheck
             File.WriteAllText(Path.Combine(directory, project + ".csproj"), xml);
             if (assets != null) File.WriteAllText(Path.Combine(directory, "obj", "project.assets.json"), assets);
         }
-        // One entry sits in a solution folder and is written with backslashes.
         var entries = projects.Select((p, i) => i == 1 ? $"<Folder Name=\"/f/\"><Project Path=\"tests\\{p.Project}\\{p.Project}.csproj\" /></Folder>" : $"<Project Path=\"tests/{p.Project}/{p.Project}.csproj\" />");
         File.WriteAllText(Path.Combine(tree, "Linq.Lite.slnx"), "<Solution>" + string.Concat(entries) + "</Solution>");
         return tree;
@@ -55,7 +51,6 @@ internal static partial class SelfCheck
 
     private static string TargetFile(string target) => $"<Project><Target Name=\"{target}\" /></Project>";
 
-    // A listed sibling, a project with neither marker, and the files of the case.
     private static string OutsideTree(string label, params (string Path, string Text)[] files)
     {
         var tree = ExpectationTree("expect-outside-" + label,
@@ -68,7 +63,6 @@ internal static partial class SelfCheck
         return tree;
     }
 
-    // Every case of a group is run before the group fails, so one red run names all of them.
     private static void CheckOutside(List<string> wrong, string label, string tree, params string[] expected)
     {
         var (found, errors) = TestExpectation.Discover(tree, "Linq.Lite.slnx");
@@ -96,14 +90,13 @@ internal static partial class SelfCheck
             CheckOutside(wrong, broken, tree, NoFacts(broken));
         }
         OutsideProjectControl(wrong);
+        OutsideReadingChecks(wrong);
         Require(wrong.Count == 0, "VSTest target outside a project file: " + string.Join("; ", wrong));
         Pass("discovery refuses a VSTest target in Directory.Build.targets or in an imported file of another " +
             "extension, with a DOCTYPE or a legacy code page, and a broken .targets or .props file; " +
             "a .csproj, another target and non-XML text pass");
     }
 
-    // The control: a .csproj outside the solution, another target name, files that do not parse or are not MSBuild
-    // files, the excluded components bin and obj, and a directory link back to the root, which is not followed.
     private static void OutsideProjectControl(List<string> wrong)
     {
         var control = OutsideTree("control", ("tools/Spare/Spare.csproj", TargetFile("VSTest")),
@@ -113,6 +106,26 @@ internal static partial class SelfCheck
             ("build/bin/a.targets", TargetFile("VSTest")), ("build/obj/b.targets", TargetFile("VSTest")));
         Directory.CreateSymbolicLink(Path.Combine(control, "build/up"), "..");
         CheckOutside(wrong, "control", control);
+    }
+
+    private static void OutsideReadingChecks(List<string> wrong)
+    {
+        const string Target = "<Target Name=\"VSTest\" />";
+        byte[] Utf16(string text) => [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(text)];
+        var cases = new (string Label, byte[] Content)[]
+        {
+            ("byte-not-utf8-in-comment", Encoding.Latin1.GetBytes($"<Project><!-- caf\u00e9 -->{Target}</Project>")),
+            ("control-character-reference",
+                Encoding.UTF8.GetBytes($"<Project>{Target}<Item Include=\"&#1;\" /></Project>")),
+            ("utf16-with-byte-order-mark", Utf16($"<Project>{Target}</Project>")),
+        };
+        foreach (var (label, content) in cases)
+        {
+            var tree = OutsideTree("reading-" + label);
+            Directory.CreateDirectory(Path.Combine(tree, "shared"));
+            File.WriteAllBytes(Path.Combine(tree, "shared", "read.include"), content);
+            CheckOutside(wrong, label, tree, Outside("shared/read.include"));
+        }
     }
 
     private static void UnreadableDiscoveryChecks()
@@ -143,7 +156,6 @@ internal static partial class SelfCheck
         const string Alpha = "Alpha.Tests.dll", Beta = "Beta.Tests.dll";
         const string NoList = "runner: unit: test assembly list is missing or empty";
 
-        // Discovery: a VSTest target (no restore result needed), the test SDK in the restore result, and a project that has neither (its package only shares the prefix of the SDK's name).
         var tree = ExpectationTree("expect-tree",
             ("Alpha.Tests", VsTestProject, null),
             ("Beta.Tests", PlainProject, RestoreResult("Microsoft.NET.Test.Sdk/x")),
@@ -153,7 +165,6 @@ internal static partial class SelfCheck
         Require(errors.Count == 0 && found.SequenceEqual([Alpha, Beta, "Renamed.Checks.dll"]), $"test-project discovery: found [{string.Join(", ", found)}], errors [{string.Join(" | ", errors)}]");
         Pass("test-project discovery: a VSTest target and a restore result with the test SDK are each recognised, a project with neither is not, a literal AssemblyName names the file");
 
-        // What discovery cannot decide it refuses: a silent miss would be the failure this rule exists for.
         void Refused(string label, string expected, params (string Project, string Xml, string? Assets)[] projects)
         {
             var (_, refused) = TestExpectation.Discover(ExpectationTree("expect-" + label, projects), "Linq.Lite.slnx");
@@ -170,20 +181,17 @@ internal static partial class SelfCheck
         OutsideProjectChecks();
         UnreadableDiscoveryChecks();
 
-        // The rule over the TRX files.
         string[] both = [Alpha, Beta];
         void Expect(string label, string[]? list, (int Executed, string Definitions)[] files, params string[] expected)
         {
             var lines = TestExpectation.Unexecuted(ExpectationResults("expect-" + label, list, files));
             Require(lines.SequenceEqual(expected), $"expectation, {label}: expected [{string.Join(" | ", expected)}], got [{string.Join(" | ", lines)}]");
         }
-        // The control of every negative below: Beta is named only by codeBase of a TestMethod, as a Windows path in other letter case.
         var betaByCodeBase = "<UnitTest name=\"t\"><TestMethod codeBase=\"C:\\w\\BETA.TESTS.DLL\" /></UnitTest>";
         Expect("all-executed", both, [(2, Definition(Alpha)), (1, betaByCodeBase)]);
         Expect("zero-beside-running-sibling", both, [(5, Definition(Alpha)), (0, Definition(Beta))], NoResult(Beta));
         Expect("named-by-no-trx", both, [(5, Definition(Alpha))], NoResult(Beta));
         Expect("only-the-sibling-named", both, [(1, Definition(Alpha)), (1, Definition(Alpha))], NoResult(Beta));
-        // One TRX that names two assemblies cannot say which of them ran: it credits neither, even when the counter is positive. Two listed names also fail on their own.
         var shared = $"runner: unit: run0.trx names more than one test assembly ({Alpha}, {Beta}): its results cannot be attributed";
         Expect("shared-trx", both, [(1, Definition(Alpha) + Definition(Beta))], shared, NoResult(Alpha), NoResult(Beta));
         Expect("shared-trx-beside-own-files", both, [(1, Definition(Alpha) + Definition(Beta)), (1, Definition(Alpha)), (1, Definition(Beta))], shared);
@@ -192,14 +200,12 @@ internal static partial class SelfCheck
             [Alpha],
             [(1, Definition(Alpha) + Definition("Lib.dll"))],
             NoResult(Alpha));
-        // Its control: the same mixed TRX does no harm when the listed assembly has a TRX of its own.
         Expect("mixed-trx-beside-own-file", [Alpha], [(1, Definition(Alpha) + Definition("Lib.dll")), (1, Definition(Alpha))]);
         Expect("list-missing", null, [(1, Definition(Alpha))], NoList);
         Expect("list-empty", ["", " "], [(1, Definition(Alpha))], NoList);
         Pass("per-assembly rule: all executed passes; a zero-test sibling, an assembly in no TRX, a TRX shared with another assembly (listed or not) and a missing or empty list each fail naming the case");
     }
 
-    // The verdict entry as the runner starts it (same words, mounts and stdin): the rule must be called there, after the checks that already passed.
     private static void ExpectationEngine()
     {
         var tool = ToolDirectory("expectation-tool");

@@ -46,13 +46,19 @@ computed or conditional assembly name, two test projects with one name.
 
 **A `VSTest` target outside a project file fails the stage.** Discovery reads a target only in the project file, so one
 written elsewhere is refused. Every file of the working copy outside path components `bin` and `obj` whose name does not
-end in `.csproj` is parsed (DTDs ignored, nothing resolved; directory links are not followed). One with root element
-`Project` that declares a `Target` named `VSTest` (case ignored; conditions and imports are not read, so an unused file
-fails too) is reported as `runner: unit: <path> declares a VSTest target outside a project file: declare it in the test
-project's file`. A file or directory that cannot be read, and a `.props` or `.targets` file that is not parseable XML,
-fail with `runner: unit: cannot read the test-project facts of <path>`; any other file that does not parse is skipped.
-Test projects therefore declare their own `VSTest` target; sharing one needs a new architecture decision (LINQ-16,
-trigger T-L16-14).
+end in `.csproj` is read the way MSBuild was observed to read an import: the bytes are decoded as UTF-8 unless a byte
+order mark says UTF-16 or UTF-32, the encoding named in the XML declaration is ignored, and the text is parsed with DTD
+processing ignored and no resolver. The scan uses no `XmlReader.Create` (on a path it obeys the declared encoding,
+rejects bytes MSBuild replaces and, by default, rejects characters MSBuild accepts) and registers no code page
+provider. A link to a directory is not followed (one back to the root would not end; what it reaches inside the working
+copy is scanned where it is); a link to a file is read like a file. A file with root element `Project` that declares a
+`Target` named `VSTest` (case ignored; conditions and imports are not read, so an unused file fails too) is reported as
+`runner: unit: <path> declares a VSTest target outside a project file: declare it in the test project's file`. A file or
+directory that cannot be read (a dangling link included), and a `.props` or `.targets` file that cannot be parsed, fail
+with `runner: unit: cannot read the test-project facts of <path>`; any other file this reading cannot parse is skipped.
+That skip rests on the reading accepting whatever MSBuild imports, which was observed on the cases of the self-check
+and is not proven. Test projects therefore declare their own `VSTest` target; sharing one needs a new architecture
+decision (LINQ-16, trigger T-L16-14).
 
 The verdict requires, for each listed assembly, a TRX with `executed` greater than zero that names that assembly and no
 other, and fails with `runner: unit: test assembly <name> has no executed test result`; a missing or empty list fails
@@ -65,7 +71,9 @@ the full self-check runs the verdict entry itself.
 
 Limits. Not recognised: a `VSTest` target from outside the scanned files (the build files of a restored package that
 does not bring `Microsoft.NET.Test.Sdk`, an MSBuild SDK, the dotnet installation or user extension directories, a file
-under `bin` or `obj`); one declared in a `.csproj` that another project imports; a project that runs its tests by a
+under `bin` or `obj`); one in a file reached only through a link to a directory outside the working copy or into `bin`
+or `obj`; one in a file MSBuild imports and the reading above cannot parse (none observed; other differences are not
+excluded); one declared in a `.csproj` that another project imports; a project that runs its tests by a
 target of another name (one hooked to `VSTest` included) or carries neither marker. A definition or result with neither
 `storage` nor `codeBase` is not seen as another assembly. An `AssemblyName` set outside the project file is not read
 (the listed name then matches no TRX and the stage fails). The scanned files, the list and the TRX files are written

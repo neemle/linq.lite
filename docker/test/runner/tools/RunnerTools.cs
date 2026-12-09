@@ -2,6 +2,7 @@
 #:property NuGetAudit=false
 using System.Globalization;
 using System.Numerics;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -9,7 +10,6 @@ using System.Xml.Linq;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-// This file is compiled twice: as the file-based program of the containers, and into linq-runner (symbol LINQ_RUNNER_LIBRARY, Runner.csproj) for its type TestExpectation, so that the engine-free self-check runs the very code the containers run.
 #if !LINQ_RUNNER_LIBRARY
 [DllImport("libc")] static extern uint umask(uint mask);
 
@@ -144,7 +144,6 @@ static int Stage(string[] a)
             if ((code = RunProcess("/work", "dotnet", ["test", "Linq.Lite.slnx", "--logger", "trx", "--results-directory", a[2], .. noRestore])) != 0) return code;
             File.WriteAllLines(Path.Combine(a[2], "assemblies.txt"), Directory.EnumerateFiles("/work", "*.dll", SearchOption.AllDirectories)
                 .Where(p => p.Replace('\\', '/').Contains("/bin/")).Select(p => Path.GetFileName(p)!));
-            // The test assemblies the verdict will require an executed result for, from the project files and the restore result of this run.
             var (testAssemblies, discoveryErrors) = TestExpectation.Discover("/work", "Linq.Lite.slnx");
             if (discoveryErrors.Count > 0) { foreach (var line in discoveryErrors) Console.Error.WriteLine(line); return 1; }
             File.WriteAllLines(Path.Combine(a[2], TestExpectation.ListFile), testAssemblies);
@@ -206,7 +205,6 @@ static int Stage(string[] a)
 try
 {
     if (args.Length is 2 or 3 && args[0] == "stage") return Stage(args);
-    // Only the verdict container holds the results of a whole stage run, with its test assembly list; the checker words used on single TRX files do not require one.
     var verdictContainer = false;
     if (args.Length == 2 && args[0] == "verdict")
     {
@@ -351,16 +349,11 @@ try
 catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }
 #endif
 
-// The per-project expectation of the unit verdict (LINQ-40): container 1 lists the test assemblies of the solution, the
-// verdict requires an executed result for each of them. Evidence about accidents only: project code runs in container 1
-// and can write both the list and the TRX files. A VSTest target outside a project file of the working copy fails
-// discovery; one from outside the scanned files is not recognised (limits: docker/test/README.md).
 internal static class TestExpectation
 {
     internal const string ListFile = "test-assemblies.txt";
     private const string NoFacts = "runner: unit: cannot read the test-project facts of ";
 
-    // A project of the solution is a test project if its file declares a Target named VSTest or its restore result lists Microsoft.NET.Test.Sdk. Files are read as data (no MSBuild evaluation); what cannot be decided is an error, not a skip.
     internal static (List<string> Assemblies, List<string> Errors) Discover(string treeRoot, string solutionFile)
     {
         var assemblies = new List<string>();
@@ -400,11 +393,8 @@ internal static class TestExpectation
     private static string Relative(string treeRoot, string path) =>
         Path.GetRelativePath(treeRoot, path).Replace('\\', '/');
 
-    // Directory links are not followed: what they reach inside the working copy is scanned where it is.
     private static List<string> TargetsOutsideProjectFiles(string treeRoot)
     {
-        // MSBuild reads a file declared in a legacy code page; without this provider it would count as not parseable.
-        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
         var errors = new List<string>();
         var pending = new Stack<string>([treeRoot]);
         while (pending.TryPop(out var directory))
@@ -423,14 +413,13 @@ internal static class TestExpectation
         return errors;
     }
 
-    // MSBuild imports a file of any name, with or without a DOCTYPE, so every file but a .csproj is parsed.
     private static string? TargetOutsideProjectFile(string treeRoot, string file)
     {
         if (file.EndsWith(".csproj", StringComparison.Ordinal)) return null;
         var relative = Relative(treeRoot, file);
         try
         {
-            var xml = Load(file, DtdProcessing.Ignore);
+            var xml = ReadLikeMsBuild(file);
             if (xml.Root!.Name.LocalName != "Project" || !DeclaresVsTest(xml)) return null;
             return $"runner: unit: {relative} declares a VSTest target outside a project file: " +
                 "declare it in the test project's file";
@@ -440,7 +429,6 @@ internal static class TestExpectation
         catch (Exception) { return NoFacts + relative; }
     }
 
-    // The failures of the rule, empty when it holds. Results are attributed per TRX file (the package-free writers do not link a result to its definition), so only a file with executed tests that names one assembly, listed or not, credits it; a file that names two listed assemblies also fails.
     internal static List<string> Unexecuted(string resultsDirectory)
     {
         var list = Path.Combine(resultsDirectory, ListFile);
@@ -463,9 +451,17 @@ internal static class TestExpectation
         return failures;
     }
 
-    private static XDocument Load(string path, DtdProcessing dtd = DtdProcessing.Prohibit)
+    private static XDocument Load(string path)
     {
-        using var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = dtd, XmlResolver = null });
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+        using var reader = XmlReader.Create(path, settings);
+        return XDocument.Load(reader);
+    }
+
+    private static XDocument ReadLikeMsBuild(string path)
+    {
+        using var text = new StreamReader(path, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: true);
+        using var reader = new XmlTextReader(text) { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null };
         return XDocument.Load(reader);
     }
 }
