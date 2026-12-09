@@ -2,13 +2,21 @@
 
 The runner is a C# program (`docker/test/runner/`, Architecture Decision LINQ-12 v5, option C). The host needs only `git`, the `docker` client with engine access, and the runner binary built once by the bootstrap below. No .NET SDK, no .NET runtime, no shell script and no Python is needed or used on the host. Stages run in containers of the digest-pinned SDK image with `--network none --pull never`, with the source mounted read-only and copied into the container. No Docker socket or host environment secrets are passed through.
 
+There is no shell runner: this binary is the only entry for the stages, and `unit` and `security` run in it like every
+other stage.
+
 ## Bootstrap (once per platform, and again whenever `docker/test/runner/**` changes)
 
 One documented command, typed by the operator (the shell expands `$(id -u)`, `$(id -g)` and `$PWD`; no tracked script does). It is NOT runner time and NOT a stage: it is the one operator-initiated step that needs the network (it fetches the Microsoft runtime packs of the pinned SDK from nuget.org), and the container gets no engine socket, no secret and only the runner source, read-only:
 
+<!-- runner-bootstrap-command: the line below is the command that ci.yml repeats with `linux-x64` -->
+
 ```text
 mkdir -p artifacts/runner && docker run --rm --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --memory 4g --user "$(id -u):$(id -g)" -e HOME=/tmp -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 --mount type=bind,src="$PWD/docker/test/runner",dst=/src,readonly --mount type=bind,src="$PWD/artifacts/runner",dst=/out mcr.microsoft.com/dotnet/sdk:10.0.100@sha256:c7445f141c04f1a6b454181bd098dcfa606c61ba0bd213d0a702489e5bd4cd71 dotnet publish /src -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true --artifacts-path /tmp/a -o /out
 ```
+
+A checkout path that contains a comma breaks the `--mount` values of this command (docker splits them on commas); clone
+or move the checkout to a path without a comma before running it. The runner itself refuses such a path.
 
 Choose `-r` by platform: `osx-arm64` (Apple silicon, proven on the operator host), `linux-x64` (GitHub hosted: `.github/workflows/ci.yml` runs this exact command with only this identifier; built here, first executed on the first hosted run, LINQ-25), `linux-arm64` (not tried). The result is `artifacts/runner/linq-runner` (about 80 MB, self-contained, not trimmed, not AOT; `artifacts/` is ignored and excluded from the source copy). The binary embeds a byte-exact copy of every file under `docker/test/runner/` and compares it with the checkout at every start: after any change to the runner source it refuses to run (`runner: runner binary is stale; rebuild with the bootstrap in docker/test/README.md`) until the bootstrap is repeated. This guards a forgotten rebuild, not a replaced binary.
 

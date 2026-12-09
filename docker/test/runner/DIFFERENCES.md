@@ -3,8 +3,10 @@
 LINQ-12 AC-12 asks the C# runner to keep every stage, flag, `runner:` message, verdict rule and exit class of the shell
 runner at commit `72efb3c` unless the language forces a difference, and to record each difference with its reason. This
 file is that record. It also lists differences that the language did not force, and places where the runner differs from
-the design of the port (LINQ-12 Architecture Decision R4 and R5, and the descriptions of the LINQ-12 leaves). "No reason
-recorded" is a gap, not a justification.
+the design of the port (LINQ-12 Architecture Decision R4 and R5, and the descriptions of the LINQ-12 leaves). Every
+difference below states a reason that can be traced to the design, a code comment or the history of the change, or says
+"No reason recorded". "No reason recorded" is a gap, not a justification. A reference to the design or a description of
+what differs is not a reason.
 
 The shell sources stay readable with `git show 72efb3c:docker/test/<file>` for `run.sh`, `lib.sh`, `stage.sh` and
 `tools/runner-tools.cs`. No differential run against them exists. How to build and use the runner, and the residuals of
@@ -92,7 +94,9 @@ change.
   signal check of the self-check runs against the docker stand-in, a process that only sleeps and records nothing about
   signals. It asserts that the runner exits 130 and that the temporary base is empty while the stand-in runs, also with
   a slow removal. It does not assert that the client received a signal (removing the call that sends TERM leaves every
-  assertion true), and it does not show that a real container stops.
+  assertion true), and it does not show that a real container stops. Reason for the removal at once: the code comment
+  of the cleanup says the signal thread and the main thread must both finish removing before the process ends. No
+  reason recorded for the missing wait for the client or the container.
 
 ## Stage tool and containers
 
@@ -106,7 +110,8 @@ change.
 - **Source copy.** `tar` left out `.git`, `.claude` and `artifacts` at the repository root only, and `bin` and `obj`
   anywhere. The C# copy leaves out all five names at every depth, so a stage does not see a nested directory called
   `.git`, `.claude` or `artifacts`. This is a defect against AC-12, not forced by the language. File modes and symbolic
-  links are kept; directory modes are not.
+  links are kept; directory modes are not. No reason recorded: the code comment of the copy says the exclusions are the
+  same as those of the `tar` copy, which they are not.
 - **Special files in the checkout.** `tar` archived a named pipe (FIFO) as a pipe and the stage went on. The C# copy
   opens every entry that is neither a directory nor a link to copy its bytes, so a FIFO in the checkout blocks the copy
   without end: the stage never starts its work, and no timeout ends it. The copy has no case for other special files.
@@ -115,10 +120,17 @@ change.
   follow links. The C# listing takes every entry that is not a directory, whose name matches `*.dll` and whose path
   holds `/bin/`, and it follows symbolic links to directories. So it also lists symbolic links named `*.dll`, including
   links whose target does not exist, and a `.dll` reached through a link to a directory under a `bin` directory (the
-  same name can appear twice). The verdict accepts any name in this list as a built assembly for its assembly arm, so
-  such a link counts as one. No reason recorded.
-- **Assets of `security`.** Only `project.assets.json` files directly inside an `obj` directory are copied, not deeper
-  ones. The checker counts only those in both runners, so the verdict is the same.
+  same name can appear twice). The assembly arm of the verdict (a TRX must name an assembly of this list) can therefore
+  take a link, or a second path of the same file, as evidence of a built assembly, which the list of the shell runner
+  would not have held. This weakens that arm. It does not by itself make a verdict pass: the other checks of the
+  verdict stay, and the check of each test project (see "Verdict") takes its assembly names from the project files,
+  not from this list. No reason recorded.
+- **Assets of `security`.** `find . -name project.assets.json -path '*/obj/*'` copied every such file at any depth
+  below an `obj` directory and did not follow links. The C# search copies only `project.assets.json` files whose
+  directory is named `obj`, and it follows links to directories. The checker of both runners counts only the files whose
+  directory is named `obj`, so the set of files that the checker counts is the same for a tree without links to
+  directories; the effect of the copy selection on anything else is not assessed here. No reason recorded. The C# copy
+  applies the same directory-name test as the checker.
 - **`integration`.** Runs the `core` slice of `eng/scripts/Verify.cs`, or the slice named in `eng/scripts/verify.slice`
   when the checkout has that file. The shell stage ran `Verify.cs` without a slice name. The `CHECKED` and
   `NOT CHECKED` text is new: the shell line named the compiler host build and the POC verification of `Verify.cs`; the
@@ -128,7 +140,10 @@ change.
   reflection gate were checked, while only the named slice ran, and the exit status can be 0. Coverage risk: a checkout
   that holds `eng/scripts/verify.slice` (the file is not ignored by git, and the runner does not warn or refuse) gets a
   partial integration run that reads as a full one, in a local run and in any job that runs the `integration` stage. The
-  shard and slice stages of `docs/ci.md` do not read the file.
+  shard and slice stages of `docs/ci.md` do not read the file. Reasons: `Verify.cs` was split into slices when the CI
+  became parallel jobs (LINQ-21), which is why the stage names a slice and the `CHECKED` line lists the core slice; the
+  code comment of the stage says the self-check writes `verify.slice` to bound its own integration runs. No reason
+  recorded for the `CHECKED` line staying fixed when the file narrows the slice.
 
 ## Verdict
 
@@ -139,6 +154,11 @@ because agreeing counters or a bare list of libraries are no evidence of a test 
   rows as the passed counter says.
 - `security` requires every assets file to be a version 3 restore result with a target graph.
 - The verdict container checks that `/tool`, like `/results`, is read-only.
+- `unit` requires, for each test project of `Linq.Lite.slnx`, a TRX with executed tests that names that project's
+  assembly and no other test assembly, and fails a stage whose test projects it cannot decide or whose `VSTest` target
+  sits outside a project file (LINQ-40; the README describes it and its limits). Reason: a test project that runs
+  nothing must not hide behind a sibling that does. The expected names come from the project files, not from the
+  assembly list of the stage.
 
 ## Added beyond the shell runner
 
@@ -146,20 +166,23 @@ These are new features, not language differences.
 
 - Stages that split `integration` for CI (`integration-<shard>`, `fixtures`, `strict-set`, `probe`, `measure`, `audit`,
   `integration-gate`; see `docs/ci.md`). The shard and gate stages write under `artifacts/` in the checkout, which is
-  ignored.
+  ignored. Reason: the CI runs `integration` as parallel jobs (LINQ-21).
 - The commands `self-check`, `self-check-core`, `self-check-verdict`, `tripwire`, `aot-demo`, `bench` and
   `bench-publish`. `aot-demo`, `bench` and `bench-publish` build images with the network on, an exception to the
-  no-build rule of AC-11 (b).
+  no-build rule of AC-11 (b). Reasons: the self-check commands replace the shell self-check, the tripwire is the
+  accident detector of R4.8 and AC-11, and `aot-demo`, `bench` and `bench-publish` belong to the NativeAOT demo and the
+  benchmark report of LINQ-97.
 - The tripwire also holds every tracked file under `.github/workflows/` to a closed grammar (`Workflow.cs`), and fails
   closed when `.github/workflows/ci.yml` is not tracked. Every line must match a known shape: the top-level lines, the
   set of jobs and their needs and timeouts, the steps of each job, actions pinned by a commit hash, a read-only token
   except for the one publishing job, hosted `ubuntu-24.04` only, no secrets, cache or conditions, no expression inside
   a run block, and a closed list of run commands (the bootstrap command equal to the README line with the `linux-x64`
   identifier, three fact commands, exactly one runner command per job). A change of the workflow therefore needs a
-  change of `Workflow.cs`. The shell runner had no such check.
+  change of `Workflow.cs`. The shell runner had no such check. Reason: the code comment of `Workflow.cs` names LINQ-25
+  (the hosted CI) and its threat model.
 - Packages (LINQ-16): when the checkout holds lock files, the host process downloads the listed packages, checks their
   licences and mounts them read-only at `/feed` for a locked restore. This is a networked operation beyond the two of
-  AC-11 (c).
+  AC-11 (c). Reason: a project can reference a package while the stage containers keep no network (LINQ-16).
 
 ## Differences from the design of the port
 
@@ -168,44 +191,64 @@ These are new features, not language differences.
   file in the directory (an editor's metadata file too), makes the binary stale until the bootstrap is repeated. The
   design had one exclusion list for embedding and comparing: here the build leaves out `bin` and `obj` at the top of the
   directory only and the comparison skips them at every depth, so a nested one that is present at build time makes that
-  binary always stale.
-- **Project items.** Compiled: the `*.cs` files at the top of `docker/test/runner/` (default items are off, so `tools/`
-  is not compiled in). Embedded: everything, as above. `TreatWarningsAsErrors` is not set, and the project is not in
-  `Linq.Lite.slnx`, so no stage lints it.
+  binary always stale. Reason for embedding everything: R4.6. No reason recorded for the unequal exclusion lists.
+- **Project items.** Compiled: the `*.cs` files at the top of `docker/test/runner/` and `tools/RunnerTools.cs`; the
+  other files of `tools/` are not compiled in. Embedded: everything, as above. Reasons: default items are off so that
+  the file-based programs of `tools/`, which have top-level statements, do not become a second entry point of the
+  project (the description of LINQ-65 gives this reason for keeping `tools/` out); `tools/RunnerTools.cs` is compiled
+  without its program (the symbol `LINQ_RUNNER_LIBRARY`) so that the self-check can run its type `TestExpectation`
+  without an engine (the comment of `Runner.csproj`, LINQ-40). `TreatWarningsAsErrors` is not set although the
+  definition of done of LINQ-65 asks for it; no reason recorded. The project is not in `Linq.Lite.slnx` (the
+  description of LINQ-65 says it is not to be added; the bootstrap builds the project alone), so no stage lints it; the
+  README lists this as a residual.
 - **One binary.** The design had a second self-check binary and an output directory per runtime identifier. There is one
   binary, `artifacts/runner/linq-runner`: the self-check is a command of it, it acts as the docker or host-tool stand-in
-  when started under that file name, and a bootstrap for another platform overwrites it.
+  when started under that file name, and a bootstrap for another platform overwrites it. No reason recorded.
 - **Checkout discovery.** The design takes the directory exactly two levels above that of the executable, without a
-  walk. R5.2 rules that the walk is to be removed; it is still there.
+  walk. R5.2 rules that the walk is to be removed; it is still there. No reason recorded for the walk: the code comment
+  above it still says "two levels up".
 - **Test variable.** `LINQ_RUNNER_TEST_CLEANUP_DELAY_MS` delays the removal of the temporary directory, although R4.3
-  allows no test hook in the shipped runner. R5.1 rules that it is to be removed; it is still there.
+  allows no test hook in the shipped runner. R5.1 rules that it is to be removed; it is still there. Reason for the
+  variable: the code comment says a slow removal makes the signal thread and the main thread overlap deterministically
+  in the self-check. No reason recorded for keeping it against R4.3 and R5.1.
 - **Relative `PATH` entries.** The design resolves `docker` to an absolute path; a relative entry is accepted (LINQ-69).
+  No reason recorded; LINQ-69 names this as a gap.
 - **Tool directory.** The design wanted a fresh one per container and `runner: tool delivery failed`. Both containers
-  mount the same directory, which holds every file of `tools/`, and that message does not exist.
+  mount the same directory, which holds every file of `tools/`, and that message does not exist. No reason recorded.
 - **Temporary names and rejection.** The design wanted a 128-bit exclusive name with a verified mode, and every
   mount-unsafe path refused before any process. See the entries "Mount-unsafe paths" and "Temporary directory" above.
+  No reason recorded.
 - **Stopping a container.** The design had a container handle (an ID file or a name), stop, a bounded wait, then
-  removal, also during a pull. No handle or name is used, and the rest is as under "Signals".
+  removal, also during a pull. No handle or name is used, and the rest is as under "Signals". No reason recorded.
 - **Tripwire.** The design built the banned tokens and planted samples at run time, with an empty exemption list.
-  `Tripwire.cs` skips the token rules for a fixed list of runner files that name the tokens, and exempts
-  `docker/aot/Dockerfile` from the Dockerfile rule.
+  `Tripwire.cs` skips the token rules (Python or pip names, MSBuild `Exec` or `Command=`, a shell started from C#) for
+  a fixed list of runner files that name the tokens, and exempts `docker/aot/Dockerfile` from the Dockerfile rule.
+  Reasons (the code comments): the listed files hold the tokens as data, as the rules of the scan itself or as planted
+  samples and probes of the self-check; the Dockerfile is the NativeAOT demo recipe of LINQ-97, a build recipe and not
+  a script. Consequence: the exempt files are a coverage gap of those rules. A banned token added to one of the exempt
+  runner files is not detected by the token rules, and any content of `docker/aot/Dockerfile` is accepted by the
+  Dockerfile rule. The other rules still apply to them (a tracked script, an interpreter line).
 - **Bootstrap block of the README.** The design asked for a marker, a statement that the shell runner stays
-  authoritative, and a note about commas. There is no separate marker (the self-check and the tripwire find the command
-  by its leading text), no shell runner is left to name, and the note is missing there: a checkout path with a comma
-  breaks the `--mount` values of the bootstrap command.
+  authoritative, and a note about commas. The README now holds a marker line before the command (the self-check and the
+  tripwire still find the command by its leading text, not by the marker), a statement that no shell runner exists
+  (the earlier statement that it stays authoritative no longer applies), and the comma note. Reason: the definition of
+  done of LINQ-65; the three edits waited for the merge of the pull request that also edits that file.
 
 ## Self-check
 
 The shell self-check became the `self-check` commands. The self-check prints the assertions it does not port, with their
 reasons, as `OWED:` lines. That list is a constant array in `SelfCheck.cs`, not part of this document, and it does not
-hold the gaps below. They are owed in the same sense and are to be added to that list; this document may not edit that
-file, so they are recorded here until then. Not ported, with no reason recorded: the mutants that add a secret
-environment variable or drop a capability flag, and the zero-count mutant of the TRX checker. The isolation probe looks
-for a variable named `FAKE_SECRET` that nothing in the runner code sets, so its variable part cannot fail.
+hold the gaps below. They are owed in the same sense and are to be added to that list so that they are disclosed there;
+this document may not edit that file, so they are recorded here until then. Not ported, with no reason
+recorded: the mutants that add a secret environment variable or drop a capability flag, and the zero-count mutant of
+the TRX checker. The isolation probe looks for a variable named `FAKE_SECRET` that nothing in the runner code sets, so
+its variable part cannot fail.
 
 A passing self-check therefore does not establish that no secret environment variable reaches a container, nor that the
 capability restrictions stay in force. Assertions exist for both (a check of the recorded argument list for the constant
 flags and the `DOTNET_` allowlist, and a probe of the effective capabilities and of no-new-privileges inside a
 container), but no mutant shows that they fail when a variable is added or a flag is dropped, and the one variable probe
-is blind. Treat these two isolation properties as unverified by the self-check until the mutants are ported or the gaps
-are on the `OWED:` list.
+is blind. Treat these two isolation properties as unverified by the self-check. Listing the gaps under `OWED:` only
+discloses them and verifies nothing. The properties count as verified only when the self-check holds effective
+assertions and tests that demonstrably detect the regressions: a run with an added secret variable and a run with a
+dropped capability flag must each fail the self-check, and the variable probe must be able to fail.
