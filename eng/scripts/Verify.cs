@@ -1022,11 +1022,31 @@ try
         Assert(reported.SequenceEqual(planned),
             "reflection gate member control: reported [" + string.Join(", ", reported) + "]");
     }
+    void DuplicateAssetControl(string package)
+    {
+        var duplicate = Path.Combine(gateDirectory, "duplicate-asset.nupkg");
+        File.Copy(package, duplicate);
+
+        using (var zip = ZipFile.Open(duplicate, ZipArchiveMode.Update))
+        {
+            var original = zip.GetEntry(runtimeAsset)!;
+            using var bytes = new MemoryStream();
+            using (var input = original.Open()) input.CopyTo(bytes);
+
+            bytes.WriteByte(0);
+            using var second = zip.CreateEntry(runtimeAsset).Open();
+            second.Write(bytes.ToArray());
+        }
+
+        var duplicateFindings = ScanPackageFindings(duplicate);
+        Assert(duplicateFindings.Count != 0, "duplicate runtime asset was accepted");
+    }
     void RunReflectionGate()
     {
         try
         {
             var package = ScanStageOutput();
+            DuplicateAssetControl(package);
             RuntimeAssetChangedControl();
             RuntimePlantedControl();
             MisplacedAssemblyControl(package);
@@ -1187,6 +1207,34 @@ try
         }
         finally { Directory.Delete(directory, true); }
     }
+    void RuleSetBypassControl()
+    {
+        var ruleDir = Directory.CreateTempSubdirectory("ruleset-bypass-").FullName;
+        try
+        {
+            var ruleSet = Path.Combine(ruleDir, "suppress.ruleset");
+            File.WriteAllText(ruleSet, """
+                <?xml version="1.0" encoding="utf-8"?>
+                <RuleSet Name="Suppress one IL diagnostic" ToolsVersion="15.0">
+                  <Rules AnalyzerId="ILLink" RuleNamespace="ILLink">
+                    <Rule Id="IL2077" Action="None" />
+                  </Rules>
+                </RuleSet>
+                """);
+
+            var evaluated = Evaluated("src/Linq.Lite/Linq.Lite.csproj", "Release",
+                $"-p:CodeAnalysisRuleSet={ruleSet}");
+            var findings = Suppressions(evaluated.Properties)
+                .Concat(LoweringFiles(evaluated.ConfigFiles))
+                .ToArray();
+
+            Assert(findings.Length != 0, "rule-set suppression was accepted");
+        }
+        finally
+        {
+            Directory.Delete(ruleDir, true);
+        }
+    }
     void ConfigurationControls()
     {
         var configurationFindings = ConfigurationFindings();
@@ -1202,6 +1250,7 @@ try
         Console.WriteLine($"AOT-CONFIG-CONTROL: config files added to the project by item: findings={listed.Count}");
         Assert(listed.Count == 1 && listed[0].Contains("/quiet.globalconfig: ", StringComparison.Ordinal),
             "the files listed by items must give exactly the one that lowers IL2077\n" + string.Join("\n", listed));
+        RuleSetBypassControl();
     }
     string PlantedPath(string directory, PlantedFamily family) => Path.Combine(root, directory, family.Class + ".cs");
     string? PlantedMiss(string[] lines, string directory, PlantedFamily family)
