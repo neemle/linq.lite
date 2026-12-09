@@ -1,3 +1,6 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Neemle.LinqLite.Roslyn;
 
@@ -25,6 +28,20 @@ internal static class ReferencedComparerTests
             "a type of a referenced assembly with the name of EqualityComparer<T> was taken for the framework one");
     }
 
+    internal static void ReferencedSignedLookAlike()
+    {
+        var key = typeof(object).Assembly.GetName().GetPublicKey()!;
+        var compilation = Compilations.Referencing(
+            Header + "public static class C { public static bool M(int[] a, int[] b) => "
+            + "a.Concat(b).Contains(1, Fake::System.Collections.Generic.EqualityComparer<int>.Default); }",
+            "Fake", Referenced, key);
+        var token = TokenOf(compilation);
+        Harness.Require(token.SequenceEqual(typeof(object).Assembly.GetName().GetPublicKeyToken()!),
+            "the look-alike assembly of the fixture does not carry the key of the framework");
+        Harness.Require(!ConcatOperands.Moves(LastArgument(compilation), compilation.Model),
+            "a type of an assembly signed with the key of the framework was taken for the framework comparer");
+    }
+
     internal static void FrameworkComparers()
     {
         var shapes = new[]
@@ -41,6 +58,10 @@ internal static class ReferencedComparerTests
                 shape + ": the default comparer of the framework did not move with a library of an alias in the build");
         }
     }
+
+    private static ImmutableArray<byte> TokenOf(Compilations.Result compilation) =>
+        compilation.Model.GetSymbolInfo(LastArgument(compilation)).Symbol?.ContainingAssembly?.Identity.PublicKeyToken
+        ?? default;
 
     private static ExpressionSyntax LastArgument(Compilations.Result compilation) =>
         compilation.Tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()

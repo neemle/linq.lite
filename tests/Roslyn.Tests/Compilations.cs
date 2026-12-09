@@ -22,10 +22,12 @@ internal static class Compilations
     }
 
     // The source with a second assembly built here from the source `referenced`, referenced under the extern alias.
-    internal static Result Referencing(string source, string alias, string referenced)
+    internal static Result Referencing(
+        string source, string alias, string referenced, byte[]? publicKey = null)
     {
         var tree = CSharpSyntaxTree.ParseText(referenced);
         var libraryOptions = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
+        if (publicKey != null) libraryOptions = libraryOptions.WithCryptoPublicKey([.. publicKey]).WithDelaySign(true);
         var library = CSharpCompilation.Create("referenced", [tree], References, libraryOptions);
         using var image = new MemoryStream();
         var emitted = library.Emit(image);

@@ -48,18 +48,21 @@ internal static class ConcatRunTests
         Harness.Require(read.Result is PlanOutOfScope, "2000 Concat calls were read as a plan");
     }
 
-    internal static void RunWalkBounded()
+    internal static void RunWalkStopsAtThirtyOne()
     {
         var visited = 0;
-        var most = ConcatLimit.Most + 2;
-        var options = new ReadOptions(OverriddenText: _ => ++visited > most ? throw new WalkTooLong() : null);
-        var outcome = OnLargeStack(() => Read(20000, options));
-        Harness.Require(outcome is PlanOutOfScope, "20000 Concat calls were read as a plan");
-        Harness.Require(visited <= most,
-            $"the walk of a chain of 20000 Concat calls visited {visited} calls, the limit is {ConcatLimit.Most}");
-    }
+        var options = new ReadOptions(OverriddenText: _ =>
+        {
+            visited++;
+            return null;
+        });
 
-    private sealed class WalkTooLong : Exception;
+        var outcome = Read(40, options);
+
+        Harness.Require(RefusedForNumber(outcome), "long chain was not refused for its length");
+        Harness.Require(visited == ConcatLimit.Most,
+            $"visited {visited} Concat calls; expected {ConcatLimit.Most}");
+    }
 
     internal static void RunLimitStatic()
     {
@@ -88,21 +91,6 @@ internal static class ConcatRunTests
         var chain = "a";
         for (var i = 0; i < calls; i++) chain = $"Enumerable.Concat({chain}, b)";
         return $"Enumerable.Count({chain})";
-    }
-
-    private static PlanOutcome OnLargeStack(Func<PlanOutcome> read)
-    {
-        PlanOutcome? outcome = null;
-        var thread = new Thread(() => outcome = Stopped(read), 256 * 1024 * 1024);
-        thread.Start();
-        thread.Join();
-        return outcome!;
-    }
-
-    private static PlanOutcome Stopped(Func<PlanOutcome> read)
-    {
-        try { return read(); }
-        catch (WalkTooLong) { return new PlanOutOfScope("the walk did not stop at the limit"); }
     }
 
     private static PlanOutcome Read(int calls, ReadOptions? options = null)
