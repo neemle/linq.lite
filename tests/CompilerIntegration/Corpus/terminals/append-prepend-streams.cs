@@ -108,7 +108,6 @@ internal static partial class Program
             // LINQ-100 PR 3a-1c: ToArray and ToList of the iterator (an array and a list of the cheap count, the values around the copy of what it wraps; a growth buffer when it has none), the capacity of ToDictionary, a Select over the iterator, an Append
             // over a sequence that holds another iterator, and a sequence whose class the static type does not tell.
             var sealedList = new TracedList<int>("tl", a);
-            var views = new IEnumerable<int>[] { seq, list, a, a.Select(x => x), new Queue<int>(a) };
             Outcome($"app-toarray-{id}", () => Show(a.Prepend(7).Append(3).ToArray())); Value($"app-toarray-log-{id}", TakeLog());
             Outcome($"app-toarray-append-{id}", () => Show(a.Append(7).ToArray())); Value($"app-toarray-append-log-{id}", TakeLog());
             Outcome($"app-toarray-prepend-{id}", () => Show(a.Prepend(7).ToArray())); Value($"app-toarray-prepend-log-{id}", TakeLog());
@@ -151,7 +150,6 @@ internal static partial class Program
             var subclass = new ApList(a);
             List<int> view = subclass;
             IEnumerable<int> seq = a;
-            var sealedList = new TracedList<int>("tl", a);
             var views = new IEnumerable<int>[] { seq, list, a, a.Select(x => x), new Queue<int>(a) };
             Outcome($"app-selectover-count-{id}", () => Show(a.Append(7).Select(x => ApMap(x)).Count())); Value($"app-selectover-count-log-{id}", TakeLog());
             Outcome($"app-selectover-any-{id}", () => Show(a.Append(7).Select(x => ApMap(x)).Any())); Value($"app-selectover-any-log-{id}", TakeLog());
