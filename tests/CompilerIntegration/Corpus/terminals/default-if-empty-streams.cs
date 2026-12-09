@@ -28,6 +28,7 @@ internal static partial class Program
         finally { FamilyLog.Log.Add("seq:end"); }
     }
 
+    // Split in two entries (the trial compilation of a rewrite binds the whole member that holds the site): an array, before and after the other operators, then a List, a subclass, a sealed IList and a sequence.
     [CorpusEntry] static void DefaultIfEmptyStreams()
     {
         var sets = new[] { new int[0], new[] { 3 }, new[] { 4 }, new[] { 2, 3, 5 }, new[] { 4, 3, 5, 6, 9 }, new[] { 1, 1, 1 } };
@@ -102,6 +103,21 @@ internal static partial class Program
             Outcome($"die-prepend-after-last-{id}", () => Show(a.DefaultIfEmpty(9).Prepend(7).Last())); Value($"die-prepend-after-last-log-{id}", TakeLog());
             Outcome($"die-append-after-toarray-{id}", () => Show(a.DefaultIfEmpty(9).Append(7).ToArray())); Value($"die-append-after-toarray-log-{id}", TakeLog());
             Outcome($"die-where-append-count-{id}", () => Show(a.Where(x => DiTest(x)).Append(7).DefaultIfEmpty(9).Any())); Value($"die-where-append-count-log-{id}", TakeLog());
+        }
+    }
+
+    // A List, a List subclass, a sealed IList, a sequence, and ToArray, ToList and ToDictionary.
+    [CorpusEntry] static void DefaultIfEmptyStreamsOverCollections()
+    {
+        var sets = new[] { new int[0], new[] { 3 }, new[] { 4 }, new[] { 2, 3, 5 }, new[] { 4, 3, 5, 6, 9 }, new[] { 1, 1, 1 } };
+        foreach (var a in sets)
+        {
+            var id = a.Length == 0 ? "empty" : string.Join("_", a);
+            var list = new List<int>(a);
+            var subclass = new DiList(a);
+            List<int> view = subclass;
+            IEnumerable<int> seq = a;
+            var sealedList = new TracedList<int>("tl", a);
             Outcome($"die-list-count-{id}", () => Show(list.DefaultIfEmpty(9).Count())); Value($"die-list-count-log-{id}", TakeLog());
             Outcome($"die-list-first-{id}", () => Show(list.DefaultIfEmpty(9).First())); Value($"die-list-first-log-{id}", TakeLog());
             Outcome($"die-list-last-{id}", () => Show(list.DefaultIfEmpty(9).Last())); Value($"die-list-last-log-{id}", TakeLog());

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 // The Linq.Lite demo application (LINQ-97). One source, two builds: LinqLiteDemo is rewritten by the Linq.Lite build host (the LINQ chains below become fused loops),
@@ -48,6 +49,13 @@ internal static class Program
             new("first-predicate", "search terminals", () => data.First(x => x > 990)),
             new("count-predicate", "search terminals", () => data.Count(x => x > 500)),
             new("aggregate-seed", "search terminals", () => data.Aggregate(0L, (sum, x) => sum + x)),
+            // Append and Prepend with a lambda-heavy consumer (docs/design-stage-composition.md, 3.3): the compiled query, and the same query written out by hand in each consumer shape. The hand-written rows run the same code in both builds;
+            // the report reads them against the compiled row (Ir per operation, bytes per operation). The prepended values are 6 then 5 (the last Prepend comes first), the appended one is 7.
+            new("append-prepend-count", "append/prepend consumer shapes", () => data.Prepend(5).Prepend(6).Append(7).Count(x => (x * 31 + 7) % 11 < 4 && ((x ^ (x >> 3)) & 3) != 2)),
+            new("shape-old-emission", "append/prepend consumer shapes", () => ShapeOldEmission(data, 5, 6, 7)), // hand-written consumer shape
+            new("shape-state-machine", "append/prepend consumer shapes", () => ShapeStateMachine(data, 5, 6, 7)), // hand-written consumer shape
+            new("shape-inline-duplicate", "append/prepend consumer shapes", () => ShapeInlineDuplicate(data, 5, 6, 7)), // hand-written consumer shape
+            new("shape-local-function", "append/prepend consumer shapes", () => ShapeLocalFunction(data, 5, 6, 7)), // hand-written consumer shape
             // Shapes the library keeps on the BCL by design (nothing to fuse; the declaration says so in a trailing comment): they are in the report so that no row compares the BCL with itself unnoticed; the status column says which rows those are.
             new("append-sum", "kept on the BCL", () => data.Append(1).Sum()), // kept on the BCL by design
             new("union-sum", "kept on the BCL", () => data.Union(other).Sum()), // kept on the BCL by design
@@ -57,6 +65,136 @@ internal static class Program
         ];
     }
 
+    // The consumer of the shapes below: `Count(x => ...)` over the three parts of `Prepend(5).Prepend(6).Append(7)` of an array (the prepended values, the array, the appended value).
+
+    // The emission before the Append and Prepend families moved to the typed pipeline (MidRunHeader of the old planner): one loop over a phase counter, the array read by index, one consumer.
+    private static long ShapeOldEmission(int[] source, int first, int second, int last)
+    {
+        var result = 0;
+        int phase = 0, step = 0;
+        IEnumerator<int> enumerator = null!;
+        try
+        {
+            for (;;)
+            {
+                int merged;
+                if (phase == 0)
+                {
+                    switch (step++)
+                    {
+                        case 0: merged = second; break;
+                        case 1: merged = first; break;
+                        default: phase = 1; step = 0; continue;
+                    }
+                }
+                else if (phase == 1)
+                {
+                    if (step >= source.Length) { phase = 2; step = 0; continue; }
+                    merged = source[step++];
+                }
+                else
+                {
+                    switch (step++)
+                    {
+                        case 0: merged = last; break;
+                        default: goto done;
+                    }
+                }
+                if (!((merged * 31 + 7) % 11 < 4 && ((merged ^ (merged >> 3)) & 3) != 2)) continue;
+                checked { result++; }
+            }
+            done:;
+        }
+        finally { enumerator?.Dispose(); }
+        return result;
+    }
+
+    // Shape 1 as the typed pipeline emits it (PR 3a-1): one loop over a phase counter, the array taken through its enumerator when the second phase starts, one consumer.
+    private static long ShapeStateMachine(int[] source, int first, int second, int last)
+    {
+        var count = 0;
+        var phase = 0;
+        var index = 0;
+        IEnumerator<int>? enumerator = null;
+        try
+        {
+            while (true)
+            {
+                var item = 0;
+                if (phase == 0)
+                {
+                    if (index < 2)
+                    {
+                        item = index == 0 ? second : first;
+                        index = index + 1;
+                    }
+                    else
+                    {
+                        phase = 1;
+                        index = 0;
+                        continue;
+                    }
+                }
+                else if (phase == 1)
+                {
+                    if (enumerator is null) enumerator = ((IEnumerable<int>)source).GetEnumerator();
+                    if (!enumerator.MoveNext())
+                    {
+                        enumerator.Dispose();
+                        enumerator = null;
+                        phase = 2;
+                        index = 0;
+                        continue;
+                    }
+                    item = enumerator.Current;
+                }
+                else
+                {
+                    if (index < 1)
+                    {
+                        item = last;
+                        index = index + 1;
+                    }
+                    else break;
+                }
+                if (!((item * 31 + 7) % 11 < 4 && ((item ^ (item >> 3)) & 3) != 2)) continue;
+                count = checked(count + 1);
+            }
+        }
+        finally
+        {
+            if (enumerator is not null)
+            {
+                enumerator.Dispose();
+                enumerator = null;
+            }
+        }
+        return count;
+    }
+
+    // Shape 2: the consumer text at each yield point (a loop per part), the array read by index.
+    private static long ShapeInlineDuplicate(int[] source, int first, int second, int last)
+    {
+        var count = 0;
+        { var x = second; if ((x * 31 + 7) % 11 < 4 && ((x ^ (x >> 3)) & 3) != 2) count = checked(count + 1); }
+        { var x = first; if ((x * 31 + 7) % 11 < 4 && ((x ^ (x >> 3)) & 3) != 2) count = checked(count + 1); }
+        for (var i = 0; i < source.Length; i++) { var x = source[i]; if ((x * 31 + 7) % 11 < 4 && ((x ^ (x >> 3)) & 3) != 2) count = checked(count + 1); }
+        { var x = last; if ((x * 31 + 7) % 11 < 4 && ((x ^ (x >> 3)) & 3) != 2) count = checked(count + 1); }
+        return count;
+    }
+
+    // Shape 3: the consumer as a local function over the captured counter (a struct closure, never a delegate), called from each yield point, the array read by index.
+    private static long ShapeLocalFunction(int[] source, int first, int second, int last)
+    {
+        var count = 0;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)] void Sink(int x) { if ((x * 31 + 7) % 11 < 4 && ((x ^ (x >> 3)) & 3) != 2) count = checked(count + 1); }
+        Sink(second);
+        Sink(first);
+        for (var i = 0; i < source.Length; i++) Sink(source[i]);
+        Sink(last);
+        return count;
+    }
+
     private static int Main(string[] args)
     {
         var workloads = Workloads();
@@ -64,6 +202,10 @@ internal static class Program
         {
             Console.WriteLine("linq-lite demo");
             foreach (var workload in workloads) Console.WriteLine(workload.Name + ":" + workload.Body().ToString(CultureInfo.InvariantCulture));
+            // The hand-written shapes are the same query as the compiled row: a shape that counts differently measures something else.
+            var query = Array.Find(workloads, x => x.Name == "append-prepend-count")!.Body();
+            foreach (var shape in workloads)
+                if (shape.Name.StartsWith("shape-", StringComparison.Ordinal) && shape.Body() != query) { Console.Error.WriteLine("the shape " + shape.Name + " does not count what append-prepend-count counts"); return 1; }
             return 0;
         }
         if (args[0] == "bench")
