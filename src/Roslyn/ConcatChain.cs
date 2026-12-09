@@ -19,15 +19,15 @@ internal static class ConcatChain
         var current = call;
         while (Next(current, model) is var (next, method))
         {
-            foreach (var argument in Arguments(next, method)) yield return (argument, method.Name == "Concat");
+            foreach (var argument in Arguments(next, method))
+                yield return (argument.Expression, method.Name == "Concat");
             if (PlanReader.Terminals.Contains(method.Name)) yield break;
             current = next;
         }
     }
 
-    private static IEnumerable<ExpressionSyntax> Arguments(InvocationExpressionSyntax call, IMethodSymbol method) =>
-        (method.ReducedFrom != null ? call.ArgumentList.Arguments : call.ArgumentList.Arguments.Skip(1))
-        .Select(argument => argument.Expression);
+    internal static IEnumerable<ArgumentSyntax> Arguments(InvocationExpressionSyntax call, IMethodSymbol method) =>
+        method.ReducedFrom != null ? call.ArgumentList.Arguments : call.ArgumentList.Arguments.Skip(1);
 
     private static (InvocationExpressionSyntax Call, IMethodSymbol Method)? Next(
         InvocationExpressionSyntax current, SemanticModel model)

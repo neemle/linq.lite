@@ -10,6 +10,13 @@ internal static class ConcatLazyTests
         using System.Collections.Generic;
         using System.Linq;
         public sealed class Loud { public static implicit operator int(Loud value) => 0; }
+        namespace Other
+        {
+            public static class Enumerable
+            {
+                public static IEnumerable<int> Where(this IEnumerable<int> source, Func<int, bool> predicate) => source;
+            }
+        }
         public static class C
         {
             private sealed class Hidden : IEnumerable<int>
@@ -29,6 +36,9 @@ internal static class ConcatLazyTests
         "a.Select(x => x + 1).Concat(b.Where(y => y > 1).Append(1)).ToArray()",
         "a.Where(x => x > 1).Concat(b.Take(n)).ToArray()",
         "Enumerable.Concat(Enumerable.Where(a, x => x > 1), Enumerable.Where(b, y => y > 1)).ToArray()",
+        "a.Where(x => x > 1).Concat((b.Where(y => y > 1))).ToArray()",
+        "a.Where(x => x > 1).Concat((b).Where(y => y > 1)).ToArray()",
+        "a.Where(x => x > 1).Concat(b.Where(predicate: y => y > 1)).ToArray()",
     ];
 
     private static readonly string[] Refused =
@@ -52,6 +62,8 @@ internal static class ConcatLazyTests
         "a.Where(x => x > 1).Concat(((int[])o).Where(y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(b.ToArray().Where(y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(b.OrderBy(y => y)).ToArray()",
+        "a.Where(x => x > 1).Concat(b.Where(predicate: q)).ToArray()",
+        "a.Where(x => x > 1).Concat(Other.Enumerable.Where(b, y => y > 1)).ToArray()",
     ];
 
     internal static readonly (string Name, Action Check)[] All =

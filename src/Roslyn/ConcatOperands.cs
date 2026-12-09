@@ -74,17 +74,23 @@ public static class ConcatOperands
         IReadOnlyList<(string Method, IReadOnlyList<ExpressionSyntax> Arguments)> steps, ModelQueries model)
     {
         var at = steps.ToList().FindIndex(step => step.Method == "Concat");
-        return at < 0 || OperandMoves(steps[at].Arguments, at, model)
+        return at < 0 || OperandMoves(steps, at, model)
             && steps.Skip(at + 1).SelectMany(step => step.Arguments).All(a => Moves(a, model));
     }
 
-    private static bool OperandMoves(IReadOnlyList<ExpressionSyntax> operand, int at, ModelQueries model) =>
-        at == 0 || operand.All(a => Moves(a, model) || OperandPolicy.LazyOperand(a, model) && Harmless(a, model));
+    private static bool OperandMoves(
+        IReadOnlyList<(string Method, IReadOnlyList<ExpressionSyntax> Arguments)> steps, int at, ModelQueries model) =>
+        at == 0 || steps[at].Arguments.All(
+            a => Moves(a, model) || LeadsTakeLambdas(steps, at) && ConcatLazy.Moves(a, model));
+
+    private static bool LeadsTakeLambdas(
+        IReadOnlyList<(string Method, IReadOnlyList<ExpressionSyntax> Arguments)> steps, int at) =>
+        steps.Take(at).All(step => step.Arguments.All(argument => argument is LambdaExpressionSyntax));
 
     public static bool Moves(ExpressionSyntax expression, SemanticModel model) =>
         Moves(expression, new ModelQueries(model));
 
-    private static bool Moves(ExpressionSyntax expression, ModelQueries model) =>
+    internal static bool Moves(ExpressionSyntax expression, ModelQueries model) =>
         expression is LambdaExpressionSyntax
         || (OperandPolicy.PureOperand(expression, model) || IsDefaultComparer(expression, model))
         && Harmless(expression, model);
