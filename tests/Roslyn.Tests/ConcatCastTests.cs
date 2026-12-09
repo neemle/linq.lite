@@ -22,6 +22,11 @@ internal static class ConcatCastTests
         "(int[])Field",
     ];
 
+    private static readonly string[] Dynamic =
+    [
+        "(int[])d", "((int[])d)", "(List<int>)d", "(int[])(int[])d",
+    ];
+
     internal static readonly (string Name, Action Check)[] All =
     [
         .. Refused.Select(operand => (
@@ -35,6 +40,17 @@ internal static class ConcatCastTests
             (Action)(() => RequireArgument($"a.Concat(b).Concat({operand}).Count()", "o")))),
         ("the read of a local with as is the argument of a Concat behind a Concat as it is",
             () => RequireArgument("a.Concat(b).Concat(o as int[]).Count()", "o as int[]")),
+        .. Dynamic.Select(operand => (
+            $"a cast of a dynamic value is refused as the operand of a Concat behind a Concat: {operand}",
+            (Action)(() => RequireRefused($"a.Concat(b).Concat({operand}).Count()")))),
+        ("a dynamic value with as is refused as the operand of a Concat behind a Concat",
+            () => RequireRefused("a.Concat(b).Concat(d as int[]).Count()")),
+        ("a cast of a dynamic value is declined as the argument of a step behind a Concat",
+            () => RequireDeclined("a.Concat(b).Skip((int)d).Count()")),
+        ("a dynamic value is declined as the operand of a Concat behind a Concat",
+            () => RequireDeclined("a.Concat(b).Concat(d).Count()")),
+        ("a member of a dynamic value is declined as the operand of a Concat behind a Concat",
+            () => RequireDeclined("a.Concat(b).Concat(d.Items).Count()")),
         ("a call with as is refused as the operand of a Concat behind a Concat",
             () => RequireRefused("a.Concat(b).Concat(Make() as int[]).Count()")),
     ];
@@ -48,7 +64,7 @@ internal static class ConcatCastTests
                 public static int[] Field = new int[1];
                 public static int[] Make() => new int[1];
                 public static int M{{generic}}(
-                    int[] a, int[] b, object o, Cv cv, Wrap w, Loud e{{parameters}}) {{where}} =>
+                    int[] a, int[] b, object o, dynamic d, Cv cv, Wrap w, Loud e{{parameters}}) {{where}} =>
                     {{call}};
             }
             """);
@@ -61,6 +77,12 @@ internal static class ConcatCastTests
     {
         var outcome = Read(call, generic, parameters, where);
         Harness.Require(outcome is PlanOutOfScope { Why: Refusal }, call + " was not refused: " + Describe(outcome));
+    }
+
+    private static void RequireDeclined(string call)
+    {
+        var outcome = Read(call);
+        Harness.Require(outcome is PlanOutOfScope, call + " was read as a plan");
     }
 
     private static string Describe(PlanOutcome outcome) =>
