@@ -9,6 +9,8 @@ using System.Xml.Linq;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
+// This file is compiled twice: as the file-based program of the containers, and into linq-runner (symbol LINQ_RUNNER_LIBRARY, Runner.csproj) for its type TestExpectation, so that the engine-free self-check runs the very code the containers run.
+#if !LINQ_RUNNER_LIBRARY
 [DllImport("libc")] static extern uint umask(uint mask);
 
 static string Clip(string value) => value.Length <= 32 ? value : value[..32] + "...";
@@ -142,6 +144,11 @@ static int Stage(string[] a)
             if ((code = RunProcess("/work", "dotnet", ["test", "Linq.Lite.slnx", "--logger", "trx", "--results-directory", a[2], .. noRestore])) != 0) return code;
             File.WriteAllLines(Path.Combine(a[2], "assemblies.txt"), Directory.EnumerateFiles("/work", "*.dll", SearchOption.AllDirectories)
                 .Where(p => p.Replace('\\', '/').Contains("/bin/")).Select(p => Path.GetFileName(p)!));
+            // The test assemblies the verdict will require an executed result for, from the project files and the restore result of this run.
+            var (testAssemblies, discoveryErrors) = TestExpectation.Discover("/work", "Linq.Lite.slnx");
+            if (discoveryErrors.Count > 0) { foreach (var line in discoveryErrors) Console.Error.WriteLine(line); return 1; }
+            File.WriteAllLines(Path.Combine(a[2], TestExpectation.ListFile), testAssemblies);
+            Console.WriteLine("TEST-ASSEMBLIES: " + string.Join(", ", testAssemblies));
             return 0;
         case "integration":
             Console.WriteLine("CHECKED: compiler host build and the core slice of eng/scripts/Verify.cs in one process (fixtures, every corpus shard, gate, strict-set, probe, efficiency, reflection gate). NOT CHECKED: unit tests, advisory audit, the final-audit slice (stage audit).");
@@ -199,8 +206,11 @@ static int Stage(string[] a)
 try
 {
     if (args.Length is 2 or 3 && args[0] == "stage") return Stage(args);
+    // Only the verdict container holds the results of a whole stage run, with its test assembly list; the checker words used on single TRX files do not require one.
+    var verdictContainer = false;
     if (args.Length == 2 && args[0] == "verdict")
     {
+        verdictContainer = true;
         // Verdict container: results and this tool are mounted read-only; the console text of the first container arrives on stdin.
         static bool Writable(string[] lines, string prefix) => lines.Select(l => l.Split(' ')).Any(f => f.Length >= 6 && (f[4] == prefix || f[4].StartsWith(prefix + "/", StringComparison.Ordinal)) && !f[5].Split(',').Contains("ro"));
         var mountLines = File.ReadAllLines("/proc/self/mountinfo");
@@ -308,6 +318,11 @@ try
                 if (summaries.Count == 0) throw new FormatException("missing console test summary");
                 if (consolePassed != passed || consoleFailed != failed || consolePassed + consoleFailed != executed)
                     throw new FormatException("console/TRX mismatch");
+                if (verdictContainer)
+                {
+                    var unexecuted = TestExpectation.Unexecuted(args[1]);
+                    if (unexecuted.Count > 0) { foreach (var line in unexecuted) Console.Error.WriteLine(line); return 1; }
+                }
             }
             Console.WriteLine($"Executed {executed} tests; failed {failed}.");
         }
@@ -334,3 +349,74 @@ try
     return 0;
 }
 catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }
+#endif
+
+// The per-project expectation of the unit verdict (LINQ-40): container 1 lists the test assemblies of the solution, the verdict requires an executed result for each of them. Evidence about accidents only: project code runs in container 1 and
+// can write both the list and the TRX files. A VSTest target that arrives only through an import, without the test SDK, is not recognised.
+internal static class TestExpectation
+{
+    internal const string ListFile = "test-assemblies.txt";
+
+    // A project of the solution is a test project if its file declares a Target named VSTest or its restore result lists Microsoft.NET.Test.Sdk. Files are read as data (no MSBuild evaluation); what cannot be decided is an error, not a skip.
+    internal static (List<string> Assemblies, List<string> Errors) Discover(string treeRoot, string solutionFile)
+    {
+        var assemblies = new List<string>();
+        var errors = new List<string>();
+        List<string> projects;
+        try { projects = Load(Path.Combine(treeRoot, solutionFile)).Descendants().Where(e => e.Name.LocalName == "Project").Select(e => ((string)e.Attribute("Path")!).Replace('\\', '/')).ToList(); }
+        catch (Exception) { return ([], ["runner: unit: cannot read " + solutionFile]); }
+        foreach (var relative in projects)
+        {
+            try
+            {
+                var path = Path.Combine(treeRoot, relative);
+                var project = Load(path);
+                if (!project.Descendants().Any(e => e.Name.LocalName == "Target" && string.Equals((string?)e.Attribute("Name"), "VSTest", StringComparison.OrdinalIgnoreCase)))
+                {
+                    var assets = Path.Combine(Path.GetDirectoryName(path)!, "obj", "project.assets.json");
+                    if (!File.Exists(assets)) { errors.Add("runner: unit: no restore result for " + relative); continue; }
+                    using var json = JsonDocument.Parse(File.ReadAllBytes(assets));
+                    if (!json.RootElement.GetProperty("libraries").EnumerateObject().Any(l => l.Name.StartsWith("Microsoft.NET.Test.Sdk/", StringComparison.OrdinalIgnoreCase) && l.Value.GetProperty("type").GetString() == "package")) continue;
+                }
+                var names = project.Descendants().Where(e => e.Name.LocalName == "AssemblyName" && e.Parent?.Name.LocalName == "PropertyGroup").ToList();
+                var name = names.Count == 0 ? Path.GetFileNameWithoutExtension(path)
+                    : names.Count == 1 && !names[0].Value.Contains("$(", StringComparison.Ordinal) && !names[0].AncestorsAndSelf().Any(e => e.Attribute("Condition") != null) ? names[0].Value.Trim() : "";
+                if (name.Length == 0) errors.Add("runner: unit: cannot tell the assembly name of test project " + relative);
+                else if (assemblies.Contains(name + ".dll", StringComparer.OrdinalIgnoreCase)) errors.Add($"runner: unit: two test projects build {name}.dll");
+                else assemblies.Add(name + ".dll");
+            }
+            catch (Exception) { errors.Add("runner: unit: cannot read the test-project facts of " + relative); }
+        }
+        assemblies.Sort(StringComparer.Ordinal);
+        return (assemblies, errors);
+    }
+
+    // The failures of the rule, empty when it holds. Results are attributed per TRX file (the package-free writers do not link a result to its definition), so a file with executed tests that names two listed assemblies credits neither.
+    internal static List<string> Unexecuted(string resultsDirectory)
+    {
+        var list = Path.Combine(resultsDirectory, ListFile);
+        var expected = File.Exists(list) ? File.ReadAllLines(list).Where(l => !string.IsNullOrWhiteSpace(l)).ToList() : [];
+        if (expected.Count == 0) return ["runner: unit: test assembly list is missing or empty"];
+        var failures = new List<string>();
+        var credited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in Directory.GetFileSystemEntries(resultsDirectory).Where(p => p.EndsWith(".trx", StringComparison.Ordinal)).OrderBy(p => p, StringComparer.Ordinal))
+        {
+            var document = Load(file);
+            var counters = document.Descendants().Where(e => e.Name.LocalName == "ResultSummary").SelectMany(e => e.Elements().Where(c => c.Name.LocalName == "Counters")).First();
+            if (BigInteger.Parse((string)counters.Attribute("executed")!, NumberStyles.Integer, CultureInfo.InvariantCulture) <= 0) continue;
+            var named = document.Descendants().Where(e => e.Name.LocalName is "UnitTest" or "UnitTestResult" or "TestMethod").Attributes().Where(a => a.Name.LocalName is "storage" or "codeBase")
+                .Select(a => Path.GetFileName(a.Value.Replace('\\', '/'))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var listed = expected.Where(named.Contains).ToList();
+            if (listed.Count > 1) failures.Add($"runner: unit: {Path.GetFileName(file)} names more than one test assembly ({string.Join(", ", listed)}): its results cannot be attributed");
+            else credited.UnionWith(listed);
+        }
+        failures.AddRange(expected.Where(n => !credited.Contains(n)).Select(n => $"runner: unit: test assembly {n} has no executed test result"));
+        return failures;
+    }
+
+    private static XDocument Load(string path)
+    {
+        using var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+        return XDocument.Load(reader);
+    }
+}

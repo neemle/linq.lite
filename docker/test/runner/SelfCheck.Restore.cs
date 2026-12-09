@@ -193,11 +193,13 @@ internal static partial class SelfCheck
 
         Require(Core.FeedMount("/tmp/x/feed") == "type=bind,src=/tmp/x/feed,dst=/feed,readonly", "the feed mount is not a read-only bind at /feed");
         Pass("the feed is mounted read-only at /feed");
+        ExpectationChecks();
     }
 
     // Full slice, hosted: the whole path with the real feed. Needs the engine, the pinned image and the network of the host (the runner fetches; the containers do not have it).
     private static void RestoreEngine()
     {
+        ExpectationEngine();
         var tree = MakeTree("restore-tree", withRestoreProject: true);
         UseSolution(tree, RestoreProject + "ComposerRestore.csproj");
         var lockPath = Path.Combine(tree, "tests", "ComposerRestore", "packages.lock.json");
