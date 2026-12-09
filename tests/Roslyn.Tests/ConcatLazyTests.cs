@@ -28,7 +28,7 @@ internal static class ConcatLazyTests
         """;
 
     private const string Parameters = "int[] a, int[] b, int[] c, int n, object o, "
-        + "Func<int, bool> p, Func<int, bool> q, Func<int, int> s, Loud e, Key k";
+        + "Func<int, bool> p, Func<int, bool> q, Func<int, int> s, Loud e, Key k, dynamic d";
 
     private static readonly string[] Admitted =
     [
@@ -61,6 +61,9 @@ internal static class ConcatLazyTests
         "a.Where(x => x > 1).Concat(new HashSet<int> { n }.Where(y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(new HashSet<int> { n }).ToArray()",
         "a.Where(x => x > 1).Concat(new SortedSet<int> { 1 }).ToArray()",
+        "a.Where(x => x > 1).Concat(new List<int> { d }.Where(y => y > 1)).ToArray()",
+        "a.Where(x => x > 1).Concat(new int[] { d }).ToArray()",
+        "a.Where(x => x > 1).Concat(new List<int> { (int)(object)d }.Where(y => y > 1)).ToArray()",
     ];
 
     private static readonly string[] Characterized =
@@ -72,6 +75,12 @@ internal static class ConcatLazyTests
         "a.Where(x => x > 1).Concat(b.OrderBy(y => y)).ToArray()",
         "a.Where(x => x > 1).Concat(b.Where(predicate: q)).ToArray()",
         "a.Where(x => x > 1).Concat(Other.Enumerable.Where(b, y => y > 1)).ToArray()",
+    ];
+
+    private static readonly string[] SetOperands =
+    [
+        "a.Concat(b).Concat(new HashSet<int> { n }).Count()", "a.Concat(b).Concat(new int[] { d }).Count()",
+        "a.Concat(b).Concat(new List<int> { d }).Count()",
     ];
 
     internal static readonly (string Name, Action Check)[] All =
@@ -86,8 +95,9 @@ internal static class ConcatLazyTests
             $"a lazy operand with an argument or a root that does not move stays refused: {call}",
             (Action)(() => RequireMoves(call, false)))),
         ("a Concat operand of a type that the helper cannot name is refused by the plan reader", HiddenOperand),
-        ("a set built from a local is not an operand that the plan reader moves across the checks of the calls",
-            SetOperand),
+        .. SetOperands.Select(call => (
+            $"an operand built from a local that can run user code is not read as a plan behind a Concat: {call}",
+            (Action)(() => RequireNotRead(call)))),
     ];
 
     internal static (InvocationExpressionSyntax Root, Compilations.Result Compilation) Compile(string call) =>
@@ -128,9 +138,8 @@ internal static class ConcatLazyTests
         return steps;
     }
 
-    private static void SetOperand()
+    private static void RequireNotRead(string call)
     {
-        const string call = "a.Concat(b).Concat(new HashSet<int> { n }).Count()";
         var (root, compilation) = Compile(call);
         var outcome = PlanReader.Read(root, compilation.Model, new SiteId(7));
         Harness.Require(outcome is PlanOutOfScope, call + " was read as a plan");
