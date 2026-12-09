@@ -51,22 +51,25 @@ internal static class ConcatRunTests
     internal static void RunWalkBounded()
     {
         var visited = 0;
-        var options = new ReadOptions(OverriddenText: _ => { visited++; return null; });
+        var most = ConcatLimit.Most + 2;
+        var options = new ReadOptions(OverriddenText: _ => ++visited > most ? throw new WalkTooLong() : null);
         var outcome = OnLargeStack(() => Read(20000, options));
         Harness.Require(outcome is PlanOutOfScope, "20000 Concat calls were read as a plan");
-        Harness.Require(visited <= ConcatLimit.Most + 2,
+        Harness.Require(visited <= most,
             $"the walk of a chain of 20000 Concat calls visited {visited} calls, the limit is {ConcatLimit.Most}");
     }
+
+    private sealed class WalkTooLong : Exception;
 
     internal static void RunLimitStatic()
     {
         var thirty = ReadChain("using System.Linq; public static class C { public static int M(int[] a, int[] b) => "
             + StaticChain(30) + "; }");
-        Harness.Require(thirty is PlanRead, "30 Concat calls of the static form were not read: " + (thirty as PlanOutOfScope)?.Why);
+        Harness.Require(thirty is PlanRead,
+            "30 Concat calls of the static form were not read: " + (thirty as PlanOutOfScope)?.Why);
         var many = ReadChain("using System.Linq; public static class C { public static int M(int[] a, int[] b) => "
             + StaticChain(31) + "; }");
-        Harness.Require(many is PlanOutOfScope { Why: var why } && why.Contains("this many Concat calls", StringComparison.Ordinal),
-            "31 Concat calls of the static form were not refused for their number");
+        Harness.Require(RefusedForNumber(many), "31 Concat calls of the static form were not refused for their number");
     }
 
     internal static void RunLimitNested()
@@ -74,9 +77,11 @@ internal static class ConcatRunTests
         var inner = "b" + string.Concat(Enumerable.Repeat(".Concat(b)", 40)) + ".Any()";
         var outcome = ReadChain("using System.Linq; public static class C { public static int M(int[] a, int[] b) => "
             + $"a.Concat(b).Where(x => {inner}).Count(); }}");
-        var refused = outcome is PlanOutOfScope { Why: var why } && why.Contains("this many Concat calls", StringComparison.Ordinal);
-        Harness.Require(!refused, "Concat calls inside a lambda were counted toward the chain around it");
+        Harness.Require(!RefusedForNumber(outcome), "Concat calls inside a lambda counted for the chain around it");
     }
+
+    private static bool RefusedForNumber(PlanOutcome outcome) =>
+        outcome is PlanOutOfScope { Why: var why } && why.Contains("this many Concat calls", StringComparison.Ordinal);
 
     private static string StaticChain(int calls)
     {
@@ -88,17 +93,24 @@ internal static class ConcatRunTests
     private static PlanOutcome OnLargeStack(Func<PlanOutcome> read)
     {
         PlanOutcome? outcome = null;
-        var thread = new Thread(() => outcome = read(), 256 * 1024 * 1024);
+        var thread = new Thread(() => outcome = Stopped(read), 256 * 1024 * 1024);
         thread.Start();
         thread.Join();
         return outcome!;
+    }
+
+    private static PlanOutcome Stopped(Func<PlanOutcome> read)
+    {
+        try { return read(); }
+        catch (WalkTooLong) { return new PlanOutOfScope("the walk did not stop at the limit"); }
     }
 
     private static PlanOutcome Read(int calls, ReadOptions? options = null)
     {
         var chain = "a" + string.Concat(Enumerable.Repeat(".Concat(b)", calls)) + ".Count()";
         return ReadChain(
-            "using System.Linq; public static class C { public static int M(int[] a, int[] b) => " + chain + "; }", options);
+            "using System.Linq; public static class C { public static int M(int[] a, int[] b) => " + chain + "; }",
+            options);
     }
 
     private static PlanOutcome ReadChain(string source, ReadOptions? options = null)

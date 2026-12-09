@@ -10,6 +10,11 @@ internal static class FrameworkLinq
     // System.Private.CoreLib: where the implementation assemblies (the compiler host's references) define StringComparer and EqualityComparer<T>; the reference assemblies forward them under KeyToken.
     internal static readonly byte[] CoreLibKeyToken = [0x7c, 0xec, 0x85, 0xd7, 0xbe, 0xa7, 0x79, 0x8e];
 
+    // An assembly of the framework: signed with the key of the Microsoft .NET libraries (the reference assemblies)
+    // or the key of System.Private.CoreLib (the implementation).
+    internal static bool IsFrameworkAssembly(ReadOnlySpan<byte> publicKeyToken) =>
+        publicKeyToken.SequenceEqual(KeyToken) || publicKeyToken.SequenceEqual(CoreLibKeyToken);
+
     internal static bool IsFramework(string @namespace, string type, string assembly, ReadOnlySpan<byte> publicKeyToken) =>
         @namespace == Namespace && Types.Contains(type) && Assemblies.Contains(assembly) && publicKeyToken.SequenceEqual(KeyToken);
 

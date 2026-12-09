@@ -30,7 +30,8 @@ public static class ConcatOperands
     private static bool IsDefaultComparer(ExpressionSyntax expression, SemanticModel model) =>
         expression is MemberAccessExpressionSyntax
         && model.GetSymbolInfo(expression).Symbol is IPropertySymbol { IsStatic: true, Name: "Default" } property
-        && property.ContainingType.Locations.All(l => !l.IsInSource)
+        && property.ContainingType.ContainingAssembly?.Identity is { } identity
+        && FrameworkLinq.IsFrameworkAssembly(identity.PublicKeyToken.AsSpan())
         && property.ContainingType.OriginalDefinition.ToDisplayString()
             is "System.Collections.Generic.EqualityComparer<T>" or "System.Collections.Generic.Comparer<T>";
 

@@ -21,17 +21,19 @@ internal static class Compilations
         return new Result(tree, compilation.GetSemanticModel(tree), compilation);
     }
 
-    // The source with a second assembly, built here from <paramref name="referenced"/> and referenced under the extern alias <paramref name="alias"/>.
+    // The source with a second assembly built here from the source `referenced`, referenced under the extern alias.
     internal static Result Referencing(string source, string alias, string referenced)
     {
         var tree = CSharpSyntaxTree.ParseText(referenced);
-        var library = CSharpCompilation.Create("referenced", [tree], References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var libraryOptions = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
+        var library = CSharpCompilation.Create("referenced", [tree], References, libraryOptions);
         using var image = new MemoryStream();
         var emitted = library.Emit(image);
         if (!emitted.Success) throw new InvalidOperationException(string.Join("; ", emitted.Diagnostics));
         var reference = MetadataReference.CreateFromImage(image.ToArray()).WithAliases([alias]);
         var consumer = CSharpSyntaxTree.ParseText(source);
-        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable);
+        var options = new CSharpCompilationOptions(
+            OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable);
         var compilation = CSharpCompilation.Create("probe", [consumer], [.. References, reference], options);
         return new Result(consumer, compilation.GetSemanticModel(consumer), compilation);
     }

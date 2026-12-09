@@ -46,7 +46,6 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             var spine = new List<(InvocationExpressionSyntax Call, IMethodSymbol Method)>();
             if (Walk(root, spine, out var cursor) is { } walked) return walked;
             spine.Reverse();
-            if (spine.Count(s => s.Method.Name == "Concat") >= ConcatLimit.Most) return ConcatLimit.Reason;
             if (spine.Count == 0 || spine[^1].Call != root) return "the site is not a call of framework LINQ";
             var terminal = spine[^1];
             if (!PlanReader.Terminals.Contains(terminal.Method.Name)) return $"{terminal.Method.Name} is not a terminal of the chain";
@@ -87,17 +86,24 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             out ExpressionSyntax cursor)
         {
             cursor = root;
+            var concats = 0;
             while (true)
             {
                 cursor = Unparenthesized(cursor);
-                if (!IsChainCall(model, cursor, out var call, out var method)
-                    || call != root && options.OverriddenText?.Invoke(call) != null) return null;
-                if (call != root && PlanReader.Terminals.Contains(method.Name)) return null;
+                if (!IsChainCall(model, cursor, out var call, out var method) || AtBoundary(root, call, method))
+                    return null;
                 spine.Add((call, method));
+                if (method.Name == "Concat" && ++concats >= ConcatLimit.Most) return ConcatLimit.Reason;
                 if (CallReceiver.Of(call, method) is not { } received) return "a call of the chain has no receiver";
                 cursor = received;
             }
         }
+
+        // A call below the root that is rewritten already, or that ends a unit of its own (a terminal in the middle).
+        private bool AtBoundary(
+            InvocationExpressionSyntax root, InvocationExpressionSyntax call, IMethodSymbol method) =>
+            call != root
+            && (options.OverriddenText?.Invoke(call) != null || PlanReader.Terminals.Contains(method.Name));
 
         private string Why = "";
 
