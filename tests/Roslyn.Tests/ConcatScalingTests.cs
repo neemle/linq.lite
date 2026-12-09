@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Neemle.LinqLite.Roslyn;
 
@@ -9,7 +10,7 @@ internal static class ConcatScalingTests
     internal static readonly (string Name, Action Check)[] All =
     [
         ("the guard makes as many conversion queries for a lazy chain of ten times the length", Shape),
-        ("the guard makes a linear number of queries for a lazy chain and none on the nodes inside it", Scaling),
+        ("the guard makes a linear number of queries for a lazy chain, one symbol query per call and no other", Scaling),
     ];
 
     private sealed record Measured(QueryCounter Counter, IReadOnlySet<ExpressionSyntax> Inside, long Milliseconds);
@@ -38,8 +39,16 @@ internal static class ConcatScalingTests
     private static int Of(Measured measured, QueryKind kind) =>
         measured.Counter.Queries.Count(query => query.Kind == kind);
 
-    private static int Deep(Measured measured) =>
-        measured.Counter.Queries.Count(query => query.Kind != QueryKind.Symbol && measured.Inside.Contains(query.Node));
+    private static string? Inside(Measured measured)
+    {
+        foreach (var node in measured.Inside)
+        {
+            var own = measured.Counter.Queries.Where(query => query.Node == node).Select(query => query.Kind).ToList();
+            QueryKind[] expected = node is InvocationExpressionSyntax ? [QueryKind.Symbol] : [];
+            if (!own.SequenceEqual(expected)) return $"{node.Kind()} made {string.Join(", ", own)}";
+        }
+        return null;
+    }
 
     private static void Shape()
     {
@@ -58,8 +67,7 @@ internal static class ConcatScalingTests
         Harness.Require(counts[2] <= 4 * counts[0] + c && counts[3] <= 4 * counts[1] + c,
             $"the guard made {counts[2]} queries for {4 * Calls} calls against {counts[0]} for {Calls}, "
             + $"and {counts[3]} for {8 * Calls} against {counts[1]} for {2 * Calls}, with {c} for none");
-        var deep = totals.Select(Deep).ToArray();
-        Harness.Require(deep.All(count => count == deep[0]),
-            $"the queries on the nodes inside the chain grow with its length: {string.Join(", ", deep)}");
+        var misused = totals.Select(Inside).FirstOrDefault(found => found != null);
+        Harness.Require(misused == null, "a node inside the chain was queried other than once for its symbol: " + misused);
     }
 }

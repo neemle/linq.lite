@@ -11,6 +11,9 @@
     <Reference Include="Microsoft.CodeAnalysis" HintPath="$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll" />
     <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" />
     <Compile Include="../Shared/Harness.cs" Link="Harness.cs" />
+    <EmbeddedResource Include="../../src/Roslyn/ConcatOperands.cs" LogicalName="ConcatOperands.cs" />
+    <EmbeddedResource Include="../../src/Roslyn/ConcatLazy.cs" LogicalName="ConcatLazy.cs" />
+    <EmbeddedResource Include="../../src/Roslyn/OperandPolicy.cs" LogicalName="OperandPolicy.cs" />
   </ItemGroup>
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
   <Import Project="../../build/Linq.Lite.Tasks.targets" />
