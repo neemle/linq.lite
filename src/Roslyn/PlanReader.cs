@@ -60,7 +60,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             if (!PlanReader.Terminals.Contains(terminal.Method.Name)) return $"{terminal.Method.Name} is not a terminal of the chain";
             // What has no plan record is refused by name before anything is read, so a nested unit is never made for a chain that cannot be modelled.
             if (terminal.Method.Name is not ("Count" or "LongCount" or "Any" or "All" or "Single" or "SingleOrDefault" or "MinBy" or "MaxBy" or "Aggregate" or "Sum" or "Average" or "Min" or "Max" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList" or "ToHashSet" or "ToDictionary" or "SequenceEqual")) return terminal.Method.Name == "ToLookup" ? "ToLookup: it returns the BCL's Lookup, which needs the Runtime Lookup and Grouping of design 10.3b (lane B, B4 and B5); the old planner keeps it" : $"the terminal {terminal.Method.Name} has no plan record yet";
-            if (spine.Take(spine.Count - 1).FirstOrDefault(s => s.Method.Name is not ("Where" or "Select" or "Append" or "Prepend" or "DefaultIfEmpty")) is { Method: { } unmodelled }) return $"the operator {unmodelled.Name} has no plan record yet";
+            if (Unmodelled(spine) is { } unmodelled) return $"the operator {unmodelled.Name} has no plan record yet";
             if (spine.Any(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method)))) return $"{spine.First(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method))).Method.Name} is not generic in its source";
             var types = new TypeCatalog();
             var slots = new LambdaSlots(model, types, options.InlineLambdas);
@@ -73,7 +73,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             var operators = ImmutableArray.CreateBuilder<Operator>();
             foreach (var (call, method) in spine.Take(spine.Count - 1))
             {
-                if (ReadOperator(call, method, slots, types, arguments) is not { } read) return Why;
+                if (ReadStage(call, method, slots, types, arguments) is not { } read) return Why;
                 operators.Add(read);
             }
             var terminalRead = ReadTerminal(terminal.Call, terminal.Method, slots, types, arguments);
@@ -178,6 +178,39 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
         private static bool Implements(ITypeSymbol type, string definition) => InterfacesOf(type).Any(i => i.OriginalDefinition.ToDisplayString() == definition);
 
         private int appended;
+
+        private static readonly string[] Operators =
+            ["Where", "Select", "Append", "Prepend", "DefaultIfEmpty", "Concat"];
+
+        private static IMethodSymbol? Unmodelled(List<(InvocationExpressionSyntax Call, IMethodSymbol Method)> spine) =>
+            spine.Take(spine.Count - 1).Select(s => s.Method).FirstOrDefault(m => !Operators.Contains(m.Name));
+
+        private static bool IsSequenceOf(ITypeSymbol type, ITypeSymbol element) =>
+            ElementOf(type) is { } item && SymbolEqualityComparer.Default.Equals(item, element);
+
+        private Operator? ReadConcat(
+            InvocationExpressionSyntax call, IMethodSymbol method, List<ArgumentSyntax> arguments,
+            TypeCatalog types, List<CallArgument> callArguments)
+        {
+            if (arguments.Count != 1 || arguments[0].NameColon != null || arguments[0].RefKindKeyword.RawKind != 0)
+                return Fail<Operator>("the argument of Concat is not one plain sequence");
+            var expression = arguments[0].Expression;
+            if (!ConcatOperands.Admitted(call, method, expression, model))
+                return Fail<Operator>("the operand of Concat cannot be evaluated before the calls in front of it");
+            var type = model.GetTypeInfo(expression).Type;
+            if (type == null || !TypeAdmission.Usable(type) || !IsSequenceOf(type, method.TypeArguments[0]))
+                return Fail<Operator>("the type of the operand of Concat cannot be named from the helper");
+            var element = types.Element(method.TypeArguments[0]);
+            callArguments.Add(new TextArgument(expression.ToString()));
+            return new ConcatOp(new ValueSlot("operand" + appended++, element), ClassOf(type, element, types));
+        }
+
+        private Operator? ReadStage(
+            InvocationExpressionSyntax call, IMethodSymbol method, LambdaSlots slots, TypeCatalog types,
+            List<CallArgument> callArguments) =>
+            method.Name == "Concat"
+                ? ReadConcat(call, method, ArgumentsOf(call, method).ToList(), types, callArguments)
+                : ReadOperator(call, method, slots, types, callArguments);
 
         private Operator? ReadOperator(InvocationExpressionSyntax call, IMethodSymbol method, LambdaSlots slots, TypeCatalog types, List<CallArgument> callArguments)
         {

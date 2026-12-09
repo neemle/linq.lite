@@ -10,11 +10,15 @@ namespace Neemle.LinqLite.Core.Rules;
 /// </summary>
 internal static class Registry
 {
+    private static bool HasRule(Operator op) =>
+        op is WhereOp or SelectOp or AppendOp or PrependOp or DefaultIfEmptyOp or ConcatOp;
+
     /// <summary>The operators and the terminal have a rule.</summary>
     internal static void CheckShape(QueryPlan plan)
     {
+        ConcatRules.Verify(plan);
         foreach (var op in plan.Operators)
-            if (op is not (WhereOp or SelectOp or AppendOp or PrependOp or DefaultIfEmptyOp)) throw new RuleStop(null, "the operator " + op + " has no rule yet");
+            if (!HasRule(op)) throw new RuleStop(null, "the operator " + op + " has no rule yet");
         if (plan.Terminal is SequenceEqualT && plan.Operators.Length > 0)
             throw new RuleStop(new Reason(new BclRef("SequenceEqual.cs", "SequenceEqual"), "after a stage the first sequence is an iterator and the two enumerators are taken and disposed in an order that a user sequence can observe; only the call on a source itself is written"), null);
         if (plan.Terminal is not (CountT or AnyT or AllT or FirstT or LastT or ElementAtT or ContainsT or ToArrayT or ToListT or NumericT or SingleT or ExtremeT or ExtremeByT or AggregateT or ToHashSetT or ToDictionaryT or SequenceEqualT)) throw new RuleStop(null, "the terminal " + plan.Terminal + " has no rule yet");

@@ -507,17 +507,14 @@ internal static partial class QueryPlanner
             cursor = reduced ? member.Expression : call.ArgumentList.Arguments[0].Expression;
         }
         steps.Reverse();
+        if (!ConcatLaterArgumentsMove(steps, model)) return DeclineConcatArguments(out reason);
         // Sampling after Shuffle (QueryPlanner.Shuffle.cs): the chain before Shuffle is planned as a ToList, which the sampling helper reads.
         if (sampling != null && steps.Count > 0)
         {
             var listMethod = model.Compilation.GetTypeByMetadataName("System.Linq.Enumerable")!.GetMembers("ToList").OfType<IMethodSymbol>().First(m => m.TypeParameters.Length == 1 && m.Parameters.Length == 1).Construct(steps[^1].Output);
             steps.Add(new Step(listMethod, sampling.Shuffle, steps[^1].Output, listMethod.ReturnType, default, []));
         }
-        if (steps.Count == 0)
-        {
-            if (model.GetSymbolInfo(root).Symbol is IMethodSymbol { Name: "AsEnumerable" }) reason = "AsEnumerable returns its source unchanged: there is nothing to fuse, and the operators downstream see the runtime type of that object (BCL fallback)";
-            return false;
-        }
+        if (steps.Count == 0) return NothingToFuse(root, model, ref reason);
         // Operators whose BCL implementation is an iterator of its own that a generated loop would have to copy exactly (or cannot reproduce at all): a designed reason, so none of them is reported as unsupported without one.
         var kept = steps.Select(s => s.Method.Name).FirstOrDefault(name => name is "CountBy" or "AggregateBy" or "Shuffle");
         if (kept is "CountBy" or "AggregateBy")
@@ -681,9 +678,7 @@ internal static partial class QueryPlanner
         if (steps.Count >= 2 && steps.Take(steps.Count - 1).All(s => s.Method.Name is "Append" or "Prepend") && TryRewriteAppendTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
         if (TryRewriteRangeTerminal(steps, cursor, model, id, longCount, out replacement, out helper, out reason)) return true;
         if (steps.Count >= 3 && !longCount && TryRewriteStageTerminal(steps, cursor, sourceType!, model, id, out replacement, out helper, out reason)) return true;
-        if (steps.Count >= 3 && steps[0].Method.Name == "Concat" && TryRewriteConcatManyTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
         if (steps.Count >= 3 && !longCount && TryRewriteWindowConcatTerminal(steps, cursor, sourceType!, model, id, out replacement, out helper, out reason)) return true;
-        if (steps.Count == 2 && steps[0].Method.Name == "Concat" && TryRewriteConcatTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
         if (steps.Count == 2 && !longCount && steps[0].Method.Name == "Reverse" && TryRewriteReverseTerminal(steps, cursor, sourceType!, id, out replacement, out helper, out reason)) return true;
         if (steps.Count == 2 && !longCount && steps[0].Method.Name == "Union" && TryRewriteUnionTerminal(steps, cursor, sourceType!, model, id, out replacement, out helper, out reason)) return true;
         if (steps.Count == 2 && steps[0].Method.Name == "DefaultIfEmpty" && TryRewriteDefaultTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;

@@ -18,6 +18,7 @@ internal static class Tests
         ("lambda inliner: lambdas that pass become local functions", InlinerTests.Inlined),
         ("lambda inliner: lambdas that must keep the delegate keep it", InlinerTests.DelegatesKept),
         ("plan reader: the plan of a chain, with its slots, facts and call arguments", PlanTests.Shapes),
+        ..ConcatChecks.All,
         ("plan reader: every terminal of the registry", PlanTests.Terminals),
         ("plan reader: the source class of each static type", PlanTests.Sources),
         ("negative control: operators, terminals and arguments that have no plan record are out of scope with their name", PlanTests.NotModelled),

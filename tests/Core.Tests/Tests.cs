@@ -31,6 +31,7 @@ internal static class Tests
         ("the programs of an Append or a Prepend over a sequence, with the Where and Select over it, dispose a source "
             + "whose disposal throws as often as System.Linq does (every terminal)", DisposeDifferential.EqualsLinq),
         ("the answers of the AppendPrepend iterator are written for every source whose class the static type tells, and declined with the BCL file for the ones that depend on the class of a source that it does not", AppendDeclined),
+        ..ConcatChecks.All,
         ("planted control: a generic Min that takes the other comparison, an Aggregate that folds in the other order, differ from System.Linq", GenericPlanted),
         ("planted control: a numeric program that sums without the first item's special case, or compares the other way, differs from System.Linq", NumericPlanted),
         ("a combination the BCL does not treat alike for every class of an opaque source is declined with the BCL file, and a chain with nothing to fuse is out of scope", Declines),

@@ -12,6 +12,25 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 // operand itself; nothing in these answers runs user code but the equality of Contains.
 internal static partial class QueryPlanner
 {
+    private static string PlainCollectionTerminal(string terminal, bool longCount, string element, string c, string l, string x, string argument, string notFound)
+    {
+        return terminal switch
+        {
+            "Count" when longCount => $"long __count = 0; foreach (var __x in (global::System.Collections.Generic.IEnumerable<{element}>){x}) {{ checked {{ __count++; }} }} return __count;",
+            "Count" => $"return {c}.Count;",
+            "Any" => $"return {c}.Count != 0;",
+            "First" => $"if ({l}.Count > 0) return {l}[0]; throw new global::System.InvalidOperationException(\"Sequence contains no elements\");",
+            "FirstOrDefault" => $"if ({l}.Count > 0) return {l}[0]; return default!;",
+            "Last" => $"int __n = {l}.Count; if (__n > 0) return {l}[__n - 1]; throw new global::System.InvalidOperationException(\"Sequence contains no elements\");",
+            "LastOrDefault" => $"int __n = {l}.Count; if (__n > 0) return {l}[__n - 1]; return default!;",
+            "ElementAt" => $"return {l}[{argument}];",
+            "ElementAtOrDefault" => $"if ((uint){argument} < (uint){l}.Count) return {l}[{argument}]; return default!;",
+            "Contains" => $"return {c}.Contains({argument});",
+            "ToArray" => $"int __count = {c}.Count; if (__count != 0) {{ var __copy = new {element}[__count]; {c}.CopyTo(__copy, 0); return __copy; }} return global::System.Array.Empty<{element}>();",
+            _ => $"return new global::System.Collections.Generic.List<{element}>({x});",
+        };
+    }
+
     private static bool TryRewriteWindowConcatTerminal(IReadOnlyList<Step> steps, ExpressionSyntax cursor, ITypeSymbol sourceType, SemanticModel model, int id, out ExpressionSyntax? replacement, out string? helper, out string reason)
     {
         replacement = null; helper = null; reason = string.Empty;

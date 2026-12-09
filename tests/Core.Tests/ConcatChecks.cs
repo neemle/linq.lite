@@ -1,0 +1,27 @@
+internal static class ConcatChecks
+{
+    internal static readonly (string Name, Action Check)[] All =
+    [
+        ("the Concat programs equal System.Linq in answer and trace for one operand over every class of operand and "
+            + "every content, empty arrays and lists included", () => Equal(1, true)),
+        ("the Concat programs equal System.Linq in answer and trace for two operands (nothing but arrays, lists "
+            + "and sealed lists, empty ones included)", () => Equal(2, true)),
+        ("the Concat programs equal System.Linq in answer and trace for three operands", () => Equal(3, false)),
+        ("the Concat programs read a List subclass that re-implements the interface Count through the interface, as "
+            + "System.Linq does", () => Equal(2, false, true)),
+        ("LongCount over a Concat disposes as ConcatIterator does when a part's disposal, MoveNext or GetEnumerator "
+            + "throws", ConcatFailureDifferential.Disposal),
+        ("a Concat of counts that overflow throws as System.Linq does, in Count, Any, ToArray and ToList",
+            ConcatFailureDifferential.Overflow),
+        ("a null first or second operand names the same parameter as System.Linq, in call order",
+            ConcatFailureDifferential.Nulls),
+    ];
+
+    private static void Equal(int operands, bool wide, bool derived = false)
+    {
+        var found = ConcatDifferential.Mismatches(operands, wide, out var compiled, derived);
+        var text = string.Join(Environment.NewLine, found);
+        Harness.Require(found.Count == 0, found.Count + " differences: " + Environment.NewLine + text);
+        Harness.Require(compiled > 0, "no Concat plan was compiled");
+    }
+}

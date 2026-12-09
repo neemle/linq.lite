@@ -14,6 +14,24 @@ internal static class Program
 {
     private sealed record Workload(string Name, string Family, Func<long> Body);
 
+    private static Workload[] ConcatWorkloads(int[] data, int[] other, int[] unique)
+    {
+        var listData = new List<int>(data);
+        var listOther = new List<int>(other);
+        return
+        [
+            new("concat-count", "concat", () => data.Concat(other).Count()),
+            new("concat-longcount", "concat", () => (int)data.Concat(other).LongCount()),
+            new("concat-last", "concat", () => data.Concat(other).Last()),
+            new("concat-elementat", "concat", () => data.Concat(other).ElementAt(700)),
+            new("concat-toarray", "concat", () => data.Concat(other).ToArray().Length),
+            new("concat-four-toarray", "concat", () => data.Concat(other).Concat(unique).Concat(data).ToArray().Length),
+            new("concat-three-tolist", "concat", () => data.Concat(other).Concat(unique).ToList().Count),
+            new("concat-lists-toarray", "concat", () => listData.Concat(listOther).ToArray().Length),
+            new("concat-lists-any", "concat", () => Convert.ToInt32(listData.Concat(listOther).Any())),
+        ];
+    }
+
     private static Workload[] Workloads()
     {
         // Deterministic data. 1000 elements keep one operation in the microsecond range, so a window of tens of milliseconds holds thousands to hundreds of thousands of operations.
@@ -49,6 +67,7 @@ internal static class Program
             new("first-predicate", "search terminals", () => data.First(x => x > 990)),
             new("count-predicate", "search terminals", () => data.Count(x => x > 500)),
             new("aggregate-seed", "search terminals", () => data.Aggregate(0L, (sum, x) => sum + x)),
+            ..ConcatWorkloads(data, other, unique),
             // Append and Prepend with a lambda-heavy consumer (docs/design-stage-composition.md, 3.3): the compiled
             // query, which tracks the local function shape the design chose (the instruction gate holds it to that
             // row), and the same query written out by hand in each consumer shape. The hand-written rows run the same

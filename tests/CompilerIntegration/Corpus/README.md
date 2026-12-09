@@ -4,7 +4,7 @@ Every row is a query the rewriter compiles (or keeps) and prints what System.Lin
 
 ## Layout
 
-One folder per operator family: `sources/`, `where-select/`, `partitions/` (Skip, Take, Index, Range), `combining/` (Append, Prepend, DefaultIfEmpty, Concat, Zip, Chunk), `sets/`, `reverse-shuffle/`, `type-filters/`, `terminals/`, `ordering/`, `comparers/`, `dictionaries/`, `keyed-producers/`, `lambdas/` (inlining, captures, nested queries), `numeric/`, `selectmany-loops/`, `grouping-joins/`, `core/`. Files named `terminal-matrix-*.cs` cover every terminal after one first stage. Files directly under this folder are support (`Program.cs`: output helpers and the entry attribute, `SharedHelpers.cs`: tracing types and `T`, `Outcome`, `TakeLog`, `ProbeSupport.cs`) and `strict-set/` is the Strict-set host; none of them declares an entry method.
+One folder per operator family: `sources/`, `where-select/`, `partitions/` (Skip, Take, Index, Range), `combining/` (Append, Prepend, DefaultIfEmpty, Concat, Zip, Chunk), `sets/`, `reverse-shuffle/`, `type-filters/`, `terminals/`, `ordering/`, `comparers/`, `dictionaries/`, `keyed-producers/`, `lambdas/` (inlining, captures, nested queries), `numeric/`, `selectmany-loops/`, `grouping-joins/`, `core/`. Files named `terminal-matrix-*.cs` cover every terminal after one first stage. Files directly under this folder are support (`Program.cs`: output helpers and the entry attribute, `SharedHelpers.cs`: tracing types and `T`, `Outcome`, `TakeLog`, `ProbeSupport.cs`, `ConcatBag.cs`: a traced sealed list, `ConcatConversionProbe.cs`: a type whose conversion to int throws) and `strict-set/` is the Strict-set host; none of them declares an entry method.
 
 ## Adding rows
 

@@ -86,6 +86,84 @@ internal static class PlanTests
         return ((PlanOutOfScope)outcome).Why;
     }
 
+    internal static void Concats()
+    {
+        var unit = Set("a.Concat(b).Concat(l).Concat(s).Count()", "int[] a, int[] b, List<int> l, Sealed s").Outer;
+        Harness.Require(unit.Plan.Operators is [ConcatOp { Class: ArraySource, Second.Name: "operand0" },
+            ConcatOp { Class: ListSource }, ConcatOp { Class: UserSealedIListSource }],
+            "the operators: " + unit.Plan.Operators);
+        var passed = unit.Arguments.Select(Text);
+        Harness.Require(passed.SequenceEqual(["a", "b", "l", "s"]), "the operands follow the source");
+        var opaque = Set("a.Concat(e).Count()", "int[] a, IEnumerable<int> e").Outer;
+        Harness.Require(opaque.Plan.Operators is [ConcatOp { Class: OpaqueSource }], "an interface operand is opaque");
+        var outcome = SiteCompiler.Compile(opaque.Plan);
+        Harness.Require(outcome is Declined { Reason.Source.File: "Concat.cs" }, "an opaque operand is declined");
+        var none = Why("a.Concat(null!).Count()");
+        Harness.Require(none.Contains("type of the operand", StringComparison.Ordinal), "a null literal has no class");
+    }
+
+    internal static void ConcatMoves()
+    {
+        const string parameters = "int[] a, int[] b, object o, Probe probe, string[] s, string[] t, int limit";
+        const string members = "static int[] Make() => new int[1]; "
+            + "class Probe { public static implicit operator int(Probe p) => 0; }";
+        string[] refused =
+        [
+            "a.Concat(b).Concat(Make()).Count()", "a.Concat(b).Concat(b.Where(x => x > 1)).Count()",
+            "a.Concat(b).Concat((int[])o).Count()", "a.Concat(Make()).ElementAt(Make().Length)",
+            "a.Concat(b).ElementAt(Make().Length)", "a.Concat(b).Concat(a).ElementAt(Make().Length)",
+            "s.Concat(t).Contains((string)o)", "a.Concat(b).ElementAt(probe)",
+            "a.Concat(b).Concat(new int[] { probe }).Count()",
+        ];
+        foreach (var call in refused)
+            Harness.Require(Why(call, parameters, members).Contains("evaluated before", StringComparison.Ordinal),
+                call + " was not refused for its operand");
+        string[] admitted =
+        [
+            "a.Concat(Make()).Count()", "a.Concat((int[])null!).Count()", "a.Concat(Make()).Count(x => x > 1)",
+            "a.Concat(b).ElementAt(0)", "a.Concat(b).ElementAt(limit)", "a.Concat(b).Count(x => Make().Length > x)",
+            "s.Concat(t).Contains((string)null!)", "a.Concat(b).Contains(limit)",
+        ];
+        foreach (var call in admitted)
+        {
+            var operators = Set(call, parameters, members).Outer.Plan.Operators;
+            Harness.Require(operators is [ConcatOp { Class: ArraySource }, ..], call + " was refused for its operand");
+        }
+        DefaultComparers(parameters, members);
+    }
+
+    private static void DefaultComparers(string parameters, string members)
+    {
+        foreach (var (call, expected) in new[]
+            {
+                ("a.Concat(b).Contains(limit, EqualityComparer<int>.Default)", true),
+                ("a.Concat(b).Contains(limit, Probe.Comparer)", false),
+            })
+        {
+            var (root, compilation) = Compile(call, parameters, members + " static class Probe { "
+                + "public static IEqualityComparer<int> Comparer => EqualityComparer<int>.Default; }");
+            var argument = root.ArgumentList.Arguments[1].Expression;
+            Harness.Require(ConcatOperands.Moves(argument, compilation.Model) == expected, call + " was misjudged");
+        }
+    }
+
+    internal static void ConcatAfterTerminal()
+    {
+        const string parameters = "int[] a, int[] b, int limit";
+        const string members = "static int[] Make() => new int[1]; static int Boom() => throw new System.Exception();";
+        string[] shapes =
+        [
+            "a.ToArray().Concat(Make()).Count()", "a.ToArray().Concat(Make()).ElementAt(limit)",
+            "Enumerable.Concat(a.ToArray(), Make()).Last()", "Enumerable.Concat(a.ToList(), Make()).Last()",
+            "a.ToList().Concat(Make()).ToArray()", "a.Concat(b).ToArray().Concat(Make()).Count()",
+        ];
+        foreach (var call in shapes)
+            Harness.Require(Set(call, parameters, members).Outer.Plan.Operators is [ConcatOp, ..],
+                call + " has no Concat in its outer unit");
+        Harness.Require(Why("a.ToArray().Concat(Make()).ElementAt(Boom())", parameters, members)
+            .Contains("evaluated before", StringComparison.Ordinal), "a later argument that throws was admitted");
+    }
+
     internal static void Shapes()
     {
         var set = Set("a.Where(x => x > 2).Select(x => x * 2).Count(x => x != 4)");
