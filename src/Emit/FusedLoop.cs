@@ -16,6 +16,7 @@ internal static class FusedLoop
             var call = Cs.Id(shape.Local(stage)).Call(Cs.Id(current));
             if (shape.Plan.Stages[stage].Operator == OperatorKind.Where)
             {
+                body.Add(Cs.Statement(call));
                 body.Add(Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Cs.Continue())));
             }
             else if (discardLast && stage == shape.Plan.Stages.Length - 1)
