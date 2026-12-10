@@ -27,6 +27,8 @@ internal static class Tests
         ("the parts of an Append or a Prepend over an array of a static array type are read by index with the consumer "
             + "once as a local function; a List, a sequence and a DefaultIfEmpty keep the enumerator",
             PhasesReadTheArrayByIndex),
+        ("rule R1 at the emission boundary: stage methods compiled and called as the front nests them equal System.Linq in trace and outcome "
+            + "for operands that log, are null or throw", () => StagedEmission.EqualsLinq(References)),
         ("the same program renders to the same bytes twice and in either order of a document", Determinism),
         ("names come from one counter, start with the prefix, skip what the host reserved, and two prefixes do not clash", Names),
         ("a name the front has fixed and the host reserved is refused as OutOfScope instead of renamed", ReservedFixedName),
@@ -293,7 +295,7 @@ internal static class Tests
     }
 
     private static readonly Microsoft.CodeAnalysis.MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-        .Where(p => Path.GetFileName(p) is "System.Private.CoreLib.dll" or "System.Runtime.dll" or "System.Collections.dll" or "System.Memory.dll" or "System.Buffers.dll" or "Neemle.LinqLite.dll")
+        .Where(p => Path.GetFileName(p) is "System.Private.CoreLib.dll" or "System.Runtime.dll" or "System.Collections.dll" or "System.Memory.dll" or "System.Buffers.dll" or "System.Linq.dll" or "Neemle.LinqLite.dll")
         .Select(p => (Microsoft.CodeAnalysis.MetadataReference)Microsoft.CodeAnalysis.MetadataReference.CreateFromFile(p)).ToArray();
 
     private static void RuleSitesCompile()

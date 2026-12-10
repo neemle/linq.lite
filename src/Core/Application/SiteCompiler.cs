@@ -98,7 +98,8 @@ public static class SiteCompiler
         var checks = new List<Stmt> { new NullCheck(context.SourceRef, FirstCheckName(plan)) };
         foreach (var op in plan.Operators)
         {
-            if (OperandOf(context, op) is { } operand) marks.Add((operand, checks.Count - (checks.Count == 1 && op is ConcatOp ? 1 : 0)));
+            // The operand of a call is evaluated before the call checks anything, so the first call has none of the checks of calls in front of it.
+            if (OperandOf(context, op) is { } operand) marks.Add((operand, ReferenceEquals(op, plan.Operators[0]) ? 0 : checks.Count));
             checks.AddRange(OperandChecks(context, op));
             // Append and Prepend take a value, not a lambda, and make no check (AppendPrepend.cs checks only the source).
             if (TakesNoLambda(op)) continue;
