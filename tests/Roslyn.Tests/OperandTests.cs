@@ -14,9 +14,12 @@ internal static class OperandTests
             using System;
             using System.Collections.Generic;
             using System.Linq;
+            namespace System.Collections.Generic { public sealed class LookAlike { } }
+            public sealed class Loud { public static implicit operator int(Loud value) => 0; }
+            public static class Adders { public static void Add(this List<int> list, string text) { } }
             public static class C
             {
-                public static object Probe(int[] a, string s, int n, List<int> list)
+                public static object Probe(int[] a, string s, int n, List<int> list, Loud loud)
                 {
                     int i = 0;
                     return Take({{operand}});
@@ -32,13 +35,27 @@ internal static class OperandTests
 
     internal static void PureOperands()
     {
-        foreach (var operand in new[] { "null", "7", "\"text\"", "s", "n", "(s)", "-1", "(object)s", "new[] { 1, 2 }", "new int[] { n }", "new List<int>()", "new List<int> { 1, n }" })
+        string[] operands =
+        [
+            "null", "7", "\"text\"", "s", "n", "(s)", "-1", "(object)s", "new[] { 1, 2 }", "new int[] { n }",
+            "new List<int>()", "new List<int> { 1, n }", "new List<int> { 'c' }",
+        ];
+        foreach (var operand in operands)
             Harness.Require(Pure(operand), operand + " is pure");
     }
 
     internal static void ImpureOperands()
     {
-        foreach (var operand in new[] { "Effect()", "a.Length", "i++", "a[0]", "n + 1", "new List<int>(list)", "new List<int> { Effect() }", "new int[Effect()]", "(object)n", "list.Count", "s.ToString()", "a.Select(x => x)" })
+        string[] operands =
+        [
+            "Effect()", "a.Length", "i++", "a[0]", "n + 1", "new List<int>(list)", "new List<int> { Effect() }",
+            "new HashSet<int> { n }", "new HashSet<int> { 1 }", "new List<int> { \"abc\" }",
+            "new List<int> { 1, \"abc\" }", "new List<int> { loud }", "new System.Collections.Generic.LookAlike()",
+            "new int[] { Effect() }", "new int[] { 1, Effect() }", "new[] { n, Effect() }",
+            "new SortedSet<int> { n }", "new int[Effect()]", "(object)n", "list.Count", "s.ToString()",
+            "a.Select(x => x)", "new System.Text.StringBuilder()"
+        ];
+        foreach (var operand in operands)
             Harness.Require(!Pure(operand), operand + " is not pure");
     }
 

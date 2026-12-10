@@ -1,4 +1,4 @@
-// The checks of Roslyn.Tests: the front on small compilations (docs/design-stage-composition.md, 3.6 and 11.2). No check uses the reflection calls the ReflectionGate bans.
+// The checks of Roslyn.Tests: the front on small compilations (docs/design-stage-composition.md, 3.6 and 11.2).
 internal static class Tests
 {
     private static int Main(string[] args) => Harness.Run(args, "Roslyn.Tests",

@@ -1483,9 +1483,11 @@ the interpreter of `Core.Tests` learns the reference conversion of `ConvertTo`. 
 **S2. The lazy operand: order and one pass (3b-2b-2).** Carry-in 3, LINQ-143, L2. The skeleton of group 2b is `ModelQueries` with its
 counter, through which the code of main makes its queries (its `Harmless` queries every node): it compiles and counts the
 quadratic form, which is what `ConcatLazyShape` and `ConcatLazyScaling` fail on. Files: `ConcatOperands` (the rule and the
-counter), `OperandPolicy.LazyOperand`, which no production code calls after the change and which goes with its row
-`OperandTests.LazyOperands` (the old planner keeps its own copy for `Intersect`, `Except` and `Zip`, untouched), the guard call of
-`QueryPlanner.Declines` (unchanged). No other deletion, no notice.
+counter), the new `ConcatLazy` (the rule), `ConcatChain.Arguments` (made internal), the guard call of
+`QueryPlanner.Declines` (unchanged). `OperandPolicy.LazyOperand` stays: the old planner has no copy of it, it reads it
+through the global `using static` of `OperandPolicy` in the arms of `Concat`, `Union`, `Intersect`, `Except` and
+`Zip`, so a deletion would be a change of `QueryPlanner.cs` that is no deletion; `ConcatOperands` no longer calls it
+and its row `OperandTests.LazyOperands` stays. No other deletion, no notice.
 
 | Commit group | Row | Before the change | Mutant that kills it |
 |---|---|---|---|
@@ -1495,6 +1497,21 @@ counter), `OperandPolicy.LazyOperand`, which no production code calls after the 
 | 2b, fails, skeleton | `ConcatLazyScaling`: the total of all queries of the guard at the lengths n, 2n, 4n, 8n satisfies the linear bound of carry-in 3, and the queries inside the chain do not grow | on main the total grows with the conversion queries of every node: "the guard made K queries for 4n calls against J for n" | a symbol query for every node of the arguments, or any query repeated per call over the whole chain: red |
 | 2b, hosted | corpus `concat-lazy-operand-order.cs`: `a` null, `b` not null, `q` a null delegate (`predicate` against `source`); `a.Where(p)` with a null delegate `p` and `b` null; a null `c` in `b.Concat(c)`; and as controls the same chains with lambda literals and a null `a` | predicted red on main if the old loop compiles them (the differential: `ParamName` `predicate` against `source`); if it does not, the rows pass on main, are labelled green and the Roslyn rows carry the evidence | |
 | 3, the fix | rules (a) to (d), one iterative pass | green; the per-site list names every site that leaves Compiled and why it is unsound by the BCL | |
+
+As built. The count of the queries of main is linear (one conversion query per node, and the nodes of the lambdas are
+a constant per call), so the linear bound of `ConcatLazyScaling` holds on main and the row fails on its second
+assertion, the queries of the kinds that cost the depth (conversion, type, classification) on the nodes inside the
+chain, which grow with the length on main (two per call) and are none after the change; the cost of the quadratic form
+shows only in the time that the row prints, which no row asserts. The argument check of rule (b) does not test the
+name colon or the ref kind of an argument: a lambda is never null whatever its position, and an argument of `Skip`,
+`Take`, `Append` or `Prepend` is checked by `Moves`. Carry-in 2 of the review of S1 (the operand type that the helper
+cannot name, `TypeAdmission.Usable`) has its row in `ConcatLazyTests`. The review of S2 found three more places where
+an early construction runs user code, all of the pure-operand policy and all present on main: a collection initializer
+of a collection whose `Add` can run user code (only `List<T>` is admitted, with elements that convert to its element
+type without a user conversion, so that the instance `Add` always binds and an extension `Add` of the user cannot), an
+element or conversion of the type `dynamic`, and a type of the namespace of the collections that is declared in
+source. The guard files are scanned by a test for any name of the model API outside `ModelQueries` (a text scan, a
+tripwire, not a proof).
 
 **S4. A run of any length as one flat concatenation (LINQ-149).** The user's decision: the purpose of the library is speed through
 less work and fewer allocations, a run of N Concat calls is one concatenation of N operands (System.Linq flattens it into one
@@ -1561,6 +1578,34 @@ Compiled to stay Compiled with an equal differential result, and shows no site C
 claimed; the cast rows of S1 on a lead (valid, null, invalid,
 declined conversion) join the matrix in the group that registers the class. The benchmark rows of 10.3b, one per registered
 cell, are added in the group that registers the cell; a cell without its row is not registered.
+
+Requirements that S2 hands to S3. The closed list of rule (a) and the lambdas-only rule (d) decline shapes that were
+Compiled on main and are sound: leads of `Skip`, `Take` and `Skip.Take` with literal arguments, leads that take a
+delegate which is null, `Distinct` as the operand, and a `HashSet<T>` or `SortedSet<T>` initializer as the root. None
+is a site of the corpus; each of them is performance only. The lead rule has to win them back: every one of these
+shapes is Compiled again in the group that registers its lead class, each with its measured benchmark row and a
+differential row, and a shape that stays declined is named with the BCL reason.
+
+The defects of Compiled sites of the old arms that the review of S2 found, identical on main and in the scope of this
+item (QA probes P1 to P3 of S2), are not fixed one shape at a time. P1 (`ToList` of a lead plus a null operand gives
+the wrong exception and parameter name), P2 (`Skip(1).Concat(b)` with an empty lead throws
+`ArgumentOutOfRangeException` where System.Linq returns the operand) and P3 (a `Skip` index beyond the length of the
+operand, and the `Select` lambda not run for an empty operand) are symptoms of the hand-written code that this item
+replaces: the stage-by-terminal arms of `QueryPlanner` for windows, `Skip` and `Take`, `WindowConcatTerminals` with
+`PlainCollectionTerminal`, and the `ToList` arms of the lead classes. They are removed by the replacing group, in
+which each stage answers `Count`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`, `ToArray` and `ToList` itself and
+the terminal is composed from the chain, ported from the BCL together with its clamps and its checks; a patch of the
+old code for one of these shapes is not made. The test of each is a general differential matrix and no list of chosen
+shapes: every lead class, every operand class, every terminal, with a null, an empty, a shorter, a longer and an equal
+lead and operand, and with the window parameters at their boundaries (zero, one, the length less one, the length,
+beyond the length, the largest `int`), generated from the definitions of the scheme (the registry of the classes, the
+table of the terminals, the boundaries of the parameters), so that a shape that nobody listed is also a row. The
+matrix is written and goes red on hosted CI first, on the old arms; the replacing group turns it green, and a row that
+stays red names the BCL file that explains it. Where a defect is also reachable on a site that stays Compiled until
+the replacing row lands, the PR names that site and the root rule is fixed once, in the rule, and not per terminal.
+Which group replaces what: `ToList` of the lead classes in 3b (P1), the `Count` and `Any` programs in 3a (the `Select`
+lambda of P3), and the windows with `Skip` and `Take` leads in row 4, which replaces `WindowConcatTerminals` (P2 and
+the `Skip` index of P3); no earlier fix is made in those arms, because an edit of them is no deletion.
 
 ### 10.4 Lanes and who writes what
 
