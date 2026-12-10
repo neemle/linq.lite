@@ -39,6 +39,14 @@ internal static class Cli
         return null;
     }
 
+    private static bool TemporaryDirectoryUsable(string parent)
+    {
+        if (Core.PathIsMountable(parent)) return true;
+        Console.Error.WriteLine(
+            "runner: unsupported temporary directory (must be absolute, without commas or line breaks)");
+        return false;
+    }
+
     internal static string TempBase() => (Environment.GetEnvironmentVariable("TMPDIR") is { Length: > 0 } t ? t : "/tmp").TrimEnd('/') is { Length: > 0 } b ? b : "/tmp";
 
     // Image preparation: daemon reachable, image present (the ONLY pull is of the pinned digest, only when absent), identity line printed.
@@ -85,9 +93,9 @@ internal static class Cli
         using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, OnSignal);
         try
         {
-            if (!PrepareImage()) return 1;
             var parent = Path.Combine(TempBase(), "linq12." + Guid.NewGuid().ToString("N")[..8]);
-            if (!Core.PathIsMountable(parent)) { Console.Error.WriteLine("runner: cannot create results directory"); return 1; }
+            if (!TemporaryDirectoryUsable(parent)) return 1;
+            if (!PrepareImage()) return 1;
             string results, tool;
             try
             {

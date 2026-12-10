@@ -12,7 +12,13 @@ internal static class Tripwire
     internal sealed record Entry(string Path, string? Text);
 
     // Files that must name the banned tokens as data (this scan's own rules and the self-check's planted samples and probes).
-    private static readonly string[] NamesTheTokens = ["docker/test/runner/Tripwire.cs", "docker/test/runner/Workflow.cs", "docker/test/runner/SelfCheck.cs", "docker/test/runner/tools/Probe.cs", "docker/test/runner/DockerStub.cs"];
+    private static readonly string[] NamesTheTokens =
+    [
+        "docker/test/runner/Tripwire.cs", "docker/test/runner/Workflow.cs", "docker/test/runner/SelfCheck.cs",
+        "docker/test/runner/SelfCheck.Engine.cs", "docker/test/runner/SelfCheck.Entry.cs",
+        "docker/test/runner/SelfCheck.Static.cs", "docker/test/runner/SelfCheck.Tamper.cs",
+        "docker/test/runner/tools/Probe.cs", "docker/test/runner/DockerStub.cs",
+    ];
     // docker/aot/Dockerfile is the multi-stage NativeAOT demo recipe of LINQ-97 (it replaces the LINQ-24 toolchain image); it is a build recipe, not a script.
     private static readonly string[] DockerfileException = ["docker/aot/Dockerfile"];
     private static readonly string[] Executable = [".cs", ".csproj", ".props", ".targets", ".json", ".yml", ".yaml", ".slnx"];

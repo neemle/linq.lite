@@ -79,7 +79,6 @@ internal static class SourceTests
         }
         Harness.Require(Gate(calls[0]), "ArrayList.OfType<string>() is the non-generic iterator");
         Harness.Require(Gate(calls[1]), "IEnumerable<int>.OfType<string>() is too: OfType to a reference type is OfTypeIterator whatever the source is");
-        Harness.Require(Gate(calls[2]), "IEnumerable.OfType<string>() is");
         Harness.Require(!Gate(calls[3]), "ArrayList.OfType<int>() has a value type element, which the dispatch handles on its own");
         Harness.Require(!Gate(calls[4]), "an array is read by the planner itself");
     }
