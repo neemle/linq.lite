@@ -1,9 +1,5 @@
 #!/bin/bash
-# SPIKE (LINQ-198, throwaway): build the spike consumer as static musl NativeAOT for channel 10 and the latest channel, off and on,
-# run the binaries in FROM scratch images (check + 3 benchmark runs each), and print one markdown table.
-# usage: spike/measure.sh <results dir>
-# env:   CHANNELS="10 11"   RUNS=3
-# Variants of System.Linq in the AOT build: default (what the SDK picks), UseSizeOptimizedLinq=true, UseSizeOptimizedLinq=false.
+# SPIKE LINQ-198 (throwaway): AOT off and on for channels 10 and 11, FROM scratch runs, 3 benchmark runs, markdown table; usage: measure.sh RESULTS_DIR
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 res="$1"
@@ -55,7 +51,6 @@ for c in ${BUILD_CHANNELS-$CHANNELS}; do
   done
 done
 
-# ---- aggregate: median over the RUNS runs of the per-run median ns; bytes: median over runs of the per-run max over rounds
 tmp="$res/all.txt"
 : > "$tmp"
 for f in "$res"/*/bench-*-*.csv; do
@@ -65,10 +60,10 @@ for f in "$res"/*/bench-*-*.csv; do
   awk -F, -v tag="$tag" -v mode="$mode" -v run="$run" 'NR > 1 { print tag, mode, run, $1, $2, $3, $4, $5 }' "$f" >> "$tmp"
 done
 
-median() { # stdin: numbers, one per line
+median() {
   sort -g | awk '{ v[NR] = $1 } END { if (NR == 0) print "NA"; else if (NR % 2) printf "%s", v[(NR + 1) / 2]; else printf "%.2f", (v[NR / 2] + v[NR / 2 + 1]) / 2 }'
 }
-cell() { # tag mode case n field(7=bytes,8=ns)
+cell() {
   awk -v t="$1" -v m="$2" -v c="$3" -v n="$4" -v f="$5" '$1 == t && $2 == m && $4 == c && $5 == n { print $f }' "$tmp" | median
 }
 result() { awk -v t="$1" -v m="$2" -v c="$3" -v n="$4" '$1 == t && $2 == m && $4 == c && $5 == n { print $6 }' "$tmp" | sort -u | tr '\n' '/' ; }
