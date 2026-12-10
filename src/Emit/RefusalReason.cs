@@ -1,0 +1,9 @@
+namespace LinqLite.Emit;
+
+public enum RefusalReason
+{
+    RootTypeNotSupported,
+    LinkOutsideUnitTable,
+    NoTerminal,
+    QuerySyntax,
+}
