@@ -32,7 +32,8 @@
             var stdout = stdoutTask.Result;
             if (!string.IsNullOrEmpty(StdoutFile)) System.IO.File.WriteAllText(StdoutFile, stdout);
             else if (stdout.Length != 0) Log.LogMessage(MessageImportance.High, stdout.TrimEnd());
-            foreach (var line in stderr.Result.TrimEnd().Split(new[] { (char)10 }, System.StringSplitOptions.RemoveEmptyEntries))
+            var lines = stderr.Result.TrimEnd().Split(new[] { (char)10 }, System.StringSplitOptions.RemoveEmptyEntries);
+            foreach (var line in lines)
             {
                 var text = line.TrimEnd((char)13);
                 if (text.Contains(": warning LL")) Log.LogMessageFromText(text, MessageImportance.High);

@@ -162,6 +162,18 @@ internal static class PlanTests
         Harness.Require(parts == PackedRun.Text("int", ["a", "b", "b", "b", "b", "b"]), parts);
         var short_ = Set("a.Concat(b).Concat(l).ElementAt(limit)", parameters).Outer;
         Harness.Require(short_.Arguments.Length == 4, "a run that fits was packed");
+        string Of(int calls, string terminal) =>
+            "a" + string.Concat(Enumerable.Repeat(".Concat(b)", calls)) + terminal;
+        var edge = PackedRun.ParameterLimit - 1;
+        Harness.Require(Set(Of(edge, ".Count()"), parameters).Outer.Arguments.Length == edge + 1,
+            "a run of exactly the limit was packed");
+        Harness.Require(Set(Of(edge + 1, ".Count()"), parameters).Outer.Arguments.Length == 1, "a run over it was not packed");
+        Harness.Require(Set(Of(edge - 1, ".ElementAt(limit)"), parameters).Outer.Arguments.Length == edge + 1,
+            "a run of exactly the limit with an index was packed");
+        Harness.Require(Set(Of(edge, ".ElementAt(limit)"), parameters).Outer.Arguments.Length == 2,
+            "the index of ElementAt was not counted: a run over the limit was not packed");
+        Harness.Require(Set(Of(edge, ".Contains(limit)"), parameters).Outer.Arguments.Length == 2,
+            "the value of Contains was not counted: a run over the limit was not packed");
         var members = "static int[] Make() => new int[1];";
         var staged = Set("a.Concat(b)" + run + ".Concat(Make()).Count()", parameters, members);
         Harness.Require(staged.Outer.Arguments.Length > 7, "a staged run was packed");

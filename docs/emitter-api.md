@@ -78,8 +78,10 @@ A program with `Stages` (version 2) lowers to one `internal static` method for e
 Stage `n` is named `<methodName>Stage<n>`, takes the state of the stage before it (a tuple of the operands taken so far)
 and the operands up to `Parameters`, runs the checks of the calls up to that point in call order, and returns the state;
 it carries `AggressiveInlining`. A stage takes the state, the operands up to `Parameters` and the delegates up to
-`Delegates` (the ones whose null check it runs); no stage and no helper takes more than five parameters, the state and
-the delegates included, and the emitter adds a stage where the delegates would not fit. The helper takes the state of
+`Delegates` (the ones whose null check it runs); no stage takes more than five parameters, the state and the
+delegates included, and the emitter adds a stage where the delegates would not fit. The variables that the inlined
+lambdas capture are parameters of the helper after the operands, as before, and are not counted in that limit. The
+helper takes the state of
 the last stage and the operands that remain. A front calls them
 nested, `<methodName>(Stage2(Stage1(a, b), c), d)`, which `EmittedQuery.StagedCall(callee, passed, parameters)` writes
 from the texts of the operands followed by the texts of the delegates, so that every operand expression runs after the

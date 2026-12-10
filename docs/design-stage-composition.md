@@ -1732,8 +1732,15 @@ A plain run takes no stage, and a helper of one parameter for each operand would
 plain run that would take more than five parameters (`PackedRun.Applies`) is therefore one argument: the front writes
 `new IList<T>[] { first, second, ... }` at the call site, where each operand is a read that runs no code, and the helper
 takes it as `parts` and reads operand `i` as `parts[i]`. The checks, their order and their parameter names are those of
-the helper with a parameter for each operand; the helper no longer builds that array itself. No generated method takes
-more than five parameters at any length, and the Emit row checks every method it generates, the stages and the helper.
+the helper with a parameter for each operand. The parts are a span of the operands (`ReadOnlySpan<IList<T>>`, built on
+the stack at the call), so the call allocates nothing, which matters where System.Linq returns the source of a run of
+empty arrays without allocating; the helper still allocates the array of the parts that are not empty when it needs one.
+No generated stage and no helper takes more than five parameters for its operands and delegates at any length, and the
+Emit row checks every method it generates, the stages and the helper. The variables that the inlined lambdas capture
+are parameters of the helper after them, and a lambda with many captures still gives a helper of more than five
+parameters: that is the limit that was there before, and no plain run has a lambda. Copying the operands to the span
+costs instructions against a helper with a parameter for each operand, at thirty to sixty operands, and stays far below
+plain System.Linq.
 
 A staged run is not linear. Each stage deconstructs the state of the stages before it and returns it with its own
 operands, so the generated source and the work of the nested calls grow with the square of the operands of the chain,
