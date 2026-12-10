@@ -10,4 +10,7 @@ public enum RefusalReason
     TerminalNotEmitted,
     GenericPlanNotEmitted,
     TypeTextNotSupported,
+    ChainShapeNotSupported,
+    TypeNotNameable,
+    LocationNotInterceptable,
 }

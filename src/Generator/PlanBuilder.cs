@@ -10,11 +10,14 @@ namespace LinqLite.Generator;
 
 internal static class PlanBuilder
 {
-    public static ChainPlan? Build(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
+    public static ChainPlan? Build(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken) =>
+        Attempt(model, walk, cancellationToken).Plan;
+
+    public static PlanAttempt Attempt(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
     {
         if (model.GetTypeInfo(walk.Root, cancellationToken).Type is not IArrayTypeSymbol { IsSZArray: true } root)
         {
-            return null;
+            return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
         }
 
         var types = new List<ITypeSymbol> { root.ElementType };
@@ -22,17 +25,23 @@ internal static class PlanBuilder
         var element = TypeFormat.Text(root.ElementType);
         for (var index = 0; index < walk.Links.Length - 1; index++)
         {
+            var name = LinkName.Of(walk.Links[index]);
             var call = LinqCall.Bind(model.GetSymbolInfo(walk.Links[index], cancellationToken).Symbol as IMethodSymbol);
-            if (call?.Operator is not { } op || LinkLocation.Of(model, walk.Links[index], cancellationToken) is not { } location)
+            if (call?.Operator is not { } op)
             {
-                return null;
+                return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
+            }
+
+            if (LinkLocation.Of(model, walk.Links[index], cancellationToken) is not { } location)
+            {
+                return PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
             }
 
             var input = call.Method.TypeArguments[0];
             var result = op == OperatorKind.Where ? input : call.Method.TypeArguments[1];
             if (TypeFormat.Text(input) != element)
             {
-                return null;
+                return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
             }
 
             types.Add(call.Method.Parameters[0].Type);
@@ -41,27 +50,53 @@ internal static class PlanBuilder
             stages.Add(new Stage(op, TypeFormat.Text(call.Method.Parameters[0].Type), element, location));
         }
 
-        var terminal = Terminal(model, walk, element, cancellationToken);
-        var parameters = TypeParameterReader.Read(types);
-        if (terminal is null || parameters is null || !types.All(type => TypeSupport.CanBeNamed(type, model.Compilation)))
+        var terminal = Terminal(model, walk, element, cancellationToken, out var refusal);
+        if (terminal is null)
         {
-            return null;
+            return refusal!;
+        }
+
+        var parameters = TypeParameterReader.Read(types);
+        if (parameters is null || !types.All(type => TypeSupport.CanBeNamed(type, model.Compilation)))
+        {
+            return PlanAttempt.Refuse(RefusalReason.TypeNotNameable, string.Empty);
         }
 
         var plan = new ChainPlan(RootKind.Array, TypeFormat.Text(root.ElementType), new EquatableArray<Stage>(stages.ToImmutable()), terminal, new EquatableArray<TypeParameter>(parameters.Value));
-        return Emitter.Check(plan).Accepted ? plan : null;
+        var check = Emitter.Check(plan);
+        return check.Accepted ? PlanAttempt.Accept(plan) : PlanAttempt.Refuse(check.Refusal!.Value, FailingLink(walk, check.FailingLink));
     }
 
-    private static Terminal? Terminal(SemanticModel model, ChainWalk walk, string element, CancellationToken cancellationToken)
+    private static string FailingLink(ChainWalk walk, int index) =>
+        index >= 0 && index < walk.Links.Length ? LinkName.Of(walk.Links[index]) : string.Empty;
+
+    private static Terminal? Terminal(SemanticModel model, ChainWalk walk, string element, CancellationToken cancellationToken, out PlanAttempt? refusal)
     {
         var last = walk.Links[^1];
+        var name = LinkName.Of(last);
         var call = LinqCall.Bind(model.GetSymbolInfo(last, cancellationToken).Symbol as IMethodSymbol);
-        if (call?.Terminal is not { } kind || LinkLocation.Of(model, last, cancellationToken) is not { } location)
+        refusal = null;
+        if (call?.Terminal is not { } kind)
         {
+            refusal = call?.Operator is null
+                ? PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name)
+                : PlanAttempt.Refuse(RefusalReason.NoTerminal, string.Empty);
+            return null;
+        }
+
+        if (LinkLocation.Of(model, last, cancellationToken) is not { } location)
+        {
+            refusal = PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
             return null;
         }
 
         var input = call.Method.IsGenericMethod ? TypeFormat.Text(call.Method.TypeArguments[0]) : "int";
-        return input == element ? new Terminal(kind, TypeFormat.Text(call.Method.ReturnType), location) : null;
+        if (input != element)
+        {
+            refusal = PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
+            return null;
+        }
+
+        return new Terminal(kind, TypeFormat.Text(call.Method.ReturnType), location);
     }
 }

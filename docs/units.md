@@ -48,3 +48,6 @@ The failing link is the zero-based index of the operator that is refused. The te
 - `TerminalNotEmitted`: the terminal has a unit but no emission yet (ToList, or Sum over a type other than `int`); the failing link is the terminal.
 - `GenericPlanNotEmitted`: a plan with type parameters is not Where stages over one type parameter with Count; the failing link is the first operator other than Where, else -1.
 - `TypeTextNotSupported`: the text of a type the emitter must write (an argument type, a result element type, the terminal result type or a constraint) is not understood; the failing link is the operator or the terminal that owns the text, or -1 for a constraint.
+- `ChainShapeNotSupported`: the chain is not one whole expression the front end can intercept (a conditional access, or a terminal that is continued with a member access); it is reported by the front end and `Emitter.Check` never returns it.
+- `TypeNotNameable`: a type of the chain cannot be written in generated code (an anonymous type, a file-local type, an inaccessible type, or a type parameter that allows a ref struct); it is reported by the front end and `Emitter.Check` never returns it.
+- `LocationNotInterceptable`: the compiler offers no interceptable location for a link; it is reported by the front end and `Emitter.Check` never returns it.

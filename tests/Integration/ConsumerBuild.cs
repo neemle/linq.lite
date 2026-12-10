@@ -1,10 +1,11 @@
 // Builds and runs a real consumer project that imports the package props and loads the generator as an analyzer.
 using System.Diagnostics;
 using System.Text;
+using LinqLite.Generator;
 
 namespace LinqLite.Integration.Tests;
 
-internal sealed record ConsumerResult(int ExitCode, string BuildLog, string Output, IReadOnlyList<string> GeneratedFiles);
+internal sealed record ConsumerResult(int ExitCode, string BuildLog, string Output, IReadOnlyList<string> GeneratedFiles, string ErrorLog);
 
 internal static class ConsumerBuild
 {
@@ -20,7 +21,11 @@ internal static class ConsumerBuild
             <UseAppHost>false</UseAppHost>
             <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
             <CompilerGeneratedFilesOutputPath>generated</CompilerGeneratedFilesOutputPath>
+            <ErrorLog>$(MSBuildProjectDirectory)/build.sarif</ErrorLog>
           </PropertyGroup>
+          <ItemGroup Condition="'$(ReportOn)' != 'false'">
+            <GlobalAnalyzerConfigFiles Include="report.globalconfig" />
+          </ItemGroup>
           <ItemGroup>
             <Analyzer Include="{BIN}Generator.dll" />
             <Analyzer Include="{BIN}Emit.dll" />
@@ -28,6 +33,10 @@ internal static class ConsumerBuild
           </ItemGroup>
         </Project>
         """;
+
+    private static readonly string ReportConfig = string.Join(
+        Environment.NewLine,
+        ["is_global = true", .. new[] { ReportDescriptors.InterceptedId, ReportDescriptors.RefusedId, ReportDescriptors.SummaryId }.Select(id => "dotnet_diagnostic." + id + ".severity = suggestion")]);
 
     public static ConsumerResult Run(string program, params string[] msbuildProperties)
     {
@@ -39,11 +48,12 @@ internal static class ConsumerBuild
                 .Replace("{TFM}", "net" + Environment.Version.Major + ".0")
                 .Replace("{BIN}", AppContext.BaseDirectory));
             File.WriteAllText(Path.Combine(directory, "Program.cs"), program);
+            File.WriteAllText(Path.Combine(directory, "report.globalconfig"), ReportConfig);
             File.Copy(Path.Combine(RepoRoot.Find(), "global.json"), Path.Combine(directory, "global.json"));
             var build = Dotnet(directory, ["build", "Consumer.csproj", "-nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false", .. msbuildProperties]);
             if (build.ExitCode != 0)
             {
-                return new ConsumerResult(build.ExitCode, build.Text, string.Empty, []);
+                return new ConsumerResult(build.ExitCode, build.Text, string.Empty, [], ReadErrorLog(directory));
             }
 
             var dll = Directory.EnumerateFiles(Path.Combine(directory, "bin"), "Consumer.dll", SearchOption.AllDirectories).Single();
@@ -51,12 +61,18 @@ internal static class ConsumerBuild
             var generated = Directory.Exists(Path.Combine(directory, "generated"))
                 ? Directory.EnumerateFiles(Path.Combine(directory, "generated"), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText).ToList()
                 : [];
-            return new ConsumerResult(run.ExitCode, build.Text, run.Text, generated);
+            return new ConsumerResult(run.ExitCode, build.Text, run.Text, generated, ReadErrorLog(directory));
         }
         finally
         {
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    private static string ReadErrorLog(string directory)
+    {
+        var path = Path.Combine(directory, "build.sarif");
+        return File.Exists(path) ? File.ReadAllText(path) : string.Empty;
     }
 
     private static (int ExitCode, string Text) Dotnet(string directory, IEnumerable<string> arguments)
