@@ -47,6 +47,30 @@ public sealed class OracleExceptionTests
     }
 
     [Fact]
+    public void ANullPredicateRecordsTheArgumentNullExceptionWithItsParamNameAndNoCalls()
+    {
+        Assert.Equal(
+            "ArrayRoot.Where.nullPredicate\t!System.ArgumentNullException(predicate)\t",
+            Records.Value["ArrayRoot.Where.nullPredicate"]);
+    }
+
+    [Fact]
+    public void ANullSelectorBehindAPredicateRecordsTheArgumentNullExceptionWithItsParamNameAndNoCalls()
+    {
+        Assert.Equal(
+            "ArrayWhere.Select.nullSelector\t!System.ArgumentNullException(selector)\t",
+            Records.Value["ArrayWhere.Select.nullSelector"]);
+    }
+
+    [Fact]
+    public void TheSumOfSelectedValuesThatOverflowRecordsTheOverflowAndBothSelectorCalls()
+    {
+        Assert.Equal(
+            "ArraySelect.Sum.overflowSelect\t!System.OverflowException\tSelect0(1073741825) Select0(1073741825)",
+            Records.Value["ArraySelect.Sum.overflowSelect"]);
+    }
+
+    [Fact]
     public void ARecordNeverCarriesAnExceptionMessage()
     {
         var failures = Records.Value.Values.Where(record => record.Split('\t')[1].StartsWith('!')).ToList();

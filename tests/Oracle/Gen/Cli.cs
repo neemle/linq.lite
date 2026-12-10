@@ -10,7 +10,7 @@ public static class Cli
         var path = args.Length > 0 ? args[0] : DefaultPath();
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         File.WriteAllText(path, program.Source, new UTF8Encoding(false));
-        output.WriteLine(program.Chains);
+        output.WriteLine(program.Chains + " " + program.Interceptors);
         return 0;
     }
 

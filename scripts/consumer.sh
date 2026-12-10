@@ -3,6 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 project=$1 assembly=$2 name=$3 enabled=$4 out=$5
+case $out in /*) ;; *) echo "$name: the output path must be absolute, got $out" >&2; exit 2 ;; esac
+tag=$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' src/Package/Package.csproj)
+suffix=$(sed -n 's:.*<VersionSuffix>\(.*\)</VersionSuffix>.*:\1:p' src/Package/Package.csproj)
+wanted=artifacts/Neemle.LinqLite.$tag${suffix:+-$suffix}.nupkg
+[ "$(find artifacts -maxdepth 1 -name '*.nupkg' 2>/dev/null)" = "$wanted" ] || { echo "$name: artifacts must hold exactly one nupkg, $wanted" >&2; exit 2; }
 mkdir -p "$out"
 export NUGET_PACKAGES=$out/packages
 dotnet build "$project" -c Release -warnaserror --artifacts-path "$out/art" -o "$out/bin" -p:LinqLitePackageVersion="$(scripts/demo-version.sh)" \

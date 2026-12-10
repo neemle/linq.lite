@@ -1,6 +1,6 @@
 namespace LinqLite.Oracle;
 
-public sealed record OracleProgram(string Source, int Chains)
+public sealed record OracleProgram(string Source, int Chains, int Interceptors)
 {
     public static OracleProgram Build()
     {
@@ -24,6 +24,6 @@ public sealed record OracleProgram(string Source, int Chains)
             throw new InvalidOperationException("The source holds " + methods + " chain methods but the unit table gives " + expected);
         }
 
-        return new OracleProgram(source, chains.Count);
+        return new OracleProgram(source, chains.Count, chains.Sum(chain => chain.Operators.Count + 1));
     }
 }

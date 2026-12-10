@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-chains=$(dotnet run --project tests/Oracle/Gen -c Release | tail -n 1)
+read -r chains interceptors <<< "$(dotnet run --project tests/Oracle/Gen -c Release | tail -n 1)"
 [ "$chains" -gt 0 ] || { echo "the generator printed no chains" >&2; exit 1; }
 oracle() {
   scripts/consumer.sh tests/Oracle/Run Run "$1" "$2" "$work/$1"
@@ -17,6 +17,9 @@ oracle off false
 oracle on true
 sources=$(find "$work/on/gen" -name '*.cs' | wc -l | tr -d ' ')
 [ "$sources" -eq "$chains" ] || { echo "on: $sources generated sources for $chains chains" >&2; exit 1; }
+calls=$(grep -rho "InterceptsLocation(" "$work/on/gen" | wc -l | tr -d ' ')
+[ "$calls" -eq "$interceptors" ] || { echo "on: $calls interceptors for $interceptors expected by the table" >&2; exit 1; }
+echo "on: $calls interceptors"
 off=$work/off/output.txt on=$work/on/output.txt
 if ! cmp -s "$off" "$on"; then
   line=$( { cmp "$off" "$on" || true; } | sed 's/.*line //')
