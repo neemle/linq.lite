@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Builds a consumer project of the packed Neemle.LinqLite with the generator off or on and checks the build: usage consumer.sh <project> <assembly> <name> <true|false> <out>.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+project=$1 assembly=$2 name=$3 enabled=$4 out=$5
+mkdir -p "$out"
+export NUGET_PACKAGES=$out/packages
+dotnet build "$project" -c Release -warnaserror --artifacts-path "$out/art" -o "$out/bin" -p:LinqLitePackageVersion="$(scripts/demo-version.sh)" \
+  -p:LinqLiteEnabled="$enabled" -p:EmitCompilerGeneratedFiles=true -p:CompilerGeneratedFilesOutputPath="$out/gen" > "$out/build.log" 2>&1 || { cat "$out/build.log" >&2; exit 1; }
+if grep -Eq 'CS8032|AD0001' "$out/build.log"; then echo "$name: generator did not load" >&2; exit 1; fi
+count=$( { find "$out/gen" -name '*.cs' 2>/dev/null || true; } | wc -l | tr -d " ")
+if [ "$enabled" = true ]; then
+  [ "$count" -gt 0 ] || { echo "$name: no generated sources" >&2; exit 1; }
+else
+  [ "$count" -eq 0 ] || { echo "$name: generated sources with the generator off" >&2; exit 1; }
+fi
+[ -f "$out/bin/$assembly.dll" ] || { echo "$name: $assembly.dll missing" >&2; exit 1; }
+[ -z "$(find "$out/bin" \( -name 'Neemle.CSharpComposer.dll' -o -name 'Emit.dll' -o -name 'Generator.dll' \))" ] || { echo "$name: build-time assembly in the output" >&2; exit 1; }
+echo "$name: $count generated sources"
