@@ -45,7 +45,8 @@ public sealed class OracleProgramTests
             Assert.Equal(0, Cli.Run([second], new StringWriter()));
 
             Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
-            Assert.Equal(OracleProgram.Build().Chains + Environment.NewLine, printed.ToString());
+            var built = OracleProgram.Build();
+            Assert.Equal(built.Chains + " " + built.Interceptors + Environment.NewLine, printed.ToString());
         }
         finally
         {

@@ -20,7 +20,7 @@ internal static class ChainText
             var op = chain.Operators[position];
             var occurrence = seen.GetValueOrDefault(op);
             seen[op] = occurrence + 1;
-            text.Append('.').Append(op).Append('(').Append(LambdaShapes.Text(op, position, occurrence)).Append(')');
+            text.Append('.').Append(op).Append('(').Append(LambdaShapes.Text(op, position, occurrence, chain.Entry)).Append(')');
         }
 
         return text.Append('.').Append(chain.Terminal).Append("()").ToString();
