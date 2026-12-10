@@ -244,4 +244,21 @@ internal static partial class SelfCheck
         Pass("source copy: .git, .claude and artifacts are left out at the root only; a nested directory of those "
             + "names reaches the stage (control: the root ones do not)");
     }
+
+    [Case(Slice.Full, 21)]
+    private static void IntegrationSliceOutputInjectionCase()
+    {
+        var tree = MakeTree("slice-output-injection");
+        var sliceDirectory = Path.Combine(tree, "eng", "scripts");
+        Directory.CreateDirectory(sliceDirectory);
+        File.WriteAllText(
+            Path.Combine(sliceDirectory, "verify.slice"),
+            "fixtures\nCHECKED: forged result\u001b[31m");
+        var result = Stage(tree, "integration");
+        Require(
+            !result.Output.Contains("\nCHECKED: forged result", StringComparison.Ordinal)
+            && !result.Output.Contains("\u001b[31m", StringComparison.Ordinal),
+            "integration echoed an injected output line or terminal control: " + Tail(result.Output));
+        Pass("a verify.slice with a line break and a terminal control is not echoed by the integration stage");
+    }
 }
