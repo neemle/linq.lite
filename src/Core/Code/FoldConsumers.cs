@@ -310,8 +310,8 @@ internal static class FoldConsumers
 
     private static ProducerFold.Tail ElementAt(ProducerFold.FoldState state, ConsumeElementAt consume)
     {
-        var index = state.Builder.NewLocal("index", IntType);
-        state.Before.Add(state.Builder.DeclareLocal(index, consume.Index));
+        var index = consume.Counter ?? state.Builder.NewLocal("index", IntType);
+        if (consume.Counter == null) state.Before.Add(state.Builder.DeclareLocal(index, consume.Index));
         var open = new Binary(BinaryOp.GreaterOrEqual, new LocalRef(index), new IntConst(0));
         state.Guard = state.Guard == null ? open : new Binary(BinaryOp.And, state.Guard, open);
         var (value, type) = Then(state, state.Current, consume.ThenMap, consume.Output);

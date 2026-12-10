@@ -15,6 +15,12 @@ internal static class ConcatRules
 
     internal static void Check(QueryPlan plan)
     {
+        if (ConcatLead.Applies(plan)) ConcatLead.Check(plan);
+        else CheckRun(plan);
+    }
+
+    private static void CheckRun(QueryPlan plan)
+    {
         if (plan.Operators.Any(o => o is not ConcatOp))
             throw new RuleStop(null, "an operator beside Concat has no rule in front of or behind a Concat yet");
         if (plan.Operators.Length >= ConcatLimit.Most)
@@ -45,6 +51,7 @@ internal static class ConcatRules
 
     internal static Resolved Chain(QueryPlan plan)
     {
+        if (ConcatLead.Applies(plan)) return ConcatLead.Chain(plan);
         ImmutableArray<string> chain = ["Concat2Iterator", .. plan.Operators.Skip(1).Select(_ => "ConcatNIterator")];
         return new Resolved(plan.Source, null, chain);
     }

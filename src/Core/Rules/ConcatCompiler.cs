@@ -7,12 +7,14 @@ internal static class ConcatCompiler
 {
     internal static (Folded Folded, string Rung) Compile(AnswerContext c)
     {
+        if (ConcatLead.Applies(c.Plan)) return ConcatLead.Compile(c);
         var f = new ConcatFold(c);
         List<Stmt> body = [.. f.Before()];
-        if (f.Folds) body.Add(new If(Terms.Same(f.N, Terms.Num(1)), ConcatPlain.Answer(c, f), []));
+        if (f.Folds)
+            body.Add(new If(Terms.Same(f.N, Terms.Num(1)), ConcatPlain.Answer(c, f.Item, Terms.Ref(f.Current)), []));
         body.AddRange(f.Allocate());
         body.AddRange(Many(c, f));
-        return (new Folded([.. body], Returns(c)), Rung(c));
+        return (new Folded([.. body], Returns(c, f.Item)), Rung(c));
     }
 
     private static IEnumerable<Stmt> Many(AnswerContext c, ConcatFold f) => c.Plan.Terminal switch
@@ -29,17 +31,17 @@ internal static class ConcatCompiler
         _ => throw new RuleStop(null, "the terminal is not registered"),
     };
 
-    private static TypeRef Returns(AnswerContext c) => c.Plan.Terminal switch
+    internal static TypeRef Returns(AnswerContext c, TypeRef item) => c.Plan.Terminal switch
     {
         CountT { Long: true } => Terms.Long,
         CountT => Terms.Int,
         AnyT or ContainsT => Terms.Bool,
-        ToArrayT => AnswerContext.ArrayOf(c.Plan.Source.Element),
-        ToListT => AnswerContext.ListOf(c.Plan.Source.Element),
-        _ => AnswerContext.T(c.Plan.Source.Element),
+        ToArrayT => new TypeRef(item.Display + "[]"),
+        ToListT => new TypeRef(RuntimeNames.ListOf(item.Display)),
+        _ => item,
     };
 
-    private static string Rung(AnswerContext c) =>
+    internal static string Rung(AnswerContext c) =>
         "Concat.SpeedOpt.cs: the iterator answers from its operands, an empty array operand is the other one ("
         + Registry.TerminalName(c.Plan.Terminal) + ")";
 }

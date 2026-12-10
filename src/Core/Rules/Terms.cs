@@ -52,5 +52,8 @@ internal static class Terms
 
     internal static Stmt Give(Expr value) => new Return(value);
 
+    internal static Stmt Missing(TypeRef item, bool orDefault, ThrowKind kind, string? parameter) =>
+        orDefault ? Give(new DefaultOf(item)) : new Throw(kind, parameter);
+
     internal static ImmutableArray<Stmt> Block(params Stmt[] statements) => [.. statements];
 }
