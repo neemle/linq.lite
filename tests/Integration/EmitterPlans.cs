@@ -24,7 +24,8 @@ internal static class EmitterPlans
             element = result;
         }
 
-        return new ChainPlan(RootKind.Array, "int", [.. stages], new Terminal(terminal, "int", At(stages.Count)), []);
+        var resultType = terminal == TerminalKind.ToList ? "global::System.Collections.Generic.List<" + element + ">" : "int";
+        return new ChainPlan(RootKind.Array, "int", [.. stages], new Terminal(terminal, resultType, At(stages.Count)), []);
     }
 
     public static ChainPlan Generic(string chain)
