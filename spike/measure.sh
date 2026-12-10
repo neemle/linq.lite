@@ -6,7 +6,7 @@ n=2000000
 tsv="$out/counts.tsv"
 mkdir -p "$out"
 touch "$tsv"
-combos="aot:off aot:on jit:off jit:on"
+combos="aot:off aot:on jit:off jit:on jit0:off jit0:on"
 
 tools() {
   sudo apt-get update 2>&1 | tail -8
@@ -57,6 +57,14 @@ build() {
   done
 }
 
+setenv_for() {
+  if [ "$1" = jit0 ]; then export DOTNET_TieredCompilation=0; else unset DOTNET_TieredCompilation; fi
+}
+
+envnote() {
+  if [ "$1" = jit0 ]; then echo "DOTNET_TieredCompilation=0 "; fi
+}
+
 run_cmd() {
   flavor="$1"
   variant="$2"
@@ -64,7 +72,7 @@ run_cmd() {
   if [ "$flavor" = aot ]; then
     "$out/aot-$variant/target" "$work"
   else
-    dotnet "$out/jit-$variant/target.dll" "$work"
+    setenv_for "$flavor"; dotnet "$out/jit-$variant/target.dll" "$work"
   fi
 }
 
@@ -116,13 +124,14 @@ perf_phase() {
       for r in 1 2; do
         f="$out/perf-$flavor-$variant-$w-$r.txt"
         cmdline="$(cmd_for "$flavor" "$variant" "$work")"
-        echo "PERF COMMAND: $perfbin stat -e instructions:u -- $cmdline"
+        setenv_for "$flavor"
+        echo "PERF COMMAND: $(envnote "$flavor")$perfbin stat -e instructions:u -- $cmdline"
         "$perfbin" stat -e instructions:u -- $cmdline > "$f" 2>&1
         echo "PERF rc=$?"
         sed 's/^/PERF OUTPUT: /' "$f"
-        val="$(grep 'instructions:u' "$f" | head -1 | sed -E 's/^[[:space:]]+//; s/[[:space:]]+instructions:u.*//; s/,//g')"
+        val="$(grep -E '^[[:space:]]*([0-9,]+|<not (supported|counted)>)[[:space:]]+instructions:u' "$f" | head -1 | sed -E 's/^[[:space:]]+//; s/[[:space:]]+instructions:u.*//; s/,//g')"
         if [ -z "$val" ]; then
-          val="no instructions:u line: $(head -c 300 "$f" | tr '\n\t' '  ')"
+          val="no counter line: $(head -c 300 "$f" | tr '\n\t' '  ')"
         fi
         case "$val" in
           *[!0-9]*) allnum=0 ;;
@@ -136,10 +145,6 @@ perf_phase() {
 }
 
 cachegrind_phase() {
-  if [ -f "$out/perf.ok" ]; then
-    echo "perf produced numbers for every run: no substitute needed"
-    return 0
-  fi
   for c in $combos; do
     flavor="${c%%:*}"
     variant="${c##*:}"
@@ -154,12 +159,13 @@ cachegrind_phase() {
         fi
         f="$out/cg-$flavor-$variant-$w-$r.txt"
         cmdline="$(cmd_for "$flavor" "$variant" "$work")"
-        echo "CG COMMAND: valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file=$out/cg.out.%p $cmdline"
+        setenv_for "$flavor"
+        echo "CG COMMAND: $(envnote "$flavor")valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file=$out/cg.out.%p $cmdline"
         start=$(date +%s)
         timeout 1500 valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file="$out/cg.out.%p" $cmdline > "$f" 2>&1
         rc=$?
         echo "CG rc=$rc seconds=$(( $(date +%s) - start ))"
-        if [ "$flavor" = jit ] && [ "$(grep -c 'I *refs:' "$f")" = 0 ]; then
+        if [ "$flavor" != aot ] && [ "$(grep -c 'I *refs:' "$f")" = 0 ]; then
           echo "CG: no Ir line; retry with DOTNET_EnableWriteXorExecute=0"
           sed 's/^/CG FIRST ATTEMPT: /' "$f" | head -40
           timeout 1500 env DOTNET_EnableWriteXorExecute=0 valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file="$out/cg.out.%p" $cmdline > "$f" 2>&1
@@ -231,7 +237,7 @@ summary() {
       echo
       echo "| flavor | net off | net on | on vs off (%) |"
       echo "|---|---|---|---|"
-      for fl in aot jit; do
+      for fl in aot jit jit0; do
         o1="$(val $inst $fl off empty 1)"
         o2="$(val $inst $fl off chain 1)"
         p1="$(val $inst $fl on empty 1)"
