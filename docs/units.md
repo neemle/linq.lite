@@ -32,7 +32,7 @@ Cells name the next state, `no unit`, or the terminal answer.
 
 `Emitter.Emit` turns a plan into one Composer document: a file-local static class with one interceptor per link, one file-local carrier class that moves the root and the arguments from the first link to the terminal, and the file-local `InterceptsLocationAttribute`. The terminal runs one fused loop over the array: a where step skips the element, a select step feeds the next step, and Count adds one (checked) while Sum adds the value (checked). Count still calls the last selector, as the reference does.
 
-Only Count and Sum over `int` are emitted; ToList is not yet. A plan with type parameters is emitted only for where stages over one type parameter with Count, because an interceptor of a generic call can name nothing but its own type parameters. Anything else is rejected by the emitter with an exception that names the cause.
+Only Count and Sum over `int` are emitted; ToList is not yet. A plan with type parameters is emitted only for where stages over one type parameter with Count, because an interceptor of a generic call can name nothing but its own type parameters. Anything else is refused by `Emitter.Check`, and `Emitter.Emit` throws for it with a message that names the reason and the failing link.
 
 ## Support check
 
