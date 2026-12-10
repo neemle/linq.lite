@@ -23,6 +23,12 @@ internal static partial class Program
             return [9];
         }
 
+        LoudKey Key()
+        {
+            FamilyLog.Log.Add("key");
+            return new LoudKey(false);
+        }
+
         int[] Change()
         {
             FamilyLog.Log.Add("change");
@@ -30,9 +36,9 @@ internal static partial class Program
             return [7];
         }
 
-        Outcome("null-first-set-operand",
-            () => Show(none!.Concat(second).Concat(new HashSet<LoudKey> { new LoudKey(false) }).Count()));
-        Value("null-first-set-operand-log", TakeLog());
+        Outcome("null-first-list-operand",
+            () => Show(none!.Concat(second).Concat(new List<LoudKey> { Key() }).Count()));
+        Value("null-first-list-operand-log", TakeLog());
         Outcome("null-second-cast-operand", () => Show(numbers.Concat(noNumbers!).Concat((int[])text).Count()));
         Value("null-second-cast-operand-log", TakeLog());
         Outcome("cast-operand", () => Show(numbers.Concat(later).Concat((int[])text).Count()));
