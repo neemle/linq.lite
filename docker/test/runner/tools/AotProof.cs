@@ -12,16 +12,16 @@ foreach (var line in File.ReadLines("/proc/self/mountinfo"))
     var fields = line.Split(' ');
     if (fields.Length >= 6 && (fields[4] == "/source" || fields[4].StartsWith("/source/", StringComparison.Ordinal)) && !fields[5].Split(',').Contains("ro")) { Console.Error.WriteLine("runner: writable mount under /source: " + fields[4]); return 1; }
 }
-static void CopyTree(string source, string destination)
+static void CopyTree(string source, string destination, bool top = true)
 {
     Directory.CreateDirectory(destination);
     foreach (var entry in new DirectoryInfo(source).EnumerateFileSystemInfos())
     {
         if (entry.Name is "bin" or "obj") continue;
-        if (entry.FullName == source.TrimEnd('/') + "/" + entry.Name && entry.Name is ".git" or ".claude" or "artifacts") continue;
+        if (top && (entry.Name is ".git" or ".claude" or "artifacts")) continue;
         var target = Path.Combine(destination, entry.Name);
         if (entry.LinkTarget is { } link) File.CreateSymbolicLink(target, link);
-        else if (entry is DirectoryInfo directory) CopyTree(directory.FullName, target);
+        else if (entry is DirectoryInfo directory) CopyTree(directory.FullName, target, false);
         else { File.Copy(entry.FullName, target, true); File.SetUnixFileMode(target, File.GetUnixFileMode(entry.FullName)); }
     }
 }
