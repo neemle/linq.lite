@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 
@@ -30,6 +31,16 @@ internal static class DockerClient
         return start;
     }
 
+    private static Process? Launch(ProcessStartInfo start)
+    {
+        try { return Process.Start(start); }
+        catch (Win32Exception exception)
+        {
+            Console.Error.WriteLine("runner: docker client could not be started: " + exception.Message);
+            return null;
+        }
+    }
+
     // Quiet call: both streams are captured and returned.
     internal static (int Code, string Out, string Error) Capture(params string[] argv)
     {
@@ -37,7 +48,8 @@ internal static class DockerClient
         if (exe == null) return (127, string.Empty, "docker client not found on PATH");
         var start = Start(exe, argv);
         start.RedirectStandardOutput = true; start.RedirectStandardError = true; start.RedirectStandardInput = true;
-        using var process = Process.Start(start)!;
+        using var process = Launch(start);
+        if (process == null) return (127, string.Empty, "docker client could not be started");
         process.StandardInput.Close();
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
@@ -52,7 +64,8 @@ internal static class DockerClient
         if (exe == null) { Console.Error.WriteLine("runner: docker client not found on PATH"); return (127, string.Empty); }
         var start = Start(exe, argv);
         start.RedirectStandardOutput = true; start.RedirectStandardError = true; start.RedirectStandardInput = true;
-        using var process = Process.Start(start)!;
+        using var process = Launch(start);
+        if (process == null) return (127, string.Empty);
         process.StandardInput.Close();
         var captured = new StringBuilder();
         var gate = new object();
@@ -77,7 +90,8 @@ internal static class DockerClient
         var start = Start(exe, argv);
         start.RedirectStandardOutput = true;
         start.RedirectStandardInput = stdin != null;
-        using var process = Process.Start(start)!;
+        using var process = Launch(start);
+        if (process == null) return (127, string.Empty);
         Running = process;
         var captured = new StringBuilder();
         var reader = Task.Run(() =>
