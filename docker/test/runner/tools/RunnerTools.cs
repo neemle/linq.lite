@@ -25,17 +25,17 @@ static int RunProcess(string workdir, string file, params string[] arguments)
     return process.ExitCode;
 }
 
-static void CopyTree(string source, string destination)
+static void CopyTree(string source, string destination, bool top = true)
 {
     // Same exclusions as the tar copy this replaces: ./.git, ./.claude, ./artifacts at the root and any path component named bin or obj.
     Directory.CreateDirectory(destination);
     foreach (var entry in new DirectoryInfo(source).EnumerateFileSystemInfos())
     {
         if (entry.Name is "bin" or "obj") continue;
-        if (entry.FullName == source.TrimEnd('/') + "/" + entry.Name && entry.Name is ".git" or ".claude" or "artifacts") continue;
+        if (top && (entry.Name is ".git" or ".claude" or "artifacts")) continue;
         var target = Path.Combine(destination, entry.Name);
         if (entry.LinkTarget is { } link) File.CreateSymbolicLink(target, link);
-        else if (entry is DirectoryInfo directory) CopyTree(directory.FullName, target);
+        else if (entry is DirectoryInfo directory) CopyTree(directory.FullName, target, false);
         else { File.Copy(entry.FullName, target, true); File.SetUnixFileMode(target, File.GetUnixFileMode(entry.FullName)); }
     }
 }
@@ -89,6 +89,29 @@ static int Prologue()
         if (!File.ReadAllBytes(Path.Combine("/source", relative)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine("/work", relative)))) { Console.Error.WriteLine($"runner: the restore changed {relative}"); return 1; }
     Console.WriteLine($"RESTORE: locked-mode restore from /feed passed; {before.Count} lock files unchanged");
     return 0;
+}
+
+const string UnknownSlice = "runner: eng/scripts/verify.slice is not one of the slices of eng/scripts/Verify.cs";
+
+static (string Checked, string Missing)? IntegrationScope(string slice)
+{
+    var named = $"the {slice} slice of eng/scripts/Verify.cs, selected by eng/scripts/verify.slice";
+    return slice switch
+    {
+        "core" => ("the core slice of eng/scripts/Verify.cs in one process (fixtures, every corpus shard, gate, "
+            + "strict-set, probe, efficiency, reflection gate)",
+            "unit tests, advisory audit, the final-audit slice (stage audit)"),
+        "all" => ("the whole of eng/scripts/Verify.cs (the core slice and the final-audit slice), selected by "
+            + "eng/scripts/verify.slice", "unit tests, advisory audit"),
+        "audit" => (named, "the corpus differential, efficiency, unit tests"),
+        "fixtures" => (named, "the corpus, efficiency, unit tests"),
+        "strict-set" or "probe" => (named, "the rest of the corpus, efficiency, unit tests"),
+        "measure" => (named, "the corpus, unit tests"),
+        "gate" => (named, "that the shards ran their differential, strict-set builds, probes, efficiency, unit tests"),
+        _ when Regex.IsMatch(slice, @"^shard:[1-4]\z") => (named, "the conformance matrix rules, the other shards, "
+            + "strict-set, probes, efficiency, unit tests"),
+        _ => null,
+    };
 }
 
 static int Stage(string[] a)
@@ -147,10 +170,16 @@ static int Stage(string[] a)
                 .Where(p => p.Replace('\\', '/').Contains("/bin/")).Select(p => Path.GetFileName(p)!));
             return TestExpectation.WriteList("/work", a[2]);
         case "integration":
-            Console.WriteLine("CHECKED: compiler host build and the core slice of eng/scripts/Verify.cs in one process (fixtures, every corpus shard, gate, strict-set, probe, efficiency, reflection gate). NOT CHECKED: unit tests, advisory audit, the final-audit slice (stage audit).");
+            var sliceFile = "/work/eng/scripts/verify.slice";
+            var integrationSlice = File.Exists(sliceFile) ? File.ReadAllText(sliceFile).Trim() : "core";
+            if (IntegrationScope(integrationSlice) is not { } scope)
+            {
+                Console.Error.WriteLine(UnknownSlice);
+                return 1;
+            }
+            Console.WriteLine($"CHECKED: compiler host build and {scope.Checked}. NOT CHECKED: {scope.Missing}.");
             if ((code = RunProcess("/work", "dotnet", "build", "src/Linq.Lite.Build/Linq.Lite.Build.csproj")) != 0) return code;
-            // The self-check bounds its own integration runs by writing eng/scripts/verify.slice (only the first fixture builds); a checkout has no such file.
-            return RunProcess("/work", "dotnet", "run", "eng/scripts/Verify.cs", "--", "/work", File.Exists("/work/eng/scripts/verify.slice") ? File.ReadAllText("/work/eng/scripts/verify.slice").Trim() : "core");
+            return RunProcess("/work", "dotnet", "run", "eng/scripts/Verify.cs", "--", "/work", integrationSlice);
         case "integration-1": case "integration-2": case "integration-3": case "integration-4":
             Console.WriteLine($"CHECKED: compiler host build and corpus shard {stage[^1]} of eng/scripts/Verify.cs (differential Baseline against Soft over a fixed set of case files; writes the shard file). NOT CHECKED: the conformance matrix rules (stage integration-gate), the other shards, strict-set, probes, efficiency, unit tests.");
             if ((code = RunProcess("/work", "dotnet", "build", "src/Linq.Lite.Build/Linq.Lite.Build.csproj")) != 0) return code;
