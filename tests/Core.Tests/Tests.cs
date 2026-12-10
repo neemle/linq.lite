@@ -12,6 +12,8 @@ internal static class Tests
         ("the fold of skip, take and count declares each counter once and guards the loop", FoldShape),
         ("the program of a trivial site equals System.Linq in answer and trace over a sequence source (every chain up to two steps)", () => Equal(TrivialSite.All(2, SourceKind.Sequence).Where(NoFusion))),
         ("the program of a trivial site equals System.Linq in answer and lambda trace over a list and an array (chains up to two steps)", () => Equal(TrivialSite.All(2, SourceKind.List, SourceKind.Array))),
+        ("the last item of a Where over an array is read again after its predicate has run, as System.Linq reads it, "
+            + "with and without a Select", MutatingPredicate.LastReadsTheElementAgain),
         ("a take of zero never takes the enumerator and a take does not ask the source for another element", TakeAsksNoMore),
         ("a program with nested loops, edges to the outer level and a done edge runs as the plain loops it stands for", NestedLoops),
         ("the rules' programs equal System.Linq in answer and trace for an array and a list source (every chain up to three steps, every terminal)", () => RuleEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
