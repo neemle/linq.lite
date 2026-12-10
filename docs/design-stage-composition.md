@@ -1585,20 +1585,19 @@ runtime is not written.
   operands and checks, with a null source, a null lambda and a null `second` (the `ConcatOrder` check that exists,
   widened to the stages). Differential row: the reviewer's site `a.Where(x => true).Concat(new HashSet<Key> { key
   }.Where(x => true)).ToArray()` with a null `a` and a key that logs in `GetHashCode`, which stands for every shape of
-  S1 and S2 at once. Mutant: an operand evaluated before the checks of the calls in front of it. BCL tests:
-  `ConcatTests.FirstNull`, `SecondNull`.
-
+  S1 and S2 at once. Mutant: an operand evaluated before the checks of the calls in front of it. This is also the
+  cause of P1 of the review of S2 (`ToList` of a lead plus a null operand: the old arm built the list before the
+  checks). BCL tests: `ConcatTests.FirstNull`, `SecondNull`.
 - R2, the construction of `Concat`. `Concat.cs` returns `second` when `first` is an empty array and `first` when
   `second` is one (`IsEmptyArray`); `Where` and `Select` over an empty array return the empty array; no other source
   does. A run-time test of the length of an array decides between three programs: the lead dropped (the terminal runs
   on `second` as it is), `second` dropped (the ladders of the lead alone, `Ladders.Split`), or `Concat2Iterator`; an
   empty lead wins over an empty `second`. Lives in `ConcatLead` (the plan check and the choice) and
-  `ConcatLeadCompiler`. This is the cause of P1 (`ToList`) and P2 (an empty array lead) of the review of S2 and of the
-  selector in P3: with `second` an empty array, `Concat` is the lead itself and `Count` runs its selector. Rule test:
-  Core.Tests, the program chosen for an empty and a non-empty lead and `second` and the trace of the selector.
-  Differential row: `a.Select(f).Concat(emptyArray).Count()`. Mutant: the test of the empty `second` dropped. BCL
-  tests: `ConcatTests.PossiblyEmptyInputs`, `ConcatWithEmptyEnumerableData`, `SkipTests.SkipOnEmpty` (for the lead).
-
+  `ConcatLeadCompiler`. This is the cause of P2 (an empty array lead) of the review of S2 and of the selector in P3:
+  with `second` an empty array, `Concat` is the lead itself and `Count` runs its selector. Rule test: Core.Tests, the
+  program chosen for an empty and a non-empty lead and `second` and the trace of the selector. Differential row:
+  `a.Select(f).Concat(emptyArray).Count()`. Mutant: the test of the empty `second` dropped. BCL tests:
+  `ConcatTests.PossiblyEmptyInputs`, `ConcatWithEmptyEnumerableData`, `SkipTests.SkipOnEmpty` (for the lead).
 - R3, `Concat2Iterator` answers from its parts. For `Count`, `Any`, `First`, `Last`, `ElementAt`, `Contains` the parts
   are asked in the order of `Concat.SpeedOpt.cs` (`GetCount`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`,
   `Contains`), each by its own answer: the cheap count of the lead (`TryGetNonEnumeratedCount`: -1 for the Where
