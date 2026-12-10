@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.sln text eol=lf
+*.slnx text eol=lf
+*.csproj text eol=lf
+*.props text eol=lf
+*.cs text eol=lf
+*.config text eol=lf
