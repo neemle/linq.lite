@@ -33,8 +33,8 @@ internal static class ConcatRunTests
 
     internal static void RunLimit()
     {
-        var thirty = Read(ConcatLimit.Most - 1);
-        Harness.Require(thirty is PlanRead, "a run below the limit was not read: " + (thirty as PlanOutOfScope)?.Why);
+        var below = Read(ConcatLimit.Most - 1);
+        Harness.Require(below is PlanRead, "a run below the limit was not read: " + (below as PlanOutOfScope)?.Why);
         var many = Read(ConcatLimit.Most);
         var refused = many is PlanOutOfScope { Why: var why }
             && why.Contains("this many Concat calls", StringComparison.Ordinal);
@@ -48,7 +48,7 @@ internal static class ConcatRunTests
         Harness.Require(read.Result is PlanOutOfScope, "2000 Concat calls were read as a plan");
     }
 
-    internal static void RunWalkStopsAtThirtyOne()
+    internal static void RunWalkStopsAtTheLimit()
     {
         var visited = 0;
         var options = new ReadOptions(OverriddenText: _ =>
@@ -57,7 +57,7 @@ internal static class ConcatRunTests
             return null;
         });
 
-        var outcome = Read(40, options);
+        var outcome = Read(ConcatLimit.Most + 9, options);
 
         Harness.Require(RefusedForNumber(outcome), "long chain was not refused for its length");
         Harness.Require(visited == ConcatLimit.Most,
@@ -66,10 +66,10 @@ internal static class ConcatRunTests
 
     internal static void RunLimitStatic()
     {
-        var thirty = ReadChain("using System.Linq; public static class C { public static int M(int[] a, int[] b) => "
+        var below = ReadChain("using System.Linq; public static class C { public static int M(int[] a, int[] b) => "
             + StaticChain(ConcatLimit.Most - 1) + "; }");
-        Harness.Require(thirty is PlanRead,
-            "a run of the static form below the limit was not read: " + (thirty as PlanOutOfScope)?.Why);
+        Harness.Require(below is PlanRead,
+            "a run of the static form below the limit was not read: " + (below as PlanOutOfScope)?.Why);
         var many = ReadChain("using System.Linq; public static class C { public static int M(int[] a, int[] b) => "
             + StaticChain(ConcatLimit.Most) + "; }");
         Harness.Require(RefusedForNumber(many), "a run of the static form at the limit was not refused for its number");

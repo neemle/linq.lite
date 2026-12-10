@@ -49,9 +49,9 @@ public static class SiteCompiler
             var builder = new ProgramBuilder();
             var context = new AnswerContext(builder, plan);
             foreach (var capture in plan.Captures) builder.AddParameter(capture.Name, new TypeRef(capture.Type.Display), exact: true);
-            var checks = Declare(builder, context, plan);
+            var checks = Declare(builder, context, plan, out var marks);
             var (folded, rung) = Answer(context, resolved);
-            var program = builder.Build(folded.Returns, checks, folded.Body, plan.TypeParameters.Select(p => new TypeParameterDecl(p.Name, p.Constraints)));
+            var program = Assembled(builder, plan, (folded, checks), marks);
             // The elisions (3.5) come after the ladder has answered: a plan the BCL rules decline stays declined, and the rung the elision replaces stays in the evidence.
             var elisions = ImmutableArray<string>.Empty;
             var captured = default(ImmutableArray<string>);
@@ -70,6 +70,17 @@ public static class SiteCompiler
         {
             return new OutOfScope(stop.OutOfScope ?? "", Evidence(plan, chain, [], SiteEvidence.OutOfScopeStatus, stop.OutOfScope));
         }
+    }
+
+    private static Program Assembled(
+        ProgramBuilder builder, QueryPlan plan, (Folded Folded, ImmutableArray<Stmt> Checks) answer,
+        List<(Parameter? Parameter, int Checks)> marks)
+    {
+        var typeParameters = plan.TypeParameters.Select(p => new TypeParameterDecl(p.Name, p.Constraints));
+        var stages = plan.Staged ? Stages(marks) : [];
+        var program = builder.Build(answer.Folded.Returns, answer.Checks, answer.Folded.Body, typeParameters, stages);
+        program = program with { Stages = StageChunks.Of(program) };
+        return program;
     }
 
     private static Resolved Resolve(QueryPlan plan) =>
@@ -91,38 +102,52 @@ public static class SiteCompiler
     };
 
     // The slots in plan order, and the checks the BCL runs when each operator is called: the source first, then the lambda of each call (a local function cannot be null, so the lowering drops the check of an inlined slot).
-    private static ImmutableArray<Stmt> Declare(ProgramBuilder builder, AnswerContext context, QueryPlan plan)
+    private static ImmutableArray<Stmt> Declare(
+        ProgramBuilder builder, AnswerContext context, QueryPlan plan,
+        out List<(Parameter? Parameter, int Checks)> marks)
     {
+        marks = [];
         var checks = new List<Stmt> { new NullCheck(context.SourceRef, FirstCheckName(plan)) };
         foreach (var op in plan.Operators)
         {
+            if (OperandOf(context, op) is { } operand)
+                marks.Add((operand, ReferenceEquals(op, plan.Operators[0]) ? 0 : checks.Count));
             checks.AddRange(OperandChecks(context, op));
             // Append and Prepend take a value, not a lambda, and make no check (AppendPrepend.cs checks only the source).
             if (TakesNoLambda(op)) continue;
             var (slot, name) = op switch { WhereOp w => (w.Predicate, "predicate"), SelectOp s => (s.Selector, "selector"), _ => throw new InvalidOperationException() };
             Add(builder, checks, slot, name);
         }
+        if (context.Value != null) marks.Add((context.Value, checks.Count));
         foreach (var (slot, name) in TerminalSlots.Of(plan.Terminal)) Add(builder, checks, slot, name);
         // SequenceEqual.cs checks `first` and then `second` before anything else, the comparer may be null.
         if (plan.Terminal is SequenceEqualT) checks.Add(new NullCheck(new ParameterRef(context.Value!), "second"));
         return [.. checks];
     }
 
-    private static Stmt Conversion(AnswerContext context, ConcatOp op)
+    private static ValueSlot? ValueOf(Operator op) => op switch
     {
-        var local = context.Builder.NewLocal("operand", new TypeRef(AnswerContext.SourceType(op.Class)));
-        var declared = context.Builder.DeclareLocal(local, new ConvertTo(context.OperatorValue(op.Second), local.Type));
-        context.Convert(op.Second, local);
-        return declared;
+        ConcatOp concat => concat.Second,
+        AppendOp append => append.Element,
+        PrependOp prepend => prepend.Element,
+        DefaultIfEmptyOp { Default: { } fallback } => fallback,
+        _ => null,
+    };
+
+    private static Parameter? OperandOf(AnswerContext context, Operator op) =>
+        ValueOf(op) is { Plain: false } value ? context.ParameterOf(value) : null;
+
+    private static ImmutableArray<ProgramStage> Stages(List<(Parameter? Parameter, int Checks)> marks)
+    {
+        var stages = new List<ProgramStage>();
+        foreach (var (parameter, checks) in marks)
+            if (parameter != null && checks > (stages.Count == 0 ? 0 : stages[^1].Checks) && parameter.Id > 0)
+                stages.Add(new ProgramStage(parameter.Id, checks));
+        return [.. stages];
     }
 
-    private static IEnumerable<Stmt> OperandChecks(AnswerContext context, Operator op)
-    {
-        if (op is not ConcatOp concat) return [];
-        return concat.Argument == null
-            ? [new NullCheck(context.OperatorValue(concat.Second), "second")]
-            : [Conversion(context, concat), new NullCheck(context.OperatorValue(concat.Second), "second")];
-    }
+    private static IEnumerable<Stmt> OperandChecks(AnswerContext context, Operator op) =>
+        op is ConcatOp concat ? [new NullCheck(context.OperatorValue(concat.Second), "second")] : [];
 
     private static bool TakesNoLambda(Operator op) => op is AppendOp or PrependOp or DefaultIfEmptyOp or ConcatOp;
 

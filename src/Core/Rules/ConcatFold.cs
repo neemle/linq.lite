@@ -7,6 +7,7 @@ namespace Neemle.LinqLite.Core.Rules;
 internal sealed class ConcatFold
 {
     private readonly AnswerContext c;
+    private readonly bool packed;
     private readonly ImmutableArray<ConcatOperand> operands;
     private readonly List<LocalVar> views = [];
     private LocalVar? current;
@@ -17,6 +18,7 @@ internal sealed class ConcatFold
     internal ConcatFold(AnswerContext c)
     {
         this.c = c;
+        packed = PackedRun.Applies(c.Plan);
         var seconds = c.Plan.Operators.OfType<ConcatOp>()
             .Select(o => new ConcatOperand(c.OperatorValue(o.Second), o.Class));
         operands = [new ConcatOperand(c.SourceRef, c.Plan.Source), .. seconds];
@@ -54,9 +56,9 @@ internal sealed class ConcatFold
         return [.. body];
     }
 
-    private Expr Empty(int index) => operands[index].IsArray
-        ? Terms.Same(new ReadCount(operands[index].Reference, SourceKind.Array), Terms.Num(0))
-        : new BoolConst(false);
+    private Expr Empty(int index) => !operands[index].IsArray ? new BoolConst(false)
+        : packed ? Terms.Same(Terms.Length(Terms.Ref(views[index])), Terms.Num(0))
+        : Terms.Same(new ReadCount(operands[index].Reference, SourceKind.Array), Terms.Num(0));
 
     private IEnumerable<Stmt> Pick()
     {

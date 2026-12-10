@@ -5,14 +5,13 @@ using Neemle.LinqLite.Core.Code;
 using Neemle.LinqLite.Core.Plan;
 using Neemle.LinqLite.Emit;
 
-// The checks of Emit.Tests: properties of lowered, rendered and re-parsed helpers (docs/design-stage-composition.md, 8.5). No check compares generated text with a stored copy, and no test row uses the reflection calls the ReflectionGate bans.
 internal static class Tests
 {
     private static readonly EmitOptions Options = EmitOptions.Default;
 
     private static int Main(string[] args) => Harness.Run(args, "Emit.Tests",
     [
-        ("the contract version is 1 and the loaded version is the one compiled against", ContractVersion),
+        ("the contract version is 2 and the loaded version is the one compiled against", ContractVersion),
         ("every trivial site of up to two steps lowers, renders, re-parses and holds the properties of 8.5", EverySite),
         ("every program the rules make for chains of up to two operators and every terminal lowers, renders, re-parses and holds the properties of 8.5", EveryRuleSite),
         ("every program the rules make compiles with the C# compiler against the Runtime project, with no error and no warning", RuleSitesCompile),
@@ -27,6 +26,17 @@ internal static class Tests
         ("the parts of an Append or a Prepend over an array of a static array type are read by index with the consumer "
             + "once as a local function; a List, a sequence and a DefaultIfEmpty keep the enumerator",
             PhasesReadTheArrayByIndex),
+        ("rule R1 at the emission boundary: stage methods compiled and called as the front nests them equal "
+            + "System.Linq in trace and outcome for operands that log, are null or throw",
+            () => StagedEmission.EqualsLinq(References)),
+        ("rule R7: a flat run of any length up to the bound compiles with the C# compiler and runs as System.Linq does "
+            + "(the order at the seams of the stages), and a run beyond the bound is declined with its reason",
+            () => StagedEmission.AtTheBound(References)),
+        ("a run at the bound with the operands that run code at the front, in the middle, at the end and spread among "
+            + "plain ones compiles with the C# compiler and runs as System.Linq does, a failing operand at any place",
+            () => StagedEmission.MixedRunsAtTheBound(References)),
+        ("a plain run of empty arrays, and of arrays with items, allocates no more than System.Linq does, at the "
+            + "call and in the helper", () => StagedEmission.EmptyRunAllocatesNoMore(References)),
         ("the same program renders to the same bytes twice and in either order of a document", Determinism),
         ("names come from one counter, start with the prefix, skip what the host reserved, and two prefixes do not clash", Names),
         ("a name the front has fixed and the host reserved is refused as OutOfScope instead of renamed", ReservedFixedName),
@@ -46,7 +56,8 @@ internal static class Tests
 
     private static void ContractVersion()
     {
-        Harness.Require(LinqLiteEmitter.ContractVersion == 1, "the contract version is " + LinqLiteEmitter.ContractVersion);
+        Harness.Require(
+            LinqLiteEmitter.ContractVersion == 2, "the contract version is " + LinqLiteEmitter.ContractVersion);
         Harness.Require(LinqLiteEmitter.LoadedContractVersion == LinqLiteEmitter.ContractVersion, "the loaded version differs");
     }
 
@@ -293,7 +304,9 @@ internal static class Tests
     }
 
     private static readonly Microsoft.CodeAnalysis.MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-        .Where(p => Path.GetFileName(p) is "System.Private.CoreLib.dll" or "System.Runtime.dll" or "System.Collections.dll" or "System.Memory.dll" or "System.Buffers.dll" or "Neemle.LinqLite.dll")
+        .Where(p => Path.GetFileName(p) is "System.Private.CoreLib.dll" or "System.Runtime.dll"
+            or "System.Collections.dll" or "System.Memory.dll" or "System.Buffers.dll" or "System.Linq.dll"
+            or "Neemle.LinqLite.dll")
         .Select(p => (Microsoft.CodeAnalysis.MetadataReference)Microsoft.CodeAnalysis.MetadataReference.CreateFromFile(p)).ToArray();
 
     private static void RuleSitesCompile()
@@ -315,6 +328,11 @@ internal static class Tests
         }
         var text = LinqLiteEmitter.RenderHelpers(queries, Options);
         var tree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(text);
+        var comments = tree.GetRoot().DescendantTrivia().Count(t =>
+            Microsoft.CodeAnalysis.CSharp.CSharpExtensions.Kind(t)
+                is Microsoft.CodeAnalysis.CSharp.SyntaxKind.SingleLineCommentTrivia
+                or Microsoft.CodeAnalysis.CSharp.SyntaxKind.MultiLineCommentTrivia);
+        Harness.Require(comments == 0, $"{comments} comments in the generated helpers");
         var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("probe", [tree], References,
             new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: context));
         var problems = compilation.GetDiagnostics().Where(d => d.Severity >= Microsoft.CodeAnalysis.DiagnosticSeverity.Warning).ToArray();

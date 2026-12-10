@@ -15,7 +15,10 @@ internal sealed class AnswerContext
     {
         Builder = builder;
         Plan = plan;
-        Source = builder.AddParameter("source", new TypeRef(SourceType(plan.Source)));
+        packed = PackedRun.Applies(plan);
+        Source = packed
+            ? builder.AddParameter("parts", new TypeRef(PackedRun.SpanType(plan.Source.Element.Display)))
+            : builder.AddParameter("source", new TypeRef(SourceType(plan.Source)));
         foreach (var op in plan.Operators)
             if (op is AppendOp { Element: var appended }) values[appended.Name] = builder.AddParameter(appended.Name, new TypeRef(appended.Type.Display));
             else if (op is PrependOp { Element: var prepended }) values[prepended.Name] = builder.AddParameter(prepended.Name, new TypeRef(prepended.Type.Display));
@@ -39,9 +42,11 @@ internal sealed class AnswerContext
 
     private void DeclareConcatOperands(ProgramBuilder builder, QueryPlan plan)
     {
+        var place = 0;
         foreach (var concat in plan.Operators.OfType<ConcatOp>())
-            values[concat.Second.Name] = builder.AddParameter(
-                concat.Second.Name, new TypeRef(concat.Argument?.Display ?? SourceType(concat.Class)));
+            if (packed) places[concat.Second.Name] = ++place;
+            else values[concat.Second.Name] = builder.AddParameter(
+                concat.Second.Name, new TypeRef(SourceType(concat.Class)));
     }
 
     private AnswerContext(AnswerContext shared, QueryPlan plan)
@@ -52,7 +57,8 @@ internal sealed class AnswerContext
         Value = shared.Value;
         Value2 = shared.Value2;
         values = shared.values;
-        converted = shared.converted;
+        packed = shared.packed;
+        places = shared.places;
         ValueOverride = shared.ValueOverride;
     }
 
@@ -61,13 +67,16 @@ internal sealed class AnswerContext
 
     private readonly Dictionary<string, Parameter> values = [];
 
-    private readonly Dictionary<string, LocalVar> converted = [];
+    private readonly bool packed;
 
-    internal void Convert(ValueSlot slot, LocalVar local) => converted[slot.Name] = local;
+    private readonly Dictionary<string, int> places = [];
+
+    internal Parameter? ParameterOf(ValueSlot slot) => values.GetValueOrDefault(slot.Name);
 
     /// <summary>The parameter that holds the value of an Append or a Prepend.</summary>
-    internal Expr OperatorValue(ValueSlot slot) =>
-        converted.TryGetValue(slot.Name, out var local) ? new LocalRef(local) : new ParameterRef(values[slot.Name]);
+    internal Expr OperatorValue(ValueSlot slot) => packed && places.TryGetValue(slot.Name, out var place)
+        ? new ReadAt(new ParameterRef(Source), new IntConst(place), SourceKind.Array)
+        : new ParameterRef(values[slot.Name]);
 
     internal ProgramBuilder Builder { get; }
 
@@ -82,7 +91,9 @@ internal sealed class AnswerContext
 
     internal Expr? Value2Ref => Value2 == null ? null : new ParameterRef(Value2);
 
-    internal Expr SourceRef => new ParameterRef(Source);
+    internal Expr SourceRef => packed
+        ? new ReadAt(new ParameterRef(Source), new IntConst(0), SourceKind.Array)
+        : new ParameterRef(Source);
 
     /// <summary>A value the rules put in the place of the terminal's own while they compile a sub-answer (the index of an ElementAt behind a Prepend is one less).</summary>
     internal Expr? ValueOverride { get; set; }

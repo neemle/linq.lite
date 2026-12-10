@@ -60,7 +60,7 @@ internal static partial class QueryPlanner
     {
         replacement = null; helper = null; reason = "";
         var options = new ReadOptions(InlineLambdas, node => Overrides != null && Overrides.TryGetValue(node, out var text) ? text : null);
-        if (PlanReader.Read(root, model, new SiteId(id), options) is not PlanRead read || read.Set.Units.Length != 1) return false;
+        if (!TryRead(root, model, id, options, out var read) || read.Set.Units.Length != 1) return false;
         var unit = read.Set.Outer;
         var outcome = SiteCompiler.Compile(unit.Plan);
         ChainField = outcome.Evidence.ChainText;
@@ -74,7 +74,10 @@ internal static partial class QueryPlanner
         var passed = compiled.IsElided ? unit.Arguments.Take(1).Concat(compiled.ElidedCaptures.Select(name => (CallArgument)new TextArgument(name))).ToList() : unit.Arguments.ToList();
         if (passed.Any(a => a is not TextArgument)) return false;
         helper = LinqLiteEmitter.RenderMembers(emitted, emit);
-        replacement = SyntaxFactory.ParseExpression($"global::LinqLiteGenerated.Query{id}({string.Join(", ", passed.Select(a => ((TextArgument)a).Text))})");
+        var callee = $"global::LinqLiteGenerated.Query{id}";
+        var count = compiled.Program.Parameters.Length;
+        var texts = passed.Select(a => ((TextArgument)a).Text).ToList();
+        replacement = SyntaxFactory.ParseExpression(emitted.StagedCall(callee, texts, count));
         if (!compiled.IsElided)
             foreach (var slot in unit.Plan.Operators.Select(o => o switch { WhereOp w => w.Predicate, SelectOp s => s.Selector, _ => null }).Concat(TerminalSlots.Of(unit.Plan.Terminal).Select(t => t.Slot)).OfType<LambdaSlot>())
             {
@@ -85,5 +88,20 @@ internal static partial class QueryPlanner
         Composed = true;
         ComposedSites++;
         return true;
+    }
+
+    private static bool TryRead(
+        InvocationExpressionSyntax root, SemanticModel model, int id, ReadOptions options,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlanRead? read)
+    {
+        var planned = PlanReader.Read(root, model, new SiteId(id), options);
+        read = planned as PlanRead;
+        if (planned is not PlanOutOfScope { Why: ConcatLimit.Reason or ConcatLimit.StagedReason } limited)
+            return planned is PlanRead;
+        var place = root.GetLocation().GetLineSpan();
+        var start = place.StartLinePosition;
+        Console.Error.WriteLine($"{place.Path}({start.Line + 1},{start.Character + 1}): warning LL1011: "
+            + $"{limited.Why}; the site is left to the old planner");
+        return false;
     }
 }

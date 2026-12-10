@@ -8,4 +8,4 @@ public abstract record Slot;
 public sealed record LambdaSlot(Code.SlotId Id, ElementType Input, ElementType Output, PredicateFact? Fact = null, Code.CodeFragment? Inline = null, ElementType? Input2 = null) : Slot;
 
 /// <summary>An argument that is a value, evaluated once when the helper is called: the index of ElementAt, the value of Contains.</summary>
-public sealed record ValueSlot(string Name, ElementType Type) : Slot;
+public sealed record ValueSlot(string Name, ElementType Type, bool Plain = false) : Slot;

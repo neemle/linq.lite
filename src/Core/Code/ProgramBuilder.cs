@@ -46,6 +46,14 @@ public sealed class ProgramBuilder
         if (!requires.Contains(kind)) requires.Add(kind);
     }
 
-    public Program Build(TypeRef returns, IEnumerable<Stmt> checks, IEnumerable<Stmt> body, IEnumerable<TypeParameterDecl>? typeParameters = null) =>
-        new([.. parameters], [.. slots], [.. checks], [.. body], returns, [.. requires], [.. typeParameters ?? []]);
+    public Program Build(
+        TypeRef returns,
+        IEnumerable<Stmt> checks,
+        IEnumerable<Stmt> body,
+        IEnumerable<TypeParameterDecl>? typeParameters = null,
+        IEnumerable<ProgramStage>? stages = null) =>
+        new([.. parameters], [.. slots], [.. checks], [.. body], returns, [.. requires], [.. typeParameters ?? []])
+        {
+            Stages = [.. stages ?? []],
+        };
 }

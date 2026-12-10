@@ -11,6 +11,8 @@ public sealed record QueryPlan(PlanContext Context, Source Source, ImmutableArra
 {
     public ImmutableArray<PlanTypeParameter> TypeParameters { get; init; } = TypeParameters.IsDefault ? [] : TypeParameters;
 
+    public bool Staged { get; init; }
+
     /// <summary>The variables the inlined lambdas read, in first-use order (2.4).</summary>
     public ImmutableArray<Capture> Captures { get; init; } = Captures.IsDefault ? [] : Captures;
 }

@@ -537,7 +537,9 @@ try
         var proofs = new List<(string Name, bool Passed, string Detail)>();
         void Prove(string name, bool passed, string detail) { proofs.Add((name, passed, passed ? "" : detail)); Console.WriteLine($"STRICT-AUDIT {name}: {(passed ? "PASS" : "FAIL")}"); }
 
-        foreach (var project in new[] { "GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "DirectCall", "InlineWarning" }) CleanProject(project);
+        string[] auditProjects = ["GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "DirectCall",
+            "InlineWarning", "LongRun"];
+        foreach (var project in auditProjects) CleanProject(project);
         CleanProject("Generator");
         // A failed Strict build must leave nothing a later build could take for a successful result. Each Strict failure below is preceded by a Soft build of the same project into the same
         // bin and obj directories: that build is the prior successful output (assembly in bin and obj, PDBs, report with finalAudit complete) the failure has to invalidate.
@@ -568,6 +570,27 @@ try
         // R9: a lambda that calls an obsolete member under a warning suppression, or inside an obsolete member, would warn (CS0618) once moved into the generated helper; this project treats warnings as errors.
         var r9 = AuditBuild("InlineWarning", "Soft");
         Prove("R9 a project that treats warnings as errors and calls an obsolete member under a warning suppression and from an obsolete member builds through the real targets", r9.ExitCode == 0, $"exit {r9.ExitCode}\n{r9.Output}");
+        var limitSource = File.ReadAllText(Path.Combine(root, "src/Core/Plan/ConcatLimit.cs"));
+        var limitText = Regex.Match(limitSource, @"Most = (\d+)").Groups[1].Value;
+        var limit = int.Parse(limitText, System.Globalization.CultureInfo.InvariantCulture);
+        void WriteChain()
+        {
+            Directory.CreateDirectory(Path.Combine(auditRoot, "LongRun/obj"));
+            var calls = string.Concat(Enumerable.Repeat("\n    .Concat(b)", limit));
+            var text = "int[] a = { 1, 2 };\nint[] b = { 3 };\nConsole.WriteLine(a" + calls + "\n    .Count());\n";
+            File.WriteAllText(Path.Combine(auditRoot, "LongRun/obj/Chain.cs"), text);
+        }
+        WriteChain();
+        var r10 = AuditBuild("LongRun", "Soft");
+        CleanProject("LongRun");
+        WriteChain();
+        var r10Silenced = AuditBuild("LongRun", "Soft", extra: "-p:NoWarn=LL1011");
+        var r10Warned = Lines(r10.Output).Any(l => l.Contains("Chain.cs(3,", StringComparison.Ordinal)
+            && l.Contains("warning LL1011", StringComparison.Ordinal));
+        var r10Quiet = !r10Silenced.Output.Contains("LL1011", StringComparison.Ordinal);
+        Prove("R10 a run of Concat calls at the bound builds with warning LL1011 at its place, and NoWarn silences it",
+            r10.ExitCode == 0 && r10Warned && r10Silenced.ExitCode == 0 && r10Quiet,
+            $"exit {r10.ExitCode}/{r10Silenced.ExitCode}\n{r10.Output}\n{r10Silenced.Output}");
         var r6 = AuditBuild("OwnType", "Strict");
         Prove("R6 a project's own System.Linq.Enumerable is not flagged", r6.ExitCode == 0 && ReportField("OwnType", "finalAudit") == "complete" && ReportField("OwnType", "finalAuditReferences") == "0", $"exit {r6.ExitCode} finalAudit={ReportField("OwnType", "finalAudit")} refs={ReportField("OwnType", "finalAuditReferences")}\n{r6.Output}");
         // R5: Queryable, ParallelEnumerable and AsyncEnumerable. Source audit under Strict, report under Soft, and the metadata audit on the Soft assembly.
@@ -712,7 +735,8 @@ try
         }
         catch (AssertionException e) { Prove("R4 mutants could be built and run", false, e.Message); }
         finally { if (Directory.Exists(mutantDirectory)) Directory.Delete(mutantDirectory, true); }
-        foreach (var project in new[] { "GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "Generator", "DirectCall", "InlineWarning", "AuditAssertions", "SupportProbe" }) CleanProject(project);
+        foreach (var project in auditProjects.Concat(["Generator", "AuditAssertions", "SupportProbe"]))
+            CleanProject(project);
         Assert(proofs.All(p => p.Passed), "final audit proofs failed:\n" + string.Join("\n", proofs.Where(p => !p.Passed).Select(p => p.Name + "\n" + p.Detail)));
         Phase("final audit proofs and planted mutants");
     }

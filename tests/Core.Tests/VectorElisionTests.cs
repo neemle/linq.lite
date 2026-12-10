@@ -76,7 +76,7 @@ internal static class VectorElisionTests
                     {
                         var expected = Show(() => shape.Linq(data, predicate));
                         var interpreter = Elided(program, data, tree.Captures, width);
-                        var actual = Show(interpreter.Run);
+                        var actual = Show(() => interpreter.Run());
                         var viaLadders = Show(() => new Interpreter(ladders, [data], (_, values) => predicate((int)values[0]!), width).Run());
                         var context = $"{shape.Name} {Describe(tree)} width {width} over [{string.Join(",", data.Take(20))}]";
                         if (actual != expected) Add($"{context}: linq {expected} / elided {actual}");

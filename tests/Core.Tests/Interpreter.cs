@@ -17,9 +17,14 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
     private readonly Dictionary<int, SinkFunction> sinks = [];
     private bool sunk;
 
-    public object? Run()
+    public void Check(int from, int to)
     {
-        foreach (var check in program.Checks) Exec(check);
+        for (var index = from; index < to; index++) Exec(program.Checks[index]);
+    }
+
+    public object? Run(int fromCheck = 0)
+    {
+        Check(fromCheck, program.Checks.Length);
         var lastDone = LastDone(program.Body);
         for (var index = 0; index < program.Body.Length; index++)
         {
