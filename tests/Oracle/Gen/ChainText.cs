@@ -7,7 +7,7 @@ internal static class ChainText
 {
     public static string Root(ChainSpec chain) => chain.Root switch
     {
-        RootKind.Array => Corpus.ArrayLiteral(chain.Length),
+        RootKind.Array => chain.Entry.Source,
         _ => throw new NotSupportedException("No corpus root for " + chain.Root),
     };
 

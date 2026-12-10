@@ -7,23 +7,37 @@ internal static class Support
         {
             private static readonly List<string> Calls = [];
 
-            public static void Reset() => Calls.Clear();
+            private static int? predicateThrowsOn;
+
+            private static int? selectorThrowsOn;
+
+            public static void Reset(int? predicateThrowsOn = null, int? selectorThrowsOn = null)
+            {
+                Calls.Clear();
+                Trace.predicateThrowsOn = predicateThrowsOn;
+                Trace.selectorThrowsOn = selectorThrowsOn;
+            }
+
+            public static int[]? NullArray() => null;
 
             public static bool Pred(string tag, int x, bool answer)
             {
                 Calls.Add(FormattableString.Invariant($"{tag}({x})"));
-                return answer;
+                return x == predicateThrowsOn ? throw new InvalidOperationException() : answer;
             }
 
             public static int Map(string tag, int x, int answer)
             {
                 Calls.Add(FormattableString.Invariant($"{tag}({x})"));
-                return answer;
+                return x == selectorThrowsOn ? throw new InvalidOperationException() : answer;
             }
 
             public static string Show(int value) => FormattableString.Invariant($"{value}");
 
             public static string Show(List<int> value) => "[" + string.Join(",", value.Select(Show)) + "]";
+
+            public static string Failure(Exception e) =>
+                "!" + e.GetType().FullName + (e is ArgumentException { ParamName: { } name } ? "(" + name + ")" : string.Empty);
 
             public static string Record(string id, string outcome) => id + "\t" + outcome + "\t" + string.Join(" ", Calls);
         }

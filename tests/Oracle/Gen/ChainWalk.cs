@@ -12,9 +12,9 @@ internal static class ChainWalk
             var paths = StatePaths.From(UnitTable.Start(root));
             foreach (var state in UnitTable.States.Where(paths.ContainsKey))
             {
-                foreach (var length in Corpus.Lengths)
+                foreach (var entry in Corpus.Entries)
                 {
-                    chains.AddRange(Chains(root, state, paths, length));
+                    chains.AddRange(Chains(root, state, paths, entry));
                 }
             }
         }
@@ -22,14 +22,14 @@ internal static class ChainWalk
         return chains;
     }
 
-    private static IEnumerable<ChainSpec> Chains(RootKind root, UnitState state, IReadOnlyDictionary<UnitState, IReadOnlyList<OperatorKind>> paths, int length)
+    private static IEnumerable<ChainSpec> Chains(RootKind root, UnitState state, IReadOnlyDictionary<UnitState, IReadOnlyList<OperatorKind>> paths, CorpusEntry entry)
     {
         foreach (var op in Enum.GetValues<OperatorKind>())
         {
             var next = state.Next(op);
             if (next is not null)
             {
-                yield return new ChainSpec(Id(state, op, length), root, state, [.. paths[state], op], LastAnswer(next), length);
+                yield return new ChainSpec(Id(state, op, entry), root, state, [.. paths[state], op], LastAnswer(next), entry);
             }
         }
 
@@ -37,7 +37,7 @@ internal static class ChainWalk
         {
             if (state.Answer(terminal) is not null)
             {
-                yield return new ChainSpec(Id(state, terminal, length), root, state, paths[state], terminal, length);
+                yield return new ChainSpec(Id(state, terminal, entry), root, state, paths[state], terminal, entry);
             }
         }
     }
@@ -45,5 +45,5 @@ internal static class ChainWalk
     private static TerminalKind LastAnswer(UnitState state) =>
         Enum.GetValues<TerminalKind>().Last(terminal => state.Answer(terminal) is not null);
 
-    private static string Id(UnitState state, Enum step, int length) => state.Name + "." + step + ".n" + length;
+    private static string Id(UnitState state, Enum step, CorpusEntry entry) => state.Name + "." + step + "." + entry.Name;
 }

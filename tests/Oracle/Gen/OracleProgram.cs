@@ -17,6 +17,13 @@ public sealed record OracleProgram(string Source, int Chains)
             throw new InvalidOperationException("Chain ids repeat: " + string.Join(", ", duplicates));
         }
 
-        return new OracleProgram(ProgramWriter.Write(chains), chains.Count);
+        var source = ProgramWriter.Write(chains);
+        var methods = source.Split("private static string C").Length - 1;
+        if (methods != expected)
+        {
+            throw new InvalidOperationException("The source holds " + methods + " chain methods but the unit table gives " + expected);
+        }
+
+        return new OracleProgram(source, chains.Count);
     }
 }
