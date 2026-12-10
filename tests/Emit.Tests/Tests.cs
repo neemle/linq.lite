@@ -36,6 +36,9 @@ internal static class Tests
         ("a run beyond the warning threshold with the operands that run code at the front, in the middle, at the end "
             + "and spread among plain ones compiles with the C# compiler and runs as System.Linq does, a failing "
             + "operand at any place", () => StagedEmission.MixedRuns(References)),
+        ("a staged chain of 200, 400 and 1000 operands that run code generates source that grows linearly with the "
+            + "operands, compiles with the C# compiler and runs as System.Linq does within a time budget",
+            () => StagedEmission.GrowthIsLinear(References)),
         ("a plain run of empty arrays, and of arrays with items, allocates no more than System.Linq does, at the "
             + "call and in the helper", () => StagedEmission.EmptyRunAllocatesNoMore(References)),
         ("the same program renders to the same bytes twice and in either order of a document", Determinism),

@@ -31,11 +31,11 @@ public sealed partial class ComposerLowering
     /// <summary>Lowers a program to the helper method of that name. Throws <see cref="NameClashException"/> when a name the program fixes is taken, and <see cref="InvalidOperationException"/> for a malformed program.</summary>
     public static CsMethod LowerHelper(Program program, string methodName, EmitOptions options) => new ComposerLowering(program, options).Method(methodName);
 
-    public static (IReadOnlyList<CsMethod> Methods, IReadOnlyList<(int Parameters, int Delegates)> Stages) LowerHelpers(
-        Program program, string methodName, EmitOptions options)
+    public static (IReadOnlyList<CsMethod> Methods, IReadOnlyList<(int Parameters, int Delegates)> Stages, bool Fluent)
+        LowerHelpers(Program program, string methodName, EmitOptions options)
     {
         var lowering = new ComposerLowering(program, options);
-        return (lowering.Methods(methodName), lowering.StageCuts());
+        return (lowering.Methods(methodName), lowering.StageCuts(), lowering.Bagged);
     }
 
     private void Prepare()
@@ -70,10 +70,10 @@ public sealed partial class ComposerLowering
     private bool IsDelegate(SlotDecl slot) => slot.Inline == null || options.Lambdas == InlinePolicy.DelegatesOnly;
 
     // The body is lowered first so that a lambda the BCL never calls on this path (the selector of a Select before an Any over an array) leaves no local function behind: it would be a warning in the host.
-    private IEnumerable<CsStatement> MethodStatements(int fromCheck, CsStatement? prelude = null)
+    private IEnumerable<CsStatement> MethodStatements(int fromCheck, IEnumerable<CsStatement>? prelude = null)
     {
         var body = new List<CsStatement>();
-        if (prelude != null) body.Add(prelude);
+        if (prelude != null) body.AddRange(prelude);
         foreach (var statement in program.Checks.Skip(fromCheck)) Lower(statement, body);
         for (var index = 0; index < program.Body.Length; index++)
         {

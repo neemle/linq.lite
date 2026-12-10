@@ -49,6 +49,8 @@ internal static class StagedEmission
         public bool IsPlain(int place) => Mixed && place > 0 && place <= Calls.Length && Calls[place - 1] == 'l';
 
         public bool Mixed { get; init; }
+
+        public bool Looped { get; init; }
     }
 
     public static void EqualsLinq(MetadataReference[] references)
@@ -119,6 +121,35 @@ internal static class StagedEmission
                     $"a run of {operands} operands, {terminal}, staged {staged}, {Summary(states)}, differs");
         }
     }
+
+    public static void GrowthIsLinear(MetadataReference[] references)
+    {
+        foreach (var operands in new[] { 200, 400, 1000 })
+        {
+            var site = new Site(new string('c', operands - 1), "Count") { Looped = true };
+            var (program, packed) = Program(site, staged: true, plain: false);
+            Harness.Require(!packed, "a staged plan was packed");
+            var query = LinqLiteEmitter.BuildHelper(program, "Query1", EmitOptions.Default);
+            Harness.Require(query.Succeeded, string.Join("; ", query.Diagnostics.Select(d => d.Message)));
+            RequireWithinFive(query);
+            var size = LinqLiteEmitter.RenderHelpers([query], EmitOptions.Default).Length;
+            Harness.Require(size <= CharactersPerOperand * operands,
+                $"{operands} staged operands generate {size} characters: more than {CharactersPerOperand} each");
+            var run = Load(query, site, references);
+            foreach (var states in AtTheSeams(site))
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var (linq, library) = (run("Linq", states), run("Site", states));
+                var place = $"{operands} operands, {Summary(states)}";
+                Harness.Require(linq == library, $"{place}: linq {Trim(linq)} / site {Trim(library)}");
+                Harness.Require(watch.Elapsed < RunBudget, $"{place} took {watch.Elapsed.TotalSeconds:F1} s to run");
+            }
+        }
+    }
+
+    private const int CharactersPerOperand = 4000;
+
+    private static readonly TimeSpan RunBudget = TimeSpan.FromSeconds(2);
 
     public static void EmptyRunAllocatesNoMore(MetadataReference[] references)
     {
@@ -244,6 +275,7 @@ internal static class StagedEmission
 
     private static string Oracle(Site site)
     {
+        if (site.Looped) return LoopedOracle(site);
         var chain = "Operand(states, 0)!";
         var (place, predicate) = (1, 0);
         foreach (var call in site.Shape)
@@ -263,6 +295,11 @@ internal static class StagedEmission
             _ => chain + $".ElementAt({site.Operand(site.Count - 1)})",
         };
     }
+
+    private static string LoopedOracle(Site site) =>
+        "{ System.Collections.Generic.IEnumerable<int> chain = Operand(states, 0)!; "
+        + $"for (var place = 1; place < {site.Count}; place++) chain = chain.Concat(Operand(states, place)!); "
+        + "return chain.Count(); }";
 
     private const string Entry = """
         public static class Entry

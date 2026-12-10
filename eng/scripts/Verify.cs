@@ -613,6 +613,10 @@ try
         var onStagedComposed = Composed();
         var belowStaged = BuildChain(Chain(stagedFrom - 1, "Make()"));
         var longest = BuildChain(Chain(3 * plainFrom, "b"));
+        var watch = Stopwatch.StartNew();
+        var stagedLong = BuildChain(Chain(2 * stagedFrom, "Make()"));
+        var stagedLongComposed = Composed();
+        watch.Stop();
         Prove("R10 a long plain run and a long staged chain warn with LL1011 at the start of the chain, from "
             + "their threshold on, not below it, and NoWarn silences it",
             onPlain.ExitCode == 0 && Warned(onPlain) && belowPlain.ExitCode == 0 && !Warned(belowPlain)
@@ -621,6 +625,9 @@ try
             $"{onPlain.Output}\n{belowPlain.Output}\n{onStaged.Output}\n{belowStaged.Output}\n{silenced.Output}");
         Prove("R10 the plain run and the staged chain at their thresholds are composed by the real build",
             onPlainComposed && onStagedComposed, $"plain {onPlainComposed}, staged {onStagedComposed}");
+        Prove("R10 a staged chain of twice its threshold builds composed, with the warning, in bounded time",
+            stagedLong.ExitCode == 0 && Warned(stagedLong) && stagedLongComposed
+            && watch.Elapsed < TimeSpan.FromSeconds(60), $"{watch.Elapsed.TotalSeconds:F1} s\n{stagedLong.Output}");
         Prove("R10 a chain of three times the plain threshold builds with the warning (the host's trial may leave "
             + "the member to the old planner)", longest.ExitCode == 0 && Warned(longest), longest.Output);
         var r6 = AuditBuild("OwnType", "Strict");
