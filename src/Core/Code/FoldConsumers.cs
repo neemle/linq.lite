@@ -27,8 +27,8 @@ internal static class FoldConsumers
         ConsumeContains contains => Contains(state, contains),
         ConsumeToHashSet hashSet => ToHashSet(state, hashSet),
         ConsumeToDictionary dictionary => ToDictionary(state, dictionary),
-        ConsumeToArray => ToCollection(state, array: true),
-        ConsumeToList => ToCollection(state, array: false),
+        ConsumeToArray toArray => ToCollection(state, array: true, toArray.Extra),
+        ConsumeToList => ToCollection(state, array: false, null),
         ConsumeFill fill => Fill(state, fill),
         ConsumeAddTo add => AddTo(state, add),
         _ => throw new ArgumentException("unknown consumer", nameof(consumer)),
@@ -348,13 +348,13 @@ internal static class FoldConsumers
         return Plain(add.List.Type);
     }
 
-    private static ProducerFold.Tail ToCollection(ProducerFold.FoldState state, bool array)
+    private static ProducerFold.Tail ToCollection(ProducerFold.FoldState state, bool array, Expr? extra)
     {
         var element = state.CurrentType;
         var builder = state.Builder.NewLocal("builder", new TypeRef(RuntimeNames.ArrayBuilderOf(element.Display)));
         var prologue = state.Builder.DeclareLocal(builder, new NewBuilder(element));
         state.Body.Add(new BuilderAdd(builder, state.Current));
-        Expr result = array ? new BuilderToArray(builder) : new BuilderToList(builder);
+        Expr result = array ? new BuilderToArray(builder, extra) : new BuilderToList(builder);
         state.Builder.Require(RuntimeNames.ArrayBuilderKind);
         var returns = new TypeRef(array ? element.Display + "[]" : RuntimeNames.ListOf(element.Display));
         return new([prologue], [new Return(result)], [new BuilderDispose(builder)], returns);

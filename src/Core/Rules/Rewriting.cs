@@ -8,6 +8,9 @@ internal static class Rewriting
     internal static ImmutableArray<Stmt> Returns(ImmutableArray<Stmt> body, Func<Expr, Expr> map) =>
         Each(body, s => s is Return { Value: { } value } ? [new Return(map(value))] : null);
 
+    internal static ImmutableArray<Stmt> Gives(ImmutableArray<Stmt> body, Func<Expr, ImmutableArray<Stmt>> then) =>
+        Each(body, s => s is Return { Value: { } value } ? then(value) : null);
+
     internal static ImmutableArray<Stmt> Throws(
         ImmutableArray<Stmt> body, ThrowKind kind, ImmutableArray<Stmt> instead) =>
         Each(body, s => s is Throw thrown && thrown.Kind == kind ? instead : null);

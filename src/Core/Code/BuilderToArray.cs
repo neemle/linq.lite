@@ -3,4 +3,4 @@
 namespace Neemle.LinqLite.Core.Code;
 
 /// <summary>The items of a builder as one array of exactly their number (the shared empty array when there are none).</summary>
-public sealed record BuilderToArray(LocalVar Builder) : Expr;
+public sealed record BuilderToArray(LocalVar Builder, Expr? Extra = null) : Expr;

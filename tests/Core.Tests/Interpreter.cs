@@ -217,6 +217,13 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         _ => null,
     };
 
+    private static int[] Collected(List<int> items, int extra)
+    {
+        var result = new int[items.Count + extra];
+        items.CopyTo(result);
+        return result;
+    }
+
     private object? Eval(Expr expression) => expression switch
     {
         IntConst number => number.Value,
@@ -243,7 +250,7 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
         OneForNone one => Eval(one.Count) switch { 0 => 1, var counted => counted },
         NewListOf listOf => new List<int>((IEnumerable<int>)Eval(listOf.Source)!),
         NewBuilder => new List<int>(),
-        BuilderToArray done => ((List<int>)locals[done.Builder.Id]!).ToArray(),
+        BuilderToArray done => Collected((List<int>)locals[done.Builder.Id]!, done.Extra == null ? 0 : (int)Eval(done.Extra)!),
         BuilderToList done => new List<int>((List<int>)locals[done.Builder.Id]!),
         EmptyArrayOf => System.Array.Empty<int>(),
         ListAsSpan span => ((List<int>)Eval(span.List)!).ToArray(),

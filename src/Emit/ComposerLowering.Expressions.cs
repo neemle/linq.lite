@@ -49,7 +49,7 @@ public sealed partial class ComposerLowering
         EmptyArrayOf empty => Cs.RawExpression($"global::System.Array.Empty<{empty.Element.Display}>").Call(),
         ListAsSpan span => Cs.RawExpression("global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan").Call(Lower(span.List)),
         NewBuilder builder => new CsExpression(ExpressionKind.New, "", System.Array.Empty<CsExpression>()) { Type = Cs.RawType(RuntimeNames.ArrayBuilderOf(builder.Element.Display)) },
-        BuilderToArray array => Cs.Id(LocalName(array.Builder)).Member("ToArray").Call(),
+        BuilderToArray array => ToArrayOf(array),
         BuilderToList list => Cs.Id(LocalName(list.Builder)).Member("ToList").Call(),
         _ when IsVector(expression) => LowerVector(expression),
         _ => throw new InvalidOperationException("the lowering has no case for the expression " + expression.ToString()),
@@ -59,6 +59,12 @@ public sealed partial class ComposerLowering
     {
         var standard = Cs.RawExpression($"global::System.Collections.Generic.{(comparer.Equality ? "EqualityComparer" : "Comparer")}<{comparer.Type.Display}>.Default");
         return comparer.Comparer == null ? standard : Cs.Binary(CsOperator.Coalesce, Lower(comparer.Comparer), standard);
+    }
+
+    private CsExpression ToArrayOf(BuilderToArray array)
+    {
+        var call = Cs.Id(LocalName(array.Builder)).Member("ToArray");
+        return array.Extra == null ? call.Call() : call.Call(Lower(array.Extra));
     }
 
     private string SlotName(SlotId slot)

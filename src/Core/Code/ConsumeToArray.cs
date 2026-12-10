@@ -2,4 +2,4 @@
 namespace Neemle.LinqLite.Core.Code;
 
 /// <summary>Collects the kept items in a growth buffer and returns them as an array of exactly their number; the buffer goes back to the pool however the loop is left.</summary>
-public sealed record ConsumeToArray : Consumer;
+public sealed record ConsumeToArray(Expr? Extra = null) : Consumer;

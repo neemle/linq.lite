@@ -28,7 +28,7 @@ internal static class ConcatLead
         AnyT t => t.Predicate == null,
         FirstT t => t.Predicate == null,
         LastT t => t.Predicate == null,
-        ElementAtT or ContainsT => true,
+        ElementAtT or ContainsT or ToArrayT or ToListT => true,
         _ => false,
     };
 
@@ -53,6 +53,9 @@ internal static class ConcatLead
         var view = c.Builder.NewLocal("second", list);
         var operand = c.OperatorValue(concat.Second);
         List<Stmt> body = [c.Builder.DeclareLocal(view, operand)];
+        if (c.Plan.Source is ArraySource)
+            body.Add(new If(Terms.Same(new ReadCount(c.SourceRef, SourceKind.Array), Terms.Num(0)),
+                ConcatPlain.Answer(c, new ConcatPlain.Alone(item), Terms.Ref(view)), []));
         if (concat.Class is ArraySource)
             body.Add(Terms.When(Empty(operand), [.. Ladders.Compile(lead, resolved).Folded.Body]));
         body.AddRange(Composed(new Parts(c, lead, resolved.Top!, view, item)));
@@ -68,6 +71,8 @@ internal static class ConcatLead
         FirstT t => First(p, t.OrDefault),
         LastT t => Last(p, t.OrDefault),
         ElementAtT t => ElementAt(p, t.OrDefault),
+        ToArrayT => ToArray(p),
+        ToListT => ToList(p),
         _ => Contains(p),
     };
 
@@ -85,6 +90,11 @@ internal static class ConcatLead
 
     private static ImmutableArray<Stmt> Any(Parts p)
     {
+        if (p.Top.IsIndexedSelect)
+        {
+            var total = Terms.Sum(IndexedAnswers.CountOf(p.Lead, p.Top), Length(p));
+            return Terms.Block(Terms.Give(Terms.Differs(total, Terms.Num(0))));
+        }
         var second = Terms.Differs(Length(p), Terms.Num(0));
         return Rewriting.Returns(Ladders.Any(p.Lead, p.Top).Item1.Body, any => OrElse(any, second));
     }
@@ -120,7 +130,8 @@ internal static class ConcatLead
         var missing = Missing(p, orDefault, ThrowKind.ArgumentOutOfRange, "index");
         var declare = p.C.Builder.DeclareLocal(at, p.C.ValueRef);
         var (lead, rest) = p.Top.IsIndexedSelect ? Indexed(p, at) : Walked(p, at);
-        return Rewriting.Throws(lead, ThrowKind.ArgumentOutOfRange, rest.Add(second).Add(missing)).Insert(0, declare);
+        var negative = Terms.When(Terms.Less(Terms.Ref(at), Terms.Num(0)), missing);
+        return Rewriting.Throws(lead, ThrowKind.ArgumentOutOfRange, rest.Add(second).Add(missing)).Insert(0, negative).Insert(0, declare);
     }
 
     private static (ImmutableArray<Stmt> Lead, ImmutableArray<Stmt> Tail) Walked(Parts p, LocalVar at)
@@ -142,5 +153,28 @@ internal static class ConcatLead
         var second = new CollectionContains(Terms.Ref(p.View), p.C.ValueRef);
         var lead = Ladders.Contains(p.Lead, p.Top).Item1.Body;
         return Rewriting.Returns(lead, found => found is BoolConst { Value: false } ? second : found);
+    }
+
+    private static ImmutableArray<Stmt> ToArray(Parts p)
+    {
+        var b = p.C.Builder;
+        var secondCount = b.NewLocal("secondCount", Terms.Int);
+        var fold = Streams.Fold(p.Lead, p.Top, ListAccess.Enumerator, new ConsumeToArray(Terms.Ref(secondCount)));
+        var result = b.NewLocal("result", new TypeRef(p.Item.Display + "[]"));
+        var at = Terms.Minus(new ReadCount(Terms.Ref(result), SourceKind.Array), Terms.Ref(secondCount));
+        var body = Rewriting.Gives(fold.Body, value => Terms.Block(b.DeclareLocal(result, value),
+            new CopyToArray(Terms.Ref(p.View), Terms.Ref(result), at), Terms.Give(Terms.Ref(result))));
+        return body.Insert(0, b.DeclareLocal(secondCount, Length(p)));
+    }
+
+    private static ImmutableArray<Stmt> ToList(Parts p)
+    {
+        var b = p.C.Builder;
+        var list = b.NewLocal("list", new TypeRef(RuntimeNames.ListOf(p.Item.Display)));
+        var capacity = p.Top.IsIndexedSelect ? Terms.Sum(IndexedAnswers.CountOf(p.Lead, p.Top), Length(p)) : null;
+        var create = b.DeclareLocal(list, new NewList(p.Item, capacity));
+        var walk = Streams.Fold(p.Lead, p.Top, ListAccess.Enumerator, new ConsumeAddTo(list)).Body;
+        var add = new ListAddRange(list, Terms.Ref(p.View), p.Item);
+        return Terms.Block([create, .. walk, add, Terms.Give(Terms.Ref(list))]);
     }
 }
