@@ -154,12 +154,12 @@ change.
   same directory-name test as the checker and the file search of .NET follows links to directories; no check for links
   is added. Boundary: the files are results of the restore that the stage container itself writes (README residuals).
 - **`integration`.** Runs the `core` slice of `eng/scripts/Verify.cs`, or the slice named in `eng/scripts/verify.slice`
-  when the checkout has that file; the file must hold one slice name (lower-case letters, digits, `-` and `:`), anything
-  else is refused with `runner: eng/scripts/verify.slice must hold one slice name` before the line is printed. The shell stage ran `Verify.cs` without a slice name. The `CHECKED` and
-  `NOT CHECKED` text is new: the shell line named the compiler host build and the POC verification of `Verify.cs`. The
+  when the checkout has that file; the file must hold one of the slices of `Verify.cs` (`all`, `core`, `audit`, `fixtures`, `gate`, `strict-set`, `probe`,
+  `measure`, `shard:1` to `shard:4`), anything else is refused with `runner: eng/scripts/verify.slice is not one of the
+  slices of eng/scripts/Verify.cs` before the line is printed or `Verify.cs` runs. The shell stage ran `Verify.cs` without a slice name. The `CHECKED` and `NOT CHECKED` text is new: the shell line named the compiler host build and the POC verification of `Verify.cs`. The
   new line names the slice that ran: for `core` it lists the slices of the core run; for a slice named by the file it
-  says which slice that is and that the rest of the core slice was not run, so a narrowed run does not read as a full
-  one. Reasons: `Verify.cs` was split into slices when the CI became parallel jobs (LINQ-21), which is why the stage
+  says which slice that is and what that slice leaves out, worded per slice, so a narrowed run does not read as a
+  full one. Reasons: `Verify.cs` was split into slices when the CI became parallel jobs (LINQ-21), which is why the stage
   names a slice; the self-check writes `verify.slice` to bound its own integration runs and asserts the narrowed line in
   one of them. Limit: a checkout that holds `eng/scripts/verify.slice` (the file is not ignored by git, and the runner
   does not refuse it) gets a partial integration run, in a local run and in any job that runs the `integration` stage,

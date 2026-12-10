@@ -145,7 +145,7 @@ internal static partial class SelfCheck
 
     private static readonly Regex PreviousHashPattern = new(@"^[A-Za-z0-9+/]{86}==$");
 
-    private static bool HasControl(string text) => text.Any(char.IsControl);
+    private static bool HasControl(string text) => text.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029');
 
     private static void TrailingLineFeedCases()
     {
@@ -170,7 +170,7 @@ internal static partial class SelfCheck
     {
         var path = "dir\nrunner: forged\u001b[31m/packages.lock.json";
         var (_, pathErrors) = Restore.Read(path, Encoding.UTF8.GetBytes("{ not json"));
-        var entry = LockText(id: "evil\\nrunner: forged\\u001b[0m");
+        var entry = LockText(id: "evil\\nrunner: forged\\u001b[0m\\u2028\\u2029");
         var (_, idErrors) = Restore.Read("p", Encoding.UTF8.GetBytes(entry));
         var kind = LockText(type: "We\\nird\\u0007");
         var (_, kindErrors) = Restore.Read("p", Encoding.UTF8.GetBytes(kind));
@@ -260,5 +260,22 @@ internal static partial class SelfCheck
             && !result.Output.Contains("\u001b[31m", StringComparison.Ordinal),
             "integration echoed an injected output line or terminal control: " + Tail(result.Output));
         Pass("a verify.slice with a line break and a terminal control is not echoed by the integration stage");
+    }
+
+    [Case(Slice.Full, 22)]
+    private static void IntegrationSliceNameCases()
+    {
+        var tree = MakeTree("slice-names");
+        var sliceFile = Path.Combine(tree, "eng", "scripts", "verify.slice");
+        Directory.CreateDirectory(Path.GetDirectoryName(sliceFile)!);
+        foreach (var name in new[] { "Fixtures", "shard:5", "shard:1x", "fixtures probe", "nothing", "\u2028" })
+        {
+            File.WriteAllText(sliceFile, name);
+            var result = Stage(tree, "integration");
+            Require(result.Code == 1 && RefusedAs(result.Output, "runner: eng/scripts/verify.slice is not one of")
+                && !result.Output.Contains("CHECKED:", StringComparison.Ordinal),
+                $"the slice file [{name}] was not refused before the CHECKED line: " + Tail(result.Output));
+        }
+        Pass("a verify.slice that is not one of the slices of Verify.cs is refused before the CHECKED line");
     }
 }

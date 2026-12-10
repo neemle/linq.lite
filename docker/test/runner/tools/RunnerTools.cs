@@ -91,6 +91,27 @@ static int Prologue()
     return 0;
 }
 
+static (string Checked, string Missing)? IntegrationScope(string slice)
+{
+    var named = $"the {slice} slice of eng/scripts/Verify.cs, selected by eng/scripts/verify.slice";
+    return slice switch
+    {
+        "core" => ("the core slice of eng/scripts/Verify.cs in one process (fixtures, every corpus shard, gate, "
+            + "strict-set, probe, efficiency, reflection gate)",
+            "unit tests, advisory audit, the final-audit slice (stage audit)"),
+        "all" => ("the whole of eng/scripts/Verify.cs (the core slice and the final-audit slice), selected by "
+            + "eng/scripts/verify.slice", "unit tests, advisory audit"),
+        "audit" => (named, "the corpus differential, efficiency, unit tests"),
+        "fixtures" => (named, "the corpus, efficiency, unit tests"),
+        "strict-set" or "probe" => (named, "the rest of the corpus, efficiency, unit tests"),
+        "measure" => (named, "the corpus, unit tests"),
+        "gate" => (named, "that the shards ran their differential, strict-set builds, probes, efficiency, unit tests"),
+        _ when Regex.IsMatch(slice, @"^shard:[1-4]\z") => (named, "the conformance matrix rules, the other shards, "
+            + "strict-set, probes, efficiency, unit tests"),
+        _ => null,
+    };
+}
+
 static int Stage(string[] a)
 {
     var stage = a[1];
@@ -149,18 +170,12 @@ static int Stage(string[] a)
         case "integration":
             var sliceFile = "/work/eng/scripts/verify.slice";
             var integrationSlice = File.Exists(sliceFile) ? File.ReadAllText(sliceFile).Trim() : "core";
-            if (!Regex.IsMatch(integrationSlice, @"^[a-z][a-z0-9:-]{0,31}\z"))
+            if (IntegrationScope(integrationSlice) is not { } scope)
             {
-                Console.Error.WriteLine("runner: eng/scripts/verify.slice must hold one slice name");
+                Console.Error.WriteLine("runner: eng/scripts/verify.slice is not one of the slices of eng/scripts/Verify.cs");
                 return 1;
             }
-            Console.WriteLine(integrationSlice == "core"
-                ? "CHECKED: compiler host build and the core slice of eng/scripts/Verify.cs in one process (fixtures, "
-                    + "every corpus shard, gate, strict-set, probe, efficiency, reflection gate). NOT CHECKED: unit "
-                    + "tests, advisory audit, the final-audit slice (stage audit)."
-                : $"CHECKED: compiler host build and the {integrationSlice} slice of eng/scripts/Verify.cs, selected "
-                    + "by eng/scripts/verify.slice. NOT CHECKED: the rest of the core slice, unit tests, "
-                    + "advisory audit.");
+            Console.WriteLine($"CHECKED: compiler host build and {scope.Checked}. NOT CHECKED: {scope.Missing}.");
             if ((code = RunProcess("/work", "dotnet", "build", "src/Linq.Lite.Build/Linq.Lite.Build.csproj")) != 0) return code;
             return RunProcess("/work", "dotnet", "run", "eng/scripts/Verify.cs", "--", "/work", integrationSlice);
         case "integration-1": case "integration-2": case "integration-3": case "integration-4":
