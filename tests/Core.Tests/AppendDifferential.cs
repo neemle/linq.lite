@@ -2,7 +2,7 @@ using Neemle.LinqLite.Core.Application;
 using Neemle.LinqLite.Core.Code;
 using Neemle.LinqLite.Core.Plan;
 
-// The differential of Append and Prepend (docs/design-stage-composition.md, 11.2): chains of Where, Select, Append, Prepend, DefaultIfEmpty() and DefaultIfEmpty(value) (every shape up to two steps) end in a terminal that reads the AppendPrepend iterator through its enumerator; the plan is compiled
+// The differential of Append and Prepend (docs/design-stage-composition.md, 11.2): chains of Where, Select, Append, Prepend, DefaultIfEmpty() and DefaultIfEmpty(value) (every shape up to three steps) end in a terminal that reads the AppendPrepend iterator through its enumerator; the plan is compiled
 // by the rules and its program runs in the interpreter, the same chain runs as real System.Linq with traced lambdas, and the answer and the whole trace (every lambda call and every enumerator event of a sequence source) must be equal. The terminals the iterator
 // answers by its own overrides are declined with the BCL file, and the test says so.
 internal sealed record AppendSpec(StaticSource Source, string Shape, int Shift, string Case)
@@ -88,7 +88,7 @@ internal static class AppendDifferential
     public static IEnumerable<string> Shapes()
     {
         var level = new List<string> { "" };
-        for (var i = 0; i < 2; i++)
+        for (var i = 0; i < 3; i++)
         {
             level = [.. level.SelectMany(prefix => new[] { prefix + "W", prefix + "S", prefix + "A", prefix + "P", prefix + "D", prefix + "E" })];
             foreach (var shape in level) if (shape.Any(c => c is 'A' or 'P' or 'D' or 'E')) yield return shape;

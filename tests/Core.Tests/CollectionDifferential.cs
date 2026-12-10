@@ -86,8 +86,8 @@ internal static class CollectionDifferential
 
     public static IEnumerable<CollectionSpec> All(params StaticSource[] sources)
     {
-        foreach (var shape in new[] { "", "W", "S", "WW", "WS", "SW", "SS" })
-            foreach (var shift in new[] { 0, 1 })
+        foreach (var shape in new[] { "", "W", "S", "WW", "WS", "SW", "SS", "WWS", "SWS" })
+            foreach (var shift in new[] { 0, 1, 2 })
                 foreach (var source in sources)
                     foreach (var name in Cases)
                         yield return new CollectionSpec(source, shape, shift, name);
