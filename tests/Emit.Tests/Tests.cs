@@ -29,14 +29,26 @@ internal static class Tests
         ("rule R1 at the emission boundary: stage methods compiled and called as the front nests them equal "
             + "System.Linq in trace and outcome for operands that log, are null or throw",
             () => StagedEmission.EqualsLinq(References)),
-        ("rule R7: a flat run of any length, plain or staged, compiles with the C# compiler and runs as System.Linq "
-            + "does (the order at the seams of the stages)",
+        ("rule R7: flat runs, plain from 6 operands to twice the plain threshold and staged from 9 to twice the staged "
+            + "threshold, compile with the C# compiler and run as System.Linq does (the order at the seams of the "
+            + "stages)",
             () => StagedEmission.LongRuns(References)),
         ("a run beyond the warning threshold with the operands that run code at the front, in the middle, at the end "
             + "and spread among plain ones compiles with the C# compiler and runs as System.Linq does, a failing "
             + "operand at any place", () => StagedEmission.MixedRuns(References)),
+        ("a staged chain of 200, 400 and 1000 operands that run code generates source that grows linearly with the "
+            + "operands, compiles with the C# compiler and runs as System.Linq does within a time budget",
+            () => StagedEmission.GrowthIsLinear(References)),
+        ("a method of the consumer's namespace with the name of a stage or of a member of the state does not take the "
+            + "place of the helper's, in a short and in a long staged chain",
+            () => StagedEmission.ConsumerNamespaceCannotShadow(References)),
+        ("the text of the call site of a staged chain grows with the number of its steps, not with the square",
+            StagedEmission.CallTextGrowsLinearly),
         ("a plain run of empty arrays, and of arrays with items, allocates no more than System.Linq does, at the "
             + "call and in the helper", () => StagedEmission.EmptyRunAllocatesNoMore(References)),
+        ("a staged chain of 9, 12, 100 and 400 operands of arrays, lists and empty arrays allocates no more than "
+            + "System.Linq does at every share of non-empty operands, for every terminal",
+            () => StagedEmission.StagedChainAllocatesNoMore(References)),
         ("the same program renders to the same bytes twice and in either order of a document", Determinism),
         ("names come from one counter, start with the prefix, skip what the host reserved, and two prefixes do not clash", Names),
         ("a name the front has fixed and the host reserved is refused as OutOfScope instead of renamed", ReservedFixedName),
@@ -206,7 +218,6 @@ internal static class Tests
                 }
     }
 
-    // Append, Prepend and DefaultIfEmpty in every position behind and in front of a Where and a Select, with terminals that read the iterator through its enumerator: the phase counter, the enumerator taken by hand and disposed in a finally, and the values of the call are lowered, rendered, re-parsed and compiled.
     private static IEnumerable<QueryPlan> LeadPlans()
     {
         var element = new ElementType("int");
@@ -235,6 +246,7 @@ internal static class Tests
                     }
     }
 
+    // Append, Prepend and DefaultIfEmpty in every position behind and in front of a Where and a Select, with terminals that read the iterator through its enumerator: the phase counter, the enumerator taken by hand and disposed in a finally, and the values of the call are lowered, rendered, re-parsed and compiled.
     private static IEnumerable<QueryPlan> AppendPlans()
     {
         var element = new ElementType("int");

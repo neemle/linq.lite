@@ -7,6 +7,10 @@ public static class RuntimeNames
     /// <summary>The support kind of the growth buffer: the full name of the Runtime type.</summary>
     public static readonly SupportKind ArrayBuilderKind = new("Neemle.LinqLite.ArrayBuilder`1");
 
+    public static readonly SupportKind StageValuesKind = new("Neemle.LinqLite.StageValues");
+
+    public const string StageValuesType = "global::Neemle.LinqLite.StageValues";
+
     public static string ArrayBuilderOf(string element) => "global::Neemle.LinqLite.ArrayBuilder<" + element + ">";
 
     /// <summary>`Vector<int>`: the vector type of the elision of 3.6.</summary>

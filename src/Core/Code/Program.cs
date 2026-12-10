@@ -17,4 +17,8 @@ public sealed record Program(
     public System.Collections.Immutable.ImmutableArray<TypeParameterDecl> TypeParameters { get; init; } = TypeParameters.IsDefault ? [] : TypeParameters;
 
     public System.Collections.Immutable.ImmutableArray<ProgramStage> Stages { get; init; } = [];
+
+    public const int ChainFrom = 8;
+
+    public bool Chained => Stages.Length >= ChainFrom;
 }
