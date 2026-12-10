@@ -143,6 +143,27 @@ jobs:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
       - run: scripts/demo-aot.sh ${{ matrix.sdk }}
+  measure:
+    needs: [demo-aot, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: scripts/measure-alloc.sh ${{ matrix.sdk }}
+        env:
+          NUGET_PACKAGES: ${{ runner.temp }}/nuget
   demo-aot-extra:
     needs: [demo-jit, channels]
     continue-on-error: true

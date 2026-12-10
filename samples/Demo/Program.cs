@@ -1,22 +1,74 @@
 int[] data = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5];
 int[] none = [];
+int[] one = [7];
+int[] hundred = new int[100];
+for (var i = 0; i < hundred.Length; i++) hundred[i] = i;
 int limit = 4;
 var list = data.ToList();
 
-Report("where-select-count", data.Where(x => x > 2).Select(x => x * 2).Count());
-Report("where-select-sum", data.Where(x => x > 2).Select(x => x * 2).Sum());
-Report("where-where-select-count", data.Where(x => x > 1).Where(x => x < 6).Select(x => x + 1).Count());
-Report("select-select-sum", data.Select(x => x + 1).Select(x => x * 3).Sum());
-ReportList("where-select-tolist", data.Where(x => x > 2).Select(x => x * 2).ToList());
-Report("capture-where-select-sum", data.Where(x => x > limit).Select(x => x - limit).Sum());
-Report("empty-where-select-count", none.Where(x => x > 0).Select(x => x).Count());
-Report("empty-where-select-sum", none.Where(x => x > 0).Select(x => x).Sum());
-ReportList("empty-where-select-tolist", none.Where(x => x > 0).Select(x => x).ToList());
-Report("nothing-passes-count", data.Where(x => x > 100).Select(x => x).Count());
-Report("refused-select-where-count", data.Select(x => x * 2).Where(x => x > 6).Count());
-Report("refused-list-where-select-sum", list.Where(x => x > 2).Select(x => x * 2).Sum());
-Report("refused-where-select-sum-long", data.Where(x => x > 2).Select(x => (long)x).Sum());
+Scenario[] scenarios =
+[
+    new("where-select-count", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Count()),
+    new("where-select-sum", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Sum()),
+    new("where-where-select-count", Gate.Zero, () => data.Where(x => x > 1).Where(x => x < 6).Select(x => x + 1).Count()),
+    new("select-select-sum", Gate.Zero, () => data.Select(x => x + 1).Select(x => x * 3).Sum()),
+    new("where-select-tolist", Gate.NoMore, Items: () => data.Where(x => x > 2).Select(x => x * 2).ToList()),
+    new("capture-where-select-sum", Gate.Info, () => data.Where(x => x > limit).Select(x => x - limit).Sum()),
+    new("empty-where-select-count", Gate.Zero, () => none.Where(x => x > 0).Select(x => x).Count()),
+    new("empty-where-select-sum", Gate.Zero, () => none.Where(x => x > 0).Select(x => x).Sum()),
+    new("empty-where-select-tolist", Gate.NoMore, Items: () => none.Where(x => x > 0).Select(x => x).ToList()),
+    new("one-where-select-count", Gate.Zero, () => one.Where(x => x > 2).Select(x => x * 2).Count()),
+    new("one-where-select-sum", Gate.Zero, () => one.Where(x => x > 2).Select(x => x * 2).Sum()),
+    new("one-where-select-tolist", Gate.NoMore, Items: () => one.Where(x => x > 2).Select(x => x * 2).ToList()),
+    new("hundred-where-select-count", Gate.Zero, () => hundred.Where(x => x > 2).Select(x => x * 2).Count()),
+    new("hundred-where-select-sum", Gate.Zero, () => hundred.Where(x => x > 2).Select(x => x * 2).Sum()),
+    new("hundred-where-select-tolist", Gate.NoMore, Items: () => hundred.Where(x => x > 2).Select(x => x * 2).ToList()),
+    new("nothing-passes-count", Gate.Zero, () => data.Where(x => x > 100).Select(x => x).Count()),
+    new("refused-select-where-count", Gate.Info, () => data.Select(x => x * 2).Where(x => x > 6).Count()),
+    new("refused-list-where-select-sum", Gate.Info, () => list.Where(x => x > 2).Select(x => x * 2).Sum()),
+    new("refused-where-select-sum-long", Gate.Info, () => data.Where(x => x > 2).Select(x => (long)x).Sum()),
+];
+
+if (args.Length > 1 || (args.Length == 1 && args[0] != "--measure"))
+{
+    Console.Error.WriteLine("usage: Demo [--measure]");
+    return 2;
+}
+
+foreach (var s in scenarios)
+{
+    if (s.Items is { } items) ReportList(s.Name, items());
+    else Report(s.Name, s.Value!());
+}
+
+if (args.Length == 1) Measure(scenarios);
+return 0;
 
 static void Report(string name, long value) => Console.WriteLine($"{name}: {value}");
 
 static void ReportList(string name, List<int> values) => Console.WriteLine($"{name}: [{string.Join(",", values)}] count {values.Count} capacity {values.Capacity}");
+
+static long Call(Scenario s) => s.Items is { } items ? items().Count : s.Value!();
+
+static void Measure(Scenario[] scenarios)
+{
+    long sink = 0;
+    foreach (var s in scenarios)
+    {
+        for (var i = 0; i < 200; i++) sink += Call(s);
+        long worst = 0;
+        for (var i = 0; i < 1000; i++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            sink += Call(s);
+            var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (bytes > worst) worst = bytes;
+        }
+        Console.Error.WriteLine($"{s.Name} {worst} {s.Gate.ToString().ToLowerInvariant()}");
+    }
+    GC.KeepAlive(sink);
+}
+
+enum Gate { Info, Zero, NoMore }
+
+sealed record Scenario(string Name, Gate Gate, Func<long>? Value = null, Func<List<int>>? Items = null);
