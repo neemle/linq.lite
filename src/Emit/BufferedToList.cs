@@ -21,12 +21,13 @@ internal static class BufferedToList
         var last = FusedLoop.Stages(shape, false, body);
         body.Add(Cs.Statement(Cs.Assign(NodeFactory.Index(Cs.Id(Buffer), Cs.Id(Count)), Cs.Id(last))));
         body.Add(Cs.Statement(Cs.PostIncrement(Cs.Id(Count))));
-        yield return FusedLoop.Over(shape, body);
-        yield return Cs.Local(resultType, shape.Accumulator, NodeFactory.New(resultType, Cs.Id(Count)));
-        yield return Cs.Statement(ToListNames.Marshal("SetCount").Call(list, Cs.Id(Count)));
+        var guarded = new List<CsStatement> { FusedLoop.Over(shape, body) };
+        guarded.Add(Cs.Local(resultType, shape.Accumulator, NodeFactory.New(resultType, Cs.Id(Count))));
+        guarded.Add(Cs.Statement(ToListNames.Marshal("SetCount").Call(list, Cs.Id(Count))));
         var filled = NodeFactory.New(ToListNames.Span(element), Cs.Id(Buffer), Cs.Literal(0), Cs.Id(Count));
-        yield return Cs.Statement(filled.Member("CopyTo").Call(ToListNames.Marshal("AsSpan").Call(list)));
-        yield return Cs.Statement(pool.Member("Return").Call(Cs.Id(Buffer), ToListNames.HoldsReferences(element)));
-        yield return Cs.Return(list);
+        guarded.Add(Cs.Statement(filled.Member("CopyTo").Call(ToListNames.Marshal("AsSpan").Call(list))));
+        guarded.Add(Cs.Return(list));
+        var returned = Cs.Statement(pool.Member("Return").Call(Cs.Id(Buffer), ToListNames.HoldsReferences(element)));
+        yield return Cs.Try(Cs.Body([.. guarded]), null, Cs.Body(returned));
     }
 }
