@@ -60,9 +60,7 @@ internal static partial class QueryPlanner
     {
         replacement = null; helper = null; reason = "";
         var options = new ReadOptions(InlineLambdas, node => Overrides != null && Overrides.TryGetValue(node, out var text) ? text : null);
-        var planned = PlanReader.Read(root, model, new SiteId(id), options);
-        if (planned is PlanOutOfScope { Why: ConcatLimit.Reason }) return Refuse(root);
-        if (planned is not PlanRead read || read.Set.Units.Length != 1) return false;
+        if (!TryRead(root, model, id, options, out var read) || read.Set.Units.Length != 1) return false;
         var unit = read.Set.Outer;
         var outcome = SiteCompiler.Compile(unit.Plan);
         ChainField = outcome.Evidence.ChainText;
@@ -76,8 +74,8 @@ internal static partial class QueryPlanner
         var passed = compiled.IsElided ? unit.Arguments.Take(1).Concat(compiled.ElidedCaptures.Select(name => (CallArgument)new TextArgument(name))).ToList() : unit.Arguments.ToList();
         if (passed.Any(a => a is not TextArgument)) return false;
         helper = LinqLiteEmitter.RenderMembers(emitted, emit);
-        var texts = passed.Select(a => ((TextArgument)a).Text).ToList();
-        replacement = SyntaxFactory.ParseExpression(StagedCall(emitted, $"global::LinqLiteGenerated.Query{id}", texts));
+        var callee = $"global::LinqLiteGenerated.Query{id}";
+        replacement = SyntaxFactory.ParseExpression(StagedCall(emitted, callee, passed));
         if (!compiled.IsElided)
             foreach (var slot in unit.Plan.Operators.Select(o => o switch { WhereOp w => w.Predicate, SelectOp s => s.Selector, _ => null }).Concat(TerminalSlots.Of(unit.Plan.Terminal).Select(t => t.Slot)).OfType<LambdaSlot>())
             {
@@ -90,15 +88,21 @@ internal static partial class QueryPlanner
         return true;
     }
 
-    private static bool Refuse(InvocationExpressionSyntax root)
+    private static bool TryRead(
+        InvocationExpressionSyntax root, SemanticModel model, int id, ReadOptions options,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlanRead? read)
     {
+        var planned = PlanReader.Read(root, model, new SiteId(id), options);
+        read = planned as PlanRead;
+        if (planned is not PlanOutOfScope { Why: ConcatLimit.Reason }) return planned is PlanRead;
         var place = root.GetLocation().GetLineSpan();
         Console.Error.WriteLine($"warning LL1011: {place}: {ConcatLimit.Reason}; the site is left to the old planner");
         return false;
     }
 
-    private static string StagedCall(EmittedQuery emitted, string callee, IReadOnlyList<string> texts)
+    private static string StagedCall(EmittedQuery emitted, string callee, IReadOnlyList<CallArgument> passed)
     {
+        var texts = passed.Select(a => ((TextArgument)a).Text).ToList();
         string? state = null;
         var from = 0;
         foreach (var stage in emitted.Stages)

@@ -252,7 +252,8 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             InvocationExpressionSyntax call, IMethodSymbol method, LambdaSlots slots, TypeCatalog types,
             List<CallArgument> callArguments)
         {
-            if (ArgumentsOf(call, method).Any(a => a.Expression is not LambdaExpressionSyntax && HasDynamic(a.Expression)))
+            var evaluated = ArgumentsOf(call, method).Where(a => a.Expression is not LambdaExpressionSyntax);
+            if (evaluated.Any(a => HasDynamic(a.Expression)))
                 return Fail<Operator>("an argument holds a dynamic value, which the generated source must not hold");
             return method.Name == "Concat"
                 ? ReadConcat(call, method, ArgumentsOf(call, method).ToList(), types, callArguments)

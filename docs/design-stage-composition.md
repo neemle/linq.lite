@@ -1663,9 +1663,9 @@ runtime is not written.
 - R7, the flat run (S4, LINQ-149). A run of N `Concat` calls is one `ConcatNIterator` over N operands
   (`ConcatIterator.Concat` flattens), so `ConcatLimit.Most` is not a semantic limit: the fold of the operands is
   linear in N and loops over an array of live views. The run is emitted with the fewest stages that the order needs:
-  an operand that has no effect and no conversion joins the stage in its place, so a run of N plain operands is
-  `ceil(N / 4)` stages of at most five parameters, and only an operand with an effect or a conversion starts a stage
-  of its own; the depth of the nesting is the number of stages and not the number of calls. The safety bound is the
+  an operand that has no effect and no conversion joins the stage in its place, so a run of plain operands is
+  one helper and only an operand with an effect or a conversion starts a stage of its own (a staged run is cut into
+  stages of at most five parameters); the depth of the nesting is the number of stages and not the number of calls. The safety bound is the
   largest run that the generated form compiles with the real compiler, found by compiling the generated site of the
   bound and of the bound plus one (nesting depth, tuple state, the stack of the compiler), not by counting parameters;
   beyond it the site falls back with a warning that names the site and the reason (suppressible, not an error; a new
@@ -1695,18 +1695,25 @@ row proves (the name and the return type), unless a row shows a case.
 
 As built in pull request 103. The front sets `QueryPlan.Staged` when a call behind the first has an operand that is
 no lambda, no literal and no local or parameter read of the exact type; only then do the marks of `SiteCompiler`
-(the parameter of each operand and the checks that stand before it) cut stages. The operand of the first call has no
-check in front of it, an operand of a later call has the checks of the calls before it, and the value of the terminal
-the checks of the whole chain. `StageChunks` then cuts any program of more than five parameters into stages of at most
-five parameters (the first takes five operands, each later one the state and four), so a flat run of N plain operands
-is `ceil((N - 1) / 4)` stage methods, and a site with a delegate passed as a variable in a staged plan is declined by
-`RuleStop` (it keeps the old planner). The bound of R7 was measured with the real compiler on the generated form of a
-run of plain operands: 100 operands compile in 33 ms (24 stages), 600 in 0.8 s, 1000 in 3.2 s, 3000 in 21 s (749
-stages), with no compiler error up to 3000, so the bound is a budget of compile time and not a limit of the compiler;
-`ConcatLimit.Most` is 501 (a run of 500 calls is composed, the next one is refused by the plan reader and by the rule
-with the reason, and the build host writes `warning LL1011` with the place of the site). The benchmark rows of the run
-are `concat-four-toarray` (four operands), `concat-run-30-toarray` and `concat-run-bound-toarray` of the demo, one
-line each because the gate reads a workload as one line.
+(the parameter of each operand and the checks that stand before it) cut stages. An operand that is a literal or such a
+read (`ValueSlot.Plain`) has no mark: it joins the stage in its place, since nothing can observe when it is read. The
+operand of the first call has no check in front of it, an operand of a later call has the checks of the calls before
+it, and the value of the terminal the checks of the whole chain. `StageChunks` cuts the operands of a staged program
+into stages of at most five parameters (the first takes five, each later one the state and four), so that no generated
+method takes more than five parameters, and a site with a delegate passed as a variable in a staged plan is declined by
+`RuleStop` (it keeps the old planner). A plan that is not staged is one helper that takes the operands as parameters,
+as before: a state that is copied from stage to stage costs a time quadratic in the length of the run (measured on the
+first hosted benchmark of the pull request: 28 million `Ir` against 2 million for plain `System.Linq` for a run of 500
+operands), and a plain run has no order to keep. The bound of R7 comes from two measurements with the real compiler.
+The generated form of a run of 500 plain operands compiles, and so does a nest of 749 stages (3000 operands) in 21 s,
+so the generated form is not what limits the run. What limits it is the build host: its trial compilation of a site
+takes the diagnostics of the whole member, and a member that holds a chain of 500 calls reports CS8078 ("an expression
+is too long or complex") on the chain itself, so that every other site of the member falls back; chains of 100 and of
+200 calls bind and every site of the member compiles. `ConcatLimit.Most` is 201 (a run of 200 calls is composed, the
+next one is refused by the plan reader and by the rule with the reason, and the build host writes `warning LL1011` with
+the place of the site). The benchmark rows of the run are `concat-four-toarray` (four operands),
+`concat-run-30-toarray` and `concat-run-bound-toarray` of the demo, one line each because the gate reads a workload as
+one line.
 
 Acceptance is the one of 10.3b: a cell, a pair of a lead class and a terminal family, is registered only with a
 benchmark row of its own at a ratio of at most 1.00 against plain `System.Linq` on bytes and on `Ir`, a cell without a

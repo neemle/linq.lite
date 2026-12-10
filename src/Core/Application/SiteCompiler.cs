@@ -49,13 +49,9 @@ public static class SiteCompiler
             var builder = new ProgramBuilder();
             var context = new AnswerContext(builder, plan);
             foreach (var capture in plan.Captures) builder.AddParameter(capture.Name, new TypeRef(capture.Type.Display), exact: true);
-            var marks = new List<(Parameter? Parameter, int Checks)>();
-            var checks = Declare(builder, context, plan, marks);
+            var checks = Declare(builder, context, plan, out var marks);
             var (folded, rung) = Answer(context, resolved);
-            var stages = plan.Staged ? Stages(marks) : [];
-            var typeParameters = plan.TypeParameters.Select(p => new TypeParameterDecl(p.Name, p.Constraints));
-            var program = builder.Build(folded.Returns, checks, folded.Body, typeParameters, stages);
-            program = program with { Stages = StageChunks.Of(program) };
+            var program = Assembled(builder, plan, (folded, checks), marks);
             // The elisions (3.5) come after the ladder has answered: a plan the BCL rules decline stays declined, and the rung the elision replaces stays in the evidence.
             var elisions = ImmutableArray<string>.Empty;
             var captured = default(ImmutableArray<string>);
@@ -74,6 +70,16 @@ public static class SiteCompiler
         {
             return new OutOfScope(stop.OutOfScope ?? "", Evidence(plan, chain, [], SiteEvidence.OutOfScopeStatus, stop.OutOfScope));
         }
+    }
+
+    private static Program Assembled(
+        ProgramBuilder builder, QueryPlan plan, (Folded Folded, ImmutableArray<Stmt> Checks) answer,
+        List<(Parameter? Parameter, int Checks)> marks)
+    {
+        var typeParameters = plan.TypeParameters.Select(p => new TypeParameterDecl(p.Name, p.Constraints));
+        var stages = plan.Staged ? Stages(marks) : [];
+        var program = builder.Build(answer.Folded.Returns, answer.Checks, answer.Folded.Body, typeParameters, stages);
+        return program with { Stages = StageChunks.Of(program) };
     }
 
     private static Resolved Resolve(QueryPlan plan) =>
@@ -96,8 +102,10 @@ public static class SiteCompiler
 
     // The slots in plan order, and the checks the BCL runs when each operator is called: the source first, then the lambda of each call (a local function cannot be null, so the lowering drops the check of an inlined slot).
     private static ImmutableArray<Stmt> Declare(
-        ProgramBuilder builder, AnswerContext context, QueryPlan plan, List<(Parameter? Parameter, int Checks)> marks)
+        ProgramBuilder builder, AnswerContext context, QueryPlan plan,
+        out List<(Parameter? Parameter, int Checks)> marks)
     {
+        marks = [];
         var checks = new List<Stmt> { new NullCheck(context.SourceRef, FirstCheckName(plan)) };
         foreach (var op in plan.Operators)
         {
