@@ -127,7 +127,7 @@ internal static class PlanTests
     internal static void StagedRunLimit()
     {
         string Run(int operands) =>
-            "a.Concat(b)" + string.Concat(Enumerable.Repeat(".Concat(Make())", operands)) + ".Count()";
+            "a.Concat(b)" + string.Concat(Enumerable.Repeat(".Concat(Make())", operands - 1)) + ".Count()";
         const string members = "static int[] Make() => new int[1];";
         var below = Read(Run(ConcatLimit.MostStaged - 1), "int[] a, int[] b", members);
         Harness.Require(below is PlanRead, "a staged run below the limit was not read");
@@ -137,7 +137,7 @@ internal static class PlanTests
 
     internal static void PlainOperandsJoinTheStage()
     {
-        var run = string.Concat(Enumerable.Repeat(".Concat(b)", ConcatLimit.Most - 4));
+        var run = string.Concat(Enumerable.Repeat(".Concat(b)", ConcatLimit.MostStaged - 4));
         var plan = Set("a.Concat(b).Concat(Make())" + run + ".ElementAt(limit)", "int[] a, int[] b, int limit",
             "static int[] Make() => new int[1];").Outer.Plan;
         Harness.Require(plan.Staged, "the call among the operands was not staged");
@@ -159,12 +159,40 @@ internal static class PlanTests
         var packed = Set("a" + run + ".ElementAt(limit)", parameters).Outer;
         Harness.Require(packed.Arguments.Length == 2, $"{packed.Arguments.Length} arguments for a plain run");
         var parts = packed.Arguments.Select(Text).First();
-        Harness.Require(parts == "new global::System.Collections.Generic.IList<int>[] { a, b, b, b, b, b }", parts);
+        Harness.Require(parts == PackedRun.Text("int", ["a", "b", "b", "b", "b", "b"]), parts);
         var short_ = Set("a.Concat(b).Concat(l).ElementAt(limit)", parameters).Outer;
         Harness.Require(short_.Arguments.Length == 4, "a run that fits was packed");
+        string Of(int calls, string terminal) =>
+            "a" + string.Concat(Enumerable.Repeat(".Concat(b)", calls)) + terminal;
+        var edge = PackedRun.ParameterLimit - 1;
+        Harness.Require(Set(Of(edge, ".Count()"), parameters).Outer.Arguments.Length == edge + 1,
+            "a run of exactly the limit was packed");
+        Harness.Require(Set(Of(edge + 1, ".Count()"), parameters).Outer.Arguments.Length == 1,
+            "a run over it was not packed");
+        Harness.Require(Set(Of(edge - 1, ".ElementAt(limit)"), parameters).Outer.Arguments.Length == edge + 1,
+            "a run of exactly the limit with an index was packed");
+        Harness.Require(Set(Of(edge, ".ElementAt(limit)"), parameters).Outer.Arguments.Length == 2,
+            "the index of ElementAt was not counted: a run over the limit was not packed");
+        Harness.Require(Set(Of(edge, ".Contains(limit)"), parameters).Outer.Arguments.Length == 2,
+            "the value of Contains was not counted: a run over the limit was not packed");
         var members = "static int[] Make() => new int[1];";
         var staged = Set("a.Concat(b)" + run + ".Concat(Make()).Count()", parameters, members);
         Harness.Require(staged.Outer.Arguments.Length > 7, "a staged run was packed");
+    }
+
+    internal static void RunOperandsOfOtherStaticTypesAreNotPacked()
+    {
+        const string parameters = "object[] o, string[] s, List<object> lo, List<string> ls, Derived d, int[] a";
+        string[] covariant = [
+            "o.Concat(o).Concat(s).Concat(o).Concat(o).Concat(o).Count()",
+            "lo.Concat(lo).Concat(ls).Concat(lo).Concat(lo).Concat(lo).Count()",
+        ];
+        foreach (var call in covariant)
+            Harness.Require(Read(call, parameters) is PlanOutOfScope, call + " was read, an operand has another type");
+        var derived = Set("a.Concat(a).Concat(d).Concat(a).Concat(a).Concat(a).Count()", parameters).Outer;
+        Harness.Require(SiteCompiler.Compile(derived.Plan) is Compiled, "a List subclass in a run was not composed");
+        Harness.Require(Text(derived.Arguments[0]) == PackedRun.Text("int", ["a", "a", "d", "a", "a", "a"]),
+            "a List subclass is one operand of the array like any other: " + Text(derived.Arguments[0]));
     }
 
     internal static void StagedRefusals()

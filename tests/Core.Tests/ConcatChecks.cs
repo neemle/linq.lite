@@ -29,6 +29,8 @@ internal static class ConcatChecks
             ConcatLimitTests.Boundary),
         ("a run of operands that run code is refused from its own, lower limit on and accepted below it",
             ConcatLimitTests.StagedBoundary),
+        ("the operands of a staged chain count toward its limit whatever the operator that takes them",
+            ConcatLimitTests.StagedBoundaryOfEveryOperator),
     ];
 
     private static void Equal(int operands, bool wide, bool derived = false)

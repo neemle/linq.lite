@@ -17,6 +17,9 @@ internal static class ConcatChecks
             + "operands at most, five parameters with its state", PlanTests.PlainOperandsJoinTheStage),
         ("a plain run that would take more than five parameters is one argument, an array of its operands in order; "
             + "a run that fits, and a staged run, are not", PlanTests.PlainRunIsOneArgument),
+        ("the operands of a run of another static type than the element type (covariant arrays and Lists) are refused, "
+            + "a List subclass is one operand of the array like any other",
+            PlanTests.RunOperandsOfOtherStaticTypesAreNotPacked),
         ("a delegate that runs code where the helper is called, and named arguments out of order, are refused where "
             + "the stages need them", PlanTests.StagedRefusals),
         ("plan reader: Concat operands by class, and operands that cannot be evaluated early are refused",

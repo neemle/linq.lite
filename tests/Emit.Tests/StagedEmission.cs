@@ -44,7 +44,11 @@ internal static class StagedEmission
 
         public string Operand(int place) =>
             Forms?.FirstOrDefault(f => f.Place == place).Text?.Replace("#", place.ToString())
-            ?? (IsArray(place) ? "Operand" : "Value") + $"(states, {place})";
+            ?? (IsPlain(place) ? "Plain" : IsArray(place) ? "Operand" : "Value") + $"(states, {place})";
+
+        public bool IsPlain(int place) => Mixed && place > 0 && place <= Calls.Length && Calls[place - 1] == 'l';
+
+        public bool Mixed { get; init; }
     }
 
     public static void EqualsLinq(MetadataReference[] references)
@@ -124,6 +128,72 @@ internal static class StagedEmission
             "a staged run beyond its bound was not declined");
     }
 
+    public static void EmptyRunAllocatesNoMore(MetadataReference[] references)
+    {
+        foreach (var operands in new[] { 6, 30, ConcatLimit.Most })
+        {
+            var shape = new string('c', operands - 1);
+            var (program, packed) = Program(new Site(shape, "Count"), staged: false, plain: true);
+            var site = new Site(shape, "Count") { Packed = packed };
+            var query = LinqLiteEmitter.BuildHelper(program, "Query1", EmitOptions.Default);
+            var run = Load(query, site, references);
+            foreach (var state in new[] { "empty", "value" })
+            {
+                string[] states = [.. Enumerable.Repeat(state, site.States)];
+                var (linq, library) = (long.Parse(run("LinqBytes", states)), long.Parse(run("SiteBytes", states)));
+                var found = $"{operands} {state} operands: {library} bytes against {linq} of System.Linq";
+                Harness.Require(library <= linq, found);
+            }
+        }
+    }
+
+    private static string[] MixedShapes()
+    {
+        var effectful = (ConcatLimit.MostStaged - 1) / 2;
+        var plain = ConcatLimit.MostStaged - 1 - effectful;
+        var spread = string.Concat(Enumerable.Repeat("l" + new string('l', plain / effectful - 1) + "c", effectful))
+            + new string('l', plain % effectful);
+        return
+        [
+            new string('c', effectful) + new string('l', plain), new string('l', plain) + new string('c', effectful),
+            new string('l', plain / 2) + new string('c', effectful) + new string('l', plain - plain / 2), spread,
+        ];
+    }
+
+    public static void MixedRunsAtTheBound(MetadataReference[] references)
+    {
+        foreach (var shape in MixedShapes())
+            foreach (var terminal in new[] { "ToArray", "ElementAt" })
+            {
+                var site = new Site(shape, terminal) { Mixed = true };
+                var (program, packed) = Program(site, staged: true, plain: false);
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var query = LinqLiteEmitter.BuildHelper(program, "Query1", EmitOptions.Default);
+                var text = LinqLiteEmitter.RenderHelpers([query], EmitOptions.Default);
+                var effectfulCount = shape.Count(c => c == 'c');
+                Console.WriteLine($"STAGED-MIXED {terminal} {effectfulCount} effectful, {shape.Length} calls: "
+                    + $"{program.Stages.Length} stages, {text.Length} characters, {watch.ElapsedMilliseconds} ms");
+                RequireWithinFive(query);
+                var run = Load(query, site, references);
+                foreach (var states in AtEveryPlace(site))
+                {
+                    var (linq, library) = (run("Linq", states), run("Site", states));
+                    var place = $"{shape.Length} calls, {terminal}, {Summary(states)}";
+                    Harness.Require(linq == library, $"{place}: linq {Trim(linq)} / site {Trim(library)}");
+                }
+            }
+    }
+
+    private static IEnumerable<string[]> AtEveryPlace(Site site)
+    {
+        string[] Fail(string state, int place) =>
+            [.. Enumerable.Range(0, site.States).Select(i => i == place ? state : "value")];
+        yield return Fail("value", 0);
+        foreach (var place in new[] { 1, 2, site.Count / 2, site.Count - 3, site.Count - 2 })
+            foreach (var state in new[] { "throws", "null" })
+                yield return Fail(state, place);
+    }
+
     private static IEnumerable<string[]> AtTheSeams(Site site)
     {
         string[] Where(string state, params int[] places) =>
@@ -135,6 +205,9 @@ internal static class StagedEmission
     }
 
     private static string Seen(string outcome, bool staged) => staged ? outcome : outcome[(outcome.IndexOf('|') + 1)..];
+
+    private static string Trim(string outcome) =>
+        outcome.Length > 200 ? outcome[..100] + "..." + outcome[^100..] : outcome;
 
     private static string Summary(string[] states) =>
         string.Join(",", states.Select((state, index) => (state, index)).Where(x => x.state != "value")
@@ -169,8 +242,7 @@ internal static class StagedEmission
         var operands = Enumerable.Range(0, site.Count).Select(site.Operand).ToList();
         var delegates = Enumerable.Range(0, site.Delegates).Select(site.Delegate);
         var parts = site.Calls.Length + 1;
-        var array = "new global::System.Collections.Generic.IList<int>[] { "
-            + string.Join(", ", operands.Take(parts)) + " }";
+        var array = PackedRun.Text("int", operands.Take(parts));
         var passed = (site.Packed ? [array, .. operands.Skip(parts)] : operands).Concat(delegates).ToList();
         var count = site.Packed ? 1 + site.Count - parts : site.Count;
         var callee = "global::" + LinqLiteEmitter.HelperClassName + ".Query1";
@@ -208,6 +280,7 @@ internal static class StagedEmission
             {
                 Trace.Add("operand" + place);
                 if (states[place] == "throws") throw new System.InvalidCastException();
+                if (states[place] == "empty") return System.Array.Empty<int>();
                 return states[place] == "null" ? null : new[] { place };
             }
 
@@ -222,6 +295,9 @@ internal static class StagedEmission
 
             private static System.Func<int, int>? Sel(string[] states, int place) =>
                 states[place] == "null" ? null : x => x;
+
+            private static int[]? Plain(string[] states, int place) =>
+                states[place] == "null" ? null : states[place] == "empty" ? System.Array.Empty<int>() : new[] { place };
 
             private static int[] Cell = new[] { -1 };
 
@@ -240,6 +316,19 @@ internal static class StagedEmission
 
             private static int Hashed(string[] states, int place) =>
                 new System.Collections.Generic.HashSet<int> { Value(states, place) }.Count;
+
+            private static long Bytes(System.Func<int> run)
+            {
+                run();
+                Trace.Clear();
+                var before = System.GC.GetAllocatedBytesForCurrentThread();
+                for (var i = 0; i < 1000; i++)
+                {
+                    run();
+                    Trace.Clear();
+                }
+                return System.GC.GetAllocatedBytesForCurrentThread() - before;
+            }
 
             private static int Fold(int[] array) => array.Aggregate(17, (hash, x) => hash * 31 + x);
 
@@ -261,7 +350,10 @@ internal static class StagedEmission
         var helpers = LinqLiteEmitter.RenderHelpers([query], EmitOptions.Default);
         var source = "using System.Linq;\n" + helpers + Entry
             + $"    public static string Linq(string[] states) => Outcome(() => {Oracle(site)});\n"
-            + $"    public static string Site(string[] states) => Outcome(() => {Nest(query, site)});\n}}\n";
+            + $"    public static string Site(string[] states) => Outcome(() => {Nest(query, site)});\n"
+            + $"    public static string LinqBytes(string[] states) => Bytes(() => {Oracle(site)}).ToString();\n"
+            + $"    public static string SiteBytes(string[] states) => Bytes(() => {Nest(query, site)}).ToString();\n"
+            + "}\n";
         var options = new CSharpCompilationOptions(
             OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable);
         var compilation = CSharpCompilation.Create("staged", [CSharpSyntaxTree.ParseText(source)], references, options);

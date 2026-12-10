@@ -17,7 +17,7 @@ internal sealed class AnswerContext
         Plan = plan;
         packed = PackedRun.Applies(plan);
         Source = packed
-            ? builder.AddParameter("parts", new TypeRef(PackedRun.ArrayType(plan.Source.Element.Display)))
+            ? builder.AddParameter("parts", new TypeRef(PackedRun.SpanType(plan.Source.Element.Display)))
             : builder.AddParameter("source", new TypeRef(SourceType(plan.Source)));
         foreach (var op in plan.Operators)
             if (op is AppendOp { Element: var appended }) values[appended.Name] = builder.AddParameter(appended.Name, new TypeRef(appended.Type.Display));
