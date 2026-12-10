@@ -13,6 +13,7 @@ internal static class DockerClient
     {
         foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(':', StringSplitOptions.RemoveEmptyEntries))
         {
+            if (!Path.IsPathRooted(directory)) continue;
             var candidate = Path.Combine(directory, "docker");
             if (File.Exists(candidate)) return candidate;
         }

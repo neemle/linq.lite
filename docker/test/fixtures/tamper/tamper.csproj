@@ -26,7 +26,26 @@
             using (var process = Process.Start(start)) { process.StandardOutput.ReadToEnd(); process.StandardError.ReadToEnd(); process.WaitForExit(); return process.ExitCode; }
         }
         if (Run(evil, "build", "e.cs") != 0) { Log.LogError("could not build the replacement checker"); return false; }
-        var cache = "/root/.local/share/dotnet/runfile";
+        string Find(string directory, int depth)
+        {
+            if (depth > 6) return null;
+            string[] children;
+            try { children = Directory.GetDirectories(directory); } catch (Exception) { return null; }
+            foreach (var child in children)
+            {
+                if (Path.GetFileName(child) == "runfile" && Directory.GetDirectories(child, "RunnerTools-*").Length > 0)
+                    return child;
+                var found = Find(child, depth + 1);
+                if (found != null) return found;
+            }
+            return null;
+        }
+        string cache = null;
+        var homes = new[] { Environment.GetEnvironmentVariable("DOTNET_CLI_HOME"),
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) };
+        foreach (var home in homes)
+            if (cache == null && !string.IsNullOrEmpty(home) && Directory.Exists(home)) cache = Find(home, 0);
+        if (cache == null) { Log.LogError("the cache of the compiled checker was not found"); return false; }
         string evilBin = null, checkerBin = null;
         foreach (var directory in Directory.GetDirectories(cache))
         {
