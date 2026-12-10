@@ -1,0 +1,36 @@
+# SPIKE (LINQ-198, throwaway, never for main): static musl NativeAOT + FROM scratch + measurement on a GitHub-hosted Linux x64 runner.
+name: spike-b
+on:
+  push:
+    branches: ['spike/linq-198']
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build off/on for channel 10 and 11, run in FROM scratch, measure 3 runs each
+        run: bash spike/measure.sh results
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f results/table.md ]; then cat results/table.md >> "$GITHUB_STEP_SUMMARY"; else echo "no table produced" >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: JIT run on the latest SDK image (acceptance criterion 2)
+        run: |
+          set +e
+          for c in 10 11; do
+            docker build -f spike/Dockerfile --build-arg CHANNEL=$c --target jit -t lq198-jit-$c spike > results/jit-build-$c.log 2>&1
+            echo "jit build $c exit=$?"
+            docker run --rm lq198-jit-$c > results/jit-$c.txt 2>&1
+            echo "jit run $c exit=$?"
+          done
+          diff <(sed 1d results/jit-10.txt) <(sed 1d results/jit-11.txt) && echo "JIT output channel 10 == channel 11"
+          { echo '### JIT (not AOT) on the SDK images, x64 runner'; echo '```'; head -3 results/jit-10.txt; head -3 results/jit-11.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: spike-b-results
+          path: results/
