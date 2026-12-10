@@ -19,5 +19,9 @@ if printf '%s\n' "$list" | grep -q '^lib/'; then
   echo "unexpected entry under lib/" >&2
   fail=1
 fi
+if printf '%s\n' "$list" | grep -q '^ref/'; then
+  echo "unexpected entry under ref/" >&2
+  fail=1
+fi
 [ "$fail" -eq 0 ] && echo "package layout ok: $1"
 exit "$fail"

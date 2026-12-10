@@ -4,4 +4,7 @@
     <Project Path="src/Generator/Generator.csproj" />
     <Project Path="src/Package/Package.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Integration/Integration.csproj" />
+  </Folder>
 </Solution>
