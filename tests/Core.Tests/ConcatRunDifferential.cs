@@ -31,7 +31,9 @@ internal static class ConcatRunDifferential
         var plan = terminal switch { "ToArray" => builder.ToArray(), "Count" => builder.Count(), _ => builder.Last() };
         var outcome = SiteCompiler.Compile(plan);
         Harness.Require(outcome is Compiled, $"a run of {operands} operands was not compiled");
-        return ((Compiled)outcome).Program;
+        var program = ((Compiled)outcome).Program;
+        StageOrderTests.RequireWithinFive(program);
+        return program;
     }
 
     private static object Terminal(IEnumerable<int> chain, string terminal) => terminal switch

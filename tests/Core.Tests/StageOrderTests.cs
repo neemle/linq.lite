@@ -47,6 +47,12 @@ internal static class StageOrderTests
         var outcome = SiteCompiler.Compile(plan);
         Harness.Require(outcome is Compiled, "the site was not compiled: " + outcome.GetType().Name);
         var program = ((Compiled)outcome).Program;
+        RequireWithinFive(program);
+        return program;
+    }
+
+    internal static void RequireWithinFive(Program program)
+    {
         var from = 0;
         foreach (var stage in program.Stages.Append(new ProgramStage(program.Parameters.Length, 0)))
         {
@@ -54,7 +60,6 @@ internal static class StageOrderTests
             Harness.Require(taken <= 5, "a stage takes more than five parameters");
             from = stage.Parameters;
         }
-        return program;
     }
 
     private static Differential.Outcome Linq(bool lead, int operands, string terminal, string[] states)
