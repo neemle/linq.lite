@@ -227,6 +227,9 @@ internal static partial class Program
             Outcome($"app-nested-toarray-where-{id}", () => Show(a.Prepend(3).Where(x => ApTest(x)).Prepend(4).Append(5).ToArray())); Value($"app-nested-toarray-where-log-{id}", TakeLog());
             Outcome($"app-nested-tolist-{id}", () => ApCap(list.Prepend(1).Select(x => ApMap(x)).Append(2).ToList())); Value($"app-nested-tolist-log-{id}", TakeLog());
             Outcome($"app-nested-tolist-where-{id}", () => ApCap(a.Prepend(3).Where(x => ApTest(x)).Prepend(4).ToList())); Value($"app-nested-tolist-where-log-{id}", TakeLog());
+            Outcome($"app-where-over-append-tolist-{id}", () => ApCap(a.Append(7).Where(x => ApTest(x)).ToList())); Value($"app-where-over-append-tolist-log-{id}", TakeLog());
+            Outcome($"app-where-over-prepend-list-tolist-{id}", () => ApCap(list.Prepend(7).Where(x => ApTest(x)).ToList())); Value($"app-where-over-prepend-list-tolist-log-{id}", TakeLog());
+            Outcome($"app-where-over-subclass-append-tolist-{id}", () => ApCap(view.Where(x => ApTest(x)).Append(7).ToList())); Value($"app-where-over-subclass-append-tolist-log-{id}", TakeLog());
             Outcome($"app-nested-sum-{id}", () => Show(a.Prepend(3).Select(x => ApMap(x)).Append(4).Select(x => x + 1).Append(5).Sum())); Value($"app-nested-sum-log-{id}", TakeLog());
             Outcome($"app-nested-todictionary-{id}", () => ApDictionary(a.Append(1).Select(x => ApMap(x)).Append(2).ToDictionary(x => ApKey(x)))); Value($"app-nested-todictionary-log-{id}", TakeLog());
             // A sequence whose class the static type does not tell: a lazy sequence, a List, an array, a select over an array, a Queue.

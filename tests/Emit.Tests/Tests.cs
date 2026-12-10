@@ -214,7 +214,7 @@ internal static class Tests
         foreach (var lead in kinds)
             foreach (var second in kinds)
                 foreach (var shape in new[] { "W", "S", "WS", "SW" })
-                    for (var terminal = 0; terminal < 8; terminal++)
+                    for (var terminal = 0; terminal < 10; terminal++)
                     {
                         var builder = PlanBuilder.From(lead);
                         foreach (var c in shape) _ = c == 'W' ? builder.Where() : builder.Select(element);
@@ -228,7 +228,9 @@ internal static class Tests
                             4 => builder.Last(),
                             5 => builder.ElementAt(),
                             6 => builder.ElementAt(true),
-                            _ => builder.Contains(),
+                            7 => builder.Contains(),
+                            8 => builder.ToArray(),
+                            _ => builder.ToList(),
                         };
                     }
     }

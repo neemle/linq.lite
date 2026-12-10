@@ -672,7 +672,6 @@ internal static partial class QueryPlanner
             syntheticArguments.Add(position);
             steps[^1] = new Step(intOverload, lastStep.Node, lastStep.Input, lastStep.Output, SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(position)), intOverload.Parameters.Skip(1).ToArray());
         }
-        if (steps.Count >= 3 && TryRewriteSelectStageTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
         if (TryRewriteRangeTerminal(steps, cursor, model, id, longCount, out replacement, out helper, out reason)) return true;
         if (steps.Count >= 3 && !longCount && TryRewriteStageTerminal(steps, cursor, sourceType!, model, id, out replacement, out helper, out reason)) return true;
         if (steps.Count >= 3 && !longCount && TryRewriteWindowConcatTerminal(steps, cursor, sourceType!, model, id, out replacement, out helper, out reason)) return true;

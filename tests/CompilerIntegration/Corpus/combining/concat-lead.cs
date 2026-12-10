@@ -44,6 +44,18 @@ internal static partial class Program
         Value("lead-where-elementat-log", TakeLog());
         Outcome("lead-select-elementat", () => Show(items.Select(x => Twice(x)).Concat(list).ElementAt(5)));
         Value("lead-select-elementat-log", TakeLog());
+        Outcome("lead-where-toarray",
+            () => Show(string.Join(",", items.Where(x => Keep(x)).Concat(more).ToArray())));
+        Value("lead-where-toarray-log", TakeLog());
+        Outcome("lead-select-tolist",
+            () => Show(string.Join(",", items.Select(x => Twice(x)).Concat(list).ToList())));
+        Value("lead-select-tolist-log", TakeLog());
+        Outcome("lead-where-toarray-empty-second",
+            () => Show(string.Join(",", items.Where(x => Keep(x)).Concat(empty).ToArray())));
+        Value("lead-where-toarray-empty-second-log", TakeLog());
+        Outcome("lead-where-tolist-empty-lead",
+            () => Show(string.Join(",", none.Where(x => Keep(x)).Concat(more).ToList())));
+        Value("lead-where-tolist-empty-lead-log", TakeLog());
         Outcome("lead-list-select-where-contains",
             () => Show(list.Select(x => Twice(x)).Where(x => Keep(x)).Concat(more).Contains(6)));
         Value("lead-list-select-where-contains-log", TakeLog());
