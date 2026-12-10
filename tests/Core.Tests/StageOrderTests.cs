@@ -63,15 +63,6 @@ internal static class StageOrderTests
         Harness.Require(program.Stages.Length <= 8, $"{program.Stages.Length} stages for operands that need none");
     }
 
-    internal static void DelegateBeforeOperand()
-    {
-        var plan = PlanBuilder.From(new ArraySource(new ElementType("int"))).Where().Append().Count();
-        var staged = SiteCompiler.Compile(plan with { Staged = true });
-        Harness.Require(staged is OutOfScope, "a delegate checked before the operand behind it was composed");
-        var plain = SiteCompiler.Compile(plan with { Staged = false });
-        Harness.Require(plain is Compiled, "the same chain without an operand to order was declined");
-    }
-
     internal static void RequireWithinFive(Program program)
     {
         var from = 0;

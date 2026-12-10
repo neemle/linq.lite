@@ -10,15 +10,23 @@ internal static class StagedEmission
 {
     private static readonly string[] States = ["value", "null", "throws"];
 
-    private static readonly string[] Shapes = ["ccc", "AP", "APD", "PAD", "cccccc"];
+    private static readonly string[] Shapes = ["ccc", "AP", "APD", "PAD", "cccccc", "WA", "AWP", "WAWP"];
 
     private sealed record Site(string Shape, string Terminal)
     {
-        public int Count => Shape.Length + 1 + (Terminal == "ElementAt" ? 1 : 0);
+        public string Calls => Shape.Replace("W", "");
+
+        public int Delegates => Shape.Count(c => c == 'W');
+
+        public int Count => Calls.Length + 1 + (Terminal == "ElementAt" ? 1 : 0);
+
+        public int States => Count + Delegates;
 
         public string Wrap(string call) => Terminal == "ToArray" ? $"Fold({call})" : call;
 
-        public bool IsArray(int place) => place == 0 || (place <= Shape.Length && Shape[place - 1] == 'c');
+        public bool IsArray(int place) => place == 0 || (place <= Calls.Length && Calls[place - 1] == 'c');
+
+        public string Delegate(int index) => $"Pred(states, {Count + index})";
 
         public string Operand(int place) => (IsArray(place) ? "Operand" : "Value") + $"(states, {place})";
     }
@@ -36,7 +44,7 @@ internal static class StagedEmission
                 var stages = program.Stages.Length;
                 Harness.Require(query.Stages.Length == stages && query.Helpers.Length == stages + 1, "stages differ");
                 var run = Load(query, site, references);
-                foreach (var states in Combinations(site.Count))
+                foreach (var states in Combinations(site.States))
                 {
                     var expected = run("Linq", states);
                     var actual = run("Site", states);
@@ -49,6 +57,7 @@ internal static class StagedEmission
 
     private static PlanBuilder Call(PlanBuilder builder, char call, bool plain) => call switch
     {
+        'W' => builder.Where(),
         'c' => builder.Concat(new ArraySource(new ElementType("int")), plain),
         'A' => builder.Append(),
         'P' => builder.Prepend(),
@@ -66,7 +75,7 @@ internal static class StagedEmission
             var query = LinqLiteEmitter.BuildHelper(program, "Query1", EmitOptions.Default);
             Harness.Require(query.Succeeded, string.Join("; ", query.Diagnostics.Select(d => d.Message)));
             var run = Load(query, site, references);
-            string[] states = [.. Enumerable.Repeat("value", site.Count)];
+            string[] states = [.. Enumerable.Repeat("value", site.States)];
             var same = run("Linq", states) == run("Site", states);
             Harness.Require(same, $"a run of {operands} operands, {terminal}, differs");
         }
@@ -106,28 +115,33 @@ internal static class StagedEmission
 
     private static string Nest(EmittedQuery query, Site site)
     {
-        string Arguments(int from, int to) => string.Join(", ", Enumerable.Range(from, to - from).Select(site.Operand));
-        var consumed = 0;
+        string Operands(int from, int to) => string.Join(", ", Enumerable.Range(from, to - from).Select(site.Operand));
+        string Delegates(int from, int to) => string.Join(", ", Enumerable.Range(from, to - from).Select(site.Delegate));
+        string Arguments(int[] operands, int[] delegates) => Join(Operands(operands[0], operands[1]), Delegates(delegates[0], delegates[1]));
+        var (consumed, passed) = (0, 0);
         var state = "";
         foreach (var stage in query.Stages)
         {
-            state = stage.Callee + "(" + Join(state, Arguments(consumed, stage.Parameters)) + ")";
-            consumed = stage.Parameters;
+            state = stage.Callee + "(" + Join(state, Arguments([consumed, stage.Parameters], [passed, stage.Delegates])) + ")";
+            (consumed, passed) = (stage.Parameters, stage.Delegates);
         }
         var callee = "global::" + LinqLiteEmitter.HelperClassName + ".Query1";
-        return site.Wrap(callee + "(" + Join(state, Arguments(consumed, site.Count)) + ")");
+        var rest = Arguments([consumed, site.Count], [passed, site.Delegates]);
+        return site.Wrap(callee + "(" + Join(state, rest) + ")");
     }
 
     private static string Oracle(Site site)
     {
         var chain = "Operand(states, 0)!";
-        for (var i = 1; i <= site.Shape.Length; i++)
-            chain += site.Shape[i - 1] switch
+        var (place, predicate) = (1, 0);
+        foreach (var call in site.Shape)
+            chain += call switch
             {
-                'c' => $".Concat({site.Operand(i)})",
-                'A' => $".Append({site.Operand(i)})",
-                'P' => $".Prepend({site.Operand(i)})",
-                _ => $".DefaultIfEmpty({site.Operand(i)})",
+                'W' => $".Where({site.Delegate(predicate++)})",
+                'c' => $".Concat({site.Operand(place++)})",
+                'A' => $".Append({site.Operand(place++)})",
+                'P' => $".Prepend({site.Operand(place++)})",
+                _ => $".DefaultIfEmpty({site.Operand(place++)})",
             };
         return site.Terminal switch
         {
@@ -154,6 +168,9 @@ internal static class StagedEmission
                 Trace.Add("operand" + place);
                 return states[place] == "throws" ? throw new System.InvalidCastException() : place;
             }
+
+            private static System.Func<int, bool>? Pred(string[] states, int place) =>
+                states[place] == "null" ? null : x => true;
 
             private static int Fold(int[] array) => array.Aggregate(17, (hash, x) => hash * 31 + x);
 

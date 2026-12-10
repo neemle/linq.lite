@@ -75,7 +75,7 @@ internal static partial class QueryPlanner
         if (passed.Any(a => a is not TextArgument)) return false;
         helper = LinqLiteEmitter.RenderMembers(emitted, emit);
         var callee = $"global::LinqLiteGenerated.Query{id}";
-        replacement = SyntaxFactory.ParseExpression(StagedCall(emitted, callee, passed));
+        replacement = SyntaxFactory.ParseExpression(StagedCall(emitted, callee, passed, compiled.Program.Parameters.Length));
         if (!compiled.IsElided)
             foreach (var slot in unit.Plan.Operators.Select(o => o switch { WhereOp w => w.Predicate, SelectOp s => s.Selector, _ => null }).Concat(TerminalSlots.Of(unit.Plan.Terminal).Select(t => t.Slot)).OfType<LambdaSlot>())
             {
@@ -100,17 +100,20 @@ internal static partial class QueryPlanner
         return false;
     }
 
-    private static string StagedCall(EmittedQuery emitted, string callee, IReadOnlyList<CallArgument> passed)
+    private static string StagedCall(
+        EmittedQuery emitted, string callee, IReadOnlyList<CallArgument> passed, int parameters)
     {
         var texts = passed.Select(a => ((TextArgument)a).Text).ToList();
+        var delegates = texts.Skip(parameters).ToList();
         string? state = null;
-        var from = 0;
+        var (from, taken) = (0, 0);
         foreach (var stage in emitted.Stages)
         {
-            var taken = texts.Skip(from).Take(stage.Parameters - from);
-            state = $"{stage.Callee}({string.Join(", ", (state == null ? [] : new[] { state }).Concat(taken))})";
-            from = stage.Parameters;
+            var added = texts.Skip(from).Take(stage.Parameters - from).Concat(delegates.Skip(taken).Take(stage.Delegates - taken));
+            state = $"{stage.Callee}({string.Join(", ", (state == null ? [] : new[] { state }).Concat(added))})";
+            (from, taken) = (stage.Parameters, stage.Delegates);
         }
-        return $"{callee}({string.Join(", ", (state == null ? [] : new[] { state }).Concat(texts.Skip(from)))})";
+        var rest = texts.Skip(from).Take(parameters - from).Concat(delegates.Skip(taken));
+        return $"{callee}({string.Join(", ", (state == null ? [] : new[] { state }).Concat(rest))})";
     }
 }
