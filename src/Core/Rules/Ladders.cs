@@ -181,7 +181,9 @@ internal static class Ladders
         var step = new Stmt[]
         {
             c.Builder.DeclareLocal(item, new ReadAt(source, new LocalRef(index), SourceKind.Array)),
-            new If(AnswerContext.Test(top.Predicates, new LocalRef(item)), [new Return(AnswerContext.Select(top.Selectors, new LocalRef(item)))], []),
+            new If(AnswerContext.Test(top.Predicates, new LocalRef(item)),
+                [new Return(AnswerContext.Select(
+                    top.Selectors, new ReadAt(source, new LocalRef(index), SourceKind.Array)))], []),
             new Assign(index, new Binary(BinaryOp.Subtract, new LocalRef(index), new IntConst(1))),
         };
         var loop = new WhileLoop(c.Builder.NewLevel(), new Binary(BinaryOp.GreaterOrEqual, new LocalRef(index), new IntConst(0)), [.. step]);

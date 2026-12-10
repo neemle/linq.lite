@@ -788,7 +788,9 @@ internal static partial class QueryPlanner
                 var arrayOfStage = first > 0 && terminal == "ToArray" && steps[first].Method.Name is "Concat" or "Union";
                 // ToList directly after a Concat behind Where and Select stages (ConcatIterator.ToList, Concat.SpeedOpt.cs): a list of the cheap count of both operands when both have one (a Select over an array or a List counts without running the selector, a Where has none),
                 // an empty one otherwise, then each operand added with AddRange (a collection is copied by its count and CopyTo in one growth). The operand is an array or a List<T>, so its count is cheap; the source an array or a List<T>.
-                concatToList = first > 0 && terminal == "ToList" && steps[first].Method.Name == "Concat" && steps[first].Args.Count == 1 && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType))
+                concatToList = first > 0 && terminal == "ToList" && steps[first].Method.Name == "Concat"
+                    && steps[first].Args.Count == 1 &&
+                    end == first + 1 && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType))
                     && (windowPrefix || windowSelect || steps.Take(first).All(x => x.Method.Name is "Where" or "Select" && x.Parameters.Length == 1 && x.Parameters[0].Type is INamedTypeSymbol { DelegateInvokeMethod.Parameters.Length: 1 }))
                     && model.GetTypeInfo(steps[first].Args[0].Expression).Type is { } concatListOperand && (concatListOperand is IArrayTypeSymbol { Rank: 1 } || IsListType(concatListOperand));
                 // UnionIterator.ToList is `new List<T>(FillSet())`: a set filled by UnionWith over the operands in order (no initial capacity), then a list of exactly its elements in the order the set holds them (the order they were added).
@@ -1918,6 +1920,8 @@ internal static partial class QueryPlanner
         else if (terminal == "ToList" && unionToList) { /* the set is the result */ }
         else if (terminal == "ToList" && concatToList)
         {
+            body.Append(init);
+            init.Clear();
             // The first sequence of Concat is the empty array when the source is an empty array (Where and Select return it): Concat hands back the second operand itself, and ToList of that is a list of exactly its elements.
             var windowFirst = IsWindowSelectLead(steps, midRunStart);
             var upstreamCount = windowFirst ? "__fc" : steps.Take(midRunStart).Any(x => x.Method.Name == "Where") ? string.Empty : sourceType is IArrayTypeSymbol ? "__source.Length" : $"((global::System.Collections.Generic.ICollection<{TypeName(steps[0].Input)}>)__source).Count";
