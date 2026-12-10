@@ -535,5 +535,4 @@ internal static partial class Program
     }
 
     private static string Capt13(int limit) { var a = ArrayB13(50, 3); return Show(a.Count(x => x > limit)) + Show(a.Any(x => x < limit - 500)); }
-    private static string ParamB13(int[] a, int bound) => Show(a.Count(x => x > bound)) + Show(a.First(x => x < bound - 200 || x > bound + 80)) + Show(a.All(x => x > bound - 1000));
 }
