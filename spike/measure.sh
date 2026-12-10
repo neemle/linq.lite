@@ -9,8 +9,10 @@ touch "$tsv"
 combos="aot:off aot:on jit:off jit:on"
 
 tools() {
-  sudo apt-get update -qq
-  sudo apt-get install -y clang zlib1g-dev valgrind linux-tools-common
+  sudo apt-get update 2>&1 | tail -8
+  sudo apt-get install -y valgrind || echo "valgrind install failed"
+  sudo apt-get install -y clang zlib1g-dev || echo "clang or zlib install failed"
+  sudo apt-get install -y linux-tools-common || echo "linux-tools-common install failed"
   sudo apt-get install -y "linux-tools-$(uname -r)" || sudo apt-get install -y linux-tools-generic || true
   sudo sysctl -w kernel.perf_event_paranoid=-1 || true
   {
@@ -18,8 +20,10 @@ tools() {
     lscpu | grep -E 'Model name|Hypervisor vendor|Virtualization type|^Flags' | cut -c1-200
     echo "perf_event_paranoid: $(cat /proc/sys/kernel/perf_event_paranoid)"
     echo "event_source devices: $(ls /sys/bus/event_source/devices | tr '\n' ' ')"
-    echo "valgrind: $(valgrind --version)"
+    echo "valgrind: $(valgrind --version 2>&1)"
     echo "dotnet: $(dotnet --version)"
+    dotnet --list-sdks
+    dotnet --list-runtimes
     echo "runner image: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
   } | tee "$out/env.txt"
 }
