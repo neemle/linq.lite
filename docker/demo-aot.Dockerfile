@@ -20,9 +20,11 @@ RUN set -eu; \
     ! grep -Eq 'CS8032|AD0001' /out/publish.log || { echo "generator did not load" >&2; exit 1; }; \
     n=$(find /out/gen -name '*.cs' | wc -l); \
     if [ "$LINQLITE_ENABLED" = true ]; then [ "$n" -gt 0 ]; else [ "$n" -eq 0 ]; fi; \
-    ! readelf -lW /out/bin/Demo | grep -q INTERP; \
-    ! readelf -dW /out/bin/Demo | grep -q NEEDED; \
-    printf 'sdk=%s rid=%s generated=%s bytes=%s\n' "$(dotnet --version)" "$rid" "$n" "$(stat -c %s /out/bin/Demo)" > /out/info.txt
+    if readelf -lW /out/bin/Demo | grep -q INTERP; then echo "binary has a PT_INTERP header" >&2; exit 1; fi; \
+    if readelf -dW /out/bin/Demo | grep -q NEEDED; then echo "binary has DT_NEEDED entries" >&2; exit 1; fi; \
+    interp=$(readelf -lW /out/bin/Demo | grep -c INTERP || true); needed=$(readelf -dW /out/bin/Demo | grep -c NEEDED || true); \
+    il=$(grep -Ec 'IL[23][0-9]{3}' /out/publish.log || true); \
+    printf 'sdk=%s rid=%s generated=%s bytes=%s PT_INTERP=%s DT_NEEDED=%s IL2xxx_IL3xxx_warnings=%s\n' "$(dotnet --version)" "$rid" "$n" "$(stat -c %s /out/bin/Demo)" "$interp" "$needed" "$il" | tee /out/info.txt
 
 FROM scratch AS app
 COPY --from=build /out/bin/Demo /Demo
