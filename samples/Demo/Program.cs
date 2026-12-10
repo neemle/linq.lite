@@ -19,10 +19,10 @@ Scenario[] scenarios =
     new("empty-where-select-tolist", Gate.NoMore, Items: () => none.Where(x => x > 0).Select(x => x).ToList()),
     new("one-where-select-count", Gate.Zero, () => one.Where(x => x > 2).Select(x => x * 2).Count()),
     new("one-where-select-sum", Gate.Zero, () => one.Where(x => x > 2).Select(x => x * 2).Sum()),
-    new("one-where-select-tolist", Gate.NoMore, Items: () => one.Where(x => x > 2).Select(x => x * 2).ToList()),
+    new("one-where-select-tolist", Gate.NoMore, Items: () => one.Where(x => x > 2).Select(x => x * 2).ToList(), Capacity: false),
     new("hundred-where-select-count", Gate.Zero, () => hundred.Where(x => x > 2).Select(x => x * 2).Count()),
     new("hundred-where-select-sum", Gate.Zero, () => hundred.Where(x => x > 2).Select(x => x * 2).Sum()),
-    new("hundred-where-select-tolist", Gate.NoMore, Items: () => hundred.Where(x => x > 2).Select(x => x * 2).ToList()),
+    new("hundred-where-select-tolist", Gate.NoMore, Items: () => hundred.Where(x => x > 2).Select(x => x * 2).ToList(), Capacity: false),
     new("nothing-passes-count", Gate.Zero, () => data.Where(x => x > 100).Select(x => x).Count()),
     new("refused-select-where-count", Gate.Info, () => data.Select(x => x * 2).Where(x => x > 6).Count()),
     new("refused-list-where-select-sum", Gate.Info, () => list.Where(x => x > 2).Select(x => x * 2).Sum()),
@@ -37,7 +37,7 @@ if (args.Length > 1 || (args.Length == 1 && args[0] != "--measure"))
 
 foreach (var s in scenarios)
 {
-    if (s.Items is { } items) ReportList(s.Name, items());
+    if (s.Items is { } items) ReportList(s.Name, items(), s.Capacity);
     else Report(s.Name, s.Value!());
 }
 
@@ -46,7 +46,7 @@ return 0;
 
 static void Report(string name, long value) => Console.WriteLine($"{name}: {value}");
 
-static void ReportList(string name, List<int> values) => Console.WriteLine($"{name}: [{string.Join(",", values)}] count {values.Count} capacity {values.Capacity}");
+static void ReportList(string name, List<int> values, bool capacity) => Console.WriteLine($"{name}: [{string.Join(",", values)}] count {values.Count}{(capacity ? $" capacity {values.Capacity}" : "")}");
 
 static long Call(Scenario s) => s.Items is { } items ? items().Count : s.Value!();
 
@@ -71,4 +71,4 @@ static void Measure(Scenario[] scenarios)
 
 enum Gate { Info, Zero, NoMore }
 
-sealed record Scenario(string Name, Gate Gate, Func<long>? Value = null, Func<List<int>>? Items = null);
+sealed record Scenario(string Name, Gate Gate, Func<long>? Value = null, Func<List<int>>? Items = null, bool Capacity = true);
