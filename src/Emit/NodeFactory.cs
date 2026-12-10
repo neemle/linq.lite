@@ -1,0 +1,39 @@
+using System.Collections.Generic;
+using System.Linq;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+using Neemle.CSharpComposer.Rendering;
+
+namespace LinqLite.Emit;
+
+internal static class NodeFactory
+{
+    public static CsExpression New(CsType type, params CsExpression[] arguments) =>
+        new(ExpressionKind.New, string.Empty, new Values<CsExpression>(arguments)) { Type = type };
+
+    public static CsExpression Cast(CsType type, CsExpression value) =>
+        new(ExpressionKind.Cast, string.Empty, new Values<CsExpression>([value])) { Type = type };
+
+    public static CsExpression Checked(CsExpression value) =>
+        new(ExpressionKind.Checked, string.Empty, new Values<CsExpression>([value]));
+
+    public static CsExpression NullForgiving(CsExpression value) =>
+        new(ExpressionKind.NullForgiving, string.Empty, new Values<CsExpression>([value]));
+
+    public static CsExpression GenericName(string name, IEnumerable<CsType> arguments) =>
+        Cs.Id(name) with { TypeArguments = new Values<CsType>(arguments.ToArray()) };
+
+    public static CsMethod ExplicitInterfaceMethod(CsType returnType, string name, CsType implemented, params CsStatement[] body) =>
+        new(returnType, name) { ExplicitInterface = implemented, Body = Cs.Body(body) };
+
+    public static CsDocument Document(CsLanguageVersion version, string header, IEnumerable<string> usings, params CsNamespace[] namespaces) =>
+        new(version)
+        {
+            Header = header,
+            NullableContext = NullableMode.Enable,
+            Items = new Values<CsNode>([.. usings.Select(name => (CsNode)new CsUsing(name)), .. namespaces]),
+        };
+
+    public static CsNamespace Namespace(string name, params CsTypeDeclaration[] types) =>
+        new(name, new Values<CsNode>([.. types]));
+}
