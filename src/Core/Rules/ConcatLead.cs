@@ -181,10 +181,19 @@ internal static class ConcatLead
     {
         var b = p.C.Builder;
         var list = b.NewLocal("list", new TypeRef(RuntimeNames.ListOf(p.Item.Display)));
-        var capacity = p.Top.IsIndexedSelect ? Terms.Sum(IndexedAnswers.CountOf(p.Lead, p.Top), Length(p)) : null;
-        var create = b.DeclareLocal(list, new NewList(p.Item, capacity));
+        var (sized, create) = Created(p);
         var walk = Streams.Fold(p.Lead, p.Top, ListAccess.Enumerator, new ConsumeAddTo(list)).Body;
         var add = new ListAddRange(list, Terms.Ref(p.View), p.Item);
-        return Terms.Block([create, .. walk, add, Terms.Give(Terms.Ref(list))]);
+        return Terms.Block([.. sized, b.DeclareLocal(list, create), .. walk, add, Terms.Give(Terms.Ref(list))]);
+    }
+
+    private static (ImmutableArray<Stmt> Sized, Expr Create) Created(Parts p)
+    {
+        var plain = new NewList(p.Item, null);
+        if (!p.Top.IsIndexedSelect) return ([], plain);
+        var total = p.C.Builder.NewLocal("total", Terms.Int);
+        var counted = p.C.Builder.DeclareLocal(total, Terms.Sum(IndexedAnswers.CountOf(p.Lead, p.Top), Length(p)));
+        return ([counted], new Conditional(Terms.Same(Terms.Ref(total), Terms.Num(-1)), plain,
+            new NewList(p.Item, Terms.Ref(total))));
     }
 }

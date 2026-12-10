@@ -23,7 +23,7 @@ internal static class ConcatLeadDifferential
     {
         var found = new List<string>();
         foreach (var shape in Shapes)
-            foreach (var lead in Kinds)
+            foreach (var lead in Leads)
                 foreach (var name in new[] { "ElementAtMin", "ElementAtOrDefaultMin" })
                 {
                     var program = Compiled(shape, lead, StaticSource.List, name, found);
