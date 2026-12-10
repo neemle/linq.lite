@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SPIKE (LINQ-185). The consumer has NO reference to Neemle.CSharpComposer (build-time only, in spike/tool). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Spike.Generated</InterceptorsNamespaces>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- off: Generated/Interceptors.cs is not compiled; on (-p:Intercept=true): it is. -->
+    <Compile Remove="Generated/**" />
+    <Compile Include="Generated/Interceptors.cs" Condition="'$(Intercept)' == 'true'" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(Intercept)' == 'true'">
+    <DefineConstants>$(DefineConstants);INTERCEPT_ON</DefineConstants>
+  </PropertyGroup>
+</Project>
