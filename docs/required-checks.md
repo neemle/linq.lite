@@ -20,6 +20,14 @@ Add the contexts (the endpoint appends and keeps every other check and field):
 gh api -X POST repos/neemle/linq.lite/branches/main/protection/required_status_checks/contexts --input - <<< '["channels","demo-aot (10.0.x)","demo-aot (11.0.x)"]'
 ```
 
+Remove a retired context (the DELETE form of the same endpoint, same input form):
+
+```
+gh api -X DELETE repos/neemle/linq.lite/branches/main/protection/required_status_checks/contexts --input - <<< '["demo-aot (11.0.x)"]'
+```
+
+When the latest channel moves, add the contexts of the new leg names first and remove the old ones only after the first green main run on the new legs, because a required leg that never reports blocks every merge.
+
 Read it back and confirm every context above is listed:
 
 ```
