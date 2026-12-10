@@ -1,0 +1,4 @@
+is_global = true
+dotnet_diagnostic.LQL0001.severity = suggestion
+dotnet_diagnostic.LQL0002.severity = suggestion
+dotnet_diagnostic.LQL0003.severity = suggestion
