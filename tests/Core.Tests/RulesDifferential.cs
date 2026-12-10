@@ -12,6 +12,9 @@ internal enum Runtime
     /// <summary>A List subclass that reimplements the interface Count and logs it: only the differentials that name it run over it.</summary>
     DispatchList,
     LargeList,
+    CountingList,
+    NegativeOne,
+    NegativeTwo,
     /// <summary>A user IList that logs its members (count, indexer, enumerator, Contains, CopyTo): only the differentials that name it run over it.</summary>
     TracedList,
 }
@@ -37,7 +40,12 @@ internal sealed record PlanSpec(StaticSource Source, string Shape, int Shift, st
         StaticSource.List => [Runtime.List],
         StaticSource.UserSealedIList => [Runtime.ReadOnlyList],
         StaticSource.OpaqueIList => [Runtime.Array, Runtime.List, Runtime.ReadOnlyList],
-        _ => [.. Enum.GetValues<Runtime>().Where(r => r is not (Runtime.DispatchList or Runtime.LargeList or Runtime.TracedList))],
+        _ =>
+        [
+            .. Enum.GetValues<Runtime>().Where(r => r is not
+                (Runtime.DispatchList or Runtime.LargeList or Runtime.CountingList or Runtime.NegativeOne
+                    or Runtime.NegativeTwo or Runtime.TracedList)),
+        ],
     };
 
     /// <summary>The lambda variant of each slot in plan order: the operators, then the predicate of the terminal.</summary>
@@ -144,6 +152,9 @@ internal static class RulesDifferential
         Runtime.DefaultIfEmpty => data.DefaultIfEmpty(),
         Runtime.DispatchList => new DispatchList(data, trace),
         Runtime.LargeList => new LargeList(data, trace),
+        Runtime.CountingList => new CountingList(data, trace),
+        Runtime.NegativeOne => new NegativeList(data, trace, -1),
+        Runtime.NegativeTwo => new NegativeList(data, trace, -2),
         Runtime.TracedList => new TracedList(data, trace),
         Runtime.Array => data,
         Runtime.List => new List<int>(data),
@@ -305,6 +316,51 @@ internal sealed class LargeList(IEnumerable<int> items, List<string> trace) : Li
         get
         {
             trace.Add("large:item" + index);
+            return 42;
+        }
+        set => throw new NotSupportedException();
+    }
+}
+
+internal sealed class CountingList(IEnumerable<int> items, List<string> trace) : List<int>(items), IList<int>
+{
+    int ICollection<int>.Count
+    {
+        get
+        {
+            trace.Add("counting:count");
+            return Count;
+        }
+    }
+
+    int IList<int>.this[int index]
+    {
+        get
+        {
+            trace.Add("counting:item" + index);
+            return ((List<int>)this)[index];
+        }
+        set => throw new NotSupportedException();
+    }
+}
+
+internal sealed class NegativeList(IEnumerable<int> items, List<string> trace, int reported)
+    : List<int>(items), IList<int>
+{
+    int ICollection<int>.Count
+    {
+        get
+        {
+            trace.Add("negative:count");
+            return reported;
+        }
+    }
+
+    int IList<int>.this[int index]
+    {
+        get
+        {
+            trace.Add("negative:item" + index);
             return 42;
         }
         set => throw new NotSupportedException();

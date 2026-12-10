@@ -29,6 +29,9 @@ internal static class ConcatChecks
         ("an index of int.MinValue behind a Where or Select lead of a Concat is refused as System.Linq refuses it, "
             + "without a count read from the second operand, whatever count the second operand reports",
             ConcatLeadDifferential.NegativeIndexMeetsNoOperand),
+        ("Any behind a lead of a Concat reads the count of the second operand when System.Linq does: the checked sum "
+            + "of the two counts behind a Select, its overflow, and the fallback of a negative sum",
+            ConcatLeadDifferential.AnyReadsTheSecondCount),
         ("a plain run of Concat calls warns from its threshold on and not below it",
             ChainWarningTests.PlainRun),
         ("the operands of a staged chain count toward its threshold whatever the operator that takes them",

@@ -35,6 +35,26 @@ internal static class ConcatLeadDifferential
         Harness.Require(found.Count == 0, found.Count + " differences: " + shown);
     }
 
+    private static readonly Runtime[] Reporting =
+        [Runtime.LargeList, Runtime.CountingList, Runtime.NegativeOne, Runtime.NegativeTwo];
+
+    internal static void AnyReadsTheSecondCount()
+    {
+        var found = new List<string>();
+        foreach (var shape in Shapes)
+            foreach (var lead in Kinds)
+            {
+                var program = Compiled(shape, lead, StaticSource.List, "Any", found);
+                if (program == null) continue;
+                foreach (var runtime in Reporting)
+                    foreach (var first in shape == "S" ? Items : Items.Skip(2))
+                        foreach (var other in Items)
+                            Compare(program, (shape, lead, StaticSource.List, "Any"), (first, other), found, runtime);
+            }
+        var shown = string.Join(Environment.NewLine, found.Take(12));
+        Harness.Require(found.Count == 0, found.Count + " differences: " + shown);
+    }
+
     internal static void EqualsLinq()
     {
         var found = new List<string>();

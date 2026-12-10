@@ -85,12 +85,26 @@ internal static class ConcatLead
 
     private static ImmutableArray<Stmt> Any(Parts p)
     {
+        if (p.Top.IsIndexedSelect) return Counted(p);
         var second = Terms.Differs(Length(p), Terms.Num(0));
         return Rewriting.Returns(Ladders.Any(p.Lead, p.Top).Item1.Body, any => OrElse(any, second));
     }
 
-    private static Expr OrElse(Expr any, Expr second) =>
-        any is BoolConst found ? found.Value ? any : second : new Binary(BinaryOp.Or, any, second);
+    private static ImmutableArray<Stmt> Counted(Parts p)
+    {
+        var total = p.C.Builder.NewLocal("total", Terms.Int);
+        var first = p.C.Builder.NewLocal("first", AnswerContext.T(p.Top.Output));
+        var lead = IndexedAnswers.CountOf(p.Lead, p.Top);
+        var cheap = Terms.When(Terms.AtLeast(Terms.Ref(total), Terms.Num(0)),
+            Terms.Give(Terms.Differs(Terms.Ref(total), Terms.Num(0))));
+        var started = Terms.When(Terms.Differs(lead, Terms.Num(0)),
+            p.C.Builder.DeclareLocal(first, IndexedAnswers.FirstOf(p.Lead, p.Top)), Terms.Give(new BoolConst(true)));
+        Expr empty = p.Top.IsArray ? new BoolConst(true) : Terms.Over(Length(p), Terms.Num(0));
+        return Terms.Block(p.C.Builder.DeclareLocal(total, Terms.Sum(lead, Length(p))), cheap, started,
+            Terms.Give(empty));
+    }
+
+    private static Expr OrElse(Expr any, Expr second) => any is BoolConst { Value: true } ? any : second;
 
     private static ImmutableArray<Stmt> First(Parts p, bool orDefault)
     {

@@ -62,3 +62,92 @@ internal static partial class Program
         Value("lead-select-two-elementat-minus-one-log", TakeLog());
     }
 }
+
+internal sealed class CountedReportedList : List<int>, IList<int>
+{
+    int ICollection<int>.Count
+    {
+        get
+        {
+            FamilyLog.Log.Add("counted-count");
+            return Count;
+        }
+    }
+
+    int IList<int>.this[int index]
+    {
+        get
+        {
+            FamilyLog.Log.Add("counted-item" + index);
+            return ((List<int>)this)[index];
+        }
+        set => throw new NotSupportedException();
+    }
+}
+
+internal sealed class NegativeReportedList(int reported) : List<int>, IList<int>
+{
+    int ICollection<int>.Count
+    {
+        get
+        {
+            FamilyLog.Log.Add("negative-count");
+            return reported;
+        }
+    }
+
+    int IList<int>.this[int index]
+    {
+        get
+        {
+            FamilyLog.Log.Add("negative-item" + index);
+            return 42;
+        }
+        set => throw new NotSupportedException();
+    }
+}
+
+internal static partial class Program
+{
+    [CorpusEntry]
+    static void ConcatLeadAnyCount()
+    {
+        int[] one = [7];
+        int[] two = [7, 8];
+        int[] empty = [];
+        List<int> items = [7, 8];
+        List<int> large = new LargeReportedList();
+        List<int> counted = new CountedReportedList { 5 };
+        List<int> minusOne = new NegativeReportedList(-1);
+        List<int> minusTwo = new NegativeReportedList(-2);
+
+        int Twice(int x)
+        {
+            FamilyLog.Log.Add("twice" + x);
+            return x * 2;
+        }
+
+        Outcome("lead-select-any-large", () => Show(one.Select(x => Twice(x)).Concat(large).Any()));
+        Value("lead-select-any-large-log", TakeLog());
+        Outcome("lead-select-two-any-large", () => Show(two.Select(x => Twice(x)).Concat(large).Any()));
+        Value("lead-select-two-any-large-log", TakeLog());
+        Outcome("lead-list-select-any-large", () => Show(items.Select(x => Twice(x)).Concat(large).Any()));
+        Value("lead-list-select-any-large-log", TakeLog());
+        Outcome("lead-select-any-counted", () => Show(one.Select(x => Twice(x)).Concat(counted).Any()));
+        Value("lead-select-any-counted-log", TakeLog());
+        Outcome("lead-list-select-any-counted", () => Show(items.Select(x => Twice(x)).Concat(counted).Any()));
+        Value("lead-list-select-any-counted-log", TakeLog());
+        Outcome("lead-select-any-minus-one", () => Show(one.Select(x => Twice(x)).Concat(minusOne).Any()));
+        Value("lead-select-any-minus-one-log", TakeLog());
+        Outcome("lead-select-any-minus-two", () => Show(one.Select(x => Twice(x)).Concat(minusTwo).Any()));
+        Value("lead-select-any-minus-two-log", TakeLog());
+        Outcome("lead-select-two-any-minus-two", () => Show(two.Select(x => Twice(x)).Concat(minusTwo).Any()));
+        Value("lead-select-two-any-minus-two-log", TakeLog());
+        Outcome("lead-list-select-any-minus-two", () => Show(items.Select(x => Twice(x)).Concat(minusTwo).Any()));
+        Value("lead-list-select-any-minus-two-log", TakeLog());
+        Outcome("lead-select-empty-any-minus-one", () => Show(empty.Select(x => Twice(x)).Concat(minusOne).Any()));
+        Value("lead-select-empty-any-minus-one-log", TakeLog());
+        Outcome("lead-select-empty-any-counted", () => Show(empty.Select(x => Twice(x)).Concat(counted).Any()));
+        Value("lead-select-empty-any-counted-log", TakeLog());
+    }
+}

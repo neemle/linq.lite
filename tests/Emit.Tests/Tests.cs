@@ -218,7 +218,6 @@ internal static class Tests
                 }
     }
 
-    // Append, Prepend and DefaultIfEmpty in every position behind and in front of a Where and a Select, with terminals that read the iterator through its enumerator: the phase counter, the enumerator taken by hand and disposed in a finally, and the values of the call are lowered, rendered, re-parsed and compiled.
     private static IEnumerable<QueryPlan> LeadPlans()
     {
         var element = new ElementType("int");
@@ -245,6 +244,7 @@ internal static class Tests
                     }
     }
 
+    // Append, Prepend and DefaultIfEmpty in every position behind and in front of a Where and a Select, with terminals that read the iterator through its enumerator: the phase counter, the enumerator taken by hand and disposed in a finally, and the values of the call are lowered, rendered, re-parsed and compiled.
     private static IEnumerable<QueryPlan> AppendPlans()
     {
         var element = new ElementType("int");
