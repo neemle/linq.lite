@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+artifacts/
+
+# leasevibe: generated pointer + host-local config + machine-built hooks
+AGENTS.md
+.leasevibe.yaml
+.claude/

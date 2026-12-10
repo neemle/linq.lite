@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/System.Linq/System.Linq.Copy.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Microsoft.DotNet.XUnitExtensions/Microsoft.DotNet.XUnitExtensions.csproj" />
+    <Project Path="tests/System.Linq.Tests/System.Linq.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    One-to-one copy of dotnet/runtime src/libraries/System.Linq/src (see PROVENANCE.md).
+    The upstream sources define System.Linq.Enumerable, IGrouping, ILookup, IOrderedEnumerable and Lookup
+    themselves, so this assembly has its own name (System.Linq.Copy) and the framework reference assembly
+    System.Linq.dll is removed from the compile references to avoid duplicate type definitions.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>System.Linq.Copy</AssemblyName>
+    <RootNamespace>System.Linq</RootNamespace>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="System/**/*.cs" />
+    <Compile Include="SR.cs" />
+    <EmbeddedResource Include="Resources/Strings.resx" />
+  </ItemGroup>
+
+  <Target Name="RemoveFrameworkSystemLinqReference" AfterTargets="ResolveTargetingPackAssets">
+    <ItemGroup>
+      <Reference Remove="@(Reference->WithMetadataValue('Filename', 'System.Linq'))" />
+    </ItemGroup>
+  </Target>
+
+</Project>
