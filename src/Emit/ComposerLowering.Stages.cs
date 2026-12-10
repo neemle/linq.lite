@@ -27,10 +27,11 @@ public sealed partial class ComposerLowering
             methods.Add(Stage(StageName(methodName, index), state, from, to));
             from = to;
         }
-        var rest = Parameters(from.Parameters, program.Parameters.Length).Concat(Delegates(from.Delegates, int.MaxValue));
-        var parameters = StateParameter(state, from).Concat(rest);
+        var rest = Parameters(from.Parameters, program.Parameters.Length)
+            .Concat(Delegates(from.Delegates, int.MaxValue));
+        var parameters = StateParameter(state, from).Concat(rest).ToArray();
         var body = MethodStatements(from.Checks, Deconstruct(state, from));
-        methods.Add(Build(methodName, Type(program.Returns), parameters.ToArray(), body.ToArray()));
+        methods.Add(Build(methodName, Type(program.Returns), parameters, body.ToArray()));
         return methods;
     }
 
@@ -41,7 +42,8 @@ public sealed partial class ComposerLowering
         if (from.Parameters > 0) body.Add(Deconstruct(state, from));
         foreach (var check in program.Checks.Skip(from.Checks).Take(to.Checks - from.Checks)) Lower(check, body);
         body.Add(Cs.Return(Cs.RawExpression(Tuple(Names(to)))));
-        var stage = Build(name, Cs.RawType(StateType(to)), StateParameter(state, from).Concat(added).ToArray(), body.ToArray());
+        var parameters = StateParameter(state, from).Concat(added).ToArray();
+        var stage = Build(name, Cs.RawType(StateType(to)), parameters, body.ToArray());
         return stage with { Attributes = new[] { Inlining() } };
     }
 

@@ -1700,10 +1700,10 @@ read (`ValueSlot.Plain`) has no mark: it joins the stage in its place, since not
 operand of the first call has no check in front of it, an operand of a later call has the checks of the calls before
 it, and the value of the terminal the checks of the whole chain. `StageChunks` cuts the operands of a staged program
 into stages of at most five parameters (the first takes five, each later one the state and four), so that no generated
-method takes more than five parameters. A delegate passed as a variable in a staged plan is a parameter of the last
-method, so a plan whose null check of a delegate would run in an earlier stage is declined by `RuleStop` (it keeps the
-old planner), and so is a delegate argument that is neither a lambda nor a local or parameter, because the helper would
-evaluate it after the operands that follow it in the source. A plan that is not staged is one helper that takes the operands as parameters,
+method takes more than five parameters. A delegate passed as a variable in a staged plan travels in the stage whose null check needs it
+(`EmittedStage.Delegates`), the other delegates in the last method, and a delegate argument that is neither a lambda
+nor a local or parameter is declined by the front, because the helper would evaluate it after the operands that follow
+it in the source. A plan that is not staged is one helper that takes the operands as parameters,
 as before: a state that is copied from stage to stage costs a time quadratic in the length of the run (measured on the
 first hosted benchmark of the pull request: 28 million `Ir` against 2 million for plain `System.Linq` for a run of 500
 operands), and a plain run has no order to keep. The bound of R7 is the one that the acceptance rule of 10.3b gives: the longest run whose benchmark row stays under

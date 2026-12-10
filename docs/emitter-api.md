@@ -65,10 +65,10 @@ public sealed record EmittedQuery(
     public ImmutableArray<EmittedStage> Stages { get; init; }  // version 2: the stage methods in call order, empty for a site with none
 }
 
-public sealed record EmittedStage(string Callee, int Parameters);
+public sealed record EmittedStage(string Callee, int Parameters, int Delegates);
 ```
 
-A program with `Stages` (version 2) lowers to one `internal static` method for each stage and the method of the helper. Stage `n` is named `<methodName>Stage<n>`, takes the state of the stage before it (a tuple of the operands taken so far) and the operands up to `Parameters`, runs the checks of the calls up to that point in call order, and returns the state; it carries `AggressiveInlining`. No method has more than five parameters. The helper takes the state of the last stage and the operands that remain. A front calls them nested, `<methodName>(Stage2(Stage1(a, b), c), d)`, so that every operand expression runs after the checks of the calls in front of it, as the calls of System.Linq do; operands are never evaluated in another order than they are written. `Helpers` holds the stage methods and then the helper.
+A program with `Stages` (version 2) lowers to one `internal static` method for each stage and the method of the helper. Stage `n` is named `<methodName>Stage<n>`, takes the state of the stage before it (a tuple of the operands taken so far) and the operands up to `Parameters`, runs the checks of the calls up to that point in call order, and returns the state; it carries `AggressiveInlining`. A stage takes the state, the operands up to `Parameters` and the delegates up to `Delegates` (the ones whose null check it runs), so a stage has at most five operand parameters, state included, and the delegates it checks. The helper takes the state of the last stage and the operands that remain. A front calls them nested, `<methodName>(Stage2(Stage1(a, b), c), d)`, so that every operand expression runs after the checks of the calls in front of it, as the calls of System.Linq do; operands are never evaluated in another order than they are written. `Helpers` holds the stage methods and then the helper.
 
 `Requires` lists each support kind once, in the order the program asked for it. `Diagnostics` is empty when the emitter wrote code. A `LinqLiteDiagnostic` is `Declined` or `OutOfScope` with a message; in version 1 the emitter reports `OutOfScope` when a name it must use as it is (a slot, a label) is reserved by the host.
 

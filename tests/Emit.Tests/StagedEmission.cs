@@ -116,17 +116,20 @@ internal static class StagedEmission
     private static string Nest(EmittedQuery query, Site site)
     {
         string Operands(int from, int to) => string.Join(", ", Enumerable.Range(from, to - from).Select(site.Operand));
-        string Delegates(int from, int to) => string.Join(", ", Enumerable.Range(from, to - from).Select(site.Delegate));
-        string Arguments(int[] operands, int[] delegates) => Join(Operands(operands[0], operands[1]), Delegates(delegates[0], delegates[1]));
+        string Delegates(int from, int to) =>
+            string.Join(", ", Enumerable.Range(from, to - from).Select(site.Delegate));
+        string Arguments((int, int) operands, (int, int) delegates) =>
+            Join(Operands(operands.Item1, operands.Item2), Delegates(delegates.Item1, delegates.Item2));
         var (consumed, passed) = (0, 0);
         var state = "";
         foreach (var stage in query.Stages)
         {
-            state = stage.Callee + "(" + Join(state, Arguments([consumed, stage.Parameters], [passed, stage.Delegates])) + ")";
+            var taken = Arguments((consumed, stage.Parameters), (passed, stage.Delegates));
+            state = stage.Callee + "(" + Join(state, taken) + ")";
             (consumed, passed) = (stage.Parameters, stage.Delegates);
         }
         var callee = "global::" + LinqLiteEmitter.HelperClassName + ".Query1";
-        var rest = Arguments([consumed, site.Count], [passed, site.Delegates]);
+        var rest = Arguments((consumed, site.Count), (passed, site.Delegates));
         return site.Wrap(callee + "(" + Join(state, rest) + ")");
     }
 
