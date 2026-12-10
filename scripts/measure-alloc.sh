@@ -9,10 +9,11 @@ cut -d: -f1 samples/Demo/expected.txt > "$work/names"
 n=$(wc -l < "$work/names" | tr -d ' ')
 scripts/demo-jit.sh --measure > "$work/jit.out" 2> "$work/jit.err" || { cat "$work/jit.err" >&2; exit 1; }
 scripts/demo-aot.sh "$channel" both measure-alloc --measure > "$work/aot.out" 2> "$work/aot.err" || { cat "$work/aot.err" >&2; exit 1; }
+for f in jit aot; do grep '^note ' "$work/$f.err" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" >&2 || true; grep -v '^note ' "$work/$f.err" > "$work/$f.lines" || true; done
 split() {
-  [ "$(wc -l < "$work/$1.err" | tr -d ' ')" -eq $((2 * n)) ] || { echo "$1: expected $((2 * n)) measure lines" >&2; exit 1; }
-  head -n "$n" "$work/$1.err" > "$work/$1-off"
-  tail -n "$n" "$work/$1.err" > "$work/$1-on"
+  [ "$(wc -l < "$work/$1.lines" | tr -d ' ')" -eq $((2 * n)) ] || { echo "$1: expected $((2 * n)) measure lines" >&2; exit 1; }
+  head -n "$n" "$work/$1.lines" > "$work/$1-off"
+  tail -n "$n" "$work/$1.lines" > "$work/$1-on"
   for m in off on; do cut -d' ' -f1 "$work/$1-$m" | cmp - "$work/names" || { echo "$1 $m: scenarios differ from expected.txt" >&2; exit 1; }; done
 }
 split jit
