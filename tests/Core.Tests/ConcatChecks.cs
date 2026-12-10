@@ -26,6 +26,8 @@ internal static class ConcatChecks
             + "System.Linq does, in answer and in the calls of the lambdas and the sources", ConcatLeadDifferential.EqualsLinq),
         ("a run of Concat calls is refused from the limit on and accepted below it, at the rule itself",
             ConcatLimitTests.Boundary),
+        ("a run of operands that run code is refused from its own, lower limit on and accepted below it",
+            ConcatLimitTests.StagedBoundary),
     ];
 
     private static void Equal(int operands, bool wide, bool derived = false)

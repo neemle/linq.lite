@@ -85,8 +85,19 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             {
                 Staged = IsStaged(spine),
             };
-            units.Add(new PlanUnit(site, plan, [.. arguments]));
+            if (plan.Staged && ConcatLimit.StagedOperands(plan) >= ConcatLimit.MostStaged)
+                return ConcatLimit.StagedReason;
+            units.Add(new PlanUnit(site, plan, [.. Packed(plan, arguments)]));
             return null;
+        }
+
+        private static List<CallArgument> Packed(QueryPlan plan, List<CallArgument> arguments)
+        {
+            var parts = 1 + plan.Operators.Length;
+            if (!PackedRun.Applies(plan) || arguments.Take(parts).Any(a => a is not TextArgument)) return arguments;
+            var texts = arguments.Take(parts).Select(a => ((TextArgument)a).Text);
+            var array = $"new {PackedRun.ArrayType(plan.Source.Element.Display)} {{ {string.Join(", ", texts)} }}";
+            return [new TextArgument(array), .. arguments.Skip(parts)];
         }
 
         private string? Walk(
@@ -248,9 +259,10 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
         private bool InPlaceFree(ExpressionSyntax expression)
         {
             expression = Unparenthesized(expression);
-            if (expression is LiteralExpressionSyntax || model.GetConstantValue(expression).HasValue) return true;
-            return expression is IdentifierNameSyntax
-                && model.GetSymbolInfo(expression).Symbol is ILocalSymbol or IParameterSymbol
+            var read = expression is IdentifierNameSyntax
+                && model.GetSymbolInfo(expression).Symbol is ILocalSymbol or IParameterSymbol;
+            var constant = expression is LiteralExpressionSyntax || model.GetConstantValue(expression).HasValue;
+            return (read || constant)
                 && model.GetConversion(expression) is { IsImplicit: true, IsUserDefined: false }
                 && model.GetTypeInfo(expression).Type is not { TypeKind: TypeKind.Dynamic };
         }

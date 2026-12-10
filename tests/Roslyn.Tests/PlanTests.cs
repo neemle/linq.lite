@@ -97,6 +97,42 @@ internal static class PlanTests
         const string members = "class Probe { public static implicit operator int(Probe p) => 0; }";
         var converted = Set("a.Concat(a).Append(probe).Count()", "int[] a, Probe probe", members).Outer.Plan;
         Harness.Require(converted.Staged, "a local read through a user-defined conversion was not staged");
+        const string money = "public struct Money { public static implicit operator Money(int value) => default; }";
+        var literal = Set("m.Concat(m).Append(5).Count()", "Money[] m", money).Outer.Plan;
+        Harness.Require(literal.Staged, "a constant converted by a user-defined conversion was not staged");
+    }
+
+    internal static void CallOperandsAreNotPlain()
+    {
+        const string members = "static int[] Make() => new int[1];";
+        string[] calls =
+        [
+            "a.Concat(b).Concat(Make()).Count()", "a.Concat(b).Append(Make().Length).Count()",
+            "a.Concat(b).Prepend(Make().Length).Count()", "a.Concat(b).DefaultIfEmpty(Make().Length).Count()",
+        ];
+        foreach (var call in calls)
+        {
+            var slots = Set(call, "int[] a, int[] b", members).Outer.Plan.Operators.Select(o => o switch
+            {
+                ConcatOp c => c.Second,
+                AppendOp p => p.Element,
+                PrependOp p => p.Element,
+                DefaultIfEmptyOp { Default: { } d } => d,
+                _ => null,
+            }).OfType<ValueSlot>();
+            Harness.Require(slots.Any(s => !s.Plain), call + ": the operand that runs code was plain");
+        }
+    }
+
+    internal static void StagedRunLimit()
+    {
+        string Run(int operands) =>
+            "a.Concat(b)" + string.Concat(Enumerable.Repeat(".Concat(Make())", operands)) + ".Count()";
+        const string members = "static int[] Make() => new int[1];";
+        var below = Read(Run(ConcatLimit.MostStaged - 1), "int[] a, int[] b", members);
+        Harness.Require(below is PlanRead, "a staged run below the limit was not read");
+        var at = Read(Run(ConcatLimit.MostStaged), "int[] a, int[] b", members);
+        Harness.Require(at is PlanOutOfScope { Why: ConcatLimit.StagedReason }, "a staged run at the limit was read");
     }
 
     internal static void PlainOperandsJoinTheStage()
@@ -114,6 +150,21 @@ internal static class PlanTests
         var needed = program.Parameters.Length / 4 + 1;
         Harness.Require(program.Stages.Length <= needed,
             $"{program.Stages.Length} stages for {program.Parameters.Length} operands, {needed} are enough");
+    }
+
+    internal static void PlainRunIsOneArgument()
+    {
+        const string parameters = "int[] a, int[] b, List<int> l, int limit";
+        var run = string.Concat(Enumerable.Repeat(".Concat(b)", PackedRun.ParameterLimit));
+        var packed = Set("a" + run + ".ElementAt(limit)", parameters).Outer;
+        Harness.Require(packed.Arguments.Length == 2, $"{packed.Arguments.Length} arguments for a plain run");
+        var parts = packed.Arguments.Select(Text).First();
+        Harness.Require(parts == "new global::System.Collections.Generic.IList<int>[] { a, b, b, b, b, b }", parts);
+        var short_ = Set("a.Concat(b).Concat(l).ElementAt(limit)", parameters).Outer;
+        Harness.Require(short_.Arguments.Length == 4, "a run that fits was packed");
+        var members = "static int[] Make() => new int[1];";
+        var staged = Set("a.Concat(b)" + run + ".Concat(Make()).Count()", parameters, members);
+        Harness.Require(staged.Outer.Arguments.Length > 7, "a staged run was packed");
     }
 
     internal static void StagedRefusals()

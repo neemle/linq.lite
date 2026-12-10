@@ -537,7 +537,9 @@ try
         var proofs = new List<(string Name, bool Passed, string Detail)>();
         void Prove(string name, bool passed, string detail) { proofs.Add((name, passed, passed ? "" : detail)); Console.WriteLine($"STRICT-AUDIT {name}: {(passed ? "PASS" : "FAIL")}"); }
 
-        foreach (var project in new[] { "GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "DirectCall", "InlineWarning", "LongRun" }) CleanProject(project);
+        string[] auditProjects = ["GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "DirectCall",
+            "InlineWarning", "LongRun"];
+        foreach (var project in auditProjects) CleanProject(project);
         CleanProject("Generator");
         // A failed Strict build must leave nothing a later build could take for a successful result. Each Strict failure below is preceded by a Soft build of the same project into the same
         // bin and obj directories: that build is the prior successful output (assembly in bin and obj, PDBs, report with finalAudit complete) the failure has to invalidate.
@@ -568,8 +570,6 @@ try
         // R9: a lambda that calls an obsolete member under a warning suppression, or inside an obsolete member, would warn (CS0618) once moved into the generated helper; this project treats warnings as errors.
         var r9 = AuditBuild("InlineWarning", "Soft");
         Prove("R9 a project that treats warnings as errors and calls an obsolete member under a warning suppression and from an obsolete member builds through the real targets", r9.ExitCode == 0, $"exit {r9.ExitCode}\n{r9.Output}");
-        // R10: a run of Concat calls at the bound of the host is left to the old planner with a warning that has the
-        // place of the site, and NoWarn silences it. The chain is written with the bound read from its source.
         var limitSource = File.ReadAllText(Path.Combine(root, "src/Core/Plan/ConcatLimit.cs"));
         var limitText = Regex.Match(limitSource, @"Most = (\d+)").Groups[1].Value;
         var limit = int.Parse(limitText, System.Globalization.CultureInfo.InvariantCulture);
@@ -735,7 +735,8 @@ try
         }
         catch (AssertionException e) { Prove("R4 mutants could be built and run", false, e.Message); }
         finally { if (Directory.Exists(mutantDirectory)) Directory.Delete(mutantDirectory, true); }
-        foreach (var project in new[] { "GeneratorLinq", "GeneratorType", "Supported", "OwnType", "Families", "Generator", "DirectCall", "InlineWarning", "LongRun", "AuditAssertions", "SupportProbe" }) CleanProject(project);
+        foreach (var project in auditProjects.Concat(["Generator", "AuditAssertions", "SupportProbe"]))
+            CleanProject(project);
         Assert(proofs.All(p => p.Passed), "final audit proofs failed:\n" + string.Join("\n", proofs.Where(p => !p.Passed).Select(p => p.Name + "\n" + p.Detail)));
         Phase("final audit proofs and planted mutants");
     }

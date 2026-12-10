@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><LinqLiteBuildDir Condition="'$(LinqLiteBuildDir)' == ''">$(MSBuildThisFileDirectory)../../../build/</LinqLiteBuildDir></PropertyGroup>
+  <PropertyGroup>
+    <LinqLiteBuildDir Condition="'$(LinqLiteBuildDir)' == ''">$(MSBuildThisFileDirectory)../../../build/</LinqLiteBuildDir>
+  </PropertyGroup>
   <Import Project="$(LinqLiteBuildDir)Linq.Lite.props" />
   <PropertyGroup><OutputType>Exe</OutputType><LinqLiteMode>Soft</LinqLiteMode></PropertyGroup>
   <ItemGroup><Compile Include="obj/Chain.cs" /></ItemGroup>

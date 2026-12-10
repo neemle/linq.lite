@@ -25,6 +25,8 @@ internal static class StagedEmission
 
     private sealed record Site(string Shape, string Terminal, (int Place, string Text)[]? Forms = null)
     {
+        public bool Packed { get; init; }
+
         public string Calls => Shape.Replace("W", "").Replace("S", "");
 
         public int Delegates => Shape.Count(c => c is 'W' or 'S');
@@ -50,7 +52,8 @@ internal static class StagedEmission
         var found = new List<string>();
         foreach (var site in Sites())
         {
-            var program = Program(site);
+            var (program, packed) = Program(site);
+            Harness.Require(!packed, "a staged plan was packed");
             var query = LinqLiteEmitter.BuildHelper(program, "Query1", EmitOptions.Default);
             Harness.Require(query.Succeeded, string.Join("; ", query.Diagnostics.Select(d => d.Message)));
             Harness.Require(query.Stages.Length + 1 == query.Helpers.Length, "stages differ");
@@ -92,34 +95,59 @@ internal static class StagedEmission
 
     public static void AtTheBound(MetadataReference[] references)
     {
-        (int Operands, string Terminal)[] runs =
-            [(6, "ToArray"), (9, "ElementAt"), (30, "ToArray"), (30, "ElementAt"), (ConcatLimit.Most, "ToArray")];
-        foreach (var (operands, terminal) in runs)
+        (int Operands, string Terminal, bool Staged)[] runs =
+        [
+            (6, "ToArray", false), (9, "ElementAt", true), (30, "ToArray", false), (30, "ElementAt", true),
+            (ConcatLimit.Most, "ToArray", false), (ConcatLimit.MostStaged, "ToArray", true),
+            (ConcatLimit.MostStaged, "ElementAt", true),
+        ];
+        foreach (var (operands, terminal, staged) in runs)
         {
-            var site = new Site(new string('c', operands - 1), terminal);
-            var program = Program(site, staged: terminal == "ElementAt", plain: true);
+            var (program, packed) = Program(new Site(new string('c', operands - 1), terminal), staged, !staged);
+            var site = new Site(new string('c', operands - 1), terminal) { Packed = packed };
             var query = LinqLiteEmitter.BuildHelper(program, "Query1", EmitOptions.Default);
             Harness.Require(query.Succeeded, string.Join("; ", query.Diagnostics.Select(d => d.Message)));
+            RequireWithinFive(query);
             var run = Load(query, site, references);
-            string[] states = [.. Enumerable.Repeat("value", site.States)];
-            var same = run("Linq", states) == run("Site", states);
-            Harness.Require(same, $"a run of {operands} operands, {terminal}, differs");
+            foreach (var states in AtTheSeams(site))
+                Harness.Require(Seen(run("Linq", states), staged) == Seen(run("Site", states), staged),
+                    $"a run of {operands} operands, {terminal}, staged {staged}, {Summary(states)}, differs");
         }
         var builder = PlanBuilder.From(new ArraySource(new ElementType("int")));
         for (var i = 0; i < ConcatLimit.Most; i++) builder.Concat(new ArraySource(new ElementType("int")));
         var beyond = SiteCompiler.Compile(builder.ToArray());
         Harness.Require(beyond is OutOfScope { Why: ConcatLimit.Reason }, "a run beyond the bound was not declined");
+        var effectful = PlanBuilder.From(new ArraySource(new ElementType("int")));
+        for (var i = 0; i < ConcatLimit.MostStaged; i++) effectful.Concat(new ArraySource(new ElementType("int")));
+        var stagedBeyond = SiteCompiler.Compile(effectful.ToArray() with { Staged = true });
+        Harness.Require(stagedBeyond is OutOfScope { Why: ConcatLimit.StagedReason },
+            "a staged run beyond its bound was not declined");
     }
 
+    private static IEnumerable<string[]> AtTheSeams(Site site)
+    {
+        string[] Where(string state, params int[] places) =>
+            [.. Enumerable.Range(0, site.States).Select(i => places.Contains(i) ? state : "value")];
+        yield return Where("value");
+        yield return Where("throws", site.Count / 2);
+        yield return Where("null", site.Count - 2);
+        yield return Where("throws", site.Count - 1, 1);
+    }
 
-    private static Program Program(Site site, bool staged = true, bool plain = false)
+    private static string Seen(string outcome, bool staged) => staged ? outcome : outcome[(outcome.IndexOf('|') + 1)..];
+
+    private static string Summary(string[] states) =>
+        string.Join(",", states.Select((state, index) => (state, index)).Where(x => x.state != "value")
+            .Select(x => x.state + x.index));
+
+    private static (Program Program, bool Packed) Program(Site site, bool staged = true, bool plain = false)
     {
         var builder = PlanBuilder.From(new ArraySource(new ElementType("int")));
         foreach (var call in site.Shape) _ = Call(builder, call, plain);
         var plan = Terminal(builder, site.Terminal) with { Staged = staged };
         var outcome = SiteCompiler.Compile(plan);
         Harness.Require(outcome is Compiled, "the site " + site.Shape + " was not compiled");
-        return ((Compiled)outcome).Program;
+        return (((Compiled)outcome).Program, PackedRun.Applies(plan));
     }
 
     private static QueryPlan Terminal(PlanBuilder builder, string terminal) => terminal switch
@@ -138,10 +166,15 @@ internal static class StagedEmission
 
     private static string Nest(EmittedQuery query, Site site)
     {
-        var passed = Enumerable.Range(0, site.Count).Select(site.Operand)
-            .Concat(Enumerable.Range(0, site.Delegates).Select(site.Delegate)).ToList();
+        var operands = Enumerable.Range(0, site.Count).Select(site.Operand).ToList();
+        var delegates = Enumerable.Range(0, site.Delegates).Select(site.Delegate);
+        var parts = site.Calls.Length + 1;
+        var array = "new global::System.Collections.Generic.IList<int>[] { "
+            + string.Join(", ", operands.Take(parts)) + " }";
+        var passed = (site.Packed ? [array, .. operands.Skip(parts)] : operands).Concat(delegates).ToList();
+        var count = site.Packed ? 1 + site.Count - parts : site.Count;
         var callee = "global::" + LinqLiteEmitter.HelperClassName + ".Query1";
-        return site.Wrap(query.StagedCall(callee, passed, site.Count));
+        return site.Wrap(query.StagedCall(callee, passed, count));
     }
 
     private static string Oracle(Site site)

@@ -5,7 +5,6 @@ using Neemle.LinqLite.Core.Code;
 using Neemle.LinqLite.Core.Plan;
 using Neemle.LinqLite.Emit;
 
-// The checks of Emit.Tests: properties of lowered, rendered and re-parsed helpers (docs/design-stage-composition.md, 8.5). No check compares generated text with a stored copy, and no test row uses the reflection calls the ReflectionGate bans.
 internal static class Tests
 {
     private static readonly EmitOptions Options = EmitOptions.Default;
@@ -351,6 +350,11 @@ internal static class Tests
         }
         var text = LinqLiteEmitter.RenderHelpers(queries, Options);
         var tree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(text);
+        var comments = tree.GetRoot().DescendantTrivia().Count(t =>
+            Microsoft.CodeAnalysis.CSharp.CSharpExtensions.Kind(t)
+                is Microsoft.CodeAnalysis.CSharp.SyntaxKind.SingleLineCommentTrivia
+                or Microsoft.CodeAnalysis.CSharp.SyntaxKind.MultiLineCommentTrivia);
+        Harness.Require(comments == 0, $"{comments} comments in the generated helpers");
         var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("probe", [tree], References,
             new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: context));
         var problems = compilation.GetDiagnostics().Where(d => d.Severity >= Microsoft.CodeAnalysis.DiagnosticSeverity.Warning).ToArray();

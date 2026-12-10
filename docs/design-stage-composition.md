@@ -1728,11 +1728,32 @@ the front, because the helper would evaluate it after the operands that follow i
 `EmittedQuery.StagedCall`
 nests the stages as the front writes them, and the tests call that function.
 
+A plain run takes no stage, and a helper of one parameter for each operand would take two hundred at the bound. A
+plain run that would take more than five parameters (`PackedRun.Applies`) is therefore one argument: the front writes
+`new IList<T>[] { first, second, ... }` at the call site, where each operand is a read that runs no code, and the helper
+takes it as `parts` and reads operand `i` as `parts[i]`. The checks, their order and their parameter names are those of
+the helper with a parameter for each operand; the helper no longer builds that array itself. No generated method takes
+more than five parameters at any length, and the Emit row checks every method it generates, the stages and the helper.
+
+A staged run is not linear. Each stage deconstructs the state of the stages before it and returns it with its own
+operands, so the generated source and the work of the nested calls grow with the square of the number of operands that
+run code (`ConcatLimit.StagedOperands`). The cause is the tuple state, and the plain run shows the way out (the parts in
+one array); until a site needs that, `ConcatLimit.MostStaged` bounds the operands that run code, a chain beyond it is
+refused by the plan reader and by the rule with `ConcatLimit.StagedReason`, and the host reports the same `warning
+LL1011`. The Emit row compiles and runs the most demanding form at that bound, and the Roslyn and Core rows pin the
+boundary.
+
+Named arguments: a call that names its arguments is read in the order of the parameters only when none of its arguments
+is evaluated, because a read that runs no code cannot observe the order; a call that names an argument and has an
+evaluated one (a call, or the chain itself) is declined, whatever the order.
+
 The bound of a run comes from the build host and not from the generated form: its trial compilation of a site takes the
 diagnostics of the whole member, and a member that holds a chain of several hundred calls reports CS8078 ("an expression
 is too long or complex") on the chain itself, so that every other site of the member falls back. `ConcatLimit.Most` is
 the bound: a run of one call fewer is composed, and a run of that many calls is refused by the plan reader and by the
-rule with the reason, and the build host reports `warning LL1011` with the place of the site. The benchmark rows of the
+rule with the reason, and the build host reports `warning LL1011` with the place of the site. The Emit row compiles with
+the real compiler, and runs, the most demanding generated form at the bound (an effectful operand at every position,
+staged) and the plain form, with a failing operand in the middle and at the end. The benchmark rows of the
 run are `concat-four-toarray` (four operands), `concat-run-30-toarray` and `concat-run-bound-toarray` of the demo; the
 gate reads a workload as one line, so a long chain is built from smaller statements of the row.
 
