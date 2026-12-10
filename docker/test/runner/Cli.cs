@@ -13,7 +13,11 @@ internal static class Cli
         if (!Core.TryValidate(args, out var word)) { Console.Error.WriteLine(Core.Usage); return 2; }
         var root = FindRoot();
         if (root == null) { Console.Error.WriteLine("runner: cannot locate the checkout (the binary must live in artifacts/runner of a checkout)"); return 1; }
-        if (!Core.PathIsMountable(root)) { Console.Error.WriteLine("runner: unsupported checkout path (must be absolute, without commas or line breaks)"); return 1; }
+        if (!Core.PathIsMountable(root))
+        {
+            Console.Error.WriteLine($"runner: unsupported checkout path ({Core.MountPathRule})");
+            return 1;
+        }
         var stale = StaleBinary.Check(root);
         if (stale != null) { Console.Error.WriteLine(stale); return 1; }
         return word switch
@@ -41,8 +45,7 @@ internal static class Cli
     private static bool TemporaryDirectoryUsable(string parent)
     {
         if (Core.PathIsMountable(parent)) return true;
-        Console.Error.WriteLine(
-            "runner: unsupported temporary directory (must be absolute, without commas or line breaks)");
+        Console.Error.WriteLine($"runner: unsupported temporary directory ({Core.MountPathRule})");
         return false;
     }
 
