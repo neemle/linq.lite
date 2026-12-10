@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Neemle.CSharpComposer" IncludeAssets="compile" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
