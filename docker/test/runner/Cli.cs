@@ -33,13 +33,11 @@ internal static class Cli
         };
     }
 
-    // The binary is built into <checkout>/artifacts/runner; the checkout is the directory two levels up.
     internal static string? FindRoot()
     {
-        var directory = Path.GetDirectoryName(Environment.ProcessPath);
-        for (var i = 0; i < 6 && directory != null; i++, directory = Path.GetDirectoryName(directory))
-            if (File.Exists(Path.Combine(directory, "docker", "test", "runner", "Pin.cs"))) return directory;
-        return null;
+        var binaryDirectory = Path.GetDirectoryName(Environment.ProcessPath);
+        var root = binaryDirectory == null ? null : Path.GetDirectoryName(Path.GetDirectoryName(binaryDirectory));
+        return root != null && File.Exists(Path.Combine(root, "docker", "test", "runner", "Pin.cs")) ? root : null;
     }
 
     private static bool TemporaryDirectoryUsable(string parent)
@@ -54,15 +52,25 @@ internal static class Cli
     // Image preparation: daemon reachable, image present (the ONLY pull is of the pinned digest, only when absent), identity line printed.
     internal static bool PrepareImage()
     {
-        if (DockerClient.Capture("info").Code != 0) { Console.Error.WriteLine("runner: Docker daemon unavailable"); return false; }
-        if (DockerClient.Capture("image", "inspect", Pin.ImageRef).Code != 0 && DockerClient.Capture("pull", "-q", Pin.ImageRef).Code != 0)
-        { Console.Error.WriteLine("runner: image pull failed"); return false; }
+        if (DockerClient.Capture("info").Code != 0) return Refuse("runner: Docker daemon unavailable");
+        if (DockerClient.Capture("image", "inspect", Pin.ImageRef).Code != 0)
+        {
+            var pull = DockerClient.Capture("pull", "-q", Pin.ImageRef);
+            if (pull.Code != 0) return Refuse("runner: image pull failed", pull.Error);
+        }
         var inspect = DockerClient.Capture("image", "inspect", "--format", "{{.Id}}", Pin.ImageRef);
-        if (inspect.Code != 0) { Console.Error.WriteLine("runner: image inspect failed"); return false; }
+        if (inspect.Code != 0) return Refuse("runner: image inspect failed", inspect.Error);
         var id = inspect.Out.TrimEnd('\n');
-        if (!Core.IsImageId(id)) { Console.Error.WriteLine("runner: unexpected image reference"); return false; }
+        if (!Core.IsImageId(id)) return Refuse("runner: unexpected image reference");
         Console.WriteLine($"IMAGE: ref={Pin.ImageRef} id={id}");
         return true;
+    }
+
+    private static bool Refuse(string message, string clientText = "")
+    {
+        if (clientText.Length > 0) Console.Error.WriteLine(clientText.TrimEnd('\n'));
+        Console.Error.WriteLine(message);
+        return false;
     }
 
     private static readonly CleanupGate Gate = new(RemoveResults);
