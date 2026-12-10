@@ -11,17 +11,7 @@ internal static partial class Program
     [CorpusEntry] static void BatchB13()
     {
         var limit = 20; var low = -30; var high = 45; const int Fixed = 17;
-        int[]? nullArray = null;
-        var edge = new[] { int.MaxValue, int.MinValue, 0, -1, 1, int.MaxValue - 1, int.MinValue + 1, 5, int.MaxValue, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
         var a0 = ArrayB13(0, 0);
-        var a1 = ArrayB13(1, 1);
-        var a3 = ArrayB13(3, 3);
-        var a7 = ArrayB13(7, 0);
-        var a8 = ArrayB13(8, 1);
-        var a9 = ArrayB13(9, 2);
-        var a15 = ArrayB13(15, 1);
-        var a16 = ArrayB13(16, 2);
-        var a17 = ArrayB13(17, 3);
         Outcome("b13-count-gt-captured-0", () => Show(a0.Count(x => x > limit)));
         Outcome("b13-any-gt-captured-0", () => Show(a0.Any(x => x > limit)));
         Outcome("b13-all-gt-captured-0", () => Show(a0.All(x => x > limit)));
@@ -126,17 +116,10 @@ internal static partial class Program
     [CorpusEntry] static void BatchB13_2()
     {
         var limit = 20; var low = -30; var high = 45; const int Fixed = 17;
-        int[]? nullArray = null;
-        var edge = new[] { int.MaxValue, int.MinValue, 0, -1, 1, int.MaxValue - 1, int.MinValue + 1, 5, int.MaxValue, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
         var a0 = ArrayB13(0, 0);
         var a1 = ArrayB13(1, 1);
         var a3 = ArrayB13(3, 3);
         var a7 = ArrayB13(7, 0);
-        var a8 = ArrayB13(8, 1);
-        var a9 = ArrayB13(9, 2);
-        var a15 = ArrayB13(15, 1);
-        var a16 = ArrayB13(16, 2);
-        var a17 = ArrayB13(17, 3);
         Outcome("b13-firstordefault-mod-fallback-0", () => Show(a0.FirstOrDefault(x => x % 3 == 0)));
         Outcome("b13-count-gt-captured-1", () => Show(a1.Count(x => x > limit)));
         Outcome("b13-any-gt-captured-1", () => Show(a1.Any(x => x > limit)));
@@ -240,12 +223,7 @@ internal static partial class Program
 
     [CorpusEntry] static void BatchB13_3()
     {
-        var limit = 20; var low = -30; var high = 45; const int Fixed = 17;
-        int[]? nullArray = null;
-        var edge = new[] { int.MaxValue, int.MinValue, 0, -1, 1, int.MaxValue - 1, int.MinValue + 1, 5, int.MaxValue, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
-        var a0 = ArrayB13(0, 0);
-        var a1 = ArrayB13(1, 1);
-        var a3 = ArrayB13(3, 3);
+        var limit = 20; var low = -30; var high = 45;
         var a7 = ArrayB13(7, 0);
         var a8 = ArrayB13(8, 1);
         var a9 = ArrayB13(9, 2);
@@ -356,16 +334,6 @@ internal static partial class Program
     [CorpusEntry] static void BatchB13_4()
     {
         var limit = 20; var low = -30; var high = 45; const int Fixed = 17;
-        int[]? nullArray = null;
-        var edge = new[] { int.MaxValue, int.MinValue, 0, -1, 1, int.MaxValue - 1, int.MinValue + 1, 5, int.MaxValue, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
-        var a0 = ArrayB13(0, 0);
-        var a1 = ArrayB13(1, 1);
-        var a3 = ArrayB13(3, 3);
-        var a7 = ArrayB13(7, 0);
-        var a8 = ArrayB13(8, 1);
-        var a9 = ArrayB13(9, 2);
-        var a15 = ArrayB13(15, 1);
-        var a16 = ArrayB13(16, 2);
         var a17 = ArrayB13(17, 3);
         Outcome("b13-any-gt-captured-17", () => Show(a17.Any(x => x > limit)));
         Outcome("b13-all-gt-captured-17", () => Show(a17.All(x => x > limit)));
@@ -470,33 +438,15 @@ internal static partial class Program
 
     [CorpusEntry] static void BatchB13_5()
     {
-        var limit = 20; var low = -30; var high = 45; const int Fixed = 17;
-        int[]? nullArray = null;
-        var edge = new[] { int.MaxValue, int.MinValue, 0, -1, 1, int.MaxValue - 1, int.MinValue + 1, 5, int.MaxValue, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
-        var a0 = ArrayB13(0, 0);
-        var a1 = ArrayB13(1, 1);
-        var a3 = ArrayB13(3, 3);
-        var a7 = ArrayB13(7, 0);
-        var a8 = ArrayB13(8, 1);
-        var a9 = ArrayB13(9, 2);
-        var a15 = ArrayB13(15, 1);
-        var a16 = ArrayB13(16, 2);
-        var a17 = ArrayB13(17, 3);
     }
 
     [CorpusEntry] static void BatchB13_6()
     {
-        var limit = 20; var low = -30; var high = 45; const int Fixed = 17;
+        var limit = 20; var low = -30; var high = 45;
         int[]? nullArray = null;
         var edge = new[] { int.MaxValue, int.MinValue, 0, -1, 1, int.MaxValue - 1, int.MinValue + 1, 5, int.MaxValue, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
         var a0 = ArrayB13(0, 0);
-        var a1 = ArrayB13(1, 1);
-        var a3 = ArrayB13(3, 3);
-        var a7 = ArrayB13(7, 0);
-        var a8 = ArrayB13(8, 1);
         var a9 = ArrayB13(9, 2);
-        var a15 = ArrayB13(15, 1);
-        var a16 = ArrayB13(16, 2);
         var a17 = ArrayB13(17, 3);
         Outcome("b13-where-count-gt-captured-0", () => Show(a0.Where(x => x > limit).Count()));
         Outcome("b13-where-any-gt-captured-0", () => Show(a0.Where(x => x > limit).Any()));
