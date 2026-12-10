@@ -19,7 +19,6 @@
     <None Include="..\Generator\bin\$(Configuration)\$(TargetFramework)\Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="..\Emit\bin\$(Configuration)\$(TargetFramework)\Emit.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="$(PkgNeemle_CSharpComposer)\lib\$(TargetFramework)\Neemle.CSharpComposer.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="buildTransitive\Neemle.LinqLite.props" Pack="true" PackagePath="buildTransitive" />
     <None Include="README.md" Pack="true" PackagePath="" />
   </ItemGroup>
 </Project>
