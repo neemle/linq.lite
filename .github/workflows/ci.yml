@@ -1,4 +1,4 @@
-# Action pins are commit SHAs: checkout v7.0.1, setup-dotnet v6.1.0. Artifacts, when added, use retention-days: 7.
+# Action pins are commit SHAs: checkout v7.0.1, setup-dotnet v6.1.0, upload-artifact v7.0.2. Artifacts use retention-days: 7.
 name: CI
 on:
   pull_request:
@@ -12,21 +12,20 @@ concurrency:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: scripts/lint.sh
   style:
     needs: lint
     runs-on: ubuntu-latest
-    env:
-      SDK: 10.0.x
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
-          dotnet-version: ${{ env.SDK }}
-      - run: printf '{"sdk":{"version":"%s","rollForward":"latestFeature"}}' "${SDK/x/0}" > global.json
-      - run: dotnet --version
+          dotnet-version: 10.0.x
+      - run: scripts/use-sdk.sh 10.0.x
       - run: scripts/style.sh
   build:
     needs: style
@@ -35,13 +34,33 @@ jobs:
       matrix:
         sdk: [10.0.x, 11.0.x]
     runs-on: ubuntu-latest
-    env:
-      SDK: ${{ matrix.sdk }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: printf '{"sdk":{"version":"%s","rollForward":"latestFeature"}}' "${SDK/x/0}" > global.json
-      - run: dotnet --version
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
       - run: dotnet build LinqLite.slnx -warnaserror
+  pack:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [10.0.x, 11.0.x]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet pack src/Package -c Release -warnaserror -o artifacts
+      - run: scripts/check-package.sh artifacts/*.nupkg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts/*.nupkg
+          retention-days: 7
+          if-no-files-found: error

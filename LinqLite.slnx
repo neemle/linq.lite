@@ -2,5 +2,6 @@
   <Folder Name="/src/">
     <Project Path="src/Emit/Emit.csproj" />
     <Project Path="src/Generator/Generator.csproj" />
+    <Project Path="src/Package/Package.csproj" />
   </Folder>
 </Solution>

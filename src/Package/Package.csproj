@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Neemle.LinqLite</PackageId>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix>preview</VersionSuffix>
+    <Description>Build-time generator that runs System.Linq chains without allocations.</Description>
+    <Authors>Neemle</Authors>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <DevelopmentDependency>true</DevelopmentDependency>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Neemle.CSharpComposer" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all" />
+    <ProjectReference Include="..\Generator\Generator.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Emit\Emit.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\Generator\bin\$(Configuration)\$(TargetFramework)\Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Emit\bin\$(Configuration)\$(TargetFramework)\Emit.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="$(PkgNeemle_CSharpComposer)\lib\$(TargetFramework)\Neemle.CSharpComposer.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="buildTransitive\Neemle.LinqLite.props" Pack="true" PackagePath="buildTransitive" />
+    <None Include="README.md" Pack="true" PackagePath="" />
+  </ItemGroup>
+</Project>
