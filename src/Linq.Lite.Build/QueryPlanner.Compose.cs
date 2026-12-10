@@ -96,11 +96,12 @@ internal static partial class QueryPlanner
     {
         var planned = PlanReader.Read(root, model, new SiteId(id), options);
         read = planned as PlanRead;
-        if (planned is not PlanOutOfScope { Why: ConcatLimit.Reason }) return planned is PlanRead;
+        if (planned is not PlanOutOfScope { Why: ConcatLimit.Reason or ConcatLimit.StagedReason } limited)
+            return planned is PlanRead;
         var place = root.GetLocation().GetLineSpan();
         var start = place.StartLinePosition;
         Console.Error.WriteLine($"{place.Path}({start.Line + 1},{start.Character + 1}): warning LL1011: "
-            + $"{ConcatLimit.Reason}; the site is left to the old planner");
+            + $"{limited.Why}; the site is left to the old planner");
         return false;
     }
 }

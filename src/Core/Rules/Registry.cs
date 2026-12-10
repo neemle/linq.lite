@@ -16,6 +16,8 @@ internal static class Registry
     /// <summary>The operators and the terminal have a rule.</summary>
     internal static void CheckShape(QueryPlan plan)
     {
+        if (plan.Staged && ConcatLimit.StagedOperands(plan) >= ConcatLimit.MostStaged)
+            throw new RuleStop(null, ConcatLimit.StagedReason);
         ConcatRules.Verify(plan);
         foreach (var op in plan.Operators)
             if (!HasRule(op)) throw new RuleStop(null, "the operator " + op + " has no rule yet");

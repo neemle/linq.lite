@@ -85,6 +85,8 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             {
                 Staged = IsStaged(spine),
             };
+            if (plan.Staged && ConcatLimit.StagedOperands(plan) >= ConcatLimit.MostStaged)
+                return ConcatLimit.StagedReason;
             units.Add(new PlanUnit(site, plan, [.. Packed(plan, arguments)]));
             return null;
         }
@@ -257,9 +259,10 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
         private bool InPlaceFree(ExpressionSyntax expression)
         {
             expression = Unparenthesized(expression);
-            if (expression is LiteralExpressionSyntax || model.GetConstantValue(expression).HasValue) return true;
-            return expression is IdentifierNameSyntax
-                && model.GetSymbolInfo(expression).Symbol is ILocalSymbol or IParameterSymbol
+            var read = expression is IdentifierNameSyntax
+                && model.GetSymbolInfo(expression).Symbol is ILocalSymbol or IParameterSymbol;
+            var constant = expression is LiteralExpressionSyntax || model.GetConstantValue(expression).HasValue;
+            return (read || constant)
                 && model.GetConversion(expression) is { IsImplicit: true, IsUserDefined: false }
                 && model.GetTypeInfo(expression).Type is not { TypeKind: TypeKind.Dynamic };
         }

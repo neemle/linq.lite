@@ -9,6 +9,10 @@ internal static class ConcatChecks
         ("a read of a local, a constant or a reference conversion of a local needs no stage, an operand that runs code "
             + "does",
             PlanTests.ReadsNeedNoStage),
+        ("an operand that runs code is not plain, in a Concat, an Append, a Prepend and a DefaultIfEmpty",
+            PlanTests.CallOperandsAreNotPlain),
+        ("a run of operands that run code is refused from its own limit on and read below it",
+            PlanTests.StagedRunLimit),
         ("operands with no effect and no conversion share the stages that the order needs: a stage for each four "
             + "operands at most, five parameters with its state", PlanTests.PlainOperandsJoinTheStage),
         ("a plain run that would take more than five parameters is one argument, an array of its operands in order; "

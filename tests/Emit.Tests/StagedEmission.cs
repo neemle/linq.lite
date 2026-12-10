@@ -98,8 +98,8 @@ internal static class StagedEmission
         (int Operands, string Terminal, bool Staged)[] runs =
         [
             (6, "ToArray", false), (9, "ElementAt", true), (30, "ToArray", false), (30, "ElementAt", true),
-            (ConcatLimit.Most, "ToArray", false), (ConcatLimit.Most, "ToArray", true),
-            (ConcatLimit.Most, "ElementAt", true),
+            (ConcatLimit.Most, "ToArray", false), (ConcatLimit.MostStaged, "ToArray", true),
+            (ConcatLimit.MostStaged, "ElementAt", true),
         ];
         foreach (var (operands, terminal, staged) in runs)
         {
@@ -117,6 +117,11 @@ internal static class StagedEmission
         for (var i = 0; i < ConcatLimit.Most; i++) builder.Concat(new ArraySource(new ElementType("int")));
         var beyond = SiteCompiler.Compile(builder.ToArray());
         Harness.Require(beyond is OutOfScope { Why: ConcatLimit.Reason }, "a run beyond the bound was not declined");
+        var effectful = PlanBuilder.From(new ArraySource(new ElementType("int")));
+        for (var i = 0; i < ConcatLimit.MostStaged; i++) effectful.Concat(new ArraySource(new ElementType("int")));
+        var stagedBeyond = SiteCompiler.Compile(effectful.ToArray() with { Staged = true });
+        Harness.Require(stagedBeyond is OutOfScope { Why: ConcatLimit.StagedReason },
+            "a staged run beyond its bound was not declined");
     }
 
     private static IEnumerable<string[]> AtTheSeams(Site site)
