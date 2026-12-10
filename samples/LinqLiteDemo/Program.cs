@@ -37,7 +37,8 @@ internal static class Program
             new("concat-lead-where-first", "concat", () => data.Where(x => x > 500).Concat(other).First()),
             new("concat-lead-select-last", "concat", () => data.Select(x => x + 1).Concat(other).Last()),
             new("concat-lead-where-elementat", "concat", () => data.Where(x => x > 500).Concat(other).ElementAt(700)),
-            new("concat-lead-list-contains", "concat", () => listData.Where(x => x > 500).Concat(listOther).Contains(-1) ? 1 : 0),
+            new("concat-lead-list-contains", "concat", () => listData
+                .Where(x => x > 500).Concat(listOther).Contains(-1) ? 1 : 0),
             new("concat-run-30-toarray", "concat", () => few
                 .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
                 .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
