@@ -110,7 +110,7 @@ jobs:
           path: artifacts
       - run: scripts/demo-jit.sh
   oracle:
-    needs: [demo-jit, channels]
+    needs: [pack, channels]
     strategy:
       fail-fast: false
       matrix:
