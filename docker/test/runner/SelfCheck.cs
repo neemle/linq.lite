@@ -90,12 +90,13 @@ internal static partial class SelfCheck
     [
         (Slice.Core,
         [
-            nameof(EntryCases), nameof(TamperStructureChecks), nameof(MutantClassificationCases),
+            nameof(EntryCases), nameof(CleanupGateCases), nameof(RestoreInputCases), nameof(TamperStructureChecks),
+            nameof(MutantClassificationCases),
             nameof(ReadmeAndBootstrapChecks), nameof(TripwireAllowlistCases), nameof(ScanSelectionCases),
             nameof(RegistryCases),
         ]),
         (Slice.Verdict, [nameof(ArmChecks), nameof(TrxChecks)]),
-        (Slice.Full, [nameof(KnownLimitHollowProgramStaysGreen)]),
+        (Slice.Full, [nameof(KnownLimitHollowProgramStaysGreen), nameof(SourceCopyCases)]),
     ];
 
     private sealed class RegistrySamples

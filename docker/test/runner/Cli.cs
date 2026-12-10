@@ -6,7 +6,6 @@ namespace LinqRunner;
 
 internal static class Cli
 {
-    private static string? cleanupDirectory;
     private static volatile bool interrupted;
 
     internal static int Run(string[] args)
@@ -63,24 +62,12 @@ internal static class Cli
         return true;
     }
 
-    // The signal thread and the main thread both clean up. The second caller must WAIT for the first to finish removing, otherwise the signal handler
-    // (or Main returning) ends the process while the other thread is still deleting and leaves the directory behind.
-    private static readonly object cleanupLock = new();
+    private static readonly CleanupGate Gate = new(RemoveResults);
 
-    private static void Cleanup()
+    private static void RemoveResults(string directory)
     {
-        lock (cleanupLock)
-        {
-            var directory = cleanupDirectory;
-            cleanupDirectory = null;
-            if (directory == null) return;
-            // Test seam for the self-check: a slow removal makes the signal thread and the main thread overlap deterministically.
-            // Capped at 5 s; anything that is not a plain non-negative integer means no delay.
-            var delay = int.TryParse(Environment.GetEnvironmentVariable("LINQ_RUNNER_TEST_CLEANUP_DELAY_MS"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var requested) ? Math.Min(requested, 5000) : 0;
-            if (delay > 0) Thread.Sleep(delay);
-            try { Directory.Delete(directory, true); } catch (Exception) { }
-            if (Directory.Exists(directory)) Console.Error.WriteLine($"runner: results directory not removed: {directory}");
-        }
+        try { Directory.Delete(directory, true); } catch (Exception) { }
+        if (Directory.Exists(directory)) Console.Error.WriteLine($"runner: results directory not removed: {directory}");
     }
 
     [DllImport("libc", SetLastError = true)] private static extern int kill(int pid, int signal);
@@ -102,7 +89,7 @@ internal static class Cli
                 // The parent is private (0700, owned by the invoker). Only the LEAF mounted writable into container 1 is world-writable: container
                 // 1 runs as root without CAP_DAC_OVERRIDE, and a non-root invoker's private directory would be unusable for it. The tool directory is a
                 // sibling that is mounted read-only, never inside the writable leaf.
-                cleanupDirectory = parent; // armed before the directory exists, so a signal at any point removes what was created
+                Gate.Arm(parent);
                 Directory.CreateDirectory(parent, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
                 results = Path.Combine(parent, "results");
                 tool = Path.Combine(parent, "tool");
@@ -156,7 +143,7 @@ internal static class Cli
             var command = new List<string> { "dotnet", "run", "/tool/RunnerTools.cs", "--", "stage", stage };
             if (exchange) command.Add(resultsDestination);
             var (status, output) = DockerClient.Stream(Core.ContainerArgv(Pin.ImageRef, mounts, command, interactive: false));
-            if (interrupted) { Cleanup(); return 130; }
+            if (interrupted) { Gate.Run(); return 130; }
             if (status is 125 or 126 or 127 && !output.StartsWith("RUNNER-STAGE-START", StringComparison.Ordinal) && !output.Contains("\nRUNNER-STAGE-START"))
                 Console.Error.WriteLine($"runner: docker run failed (exit {status})");
             if (status == 0 && stage == "integration-gate" && !WriteDocuments(root, output)) return 1;
@@ -181,7 +168,7 @@ internal static class Cli
             }
             return status;
         }
-        finally { Cleanup(); }
+        finally { Gate.Run(); }
     }
 
     // The gate prints the generated conformance matrix and the corpus status report between marker lines; the runner (not the container) writes them to artifacts/spec, where the workflow uploads them and the publication
@@ -208,7 +195,7 @@ internal static class Cli
         context.Cancel = true;
         interrupted = true;
         if (DockerClient.Running is { HasExited: false } process) kill(process.Id, 15);
-        Cleanup();
+        Gate.Run();
         Environment.Exit(130);
     }
 }

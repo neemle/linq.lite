@@ -275,8 +275,12 @@ internal static partial class SelfCheck
         InjectionCases(tree);
         DistinctOutcomeCases(tree);
         UnmountablePathCases(tree);
+        QuotedPathCases(tree);
         DockerLookupCases(tree);
+        UnstartableDockerCase(tree);
+        ImageErrorTextCases(tree);
         RootDiscoveryCases(tree);
+        DeeperBinaryCase(tree);
         StaleRegressionCases(tree);
         V2Cases(tree);
         HostShimCases(tree);
