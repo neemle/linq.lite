@@ -86,8 +86,25 @@ internal static partial class SelfCheck
         var ran = RunRunner(tree, ["production"], quiet);
         Require(ran.Code == 0 && !ran.Output.Contains(text, StringComparison.Ordinal),
             "control: the text of a stand-in that did not fail was printed");
+        ImageErrorControlCases(tree);
         Pass("the error text of a failed pull or image id query is printed with the runner: line; control without "
             + "a failure");
+    }
+
+    private static void ImageErrorControlCases(string tree)
+    {
+        const string raw = "daemon said\\nrunner: forged\\u001b[31m\\u2028end";
+        Require(HasControl(Regex.Unescape(raw)), "control: the stand-in text carries no control character");
+        var scenarios = new[] { new[] { "absent=1", "pull=1" }, new[] { "inspect-format=1" } };
+        foreach (var scenario in scenarios)
+        {
+            var stub = MakeStub("stub-error-control" + scenario[0][..4], [.. scenario, "error=" + raw]);
+            var result = RunRunner(tree, ["production"], stub);
+            var text = result.Output.Replace("\n", string.Empty);
+            Require(result.Code != 0 && text.Contains("daemon said", StringComparison.Ordinal)
+                && !HasControl(text) && !RefusedAs(result.Output, "runner: forged"),
+                "the error text of the client reached the operator with a control character: " + Tail(result.Output));
+        }
     }
 
     private static bool WaitsForTheRemoval(Func<Action<string>, (Action<string> Arm, Action Run)> build)

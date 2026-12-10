@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 
 namespace LinqRunner;
 
@@ -23,7 +24,7 @@ internal static class DockerStub
                 {
                     var code = int.Parse(Get("pull", "0"));
                     if (code == 0) File.WriteAllText(Path.Combine(directory, "pulled"), string.Empty);
-                    else Console.Error.WriteLine(Get("error", string.Empty));
+                    else Console.Error.WriteLine(Regex.Unescape(Get("error", string.Empty)));
                     return code;
                 }
             case "image" when args.Length > 1 && args[1] == "inspect":
@@ -31,7 +32,7 @@ internal static class DockerStub
                 if (Get("forward", "0") == "1") return Forward(Get("real", string.Empty), args);
                 if (!args.Contains("--format")) return 0;
                 var inspect = int.Parse(Get("inspect-format", "0"));
-                if (inspect != 0) Console.Error.WriteLine(Get("error", string.Empty));
+                if (inspect != 0) Console.Error.WriteLine(Regex.Unescape(Get("error", string.Empty)));
                 else Console.WriteLine(FakeId);
                 return inspect;
             case "build":

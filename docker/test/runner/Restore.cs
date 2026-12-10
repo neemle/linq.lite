@@ -245,7 +245,7 @@ internal static class Restore
         return problems;
     }
 
-    private static string Plain(string value) =>
+    internal static string Plain(string value) =>
         string.Concat(value.Where(c => !char.IsControl(c) && c is not ('\u2028' or '\u2029')));
 
     private static string Clip(string value)

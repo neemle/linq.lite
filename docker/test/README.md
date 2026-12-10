@@ -154,6 +154,12 @@ A tree without a `packages.lock.json` is package-free and runs exactly as before
 - The copy of the working tree into the first container blocks on a FIFO of the checkout (a git checkout holds none; a
   local working copy can); that copy is outside the expectation check and is not changed by it.
 - Validated on aarch64 and the containerd image store on Docker Desktop for macOS only; amd64, native Linux and hosted CI (LINQ-25) remain unchecked. The non-root results exchange was emulated by the shell self-check on a Docker volume; that emulation is NOT ported (owed) and the first hosted Linux run is its real test.
-- The runner honours no test variable. The wait of the second cleanup caller is asserted in process: the signal thread and the main thread both clean up, and a cleanup gate built by the self-check around a removal that blocks must keep the second caller waiting (a gate that claims the directory without waiting fails the same case). The SIGTERM check runs the real process with no delay (exit 130, nothing left in the temporary base), so the overlap of the two threads is no longer forced in a signalled process. A hosted run once failed that check (exit 130 with the results directory left behind) because the second caller returned while the first was still deleting; cleanup is now serialized by a lock.
+- The runner honours no test variable. The wait of the second cleanup caller is asserted in process: the signal thread
+  and the main thread both clean up, and a cleanup gate built by the self-check around a removal that blocks must keep
+  the second caller waiting (a gate that claims the directory without waiting fails the same case). The SIGTERM check
+  runs the real process with no delay (exit 130, nothing left in the temporary base), so the overlap of the two
+  threads is no longer forced in a signalled process. A hosted run once failed that check (exit 130 with the results
+  directory left behind) because the second caller returned while the first was still deleting; cleanup is now
+  serialized by a lock.
 - The file-based C# tools and the runner project are not style-checked by `lint`.
 - The network isolation probe has an invalid-command control, but no network-enabled positive control.

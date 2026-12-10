@@ -20,7 +20,7 @@ change.
 - One word from a closed vocabulary, checked before any process starts; anything else prints `Usage:` and exits 2.
 - Image preparation: daemon check, one pull of the pinned digest only when the image is absent, image ID validation, the
   `IMAGE: ref=<ref> id=<id>` line, the `runner:` messages of each step, and the error text of a failed pull or image ID
-  query, printed before its `runner:` line.
+  query, printed before its `runner:` line without control characters (the one sanitizer that the lock file echoes use).
 - The isolation flags and the two `DOTNET_` variables of every stage and verdict container, and the read-only
   `/source`. What the self-check establishes about these is limited (see "Self-check").
 - The stage exit status as the process exit status, and `runner: docker run failed (exit N)` for an engine-level 125,
@@ -50,21 +50,21 @@ change.
   are created below the temporary directory, so the one check covers their paths. Reason: `docker run --mount` parses
   its value as CSV, and those four characters change its meaning (the engine client rejected a double quote with exit
   125). The shell runner had no check.
-- **Docker client environment.** Was the whole environment of the invoking shell; is only `PATH`, `HOME`, `DOCKER_HOST`,
-  `DOCKER_CONTEXT` and `DOCKER_CONFIG`. Reason: the explicit minimal client environment of R4.3, so that no other
-  variable of the invoking shell reaches the client. What stops working for each variable that is dropped:
-  `DOCKER_TLS_VERIFY` and `DOCKER_CERT_PATH`: a TLS endpoint that is set up by these variables cannot be reached;
-  `DOCKER_API_VERSION`: the API version of the client cannot be forced; `XDG_CONFIG_HOME`: a client configuration that is
-  located through it is not found (`DOCKER_CONFIG` still names one); `SSH_AUTH_SOCK`: an `ssh://` `DOCKER_HOST` cannot
-  authenticate through the agent of the invoking shell.
+- **Docker client environment.** Was the whole environment of the invoking shell; is only `PATH`, `HOME`,
+  `DOCKER_HOST`, `DOCKER_CONTEXT` and `DOCKER_CONFIG`. Reason: the explicit minimal client environment of R4.3, so
+  that no other variable of the invoking shell reaches the client. What stops working for each variable that is
+  dropped: `DOCKER_TLS_VERIFY` and `DOCKER_CERT_PATH`: a TLS endpoint that is set up by these variables cannot be
+  reached; `DOCKER_API_VERSION`: the API version of the client cannot be forced; `XDG_CONFIG_HOME`: a client
+  configuration that is located through it is not found (`DOCKER_CONFIG` still names one); `SSH_AUTH_SOCK`: an
+  `ssh://` `DOCKER_HOST` cannot authenticate through the agent of the invoking shell.
 - **Finding `docker`.** The runner walks `PATH` itself. Empty and relative entries are skipped, so a `docker` in the
-  working directory or beside the binary is never chosen; the first existing file named `docker` in an absolute entry is
-  taken without checking that it is executable. Reason: R4.3 resolves the client through `PATH` only, to an absolute
-  path. The shell skipped a file named `docker` that is not executable and used the next one on `PATH`. When the
-  operating system refuses to start the file taken, the run ends with `runner: docker client could not be started:
-  <reason>` and `runner: Docker daemon unavailable`, exit 1, and no other file is tried. Limit: a non-executable file
-  named `docker` early on `PATH` stops the run. Boundary: it stops with a `runner:` line and starts nothing; the operator
-  corrects `PATH`.
+  working directory or beside the binary is never chosen; the first existing file named `docker` in an absolute entry
+  is taken without checking that it is executable. Reason: R4.3 resolves the client through `PATH` only, to an
+  absolute path. The shell skipped a file named `docker` that is not executable and used the next one on `PATH`. When
+  the operating system refuses to start the file taken, the run ends with
+  `runner: docker client could not be started: <reason>` and `runner: Docker daemon unavailable`, exit 1, and no other
+  file is tried. Limit: a non-executable file named `docker` early on `PATH` stops the run. Boundary: it stops with a
+  `runner:` line and starts nothing; the operator corrects `PATH`.
 - **Stage output.** Standard output of a stage was printed after the container ended; it is now echoed line by line as
   it arrives, and the whole text is also kept for the start-marker test and as the console text that the verdict
   container reads. Reason: a stage runs for minutes (the `integration` slice about a quarter of an hour on a hosted
@@ -80,19 +80,20 @@ change.
   lost; the process still exits with that status, so a failure is never turned into a pass, and project code can write
   anything it produces (README residuals, T11).
 - **Temporary directory.** Was created for `unit` and `security` only, by `mktemp -d`. Every stage now creates one,
-  because the host delivers the stage tool from it (R4.4: no copy step inside a container). Its name is `linq12.` plus a
-  short random hexadecimal suffix under `$TMPDIR` or `/tmp`. Creation is not exclusive: the call used does not fail for a
-  directory that already exists (a symbolic link to a directory at that name is accepted too), and the mode 0700 that is
-  requested applies only to a directory that the call creates. The runner does not check afterwards that it created the
-  directory, who owns it, or what its mode is, before it writes the tool files and the results directory into it. The
-  shell runner used `mktemp -d`, which creates exclusively. A `$TMPDIR` that does not exist: `mktemp -d` refused it
-  (`runner: cannot create results directory`, exit 1); the runner creates the missing ancestor directories (with the
-  default mode of the process, not 0700) and removes only the directory it named, so the ancestors stay behind. Limit:
-  on a host where another local user can create entries in the temporary base, a directory made first under the chosen
-  name, or one the other user can still write to, is accepted; that user could read or replace what the containers
-  mount, the tool files and the results. Boundary: no exclusive-creation or owner-check work is scheduled. The results
-  path is handed to project code and is written by it, so it is not an integrity control (README residuals), and
-  interference by another local user is outside what the verdict claims: it is evidence about accidents.
+  because the host delivers the stage tool from it (R4.4: no copy step inside a container). Its name is `linq12.` plus
+  a short random hexadecimal suffix under `$TMPDIR` or `/tmp`. Creation is not exclusive: the call used does not fail
+  for a directory that already exists (a symbolic link to a directory at that name is accepted too), and the mode 0700
+  that is requested applies only to a directory that the call creates. The runner does not check afterwards that it
+  created the directory, who owns it, or what its mode is, before it writes the tool files and the results directory
+  into it. The shell runner used `mktemp -d`, which creates exclusively. A `$TMPDIR` that does not exist: `mktemp -d`
+  refused it (`runner: cannot create results directory`, exit 1); the runner creates the missing ancestor directories
+  (with the default mode of the process, not 0700) and removes only the directory it named, so the ancestors stay
+  behind. Limit: on a host where another local user can create entries in the temporary base, a directory made first
+  under the chosen name, or one the other user can still write to, is accepted; that user could read or replace what
+  the containers mount, the tool files and the results. Boundary: no exclusive-creation or owner-check work is
+  scheduled. The results path is handed to project code and is written by it, so it is not an integrity control
+  (README residuals), and interference by another local user is outside what the verdict claims: it is evidence about
+  accidents.
 - **Signals.** HUP, INT and TERM were trapped (exit 130) for `unit` and `security`; now for every stage, because each
   has a temporary directory. The shell runner ran its trap only after the foreground container command had returned
   (the README of `72efb3c` records this as a residual), so an interrupted run waited for the container and removed
@@ -153,18 +154,20 @@ change.
   directories; the effect of the copy selection on anything else is not assessed here. Reason: the C# copy applies the
   same directory-name test as the checker and the file search of .NET follows links to directories; no check for links
   is added. Boundary: the files are results of the restore that the stage container itself writes (README residuals).
-- **`integration`.** Runs the `core` slice of `eng/scripts/Verify.cs`, or the slice named in `eng/scripts/verify.slice`
-  when the checkout has that file; the file must hold one of the slices of `Verify.cs` (`all`, `core`, `audit`, `fixtures`, `gate`, `strict-set`, `probe`,
-  `measure`, `shard:1` to `shard:4`), anything else is refused with `runner: eng/scripts/verify.slice is not one of the
-  slices of eng/scripts/Verify.cs` before the line is printed or `Verify.cs` runs. The shell stage ran `Verify.cs` without a slice name. The `CHECKED` and `NOT CHECKED` text is new: the shell line named the compiler host build and the POC verification of `Verify.cs`. The
+- **`integration`.** Runs the `core` slice of `eng/scripts/Verify.cs`, or the slice named in
+  `eng/scripts/verify.slice` when the checkout has that file; the file must hold one of the slices of `Verify.cs`
+  (`all`, `core`, `audit`, `fixtures`, `gate`, `strict-set`, `probe`, `measure`, `shard:1` to `shard:4`), anything
+  else is refused with `runner: eng/scripts/verify.slice is not one of the slices of eng/scripts/Verify.cs` before the
+  line is printed or `Verify.cs` runs. The shell stage ran `Verify.cs` without a slice name. The `CHECKED` and
+  `NOT CHECKED` text is new: the shell line named the compiler host build and the POC verification of `Verify.cs`. The
   new line names the slice that ran: for `core` it lists the slices of the core run; for a slice named by the file it
-  says which slice that is and what that slice leaves out, worded per slice, so a narrowed run does not read as a
-  full one. Reasons: `Verify.cs` was split into slices when the CI became parallel jobs (LINQ-21), which is why the stage
-  names a slice; the self-check writes `verify.slice` to bound its own integration runs and asserts the narrowed line in
-  one of them. Limit: a checkout that holds `eng/scripts/verify.slice` (the file is not ignored by git, and the runner
-  does not refuse it) gets a partial integration run, in a local run and in any job that runs the `integration` stage,
-  and the exit status can be 0; the `CHECKED` line is the place that says so. The shard and slice stages of `docs/ci.md`
-  do not read the file.
+  says which slice that is and what that slice leaves out, worded per slice, so a narrowed run does not read as a full
+  one. Reasons: `Verify.cs` was split into slices when the CI became parallel jobs (LINQ-21), which is why the stage
+  names a slice; the self-check writes `verify.slice` to bound its own integration runs and asserts the narrowed line
+  in one of them. Limit: a checkout that holds `eng/scripts/verify.slice` (the file is not ignored by git, and the
+  runner does not refuse it) gets a partial integration run, in a local run and in any job that runs the `integration`
+  stage, and the exit status can be 0; the `CHECKED` line is the place that says so. The shard and slice stages of
+  `docs/ci.md` do not read the file.
 
 ## Verdict
 

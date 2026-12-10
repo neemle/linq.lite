@@ -68,7 +68,7 @@ internal static class Cli
 
     private static bool Refuse(string message, string clientText = "")
     {
-        if (clientText.Length > 0) Console.Error.WriteLine(clientText.TrimEnd('\n'));
+        if (clientText.Length > 0) Console.Error.WriteLine(Restore.Plain(clientText.TrimEnd('\n')));
         Console.Error.WriteLine(message);
         return false;
     }

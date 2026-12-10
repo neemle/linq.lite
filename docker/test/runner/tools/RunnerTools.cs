@@ -91,6 +91,8 @@ static int Prologue()
     return 0;
 }
 
+const string UnknownSlice = "runner: eng/scripts/verify.slice is not one of the slices of eng/scripts/Verify.cs";
+
 static (string Checked, string Missing)? IntegrationScope(string slice)
 {
     var named = $"the {slice} slice of eng/scripts/Verify.cs, selected by eng/scripts/verify.slice";
@@ -172,7 +174,7 @@ static int Stage(string[] a)
             var integrationSlice = File.Exists(sliceFile) ? File.ReadAllText(sliceFile).Trim() : "core";
             if (IntegrationScope(integrationSlice) is not { } scope)
             {
-                Console.Error.WriteLine("runner: eng/scripts/verify.slice is not one of the slices of eng/scripts/Verify.cs");
+                Console.Error.WriteLine(UnknownSlice);
                 return 1;
             }
             Console.WriteLine($"CHECKED: compiler host build and {scope.Checked}. NOT CHECKED: {scope.Missing}.");
