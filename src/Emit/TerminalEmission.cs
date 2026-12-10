@@ -2,5 +2,7 @@ namespace LinqLite.Emit;
 
 public enum TerminalEmission
 {
-    SinglePass,
+    FusedCount,
+    FusedSum,
+    FusedToList,
 }

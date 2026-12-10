@@ -21,20 +21,24 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    public static UnitState? Fold(RootKind root, IEnumerable<OperatorKind> operators)
+    public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {
         var state = Start(root);
+        var index = 0;
         foreach (var op in operators)
         {
             var next = state.Next(op);
             if (next is null)
             {
-                return null;
+                return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index);
             }
 
             state = next;
+            index++;
         }
 
-        return state;
+        return state.Answer(terminal) is null
+            ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index)
+            : FoldResult.Accept(state);
     }
 }

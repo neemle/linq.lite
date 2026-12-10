@@ -32,11 +32,79 @@ public sealed class ChainPlanEqualityTests
         Assert.Equal(first.GetHashCode(), second.GetHashCode());
     }
 
-    [Fact]
-    public void PlansDifferWhenAnyValueDiffers()
+    public static TheoryData<string> VariedFields => new(
+    [
+        "Root",
+        "ElementType",
+        "Stage.Operator",
+        "Stage.ArgumentType",
+        "Stage.ResultElementType",
+        "Stage.Location.Version",
+        "Stage.Location.Data",
+        "Stage.Location.Display",
+        "Terminal.Kind",
+        "Terminal.ResultType",
+        "Terminal.Location.Version",
+        "Terminal.Location.Data",
+        "Terminal.Location.Display",
+        "TypeParameters.Count",
+        "TypeParameter.Name",
+        "TypeParameter.Constraints.Count",
+        "TypeParameter.Constraints.Value",
+    ]);
+
+    private static ChainPlan Vary(ChainPlan plan, string field)
     {
-        Assert.NotEqual(Build(), Build(elementType: "long"));
-        Assert.NotEqual(Build(), Build(where: "global::System.Func<int, int>"));
+        var stage = plan.Stages[0];
+        var terminal = plan.Terminal;
+        var parameter = plan.TypeParameters[0];
+        return field switch
+        {
+            "Root" => plan with { Root = (RootKind)1 },
+            "ElementType" => plan with { ElementType = "long" },
+            "Stage.Operator" => WithStage(plan, stage with { Operator = OperatorKind.Select }),
+            "Stage.ArgumentType" => WithStage(plan, stage with { ArgumentType = "global::System.Func<int, int>" }),
+            "Stage.ResultElementType" => WithStage(plan, stage with { ResultElementType = "long" }),
+            "Stage.Location.Version" => WithStage(plan, stage with { Location = stage.Location with { Version = 2 } }),
+            "Stage.Location.Data" => WithStage(plan, stage with { Location = stage.Location with { Data = "other" } }),
+            "Stage.Location.Display" => WithStage(plan, stage with { Location = stage.Location with { Display = "Other.cs(1,1)" } }),
+            "Terminal.Kind" => plan with { Terminal = terminal with { Kind = TerminalKind.Sum } },
+            "Terminal.ResultType" => plan with { Terminal = terminal with { ResultType = "long" } },
+            "Terminal.Location.Version" => plan with { Terminal = terminal with { Location = terminal.Location with { Version = 2 } } },
+            "Terminal.Location.Data" => plan with { Terminal = terminal with { Location = terminal.Location with { Data = "other" } } },
+            "Terminal.Location.Display" => plan with { Terminal = terminal with { Location = terminal.Location with { Display = "Other.cs(1,1)" } } },
+            "TypeParameters.Count" => plan with { TypeParameters = [parameter, new TypeParameter("U", [])] },
+            "TypeParameter.Name" => plan with { TypeParameters = [parameter with { Name = "U" }] },
+            "TypeParameter.Constraints.Count" => plan with { TypeParameters = [parameter with { Constraints = ["class"] }] },
+            "TypeParameter.Constraints.Value" => plan with { TypeParameters = [parameter with { Constraints = ["class", "new()"] }] },
+            _ => throw new ArgumentOutOfRangeException(nameof(field)),
+        };
+    }
+
+    private static ChainPlan WithStage(ChainPlan plan, Stage stage) => plan with { Stages = [stage, plan.Stages[1]] };
+
+    [Theory]
+    [MemberData(nameof(VariedFields))]
+    public void PlansDifferWhenAnyOneValueDiffers(string field)
+    {
+        var varied = Vary(Build(), field);
+
+        Assert.NotEqual(Build(), varied);
+        Assert.False(Build() == varied);
+        Assert.True(Build() != varied);
+    }
+
+    [Theory]
+    [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters")]
+    [InlineData(typeof(Stage), "Operator,ArgumentType,ResultElementType,Location")]
+    [InlineData(typeof(Terminal), "Kind,ResultType,Location")]
+    [InlineData(typeof(Location), "Version,Data,Display")]
+    [InlineData(typeof(TypeParameter), "Name,Constraints")]
+    public void PlanTypesHaveExactlyTheFieldsTheVariationsCover(Type type, string fields)
+    {
+        var actual = type.GetProperties().Where(p => p.Name != "EqualityContract").Select(p => p.Name);
+
+        Assert.Equal(fields.Split(','), actual);
     }
 
     [Fact]
