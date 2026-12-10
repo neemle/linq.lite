@@ -1766,6 +1766,19 @@ green main names every site that leaves Compiled and why it is unsound by the BC
 corpus rows on a diagnostic branch, the unit rules on the branch), then the fix; no row is added after review that is
 not the test of a cause.
 
+### 10.3d The lead rule (R2 and R3), row 3b-2b rest, second half
+
+A Where or Select lead over an array or a List, then one Concat with an array or List second, is answered as
+`Concat2Iterator` does: each part answers by its own ladder, and the Concat composes what the ladders wrote. One program
+shape, reusing `Ladders` and `AnswerContext.Over` once: the lead is compiled as its own plan, and `Rewriting` maps its
+statements: `Count` and `Any` map the returns (`count + second`, `any || second`); `First`, `Last` and `ElementAt` replace
+the exception the lead's answer ends with by the next part (`Last` asks the second first; the index the lead leaves, counted
+down in `ConsumeElementAt.Counter`, goes on to the second); `Contains` replaces the final `false`. A Select alone counts
+cheap (its source's length, no selector), a Where does not; `ElementAt` through a Select reads one element, through a Where
+it walks the enumerator, which runs every selector. R2: an empty second array leaves the lead alone (`Concat.cs` returns
+it); an empty lead array is the composed answer of zero items, so it has no branch. Differential: `ConcatLeadDifferential`.
+Not here: `ToArray` and `ToList` (R4), the enumerator walk and disposal (R5), a sealed second (R8).
+
 ### 10.4 Lanes and who writes what
 
 The writer lane of the chain makes every `QueryPlanner*.cs` edit and every merge, in the order of the table. Lane B writes the files that
