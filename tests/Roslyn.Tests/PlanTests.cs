@@ -127,7 +127,7 @@ internal static class PlanTests
     internal static void StagedRunLimit()
     {
         string Run(int operands) =>
-            "a.Concat(b)" + string.Concat(Enumerable.Repeat(".Concat(Make())", operands)) + ".Count()";
+            "a.Concat(b)" + string.Concat(Enumerable.Repeat(".Concat(Make())", operands - 1)) + ".Count()";
         const string members = "static int[] Make() => new int[1];";
         var below = Read(Run(ConcatLimit.MostStaged - 1), "int[] a, int[] b", members);
         Harness.Require(below is PlanRead, "a staged run below the limit was not read");
@@ -137,7 +137,7 @@ internal static class PlanTests
 
     internal static void PlainOperandsJoinTheStage()
     {
-        var run = string.Concat(Enumerable.Repeat(".Concat(b)", ConcatLimit.Most - 4));
+        var run = string.Concat(Enumerable.Repeat(".Concat(b)", ConcatLimit.MostStaged - 4));
         var plan = Set("a.Concat(b).Concat(Make())" + run + ".ElementAt(limit)", "int[] a, int[] b, int limit",
             "static int[] Make() => new int[1];").Outer.Plan;
         Harness.Require(plan.Staged, "the call among the operands was not staged");
@@ -165,6 +165,21 @@ internal static class PlanTests
         var members = "static int[] Make() => new int[1];";
         var staged = Set("a.Concat(b)" + run + ".Concat(Make()).Count()", parameters, members);
         Harness.Require(staged.Outer.Arguments.Length > 7, "a staged run was packed");
+    }
+
+    internal static void RunOperandsOfOtherStaticTypesAreNotPacked()
+    {
+        const string parameters = "object[] o, string[] s, List<object> lo, List<string> ls, Derived d, int[] a";
+        string[] covariant = [
+            "o.Concat(o).Concat(s).Concat(o).Concat(o).Concat(o).Count()",
+            "lo.Concat(lo).Concat(ls).Concat(lo).Concat(lo).Concat(lo).Count()",
+        ];
+        foreach (var call in covariant)
+            Harness.Require(Read(call, parameters) is PlanOutOfScope, call + " was read, an operand has another type");
+        var derived = Set("a.Concat(a).Concat(d).Concat(a).Concat(a).Concat(a).Count()", parameters).Outer;
+        Harness.Require(SiteCompiler.Compile(derived.Plan) is Compiled, "a List subclass in a run was not composed");
+        Harness.Require(Text(derived.Arguments[0]) == PackedRun.Text("int", ["a", "a", "d", "a", "a", "a"]),
+            "a List subclass is one operand of the array like any other: " + Text(derived.Arguments[0]));
     }
 
     internal static void StagedRefusals()

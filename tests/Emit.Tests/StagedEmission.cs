@@ -44,7 +44,11 @@ internal static class StagedEmission
 
         public string Operand(int place) =>
             Forms?.FirstOrDefault(f => f.Place == place).Text?.Replace("#", place.ToString())
-            ?? (IsArray(place) ? "Operand" : "Value") + $"(states, {place})";
+            ?? (IsPlain(place) ? "Plain" : IsArray(place) ? "Operand" : "Value") + $"(states, {place})";
+
+        public bool IsPlain(int place) => Mixed && place > 0 && place <= Calls.Length && Calls[place - 1] == 'l';
+
+        public bool Mixed { get; init; }
     }
 
     public static void EqualsLinq(MetadataReference[] references)
@@ -137,9 +141,57 @@ internal static class StagedEmission
             {
                 string[] states = [.. Enumerable.Repeat(state, site.States)];
                 var (linq, library) = (long.Parse(run("LinqBytes", states)), long.Parse(run("SiteBytes", states)));
-                Harness.Require(library <= linq, $"{operands} {state} operands: {library} bytes against {linq} of System.Linq");
+                var found = $"{operands} {state} operands: {library} bytes against {linq} of System.Linq";
+                Harness.Require(library <= linq, found);
             }
         }
+    }
+
+    private static string[] MixedShapes()
+    {
+        var effectful = (ConcatLimit.MostStaged - 1) / 2;
+        var plain = ConcatLimit.MostStaged - 1 - effectful;
+        var spread = string.Concat(Enumerable.Repeat("l" + new string('l', plain / effectful - 1) + "c", effectful))
+            + new string('l', plain % effectful);
+        return
+        [
+            new string('c', effectful) + new string('l', plain), new string('l', plain) + new string('c', effectful),
+            new string('l', plain / 2) + new string('c', effectful) + new string('l', plain - plain / 2), spread,
+        ];
+    }
+
+    public static void MixedRunsAtTheBound(MetadataReference[] references)
+    {
+        foreach (var shape in MixedShapes())
+            foreach (var terminal in new[] { "ToArray", "ElementAt" })
+            {
+                var site = new Site(shape, terminal) { Mixed = true };
+                var (program, packed) = Program(site, staged: true, plain: false);
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var query = LinqLiteEmitter.BuildHelper(program, "Query1", EmitOptions.Default);
+                var text = LinqLiteEmitter.RenderHelpers([query], EmitOptions.Default);
+                var effectfulCount = shape.Count(c => c == 'c');
+                Console.WriteLine($"STAGED-MIXED {terminal} {effectfulCount} effectful, {shape.Length} calls: "
+                    + $"{program.Stages.Length} stages, {text.Length} characters, {watch.ElapsedMilliseconds} ms");
+                RequireWithinFive(query);
+                var run = Load(query, site, references);
+                foreach (var states in AtEveryPlace(site))
+                {
+                    var (linq, library) = (run("Linq", states), run("Site", states));
+                    var place = $"{shape.Length} calls, {terminal}, {Summary(states)}";
+                    Harness.Require(linq == library, $"{place}: linq {Trim(linq)} / site {Trim(library)}");
+                }
+            }
+    }
+
+    private static IEnumerable<string[]> AtEveryPlace(Site site)
+    {
+        string[] Fail(string state, int place) =>
+            [.. Enumerable.Range(0, site.States).Select(i => i == place ? state : "value")];
+        yield return Fail("value", 0);
+        foreach (var place in new[] { 1, 2, site.Count / 2, site.Count - 3, site.Count - 2 })
+            foreach (var state in new[] { "throws", "null" })
+                yield return Fail(state, place);
     }
 
     private static IEnumerable<string[]> AtTheSeams(Site site)
@@ -153,6 +205,9 @@ internal static class StagedEmission
     }
 
     private static string Seen(string outcome, bool staged) => staged ? outcome : outcome[(outcome.IndexOf('|') + 1)..];
+
+    private static string Trim(string outcome) =>
+        outcome.Length > 200 ? outcome[..100] + "..." + outcome[^100..] : outcome;
 
     private static string Summary(string[] states) =>
         string.Join(",", states.Select((state, index) => (state, index)).Where(x => x.state != "value")
@@ -241,6 +296,9 @@ internal static class StagedEmission
             private static System.Func<int, int>? Sel(string[] states, int place) =>
                 states[place] == "null" ? null : x => x;
 
+            private static int[]? Plain(string[] states, int place) =>
+                states[place] == "null" ? null : states[place] == "empty" ? System.Array.Empty<int>() : new[] { place };
+
             private static int[] Cell = new[] { -1 };
 
             private static object? Boxed(string[] states, int place)
@@ -294,7 +352,8 @@ internal static class StagedEmission
             + $"    public static string Linq(string[] states) => Outcome(() => {Oracle(site)});\n"
             + $"    public static string Site(string[] states) => Outcome(() => {Nest(query, site)});\n"
             + $"    public static string LinqBytes(string[] states) => Bytes(() => {Oracle(site)}).ToString();\n"
-            + $"    public static string SiteBytes(string[] states) => Bytes(() => {Nest(query, site)}).ToString();\n}}\n";
+            + $"    public static string SiteBytes(string[] states) => Bytes(() => {Nest(query, site)}).ToString();\n"
+            + "}\n";
         var options = new CSharpCompilationOptions(
             OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable);
         var compilation = CSharpCompilation.Create("staged", [CSharpSyntaxTree.ParseText(source)], references, options);

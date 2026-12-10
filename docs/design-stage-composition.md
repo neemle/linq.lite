@@ -1668,20 +1668,20 @@ runtime is not written.
   which replaces `WindowConcatTerminals`.
 
 - R7, the flat run (S4, LINQ-149). A run of N `Concat` calls is one `ConcatNIterator` over N operands
-  (`ConcatIterator.Concat` flattens), so `ConcatLimit.Most` is not a semantic limit: the fold of the operands is
-  linear in N and loops over an array of live views. The run is emitted with the fewest stages that the order needs:
-  an operand that has no effect and no conversion joins the stage in its place, so a run of plain operands is
-  one helper and only an operand with an effect or a conversion starts a stage of its own (a staged run is cut into
-  stages of at most five parameters); the depth of the nesting is the number of stages and not the number of calls. The
-  safety bound is the
-  largest run that the generated form compiles with the real compiler, found by compiling the generated site of the
-  bound and of the bound plus one (nesting depth, tuple state, the stack of the compiler), not by counting parameters;
-  beyond it the site falls back with a warning that names the site and the reason (suppressible, not an error; a new
-  reporting path in the host next to the fallback reasons). Rule test: Core.Tests, a run of N operands with N beyond
-  the old limit equals the `System.Linq` answer and trace; Emit.Tests, the site of the bound compiles and runs and the
-  site of the bound plus one is declined with the reason. Differential row: a run of the length of the BCL
-  stack-overflow tests. Mutant: an operand dropped or reordered at the seam of two stages. Benchmark rows: runs of
-  four, thirty and the bound at most 1.00 on bytes and `Ir`. BCL tests: `ConcatTests.ManyConcats`,
+  (`ConcatIterator.Concat` flattens), so the bound is not a semantic limit: the fold of the operands is linear in N and
+  loops over an array of live views. The run is emitted with the fewest stages that the order needs: an operand that has
+  no effect and no conversion joins the stage in its place, so a run of plain operands is one helper whose operands
+  are one argument (a span of the parts, no allocation), and an operand that runs code starts a stage. Two refusals,
+  both
+  with the warning LL1011 that the host writes with the place of the site (a warning of the build, silenced by `NoWarn`,
+  never an error): a run of `ConcatLimit.Most` calls or more, and a staged chain of `ConcatLimit.MostStaged` operands or
+  more, plain ones included, since the stages repeat the state and the generated form grows with the square of them. The
+  host constraint behind the first is the trial compilation of a member (CS8078 on a chain of several hundred calls).
+  The tested forms are listed in the as-built paragraph. Rule tests: Core.Tests, a run beyond the old limit equals the
+  `System.Linq` answer and trace, and the two boundaries; Emit.Tests, the forms at the bounds compile and run, and the
+  forms beyond are declined with their reasons. Mutant: an operand dropped or reordered at the seam of two stages.
+  Benchmark rows: runs of four, thirty and the bound at most 1.00 on bytes and `Ir`. BCL tests:
+  `ConcatTests.ManyConcats`,
   `ManyConcatsRunOnce`, `CountOfConcatCollectionChainShouldBeResilientToStackOverflow`,
   `CountOfConcatEnumerableChainShouldBeResilientToStackOverflow`,
   `GettingFirstEnumerableShouldBeResilientToStackOverflow`,
@@ -1736,12 +1736,12 @@ the helper with a parameter for each operand; the helper no longer builds that a
 more than five parameters at any length, and the Emit row checks every method it generates, the stages and the helper.
 
 A staged run is not linear. Each stage deconstructs the state of the stages before it and returns it with its own
-operands, so the generated source and the work of the nested calls grow with the square of the number of operands that
-run code (`ConcatLimit.StagedOperands`). The cause is the tuple state, and the plain run shows the way out (the parts in
-one array); until a site needs that, `ConcatLimit.MostStaged` bounds the operands that run code, a chain beyond it is
-refused by the plan reader and by the rule with `ConcatLimit.StagedReason`, and the host reports the same `warning
-LL1011`. The Emit row compiles and runs the most demanding form at that bound, and the Roslyn and Core rows pin the
-boundary.
+operands, so the generated source and the work of the nested calls grow with the square of the operands of the chain,
+and a plain operand in a staged chain adds to it (the stages of at most five parameters). The cause is the tuple state,
+and the plain run shows the way out (the parts in one array, here a span that cannot be carried from stage to stage);
+until a site needs that, `ConcatLimit.MostStaged` bounds the operands of a staged chain (`ConcatLimit.StagedOperands`),
+a chain at or beyond it is refused by the plan reader and by the rule with `ConcatLimit.StagedReason`, and the host
+reports the same `warning LL1011`.
 
 Named arguments: a call that names its arguments is read in the order of the parameters only when none of its arguments
 is evaluated, because a read that runs no code cannot observe the order; a call that names an argument and has an
@@ -1750,10 +1750,14 @@ evaluated one (a call, or the chain itself) is declined, whatever the order.
 The bound of a run comes from the build host and not from the generated form: its trial compilation of a site takes the
 diagnostics of the whole member, and a member that holds a chain of several hundred calls reports CS8078 ("an expression
 is too long or complex") on the chain itself, so that every other site of the member falls back. `ConcatLimit.Most` is
-the bound: a run of one call fewer is composed, and a run of that many calls is refused by the plan reader and by the
-rule with the reason, and the build host reports `warning LL1011` with the place of the site. The Emit row compiles with
-the real compiler, and runs, the most demanding generated form at the bound (an effectful operand at every position,
-staged) and the plain form, with a failing operand in the middle and at the end. The benchmark rows of the
+the bound of a plain run: a run of one call fewer is composed, and a run of that many calls is refused by the plan
+reader
+and by the rule with the reason, and the build host reports `warning LL1011` with the place of the site. The Emit rows
+compile with the real compiler, and run against System.Linq: the plain run at `Most` (empty and non-empty operands,
+with a failing operand in the middle and at the end, and the allocation of the call and the helper against
+System.Linq's), a chain of `MostStaged` operands that all run code, and the mixed chains at that bound with the operands
+that run code at the front, in the middle, at the end and spread among plain ones, a failing operand at five places.
+The benchmark rows of the
 run are `concat-four-toarray` (four operands), `concat-run-30-toarray` and `concat-run-bound-toarray` of the demo; the
 gate reads a workload as one line, so a long chain is built from smaller statements of the row.
 
