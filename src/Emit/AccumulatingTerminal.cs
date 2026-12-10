@@ -9,7 +9,7 @@ internal static class AccumulatingTerminal
     public static IEnumerable<CsStatement> Statements(ChainShape shape)
     {
         var accumulator = Cs.Id(shape.Accumulator);
-        yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(0));
+        yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(7));
         var body = new List<CsStatement>();
         var current = FusedLoop.Stages(shape, shape.Plan.Terminal.Kind == TerminalKind.Count, body);
         var addend = shape.Plan.Terminal.Kind == TerminalKind.Count ? Cs.Literal(1) : Cs.Id(current);
