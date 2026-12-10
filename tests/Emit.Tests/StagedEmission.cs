@@ -40,7 +40,8 @@ internal static class StagedEmission
         public string Delegate(int index) =>
             (Shape.Where(c => c is 'W' or 'S').ElementAt(index) == 'W' ? "Pred" : "Sel") + $"(states, {Count + index})";
 
-        public string Operand(int place) => Forms?.FirstOrDefault(f => f.Place == place).Text?.Replace("#", place.ToString())
+        public string Operand(int place) =>
+            Forms?.FirstOrDefault(f => f.Place == place).Text?.Replace("#", place.ToString())
             ?? (IsArray(place) ? "Operand" : "Value") + $"(states, {place})";
     }
 

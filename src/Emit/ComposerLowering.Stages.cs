@@ -22,7 +22,8 @@ public sealed partial class ComposerLowering
         var cuts = new List<Cut>();
         if (program.Stages.IsEmpty) return cuts;
         var from = new Cut(0, 0, 0);
-        var targets = program.Stages.Select(stage => new Cut(stage.Parameters, DelegatesChecked(stage.Checks), stage.Checks))
+        var targets = program.Stages
+            .Select(stage => new Cut(stage.Parameters, DelegatesChecked(stage.Checks), stage.Checks))
             .Append(new Cut(program.Parameters.Length, DelegateSlots().Count, program.Checks.Length));
         foreach (var target in targets)
         {

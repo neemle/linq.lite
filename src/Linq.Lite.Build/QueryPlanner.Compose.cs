@@ -98,7 +98,9 @@ internal static partial class QueryPlanner
         read = planned as PlanRead;
         if (planned is not PlanOutOfScope { Why: ConcatLimit.Reason }) return planned is PlanRead;
         var place = root.GetLocation().GetLineSpan();
-        Console.Error.WriteLine($"warning LL1011: {place}: {ConcatLimit.Reason}; the site is left to the old planner");
+        var start = place.StartLinePosition;
+        Console.Error.WriteLine($"{place.Path}({start.Line + 1},{start.Character + 1}): warning LL1011: "
+            + $"{ConcatLimit.Reason}; the site is left to the old planner");
         return false;
     }
 }

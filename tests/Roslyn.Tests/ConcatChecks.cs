@@ -6,7 +6,8 @@ internal static class ConcatChecks
         ..ConcatLazyTests.All,
         ..ConcatScalingTests.All,
         ..ConcatBoundaryTests.All,
-        ("a read of a local, a constant or a reference conversion of a local needs no stage, an operand that runs code does",
+        ("a read of a local, a constant or a reference conversion of a local needs no stage, an operand that runs code "
+            + "does",
             PlanTests.ReadsNeedNoStage),
         ("operands with no effect and no conversion share the stages that the order needs: a stage for each four "
             + "operands at most, five parameters with its state", PlanTests.PlainOperandsJoinTheStage),

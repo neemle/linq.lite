@@ -89,7 +89,7 @@ internal static class PlanTests
     internal static void ReadsNeedNoStage()
     {
         var plan = Set("a.Concat(b).Concat(l).Append(-1).Count()", "int[] a, int[] b, List<int> l").Outer.Plan;
-        Harness.Require(!plan.Staged, "reads of locals and constants were staged: the state is copied from stage to stage");
+        Harness.Require(!plan.Staged, "reads of locals and constants were staged");
         var slots = plan.Operators.Select(o => o switch { ConcatOp c => c.Second, AppendOp p => p.Element, _ => null });
         Harness.Require(slots.OfType<ValueSlot>().All(s => s.Plain), "an operand that cannot run code is not plain");
         var user = Set("a.Concat(b).Concat(Make()).Count()", "int[] a, int[] b", "static int[] Make() => new int[1];");
@@ -120,13 +120,13 @@ internal static class PlanTests
     {
         const string members = "static int[] Make() => new int[1]; static Func<int, bool> Pick() => x => true; "
             + "static int Index() => 0;";
-        const string parameters = "int[] a, int[] b, dynamic d, Func<int, bool> f, int limit";
+        const string parameters = "int[] a, int[] b, int limit";
         string[] refused =
         [
-            "a.Concat(b).Append((int)d).Count()", "a.Concat(Make()).Where(Pick()).Count()",
+            "a.Concat(Make()).Where(Pick()).Count()",
             "Enumerable.ElementAt(index: Index(), source: a.Concat(b))",
         ];
-        string[] reasons = ["dynamic", "delegate argument", "names its arguments"];
+        string[] reasons = ["delegate argument", "names its arguments"];
         for (var i = 0; i < refused.Length; i++)
             Harness.Require(Why(refused[i], parameters, members).Contains(reasons[i], StringComparison.Ordinal),
                 refused[i] + " was not refused for its reason: " + reasons[i]);

@@ -31,8 +31,38 @@ internal static class Program
             new("concat-three-tolist", "concat", () => data.Concat(other).Concat(unique).ToList().Count),
             new("concat-lists-toarray", "concat", () => listData.Concat(listOther).ToArray().Length),
             new("concat-lists-any", "concat", () => Convert.ToInt32(listData.Concat(listOther).Any())),
-            new("concat-run-30-toarray", "concat", () => few.Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).ToArray().Length),
-            new("concat-run-bound-toarray", "concat", () => few.Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).ToArray().Length),
+            new("concat-run-30-toarray", "concat", () => few
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).ToArray().Length),
+            new("concat-run-bound-toarray", "concat", () => few
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
+                .ToArray().Length),
         ];
     }
 
