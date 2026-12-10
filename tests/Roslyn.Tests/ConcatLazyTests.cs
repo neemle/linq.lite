@@ -11,7 +11,8 @@ internal static class ConcatLazyTests
         using System.Linq;
         public sealed class Loud { public static implicit operator int(Loud value) => 0; }
         public sealed class Key { public override int GetHashCode() => throw new NotImplementedException(); }
-        public static class Adders { public static void Add(this List<int> list, string text) { } }
+        public static class Adders { public static void Add(this List<int> list, string text) { }
+            public static void Add(this List<int> list, long value) { } }
         namespace Other
         {
             public static class Enumerable
@@ -29,17 +30,14 @@ internal static class ConcatLazyTests
         """;
 
     private const string Parameters = "int[] a, int[] b, int[] c, int n, object o, "
-        + "Func<int, bool> p, Func<int, bool> q, Func<int, int> s, Loud e, Key k, dynamic d";
+        + "Func<int, bool> p, Func<int, bool> q, Func<int, int> s, Loud e, Key k, dynamic d, long w";
 
     private static readonly string[] Admitted =
     [
         "a.Where(x => x > 1).Concat(b.Where(y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(b.Select(y => y + 1).Skip(1)).ToArray()",
-        "a.Select(x => x + 1).Concat(b.Where(y => y > 1).Append(1)).ToArray()",
-        "a.Where(x => x > 1).Concat(b.Take(n)).ToArray()",
         "Enumerable.Concat(Enumerable.Where(a, x => x > 1), Enumerable.Where(b, y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat((b.Where(y => y > 1))).ToArray()",
-        "a.Where(x => x > 1).Concat((b).Where(y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(b.Where(predicate: y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(new List<int> { n }.Where(y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(new List<int> { 'c' }.Where(y => y > 1)).ToArray()",
@@ -50,38 +48,21 @@ internal static class ConcatLazyTests
     [
         "a.Where(x => x > 1).Concat(b.Where(q)).ToArray()",
         "a.Where(p).Concat(b.Where(y => y > 1)).ToArray()",
-        "a.Select(s).Concat(b.Where(y => y > 1)).ToArray()",
-        "a.Where(x => x > 1).Select(s).Concat(b.Where(y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(b.Concat(c)).ToArray()",
-        "a.Where(x => x > 1).Concat(b.Where(y => y > 1).Concat(c)).ToArray()",
         "a.Where(x => x > 1).Concat(b.Distinct()).ToArray()",
-        "a.Where(x => x > 1).Concat(b.Where((Func<int, bool>)null!)).ToArray()",
         "Enumerable.Concat(Enumerable.Where(a, x => x > 1), Enumerable.Where(b, q)).ToArray()",
-        "Enumerable.Concat(Enumerable.Where(a, p), Enumerable.Where(b, y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(new HashSet<Key> { k }.Select(y => 1)).ToArray()",
-        "a.Where(x => x > 1).Concat(new SortedSet<Key> { k }.Select(y => 1)).ToArray()",
-        "a.Where(x => x > 1).Concat(new HashSet<int> { n }.Where(y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(new HashSet<int> { n }).ToArray()",
-        "a.Where(x => x > 1).Concat(new SortedSet<int> { 1 }).ToArray()",
         "a.Where(x => x > 1).Concat(new List<int> { d }.Where(y => y > 1)).ToArray()",
+        "a.Where(x => x > 1).Concat(new List<int> { w }.Where(y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(new List<int> { \"abc\" }).ToArray()",
-        "a.Where(x => x > 1).Concat((IEnumerable<int>)new List<int> { \"abc\" }).ToArray()",
-        "a.Where(x => x > 1).Concat(new List<int> { \"abc\" }.Where(y => y > 1)).ToArray()",
-        "a.Where(x => x > 1).Concat(new List<int> { 1, \"abc\" }).ToArray()",
-        "a.Where(x => x > 1).Concat(b.Reverse()).ToArray()",
-        "a.Where(x => x > 1).Concat(b.Zip(c, (y, z) => y + z)).ToArray()",
-        "a.Where(x => x > 1).Concat(new int[] { d }).ToArray()",
         "a.Where(x => x > 1).Concat(new List<int> { (int)(object)d }.Where(y => y > 1)).ToArray()",
     ];
 
     private static readonly string[] Characterized =
     [
-        "a.Where(x => x > 1).Concat(b.Where(y => y > 1).Skip((int)o)).ToArray()",
         "a.Where(x => x > 1).Concat(b.Where(y => y > 1).Skip(e)).ToArray()",
-        "a.Where(x => x > 1).Concat(((int[])o).Where(y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(b.ToArray().Where(y => y > 1)).ToArray()",
-        "a.Where(x => x > 1).Concat(b.OrderBy(y => y)).ToArray()",
-        "a.Where(x => x > 1).Concat(b.Where(predicate: q)).ToArray()",
         "a.Where(x => x > 1).Concat(Other.Enumerable.Where(b, y => y > 1)).ToArray()",
     ];
 

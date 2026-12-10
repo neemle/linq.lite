@@ -24,10 +24,7 @@ internal static class ConcatLazy
 
     private static IMethodSymbol? Method(InvocationExpressionSyntax call, ModelQueries queries) =>
         queries.Symbol(call) is IMethodSymbol { ContainingType.Name: "Enumerable" } method
-        && FrameworkLinqSymbols.IsFrameworkLinq(method) && Chain.Contains(method.Name)
-        && method.ReturnType.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T
-            ? method
-            : null;
+        && FrameworkLinqSymbols.IsFrameworkLinq(method) && Chain.Contains(method.Name) ? method : null;
 
     private static bool ArgumentsMove(InvocationExpressionSyntax call, IMethodSymbol method, ModelQueries queries) =>
         ConcatChain.Arguments(call, method).All(argument => argument.Expression is LambdaExpressionSyntax

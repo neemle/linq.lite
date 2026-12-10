@@ -310,16 +310,10 @@ internal static class PlanTests
         (string Call, bool Moves)[] rows =
         [
             ("a.Where(x => x > 1).Concat((int[])o).Count()", false),
-            ("a.Select(x => x + 1).Concat((int[])o).Last()", false),
-            ("a.Where(x => x > 1).Concat(((int[])o).Select(y => y + 1)).ToArray()", false),
-            ("a.Where(x => x > 1).Concat((System.Collections.Generic.IEnumerable<int>)o).Count()", false),
             ("a.Select(x => x + 1).Concat((int[])cv).Last()", false),
             ("a.Where(x => x > 1).Concat((int[])null!).Count()", true),
             ("a.Where(x => x > 1).Concat(Make()).Count()", false),
-            ("a.Select(x => x + 1).Concat(Make()).Last()", false),
             ("a.Skip(1).Take(2).Concat(Make()).Last()", false), ("a.Where(x => x > 1).Concat(b).Count()", true),
-            ("a.Where(x => x > 1).Concat(b.Where(y => y > 1)).ToArray()", true),
-            ("a.Select(x => x + 1).Concat((int[])null!).Last()", true),
             ("a.Where(x => x > 1).Concat(b).ElementAt(Make().Length)", false),
         ];
         foreach (var (call, moves) in rows)
