@@ -29,9 +29,11 @@ Scenario[] scenarios =
     new("refused-where-select-sum-long", Gate.Info, () => data.Where(x => x > 2).Select(x => (long)x).Sum()),
 ];
 
+if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
+
 if (args.Length > 1 || (args.Length == 1 && args[0] != "--measure"))
 {
-    Console.Error.WriteLine("usage: Demo [--measure]");
+    Console.Error.WriteLine("usage: Demo [--measure | --repeat <scenario> <count>]");
     return 2;
 }
 
@@ -49,6 +51,21 @@ static void Report(string name, long value) => Console.WriteLine($"{name}: {valu
 static void ReportList(string name, List<int> values, bool capacity) => Console.WriteLine($"{name}: [{string.Join(",", values)}] count {values.Count}{(capacity ? $" capacity {values.Capacity}" : "")}");
 
 static long Call(Scenario s) => s.Items is { } items ? items().Count : s.Value!();
+
+static int Repeat(Scenario[] scenarios, string name, string count)
+{
+    Scenario? found = null;
+    foreach (var s in scenarios) if (s.Name == name) found = s;
+    if (found is null || !long.TryParse(count, out var calls) || calls < 0)
+    {
+        Console.Error.WriteLine($"unknown scenario or bad count: {name} {count}");
+        return 2;
+    }
+    long sink = 0;
+    for (var i = 0L; i < calls; i++) sink += Call(found);
+    Console.WriteLine($"{found.Name} {found.Gate.ToString().ToLowerInvariant()} {sink}");
+    return 0;
+}
 
 static void Measure(Scenario[] scenarios)
 {
