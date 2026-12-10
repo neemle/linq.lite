@@ -19,6 +19,8 @@ public sealed record HarnessResult(
     string Error,
     ProgramFailure? Failure);
 
+public sealed record ReportRun(HarnessResult Result, ImmutableArray<Diagnostic> Report);
+
 public sealed record IncrementalRun(GeneratorRunResult First, GeneratorRunResult Second)
 {
     public ImmutableArray<IncrementalStepRunReason> Reasons(string stepName) =>
@@ -30,19 +32,18 @@ public sealed record IncrementalRun(GeneratorRunResult First, GeneratorRunResult
 
 public static class Harness
 {
+    private static readonly string[] ReportIds = [ReportDescriptors.InterceptedId, ReportDescriptors.RefusedId, ReportDescriptors.SummaryId];
+
     private static readonly Lazy<ImmutableArray<MetadataReference>> References = new(LoadReferences);
 
     public static HarnessResult Run(string source, IReadOnlyDictionary<string, string>? buildProperties = null) =>
         Run([source], buildProperties);
 
-    public static HarnessResult Run(IReadOnlyList<string> sources, IReadOnlyDictionary<string, string>? buildProperties = null)
-    {
-        var properties = Properties(buildProperties);
-        var parseOptions = ParseOptions(properties);
-        var compilation = Compile(sources, parseOptions);
-        var driver = Driver(properties, parseOptions).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var driverDiagnostics);
-        return Finish(output, driverDiagnostics, driver.GetRunResult());
-    }
+    public static HarnessResult Run(IReadOnlyList<string> sources, IReadOnlyDictionary<string, string>? buildProperties = null) =>
+        Execute(sources, buildProperties, withReport: false).Result;
+
+    public static ReportRun Report(string source, IReadOnlyDictionary<string, string>? buildProperties = null) =>
+        Execute([source], buildProperties, withReport: true);
 
     public static HarnessResult Classic(string source)
     {
@@ -50,14 +51,31 @@ public static class Harness
         return Finish(compilation, [], null);
     }
 
-    public static IncrementalRun Rerun(IReadOnlyList<string> before, IReadOnlyList<string> after)
+    public static IncrementalRun Rerun(IReadOnlyList<string> before, IReadOnlyList<string> after) => Rerun(before, after, withReport: false);
+
+    public static IncrementalRun RerunReport(IReadOnlyList<string> before, IReadOnlyList<string> after) => Rerun(before, after, withReport: true);
+
+    private static IncrementalRun Rerun(IReadOnlyList<string> before, IReadOnlyList<string> after, bool withReport)
     {
         var properties = Properties(null);
         var parseOptions = ParseOptions(properties);
-        var first = Driver(properties, parseOptions, trackSteps: true).RunGenerators(Compile(before, parseOptions));
+        var first = Driver(properties, parseOptions, withReport, trackSteps: true).RunGenerators(Compile(before, parseOptions));
         var second = first.RunGenerators(Compile(after, parseOptions));
-        return new IncrementalRun(first.GetRunResult().Results[0], second.GetRunResult().Results[0]);
+        var index = withReport ? 1 : 0;
+        return new IncrementalRun(first.GetRunResult().Results[index], second.GetRunResult().Results[index]);
     }
+
+    private static ReportRun Execute(IReadOnlyList<string> sources, IReadOnlyDictionary<string, string>? buildProperties, bool withReport)
+    {
+        var properties = Properties(buildProperties);
+        var parseOptions = ParseOptions(properties);
+        var compilation = Compile(sources, parseOptions);
+        var driver = Driver(properties, parseOptions, withReport).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var driverDiagnostics);
+        var report = driverDiagnostics.Where(IsReport).ToImmutableArray();
+        return new ReportRun(Finish(output, driverDiagnostics.Where(d => !IsReport(d)).ToImmutableArray(), driver.GetRunResult()), report);
+    }
+
+    private static bool IsReport(Diagnostic diagnostic) => diagnostic.Id.StartsWith("LQL", StringComparison.Ordinal);
 
     private static Dictionary<string, string> Properties(IReadOnlyDictionary<string, string>? buildProperties) =>
         buildProperties is null
@@ -79,11 +97,12 @@ public static class Harness
             new CSharpCompilationOptions(
                 OutputKind.ConsoleApplication,
                 nullableContextOptions: NullableContextOptions.Enable,
-                generalDiagnosticOption: ReportDiagnostic.Error));
+                generalDiagnosticOption: ReportDiagnostic.Error,
+                specificDiagnosticOptions: ReportIds.ToDictionary(id => id, _ => ReportDiagnostic.Info)));
 
-    private static CSharpGeneratorDriver Driver(IReadOnlyDictionary<string, string> properties, CSharpParseOptions parseOptions, bool trackSteps = false) =>
+    private static CSharpGeneratorDriver Driver(IReadOnlyDictionary<string, string> properties, CSharpParseOptions parseOptions, bool withReport = false, bool trackSteps = false) =>
         CSharpGeneratorDriver.Create(
-            [new LinqGenerator().AsSourceGenerator()],
+            withReport ? [new LinqGenerator().AsSourceGenerator(), new ChainReportGenerator().AsSourceGenerator()] : [new LinqGenerator().AsSourceGenerator()],
             optionsProvider: new BuildProperties(properties.ToDictionary(p => "build_property." + p.Key, p => p.Value)),
             parseOptions: parseOptions,
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackSteps));

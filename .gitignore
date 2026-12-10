@@ -1,6 +1,7 @@
 **/bin/
 **/obj/
 artifacts/
+tests/Oracle/Out/
 
 # leasevibe: generated pointer + host-local config + machine-built hooks
 AGENTS.md
