@@ -9,7 +9,7 @@ var list = data.ToList();
 Scenario[] scenarios =
 [
     new("where-select-count", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Count()),
-    new("where-select-sum", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Sum()),
+    new("where-select-sum", Gate.Zero, () => { var k = 2; return data.Where(x => x > k).Select(x => x * 2).Sum(); }),
     new("where-where-select-count", Gate.Zero, () => data.Where(x => x > 1).Where(x => x < 6).Select(x => x + 1).Count()),
     new("select-select-sum", Gate.Zero, () => data.Select(x => x + 1).Select(x => x * 3).Sum()),
     new("where-select-tolist", Gate.NoMore, Items: () => data.Where(x => x > 2).Select(x => x * 2).ToList()),
