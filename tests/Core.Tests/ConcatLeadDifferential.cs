@@ -8,6 +8,9 @@ internal static class ConcatLeadDifferential
 
     private static readonly StaticSource[] Kinds = [StaticSource.Array, StaticSource.List];
 
+    private static readonly StaticSource[] Leads =
+        [StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList, StaticSource.UserSealedCollection];
+
     private static readonly string[] Names =
     [
         "Count", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "ElementAt-1", "ElementAt0", "ElementAt2",
@@ -20,7 +23,7 @@ internal static class ConcatLeadDifferential
     {
         var found = new List<string>();
         foreach (var shape in Shapes)
-            foreach (var lead in Kinds)
+            foreach (var lead in Leads)
                 foreach (var second in Kinds)
                     foreach (var name in Names)
                     {
@@ -64,7 +67,13 @@ internal static class ConcatLeadDifferential
 
     private static Source Plan(StaticSource kind) => new PlanSpec(kind, "", 0, "Count", 0).PlanSource;
 
-    private static Runtime Class(StaticSource kind) => kind == StaticSource.Array ? Runtime.Array : Runtime.List;
+    private static Runtime Class(StaticSource kind) => kind switch
+    {
+        StaticSource.Array => Runtime.Array,
+        StaticSource.UserSealedIList => Runtime.ReadOnlyList,
+        StaticSource.UserSealedCollection => Runtime.TracedCollection,
+        _ => Runtime.List,
+    };
 
     private static int? Argument(string name) => name switch
     {

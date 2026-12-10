@@ -14,8 +14,8 @@ internal static class ConcatLead
 
     internal static void Check(QueryPlan plan)
     {
-        if (plan.Source is not (ArraySource or ListSource))
-            throw new RuleStop(null, "the lead of a Concat has a rule over an array or a List");
+        if (plan.Source is not (ArraySource or ListSource or UserSealedIListSource or UserSealedCollectionSource))
+            throw new RuleStop(null, "the lead of a Concat has a rule over an array, a List or a sealed collection");
         if (Second(plan).Class is not (ArraySource or ListSource))
             throw new RuleStop(null, "the lead of a Concat has a rule for an array or a List second");
         if (!Registered(plan.Terminal))
