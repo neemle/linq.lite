@@ -1,6 +1,9 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
 using Neemle.LinqLite.Core.Application;
 using Neemle.LinqLite.Core.Code;
 using Neemle.LinqLite.Core.Plan;
@@ -31,11 +34,18 @@ internal static class StagedEmission
 
         public int Delegates => Shape.Count(c => c is 'W' or 'S');
 
-        public int Count => Calls.Length + 1 + (Terminal == "ElementAt" ? 1 : 0);
+        public int Count => Calls.Length + 1 + (Terminal.StartsWith("ElementAt") ? 1 : 0);
 
         public int States => Count + Delegates;
 
-        public string Wrap(string call) => Terminal == "ToArray" ? $"Fold({call})" : call;
+        public string Wrap(string call) => Terminal switch
+        {
+            "ToArray" => $"Fold({call})",
+            "ToList" => $"({call}).Count",
+            _ => call,
+        };
+
+        public bool IsList(int place) => place > 0 && place <= Calls.Length && Calls[place - 1] == 'L';
 
         public bool IsArray(int place) => place == 0 || (place <= Calls.Length && Calls[place - 1] is 'c' or 'l');
 
@@ -44,11 +54,14 @@ internal static class StagedEmission
 
         public string Operand(int place) =>
             Forms?.FirstOrDefault(f => f.Place == place).Text?.Replace("#", place.ToString())
-            ?? (IsPlain(place) ? "Plain" : IsArray(place) ? "Operand" : "Value") + $"(states, {place})";
+            ?? (IsPlain(place) ? "Plain" : IsList(place) ? "ListOperand" : IsArray(place) ? "Operand" : "Value")
+            + $"(states, {place})";
 
         public bool IsPlain(int place) => Mixed && place > 0 && place <= Calls.Length && Calls[place - 1] == 'l';
 
         public bool Mixed { get; init; }
+
+        public bool Looped { get; init; }
     }
 
     public static void EqualsLinq(MetadataReference[] references)
@@ -92,18 +105,20 @@ internal static class StagedEmission
         'S' => builder.Select(new ElementType("int")),
         'c' => builder.Concat(new ArraySource(new ElementType("int")), plain),
         'l' => builder.Concat(new ArraySource(new ElementType("int")), true),
+        'L' => builder.Concat(new ListSource(new ElementType("int")), false),
         'A' => builder.Append(),
         'P' => builder.Prepend(),
         _ => builder.DefaultIfEmpty(true),
     };
 
-    public static void AtTheBound(MetadataReference[] references)
+    public static void LongRuns(MetadataReference[] references)
     {
         (int Operands, string Terminal, bool Staged)[] runs =
         [
             (6, "ToArray", false), (9, "ElementAt", true), (30, "ToArray", false), (30, "ElementAt", true),
-            (ConcatLimit.Most, "ToArray", false), (ConcatLimit.MostStaged, "ToArray", true),
-            (ConcatLimit.MostStaged, "ElementAt", true),
+            (ChainWarning.PlainFrom, "ToArray", false), (2 * ChainWarning.PlainFrom, "ToArray", false),
+            (ChainWarning.StagedFrom, "ToArray", true), (2 * ChainWarning.StagedFrom, "ToArray", true),
+            (ChainWarning.StagedFrom, "ElementAt", true),
         ];
         foreach (var (operands, terminal, staged) in runs)
         {
@@ -117,20 +132,73 @@ internal static class StagedEmission
                 Harness.Require(Seen(run("Linq", states), staged) == Seen(run("Site", states), staged),
                     $"a run of {operands} operands, {terminal}, staged {staged}, {Summary(states)}, differs");
         }
-        var builder = PlanBuilder.From(new ArraySource(new ElementType("int")));
-        for (var i = 0; i < ConcatLimit.Most; i++) builder.Concat(new ArraySource(new ElementType("int")));
-        var beyond = SiteCompiler.Compile(builder.ToArray());
-        Harness.Require(beyond is OutOfScope { Why: ConcatLimit.Reason }, "a run beyond the bound was not declined");
-        var effectful = PlanBuilder.From(new ArraySource(new ElementType("int")));
-        for (var i = 0; i < ConcatLimit.MostStaged; i++) effectful.Concat(new ArraySource(new ElementType("int")));
-        var stagedBeyond = SiteCompiler.Compile(effectful.ToArray() with { Staged = true });
-        Harness.Require(stagedBeyond is OutOfScope { Why: ConcatLimit.StagedReason },
-            "a staged run beyond its bound was not declined");
     }
+
+    public static void GrowthIsLinear(MetadataReference[] references)
+    {
+        foreach (var operands in new[] { 200, 400, 1000 })
+        {
+            var site = new Site(new string('c', operands - 1), "Count") { Looped = true };
+            var (program, packed) = Program(site, staged: true, plain: false);
+            Harness.Require(!packed, "a staged plan was packed");
+            var query = LinqLiteEmitter.BuildHelper(program, "Query1", EmitOptions.Default);
+            Harness.Require(query.Succeeded, string.Join("; ", query.Diagnostics.Select(d => d.Message)));
+            RequireWithinFive(query);
+            var size = LinqLiteEmitter.RenderHelpers([query], EmitOptions.Default).Length;
+            Harness.Require(size <= CharactersPerOperand * operands,
+                $"{operands} staged operands generate {size} characters: more than {CharactersPerOperand} each");
+            var run = Load(query, site, references);
+            foreach (var states in AtTheSeams(site))
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var (linq, library) = (run("Linq", states), run("Site", states));
+                var place = $"{operands} operands, {Summary(states)}";
+                Harness.Require(linq == library, $"{place}: linq {Trim(linq)} / site {Trim(library)}");
+                Harness.Require(watch.Elapsed < RunBudget, $"{place} took {watch.Elapsed.TotalSeconds:F1} s to run");
+            }
+        }
+    }
+
+    public static void ConsumerNamespaceCannotShadow(MetadataReference[] references)
+    {
+        foreach (var operands in new[] { 3, 40 })
+        {
+            var site = new Site(new string('c', operands - 1), "Count") { Looped = true };
+            var (program, _) = Program(site, staged: true, plain: false);
+            var query = LinqLiteEmitter.BuildHelper(program, "Query1", EmitOptions.Default);
+            Harness.Require(query.Succeeded, string.Join("; ", query.Diagnostics.Select(d => d.Message)));
+            var run = Load(query, site, references, shadowed: true);
+            foreach (var states in AtTheSeams(site))
+                Harness.Require(run("Linq", states) == run("Site", states),
+                    $"{operands} operands, {Summary(states)}: a method of the consumer took the place of the helper's");
+        }
+    }
+
+    public static void CallTextGrowsLinearly()
+    {
+        long Allocated(int steps)
+        {
+            var chain = Enumerable.Range(0, steps).SelectMany(i =>
+                new[] { new ChainStep(i, "int", null), new ChainStep(i, "", "second") }).ToImmutableArray();
+            var query = new EmittedQuery(new CsBody(), Cs.Id("Query1"), [], [], []) { Chain = chain };
+            var passed = Enumerable.Range(0, steps).Select(i => "x" + i).ToList();
+            query.StagedCall("global::LinqLiteGenerated.Query1", passed, steps);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var text = query.StagedCall("global::LinqLiteGenerated.Query1", passed, steps);
+            GC.KeepAlive(text);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        var (small, large) = (Allocated(512), Allocated(2048));
+        Harness.Require(large <= 6 * small, $"four times the stages allocated {large} bytes, against {small}");
+    }
+
+    private const int CharactersPerOperand = 4000;
+
+    private static readonly TimeSpan RunBudget = TimeSpan.FromSeconds(2);
 
     public static void EmptyRunAllocatesNoMore(MetadataReference[] references)
     {
-        foreach (var operands in new[] { 6, 30, ConcatLimit.Most })
+        foreach (var operands in new[] { 6, 30, ChainWarning.PlainFrom })
         {
             var shape = new string('c', operands - 1);
             var (program, packed) = Program(new Site(shape, "Count"), staged: false, plain: true);
@@ -147,10 +215,41 @@ internal static class StagedEmission
         }
     }
 
+    private static readonly string[] Terminals =
+        ["Count", "ToArray", "ToList", "First", "Last", "ElementAtOrDefault"];
+
+    public static void StagedChainAllocatesNoMore(MetadataReference[] references)
+    {
+        foreach (var operands in new[] { 9, 12, 100, 400 })
+        {
+            var mixed = string.Concat(Enumerable.Repeat("cl", operands / 2));
+            var lists = string.Concat(Enumerable.Repeat("cL", operands / 2));
+            foreach (var shape in new[] { new string('c', operands - 1), mixed, lists })
+                foreach (var terminal in Terminals)
+                {
+                    var site = new Site(shape, terminal) { Mixed = shape == mixed };
+                    var (program, packed) = Program(site, staged: true, plain: false);
+                    var query = LinqLiteEmitter.BuildHelper(program, "Query1", EmitOptions.Default);
+                    var run = Load(query, site with { Packed = packed }, references);
+                    foreach (var every in new[] { 0, 1000, 6, 4, 3, 2, 1 })
+                    {
+                        string[] states = [.. Enumerable.Range(0, site.States)
+                            .Select(i => (every == 1000 && i == 0) || (every < 1000 && every != 0 && i % every == 0)
+                                ? "value" : "empty")];
+                        var linq = long.Parse(run("LinqBytes", states));
+                        var library = long.Parse(run("SiteBytes", states));
+                        Harness.Require(library <= linq, $"{shape.Length + 1} operands, "
+                            + $"{terminal}, one non-empty in {every}: {library} bytes against {linq} of System.Linq");
+                    }
+                }
+        }
+    }
+
     private static string[] MixedShapes()
     {
-        var effectful = (ConcatLimit.MostStaged - 1) / 2;
-        var plain = ConcatLimit.MostStaged - 1 - effectful;
+        var calls = ChainWarning.StagedFrom + 16;
+        var effectful = calls / 2;
+        var plain = calls - effectful;
         var spread = string.Concat(Enumerable.Repeat("l" + new string('l', plain / effectful - 1) + "c", effectful))
             + new string('l', plain % effectful);
         return
@@ -160,7 +259,7 @@ internal static class StagedEmission
         ];
     }
 
-    public static void MixedRunsAtTheBound(MetadataReference[] references)
+    public static void MixedRuns(MetadataReference[] references)
     {
         foreach (var shape in MixedShapes())
             foreach (var terminal in new[] { "ToArray", "ElementAt" })
@@ -227,6 +326,10 @@ internal static class StagedEmission
     {
         "Count" => builder.Count(),
         "ToArray" => builder.ToArray(),
+        "ToList" => builder.ToList(),
+        "First" => builder.First(orDefault: true),
+        "Last" => builder.Last(orDefault: true),
+        "ElementAtOrDefault" => builder.ElementAt(orDefault: true),
         _ => builder.ElementAt(),
     };
 
@@ -251,6 +354,7 @@ internal static class StagedEmission
 
     private static string Oracle(Site site)
     {
+        if (site.Looped) return LoopedOracle(site);
         var chain = "Operand(states, 0)!";
         var (place, predicate) = (1, 0);
         foreach (var call in site.Shape)
@@ -258,7 +362,7 @@ internal static class StagedEmission
             {
                 'W' => $".Where({site.Delegate(predicate++)})",
                 'S' => $".Select({site.Delegate(predicate++)})",
-                'c' or 'l' => $".Concat({site.Operand(place++)})",
+                'c' or 'l' or 'L' => $".Concat({site.Operand(place++)})",
                 'A' => $".Append({site.Operand(place++)})",
                 'P' => $".Prepend({site.Operand(place++)})",
                 _ => $".DefaultIfEmpty({site.Operand(place++)})",
@@ -267,9 +371,18 @@ internal static class StagedEmission
         {
             "Count" => chain + ".Count()",
             "ToArray" => $"Fold({chain}.ToArray())",
+            "ToList" => $"{chain}.ToList().Count",
+            "First" => chain + ".FirstOrDefault()",
+            "Last" => chain + ".LastOrDefault()",
+            "ElementAtOrDefault" => chain + $".ElementAtOrDefault({site.Operand(site.Count - 1)})",
             _ => chain + $".ElementAt({site.Operand(site.Count - 1)})",
         };
     }
+
+    private static string LoopedOracle(Site site) =>
+        "{ System.Collections.Generic.IEnumerable<int> chain = Operand(states, 0)!; "
+        + $"for (var place = 1; place < {site.Count}; place++) chain = chain.Concat(Operand(states, place)!); "
+        + "return chain.Count(); }";
 
     private const string Entry = """
         public static class Entry
@@ -282,6 +395,14 @@ internal static class StagedEmission
                 if (states[place] == "throws") throw new System.InvalidCastException();
                 if (states[place] == "empty") return System.Array.Empty<int>();
                 return states[place] == "null" ? null : new[] { place };
+            }
+
+            private static System.Collections.Generic.List<int>? ListOperand(string[] states, int place)
+            {
+                Trace.Add("operand" + place);
+                if (states[place] == "throws") throw new System.InvalidCastException();
+                if (states[place] == "null") return null;
+                return states[place] == "empty" ? new() : new() { place };
             }
 
             private static int Value(string[] states, int place)
@@ -321,13 +442,18 @@ internal static class StagedEmission
             {
                 run();
                 Trace.Clear();
-                var before = System.GC.GetAllocatedBytesForCurrentThread();
-                for (var i = 0; i < 1000; i++)
+                var least = long.MaxValue;
+                for (var batch = 0; batch < 3; batch++)
                 {
-                    run();
-                    Trace.Clear();
+                    var before = System.GC.GetAllocatedBytesForCurrentThread();
+                    for (var i = 0; i < 300; i++)
+                    {
+                        run();
+                        Trace.Clear();
+                    }
+                    least = System.Math.Min(least, System.GC.GetAllocatedBytesForCurrentThread() - before);
                 }
-                return System.GC.GetAllocatedBytesForCurrentThread() - before;
+                return least / 300;
             }
 
             private static int Fold(int[] array) => array.Aggregate(17, (hash, x) => hash * 31 + x);
@@ -345,15 +471,40 @@ internal static class StagedEmission
 
         """;
 
-    private static Func<string, string[], string> Load(EmittedQuery query, Site site, MetadataReference[] references)
+    private const string Shadows = """
+        namespace Consumer
+        {
+            internal static class Shadows
+            {
+                internal static Neemle.LinqLite.StageValues Put<T>(this Neemle.LinqLite.StageValues s, int i, T v) => s;
+
+                internal static Neemle.LinqLite.StageValues NotNull(
+                    this Neemle.LinqLite.StageValues s, int i, string n) => s;
+
+                internal static T Get<T>(this Neemle.LinqLite.StageValues s, int i) => default!;
+
+                internal static object[] Query1Stage1(this object[] s) => s;
+
+                internal static object[] Query1Stage2(this object[] s) => s;
+
+                internal static int Query1(this object[] s) => -1;
+            }
+        }
+
+        """;
+
+    private static Func<string, string[], string> Load(
+        EmittedQuery query, Site site, MetadataReference[] references, bool shadowed = false)
     {
         var helpers = LinqLiteEmitter.RenderHelpers([query], EmitOptions.Default);
-        var source = "using System.Linq;\n" + helpers + Entry
+        var body = Entry
             + $"    public static string Linq(string[] states) => Outcome(() => {Oracle(site)});\n"
             + $"    public static string Site(string[] states) => Outcome(() => {Nest(query, site)});\n"
             + $"    public static string LinqBytes(string[] states) => Bytes(() => {Oracle(site)}).ToString();\n"
             + $"    public static string SiteBytes(string[] states) => Bytes(() => {Nest(query, site)}).ToString();\n"
             + "}\n";
+        var source = "using System.Linq;\n" + helpers
+            + (shadowed ? Shadows + "namespace Consumer\n{\n" + body + "}\n" : body);
         var options = new CSharpCompilationOptions(
             OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable);
         var compilation = CSharpCompilation.Create("staged", [CSharpSyntaxTree.ParseText(source)], references, options);
@@ -361,7 +512,7 @@ internal static class StagedEmission
         var emitted = compilation.Emit(image);
         var errors = emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Take(6);
         Harness.Require(emitted.Success, string.Join(Environment.NewLine, errors) + Environment.NewLine + source);
-        var entry = Assembly.Load(image.ToArray()).GetType("Entry")!;
+        var entry = Assembly.Load(image.ToArray()).GetType(shadowed ? "Consumer.Entry" : "Entry")!;
         return (name, states) => (string)entry.GetMethod(name)!.Invoke(null, [states])!;
     }
 }

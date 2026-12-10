@@ -570,27 +570,68 @@ try
         // R9: a lambda that calls an obsolete member under a warning suppression, or inside an obsolete member, would warn (CS0618) once moved into the generated helper; this project treats warnings as errors.
         var r9 = AuditBuild("InlineWarning", "Soft");
         Prove("R9 a project that treats warnings as errors and calls an obsolete member under a warning suppression and from an obsolete member builds through the real targets", r9.ExitCode == 0, $"exit {r9.ExitCode}\n{r9.Output}");
-        var limitSource = File.ReadAllText(Path.Combine(root, "src/Core/Plan/ConcatLimit.cs"));
-        var limitText = Regex.Match(limitSource, @"Most = (\d+)").Groups[1].Value;
-        var limit = int.Parse(limitText, System.Globalization.CultureInfo.InvariantCulture);
-        void WriteChain()
+        var warningSource = File.ReadAllText(Path.Combine(root, "src/Core/Plan/ChainWarning.cs"));
+        int Threshold(string name) => int.Parse(Regex.Match(warningSource, name + @" = (\d+)").Groups[1].Value,
+            System.Globalization.CultureInfo.InvariantCulture);
+        const string ChainHead = "static int[] Make() => new[] { 3 };\nint[] a = { 1, 2 };\nint[] b = { 3 };\n";
+        const string ChainOpening = "Console.WriteLine(";
+        var chainPlace = $"Chain.cs({ChainHead.Count(c => c == '\n') + 1},{ChainOpening.Length + 1})";
+        string Chain(int calls, string operand)
         {
-            Directory.CreateDirectory(Path.Combine(auditRoot, "LongRun/obj"));
-            var calls = string.Concat(Enumerable.Repeat("\n    .Concat(b)", limit));
-            var text = "int[] a = { 1, 2 };\nint[] b = { 3 };\nConsole.WriteLine(a" + calls + "\n    .Count());\n";
-            File.WriteAllText(Path.Combine(auditRoot, "LongRun/obj/Chain.cs"), text);
+            var text = string.Concat(Enumerable.Repeat("\n    .Concat(" + operand + ")", calls));
+            return ChainHead + ChainOpening + "a" + text + "\n    .Count());\n";
         }
-        WriteChain();
-        var r10 = AuditBuild("LongRun", "Soft");
-        CleanProject("LongRun");
-        WriteChain();
-        var r10Silenced = AuditBuild("LongRun", "Soft", extra: "-p:NoWarn=LL1011");
-        var r10Warned = Lines(r10.Output).Any(l => l.Contains("Chain.cs(3,", StringComparison.Ordinal)
-            && l.Contains("warning LL1011", StringComparison.Ordinal));
-        var r10Quiet = !r10Silenced.Output.Contains("LL1011", StringComparison.Ordinal);
-        Prove("R10 a run of Concat calls at the bound builds with warning LL1011 at its place, and NoWarn silences it",
-            r10.ExitCode == 0 && r10Warned && r10Silenced.ExitCode == 0 && r10Quiet,
-            $"exit {r10.ExitCode}/{r10Silenced.ExitCode}\n{r10.Output}\n{r10Silenced.Output}");
+        (int ExitCode, string Output) BuildChain(string chain, params string[] extra)
+        {
+            CleanProject("LongRun");
+            Directory.CreateDirectory(Path.Combine(auditRoot, "LongRun/obj"));
+            File.WriteAllText(Path.Combine(auditRoot, "LongRun/obj/Chain.cs"), chain);
+            return AuditBuild("LongRun", "Soft", extra: extra);
+        }
+        bool Warned((int ExitCode, string Output) build)
+        {
+            var warnings = Lines(build.Output)
+                .Where(l => l.Contains("warning LL1011", StringComparison.Ordinal)).ToArray();
+            return warnings.Length > 0
+                && warnings.All(w => w.Contains(chainPlace + ": warning LL1011", StringComparison.Ordinal));
+        }
+        bool NoWarning((int ExitCode, string Output) build) =>
+            !Lines(build.Output).Any(l => l.Contains("LL1011", StringComparison.Ordinal));
+        bool Composed()
+        {
+            var path = Path.Combine(Obj("LongRun"), "linqlite/report.json");
+            using var report = JsonDocument.Parse(File.ReadAllBytes(path));
+            var sites = report.RootElement.GetProperty("queries").EnumerateArray()
+                .Where(q => q.GetProperty("location").ToString().Contains("Chain.cs", StringComparison.Ordinal))
+                .ToArray();
+            return sites.Length == 1 && sites[0].GetProperty("emission").ToString() == "composed";
+        }
+        var (plainFrom, stagedFrom) = (Threshold("PlainFrom"), Threshold("StagedFrom"));
+        var onPlain = BuildChain(Chain(plainFrom, "b"));
+        var onPlainComposed = Composed();
+        var belowPlain = BuildChain(Chain(plainFrom - 1, "b"));
+        var silenced = BuildChain(Chain(plainFrom, "b"), "-p:NoWarn=LL1011");
+        var onStaged = BuildChain(Chain(stagedFrom, "Make()"));
+        var onStagedComposed = Composed();
+        var belowStaged = BuildChain(Chain(stagedFrom - 1, "Make()"));
+        var longest = BuildChain(Chain(3 * plainFrom, "b"));
+        var watch = Stopwatch.StartNew();
+        var stagedLong = BuildChain(Chain(2 * stagedFrom, "Make()"));
+        var stagedLongComposed = Composed();
+        watch.Stop();
+        Prove("R10 a long plain run and a long staged chain warn with LL1011 at the start of the chain, from "
+            + "their threshold on, not below it, and NoWarn silences it",
+            onPlain.ExitCode == 0 && Warned(onPlain) && belowPlain.ExitCode == 0 && NoWarning(belowPlain)
+            && onStaged.ExitCode == 0 && Warned(onStaged) && belowStaged.ExitCode == 0 && NoWarning(belowStaged)
+            && silenced.ExitCode == 0 && !silenced.Output.Contains("LL1011", StringComparison.Ordinal),
+            $"{onPlain.Output}\n{belowPlain.Output}\n{onStaged.Output}\n{belowStaged.Output}\n{silenced.Output}");
+        Prove("R10 the plain run and the staged chain at their thresholds are composed by the real build",
+            onPlainComposed && onStagedComposed, $"plain {onPlainComposed}, staged {onStagedComposed}");
+        Prove("R10 a staged chain of twice its threshold builds composed, with the warning, in bounded time",
+            stagedLong.ExitCode == 0 && Warned(stagedLong) && stagedLongComposed
+            && watch.Elapsed < TimeSpan.FromSeconds(60), $"{watch.Elapsed.TotalSeconds:F1} s\n{stagedLong.Output}");
+        Prove("R10 a chain of three times the plain threshold builds with the warning (the host's trial may leave "
+            + "the member to the old planner)", longest.ExitCode == 0 && Warned(longest), longest.Output);
         var r6 = AuditBuild("OwnType", "Strict");
         Prove("R6 a project's own System.Linq.Enumerable is not flagged", r6.ExitCode == 0 && ReportField("OwnType", "finalAudit") == "complete" && ReportField("OwnType", "finalAuditReferences") == "0", $"exit {r6.ExitCode} finalAudit={ReportField("OwnType", "finalAudit")} refs={ReportField("OwnType", "finalAuditReferences")}\n{r6.Output}");
         // R5: Queryable, ParallelEnumerable and AsyncEnumerable. Source audit under Strict, report under Soft, and the metadata audit on the Soft assembly.

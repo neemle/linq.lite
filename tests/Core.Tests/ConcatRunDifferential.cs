@@ -8,7 +8,7 @@ internal static class ConcatRunDifferential
 
     internal static void LongRunEqualsLinq()
     {
-        foreach (var operands in new[] { 31, 45, ConcatLimit.Most - 1 })
+        foreach (var operands in new[] { 31, 45, ChainWarning.PlainFrom, 2 * ChainWarning.PlainFrom })
             foreach (var terminal in Terminals)
                 foreach (var nulls in new[] { Array.Empty<int>(), [0], [7, 20] })
                 {

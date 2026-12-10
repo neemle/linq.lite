@@ -85,8 +85,6 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             {
                 Staged = IsStaged(spine),
             };
-            if (plan.Staged && ConcatLimit.StagedOperands(plan) >= ConcatLimit.MostStaged)
-                return ConcatLimit.StagedReason;
             units.Add(new PlanUnit(site, plan, [.. Packed(plan, arguments)]));
             return null;
         }
@@ -104,14 +102,12 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             out ExpressionSyntax cursor)
         {
             cursor = root;
-            var concats = 0;
             while (true)
             {
                 cursor = Unparenthesized(cursor);
                 if (!IsChainCall(model, cursor, out var call, out var method) || AtBoundary(root, call, method))
                     return null;
                 spine.Add((call, method));
-                if (method.Name == "Concat" && ++concats >= ConcatLimit.Most) return ConcatLimit.Reason;
                 if (CallReceiver.Of(call, method) is not { } received) return "a call of the chain has no receiver";
                 cursor = received;
             }

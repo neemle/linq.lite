@@ -13,7 +13,7 @@ public sealed partial class ComposerLowering
     internal static string StageName(string methodName, int index) => methodName + "Stage" + (index + 1);
 
     internal IReadOnlyList<(int Parameters, int Delegates)> StageCuts() =>
-        [.. Cuts().Select(cut => (cut.Parameters, cut.Delegates))];
+        program.Chained ? [] : [.. Cuts().Select(cut => (cut.Parameters, cut.Delegates))];
 
     private const int ParameterLimit = 5;
 
@@ -57,6 +57,7 @@ public sealed partial class ComposerLowering
     private IReadOnlyList<CsMethod> Methods(string methodName)
     {
         if (program.Stages.IsEmpty) return [Method(methodName)];
+        if (program.Chained) return [ChainedHelper(methodName)];
         Prepare();
         var state = names.New("state");
         var methods = new List<CsMethod>();
@@ -69,7 +70,7 @@ public sealed partial class ComposerLowering
         var rest = Parameters(from.Parameters, program.Parameters.Length)
             .Concat(Delegates(from.Delegates, int.MaxValue));
         var parameters = StateParameter(state, from).Concat(rest).ToArray();
-        var body = MethodStatements(from.Checks, Deconstruct(state, from));
+        var body = MethodStatements(from.Checks, [Deconstruct(state, from)]);
         methods.Add(Build(methodName, Type(program.Returns), parameters, body.ToArray()));
         return methods;
     }
