@@ -60,7 +60,9 @@ internal static partial class QueryPlanner
     {
         replacement = null; helper = null; reason = "";
         var options = new ReadOptions(InlineLambdas, node => Overrides != null && Overrides.TryGetValue(node, out var text) ? text : null);
-        if (PlanReader.Read(root, model, new SiteId(id), options) is not PlanRead read || read.Set.Units.Length != 1) return false;
+        var planned = PlanReader.Read(root, model, new SiteId(id), options);
+        if (planned is PlanOutOfScope { Why: ConcatLimit.Reason }) return Refuse(root);
+        if (planned is not PlanRead read || read.Set.Units.Length != 1) return false;
         var unit = read.Set.Outer;
         var outcome = SiteCompiler.Compile(unit.Plan);
         ChainField = outcome.Evidence.ChainText;
@@ -86,6 +88,13 @@ internal static partial class QueryPlanner
         Composed = true;
         ComposedSites++;
         return true;
+    }
+
+    private static bool Refuse(InvocationExpressionSyntax root)
+    {
+        var place = root.GetLocation().GetLineSpan();
+        Console.Error.WriteLine($"warning LL1011: {place}: {ConcatLimit.Reason}; the site is left to the old planner");
+        return false;
     }
 
     private static string StagedCall(EmittedQuery emitted, string callee, IReadOnlyList<string> texts)

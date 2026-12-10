@@ -20,6 +20,8 @@ internal static class ConcatChecks
         ("rule R1: the operands of a site evaluated in place meet the checks of the calls in front of them as in "
             + "System.Linq: a null or throwing operand stops the later operands from being evaluated",
             StageOrderTests.EqualsLinq),
+        ("a flat run of Concat calls beyond the old limit equals System.Linq in answer and order, up to the bound",
+            ConcatRunDifferential.LongRunEqualsLinq),
         ("a run of Concat calls is refused from the limit on and accepted below it, at the rule itself",
             ConcatLimitTests.Boundary),
     ];

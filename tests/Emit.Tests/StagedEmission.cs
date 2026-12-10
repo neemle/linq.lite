@@ -16,6 +16,8 @@ internal static class StagedEmission
     {
         public int Count => Shape.Length + 1 + (Terminal == "ElementAt" ? 1 : 0);
 
+        public string Wrap(string call) => Terminal == "ToArray" ? $"Fold({call})" : call;
+
         public bool IsArray(int place) => place == 0 || (place <= Shape.Length && Shape[place - 1] == 'c');
 
         public string Operand(int place) => (IsArray(place) ? "Operand" : "Value") + $"(states, {place})";
@@ -53,15 +55,39 @@ internal static class StagedEmission
         _ => builder.DefaultIfEmpty(true),
     };
 
-    private static Program Program(Site site)
+    public static void AtTheBound(MetadataReference[] references)
+    {
+        foreach (var operands in new[] { 6, 9, 30, ConcatLimit.Most - 1 })
+        {
+            var site = new Site(new string('c', operands - 1), "ToArray");
+            var query = LinqLiteEmitter.BuildHelper(Program(site, staged: false), "Query1", EmitOptions.Default);
+            Harness.Require(query.Succeeded, string.Join("; ", query.Diagnostics.Select(d => d.Message)));
+            var run = Load(query, site, references);
+            string[] states = [.. Enumerable.Repeat("value", site.Count)];
+            Harness.Require(run("Linq", states) == run("Site", states), $"a run of {operands} operands differs");
+        }
+        var builder = PlanBuilder.From(new ArraySource(new ElementType("int")));
+        for (var i = 0; i < ConcatLimit.Most; i++) builder.Concat(new ArraySource(new ElementType("int")));
+        var beyond = SiteCompiler.Compile(builder.ToArray());
+        Harness.Require(beyond is OutOfScope { Why: ConcatLimit.Reason }, "a run beyond the bound was not declined");
+    }
+
+    private static Program Program(Site site, bool staged = true)
     {
         var builder = PlanBuilder.From(new ArraySource(new ElementType("int")));
         foreach (var call in site.Shape) _ = Call(builder, call);
-        var plan = (site.Terminal == "Count" ? builder.Count() : builder.ElementAt()) with { Staged = true };
+        var plan = Terminal(builder, site.Terminal) with { Staged = staged };
         var outcome = SiteCompiler.Compile(plan);
         Harness.Require(outcome is Compiled, "the site " + site.Shape + " was not compiled");
         return ((Compiled)outcome).Program;
     }
+
+    private static QueryPlan Terminal(PlanBuilder builder, string terminal) => terminal switch
+    {
+        "Count" => builder.Count(),
+        "ToArray" => builder.ToArray(),
+        _ => builder.ElementAt(),
+    };
 
     private static IEnumerable<string[]> Combinations(int count)
     {
@@ -84,7 +110,7 @@ internal static class StagedEmission
             consumed = stage.Parameters;
         }
         var callee = "global::" + LinqLiteEmitter.HelperClassName + ".Query1";
-        return callee + "(" + Join(state, Arguments(consumed, site.Count)) + ")";
+        return site.Wrap(callee + "(" + Join(state, Arguments(consumed, site.Count)) + ")");
     }
 
     private static string Oracle(Site site)
@@ -98,7 +124,12 @@ internal static class StagedEmission
                 'P' => $".Prepend({site.Operand(i)})",
                 _ => $".DefaultIfEmpty({site.Operand(i)})",
             };
-        return chain + (site.Terminal == "Count" ? ".Count()" : $".ElementAt({site.Operand(site.Count - 1)})");
+        return site.Terminal switch
+        {
+            "Count" => chain + ".Count()",
+            "ToArray" => $"Fold({chain}.ToArray())",
+            _ => chain + $".ElementAt({site.Operand(site.Count - 1)})",
+        };
     }
 
     private const string Entry = """
@@ -118,6 +149,8 @@ internal static class StagedEmission
                 Trace.Add("operand" + place);
                 return states[place] == "throws" ? throw new System.InvalidCastException() : place;
             }
+
+            private static int Fold(int[] array) => array.Aggregate(17, (hash, x) => hash * 31 + x);
 
             private static string Outcome(System.Func<int> run)
             {
