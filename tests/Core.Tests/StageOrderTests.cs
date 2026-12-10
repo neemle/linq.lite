@@ -51,6 +51,18 @@ internal static class StageOrderTests
         return program;
     }
 
+    internal static void PlainOperandsJoinTheStage()
+    {
+        var element = new ElementType("int");
+        var builder = PlanBuilder.From(new ArraySource(element));
+        for (var i = 1; i < 30; i++) builder.Concat(new ArraySource(element), plain: true);
+        var outcome = SiteCompiler.Compile(builder.ElementAt() with { Staged = true });
+        Harness.Require(outcome is Compiled, "the site was not compiled");
+        var program = ((Compiled)outcome).Program;
+        RequireWithinFive(program);
+        Harness.Require(program.Stages.Length <= 8, $"{program.Stages.Length} stages for operands that need none");
+    }
+
     internal static void RequireWithinFive(Program program)
     {
         var from = 0;

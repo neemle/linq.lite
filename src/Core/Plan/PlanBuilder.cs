@@ -49,8 +49,8 @@ public sealed class PlanBuilder
     /// <summary>`DefaultIfEmpty()` or `DefaultIfEmpty(defaultValue)`.</summary>
     public PlanBuilder DefaultIfEmpty(bool withValue = false) => Add(new DefaultIfEmptyOp(withValue ? new ValueSlot("element" + elements++, element) : null));
 
-    public PlanBuilder Concat(Source second) =>
-        Add(new ConcatOp(new ValueSlot("operand" + elements++, element), second));
+    public PlanBuilder Concat(Source second, bool plain = false) =>
+        Add(new ConcatOp(new ValueSlot("operand" + elements++, element, plain), second));
 
     private PlanBuilder Add(Operator op)
     {

@@ -116,14 +116,17 @@ public static class SiteCompiler
         return [.. checks];
     }
 
-    private static Parameter? OperandOf(AnswerContext context, Operator op) => op switch
+    private static ValueSlot? ValueOf(Operator op) => op switch
     {
-        ConcatOp concat => context.ParameterOf(concat.Second),
-        AppendOp append => context.ParameterOf(append.Element),
-        PrependOp prepend => context.ParameterOf(prepend.Element),
-        DefaultIfEmptyOp { Default: { } fallback } => context.ParameterOf(fallback),
+        ConcatOp concat => concat.Second,
+        AppendOp append => append.Element,
+        PrependOp prepend => prepend.Element,
+        DefaultIfEmptyOp { Default: { } fallback } => fallback,
         _ => null,
     };
+
+    private static Parameter? OperandOf(AnswerContext context, Operator op) =>
+        ValueOf(op) is { Plain: false } value ? context.ParameterOf(value) : null;
 
     private static ImmutableArray<ProgramStage> Stages(List<(Parameter? Parameter, int Checks)> marks)
     {

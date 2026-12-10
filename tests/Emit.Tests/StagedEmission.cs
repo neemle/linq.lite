@@ -47,9 +47,9 @@ internal static class StagedEmission
         Harness.Require(found.Count == 0, string.Join(Environment.NewLine, found));
     }
 
-    private static PlanBuilder Call(PlanBuilder builder, char call) => call switch
+    private static PlanBuilder Call(PlanBuilder builder, char call, bool plain) => call switch
     {
-        'c' => builder.Concat(new ArraySource(new ElementType("int"))),
+        'c' => builder.Concat(new ArraySource(new ElementType("int")), plain),
         'A' => builder.Append(),
         'P' => builder.Prepend(),
         _ => builder.DefaultIfEmpty(true),
@@ -57,14 +57,18 @@ internal static class StagedEmission
 
     public static void AtTheBound(MetadataReference[] references)
     {
-        foreach (var operands in new[] { 6, 9, 30, ConcatLimit.Most - 1 })
+        (int Operands, string Terminal)[] runs =
+            [(6, "ToArray"), (9, "ElementAt"), (30, "ToArray"), (30, "ElementAt"), (ConcatLimit.Most - 1, "ToArray")];
+        foreach (var (operands, terminal) in runs)
         {
-            var site = new Site(new string('c', operands - 1), "ToArray");
-            var query = LinqLiteEmitter.BuildHelper(Program(site, staged: false), "Query1", EmitOptions.Default);
+            var site = new Site(new string('c', operands - 1), terminal);
+            var program = Program(site, staged: terminal == "ElementAt", plain: true);
+            var query = LinqLiteEmitter.BuildHelper(program, "Query1", EmitOptions.Default);
             Harness.Require(query.Succeeded, string.Join("; ", query.Diagnostics.Select(d => d.Message)));
             var run = Load(query, site, references);
             string[] states = [.. Enumerable.Repeat("value", site.Count)];
-            Harness.Require(run("Linq", states) == run("Site", states), $"a run of {operands} operands differs");
+            var same = run("Linq", states) == run("Site", states);
+            Harness.Require(same, $"a run of {operands} operands, {terminal}, differs");
         }
         var builder = PlanBuilder.From(new ArraySource(new ElementType("int")));
         for (var i = 0; i < ConcatLimit.Most; i++) builder.Concat(new ArraySource(new ElementType("int")));
@@ -72,10 +76,11 @@ internal static class StagedEmission
         Harness.Require(beyond is OutOfScope { Why: ConcatLimit.Reason }, "a run beyond the bound was not declined");
     }
 
-    private static Program Program(Site site, bool staged = true)
+
+    private static Program Program(Site site, bool staged = true, bool plain = false)
     {
         var builder = PlanBuilder.From(new ArraySource(new ElementType("int")));
-        foreach (var call in site.Shape) _ = Call(builder, call);
+        foreach (var call in site.Shape) _ = Call(builder, call, plain);
         var plan = Terminal(builder, site.Terminal) with { Staged = staged };
         var outcome = SiteCompiler.Compile(plan);
         Harness.Require(outcome is Compiled, "the site " + site.Shape + " was not compiled");

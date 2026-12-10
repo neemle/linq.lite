@@ -10,7 +10,7 @@ internal static class StageChunks
     internal static ImmutableArray<ProgramStage> Of(Program program)
     {
         var total = program.Parameters.Length;
-        if (program.Stages.IsEmpty && total <= Limit) return program.Stages;
+        if (program.Stages.IsEmpty) return program.Stages;
         var stages = new List<ProgramStage>();
         var from = 0;
         var checks = 0;

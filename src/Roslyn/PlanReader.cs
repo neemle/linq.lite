@@ -222,7 +222,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
                 return Fail<Operator>("the type of the operand of Concat cannot be named from the helper");
             var element = types.Element(method.TypeArguments[0]);
             callArguments.Add(new TextArgument(expression.ToString()));
-            var slot = new ValueSlot("operand" + appended++, element);
+            var slot = new ValueSlot("operand" + appended++, element, InPlaceFree(expression));
             return new ConcatOp(slot, ClassOf(type, element, types));
         }
 
@@ -250,10 +250,17 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
 
         private Operator? ReadStage(
             InvocationExpressionSyntax call, IMethodSymbol method, LambdaSlots slots, TypeCatalog types,
-            List<CallArgument> callArguments) =>
-            method.Name == "Concat"
+            List<CallArgument> callArguments)
+        {
+            if (ArgumentsOf(call, method).Any(a => a.Expression is not LambdaExpressionSyntax && HasDynamic(a.Expression)))
+                return Fail<Operator>("an argument holds a dynamic value, which the generated source must not hold");
+            return method.Name == "Concat"
                 ? ReadConcat(call, method, ArgumentsOf(call, method).ToList(), types, callArguments)
                 : ReadOperator(call, method, slots, types, callArguments);
+        }
+
+        private bool HasDynamic(ExpressionSyntax expression) => expression.DescendantNodesAndSelf()
+            .OfType<ExpressionSyntax>().Any(node => model.GetTypeInfo(node).Type is { TypeKind: TypeKind.Dynamic });
 
         private Operator? ReadOperator(InvocationExpressionSyntax call, IMethodSymbol method, LambdaSlots slots, TypeCatalog types, List<CallArgument> callArguments)
         {
@@ -264,13 +271,16 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
                 if (arguments.Count > 1 || arguments.Any(a => a.NameColon != null || a.RefKindKeyword.RawKind != 0)) return Fail<Operator>("the argument of DefaultIfEmpty is not one plain value");
                 if (arguments.Count == 0) return new DefaultIfEmptyOp(null);
                 callArguments.Add(new TextArgument(arguments[0].Expression.ToString()));
-                return new DefaultIfEmptyOp(new ValueSlot("element" + appended++, types.Element(method.TypeArguments[0])));
+                var element = types.Element(method.TypeArguments[0]);
+                var plain = InPlaceFree(arguments[0].Expression);
+                return new DefaultIfEmptyOp(new ValueSlot("element" + appended++, element, plain));
             }
             if (method.Name is "Append" or "Prepend")
             {
                 if (arguments.Count != 1 || arguments[0].NameColon != null || arguments[0].RefKindKeyword.RawKind != 0) return Fail<Operator>($"the argument of {method.Name} is not one plain value");
                 callArguments.Add(new TextArgument(arguments[0].Expression.ToString()));
-                var value = new ValueSlot("element" + appended++, types.Element(method.TypeArguments[0]));
+                var element = types.Element(method.TypeArguments[0]);
+                var value = new ValueSlot("element" + appended++, element, InPlaceFree(arguments[0].Expression));
                 return method.Name == "Append" ? new AppendOp(value) : new PrependOp(value);
             }
             var parameters = ParametersOf(method);

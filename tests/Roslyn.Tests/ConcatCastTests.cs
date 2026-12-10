@@ -16,8 +16,8 @@ internal static class ConcatCastTests
     [
         ("an operand behind a Concat is the argument as written, a cast that can fail or convert included",
             () => RequireArgument("a.Concat(b).Concat((int[])cv).Count()", "(int[])cv")),
-        ("a dynamic value is declined as the operand of a Concat behind a Concat",
-            () => RequireDeclined("a.Concat(b).Concat(d).Count()")),
+        ("an argument that holds a dynamic value anywhere is declined, whatever its static type",
+            () => RequireDeclined("a.Concat(b).Concat(new int[] { d }).Count()")),
     ];
 
     private static PlanOutcome Read(string call, string generic = "", string parameters = "", string where = "")

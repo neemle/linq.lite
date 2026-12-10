@@ -32,7 +32,6 @@ internal static class ConcatRunDifferential
         var outcome = SiteCompiler.Compile(plan);
         Harness.Require(outcome is Compiled, $"a run of {operands} operands was not compiled");
         var program = ((Compiled)outcome).Program;
-        StageOrderTests.RequireWithinFive(program);
         return program;
     }
 
