@@ -17,7 +17,7 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
         return op is null && terminal is null ? null : new LinqCall(method, op, terminal);
     }
 
-    private static bool IsEnumerable(INamedTypeSymbol type) =>
+    internal static bool IsEnumerable(INamedTypeSymbol type) =>
         type is { Name: "Enumerable", ContainingNamespace: { Name: "Linq", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } }
         && type.ContainingAssembly.Name == "System.Linq";
 
