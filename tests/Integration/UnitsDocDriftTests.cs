@@ -22,6 +22,18 @@ public sealed class UnitsDocDriftTests
     }
 
     [Fact]
+    public void EveryRefusalReasonIsDocumentedAndEveryDocumentedReasonExists()
+    {
+        var text = File.ReadAllText(Path.Combine(RepoRoot.Find(), "docs", "units.md"));
+        var documented = text[text.IndexOf("## Support check", StringComparison.Ordinal)..].Split('\n')
+            .Where(line => line.StartsWith("- `", StringComparison.Ordinal))
+            .Select(line => line[3..line.IndexOf('`', 3)])
+            .ToList();
+
+        Assert.Equal(Enum.GetNames<RefusalReason>().Order(), documented.Order());
+    }
+
+    [Fact]
     public void EmitProjectReferencesNoCompilerPlatformAssembly()
     {
         var references = typeof(ChainPlan).Assembly.GetReferencedAssemblies();

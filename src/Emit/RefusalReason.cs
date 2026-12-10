@@ -6,4 +6,7 @@ public enum RefusalReason
     LinkOutsideUnitTable,
     NoTerminal,
     QuerySyntax,
+    RootElementNotSupported,
+    TerminalNotEmitted,
+    GenericPlanNotEmitted,
 }

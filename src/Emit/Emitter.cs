@@ -1,3 +1,4 @@
+using System;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -14,9 +15,16 @@ public static class Emitter
 
     internal const CsLanguageVersion Version = CsLanguageVersion.CSharp14;
 
+    public static FoldResult Check(ChainPlan plan) => PlanSupport.Evaluate(plan);
+
     public static CsDocument Emit(ChainPlan plan)
     {
-        PlanSupport.Check(plan);
+        var support = Check(plan);
+        if (!support.Accepted)
+        {
+            throw Refusal(support);
+        }
+
         var shape = new ChainShape(plan);
         return NodeFactory.Document(
             Version,
@@ -24,6 +32,14 @@ public static class Emitter
             ["System", "System.Collections", "System.Collections.Generic", "System.Runtime.CompilerServices"],
             NodeFactory.Namespace(LocationAttribute.Namespace, LocationAttribute.Declaration()),
             NodeFactory.Namespace(GeneratedNamespace, CarrierBuilder.Build(shape), Interceptors(shape)));
+    }
+
+    private static Exception Refusal(FoldResult support)
+    {
+        var message = "The plan is refused: " + support.Refusal + " at link " + support.FailingLink + ".";
+        return support.Refusal is RefusalReason.TerminalNotEmitted or RefusalReason.GenericPlanNotEmitted
+            ? new NotSupportedException(message)
+            : new ArgumentException(message, "plan");
     }
 
     private static CsTypeDeclaration Interceptors(ChainShape shape)

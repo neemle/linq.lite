@@ -32,4 +32,18 @@ Cells name the next state, `no unit`, or the terminal answer.
 
 `Emitter.Emit` turns a plan into one Composer document: a file-local static class with one interceptor per link, one file-local carrier class that moves the root and the arguments from the first link to the terminal, and the file-local `InterceptsLocationAttribute`. The terminal runs one fused loop over the array: a where step skips the element, a select step feeds the next step, and Count adds one (checked) while Sum adds the value (checked). Count still calls the last selector, as the reference does.
 
-Only Count and Sum over `int` are emitted; ToList is not yet. A plan with type parameters is emitted only for where stages over one type parameter with Count, because an interceptor of a generic call can name nothing but its own type parameters. Anything else is rejected by the emitter with an exception that names the cause.
+Only Count and Sum over `int` are emitted; ToList is not yet. A plan with type parameters is emitted only for where stages over one type parameter with Count, because an interceptor of a generic call can name nothing but its own type parameters. Anything else is refused by `Emitter.Check`, and `Emitter.Emit` throws for it with a message that names the reason and the failing link.
+
+## Support check
+
+`Emitter.Check` is the one public check of a whole plan. It returns a `FoldResult`: the final state when the plan is accepted, otherwise a refusal reason and the failing link. `Emitter.Emit` calls the same check and throws only for a plan the check refused, so the front end and the emitter cannot disagree; the front end calls the check on every plan and never relies on an exception.
+
+The failing link is the zero-based index of the operator that is refused. The terminal is the link after the last operator (its index is the number of operators). A refusal about the root itself has the failing link -1.
+
+- `RootTypeNotSupported`: reserved for a root kind outside `T[]`.
+- `LinkOutsideUnitTable`: an operator or a terminal has no unit for the state before it; the failing link is that link.
+- `NoTerminal`: reserved for an unterminated chain; the failing link is the terminal position.
+- `QuerySyntax`: reserved for a query-syntax expression.
+- `RootElementNotSupported`: the root element type cannot be carried (tuple syntax, or a multi-dimensional array); the failing link is -1.
+- `TerminalNotEmitted`: the terminal has a unit but no emission yet (ToList, or Sum over a type other than `int`); the failing link is the terminal.
+- `GenericPlanNotEmitted`: a plan with type parameters is not Where stages over one type parameter with Count; the failing link is the first operator other than Where, else -1.
