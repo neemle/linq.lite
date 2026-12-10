@@ -10,20 +10,27 @@ internal static class ConcatRunDifferential
     {
         foreach (var operands in new[] { 31, 45, ConcatLimit.Most - 1 })
             foreach (var terminal in Terminals)
-            {
-                var program = Compiled(operands, terminal);
-                var data = Enumerable.Range(0, operands)
-                    .Select(i => i % 3 == 0 ? Array.Empty<int>() : new[] { i, -i }).ToArray();
-                var chain = data.Skip(1).Aggregate((IEnumerable<int>)data[0], (left, right) => left.Concat(right));
-                var expected = RulesDifferential.Answer(() => Describe(Terminal(chain, terminal)), []);
-                var run = new Interpreter(program, [.. data], (_, _) => null);
-                var actual = RulesDifferential.Answer(() => Describe(run.Run()), []);
-                var site = $"{operands} operands, {terminal}";
-                Harness.Require(expected == actual, $"{site}: linq {expected} / program {actual}");
-            }
+                foreach (var nulls in new[] { Array.Empty<int>(), [0], [7, 20] })
+                {
+                    var (program, packed) = Compiled(operands, terminal);
+                    var taken = program.Parameters.Length;
+                    Harness.Require(taken <= PackedRun.ParameterLimit, $"a program of {taken} parameters");
+                    var data = Enumerable.Range(0, operands)
+                        .Select(i => nulls.Contains(i) ? null! : i % 3 == 0 ? Array.Empty<int>() : new[] { i, -i })
+                        .ToArray();
+                    var expected = RulesDifferential.Answer(() => Describe(Terminal(Chain(data), terminal)), []);
+                    object?[] arguments = packed ? [data] : [.. data];
+                    var run = new Interpreter(program, arguments, (_, _) => null);
+                    var actual = RulesDifferential.Answer(() => Describe(run.Run()), []);
+                    var site = $"{operands} operands, {terminal}, nulls {string.Join("/", nulls)}";
+                    Harness.Require(expected == actual, $"{site}: linq {expected} / program {actual}");
+                }
     }
 
-    private static Program Compiled(int operands, string terminal)
+    private static IEnumerable<int> Chain(int[][] data) =>
+        data.Skip(1).Aggregate((IEnumerable<int>)data[0], (left, right) => left.Concat(right));
+
+    private static (Program Program, bool Packed) Compiled(int operands, string terminal)
     {
         var element = new ElementType("int");
         var builder = PlanBuilder.From(new ArraySource(element));
@@ -31,8 +38,7 @@ internal static class ConcatRunDifferential
         var plan = terminal switch { "ToArray" => builder.ToArray(), "Count" => builder.Count(), _ => builder.Last() };
         var outcome = SiteCompiler.Compile(plan);
         Harness.Require(outcome is Compiled, $"a run of {operands} operands was not compiled");
-        var program = ((Compiled)outcome).Program;
-        return program;
+        return (((Compiled)outcome).Program, PackedRun.Applies(plan));
     }
 
     private static object Terminal(IEnumerable<int> chain, string terminal) => terminal switch

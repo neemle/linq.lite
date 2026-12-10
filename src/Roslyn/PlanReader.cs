@@ -85,8 +85,17 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             {
                 Staged = IsStaged(spine),
             };
-            units.Add(new PlanUnit(site, plan, [.. arguments]));
+            units.Add(new PlanUnit(site, plan, [.. Packed(plan, arguments)]));
             return null;
+        }
+
+        private static List<CallArgument> Packed(QueryPlan plan, List<CallArgument> arguments)
+        {
+            var parts = 1 + plan.Operators.Length;
+            if (!PackedRun.Applies(plan) || arguments.Take(parts).Any(a => a is not TextArgument)) return arguments;
+            var texts = arguments.Take(parts).Select(a => ((TextArgument)a).Text);
+            var array = $"new {PackedRun.ArrayType(plan.Source.Element.Display)} {{ {string.Join(", ", texts)} }}";
+            return [new TextArgument(array), .. arguments.Skip(parts)];
         }
 
         private string? Walk(

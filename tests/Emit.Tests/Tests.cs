@@ -324,6 +324,11 @@ internal static class Tests
         }
         var text = LinqLiteEmitter.RenderHelpers(queries, Options);
         var tree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(text);
+        var comments = tree.GetRoot().DescendantTrivia().Count(t =>
+            Microsoft.CodeAnalysis.CSharp.CSharpExtensions.Kind(t)
+                is Microsoft.CodeAnalysis.CSharp.SyntaxKind.SingleLineCommentTrivia
+                or Microsoft.CodeAnalysis.CSharp.SyntaxKind.MultiLineCommentTrivia);
+        Harness.Require(comments == 0, $"{comments} comments in the generated helpers");
         var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("probe", [tree], References,
             new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: context));
         var problems = compilation.GetDiagnostics().Where(d => d.Severity >= Microsoft.CodeAnalysis.DiagnosticSeverity.Warning).ToArray();
