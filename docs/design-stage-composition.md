@@ -1545,16 +1545,26 @@ the state that the earlier stage returned and the operand expressions of its own
 the parameters of the BCL method (so a conversion happens where the BCL converts it), performs the checks of its own
 calls in call order (the source, then each lambda, then `second`), and returns what the later stages need (the
 receiver and the delegates that were passed as variables, as a `ValueTuple`: a struct, no allocation, no delegate, no
-thunk). The last method is the terminal program as it is today. A stage is added only where an operand expression
-follows a call that has a check, and a literal or a read of a local or parameter that needs no conversion stays an
-argument of the stage that follows it without a stage of its own (reading a variable cannot throw and the checks run
-no user code; the closed set is the literal and the local with the identity conversion, and it grows by nothing).
-Nothing is moved, so there is no purity, conversion, dynamic, initializer or lazy-chain analysis for the compiler to
-get wrong: a cast that throws, a set that hashes, an extension `Add`, a lazy chain, a dynamic value, are evaluated by
-C# where C# evaluates them. The obstacle that one might expect, a method that must return two values or an operand
-that cannot be passed, does not exist for sources that are `IEnumerable<T>`; a ref struct is not an operand of LINQ.
-The measured risk is the instruction count of the extra calls: the stage methods carry `AggressiveInlining`, and the
-benchmark acceptance below (ratio at most 1.00 on bytes and `Ir`) is what decides, per cell.
+thunk). The last method is the terminal program as it is today. Operands are evaluated in the order of the source,
+always, and never reordered among themselves; what moves relative to an operand is only a check, which runs no user
+code and writes no variable, so the order of the operands is not observable through it. A stage is added only where an
+operand expression follows a call that has a check; an operand that has no effect and no conversion (a literal, or a
+local or parameter of the exact type) is an argument of the next stage in its place in the argument list, after every
+operand that precedes it in the source and before every operand that follows it, so that
+`a.Concat(b).Concat(ChangeB())` reads `b` before `ChangeB` runs. The arguments of a call are passed in the order of
+the source: a call that names its arguments out of the order of its parameters (`Enumerable.Concat(second: x, first:
+y)`) is declined by the front, which is the one rule for named arguments (the bound conversions follow the parameters,
+the evaluation follows the source). A stage has at most five parameters (rule 301 holds for generated code): the state
+of the earlier stage is one parameter and the operands of the call are the others, up to four; a call or a run with
+more operands is emitted as further stages, one per group of four, in source order; the terminal method takes the
+state and the terminal arguments. The generated code carries no comment (302.5): the rationale is in the tests and in
+the record of this item. Nothing is moved, so there is no purity, conversion, dynamic, initializer or lazy-chain
+analysis for the compiler to get wrong: a cast that throws, a set that hashes, an extension `Add`, a lazy chain, a
+dynamic value, are evaluated by C# where C# evaluates them. The obstacle that one might expect, a method that must
+return two values or an operand that cannot be passed, does not exist for sources that are `IEnumerable<T>`; a ref
+struct is not an operand of LINQ. The measured risk is the instruction count of the extra calls: the stage methods
+carry `AggressiveInlining`, and the benchmark acceptance below (ratio at most 1.00 on bytes and `Ir`) is what decides,
+per cell.
 
 (b) What this pull request deletes, and what stays. Deleted: for the sites that the front reads, the whole admission
 of operands that move: `ConcatOperands.Admitted`, `Deferred`, `DeferredRead`, `IsReadWithAs`, `MovesEarly`,
@@ -1579,15 +1589,21 @@ runtime is not written.
 
 - R1, the order of evaluation and checks. The chain is evaluated and checked in the order of `System.Linq`: the
   receiver, the checks of each call (the source, the lambdas, then `second` of `Concat`), the operand of the next
-  call, and the terminal arguments last. Lives in `SiteCompiler.Declare` and the emission of the stages
-  (`EmittedQuery` gets the stage methods, `docs/emitter-api.md` contract 2). Rule test: Core.Tests builds a plan with
-  traced operand expressions and checks that the interpreter of the stages and `System.Linq` produce the same trace of
-  operands and checks, with a null source, a null lambda and a null `second` (the `ConcatOrder` check that exists,
-  widened to the stages). Differential row: the reviewer's site `a.Where(x => true).Concat(new HashSet<Key> { key
-  }.Where(x => true)).ToArray()` with a null `a` and a key that logs in `GetHashCode`, which stands for every shape of
-  S1 and S2 at once. Mutant: an operand evaluated before the checks of the calls in front of it. This is also the
-  cause of P1 of the review of S2 (`ToList` of a lead plus a null operand: the old arm built the list before the
-  checks). BCL tests: `ConcatTests.FirstNull`, `SecondNull`.
+  call, and the terminal arguments last, with the operands in the order of the source and the conversions where the
+  BCL converts. Lives in `SiteCompiler.Declare` and the emission of the stages (`EmittedQuery` gets the stage methods,
+  `docs/emitter-api.md` contract 2). This is also the cause of P1 of the review of S2 (`ToList` of a lead plus a null
+  operand: the old arm built the list before the checks). Rule test, at the boundary of the emission: Emit.Tests
+  lowers a plan to the stage methods, compiles the emitted site with Roslyn, runs it, and compares the trace of the
+  operands and the checks, the exception and its `ParamName` with `System.Linq` on the same operands. The inputs of
+  the one test are the causes of the order: a null source, a null lambda variable and a null `second` each behind an
+  operand with a logging expression; an operand whose conversion throws (`(int[])o`); a set whose `GetHashCode` logs;
+  a local that a later operand changes (`a.Concat(b).Concat(ChangeB())`, which must read the old `b`); and the named
+  arguments in another order than the parameters, which the front declines, so the site is the BCL call. Differential
+  row: the reviewer's site `a.Where(x => true).Concat(new HashSet<Key> { key }.Where(x => true)).ToArray()` with a
+  null `a` and a key that logs in `GetHashCode`. Mutants of the emitter: an operand evaluated before the checks of the
+  calls in front of it; a local read after a later operand; the stages in the order of the parameters. The rows of S1
+  and S2 that pin the old admission stay until the mutants of the emitter are red, and go in the commit that shows
+  that. BCL tests: `ConcatTests.FirstNull`, `SecondNull`.
 - R2, the construction of `Concat`. `Concat.cs` returns `second` when `first` is an empty array and `first` when
   `second` is one (`IsEmptyArray`); `Where` and `Select` over an empty array return the empty array; no other source
   does. A run-time test of the length of an array decides between three programs: the lead dropped (the terminal runs
@@ -1610,47 +1626,60 @@ runtime is not written.
   `VerifyEquals`, `ForcedToEnumeratorDoesntEnumerate`, `CountOfConcatIteratorShouldThrowExceptionOnIntegerOverflow`
   (the `checked` sum).
 
-- R4, the copy. `ToArray` of `Concat2Iterator` reads `second.Count` first, enumerates the lead into the builder,
-  allocates `checked(builder.Count + secondCount)`, copies the builder to the front and `second.CopyTo` to the end (a
-  fresh array even for length 0); `ToList` (`ConcatIterator.ToList`) takes the cheap count as capacity (-1 at once for
-  a Where lead) and adds the lead item by item, then `second` as a collection. Lives in `ConcatCopies` and
-  `ConcatStream`. Rule test: Core.Tests, the order of the reads and the capacity of the list against the trace and
-  `List.Capacity` of `System.Linq`. Differential row: `a.Where(p).Concat(b).ToList()` with `second` that grows in the
-  predicate, and its capacity. Mutant: `second.Count` read after the lead. BCL tests:
-  `ConcatTests.CollectionInterleavedWithLazyEnumerables_ToArray` with `GetToArrayDataSources`.
-
+- R4, the copy, per terminal and per branch of `Concat.SpeedOpt.cs`. `ToArray` of `Concat2Iterator` has four branches
+  by what the parts are. Both are collections: `firstCollection.Count`, a new array of the checked sum, two `CopyTo`.
+  Only the first is: its count first, the second added to a builder, the array allocated from the sum, copied. Only
+  the second is (the lead of `Where` and `Select` over an array or a list): `second.Count` is read first, then the
+  lead is enumerated into the builder, then the array of `checked(builder.Count + secondCount)` is allocated, the
+  builder copied to the front and `second.CopyTo` to the end; a fresh array even for length 0. Neither is: the builder
+  over both. `ToList` (`ConcatIterator.ToList`) reads `GetCount(true)` first: -1 at once for a Where lead (the list is
+  then `new List<T>()`, the lead is added item by item, then `second` as a collection: `Count`, then `CopyTo`), the
+  checked sum of the cheap counts for a Select lead (the list is created with that capacity, which reads
+  `second.Count` before the lead is walked, and the second count is read again when `second` is added). Lives in
+  `ConcatCopies` and `ConcatStream`. Rule test: Core.Tests, per branch, the order of the reads against a traced lead
+  and a traced `second`, and `List.Capacity` of the result. Differential rows, one per terminal and each on the branch
+  that its mutant inverts: `ToArray` over a Where lead whose predicate appends to `second` (the second count read
+  before the lead is walked: the array is shorter than the list that `second` has become); `ToList` over a Select lead
+  whose selector appends to `second` (the capacity is the sum of the counts read before the lead is walked). Mutants:
+  for `ToArray`, `second.Count` read after the lead; for `ToList`, the capacity taken from counts read after the lead.
+  BCL tests: `ConcatTests.CollectionInterleavedWithLazyEnumerables_ToArray` with `GetToArrayDataSources`,
+  `VerifyEquals`.
 - R5, the enumerator walk. `LongCount` and any terminal that falls back to enumeration walk `Concat.MoveNext`: the
   lead is the enumerator itself (it disposes what it holds when it ends), the next part replaces it, a part left early
-  is disposed once, a `Dispose` that throws leaves the old enumerator to be disposed again. Lives in `ConcatStream`.
-  Rule test: Core.Tests, the trace of `GetEnumerator`, `MoveNext` and `Dispose` for a sealed `IList<T>` lead.
-  Differential row: `LongCount` over a sealed user list lead that logs its disposal. Mutant: the double disposal
-  dropped. BCL tests: none pins it; it is read from `Concat.cs` 231 to 264 and `Iterator.cs`.
-
+  is disposed once, and a `Dispose` that throws leaves the old enumerator held, so the disposal of the Concat disposes
+  it again. Lives in `ConcatStream`. Rule test: Core.Tests, the trace of `GetEnumerator`, `MoveNext` and `Dispose` for
+  a sealed `IList<T>` lead whose enumerator throws on its first `Dispose` and logs the later ones, against the same
+  trace of `System.Linq` and the same exception. Differential row: `LongCount` over that lead concatenated with an
+  array, with the exception and the whole trace compared. Mutant: the second disposal dropped (only the throwing input
+  reaches it). BCL tests: none pins it; it is read from `Concat.cs` 231 to 264 and `Iterator.cs`.
 - R6, the window clamp of `CopyTo` (cause C3). Not in this pull request: it belongs to the window leads of row 4,
   which replaces `WindowConcatTerminals`.
 
 - R7, the flat run (S4, LINQ-149). A run of N `Concat` calls is one `ConcatNIterator` over N operands
   (`ConcatIterator.Concat` flattens), so `ConcatLimit.Most` is not a semantic limit: the fold of the operands is
-  linear in N and loops over an array of live views. Rule: the read of the run is one iterative pass over the calls,
-  there is no per-call guard to repeat now that the operands are not moved, and the limit becomes one safety bound
-  derived from the parameter count of the stage and terminal methods, beyond which the site falls back with a warning
-  that names the site and the reason (suppressible, not an error; a new reporting path in the host next to the
-  fallback reasons). Rule test: Core.Tests, a run of N operands, N beyond the old limit, equals the `System.Linq`
-  answer and trace, and a run at the bound plus one is declined with the reason. Differential row: a run of the length
-  of the BCL stack-overflow tests. Mutant: an operand dropped or reordered at the seam of the bound. Benchmark rows:
-  runs of four, thirty and sixty at most 1.00 on bytes and `Ir`. BCL tests: `ConcatTests.ManyConcats`,
+  linear in N and loops over an array of live views. The run is emitted with the fewest stages that the order needs:
+  an operand that has no effect and no conversion joins the stage in its place, so a run of N plain operands is
+  `ceil(N / 4)` stages of at most five parameters, and only an operand with an effect or a conversion starts a stage
+  of its own; the depth of the nesting is the number of stages and not the number of calls. The safety bound is the
+  largest run that the generated form compiles with the real compiler, found by compiling the generated site of the
+  bound and of the bound plus one (nesting depth, tuple state, the stack of the compiler), not by counting parameters;
+  beyond it the site falls back with a warning that names the site and the reason (suppressible, not an error; a new
+  reporting path in the host next to the fallback reasons). Rule test: Core.Tests, a run of N operands with N beyond
+  the old limit equals the `System.Linq` answer and trace; Emit.Tests, the site of the bound compiles and runs and the
+  site of the bound plus one is declined with the reason. Differential row: a run of the length of the BCL
+  stack-overflow tests. Mutant: an operand dropped or reordered at the seam of two stages. Benchmark rows: runs of
+  four, thirty and the bound at most 1.00 on bytes and `Ir`. BCL tests: `ConcatTests.ManyConcats`,
   `ManyConcatsRunOnce`, `CountOfConcatCollectionChainShouldBeResilientToStackOverflow`,
   `CountOfConcatEnumerableChainShouldBeResilientToStackOverflow`,
   `GettingFirstEnumerableShouldBeResilientToStackOverflow`,
   `GetEnumerableOfConcatCollectionChainFollowedByEnumerableNodeShouldBeResilientToStackOverflow`.
-
 - R8, the sealed collection that is no `IList<T>` (3b-3). `UserSealedCollectionSource` is asked as `ICollection<T>`:
   its `Count` and `CopyTo`, its enumerator, and no indexer; `Select` over it is `IEnumerableSelectIterator`, whose
   cheap count is -1. Lives in `Resolver` and the ladders as one more leaf class, derived once for every registered
   operator, with a runtime type that logs its members. Rule test: Core.Tests, the members that the answers call, per
   terminal kind, against the log of `System.Linq` on the same type. Differential row: `ToArray` over the sealed
   collection concatenated with an array. Mutant: `Count` replaced by an enumeration. BCL tests:
-  `ConcatTests.SameResultsWithQueryAndRepeatCalls_Int` with a collection that is no list (`NonCollectionSourcesData`).
+  `ConcatTests.VerifyEquals` and `First_Last_ElementAt` with `NonCollectionSourcesData`.
 
 Carry-ins of S2. The cause row of the review of S2 (O1): in `Purity`, an element that needs an explicit conversion (a
 `long` local in a `List<int>` initializer with a user extension `Add(this List<int>, long)`) is refused, so that the
