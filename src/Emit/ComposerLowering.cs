@@ -31,11 +31,11 @@ public sealed partial class ComposerLowering
     /// <summary>Lowers a program to the helper method of that name. Throws <see cref="NameClashException"/> when a name the program fixes is taken, and <see cref="InvalidOperationException"/> for a malformed program.</summary>
     public static CsMethod LowerHelper(Program program, string methodName, EmitOptions options) => new ComposerLowering(program, options).Method(methodName);
 
-    public static (IReadOnlyList<CsMethod> Methods, IReadOnlyList<int> Delegates) LowerHelpers(
+    public static (IReadOnlyList<CsMethod> Methods, IReadOnlyList<(int Parameters, int Delegates)> Stages) LowerHelpers(
         Program program, string methodName, EmitOptions options)
     {
         var lowering = new ComposerLowering(program, options);
-        return (lowering.Methods(methodName), lowering.DelegateCounts());
+        return (lowering.Methods(methodName), lowering.StageCuts());
     }
 
     private void Prepare()
