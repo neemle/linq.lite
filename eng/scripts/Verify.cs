@@ -579,7 +579,7 @@ try
             return "static int[] Make() => new[] { 3 };\nint[] a = { 1, 2 };\nint[] b = { 3 };\nConsole.WriteLine(a"
                 + text + "\n    .Count());\n";
         }
-        (int ExitCode, string Output) Build(string chain, params string[] extra)
+        (int ExitCode, string Output) BuildChain(string chain, params string[] extra)
         {
             CleanProject("LongRun");
             Directory.CreateDirectory(Path.Combine(auditRoot, "LongRun/obj"));
@@ -590,12 +590,12 @@ try
             l.Contains("Chain.cs(", StringComparison.Ordinal)
             && l.Contains("warning LL1011", StringComparison.Ordinal));
         var (plainFrom, stagedFrom) = (Threshold("PlainFrom"), Threshold("StagedFrom"));
-        var onPlain = Build(Chain(plainFrom, "b"));
-        var belowPlain = Build(Chain(plainFrom - 1, "b"));
-        var silenced = Build(Chain(plainFrom, "b"), "-p:NoWarn=LL1011");
-        var onStaged = Build(Chain(stagedFrom, "Make()"));
-        var belowStaged = Build(Chain(stagedFrom - 1, "Make()"));
-        var longest = Build(Chain(3 * plainFrom, "b"));
+        var onPlain = BuildChain(Chain(plainFrom, "b"));
+        var belowPlain = BuildChain(Chain(plainFrom - 1, "b"));
+        var silenced = BuildChain(Chain(plainFrom, "b"), "-p:NoWarn=LL1011");
+        var onStaged = BuildChain(Chain(stagedFrom, "Make()"));
+        var belowStaged = BuildChain(Chain(stagedFrom - 1, "Make()"));
+        var longest = BuildChain(Chain(3 * plainFrom, "b"));
         Prove("R10 a long plain run and a long staged chain warn with LL1011 at their place from their threshold on, "
             + "not below it, and NoWarn silences it",
             onPlain.ExitCode == 0 && Warned(onPlain) && belowPlain.ExitCode == 0 && !Warned(belowPlain)
