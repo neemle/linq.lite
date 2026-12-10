@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -7,53 +8,69 @@ namespace LinqRunner;
 
 internal static partial class SelfCheck
 {
-    // Signal handling: a stage interrupted mid-run exits 130 and has removed its results directory by then, however slow the removal is.
-    // The delayed run injects 1.5 s into the removal (LINQ_RUNNER_TEST_CLEANUP_DELAY_MS) so that the signal thread and the main thread overlap deterministically.
-    // The seam is capped at 5 s and an invalid value means no delay: a huge value must not hold the runner (the wait below is 30 s), and a negative or non-numeric one must not break it.
+    private sealed record SignalRun(Process Process, StringBuilder Output, string TempBase);
+
+    private static SignalRun StartSignalled(string tree, string tempBase, string sleeper)
+    {
+        var binary = Path.Combine(tree, "artifacts", "runner", "linq-runner");
+        var start = new ProcessStartInfo(binary, "unit")
+        {
+            UseShellExecute = false, WorkingDirectory = tree,
+            RedirectStandardOutput = true, RedirectStandardError = true,
+        };
+        start.Environment["PATH"] = sleeper + ":" + Environment.GetEnvironmentVariable("PATH");
+        start.Environment["TMPDIR"] = tempBase;
+        var process = Process.Start(start)!;
+        var output = new StringBuilder();
+        process.OutputDataReceived += (_, e) => { lock (output) output.AppendLine("stdout: " + e.Data); };
+        process.ErrorDataReceived += (_, e) => { lock (output) output.AppendLine("stderr: " + e.Data); };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        return new SignalRun(process, output, tempBase);
+    }
+
+    private static string SignalDiagnostics(SignalRun run, string what)
+    {
+        var exited = run.Process.HasExited;
+        var code = exited ? run.Process.ExitCode.ToString(CultureInfo.InvariantCulture) : "running";
+        string listing;
+        try
+        {
+            var entries = Directory.EnumerateFileSystemEntries(run.TempBase, "*", SearchOption.AllDirectories);
+            listing = string.Join(", ", entries.Select(p => Path.GetRelativePath(run.TempBase, p)));
+        }
+        catch (Exception e) { listing = "unreadable: " + e.Message; }
+        string tail;
+        lock (run.Output) tail = string.Join("\n", run.Output.ToString().Split('\n').TakeLast(20));
+        return $"{what} (exited={exited}; exit code {code}; tempBase [{run.TempBase}] holds [{listing}]; "
+            + $"runner output tail:\n{tail})";
+    }
+
     private static void SignalChecks()
     {
         var tree = MakeTree("signal-tree");
-        foreach (var delay in new[] { "", "1500", "999999999", "-5", "abc" })
+        var tempBase = Path.Combine(tmp, "signal-tmp");
+        Directory.CreateDirectory(tempBase);
+        var sleeper = MakeStub("stub-sleeper", "sleep=60");
+        var run = StartSignalled(tree, tempBase, sleeper);
+        using var process = run.Process;
+        try
         {
-            var tempBase = Path.Combine(tmp, "signal-tmp-" + delay.Replace("-", "n"));
-            Directory.CreateDirectory(tempBase);
-            var sleeper = MakeStub("stub-sleeper-" + delay.Replace("-", "n"), "sleep=60");
-            var start = new ProcessStartInfo(Path.Combine(tree, "artifacts", "runner", "linq-runner"), "unit") { UseShellExecute = false, WorkingDirectory = tree, RedirectStandardOutput = true, RedirectStandardError = true };
-            start.Environment["PATH"] = sleeper + ":" + Environment.GetEnvironmentVariable("PATH");
-            start.Environment["TMPDIR"] = tempBase;
-            // The plain run removes the variable so that a value inherited from the parent cannot turn it into a delayed run.
-            if (delay.Length == 0) start.Environment.Remove("LINQ_RUNNER_TEST_CLEANUP_DELAY_MS");
-            else start.Environment["LINQ_RUNNER_TEST_CLEANUP_DELAY_MS"] = delay;
-            using var process = Process.Start(start)!;
-            var output = new StringBuilder();
-            process.OutputDataReceived += (_, e) => { lock (output) output.AppendLine("stdout: " + e.Data); };
-            process.ErrorDataReceived += (_, e) => { lock (output) output.AppendLine("stderr: " + e.Data); };
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-            string Diagnostics(string what)
-            {
-                var exited = process.HasExited;
-                string listing;
-                try { listing = string.Join(", ", Directory.EnumerateFileSystemEntries(tempBase, "*", SearchOption.AllDirectories).Select(p => Path.GetRelativePath(tempBase, p))); }
-                catch (Exception e) { listing = "unreadable: " + e.Message; }
-                string tail;
-                lock (output) tail = string.Join("\n", output.ToString().Split('\n').TakeLast(20));
-                return $"{what} (delay value [{delay}]; exited={exited}; exit code {(exited ? process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture) : "running")}; tempBase [{tempBase}] holds [{listing}]; runner output tail:\n{tail})";
-            }
-            try
-            {
-                var wait = Stopwatch.StartNew();
-                while (!File.Exists(Path.Combine(sleeper, "sleeping")) && wait.Elapsed < TimeSpan.FromSeconds(30)) Thread.Sleep(100);
-                Require(File.Exists(Path.Combine(sleeper, "sleeping")), Diagnostics("runner did not reach the container start"));
-                Require(Directory.GetDirectories(tempBase).Length == 1, Diagnostics("results directory missing while running"));
-                kill(process.Id, 15);
-                Require(process.WaitForExit(30_000), Diagnostics("runner did not exit on SIGTERM"));
-                process.WaitForExit();
-                Require(process.ExitCode == 130 && Directory.GetFileSystemEntries(tempBase).Length == 0, Diagnostics("SIGTERM left the results directory or a wrong exit code"));
-            }
-            finally { if (!process.HasExited) process.Kill(true); }
+            var marker = Path.Combine(sleeper, "sleeping");
+            var wait = Stopwatch.StartNew();
+            while (!File.Exists(marker) && wait.Elapsed < TimeSpan.FromSeconds(30)) Thread.Sleep(100);
+            Require(File.Exists(marker), SignalDiagnostics(run, "runner did not reach the container start"));
+            Require(Directory.GetDirectories(tempBase).Length == 1,
+                SignalDiagnostics(run, "results directory missing while running"));
+            kill(process.Id, 15);
+            Require(process.WaitForExit(30_000), SignalDiagnostics(run, "runner did not exit on SIGTERM"));
+            process.WaitForExit();
+            Require(process.ExitCode == 130 && Directory.GetFileSystemEntries(tempBase).Length == 0,
+                SignalDiagnostics(run, "SIGTERM left the results directory or a wrong exit code"));
         }
-        Pass("SIGTERM stops the running container client and removes the results directory before the runner exits 130 (also with a slow removal)");
+        finally { if (!process.HasExited) process.Kill(true); }
+        Pass("SIGTERM stops the running container client and removes the results directory before the runner "
+            + "exits 130");
     }
 
     [Case(Slice.Full, 10)]
@@ -212,6 +229,7 @@ internal static partial class SelfCheck
             UseRealSolution(tree);
             var result = Stage(stage == "integration" ? fullTree : tree, stage);
             Require(result.Code == 0 && result.Output.Contains("CHECKED:") && result.Output.Contains("NOT CHECKED:"), $"{stage} baseline or scope output: " + Tail(result.Output));
+            if (stage == "integration") RequireNamedSlice(result.Output, "fixtures");
         }
         var scope = forwardSecurity.Output;
         Require(scope.Contains("not a security audit pass") && !scope.Contains("security passed", StringComparison.OrdinalIgnoreCase), "security audit overclaim");

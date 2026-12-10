@@ -26,8 +26,12 @@ internal static class Core
 
     internal static bool IsStage(string word) => Stages.Contains(word, StringComparer.Ordinal);
 
-    // `docker run --mount` splits on commas and a path with one cannot be quoted safely there.
-    internal static bool PathIsMountable(string path) => path.Length > 0 && path[0] == '/' && !path.Contains(',') && !path.Contains('\n') && !path.Contains('\r');
+    internal const string MountPathRule = "must be absolute, without commas, double quotes or line breaks";
+
+    private static readonly char[] MountBreakers = [',', '"', '\n', '\r'];
+
+    internal static bool PathIsMountable(string path) =>
+        path.Length > 0 && path[0] == '/' && path.IndexOfAny(MountBreakers) < 0;
 
     private static readonly string[] Isolation =
     [

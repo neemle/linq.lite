@@ -6,7 +6,6 @@ namespace LinqRunner;
 
 internal static class Cli
 {
-    private static string? cleanupDirectory;
     private static volatile bool interrupted;
 
     internal static int Run(string[] args)
@@ -14,7 +13,11 @@ internal static class Cli
         if (!Core.TryValidate(args, out var word)) { Console.Error.WriteLine(Core.Usage); return 2; }
         var root = FindRoot();
         if (root == null) { Console.Error.WriteLine("runner: cannot locate the checkout (the binary must live in artifacts/runner of a checkout)"); return 1; }
-        if (!Core.PathIsMountable(root)) { Console.Error.WriteLine("runner: unsupported checkout path (must be absolute, without commas or line breaks)"); return 1; }
+        if (!Core.PathIsMountable(root))
+        {
+            Console.Error.WriteLine($"runner: unsupported checkout path ({Core.MountPathRule})");
+            return 1;
+        }
         var stale = StaleBinary.Check(root);
         if (stale != null) { Console.Error.WriteLine(stale); return 1; }
         return word switch
@@ -30,20 +33,17 @@ internal static class Cli
         };
     }
 
-    // The binary is built into <checkout>/artifacts/runner; the checkout is the directory two levels up.
     internal static string? FindRoot()
     {
-        var directory = Path.GetDirectoryName(Environment.ProcessPath);
-        for (var i = 0; i < 6 && directory != null; i++, directory = Path.GetDirectoryName(directory))
-            if (File.Exists(Path.Combine(directory, "docker", "test", "runner", "Pin.cs"))) return directory;
-        return null;
+        var binaryDirectory = Path.GetDirectoryName(Environment.ProcessPath);
+        var root = binaryDirectory == null ? null : Path.GetDirectoryName(Path.GetDirectoryName(binaryDirectory));
+        return root != null && File.Exists(Path.Combine(root, "docker", "test", "runner", "Pin.cs")) ? root : null;
     }
 
     private static bool TemporaryDirectoryUsable(string parent)
     {
         if (Core.PathIsMountable(parent)) return true;
-        Console.Error.WriteLine(
-            "runner: unsupported temporary directory (must be absolute, without commas or line breaks)");
+        Console.Error.WriteLine($"runner: unsupported temporary directory ({Core.MountPathRule})");
         return false;
     }
 
@@ -52,35 +52,33 @@ internal static class Cli
     // Image preparation: daemon reachable, image present (the ONLY pull is of the pinned digest, only when absent), identity line printed.
     internal static bool PrepareImage()
     {
-        if (DockerClient.Capture("info").Code != 0) { Console.Error.WriteLine("runner: Docker daemon unavailable"); return false; }
-        if (DockerClient.Capture("image", "inspect", Pin.ImageRef).Code != 0 && DockerClient.Capture("pull", "-q", Pin.ImageRef).Code != 0)
-        { Console.Error.WriteLine("runner: image pull failed"); return false; }
+        if (DockerClient.Capture("info").Code != 0) return Refuse("runner: Docker daemon unavailable");
+        if (DockerClient.Capture("image", "inspect", Pin.ImageRef).Code != 0)
+        {
+            var pull = DockerClient.Capture("pull", "-q", Pin.ImageRef);
+            if (pull.Code != 0) return Refuse("runner: image pull failed", pull.Error);
+        }
         var inspect = DockerClient.Capture("image", "inspect", "--format", "{{.Id}}", Pin.ImageRef);
-        if (inspect.Code != 0) { Console.Error.WriteLine("runner: image inspect failed"); return false; }
+        if (inspect.Code != 0) return Refuse("runner: image inspect failed", inspect.Error);
         var id = inspect.Out.TrimEnd('\n');
-        if (!Core.IsImageId(id)) { Console.Error.WriteLine("runner: unexpected image reference"); return false; }
+        if (!Core.IsImageId(id)) return Refuse("runner: unexpected image reference");
         Console.WriteLine($"IMAGE: ref={Pin.ImageRef} id={id}");
         return true;
     }
 
-    // The signal thread and the main thread both clean up. The second caller must WAIT for the first to finish removing, otherwise the signal handler
-    // (or Main returning) ends the process while the other thread is still deleting and leaves the directory behind.
-    private static readonly object cleanupLock = new();
-
-    private static void Cleanup()
+    private static bool Refuse(string message, string clientText = "")
     {
-        lock (cleanupLock)
-        {
-            var directory = cleanupDirectory;
-            cleanupDirectory = null;
-            if (directory == null) return;
-            // Test seam for the self-check: a slow removal makes the signal thread and the main thread overlap deterministically.
-            // Capped at 5 s; anything that is not a plain non-negative integer means no delay.
-            var delay = int.TryParse(Environment.GetEnvironmentVariable("LINQ_RUNNER_TEST_CLEANUP_DELAY_MS"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var requested) ? Math.Min(requested, 5000) : 0;
-            if (delay > 0) Thread.Sleep(delay);
-            try { Directory.Delete(directory, true); } catch (Exception) { }
-            if (Directory.Exists(directory)) Console.Error.WriteLine($"runner: results directory not removed: {directory}");
-        }
+        if (clientText.Length > 0) Console.Error.WriteLine(Restore.Plain(clientText.TrimEnd('\n')));
+        Console.Error.WriteLine(message);
+        return false;
+    }
+
+    private static readonly CleanupGate Gate = new(RemoveResults);
+
+    private static void RemoveResults(string directory)
+    {
+        try { Directory.Delete(directory, true); } catch (Exception) { }
+        if (Directory.Exists(directory)) Console.Error.WriteLine($"runner: results directory not removed: {directory}");
     }
 
     [DllImport("libc", SetLastError = true)] private static extern int kill(int pid, int signal);
@@ -102,7 +100,7 @@ internal static class Cli
                 // The parent is private (0700, owned by the invoker). Only the LEAF mounted writable into container 1 is world-writable: container
                 // 1 runs as root without CAP_DAC_OVERRIDE, and a non-root invoker's private directory would be unusable for it. The tool directory is a
                 // sibling that is mounted read-only, never inside the writable leaf.
-                cleanupDirectory = parent; // armed before the directory exists, so a signal at any point removes what was created
+                Gate.Arm(parent);
                 Directory.CreateDirectory(parent, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
                 results = Path.Combine(parent, "results");
                 tool = Path.Combine(parent, "tool");
@@ -156,7 +154,7 @@ internal static class Cli
             var command = new List<string> { "dotnet", "run", "/tool/RunnerTools.cs", "--", "stage", stage };
             if (exchange) command.Add(resultsDestination);
             var (status, output) = DockerClient.Stream(Core.ContainerArgv(Pin.ImageRef, mounts, command, interactive: false));
-            if (interrupted) { Cleanup(); return 130; }
+            if (interrupted) { Gate.Run(); return 130; }
             if (status is 125 or 126 or 127 && !output.StartsWith("RUNNER-STAGE-START", StringComparison.Ordinal) && !output.Contains("\nRUNNER-STAGE-START"))
                 Console.Error.WriteLine($"runner: docker run failed (exit {status})");
             if (status == 0 && stage == "integration-gate" && !WriteDocuments(root, output)) return 1;
@@ -181,7 +179,7 @@ internal static class Cli
             }
             return status;
         }
-        finally { Cleanup(); }
+        finally { Gate.Run(); }
     }
 
     // The gate prints the generated conformance matrix and the corpus status report between marker lines; the runner (not the container) writes them to artifacts/spec, where the workflow uploads them and the publication
@@ -208,7 +206,7 @@ internal static class Cli
         context.Cancel = true;
         interrupted = true;
         if (DockerClient.Running is { HasExited: false } process) kill(process.Id, 15);
-        Cleanup();
+        Gate.Run();
         Environment.Exit(130);
     }
 }
