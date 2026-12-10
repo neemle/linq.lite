@@ -10,7 +10,7 @@ internal static class ProgramWriter
     {
         var groups = chains.GroupBy(chain => chain.State).ToList();
         var text = new StringBuilder();
-        text.Append("using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\nnamespace Oracle;\n\n");
+        text.Append("#nullable enable\nusing System;\nusing System.Collections.Generic;\nusing System.Linq;\n\nnamespace Oracle;\n\n");
         text.Append(EntryClass(groups.Select(group => ClassName(group.Key)))).Append('\n');
         text.Append(Support.Source).Append('\n');
         foreach (var group in groups)
@@ -56,12 +56,12 @@ internal static class ProgramWriter
     private static string Method(string name, ChainSpec chain)
     {
         var id = "\"" + chain.Id + "\"";
-        return "    private static string " + name + "()\n    {\n        Trace.Reset();\n        try\n        {\n"
+        return "    private static string " + name + "()\n    {\n        Trace.Reset(" + chain.Entry.Arming + ");\n        try\n        {\n"
             + "            int[] source = " + ChainText.Root(chain) + ";\n"
             + "            var result = " + ChainText.Expression(chain) + ";\n"
             + "            return Trace.Record(" + id + ", Trace.Show(result));\n"
             + "        }\n        catch (Exception e)\n        {\n"
-            + "            return Trace.Record(" + id + ", \"!\" + e.GetType().FullName);\n"
+            + "            return Trace.Record(" + id + ", Trace.Failure(e));\n"
             + "        }\n    }\n";
     }
 }

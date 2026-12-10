@@ -21,9 +21,7 @@ public sealed class OracleProgramTests
     {
         var program = OracleProgram.Build();
 
-        const int corpusEntries = 4;
-
-        Assert.Equal(CellsInTable() * corpusEntries, program.Chains);
+        Assert.Equal(CellsInTable() * Corpus.EntryCount, program.Chains);
         Assert.Equal(program.Chains, program.Source.Split("private static string C").Length - 1);
     }
 
