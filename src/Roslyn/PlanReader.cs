@@ -55,6 +55,8 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             if (Unmodelled(spine) is { } unmodelled) return $"the operator {unmodelled.Name} has no plan record yet";
             if (spine.Any(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method)))) return $"{spine.First(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method))).Method.Name} is not generic in its source";
             if (UnorderedNames(spine) is { } unordered) return unordered;
+            if (IsStaged(spine) && HasEffectfulDelegate(spine))
+                return "a delegate argument that runs code is evaluated where the BCL evaluates it, not where the helper is called";
             var types = new TypeCatalog();
             var slots = new LambdaSlots(model, types, options.InlineLambdas);
             var arguments = new List<CallArgument>();
@@ -231,6 +233,10 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
 
         private bool IsEvaluated(ArgumentSyntax argument) =>
             argument.Expression is not LambdaExpressionSyntax && !InPlaceFree(argument.Expression);
+
+        private bool HasEffectfulDelegate(List<(InvocationExpressionSyntax Call, IMethodSymbol Method)> spine) =>
+            spine.Any(step => ArgumentsOf(step.Call, step.Method).Any(a => a.Expression is not LambdaExpressionSyntax
+                && !InPlaceFree(a.Expression) && model.GetTypeInfo(a.Expression).ConvertedType is { TypeKind: TypeKind.Delegate }));
 
         private string? UnorderedNames(List<(InvocationExpressionSyntax Call, IMethodSymbol Method)> spine) =>
             spine.Any(step => step.Call.ArgumentList.Arguments.Any(a => a.NameColon != null)

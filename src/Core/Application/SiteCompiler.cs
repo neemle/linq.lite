@@ -79,7 +79,16 @@ public static class SiteCompiler
         var typeParameters = plan.TypeParameters.Select(p => new TypeParameterDecl(p.Name, p.Constraints));
         var stages = plan.Staged ? Stages(marks) : [];
         var program = builder.Build(answer.Folded.Returns, answer.Checks, answer.Folded.Body, typeParameters, stages);
-        return program with { Stages = StageChunks.Of(program) };
+        program = program with { Stages = StageChunks.Of(program) };
+        if (DelegateChecked(program)) throw new RuleStop(null, "a delegate is checked before the helper that takes it");
+        return program;
+    }
+
+    private static bool DelegateChecked(Program program)
+    {
+        var early = program.Stages.IsEmpty ? 0 : program.Stages[^1].Checks;
+        var delegates = program.Slots.Where(s => s.Inline == null).Select(s => s.Id).ToHashSet();
+        return program.Checks.Take(early).Any(c => c is NullCheck { Value: SlotRef slot } && delegates.Contains(slot.Slot));
     }
 
     private static Resolved Resolve(QueryPlan plan) =>
@@ -115,10 +124,10 @@ public static class SiteCompiler
             // Append and Prepend take a value, not a lambda, and make no check (AppendPrepend.cs checks only the source).
             if (TakesNoLambda(op)) continue;
             var (slot, name) = op switch { WhereOp w => (w.Predicate, "predicate"), SelectOp s => (s.Selector, "selector"), _ => throw new InvalidOperationException() };
-            Add(builder, checks, slot, name, plan.Staged);
+            Add(builder, checks, slot, name);
         }
         if (context.Value != null) marks.Add((context.Value, checks.Count));
-        foreach (var (slot, name) in TerminalSlots.Of(plan.Terminal)) Add(builder, checks, slot, name, plan.Staged);
+        foreach (var (slot, name) in TerminalSlots.Of(plan.Terminal)) Add(builder, checks, slot, name);
         // SequenceEqual.cs checks `first` and then `second` before anything else, the comparer may be null.
         if (plan.Terminal is SequenceEqualT) checks.Add(new NullCheck(new ParameterRef(context.Value!), "second"));
         return [.. checks];
@@ -153,10 +162,8 @@ public static class SiteCompiler
     private static string FirstCheckName(QueryPlan plan) =>
         plan.Terminal is SequenceEqualT || plan.Operators.FirstOrDefault() is ConcatOp ? "first" : "source";
 
-    private static void Add(ProgramBuilder builder, List<Stmt> checks, LambdaSlot slot, string name, bool staged)
+    private static void Add(ProgramBuilder builder, List<Stmt> checks, LambdaSlot slot, string name)
     {
-        if (slot.Inline == null && staged)
-            throw new RuleStop(null, "a lambda passed as a delegate, in a site whose operands are evaluated in place");
         builder.AddSlot(slot.Id, new TypeRef($"global::System.Func<{slot.Input.Display}, {(slot.Input2 == null ? "" : slot.Input2.Display + ", ")}{slot.Output.Display}>"), slot.Inline);
         checks.Add(new NullCheck(new SlotRef(slot.Id), name));
     }
