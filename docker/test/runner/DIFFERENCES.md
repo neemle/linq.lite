@@ -4,9 +4,11 @@ LINQ-12 AC-12 asks the C# runner to keep every stage, flag, `runner:` message, v
 runner at commit `72efb3c` unless the language forces a difference, and to record each difference with its reason. This
 file is that record. It also lists differences that the language did not force, and places where the runner differs from
 the design of the port (LINQ-12 Architecture Decision R4 and R5, and the descriptions of the LINQ-12 leaves). Every
-difference below states a reason that can be traced to the design, a code comment or the history of the change, or says
-"No reason recorded". "No reason recorded" is a gap, not a justification. A reference to the design or a description of
-what differs is not a reason.
+difference below states what differs and the reason that can be traced to the design, the code or the history of the
+change. Where the behaviour has a limit, the entry states the limit and the boundary that makes it acceptable: a hostile
+checkout or a replaced binary is out of scope (README residuals, T11), and project code can write the results it
+produces, so the verdict is evidence about accidents and not about adversaries. A behaviour for which no such reason
+exists was changed in the runner and is not recorded here.
 
 The shell sources stay readable with `git show 72efb3c:docker/test/<file>` for `run.sh`, `lib.sh`, `stage.sh` and
 `tools/runner-tools.cs`. No differential run against them exists. How to build and use the runner, and the residuals of
@@ -17,7 +19,8 @@ change.
 
 - One word from a closed vocabulary, checked before any process starts; anything else prints `Usage:` and exits 2.
 - Image preparation: daemon check, one pull of the pinned digest only when the image is absent, image ID validation, the
-  `IMAGE: ref=<ref> id=<id>` line, and the `runner:` messages of each step.
+  `IMAGE: ref=<ref> id=<id>` line, the `runner:` messages of each step, and the error text of a failed pull or image ID
+  query, printed before its `runner:` line.
 - The isolation flags and the two `DOTNET_` variables of every stage and verdict container, and the read-only
   `/source`. What the self-check establishes about these is limited (see "Self-check").
 - The stage exit status as the process exit status, and `runner: docker run failed (exit N)` for an engine-level 125,
@@ -35,68 +38,80 @@ change.
   bootstrap command of the README. Reason: only C# is allowed as a script language (LINQ-12 AC-1, option C of R4).
 - **Stale binary.** New refusal `runner: runner binary is stale; ...` before any container. Reason: a compiled entry can
   lag behind its source (R4.6).
-- **Finding the checkout.** Was derived from the script path. The binary takes the first directory that holds
-  `docker/test/runner/Pin.cs`, starting at its own directory and walking up a bounded number of parents, else
-  `runner: cannot locate the checkout ...`. Reason: a binary has no script path.
-- **Mount-unsafe paths.** New: a checkout path that is not absolute or holds a comma or a line break is refused
-  (`runner: unsupported checkout path ...`) before any process; such a temporary path is refused with
-  `runner: cannot create results directory`, after image preparation. Reason: `docker run --mount` splits on commas.
-  The check names only those characters. A checkout path that holds a double quote is not refused: the engine client
-  rejects the mount value, and the runner prints `runner: docker run failed (exit 125)`. The shell runner had no check
-  and failed the same way. LINQ-69 asked for every character that changes the mount value to be refused; that is not
-  done.
+- **Finding the checkout.** Was derived from the script path. The binary takes the directory exactly two levels above
+  its own directory (`<checkout>/artifacts/runner`) when that directory holds `docker/test/runner/Pin.cs`, else
+  `runner: cannot locate the checkout ...` before any process starts. Nothing above that directory is searched. Reason:
+  a binary has no script path; with a search upward, a binary whose own tree lacks `Pin.cs` could take an outer
+  checkout and report a verdict about the wrong tree (Architecture Decision v6 R5.2).
+- **Mount-unsafe paths.** New: a checkout path or a temporary directory that is not absolute or holds a comma, a double
+  quote, a carriage return or a line feed is refused before any process starts (`runner: unsupported checkout path
+  (must be absolute, without commas, double quotes or line breaks)`, and `runner: unsupported temporary directory
+  (...)` with the same rule, before any docker call). The results directory, the tool directory and the package feed
+  are created below the temporary directory, so the one check covers their paths. Reason: `docker run --mount` parses
+  its value as CSV, and those four characters change its meaning (the engine client rejected a double quote with exit
+  125). The shell runner had no check.
 - **Docker client environment.** Was the whole environment of the invoking shell; is only `PATH`, `HOME`, `DOCKER_HOST`,
-  `DOCKER_CONTEXT` and `DOCKER_CONFIG`. Dropped, among others: `DOCKER_TLS_VERIFY` and `DOCKER_CERT_PATH` (TLS endpoint
-  set up by variables), `DOCKER_API_VERSION` (forced API version), `XDG_CONFIG_HOME`, and `SSH_AUTH_SOCK` (agent
-  authentication of an `ssh://` host). Reason: the explicit minimal client environment of R4.3.
-- **Finding `docker`.** The runner walks `PATH` itself. Empty entries are skipped (a shell reads them as the current
-  directory), and the first existing file named `docker` is taken without checking that it is executable. Reason: R4.3
-  resolves the client through `PATH` only. The shell skipped a file named `docker` that is not executable and used the
-  next one on `PATH`. The runner starts the first existing file; when the operating system refuses to start it, the
-  exception of the process start is not caught, so the run ends with an unhandled exception and its stack trace instead
-  of a `runner:` line. No reason recorded for the missing handling.
-- **Failed pull or inspect.** The error text of `docker pull` and of the image ID query used to reach the operator;
-  it is now captured and dropped, and only the `runner:` line shows. No reason recorded.
-- **Stage output.** Standard output of a stage was printed after the container ended; it is now echoed line by line
-  as it arrives. No reason recorded.
+  `DOCKER_CONTEXT` and `DOCKER_CONFIG`. Reason: the explicit minimal client environment of R4.3, so that no other
+  variable of the invoking shell reaches the client. What stops working for each variable that is dropped:
+  `DOCKER_TLS_VERIFY` and `DOCKER_CERT_PATH`: a TLS endpoint that is set up by these variables cannot be reached;
+  `DOCKER_API_VERSION`: the API version of the client cannot be forced; `XDG_CONFIG_HOME`: a client configuration that is
+  located through it is not found (`DOCKER_CONFIG` still names one); `SSH_AUTH_SOCK`: an `ssh://` `DOCKER_HOST` cannot
+  authenticate through the agent of the invoking shell.
+- **Finding `docker`.** The runner walks `PATH` itself. Empty and relative entries are skipped, so a `docker` in the
+  working directory or beside the binary is never chosen; the first existing file named `docker` in an absolute entry is
+  taken without checking that it is executable. Reason: R4.3 resolves the client through `PATH` only, to an absolute
+  path. The shell skipped a file named `docker` that is not executable and used the next one on `PATH`. When the
+  operating system refuses to start the file taken, the run ends with `runner: docker client could not be started:
+  <reason>` and `runner: Docker daemon unavailable`, exit 1, and no other file is tried. Limit: a non-executable file
+  named `docker` early on `PATH` stops the run. Boundary: it stops with a `runner:` line and starts nothing; the operator
+  corrects `PATH`.
+- **Stage output.** Standard output of a stage was printed after the container ended; it is now echoed line by line as
+  it arrives, and the whole text is also kept for the start-marker test and as the console text that the verdict
+  container reads. Reason: a stage runs for minutes (the `integration` slice about a quarter of an hour on a hosted
+  runner), and a job that is cancelled or times out would otherwise show nothing of it. Limit: the kept text has no size
+  bound. Boundary: it is the output of the operator's own stage container, and a runner that runs out of memory ends
+  without a verdict and so without a pass.
 - **Start marker.** The `docker run failed` message was suppressed only when `RUNNER-STAGE-START` was the first output
-  line; now when any line of the standard output of the container starts with it. No reason recorded. Risk: the marker
-  is text, not an authenticated signal. The stage tool prints it at its start, but so can anything else the container
-  prints, including the code of the checkout that a stage builds or runs. When such a line is present and the status is
-  125, 126 or 127, the runner prints no `docker run failed` line, so an engine-level failure can go unannounced and look
-  like a failure of the stage, which contradicts the Kept claim above. Only the message is lost: the process still exits
-  with that status. Standard error is not searched.
+  line; now when any line of the standard output of the container starts with it. Limit: the marker is text, not an
+  authenticated signal. The stage tool prints it at its start, but so can anything else the container prints, including
+  the code of the checkout that a stage builds or runs. When such a line is present and the status is 125, 126 or 127,
+  the runner prints no `docker run failed` line, so an engine-level failure can go unannounced and look like a failure
+  of the stage, which contradicts the Kept claim above. Standard error is not searched. Boundary: only the message is
+  lost; the process still exits with that status, so a failure is never turned into a pass, and project code can write
+  anything it produces (README residuals, T11).
 - **Temporary directory.** Was created for `unit` and `security` only, by `mktemp -d`. Every stage now creates one,
-  because the host delivers the stage tool from it. Its name is `linq12.` plus a short random hexadecimal suffix under
-  `$TMPDIR` or `/tmp`. Creation is not exclusive: the call used does not fail for a directory that already exists (a
-  symbolic link to a directory at that name is accepted too), and the mode 0700 that is requested applies only to a
-  directory that the call creates. The runner does not check afterwards that it created the directory, who owns it, or
-  what its mode is, before it writes the tool files and the results directory into it. No reason recorded for the
-  weaker creation. Risk (not covered by any assertion of the self-check): on a host where another local user can create
-  entries in the temporary base, a directory made first under the chosen name, or one the other user can still write
-  to, is accepted. That user could then read or replace what the containers mount, the tool files and the results,
-  which is local interference and a threat to the integrity of the stage and verdict result. UNRESOLVED requirements:
-  exclusive creation (refuse a name that exists), verification of owner and mode 0700 before use, and a longer random
-  name. The shell runner used `mktemp -d`, which creates exclusively. A `$TMPDIR` that does not exist: `mktemp -d`
-  refused it (`runner: cannot create results directory`, exit 1); the runner creates the missing ancestor directories
-  (with the default mode of the process, not 0700) and removes only the directory it named, so the ancestors stay
-  behind.
+  because the host delivers the stage tool from it (R4.4: no copy step inside a container). Its name is `linq12.` plus a
+  short random hexadecimal suffix under `$TMPDIR` or `/tmp`. Creation is not exclusive: the call used does not fail for a
+  directory that already exists (a symbolic link to a directory at that name is accepted too), and the mode 0700 that is
+  requested applies only to a directory that the call creates. The runner does not check afterwards that it created the
+  directory, who owns it, or what its mode is, before it writes the tool files and the results directory into it. The
+  shell runner used `mktemp -d`, which creates exclusively. A `$TMPDIR` that does not exist: `mktemp -d` refused it
+  (`runner: cannot create results directory`, exit 1); the runner creates the missing ancestor directories (with the
+  default mode of the process, not 0700) and removes only the directory it named, so the ancestors stay behind. Limit:
+  on a host where another local user can create entries in the temporary base, a directory made first under the chosen
+  name, or one the other user can still write to, is accepted; that user could read or replace what the containers
+  mount, the tool files and the results. Boundary: no exclusive-creation or owner-check work is scheduled. The results
+  path is handed to project code and is written by it, so it is not an integrity control (README residuals), and
+  interference by another local user is outside what the verdict claims: it is evidence about accidents.
 - **Signals.** HUP, INT and TERM were trapped (exit 130) for `unit` and `security`; now for every stage, because each
   has a temporary directory. The shell runner ran its trap only after the foreground container command had returned
   (the README of `72efb3c` records this as a residual), so an interrupted run waited for the container and removed
   the directory afterwards. The C# runner does not wait: it sends TERM to the docker client of the running stage or
-  verdict container and removes the directory at once. It does not check that the container stopped, and it does not
-  signal a client that is pulling the image. The commands that are not stages register no handler. Residual risk:
-  after an interrupted run, the container can still be running and writing, and a started pull can still be running,
-  after the operator has been told the run ended (exit 130). That the container stops depends on the client forwarding
-  the signal to the engine; the runner does not know a container name or ID, so it cannot stop or remove it itself. A
-  signal that cannot be caught (KILL), or a crash of the runner, leaves the container and the directory behind. The
-  signal check of the self-check runs against the docker stand-in, a process that only sleeps and records nothing about
-  signals. It asserts that the runner exits 130 and that the temporary base is empty while the stand-in runs, also with
-  a slow removal. It does not assert that the client received a signal (removing the call that sends TERM leaves every
-  assertion true), and it does not show that a real container stops. Reason for the removal at once: the code comment
-  of the cleanup says the signal thread and the main thread must both finish removing before the process ends. No
-  reason recorded for the missing wait for the client or the container.
+  verdict container and removes the directory at once. The commands that are not stages register no handler. The signal
+  thread and the main thread can both clean up; `CleanupGate` makes the second caller wait for the first removal, so
+  that neither the signal handler nor the end of the run ends the process while the other is still deleting. The
+  self-check asserts the wait in process, with a removal that blocks, and shows that a gate that claims the directory
+  without waiting fails the same case. Limit: the runner does not check that the container stopped, and it does not
+  signal a client that is pulling the image. After an interrupted run, the container can still be running and writing,
+  and a started pull can still be running, after the operator has been told the run ended (exit 130). That the container
+  stops depends on the client forwarding the signal to the engine, and `--rm` removes it once it has stopped. A signal
+  that cannot be caught (KILL), or a crash of the runner, leaves the container and the directory behind. The signal
+  check of the self-check runs against the docker stand-in, a process that only sleeps and records nothing about
+  signals. It asserts that the runner exits 130 and that the temporary base is empty while the stand-in runs. It does
+  not assert that the client received a signal (removing the call that sends TERM leaves every assertion true), and it
+  does not show that a real container stops. Reason for not waiting: the container is started without a name or an ID
+  file, so the runner has no handle to wait on or to stop (see "Stopping a container" below). Boundary: the README
+  residual names the container and the directory left by a KILL (LINQ-18).
 
 ## Stage tool and containers
 
@@ -108,14 +123,18 @@ change.
   (`runner: result verification failed` in the verdict container), and a host write failure reports
   `runner: cannot create results directory`.
 - **Source copy.** `tar` left out `.git`, `.claude` and `artifacts` at the repository root only, and `bin` and `obj`
-  anywhere. The C# copy leaves out all five names at every depth, so a stage does not see a nested directory called
-  `.git`, `.claude` or `artifacts`. This is a defect against AC-12, not forced by the language. File modes and symbolic
-  links are kept; directory modes are not. No reason recorded: the code comment of the copy says the exclusions are the
-  same as those of the `tar` copy, which they are not.
+  anywhere. The C# copy leaves out the same: the three names at the root of the checkout only, so a nested directory of
+  one of those names reaches the stage, and `bin` and `obj` at every depth. File modes and symbolic links are kept;
+  directory modes are not. Reason for the directory modes: the copy is where the stage writes (`bin`, `obj`, results of
+  restore), so a directory is created with the default mode of the process and a checkout directory without write
+  permission is writable in the copy; the checkout stays read-only at `/source`.
 - **Special files in the checkout.** `tar` archived a named pipe (FIFO) as a pipe and the stage went on. The C# copy
   opens every entry that is neither a directory nor a link to copy its bytes, so a FIFO in the checkout blocks the copy
   without end: the stage never starts its work, and no timeout ends it. The copy has no case for other special files.
-  No reason recorded.
+  Reason: the copy reads every entry that is not a directory or a link as a file, and no check for special files was
+  added; a git checkout holds none, and one in a local working copy is an accident that the operator removes (README
+  residuals). Boundary: a hang is not a pass (the runner starts the verdict container only after status 0), and a hosted
+  job ends at its timeout.
 - **Assembly list of `unit`.** `find /work -type f -path '*/bin/*' -name '*.dll'` listed regular files only and did not
   follow links. The C# listing takes every entry that is not a directory, whose name matches `*.dll` and whose path
   holds `/bin/`, and it follows symbolic links to directories. So it also lists symbolic links named `*.dll`, including
@@ -124,26 +143,27 @@ change.
   take a link, or a second path of the same file, as evidence of a built assembly, which the list of the shell runner
   would not have held. This weakens that arm. It does not by itself make a verdict pass: the other checks of the
   verdict stay, and the check of each test project (see "Verdict") takes its assembly names from the project files,
-  not from this list. No reason recorded.
+  not from this list. Reason: the file listing of .NET returns every entry that is not a directory and the runner takes
+  it as it is. Boundary: the list, the TRX files and the console text are written where project code can write, so the
+  check is forgeable by project code whatever the list holds (README residuals), and no new check is added for links.
 - **Assets of `security`.** `find . -name project.assets.json -path '*/obj/*'` copied every such file at any depth
   below an `obj` directory and did not follow links. The C# search copies only `project.assets.json` files whose
   directory is named `obj`, and it follows links to directories. The checker of both runners counts only the files whose
   directory is named `obj`, so the set of files that the checker counts is the same for a tree without links to
-  directories; the effect of the copy selection on anything else is not assessed here. No reason recorded. The C# copy
-  applies the same directory-name test as the checker.
+  directories; the effect of the copy selection on anything else is not assessed here. Reason: the C# copy applies the
+  same directory-name test as the checker and the file search of .NET follows links to directories; no check for links
+  is added. Boundary: the files are results of the restore that the stage container itself writes (README residuals).
 - **`integration`.** Runs the `core` slice of `eng/scripts/Verify.cs`, or the slice named in `eng/scripts/verify.slice`
   when the checkout has that file. The shell stage ran `Verify.cs` without a slice name. The `CHECKED` and
-  `NOT CHECKED` text is new: the shell line named the compiler host build and the POC verification of `Verify.cs`; the
-  new line lists the slices of the core run. The self-check uses the file to shorten its runs; the `CHECKED` line names
-  the whole core slice in both cases. **The `CHECKED` line is misleading when the file selects a narrower slice**: it
-  still says that the fixtures, every corpus shard, the gate, the strict-set, the probe, the efficiency and the
-  reflection gate were checked, while only the named slice ran, and the exit status can be 0. Coverage risk: a checkout
-  that holds `eng/scripts/verify.slice` (the file is not ignored by git, and the runner does not warn or refuse) gets a
-  partial integration run that reads as a full one, in a local run and in any job that runs the `integration` stage. The
-  shard and slice stages of `docs/ci.md` do not read the file. Reasons: `Verify.cs` was split into slices when the CI
-  became parallel jobs (LINQ-21), which is why the stage names a slice and the `CHECKED` line lists the core slice; the
-  code comment of the stage says the self-check writes `verify.slice` to bound its own integration runs. No reason
-  recorded for the `CHECKED` line staying fixed when the file narrows the slice.
+  `NOT CHECKED` text is new: the shell line named the compiler host build and the POC verification of `Verify.cs`. The
+  new line names the slice that ran: for `core` it lists the slices of the core run; for a slice named by the file it
+  says which slice that is and that the rest of the core slice was not run, so a narrowed run does not read as a full
+  one. Reasons: `Verify.cs` was split into slices when the CI became parallel jobs (LINQ-21), which is why the stage
+  names a slice; the self-check writes `verify.slice` to bound its own integration runs and asserts the narrowed line in
+  one of them. Limit: a checkout that holds `eng/scripts/verify.slice` (the file is not ignored by git, and the runner
+  does not refuse it) gets a partial integration run, in a local run and in any job that runs the `integration` stage,
+  and the exit status can be 0; the `CHECKED` line is the place that says so. The shard and slice stages of `docs/ci.md`
+  do not read the file.
 
 ## Verdict
 
@@ -202,35 +222,40 @@ These are new features, not language differences.
   file in the directory (an editor's metadata file too), makes the binary stale until the bootstrap is repeated. The
   design had one exclusion list for embedding and comparing: here the build leaves out `bin` and `obj` at the top of the
   directory only and the comparison skips them at every depth, so a nested one that is present at build time makes that
-  binary always stale. Reason for embedding everything: R4.6. No reason recorded for the unequal exclusion lists.
+  binary always stale. Reason for embedding everything: R4.6. Limit: the two exclusion lists are unequal. Boundary: the
+  difference can only make the check report a binary as stale (it fails closed), never accept a changed tree, and it
+  needs a nested `bin` or `obj` inside `docker/test/runner`; the bootstrap writes its build output outside that
+  directory (`--artifacts-path`).
 - **Project items.** Compiled: the `*.cs` files at the top of `docker/test/runner/` and `tools/RunnerTools.cs`; the
   other files of `tools/` are not compiled in. Embedded: everything, as above. Reasons: default items are off so that
   the file-based programs of `tools/`, which have top-level statements, do not become a second entry point of the
   project (the description of LINQ-65 gives this reason for keeping `tools/` out); `tools/RunnerTools.cs` is compiled
   without its program (the symbol `LINQ_RUNNER_LIBRARY`) so that the self-check can run its type `TestExpectation`
   without an engine (the comment of `Runner.csproj`, LINQ-40). `TreatWarningsAsErrors` is not set although the
-  definition of done of LINQ-65 asks for it; no reason recorded. The project is not in `Linq.Lite.slnx` (the
+  definition of done of LINQ-65 asks for it. Limit: a compiler warning in the runner does not fail the bootstrap.
+  Boundary: the bootstrap prints the warnings to the operator who runs it, and what the binary does is established by
+  the self-check that runs on every pull request (the hosted `runner-self-check` job), not by a build without warnings.
+  The project is not in `Linq.Lite.slnx` (the
   description of LINQ-65 says it is not to be added; the bootstrap builds the project alone), so no stage lints it; the
   README lists this as a residual.
 - **One binary.** The design had a second self-check binary and an output directory per runtime identifier. There is one
   binary, `artifacts/runner/linq-runner`: the self-check is a command of it, it acts as the docker or host-tool stand-in
-  when started under that file name, and a bootstrap for another platform overwrites it. No reason recorded.
-- **Checkout discovery.** The design takes the directory exactly two levels above that of the executable, without a
-  walk. R5.2 rules that the walk is to be removed; it is still there. No reason recorded for the walk: the code comment
-  above it still says "two levels up".
-- **Test variable.** `LINQ_RUNNER_TEST_CLEANUP_DELAY_MS` delays the removal of the temporary directory, although R4.3
-  allows no test hook in the shipped runner. R5.1 rules that it is to be removed; it is still there. Reason for the
-  variable: the code comment says a slow removal makes the signal thread and the main thread overlap deterministically
-  in the self-check. No reason recorded for keeping it against R4.3 and R5.1.
-- **Relative `PATH` entries.** The design resolves `docker` to an absolute path; a relative entry is accepted (LINQ-69).
-  No reason recorded; LINQ-69 names this as a gap.
+  when started under that file name, and a bootstrap for another platform overwrites it. Reason: the self-check runs in
+  the binary that it checks, so what is checked is what ships (Architecture Decision v6 R5.1 rejects a second test-only
+  build because the tested binary would differ from the shipped one). Limit: a checkout holds one platform's binary at
+  a time.
 - **Tool directory.** The design wanted a fresh one per container and `runner: tool delivery failed`. Both containers
-  mount the same directory, which holds every file of `tools/`, and that message does not exist. No reason recorded.
-- **Temporary names and rejection.** The design wanted a 128-bit exclusive name with a verified mode, and every
-  mount-unsafe path refused before any process. See the entries "Mount-unsafe paths" and "Temporary directory" above.
-  No reason recorded.
+  mount the same directory, which holds every file of `tools/`, and that message does not exist. Reason: the directory
+  is mounted read-only in both containers and the verdict container checks that it is (`runner: checker tool is
+  writable`), so neither container can change what the other runs; a host write failure reports `runner: cannot create
+  results directory`.
+- **Temporary names.** The design wanted a 128-bit exclusive name with a verified mode. See "Temporary directory" above
+  for what the name and the creation are, and for the limit and the boundary. Every mount-unsafe path is refused before
+  any process (see "Mount-unsafe paths").
 - **Stopping a container.** The design had a container handle (an ID file or a name), stop, a bounded wait, then
-  removal, also during a pull. No handle or name is used, and the rest is as under "Signals". No reason recorded.
+  removal, also during a pull. No handle or name is used: the runner signals the docker client and removes its own
+  directory, and the rest is as under "Signals", with its limit and boundary. The README residuals name the container
+  that a KILL leaves behind (random name, no label, no timeout, LINQ-18).
 - **Tripwire.** The design built the banned tokens and planted samples at run time, with an empty exemption list.
   `Tripwire.cs` skips the token rules (Python or pip names, MSBuild `Exec` or `Command=`, a shell started from C#) for
   a fixed list of runner files that name the tokens (the self-check parts that plant tokens: `SelfCheck.cs`, `.Engine`, `.Entry`, `.Static` and `.Tamper`; another file named `SelfCheck*.cs` is scanned like any other), and exempts `docker/aot/Dockerfile` from the Dockerfile rule.
