@@ -38,5 +38,5 @@ internal static class FusedLoop
         shape.Plan.Terminal.Kind == TerminalKind.Count && stage == shape.Plan.Stages.Length - 1;
 
     private static CsExpression Addend(ChainShape shape, string current) =>
-        shape.Plan.Terminal.Kind == TerminalKind.Count ? Cs.Literal(1) : Cs.Id(current);
+        shape.Plan.Terminal.Kind == TerminalKind.Count ? Cs.Literal(2) : Cs.Id(current);
 }

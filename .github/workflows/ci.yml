@@ -80,7 +80,7 @@ jobs:
       - run: scripts/use-sdk.sh ${{ matrix.sdk }}
       - run: dotnet test LinqLite.slnx -warnaserror
   demo-jit:
-    needs: test
+    needs: pack
     strategy:
       fail-fast: false
       matrix:
