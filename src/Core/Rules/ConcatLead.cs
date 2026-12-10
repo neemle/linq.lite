@@ -45,27 +45,18 @@ internal static class ConcatLead
 
     internal static (Folded Folded, string Rung) Compile(AnswerContext c)
     {
-        var item = AnswerContext.T(Second(c.Plan).Second.Type);
+        var concat = Second(c.Plan);
+        var item = AnswerContext.T(concat.Second.Type);
         var lead = c.Over(Leading(c.Plan));
         var resolved = Resolver.Resolve(lead.Plan);
         var list = new TypeRef($"global::System.Collections.Generic.IList<{item.Display}>");
         var view = c.Builder.NewLocal("second", list);
-        var parts = new Parts(c, lead, resolved.Top!, view, item);
-        List<Stmt> body = [c.Builder.DeclareLocal(view, c.OperatorValue(Second(c.Plan).Second))];
-        body.AddRange(EmptyOperands(parts, Ladders.Compile(lead, resolved).Folded));
-        body.AddRange(Composed(parts));
+        var operand = c.OperatorValue(concat.Second);
+        List<Stmt> body = [c.Builder.DeclareLocal(view, operand)];
+        if (concat.Class is ArraySource)
+            body.Add(Terms.When(Empty(operand), [.. Ladders.Compile(lead, resolved).Folded.Body]));
+        body.AddRange(Composed(new Parts(c, lead, resolved.Top!, view, item)));
         return (new Folded([.. body], ConcatCompiler.Returns(c, item)), ConcatCompiler.Rung(c));
-    }
-
-    private static List<Stmt> EmptyOperands(Parts p, Folded alone)
-    {
-        List<Stmt> body = [];
-        var second = Second(p.C.Plan);
-        if (p.C.Plan.Source is ArraySource)
-            body.Add(Terms.When(Empty(p.C.SourceRef), [.. ConcatPlain.Answer(p.C, p.Item, Terms.Ref(p.View))]));
-        if (second.Class is ArraySource)
-            body.Add(Terms.When(Empty(p.C.OperatorValue(second.Second)), [.. alone.Body]));
-        return body;
     }
 
     private static Expr Empty(Expr array) => Terms.Same(new ReadCount(array, SourceKind.Array), Terms.Num(0));
@@ -79,6 +70,9 @@ internal static class ConcatLead
         ElementAtT t => ElementAt(p, t.OrDefault),
         _ => Contains(p),
     };
+
+    private static Stmt Missing(Parts p, bool orDefault, ThrowKind kind, string? parameter) =>
+        orDefault ? Terms.Give(new DefaultOf(p.Item)) : new Throw(kind, parameter);
 
     private static Expr Length(Parts p) => Terms.Length(Terms.Ref(p.View));
 
@@ -102,7 +96,7 @@ internal static class ConcatLead
     {
         var first = Terms.Give(Terms.At(Terms.Ref(p.View), Terms.Num(0)));
         var head = Terms.When(Terms.Over(Length(p), Terms.Num(0)), first);
-        var rest = Terms.Block(head, Terms.Missing(p.Item, orDefault, ThrowKind.NoElements, null));
+        var rest = Terms.Block(head, Missing(p, orDefault, ThrowKind.NoElements, null));
         var lead = Ladders.First(p.Lead, p.Top, false).Item1.Body;
         return Rewriting.Throws(lead, ThrowKind.NoElements, rest);
     }
@@ -113,7 +107,7 @@ internal static class ConcatLead
         var last = Terms.At(Terms.Ref(p.View), Terms.Minus(Terms.Ref(length), Terms.Num(1)));
         var head = Terms.Block(p.C.Builder.DeclareLocal(length, Length(p)),
             Terms.When(Terms.Over(Terms.Ref(length), Terms.Num(0)), Terms.Give(last)));
-        var rest = Terms.Block(Terms.Missing(p.Item, orDefault, ThrowKind.NoElements, null));
+        var rest = Terms.Block(Missing(p, orDefault, ThrowKind.NoElements, null));
         var lead = Ladders.Last(p.Lead, p.Top, false).Item1.Body;
         return head.AddRange(Rewriting.Throws(lead, ThrowKind.NoElements, rest));
     }
@@ -123,19 +117,19 @@ internal static class ConcatLead
         var at = p.C.Builder.NewLocal("at", Terms.Int);
         var read = Terms.Give(Terms.At(Terms.Ref(p.View), Terms.Ref(at)));
         var second = Terms.When(Terms.Below(Terms.Ref(at), Length(p)), read);
-        var missing = Terms.Missing(p.Item, orDefault, ThrowKind.ArgumentOutOfRange, "index");
+        var missing = Missing(p, orDefault, ThrowKind.ArgumentOutOfRange, "index");
         var declare = p.C.Builder.DeclareLocal(at, p.C.ValueRef);
         var (lead, rest) = p.Top.IsIndexedSelect ? Indexed(p, at) : Walked(p, at);
         return Rewriting.Throws(lead, ThrowKind.ArgumentOutOfRange, rest.Add(second).Add(missing)).Insert(0, declare);
     }
 
-    private static (ImmutableArray<Stmt> Lead, ImmutableArray<Stmt> Rest) Walked(Parts p, LocalVar at)
+    private static (ImmutableArray<Stmt> Lead, ImmutableArray<Stmt> Tail) Walked(Parts p, LocalVar at)
     {
         var consumer = new ConsumeElementAt(Terms.Ref(at), false, Counter: at);
         return (Streams.Fold(p.Lead, p.Top, ListAccess.Enumerator, consumer).Body, []);
     }
 
-    private static (ImmutableArray<Stmt> Lead, ImmutableArray<Stmt> Rest) Indexed(Parts p, LocalVar at)
+    private static (ImmutableArray<Stmt> Lead, ImmutableArray<Stmt> Tail) Indexed(Parts p, LocalVar at)
     {
         p.Lead.ValueOverride = Terms.Ref(at);
         var skip = Terms.Set(at, Terms.Minus(Terms.Ref(at), IndexedAnswers.CountOf(p.Lead, p.Top)));

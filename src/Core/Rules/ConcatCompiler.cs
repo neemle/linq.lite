@@ -10,8 +10,7 @@ internal static class ConcatCompiler
         if (ConcatLead.Applies(c.Plan)) return ConcatLead.Compile(c);
         var f = new ConcatFold(c);
         List<Stmt> body = [.. f.Before()];
-        if (f.Folds)
-            body.Add(new If(Terms.Same(f.N, Terms.Num(1)), ConcatPlain.Answer(c, f.Item, Terms.Ref(f.Current)), []));
+        if (f.Folds) body.Add(new If(Terms.Same(f.N, Terms.Num(1)), ConcatPlain.Answer(c, f), []));
         body.AddRange(f.Allocate());
         body.AddRange(Many(c, f));
         return (new Folded([.. body], Returns(c, f.Item)), Rung(c));
