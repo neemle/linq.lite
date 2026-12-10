@@ -26,6 +26,9 @@ internal static class ConcatChecks
         ("R2 and R3: a Where or Select lead in front of a Concat answers Count, Any, First, Last, ElementAt and "
             + "Contains as System.Linq does, in answer and in the calls of the lambdas and the sources",
             ConcatLeadDifferential.EqualsLinq),
+        ("an index of int.MinValue behind a Where or Select lead of a Concat is refused as System.Linq refuses it, "
+            + "without a count read from the second operand, whatever count the second operand reports",
+            ConcatLeadDifferential.NegativeIndexMeetsNoOperand),
         ("a plain run of Concat calls warns from its threshold on and not below it",
             ChainWarningTests.PlainRun),
         ("the operands of a staged chain count toward its threshold whatever the operator that takes them",

@@ -119,8 +119,10 @@ internal static class ConcatLead
         var second = Terms.When(Terms.Below(Terms.Ref(at), Length(p)), read);
         var missing = Missing(p, orDefault, ThrowKind.ArgumentOutOfRange, "index");
         var declare = p.C.Builder.DeclareLocal(at, p.C.ValueRef);
+        var refuse = Terms.When(Terms.Less(Terms.Ref(at), Terms.Num(0)), missing);
         var (lead, rest) = p.Top.IsIndexedSelect ? Indexed(p, at) : Walked(p, at);
-        return Rewriting.Throws(lead, ThrowKind.ArgumentOutOfRange, rest.Add(second).Add(missing)).Insert(0, declare);
+        return Rewriting.Throws(lead, ThrowKind.ArgumentOutOfRange, rest.Add(second).Add(missing))
+            .Insert(0, refuse).Insert(0, declare);
     }
 
     private static (ImmutableArray<Stmt> Lead, ImmutableArray<Stmt> Tail) Walked(Parts p, LocalVar at)

@@ -16,6 +16,25 @@ internal static class ConcatLeadDifferential
 
     private static readonly int[][] Items = [[], [3], [1, 2, 3, 4, 5, 6]];
 
+    internal static void NegativeIndexMeetsNoOperand()
+    {
+        var found = new List<string>();
+        foreach (var shape in Shapes)
+            foreach (var lead in Kinds)
+                foreach (var name in new[] { "ElementAtMin", "ElementAtOrDefaultMin" })
+                {
+                    var program = Compiled(shape, lead, StaticSource.List, name, found);
+                    if (program == null) continue;
+                    foreach (var first in Items.Skip(1))
+                        foreach (var other in Items)
+                            Compare(
+                                program, (shape, lead, StaticSource.List, name), (first, other), found,
+                                Runtime.LargeList);
+                }
+        var shown = string.Join(Environment.NewLine, found.Take(12));
+        Harness.Require(found.Count == 0, found.Count + " differences: " + shown);
+    }
+
     internal static void EqualsLinq()
     {
         var found = new List<string>();
@@ -63,6 +82,7 @@ internal static class ConcatLeadDifferential
     private static int? Argument(string name) => name switch
     {
         "ElementAt-1" => -1,
+        "ElementAtMin" or "ElementAtOrDefaultMin" => int.MinValue,
         "ElementAt0" => 0,
         "ElementAt2" or "ElementAtOrDefault2" => 2,
         "ElementAt9" or "ElementAtOrDefault9" => 9,
@@ -101,10 +121,11 @@ internal static class ConcatLeadDifferential
 
     private static void Compare(
         Program program, (string Shape, StaticSource Lead, StaticSource Second, string Name) run,
-        (int[] First, int[] Other) data, List<string> found)
+        (int[] First, int[] Other) data, List<string> found, Runtime? secondRuntime = null)
     {
+        var secondClass = secondRuntime ?? Class(run.Second);
         var expectedTrace = new List<string>();
-        var other = RulesDifferential.Make(Class(run.Second), data.Other, expectedTrace);
+        var other = RulesDifferential.Make(secondClass, data.Other, expectedTrace);
         var chain = Lead(run.Shape, run.Lead, data.First, expectedTrace).Concat(other);
         var expected = RulesDifferential.Answer(() => Terminal(chain, run.Name), expectedTrace);
         var trace = new List<string>();
@@ -117,7 +138,7 @@ internal static class ConcatLeadDifferential
                 : RulesDifferential.Traced(trace, $"s{id.Value}({value})", Lambdas.Selector(id.Value)(value));
         }
         var first = RulesDifferential.Make(Class(run.Lead), data.First, trace);
-        var second = RulesDifferential.Make(Class(run.Second), data.Other, trace);
+        var second = RulesDifferential.Make(secondClass, data.Other, trace);
         List<object?> arguments = [first, second];
         if (Argument(run.Name) is { } value) arguments.Add(value);
         var actual = RulesDifferential.Answer(() => new Interpreter(program, [.. arguments], Slot).Run(), trace);
