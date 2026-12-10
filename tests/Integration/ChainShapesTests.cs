@@ -178,4 +178,43 @@ public sealed class ChainShapesTests
 
         Parity.Untouched(source);
     }
+
+    [Fact]
+    public void MethodGroupArgumentsAreIntercepted()
+    {
+        var result = Parity.Intercepted(ChainPrograms.Wrap(ChainPrograms.Array(5), "Console.WriteLine(a.Where(T.P).Select(T.F).Sum());"));
+
+        Assert.Equal(3, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
+    public void ChainInALineMappedRegionIsInterceptedAsAWhole()
+    {
+        var source = """
+            using System;
+            using System.Linq;
+
+            int[] a = { 1, 2, 3, 4, 5 };
+            #line 500 "mapped.cs"
+            Console.WriteLine(a.Where(x => x > 1)
+                .Select(x => x * 2)
+                .Sum());
+            #line default
+            """;
+
+        var result = Parity.Intercepted(source);
+
+        Assert.Equal(3, Parity.InterceptorCount(result));
+    }
+
+    [Theory]
+    [InlineData("Console.WriteLine(a.Where<object>(o => o != null).Count());")]
+    [InlineData("Console.WriteLine(a.Select<object, int>(o => o.GetHashCode() & 1).Sum());")]
+    [InlineData("Console.WriteLine(a.Where(s => s != null).Count<object>());")]
+    public void LinkWhoseInputElementTypeIsNotThePreviousResultElementTypeRefusesTheWholeChain(string statement)
+    {
+        var source = "using System;\nusing System.Linq;\n\nstring[] a = { \"x\", \"yy\" };\n" + statement + "\n";
+
+        Parity.Untouched(source);
+    }
 }

@@ -2,6 +2,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection.PortableExecutable;
+using LinqLite.Emit;
 using LinqLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -29,8 +30,6 @@ public sealed record IncrementalRun(GeneratorRunResult First, GeneratorRunResult
 
 public static class Harness
 {
-    public const string GeneratedNamespace = "Neemle.LinqLite.Generated";
-
     private static readonly Lazy<ImmutableArray<MetadataReference>> References = new(LoadReferences);
 
     public static HarnessResult Run(string source, IReadOnlyDictionary<string, string>? buildProperties = null) =>
@@ -60,21 +59,16 @@ public static class Harness
         return new IncrementalRun(first.GetRunResult().Results[0], second.GetRunResult().Results[0]);
     }
 
-    private static Dictionary<string, string> Properties(IReadOnlyDictionary<string, string>? buildProperties)
-    {
-        var properties = new Dictionary<string, string> { ["LinqLiteEnabled"] = "true", ["LinqLiteEmbedded"] = "false" };
-        foreach (var pair in buildProperties ?? new Dictionary<string, string>())
-        {
-            properties[pair.Key] = pair.Value;
-        }
-
-        return properties;
-    }
+    private static Dictionary<string, string> Properties(IReadOnlyDictionary<string, string>? buildProperties) =>
+        buildProperties is null
+            ? new Dictionary<string, string> { ["LinqLiteEnabled"] = "true", ["LinqLiteEmbedded"] = "false" }
+            : buildProperties.ToDictionary(pair => pair.Key, pair => pair.Value);
 
     private static CSharpParseOptions ParseOptions(IReadOnlyDictionary<string, string> properties)
     {
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
-        return properties["LinqLiteEnabled"] == "true" ? parseOptions.WithFeatures([new("InterceptorsNamespaces", GeneratedNamespace)]) : parseOptions;
+        var enabled = !properties.TryGetValue("LinqLiteEnabled", out var value) || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+        return enabled ? parseOptions.WithFeatures([new("InterceptorsNamespaces", Emitter.GeneratedNamespace)]) : parseOptions;
     }
 
     private static CSharpCompilation Compile(IReadOnlyList<string> sources, CSharpParseOptions parseOptions) =>

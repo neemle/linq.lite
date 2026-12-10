@@ -11,7 +11,7 @@ internal static class ChainPrograms
     public static string Source(string name, int length) => Wrap(Array(length), Statement(name));
 
     public static string Wrap(string arrayLiteral, string statement) =>
-        "using System;\nusing System.Linq;\n\nint[] a = " + arrayLiteral + ";\n" + statement + "\n\n" + Tracing;
+        "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\nint[] a = " + arrayLiteral + ";\n" + statement + "\n\n" + Tracing;
 
     public static string Array(int length) => "{ " + string.Join(", ", Enumerable.Range(1, length)) + " }";
 
@@ -37,6 +37,10 @@ internal static class ChainPrograms
         .AppendLine("    public static bool P(int x) { Console.WriteLine(\"p\" + x); return x % 2 == 1; }")
         .AppendLine("    public static bool Q(int x) { Console.WriteLine(\"q\" + x); return x > 1; }")
         .AppendLine("    public static int F(int x) { Console.WriteLine(\"f\" + x); return x * 3; }")
+        .AppendLine("}")
+        .AppendLine("static class H")
+        .AppendLine("{")
+        .AppendLine("    public static IEnumerable<int> Keep(IEnumerable<int> source) => source;")
         .AppendLine("}")
         .ToString();
 }
