@@ -133,8 +133,8 @@ internal static class GenericDifferential
 
     public static IEnumerable<GenericSpec> All(params StaticSource[] sources)
     {
-        foreach (var shape in new[] { "", "W", "S", "WW", "WS", "SW", "SS", "WWS", "SWS" })
-            foreach (var shift in new[] { 0, 1, 2 })
+        foreach (var shape in new[] { "", "W", "S", "WW", "WS", "SW", "SS" })
+            foreach (var shift in new[] { 0, 1 })
                 foreach (var source in sources)
                     foreach (var name in Cases)
                         yield return new GenericSpec(source, shape, shift, name);

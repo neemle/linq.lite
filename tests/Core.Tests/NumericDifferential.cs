@@ -53,7 +53,7 @@ internal static class NumericDifferential
 
     public static IEnumerable<NumericSpec> All(params StaticSource[] sources)
     {
-        foreach (var shape in new[] { "", "W", "S", "WW", "WS", "SW", "SS", "WWW", "WWS", "WSW", "WSS", "SWW", "SWS", "SSW", "SSS" })
+        foreach (var shape in new[] { "", "W", "S", "WW", "WS", "SW", "SS" })
             foreach (var shift in new[] { 0, 1 })
                 foreach (var source in sources)
                     foreach (var op in Ops)

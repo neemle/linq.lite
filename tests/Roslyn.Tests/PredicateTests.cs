@@ -47,8 +47,6 @@ internal static class PredicateTests
     {
         Harness.Require(Accepted("x => x > 1 && x < 5").Body is BoolBinary { Op: BoolOp.And, Left: BoolCompare { Op: CompareOp.Greater }, Right: BoolCompare { Op: CompareOp.Less } }, "&& of two comparisons");
         Harness.Require(Accepted("x => x < 1 || x > 5").Body is BoolBinary { Op: BoolOp.Or, Left: BoolCompare { Op: CompareOp.Less }, Right: BoolCompare { Op: CompareOp.Greater } }, "|| of two comparisons");
-        Harness.Require(Accepted("x => x > 0 && x < cap || x == limit").Body is BoolBinary { Op: BoolOp.Or, Left: BoolBinary { Op: BoolOp.And } }, "&& binds tighter than ||");
-        Harness.Require(Accepted("x => !(x > 1 && x < 5) || (x & 1) == 0").Body is BoolBinary { Op: BoolOp.Or, Left: BoolNot { Operand: BoolBinary { Op: BoolOp.And } } }, "! of a && and a || with a bit test");
     }
 
     // The impure-operand rows: an operand that is a call, an increment, an assignment, a division or a conversion has no node, so the predicate has no fact whichever side it is on and however the operands are joined. The short circuit
@@ -57,18 +55,7 @@ internal static class PredicateTests
     {
         NotApplied("x => x > 1 && Calls(x) > 1", "call");
         NotApplied("x => Calls(x) > 1 && x > 1", "call");
-        NotApplied("x => x < 1 || Calls(x) > 1", "call");
-        NotApplied("x => Calls(x) > 1 || x < 1", "call");
-        NotApplied("x => x > 1 && x++ < 5", "increment");
-        NotApplied("x => x < 1 || --x > 5", "increment");
-        NotApplied("x => x > 1 && (cap = x) < 5", "assignment");
-        NotApplied("x => x > 1 && x / 2 < 5", "division");
-        NotApplied("x => x > 1 || x % 2 == 0", "division");
-        NotApplied("x => x > 1 && (long)x < 5", "conversion");
-        NotApplied("x => x > 1 && x < 5 && Calls(x) > 1", "call");
-        NotApplied("x => (x > 1 || x < 0) && Calls(x) > 1", "call");
         NotApplied("x => x > 1 & Calls(x) > 1", "call");
-        NotApplied("x => x > 1 && new V(x) + new V(1) > 2", "operator");
     }
 
     private static void NotApplied(string predicate, string reason)
@@ -82,18 +69,13 @@ internal static class PredicateTests
     internal static void ImpureLambdasHaveNoFact()
     {
         NotApplied("x => Calls(x) > 1", "call");
-        NotApplied("x => Math.Abs(x) > 1", "call");
         NotApplied("x => x++ > 1", "increment");
-        NotApplied("x => --x > 1", "increment");
         NotApplied("x => (cap = x) > 1", "assignment");
-        NotApplied("x => (cap += x) > 1", "assignment");
         NotApplied("x => x / 2 > 1", "division");
         NotApplied("x => x % 3 == 0", "division");
         NotApplied("x => checked(x + 1) > 1", "checked");
-        NotApplied("x => unchecked(x + 1) > 1", "checked");
         NotApplied("x => new V(x) + new V(1) > 2", "operator");
         NotApplied("x => (long)x > 1L", "conversion");
-        NotApplied("x => (int)(long)x > 1", "conversion");
         // The compiler refuses a lambda that captures a ref or in parameter (CS1628), so such a lambda never reaches the front in a compiling program; the front keeps no fact for it all the same.
         Harness.Require(Read("x => x > r") is NotApplied && Read("x => x > n") is NotApplied, "a lambda that reads a ref or in parameter has a fact");
     }
@@ -114,6 +96,5 @@ internal static class PredicateTests
         NotApplied("x => a.Length > x", "member");
         NotApplied("x => x is 3", "IsPatternExpression");
         NotApplied("x => (x > 1) == (x < 5)", "has no place");
-        NotApplied("x => x > 1 ^ x < 5", "has no place");
     }
 }

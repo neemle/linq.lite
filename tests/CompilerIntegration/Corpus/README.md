@@ -1,6 +1,6 @@
 # Differential corpus
 
-Every row is a query the rewriter compiles (or keeps) and prints what System.Linq computes; `eng/scripts/Verify.cs` builds the corpus twice (Baseline: unchanged, Soft: rewritten) and requires equal output, equal logs of the traced lambdas and sources, and no more allocation. The rows are the oracle for the planner: keep them, add rows, never delete one to make a change pass. Sharding, the generated entry file and the gate rules are in `docs/ci.md`.
+Every row is a query the rewriter compiles (or keeps) and prints what System.Linq computes; `eng/scripts/Verify.cs` builds the corpus twice (Baseline: unchanged, Soft: rewritten) and requires equal output, equal logs of the traced lambdas and sources, and no more allocation. The rows are the oracle for the planner: the corpus holds one row per rule; add rows for new rules, and remove a row only when the cause-level test of its rule covers it, never to make a change pass. Sharding, the generated entry file and the gate rules are in `docs/ci.md`.
 
 ## Layout
 

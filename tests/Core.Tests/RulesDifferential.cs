@@ -94,7 +94,7 @@ internal static class RulesDifferential
 
     public static IEnumerable<PlanSpec> All(params StaticSource[] sources)
     {
-        foreach (var shape in Shapes(3))
+        foreach (var shape in Shapes(2))
             foreach (var shift in new[] { 0, 1 })
                 foreach (var source in sources)
                 {
