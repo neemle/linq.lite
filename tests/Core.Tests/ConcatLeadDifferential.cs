@@ -32,14 +32,14 @@ internal static class ConcatLeadDifferential
                         foreach (var other in Items)
                             Compare(
                                 program, (shape, lead, StaticSource.List, name), (first, other), found,
-                                Runtime.LargeList);
+                                (null, Runtime.LargeList));
                 }
         var shown = string.Join(Environment.NewLine, found.Take(12));
         Harness.Require(found.Count == 0, found.Count + " differences: " + shown);
     }
 
     private static readonly Runtime[] Reporting =
-        [Runtime.LargeList, Runtime.CountingList, Runtime.NegativeOne, Runtime.NegativeTwo];
+        [Runtime.LargeList, Runtime.CountingList, Runtime.NegativeOne, Runtime.NegativeTwo, Runtime.NegativeThree];
 
     internal static void AnyReadsTheSecondCount()
     {
@@ -52,8 +52,41 @@ internal static class ConcatLeadDifferential
                 foreach (var runtime in Reporting)
                     foreach (var first in shape == "S" ? Items : Items.Skip(2))
                         foreach (var other in Items)
-                            Compare(program, (shape, lead, StaticSource.List, "Any"), (first, other), found, runtime);
+                            Compare(
+                                program, (shape, lead, StaticSource.List, "Any"), (first, other), found,
+                                (null, runtime));
             }
+        var shown = string.Join(Environment.NewLine, found.Take(12));
+        Harness.Require(found.Count == 0, found.Count + " differences: " + shown);
+    }
+
+    private static readonly string[] Reported =
+    [
+        "Count", "First", "FirstOrDefault", "Last", "LastOrDefault", "Contains3", "Contains99", "ToArray", "ToList",
+    ];
+
+    internal static void LyingSecondsEqualLinq() => Lying(Leads, Reporting, runtime => (null, runtime));
+
+    internal static void LyingLeadsEqualLinq() =>
+        Lying([StaticSource.List], [.. Reporting, Runtime.DispatchList], runtime => (runtime, null));
+
+    private static void Lying(
+        StaticSource[] leads, Runtime[] runtimes, Func<Runtime, (Runtime? Lead, Runtime? Second)> classes)
+    {
+        var found = new List<string>();
+        foreach (var shape in Shapes)
+            foreach (var lead in leads)
+                foreach (var name in Reported)
+                {
+                    var program = Compiled(shape, lead, StaticSource.List, name, found);
+                    if (program == null) continue;
+                    foreach (var runtime in runtimes)
+                        foreach (var first in Items)
+                            foreach (var other in Items)
+                                Compare(
+                                    program, (shape, lead, StaticSource.List, name), (first, other), found,
+                                    classes(runtime));
+                }
         var shown = string.Join(Environment.NewLine, found.Take(12));
         Harness.Require(found.Count == 0, found.Count + " differences: " + shown);
     }
@@ -71,7 +104,7 @@ internal static class ConcatLeadDifferential
                         foreach (var runtime in Seconds(second))
                             foreach (var first in Items)
                                 foreach (var other in Items)
-                                    Compare(program, (shape, lead, second, name), (first, other), found, runtime);
+                                    Compare(program, (shape, lead, second, name), (first, other), found, (null, runtime));
                     }
         var shown = string.Join(Environment.NewLine, found.Take(12));
         Harness.Require(found.Count == 0, found.Count + " differences: " + shown);
@@ -126,9 +159,9 @@ internal static class ConcatLeadDifferential
         _ => null,
     };
 
-    private static IEnumerable<int> Lead(string shape, StaticSource kind, int[] data, List<string> trace)
+    private static IEnumerable<int> Lead(string shape, Runtime kind, int[] data, List<string> trace)
     {
-        IEnumerable<int> chain = RulesDifferential.Make(Class(kind), data, trace);
+        IEnumerable<int> chain = RulesDifferential.Make(kind, data, trace);
         var variant = 0;
         foreach (var c in shape)
         {
@@ -160,12 +193,14 @@ internal static class ConcatLeadDifferential
 
     private static void Compare(
         Program program, (string Shape, StaticSource Lead, StaticSource Second, string Name) run,
-        (int[] First, int[] Other) data, List<string> found, Runtime? secondRuntime = null)
+        (int[] First, int[] Other) data, List<string> found,
+        (Runtime? Lead, Runtime? Second) classes = default)
     {
-        var secondClass = secondRuntime ?? Class(run.Second);
+        var secondClass = classes.Second ?? Class(run.Second);
+        var leadClass = classes.Lead ?? Class(run.Lead);
         var expectedTrace = new List<string>();
         var other = RulesDifferential.Make(secondClass, data.Other, expectedTrace);
-        var chain = Lead(run.Shape, run.Lead, data.First, expectedTrace).Concat(other);
+        var chain = Lead(run.Shape, leadClass, data.First, expectedTrace).Concat(other);
         var expected = RulesDifferential.Answer(() => Described(Terminal(chain, run.Name)), expectedTrace);
         var trace = new List<string>();
         var shape = run.Shape;
@@ -176,13 +211,13 @@ internal static class ConcatLeadDifferential
                 ? RulesDifferential.Traced(trace, $"w{id.Value}({value})", Lambdas.Predicate(id.Value)(value))
                 : RulesDifferential.Traced(trace, $"s{id.Value}({value})", Lambdas.Selector(id.Value)(value));
         }
-        var first = RulesDifferential.Make(Class(run.Lead), data.First, trace);
+        var first = RulesDifferential.Make(leadClass, data.First, trace);
         var second = RulesDifferential.Make(secondClass, data.Other, trace);
         List<object?> arguments = [first, second];
         if (Argument(run.Name) is { } value) arguments.Add(value);
         var actual = RulesDifferential.Answer(() => Described(new Interpreter(program, [.. arguments], Slot).Run()), trace);
         if (expected == actual || found.Count >= 12) return;
-        var site = $"{run.Shape} {run.Lead} {run.Second}/{secondClass} {run.Name}";
+        var site = $"{run.Shape} {run.Lead}/{leadClass} {run.Second}/{secondClass} {run.Name}";
         var items = $"[{string.Join(",", data.First)}] [{string.Join(",", data.Other)}]";
         found.Add($"{site} {items}: linq {expected} / program {actual}");
     }

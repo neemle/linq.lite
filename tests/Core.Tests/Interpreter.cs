@@ -182,7 +182,12 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
     {
         var source = Eval(read.Source)!;
         var index = (int)Eval(read.Index)!;
-        return source is IList<int>[] parts ? parts[index] : ((IList<int>)source)[index];
+        return source switch
+        {
+            IList<int>[] parts => parts[index],
+            List<int> list when StaticType(read.Source).StartsWith("global::System.Collections.Generic.List<", StringComparison.Ordinal) => list[index],
+            _ => ((IList<int>)source)[index],
+        };
     }
 
     private void Write(WriteAt write)

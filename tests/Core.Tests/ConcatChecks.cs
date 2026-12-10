@@ -32,6 +32,11 @@ internal static class ConcatChecks
         ("Any behind a lead of a Concat reads the count of the second operand when System.Linq does: the checked sum "
             + "of the two counts behind a Select, its overflow, and the fallback of a negative sum",
             ConcatLeadDifferential.AnyReadsTheSecondCount),
+        ("a Concat behind a lead answers every terminal it has a rule for as System.Linq does when the second operand "
+            + "reports a huge, a counted or a negative size", ConcatLeadDifferential.LyingSecondsEqualLinq),
+        ("a Concat behind a lead over a List subclass that reports a huge, a counted or a negative size, or "
+            + "re-implements the interface Count, answers as System.Linq does",
+            ConcatLeadDifferential.LyingLeadsEqualLinq),
         ("a plain run of Concat calls warns from its threshold on and not below it",
             ChainWarningTests.PlainRun),
         ("the operands of a staged chain count toward its threshold whatever the operator that takes them",

@@ -15,6 +15,7 @@ internal enum Runtime
     CountingList,
     NegativeOne,
     NegativeTwo,
+    NegativeThree,
     /// <summary>A user IList that logs its members (count, indexer, enumerator, Contains, CopyTo): only the differentials that name it run over it.</summary>
     TracedList,
     /// <summary>A sealed collection that is no list and logs its members (count, enumerator, Contains, CopyTo): only the differentials that name it run over it.</summary>
@@ -48,7 +49,7 @@ internal sealed record PlanSpec(StaticSource Source, string Shape, int Shift, st
         [
             .. Enum.GetValues<Runtime>().Where(r => r is not
                 (Runtime.DispatchList or Runtime.LargeList or Runtime.CountingList or Runtime.NegativeOne
-                    or Runtime.NegativeTwo or Runtime.TracedList or Runtime.TracedCollection)),
+                    or Runtime.NegativeTwo or Runtime.NegativeThree or Runtime.TracedList or Runtime.TracedCollection)),
         ],
     };
 
@@ -159,6 +160,7 @@ internal static class RulesDifferential
         Runtime.CountingList => new CountingList(data, trace),
         Runtime.NegativeOne => new NegativeList(data, trace, -1),
         Runtime.NegativeTwo => new NegativeList(data, trace, -2),
+        Runtime.NegativeThree => new NegativeList(data, trace, -3),
         Runtime.TracedList => new TracedList(data, trace),
         Runtime.TracedCollection => new TracedCollection(data, trace),
         Runtime.Array => data,
@@ -247,6 +249,7 @@ internal static class RulesDifferential
         catch (InvalidOperationException) { answer = "InvalidOperationException"; }
         catch (IndexOutOfRangeException) { answer = "IndexOutOfRangeException"; }
         catch (OverflowException) { answer = "OverflowException"; }
+        catch (OutOfMemoryException) { answer = "OutOfMemoryException"; }
         catch (InvalidCastException) { answer = "InvalidCastException"; }
         catch (ArgumentException exception) { answer = "ArgumentException:" + exception.GetType().Name; }
         return new Differential.Outcome(answer, string.Join(" ", trace));
