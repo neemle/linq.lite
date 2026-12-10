@@ -17,8 +17,9 @@ internal static class ConcatChecks
             ConcatFailureDifferential.Nulls),
         ("two or more null operands name the first of them as System.Linq does: the first operand before the second",
             ConcatFailureDifferential.NullsMany),
-        ("rule R1: the operands of a site evaluated in place meet the checks of the calls in front of them as in System.Linq: "
-            + "a null or throwing operand stops the later operands from being evaluated", StageOrderTests.EqualsLinq),
+        ("rule R1: the operands of a site evaluated in place meet the checks of the calls in front of them as in "
+            + "System.Linq: a null or throwing operand stops the later operands from being evaluated",
+            StageOrderTests.EqualsLinq),
         ("a run of Concat calls is refused from the limit on and accepted below it, at the rule itself",
             ConcatLimitTests.Boundary),
     ];

@@ -31,7 +31,8 @@ public sealed partial class ComposerLowering
     /// <summary>Lowers a program to the helper method of that name. Throws <see cref="NameClashException"/> when a name the program fixes is taken, and <see cref="InvalidOperationException"/> for a malformed program.</summary>
     public static CsMethod LowerHelper(Program program, string methodName, EmitOptions options) => new ComposerLowering(program, options).Method(methodName);
 
-    public static IReadOnlyList<CsMethod> LowerHelpers(Program program, string methodName, EmitOptions options) => new ComposerLowering(program, options).Methods(methodName);
+    public static IReadOnlyList<CsMethod> LowerHelpers(Program program, string methodName, EmitOptions options) =>
+        new ComposerLowering(program, options).Methods(methodName);
 
     private void Prepare()
     {
@@ -47,7 +48,8 @@ public sealed partial class ComposerLowering
         return Build(methodName, Type(program.Returns), parameters, MethodStatements(0).ToArray());
     }
 
-    private CsMethod Build(string methodName, CsType returns, CsParameter[] parameters, CsStatement[] body) => new(returns, methodName)
+    private CsMethod Build(string methodName, CsType returns, CsParameter[] parameters, CsStatement[] body) =>
+        new(returns, methodName)
     {
         Modifiers = new[] { "internal", "static" },
         Parameters = parameters,

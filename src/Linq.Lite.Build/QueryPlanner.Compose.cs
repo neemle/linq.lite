@@ -74,7 +74,8 @@ internal static partial class QueryPlanner
         var passed = compiled.IsElided ? unit.Arguments.Take(1).Concat(compiled.ElidedCaptures.Select(name => (CallArgument)new TextArgument(name))).ToList() : unit.Arguments.ToList();
         if (passed.Any(a => a is not TextArgument)) return false;
         helper = LinqLiteEmitter.RenderMembers(emitted, emit);
-        replacement = SyntaxFactory.ParseExpression(StagedCall(emitted, $"global::LinqLiteGenerated.Query{id}", passed.Select(a => ((TextArgument)a).Text).ToList()));
+        var texts = passed.Select(a => ((TextArgument)a).Text).ToList();
+        replacement = SyntaxFactory.ParseExpression(StagedCall(emitted, $"global::LinqLiteGenerated.Query{id}", texts));
         if (!compiled.IsElided)
             foreach (var slot in unit.Plan.Operators.Select(o => o switch { WhereOp w => w.Predicate, SelectOp s => s.Selector, _ => null }).Concat(TerminalSlots.Of(unit.Plan.Terminal).Select(t => t.Slot)).OfType<LambdaSlot>())
             {
@@ -93,7 +94,8 @@ internal static partial class QueryPlanner
         var from = 0;
         foreach (var stage in emitted.Stages)
         {
-            state = $"{stage.Callee}({string.Join(", ", (state == null ? [] : new[] { state }).Concat(texts.Skip(from).Take(stage.Parameters - from)))})";
+            var taken = texts.Skip(from).Take(stage.Parameters - from);
+            state = $"{stage.Callee}({string.Join(", ", (state == null ? [] : new[] { state }).Concat(taken))})";
             from = stage.Parameters;
         }
         return $"{callee}({string.Join(", ", (state == null ? [] : new[] { state }).Concat(texts.Skip(from)))})";

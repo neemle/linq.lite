@@ -52,8 +52,10 @@ public static class SiteCompiler
             var marks = new List<(Parameter? Parameter, int Checks)>();
             var checks = Declare(builder, context, plan, marks);
             var (folded, rung) = Answer(context, resolved);
-            var stages = plan.Staged ? Stages(marks, context.Value) : [];
-            var program = builder.Build(folded.Returns, checks, folded.Body, plan.TypeParameters.Select(p => new TypeParameterDecl(p.Name, p.Constraints)), stages);
+            var stages = plan.Staged ? Stages(marks) : [];
+            var typeParameters = plan.TypeParameters.Select(p => new TypeParameterDecl(p.Name, p.Constraints));
+            var program = builder.Build(folded.Returns, checks, folded.Body, typeParameters, stages);
+            program = program with { Stages = StageChunks.Of(program) };
             // The elisions (3.5) come after the ladder has answered: a plan the BCL rules decline stays declined, and the rung the elision replaces stays in the evidence.
             var elisions = ImmutableArray<string>.Empty;
             var captured = default(ImmutableArray<string>);
@@ -93,13 +95,14 @@ public static class SiteCompiler
     };
 
     // The slots in plan order, and the checks the BCL runs when each operator is called: the source first, then the lambda of each call (a local function cannot be null, so the lowering drops the check of an inlined slot).
-    private static ImmutableArray<Stmt> Declare(ProgramBuilder builder, AnswerContext context, QueryPlan plan, List<(Parameter? Parameter, int Checks)> marks)
+    private static ImmutableArray<Stmt> Declare(
+        ProgramBuilder builder, AnswerContext context, QueryPlan plan, List<(Parameter? Parameter, int Checks)> marks)
     {
         var checks = new List<Stmt> { new NullCheck(context.SourceRef, FirstCheckName(plan)) };
         foreach (var op in plan.Operators)
         {
-            // The operand of a call is evaluated before the call checks anything, so the first call has none of the checks of calls in front of it.
-            if (OperandOf(context, op) is { } operand) marks.Add((operand, ReferenceEquals(op, plan.Operators[0]) ? 0 : checks.Count));
+            if (OperandOf(context, op) is { } operand)
+                marks.Add((operand, ReferenceEquals(op, plan.Operators[0]) ? 0 : checks.Count));
             checks.AddRange(OperandChecks(context, op));
             // Append and Prepend take a value, not a lambda, and make no check (AppendPrepend.cs checks only the source).
             if (TakesNoLambda(op)) continue;
@@ -122,7 +125,7 @@ public static class SiteCompiler
         _ => null,
     };
 
-    private static ImmutableArray<ProgramStage> Stages(List<(Parameter? Parameter, int Checks)> marks, Parameter? value)
+    private static ImmutableArray<ProgramStage> Stages(List<(Parameter? Parameter, int Checks)> marks)
     {
         var stages = new List<ProgramStage>();
         foreach (var (parameter, checks) in marks)
@@ -141,7 +144,8 @@ public static class SiteCompiler
 
     private static void Add(ProgramBuilder builder, List<Stmt> checks, LambdaSlot slot, string name, bool staged)
     {
-        if (slot.Inline == null && staged) throw new RuleStop(null, "a lambda that is passed as a delegate, in a site whose operands are evaluated in place");
+        if (slot.Inline == null && staged)
+            throw new RuleStop(null, "a lambda passed as a delegate, in a site whose operands are evaluated in place");
         builder.AddSlot(slot.Id, new TypeRef($"global::System.Func<{slot.Input.Display}, {(slot.Input2 == null ? "" : slot.Input2.Display + ", ")}{slot.Output.Display}>"), slot.Inline);
         checks.Add(new NullCheck(new SlotRef(slot.Id), name));
     }

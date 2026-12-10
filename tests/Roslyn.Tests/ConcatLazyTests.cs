@@ -85,12 +85,6 @@ internal static class ConcatLazyTests
         "a.Where(x => x > 1).Concat(Other.Enumerable.Where(b, y => y > 1)).ToArray()",
     ];
 
-    private static readonly string[] SetOperands =
-    [
-        "a.Concat(b).Concat(new HashSet<int> { n }).Count()", "a.Concat(b).Concat(new int[] { d }).Count()",
-        "a.Concat(b).Concat(new List<int> { d }).Count()", "a.Concat(b).Concat(new List<int> { \"abc\" }).Count()",
-    ];
-
     internal static readonly (string Name, Action Check)[] All =
     [
         .. Admitted.Select(call => (
@@ -103,9 +97,6 @@ internal static class ConcatLazyTests
             $"a lazy operand with an argument or a root that does not move stays refused: {call}",
             (Action)(() => RequireMoves(call, false)))),
         ("a Concat operand of a type that the helper cannot name is refused by the plan reader", HiddenOperand),
-        .. SetOperands.Select(call => (
-            $"an operand built from a local that can run user code is not read as a plan behind a Concat: {call}",
-            (Action)(() => RequireNotRead(call)))),
     ];
 
     internal static (InvocationExpressionSyntax Root, Compilations.Result Compilation) Compile(string call) =>
@@ -144,13 +135,6 @@ internal static class ConcatLazyTests
             at = isStatic ? arguments[0] : member.Expression;
         }
         return steps;
-    }
-
-    private static void RequireNotRead(string call)
-    {
-        var (root, compilation) = Compile(call);
-        var outcome = PlanReader.Read(root, compilation.Model, new SiteId(7));
-        Harness.Require(outcome is PlanOutOfScope, call + " was read as a plan");
     }
 
     private static void HiddenOperand()

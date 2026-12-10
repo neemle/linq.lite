@@ -17,7 +17,6 @@ internal sealed class Interpreter(Program program, object?[] arguments, Func<Slo
     private readonly Dictionary<int, SinkFunction> sinks = [];
     private bool sunk;
 
-    /// <summary>The checks from <paramref name="from"/> up to <paramref name="to"/>: what a stage method of a site whose operands are evaluated in place runs.</summary>
     public void Check(int from, int to)
     {
         for (var index = from; index < to; index++) Exec(program.Checks[index]);

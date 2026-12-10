@@ -78,7 +78,11 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             var captures = slots.Captures();
             arguments.AddRange(captures.Select(c => (CallArgument)new TextArgument(c.Argument)));
             arguments.AddRange(slots.DelegateArguments().Select(d => (CallArgument)new TextArgument(d)));
-            var plan = new QueryPlan(new PlanContext(site, IsChecked(root)), source!, operators.ToImmutable(), terminalRead, typeParameters, captures) { Staged = IsStaged(spine) };
+            var context = new PlanContext(site, IsChecked(root));
+            var plan = new QueryPlan(context, source!, operators.ToImmutable(), terminalRead, typeParameters, captures)
+            {
+                Staged = IsStaged(spine),
+            };
             units.Add(new PlanUnit(site, plan, [.. arguments]));
             return null;
         }
@@ -231,7 +235,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
         private string? UnorderedNames(List<(InvocationExpressionSyntax Call, IMethodSymbol Method)> spine) =>
             spine.Any(step => step.Call.ArgumentList.Arguments.Any(a => a.NameColon != null)
                 && step.Call.ArgumentList.Arguments.Any(IsEvaluated))
-                ? "a call names its arguments and evaluates one of them: the order of the source is not the order of the parameters"
+                ? "a call names its arguments and evaluates one of them: the source order is not the parameter order"
                 : null;
 
         private bool InPlaceFree(ExpressionSyntax expression)

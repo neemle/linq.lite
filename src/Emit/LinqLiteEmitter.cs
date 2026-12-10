@@ -10,7 +10,7 @@ namespace Neemle.LinqLite.Emit;
 public static class LinqLiteEmitter
 {
     /// <summary>Inlined at compile time into a generator that embeds the emitter.</summary>
-    public const int ContractVersion = 1;
+    public const int ContractVersion = 2;
 
     /// <summary>Read at run time: the embedding generator compares it with the constant it was compiled against.</summary>
     public static int LoadedContractVersion => ContractVersion;
@@ -25,8 +25,10 @@ public static class LinqLiteEmitter
         {
             var methods = ComposerLowering.LowerHelpers(program, methodName, options);
             var callee = Cs.RawExpression("global::" + HelperClassName + "." + methodName);
-            var stages = program.Stages.Select((stage, index) => new EmittedStage("global::" + HelperClassName + "." + ComposerLowering.StageName(methodName, index), stage.Parameters)).ToArray();
-            return new EmittedQuery(new CsBody(), callee, [.. methods], [.. program.Requires.Select(r => r.FullName)], []) { Stages = [.. stages] };
+            var stages = program.Stages.Select((stage, index) => new EmittedStage(
+                "global::" + HelperClassName + "." + ComposerLowering.StageName(methodName, index), stage.Parameters));
+            var requires = program.Requires.Select(r => r.FullName);
+            return new EmittedQuery(new CsBody(), callee, [.. methods], [.. requires], []) { Stages = [.. stages] };
         }
         catch (NameClashException clash)
         {

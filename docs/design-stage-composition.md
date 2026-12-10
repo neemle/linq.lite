@@ -1936,7 +1936,7 @@ namespace Neemle.LinqLite.Emit;
 
 public static class LinqLiteEmitter
 {
-    public const int ContractVersion = 1;             // inlined at compile time into the embedding generator
+    public const int ContractVersion = 2;             // inlined at compile time into the embedding generator
     public static int LoadedContractVersion { get; }  // read at run time: the embedding generator compares the two
 
     // Inline form: statements and a result expression to splice into the caller's own method.

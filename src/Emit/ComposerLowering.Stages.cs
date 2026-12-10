@@ -6,6 +6,8 @@ namespace Neemle.LinqLite.Emit;
 
 public sealed partial class ComposerLowering
 {
+    private const string Inline = "global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining";
+
     private IReadOnlyList<CsMethod> Methods(string methodName)
     {
         if (program.Stages.IsEmpty) return [Method(methodName)];
@@ -18,9 +20,10 @@ public sealed partial class ComposerLowering
             methods.Add(Stage(StageName(methodName, index), state, from, program.Stages[index]));
             from = program.Stages[index];
         }
-        var last = new[] { new CsParameter(Cs.RawType(StateType(from.Parameters)), state) }
-            .Concat(program.Parameters.Skip(from.Parameters).Select(p => new CsParameter(Type(p.Type), parameterNames[p.Id])));
-        methods.Add(Build(methodName, Type(program.Returns), last.ToArray(), MethodStatements(from.Checks, Deconstruct(state, from.Parameters)).ToArray()));
+        var rest = Parameters(from.Parameters, program.Parameters.Length).Concat(DelegateParameters());
+        var parameters = StateParameter(state, from.Parameters).Concat(rest);
+        var body = MethodStatements(from.Checks, Deconstruct(state, from.Parameters));
+        methods.Add(Build(methodName, Type(program.Returns), parameters.ToArray(), body.ToArray()));
         return methods;
     }
 
@@ -28,26 +31,35 @@ public sealed partial class ComposerLowering
 
     private CsMethod Stage(string name, string state, ProgramStage from, ProgramStage to)
     {
-        var parameters = new List<CsParameter>();
-        if (from.Parameters > 0) parameters.Add(new CsParameter(Cs.RawType(StateType(from.Parameters)), state));
-        parameters.AddRange(program.Parameters.Skip(from.Parameters).Take(to.Parameters - from.Parameters).Select(p => new CsParameter(Type(p.Type), parameterNames[p.Id])));
+        var parameters = StateParameter(state, from.Parameters).Concat(Parameters(from.Parameters, to.Parameters));
         var body = new List<CsStatement>();
         if (from.Parameters > 0) body.Add(Deconstruct(state, from.Parameters));
         foreach (var check in program.Checks.Skip(from.Checks).Take(to.Checks - from.Checks)) Lower(check, body);
-        var names = program.Parameters.Take(to.Parameters).Select(p => parameterNames[p.Id]).ToArray();
-        body.Add(Cs.Return(Cs.RawExpression(names.Length == 1 ? names[0] : "(" + string.Join(", ", names) + ")")));
-        return Build(name, Cs.RawType(StateType(to.Parameters)), parameters.ToArray(), body.ToArray());
+        body.Add(Cs.Return(Cs.RawExpression(Tuple(Names(to.Parameters)))));
+        var stage = Build(name, Cs.RawType(StateType(to.Parameters)), parameters.ToArray(), body.ToArray());
+        return stage with { Attributes = new[] { Inlining() } };
     }
 
-    private string StateType(int count)
-    {
-        var types = program.Parameters.Take(count).Select(p => p.Type.Display).ToArray();
-        return types.Length == 1 ? types[0] : "(" + string.Join(", ", types) + ")";
-    }
+    private static CsAttribute Inlining() => Cs.Attribute(
+        Cs.RawType("global::System.Runtime.CompilerServices.MethodImpl"),
+        Cs.Arg(Cs.RawExpression(Inline), null));
+
+    private IEnumerable<CsParameter> StateParameter(string state, int count) =>
+        count == 0 ? [] : [new CsParameter(Cs.RawType(StateType(count)), state)];
+
+    private IEnumerable<CsParameter> Parameters(int from, int to) => program.Parameters.Skip(from).Take(to - from)
+        .Select(p => new CsParameter(Type(p.Type), parameterNames[p.Id]));
+
+    private string[] Names(int count) => program.Parameters.Take(count).Select(p => parameterNames[p.Id]).ToArray();
+
+    private static string Tuple(string[] parts) => parts.Length == 1 ? parts[0] : "(" + string.Join(", ", parts) + ")";
+
+    private string StateType(int count) => Tuple(program.Parameters.Take(count).Select(p => p.Type.Display).ToArray());
 
     private CsStatement Deconstruct(string state, int count)
     {
-        var names = program.Parameters.Take(count).Select(p => parameterNames[p.Id]).ToArray();
-        return Cs.RawStatement(names.Length == 1 ? $"var {names[0]} = {state};" : $"var ({string.Join(", ", names)}) = {state};");
+        var names = Names(count);
+        var target = names.Length == 1 ? names[0] : "(" + string.Join(", ", names) + ")";
+        return Cs.RawStatement($"var {target} = {state};");
     }
 }
