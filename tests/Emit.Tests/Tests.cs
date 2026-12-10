@@ -35,6 +35,8 @@ internal static class Tests
         ("rule R7: a flat run of any length up to the bound compiles with the C# compiler and runs as System.Linq does "
             + "(the order at the seams of the stages), and a run beyond the bound is declined with its reason",
             () => StagedEmission.AtTheBound(References)),
+        ("the bound of a flat run is the block budget of the JIT: the helper of the bound is under 2000 basic blocks, "
+            + "the helper of a run twice as long is over", StagedEmission.BoundIsTheBlockBudget),
         ("the same program renders to the same bytes twice and in either order of a document", Determinism),
         ("names come from one counter, start with the prefix, skip what the host reserved, and two prefixes do not clash", Names),
         ("a name the front has fixed and the host reserved is refused as OutOfScope instead of renamed", ReservedFixedName),
