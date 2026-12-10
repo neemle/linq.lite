@@ -34,3 +34,4 @@ jobs:
         with:
           name: spike-b-results
           path: results/
+          retention-days: 7
