@@ -28,9 +28,10 @@ public sealed class ConsumerReportTests
         Assert.True(result.ExitCode == 0, result.BuildLog);
         Assert.Contains("0 Warning(s)", result.BuildLog, StringComparison.Ordinal);
         Assert.Equal(2, Count(result.ErrorLog, ReportDescriptors.InterceptedId));
-        Assert.Equal(4, Count(result.ErrorLog, ReportDescriptors.RefusedId));
+        Assert.Equal(5, Count(result.ErrorLog, ReportDescriptors.RefusedId));
         Assert.Equal(1, Count(result.ErrorLog, ReportDescriptors.SummaryId));
-        foreach (var reason in new[] { "RootTypeNotSupported", "LinkOutsideUnitTable", "NoTerminal", "QuerySyntax" })
+        Assert.Equal(2, result.ErrorLog.Split('\n').Count(line => line.Contains("Refused [RootTypeNotSupported]", StringComparison.Ordinal)));
+        foreach (var reason in new[] { "LinkOutsideUnitTable", "NoTerminal", "QuerySyntax" })
         {
             Assert.Equal(1, result.ErrorLog.Split('\n').Count(line => line.Contains("Refused [" + reason + "]", StringComparison.Ordinal)));
         }
@@ -45,7 +46,7 @@ public sealed class ConsumerReportTests
         try
         {
             Assert.Equal("2", Grep("\"ruleId\": \"LQL0001\"", path));
-            Assert.Equal("4", Grep("\"ruleId\": \"LQL0002\"", path));
+            Assert.Equal("5", Grep("\"ruleId\": \"LQL0002\"", path));
             Assert.Equal("1", Grep("Refused \\[NoTerminal\\]", path));
         }
         finally

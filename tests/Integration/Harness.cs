@@ -6,7 +6,9 @@ using LinqLite.Emit;
 using LinqLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
 
 namespace LinqLite.Integration;
 
@@ -18,6 +20,8 @@ public sealed record HarnessResult(
     int GeneratorsRun,
     string Error,
     ProgramFailure? Failure);
+
+public sealed record CallSite(TextSpan Span, string Data);
 
 public sealed record ReportRun(HarnessResult Result, ImmutableArray<Diagnostic> Report);
 
@@ -44,6 +48,20 @@ public static class Harness
 
     public static ReportRun Report(string source, IReadOnlyDictionary<string, string>? buildProperties = null) =>
         Execute([source], buildProperties, withReport: true);
+
+    public static ImmutableArray<CallSite> CallSites(string source)
+    {
+        var compilation = Compile([source], ParseOptions(Properties(null)));
+        var tree = compilation.SyntaxTrees.Single();
+        var model = compilation.GetSemanticModel(tree);
+        return
+        [
+            .. tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
+                .Select(call => (call.Span, Location: model.GetInterceptableLocation(call)))
+                .Where(site => site.Location is not null)
+                .Select(site => new CallSite(site.Span, site.Location!.Data)),
+        ];
+    }
 
     public static HarnessResult Classic(string source)
     {

@@ -1,6 +1,6 @@
 # Interception report
 
-The generator reports every chain of a compilation once: as intercepted, or as refused with a reason. A chain is a maximal fluent expression of `System.Linq.Enumerable` calls (each call is the receiver of the next), or a query-syntax expression. A chain that is not intercepted stays on System.Linq, so an equality check over it passes trivially; the report is what lets the demo and the oracle assert that a chain was really intercepted.
+The generator reports every chain of a compilation once: as intercepted, or as refused with a reason. A chain is the walk the front end makes: it starts at a `System.Linq.Enumerable` call that is not the receiver of a `Where` or `Select` call of the same fluent expression, and goes back through the `Where` and `Select` calls to a root; a query-syntax expression is a chain of its own. The report uses that same walk (`ChainWalk`) and the same plan attempt (`PlanBuilder.Attempt`) as the generator, so the two cannot disagree. Any other `System.Linq` call (`ToArray`, `Distinct`, `OrderBy` and so on) ends the chain upstream of it and its result is the root of the next one: `a.Where(f).ToArray().Select(g).Count()` is two chains, `Where.ToArray` (refused at `ToArray`) and `Select.Count` over an array root (intercepted). A chain that is not intercepted stays on System.Linq, so an equality check over it passes trivially; the report is what lets the demo and the oracle assert that a chain was really intercepted.
 
 ## Form
 
@@ -41,18 +41,18 @@ grep -c 'Refused \[NoTerminal\]' build.sarif
 
 ## Reasons
 
-The reasons are the names of the closed `RefusalReason` list, in the order the report decides them: a chain gets the first that applies.
+The reasons are the names of the closed `RefusalReason` list, in the order `PlanBuilder.Attempt` decides them: a chain gets the first that applies. A reason marked defensive has no source that produces it through the report; a test asserts that the only reasons without a message test are the ones marked here.
 
 - `QuerySyntax`: the chain starts from a query-syntax expression (alone, or with calls after it).
 - `ChainShapeNotSupported`: a conditional access, or a terminal that is continued with a member access.
-- `LinkOutsideUnitTable`: a link is not in the unit table, and the failing link is named. This includes the indexed overloads, the static call form, a terminal with arguments, and an operator the table has no unit for after the previous ones.
+- `RootTypeNotSupported`: the root is not a single-dimension array `T[]` (an `IEnumerable<T>`, a `List<T>`, a parenthesised receiver, the result of `Distinct`, the static call form).
+- `LinkOutsideUnitTable`: a link is not in the unit table, and the failing link is named. This includes the indexed overloads, a terminal with arguments, a call that is not `Where`, `Select`, `Count`, `Sum` or `ToList` (`ToArray`, `Distinct`), and an operator the table has no unit for after the previous ones.
 - `NoTerminal`: the last link is Where or Select and nothing ends the chain.
-- `RootTypeNotSupported`: the root is not a single-dimension array `T[]`.
 - `RootElementNotSupported`: the root element cannot be carried (tuple syntax, a multi-dimensional array).
 - `TypeTextNotSupported`: the text of a type of the chain is not understood by the emitter.
 - `TypeNotNameable`: a type of the chain cannot be written in generated code.
-- `LocationNotInterceptable`: the compiler offers no interceptable location for a link.
-- `TerminalNotEmitted`: the terminal has a unit but no emission yet.
+- `LocationNotInterceptable` (defensive): the compiler offers no interceptable location for a link. No source builds it today: every link the front end plans is a call with a member name, for which the compiler always gives a location, so a test cannot construct it; it stays as the answer if a compiler ever declines one.
+- `TerminalNotEmitted` (defensive): the terminal has a unit but no emission yet. Only a plan built by hand for `Emitter.Check` reaches it (a Sum over an element type other than `int`); the front end refuses such a chain earlier as `LinkOutsideUnitTable` at the Sum, so the report never prints it.
 - `GenericPlanNotEmitted`: a call site inside a generic method that the emitter does not yet cover.
 
-The meaning of each reason in the seam is in `units.md`. The first four are the reasons the architecture names; the rest come from the same plan and check that the front end already runs, so the report and the interception cannot disagree: a chain is reported as intercepted exactly when the front end plans it.
+The meaning of each reason in the seam is in `units.md`. Four are the reasons the architecture names (`RootTypeNotSupported`, `LinkOutsideUnitTable`, `NoTerminal`, `QuerySyntax`); the rest come from the same plan and check that the front end already runs, so the report and the interception cannot disagree: a chain is reported as intercepted exactly when the front end plans it. A test runs a corpus of sources through both the report and the generator and asserts that each entry is intercepted exactly when an interceptor exists at its location.

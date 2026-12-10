@@ -27,8 +27,6 @@ public sealed class ChainReportTests
     public static TheoryData<string, string, string, string> Reasons => new()
     {
         { "IEnumerable root", "IEnumerable<int> e = a; Console.WriteLine(e.Where(" + P + ").Count());", "RootTypeNotSupported", "" },
-        { "Distinct link", "Console.WriteLine(a.Where(" + P + ").Distinct().Count());", "LinkOutsideUnitTable", "Distinct" },
-        { "Distinct first", "Console.WriteLine(a.Distinct().Where(" + P + ").Count());", "LinkOutsideUnitTable", "Distinct" },
         { "no terminal", "foreach (var v in a.Where(" + P + ").Select(" + F + ")) Console.WriteLine(v);", "NoTerminal", "" },
         { "query syntax", "Console.WriteLine((from x in a where T.P(x) select T.F(x)).Count());", "QuerySyntax", "" },
         { "query syntax alone", "foreach (var v in from x in a select T.F(x)) Console.WriteLine(v);", "QuerySyntax", "" },
@@ -39,7 +37,7 @@ public sealed class ChainReportTests
         { "Count with a predicate", "Console.WriteLine(a.Where(" + P + ").Count(" + Q + "));", "LinkOutsideUnitTable", "Count" },
         { "Where after Select", "Console.WriteLine(a.Select(" + F + ").Where(" + Q + ").Count());", "LinkOutsideUnitTable", "Where" },
         { "Sum over long", "Console.WriteLine(a.Select(x => (long)T.F(x)).Sum());", "LinkOutsideUnitTable", "Sum" },
-        { "static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());", "LinkOutsideUnitTable", "Where" },
+        { "static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());", "RootTypeNotSupported", "" },
         { "conditional access", "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Count());", "ChainShapeNotSupported", "" },
         { "terminal continued", "Console.WriteLine(a.Where(" + P + ").Count().ToString());", "ChainShapeNotSupported", "" },
         { "anonymous type", "Console.WriteLine(a.Select(x => new { V = x }).Count());", "TypeNotNameable", "" },
@@ -85,10 +83,12 @@ public sealed class ChainReportTests
         var chains = ReportReader.Chains(run.Report);
 
         Assert.Equal(
-            ["Intercepted", "Intercepted", "Intercepted", "Intercepted", "RootTypeNotSupported", "LinkOutsideUnitTable", "NoTerminal", "QuerySyntax"],
+            ["Intercepted", "Intercepted", "Intercepted", "Intercepted", "RootTypeNotSupported", "LinkOutsideUnitTable", "RootTypeNotSupported", "NoTerminal", "QuerySyntax"],
             chains.Select(chain => chain.Reason.Length == 0 ? chain.Outcome : chain.Reason));
-        Assert.Equal(Fixture.Split('\n').Count(line => line.Contains("Console.WriteLine(") || line.Contains("foreach")), chains.Length);
-        Assert.Equal(chains.Length, chains.Select(chain => chain.Start).Distinct().Count());
+        var statements = Fixture.Split('\n').Count(line => line.Contains("Console.WriteLine(") || line.Contains("foreach"));
+        var splits = Fixture.Split("Distinct()").Length - 1;
+        Assert.Equal(statements + splits, chains.Length);
+        Assert.Equal(chains.Length, chains.Select(chain => (chain.Start, chain.Chain)).Distinct().Count());
     }
 
     [Fact]
@@ -97,17 +97,33 @@ public sealed class ChainReportTests
         var run = Harness.Report(ChainPrograms.Wrap(ChainPrograms.Array(3), Fixture));
         var summary = ReportReader.Summary(run.Report);
 
-        Assert.Equal("8", summary[ReportDescriptors.ChainsProperty]);
+        Assert.Equal("9", summary[ReportDescriptors.ChainsProperty]);
         Assert.Equal("4", summary[ReportDescriptors.InterceptedProperty]);
-        Assert.Equal("4", summary[ReportDescriptors.RefusedProperty]);
-        foreach (var reason in new[] { "RootTypeNotSupported", "LinkOutsideUnitTable", "NoTerminal", "QuerySyntax" })
+        Assert.Equal("5", summary[ReportDescriptors.RefusedProperty]);
+        Assert.Equal("2", summary[ReportDescriptors.ReasonCountPrefix + "RootTypeNotSupported"]);
+        foreach (var reason in new[] { "LinkOutsideUnitTable", "NoTerminal", "QuerySyntax" })
         {
             Assert.Equal("1", summary[ReportDescriptors.ReasonCountPrefix + reason]);
         }
 
         Assert.Equal(4, run.Report.Count(d => d.Id == ReportDescriptors.InterceptedId));
-        Assert.Equal(4, run.Report.Count(d => d.Id == ReportDescriptors.RefusedId));
+        Assert.Equal(5, run.Report.Count(d => d.Id == ReportDescriptors.RefusedId));
         Assert.Single(run.Report, d => d.Id == ReportDescriptors.SummaryId);
+    }
+
+    [Theory]
+    [InlineData("a.Where(" + P + ").Distinct().Count()", "Where.Distinct", "Count")]
+    [InlineData("a.Distinct().Where(" + P + ").Count()", "Distinct", "Where.Count")]
+    public void ChainThatContainsAnotherLinqCallIsSplitThereAndEachPartIsItsOwnEntry(string expression, string distinctChain, string rootChain)
+    {
+        var run = Harness.Report(ChainPrograms.Wrap(ChainPrograms.Array(3), "Console.WriteLine(" + expression + ");"));
+        var chains = ReportReader.Chains(run.Report);
+
+        Assert.Equal(2, chains.Length);
+        var distinct = Assert.Single(chains, chain => chain.Chain == distinctChain);
+        Assert.Equal(("LinkOutsideUnitTable", "Distinct"), (distinct.Reason, distinct.Link));
+        var count = Assert.Single(chains, chain => chain.Chain == rootChain);
+        Assert.Equal(("RootTypeNotSupported", string.Empty), (count.Reason, count.Link));
     }
 
     [Fact]
