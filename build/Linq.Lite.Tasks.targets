@@ -32,7 +32,10 @@
             var stdout = stdoutTask.Result;
             if (!string.IsNullOrEmpty(StdoutFile)) System.IO.File.WriteAllText(StdoutFile, stdout);
             else if (stdout.Length != 0) Log.LogMessage(MessageImportance.High, stdout.TrimEnd());
-            if (stderr.Result.Length != 0) Log.LogMessage(MessageImportance.High, stderr.Result.TrimEnd());
+            // A line in the canonical form of a warning ("path(line,col): warning LL1011: text") is a warning of the build, which NoWarn silences; every other line stays a message.
+            foreach (var line in stderr.Result.TrimEnd().Split(new[] { (char)10 }, System.StringSplitOptions.RemoveEmptyEntries))
+                if (line.Contains(": warning LL")) Log.LogMessageFromText(line.TrimEnd((char)13), MessageImportance.High);
+                else Log.LogMessage(MessageImportance.High, line.TrimEnd((char)13));
             if (process.ExitCode != 0) Log.LogError("{0} exited with code {1}", File, process.ExitCode);
         }
       ]]></Code>

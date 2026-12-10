@@ -2,7 +2,11 @@
 
 This is the contract of `Neemle.LinqLite.Emit` that docs/design-stage-composition.md names in section 16.1: what another program that embeds the emitter may rely on. Anything not named here may change in any version. A change to anything named here bumps `LinqLiteEmitter.ContractVersion`, and the change is stated in this file and in the notices.
 
-Version 2 adds the stage methods of a site whose operands are evaluated in place (below). Version 1 is the contract of the first PR that lowers a program (LINQ-100, PR 1b). It is deliberately small: the program language, the helper form, the options and the output type. The plan types (`QueryPlan`, `PlanBuilder`) and the inline form arrive with the PRs that need them and are added as new members, which is an additive change inside the major line of the contract (section 16.3 of the design).
+Version 2 adds the stage methods of a site whose operands are evaluated in place (below). Version 1 is the contract of
+the first PR that lowers a program (LINQ-100, PR 1b). It is deliberately small: the program language, the helper form,
+the options and the output type. The plan types (`QueryPlan`, `PlanBuilder`) and the inline form arrive with the PRs
+that need them and are added as new members, which is an additive change inside the major line of the contract (section
+16.3 of the design).
 
 ## Version
 
@@ -58,17 +62,30 @@ public static string RenderHelpers(IEnumerable<EmittedQuery> queries, EmitOption
 public sealed record EmittedQuery(
     CsBody Body,                                   // helper form: empty
     CsExpression Result,                           // helper form: the callee, global::LinqLiteGenerated.<methodName>
-    ImmutableArray<CsMethod> Helpers,              // helper form: the one method
+    ImmutableArray<CsMethod> Helpers,              // helper form: the stage methods, then the helper
     ImmutableArray<string> Requires,               // the full names of the Runtime support types the code uses
     ImmutableArray<LinqLiteDiagnostic> Diagnostics)
 {
-    public ImmutableArray<EmittedStage> Stages { get; init; }  // version 2: the stage methods in call order, empty for a site with none
+    public ImmutableArray<EmittedStage> Stages { get; init; }  // version 2: the stages in call order, none for a site
+                                                               // that has no stage
+    public string StagedCall(string callee, IReadOnlyList<string> passed, int parameters);
 }
 
 public sealed record EmittedStage(string Callee, int Parameters, int Delegates);
 ```
 
-A program with `Stages` (version 2) lowers to one `internal static` method for each stage and the method of the helper. Stage `n` is named `<methodName>Stage<n>`, takes the state of the stage before it (a tuple of the operands taken so far) and the operands up to `Parameters`, runs the checks of the calls up to that point in call order, and returns the state; it carries `AggressiveInlining`. A stage takes the state, the operands up to `Parameters` and the delegates up to `Delegates` (the ones whose null check it runs), so a stage has at most five operand parameters, state included, and the delegates it checks. The helper takes the state of the last stage and the operands that remain. A front calls them nested, `<methodName>(Stage2(Stage1(a, b), c), d)`, so that every operand expression runs after the checks of the calls in front of it, as the calls of System.Linq do; operands are never evaluated in another order than they are written. `Helpers` holds the stage methods and then the helper.
+A program with `Stages` (version 2) lowers to one `internal static` method for each stage and the method of the helper.
+Stage `n` is named `<methodName>Stage<n>`, takes the state of the stage before it (a tuple of the operands taken so far)
+and the operands up to `Parameters`, runs the checks of the calls up to that point in call order, and returns the state;
+it carries `AggressiveInlining`. A stage takes the state, the operands up to `Parameters` and the delegates up to
+`Delegates` (the ones whose null check it runs); no stage and no helper takes more than five parameters, the state and
+the delegates included, and the emitter adds a stage where the delegates would not fit. The helper takes the state of
+the last stage and the operands that remain. A front calls them
+nested, `<methodName>(Stage2(Stage1(a, b), c), d)`, which `EmittedQuery.StagedCall(callee, passed, parameters)` writes
+from the texts of the operands followed by the texts of the delegates, so that every operand expression runs after the
+checks of the calls
+in front of it, as the calls of System.Linq do; operands are never evaluated in another order than they are written.
+`Helpers` holds the stage methods and then the helper.
 
 `Requires` lists each support kind once, in the order the program asked for it. `Diagnostics` is empty when the emitter wrote code. A `LinqLiteDiagnostic` is `Declined` or `OutOfScope` with a message; in version 1 the emitter reports `OutOfScope` when a name it must use as it is (a slot, a label) is reserved by the host.
 

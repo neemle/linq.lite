@@ -1574,7 +1574,8 @@ per cell.
 (b) What this pull request deletes, and what stays. Deleted: for the sites that the front reads, the whole admission
 of operands that move: `ConcatOperands.Admitted`, `Deferred`, `DeferredRead`, `IsReadWithAs`, `MovesEarly`,
 `ConcatChain.Later` and `IsFirst`'s use for the guard, the `Argument` of `ConcatOp`, `AnswerContext.Convert`,
-`SiteCompiler.Conversion` and `OperandChecks`, and with them the rows of S1 that pinned them (`ConcatCastTests`, `ConcatCastDifferential`, the corpus files
+`SiteCompiler.Conversion` and `OperandChecks`, and with them the rows of S1 that pinned them (`ConcatCastTests`,
+`ConcatCastDifferential`, the corpus files
 `concat-later-cast-operand.cs`, `concat-later-as-operand.cs`, `concat-later-dynamic-operand.cs`) and the rows of S2
 for the front (`ConcatLazyTests` rows that read a plan, the `SetOperands` rows). They are replaced by one rule test
 and one differential row (below). Stays, until the old arms that call it are deleted: `ConcatOperands.StepsMove` and
@@ -1600,16 +1601,19 @@ runtime is not written.
   lowers a plan to the stage methods, compiles the emitted site with Roslyn, runs it, and compares the trace of the
   operands and the checks, the exception and its `ParamName` with `System.Linq` on the same operands. The inputs of
   the one test are the causes of the order: a null source and a null `second` each behind an operand with a logging
-  expression (a lambda passed as a variable declines the site in a staged plan, so there is no null lambda to test); an operand whose conversion throws (`(int[])o`); a set whose `GetHashCode` logs;
+  expression (a lambda passed as a variable declines the site in a staged plan, so there is no null lambda to test); an
+  operand whose conversion throws (`(int[])o`); a set whose `GetHashCode` logs;
   a local that a later operand changes (`a.Concat(b).Concat(ChangeB())`, which must read the old `b`); and the named
   arguments in another order than the parameters, which the front declines, so the site is the BCL call. Differential
   row (`concat-operand-order.cs`): a null `a` with a set operand whose key logs in `GetHashCode`, a throwing cast, the
   old `b` read before `ChangeB` runs, and a null source in front of an `Append` and a `DefaultIfEmpty` value that
-  logs; the reviewer's site with a `Where` lead goes with the lead rule. Mutants of the emitter: an operand evaluated before the checks of the
+  logs; the reviewer's site with a `Where` lead goes with the lead rule. Mutants of the emitter: an operand evaluated
+  before the checks of the
   calls in front of it; a local read after a later operand; the stages in the order of the parameters. The rows of S1
   and S2 that pin the old admission stay until the mutants of the emitter are red, and go in the commit that shows
   that. BCL tests: `ConcatTests.FirstNull`, `SecondNull`.
-- R2, the construction of `Concat`. (Next pull request.) `Concat.cs` returns `second` when `first` is an empty array and `first` when
+- R2, the construction of `Concat`. (Next pull request.) `Concat.cs` returns `second` when `first` is an empty array and
+  `first` when
   `second` is one (`IsEmptyArray`); `Where` and `Select` over an empty array return the empty array; no other source
   does. A run-time test of the length of an array decides between three programs: the lead dropped (the terminal runs
   on `second` as it is), `second` dropped (the ladders of the lead alone, `Ladders.Split`), or `Concat2Iterator`; an
@@ -1619,7 +1623,8 @@ runtime is not written.
   program chosen for an empty and a non-empty lead and `second` and the trace of the selector. Differential row:
   `a.Select(f).Concat(emptyArray).Count()`. Mutant: the test of the empty `second` dropped. BCL tests:
   `ConcatTests.PossiblyEmptyInputs`, `ConcatWithEmptyEnumerableData`, `SkipTests.SkipOnEmpty` (for the lead).
-- R3, `Concat2Iterator` answers from its parts. (Next pull request.) For `Count`, `Any`, `First`, `Last`, `ElementAt`, `Contains` the parts
+- R3, `Concat2Iterator` answers from its parts. (Next pull request.) For `Count`, `Any`, `First`, `Last`, `ElementAt`,
+  `Contains` the parts
   are asked in the order of `Concat.SpeedOpt.cs` (`GetCount`, `TryGetFirst`, `TryGetLast`, `TryGetElementAt`,
   `Contains`), each by its own answer: the cheap count of the lead (`TryGetNonEnumeratedCount`: -1 for the Where
   classes, the length for the Select classes, never a lambda), its own `TryGetFirst`/`TryGetLast`/`Contains`, or its
@@ -1631,7 +1636,8 @@ runtime is not written.
   `VerifyEquals`, `ForcedToEnumeratorDoesntEnumerate`, `CountOfConcatIteratorShouldThrowExceptionOnIntegerOverflow`
   (the `checked` sum).
 
-- R4, the copy, per terminal and per branch of `Concat.SpeedOpt.cs`. (Next pull request.) `ToArray` of `Concat2Iterator` has four branches
+- R4, the copy, per terminal and per branch of `Concat.SpeedOpt.cs`. (Next pull request.) `ToArray` of `Concat2Iterator`
+  has four branches
   by what the parts are. Both are collections: `firstCollection.Count`, a new array of the checked sum, two `CopyTo`.
   Only the first is: its count first, the second added to a builder, the array allocated from the sum, copied. Only
   the second is (the lead of `Where` and `Select` over an array or a list): `second.Count` is read first, then the
@@ -1649,7 +1655,8 @@ runtime is not written.
   for `ToArray`, `second.Count` read after the lead; for `ToList`, the capacity taken from counts read after the lead.
   BCL tests: `ConcatTests.CollectionInterleavedWithLazyEnumerables_ToArray` with `GetToArrayDataSources`,
   `VerifyEquals`.
-- R5, the enumerator walk. (Next pull request.) `LongCount` and any terminal that falls back to enumeration walk `Concat.MoveNext`: the
+- R5, the enumerator walk. (Next pull request.) `LongCount` and any terminal that falls back to enumeration walk
+  `Concat.MoveNext`: the
   lead is the enumerator itself (it disposes what it holds when it ends), the next part replaces it, a part left early
   is disposed once, and a `Dispose` that throws leaves the old enumerator held, so the disposal of the Concat disposes
   it again. Lives in `ConcatStream`. Rule test: Core.Tests, the trace of `GetEnumerator`, `MoveNext` and `Dispose` for
@@ -1665,7 +1672,8 @@ runtime is not written.
   linear in N and loops over an array of live views. The run is emitted with the fewest stages that the order needs:
   an operand that has no effect and no conversion joins the stage in its place, so a run of plain operands is
   one helper and only an operand with an effect or a conversion starts a stage of its own (a staged run is cut into
-  stages of at most five parameters); the depth of the nesting is the number of stages and not the number of calls. The safety bound is the
+  stages of at most five parameters); the depth of the nesting is the number of stages and not the number of calls. The
+  safety bound is the
   largest run that the generated form compiles with the real compiler, found by compiling the generated site of the
   bound and of the bound plus one (nesting depth, tuple state, the stack of the compiler), not by counting parameters;
   beyond it the site falls back with a warning that names the site and the reason (suppressible, not an error; a new
@@ -1678,7 +1686,8 @@ runtime is not written.
   `CountOfConcatEnumerableChainShouldBeResilientToStackOverflow`,
   `GettingFirstEnumerableShouldBeResilientToStackOverflow`,
   `GetEnumerableOfConcatCollectionChainFollowedByEnumerableNodeShouldBeResilientToStackOverflow`.
-- R8, the sealed collection that is no `IList<T>` (3b-3). (Next pull request.) `UserSealedCollectionSource` is asked as `ICollection<T>`:
+- R8, the sealed collection that is no `IList<T>` (3b-3). (Next pull request.) `UserSealedCollectionSource` is asked as
+  `ICollection<T>`:
   its `Count` and `CopyTo`, its enumerator, and no indexer; `Select` over it is `IEnumerableSelectIterator`, whose
   cheap count is -1. Lives in `Resolver` and the ladders as one more leaf class, derived once for every registered
   operator, with a runtime type that logs its members. Rule test: Core.Tests, the members that the answers call, per
@@ -1686,7 +1695,8 @@ runtime is not written.
   collection concatenated with an array. Mutant: `Count` replaced by an enumeration. BCL tests:
   `ConcatTests.VerifyEquals` and `First_Last_ElementAt` with `NonCollectionSourcesData`.
 
-Carry-ins of S2 (next pull request). The cause row of the review of S2 (O1): in `Purity`, an element that needs an explicit conversion (a
+Carry-ins of S2 (next pull request). The cause row of the review of S2 (O1): in `Purity`, an element that needs an
+explicit conversion (a
 `long` local in a `List<int>` initializer with a user extension `Add(this List<int>, long)`) is refused, so that the
 instance `Add` binds; it kills the survivor that tests `Exists` for `IsImplicit`. The rows of S1 and S2 that this row
 added and that the audit marks as duplicates are reduced to one row per clause of the guard that stays, and the list
@@ -1694,36 +1704,37 @@ of the rows that go is in the commit message; no older row is touched. `ConcatLa
 row proves (the name and the return type), unless a row shows a case.
 
 As built in pull request 103. The front sets `QueryPlan.Staged` when a call behind the first has an operand that is
-no lambda, no literal and no local or parameter read of the exact type; only then do the marks of `SiteCompiler`
-(the parameter of each operand and the checks that stand before it) cut stages. An operand that is a literal or such a
-read (`ValueSlot.Plain`) has no mark: it joins the stage in its place, since nothing can observe when it is read. The
-operand of the first call has no check in front of it, an operand of a later call has the checks of the calls before
-it, and the value of the terminal the checks of the whole chain. `StageChunks` cuts the operands of a staged program
-into stages of at most five parameters (the first takes five, each later one the state and four), so that no generated
-method takes more than five parameters. A delegate passed as a variable in a staged plan travels in the stage whose null check needs it
-(`EmittedStage.Delegates`), the other delegates in the last method, and a delegate argument that is neither a lambda
-nor a local or parameter is declined by the front, because the helper would evaluate it after the operands that follow
-it in the source. A plan that is not staged is one helper that takes the operands as parameters,
-as before: a state that is copied from stage to stage costs a time quadratic in the length of the run (measured on the
-first hosted benchmark of the pull request: 28 million `Ir` against 2 million for plain `System.Linq` for a run of 500
-operands), and a plain run has no order to keep. The cost of the run is linear, and the bound is a safety bound. Pull request 103 first measured a growth that was
-quadratic in the length (30 calls 0.33 of plain `System.Linq` in instructions, 100 calls 1.67), and named no cause. The
-cause, found with callgrind on the NativeAOT demo (per function, `RhBulkMoveWithWriteBarrier` and the constructors of
-`ValueTuple` took the growth): the front took the operands of a run for operands that need a stage, because it tested
-a local read for an identity conversion and `int[]` to `IEnumerable<int>` is an implicit reference conversion, so every
-operand of the run was a stage and each stage copied the whole state tuple of the stages before it. A read of a local
-or a parameter through an implicit conversion that is not user-defined, and any constant, runs no code and cannot throw,
-so it is plain (`PlanReader.InPlaceFree`); the helper of a plain run is then one method. Measured in the same way after
-the change (Ir per operation, library against plain, arm64 musl): 30 calls 6.1 thousand against 46 thousand, 60 calls
-12 against 102, 100 calls 21 against 195, 200 calls 41 against 517, 500 calls 106 against 2260, 1000 calls 212 against
-7765: about 210 instructions per call for any length, where plain `System.Linq` grows with the square. The bound that
-remains comes from the build host and not from the generated form: its trial compilation of a site takes the
-diagnostics of the whole member, and a member that holds a chain of 500 calls reports CS8078 ("an expression is too
-long or complex") on the chain itself, so that every other site of the member falls back, while chains of 100 and 200
-calls bind. `ConcatLimit.Most` is 201 (a run of 200 calls is composed; the next one is refused by the plan reader and
-by the rule with the reason, and the build host writes `warning LL1011` with the place of the site). The benchmark rows of the run are `concat-four-toarray` (four operands),
-`concat-run-30-toarray` and `concat-run-bound-toarray` of the demo, one line each because the gate reads a workload as
-one line.
+no lambda and that can run code or throw; only then do the marks of `SiteCompiler` (the parameter of each operand and
+the checks that stand before it) cut stages. An operand that cannot is plain (`ValueSlot.Plain`, decided by
+`PlanReader.InPlaceFree`): a literal, a constant, or a read of a local or a parameter through an identity, implicit
+reference or boxing conversion that is not user-defined, with no dynamic value in it. A plain operand has no mark: it
+joins the stage in its place, since nothing can observe when it is read. The operand of the first call has no check in
+front of it, an operand of a later call has the checks of the calls before it, and the value of the terminal the checks
+of the whole chain. A plan that is not staged is one helper that takes the operands as parameters, as before.
+
+The cost of a staged run is linear in its length only if the plain operands are plain: a state that is copied from stage
+to stage grows with the stages before it, so an operand that is made a stage for no reason makes the run quadratic. The
+front once tested a read of a local for the exact type of the parameter, and `int[]` passed as `IEnumerable<int>` is an
+implicit reference conversion, so every operand of a run was a stage. The rule is the one above, and the rows that pin
+it are rows of the front (the plan of a chain of locals is not staged, a call is, a user-defined conversion is) and the
+bound of the stages in the run at the limit.
+
+The stages are cut by the parameters they take, delegates included, so that no generated method takes more than five
+parameters. `StageChunks` cuts the operands of a staged program (the first stage takes five, each later one the state
+and four), and the emitter cuts again where the delegates a stage checks do not fit with its operands
+(`ComposerLowering.Cuts`): a stage takes the delegates whose null check it runs (`EmittedStage.Delegates`), the other
+delegates go to the last method. A delegate argument that is neither a lambda nor a local or parameter is declined by
+the front, because the helper would evaluate it after the operands that follow it in the source.
+`EmittedQuery.StagedCall`
+nests the stages as the front writes them, and the tests call that function.
+
+The bound of a run comes from the build host and not from the generated form: its trial compilation of a site takes the
+diagnostics of the whole member, and a member that holds a chain of several hundred calls reports CS8078 ("an expression
+is too long or complex") on the chain itself, so that every other site of the member falls back. `ConcatLimit.Most` is
+the bound: a run of one call fewer is composed, and a run of that many calls is refused by the plan reader and by the
+rule with the reason, and the build host reports `warning LL1011` with the place of the site. The benchmark rows of the
+run are `concat-four-toarray` (four operands), `concat-run-30-toarray` and `concat-run-bound-toarray` of the demo; the
+gate reads a workload as one line, so a long chain is built from smaller statements of the row.
 
 Acceptance is the one of 10.3b: a cell, a pair of a lead class and a terminal family, is registered only with a
 benchmark row of its own at a ratio of at most 1.00 against plain `System.Linq` on bytes and on `Ir`, a cell without a

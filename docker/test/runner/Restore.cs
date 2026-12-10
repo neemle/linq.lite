@@ -36,10 +36,10 @@ internal static class Restore
         internal string Url(string baseUrl) => $"{baseUrl}{Id.ToLowerInvariant()}/{Version.ToLowerInvariant()}/{Id.ToLowerInvariant()}.{Version.ToLowerInvariant()}.nupkg";
     }
 
-    private static readonly Regex IdPattern = new(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$", RegexOptions.Compiled);
-    private static readonly Regex VersionPattern = new(@"^[0-9]{1,9}(\.[0-9]{1,9}){1,3}(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?(\+[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$", RegexOptions.Compiled);
+    private static readonly Regex IdPattern = new(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z", RegexOptions.Compiled);
+    private static readonly Regex VersionPattern = new(@"^[0-9]{1,9}(\.[0-9]{1,9}){1,3}(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?(\+[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?\z", RegexOptions.Compiled);
     // A SHA-512 value in base64: 64 bytes are 86 characters and "==".
-    private static readonly Regex HashPattern = new(@"^[A-Za-z0-9+/]{86}==$", RegexOptions.Compiled);
+    private static readonly Regex HashPattern = new(@"^[A-Za-z0-9+/]{86}==\z", RegexOptions.Compiled);
 
     // The lockfiles of a working tree, as relative paths with '/': the same tree the stage copies (no bin or obj directory anywhere, no .git, .claude or artifacts at the root). A link is not followed
     // and is reported (a lockfile that is a link is refused).
@@ -67,6 +67,7 @@ internal static class Restore
     {
         var packages = new List<Package>();
         var errors = new List<string>();
+        path = Plain(path);
         if (bytes.Length > MaxLockFileBytes) return (packages, [$"{path}: larger than {MaxLockFileBytes} bytes"]);
         try
         {
@@ -103,9 +104,10 @@ internal static class Restore
     {
         var all = new Dictionary<string, Package>(StringComparer.OrdinalIgnoreCase);
         var errors = new List<string>();
-        foreach (var path in Discover(root))
+        foreach (var found in Discover(root))
         {
-            var full = Path.Combine(root, path);
+            var full = Path.Combine(root, found);
+            var path = Plain(found);
             var info = new FileInfo(full);
             if (info.LinkTarget != null) { errors.Add($"{path}: is a link"); continue; }
             if (info.Length > MaxLockFileBytes) { errors.Add($"{path}: larger than {MaxLockFileBytes} bytes"); continue; }
@@ -243,5 +245,12 @@ internal static class Restore
         return problems;
     }
 
-    private static string Clip(string value) => value.Length <= 64 ? value : value[..64] + "...";
+    internal static string Plain(string value) =>
+        string.Concat(value.Where(c => !char.IsControl(c) && c is not ('\u2028' or '\u2029')));
+
+    private static string Clip(string value)
+    {
+        var plain = Plain(value);
+        return plain.Length <= 64 ? plain : plain[..64] + "...";
+    }
 }

@@ -89,11 +89,47 @@ internal static class PlanTests
     internal static void ReadsNeedNoStage()
     {
         var plan = Set("a.Concat(b).Concat(l).Append(-1).Count()", "int[] a, int[] b, List<int> l").Outer.Plan;
-        Harness.Require(!plan.Staged, "reads of locals and constants were staged: the state is copied from stage to stage");
+        Harness.Require(!plan.Staged, "reads of locals and constants were staged");
         var slots = plan.Operators.Select(o => o switch { ConcatOp c => c.Second, AppendOp p => p.Element, _ => null });
         Harness.Require(slots.OfType<ValueSlot>().All(s => s.Plain), "an operand that cannot run code is not plain");
         var user = Set("a.Concat(b).Concat(Make()).Count()", "int[] a, int[] b", "static int[] Make() => new int[1];");
         Harness.Require(user.Outer.Plan.Staged, "a call as an operand was not staged");
+        const string members = "class Probe { public static implicit operator int(Probe p) => 0; }";
+        var converted = Set("a.Concat(a).Append(probe).Count()", "int[] a, Probe probe", members).Outer.Plan;
+        Harness.Require(converted.Staged, "a local read through a user-defined conversion was not staged");
+    }
+
+    internal static void PlainOperandsJoinTheStage()
+    {
+        var run = string.Concat(Enumerable.Repeat(".Concat(b)", ConcatLimit.Most - 4));
+        var plan = Set("a.Concat(b).Concat(Make())" + run + ".ElementAt(limit)", "int[] a, int[] b, int limit",
+            "static int[] Make() => new int[1];").Outer.Plan;
+        Harness.Require(plan.Staged, "the call among the operands was not staged");
+        var outcome = SiteCompiler.Compile(plan);
+        Harness.Require(outcome is Compiled, "the site was not compiled: " + (outcome as OutOfScope)?.Why);
+        var program = ((Compiled)outcome).Program;
+        var sizes = program.Stages.Select(s => s.Parameters)
+            .Zip(program.Stages.Skip(1).Select(s => s.Parameters).Append(program.Parameters.Length), (a, b) => b - a);
+        Harness.Require(sizes.All(size => size <= 4), "a stage takes more than five parameters, its state included");
+        var needed = program.Parameters.Length / 4 + 1;
+        Harness.Require(program.Stages.Length <= needed,
+            $"{program.Stages.Length} stages for {program.Parameters.Length} operands, {needed} are enough");
+    }
+
+    internal static void StagedRefusals()
+    {
+        const string members = "static int[] Make() => new int[1]; static Func<int, bool> Pick() => x => true; "
+            + "static int Index() => 0;";
+        const string parameters = "int[] a, int[] b, int limit";
+        string[] refused =
+        [
+            "a.Concat(Make()).Where(Pick()).Count()",
+            "Enumerable.ElementAt(index: Index(), source: a.Concat(b))",
+        ];
+        string[] reasons = ["delegate argument", "names its arguments"];
+        for (var i = 0; i < refused.Length; i++)
+            Harness.Require(Why(refused[i], parameters, members).Contains(reasons[i], StringComparison.Ordinal),
+                refused[i] + " was not refused for its reason: " + reasons[i]);
     }
 
     internal static void Concats()

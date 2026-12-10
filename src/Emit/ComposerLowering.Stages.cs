@@ -12,7 +12,47 @@ public sealed partial class ComposerLowering
 
     internal static string StageName(string methodName, int index) => methodName + "Stage" + (index + 1);
 
-    internal IReadOnlyList<int> DelegateCounts() => [.. program.Stages.Select(stage => DelegatesChecked(stage.Checks))];
+    internal IReadOnlyList<(int Parameters, int Delegates)> StageCuts() =>
+        [.. Cuts().Select(cut => (cut.Parameters, cut.Delegates))];
+
+    private const int ParameterLimit = 5;
+
+    private List<Cut> Cuts()
+    {
+        var cuts = new List<Cut>();
+        if (program.Stages.IsEmpty) return cuts;
+        var from = new Cut(0, 0, 0);
+        var targets = program.Stages
+            .Select(stage => new Cut(stage.Parameters, DelegatesChecked(stage.Checks), stage.Checks))
+            .Append(new Cut(program.Parameters.Length, DelegateSlots().Count, program.Checks.Length));
+        foreach (var target in targets)
+        {
+            from = Split(cuts, from, target);
+            if (target.Parameters < program.Parameters.Length || target.Checks < program.Checks.Length) cuts.Add(from);
+        }
+        return cuts;
+    }
+
+    private Cut Split(List<Cut> cuts, Cut from, Cut to)
+    {
+        while (true)
+        {
+            var room = ParameterLimit - (cuts.Count == 0 ? 0 : 1);
+            var (parameters, delegates) = (to.Parameters - from.Parameters, to.Delegates - from.Delegates);
+            if (parameters + delegates <= room) return to;
+            from = parameters > 0
+                ? new Cut(from.Parameters + Math.Min(parameters, room), from.Delegates, from.Checks)
+                : CheckedThrough(from, from.Delegates + Math.Min(delegates, room));
+            cuts.Add(from);
+        }
+    }
+
+    private Cut CheckedThrough(Cut from, int delegates)
+    {
+        var checks = from.Checks;
+        while (DelegatesChecked(checks) < delegates) checks++;
+        return new Cut(from.Parameters, delegates, checks);
+    }
 
     private IReadOnlyList<CsMethod> Methods(string methodName)
     {
@@ -21,9 +61,8 @@ public sealed partial class ComposerLowering
         var state = names.New("state");
         var methods = new List<CsMethod>();
         var from = new Cut(0, 0, 0);
-        foreach (var (stage, index) in program.Stages.Select((stage, index) => (stage, index)))
+        foreach (var (to, index) in Cuts().Select((cut, index) => (cut, index)))
         {
-            var to = new Cut(stage.Parameters, DelegatesChecked(stage.Checks), stage.Checks);
             methods.Add(Stage(StageName(methodName, index), state, from, to));
             from = to;
         }

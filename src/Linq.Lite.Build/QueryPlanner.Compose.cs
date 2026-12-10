@@ -76,7 +76,8 @@ internal static partial class QueryPlanner
         helper = LinqLiteEmitter.RenderMembers(emitted, emit);
         var callee = $"global::LinqLiteGenerated.Query{id}";
         var count = compiled.Program.Parameters.Length;
-        replacement = SyntaxFactory.ParseExpression(StagedCall(emitted, callee, passed, count));
+        var texts = passed.Select(a => ((TextArgument)a).Text).ToList();
+        replacement = SyntaxFactory.ParseExpression(emitted.StagedCall(callee, texts, count));
         if (!compiled.IsElided)
             foreach (var slot in unit.Plan.Operators.Select(o => o switch { WhereOp w => w.Predicate, SelectOp s => s.Selector, _ => null }).Concat(TerminalSlots.Of(unit.Plan.Terminal).Select(t => t.Slot)).OfType<LambdaSlot>())
             {
@@ -97,25 +98,9 @@ internal static partial class QueryPlanner
         read = planned as PlanRead;
         if (planned is not PlanOutOfScope { Why: ConcatLimit.Reason }) return planned is PlanRead;
         var place = root.GetLocation().GetLineSpan();
-        Console.Error.WriteLine($"warning LL1011: {place}: {ConcatLimit.Reason}; the site is left to the old planner");
+        var start = place.StartLinePosition;
+        Console.Error.WriteLine($"{place.Path}({start.Line + 1},{start.Character + 1}): warning LL1011: "
+            + $"{ConcatLimit.Reason}; the site is left to the old planner");
         return false;
-    }
-
-    private static string StagedCall(
-        EmittedQuery emitted, string callee, IReadOnlyList<CallArgument> passed, int parameters)
-    {
-        var texts = passed.Select(a => ((TextArgument)a).Text).ToList();
-        var delegates = texts.Skip(parameters).ToList();
-        string? state = null;
-        var (from, taken) = (0, 0);
-        foreach (var stage in emitted.Stages)
-        {
-            var operands = texts.Skip(from).Take(stage.Parameters - from);
-            var added = operands.Concat(delegates.Skip(taken).Take(stage.Delegates - taken));
-            state = $"{stage.Callee}({string.Join(", ", (state == null ? [] : new[] { state }).Concat(added))})";
-            (from, taken) = (stage.Parameters, stage.Delegates);
-        }
-        var rest = texts.Skip(from).Take(parameters - from).Concat(delegates.Skip(taken));
-        return $"{callee}({string.Join(", ", (state == null ? [] : new[] { state }).Concat(rest))})";
     }
 }

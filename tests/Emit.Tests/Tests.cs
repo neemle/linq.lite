@@ -5,9 +5,7 @@ using Neemle.LinqLite.Core.Code;
 using Neemle.LinqLite.Core.Plan;
 using Neemle.LinqLite.Emit;
 
-// The checks of Emit.Tests: properties of lowered, rendered and re-parsed helpers (design note, 8.5).
-// No check compares generated text with a stored copy, and no test row but the one of StagedEmission, which loads the
-// helpers it compiled, uses the reflection calls the ReflectionGate bans.
+// The checks of Emit.Tests: properties of lowered, rendered and re-parsed helpers (docs/design-stage-composition.md, 8.5). No check compares generated text with a stored copy, and no test row uses the reflection calls the ReflectionGate bans.
 internal static class Tests
 {
     private static readonly EmitOptions Options = EmitOptions.Default;

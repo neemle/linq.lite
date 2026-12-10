@@ -23,11 +23,11 @@ public static class LinqLiteEmitter
     {
         try
         {
-            var (methods, delegates) = ComposerLowering.LowerHelpers(program, methodName, options);
+            var (methods, cuts) = ComposerLowering.LowerHelpers(program, methodName, options);
             var callee = Cs.RawExpression("global::" + HelperClassName + "." + methodName);
-            var stages = program.Stages.Select((stage, index) => new EmittedStage(
+            var stages = cuts.Select((cut, index) => new EmittedStage(
                 "global::" + HelperClassName + "." + ComposerLowering.StageName(methodName, index),
-                stage.Parameters, delegates[index]));
+                cut.Parameters, cut.Delegates));
             var requires = program.Requires.Select(r => r.FullName);
             return new EmittedQuery(new CsBody(), callee, [.. methods], [.. requires], []) { Stages = [.. stages] };
         }
