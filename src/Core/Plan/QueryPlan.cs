@@ -11,6 +11,9 @@ public sealed record QueryPlan(PlanContext Context, Source Source, ImmutableArra
 {
     public ImmutableArray<PlanTypeParameter> TypeParameters { get; init; } = TypeParameters.IsDefault ? [] : TypeParameters;
 
+    /// <summary>True when an operand expression of the site can be observed to run before a check of the calls in front of it: the helper is then emitted as stages, so that C# evaluates the operands where the BCL does.</summary>
+    public bool Staged { get; init; }
+
     /// <summary>The variables the inlined lambdas read, in first-use order (2.4).</summary>
     public ImmutableArray<Capture> Captures { get; init; } = Captures.IsDefault ? [] : Captures;
 }

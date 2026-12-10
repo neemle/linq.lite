@@ -31,20 +31,29 @@ public sealed partial class ComposerLowering
     /// <summary>Lowers a program to the helper method of that name. Throws <see cref="NameClashException"/> when a name the program fixes is taken, and <see cref="InvalidOperationException"/> for a malformed program.</summary>
     public static CsMethod LowerHelper(Program program, string methodName, EmitOptions options) => new ComposerLowering(program, options).Method(methodName);
 
-    private CsMethod Method(string methodName)
+    public static IReadOnlyList<CsMethod> LowerHelpers(Program program, string methodName, EmitOptions options) => new ComposerLowering(program, options).Methods(methodName);
+
+    private void Prepare()
     {
         labels.Analyse(program);
         foreach (var slot in program.Slots) slotNames[slot.Id.Value] = names.Claim("__arg" + slot.Id.Value);
         foreach (var parameter in program.Parameters) parameterNames[parameter.Id] = parameter.Exact ? names.Claim(parameter.Hint) : names.New(parameter.Hint);
-        var parameters = program.Parameters.Select(p => new CsParameter(Type(p.Type), parameterNames[p.Id])).Concat(DelegateParameters()).ToArray();
-        return new CsMethod(Type(program.Returns), methodName)
-        {
-            Modifiers = new[] { "internal", "static" },
-            Parameters = parameters,
-            TypeParameters = program.TypeParameters.Select(TypeParameterOf).ToArray(),
-            Body = new CsBody(MethodStatements().ToArray()),
-        };
     }
+
+    private CsMethod Method(string methodName)
+    {
+        Prepare();
+        var parameters = program.Parameters.Select(p => new CsParameter(Type(p.Type), parameterNames[p.Id])).Concat(DelegateParameters()).ToArray();
+        return Build(methodName, Type(program.Returns), parameters, MethodStatements(0).ToArray());
+    }
+
+    private CsMethod Build(string methodName, CsType returns, CsParameter[] parameters, CsStatement[] body) => new(returns, methodName)
+    {
+        Modifiers = new[] { "internal", "static" },
+        Parameters = parameters,
+        TypeParameters = program.TypeParameters.Select(TypeParameterOf).ToArray(),
+        Body = new CsBody(body),
+    };
 
     private IEnumerable<CsParameter> DelegateParameters() =>
         program.Slots.Where(IsDelegate).Select(slot => new CsParameter(Type(slot.DelegateType), slotNames[slot.Id.Value]));
@@ -55,10 +64,11 @@ public sealed partial class ComposerLowering
     private bool IsDelegate(SlotDecl slot) => slot.Inline == null || options.Lambdas == InlinePolicy.DelegatesOnly;
 
     // The body is lowered first so that a lambda the BCL never calls on this path (the selector of a Select before an Any over an array) leaves no local function behind: it would be a warning in the host.
-    private IEnumerable<CsStatement> MethodStatements()
+    private IEnumerable<CsStatement> MethodStatements(int fromCheck, CsStatement? prelude = null)
     {
         var body = new List<CsStatement>();
-        foreach (var statement in program.Checks) Lower(statement, body);
+        if (prelude != null) body.Add(prelude);
+        foreach (var statement in program.Checks.Skip(fromCheck)) Lower(statement, body);
         for (var index = 0; index < program.Body.Length; index++)
         {
             Lower(program.Body[index], body);

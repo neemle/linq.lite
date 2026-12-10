@@ -1,0 +1,103 @@
+using Neemle.LinqLite.Core.Application;
+using Neemle.LinqLite.Core.Code;
+using Neemle.LinqLite.Core.Plan;
+
+// Rule R1 of the S3 note (docs/design-stage-composition.md, 10.3c): the operands of a site are evaluated in call order and the checks of a call run before the operands of the calls behind it, as System.Linq does when each call is made.
+internal static class StageOrderTests
+{
+    private static readonly string[] States = ["value", "null", "throws"];
+
+    public static void EqualsLinq()
+    {
+        var found = new List<string>();
+        foreach (var lead in new[] { false })
+            foreach (var operands in new[] { 2, 3, 4 })
+                foreach (var terminal in new[] { "Count", "ElementAt" })
+                    foreach (var states in Combinations(operands + (terminal == "ElementAt" ? 1 : 0)))
+                    {
+                        var program = Compiled(lead, operands, terminal);
+                        var expected = Linq(lead, operands, terminal, states);
+                        var actual = Staged(program, terminal, states);
+                        if (expected != actual && found.Count < 8)
+                            found.Add($"lead {lead}, {operands} operands, {terminal}, {string.Join("/", states)}: linq {expected} / program {actual}");
+                    }
+        Harness.Require(found.Count == 0, string.Join(Environment.NewLine, found));
+    }
+
+    private static IEnumerable<string[]> Combinations(int count)
+    {
+        IEnumerable<string[]> all = [[]];
+        for (var i = 0; i < count; i++) all = all.SelectMany(s => States.Select(x => (string[])[.. s, x]));
+        return all;
+    }
+
+    private static Program Compiled(bool lead, int operands, string terminal)
+    {
+        var element = new ElementType("int");
+        var builder = PlanBuilder.From(new ArraySource(element));
+        if (lead) builder.Where();
+        for (var i = 1; i < operands; i++) builder.Concat(new ArraySource(element));
+        var plan = terminal == "Count" ? builder.Count() : builder.ElementAt();
+        plan = plan with
+        {
+            Staged = true,
+            Operators = [.. plan.Operators.Select(o => o is WhereOp w ? w with { Predicate = w.Predicate with { Inline = new TextFragment("x") } } : o)],
+        };
+        var outcome = SiteCompiler.Compile(plan);
+        Harness.Require(outcome is Compiled, "the site was not compiled: " + (outcome as OutOfScope)?.Why + outcome.GetType().Name);
+        var program = ((Compiled)outcome).Program;
+        return program;
+    }
+
+    private static Differential.Outcome Linq(bool lead, int operands, string terminal, string[] states)
+    {
+        var trace = new List<string>();
+        int[] Take(int place)
+        {
+            trace.Add("operand" + place);
+            return states[place] switch { "null" => null!, "throws" => throw new InvalidCastException(), _ => [place] };
+        }
+        int Index()
+        {
+            trace.Add("operand" + operands);
+            return states[operands] == "throws" ? throw new InvalidCastException() : 0;
+        }
+        return RulesDifferential.Answer(() =>
+        {
+            IEnumerable<int> chain = Take(0);
+            if (lead) chain = chain.Where(x => { trace.Add("p" + x); return true; });
+            for (var i = 1; i < operands; i++) chain = chain.Concat(Take(i));
+            return terminal == "Count" ? chain.Count() : chain.ElementAt(Index());
+        }, trace);
+    }
+
+    private static Differential.Outcome Staged(Program program, string terminal, string[] states)
+    {
+        var trace = new List<string>();
+        var arguments = new object?[states.Length];
+        var run = new Interpreter(program, arguments, (_, a) => { trace.Add("p" + a[0]); return true; });
+        return RulesDifferential.Answer(() =>
+        {
+            var next = 0;
+            var from = 0;
+            void Evaluate(int upTo)
+            {
+                for (; next < upTo; next++)
+                {
+                    trace.Add("operand" + next);
+                    var index = terminal == "ElementAt" && next == states.Length - 1;
+                    if (states[next] == "throws") throw new InvalidCastException();
+                    arguments[next] = index ? 0 : states[next] == "null" ? null : new[] { next };
+                }
+            }
+            foreach (var stage in program.Stages)
+            {
+                Evaluate(stage.Parameters);
+                run.Check(from, stage.Checks);
+                from = stage.Checks;
+            }
+            Evaluate(states.Length);
+            return run.Run(from);
+        }, trace);
+    }
+}

@@ -15,4 +15,6 @@ public sealed record Program(
 {
     /// <summary>The type parameters of the helper (8.1); none for a program that was not given any.</summary>
     public System.Collections.Immutable.ImmutableArray<TypeParameterDecl> TypeParameters { get; init; } = TypeParameters.IsDefault ? [] : TypeParameters;
+
+    public System.Collections.Immutable.ImmutableArray<ProgramStage> Stages { get; init; } = [];
 }

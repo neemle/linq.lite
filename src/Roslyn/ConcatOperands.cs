@@ -6,66 +6,6 @@ namespace Neemle.LinqLite.Roslyn;
 
 public static class ConcatOperands
 {
-    public static bool Admitted(
-        InvocationExpressionSyntax call, IMethodSymbol method, ExpressionSyntax operand, SemanticModel model)
-    {
-        var queries = new ModelQueries(model);
-        return ConcatChain.Later(call, model).All(later => MovesEarly(later.Expression, queries)
-                || later.IsOperand && DeferredRead(later.Expression, queries) != null)
-            && (ConcatChain.IsFirst(call, method, model) || MovesEarly(operand, queries)
-                || DeferredRead(operand, queries) != null);
-    }
-
-    public static ExpressionSyntax? Deferred(
-        InvocationExpressionSyntax call, IMethodSymbol method, ExpressionSyntax operand, SemanticModel model)
-    {
-        var queries = new ModelQueries(model);
-        return ConcatChain.IsFirst(call, method, model) || MovesEarly(operand, queries)
-            ? null
-            : DeferredRead(operand, queries);
-    }
-
-    private static bool MovesEarly(ExpressionSyntax expression, ModelQueries model) =>
-        Moves(expression, model) || IsReadWithAs(expression, model);
-
-    private static ExpressionSyntax? DeferredRead(ExpressionSyntax operand, ModelQueries model)
-    {
-        if (Unwrapped(operand) is not CastExpressionSyntax cast) return null;
-        var read = Unwrapped(cast.Expression);
-        if (!IsLocalRead(read, model) || model.Type(cast) is not { } target) return null;
-        var conversion = model.Classify(cast.Expression, target);
-        return conversion is { IsExplicit: true, IsReference: true, IsUserDefined: false } ? read : null;
-    }
-
-    private static bool IsReadWithAs(ExpressionSyntax expression, ModelQueries model)
-    {
-        if (Unwrapped(expression) is not BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AsExpression } cast)
-            return false;
-        if (!IsLocalRead(Unwrapped(cast.Left), model) || model.Type(cast) is not { } target) return false;
-        var conversion = model.Classify(cast.Left, target);
-        return conversion is { IsUserDefined: false } && (conversion.IsReference || conversion.IsIdentity);
-    }
-
-    private static bool IsLocalRead(ExpressionSyntax expression, ModelQueries model) =>
-        expression is IdentifierNameSyntax
-        && model.Symbol(expression) is ILocalSymbol or IParameterSymbol;
-
-    private static ExpressionSyntax Unwrapped(ExpressionSyntax expression)
-    {
-        while (true)
-        {
-            ExpressionSyntax? inner = expression switch
-            {
-                ParenthesizedExpressionSyntax parenthesized => parenthesized.Expression,
-                PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression } suppress =>
-                    suppress.Operand,
-                _ => null,
-            };
-            if (inner == null) return expression;
-            expression = inner;
-        }
-    }
-
     public static bool StepsMove(
         IReadOnlyList<(string Method, IReadOnlyList<ExpressionSyntax> Arguments)> steps, SemanticModel model) =>
         StepsMove(steps, new ModelQueries(model));

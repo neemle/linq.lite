@@ -54,6 +54,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             if (terminal.Method.Name is not ("Count" or "LongCount" or "Any" or "All" or "Single" or "SingleOrDefault" or "MinBy" or "MaxBy" or "Aggregate" or "Sum" or "Average" or "Min" or "Max" or "First" or "FirstOrDefault" or "Last" or "LastOrDefault" or "ElementAt" or "ElementAtOrDefault" or "Contains" or "ToArray" or "ToList" or "ToHashSet" or "ToDictionary" or "SequenceEqual")) return terminal.Method.Name == "ToLookup" ? "ToLookup: it returns the BCL's Lookup, which needs the Runtime Lookup and Grouping of design 10.3b (lane B, B4 and B5); the old planner keeps it" : $"the terminal {terminal.Method.Name} has no plan record yet";
             if (Unmodelled(spine) is { } unmodelled) return $"the operator {unmodelled.Name} has no plan record yet";
             if (spine.Any(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method)))) return $"{spine.First(s => s.Method.TypeArguments.Length == 0 && !(s.Call == terminal.Call && IsNumericTerminal(s.Method))).Method.Name} is not generic in its source";
+            if (UnorderedNames(spine) is { } unordered) return unordered;
             var types = new TypeCatalog();
             var slots = new LambdaSlots(model, types, options.InlineLambdas);
             var arguments = new List<CallArgument>();
@@ -77,7 +78,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             var captures = slots.Captures();
             arguments.AddRange(captures.Select(c => (CallArgument)new TextArgument(c.Argument)));
             arguments.AddRange(slots.DelegateArguments().Select(d => (CallArgument)new TextArgument(d)));
-            var plan = new QueryPlan(new PlanContext(site, IsChecked(root)), source!, operators.ToImmutable(), terminalRead, typeParameters, captures);
+            var plan = new QueryPlan(new PlanContext(site, IsChecked(root)), source!, operators.ToImmutable(), terminalRead, typeParameters, captures) { Staged = IsStaged(spine) };
             units.Add(new PlanUnit(site, plan, [.. arguments]));
             return null;
         }
@@ -212,20 +213,35 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             if (arguments is not [{ NameColon: null, RefKindKeyword.RawKind: 0 }])
                 return Fail<Operator>("the argument of Concat is not one plain sequence");
             var expression = arguments[0].Expression;
-            if (!ConcatOperands.Admitted(call, method, expression, model))
-                return Fail<Operator>("the operand of Concat cannot be evaluated before the calls in front of it");
             var type = model.GetTypeInfo(expression).Type;
             if (!Named(type) || !IsSequenceOf(type, method.TypeArguments[0]))
                 return Fail<Operator>("the type of the operand of Concat cannot be named from the helper");
             var element = types.Element(method.TypeArguments[0]);
-            var read = ConcatOperands.Deferred(call, method, expression, model);
-            var readType = read == null ? null : model.GetTypeInfo(read).Type;
-            if (read != null && !Named(readType))
-                return Fail<Operator>("the type of the operand of Concat cannot be named from the helper");
-            callArguments.Add(new TextArgument((read ?? expression).ToString()));
-            var argument = readType == null ? null : types.Element(readType);
+            callArguments.Add(new TextArgument(expression.ToString()));
             var slot = new ValueSlot("operand" + appended++, element);
-            return new ConcatOp(slot, ClassOf(type, element, types), argument);
+            return new ConcatOp(slot, ClassOf(type, element, types));
+        }
+
+        private bool IsStaged(List<(InvocationExpressionSyntax Call, IMethodSymbol Method)> spine) =>
+            spine.Skip(1).Any(step => ArgumentsOf(step.Call, step.Method).Any(IsEvaluated));
+
+        private bool IsEvaluated(ArgumentSyntax argument) =>
+            argument.Expression is not LambdaExpressionSyntax && !InPlaceFree(argument.Expression);
+
+        private string? UnorderedNames(List<(InvocationExpressionSyntax Call, IMethodSymbol Method)> spine) =>
+            spine.Any(step => step.Call.ArgumentList.Arguments.Any(a => a.NameColon != null)
+                && step.Call.ArgumentList.Arguments.Any(IsEvaluated))
+                ? "a call names its arguments and evaluates one of them: the order of the source is not the order of the parameters"
+                : null;
+
+        private bool InPlaceFree(ExpressionSyntax expression)
+        {
+            expression = Unparenthesized(expression);
+            if (expression is LiteralExpressionSyntax) return true;
+            return expression is IdentifierNameSyntax
+                && model.GetSymbolInfo(expression).Symbol is ILocalSymbol or IParameterSymbol
+                && model.GetConversion(expression).IsIdentity
+                && model.GetTypeInfo(expression).Type is not { TypeKind: TypeKind.Dynamic };
         }
 
         private Operator? ReadStage(

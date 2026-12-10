@@ -14,6 +14,9 @@ public sealed record EmittedQuery(
     ImmutableArray<string> Requires,
     ImmutableArray<LinqLiteDiagnostic> Diagnostics)
 {
+    /// <summary>The stage methods of a site whose operands are evaluated in place, in call order: a call of the helper is the nest of their calls, each taking the operands of its own parameters and the result of the one before (docs/emitter-api.md, contract 2).</summary>
+    public ImmutableArray<EmittedStage> Stages { get; init; } = [];
+
     /// <summary>True when the emitter produced code (no diagnostic).</summary>
     public bool Succeeded => Diagnostics.IsDefaultOrEmpty;
 }

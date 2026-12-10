@@ -49,9 +49,11 @@ public static class SiteCompiler
             var builder = new ProgramBuilder();
             var context = new AnswerContext(builder, plan);
             foreach (var capture in plan.Captures) builder.AddParameter(capture.Name, new TypeRef(capture.Type.Display), exact: true);
-            var checks = Declare(builder, context, plan);
+            var marks = new List<(Parameter? Parameter, int Checks)>();
+            var checks = Declare(builder, context, plan, marks);
             var (folded, rung) = Answer(context, resolved);
-            var program = builder.Build(folded.Returns, checks, folded.Body, plan.TypeParameters.Select(p => new TypeParameterDecl(p.Name, p.Constraints)));
+            var stages = plan.Staged ? Stages(marks, context.Value) : [];
+            var program = builder.Build(folded.Returns, checks, folded.Body, plan.TypeParameters.Select(p => new TypeParameterDecl(p.Name, p.Constraints)), stages);
             // The elisions (3.5) come after the ladder has answered: a plan the BCL rules decline stays declined, and the rung the elision replaces stays in the evidence.
             var elisions = ImmutableArray<string>.Empty;
             var captured = default(ImmutableArray<string>);
@@ -91,46 +93,54 @@ public static class SiteCompiler
     };
 
     // The slots in plan order, and the checks the BCL runs when each operator is called: the source first, then the lambda of each call (a local function cannot be null, so the lowering drops the check of an inlined slot).
-    private static ImmutableArray<Stmt> Declare(ProgramBuilder builder, AnswerContext context, QueryPlan plan)
+    private static ImmutableArray<Stmt> Declare(ProgramBuilder builder, AnswerContext context, QueryPlan plan, List<(Parameter? Parameter, int Checks)> marks)
     {
         var checks = new List<Stmt> { new NullCheck(context.SourceRef, FirstCheckName(plan)) };
         foreach (var op in plan.Operators)
         {
+            if (OperandOf(context, op) is { } operand) marks.Add((operand, checks.Count - (checks.Count == 1 && op is ConcatOp ? 1 : 0)));
             checks.AddRange(OperandChecks(context, op));
             // Append and Prepend take a value, not a lambda, and make no check (AppendPrepend.cs checks only the source).
             if (TakesNoLambda(op)) continue;
             var (slot, name) = op switch { WhereOp w => (w.Predicate, "predicate"), SelectOp s => (s.Selector, "selector"), _ => throw new InvalidOperationException() };
-            Add(builder, checks, slot, name);
+            Add(builder, checks, slot, name, plan.Staged);
         }
-        foreach (var (slot, name) in TerminalSlots.Of(plan.Terminal)) Add(builder, checks, slot, name);
+        if (context.Value != null) marks.Add((context.Value, checks.Count));
+        foreach (var (slot, name) in TerminalSlots.Of(plan.Terminal)) Add(builder, checks, slot, name, plan.Staged);
         // SequenceEqual.cs checks `first` and then `second` before anything else, the comparer may be null.
         if (plan.Terminal is SequenceEqualT) checks.Add(new NullCheck(new ParameterRef(context.Value!), "second"));
         return [.. checks];
     }
 
-    private static Stmt Conversion(AnswerContext context, ConcatOp op)
+    private static Parameter? OperandOf(AnswerContext context, Operator op) => op switch
     {
-        var local = context.Builder.NewLocal("operand", new TypeRef(AnswerContext.SourceType(op.Class)));
-        var declared = context.Builder.DeclareLocal(local, new ConvertTo(context.OperatorValue(op.Second), local.Type));
-        context.Convert(op.Second, local);
-        return declared;
+        ConcatOp concat => context.ParameterOf(concat.Second),
+        AppendOp append => context.ParameterOf(append.Element),
+        PrependOp prepend => context.ParameterOf(prepend.Element),
+        DefaultIfEmptyOp { Default: { } fallback } => context.ParameterOf(fallback),
+        _ => null,
+    };
+
+    private static ImmutableArray<ProgramStage> Stages(List<(Parameter? Parameter, int Checks)> marks, Parameter? value)
+    {
+        var stages = new List<ProgramStage>();
+        foreach (var (parameter, checks) in marks)
+            if (parameter != null && checks > (stages.Count == 0 ? 0 : stages[^1].Checks) && parameter.Id > 0)
+                stages.Add(new ProgramStage(parameter.Id, checks));
+        return [.. stages];
     }
 
-    private static IEnumerable<Stmt> OperandChecks(AnswerContext context, Operator op)
-    {
-        if (op is not ConcatOp concat) return [];
-        return concat.Argument == null
-            ? [new NullCheck(context.OperatorValue(concat.Second), "second")]
-            : [Conversion(context, concat), new NullCheck(context.OperatorValue(concat.Second), "second")];
-    }
+    private static IEnumerable<Stmt> OperandChecks(AnswerContext context, Operator op) =>
+        op is ConcatOp concat ? [new NullCheck(context.OperatorValue(concat.Second), "second")] : [];
 
     private static bool TakesNoLambda(Operator op) => op is AppendOp or PrependOp or DefaultIfEmptyOp or ConcatOp;
 
     private static string FirstCheckName(QueryPlan plan) =>
         plan.Terminal is SequenceEqualT || plan.Operators.FirstOrDefault() is ConcatOp ? "first" : "source";
 
-    private static void Add(ProgramBuilder builder, List<Stmt> checks, LambdaSlot slot, string name)
+    private static void Add(ProgramBuilder builder, List<Stmt> checks, LambdaSlot slot, string name, bool staged)
     {
+        if (slot.Inline == null && staged) throw new RuleStop(null, "a lambda that is passed as a delegate, in a site whose operands are evaluated in place");
         builder.AddSlot(slot.Id, new TypeRef($"global::System.Func<{slot.Input.Display}, {(slot.Input2 == null ? "" : slot.Input2.Display + ", ")}{slot.Output.Display}>"), slot.Inline);
         checks.Add(new NullCheck(new SlotRef(slot.Id), name));
     }
