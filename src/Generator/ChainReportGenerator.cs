@@ -36,6 +36,7 @@ public sealed class ChainReportGenerator : IIncrementalGenerator
         var ordered = entries
             .OrderBy(entry => entry.Place.Path, StringComparer.Ordinal)
             .ThenBy(entry => entry.Place.Span.Start)
+            .ThenBy(entry => entry.Place.Span.Length)
             .ToList();
         foreach (var entry in ordered)
         {

@@ -22,11 +22,9 @@ internal static class ReportSyntax
     }
 
     public static bool IsReceiverOfEnumerableCall(SemanticModel model, ExpressionSyntax expression, CancellationToken cancellationToken) =>
-        expression.Parent is MemberAccessExpressionSyntax member
-        && member.Expression == expression
-        && member.Parent is InvocationExpressionSyntax outer
-        && outer.Expression == member
-        && IsEnumerableCall(model, outer, cancellationToken);
+        ChainWalk.ConsumerOf(expression) is { } consumer && IsEnumerableCall(model, consumer, cancellationToken);
+
+    public static bool IsQuery(ExpressionSyntax expression) => Unparenthesized(expression) is QueryExpressionSyntax;
 
     public static ExpressionSyntax Outermost(ExpressionSyntax expression)
     {

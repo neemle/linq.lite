@@ -15,6 +15,11 @@ internal static class PlanBuilder
 
     public static PlanAttempt Attempt(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
     {
+        if (!walk.IsWhole || (walk.IsContinued && TerminalNames.TryGet(LinkName.Of(walk.Links[^1]), out _)))
+        {
+            return PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty);
+        }
+
         if (model.GetTypeInfo(walk.Root, cancellationToken).Type is not IArrayTypeSymbol { IsSZArray: true } root)
         {
             return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);

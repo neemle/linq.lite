@@ -13,7 +13,7 @@ internal static class ChainFinder
 
     public static ChainPlan? Find(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {
-        var walk = ChainWalk.From((InvocationExpressionSyntax)context.Node);
-        return walk is null ? null : PlanBuilder.Build(context.SemanticModel, walk, cancellationToken);
+        var walk = ChainWalk.Of((InvocationExpressionSyntax)context.Node);
+        return PlanBuilder.Build(context.SemanticModel, walk, cancellationToken);
     }
 }
