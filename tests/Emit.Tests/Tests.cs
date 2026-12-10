@@ -29,8 +29,9 @@ internal static class Tests
         ("rule R1 at the emission boundary: stage methods compiled and called as the front nests them equal "
             + "System.Linq in trace and outcome for operands that log, are null or throw",
             () => StagedEmission.EqualsLinq(References)),
-        ("rule R7: a flat run of any length, plain or staged, compiles with the C# compiler and runs as System.Linq "
-            + "does (the order at the seams of the stages)",
+        ("rule R7: flat runs, plain from 6 operands to twice the plain threshold and staged from 9 to twice the staged "
+            + "threshold, compile with the C# compiler and run as System.Linq does (the order at the seams of the "
+            + "stages)",
             () => StagedEmission.LongRuns(References)),
         ("a run beyond the warning threshold with the operands that run code at the front, in the middle, at the end "
             + "and spread among plain ones compiles with the C# compiler and runs as System.Linq does, a failing "
