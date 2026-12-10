@@ -134,7 +134,7 @@ internal static class ConcatLead
         p.Lead.ValueOverride = Terms.Ref(at);
         var skip = Terms.Set(at, Terms.Minus(Terms.Ref(at), IndexedAnswers.CountOf(p.Lead, p.Top)));
         var lead = Ladders.ElementAt(p.Lead, p.Top, false).Item1.Body;
-        return (lead, [Terms.When(Terms.AtLeast(Terms.Ref(at), Terms.Num(0)), skip)]);
+        return (lead, [skip]);
     }
 
     private static ImmutableArray<Stmt> Contains(Parts p)
