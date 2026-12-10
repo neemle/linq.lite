@@ -1,0 +1,107 @@
+using LinqLite.Emit;
+using LinqLite.Oracle;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class OracleProgramTests
+{
+    private static readonly IReadOnlyDictionary<string, string> GeneratorOff = new Dictionary<string, string> { ["LinqLiteEnabled"] = "false" };
+
+    private static int CellsInTable() =>
+        UnitTable.States.Sum(state =>
+            Enum.GetValues<OperatorKind>().Count(op => state.Next(op) is not null)
+            + Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null));
+
+    private static string[] Records(string output) =>
+        output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+
+    [Fact]
+    public void ChainCountEqualsTheTableCellsTimesTheCorpusEntries()
+    {
+        var program = OracleProgram.Build();
+
+        const int corpusEntries = 4;
+
+        Assert.Equal(CellsInTable() * corpusEntries, program.Chains);
+        Assert.Equal(program.Chains, program.Source.Split("private static string C").Length - 1);
+    }
+
+    [Fact]
+    public void TwoBuildsGiveTheSameSource()
+    {
+        Assert.Equal(OracleProgram.Build().Source, OracleProgram.Build().Source);
+    }
+
+    [Fact]
+    public void TheCommandLineWritesIdenticalBytesTwiceAndPrintsTheChainCount()
+    {
+        var directory = Directory.CreateTempSubdirectory("linqlite-oracle-").FullName;
+        try
+        {
+            var first = Path.Combine(directory, "first", "Oracle.cs");
+            var second = Path.Combine(directory, "second", "Oracle.cs");
+            var printed = new StringWriter();
+
+            Assert.Equal(0, Cli.Run([first], printed));
+            Assert.Equal(0, Cli.Run([second], new StringWriter()));
+
+            Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
+            Assert.Equal(OracleProgram.Build().Chains + Environment.NewLine, printed.ToString());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TheProgramBuiltInProcessWithTheGeneratorOffPrintsOneRecordPerChain()
+    {
+        var program = OracleProgram.Build();
+
+        var result = Harness.Run(program.Source, GeneratorOff);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.GeneratedSources);
+        Assert.Null(result.Failure);
+        var records = Records(result.Output);
+        Assert.Equal(program.Chains, records.Length);
+        Assert.Equal(program.Chains, records.Select(record => record.Split('\t')[0]).Distinct().Count());
+        Assert.All(records, record => Assert.Equal(3, record.Split('\t').Length));
+    }
+
+    [Fact]
+    public void TheProgramBuiltAsAProjectWithTheGeneratorOffRunsToExitCodeZeroWithOneRecordPerChain()
+    {
+        var program = OracleProgram.Build();
+
+        var result = ConsumerBuild.Run(program.Source, "-p:LinqLiteEnabled=false");
+
+        Assert.True(result.ExitCode == 0, result.BuildLog);
+        Assert.Contains("0 Warning(s)", result.BuildLog, StringComparison.Ordinal);
+        Assert.Empty(result.GeneratedFiles);
+        Assert.Equal(program.Chains, Records(result.Output).Length);
+    }
+
+    [Fact]
+    public void GeneratorSourcesNameNoCompilerPlatformAndCarryNoCommentsBeyondOneHeaderLine()
+    {
+        var directory = Path.Combine(RepoRoot.Find(), "tests", "Oracle", "Gen");
+        var files = Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)
+                && !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar))
+            .ToList();
+
+        Assert.NotEmpty(files);
+        foreach (var path in files)
+        {
+            var text = File.ReadAllText(path);
+
+            Assert.DoesNotContain("Microsoft.CodeAnalysis", text, StringComparison.Ordinal);
+            Assert.True(File.ReadAllLines(path).Count(line => line.TrimStart().StartsWith("//", StringComparison.Ordinal)) <= 1, path);
+        }
+
+        Assert.DoesNotContain(typeof(OracleProgram).Assembly.GetReferencedAssemblies(), r => r.Name!.StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal));
+    }
+}

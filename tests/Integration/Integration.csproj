@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Generator\Generator.csproj" />
+    <ProjectReference Include="..\Oracle\Gen\Gen.csproj" />
   </ItemGroup>
 </Project>
