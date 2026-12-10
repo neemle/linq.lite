@@ -23,8 +23,6 @@ internal static class ConcatRules
     {
         if (plan.Operators.Any(o => o is not ConcatOp))
             throw new RuleStop(null, "an operator beside Concat has no rule in front of or behind a Concat yet");
-        if (plan.Operators.Length >= ConcatLimit.Most)
-            throw new RuleStop(null, ConcatLimit.Reason);
         if (!Collection(plan.Source)) throw Declined("the first operand", plan.Source);
         foreach (var op in plan.Operators.OfType<ConcatOp>())
             if (!Collection(op.Class)) throw Declined("a second operand", op.Class);

@@ -20,17 +20,15 @@ internal static class ConcatChecks
         ("rule R1: the operands of a site evaluated in place meet the checks of the calls in front of them as in "
             + "System.Linq: a null or throwing operand stops the later operands from being evaluated",
             StageOrderTests.EqualsLinq),
-        ("a flat run of Concat calls beyond the old limit equals System.Linq in answer and order, up to the bound",
+        ("a flat run of Concat calls of any length equals System.Linq in answer and order",
             ConcatRunDifferential.LongRunEqualsLinq),
         ("R2 and R3: a Where or Select lead in front of a Concat answers Count, Any, First, Last, ElementAt and "
             + "Contains as System.Linq does, in answer and in the calls of the lambdas and the sources",
             ConcatLeadDifferential.EqualsLinq),
-        ("a run of Concat calls is refused from the limit on and accepted below it, at the rule itself",
-            ConcatLimitTests.Boundary),
-        ("a run of operands that run code is refused from its own, lower limit on and accepted below it",
-            ConcatLimitTests.StagedBoundary),
-        ("the operands of a staged chain count toward its limit whatever the operator that takes them",
-            ConcatLimitTests.StagedBoundaryOfEveryOperator),
+        ("a plain run of Concat calls warns from its threshold on and not below it",
+            ChainWarningTests.PlainRun),
+        ("the operands of a staged chain count toward its threshold whatever the operator that takes them",
+            ChainWarningTests.StagedChainOfEveryOperator),
     ];
 
     private static void Equal(int operands, bool wide, bool derived = false)

@@ -97,13 +97,14 @@ internal static class StagedEmission
         _ => builder.DefaultIfEmpty(true),
     };
 
-    public static void AtTheBound(MetadataReference[] references)
+    public static void LongRuns(MetadataReference[] references)
     {
         (int Operands, string Terminal, bool Staged)[] runs =
         [
             (6, "ToArray", false), (9, "ElementAt", true), (30, "ToArray", false), (30, "ElementAt", true),
-            (ConcatLimit.Most, "ToArray", false), (ConcatLimit.MostStaged, "ToArray", true),
-            (ConcatLimit.MostStaged, "ElementAt", true),
+            (ChainWarning.PlainFrom, "ToArray", false), (2 * ChainWarning.PlainFrom, "ToArray", false),
+            (ChainWarning.StagedFrom, "ToArray", true), (2 * ChainWarning.StagedFrom, "ToArray", true),
+            (ChainWarning.StagedFrom, "ElementAt", true),
         ];
         foreach (var (operands, terminal, staged) in runs)
         {
@@ -117,20 +118,11 @@ internal static class StagedEmission
                 Harness.Require(Seen(run("Linq", states), staged) == Seen(run("Site", states), staged),
                     $"a run of {operands} operands, {terminal}, staged {staged}, {Summary(states)}, differs");
         }
-        var builder = PlanBuilder.From(new ArraySource(new ElementType("int")));
-        for (var i = 0; i < ConcatLimit.Most; i++) builder.Concat(new ArraySource(new ElementType("int")));
-        var beyond = SiteCompiler.Compile(builder.ToArray());
-        Harness.Require(beyond is OutOfScope { Why: ConcatLimit.Reason }, "a run beyond the bound was not declined");
-        var effectful = PlanBuilder.From(new ArraySource(new ElementType("int")));
-        for (var i = 0; i < ConcatLimit.MostStaged; i++) effectful.Concat(new ArraySource(new ElementType("int")));
-        var stagedBeyond = SiteCompiler.Compile(effectful.ToArray() with { Staged = true });
-        Harness.Require(stagedBeyond is OutOfScope { Why: ConcatLimit.StagedReason },
-            "a staged run beyond its bound was not declined");
     }
 
     public static void EmptyRunAllocatesNoMore(MetadataReference[] references)
     {
-        foreach (var operands in new[] { 6, 30, ConcatLimit.Most })
+        foreach (var operands in new[] { 6, 30, ChainWarning.PlainFrom })
         {
             var shape = new string('c', operands - 1);
             var (program, packed) = Program(new Site(shape, "Count"), staged: false, plain: true);
@@ -149,8 +141,9 @@ internal static class StagedEmission
 
     private static string[] MixedShapes()
     {
-        var effectful = (ConcatLimit.MostStaged - 1) / 2;
-        var plain = ConcatLimit.MostStaged - 1 - effectful;
+        var calls = ChainWarning.StagedFrom + 16;
+        var effectful = calls / 2;
+        var plain = calls - effectful;
         var spread = string.Concat(Enumerable.Repeat("l" + new string('l', plain / effectful - 1) + "c", effectful))
             + new string('l', plain % effectful);
         return
@@ -160,7 +153,7 @@ internal static class StagedEmission
         ];
     }
 
-    public static void MixedRunsAtTheBound(MetadataReference[] references)
+    public static void MixedRuns(MetadataReference[] references)
     {
         foreach (var shape in MixedShapes())
             foreach (var terminal in new[] { "ToArray", "ElementAt" })
