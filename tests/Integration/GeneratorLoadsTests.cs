@@ -1,0 +1,28 @@
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class GeneratorLoadsTests
+{
+    [Fact]
+    public void EmptyGeneratorAddsNoSourceAndKeepsSystemLinqBehavior()
+    {
+        const string source = """
+            using System;
+            using System.Linq;
+
+            int[] a = [1, 2, 3, 4, 5, 6];
+            Func<int, bool> p = x => x % 2 == 0;
+            Console.WriteLine(a.Where(p).Count());
+            """;
+        int[] values = [1, 2, 3, 4, 5, 6];
+        Func<int, bool> even = x => x % 2 == 0;
+
+        var result = Harness.Run(source);
+
+        Assert.Equal(1, result.GeneratorsRun);
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.GeneratedSources);
+        Assert.Equal(values.Where(even).Count() + Environment.NewLine, result.Output);
+    }
+}
