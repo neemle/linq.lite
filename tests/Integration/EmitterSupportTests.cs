@@ -156,4 +156,55 @@ public sealed class EmitterSupportTests
             Assert.ThrowsAny<Exception>(() => Emitter.Emit(plan));
         }
     }
+
+    public static TheoryData<string> UnparsableTexts => new(["", "global::", "int<", "int[", "a b", "Outer<int>.Inner", "(int,", "int>", "<int>", "global::Outer<global::System.Int32>.Inner", "@class", "int??x", "Func<,>"]);
+
+    [Theory]
+    [MemberData(nameof(UnparsableTexts))]
+    public void UnparsableRootElementIsRefusedAndNothingIsThrown(string element)
+    {
+        var plan = EmitterPlans.Build("W", TerminalKind.Count);
+
+        var result = Emitter.Check(plan with { ElementType = element });
+
+        Assert.Equal(RefusalReason.RootElementNotSupported, result.Refusal);
+        Assert.Equal(-1, result.FailingLink);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnparsableTexts))]
+    public void UnparsableStageTypeIsRefusedAtItsLinkAndNothingIsThrown(string text)
+    {
+        var plan = EmitterPlans.Build("WW", TerminalKind.Count);
+
+        var argument = Emitter.Check(plan with { Stages = [plan.Stages[0], plan.Stages[1] with { ArgumentType = text }] });
+        var result = Emitter.Check(plan with { Stages = [plan.Stages[0] with { ResultElementType = text }, plan.Stages[1]] });
+
+        Assert.Equal(RefusalReason.TypeTextNotSupported, argument.Refusal);
+        Assert.Equal(1, argument.FailingLink);
+        Assert.Equal(RefusalReason.TypeTextNotSupported, result.Refusal);
+        Assert.Equal(0, result.FailingLink);
+    }
+
+    [Fact]
+    public void UnparsableTerminalResultIsRefusedAtTheTerminal()
+    {
+        var plan = EmitterPlans.Build("W", TerminalKind.Count);
+
+        var result = Emitter.Check(plan with { Terminal = plan.Terminal with { ResultType = "int<" } });
+
+        Assert.Equal(RefusalReason.TypeTextNotSupported, result.Refusal);
+        Assert.Equal(1, result.FailingLink);
+    }
+
+    [Fact]
+    public void UnparsableConstraintIsRefusedAtTheRoot()
+    {
+        var plan = EmitterPlans.Generic("W");
+
+        var result = Emitter.Check(plan with { TypeParameters = [new TypeParameter("T", ["class", "Outer<int>.Inner"])] });
+
+        Assert.Equal(RefusalReason.TypeTextNotSupported, result.Refusal);
+        Assert.Equal(-1, result.FailingLink);
+    }
 }

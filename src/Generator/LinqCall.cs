@@ -1,0 +1,56 @@
+using LinqLite.Emit;
+using Microsoft.CodeAnalysis;
+
+namespace LinqLite.Generator;
+
+internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, TerminalKind? Terminal)
+{
+    public static LinqCall? Bind(IMethodSymbol? method)
+    {
+        if (method is null || method.ReducedFrom is null || !IsEnumerable(method.ContainingType))
+        {
+            return null;
+        }
+
+        var op = AsOperator(method);
+        var terminal = AsTerminal(method);
+        return op is null && terminal is null ? null : new LinqCall(method, op, terminal);
+    }
+
+    private static bool IsEnumerable(INamedTypeSymbol type) =>
+        type is { Name: "Enumerable", ContainingNamespace: { Name: "Linq", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } }
+        && type.ContainingAssembly.Name == "System.Linq";
+
+    private static OperatorKind? AsOperator(IMethodSymbol method)
+    {
+        if (method.Parameters.Length != 1 || method.Parameters[0].Type is not INamedTypeSymbol { Name: "Func", TypeArguments.Length: 2 } function || !IsSystem(function))
+        {
+            return null;
+        }
+
+        return (method.Name, method.TypeArguments.Length) switch
+        {
+            ("Where", 1) when function.TypeArguments[1].SpecialType == SpecialType.System_Boolean => OperatorKind.Where,
+            ("Select", 2) => OperatorKind.Select,
+            _ => null,
+        };
+    }
+
+    private static TerminalKind? AsTerminal(IMethodSymbol method)
+    {
+        if (method.Parameters.Length != 0)
+        {
+            return null;
+        }
+
+        return (method.Name, method.TypeArguments.Length) switch
+        {
+            ("Count", 1) => TerminalKind.Count,
+            ("Sum", 0) when method.ReturnType.SpecialType == SpecialType.System_Int32 => TerminalKind.Sum,
+            _ => null,
+        };
+    }
+
+    private static bool IsSystem(INamedTypeSymbol type) =>
+        type.ContainingNamespace is { Name: "System", ContainingNamespace.IsGlobalNamespace: true };
+}

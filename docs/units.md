@@ -44,6 +44,7 @@ The failing link is the zero-based index of the operator that is refused. The te
 - `LinkOutsideUnitTable`: an operator or a terminal has no unit for the state before it; the failing link is that link.
 - `NoTerminal`: reserved for an unterminated chain; the failing link is the terminal position.
 - `QuerySyntax`: reserved for a query-syntax expression.
-- `RootElementNotSupported`: the root element type cannot be carried (tuple syntax, or a multi-dimensional array); the failing link is -1.
+- `RootElementNotSupported`: the root element type cannot be carried (tuple syntax, a multi-dimensional array, or text the emitter does not understand); the failing link is -1.
 - `TerminalNotEmitted`: the terminal has a unit but no emission yet (ToList, or Sum over a type other than `int`); the failing link is the terminal.
 - `GenericPlanNotEmitted`: a plan with type parameters is not Where stages over one type parameter with Count; the failing link is the first operator other than Where, else -1.
+- `TypeTextNotSupported`: the text of a type the emitter must write (an argument type, a result element type, the terminal result type or a constraint) is not understood; the failing link is the operator or the terminal that owns the text, or -1 for a constraint.

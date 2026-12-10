@@ -9,18 +9,24 @@ internal sealed class TypeText
 {
     private readonly string _text;
     private int _position;
+    private bool _failed;
 
     private TypeText(string text)
     {
         _text = text;
     }
 
-    public static CsType Parse(string text)
+    public static CsType Parse(string text) =>
+        TryParse(text) ?? throw new ArgumentException("The type text '" + text + "' is not understood.");
+
+    public static bool IsUnderstood(string text) => TryParse(text) is not null;
+
+    private static CsType? TryParse(string text)
     {
         var parser = new TypeText(text);
         var type = parser.ReadType();
         parser.SkipSpaces();
-        return parser._position == text.Length ? type : throw parser.Fail();
+        return parser._position == text.Length && !parser._failed ? type : null;
     }
 
     private CsType ReadType()
@@ -70,6 +76,11 @@ internal sealed class TypeText
     {
         SkipSpaces();
         var name = ReadQualifiedName();
+        if (_failed)
+        {
+            return Cs.Type("_");
+        }
+
         SkipSpaces();
         if (!Accept('<'))
         {
@@ -89,12 +100,31 @@ internal sealed class TypeText
     private string ReadQualifiedName()
     {
         var start = _position;
-        while (_position < _text.Length && (IsNamePart(_text[_position]) || _text[_position] is '.' or ':'))
+        ReadSegment();
+        if (_text.AsSpan(start).StartsWith("global::", StringComparison.Ordinal) && _position - start == "global".Length)
         {
-            _position++;
+            _position += 2;
+            ReadSegment();
         }
 
-        return _position > start ? _text[start.._position] : throw Fail();
+        while (!_failed && _position + 1 < _text.Length && _text[_position] == '.' && IsNameStart(_text[_position + 1]))
+        {
+            _position++;
+            ReadSegment();
+        }
+
+        return _failed ? string.Empty : _text[start.._position];
+    }
+
+    private void ReadSegment()
+    {
+        if (_position >= _text.Length || !IsNameStart(_text[_position]))
+        {
+            _failed = true;
+            return;
+        }
+
+        ReadIdentifier();
     }
 
     private string ReadIdentifier()
@@ -115,7 +145,7 @@ internal sealed class TypeText
     private char Peek()
     {
         SkipSpaces();
-        return _position < _text.Length ? _text[_position] : '\0';
+        return !_failed && _position < _text.Length ? _text[_position] : '\0';
     }
 
     private void SkipSpaces()
@@ -141,9 +171,7 @@ internal sealed class TypeText
     {
         if (!Accept(c))
         {
-            throw Fail();
+            _failed = true;
         }
     }
-
-    private ArgumentException Fail() => new("The type text '" + _text + "' is not understood at position " + _position + ".");
 }
