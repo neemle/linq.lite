@@ -50,12 +50,12 @@ public sealed partial class ComposerLowering
 
     private CsMethod Build(string methodName, CsType returns, CsParameter[] parameters, CsStatement[] body) =>
         new(returns, methodName)
-    {
-        Modifiers = new[] { "internal", "static" },
-        Parameters = parameters,
-        TypeParameters = program.TypeParameters.Select(TypeParameterOf).ToArray(),
-        Body = new CsBody(body),
-    };
+        {
+            Modifiers = new[] { "internal", "static" },
+            Parameters = parameters,
+            TypeParameters = program.TypeParameters.Select(TypeParameterOf).ToArray(),
+            Body = new CsBody(body),
+        };
 
     private IEnumerable<CsParameter> DelegateParameters() =>
         program.Slots.Where(IsDelegate).Select(slot => new CsParameter(Type(slot.DelegateType), slotNames[slot.Id.Value]));
