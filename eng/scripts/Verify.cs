@@ -595,6 +595,8 @@ try
             return warnings.Length > 0
                 && warnings.All(w => w.Contains(chainPlace + ": warning LL1011", StringComparison.Ordinal));
         }
+        bool NoWarning((int ExitCode, string Output) build) =>
+            !Lines(build.Output).Any(l => l.Contains("LL1011", StringComparison.Ordinal));
         bool Composed()
         {
             var path = Path.Combine(Obj("LongRun"), "linqlite/report.json");
@@ -619,8 +621,8 @@ try
         watch.Stop();
         Prove("R10 a long plain run and a long staged chain warn with LL1011 at the start of the chain, from "
             + "their threshold on, not below it, and NoWarn silences it",
-            onPlain.ExitCode == 0 && Warned(onPlain) && belowPlain.ExitCode == 0 && !Warned(belowPlain)
-            && onStaged.ExitCode == 0 && Warned(onStaged) && belowStaged.ExitCode == 0 && !Warned(belowStaged)
+            onPlain.ExitCode == 0 && Warned(onPlain) && belowPlain.ExitCode == 0 && NoWarning(belowPlain)
+            && onStaged.ExitCode == 0 && Warned(onStaged) && belowStaged.ExitCode == 0 && NoWarning(belowStaged)
             && silenced.ExitCode == 0 && !silenced.Output.Contains("LL1011", StringComparison.Ordinal),
             $"{onPlain.Output}\n{belowPlain.Output}\n{onStaged.Output}\n{belowStaged.Output}\n{silenced.Output}");
         Prove("R10 the plain run and the staged chain at their thresholds are composed by the real build",

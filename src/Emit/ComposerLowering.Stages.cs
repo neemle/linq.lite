@@ -13,15 +13,11 @@ public sealed partial class ComposerLowering
     internal static string StageName(string methodName, int index) => methodName + "Stage" + (index + 1);
 
     internal IReadOnlyList<(int Parameters, int Delegates)> StageCuts() =>
-        [.. Cuts().Select(cut => (cut.Parameters, cut.Delegates))];
+        program.Chained ? [] : [.. Cuts().Select(cut => (cut.Parameters, cut.Delegates))];
 
     private const int ParameterLimit = 5;
 
-    private List<Cut>? cached;
-
-    private List<Cut> Cuts() => cached ??= Computed();
-
-    private List<Cut> Computed()
+    private List<Cut> Cuts()
     {
         var cuts = new List<Cut>();
         if (program.Stages.IsEmpty) return cuts;
@@ -61,6 +57,7 @@ public sealed partial class ComposerLowering
     private IReadOnlyList<CsMethod> Methods(string methodName)
     {
         if (program.Stages.IsEmpty) return [Method(methodName)];
+        if (program.Chained) return [ChainedHelper(methodName)];
         Prepare();
         var state = names.New("state");
         var methods = new List<CsMethod>();
@@ -73,14 +70,13 @@ public sealed partial class ComposerLowering
         var rest = Parameters(from.Parameters, program.Parameters.Length)
             .Concat(Delegates(from.Delegates, int.MaxValue));
         var parameters = StateParameter(state, from).Concat(rest).ToArray();
-        var body = MethodStatements(from.Checks, Restored(state, from));
+        var body = MethodStatements(from.Checks, [Deconstruct(state, from)]);
         methods.Add(Build(methodName, Type(program.Returns), parameters, body.ToArray()));
         return methods;
     }
 
     private CsMethod Stage(string name, string state, Cut from, Cut to)
     {
-        if (Bagged) return BagStage(name, state, from, to);
         var added = Parameters(from.Parameters, to.Parameters).Concat(Delegates(from.Delegates, to.Delegates));
         var body = new List<CsStatement>();
         if (from.Parameters > 0) body.Add(Deconstruct(state, from));
@@ -100,8 +96,8 @@ public sealed partial class ComposerLowering
     private int DelegatesChecked(int checks) => DelegateSlots().Count(slot => program.Checks.Take(checks)
         .Any(check => check is NullCheck { Value: SlotRef reference } && reference.Slot == slot.Id));
 
-    private IEnumerable<CsParameter> StateParameter(string state, Cut cut) => cut.Parameters == 0 ? [] :
-        [new CsParameter(Cs.RawType(Bagged ? BagType : StateType(cut)), state) { Modifier = Bagged ? "this" : null }];
+    private IEnumerable<CsParameter> StateParameter(string state, Cut cut) =>
+        cut.Parameters == 0 ? [] : [new CsParameter(Cs.RawType(StateType(cut)), state)];
 
     private IEnumerable<CsParameter> Parameters(int from, int to) => program.Parameters.Skip(from).Take(to - from)
         .Select(p => new CsParameter(Type(p.Type), parameterNames[p.Id]));
@@ -118,7 +114,4 @@ public sealed partial class ComposerLowering
         .. DelegateSlots().Take(cut.Delegates).Select(slot => slot.DelegateType.Display)]);
 
     private CsStatement Deconstruct(string state, Cut cut) => Cs.RawStatement($"var {Tuple(Names(cut))} = {state};");
-
-    private IEnumerable<CsStatement> Restored(string state, Cut cut) =>
-        Bagged ? BagReads(state, cut, null) : [Deconstruct(state, cut)];
 }

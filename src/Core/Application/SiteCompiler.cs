@@ -80,7 +80,8 @@ public static class SiteCompiler
         var stages = plan.Staged ? Stages(marks) : [];
         var program = builder.Build(answer.Folded.Returns, answer.Checks, answer.Folded.Body, typeParameters, stages);
         program = program with { Stages = StageChunks.Of(program) };
-        return program;
+        if (!program.Chained) return program;
+        return program with { Requires = program.Requires.Add(RuntimeNames.StageValuesKind) };
     }
 
     private static Resolved Resolve(QueryPlan plan) =>

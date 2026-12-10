@@ -23,7 +23,7 @@ public static class LinqLiteEmitter
     {
         try
         {
-            var (methods, cuts, fluent) = ComposerLowering.LowerHelpers(program, methodName, options);
+            var (methods, cuts, chain) = ComposerLowering.LowerHelpers(program, methodName, options);
             var callee = Cs.RawExpression("global::" + HelperClassName + "." + methodName);
             var stages = cuts.Select((cut, index) => new EmittedStage(
                 "global::" + HelperClassName + "." + ComposerLowering.StageName(methodName, index),
@@ -32,7 +32,7 @@ public static class LinqLiteEmitter
             return new EmittedQuery(new CsBody(), callee, [.. methods], [.. requires], [])
             {
                 Stages = [.. stages],
-                Fluent = fluent,
+                Chain = [.. chain],
             };
         }
         catch (NameClashException clash)

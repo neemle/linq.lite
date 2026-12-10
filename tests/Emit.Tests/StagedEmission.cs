@@ -1,6 +1,9 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
 using Neemle.LinqLite.Core.Application;
 using Neemle.LinqLite.Core.Code;
 using Neemle.LinqLite.Core.Plan;
@@ -145,6 +148,39 @@ internal static class StagedEmission
                 Harness.Require(watch.Elapsed < RunBudget, $"{place} took {watch.Elapsed.TotalSeconds:F1} s to run");
             }
         }
+    }
+
+    public static void ConsumerNamespaceCannotShadow(MetadataReference[] references)
+    {
+        foreach (var operands in new[] { 3, 40 })
+        {
+            var site = new Site(new string('c', operands - 1), "Count") { Looped = true };
+            var (program, _) = Program(site, staged: true, plain: false);
+            var query = LinqLiteEmitter.BuildHelper(program, "Query1", EmitOptions.Default);
+            Harness.Require(query.Succeeded, string.Join("; ", query.Diagnostics.Select(d => d.Message)));
+            var run = Load(query, site, references, shadowed: true);
+            foreach (var states in AtTheSeams(site))
+                Harness.Require(run("Linq", states) == run("Site", states),
+                    $"{operands} operands, {Summary(states)}: a method of the consumer took the place of the helper's");
+        }
+    }
+
+    public static void CallTextGrowsLinearly()
+    {
+        long Allocated(int steps)
+        {
+            var chain = Enumerable.Range(0, steps).SelectMany(i =>
+                new[] { new ChainStep(i, "int", null), new ChainStep(i, "", "second") }).ToImmutableArray();
+            var query = new EmittedQuery(new CsBody(), Cs.Id("Query1"), [], [], []) { Chain = chain };
+            var passed = Enumerable.Range(0, steps).Select(i => "x" + i).ToList();
+            query.StagedCall("global::LinqLiteGenerated.Query1", passed, steps);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var text = query.StagedCall("global::LinqLiteGenerated.Query1", passed, steps);
+            GC.KeepAlive(text);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        var (small, large) = (Allocated(512), Allocated(2048));
+        Harness.Require(large <= 6 * small, $"four times the stages allocated {large} bytes, against {small}");
     }
 
     private const int CharactersPerOperand = 4000;
@@ -375,15 +411,40 @@ internal static class StagedEmission
 
         """;
 
-    private static Func<string, string[], string> Load(EmittedQuery query, Site site, MetadataReference[] references)
+    private const string Shadows = """
+        namespace Consumer
+        {
+            internal static class Shadows
+            {
+                internal static Neemle.LinqLite.StageValues Put<T>(this Neemle.LinqLite.StageValues s, int i, T v) => s;
+
+                internal static Neemle.LinqLite.StageValues NotNull(
+                    this Neemle.LinqLite.StageValues s, int i, string n) => s;
+
+                internal static T Get<T>(this Neemle.LinqLite.StageValues s, int i) => default!;
+
+                internal static object[] Query1Stage1(this object[] s) => s;
+
+                internal static object[] Query1Stage2(this object[] s) => s;
+
+                internal static int Query1(this object[] s) => -1;
+            }
+        }
+
+        """;
+
+    private static Func<string, string[], string> Load(
+        EmittedQuery query, Site site, MetadataReference[] references, bool shadowed = false)
     {
         var helpers = LinqLiteEmitter.RenderHelpers([query], EmitOptions.Default);
-        var source = "using System.Linq;\n" + helpers + Entry
+        var body = Entry
             + $"    public static string Linq(string[] states) => Outcome(() => {Oracle(site)});\n"
             + $"    public static string Site(string[] states) => Outcome(() => {Nest(query, site)});\n"
             + $"    public static string LinqBytes(string[] states) => Bytes(() => {Oracle(site)}).ToString();\n"
             + $"    public static string SiteBytes(string[] states) => Bytes(() => {Nest(query, site)}).ToString();\n"
             + "}\n";
+        var source = "using System.Linq;\n" + helpers
+            + (shadowed ? Shadows + "namespace Consumer\n{\n" + body + "}\n" : body);
         var options = new CSharpCompilationOptions(
             OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable);
         var compilation = CSharpCompilation.Create("staged", [CSharpSyntaxTree.ParseText(source)], references, options);
@@ -391,7 +452,7 @@ internal static class StagedEmission
         var emitted = compilation.Emit(image);
         var errors = emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Take(6);
         Harness.Require(emitted.Success, string.Join(Environment.NewLine, errors) + Environment.NewLine + source);
-        var entry = Assembly.Load(image.ToArray()).GetType("Entry")!;
+        var entry = Assembly.Load(image.ToArray()).GetType(shadowed ? "Consumer.Entry" : "Entry")!;
         return (name, states) => (string)entry.GetMethod(name)!.Invoke(null, [states])!;
     }
 }

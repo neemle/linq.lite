@@ -39,6 +39,11 @@ internal static class Tests
         ("a staged chain of 200, 400 and 1000 operands that run code generates source that grows linearly with the "
             + "operands, compiles with the C# compiler and runs as System.Linq does within a time budget",
             () => StagedEmission.GrowthIsLinear(References)),
+        ("a method of the consumer's namespace with the name of a stage or of a member of the state does not take the "
+            + "place of the helper's, in a short and in a long staged chain",
+            () => StagedEmission.ConsumerNamespaceCannotShadow(References)),
+        ("the text of the call site of a staged chain grows with the number of its steps, not with the square",
+            StagedEmission.CallTextGrowsLinearly),
         ("a plain run of empty arrays, and of arrays with items, allocates no more than System.Linq does, at the "
             + "call and in the helper", () => StagedEmission.EmptyRunAllocatesNoMore(References)),
         ("the same program renders to the same bytes twice and in either order of a document", Determinism),
