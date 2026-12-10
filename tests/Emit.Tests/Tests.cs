@@ -218,6 +218,32 @@ internal static class Tests
                 }
     }
 
+    private static IEnumerable<QueryPlan> LeadPlans()
+    {
+        var element = new ElementType("int");
+        Source[] kinds = [new ArraySource(element), new ListSource(element)];
+        foreach (var lead in kinds)
+            foreach (var second in kinds)
+                foreach (var shape in new[] { "W", "S", "WS", "SW" })
+                    for (var terminal = 0; terminal < 8; terminal++)
+                    {
+                        var builder = PlanBuilder.From(lead);
+                        foreach (var c in shape) _ = c == 'W' ? builder.Where() : builder.Select(element);
+                        builder.Concat(second);
+                        yield return terminal switch
+                        {
+                            0 => builder.Count(),
+                            1 => builder.Any(),
+                            2 => builder.First(),
+                            3 => builder.First(true),
+                            4 => builder.Last(),
+                            5 => builder.ElementAt(),
+                            6 => builder.ElementAt(true),
+                            _ => builder.Contains(),
+                        };
+                    }
+    }
+
     // Append, Prepend and DefaultIfEmpty in every position behind and in front of a Where and a Select, with terminals that read the iterator through its enumerator: the phase counter, the enumerator taken by hand and disposed in a finally, and the values of the call are lowered, rendered, re-parsed and compiled.
     private static IEnumerable<QueryPlan> AppendPlans()
     {
@@ -324,7 +350,8 @@ internal static class Tests
     private static void RuleSitesCompile()
     {
         // The helpers are written with no nullable directive and a generated file is nullable-oblivious, so a reference type (a string element or key) is compiled with the context off; the types of the other plans are all value types, and keep the stricter context.
-        Compile(RulePlans().Concat(VectorPlans()).Concat(NumericPlans()), Microsoft.CodeAnalysis.NullableContextOptions.Enable);
+        Compile(RulePlans().Concat(VectorPlans()).Concat(NumericPlans()).Concat(LeadPlans()),
+            Microsoft.CodeAnalysis.NullableContextOptions.Enable);
         Compile(GenericPlans().Concat(CollectionPlans()).Concat(AppendPlans()), Microsoft.CodeAnalysis.NullableContextOptions.Disable);
     }
 
