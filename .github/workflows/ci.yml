@@ -10,6 +10,17 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  channels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sdks: ${{ steps.probe.outputs.sdks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - id: probe
+        run: |
+          sdks=$(scripts/channels.sh)
+          echo "sdks=$sdks" | tee -a "$GITHUB_OUTPUT"
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -28,11 +39,11 @@ jobs:
       - run: scripts/use-sdk.sh 10.0.x
       - run: scripts/style.sh
   build:
-    needs: style
+    needs: [style, channels]
     strategy:
       fail-fast: false
       matrix:
-        sdk: [10.0.x, 11.0.x]
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -43,11 +54,11 @@ jobs:
       - run: scripts/use-sdk.sh ${{ matrix.sdk }}
       - run: dotnet build LinqLite.slnx -warnaserror
   pack:
-    needs: build
+    needs: [build, channels]
     strategy:
       fail-fast: false
       matrix:
-        sdk: [10.0.x, 11.0.x]
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -65,11 +76,11 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   test:
-    needs: pack
+    needs: [pack, channels]
     strategy:
       fail-fast: false
       matrix:
-        sdk: [10.0.x, 11.0.x]
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -80,11 +91,11 @@ jobs:
       - run: scripts/use-sdk.sh ${{ matrix.sdk }}
       - run: dotnet test LinqLite.slnx -warnaserror
   demo-jit:
-    needs: test
+    needs: [test, channels]
     strategy:
       fail-fast: false
       matrix:
-        sdk: [10.0.x, 11.0.x]
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -98,3 +109,37 @@ jobs:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
       - run: scripts/demo-jit.sh
+  demo-aot:
+    needs: [demo-jit, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: scripts/demo-aot.sh ${{ matrix.sdk }}
+  demo-aot-extra:
+    needs: [demo-jit, channels]
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        variant: [plain, arm64]
+    runs-on: ${{ matrix.variant == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: scripts/demo-aot.sh ${{ matrix.sdk }} both demo-aot-${{ matrix.variant }}
+        env:
+          OPTIMIZATION: ${{ matrix.variant == 'arm64' && 'Size' || '' }}

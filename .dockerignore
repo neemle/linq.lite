@@ -1,0 +1,7 @@
+*
+!Directory.Build.props
+!Directory.Packages.props
+!samples/Demo
+!artifacts
+**/bin
+**/obj
