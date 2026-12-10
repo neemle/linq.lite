@@ -1704,17 +1704,19 @@ method takes more than five parameters, and a site with a delegate passed as a v
 `RuleStop` (it keeps the old planner). A plan that is not staged is one helper that takes the operands as parameters,
 as before: a state that is copied from stage to stage costs a time quadratic in the length of the run (measured on the
 first hosted benchmark of the pull request: 28 million `Ir` against 2 million for plain `System.Linq` for a run of 500
-operands), and a plain run has no order to keep. The bound of R7 comes from two measurements. The compiler is not what limits the run: the generated form of 500 plain
-operands compiles, and so does a nest of 749 stages (3000 operands) in 21 s. The build host limits it: its trial
-compilation of a site takes the diagnostics of the whole member, and a member that holds a chain of 500 calls reports
-CS8078 ("an expression is too long or complex") on the chain itself, so that every other site of the member falls
-back (chains of 100 and 200 calls bind). And the JIT limits the speed: the first hosted benchmark of a run of 200 calls
-executed 1.99 million `Ir` against 0.45 million for plain `System.Linq`, because the helper has about ten basic blocks
-for each operand, and RyuJIT stops optimizing a method with more than 2000 of them (MinOpts; the run of 30 calls is at
-the level of plain). `ConcatLimit.Most` is 101: a run of 100 calls is composed (about 1200 blocks, measured as three
-for each `if` and two for each loop of the helper), a run of 200 is over the budget, and the next call after the bound
-is refused by the plan reader and by the rule with the reason, and the build host writes `warning LL1011` with the
-place of the site. The benchmark rows of the run are `concat-four-toarray` (four operands),
+operands), and a plain run has no order to keep. The bound of R7 is the one that the acceptance rule of 10.3b gives: the longest run whose benchmark row stays under
+plain `System.Linq`. The compiler is not what limits the run: the generated form of 500 plain operands compiles, and so
+does a nest of 749 stages (3000 operands) in 21 s. The build host limits the chain in the source (its trial compilation
+of a site takes the diagnostics of the whole member, and a member that holds a chain of 500 calls reports CS8078, "an
+expression is too long or complex", on the chain itself, so that every other site of the member falls back; chains of
+100 and 200 calls bind). What limits the run in the end is the instructions of the helper, which grow faster than the
+length of the run. Hosted benchmark of runs of 8-element arrays (`Ir` per operation, library against plain): 30 calls
+13 thousand against 39 thousand, 45 calls 34 against 62, 60 calls 71 against 87 (0.81), 75 calls 127 against 115
+(1.10), 100 calls 280 against 168 (1.67), 200 calls 1.99 million against 0.45 million. `ConcatLimit.Most` is 61: a run
+of 60 calls is composed, the next one is refused by the plan reader and by the rule with the reason, and the build host
+writes `warning LL1011` with the place of the site. The growth is not explained by the structure of the helper (every
+step is constant work per operand), so it stays open as a finding of this row: the bound is a measurement, not a
+derivation, and a later change of the fold may raise it. The benchmark rows of the run are `concat-four-toarray` (four operands),
 `concat-run-30-toarray` and `concat-run-bound-toarray` of the demo, one line each because the gate reads a workload as
 one line.
 

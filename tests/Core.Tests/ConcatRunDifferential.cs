@@ -8,7 +8,7 @@ internal static class ConcatRunDifferential
 
     internal static void LongRunEqualsLinq()
     {
-        foreach (var operands in new[] { 31, 100, ConcatLimit.Most - 1 })
+        foreach (var operands in new[] { 31, 45, ConcatLimit.Most - 1 })
             foreach (var terminal in Terminals)
             {
                 var program = Compiled(operands, terminal);

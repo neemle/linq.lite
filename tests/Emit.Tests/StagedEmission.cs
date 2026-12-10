@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Neemle.LinqLite.Core.Application;
@@ -77,26 +76,6 @@ internal static class StagedEmission
         Harness.Require(beyond is OutOfScope { Why: ConcatLimit.Reason }, "a run beyond the bound was not declined");
     }
 
-
-    public static void BoundIsTheBlockBudget()
-    {
-        var bound = ConcatLimit.Most - 1;
-        var atBound = Blocks(bound);
-        var perOperand = (atBound - Blocks(bound / 2)) / (bound - bound / 2);
-        Harness.Require(atBound <= BlockBudget, "the run at the bound is over the block budget of the JIT");
-        var doubled = atBound + perOperand * ConcatLimit.Most;
-        Harness.Require(doubled > BlockBudget, "the bound leaves room for a run twice as long");
-    }
-
-    private const int BlockBudget = 2000;
-
-    private static int Blocks(int operands)
-    {
-        var site = new Site(new string('c', operands - 1), "ToArray");
-        var query = LinqLiteEmitter.BuildHelper(Program(site, false, true), "Query1", EmitOptions.Default);
-        var text = LinqLiteEmitter.RenderHelpers([query], EmitOptions.Default);
-        return 3 * Regex.Matches(text, @"\bif \(").Count + 2 * Regex.Matches(text, @"\bwhile \(").Count;
-    }
 
     private static Program Program(Site site, bool staged = true, bool plain = false)
     {
