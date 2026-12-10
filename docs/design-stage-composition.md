@@ -1706,19 +1706,22 @@ nor a local or parameter is declined by the front, because the helper would eval
 it in the source. A plan that is not staged is one helper that takes the operands as parameters,
 as before: a state that is copied from stage to stage costs a time quadratic in the length of the run (measured on the
 first hosted benchmark of the pull request: 28 million `Ir` against 2 million for plain `System.Linq` for a run of 500
-operands), and a plain run has no order to keep. The bound of R7 is the one that the acceptance rule of 10.3b gives: the longest run whose benchmark row stays under
-plain `System.Linq`. The compiler is not what limits the run: the generated form of 500 plain operands compiles, and so
-does a nest of 749 stages (3000 operands) in 21 s. The build host limits the chain in the source (its trial compilation
-of a site takes the diagnostics of the whole member, and a member that holds a chain of 500 calls reports CS8078, "an
-expression is too long or complex", on the chain itself, so that every other site of the member falls back; chains of
-100 and 200 calls bind). What limits the run in the end is the instructions of the helper, which grow faster than the
-length of the run. Hosted benchmark of runs of 8-element arrays (`Ir` per operation, library against plain): 30 calls
-13 thousand against 39 thousand, 45 calls 34 against 62, 60 calls 71 against 87 (0.81), 75 calls 127 against 115
-(1.10), 100 calls 280 against 168 (1.67), 200 calls 1.99 million against 0.45 million. `ConcatLimit.Most` is 61: a run
-of 60 calls is composed, the next one is refused by the plan reader and by the rule with the reason, and the build host
-writes `warning LL1011` with the place of the site. The growth is not explained by the structure of the helper (every
-step is constant work per operand), so it stays open as a finding of this row: the bound is a measurement, not a
-derivation, and a later change of the fold may raise it. The benchmark rows of the run are `concat-four-toarray` (four operands),
+operands), and a plain run has no order to keep. The cost of the run is linear, and the bound is a safety bound. Pull request 103 first measured a growth that was
+quadratic in the length (30 calls 0.33 of plain `System.Linq` in instructions, 100 calls 1.67), and named no cause. The
+cause, found with callgrind on the NativeAOT demo (per function, `RhBulkMoveWithWriteBarrier` and the constructors of
+`ValueTuple` took the growth): the front took the operands of a run for operands that need a stage, because it tested
+a local read for an identity conversion and `int[]` to `IEnumerable<int>` is an implicit reference conversion, so every
+operand of the run was a stage and each stage copied the whole state tuple of the stages before it. A read of a local
+or a parameter through an implicit conversion that is not user-defined, and any constant, runs no code and cannot throw,
+so it is plain (`PlanReader.InPlaceFree`); the helper of a plain run is then one method. Measured in the same way after
+the change (Ir per operation, library against plain, arm64 musl): 30 calls 6.1 thousand against 46 thousand, 60 calls
+12 against 102, 100 calls 21 against 195, 200 calls 41 against 517, 500 calls 106 against 2260, 1000 calls 212 against
+7765: about 210 instructions per call for any length, where plain `System.Linq` grows with the square. The bound that
+remains comes from the build host and not from the generated form: its trial compilation of a site takes the
+diagnostics of the whole member, and a member that holds a chain of 500 calls reports CS8078 ("an expression is too
+long or complex") on the chain itself, so that every other site of the member falls back, while chains of 100 and 200
+calls bind. `ConcatLimit.Most` is 201 (a run of 200 calls is composed; the next one is refused by the plan reader and
+by the rule with the reason, and the build host writes `warning LL1011` with the place of the site). The benchmark rows of the run are `concat-four-toarray` (four operands),
 `concat-run-30-toarray` and `concat-run-bound-toarray` of the demo, one line each because the gate reads a workload as
 one line.
 
