@@ -86,6 +86,16 @@ internal static class PlanTests
         return ((PlanOutOfScope)outcome).Why;
     }
 
+    internal static void ReadsNeedNoStage()
+    {
+        var plan = Set("a.Concat(b).Concat(l).Append(-1).Count()", "int[] a, int[] b, List<int> l").Outer.Plan;
+        Harness.Require(!plan.Staged, "reads of locals and constants were staged: the state is copied from stage to stage");
+        var slots = plan.Operators.Select(o => o switch { ConcatOp c => c.Second, AppendOp p => p.Element, _ => null });
+        Harness.Require(slots.OfType<ValueSlot>().All(s => s.Plain), "an operand that cannot run code is not plain");
+        var user = Set("a.Concat(b).Concat(Make()).Count()", "int[] a, int[] b", "static int[] Make() => new int[1];");
+        Harness.Require(user.Outer.Plan.Staged, "a call as an operand was not staged");
+    }
+
     internal static void Concats()
     {
         var unit = Set("a.Concat(b).Concat(l).Concat(s).Count()", "int[] a, int[] b, List<int> l, Sealed s").Outer;

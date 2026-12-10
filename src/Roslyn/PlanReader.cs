@@ -248,10 +248,10 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
         private bool InPlaceFree(ExpressionSyntax expression)
         {
             expression = Unparenthesized(expression);
-            if (expression is LiteralExpressionSyntax) return true;
+            if (expression is LiteralExpressionSyntax || model.GetConstantValue(expression).HasValue) return true;
             return expression is IdentifierNameSyntax
                 && model.GetSymbolInfo(expression).Symbol is ILocalSymbol or IParameterSymbol
-                && model.GetConversion(expression).IsIdentity
+                && model.GetConversion(expression) is { IsImplicit: true, IsUserDefined: false }
                 && model.GetTypeInfo(expression).Type is not { TypeKind: TypeKind.Dynamic };
         }
 

@@ -6,6 +6,8 @@ internal static class ConcatChecks
         ..ConcatLazyTests.All,
         ..ConcatScalingTests.All,
         ..ConcatBoundaryTests.All,
+        ("a read of a local, a constant or a reference conversion of a local needs no stage, an operand that runs code does",
+            PlanTests.ReadsNeedNoStage),
         ("plan reader: Concat operands by class, and operands that cannot be evaluated early are refused",
             PlanTests.Concats),
         ("plan reader: later expressions of a chain that move across a Concat call must not throw or convert",
