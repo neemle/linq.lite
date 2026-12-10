@@ -18,11 +18,15 @@ jobs:
   style:
     needs: lint
     runs-on: ubuntu-latest
+    env:
+      SDK: 10.0.x
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: ${{ env.SDK }}
+      - run: printf '{"sdk":{"version":"%s","rollForward":"latestFeature"}}' "${SDK/x/0}" > global.json
+      - run: dotnet --version
       - run: scripts/style.sh
   build:
     needs: style
@@ -31,10 +35,13 @@ jobs:
       matrix:
         sdk: [10.0.x, 11.0.x]
     runs-on: ubuntu-latest
+    env:
+      SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
+      - run: printf '{"sdk":{"version":"%s","rollForward":"latestFeature"}}' "${SDK/x/0}" > global.json
       - run: dotnet --version
       - run: dotnet build LinqLite.slnx -warnaserror
