@@ -167,7 +167,8 @@ internal static class PlanTests
         var edge = PackedRun.ParameterLimit - 1;
         Harness.Require(Set(Of(edge, ".Count()"), parameters).Outer.Arguments.Length == edge + 1,
             "a run of exactly the limit was packed");
-        Harness.Require(Set(Of(edge + 1, ".Count()"), parameters).Outer.Arguments.Length == 1, "a run over it was not packed");
+        Harness.Require(Set(Of(edge + 1, ".Count()"), parameters).Outer.Arguments.Length == 1,
+            "a run over it was not packed");
         Harness.Require(Set(Of(edge - 1, ".ElementAt(limit)"), parameters).Outer.Arguments.Length == edge + 1,
             "a run of exactly the limit with an index was packed");
         Harness.Require(Set(Of(edge, ".ElementAt(limit)"), parameters).Outer.Arguments.Length == 2,
