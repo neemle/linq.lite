@@ -2,7 +2,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection.PortableExecutable;
-using System.Runtime.Loader;
 using LinqLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -14,13 +13,14 @@ public sealed record HarnessResult(
     ImmutableArray<Diagnostic> Diagnostics,
     ImmutableArray<string> GeneratedSources,
     string Output,
-    int GeneratorsRun);
+    int GeneratorsRun,
+    string Error,
+    ProgramFailure? Failure);
 
 public static class Harness
 {
     public const string GeneratedNamespace = "Neemle.LinqLite.Generated";
 
-    private static readonly object ConsoleGate = new();
     private static readonly Lazy<ImmutableArray<MetadataReference>> References = new(LoadReferences);
 
     public static HarnessResult Run(string source, IReadOnlyDictionary<string, string>? buildProperties = null)
@@ -51,38 +51,8 @@ public static class Harness
         using var image = new MemoryStream();
         var emit = output.Emit(image);
         var diagnostics = driverDiagnostics.Concat(emit.Diagnostics).Where(d => d.Severity != DiagnosticSeverity.Hidden).ToImmutableArray();
-        var text = emit.Success ? Execute(image) : string.Empty;
-        return new HarnessResult(diagnostics, [.. run.GeneratedTrees.Select(t => t.GetText().ToString())], text, run.Results.Length);
-    }
-
-    private static string Execute(MemoryStream image)
-    {
-        image.Position = 0;
-        var context = new AssemblyLoadContext("harness", isCollectible: true);
-        try
-        {
-            var entry = context.LoadFromStream(image).EntryPoint ?? throw new InvalidOperationException("The program has no entry point.");
-            var writer = new StringWriter();
-            lock (ConsoleGate)
-            {
-                var previous = Console.Out;
-                Console.SetOut(writer);
-                try
-                {
-                    entry.Invoke(null, entry.GetParameters().Length == 0 ? null : [Array.Empty<string>()]);
-                }
-                finally
-                {
-                    Console.SetOut(previous);
-                }
-            }
-
-            return writer.ToString();
-        }
-        finally
-        {
-            context.Unload();
-        }
+        var program = emit.Success ? ProgramRunner.Run(image) : new ProgramRun(string.Empty, string.Empty, null);
+        return new HarnessResult(diagnostics, [.. run.GeneratedTrees.Select(t => t.GetText().ToString())], program.Output, run.Results.Length, program.Error, program.Failure);
     }
 
     private static ImmutableArray<MetadataReference> LoadReferences()
