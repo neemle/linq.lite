@@ -25,6 +25,7 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
         }
 
+        if (walk.Links.Length == 4 && LinkName.Of(walk.Links[1]) == "Where") return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, "Where");
         var types = new List<ITypeSymbol> { root.ElementType };
         var stages = ImmutableArray.CreateBuilder<Stage>();
         var element = TypeFormat.Text(root.ElementType);
