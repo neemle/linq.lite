@@ -159,7 +159,7 @@ internal static class PlanTests
         var packed = Set("a" + run + ".ElementAt(limit)", parameters).Outer;
         Harness.Require(packed.Arguments.Length == 2, $"{packed.Arguments.Length} arguments for a plain run");
         var parts = packed.Arguments.Select(Text).First();
-        Harness.Require(parts == "new global::System.Collections.Generic.IList<int>[] { a, b, b, b, b, b }", parts);
+        Harness.Require(parts == PackedRun.Text("int", ["a", "b", "b", "b", "b", "b"]), parts);
         var short_ = Set("a.Concat(b).Concat(l).ElementAt(limit)", parameters).Outer;
         Harness.Require(short_.Arguments.Length == 4, "a run that fits was packed");
         var members = "static int[] Make() => new int[1];";

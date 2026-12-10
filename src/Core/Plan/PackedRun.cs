@@ -11,5 +11,9 @@ public static class PackedRun
     private static int Parameters(QueryPlan plan) =>
         1 + plan.Operators.Length + (plan.Terminal is ElementAtT or ContainsT ? 1 : 0);
 
-    public static string ArrayType(string element) => $"global::System.Collections.Generic.IList<{element}>[]";
+    public static string SpanType(string element) =>
+        $"global::System.ReadOnlySpan<global::System.Collections.Generic.IList<{element}>>";
+
+    public static string Text(string element, IEnumerable<string> operands) =>
+        $"({SpanType(element)})[{string.Join(", ", operands)}]";
 }

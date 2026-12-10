@@ -96,8 +96,7 @@ public sealed class PlanReader(SemanticModel model, Func<SiteId, InvocationExpre
             var parts = 1 + plan.Operators.Length;
             if (!PackedRun.Applies(plan) || arguments.Take(parts).Any(a => a is not TextArgument)) return arguments;
             var texts = arguments.Take(parts).Select(a => ((TextArgument)a).Text);
-            var array = $"new {PackedRun.ArrayType(plan.Source.Element.Display)} {{ {string.Join(", ", texts)} }}";
-            return [new TextArgument(array), .. arguments.Skip(parts)];
+            return [new TextArgument(PackedRun.Text(plan.Source.Element.Display, texts)), .. arguments.Skip(parts)];
         }
 
         private string? Walk(
