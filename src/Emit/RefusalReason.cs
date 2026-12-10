@@ -9,4 +9,5 @@ public enum RefusalReason
     RootElementNotSupported,
     TerminalNotEmitted,
     GenericPlanNotEmitted,
+    TypeTextNotSupported,
 }

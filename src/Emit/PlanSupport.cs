@@ -19,6 +19,12 @@ internal static class PlanSupport
             return fold;
         }
 
+        var text = UnderstoodFailingLink(plan);
+        if (text is not null)
+        {
+            return FoldResult.Refuse(RefusalReason.TypeTextNotSupported, text.Value);
+        }
+
         if (!IsEmitted(fold.State!, plan))
         {
             return FoldResult.Refuse(RefusalReason.TerminalNotEmitted, plan.Stages.Length);
@@ -26,6 +32,25 @@ internal static class PlanSupport
 
         var generic = GenericFailingLink(plan);
         return generic is null ? fold : FoldResult.Refuse(RefusalReason.GenericPlanNotEmitted, generic.Value);
+    }
+
+    private static int? UnderstoodFailingLink(ChainPlan plan)
+    {
+        for (var index = 0; index < plan.Stages.Length; index++)
+        {
+            var stage = plan.Stages[index];
+            if (!TypeText.IsUnderstood(stage.ArgumentType) || !TypeText.IsUnderstood(stage.ResultElementType))
+            {
+                return index;
+            }
+        }
+
+        if (!TypeText.IsUnderstood(plan.Terminal.ResultType))
+        {
+            return plan.Stages.Length;
+        }
+
+        return plan.TypeParameters.SelectMany(p => p.Constraints).All(ConstraintText.IsUnderstood) ? null : Root;
     }
 
     private static bool IsEmitted(UnitState state, ChainPlan plan) => state.Answer(plan.Terminal.Kind) switch
@@ -53,7 +78,8 @@ internal static class PlanSupport
             : Root;
     }
 
-    private static bool CanCarry(string elementType) => !elementType.Contains('(') && !HasMultiDimensionalArray(elementType);
+    private static bool CanCarry(string elementType) =>
+        TypeText.IsUnderstood(elementType) && !elementType.Contains('(') && !HasMultiDimensionalArray(elementType);
 
     private static bool HasMultiDimensionalArray(string text)
     {
