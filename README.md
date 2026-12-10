@@ -3,5 +3,6 @@
 Support the author: https://buymeacoffee.com/ratushnyi
 
 Linq.Lite is a code generator that is being designed; see the board item LINQ-184.
-The classic .NET reference sources are not kept in this repository. They are read from dotnet/runtime, tag v10.0.0 (commit 60629d14374c56f1cb51819049ad1fa529307f8d), under src/libraries/System.Linq.
+It targets .NET 10 (LTS) and later (11 and newer): no version, not even a minor one, is pinned.
+The classic .NET reference sources are not kept in this repository. They are read from dotnet/runtime, under src/libraries/System.Linq, on the branch of the release being supported (release/10.0 and main for the latest).
 A working build of the earlier verbatim System.Linq copy, with its test glue, is in the git history at commit e5beb95.
