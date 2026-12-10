@@ -124,20 +124,9 @@ internal static class PlanTests
         }
     }
 
-    internal static void StagedRunLimit()
-    {
-        string Run(int operands) =>
-            "a.Concat(b)" + string.Concat(Enumerable.Repeat(".Concat(Make())", operands - 1)) + ".Count()";
-        const string members = "static int[] Make() => new int[1];";
-        var below = Read(Run(ConcatLimit.MostStaged - 1), "int[] a, int[] b", members);
-        Harness.Require(below is PlanRead, "a staged run below the limit was not read");
-        var at = Read(Run(ConcatLimit.MostStaged), "int[] a, int[] b", members);
-        Harness.Require(at is PlanOutOfScope { Why: ConcatLimit.StagedReason }, "a staged run at the limit was read");
-    }
-
     internal static void PlainOperandsJoinTheStage()
     {
-        var run = string.Concat(Enumerable.Repeat(".Concat(b)", ConcatLimit.MostStaged - 4));
+        var run = string.Concat(Enumerable.Repeat(".Concat(b)", ChainWarning.StagedFrom - 4));
         var plan = Set("a.Concat(b).Concat(Make())" + run + ".ElementAt(limit)", "int[] a, int[] b, int limit",
             "static int[] Make() => new int[1];").Outer.Plan;
         Harness.Require(plan.Staged, "the call among the operands was not staged");

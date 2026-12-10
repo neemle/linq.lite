@@ -94,14 +94,16 @@ internal static partial class QueryPlanner
         InvocationExpressionSyntax root, SemanticModel model, int id, ReadOptions options,
         [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlanRead? read)
     {
-        var planned = PlanReader.Read(root, model, new SiteId(id), options);
-        read = planned as PlanRead;
-        if (planned is not PlanOutOfScope { Why: ConcatLimit.Reason or ConcatLimit.StagedReason } limited)
-            return planned is PlanRead;
+        read = PlanReader.Read(root, model, new SiteId(id), options) as PlanRead;
+        if (read is { Set.Outer.Plan: var plan } && ChainWarning.Applies(plan)) WarnLongChain(root);
+        return read != null;
+    }
+
+    private static void WarnLongChain(InvocationExpressionSyntax root)
+    {
         var place = root.GetLocation().GetLineSpan();
         var start = place.StartLinePosition;
         Console.Error.WriteLine($"{place.Path}({start.Line + 1},{start.Character + 1}): warning LL1011: "
-            + $"{limited.Why}; the site is left to the old planner");
-        return false;
+            + ChainWarning.Text);
     }
 }

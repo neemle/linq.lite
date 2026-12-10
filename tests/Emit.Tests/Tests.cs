@@ -29,12 +29,12 @@ internal static class Tests
         ("rule R1 at the emission boundary: stage methods compiled and called as the front nests them equal "
             + "System.Linq in trace and outcome for operands that log, are null or throw",
             () => StagedEmission.EqualsLinq(References)),
-        ("rule R7: a flat run of any length up to the bound compiles with the C# compiler and runs as System.Linq does "
-            + "(the order at the seams of the stages), and a run beyond the bound is declined with its reason",
-            () => StagedEmission.AtTheBound(References)),
-        ("a run at the bound with the operands that run code at the front, in the middle, at the end and spread among "
-            + "plain ones compiles with the C# compiler and runs as System.Linq does, a failing operand at any place",
-            () => StagedEmission.MixedRunsAtTheBound(References)),
+        ("rule R7: a flat run of any length, plain or staged, compiles with the C# compiler and runs as System.Linq "
+            + "does (the order at the seams of the stages)",
+            () => StagedEmission.LongRuns(References)),
+        ("a run beyond the warning threshold with the operands that run code at the front, in the middle, at the end "
+            + "and spread among plain ones compiles with the C# compiler and runs as System.Linq does, a failing "
+            + "operand at any place", () => StagedEmission.MixedRuns(References)),
         ("a plain run of empty arrays, and of arrays with items, allocates no more than System.Linq does, at the "
             + "call and in the helper", () => StagedEmission.EmptyRunAllocatesNoMore(References)),
         ("the same program renders to the same bytes twice and in either order of a document", Determinism),
