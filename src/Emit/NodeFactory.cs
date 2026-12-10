@@ -20,6 +20,12 @@ internal static class NodeFactory
     public static CsExpression NullForgiving(CsExpression value) =>
         new(ExpressionKind.NullForgiving, string.Empty, new Values<CsExpression>([value]));
 
+    public static CsExpression Index(CsExpression target, CsExpression index) =>
+        new(ExpressionKind.Index, string.Empty, new Values<CsExpression>([target, index]));
+
+    public static CsExpression TypeReference(CsType type) =>
+        new(ExpressionKind.TypeReference, string.Empty, new Values<CsExpression>([])) { Type = type };
+
     public static CsExpression GenericName(string name, IEnumerable<CsType> arguments) =>
         Cs.Id(name) with { TypeArguments = new Values<CsType>(arguments.ToArray()) };
 

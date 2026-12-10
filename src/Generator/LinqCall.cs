@@ -38,16 +38,15 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
 
     private static TerminalKind? AsTerminal(IMethodSymbol method)
     {
-        if (method.Parameters.Length != 0)
+        if (method.Parameters.Length != 0 || !TerminalNames.TryGet(method.Name, out var kind))
         {
             return null;
         }
 
-        return (method.Name, method.TypeArguments.Length) switch
+        return kind switch
         {
-            ("Count", 1) => TerminalKind.Count,
-            ("Sum", 0) when method.ReturnType.SpecialType == SpecialType.System_Int32 => TerminalKind.Sum,
-            _ => null,
+            TerminalKind.Sum => method.TypeArguments.Length == 0 && method.ReturnType.SpecialType == SpecialType.System_Int32 ? kind : null,
+            _ => method.TypeArguments.Length == 1 ? kind : null,
         };
     }
 

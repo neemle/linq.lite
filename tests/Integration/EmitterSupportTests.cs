@@ -54,15 +54,37 @@ public sealed class EmitterSupportTests
         Assert.Equal(failingLink, result.FailingLink);
     }
 
-    [Fact]
-    public void ToListIsRefusedAtTheTerminal()
+    [Theory]
+    [InlineData("W")]
+    [InlineData("S")]
+    [InlineData("WS")]
+    [InlineData("WW")]
+    [InlineData("SS")]
+    public void ToListIsAcceptedForEveryStateWithAnAnswer(string chain)
     {
-        var plan = EmitterPlans.Build("WS", TerminalKind.Count) with { Terminal = new Terminal(TerminalKind.ToList, "global::System.Collections.Generic.List<string>", EmitterPlans.At(2)) };
+        var result = Emitter.Check(EmitterPlans.Build(chain, TerminalKind.ToList));
 
-        var result = Emitter.Check(plan);
+        Assert.True(result.Accepted);
+    }
 
-        Assert.Equal(RefusalReason.TerminalNotEmitted, result.Refusal);
-        Assert.Equal(2, result.FailingLink);
+    [Fact]
+    public void ToListOnTheBareRootIsRefusedAtTheTerminal()
+    {
+        var result = Emitter.Check(EmitterPlans.Build(string.Empty, TerminalKind.ToList));
+
+        Assert.Equal(RefusalReason.LinkOutsideUnitTable, result.Refusal);
+        Assert.Equal(0, result.FailingLink);
+    }
+
+    [Fact]
+    public void GenericPlanWithToListIsRefusedAtTheRoot()
+    {
+        var plan = EmitterPlans.Generic("W");
+
+        var result = Emitter.Check(plan with { Terminal = new Terminal(TerminalKind.ToList, "global::System.Collections.Generic.List<T>", EmitterPlans.At(1)) });
+
+        Assert.Equal(RefusalReason.GenericPlanNotEmitted, result.Refusal);
+        Assert.Equal(-1, result.FailingLink);
     }
 
     [Fact]
@@ -145,7 +167,7 @@ public sealed class EmitterSupportTests
         {
             EmitterPlans.Build("SW", TerminalKind.Count),
             EmitterPlans.Build("W", TerminalKind.Count) with { ElementType = "(int, int)" },
-            EmitterPlans.Build("WS", TerminalKind.Count) with { Terminal = new Terminal(TerminalKind.ToList, "x", EmitterPlans.At(2)) },
+            EmitterPlans.Build("WS", TerminalKind.Count) with { Terminal = new Terminal(TerminalKind.Sum, "long", EmitterPlans.At(2)) },
         };
 
         foreach (var plan in plans)

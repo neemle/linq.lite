@@ -1,0 +1,13 @@
+where-select-count: 8
+where-select-sum: 80
+where-where-select-count: 7
+select-select-sum: 165
+where-select-tolist: [6,8,10,18,12,10,6,10] count 8 capacity 8
+capture-where-select-sum: 10
+empty-where-select-count: 0
+empty-where-select-sum: 0
+empty-where-select-tolist: [] count 0 capacity 0
+nothing-passes-count: 0
+refused-select-where-count: 6
+refused-list-where-select-sum: 80
+refused-where-select-sum-long: 40

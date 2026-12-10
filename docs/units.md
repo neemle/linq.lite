@@ -32,7 +32,11 @@ Cells name the next state, `no unit`, or the terminal answer.
 
 `Emitter.Emit` turns a plan into one Composer document: a file-local static class with one interceptor per link, one file-local carrier class that moves the root and the arguments from the first link to the terminal, and the file-local `InterceptsLocationAttribute`. The terminal runs one fused loop over the array: a where step skips the element, a select step feeds the next step, and Count adds one (checked) while Sum adds the value (checked). Count still calls the last selector, as the reference does.
 
-Only Count and Sum over `int` are emitted; ToList is not yet. A plan with type parameters is emitted only for where stages over one type parameter with Count, because an interceptor of a generic call can name nothing but its own type parameters. Anything else is refused by `Emitter.Check`, and `Emitter.Emit` throws for it with a message that names the reason and the failing link.
+ToList over the three states has two shapes, and both end in a list whose Count and Capacity are the ones the reference gives. A chain of only select steps knows the result size up front: the list is created with the array length as its capacity and set to that count, and the loop writes each selected value into the list's span (the reference selects straight into a list of the source length). A chain with at least one where step does not know the size: the loop writes the surviving values into a buffer rented from the shared array pool at the array length, then one list of exactly the surviving count is created and filled from the buffer, and the buffer goes back to the pool, cleared when the element type can hold references (the reference collects into pooled chunks and then builds a list of exactly the collected count, and an empty result gives an empty list). A lambda that throws leaves the rented buffer unreturned, as the reference leaves its chunks. Above the sizes the shared pool keeps, the rental is a fresh array of the source length, which is the one cost where the reference grows in steps. The list is the one allocation the terminal is allowed: measurements of the chain count the bytes beyond the result list.
+
+ToList called directly on the bare array root has no unit and stays refused (`LinkOutsideUnitTable`): the reference has its own path there and there is nothing to fuse. For an empty array the loop gives a list of capacity zero, the same list the reference gives.
+
+Only Count and Sum over `int`, and ToList, are emitted. A plan with type parameters is emitted only for where stages over one type parameter with Count (never ToList), because an interceptor of a generic call can name nothing but its own type parameters. Anything else is refused by `Emitter.Check`, and `Emitter.Emit` throws for it with a message that names the reason and the failing link.
 
 ## Support check
 
@@ -45,7 +49,7 @@ The failing link is the zero-based index of the operator that is refused. The te
 - `NoTerminal`: reserved for an unterminated chain; the failing link is the terminal position.
 - `QuerySyntax`: reserved for a query-syntax expression.
 - `RootElementNotSupported`: the root element type cannot be carried (tuple syntax, a multi-dimensional array, or text the emitter does not understand); the failing link is -1.
-- `TerminalNotEmitted`: the terminal has a unit but no emission yet (ToList, or Sum over a type other than `int`); the failing link is the terminal.
+- `TerminalNotEmitted`: the terminal has a unit but no emission yet (Sum over a type other than `int`); the failing link is the terminal.
 - `GenericPlanNotEmitted`: a plan with type parameters is not Where stages over one type parameter with Count; the failing link is the first operator other than Where, else -1.
 - `TypeTextNotSupported`: the text of a type the emitter must write (an argument type, a result element type, the terminal result type or a constraint) is not understood; the failing link is the operator or the terminal that owns the text, or -1 for a constraint.
 - `ChainShapeNotSupported`: the chain is not one whole expression the front end can intercept (a conditional access, or a terminal that is continued with a member access); it is reported by the front end and `Emitter.Check` never returns it.
