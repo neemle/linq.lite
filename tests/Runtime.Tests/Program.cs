@@ -14,6 +14,8 @@ var checks = new (string Name, Action Run)[]
         Require(found.Count == 0, string.Join("; ", found));
     }),
     ("StageValues: every value is kept at its index, nulls included", StageValuesTests.KeepsEachValueAtItsIndex),
+    ("StageValues: an empty array is not kept and reads back as an empty array", StageValuesTests.KeepsAnEmptyArrayAsNothingAndReadsItBack),
+    ("StageValues: a run of 400 values is kept in order", StageValuesTests.KeepsEveryValueOfALongRun),
     ("StageValues: a null value is refused with its parameter name", StageValuesTests.NamesTheParameterOfANullValue),
     ("ArrayBuilder: collects across every growth boundary and returns exactly the items", ArrayBuilderTests.CollectsAcrossGrowth),
     ("ArrayBuilder: no item is the shared empty array and never a new one", ArrayBuilderTests.NoItemIsTheSharedEmptyArray),

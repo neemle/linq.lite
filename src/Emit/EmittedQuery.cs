@@ -40,14 +40,15 @@ public sealed record EmittedQuery(
     private string Chained(string callee, IReadOnlyList<string> passed)
     {
         var text = new StringBuilder(callee).Append('(').Append(RuntimeNames.StageValuesType)
-            .Append(".Create(").Append(passed.Count).Append(')');
-        foreach (var step in Chain)
+            .Append(".Create()");
+        foreach (var step in Chain.Where(step => !step.Direct))
         {
             if (step.Check == null)
-                text.Append(".Put<").Append(step.Type).Append(">(").Append(step.Index).Append(", ")
-                    .Append(passed[step.Index]).Append(')');
+                text.Append(step.Element == null ? ".Put<" + step.Type : ".PutArray<" + step.Element).Append(">(")
+                    .Append(step.Index).Append(", ").Append(passed[step.Index]).Append(')');
             else text.Append(".NotNull(").Append(step.Index).Append(", \"").Append(step.Check).Append("\")");
         }
+        foreach (var step in Chain.Where(step => step.Direct)) text.Append(", ").Append(passed[step.Index]);
         return text.Append(')').ToString();
     }
 

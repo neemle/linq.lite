@@ -34,11 +34,18 @@ internal static class StagedEmission
 
         public int Delegates => Shape.Count(c => c is 'W' or 'S');
 
-        public int Count => Calls.Length + 1 + (Terminal == "ElementAt" ? 1 : 0);
+        public int Count => Calls.Length + 1 + (Terminal.StartsWith("ElementAt") ? 1 : 0);
 
         public int States => Count + Delegates;
 
-        public string Wrap(string call) => Terminal == "ToArray" ? $"Fold({call})" : call;
+        public string Wrap(string call) => Terminal switch
+        {
+            "ToArray" => $"Fold({call})",
+            "ToList" => $"({call}).Count",
+            _ => call,
+        };
+
+        public bool IsList(int place) => place > 0 && place <= Calls.Length && Calls[place - 1] == 'L';
 
         public bool IsArray(int place) => place == 0 || (place <= Calls.Length && Calls[place - 1] is 'c' or 'l');
 
@@ -47,7 +54,8 @@ internal static class StagedEmission
 
         public string Operand(int place) =>
             Forms?.FirstOrDefault(f => f.Place == place).Text?.Replace("#", place.ToString())
-            ?? (IsPlain(place) ? "Plain" : IsArray(place) ? "Operand" : "Value") + $"(states, {place})";
+            ?? (IsPlain(place) ? "Plain" : IsList(place) ? "ListOperand" : IsArray(place) ? "Operand" : "Value")
+            + $"(states, {place})";
 
         public bool IsPlain(int place) => Mixed && place > 0 && place <= Calls.Length && Calls[place - 1] == 'l';
 
@@ -97,6 +105,7 @@ internal static class StagedEmission
         'S' => builder.Select(new ElementType("int")),
         'c' => builder.Concat(new ArraySource(new ElementType("int")), plain),
         'l' => builder.Concat(new ArraySource(new ElementType("int")), true),
+        'L' => builder.Concat(new ListSource(new ElementType("int")), false),
         'A' => builder.Append(),
         'P' => builder.Prepend(),
         _ => builder.DefaultIfEmpty(true),
@@ -206,6 +215,36 @@ internal static class StagedEmission
         }
     }
 
+    private static readonly string[] Terminals =
+        ["Count", "ToArray", "ToList", "First", "Last", "ElementAtOrDefault"];
+
+    public static void StagedChainAllocatesNoMore(MetadataReference[] references)
+    {
+        foreach (var operands in new[] { 9, 12, 100, 400 })
+        {
+            var mixed = string.Concat(Enumerable.Repeat("cl", operands / 2));
+            var lists = string.Concat(Enumerable.Repeat("cL", operands / 2));
+            foreach (var shape in new[] { new string('c', operands - 1), mixed, lists })
+                foreach (var terminal in Terminals)
+                {
+                    var site = new Site(shape, terminal) { Mixed = shape == mixed };
+                    var (program, packed) = Program(site, staged: true, plain: false);
+                    var query = LinqLiteEmitter.BuildHelper(program, "Query1", EmitOptions.Default);
+                    var run = Load(query, site with { Packed = packed }, references);
+                    foreach (var every in new[] { 0, 1000, 6, 4, 3, 2, 1 })
+                    {
+                        string[] states = [.. Enumerable.Range(0, site.States)
+                            .Select(i => (every == 1000 && i == 0) || (every < 1000 && every != 0 && i % every == 0)
+                                ? "value" : "empty")];
+                        var linq = long.Parse(run("LinqBytes", states));
+                        var library = long.Parse(run("SiteBytes", states));
+                        Harness.Require(library <= linq, $"{shape.Length + 1} operands, "
+                            + $"{terminal}, one non-empty in {every}: {library} bytes against {linq} of System.Linq");
+                    }
+                }
+        }
+    }
+
     private static string[] MixedShapes()
     {
         var calls = ChainWarning.StagedFrom + 16;
@@ -287,6 +326,10 @@ internal static class StagedEmission
     {
         "Count" => builder.Count(),
         "ToArray" => builder.ToArray(),
+        "ToList" => builder.ToList(),
+        "First" => builder.First(orDefault: true),
+        "Last" => builder.Last(orDefault: true),
+        "ElementAtOrDefault" => builder.ElementAt(orDefault: true),
         _ => builder.ElementAt(),
     };
 
@@ -319,7 +362,7 @@ internal static class StagedEmission
             {
                 'W' => $".Where({site.Delegate(predicate++)})",
                 'S' => $".Select({site.Delegate(predicate++)})",
-                'c' or 'l' => $".Concat({site.Operand(place++)})",
+                'c' or 'l' or 'L' => $".Concat({site.Operand(place++)})",
                 'A' => $".Append({site.Operand(place++)})",
                 'P' => $".Prepend({site.Operand(place++)})",
                 _ => $".DefaultIfEmpty({site.Operand(place++)})",
@@ -328,6 +371,10 @@ internal static class StagedEmission
         {
             "Count" => chain + ".Count()",
             "ToArray" => $"Fold({chain}.ToArray())",
+            "ToList" => $"{chain}.ToList().Count",
+            "First" => chain + ".FirstOrDefault()",
+            "Last" => chain + ".LastOrDefault()",
+            "ElementAtOrDefault" => chain + $".ElementAtOrDefault({site.Operand(site.Count - 1)})",
             _ => chain + $".ElementAt({site.Operand(site.Count - 1)})",
         };
     }
@@ -348,6 +395,14 @@ internal static class StagedEmission
                 if (states[place] == "throws") throw new System.InvalidCastException();
                 if (states[place] == "empty") return System.Array.Empty<int>();
                 return states[place] == "null" ? null : new[] { place };
+            }
+
+            private static System.Collections.Generic.List<int>? ListOperand(string[] states, int place)
+            {
+                Trace.Add("operand" + place);
+                if (states[place] == "throws") throw new System.InvalidCastException();
+                if (states[place] == "null") return null;
+                return states[place] == "empty" ? new() : new() { place };
             }
 
             private static int Value(string[] states, int place)
@@ -387,13 +442,18 @@ internal static class StagedEmission
             {
                 run();
                 Trace.Clear();
-                var before = System.GC.GetAllocatedBytesForCurrentThread();
-                for (var i = 0; i < 1000; i++)
+                var least = long.MaxValue;
+                for (var batch = 0; batch < 3; batch++)
                 {
-                    run();
-                    Trace.Clear();
+                    var before = System.GC.GetAllocatedBytesForCurrentThread();
+                    for (var i = 0; i < 300; i++)
+                    {
+                        run();
+                        Trace.Clear();
+                    }
+                    least = System.Math.Min(least, System.GC.GetAllocatedBytesForCurrentThread() - before);
                 }
-                return System.GC.GetAllocatedBytesForCurrentThread() - before;
+                return least / 300;
             }
 
             private static int Fold(int[] array) => array.Aggregate(17, (hash, x) => hash * 31 + x);

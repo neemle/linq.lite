@@ -46,6 +46,9 @@ internal static class Tests
             StagedEmission.CallTextGrowsLinearly),
         ("a plain run of empty arrays, and of arrays with items, allocates no more than System.Linq does, at the "
             + "call and in the helper", () => StagedEmission.EmptyRunAllocatesNoMore(References)),
+        ("a staged chain of 9, 12, 100 and 400 operands of arrays, lists and empty arrays allocates no more than "
+            + "System.Linq does at every share of non-empty operands, for every terminal",
+            () => StagedEmission.StagedChainAllocatesNoMore(References)),
         ("the same program renders to the same bytes twice and in either order of a document", Determinism),
         ("names come from one counter, start with the prefix, skip what the host reserved, and two prefixes do not clash", Names),
         ("a name the front has fixed and the host reserved is refused as OutOfScope instead of renamed", ReservedFixedName),
