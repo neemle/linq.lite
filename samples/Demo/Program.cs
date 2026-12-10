@@ -4,7 +4,7 @@ int[] one = [7];
 int[] hundred = new int[100];
 for (var i = 0; i < hundred.Length; i++) hundred[i] = i;
 int limit = 4;
-var list = data.ToList();
+List<int> list = [.. data];
 
 Scenario[] scenarios =
 [
