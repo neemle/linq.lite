@@ -1,0 +1,3 @@
+#!/bin/bash
+# Build and test before pushing.
+dotnet build LinqLite.slnx && dotnet test LinqLite.slnx --no-build

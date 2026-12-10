@@ -1,0 +1,3 @@
+#!/bin/bash
+# Copied files unchanged, no secrets in the staged changes.
+scripts/check-copy.sh && scripts/check-secrets.sh

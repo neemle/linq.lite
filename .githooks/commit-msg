@@ -1,0 +1,5 @@
+#!/bin/bash
+# No attribution lines in commit messages.
+if grep -v '^#' "$1" | grep -q -i -E '^[[:space:]]*co-authored-by:|generated (with|by)|^[A-Za-z-]+:.*(claude|codex)'; then
+  echo "commit-msg: attribution lines (Co-authored-by, Generated with, Claude/Codex) are not allowed"; exit 1
+fi
