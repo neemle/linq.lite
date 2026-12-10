@@ -38,6 +38,7 @@ internal static class ConcatLazyTests
         "a.Where(x => x > 1).Concat(b.Select(y => y + 1).Skip(1)).ToArray()",
         "Enumerable.Concat(Enumerable.Where(a, x => x > 1), Enumerable.Where(b, y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat((b.Where(y => y > 1))).ToArray()",
+        "a.Where(x => x > 1).Concat((b.Where(y => y > 1)).Skip(1)).ToArray()",
         "a.Where(x => x > 1).Concat(b.Where(predicate: y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(new List<int> { n }.Where(y => y > 1)).ToArray()",
         "a.Where(x => x > 1).Concat(new List<int> { 'c' }.Where(y => y > 1)).ToArray()",
