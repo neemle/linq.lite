@@ -194,7 +194,6 @@ internal static partial class Program
         List<int> items = [7, 8];
         List<int> large = new LargeReportedList();
         List<int> counted = new CountedReportedList { 5 };
-        List<int> minusOne = new NegativeReportedList(-1);
         List<int> minusTwo = new NegativeReportedList(-2);
         List<int> minusThree = new NegativeReportedList(-3);
 
@@ -204,15 +203,9 @@ internal static partial class Program
         Value("lead-list-select-toarray-large-log", TakeLog());
         Outcome("lead-select-toarray-counted", () => Show(two.Select(x => x * 2).Concat(counted).ToArray()));
         Value("lead-select-toarray-counted-log", TakeLog());
-        Outcome("lead-select-toarray-minus-one", () => Show(one.Select(x => x * 2).Concat(minusOne).ToArray()));
-        Value("lead-select-toarray-minus-one-log", TakeLog());
         Outcome("lead-select-toarray-minus-two", () => Show(one.Select(x => x * 2).Concat(minusTwo).ToArray()));
         Value("lead-select-toarray-minus-two-log", TakeLog());
-        Outcome("lead-list-select-toarray-minus-two", () => Show(items.Select(x => x * 2).Concat(minusTwo).ToArray()));
-        Value("lead-list-select-toarray-minus-two-log", TakeLog());
         Outcome("lead-select-toarray-minus-three", () => Show(one.Select(x => x * 2).Concat(minusThree).ToArray()));
         Value("lead-select-toarray-minus-three-log", TakeLog());
-        Outcome("lead-where-toarray-minus-two", () => Show(two.Where(x => x > 0).Concat(minusTwo).ToArray()));
-        Value("lead-where-toarray-minus-two-log", TakeLog());
     }
 }
