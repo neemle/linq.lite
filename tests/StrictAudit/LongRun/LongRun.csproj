@@ -6,5 +6,6 @@
   <Import Project="$(LinqLiteBuildDir)Linq.Lite.props" />
   <PropertyGroup><OutputType>Exe</OutputType><LinqLiteMode>Soft</LinqLiteMode></PropertyGroup>
   <ItemGroup><Compile Include="obj/Chain.cs" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../../src/Runtime/Runtime.csproj" /></ItemGroup>
   <Import Project="$(LinqLiteBuildDir)Linq.Lite.targets" />
 </Project>

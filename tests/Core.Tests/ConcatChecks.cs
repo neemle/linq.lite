@@ -20,7 +20,8 @@ internal static class ConcatChecks
         ("rule R1: the operands of a site evaluated in place meet the checks of the calls in front of them as in "
             + "System.Linq: a null or throwing operand stops the later operands from being evaluated",
             StageOrderTests.EqualsLinq),
-        ("a flat run of Concat calls of any length equals System.Linq in answer and order",
+        ("flat runs of 31 and 45 Concat calls, and of the plain threshold and twice it, equal System.Linq in answer "
+            + "and order",
             ConcatRunDifferential.LongRunEqualsLinq),
         ("R2 and R3: a Where or Select lead in front of a Concat answers Count, Any, First, Last, ElementAt and "
             + "Contains as System.Linq does, in answer and in the calls of the lambdas and the sources",

@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
+using System.Text;
 using Neemle.CSharpComposer.Model;
+using Neemle.LinqLite.Core.Code;
 
 namespace Neemle.LinqLite.Emit;
 
@@ -16,8 +18,11 @@ public sealed record EmittedQuery(
 {
     public ImmutableArray<EmittedStage> Stages { get; init; } = [];
 
+    public ImmutableArray<ChainStep> Chain { get; init; } = [];
+
     public string StagedCall(string callee, IReadOnlyList<string> passed, int parameters)
     {
+        if (!Chain.IsDefaultOrEmpty) return Chained(callee, passed);
         var delegates = passed.Skip(parameters).ToList();
         string? state = null;
         var (from, taken) = (0, 0);
@@ -30,6 +35,21 @@ public sealed record EmittedQuery(
         }
         var rest = passed.Skip(from).Take(parameters - from).Concat(delegates.Skip(taken));
         return $"{callee}({string.Join(", ", (state == null ? [] : new[] { state }).Concat(rest))})";
+    }
+
+    private string Chained(string callee, IReadOnlyList<string> passed)
+    {
+        var text = new StringBuilder(callee).Append('(').Append(RuntimeNames.StageValuesType)
+            .Append(".Create()");
+        foreach (var step in Chain.Where(step => !step.Direct))
+        {
+            if (step.Check == null)
+                text.Append(step.Element == null ? ".Put<" + step.Type : ".PutArray<" + step.Element).Append(">(")
+                    .Append(step.Index).Append(", ").Append(passed[step.Index]).Append(')');
+            else text.Append(".NotNull(").Append(step.Index).Append(", \"").Append(step.Check).Append("\")");
+        }
+        foreach (var step in Chain.Where(step => step.Direct)) text.Append(", ").Append(passed[step.Index]);
+        return text.Append(')').ToString();
     }
 
     /// <summary>True when the emitter produced code (no diagnostic).</summary>
