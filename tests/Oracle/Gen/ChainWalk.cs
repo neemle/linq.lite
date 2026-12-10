@@ -29,7 +29,7 @@ internal static class ChainWalk
             var next = state.Next(op);
             if (next is not null)
             {
-                yield return new ChainSpec(Id(state, op, length), root, state, [.. paths[state], op], FirstAnswer(next), length);
+                yield return new ChainSpec(Id(state, op, length), root, state, [.. paths[state], op], LastAnswer(next), length);
             }
         }
 
@@ -42,8 +42,8 @@ internal static class ChainWalk
         }
     }
 
-    private static TerminalKind FirstAnswer(UnitState state) =>
-        Enum.GetValues<TerminalKind>().First(terminal => state.Answer(terminal) is not null);
+    private static TerminalKind LastAnswer(UnitState state) =>
+        Enum.GetValues<TerminalKind>().Last(terminal => state.Answer(terminal) is not null);
 
     private static string Id(UnitState state, Enum step, int length) => state.Name + "." + step + ".n" + length;
 }
