@@ -42,8 +42,10 @@ internal static class TerminalBuilder
         }
 
         yield return Cs.Statement(Cs.Assign(shape.FreeSlot, chain));
-        yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(0));
-        yield return FusedLoop.Build(shape);
-        yield return Cs.Return(Cs.Id(shape.Accumulator));
+        var body = shape.Plan.Terminal.Kind == TerminalKind.ToList ? ToListTerminal.Statements(shape) : AccumulatingTerminal.Statements(shape);
+        foreach (var statement in body)
+        {
+            yield return statement;
+        }
     }
 }

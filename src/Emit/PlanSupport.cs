@@ -57,6 +57,7 @@ internal static class PlanSupport
     {
         TerminalEmission.FusedCount => true,
         TerminalEmission.FusedSum => IsInt(plan.Terminal.ResultType) && IsInt(LastElement(plan)),
+        TerminalEmission.FusedToList => true,
         _ => false,
     };
 

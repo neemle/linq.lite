@@ -17,6 +17,7 @@ public sealed class EmitterTests
             {
                 data.Add(chain, TerminalKind.Count);
                 data.Add(chain, TerminalKind.Sum);
+                data.Add(chain, TerminalKind.ToList);
             }
 
             return data;
@@ -171,11 +172,12 @@ public sealed class EmitterTests
     }
 
     [Fact]
-    public void ToListIsNotEmittedYet()
+    public void GenericPlanWithToListIsNotEmitted()
     {
-        var plan = EmitterPlans.Build("W", TerminalKind.Count) with { Terminal = new Terminal(TerminalKind.ToList, "global::System.Collections.Generic.List<int>", EmitterPlans.At(1)) };
+        var plan = EmitterPlans.Generic("W");
+        var list = plan with { Terminal = new Terminal(TerminalKind.ToList, "global::System.Collections.Generic.List<T>", EmitterPlans.At(1)) };
 
-        Assert.Throws<NotSupportedException>(() => Emitter.Emit(plan));
+        Assert.Throws<NotSupportedException>(() => Emitter.Emit(list));
     }
 
     [Fact]

@@ -8,9 +8,8 @@ internal static class FusedLoop
 {
     public const string Item = "item";
 
-    public static CsStatement Build(ChainShape shape)
+    public static string Stages(ChainShape shape, bool discardLast, List<CsStatement> body)
     {
-        var body = new List<CsStatement>();
         var current = Item;
         for (var stage = 0; stage < shape.Plan.Stages.Length; stage++)
         {
@@ -19,7 +18,7 @@ internal static class FusedLoop
             {
                 body.Add(Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Cs.Continue())));
             }
-            else if (IsDiscarded(shape, stage))
+            else if (discardLast && stage == shape.Plan.Stages.Length - 1)
             {
                 body.Add(Cs.Statement(call));
             }
@@ -30,13 +29,9 @@ internal static class FusedLoop
             }
         }
 
-        body.Add(Cs.Statement(Cs.Assign(Cs.Id(shape.Accumulator), NodeFactory.Checked(Cs.Binary(CsOperator.Add, Cs.Id(shape.Accumulator), Addend(shape, current))))));
-        return Cs.ForEach(shape.Element(0), Item, Cs.Id("array"), Cs.Body([.. body]));
+        return current;
     }
 
-    private static bool IsDiscarded(ChainShape shape, int stage) =>
-        shape.Plan.Terminal.Kind == TerminalKind.Count && stage == shape.Plan.Stages.Length - 1;
-
-    private static CsExpression Addend(ChainShape shape, string current) =>
-        shape.Plan.Terminal.Kind == TerminalKind.Count ? Cs.Literal(1) : Cs.Id(current);
+    public static CsStatement Over(ChainShape shape, List<CsStatement> body) =>
+        Cs.ForEach(shape.Element(0), Item, Cs.Id("array"), Cs.Body([.. body]));
 }
