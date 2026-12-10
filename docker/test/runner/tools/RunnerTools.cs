@@ -149,6 +149,11 @@ static int Stage(string[] a)
         case "integration":
             var sliceFile = "/work/eng/scripts/verify.slice";
             var integrationSlice = File.Exists(sliceFile) ? File.ReadAllText(sliceFile).Trim() : "core";
+            if (!Regex.IsMatch(integrationSlice, @"^[a-z][a-z0-9:-]{0,31}\z"))
+            {
+                Console.Error.WriteLine("runner: eng/scripts/verify.slice must hold one slice name");
+                return 1;
+            }
             Console.WriteLine(integrationSlice == "core"
                 ? "CHECKED: compiler host build and the core slice of eng/scripts/Verify.cs in one process (fixtures, "
                     + "every corpus shard, gate, strict-set, probe, efficiency, reflection gate). NOT CHECKED: unit "

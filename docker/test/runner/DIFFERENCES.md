@@ -154,7 +154,8 @@ change.
   same directory-name test as the checker and the file search of .NET follows links to directories; no check for links
   is added. Boundary: the files are results of the restore that the stage container itself writes (README residuals).
 - **`integration`.** Runs the `core` slice of `eng/scripts/Verify.cs`, or the slice named in `eng/scripts/verify.slice`
-  when the checkout has that file. The shell stage ran `Verify.cs` without a slice name. The `CHECKED` and
+  when the checkout has that file; the file must hold one slice name (lower-case letters, digits, `-` and `:`), anything
+  else is refused with `runner: eng/scripts/verify.slice must hold one slice name` before the line is printed. The shell stage ran `Verify.cs` without a slice name. The `CHECKED` and
   `NOT CHECKED` text is new: the shell line named the compiler host build and the POC verification of `Verify.cs`. The
   new line names the slice that ran: for `core` it lists the slices of the core run; for a slice named by the file it
   says which slice that is and that the rest of the core slice was not run, so a narrowed run does not read as a full
