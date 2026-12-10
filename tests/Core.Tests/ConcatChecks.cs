@@ -24,6 +24,8 @@ internal static class ConcatChecks
             + "parameters at most", StageOrderTests.PlainOperandsJoinTheStage),
         ("a flat run of Concat calls beyond the old limit equals System.Linq in answer and order, up to the bound",
             ConcatRunDifferential.LongRunEqualsLinq),
+        ("R2 and R3: a Where or Select lead in front of a Concat answers Count, Any, First, Last, ElementAt and Contains as "
+            + "System.Linq does, in answer and in the calls of the lambdas and the sources", ConcatLeadDifferential.EqualsLinq),
         ("a run of Concat calls is refused from the limit on and accepted below it, at the rule itself",
             ConcatLimitTests.Boundary),
     ];
