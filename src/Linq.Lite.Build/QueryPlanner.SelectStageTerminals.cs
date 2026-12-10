@@ -124,4 +124,27 @@ internal static partial class QueryPlanner
         reason = "Select over a collection, then DefaultIfEmpty or Concat, answered as the Select iterator and the stage's iterator answer it";
         return true;
     }
+
+    // The Select iterator's own answers (IListSelectIterator reads the collection through Count and the indexer, IEnumerableSelectIterator through its enumerator; both apply the selectors to the elements they hand out only).
+    private static string SelectView(bool isList, string sourceElement, string element, string collectionType, Func<string, string> chain)
+    {
+        var text = new StringBuilder();
+        if (isList)
+        {
+            text.Append($"global::System.Collections.Generic.IList<{sourceElement}> __list = __source;\n");
+            text.Append($"bool SFirst(out {element} v) {{ if (__list.Count != 0) {{ v = {chain("__list[0]")}; return true; }} v = default!; return false; }}\n");
+            text.Append($"bool SLast(out {element} v) {{ int len = __list.Count; if (len != 0) {{ v = {chain("__list[len - 1]")}; return true; }} v = default!; return false; }}\n");
+            text.Append($"bool SAt(int index, out {element} v) {{ if ((uint)index < (uint)__list.Count) {{ v = {chain("__list[index]")}; return true; }} v = default!; return false; }}\n");
+            text.Append($"bool SContains({element} value) {{ int count = __list.Count; for (int i = 0; i < count; i++) {{ if (global::System.Collections.Generic.EqualityComparer<{element}>.Default.Equals({chain("__list[i]")}, value)) return true; }} return false; }}\n");
+        }
+        else
+        {
+            var enumerable = $"((global::System.Collections.Generic.IEnumerable<{sourceElement}>)__source)";
+            text.Append($"bool SFirst(out {element} v) {{ foreach (var x in {enumerable}) {{ v = {chain("x")}; return true; }} v = default!; return false; }}\n");
+            text.Append($"bool SLast(out {element} v) {{ using var e = {enumerable}.GetEnumerator(); if (e.MoveNext()) {{ var last = e.Current; while (e.MoveNext()) last = e.Current; v = {chain("last")}; return true; }} v = default!; return false; }}\n");
+            text.Append($"bool SAt(int index, out {element} v) {{ if (index >= 0) {{ foreach (var x in {enumerable}) {{ if (index == 0) {{ v = {chain("x")}; return true; }} index--; }} }} v = default!; return false; }}\n");
+            text.Append($"bool SContains({element} value) {{ foreach (var x in {enumerable}) {{ if (global::System.Collections.Generic.EqualityComparer<{element}>.Default.Equals({chain("x")}, value)) return true; }} return false; }}\n");
+        }
+        return text.ToString();
+    }
 }

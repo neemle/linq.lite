@@ -673,15 +673,11 @@ internal static partial class QueryPlanner
             steps[^1] = new Step(intOverload, lastStep.Node, lastStep.Input, lastStep.Output, SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(position)), intOverload.Parameters.Skip(1).ToArray());
         }
         if (steps.Count >= 3 && TryRewriteSelectStageTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
-        if (steps.Count >= 3 && TryRewriteSelectAppendTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
-        // A run of Append and Prepend over an array or a List<T> directly before a terminal the BCL answers from the iterator (QueryPlanner.AppendTerminals.cs).
-        if (steps.Count >= 2 && steps.Take(steps.Count - 1).All(s => s.Method.Name is "Append" or "Prepend") && TryRewriteAppendTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
         if (TryRewriteRangeTerminal(steps, cursor, model, id, longCount, out replacement, out helper, out reason)) return true;
         if (steps.Count >= 3 && !longCount && TryRewriteStageTerminal(steps, cursor, sourceType!, model, id, out replacement, out helper, out reason)) return true;
         if (steps.Count >= 3 && !longCount && TryRewriteWindowConcatTerminal(steps, cursor, sourceType!, model, id, out replacement, out helper, out reason)) return true;
         if (steps.Count == 2 && !longCount && steps[0].Method.Name == "Reverse" && TryRewriteReverseTerminal(steps, cursor, sourceType!, id, out replacement, out helper, out reason)) return true;
         if (steps.Count == 2 && !longCount && steps[0].Method.Name == "Union" && TryRewriteUnionTerminal(steps, cursor, sourceType!, model, id, out replacement, out helper, out reason)) return true;
-        if (steps.Count == 2 && steps[0].Method.Name == "DefaultIfEmpty" && TryRewriteDefaultTerminal(steps, cursor, sourceType!, model, id, longCount, out replacement, out helper, out reason)) return true;
         // OrderBy(...).Count() (OrderedEnumerable.SpeedOpt.cs, v10.0.0: OrderedIterator.GetCount(false) is the count of the iterator in front, or _source.Count()): no key selector is called, so the ordering stages are not part of the query.
         // OrderBy(...).Any() asks GetCount(onlyIfCheap: true): over an array or List<T> with only Select stages in front that is the count, again without the ordering (a Where in front gives -1, and the BCL scans with TryGetFirst: the scan below).
         if (steps[^1].Method.Name == "Count" && steps[^1].Args.Count == 0 && steps.Count >= 2 && IsOrderStageOf(steps[^2]) || steps[^1].Method.Name == "Any" && steps[^1].Args.Count == 0 && steps.Count >= 2 && IsOrderStageOf(steps[^2]) && !anyScanOverGroups && (sourceType is IArrayTypeSymbol { Rank: 1 } || IsListType(sourceType)))

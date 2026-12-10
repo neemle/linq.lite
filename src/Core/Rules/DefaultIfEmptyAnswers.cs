@@ -34,7 +34,8 @@ internal static class DefaultIfEmptyAnswers
     private static void CheckRaw(AnswerContext c, IterNode d)
     {
         if (d.Inner != null) return;
-        if (c.Plan.Source is ArraySource or ListSource or UserSealedIListSource or OpaqueSource { IsList: true }) return;
+        if (c.Plan.Source is ArraySource or ListSource or UserSealedIListSource or UserSealedCollectionSource
+            or OpaqueSource { IsList: true }) return;
         throw new RuleStop(new Reason(new BclRef("DefaultIfEmpty.SpeedOpt.cs", "DefaultIfEmptyIterator"), "the iterator asks the sequence it wraps for its count, its first item or its copy, which it answers in a way that depends on the run-time class of a source whose static type does not tell it"), null);
     }
 
@@ -105,6 +106,9 @@ internal static class DefaultIfEmptyAnswers
         var none = Default(c, d);
         if (d.Inner != null) return (new Folded(AppendPrependAnswers.Found(Ladders.First(c, d.Inner, false).Item1.Body, top, none), element), "DefaultIfEmpty.TryGetFirst: what the sequence gives first, else the default item");
         var statements = new List<Stmt>();
+        if (AppendPrependAnswers.Unlisted(c, d))
+            return (Streams.Fold(c, top, ListAccess.Enumerator, new ConsumeFirst(orDefault)),
+                "DefaultIfEmpty.TryGetFirst: the enumerator, else the default item");
         var list = AppendPrependAnswers.Interface(c, "IList", statements);
         statements.Add(new If(new Binary(BinaryOp.Greater, AppendPrependAnswers.Count(list), new IntConst(0)), [new Return(Mapped(top, new ReadAt(new LocalRef(list), new IntConst(0), SourceKind.List)))], []));
         statements.Add(new Return(Mapped(top, none)));
@@ -121,6 +125,13 @@ internal static class DefaultIfEmptyAnswers
         var none = Default(c, d);
         if (d.Inner != null) return (new Folded(AppendPrependAnswers.Found(Ladders.Last(c, d.Inner, false).Item1.Body, top, none), element), "DefaultIfEmpty.TryGetLast: the last item the sequence gives, else the default item");
         var statements = new List<Stmt>();
+        if (AppendPrependAnswers.Unlisted(c, d))
+        {
+            Consumer last = top.IsDefaultIfEmpty ? new ConsumeLast(orDefault)
+                : new ConsumeLast(orDefault, ThrowKind.NoElements, AnswerContext.Ids(top.Selectors), element);
+            return (Streams.Fold(c, top, ListAccess.Enumerator, last, selectors: top.IsDefaultIfEmpty),
+                "DefaultIfEmpty.TryGetLast: the enumerator, else the default item");
+        }
         var list = AppendPrependAnswers.Interface(c, "IList", statements);
         var count = c.Builder.NewLocal("count", AnswerContext.Int);
         statements.Add(c.Builder.DeclareLocal(count, AppendPrependAnswers.Count(list)));
@@ -149,6 +160,13 @@ internal static class DefaultIfEmptyAnswers
             return (new Folded(body, element), "DefaultIfEmpty.TryGetElementAt: the item the sequence has there, else the default item for index 0");
         }
         var statements = new List<Stmt>();
+        if (AppendPrependAnswers.Unlisted(c, d))
+        {
+            Consumer at = top.IsDefaultIfEmpty ? new ConsumeElementAt(c.ValueRef, orDefault)
+                : new ConsumeElementAt(c.ValueRef, orDefault, AnswerContext.Ids(top.Selectors), element);
+            return (Streams.Fold(c, top, ListAccess.Enumerator, at, selectors: top.IsDefaultIfEmpty),
+                "DefaultIfEmpty.TryGetElementAt: the enumerator, else the default item for index 0");
+        }
         var list = AppendPrependAnswers.Interface(c, "IList", statements);
         statements.Add(new If(new Binary(BinaryOp.UnsignedLess, index, AppendPrependAnswers.Count(list)), [new Return(Mapped(top, new ReadAt(new LocalRef(list), index, SourceKind.List)))], []));
         statements.AddRange(AtZero());

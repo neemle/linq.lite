@@ -11,6 +11,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 // as (empty, first value, count) and the terminal is answered from it as the BCL's iterator answers it.
 internal static partial class QueryPlanner
 {
+    private static readonly string[] AppendTerminalNames = ["Count", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "ElementAt", "ElementAtOrDefault", "Contains", "ToArray", "ToList"];
+
     private static bool TryRewriteRangeTerminal(IReadOnlyList<Step> steps, ExpressionSyntax cursor, SemanticModel model, int id, bool longCount, out ExpressionSyntax? replacement, out string? helper, out string reason)
     {
         replacement = null; helper = null; reason = string.Empty;

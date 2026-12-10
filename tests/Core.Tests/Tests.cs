@@ -16,17 +16,17 @@ internal static class Tests
             + "with and without a Select", MutatingPredicate.LastReadsTheElementAgain),
         ("a take of zero never takes the enumerator and a take does not ask the source for another element", TakeAsksNoMore),
         ("a program with nested loops, edges to the outer level and a done edge runs as the plain loops it stands for", NestedLoops),
-        ("the rules' programs equal System.Linq in answer and trace for an array and a list source (every chain up to three steps, every terminal)", () => RuleEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
+        ("the rules' programs equal System.Linq in answer and trace for an array and a list source (every chain up to three steps, every terminal)", () => RuleEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList, StaticSource.UserSealedCollection)),
         ("the rules' programs equal System.Linq in answer and trace for an opaque source over every run-time class, for the combinations the registry holds", () => RuleEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
-        ("the numeric rules' programs (Sum, Average, Min, Max over int, long, float, double and decimal, plain and with a selector) equal System.Linq in answer and trace for an array and a list source", () => NumericEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
+        ("the numeric rules' programs (Sum, Average, Min, Max over int, long, float, double and decimal, plain and with a selector) equal System.Linq in answer and trace for an array and a list source", () => NumericEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList, StaticSource.UserSealedCollection)),
         ("the numeric rules' programs equal System.Linq for an opaque source over every run-time class, for the combinations the registry holds", () => NumericEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
-        ("the generic Min and Max, MinBy, MaxBy and Aggregate programs equal System.Linq in answer and trace for an array and a list source", () => GenericEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
+        ("the generic Min and Max, MinBy, MaxBy and Aggregate programs equal System.Linq in answer and trace for an array and a list source", () => GenericEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList, StaticSource.UserSealedCollection)),
         ("the generic Min and Max, MinBy, MaxBy and Aggregate programs equal System.Linq for an opaque source over every run-time class, for the combinations the registry holds", () => GenericEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
-        ("the ToHashSet and ToDictionary programs equal System.Linq in answer and trace (every chain up to three steps, with and without a comparer) for an array and a list source", () => CollectionEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
+        ("the ToHashSet and ToDictionary programs equal System.Linq in answer and trace (every chain up to three steps, with and without a comparer) for an array and a list source", () => CollectionEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList, StaticSource.UserSealedCollection)),
         ("the ToHashSet and ToDictionary programs equal System.Linq for an opaque source over every run-time class, for the combinations the registry holds", () => CollectionEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
         ("the SequenceEqual program equals System.Linq in answer and trace for a first sequence of every run-time class and a second of every kind (array, List, read-only list, traced sequence, null), with and without a comparer", SequenceEqualAll),
         ("planted control: a SequenceEqual that takes the enumerators in the other order, or a ToDictionary that adds the element first, differs from System.Linq", CollectionPlanted),
-        ("the Append and Prepend programs equal System.Linq in answer and trace (every chain of Where, Select, Append and Prepend up to three steps, the terminals that read the iterator's enumerator) for an array, a list and a sealed list source", () => AppendEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList)),
+        ("the Append and Prepend programs equal System.Linq in answer and trace (every chain of Where, Select, Append and Prepend up to three steps, the terminals that read the iterator's enumerator) for an array, a list and a sealed list source", () => AppendEqual(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList, StaticSource.UserSealedCollection)),
         ("the Append and Prepend programs equal System.Linq for an opaque source over every run-time class, for the combinations the registry holds", () => AppendEqual(StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList)),
         ("LongCount over an Append of a sequence whose disposal throws disposes it twice and surfaces the second "
             + "exception", DisposeDifferential.LongCountDisposesAgain),
@@ -92,7 +92,7 @@ internal static class Tests
 
     private static void SequenceEqualAll()
     {
-        var found = SequenceDifferential.Mismatches(SequenceDifferential.All(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList, StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList), out var compiled);
+        var found = SequenceDifferential.Mismatches(SequenceDifferential.All(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList, StaticSource.UserSealedCollection, StaticSource.OpaqueEnumerable, StaticSource.OpaqueIList), out var compiled);
         Harness.Require(found.Count == 0, string.Join(Environment.NewLine, found));
         Harness.Require(compiled > 40, "only " + compiled + " SequenceEqual plans compiled");
     }
@@ -130,7 +130,7 @@ internal static class Tests
     private static void AppendDeclined()
     {
         // Every plan over a source whose class the static type tells is compiled: the answers of the iterator are written for the sources that the static type fixes (an array, a List, a sealed list), a select over it included.
-        foreach (var spec in AppendDifferential.All(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList))
+        foreach (var spec in AppendDifferential.All(StaticSource.Array, StaticSource.List, StaticSource.UserSealedIList, StaticSource.UserSealedCollection))
         {
             var outcome = Neemle.LinqLite.Core.Application.SiteCompiler.Compile(spec.Plan());
             Harness.Require(outcome is Neemle.LinqLite.Core.Application.Compiled, spec + " was not compiled: " + outcome.GetType().Name);

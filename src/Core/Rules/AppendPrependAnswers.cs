@@ -35,11 +35,15 @@ internal static class AppendPrependAnswers
     {
         if (ap.Inner != null) return;
         var source = c.Plan.Source;
-        if (source is ArraySource or ListSource or UserSealedIListSource or OpaqueSource { IsList: true }) return;
+        if (source is ArraySource or ListSource or UserSealedIListSource or UserSealedCollectionSource
+            or OpaqueSource { IsList: true }) return;
         if (ask is Ask.ToArray or Ask.ToList or Ask.Contains) return;
         if (source.IsCollection && ask is Ask.Count or Ask.Any) return;
         throw new RuleStop(new Reason(new BclRef("AppendPrepend.SpeedOpt.cs", Member(ap)), "the iterator asks the sequence it wraps for its count, its first item or its capacity, and which of those it can answer without enumerating depends on the run-time class of a source whose static type does not tell it"), null);
     }
+
+    internal static bool Unlisted(AnswerContext c, IterNode ap) =>
+        ap.Inner == null && c.Plan.Source is UserSealedCollectionSource;
 
     internal static string Member(IterNode ap) => ap.Class == BclClass.AppendPrepend1Iterator ? "AppendPrepend1Iterator" : "AppendPrependN";
 
@@ -113,7 +117,9 @@ internal static class AppendPrependAnswers
         var element = AnswerContext.T(top.Output);
         // AppendPrepend1Iterator.TryGetFirst: a prepended value is the first item without asking the sequence; an appended value only after the sequence has none, and the sequence is asked as the BCL asks it: a list through its count and its
         // first item, an iterator by its own TryGetFirst.
-        if (Appending1(ap)) return (new Folded(FirstOfWrapped(c, top), element), "AppendPrepend1Iterator.TryGetFirst: what the sequence gives first, else the appended value");
+        if (Appending1(ap) && !Unlisted(c, ap))
+            return (new Folded(FirstOfWrapped(c, top), element),
+                "AppendPrepend1Iterator.TryGetFirst: what the sequence gives first, else the appended value");
         if (Prepending1(ap)) return (new Folded([new Return(Mapped(top, c.OperatorValue(ap.Prepended[0])))], element), "AppendPrepend1Iterator.TryGetFirst: the prepended value");
         return (Streams.Fold(c, top, ListAccess.Enumerator, new ConsumeFirst(orDefault)), "Iterator.TryGetFirst: the enumerator");
     }
@@ -137,7 +143,9 @@ internal static class AppendPrependAnswers
         CheckRaw(c, ap, Ask.Last);
         var element = AnswerContext.T(top.Output);
         if (Appending1(ap)) return (new Folded([new Return(Mapped(top, c.OperatorValue(ap.Appended[0])))], element), "AppendPrepend1Iterator.TryGetLast: the appended value");
-        if (!Prepending1(ap)) return (Streams.Fold(c, top, ListAccess.Enumerator, top.IsAppendPrepend ? new ConsumeLast(orDefault) : new ConsumeLast(orDefault, ThrowKind.NoElements, AnswerContext.Ids(top.Selectors), element), selectors: top.IsAppendPrepend), "Iterator.TryGetLast: the enumerator");
+        if (!Prepending1(ap) || Unlisted(c, ap))
+            return (Streams.Fold(c, top, ListAccess.Enumerator, top.IsAppendPrepend ? new ConsumeLast(orDefault) : new ConsumeLast(orDefault, ThrowKind.NoElements, AnswerContext.Ids(top.Selectors), element), selectors: top.IsAppendPrepend),
+            "Iterator.TryGetLast: the enumerator");
         // A prepended value: the last item of the sequence it wraps, the value when that has none.
         var item = c.OperatorValue(ap.Prepended[0]);
         if (ap.Inner != null) return (new Folded(Found(Ladders.Last(c, ap.Inner, false).Item1.Body, top, item), element), "AppendPrepend1Iterator.TryGetLast: the last item of the iterator it wraps, else the prepended value");
@@ -156,13 +164,15 @@ internal static class AppendPrependAnswers
         CheckRaw(c, ap, Ask.ElementAt);
         var element = AnswerContext.T(top.Output);
         Consumer Stream() => top.IsAppendPrepend ? new ConsumeElementAt(c.ValueRef, orDefault) : new ConsumeElementAt(c.ValueRef, orDefault, AnswerContext.Ids(top.Selectors), element);
-        if (Appending1(ap))
+        if (Appending1(ap) && !Unlisted(c, ap))
         {
             // Iterator.TryGetElementAt: index 0 is TryGetFirst (which this iterator overrides), any other index is read by enumerating.
             var stream = Streams.Fold(c, top, ListAccess.Enumerator, Stream(), selectors: top.IsAppendPrepend);
             return (new Folded([new If(new Binary(BinaryOp.Equal, c.ValueRef, new IntConst(0)), [.. FirstOfWrapped(c, top)], []), .. stream.Body], element), "AppendPrepend1Iterator.TryGetFirst for index 0, else the enumerator");
         }
-        if (!Prepending1(ap)) return (Streams.Fold(c, top, ListAccess.Enumerator, Stream(), selectors: top.IsAppendPrepend), "Iterator.TryGetElementAt: the enumerator");
+        if (!Prepending1(ap) || Unlisted(c, ap))
+            return (Streams.Fold(c, top, ListAccess.Enumerator, Stream(), selectors: top.IsAppendPrepend),
+                "Iterator.TryGetElementAt: the enumerator");
         // AppendPrepend1Iterator.TryGetElementAt for a prepended value: index 0 is the value, any other index is asked of the sequence it wraps, one less.
         var index = c.ValueRef;
         var item = c.OperatorValue(ap.Prepended[0]);

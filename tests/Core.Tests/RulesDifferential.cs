@@ -13,9 +13,11 @@ internal enum Runtime
     DispatchList,
     /// <summary>A user IList that logs its members (count, indexer, enumerator, Contains, CopyTo): only the differentials that name it run over it.</summary>
     TracedList,
+    /// <summary>A sealed collection that is no list and logs its members (count, enumerator, Contains, CopyTo): only the differentials that name it run over it.</summary>
+    TracedCollection,
 }
 
-internal enum StaticSource { Array, List, UserSealedIList, OpaqueEnumerable, OpaqueIList }
+internal enum StaticSource { Array, List, UserSealedIList, OpaqueEnumerable, OpaqueIList, UserSealedCollection }
 
 internal sealed record PlanSpec(StaticSource Source, string Shape, int Shift, string Terminal, int Argument)
 {
@@ -26,6 +28,7 @@ internal sealed record PlanSpec(StaticSource Source, string Shape, int Shift, st
         StaticSource.Array => new ArraySource(new ElementType("int")),
         StaticSource.List => new ListSource(new ElementType("int")),
         StaticSource.UserSealedIList => new UserSealedIListSource(new ElementType("int"), "global::Sample.SealedList"),
+        StaticSource.UserSealedCollection => new UserSealedCollectionSource(new ElementType("int"), "global::Sample.SealedBag"),
         StaticSource.OpaqueIList => new OpaqueSource(new ElementType("int"), true, true),
         _ => new OpaqueSource(new ElementType("int")),
     };
@@ -35,8 +38,9 @@ internal sealed record PlanSpec(StaticSource Source, string Shape, int Shift, st
         StaticSource.Array => [Runtime.Array],
         StaticSource.List => [Runtime.List],
         StaticSource.UserSealedIList => [Runtime.ReadOnlyList],
+        StaticSource.UserSealedCollection => [Runtime.TracedCollection],
         StaticSource.OpaqueIList => [Runtime.Array, Runtime.List, Runtime.ReadOnlyList],
-        _ => [.. Enum.GetValues<Runtime>().Where(r => r is not (Runtime.DispatchList or Runtime.TracedList))],
+        _ => [.. Enum.GetValues<Runtime>().Where(r => r is not (Runtime.DispatchList or Runtime.TracedList or Runtime.TracedCollection))],
     };
 
     /// <summary>The lambda variant of each slot in plan order: the operators, then the predicate of the terminal.</summary>
@@ -143,6 +147,7 @@ internal static class RulesDifferential
         Runtime.DefaultIfEmpty => data.DefaultIfEmpty(),
         Runtime.DispatchList => new DispatchList(data, trace),
         Runtime.TracedList => new TracedList(data, trace),
+        Runtime.TracedCollection => new TracedCollection(data, trace),
         Runtime.Array => data,
         Runtime.List => new List<int>(data),
         Runtime.Sequence => new TracedSource(data, trace),
@@ -321,4 +326,28 @@ internal sealed class TracedList(IEnumerable<int> items, List<string> trace) : I
     public bool Remove(int item) => throw new NotSupportedException();
 
     public void RemoveAt(int index) => throw new NotSupportedException();
+}
+
+/// <summary>A sealed ICollection&lt;int&gt; that is no list and logs what it is asked, so that a program that reads a count, a copy or an enumerator the BCL does not read differs in the trace.</summary>
+internal sealed class TracedCollection(IEnumerable<int> items, List<string> trace) : ICollection<int>
+{
+    private readonly int[] data = [.. items];
+
+    public int Count { get { trace.Add("c:count"); return data.Length; } }
+
+    public bool IsReadOnly => true;
+
+    public IEnumerator<int> GetEnumerator() { trace.Add("c:get"); return ((IEnumerable<int>)data).GetEnumerator(); }
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+    public bool Contains(int item) { trace.Add("c:contains"); return Array.IndexOf(data, item) >= 0; }
+
+    public void CopyTo(int[] array, int index) { trace.Add("c:copy"); data.CopyTo(array, index); }
+
+    public void Add(int item) => throw new NotSupportedException();
+
+    public void Clear() => throw new NotSupportedException();
+
+    public bool Remove(int item) => throw new NotSupportedException();
 }

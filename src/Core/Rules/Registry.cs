@@ -28,7 +28,6 @@ internal static class Registry
     internal static void CheckSource(QueryPlan plan)
     {
         if (plan.Source is OpaqueSource opaque) CheckOpaque(plan, opaque);
-        if (plan.Source is UserSealedCollectionSource) throw new RuleStop(new Reason(new BclRef("Enumerable.cs", "TryGetNonEnumeratedCount"), "a sealed collection that is no IList<T> is read through ICollection<T> (Count, CopyTo, Contains) and its enumerator: its combinations are not derived yet, so the old planner keeps it"), null);
     }
 
     /// <summary>Set by the derivation test only: the table is not consulted, so the rules can be run over every combination to learn which agree.</summary>
