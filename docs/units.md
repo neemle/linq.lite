@@ -2,7 +2,9 @@
 
 A unit is one state of the chain plan for the root kind `T[]`. Each state stands for one iterator class of the System.Linq reference implementation (dotnet/runtime, branch `release/10.0`, `src/libraries/System.Linq/src/System/Linq`, files `Where.cs` and `Select.cs`; `main` is identical for these classes). The classes are only read upstream; this file describes them in our own words.
 
-A chain is the fold of its operators over the start state of its root. When a step has no unit, the whole chain has no unit and is refused (all or nothing).
+A chain is the fold of its operators and its terminal over the start state of its root. `UnitTable.Fold` returns a result that carries either the final state, or a refusal reason with the zero-based index of the failing link. When a step has no unit, the whole chain is refused (all or nothing) as `LinkOutsideUnitTable` and the failing link is that step. A terminal with no answer, including a terminal called directly on the bare array root, is refused the same way, and the terminal is the failing link: its index is the number of operators.
+
+The Emit types are public because Emit ships inside the analyzer assembly and the Generator reads them across assemblies.
 
 ## How the reference decides
 
@@ -11,7 +13,9 @@ A chain is the fold of its operators over the start state of its root. When a st
 - Over a where iterator, `Where` builds a where iterator whose predicate is both predicates joined by and; `Select` builds the where-select iterator that keeps the predicate and the selector.
 - Over a select iterator, `Select` builds a select iterator whose selector is the two selectors composed. `Where` is not overridden there, so the reference falls back to a generic enumerable where iterator, which is outside this piece.
 - Over a where-select iterator, `Select` builds a where-select iterator with the selectors composed. `Where` falls back to the generic enumerable where iterator, which is outside this piece.
-- The terminals Count, Sum and ToList each consume the chain in a single pass over the source. The start state is the array itself and has no terminal of its own.
+- The terminals Count, Sum and ToList each consume the chain in a single pass over the source, so each has its own fused emission: `FusedCount`, `FusedSum`, `FusedToList`. The start state is the array itself and has no terminal of its own.
+- The empty-array shortcut of the reference (a cached empty result) is decided at run time by the first interceptor, which falls back to the classic path (LINQ-218). It is not part of the plan.
+- The indexed overloads of `Where` and `Select` (the predicate or selector takes the element and its index) have no operator entry. They are outside the unit table, and the front end (LINQ-204) refuses them as `LinkOutsideUnitTable` on the argument type.
 
 ## Table
 
@@ -20,6 +24,6 @@ Cells name the next state, `no unit`, or the terminal answer.
 | State | Reference class | Where | Select | Count | Sum | ToList |
 | --- | --- | --- | --- | --- | --- | --- |
 | ArrayRoot | none | ArrayWhere | ArraySelect | no unit | no unit | no unit |
-| ArrayWhere | ArrayWhereIterator | ArrayWhere | ArrayWhereSelect | SinglePass | SinglePass | SinglePass |
-| ArraySelect | ArraySelectIterator | no unit | ArraySelect | SinglePass | SinglePass | SinglePass |
-| ArrayWhereSelect | ArrayWhereSelectIterator | no unit | ArrayWhereSelect | SinglePass | SinglePass | SinglePass |
+| ArrayWhere | ArrayWhereIterator | ArrayWhere | ArrayWhereSelect | FusedCount | FusedSum | FusedToList |
+| ArraySelect | ArraySelectIterator | no unit | ArraySelect | FusedCount | FusedSum | FusedToList |
+| ArrayWhereSelect | ArrayWhereSelectIterator | no unit | ArrayWhereSelect | FusedCount | FusedSum | FusedToList |

@@ -25,5 +25,11 @@ public sealed class UnitState
         _ => null,
     };
 
-    public TerminalEmission? Answer(TerminalKind terminal) => Kind == UnitKind.ArrayRoot ? null : TerminalEmission.SinglePass;
+    public TerminalEmission? Answer(TerminalKind terminal) => Kind == UnitKind.ArrayRoot ? null : terminal switch
+    {
+        TerminalKind.Count => TerminalEmission.FusedCount,
+        TerminalKind.Sum => TerminalEmission.FusedSum,
+        TerminalKind.ToList => TerminalEmission.FusedToList,
+        _ => null,
+    };
 }
