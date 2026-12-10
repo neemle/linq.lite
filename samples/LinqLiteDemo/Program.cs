@@ -31,6 +31,14 @@ internal static class Program
             new("concat-three-tolist", "concat", () => data.Concat(other).Concat(unique).ToList().Count),
             new("concat-lists-toarray", "concat", () => listData.Concat(listOther).ToArray().Length),
             new("concat-lists-any", "concat", () => Convert.ToInt32(listData.Concat(listOther).Any())),
+            new("concat-lead-where-count", "concat", () => data.Where(x => x % 3 == 0).Concat(other).Count()),
+            new("concat-lead-select-count", "concat", () => data.Select(x => x + 1).Concat(other).Count()),
+            new("concat-lead-where-any", "concat", () => Convert.ToInt32(data.Where(x => x % 3 == 0).Concat(other).Any())),
+            new("concat-lead-where-first", "concat", () => data.Where(x => x % 3 == 0).Concat(other).First()),
+            new("concat-lead-select-last", "concat", () => data.Select(x => x + 1).Concat(other).Last()),
+            new("concat-lead-where-elementat", "concat", () => data.Where(x => x % 3 == 0).Concat(other).ElementAt(700)),
+            new("concat-lead-list-where-contains",
+                "concat", () => Convert.ToInt32(listData.Where(x => x % 3 == 0).Concat(listOther).Contains(-1))),
             new("concat-run-30-toarray", "concat", () => few
                 .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
                 .Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few).Concat(few)
