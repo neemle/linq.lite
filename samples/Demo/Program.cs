@@ -30,7 +30,7 @@ Scenario[] scenarios =
     new("hundred-where-select-tolist", Gate.NoMore, Items: () => hundred.Where(x => x > 2).Select(x => x * 2).ToList(), Capacity: false),
     new("nothing-passes-count", Gate.Zero, () => data.Where(x => x > 100).Select(x => x).Count()),
     new("refused-select-where-count", Gate.Info, () => data.Select(x => x * 2).Where(x => x > 6).Count()),
-    new("refused-list-where-select-sum", Gate.Info, () => list.Where(x => x > 2).Select(x => x * 2).Sum()),
+    new("refused-list-select-where-count", Gate.Info, () => list.Select(x => x * 2).Where(x => x > 6).Count()),
     new("refused-where-select-sum-long", Gate.Info, () => data.Where(x => x > 2).Select(x => (long)x).Sum()),
 ];
 
