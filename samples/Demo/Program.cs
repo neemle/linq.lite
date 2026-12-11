@@ -54,8 +54,9 @@ Scenario[] scenarios =
     new("list-closure-where-select-sum", Gate.Info, () => list.Where(x => x > limit).Select(x => x - limit).Sum()),
     new("select-where-count", Gate.Zero, () => data.Select(x => x * 2).Where(x => x > 6).Count()),
     new("list-select-where-count", Gate.Zero, () => list.Select(x => x * 2).Where(x => x > 6).Count()),
-    new("where-select-where-select-sum", Gate.Zero, () => data.Where(x => x > 1).Select(x => x * 2).Where(x => x > 6).Select(x => x + 1).Sum()),
-    new("list-select-where-select-tolist", Gate.NoMore, Items: () => list.Select(x => x * 2).Where(x => x > 6).Select(x => x + 1).ToList(), Capacity: false),
+    new("where-select-where-select-sum", Gate.Zero, () => data.Where(Gt1).Select(Twice).Where(Gt6).Select(Inc).Sum()),
+    new("list-select-where-select-tolist", Gate.NoMore, Items: () => list.Select(Twice).Where(Gt6).Select(Inc).ToList(),
+        Capacity: false),
     new("refused-where-select-sum-long", Gate.Info, () => data.Where(x => x > 2).Select(x => (long)x).Sum()),
     new("generic-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f) => a.Select(f).Sum(); return S(data, twice); }),
     new("generic-string-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f) => a.Select(f).Sum(); return S(words, len); }),
@@ -80,6 +81,11 @@ Scenario[] scenarios =
     GenericCapturing.SelectToList(words, 10, len),
     GenericCapturing.WhereCount(data, twice),
     GenericCapturing.ListSelectSum(list, 1, twice),
+    GenericSelectWhere.SelectWhereCount(data, twice, big),
+    GenericSelectWhere.StringSelectWhereCount(words, w => w, longer),
+    GenericSelectWhere.StringSelectWhereSum(words, len, x => x > 1),
+    GenericSelectWhere.ListSelectWhereToList(list, twice, x => x > 2),
+    GenericSelectWhere.StringSelectWhereToList(words, len, x => x > 1),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
@@ -103,6 +109,12 @@ return 0;
 static bool IsBig(int x) => x > 2;
 
 static int Twice(int x) => x * 2;
+
+static bool Gt1(int x) => x > 1;
+
+static bool Gt6(int x) => x > 6;
+
+static int Inc(int x) => x + 1;
 
 static void Report(string name, long value) => Console.WriteLine($"{name}: {value}");
 

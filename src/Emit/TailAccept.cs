@@ -10,23 +10,35 @@ internal static class TailAccept
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, int stage, bool last)
     {
-        var self = NodeFactory.This();
-        var call = NodeFactory.NullForgiving(self.Member(shape.Field(stage))).Call(Cs.Id("item"));
-        var filtering = shape.Plan.Stages[stage].Operator == OperatorKind.Where;
+        var call = NodeFactory.NullForgiving(NodeFactory.This().Member(shape.Field(stage))).Call(Cs.Id("item"));
+        var filtering = Filtering(shape, stage);
         if (filtering)
         {
             yield return Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Cs.Return()));
         }
 
         var value = filtering ? Cs.Id("item") : call;
-        if (!last)
+        var rest = last ? Terminal(shape, stage, call, value) : Push(shape, stage, value);
+        foreach (var statement in rest)
         {
-            var sink = NodeFactory.NullForgiving(self.Member("_sink"));
-            var pushed = !filtering && shape.NeedsCast(stage) ? Widen(shape, stage, value) : value;
-            yield return Cs.Statement(sink.Member(SourceInterfaces.Accept).Call(pushed));
-            yield break;
+            yield return statement;
         }
+    }
 
+    private static bool Filtering(ChainShape shape, int stage) =>
+        shape.Plan.Stages[stage].Operator == OperatorKind.Where;
+
+    private static IEnumerable<CsStatement> Push(ChainShape shape, int stage, CsExpression value)
+    {
+        var sink = NodeFactory.NullForgiving(NodeFactory.This().Member("_sink"));
+        var pushed = !Filtering(shape, stage) && shape.NeedsCast(stage) ? Widen(shape, stage, value) : value;
+        yield return Cs.Statement(sink.Member(SourceInterfaces.Accept).Call(pushed));
+    }
+
+    private static IEnumerable<CsStatement> Terminal(ChainShape shape, int stage, CsExpression call, CsExpression value)
+    {
+        var self = NodeFactory.This();
+        var filtering = Filtering(shape, stage);
         var accumulator = self.Member(Accumulator);
         switch (shape.Plan.Terminal.Kind)
         {
