@@ -25,6 +25,11 @@ list-select-tolist: [4,2,5,2,6,10,3,7,6,4,6] count 11
 empty-list-where-select-sum: 0
 hundred-list-where-select-count: 97
 hundred-list-where-select-sum: 9894
+group-where-select-sum: 80
+list-group-where-select-count: 8
+variable-where-select-count: 8
+list-variable-where-select-sum: 80
+list-closure-where-select-sum: 10
 refused-select-where-count: 6
 refused-list-select-where-count: 6
 refused-where-select-sum-long: 40
