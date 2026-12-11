@@ -28,22 +28,8 @@ internal static class TailBuilder
         var last = stage == shape.Plan.Stages.Length - 1;
         var input = shape.SignatureText(stage);
         var output = shape.SignatureText(stage + 1);
-        var self = Type(shape, stage);
         var outputType = TypeText.Parse(output);
-        var header = Cs.Document(Emitter.Version).Class(Name(stage)).Modifier("file").Sealed();
-        foreach (var parameter in shape.StageParameters(stage))
-        {
-            header = header.Generic(parameter);
-        }
-
-        var type = header
-            .Base(Cs.Generic("IEnumerable", outputType))
-            .Base(SourceInterfaces.ConsumerOf(input))
-            .Base(last ? TerminalInterface.Type(shape) : SourceInterfaces.SourceOf(output))
-            .Field(Cs.Nullable(self), ChainShape.FreeSlotName)
-            .Attribute(Cs.Attribute(Cs.Type("ThreadStatic"))).Internal().Static().End()
-            .Field(Cs.Nullable(SourceInterfaces.SourceOf(input)), Up).Internal().End()
-            .Field(Cs.Nullable(shape.Delegate(stage)), shape.Field(stage)).Internal().End();
+        var type = Header(shape, stage, last);
         foreach (var (name, fieldType) in State(shape, stage, last, output))
         {
             type = type.Field(fieldType, name).Internal().End();
@@ -58,6 +44,26 @@ internal static class TailBuilder
             .Method(Cs.Type("void"), SourceInterfaces.Release).Public().Body([.. Unwind()]).End();
         type = last ? TailTerminal.AddTo(type, shape, stage) : AddSource(type, shape, stage);
         return type.End().Build().Types[0];
+    }
+
+    private static TypeBuilder<FileBuilder> Header(ChainShape shape, int stage, bool last)
+    {
+        var input = shape.SignatureText(stage);
+        var output = shape.SignatureText(stage + 1);
+        var header = Cs.Document(Emitter.Version).Class(Name(stage)).Modifier("file").Sealed();
+        foreach (var parameter in shape.StageParameters(stage))
+        {
+            header = header.Generic(parameter);
+        }
+
+        return header
+            .Base(Cs.Generic("IEnumerable", TypeText.Parse(output)))
+            .Base(SourceInterfaces.ConsumerOf(input))
+            .Base(last ? TerminalInterface.Type(shape) : SourceInterfaces.SourceOf(output))
+            .Field(Cs.Nullable(Type(shape, stage)), ChainShape.FreeSlotName)
+            .Attribute(Cs.Attribute(Cs.Type("ThreadStatic"))).Internal().Static().End()
+            .Field(Cs.Nullable(SourceInterfaces.SourceOf(input)), Up).Internal().End()
+            .Field(Cs.Nullable(shape.Delegate(stage)), shape.Field(stage)).Internal().End();
     }
 
     private static IEnumerable<(string Name, CsType Type)> State(ChainShape shape, int stage, bool last, string output)
