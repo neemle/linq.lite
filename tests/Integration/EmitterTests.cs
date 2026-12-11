@@ -155,16 +155,6 @@ public sealed class EmitterTests
         Assert.True(text.IndexOf("Carrier.t_free = chain;", StringComparison.Ordinal) < text.IndexOf("foreach", StringComparison.Ordinal));
     }
 
-    [Theory]
-    [InlineData("SW")]
-    [InlineData("WSW")]
-    public void PlanOutsideTheUnitTableIsRefused(string chain)
-    {
-        var plan = EmitterPlans.Build(chain, TerminalKind.Count);
-
-        Assert.Throws<ArgumentException>(() => Emitter.Emit(plan));
-    }
-
     [Fact]
     public void BareRootWithATerminalIsRefused()
     {

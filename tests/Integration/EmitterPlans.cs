@@ -4,7 +4,8 @@ namespace LinqLite.Integration.Tests;
 
 internal static class EmitterPlans
 {
-    public static readonly string[] Chains = ["W", "S", "WS", "WW", "SS"];
+    public static readonly string[] Chains =
+        ["W", "S", "WS", "WW", "SS", "SW", "WSW", "SWS", "SWW", "SSW", "SWSW", "WSWS", "WSWSW"];
 
     public static ChainPlan Build(string chain, TerminalKind terminal)
     {
@@ -33,9 +34,11 @@ internal static class EmitterPlans
         string[] names = ["T", "U", "V", "W", "X"];
         var stages = new List<Stage>();
         var used = 0;
+        var lastSelect = chain.LastIndexOf('S');
         foreach (var letter in chain)
         {
-            var element = names[used];
+            var counted = terminal == TerminalKind.Sum && lastSelect >= 0 && stages.Count >= lastSelect;
+            var element = counted && stages.Count > lastSelect ? "int" : names[used];
             if (letter == 'W')
             {
                 var argument = "global::System.Func<" + element + ", bool>";
@@ -44,7 +47,7 @@ internal static class EmitterPlans
             }
 
             used++;
-            var result = terminal == TerminalKind.Sum && stages.Count == chain.Length - 1 ? "int" : names[used];
+            var result = counted ? "int" : names[used];
             var selector = "global::System.Func<" + element + ", " + result + ">";
             stages.Add(new Stage(OperatorKind.Select, selector, result, At(stages.Count)));
         }

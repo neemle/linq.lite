@@ -14,7 +14,7 @@ internal sealed record ArgumentCheckCase(
 
     public static readonly string[] Shapes = [Lambda, "variable", "static-group", "capturing"];
 
-    public static readonly string[] OperatorLists = ["W", "S", "WS", "WW", "SS", "WSS"];
+    public static readonly string[] OperatorLists = ["W", "S", "WS", "WW", "SS", "WSS", "SW", "SWS", "WSW", "SWW"];
 
     public static readonly string[] Terminals = ["Count", "Sum", "ToList"];
 
@@ -60,7 +60,7 @@ internal sealed record ArgumentCheckCase(
     private static IEnumerable<ArgumentCheckCase> Over(bool overList, string shape, string[] lists, bool generic) =>
         from operators in lists
         from terminal in Terminals
-        where !generic || terminal != "Sum" || operators[^1] == 'S'
+        where !generic || terminal != "Sum" || operators.Contains('S')
         from nullLink in Enumerable.Range(Root, operators.Length + 1)
         select new ArgumentCheckCase(operators, terminal, nullLink, overList, shape, generic);
 }

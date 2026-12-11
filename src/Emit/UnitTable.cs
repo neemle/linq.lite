@@ -13,6 +13,12 @@ public static class UnitTable
 
     public static UnitState ArrayWhereSelect { get; } = new(UnitKind.ArrayWhereSelect, "ArrayWhereSelectIterator");
 
+    public static UnitState ArrayIEnumerableWhere { get; } =
+        new(UnitKind.ArrayIEnumerableWhere, "IEnumerableWhereIterator");
+
+    public static UnitState ArrayIEnumerableWhereSelect { get; } =
+        new(UnitKind.ArrayIEnumerableWhereSelect, "IEnumerableWhereSelectIterator");
+
     public static UnitState ListRoot { get; } = new(UnitKind.ListRoot, null);
 
     public static UnitState ListWhere { get; } = new(UnitKind.ListWhere, "ListWhereIterator");
@@ -21,8 +27,27 @@ public static class UnitTable
 
     public static UnitState ListWhereSelect { get; } = new(UnitKind.ListWhereSelect, "ListWhereSelectIterator");
 
+    public static UnitState ListIEnumerableWhere { get; } =
+        new(UnitKind.ListIEnumerableWhere, "IEnumerableWhereIterator");
+
+    public static UnitState ListIEnumerableWhereSelect { get; } =
+        new(UnitKind.ListIEnumerableWhereSelect, "IEnumerableWhereSelectIterator");
+
     public static IReadOnlyList<UnitState> States { get; } =
-        [ArrayRoot, ArrayWhere, ArraySelect, ArrayWhereSelect, ListRoot, ListWhere, ListSelect, ListWhereSelect];
+    [
+        ArrayRoot,
+        ArrayWhere,
+        ArraySelect,
+        ArrayWhereSelect,
+        ArrayIEnumerableWhere,
+        ArrayIEnumerableWhereSelect,
+        ListRoot,
+        ListWhere,
+        ListSelect,
+        ListWhereSelect,
+        ListIEnumerableWhere,
+        ListIEnumerableWhereSelect,
+    ];
 
     public static UnitState Start(RootKind root) => root switch
     {

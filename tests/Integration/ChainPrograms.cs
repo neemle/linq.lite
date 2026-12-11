@@ -4,7 +4,11 @@ namespace LinqLite.Integration.Tests;
 
 internal static class ChainPrograms
 {
-    public static readonly string[] Names = ["WhereSelectSum", "WhereCount", "SelectCount", "WhereWhereCount"];
+    public static readonly string[] Names =
+    [
+        "WhereSelectSum", "WhereCount", "SelectCount", "WhereWhereCount",
+        "SelectWhereCount", "SelectWhereSum", "WhereSelectWhereCount", "SelectWhereSelectSum",
+    ];
 
     public static readonly int[] Lengths = [0, 1, 5];
 
@@ -17,8 +21,8 @@ internal static class ChainPrograms
 
     public static int Links(string name) => name switch
     {
-        "WhereSelectSum" => 3,
-        "WhereWhereCount" => 3,
+        "WhereSelectSum" or "WhereWhereCount" or "SelectWhereCount" or "SelectWhereSum" => 3,
+        "WhereSelectWhereCount" or "SelectWhereSelectSum" => 4,
         _ => 2,
     };
 
@@ -28,6 +32,10 @@ internal static class ChainPrograms
         "WhereCount" => "Console.WriteLine(a.Where(x => T.P(x)).Count());",
         "SelectCount" => "Console.WriteLine(a.Select(x => T.F(x)).Count());",
         "WhereWhereCount" => "Console.WriteLine(a.Where(x => T.P(x)).Where(x => T.Q(x)).Count());",
+        "SelectWhereCount" => "Console.WriteLine(a.Select(x => T.F(x)).Where(x => T.Q(x)).Count());",
+        "SelectWhereSum" => "Console.WriteLine(a.Select(x => T.F(x)).Where(x => T.Q(x)).Sum());",
+        "WhereSelectWhereCount" => "Console.WriteLine(a.Where(x => T.P(x)).Select(x => T.F(x)).Where(x => T.Q(x)).Count());",
+        "SelectWhereSelectSum" => "Console.WriteLine(a.Select(x => T.F(x)).Where(x => T.Q(x)).Select(x => T.F(x)).Sum());",
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 

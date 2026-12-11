@@ -12,13 +12,15 @@ internal static class GenericLayout
         var signatures = new List<string> { Parameter(0) };
         var stages = new List<Stage>();
         var selects = 0;
+        var lastSelect = plan.Stages.Select((stage, index) => (stage, index))
+            .LastOrDefault(pair => pair.stage.Operator == OperatorKind.Select, (null!, -1)).index;
         foreach (var (stage, index) in plan.Stages.Select((stage, index) => (stage, index)))
         {
             var input = signatures[^1];
             var isSelect = stage.Operator == OperatorKind.Select;
             var output = isSelect ? Parameter(++selects) : input;
-            var last = index == plan.Stages.Length - 1;
-            var element = isSelect && last && plan.Terminal.Kind == TerminalKind.Sum ? Int : output;
+            var counted = plan.Terminal.Kind == TerminalKind.Sum && lastSelect >= 0 && index >= lastSelect;
+            var element = counted ? Int : output;
             signatures.Add(output);
             var argument = isSelect ? Func(input, element) : Func(input, "bool");
             stages.Add(stage with { ArgumentType = argument, ResultElementType = element });

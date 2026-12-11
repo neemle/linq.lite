@@ -55,7 +55,12 @@ internal static class HeadPush
 
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
-        body.Add(Cs.Statement(Cs.Id(Sink).Member(SourceInterfaces.Accept).Call(Cs.Id(last))));
+        var pushed = shape.NeedsCast(shape.Stages - 1)
+            ? NodeFactory.Cast(
+                TypeText.Parse(shape.SignatureText(shape.Stages)),
+                NodeFactory.Cast(Cs.Type("object"), Cs.Id(last)))
+            : Cs.Id(last);
+        body.Add(Cs.Statement(Cs.Id(Sink).Member(SourceInterfaces.Accept).Call(pushed)));
         yield return FusedLoop.Over(shape, body);
     }
 }

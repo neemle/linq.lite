@@ -12,10 +12,18 @@ internal static class TailAccept
     {
         var self = NodeFactory.This();
         var call = NodeFactory.NullForgiving(self.Member(shape.Field(stage))).Call(Cs.Id("item"));
+        var filtering = shape.Plan.Stages[stage].Operator == OperatorKind.Where;
+        if (filtering)
+        {
+            yield return Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Cs.Return()));
+        }
+
+        var value = filtering ? Cs.Id("item") : call;
         if (!last)
         {
             var sink = NodeFactory.NullForgiving(self.Member("_sink"));
-            yield return Cs.Statement(sink.Member(SourceInterfaces.Accept).Call(call));
+            var pushed = !filtering && shape.NeedsCast(stage) ? Widen(shape, stage, value) : value;
+            yield return Cs.Statement(sink.Member(SourceInterfaces.Accept).Call(pushed));
             yield break;
         }
 
@@ -23,19 +31,29 @@ internal static class TailAccept
         switch (shape.Plan.Terminal.Kind)
         {
             case TerminalKind.Count:
-                yield return Cs.Statement(call);
+                if (!filtering)
+                {
+                    yield return Cs.Statement(call);
+                }
+
                 yield return Add(accumulator, Cs.Literal(1));
                 break;
             case TerminalKind.Sum:
-                yield return Add(accumulator, call);
+                yield return Add(accumulator, filtering && shape.NeedsCast(stage) ? Narrow(value) : value);
                 break;
             default:
-                yield return Cs.Var("value", call);
+                yield return Cs.Var("value", value);
                 yield return Cs.Statement(Cs.Assign(Slot(shape, self), Cs.Id("value")));
                 yield return Cs.Statement(Cs.PostIncrement(accumulator));
                 break;
         }
     }
+
+    private static CsExpression Widen(ChainShape shape, int stage, CsExpression value) =>
+        NodeFactory.Cast(TypeText.Parse(shape.SignatureText(stage + 1)), NodeFactory.Cast(Cs.Type("object"), value));
+
+    private static CsExpression Narrow(CsExpression value) =>
+        NodeFactory.Cast(Cs.Type("int"), NodeFactory.Cast(Cs.Type("object"), NodeFactory.NullForgiving(value)));
 
     private static CsStatement Add(CsExpression accumulator, CsExpression addend) =>
         Cs.Statement(Cs.Assign(accumulator, NodeFactory.Checked(Cs.Binary(CsOperator.Add, accumulator, addend))));

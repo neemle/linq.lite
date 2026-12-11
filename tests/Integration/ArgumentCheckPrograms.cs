@@ -75,7 +75,7 @@ internal static class ArgumentCheckPrograms
         var text = "Func<" + element + ", bool> p = x => T.P(x);\nFunc<" + element + ", int> f = x => T.F(x);";
         if (check.Generic)
         {
-            text += "\nFunc<int, int> fi = x => T.F(x);";
+            text += "\nFunc<int, int> fi = x => T.F(x);\nFunc<int, bool> pi = x => T.P(x);";
         }
 
         if (check.NullLink == ArgumentCheckCase.Root)
@@ -89,7 +89,7 @@ internal static class ArgumentCheckPrograms
     }
 
     private static string Variable(ArgumentCheckCase check, int link) =>
-        check.Operators[link] == 'W' ? "p" : check.ElementAt(link) == "int" && check.Generic ? "fi" : "f";
+        (check.Operators[link] == 'W' ? "p" : "f") + (check.ElementAt(link) == "int" && check.Generic ? "i" : string.Empty);
 
     private static string NullArgument(ArgumentCheckCase check, int link)
     {
