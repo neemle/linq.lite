@@ -3,7 +3,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
-internal sealed record CorpusEntry(string Name, string Source, string Arming, Situation Situation)
+internal sealed record CorpusEntry(string Name, IReadOnlyList<int>? Values, string Arming, Situation Situation)
 {
     public OperatorKind? NullLambda => Situation switch
     {
@@ -11,6 +11,17 @@ internal sealed record CorpusEntry(string Name, string Source, string Arming, Si
         Situation.NullSelector => OperatorKind.Select,
         _ => null,
     };
+
+    public string Source(RootKind root) => (root, Values) switch
+    {
+        (RootKind.Array, null) => "Trace.NullArray()!",
+        (RootKind.List, null) => "Trace.NullList()!",
+        (RootKind.Array, _) => Values.Count == 0 ? "new int[] { }" : "new int[] { " + Items(Values) + " }",
+        (RootKind.List, _) => Values.Count == 0 ? "new List<int>()" : "new List<int> { " + Items(Values) + " }",
+        _ => throw new NotSupportedException("No corpus root for " + root),
+    };
+
+    private static string Items(IEnumerable<int> values) => string.Join(", ", values.Select(value => value.ToString(CultureInfo.InvariantCulture)));
 }
 
 public static class Corpus
@@ -19,24 +30,18 @@ public static class Corpus
 
     internal static IReadOnlyList<CorpusEntry> Entries { get; } =
     [
-        new CorpusEntry("n0", ArrayLiteral([]), string.Empty, Situation.Empty),
-        new CorpusEntry("n1", ArrayLiteral(Values.Take(1)), string.Empty, Situation.One),
-        new CorpusEntry("n2", ArrayLiteral(Values.Take(2)), string.Empty, Situation.Many),
-        new CorpusEntry("n5", ArrayLiteral(Values), string.Empty, Situation.Many),
-        new CorpusEntry("throwPredicate", ArrayLiteral(Values), "predicateThrowsOn: 7", Situation.PredicateThrows),
-        new CorpusEntry("throwSelector", ArrayLiteral(Values), "selectorThrowsOn: -2", Situation.SelectorThrows),
-        new CorpusEntry("overflow", ArrayLiteral([int.MaxValue, 1]), string.Empty, Situation.Overflow),
-        new CorpusEntry("overflowSelect", ArrayLiteral([1073741825, 1073741825]), string.Empty, Situation.Overflow),
-        new CorpusEntry("nullSource", "Trace.NullArray()!", string.Empty, Situation.NullSource),
-        new CorpusEntry("nullPredicate", ArrayLiteral(Values), string.Empty, Situation.NullPredicate),
-        new CorpusEntry("nullSelector", ArrayLiteral(Values), string.Empty, Situation.NullSelector),
+        new CorpusEntry("n0", [], string.Empty, Situation.Empty),
+        new CorpusEntry("n1", [.. Values.Take(1)], string.Empty, Situation.One),
+        new CorpusEntry("n2", [.. Values.Take(2)], string.Empty, Situation.Many),
+        new CorpusEntry("n5", Values, string.Empty, Situation.Many),
+        new CorpusEntry("throwPredicate", Values, "predicateThrowsOn: 7", Situation.PredicateThrows),
+        new CorpusEntry("throwSelector", Values, "selectorThrowsOn: -2", Situation.SelectorThrows),
+        new CorpusEntry("overflow", [int.MaxValue, 1], string.Empty, Situation.Overflow),
+        new CorpusEntry("overflowSelect", [1073741825, 1073741825], string.Empty, Situation.Overflow),
+        new CorpusEntry("nullSource", null, string.Empty, Situation.NullSource),
+        new CorpusEntry("nullPredicate", Values, string.Empty, Situation.NullPredicate),
+        new CorpusEntry("nullSelector", Values, string.Empty, Situation.NullSelector),
     ];
 
     public static int EntryCount { get; } = Entries.Count;
-
-    private static string ArrayLiteral(IEnumerable<int> values)
-    {
-        var items = values.Select(value => value.ToString(CultureInfo.InvariantCulture)).ToList();
-        return items.Count == 0 ? "new int[] { }" : "new int[] { " + string.Join(", ", items) + " }";
-    }
 }

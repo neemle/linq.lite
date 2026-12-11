@@ -13,11 +13,21 @@ public static class UnitTable
 
     public static UnitState ArrayWhereSelect { get; } = new(UnitKind.ArrayWhereSelect, "ArrayWhereSelectIterator");
 
-    public static IReadOnlyList<UnitState> States { get; } = [ArrayRoot, ArrayWhere, ArraySelect, ArrayWhereSelect];
+    public static UnitState ListRoot { get; } = new(UnitKind.ListRoot, null);
+
+    public static UnitState ListWhere { get; } = new(UnitKind.ListWhere, "ListWhereIterator");
+
+    public static UnitState ListSelect { get; } = new(UnitKind.ListSelect, "ListSelectIterator");
+
+    public static UnitState ListWhereSelect { get; } = new(UnitKind.ListWhereSelect, "ListWhereSelectIterator");
+
+    public static IReadOnlyList<UnitState> States { get; } =
+        [ArrayRoot, ArrayWhere, ArraySelect, ArrayWhereSelect, ListRoot, ListWhere, ListSelect, ListWhereSelect];
 
     public static UnitState Start(RootKind root) => root switch
     {
         RootKind.Array => ArrayRoot,
+        RootKind.List => ListRoot,
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 

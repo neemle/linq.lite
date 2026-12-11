@@ -13,12 +13,12 @@ internal static class RequiredBranches
             var paths = StatePaths.From(start);
             foreach (var op in Enum.GetValues<OperatorKind>().Where(op => start.Next(op) is not null))
             {
-                branches.Add(Branches.NullSource(op));
+                branches.Add(Branches.NullSource(root, op));
             }
 
             foreach (var state in UnitTable.States.Where(paths.ContainsKey))
             {
-                AddArguments(branches, state, state == start);
+                AddArguments(branches, root, state, state == start);
                 AddTerminals(branches, state, paths[state]);
             }
         }
@@ -26,11 +26,11 @@ internal static class RequiredBranches
         return branches;
     }
 
-    private static void AddArguments(HashSet<string> branches, UnitState state, bool first)
+    private static void AddArguments(HashSet<string> branches, RootKind root, UnitState state, bool first)
     {
         foreach (var op in Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null))
         {
-            branches.Add(Branches.Argument(op, first));
+            branches.Add(Branches.Argument(root, op, first));
         }
     }
 

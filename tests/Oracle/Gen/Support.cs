@@ -20,6 +20,8 @@ internal static class Support
 
             public static int[]? NullArray() => null;
 
+            public static List<int>? NullList() => null;
+
             public static bool Pred(string tag, int x, bool answer)
             {
                 Calls.Add(FormattableString.Invariant($"{tag}({x})"));

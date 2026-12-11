@@ -33,5 +33,5 @@ internal static class FusedLoop
     }
 
     public static CsStatement Over(ChainShape shape, List<CsStatement> body) =>
-        Cs.ForEach(shape.Element(0), Item, Cs.Id("array"), Cs.Body([.. body]));
+        Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]));
 }

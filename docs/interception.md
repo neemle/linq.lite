@@ -45,7 +45,7 @@ The reasons are the names of the closed `RefusalReason` list, in the order `Plan
 
 - `QuerySyntax`: the chain starts from a query-syntax expression (alone, or with calls after it).
 - `ChainShapeNotSupported`: a conditional access, or a terminal that is continued with a member access.
-- `RootTypeNotSupported`: the root is not a single-dimension array `T[]` (an `IEnumerable<T>`, a `List<T>`, a parenthesised receiver, the result of `Distinct`, the static call form).
+- `RootTypeNotSupported`: the root is neither a single-dimension array `T[]` nor a `List<T>` whose static type is exactly that (an `IEnumerable<T>`, a type derived from `List<T>`, a parenthesised receiver, the result of `Distinct`, the static call form).
 - `LinkOutsideUnitTable`: a link is not in the unit table, and the failing link is named. This includes the indexed overloads, a terminal with arguments, a call that is not `Where`, `Select`, `Count`, `Sum` or `ToList` (`ToArray`, `Distinct`), and an operator the table has no unit for after the previous ones.
 - `NoTerminal`: the last link is Where or Select and nothing ends the chain.
 - `RootElementNotSupported`: the root element cannot be carried (tuple syntax, a multi-dimensional array).

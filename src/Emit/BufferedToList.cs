@@ -15,7 +15,7 @@ internal static class BufferedToList
         var resultType = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var list = Cs.Id(shape.Accumulator);
         var pool = ToListNames.SharedPool(element);
-        yield return Cs.Var(Buffer, pool.Member("Rent").Call(Cs.Id("array").Member("Length")));
+        yield return Cs.Var(Buffer, pool.Member("Rent").Call(Cs.Id(ChainShape.ItemsName).Member("Length")));
         yield return Cs.Var(Count, Cs.Literal(0));
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);

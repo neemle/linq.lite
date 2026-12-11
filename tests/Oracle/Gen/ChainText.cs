@@ -5,11 +5,14 @@ namespace LinqLite.Oracle;
 
 internal static class ChainText
 {
-    public static string Root(ChainSpec chain) => chain.Root switch
+    public static string RootType(ChainSpec chain) => chain.Root switch
     {
-        RootKind.Array => chain.Entry.Source,
+        RootKind.Array => "int[]",
+        RootKind.List => "List<int>",
         _ => throw new NotSupportedException("No corpus root for " + chain.Root),
     };
+
+    public static string Root(ChainSpec chain) => chain.Entry.Source(chain.Root);
 
     public static string Expression(ChainSpec chain)
     {

@@ -20,14 +20,14 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty);
         }
 
-        if (model.GetTypeInfo(walk.Root, cancellationToken).Type is not IArrayTypeSymbol { IsSZArray: true } root)
+        if (PlanRoot.Of(model.GetTypeInfo(walk.Root, cancellationToken).Type, model.Compilation) is not { } root)
         {
             return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
         }
 
-        var types = new List<ITypeSymbol> { root.ElementType };
+        var types = new List<ITypeSymbol> { root.Element };
         var stages = ImmutableArray.CreateBuilder<Stage>();
-        var element = TypeFormat.Text(root.ElementType);
+        var element = TypeFormat.Text(root.Element);
         for (var index = 0; index < walk.Links.Length - 1; index++)
         {
             var name = LinkName.Of(walk.Links[index]);
@@ -67,7 +67,7 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.TypeNotNameable, string.Empty);
         }
 
-        var plan = new ChainPlan(RootKind.Array, TypeFormat.Text(root.ElementType), new EquatableArray<Stage>(stages.ToImmutable()), terminal, new EquatableArray<TypeParameter>(parameters.Value));
+        var plan = new ChainPlan(root.Kind, TypeFormat.Text(root.Element), new EquatableArray<Stage>(stages.ToImmutable()), terminal, new EquatableArray<TypeParameter>(parameters.Value));
         var check = Emitter.Check(plan);
         return check.Accepted ? PlanAttempt.Accept(plan) : PlanAttempt.Refuse(check.Refusal!.Value, FailingLink(walk, check.FailingLink));
     }

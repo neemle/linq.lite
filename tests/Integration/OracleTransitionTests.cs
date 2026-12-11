@@ -11,15 +11,17 @@ public sealed class OracleTransitionTests
     private static IEnumerable<(string Id, string Method)> Methods(string source) =>
         source.Split("private static string C").Skip(1).Select(part => (part.Split("Trace.Record(\"")[1].Split('"')[0], part));
 
-    [Fact]
-    public void TheSelectAfterSelectRecordAtLengthFiveShowsTheComposedValues()
+    [Theory]
+    [InlineData("Array")]
+    [InlineData("List")]
+    public void TheSelectAfterSelectRecordAtLengthFiveShowsTheComposedValues(string root)
     {
         var result = Harness.Run(OracleProgram.Build().Source, GeneratorOff);
 
         Assert.Null(result.Failure);
-        var record = result.Output.Split(Environment.NewLine).Single(line => line.StartsWith("ArraySelect.Select.n5\t", StringComparison.Ordinal));
+        var record = result.Output.Split(Environment.NewLine).Single(line => line.StartsWith(root + "Select.Select.n5\t", StringComparison.Ordinal));
         Assert.Equal(
-            "ArraySelect.Select.n5\t[5,-5,13,-1,9]\tSelect0(3) Select1(6) Select0(-2) Select1(-4) Select0(7) Select1(14) Select0(0) Select1(0) Select0(5) Select1(10)",
+            root + "Select.Select.n5\t[5,-5,13,-1,9]\tSelect0(3) Select1(6) Select0(-2) Select1(-4) Select0(7) Select1(14) Select0(0) Select1(0) Select0(5) Select1(10)",
             record);
     }
 

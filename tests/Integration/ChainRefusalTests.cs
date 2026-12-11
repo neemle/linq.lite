@@ -13,7 +13,6 @@ public sealed class ChainRefusalTests
     public static TheoryData<string, string> NotInterceptable => new()
     {
         { "IEnumerable root", "IEnumerable<int> e = a; Console.WriteLine(e.Where(" + P + ").Count());" },
-        { "List root", "var l = a.ToList(); Console.WriteLine(l.Where(" + P + ").Count());" },
         { "Distinct link", "Console.WriteLine(a.Where(" + P + ").Distinct().Count());" },
         { "Distinct first", "Console.WriteLine(a.Distinct().Where(" + P + ").Count());" },
         { "no terminal", "var q = a.Where(" + P + ").Select(" + F + "); foreach (var v in q) Console.WriteLine(v);" },
@@ -84,6 +83,8 @@ public sealed class ChainRefusalTests
     [InlineData("(int Id, string Name)[] t = { (1, \"a\"), (2, \"b\") }; Console.WriteLine(t.Where(e => e.Id > 1).Select(e => e.Name.Length).Sum());")]
     [InlineData("int[][,] m = { new int[2, 2], new int[1, 1] }; Console.WriteLine(m.Where(e => e.Length > 1).Count());")]
     [InlineData("List<(int, int)>[] l = { new() { (1, 2) }, new() }; Console.WriteLine(l.Where(e => e.Count > 0).Count());")]
+    [InlineData("List<(int, string)> t = new() { (1, \"a\"), (2, \"b\") }; Console.WriteLine(t.Where(e => e.Item1 > 1).Count());")]
+    [InlineData("List<int[,]> m = new() { new int[2, 2], new int[1, 1] }; Console.WriteLine(m.Where(e => e.Length > 1).Count());")]
     public void RootElementThatRenderCannotCarryStaysOnSystemLinqAndNothingIsThrown(string statement)
     {
         var result = Parity.Untouched(ChainPrograms.Wrap(ChainPrograms.Array(1), statement));

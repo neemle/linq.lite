@@ -14,60 +14,74 @@ public sealed class OracleExceptionTests
         return result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).ToDictionary(line => line.Split('\t')[0], StringComparer.Ordinal);
     });
 
-    [Fact]
-    public void ThePredicateThatThrowsOnSevenRecordsItsCallsUpToAndIncludingTheThrowingCall()
+    [Theory]
+    [InlineData("Array")]
+    [InlineData("List")]
+    public void ThePredicateThatThrowsOnSevenRecordsItsCallsUpToAndIncludingTheThrowingCall(string root)
     {
         Assert.Equal(
-            "ArrayWhere.ToList.throwPredicate\t!System.InvalidOperationException\tWhere0(3) Where0(-2) Where0(7)",
-            Records.Value["ArrayWhere.ToList.throwPredicate"]);
+            root + "Where.ToList.throwPredicate\t!System.InvalidOperationException\tWhere0(3) Where0(-2) Where0(7)",
+            Records.Value[root + "Where.ToList.throwPredicate"]);
     }
 
-    [Fact]
-    public void TheSelectorThatThrowsOnMinusTwoRecordsItsCallsUpToAndIncludingTheThrowingCall()
+    [Theory]
+    [InlineData("Array")]
+    [InlineData("List")]
+    public void TheSelectorThatThrowsOnMinusTwoRecordsItsCallsUpToAndIncludingTheThrowingCall(string root)
     {
         Assert.Equal(
-            "ArraySelect.ToList.throwSelector\t!System.InvalidOperationException\tSelect0(3) Select0(-2)",
-            Records.Value["ArraySelect.ToList.throwSelector"]);
+            root + "Select.ToList.throwSelector\t!System.InvalidOperationException\tSelect0(3) Select0(-2)",
+            Records.Value[root + "Select.ToList.throwSelector"]);
     }
 
-    [Fact]
-    public void TheSumOfMaxValueAndOneRecordsTheOverflowAndBothPredicateCalls()
+    [Theory]
+    [InlineData("Array")]
+    [InlineData("List")]
+    public void TheSumOfMaxValueAndOneRecordsTheOverflowAndBothPredicateCalls(string root)
     {
         Assert.Equal(
-            "ArrayWhere.Sum.overflow\t!System.OverflowException\tWhere0(2147483647) Where0(1)",
-            Records.Value["ArrayWhere.Sum.overflow"]);
+            root + "Where.Sum.overflow\t!System.OverflowException\tWhere0(2147483647) Where0(1)",
+            Records.Value[root + "Where.Sum.overflow"]);
     }
 
-    [Fact]
-    public void TheNullSourceRecordsTheArgumentNullExceptionWithItsParamNameAndNoCalls()
+    [Theory]
+    [InlineData("Array")]
+    [InlineData("List")]
+    public void TheNullSourceRecordsTheArgumentNullExceptionWithItsParamNameAndNoCalls(string root)
     {
         Assert.Equal(
-            "ArrayWhere.Count.nullSource\t!System.ArgumentNullException(source)\t",
-            Records.Value["ArrayWhere.Count.nullSource"]);
+            root + "Where.Count.nullSource\t!System.ArgumentNullException(source)\t",
+            Records.Value[root + "Where.Count.nullSource"]);
     }
 
-    [Fact]
-    public void ANullPredicateRecordsTheArgumentNullExceptionWithItsParamNameAndNoCalls()
+    [Theory]
+    [InlineData("Array")]
+    [InlineData("List")]
+    public void ANullPredicateRecordsTheArgumentNullExceptionWithItsParamNameAndNoCalls(string root)
     {
         Assert.Equal(
-            "ArrayRoot.Where.nullPredicate\t!System.ArgumentNullException(predicate)\t",
-            Records.Value["ArrayRoot.Where.nullPredicate"]);
+            root + "Root.Where.nullPredicate\t!System.ArgumentNullException(predicate)\t",
+            Records.Value[root + "Root.Where.nullPredicate"]);
     }
 
-    [Fact]
-    public void ANullSelectorBehindAPredicateRecordsTheArgumentNullExceptionWithItsParamNameAndNoCalls()
+    [Theory]
+    [InlineData("Array")]
+    [InlineData("List")]
+    public void ANullSelectorBehindAPredicateRecordsTheArgumentNullExceptionWithItsParamNameAndNoCalls(string root)
     {
         Assert.Equal(
-            "ArrayWhere.Select.nullSelector\t!System.ArgumentNullException(selector)\t",
-            Records.Value["ArrayWhere.Select.nullSelector"]);
+            root + "Where.Select.nullSelector\t!System.ArgumentNullException(selector)\t",
+            Records.Value[root + "Where.Select.nullSelector"]);
     }
 
-    [Fact]
-    public void TheSumOfSelectedValuesThatOverflowRecordsTheOverflowAndBothSelectorCalls()
+    [Theory]
+    [InlineData("Array")]
+    [InlineData("List")]
+    public void TheSumOfSelectedValuesThatOverflowRecordsTheOverflowAndBothSelectorCalls(string root)
     {
         Assert.Equal(
-            "ArraySelect.Sum.overflowSelect\t!System.OverflowException\tSelect0(1073741825) Select0(1073741825)",
-            Records.Value["ArraySelect.Sum.overflowSelect"]);
+            root + "Select.Sum.overflowSelect\t!System.OverflowException\tSelect0(1073741825) Select0(1073741825)",
+            Records.Value[root + "Select.Sum.overflowSelect"]);
     }
 
     [Fact]
