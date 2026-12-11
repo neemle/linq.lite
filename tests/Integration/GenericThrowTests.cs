@@ -21,9 +21,24 @@ public sealed class GenericThrowTests
 
     private static readonly GenericThrowCase[] All =
     [
-        new("overflow-sum", "int", "a.Select(f).Select(g).Sum()", "x => Calls.Tick(int.MaxValue / 2)", "x => Calls.Tick(x + 1)"),
-        new("first-selector-throws", "int", "a.Select(f).Select(g).Count()", "x => Calls.Tick(Calls.Throw(x, 3))", "x => Calls.Tick(x)"),
-        new("second-selector-throws", "int", "a.Select(f).Select(g).Sum()", "x => Calls.Tick(x)", "x => Calls.Tick(Calls.Throw(x, 4))"),
+        new(
+            "overflow-sum",
+            "int",
+            "a.Select(f).Select(g).Sum()",
+            "x => Calls.Tick(int.MaxValue / 2)",
+            "x => Calls.Tick(x + 1)"),
+        new(
+            "first-selector-throws",
+            "int",
+            "a.Select(f).Select(g).Count()",
+            "x => Calls.Tick(Calls.Throw(x, 3))",
+            "x => Calls.Tick(x)"),
+        new(
+            "second-selector-throws",
+            "int",
+            "a.Select(f).Select(g).Sum()",
+            "x => Calls.Tick(x)",
+            "x => Calls.Tick(Calls.Throw(x, 4))"),
         new(
             "buffered-to-list-throws",
             "List<int>",
