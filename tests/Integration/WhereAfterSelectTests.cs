@@ -57,9 +57,20 @@ public sealed class WhereAfterSelectTests
         {
         """ + "    private const int Mode = " + mode + ";\n" + """
             public static bool P(int x) { Console.WriteLine("p" + x); return x != 2; }
-            public static bool Q(int x) { Console.WriteLine("q" + x); if (Mode == 2 && x == 9) throw new InvalidOperationException("q9"); return x > 3; }
+            public static bool Q(int x)
+            {
+                Console.WriteLine("q" + x);
+                if (Mode == 2 && x == 9) throw new InvalidOperationException("q9");
+                return x > 3;
+            }
+
             public static bool R(int x) { Console.WriteLine("r" + x); return x % 2 == 1; }
-            public static int F(int x) { Console.WriteLine("f" + x); if (Mode == 1 && x == 3) throw new InvalidOperationException("f3"); return x * 3; }
+            public static int F(int x)
+            {
+                Console.WriteLine("f" + x);
+                if (Mode == 1 && x == 3) throw new InvalidOperationException("f3");
+                return x * 3;
+            }
             public static int G(int x) { Console.WriteLine("g" + x); return x + 1; }
         }
         """;

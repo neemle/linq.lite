@@ -34,8 +34,10 @@ internal static class ChainPrograms
         "WhereWhereCount" => "Console.WriteLine(a.Where(x => T.P(x)).Where(x => T.Q(x)).Count());",
         "SelectWhereCount" => "Console.WriteLine(a.Select(x => T.F(x)).Where(x => T.Q(x)).Count());",
         "SelectWhereSum" => "Console.WriteLine(a.Select(x => T.F(x)).Where(x => T.Q(x)).Sum());",
-        "WhereSelectWhereCount" => "Console.WriteLine(a.Where(x => T.P(x)).Select(x => T.F(x)).Where(x => T.Q(x)).Count());",
-        "SelectWhereSelectSum" => "Console.WriteLine(a.Select(x => T.F(x)).Where(x => T.Q(x)).Select(x => T.F(x)).Sum());",
+        "WhereSelectWhereCount" =>
+            "Console.WriteLine(a.Where(x => T.P(x)).Select(x => T.F(x)).Where(x => T.Q(x)).Count());",
+        "SelectWhereSelectSum" =>
+            "Console.WriteLine(a.Select(x => T.F(x)).Where(x => T.Q(x)).Select(x => T.F(x)).Sum());",
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 

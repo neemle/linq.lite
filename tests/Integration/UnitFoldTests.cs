@@ -187,7 +187,8 @@ public sealed class UnitFoldTests
             queue.Dequeue();
         }
 
-        Assert.Equal(UnitTable.States.Where(state => state.Name.StartsWith(family, StringComparison.Ordinal)), reached.OrderBy(state => state.Kind));
+        var own = UnitTable.States.Where(state => state.Name.StartsWith(family, StringComparison.Ordinal));
+        Assert.Equal(own, reached.OrderBy(state => state.Kind));
     }
 
     [Fact]

@@ -49,11 +49,13 @@ internal static class ListChainPrograms
         "WhereSelectToList" => "Console.WriteLine(string.Join(\",\", a.Where(x => T.P(x)).Select(x => T.F(x)).ToList()));",
         "SelectWhereCount" => "Console.WriteLine(a.Select(x => T.F(x)).Where(x => T.Q(x)).Count());",
         "SelectWhereSum" => "Console.WriteLine(a.Select(x => T.F(x)).Where(x => T.Q(x)).Sum());",
-        "SelectWhereToList" => "Console.WriteLine(string.Join(\",\", a.Select(x => T.F(x)).Where(x => T.Q(x)).ToList()));",
+        "SelectWhereToList" =>
+            "Console.WriteLine(string.Join(\",\", a.Select(x => T.F(x)).Where(x => T.Q(x)).ToList()));",
         "WhereSelectWhereCount" =>
             "Console.WriteLine(a.Where(x => T.P(x)).Select(x => T.F(x)).Where(x => T.Q(x)).Count());",
         "SelectWhereSelectToList" =>
-            "Console.WriteLine(string.Join(\",\", a.Select(x => T.F(x)).Where(x => T.Q(x)).Select(x => T.F(x)).ToList()));",
+            "Console.WriteLine(string.Join(\",\", "
+            + "a.Select(x => T.F(x)).Where(x => T.Q(x)).Select(x => T.F(x)).ToList()));",
         "WhereSelectWhereSelectSum" =>
             "Console.WriteLine(a.Where(x => T.P(x)).Select(x => T.F(x)).Where(x => T.Q(x)).Select(x => T.F(x)).Sum());",
         _ => throw new ArgumentOutOfRangeException(nameof(name)),

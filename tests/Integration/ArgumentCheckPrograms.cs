@@ -89,7 +89,8 @@ internal static class ArgumentCheckPrograms
     }
 
     private static string Variable(ArgumentCheckCase check, int link) =>
-        (check.Operators[link] == 'W' ? "p" : "f") + (check.ElementAt(link) == "int" && check.Generic ? "i" : string.Empty);
+        (check.Operators[link] == 'W' ? "p" : "f")
+        + (check.ElementAt(link) == "int" && check.Generic ? "i" : string.Empty);
 
     private static string NullArgument(ArgumentCheckCase check, int link)
     {
