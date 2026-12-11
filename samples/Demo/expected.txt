@@ -47,3 +47,14 @@ generic-select-select-sum: 176
 generic-string-select-select-count: 5
 generic-list-select-select-count: 11
 generic-where-select-select-tolist: [20,30,20] count 3
+generic-type-select-sum: 88
+generic-type-string-where-count: 3
+generic-type-list-where-select-sum: 80
+generic-type-string-list-select-tolist: [1,2,3,2,1] count 5
+generic-struct-select-sum: 88
+generic-struct-list-where-select-tolist: [6,8,10,18,12,10,6,10] count 8
+generic-comparable-where-count: 99
+generic-comparable-string-select-sum: 5
+generic-capture-string-select-tolist: [11,12,13,12,11] count 5
+generic-capture-where-count: 8
+generic-capture-list-select-sum: 99
