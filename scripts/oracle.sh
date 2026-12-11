@@ -18,8 +18,9 @@ oracle() {
 oracle off false
 oracle on true
 report=$work/on/report.sarif
+[ -s "$report" ] || { echo "on: the build wrote no report at $report, check that ErrorLog is set and the report diagnostics are enabled" >&2; exit 1; }
 listed=$(grep -c '"ruleId": "LQL0001"' "$report" || true) refusals=$(grep -c '"ruleId": "LQL0002"' "$report" || true)
-links=$(grep -o '"message": "Intercepted [A-Za-z.]*' "$report" | awk '{ n += split($3, p, ".") } END { print n + 0 }')
+links=$( { grep -o '"message": "Intercepted [A-Za-z.]*' "$report" || true; } | awk '{ n += split($3, p, ".") } END { print n + 0 }')
 if [ "$listed" -ne "$intercepted" ] || [ "$refusals" -ne "$refused" ] || [ "$links" -ne "$interceptors" ]; then
   echo "on: the report lists $listed intercepted chains with $links links and $refusals refused, the table expects $intercepted with $interceptors and $refused" >&2
   grep -o '"message": "Refused .*' "$report" | sort | uniq -c >&2 || true
