@@ -12,7 +12,7 @@ public sealed record OracleProgram(
     IReadOnlyList<string> Refusals,
     int Records)
 {
-    public static OracleProgram Build() => Build(Sampling.Cap);
+    public static OracleProgram Build() => Build(OracleSet.Default);
 
     public static OracleProgram Build(int cap) => Build(OracleSet.Of(cap, []));
 
@@ -46,8 +46,8 @@ public sealed record OracleProgram(
         }
 
         var sites = chains.SelectMany(chain => chain.Sites).ToList();
-        var accepted = sites.Where(site => site.Fold.Accepted).ToList();
-        var interceptors = accepted.Sum(site => site.Operators.Count + 1);
+        var accepted = sites.Where(site => site.Accepted).ToList();
+        var interceptors = accepted.Sum(site => site.Operators + 1);
         return new OracleProgram(
             source,
             sites.Count,
@@ -67,9 +67,9 @@ public sealed record OracleProgram(
         return lines;
     }
 
-    private static List<string> RefusalLines(IReadOnlyList<Shape> sites) => sites
-        .Where(site => !site.Fold.Accepted)
-        .GroupBy(site => site.Fold.Refusal + " " + site.Text + " " + site.LinkName(site.Fold.FailingLink))
+    private static List<string> RefusalLines(IReadOnlyList<Site> sites) => sites
+        .Where(site => !site.Accepted)
+        .GroupBy(site => site.Refusal + " " + site.Text + " " + site.LinkText)
         .Select(group => group.Key + " " + group.Count())
         .Order(StringComparer.Ordinal)
         .ToList();

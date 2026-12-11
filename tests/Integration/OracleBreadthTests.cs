@@ -7,7 +7,11 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleBreadthTests
 {
+    private const int Exhaustive = 10_000;
+
     private static readonly OracleProgram Program = OracleProgram.Build();
+
+    private static readonly OracleProgram Everything = OracleProgram.Build(Exhaustive);
 
     private static readonly string[] Terminals = ["Count", "Sum", "ToList"];
 
@@ -27,7 +31,7 @@ public sealed class OracleBreadthTests
 
     private static bool IsRefused(string chain) => chain.Contains("Select.Where", StringComparison.Ordinal);
 
-    private static IEnumerable<string> ShapesOf(string family) => Program.Source
+    private static IEnumerable<string> ShapesOf(string family) => Everything.Source
         .Split("Trace.Record(\"").Skip(1)
         .Select(part => part.Split('"')[0])
         .Where(id => id.StartsWith(family + ".", StringComparison.Ordinal))
@@ -36,12 +40,18 @@ public sealed class OracleBreadthTests
 
     private static int Count(string line) => int.Parse(line.Split(' ')[^1], CultureInfo.InvariantCulture);
 
+    private static string Mode(string family, string mode, int picked, int total, int cap) =>
+        "mode: " + family + " " + mode + " " + picked + " of " + total
+        + " (cap " + cap + ", seed " + Sampling.Seed + ")";
+
     [Fact]
     public void TheModeLinesNameTheFamilyTheModeTheNumberTheCapAndTheNamedSeed()
     {
-        Assert.Contains("mode: Length3 all 46 of 46 (cap 500, seed " + Sampling.Seed + ")", Program.Modes);
-        Assert.Contains("mode: Length4 all 96 of 96 (cap 500, seed " + Sampling.Seed + ")", Program.Modes);
-        Assert.Contains("mode: Bare all 6 of 6 (cap 500, seed " + Sampling.Seed + ")", Program.Modes);
+        Assert.Contains(Mode("Length3", "sample", FamilyCaps.Length3, 46, FamilyCaps.Length3), Program.Modes);
+        Assert.Contains(Mode("Length4", "sample", FamilyCaps.Length4, 96, FamilyCaps.Length4), Program.Modes);
+        Assert.Contains("mode: Bare all 6 of 6 (fixed set)", Program.Modes);
+        Assert.Contains(Mode("Length3", "all", 46, 46, Exhaustive), Everything.Modes);
+        Assert.Contains(Mode("Length4", "all", 96, 96, Exhaustive), Everything.Modes);
     }
 
     [Fact]
@@ -71,7 +81,7 @@ public sealed class OracleBreadthTests
         foreach (var chain in Chains(3).Concat(Chains(4)))
         {
             var line = "LinkOutsideUnitTable " + chain + " Where " + perShape;
-            Assert.Equal(IsRefused(chain), Program.Refusals.Contains(line));
+            Assert.Equal(IsRefused(chain), Everything.Refusals.Contains(line));
         }
     }
 
@@ -98,25 +108,27 @@ public sealed class OracleBreadthTests
     public void ThePickKeepsEverythingWhileTheCapIsNotExceededAndASortedSubsetOfTheCapOtherwise()
     {
         var items = Enumerable.Range(0, 600).ToList();
+        const int cap = 500;
 
         Assert.Equal(items, Sampling.Pick(items, 600, Sampling.Seed));
-        var picked = Sampling.Pick(items, Sampling.Cap, Sampling.Seed);
-        Assert.Equal(Sampling.Cap, picked.Count);
-        Assert.Equal(Sampling.Cap, picked.Distinct().Count());
+        var picked = Sampling.Pick(items, cap, Sampling.Seed);
+        Assert.Equal(cap, picked.Count);
+        Assert.Equal(cap, picked.Distinct().Count());
         Assert.Equal(picked.Order().ToList(), picked);
-        Assert.Equal(picked, Sampling.Pick(items, Sampling.Cap, Sampling.Seed));
-        Assert.NotEqual(picked, Sampling.Pick(items, Sampling.Cap, Sampling.Seed + 1));
+        Assert.Equal(picked, Sampling.Pick(items, cap, Sampling.Seed));
+        Assert.NotEqual(picked, Sampling.Pick(items, cap, Sampling.Seed + 1));
     }
 
     [Fact]
     public void ACapBelowTheCountSwitchesTheFamiliesToTheSampleModeAndTheSourceStaysIdentical()
     {
-        var first = OracleProgram.Build(20);
-        var second = OracleProgram.Build(20);
+        var first = OracleProgram.Build(10);
+        var second = OracleProgram.Build(10);
 
-        Assert.Contains("mode: Length3 sample 20 of 46 (cap 20, seed " + Sampling.Seed + ")", first.Modes);
-        Assert.Contains("mode: Length4 sample 20 of 96 (cap 20, seed " + Sampling.Seed + ")", first.Modes);
-        Assert.Contains("mode: Bare all 6 of 6 (cap 20, seed " + Sampling.Seed + ")", first.Modes);
+        Assert.Contains(Mode("Length3", "sample", 10, 46, 10), first.Modes);
+        Assert.Contains(Mode("Length4", "sample", 10, 96, 10), first.Modes);
+        Assert.Contains(Mode("Length5", "sample", 10, 192, 10), first.Modes);
+        Assert.Contains("mode: Bare all 6 of 6 (fixed set)", first.Modes);
         Assert.Equal(first.Source, second.Source);
         Assert.True(first.Chains < Program.Chains);
         Assert.Equal(first.Chains, first.Intercepted + first.Refused);
@@ -125,16 +137,19 @@ public sealed class OracleBreadthTests
     [Fact]
     public void ADroppedCorpusEntryUncoversTheShapesOfEveryFamilyOverThatSource()
     {
-        var uncovered = Coverage.Uncovered(["n0"]);
+        var uncovered = Coverage.Uncovered(["n0"], Exhaustive);
 
         Assert.Contains("Length4 chain Where.Select.Select.Select.Count of the Array root over Empty", uncovered);
         Assert.Contains("Length3 chain Select.Select.Select.Sum of the List root over Empty", uncovered);
+        Assert.Contains(
+            "Length5 chain Where.Where.Select.Select.Select.Count of the Array root over Empty",
+            uncovered);
     }
 
     [Fact]
     public void TheRequiredBranchesNameTheRefusalOfEverySelectThenWhereShapeAndOfEveryBareTerminal()
     {
-        var required = Coverage.Required();
+        var required = Coverage.Required(Exhaustive);
 
         Assert.Contains("refused chain Select.Where.Select.Count of the Array root: LinkOutsideUnitTable at link Where", required);
         Assert.Contains("refused chain Where.Select.Where.Select.ToList of the List root: LinkOutsideUnitTable at link Where", required);
@@ -150,6 +165,8 @@ public sealed class OracleBreadthTests
         var code = Cli.Run([Path.Combine(Path.GetTempPath(), "linqlite-never-written.cs")], output, ["n2", "n5"]);
 
         Assert.Equal(1, code);
-        Assert.Contains("coverage: uncovered Length4 chain Where.Where.Select.Select.Sum of the Array root over Many", output.ToString(), StringComparison.Ordinal);
+        Assert.Matches(
+            @"coverage: uncovered Length4 chain [A-Za-z.]+ of the (Array|List) root over Many",
+            output.ToString());
     }
 }

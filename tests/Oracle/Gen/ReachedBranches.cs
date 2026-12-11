@@ -46,12 +46,12 @@ internal static class ReachedBranches
 
     private static void AddFamily(HashSet<string> branches, ChainSpec chain)
     {
-        foreach (var site in chain.Sites.Where(site => !site.Fold.Accepted))
+        foreach (var site in chain.Sites.Where(site => !site.Accepted))
         {
-            branches.Add(Branches.Refused(site, site.Fold));
+            branches.Add(Branches.Refused(site));
         }
 
-        if (!chain.Fold.Accepted)
+        if (!chain.Accepted)
         {
             return;
         }

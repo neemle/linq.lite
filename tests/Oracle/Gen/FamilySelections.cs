@@ -21,25 +21,40 @@ internal static class FamilySelections
         ([OperatorKind.Where, OperatorKind.Select], TerminalKind.ToList),
     ];
 
-    public static IReadOnlyList<FamilySelection> All(int cap, IReadOnlyList<Shape> table)
+    public static IReadOnlyList<FamilySelection> All(IReadOnlyList<Shape> table, int? cap = null)
     {
         var distinct = table.DistinctBy(shape => shape.Key).ToList();
         return
         [
-            Select(ChainFamily.Length3, Space(3, table), cap),
-            Select(ChainFamily.Length4, Space(4, table), cap),
-            Select(ChainFamily.Bare, Space(0, table), cap),
-            Select(ChainFamily.Typed, Typed(distinct), cap),
-            Select(ChainFamily.Cycle, Cycle(distinct), cap),
-            Select(ChainFamily.Twice, Scenario(outer => true, false), cap),
-            Select(ChainFamily.Nested, Scenario(outer => true, true), cap),
-            Select(ChainFamily.Recursive, Scenario(outer => true, false), cap),
-            Select(ChainFamily.Configuring, Scenario(outer => outer.Operators.Length >= 2, false), cap),
+            Sampled(ChainFamily.Length3, Space(3, table), cap ?? FamilyCaps.Length3, ByReach),
+            Sampled(ChainFamily.Length4, Space(4, table), cap ?? FamilyCaps.Length4, ByReach),
+            Sampled(ChainFamily.Length5, Space(5, table), cap ?? FamilyCaps.Length5, ByReach),
+            Fixed(ChainFamily.Bare, Space(0, table)),
+            Sampled(ChainFamily.Typed, Typed(distinct), cap ?? FamilyCaps.Typed, ByElement),
+            Sampled(ChainFamily.Cycle, Cycle(distinct), cap ?? FamilyCaps.Cycle, ByElement),
+            Fixed(ChainFamily.Distinct, OutsideShapes.Distinct()),
+            Fixed(ChainFamily.ToArray, OutsideShapes.ToArray()),
+            Fixed(ChainFamily.Twice, Scenario(outer => true, false)),
+            Fixed(ChainFamily.Nested, Scenario(outer => true, true)),
+            Fixed(ChainFamily.Recursive, Scenario(outer => true, false)),
+            Fixed(ChainFamily.Configuring, Scenario(outer => outer.Operators.Length >= 2, false)),
         ];
     }
 
-    private static FamilySelection Select(ChainFamily family, IReadOnlyList<Shape> space, int cap) =>
-        new(family, space.Count, cap, Sampling.Pick(space, cap, Sampling.Seed));
+    private static FamilySelection Sampled<TKey>(
+        ChainFamily family,
+        IReadOnlyList<Shape> space,
+        int cap,
+        Func<Shape, TKey> stratum)
+        where TKey : notnull =>
+        new(family, space.Count, cap, Sampling.Stratified(space, stratum, cap, Sampling.Seed));
+
+    private static (RootKind, bool) ByReach(Shape shape) => (shape.Root, shape.Accepted);
+
+    private static (RootKind, Domain) ByElement(Shape shape) => (shape.Root, shape.At(0));
+
+    private static FamilySelection Fixed(ChainFamily family, IReadOnlyList<Shape> space) =>
+        new(family, space.Count, null, space);
 
     private static List<Shape> Typed(IReadOnlyList<Shape> table) =>
     [

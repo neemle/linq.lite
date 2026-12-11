@@ -27,7 +27,7 @@ if [ "$listed" -ne "$intercepted" ] || [ "$refusals" -ne "$refused" ] || [ "$lin
   exit 1
 fi
 expected=$(printf '%s\n' "$gen" | sed -n 's/^refused //p' | LC_ALL=C sort)
-actual=$( { grep -o '"message": "Refused \[[A-Za-z]*\] [A-Za-z.]* at link [A-Za-z]*' "$report" || true; } | sed 's/.*Refused \[\([A-Za-z]*\)\] \([A-Za-z.]*\) at link \([A-Za-z]*\)/\1 \2 \3/' | LC_ALL=C sort | uniq -c | awk '{ print $2 " " $3 " " $4 " " $1 }' | LC_ALL=C sort)
+actual=$( { grep -oE '"message": "Refused \[[A-Za-z]*\] [A-Za-z.]*( at link [A-Za-z]*)?' "$report" || true; } | sed -E 's/.*Refused \[([A-Za-z]*)\] ([A-Za-z.]*)( at link ([A-Za-z]*))?$/\1 \2 \4/; s/ $/ -/' | LC_ALL=C sort | uniq -c | awk '{ print $2 " " $3 " " $4 " " $1 }' | LC_ALL=C sort)
 if [ "$expected" != "$actual" ]; then
   echo "on: the refused chains of the report differ from the generator expectation (reason, chain, link, count)" >&2
   diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") >&2 || true

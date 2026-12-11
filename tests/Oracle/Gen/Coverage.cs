@@ -2,12 +2,9 @@ namespace LinqLite.Oracle;
 
 public static class Coverage
 {
-    public static IReadOnlyList<string> Required() => Required(OracleSet.Default);
+    public static IReadOnlyList<string> Required(int? cap = null) => Required(OracleSet.Of(cap, []));
 
-    public static IReadOnlyList<string> Uncovered(IEnumerable<string> droppedEntries) =>
-        Uncovered(droppedEntries, Sampling.Cap);
-
-    public static IReadOnlyList<string> Uncovered(IEnumerable<string> droppedEntries, int cap)
+    public static IReadOnlyList<string> Uncovered(IEnumerable<string> droppedEntries, int? cap = null)
     {
         var set = OracleSet.Of(cap, droppedEntries);
         var required = Required(OracleSet.Of(cap, []));
