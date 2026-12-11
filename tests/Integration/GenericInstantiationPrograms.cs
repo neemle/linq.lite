@@ -67,18 +67,7 @@ internal static class GenericInstantiationPrograms
         + "    + G.Pairs(strings, so, to);\n"
         + "long sink = 0;\n"
         + "for (var n = 0; n < 500; n++) sink += Round();\n"
-        + "var worsts = new long[3];\nvar totals = new long[3];\n"
-        + "for (var pass = 0; pass < 3; pass++)\n{\n"
-        + "    for (var n = 0; n < 1000; n++)\n    {\n"
-        + "        var before = GC.GetAllocatedBytesForCurrentThread();\n"
-        + "        sink += Round();\n"
-        + "        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;\n"
-        + "        totals[pass] += bytes;\n"
-        + "        if (bytes > worsts[pass]) worsts[pass] = bytes;\n"
-        + "    }\n"
-        + "}\n"
-        + "Array.Sort(worsts);\nArray.Sort(totals);\n"
-        + "Console.WriteLine(worsts[1] + \" \" + totals[1]);\n\n" + Methods;
+        + GenericPrograms.MeasureLoop("sink += Round();") + Methods;
 
     public static string Nested() =>
         Header + Calls + "\n"
