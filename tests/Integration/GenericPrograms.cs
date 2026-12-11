@@ -30,7 +30,8 @@ internal static class GenericPrograms
 
     public static string Allocation(GenericShape shape, GenericElement element, bool overList, bool generic)
     {
-        var call = "G.Run" + (generic ? element.Arguments(shape) : string.Empty) + "(a, p, g, i" + Extra(shape) + ");\n";
+        var arguments = generic ? element.Arguments(shape) : string.Empty;
+        var call = "G.Run" + arguments + "(a, p, g, i" + Extra(shape) + ");\n";
         return Header + element.Declaration(overList, 20) + "\n"
         + Delegates(element, shape) + "\n"
         + "for (var n = 0; n < 500; n++) " + call
@@ -56,7 +57,8 @@ internal static class GenericPrograms
             + (control is null ? shape.TypeParameters : string.Empty) + "("
             + (overList ? "List<@E>" : "@E[]") + " a, " + shape.Parameters + ")\n"
             + "        => " + shape.Chain + "." + shape.Terminal + "();\n}\n";
-        return text.Replace("@E", element, StringComparison.Ordinal).Replace("@U", control is null ? "U" : "string", StringComparison.Ordinal);
+        var other = control is null ? "U" : "string";
+        return text.Replace("@E", element, StringComparison.Ordinal).Replace("@U", other, StringComparison.Ordinal);
     }
 
     private static string Delegates(GenericElement element, GenericShape shape) =>

@@ -47,7 +47,8 @@ internal static class StageBuilder
         }
 
         var chain = Cs.Id(Chain);
-        yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), NodeFactory.Cast(shape.Root, Cs.Id("source"))));
+        var root = NodeFactory.Cast(shape.Root, Cs.Id("source"));
+        yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), root));
         yield return Store(shape, 0, argument);
         yield return Cs.Return(chain);
     }
@@ -73,10 +74,12 @@ internal static class StageBuilder
             yield return statement;
         }
 
-        yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), source.Member(ChainShape.SourceFieldName)));
+        var from = source.Member(ChainShape.SourceFieldName);
+        yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), from));
         for (var copied = 0; copied < stage; copied++)
         {
-            yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(copied)), source.Member(prefix.Field(copied))));
+            var field = source.Member(prefix.Field(copied));
+            yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(copied)), field));
         }
 
         yield return Store(shape, stage, argument);
@@ -90,7 +93,8 @@ internal static class StageBuilder
 
     private static IEnumerable<CsStatement> Acquire(ChainShape shape)
     {
-        yield return Cs.Local(shape.Carrier, Chain, Cs.Binary(CsOperator.Coalesce, shape.FreeSlot, NodeFactory.New(shape.Carrier)));
+        var created = NodeFactory.New(shape.Carrier);
+        yield return Cs.Local(shape.Carrier, Chain, Cs.Binary(CsOperator.Coalesce, shape.FreeSlot, created));
         yield return Cs.Statement(Cs.Assign(shape.FreeSlot, Cs.Literal(null)));
     }
 

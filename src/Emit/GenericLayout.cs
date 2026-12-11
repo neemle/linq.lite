@@ -43,7 +43,12 @@ internal static class GenericLayout
         };
         var selects = stages.Count(stage => stage.Operator == OperatorKind.Select);
         return selects == 0
-            ? new ChainShape(positional) { Parameters = [Parameter(0)], Implemented = [Parameter(0)], Signatures = signatures }
+            ? new ChainShape(positional)
+            {
+                Parameters = [Parameter(0)],
+                Implemented = [Parameter(0)],
+                Signatures = signatures,
+            }
             : Selected(positional, signatures, parameters);
     }
 

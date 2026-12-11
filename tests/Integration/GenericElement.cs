@@ -16,7 +16,8 @@ internal sealed record GenericElement(
     public string Arguments(GenericShape shape) =>
         Covariant ? (shape.Second ? "<object, string>" : "<object>") : string.Empty;
 
-    public IEnumerable<string> Take(int length) => Enumerable.Range(0, length).Select(index => Values[index % Values.Length]);
+    public IEnumerable<string> Take(int length) =>
+        Enumerable.Range(0, length).Select(index => Values[index % Values.Length]);
 
     public string Declaration(bool overList, int length)
     {

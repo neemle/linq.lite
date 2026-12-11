@@ -13,6 +13,9 @@ List<int> hundredList = [.. hundred];
 var step = 0;
 Func<int, bool> big = x => x > 2;
 Func<int, int> twice = x => x * 2;
+string[] words = ["a", "bb", "ccc", "dd", "e"];
+Func<string, int> len = s => s.Length;
+Func<string, bool> longer = s => s.Length > 1;
 
 Scenario[] scenarios =
 [
@@ -51,6 +54,15 @@ Scenario[] scenarios =
     new("refused-select-where-count", Gate.Info, () => data.Select(x => x * 2).Where(x => x > 6).Count()),
     new("refused-list-select-where-count", Gate.Info, () => list.Select(x => x * 2).Where(x => x > 6).Count()),
     new("refused-where-select-sum-long", Gate.Info, () => data.Where(x => x > 2).Select(x => (long)x).Sum()),
+    new("generic-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f) => a.Select(f).Sum(); return S(data, twice); }),
+    new("generic-string-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f) => a.Select(f).Sum(); return S(words, len); }),
+    new("generic-where-select-count", Gate.Zero, () => { static int C<T>(T[] a, Func<T,bool> p, Func<T,T> f) => a.Where(p).Select(f).Count(); return C(data, big, twice); }),
+    new("generic-list-where-select-sum", Gate.Zero, () => { static int S<T>(List<T> a, Func<T,bool> p, Func<T,int> f) => a.Where(p).Select(f).Sum(); return S(list, big, twice); }),
+    new("generic-string-where-count", Gate.Zero, () => { static int C<T>(T[] a, Func<T,bool> p) => a.Where(p).Count(); return C(words, longer); }),
+    new("generic-select-tolist", Gate.NoMore, Items: () => { static List<U> M<T,U>(T[] a, Func<T,U> f) => a.Select(f).ToList(); return M(words, len); }, Capacity: false),
+    new("generic-where-select-tolist", Gate.NoMore, Items: () => { static List<U> M<T,U>(T[] a, Func<T,bool> p, Func<T,U> f) => a.Where(p).Select(f).ToList(); return M(words, longer, len); }, Capacity: false),
+    new("generic-closure-select-sum", Gate.Info, () => { static int S<T>(T[] a, Func<T,int> f) => a.Select(f).Sum(); return S(data, x => x + limit); }),
+    new("refused-generic-select-select-count", Gate.Info, () => { static int C<T>(T[] a, Func<T,T> f) => a.Select(f).Select(f).Count(); return C(data, twice); }),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);

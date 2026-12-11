@@ -13,7 +13,8 @@ internal static class ArgumentCheckPrograms
             text.AppendLine(check.RootType + " a = " + check.RootValue + ";");
             text.AppendLine("G.Run(a, null!, args.Length);\n");
             text.AppendLine("static class G\n{");
-            text.AppendLine("public static void Run<E>(" + check.ParameterType + " a, " + check.ParameterType + " none, int bias)\n{");
+            var parameters = check.ParameterType + " a, " + check.ParameterType + " none, int bias";
+            text.AppendLine("public static void Run<E>(" + parameters + ")\n{");
         }
         else
         {
@@ -115,12 +116,33 @@ internal static class ArgumentCheckPrograms
     public const string GenericTracing = """
         static class T
         {
-            public static Func<E, bool> A<E>(string name, Func<E, bool> f) { Console.WriteLine("arg " + name); return f; }
-            public static Func<E, int> A<E>(string name, Func<E, int> f) { Console.WriteLine("arg " + name); return f; }
+            public static Func<E, bool> A<E>(string name, Func<E, bool> f)
+            {
+                Console.WriteLine("arg " + name);
+                return f;
+            }
+
+            public static Func<E, int> A<E>(string name, Func<E, int> f)
+            {
+                Console.WriteLine("arg " + name);
+                return f;
+            }
+
             public static bool P<E>(E x) => P(x, 0);
             public static int F<E>(E x) => F(x, 0);
-            public static bool P<E>(E x, int bias) { var v = Convert.ToInt32(x) + bias; Console.WriteLine("p" + v); return v % 2 == 1; }
-            public static int F<E>(E x, int bias) { var v = Convert.ToInt32(x) + bias; Console.WriteLine("f" + v); return v * 3; }
+            public static bool P<E>(E x, int bias)
+            {
+                var v = Convert.ToInt32(x) + bias;
+                Console.WriteLine("p" + v);
+                return v % 2 == 1;
+            }
+
+            public static int F<E>(E x, int bias)
+            {
+                var v = Convert.ToInt32(x) + bias;
+                Console.WriteLine("f" + v);
+                return v * 3;
+            }
         }
         """;
 }

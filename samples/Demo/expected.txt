@@ -33,3 +33,12 @@ list-closure-where-select-sum: 10
 refused-select-where-count: 6
 refused-list-select-where-count: 6
 refused-where-select-sum-long: 40
+generic-select-sum: 88
+generic-string-select-sum: 9
+generic-where-select-count: 8
+generic-list-where-select-sum: 80
+generic-string-where-count: 3
+generic-select-tolist: [1,2,3,2,1] count 5
+generic-where-select-tolist: [2,3,2] count 3
+generic-closure-select-sum: 88
+refused-generic-select-select-count: 11

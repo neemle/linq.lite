@@ -38,17 +38,20 @@ internal static class EmitterPlans
             var element = names[used];
             if (letter == 'W')
             {
-                stages.Add(new Stage(OperatorKind.Where, "global::System.Func<" + element + ", bool>", element, At(stages.Count)));
+                var argument = "global::System.Func<" + element + ", bool>";
+                stages.Add(new Stage(OperatorKind.Where, argument, element, At(stages.Count)));
                 continue;
             }
 
             used++;
             var result = terminal == TerminalKind.Sum && stages.Count == chain.Length - 1 ? "int" : names[used];
-            stages.Add(new Stage(OperatorKind.Select, "global::System.Func<" + element + ", " + result + ">", result, At(stages.Count)));
+            var selector = "global::System.Func<" + element + ", " + result + ">";
+            stages.Add(new Stage(OperatorKind.Select, selector, result, At(stages.Count)));
         }
 
         var last = stages.Count == 0 ? names[0] : stages[^1].ResultElementType;
-        var resultType = terminal == TerminalKind.ToList ? "global::System.Collections.Generic.List<" + last + ">" : "int";
+        var list = "global::System.Collections.Generic.List<" + last + ">";
+        var resultType = terminal == TerminalKind.ToList ? list : "int";
         return new ChainPlan(
             RootKind.Array,
             "T",

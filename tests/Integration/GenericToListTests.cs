@@ -67,7 +67,8 @@ public sealed class GenericToListTests
         return "static class G\n{\n"
             + "    public static List<E> Select<E>(" + root + " a, Func<E, E> g) => a.Select(g).ToList();\n"
             + "    public static List<E> Where<E>(" + root + " a, Func<E, bool> p) => a.Where(p).ToList();\n"
-            + "    public static List<E> Both<E>(" + root + " a, Func<E, bool> p, Func<E, E> g)\n        => a.Where(p).Select(g).ToList();\n"
+            + "    public static List<E> Both<E>(" + root + " a, Func<E, bool> p, Func<E, E> g)\n"
+            + "        => a.Where(p).Select(g).ToList();\n"
             + "}\n";
     }
 

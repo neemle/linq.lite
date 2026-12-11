@@ -36,8 +36,10 @@ internal static class GenericInstantiationPrograms
     public static string Alternating(int rounds) =>
         Header + Calls + "\n"
         + "for (var n = 0; n < " + rounds + "; n++)\n{\n"
-        + "    Console.WriteLine(G.Total(ints, ti) + \" \" + G.Total(strings, ts) + \" \" + G.Total<object>(objects, to));\n"
-        + "    Console.WriteLine(G.Kept(ints, pi, ti) + \" \" + G.Kept(strings, ps, ts) + \" \" + G.Kept<object>(objects, po, to));\n"
+        + "    Console.WriteLine(G.Total(ints, ti) + \" \" + G.Total(strings, ts)\n"
+        + "        + \" \" + G.Total<object>(objects, to));\n"
+        + "    Console.WriteLine(G.Kept(ints, pi, ti) + \" \" + G.Kept(strings, ps, ts)\n"
+        + "        + \" \" + G.Kept<object>(objects, po, to));\n"
         + "    Console.WriteLine(G.Size(words, ts) + \" \" + G.Size(words, so) + \" \" + G.Size(numbers, ti));\n"
         + "    Console.WriteLine(G.Names(words, ps) + \" \" + G.Names(boxes, po) + \" \" + G.Names(numbers, pi));\n"
         + "}\n\n" + Methods;
@@ -63,7 +65,8 @@ internal static class GenericInstantiationPrograms
         Header + Calls + "\n"
         + "Console.WriteLine(G.Total(ints, x => G.Total(strings, ts) + x));\n"
         + "Console.WriteLine(G.Total(ints, x => G.Total(objects, to) + G.Total(ints, ti) + x));\n"
-        + "Console.WriteLine(G.Total(strings, s => G.Total(new[] { s.Length, 2 }, ti) + G.Total<object>(strings, to)));\n"
+        + "Console.WriteLine(G.Total(strings, s => G.Total(new[] { s.Length, 2 }, ti)\n"
+        + "    + G.Total<object>(strings, to)));\n"
         + "Console.WriteLine(Deep<int>(new[] { 1, 2, 3 }, 3));\n"
         + "Console.WriteLine(Deep<string>(new[] { \"a\", \"b\" }, 2));\n"
         + "Console.WriteLine(G.Kept(ints, x => G.Kept(strings, ps, ts) > 3, x => G.Kept(ints, pi, ti) + x));\n\n"

@@ -120,7 +120,9 @@ public sealed class EmitterTests
         Assert.Empty(carrier.ConstraintClauses);
         var interceptors = root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => m.AttributeLists.Count > 0).ToList();
         Assert.Equal(3, interceptors.Count);
-        Assert.All(interceptors, m => Assert.Equal("T0", Assert.Single(m.TypeParameterList!.Parameters).Identifier.Text));
+        Assert.All(
+            interceptors,
+            m => Assert.Equal("T0", Assert.Single(m.TypeParameterList!.Parameters).Identifier.Text));
         Assert.All(interceptors, m => Assert.Empty(m.ConstraintClauses));
     }
 
