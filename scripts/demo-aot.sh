@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publishes samples/Demo as a static musl NativeAOT binary alone in a scratch image, per mode, and compares its run with expected.txt; usage: demo-aot.sh <channel> [off|on|both] [name] [run args]; env OPTIMIZATION, MSBUILD_EXTRA.
+# Publishes samples/Demo as a static musl NativeAOT binary alone in a scratch image, per mode, and compares its run with expected.txt; usage: demo-aot.sh <channel> [off|on|both] [name] [run args]; env OPTIMIZATION, MSBUILD_EXTRA, and DEMO_OUT (absolute dir that receives <mode>/Demo, the extracted binary).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 channel=${1:?usage: demo-aot.sh <channel> [off|on|both] [name] [run args]}
@@ -26,6 +26,7 @@ aot() {
   files=$(tar -tf "$layer" | grep -vc '/$' || true)
   [ "$files" -eq 1 ] || { echo "$m: image holds $files files, expected 1" >&2; exit 1; }
   tar -xOf "$layer" Demo | file -b - | grep -Eq 'statically linked|static-pie linked' || { echo "$m: binary is not static" >&2; exit 1; }
+  if [ -n "${DEMO_OUT-}" ]; then mkdir -p "$DEMO_OUT/$m"; tar -xOf "$layer" Demo > "$DEMO_OUT/$m/Demo"; chmod +x "$DEMO_OUT/$m/Demo"; fi
   docker run --rm "$img" "$@" > "$work/$m.out"
   if [ $# -eq 0 ]; then
     cmp "$work/$m.out" samples/Demo/expected.txt || { echo "$m: output differs from expected.txt" >&2; diff "$work/$m.out" samples/Demo/expected.txt >&2 || true; exit 1; }
