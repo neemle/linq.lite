@@ -65,8 +65,8 @@ public sealed class OracleCapTests
     [Fact]
     public void TableCellsAreNeverSampledWhateverTheCap()
     {
-        var program = OracleProgram.Build(10);
-        var set = OracleSet.Of(10, []);
+        var program = OracleProgram.Build(24);
+        var set = OracleSet.Of(24, []);
 
         var table = ChainWalk.TableShapes().Count;
 

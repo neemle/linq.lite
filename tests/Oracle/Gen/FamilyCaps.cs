@@ -8,7 +8,7 @@ public static class FamilyCaps
 
     public const int Length5 = 72;
 
-    public const int Typed = 24;
+    public const int Typed = 136;
 
-    public const int Cycle = 20;
+    public const int Cycle = 148;
 }

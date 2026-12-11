@@ -42,8 +42,6 @@ public sealed class EmitterSupportTests
     }
 
     [Theory]
-    [InlineData("SW", 1)]
-    [InlineData("WSW", 2)]
     [InlineData("", 0)]
     public void PlanOutsideTheUnitTableIsRefusedAtTheFailingLink(string chain, int failingLink)
     {
@@ -105,6 +103,16 @@ public sealed class EmitterSupportTests
         { "WSS", TerminalKind.ToList },
         { "WSSS", TerminalKind.Sum },
         { "SSSS", TerminalKind.ToList },
+        { "SW", TerminalKind.Count },
+        { "SW", TerminalKind.Sum },
+        { "SW", TerminalKind.ToList },
+        { "SWW", TerminalKind.Count },
+        { "SWS", TerminalKind.Sum },
+        { "WSW", TerminalKind.ToList },
+        { "SSW", TerminalKind.Sum },
+        { "SWSW", TerminalKind.Count },
+        { "SWSW", TerminalKind.Sum },
+        { "WSWSW", TerminalKind.ToList },
     };
 
     [Theory]
@@ -159,7 +167,7 @@ public sealed class EmitterSupportTests
     {
         var plans = new[]
         {
-            EmitterPlans.Build("SW", TerminalKind.Count),
+            EmitterPlans.Build(string.Empty, TerminalKind.Count),
             EmitterPlans.Build("W", TerminalKind.Count) with { ElementType = "(int, int)" },
             EmitterPlans.Build("WS", TerminalKind.Count) with { Terminal = new Terminal(TerminalKind.Sum, "long", EmitterPlans.At(2)) },
         };

@@ -22,16 +22,16 @@ internal static class GenericPrograms
     public static string Output(GenericShape shape, GenericElement element, bool overList, int length) =>
         Header + element.Declaration(overList, length) + "\n"
         + Delegates(element, shape) + "\n"
-        + Print(shape, element, "G.Run" + element.Arguments(shape) + "(a, p, g, i" + Extra(shape) + ")")
+        + Print(shape, element, "G.Run" + element.Arguments(shape) + "(a, p, g, i, r" + Extra(shape) + ")")
         + "Console.WriteLine(\"calls \" + Calls.N);\n"
-        + Print(shape, element, "G.Run" + element.Arguments(shape) + "(a, p, g, i" + Extra(shape) + ")")
+        + Print(shape, element, "G.Run" + element.Arguments(shape) + "(a, p, g, i, r" + Extra(shape) + ")")
         + "Console.WriteLine(\"calls \" + Calls.N);\n\n"
         + Method(shape, overList) + "\n" + Counter + "\n" + element.Declarations;
 
     public static string Allocation(GenericShape shape, GenericElement element, bool overList, bool generic)
     {
         var arguments = generic ? element.Arguments(shape) : string.Empty;
-        var call = "G.Run" + arguments + "(a, p, g, i" + Extra(shape) + ");";
+        var call = "G.Run" + arguments + "(a, p, g, i, r" + Extra(shape) + ");";
         return Header + element.Declaration(overList, 20) + "\n"
             + Delegates(element, shape) + "\n"
             + "for (var n = 0; n < 500; n++) " + call + "\n"
@@ -73,12 +73,14 @@ internal static class GenericPrograms
         "Func<" + element.Type + ", bool> p = " + element.Predicate + ";\n"
         + "Func<" + element.Type + ", " + element.Type + "> g = " + element.Same + ";\n"
         + "Func<" + element.Type + ", int> i = " + element.ToInt + ";\n"
+        + "Func<int, bool> r = x => Calls.Tick((x & 2) == 0);\n"
         + (shape.Second
             ? "Func<" + element.Type + ", string> h = " + element.ToOther + ";\n"
                 + "Func<string, int> k = s => Calls.Tick(s.Length);\n"
+                + "Func<string, bool> q = s => Calls.Tick(s.Length > 1);\n"
             : string.Empty);
 
-    private static string Extra(GenericShape shape) => shape.Second ? ", h, k" : string.Empty;
+    private static string Extra(GenericShape shape) => shape.Second ? ", h, k, q" : string.Empty;
 
     private static string Print(GenericShape shape, GenericElement element, string call) =>
         shape.IsList

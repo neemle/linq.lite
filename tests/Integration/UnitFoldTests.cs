@@ -5,33 +5,71 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class UnitFoldTests
 {
+    private const OperatorKind W = OperatorKind.Where;
+
+    private const OperatorKind S = OperatorKind.Select;
+
     public static TheoryData<RootKind, OperatorKind[], UnitKind> AcceptedChains => new()
     {
-        { RootKind.Array, [OperatorKind.Where], UnitKind.ArrayWhere },
-        { RootKind.Array, [OperatorKind.Select], UnitKind.ArraySelect },
-        { RootKind.Array, [OperatorKind.Where, OperatorKind.Select], UnitKind.ArrayWhereSelect },
-        { RootKind.Array, [OperatorKind.Where, OperatorKind.Where], UnitKind.ArrayWhere },
-        { RootKind.Array, [OperatorKind.Select, OperatorKind.Select], UnitKind.ArraySelect },
-        { RootKind.Array, [OperatorKind.Where, OperatorKind.Select, OperatorKind.Select], UnitKind.ArrayWhereSelect },
-        { RootKind.List, [OperatorKind.Where], UnitKind.ListWhere },
-        { RootKind.List, [OperatorKind.Select], UnitKind.ListSelect },
-        { RootKind.List, [OperatorKind.Where, OperatorKind.Select], UnitKind.ListWhereSelect },
-        { RootKind.List, [OperatorKind.Where, OperatorKind.Where], UnitKind.ListWhere },
-        { RootKind.List, [OperatorKind.Select, OperatorKind.Select], UnitKind.ListSelect },
-        { RootKind.List, [OperatorKind.Where, OperatorKind.Select, OperatorKind.Select], UnitKind.ListWhereSelect },
+        { RootKind.Array, [W], UnitKind.ArrayWhere },
+        { RootKind.Array, [S], UnitKind.ArraySelect },
+        { RootKind.Array, [W, S], UnitKind.ArrayWhereSelect },
+        { RootKind.Array, [W, W], UnitKind.ArrayWhere },
+        { RootKind.Array, [S, S], UnitKind.ArraySelect },
+        { RootKind.Array, [W, S, S], UnitKind.ArrayWhereSelect },
+        { RootKind.Array, [S, W], UnitKind.ArrayIEnumerableWhere },
+        { RootKind.Array, [W, S, W], UnitKind.ArrayIEnumerableWhere },
+        { RootKind.Array, [S, S, W], UnitKind.ArrayIEnumerableWhere },
+        { RootKind.Array, [S, W, W], UnitKind.ArrayIEnumerableWhere },
+        { RootKind.Array, [S, W, S], UnitKind.ArrayIEnumerableWhereSelect },
+        { RootKind.Array, [S, W, S, S], UnitKind.ArrayIEnumerableWhereSelect },
+        { RootKind.Array, [W, S, W, S], UnitKind.ArrayIEnumerableWhereSelect },
+        { RootKind.Array, [S, W, S, W], UnitKind.ArrayIEnumerableWhere },
+        { RootKind.List, [W], UnitKind.ListWhere },
+        { RootKind.List, [S], UnitKind.ListSelect },
+        { RootKind.List, [W, S], UnitKind.ListWhereSelect },
+        { RootKind.List, [W, W], UnitKind.ListWhere },
+        { RootKind.List, [S, S], UnitKind.ListSelect },
+        { RootKind.List, [W, S, S], UnitKind.ListWhereSelect },
+        { RootKind.List, [S, W], UnitKind.ListIEnumerableWhere },
+        { RootKind.List, [W, S, W], UnitKind.ListIEnumerableWhere },
+        { RootKind.List, [S, S, W], UnitKind.ListIEnumerableWhere },
+        { RootKind.List, [S, W, W], UnitKind.ListIEnumerableWhere },
+        { RootKind.List, [S, W, S], UnitKind.ListIEnumerableWhereSelect },
+        { RootKind.List, [S, W, S, S], UnitKind.ListIEnumerableWhereSelect },
+        { RootKind.List, [W, S, W, S], UnitKind.ListIEnumerableWhereSelect },
+        { RootKind.List, [S, W, S, W], UnitKind.ListIEnumerableWhere },
     };
 
-    public static TheoryData<RootKind, OperatorKind[], int> RefusedChains => new()
+    private static readonly Dictionary<(string Class, OperatorKind Op), string> Upstream = new()
     {
-        { RootKind.Array, [OperatorKind.Select, OperatorKind.Where], 1 },
-        { RootKind.Array, [OperatorKind.Where, OperatorKind.Select, OperatorKind.Where], 2 },
-        { RootKind.Array, [OperatorKind.Select, OperatorKind.Select, OperatorKind.Where], 2 },
-        { RootKind.Array, [OperatorKind.Select, OperatorKind.Where, OperatorKind.Select], 1 },
-        { RootKind.List, [OperatorKind.Select, OperatorKind.Where], 1 },
-        { RootKind.List, [OperatorKind.Where, OperatorKind.Select, OperatorKind.Where], 2 },
-        { RootKind.List, [OperatorKind.Select, OperatorKind.Select, OperatorKind.Where], 2 },
-        { RootKind.List, [OperatorKind.Select, OperatorKind.Where, OperatorKind.Select], 1 },
+        [("root", W)] = "WhereIterator",
+        [("root", S)] = "SelectIterator",
+        [("WhereIterator", W)] = "WhereIterator",
+        [("WhereIterator", S)] = "WhereSelectIterator",
+        [("SelectIterator", W)] = "IEnumerableWhereIterator",
+        [("SelectIterator", S)] = "SelectIterator",
+        [("WhereSelectIterator", W)] = "IEnumerableWhereIterator",
+        [("WhereSelectIterator", S)] = "WhereSelectIterator",
+        [("IEnumerableWhereIterator", W)] = "IEnumerableWhereIterator",
+        [("IEnumerableWhereIterator", S)] = "IEnumerableWhereSelectIterator",
+        [("IEnumerableWhereSelectIterator", W)] = "IEnumerableWhereIterator",
+        [("IEnumerableWhereSelectIterator", S)] = "IEnumerableWhereSelectIterator",
     };
+
+    public static TheoryData<RootKind, int> EverySequence()
+    {
+        var data = new TheoryData<RootKind, int>();
+        foreach (var root in Enum.GetValues<RootKind>())
+        {
+            for (var length = 1; length <= 6; length++)
+            {
+                data.Add(root, length);
+            }
+        }
+
+        return data;
+    }
 
     [Theory]
     [MemberData(nameof(AcceptedChains))]
@@ -48,15 +86,23 @@ public sealed class UnitFoldTests
     }
 
     [Theory]
-    [MemberData(nameof(RefusedChains))]
-    public void FoldRefusesAMissingNextAtTheIndexOfTheFailingLink(RootKind root, OperatorKind[] operators, int failingLink)
+    [MemberData(nameof(EverySequence))]
+    public void EverySequenceOfWhereAndSelectFoldsToTheClassTheReferenceBuilds(RootKind root, int length)
     {
-        var result = UnitTable.Fold(root, operators, TerminalKind.Count);
+        var prefix = root == RootKind.Array ? "Array" : "List";
+        for (var bits = 0; bits < 1 << length; bits++)
+        {
+            var operators = Enumerable.Range(0, length).Select(i => (bits >> i & 1) == 0 ? W : S).ToArray();
+            var built = operators.Aggregate("root", (current, op) => Upstream[(current, op)]);
+            var expected = built.StartsWith("IEnumerable", StringComparison.Ordinal) ? built : prefix + built;
+            foreach (var terminal in Enum.GetValues<TerminalKind>())
+            {
+                var result = UnitTable.Fold(root, operators, terminal);
 
-        Assert.False(result.Accepted);
-        Assert.Null(result.State);
-        Assert.Equal(RefusalReason.LinkOutsideUnitTable, result.Refusal);
-        Assert.Equal(failingLink, result.FailingLink);
+                Assert.True(result.Accepted, string.Concat(operators.Select(op => op.ToString()[0])));
+                Assert.Equal(expected, result.State!.ReferenceClass);
+            }
+        }
     }
 
     [Theory]
@@ -121,10 +167,34 @@ public sealed class UnitFoldTests
         }
     }
 
+    [Theory]
+    [InlineData(RootKind.Array, "Arra")]
+    [InlineData(RootKind.List, "List")]
+    public void EachRootReachesTheStatesOfItsOwnFamilyAndNoOther(RootKind root, string family)
+    {
+        var reached = new HashSet<UnitState> { UnitTable.Start(root) };
+        var queue = new Queue<UnitState>(reached);
+        while (queue.Count > 0)
+        {
+            foreach (var op in Enum.GetValues<OperatorKind>())
+            {
+                if (queue.Peek().Next(op) is { } next && reached.Add(next))
+                {
+                    queue.Enqueue(next);
+                }
+            }
+
+            queue.Dequeue();
+        }
+
+        var own = UnitTable.States.Where(state => state.Name.StartsWith(family, StringComparison.Ordinal));
+        Assert.Equal(own, reached.OrderBy(state => state.Kind));
+    }
+
     [Fact]
     public void EachTerminalHasItsOwnEmission()
     {
-        foreach (var state in new[] { UnitTable.ArrayWhere, UnitTable.ListWhere })
+        foreach (var state in UnitTable.States.Where(state => state.ReferenceClass is not null))
         {
             var emissions = Enum.GetValues<TerminalKind>().Select(t => state.Answer(t)).ToList();
 
@@ -142,9 +212,13 @@ public sealed class UnitFoldTests
         Assert.Equal("ArrayWhereIterator", UnitTable.ArrayWhere.ReferenceClass);
         Assert.Equal("ArraySelectIterator", UnitTable.ArraySelect.ReferenceClass);
         Assert.Equal("ArrayWhereSelectIterator", UnitTable.ArrayWhereSelect.ReferenceClass);
+        Assert.Equal("IEnumerableWhereIterator", UnitTable.ArrayIEnumerableWhere.ReferenceClass);
+        Assert.Equal("IEnumerableWhereSelectIterator", UnitTable.ArrayIEnumerableWhereSelect.ReferenceClass);
         Assert.Null(UnitTable.ListRoot.ReferenceClass);
         Assert.Equal("ListWhereIterator", UnitTable.ListWhere.ReferenceClass);
         Assert.Equal("ListSelectIterator", UnitTable.ListSelect.ReferenceClass);
         Assert.Equal("ListWhereSelectIterator", UnitTable.ListWhereSelect.ReferenceClass);
+        Assert.Equal("IEnumerableWhereIterator", UnitTable.ListIEnumerableWhere.ReferenceClass);
+        Assert.Equal("IEnumerableWhereSelectIterator", UnitTable.ListIEnumerableWhereSelect.ReferenceClass);
     }
 }

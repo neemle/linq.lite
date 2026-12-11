@@ -25,7 +25,6 @@ public sealed class ChainRefusalTests
         { "Count with a predicate on the root", "Console.WriteLine(a.Count(" + P + "));" },
         { "Count with a predicate after Where", "Console.WriteLine(a.Where(" + P + ").Count(" + Q + "));" },
         { "Sum with a selector", "Console.WriteLine(a.Where(" + P + ").Sum(" + F + "));" },
-        { "Where after Select", "Console.WriteLine(a.Select(" + F + ").Where(" + Q + ").Count());" },
         { "Sum over long", "Console.WriteLine(a.Select(x => (long)T.F(x)).Sum());" },
         { "Sum over nullable int", "Console.WriteLine(a.Select(x => (int?)T.F(x)).Sum());" },
         { "static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());" },
@@ -47,7 +46,7 @@ public sealed class ChainRefusalTests
         { "parenthesized intermediate before Select", "Console.WriteLine((a.Where(" + P + ").Select(" + F + ")).Sum());" },
         { "parenthesized then reused", "var q = (a.Where(" + P + ")); Console.WriteLine(q.Count() + q.Count());" },
         { "terminal continued with a member access", "Console.WriteLine(a.Where(" + P + ").Count().ToString());" },
-        { "one link outside the table refuses the whole chain", "Console.WriteLine(a.Where(" + P + ").Select(" + F + ").Where(" + Q + ").Count());" },
+        { "one link outside the table refuses the whole chain", "Console.WriteLine(a.Where(" + P + ").Select(" + F + ").Distinct().Where(" + Q + ").Count());" },
     };
 
     [Theory]

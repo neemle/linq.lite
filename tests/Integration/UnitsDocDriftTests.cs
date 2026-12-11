@@ -29,7 +29,8 @@ public sealed class UnitsDocDriftTests
             .ToDictionary(row => row["Reference class"], row => row["Unit"]);
         var coded = UnitTable.States
             .Where(state => state.ReferenceClass is not null)
-            .ToDictionary(state => state.ReferenceClass!, state => state.Name);
+            .GroupBy(state => state.ReferenceClass!)
+            .ToDictionary(group => group.Key, group => string.Join(", ", group.Select(state => state.Name)));
 
         Assert.Equal(coded, documented);
     }

@@ -2,7 +2,12 @@ namespace LinqLite.Integration.Tests;
 
 internal static class ListChainPrograms
 {
-    public static readonly string[] Names = ["WhereCount", "SelectCount", "WhereSelectSum", "WhereWhereCount", "WhereToList", "SelectToList", "WhereSelectToList"];
+    public static readonly string[] Names =
+    [
+        "WhereCount", "SelectCount", "WhereSelectSum", "WhereWhereCount", "WhereToList", "SelectToList",
+        "WhereSelectToList", "SelectWhereCount", "SelectWhereSum", "SelectWhereToList", "WhereSelectWhereCount",
+        "SelectWhereSelectToList", "WhereSelectWhereSelectSum",
+    ];
 
     public static readonly int[] Lengths = [0, 1, 5];
 
@@ -20,6 +25,12 @@ internal static class ListChainPrograms
         "WhereToList" => "Where.ToList",
         "SelectToList" => "Select.ToList",
         "WhereSelectToList" => "Where.Select.ToList",
+        "SelectWhereCount" => "Select.Where.Count",
+        "SelectWhereSum" => "Select.Where.Sum",
+        "SelectWhereToList" => "Select.Where.ToList",
+        "WhereSelectWhereCount" => "Where.Select.Where.Count",
+        "SelectWhereSelectToList" => "Select.Where.Select.ToList",
+        "WhereSelectWhereSelectSum" => "Where.Select.Where.Select.Sum",
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 
@@ -36,6 +47,17 @@ internal static class ListChainPrograms
         "WhereToList" => "Console.WriteLine(string.Join(\",\", a.Where(x => T.P(x)).ToList()));",
         "SelectToList" => "Console.WriteLine(string.Join(\",\", a.Select(x => T.F(x)).ToList()));",
         "WhereSelectToList" => "Console.WriteLine(string.Join(\",\", a.Where(x => T.P(x)).Select(x => T.F(x)).ToList()));",
+        "SelectWhereCount" => "Console.WriteLine(a.Select(x => T.F(x)).Where(x => T.Q(x)).Count());",
+        "SelectWhereSum" => "Console.WriteLine(a.Select(x => T.F(x)).Where(x => T.Q(x)).Sum());",
+        "SelectWhereToList" =>
+            "Console.WriteLine(string.Join(\",\", a.Select(x => T.F(x)).Where(x => T.Q(x)).ToList()));",
+        "WhereSelectWhereCount" =>
+            "Console.WriteLine(a.Where(x => T.P(x)).Select(x => T.F(x)).Where(x => T.Q(x)).Count());",
+        "SelectWhereSelectToList" =>
+            "Console.WriteLine(string.Join(\",\", "
+            + "a.Select(x => T.F(x)).Where(x => T.Q(x)).Select(x => T.F(x)).ToList()));",
+        "WhereSelectWhereSelectSum" =>
+            "Console.WriteLine(a.Where(x => T.P(x)).Select(x => T.F(x)).Where(x => T.Q(x)).Select(x => T.F(x)).Sum());",
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 

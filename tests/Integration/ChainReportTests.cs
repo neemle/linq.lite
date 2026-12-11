@@ -35,7 +35,6 @@ public sealed class ChainReportTests
         { "indexed Select", "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Sum());", "LinkOutsideUnitTable", "Select" },
         { "Count on the root", "Console.WriteLine(a.Count());", "LinkOutsideUnitTable", "Count" },
         { "Count with a predicate", "Console.WriteLine(a.Where(" + P + ").Count(" + Q + "));", "LinkOutsideUnitTable", "Count" },
-        { "Where after Select", "Console.WriteLine(a.Select(" + F + ").Where(" + Q + ").Count());", "LinkOutsideUnitTable", "Where" },
         { "Sum over long", "Console.WriteLine(a.Select(x => (long)T.F(x)).Sum());", "LinkOutsideUnitTable", "Sum" },
         { "static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());", "RootTypeNotSupported", "" },
         { "conditional access", "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Count());", "ChainShapeNotSupported", "" },
@@ -45,7 +44,7 @@ public sealed class ChainReportTests
     };
 
     [Fact]
-    public void TheFourChainsOfSliceThreeAreReportedAsInterceptedEachOnce()
+    public void TheNamedChainProgramsAreReportedAsInterceptedEachOnce()
     {
         foreach (var name in ChainPrograms.Names)
         {

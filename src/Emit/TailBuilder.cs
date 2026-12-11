@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -15,15 +16,11 @@ internal static class TailBuilder
 
     public static string Name(int stage) => "Tail" + stage;
 
-    public static CsType Type(ChainShape shape, int stage) => Cs.Generic(
-        Name(stage),
-        TypeText.Parse(shape.SignatureText(stage)),
-        TypeText.Parse(shape.SignatureText(stage + 1)));
+    public static CsType Type(ChainShape shape, int stage) =>
+        Cs.Generic(Name(stage), [.. shape.StageParameters(stage).Select(TypeText.Parse)]);
 
     public static CsExpression Slot(ChainShape shape, int stage) => NodeFactory
-        .GenericName(
-            Name(stage),
-            [TypeText.Parse(shape.SignatureText(stage)), TypeText.Parse(shape.SignatureText(stage + 1))])
+        .GenericName(Name(stage), shape.StageParameters(stage).Select(TypeText.Parse))
         .Member(ChainShape.FreeSlotName);
 
     public static CsTypeDeclaration Build(ChainShape shape, int stage)
@@ -33,8 +30,13 @@ internal static class TailBuilder
         var output = shape.SignatureText(stage + 1);
         var self = Type(shape, stage);
         var outputType = TypeText.Parse(output);
-        var type = Cs.Document(Emitter.Version).Class(Name(stage)).Modifier("file").Sealed()
-            .Generic(input).Generic(output)
+        var header = Cs.Document(Emitter.Version).Class(Name(stage)).Modifier("file").Sealed();
+        foreach (var parameter in shape.StageParameters(stage))
+        {
+            header = header.Generic(parameter);
+        }
+
+        var type = header
             .Base(Cs.Generic("IEnumerable", outputType))
             .Base(SourceInterfaces.ConsumerOf(input))
             .Base(last ? TerminalInterface.Type(shape) : SourceInterfaces.SourceOf(output))

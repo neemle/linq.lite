@@ -91,7 +91,10 @@ public sealed class OracleSamplingTests
         foreach (var family in new[] { ChainFamily.Length5, ChainFamily.Typed, ChainFamily.Cycle })
         {
             var selection = families.Single(other => other.Family == family);
-            Assert.NotEqual(Labels(selection, RootKind.Array), Labels(selection, RootKind.List));
+            if (selection.Mode == "sample")
+            {
+                Assert.NotEqual(Labels(selection, RootKind.Array), Labels(selection, RootKind.List));
+            }
         }
     }
 
@@ -112,16 +115,16 @@ public sealed class OracleSamplingTests
     [Fact]
     public void ACapBelowTheStrataOfAFamilyFailsTheGeneratorAndNamesTheFamilyTheCapAndTheStrata()
     {
-        var failure = Assert.Throws<SamplingException>(() => OracleSet.Of(9, []));
+        var failure = Assert.Throws<SamplingException>(() => OracleSet.Of(23, []));
 
-        Assert.Contains("Cycle", failure.Message, StringComparison.Ordinal);
-        Assert.Contains("cap of 9", failure.Message, StringComparison.Ordinal);
-        Assert.Contains("10 strata", failure.Message, StringComparison.Ordinal);
-        Assert.Contains("raise FamilyCaps.Cycle", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Typed", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("cap of 23", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("24 strata", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("raise FamilyCaps.Typed", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void TheLengthFamiliesKeepAnInterceptedAndARefusedChainOverEachRoot()
+    public void TheLengthFamiliesKeepAnInterceptedChainOverEachRoot()
     {
         var families = FamilySelections.All(ChainWalk.TableShapes());
 
@@ -131,7 +134,27 @@ public sealed class OracleSamplingTests
             foreach (var root in Enum.GetValues<RootKind>())
             {
                 Assert.Contains(shapes, shape => shape.Root == root && shape.Accepted);
-                Assert.Contains(shapes, shape => shape.Root == root && !shape.Accepted);
+            }
+        }
+    }
+
+    [Fact]
+    public void TheTypedSampleHoldsACountASizedAndABufferedChainOverEveryRootAndElementType()
+    {
+        var typed = FamilySelections.All(ChainWalk.TableShapes()).Single(other => other.Family == ChainFamily.Typed);
+
+        Assert.Equal(2 * Domain.Others.Count * 3, typed.Strata);
+        Assert.True(typed.Cap >= 2 * typed.Strata);
+        foreach (var root in Enum.GetValues<RootKind>())
+        {
+            foreach (var domain in Domain.Others)
+            {
+                foreach (var kind in new[] { "Count", "sized", "buffered" })
+                {
+                    Assert.Contains(
+                        typed.Shapes,
+                        shape => shape.Root == root && shape.At(0) == domain && Strata.PathKind(shape) == kind);
+                }
             }
         }
     }
