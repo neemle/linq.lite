@@ -28,7 +28,7 @@ internal static class ProgramWriter
         var text = new StringBuilder("internal static class Program\n{\n    private static int Main()\n    {\n");
         foreach (var name in classes)
         {
-            text.Append("        foreach (var record in ").Append(name).Append(".Run())\n        {\n            Console.WriteLine(record);\n        }\n\n");
+            text.Append("        foreach (var record in ").Append(name).Append(".Run())\n        {\n            Console.WriteLine(System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported ? record : record.Replace(\"\\t\", \"!\\t\"));\n        }\n\n");
         }
 
         return text.Append("        return 0;\n    }\n}\n").ToString();
