@@ -6,7 +6,14 @@ public sealed class GenericToListTests
 {
     private const string Setup = "Func<int, bool> p = x => x % 2 == 1;\nFunc<int, int> g = x => x + 1;\n";
 
-    private static readonly string[] Chains = ["G.Select(a, g)", "G.Where(a, p)", "G.Both(a, p, g)"];
+    private static readonly string[] Chains =
+    [
+        "G.Select(a, g)",
+        "G.Where(a, p)",
+        "G.Both(a, p, g)",
+        "G.Twice(a, g)",
+        "G.WhereTwice(a, p, g)",
+    ];
 
     private static readonly string Identity = Lines("same False", "sourceKept True", "resultKept True");
 
@@ -69,6 +76,9 @@ public sealed class GenericToListTests
             + "    public static List<E> Where<E>(" + root + " a, Func<E, bool> p) => a.Where(p).ToList();\n"
             + "    public static List<E> Both<E>(" + root + " a, Func<E, bool> p, Func<E, E> g)\n"
             + "        => a.Where(p).Select(g).ToList();\n"
+            + "    public static List<E> Twice<E>(" + root + " a, Func<E, E> g) => a.Select(g).Select(g).ToList();\n"
+            + "    public static List<E> WhereTwice<E>(" + root + " a, Func<E, bool> p, Func<E, E> g)\n"
+            + "        => a.Where(p).Select(g).Select(g).ToList();\n"
             + "}\n";
     }
 

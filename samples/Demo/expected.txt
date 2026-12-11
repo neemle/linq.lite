@@ -41,4 +41,7 @@ generic-string-where-count: 3
 generic-select-tolist: [1,2,3,2,1] count 5
 generic-where-select-tolist: [2,3,2] count 3
 generic-closure-select-sum: 88
-refused-generic-select-select-count: 11
+generic-select-select-sum: 176
+generic-string-select-select-count: 5
+generic-list-select-select-count: 11
+generic-where-select-select-tolist: [20,30,20] count 3

@@ -183,12 +183,6 @@ public sealed class EmitterTests
     }
 
     [Fact]
-    public void GenericPlanWithASecondSelectIsNotEmitted()
-    {
-        Assert.Throws<NotSupportedException>(() => Emitter.Emit(EmitterPlans.Generic("WSS")));
-    }
-
-    [Fact]
     public void EmittingTwiceGivesTheSameText()
     {
         var plan = EmitterPlans.Build("WS", TerminalKind.Count);

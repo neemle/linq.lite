@@ -30,7 +30,7 @@ internal static class EmitterPlans
 
     public static ChainPlan Generic(string chain, TerminalKind terminal = TerminalKind.Count)
     {
-        string[] names = ["T", "U", "V"];
+        string[] names = ["T", "U", "V", "W", "X"];
         var stages = new List<Stage>();
         var used = 0;
         foreach (var letter in chain)

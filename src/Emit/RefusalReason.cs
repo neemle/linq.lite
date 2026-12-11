@@ -8,7 +8,6 @@ public enum RefusalReason
     QuerySyntax,
     RootElementNotSupported,
     TerminalNotEmitted,
-    GenericPlanNotEmitted,
     TypeTextNotSupported,
     ChainShapeNotSupported,
     TypeNotNameable,

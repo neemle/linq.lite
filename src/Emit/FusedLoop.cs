@@ -11,14 +11,14 @@ internal static class FusedLoop
     public static string Stages(ChainShape shape, bool discardLast, List<CsStatement> body)
     {
         var current = Item;
-        for (var stage = 0; stage < shape.Plan.Stages.Length; stage++)
+        for (var stage = 0; stage < shape.Stages; stage++)
         {
             var call = Cs.Id(shape.Local(stage)).Call(Cs.Id(current));
             if (shape.Plan.Stages[stage].Operator == OperatorKind.Where)
             {
                 body.Add(Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Cs.Continue())));
             }
-            else if (discardLast && stage == shape.Plan.Stages.Length - 1)
+            else if (discardLast && stage == shape.Stages - 1)
             {
                 body.Add(Cs.Statement(call));
             }

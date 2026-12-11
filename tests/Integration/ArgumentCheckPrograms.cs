@@ -52,10 +52,11 @@ internal static class ArgumentCheckPrograms
         var isWhere = check.Operators[link] == 'W';
         if (link == nullLink)
         {
-            return NullArgument(check, isWhere);
+            return NullArgument(check, link);
         }
 
-        return "T.A" + (check.Generic ? "<E>" : string.Empty) + "(\"" + link + "\", " + Delegate(check, isWhere) + ")";
+        return "T.A" + (check.Generic ? "<" + check.ElementAt(link) + ">" : string.Empty)
+            + "(\"" + link + "\", " + Delegate(check, link, isWhere) + ")";
     }
 
     private static string Prelude(ArgumentCheckCase check)
@@ -72,26 +73,38 @@ internal static class ArgumentCheckPrograms
 
         var element = check.Element;
         var text = "Func<" + element + ", bool> p = x => T.P(x);\nFunc<" + element + ", int> f = x => T.F(x);";
+        if (check.Generic)
+        {
+            text += "\nFunc<int, int> fi = x => T.F(x);";
+        }
+
         if (check.NullLink == ArgumentCheckCase.Root)
         {
             return text;
         }
 
-        return text + (check.Operators[check.NullLink] == 'W'
-            ? "\nFunc<" + element + ", bool> np = null!;"
-            : "\nFunc<" + element + ", int> nf = null!;");
+        var variable = Variable(check, check.NullLink);
+        var type = check.Operators[check.NullLink] == 'W' ? "bool" : "int";
+        return text + "\nFunc<" + check.ElementAt(check.NullLink) + ", " + type + "> n" + variable + " = null!;";
     }
 
-    private static string NullArgument(ArgumentCheckCase check, bool isWhere) => check.Shape switch
-    {
-        "variable" => isWhere ? "np" : "nf",
-        _ => isWhere ? "(Func<" + check.Element + ", bool>)null!" : "(Func<" + check.Element + ", int>)null!",
-    };
+    private static string Variable(ArgumentCheckCase check, int link) =>
+        check.Operators[link] == 'W' ? "p" : check.ElementAt(link) == "int" && check.Generic ? "fi" : "f";
 
-    private static string Delegate(ArgumentCheckCase check, bool isWhere) => (check.Shape, isWhere) switch
+    private static string NullArgument(ArgumentCheckCase check, int link)
     {
-        ("variable", true) => "p",
-        ("variable", false) => "f",
+        if (check.Shape == "variable")
+        {
+            return "n" + Variable(check, link);
+        }
+
+        var type = check.Operators[link] == 'W' ? "bool" : "int";
+        return "(Func<" + check.ElementAt(link) + ", " + type + ">)null!";
+    }
+
+    private static string Delegate(ArgumentCheckCase check, int link, bool isWhere) => (check.Shape, isWhere) switch
+    {
+        ("variable", _) => Variable(check, link),
         ("static-group", true) => "T.P",
         ("static-group", false) => "T.F",
         ("capturing", true) => check.Generic ? "x => T.P(x, bias)" : "x => T.P(x + bias)",

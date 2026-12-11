@@ -135,7 +135,7 @@ public sealed class ChainReportTests
     }
 
     [Fact]
-    public void GenericCallSitesAreReportedAsInterceptedOrAsGenericPlanNotEmitted()
+    public void GenericCallSitesAreReportedAsInterceptedOrWithTheReasonOfTheNonGenericSite()
     {
         const string generics = """
 
@@ -144,12 +144,18 @@ public sealed class ChainReportTests
                 public static int Where<T>(T[] items, Func<T, bool> p) => items.Where(p).Count();
 
                 public static int Select<T>(T[] items, Func<T, T> f) => items.Select(f).Select(f).Count();
+
+                public static int Indexed<T>(T[] items, Func<T, int, bool> p) => items.Where(p).Count();
             }
             """;
 
-        var run = Harness.Report(ChainPrograms.Wrap(ChainPrograms.Array(3), "Console.WriteLine(G.Where(a, " + P + ") + G.Select(a, x => x));" + generics));
+        var statement = "Console.WriteLine(G.Where(a, " + P + ") + G.Select(a, x => x)"
+            + " + G.Indexed(a, (x, i) => i > 0));";
+        var run = Harness.Report(ChainPrograms.Wrap(ChainPrograms.Array(3), statement + generics));
 
-        Assert.Equal(["Intercepted", "GenericPlanNotEmitted"], ReportReader.Chains(run.Report).Select(chain => chain.Reason.Length == 0 ? chain.Outcome : chain.Reason));
+        Assert.Equal(
+            ["Intercepted", "Intercepted", "LinkOutsideUnitTable"],
+            ReportReader.Chains(run.Report).Select(chain => chain.Reason.Length == 0 ? chain.Outcome : chain.Reason));
     }
 
     [Fact]
