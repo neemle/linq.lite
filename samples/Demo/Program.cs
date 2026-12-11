@@ -39,7 +39,7 @@ if (args.Length == 3 && args[0] == "--time") return Time(scenarios, args[1], arg
 
 if (args.Length > 1 || (args.Length == 1 && args[0] != "--measure"))
 {
-    Console.Error.WriteLine("usage: Demo [--measure | --repeat <scenario> <count> | --time <scenario> <milliseconds>]| --repeat <scenario> <count>]");
+    Console.Error.WriteLine("usage: Demo [--measure | --repeat <scenario> <count> | --time <scenario> <milliseconds>]");
     return 2;
 }
 
