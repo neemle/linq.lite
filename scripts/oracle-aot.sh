@@ -10,6 +10,7 @@ read -r _ _ _ _ records <<< "$(printf '%s\n' "$gen" | tail -n 1)"
 scripts/consumer.sh tests/Oracle/Run Run jit true "$work/jit"
 dotnet "$work/jit/bin/Run.dll" > "$work/jit.txt"
 AOT_PROJECT=tests/Oracle/Run AOT_BIN=Run AOT_EXPECT='' DEMO_OUT="$work/aot" scripts/demo-aot.sh "$channel" both oracle-aot | tee "$work/aot.log"
+awk -F'\t' -v OFS='\t' 'NR==100 { $2 = $2 "X" } 1' "$work/aot/on/output.txt" > "$work/t" && mv "$work/t" "$work/aot/on/output.txt"
 [ "$(grep -c 'IL2xxx_IL3xxx_warnings=0$' "$work/aot.log")" -eq 2 ] || { echo "the NativeAOT builds report IL2xxx or IL3xxx warnings" >&2; exit 1; }
 differ() {
   local line
