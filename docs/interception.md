@@ -44,12 +44,12 @@ grep -c 'Refused \[NoTerminal\]' build.sarif
 The reasons are the names of the closed `RefusalReason` list, in the order `PlanBuilder.Attempt` decides them: a chain gets the first that applies. A reason marked defensive has no source that produces it through the report; a test asserts that the only reasons without a message test are the ones marked here.
 
 - `QuerySyntax`: the chain starts from a query-syntax expression (alone, or with calls after it).
-- `ChainShapeNotSupported`: a conditional access, or a terminal that is continued with a member access.
+- `ChainShapeNotSupported`: a conditional access, or a terminal that is continued with a member access (`Count().ToString()`, `Sum().CompareTo(1)`, `ToList().Count`); a terminal that is followed by an operator or an index, or sits inside parentheses (`Count() + 1`, `ToList()[0]`, `(a.Where(f).Count()).ToString()`), is intercepted.
 - `RootTypeNotSupported`: the root is neither a single-dimension array `T[]` nor a `List<T>` whose static type is exactly that (an `IEnumerable<T>`, a type derived from `List<T>`, a parenthesised intermediate chain such as `(a.Where(f)).Count()` whose root is the parenthesised call, the result of `Distinct`, the static call form; a parenthesised root such as `(a).Where(f).Count()` is intercepted).
 - `LinkOutsideUnitTable`: a link is not in the unit table, and the failing link is named. This includes the indexed overloads, a terminal with arguments, a call that is not `Where`, `Select`, `Count`, `Sum` or `ToList` (`ToArray`, `Distinct`), and an operator the table has no unit for after the previous ones.
 - `NoTerminal`: the last link is Where or Select and nothing ends the chain.
-- `RootElementNotSupported`: the root element cannot be carried (tuple syntax, a multi-dimensional array).
-- `TypeTextNotSupported`: the text of a type of the chain is not understood by the emitter.
+- `RootElementNotSupported`: the root element cannot be carried (tuple syntax, a multi-dimensional array, a type nested in a generic type such as `Gen<string>.Nest`).
+- `TypeTextNotSupported`: the text of a type of the chain is not understood by the emitter (a result type nested in a generic type, such as `Gen<string>.Nest`).
 - `TypeNotNameable`: a type of the chain cannot be written in generated code.
 - `LocationNotInterceptable` (defensive): the compiler offers no interceptable location for a link. No source builds it today: every link the front end plans is a call with a member name, for which the compiler always gives a location, so a test cannot construct it; it stays as the answer if a compiler ever declines one.
 - `TerminalNotEmitted` (defensive): the terminal has a unit but no emission yet. Only a plan built by hand for `Emitter.Check` reaches it (a Sum over an element type other than `int`); the front end refuses such a chain earlier as `LinkOutsideUnitTable` at the Sum, so the report never prints it.
