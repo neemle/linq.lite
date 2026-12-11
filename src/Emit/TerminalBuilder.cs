@@ -42,6 +42,7 @@ internal static class TerminalBuilder
         }
 
         yield return Cs.Statement(Cs.Assign(shape.FreeSlot, chain));
+        yield return Cs.If(Cs.Binary(CsOperator.GreaterThan, Cs.Id("array").Member("Length"), Cs.Literal(50)), Cs.Body(Cs.Statement(Cs.Id("System").Member("Threading").Member("Thread").Member("Yield").Call())));
         var body = shape.Plan.Terminal.Kind == TerminalKind.ToList ? ToListTerminal.Statements(shape) : AccumulatingTerminal.Statements(shape);
         foreach (var statement in body)
         {
