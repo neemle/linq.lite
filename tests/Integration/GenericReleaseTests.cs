@@ -105,6 +105,37 @@ public sealed class GenericReleaseTests
         Throwing("select-select-sum-second-throws", "Sum", "x => x", Throws),
         Throwing("select-select-count-first-throws", "Count", Throws, "x => x"),
         Throwing("select-select-count-second-throws", "Count", "x => x", Throws),
+        new(
+            "select-select-select-null-third-selector",
+            "a.Select(f).Select(g).Select((Func<int, int>)null!).Sum()",
+            "x => true",
+            "x => x",
+            "x => x",
+            "ANE selector",
+            "Carrier`2 True",
+            "  _select0 True",
+            "  _source True",
+            "Tail1`2 True",
+            "  _select1 True",
+            "  _sink True",
+            "  _up True",
+            "Tail2`2 False"),
+        ThrowingChain(
+            "select-select-tolist-first-throws",
+            ToListChain,
+            Throws,
+            "x => x",
+            "  _list True",
+            "  _select1 True",
+            "  _up True"),
+        ThrowingChain(
+            "select-select-tolist-second-throws",
+            ToListChain,
+            "x => x",
+            Throws,
+            "  _list True",
+            "  _select1 True",
+            "  _up True"),
     ];
 
     public static TheoryData<string> Names
@@ -120,6 +151,8 @@ public sealed class GenericReleaseTests
             return data;
         }
     }
+
+    private static string ToListChain => "a.Select(f).Select(g).ToList() is { } list ? list.Count : -1";
 
     private static string Throws => "x => x == 2 ? throw new InvalidOperationException() : x";
 
@@ -174,17 +207,25 @@ public sealed class GenericReleaseTests
         string.Concat(lines.Select(line => line + Environment.NewLine));
 
     private static GenericReleaseCase Throwing(string name, string terminal, string first, string second) =>
-        new(
+        ThrowingChain(
             name,
             "a.Select(f).Select(g)." + terminal + "()",
+            first,
+            second,
+            "  _select1 True",
+            "  _up True");
+
+    private static GenericReleaseCase ThrowingChain(
+        string name,
+        string chain,
+        string first,
+        string second,
+        params string[] tail) =>
+        new(
+            name,
+            chain,
             "x => true",
             first,
             second,
-            "IOE",
-            "Carrier`2 True",
-            "  _select0 True",
-            "  _source True",
-            "Tail1`2 True",
-            "  _select1 True",
-            "  _up True");
+            ["IOE", "Carrier`2 True", "  _select0 True", "  _source True", "Tail1`2 True", .. tail]);
 }
