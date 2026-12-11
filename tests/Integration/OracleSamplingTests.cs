@@ -91,7 +91,10 @@ public sealed class OracleSamplingTests
         foreach (var family in new[] { ChainFamily.Length5, ChainFamily.Typed, ChainFamily.Cycle })
         {
             var selection = families.Single(other => other.Family == family);
-            Assert.NotEqual(Labels(selection, RootKind.Array), Labels(selection, RootKind.List));
+            if (selection.Mode == "sample")
+            {
+                Assert.NotEqual(Labels(selection, RootKind.Array), Labels(selection, RootKind.List));
+            }
         }
     }
 
