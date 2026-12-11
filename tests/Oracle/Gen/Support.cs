@@ -38,6 +38,11 @@ internal static class Support
 
             public static string Show(List<int> value) => "[" + string.Join(",", value.ConvertAll(Show)) + "]";
 
+            public static string Snapshot(IEnumerable<int>? source) => source is null ? string.Empty : string.Join(",", source);
+
+            public static string Guard(IEnumerable<int>? source, object result, string before) =>
+                (ReferenceEquals(source, result) ? "!aliased" : string.Empty) + (Snapshot(source) == before ? string.Empty : "!source-changed");
+
             public static string Failure(Exception e) =>
                 "!" + e.GetType().FullName + (e is ArgumentException { ParamName: { } name } ? "(" + name + ")" : string.Empty);
 

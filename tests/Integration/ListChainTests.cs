@@ -203,4 +203,33 @@ public sealed class ListChainTests
         Assert.Equal(2, Parity.InterceptorCount(run.Result));
         Assert.Equal(Harness.Classic(source).Output, run.Result.Output);
     }
+
+    [Theory]
+    [InlineData("a.Where(x => T.P(x)).Sum()", "int.MaxValue, 1", 2)]
+    [InlineData("a.Where(x => T.P(x)).Select(x => x).Sum()", "int.MaxValue, 1", 3)]
+    [InlineData("a.Select(x => { Console.WriteLine(\"f\" + x); return x * 2; }).Sum()", "1073741825, 1073741825", 2)]
+    public void SumOverAListThatOverflowsThrowsOverflowExceptionAfterTheSameLambdaCalls(string chain, string values, int links)
+    {
+        var statement = "try { Console.WriteLine(" + chain + "); } catch (OverflowException e) { Console.WriteLine(\"overflow \" + e.GetType().FullName); }";
+
+        var result = Parity.Intercepted(ListChainPrograms.Wrap("List<int> a = new() { " + values + " };", statement));
+
+        Assert.Contains("overflow System.OverflowException", result.Output, StringComparison.Ordinal);
+        Assert.Equal(links, Parity.InterceptorCount(result));
+    }
+
+    [Theory]
+    [InlineData("(m[0]).Where(x => T.P(x)).Count()", "Intercepted", true)]
+    [InlineData("(a).Where(x => T.P(x)).Select(x => T.F(x)).Sum()", "Intercepted", true)]
+    [InlineData("(a.Where(x => T.P(x))).Count()", "RootTypeNotSupported NoTerminal", false)]
+    public void AParenthesisedListReceiverIsInterceptedAndAParenthesisedIntermediateChainIsNot(string chain, string reasons, bool intercepted)
+    {
+        var source = ListChainPrograms.Wrap("List<int> a = new() { 1, 2, 3 }; var m = new[] { a };", "Console.WriteLine(" + chain + ");");
+
+        var result = intercepted ? Parity.Intercepted(source) : Parity.Untouched(source);
+
+        var chains = ReportReader.Chains(Harness.Report(source).Report);
+        Assert.Equal(reasons, string.Join(" ", chains.Select(item => item.Reason.Length == 0 ? item.Outcome : item.Reason)));
+        Assert.Equal(intercepted, result.GeneratedSources.Length > 0);
+    }
 }
