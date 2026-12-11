@@ -11,8 +11,9 @@ internal static class Scenarios
         var id = Quote(chain);
         return Head(name, chain) + "        try\n        {\n"
             + "            " + ChainText.RootType(chain) + " source = " + ChainText.Root(chain) + ";\n"
+            + "            var before = Trace.Snapshot(source);\n"
             + "            var result = " + ChainText.Expression(chain) + ";\n"
-            + "            return Trace.Record(" + id + ", Trace.Show(result));\n"
+            + "            return Trace.Record(" + id + ", Trace.Show(result) + Trace.Guard(source, result, before));\n"
             + Catch(id);
     }
 

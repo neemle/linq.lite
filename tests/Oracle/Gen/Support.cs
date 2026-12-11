@@ -70,6 +70,11 @@ internal static class Support
 
             public static int Key(int value) => value;
 
+            public static string Snapshot<T>(IEnumerable<T>? source) => source is null ? string.Empty : string.Join(",", source);
+
+            public static string Guard<T>(IEnumerable<T>? source, object result, string before) =>
+                (ReferenceEquals(source, result) ? "!aliased" : string.Empty) + (Snapshot(source) == before ? string.Empty : "!source-changed");
+
             public static string Failure(Exception e) =>
                 "!" + e.GetType().FullName + (e is ArgumentException { ParamName: { } name } ? "(" + name + ")" : string.Empty);
 
