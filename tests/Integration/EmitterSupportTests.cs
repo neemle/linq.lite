@@ -77,17 +77,6 @@ public sealed class EmitterSupportTests
     }
 
     [Fact]
-    public void GenericPlanWithToListIsRefusedAtTheRoot()
-    {
-        var plan = EmitterPlans.Generic("W");
-
-        var result = Emitter.Check(plan with { Terminal = new Terminal(TerminalKind.ToList, "global::System.Collections.Generic.List<T>", EmitterPlans.At(1)) });
-
-        Assert.Equal(RefusalReason.GenericPlanNotEmitted, result.Refusal);
-        Assert.Equal(-1, result.FailingLink);
-    }
-
-    [Fact]
     public void SumOverAnotherElementTypeIsRefusedAtTheTerminal()
     {
         var plan = EmitterPlans.Build("W", TerminalKind.Sum);
@@ -99,27 +88,36 @@ public sealed class EmitterSupportTests
         Assert.Equal(1, result.FailingLink);
     }
 
-    [Fact]
-    public void GenericPlanWithASelectIsRefusedAtTheSelect()
+    public static TheoryData<string, TerminalKind> GenericPlans => new()
     {
-        var plan = EmitterPlans.Generic("W");
-        var select = new Stage(OperatorKind.Select, "global::System.Func<T, T>", "T", EmitterPlans.At(1));
+        { "W", TerminalKind.Count },
+        { "WW", TerminalKind.ToList },
+        { "S", TerminalKind.Count },
+        { "S", TerminalKind.Sum },
+        { "S", TerminalKind.ToList },
+        { "WS", TerminalKind.Count },
+        { "WWS", TerminalKind.Sum },
+        { "WS", TerminalKind.ToList },
+    };
 
-        var result = Emitter.Check(plan with { Stages = [plan.Stages[0], select] });
+    [Theory]
+    [MemberData(nameof(GenericPlans))]
+    public void GenericPlanWithAtMostOneSelectIsAccepted(string chain, TerminalKind terminal)
+    {
+        var result = Emitter.Check(EmitterPlans.Generic(chain, terminal));
 
-        Assert.Equal(RefusalReason.GenericPlanNotEmitted, result.Refusal);
-        Assert.Equal(1, result.FailingLink);
+        Assert.True(result.Accepted);
     }
 
-    [Fact]
-    public void GenericPlanWithTwoTypeParametersIsRefusedAtTheRoot()
+    [Theory]
+    [InlineData("SS", 1)]
+    [InlineData("WSS", 2)]
+    public void GenericPlanWithASecondSelectIsRefusedAtTheSecondSelect(string chain, int link)
     {
-        var plan = EmitterPlans.Generic("W");
-
-        var result = Emitter.Check(plan with { TypeParameters = [.. plan.TypeParameters, new TypeParameter("U", [])] });
+        var result = Emitter.Check(EmitterPlans.Generic(chain));
 
         Assert.Equal(RefusalReason.GenericPlanNotEmitted, result.Refusal);
-        Assert.Equal(-1, result.FailingLink);
+        Assert.Equal(link, result.FailingLink);
     }
 
     [Theory]
@@ -217,16 +215,5 @@ public sealed class EmitterSupportTests
 
         Assert.Equal(RefusalReason.TypeTextNotSupported, result.Refusal);
         Assert.Equal(1, result.FailingLink);
-    }
-
-    [Fact]
-    public void UnparsableConstraintIsRefusedAtTheRoot()
-    {
-        var plan = EmitterPlans.Generic("W");
-
-        var result = Emitter.Check(plan with { TypeParameters = [new TypeParameter("T", ["class", "Outer<int>.Inner"])] });
-
-        Assert.Equal(RefusalReason.TypeTextNotSupported, result.Refusal);
-        Assert.Equal(-1, result.FailingLink);
     }
 }

@@ -111,17 +111,19 @@ public sealed class EmitterTests
     }
 
     [Fact]
-    public void GenericCarrierAndInterceptorsRepeatTheTypeParametersWithConstraints()
+    public void GenericCarrierAndInterceptorsAreGenericInTheirOwnTypeParametersOnly()
     {
         var root = Parse(Render(EmitterPlans.Generic("WW")));
 
         var carrier = root.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c => c.Identifier.Text == "Carrier");
-        Assert.Equal("T", Assert.Single(carrier.TypeParameterList!.Parameters).Identifier.Text);
-        Assert.Equal("class, global::System.IDisposable, new()", Assert.Single(carrier.ConstraintClauses).Constraints.ToString().Replace(" ,", ","));
+        Assert.Equal("T0", Assert.Single(carrier.TypeParameterList!.Parameters).Identifier.Text);
+        Assert.Empty(carrier.ConstraintClauses);
         var interceptors = root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => m.AttributeLists.Count > 0).ToList();
         Assert.Equal(3, interceptors.Count);
-        Assert.All(interceptors, m => Assert.Equal("T", Assert.Single(m.TypeParameterList!.Parameters).Identifier.Text));
-        Assert.All(interceptors, m => Assert.Single(m.ConstraintClauses));
+        Assert.All(
+            interceptors,
+            m => Assert.Equal("T0", Assert.Single(m.TypeParameterList!.Parameters).Identifier.Text));
+        Assert.All(interceptors, m => Assert.Empty(m.ConstraintClauses));
     }
 
     [Fact]
@@ -172,15 +174,6 @@ public sealed class EmitterTests
     }
 
     [Fact]
-    public void GenericPlanWithToListIsNotEmitted()
-    {
-        var plan = EmitterPlans.Generic("W");
-        var list = plan with { Terminal = new Terminal(TerminalKind.ToList, "global::System.Collections.Generic.List<T>", EmitterPlans.At(1)) };
-
-        Assert.Throws<NotSupportedException>(() => Emitter.Emit(list));
-    }
-
-    [Fact]
     public void SumOfAnotherElementTypeIsNotEmitted()
     {
         var plan = EmitterPlans.Build("W", TerminalKind.Sum);
@@ -190,12 +183,9 @@ public sealed class EmitterTests
     }
 
     [Fact]
-    public void GenericPlanWithASelectIsNotEmitted()
+    public void GenericPlanWithASecondSelectIsNotEmitted()
     {
-        var plan = EmitterPlans.Generic("W");
-        var select = new Stage(OperatorKind.Select, "global::System.Func<T, T>", "T", EmitterPlans.At(1));
-
-        Assert.Throws<NotSupportedException>(() => Emitter.Emit(plan with { Stages = [plan.Stages[0], select] }));
+        Assert.Throws<NotSupportedException>(() => Emitter.Emit(EmitterPlans.Generic("WSS")));
     }
 
     [Fact]

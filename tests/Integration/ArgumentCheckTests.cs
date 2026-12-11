@@ -24,6 +24,12 @@ public sealed class ArgumentCheckTests
     public void EveryInterceptorThrowsWhatSystemLinqThrowsAtTheSameMoment(string name)
     {
         var check = ArgumentCheckCase.All().Single(c => c.ToString() == name);
+
+        AssertSameAsSystemLinq(check);
+    }
+
+    private static void AssertSameAsSystemLinq(ArgumentCheckCase check)
+    {
         var source = ArgumentCheckPrograms.Source(check);
         var classic = Harness.Classic(source);
         var run = Harness.Report(source);
@@ -37,6 +43,29 @@ public sealed class ArgumentCheckTests
         var chains = ReportReader.Chains(run.Report);
         Assert.Equal(2, chains.Length);
         Assert.All(chains, chain => Assert.Equal(ReportDescriptors.InterceptedId, chain.Id));
+    }
+
+    public static TheoryData<string> GenericCases
+    {
+        get
+        {
+            var data = new TheoryData<string>();
+            foreach (var check in ArgumentCheckCase.AllGeneric())
+            {
+                data.Add(check.ToString());
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(GenericCases))]
+    public void EveryGenericInterceptorThrowsWhatSystemLinqThrowsAtTheSameMoment(string name)
+    {
+        var check = ArgumentCheckCase.AllGeneric().Single(c => c.ToString() == name);
+
+        AssertSameAsSystemLinq(check);
     }
 
     [Theory]

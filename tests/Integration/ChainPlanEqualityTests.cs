@@ -18,7 +18,7 @@ public sealed class ChainPlanEqualityTests
                 new Stage(OperatorKind.Select, "global::System.Func<int, string>", "string", selectAt),
             ],
             new Terminal(TerminalKind.Count, "int", countAt),
-            [new TypeParameter("T", ["class", "global::System.IDisposable"])]);
+            [new TypeParameter("T")]);
     }
 
     [Fact]
@@ -49,8 +49,6 @@ public sealed class ChainPlanEqualityTests
         "Terminal.Location.Display",
         "TypeParameters.Count",
         "TypeParameter.Name",
-        "TypeParameter.Constraints.Count",
-        "TypeParameter.Constraints.Value",
     ]);
 
     private static ChainPlan Vary(ChainPlan plan, string field)
@@ -73,10 +71,8 @@ public sealed class ChainPlanEqualityTests
             "Terminal.Location.Version" => plan with { Terminal = terminal with { Location = terminal.Location with { Version = 2 } } },
             "Terminal.Location.Data" => plan with { Terminal = terminal with { Location = terminal.Location with { Data = "other" } } },
             "Terminal.Location.Display" => plan with { Terminal = terminal with { Location = terminal.Location with { Display = "Other.cs(1,1)" } } },
-            "TypeParameters.Count" => plan with { TypeParameters = [parameter, new TypeParameter("U", [])] },
+            "TypeParameters.Count" => plan with { TypeParameters = [parameter, new TypeParameter("U")] },
             "TypeParameter.Name" => plan with { TypeParameters = [parameter with { Name = "U" }] },
-            "TypeParameter.Constraints.Count" => plan with { TypeParameters = [parameter with { Constraints = ["class"] }] },
-            "TypeParameter.Constraints.Value" => plan with { TypeParameters = [parameter with { Constraints = ["class", "new()"] }] },
             _ => throw new ArgumentOutOfRangeException(nameof(field)),
         };
     }
@@ -99,7 +95,7 @@ public sealed class ChainPlanEqualityTests
     [InlineData(typeof(Stage), "Operator,ArgumentType,ResultElementType,Location")]
     [InlineData(typeof(Terminal), "Kind,ResultType,Location")]
     [InlineData(typeof(Location), "Version,Data,Display")]
-    [InlineData(typeof(TypeParameter), "Name,Constraints")]
+    [InlineData(typeof(TypeParameter), "Name")]
     public void PlanTypesHaveExactlyTheFieldsTheVariationsCover(Type type, string fields)
     {
         var actual = type.GetProperties().Where(p => p.Name != "EqualityContract").Select(p => p.Name);

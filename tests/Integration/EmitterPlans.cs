@@ -28,15 +28,36 @@ internal static class EmitterPlans
         return new ChainPlan(RootKind.Array, "int", [.. stages], new Terminal(terminal, resultType, At(stages.Count)), []);
     }
 
-    public static ChainPlan Generic(string chain)
+    public static ChainPlan Generic(string chain, TerminalKind terminal = TerminalKind.Count)
     {
-        var stages = chain.Select((_, index) => new Stage(OperatorKind.Where, "global::System.Func<T, bool>", "T", At(index))).ToArray();
+        string[] names = ["T", "U", "V"];
+        var stages = new List<Stage>();
+        var used = 0;
+        foreach (var letter in chain)
+        {
+            var element = names[used];
+            if (letter == 'W')
+            {
+                var argument = "global::System.Func<" + element + ", bool>";
+                stages.Add(new Stage(OperatorKind.Where, argument, element, At(stages.Count)));
+                continue;
+            }
+
+            used++;
+            var result = terminal == TerminalKind.Sum && stages.Count == chain.Length - 1 ? "int" : names[used];
+            var selector = "global::System.Func<" + element + ", " + result + ">";
+            stages.Add(new Stage(OperatorKind.Select, selector, result, At(stages.Count)));
+        }
+
+        var last = stages.Count == 0 ? names[0] : stages[^1].ResultElementType;
+        var list = "global::System.Collections.Generic.List<" + last + ">";
+        var resultType = terminal == TerminalKind.ToList ? list : "int";
         return new ChainPlan(
             RootKind.Array,
             "T",
             [.. stages],
-            new Terminal(TerminalKind.Count, "int", At(stages.Length)),
-            [new TypeParameter("T", ["class", "global::System.IDisposable", "new()"])]);
+            new Terminal(terminal, resultType, At(stages.Count)),
+            [.. names.Take(used + 1).Select(name => new TypeParameter(name))]);
     }
 
     public static Location At(int index) => new(1, "data-" + index, "Program.cs(5," + (10 + index) + ")");

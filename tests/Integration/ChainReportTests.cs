@@ -143,7 +143,7 @@ public sealed class ChainReportTests
             {
                 public static int Where<T>(T[] items, Func<T, bool> p) => items.Where(p).Count();
 
-                public static int Select<T>(T[] items, Func<T, T> f) => items.Select(f).Count();
+                public static int Select<T>(T[] items, Func<T, T> f) => items.Select(f).Select(f).Count();
             }
             """;
 

@@ -63,7 +63,7 @@ public sealed partial class ReportAgreementTests
         Assert.All(chains.Where(chain => chain.Outcome == "Refused"), chain => Assert.Equal("LinkOutsideUnitTable", chain.Reason));
     }
 
-    private static void AssertAgreement(string source)
+    internal static void AssertAgreement(string source)
     {
         var run = Harness.Report(source);
         var interceptors = Interceptors(run.Result.GeneratedSources);

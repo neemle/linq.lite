@@ -19,19 +19,51 @@ internal sealed class ChainShape
 
     public ChainPlan Plan { get; }
 
+    public string ClassName { get; init; } = CarrierName;
+
+    public IReadOnlyList<string> Parameters { get; init; } = [];
+
+    public IReadOnlyList<string>? Implemented { get; init; }
+
+    public IReadOnlyList<string>? Signatures { get; init; }
+
+    public ChainShape? Prefix { get; init; }
+
+    public bool ThroughInterface { get; init; }
+
     public int TerminalIndex => Plan.Stages.Length;
 
-    public bool IsGeneric => Plan.TypeParameters.Length > 0;
+    public bool IsGeneric => Parameters.Count > 0;
 
-    public IEnumerable<TypeParameter> TypeParameters => Plan.TypeParameters;
+    public IEnumerable<string> ImplementedTexts => Implemented ?? DistinctElementTexts;
 
-    public string ElementText(int position) => position == 0 ? Plan.ElementType : Plan.Stages[position - 1].ResultElementType;
+    public string ElementText(int position) =>
+        position == 0 ? Plan.ElementType : Plan.Stages[position - 1].ResultElementType;
+
+    public string SignatureText(int position) => Signatures?[position] ?? ElementText(position);
 
     public CsType Element(int position) => TypeText.Parse(ElementText(position));
 
     public CsType Sequence(int position) => Cs.Generic("IEnumerable", Element(position));
 
+    public CsType SignatureSequence(int position) =>
+        Cs.Generic("IEnumerable", TypeText.Parse(SignatureText(position)));
+
     public CsType Delegate(int stage) => TypeText.Parse(Plan.Stages[stage].ArgumentType);
+
+    public CsType SignatureDelegate(int stage) =>
+        Signatures is null ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
+
+    public bool NeedsCast(int stage) => Signatures is not null && ElementText(stage + 1) != SignatureText(stage + 1);
+
+    public ChainShape Owner(int stage) =>
+        Prefix is not null && stage < Prefix.Plan.Stages.Length ? Prefix : this;
+
+    public IEnumerable<string> StageParameters(int stage) =>
+        IsGeneric ? new[] { SignatureText(stage), SignatureText(stage + 1) }.Distinct() : [];
+
+    public IEnumerable<string> TerminalParameters =>
+        IsGeneric && Plan.Terminal.Kind != TerminalKind.Sum ? [SignatureText(TerminalIndex)] : [];
 
     public bool IteratesSpan => Plan.Root == RootKind.List && Plan.Terminal.Kind != TerminalKind.Sum;
 
@@ -40,28 +72,33 @@ internal sealed class ChainShape
         : Cs.Array(Element(0));
 
     public CsType Carrier => IsGeneric
-        ? Cs.Generic(CarrierName, [.. TypeParameters.Select(p => Cs.TypeParameter(p.Name))])
-        : Cs.Type(CarrierName);
+        ? Cs.Generic(ClassName, [.. Parameters.Select(Cs.TypeParameter)])
+        : Cs.Type(ClassName);
 
     public CsExpression CarrierQualifier => IsGeneric
-        ? NodeFactory.GenericName(CarrierName, TypeParameters.Select(p => Cs.TypeParameter(p.Name)))
-        : Cs.Id(CarrierName);
+        ? NodeFactory.GenericName(ClassName, Parameters.Select(Cs.TypeParameter))
+        : Cs.Id(ClassName);
 
     public CsExpression FreeSlot => CarrierQualifier.Member(FreeSlotName);
 
-    public IEnumerable<string> DistinctElementTexts => Enumerable.Range(0, TerminalIndex + 1).Select(ElementText).Distinct();
+    public IEnumerable<string> DistinctElementTexts =>
+        Enumerable.Range(0, TerminalIndex + 1).Select(ElementText).Distinct();
 
-    public string Name(int stage) => Plan.Stages[stage].Operator.ToString();
+    public string Method(int stage) => OperatorName(stage) + stage;
 
-    public string Local(int stage) => char.ToLowerInvariant(Name(stage)[0]) + Name(stage)[1..] + stage;
+    public string Local(int stage) => char.ToLowerInvariant(OperatorName(stage)[0]) + OperatorName(stage)[1..] + stage;
 
     public string Field(int stage) => "_" + Local(stage);
-
-    public string Method(int stage) => Name(stage) + stage;
 
     public string TerminalMethod => Plan.Terminal.Kind.ToString() + TerminalIndex;
 
     public string Accumulator => char.ToLowerInvariant(Plan.Terminal.Kind.ToString()[0]) + Plan.Terminal.Kind.ToString()[1..];
 
     public string ArgumentName(int stage) => Plan.Stages[stage].Operator == OperatorKind.Where ? "predicate" : "selector";
+
+    private string OperatorName(int stage) => Plan.Stages[stage].Operator.ToString();
+
+    private string SignatureDelegateText(int stage) => Plan.Stages[stage].Operator == OperatorKind.Where
+        ? "global::System.Func<" + SignatureText(stage) + ", bool>"
+        : "global::System.Func<" + SignatureText(stage) + ", " + SignatureText(stage + 1) + ">";
 }

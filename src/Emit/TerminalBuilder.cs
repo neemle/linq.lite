@@ -17,18 +17,29 @@ internal static class TerminalBuilder
             .Method(TypeText.Parse(terminal.ResultType), shape.TerminalMethod).Public().Static()
             .Attribute(LocationAttribute.Usage(terminal.Location))
             .Parameter(shape.Sequence(shape.TerminalIndex), "source", "this");
-        foreach (var parameter in shape.TypeParameters)
+        foreach (var parameter in shape.TerminalParameters)
         {
-            method = method.Generic(parameter.Name, [.. parameter.Constraints.Select(ConstraintText.Parse)]);
+            method = method.Generic(parameter);
         }
 
-        return method.Body([.. Statements(shape)]).End();
+        var source = Cs.Id("source");
+        var through = NodeFactory.Cast(TerminalInterface.Type(shape), source).Member(TerminalInterface.Method(shape));
+        var body = shape.ThroughInterface
+            ? [Cs.Return(through.Call())]
+            : Statements(shape, NodeFactory.Cast(shape.Carrier, source));
+        return method.Body([.. body]).End();
     }
 
-    private static IEnumerable<CsStatement> Statements(ChainShape shape)
+    public static TypeBuilder<FileBuilder> AddInstanceTo(TypeBuilder<FileBuilder> type, ChainShape shape) =>
+        type
+            .Method(TypeText.Parse(shape.Plan.Terminal.ResultType), TerminalInterface.Method(shape)).Public()
+            .Body([.. Statements(shape, NodeFactory.This())])
+            .End();
+
+    private static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression carrier)
     {
         var chain = Cs.Id(Chain);
-        yield return Cs.Local(shape.Carrier, Chain, NodeFactory.Cast(shape.Carrier, Cs.Id("source")));
+        yield return Cs.Local(shape.Carrier, Chain, carrier);
         var source = NodeFactory.NullForgiving(chain.Member(ChainShape.SourceFieldName));
         yield return shape.IteratesSpan
             ? Cs.Var(ChainShape.ItemsName, ToListNames.Marshal("AsSpan").Call(source))
