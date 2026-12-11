@@ -10,16 +10,18 @@ public sealed class OracleReentrancyTests
     [Fact]
     public void TheScenarioFamiliesNameTheirModeAndNumber()
     {
-        Assert.Contains("mode: Twice all 12 of 12 (cap 500, seed " + Sampling.Seed + ")", Program.Modes);
-        Assert.Contains("mode: Nested all 12 of 12 (cap 500, seed " + Sampling.Seed + ")", Program.Modes);
-        Assert.Contains("mode: Recursive all 12 of 12 (cap 500, seed " + Sampling.Seed + ")", Program.Modes);
-        Assert.Contains("mode: Configuring all 8 of 8 (cap 500, seed " + Sampling.Seed + ")", Program.Modes);
+        Assert.Contains("mode: Twice all 12 of 12 (fixed set)", Program.Modes);
+        Assert.Contains("mode: Nested all 12 of 12 (fixed set)", Program.Modes);
+        Assert.Contains("mode: Recursive all 12 of 12 (fixed set)", Program.Modes);
+        Assert.Contains("mode: Configuring all 8 of 8 (fixed set)", Program.Modes);
     }
 
     [Fact]
-    public void ANestedMethodHoldsTwoChainSitesSoTheReportCountsMoreChainsThanTheProgramHasRecords()
+    public void ANestedMethodAndADistinctChainHoldTwoChainSitesEachSoTheReportCountsMoreChainsThanTheProgramHasRecords()
     {
-        Assert.Equal(12 * Corpus.EntryCount, Program.Chains - Program.Records);
+        const int distinctShapes = 28;
+
+        Assert.Equal((12 + distinctShapes) * Corpus.EntryCount, Program.Chains - Program.Records);
     }
 
     [Fact]

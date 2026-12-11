@@ -99,8 +99,8 @@ public sealed class OracleExceptionTests
     public void TheOverflowEntriesWithTrailingElementsAreBranchesOfEveryFamilyThatRunsASum()
     {
         const string After = " overflows with elements after it";
-        var required = Coverage.Required();
-        var dropped = Coverage.Uncovered(["overflowTail", "overflowSelectTail"]);
+        var required = Coverage.Required(10_000);
+        var dropped = Coverage.Uncovered(["overflowTail", "overflowSelectTail"], 10_000);
 
         Assert.Contains("ArrayWhere.Sum" + After, required);
         Assert.Contains("ListWhereSelect.Sum" + After, required);

@@ -27,7 +27,12 @@ public sealed class OracleProgramTests
         var overflowEntries = 4;
         var perShape = Corpus.EntryCount;
         var withoutOverflow = Corpus.EntryCount - overflowEntries;
-        var expected = ((CellsInTable() + Selected(program, "Length3") + Selected(program, "Length4") + Selected(program, "Bare") + Selected(program, "Twice") + Selected(program, "Nested") + Selected(program, "Recursive") + Selected(program, "Configuring")) * perShape)
+        var plain = new[]
+        {
+            "Length3", "Length4", "Length5", "Bare", "Distinct", "ToArray",
+            "Twice", "Nested", "Recursive", "Configuring",
+        };
+        var expected = ((CellsInTable() + plain.Sum(family => Selected(program, family))) * perShape)
             + ((Selected(program, "Typed") + Selected(program, "Cycle")) * withoutOverflow);
 
         Assert.Equal(expected, program.Records);
