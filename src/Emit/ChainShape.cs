@@ -31,6 +31,14 @@ internal sealed class ChainShape
 
     public bool ThroughInterface { get; init; }
 
+    public bool Pushes { get; init; }
+
+    public int StageCount { get; init; } = -1;
+
+    public int Stages => StageCount < 0 ? Plan.Stages.Length : StageCount;
+
+    public IEnumerable<int> TailStages => Enumerable.Range(Stages, Plan.Stages.Length - Stages);
+
     public int TerminalIndex => Plan.Stages.Length;
 
     public bool IsGeneric => Parameters.Count > 0;
@@ -57,7 +65,7 @@ internal sealed class ChainShape
     public bool NeedsCast(int stage) => Signatures is not null && ElementText(stage + 1) != SignatureText(stage + 1);
 
     public ChainShape Owner(int stage) =>
-        Prefix is not null && stage < Prefix.Plan.Stages.Length ? Prefix : this;
+        Prefix is not null && stage < Prefix.Stages ? Prefix : this;
 
     public IEnumerable<string> StageParameters(int stage) =>
         IsGeneric ? new[] { SignatureText(stage), SignatureText(stage + 1) }.Distinct() : [];

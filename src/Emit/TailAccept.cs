@@ -1,0 +1,53 @@
+using System.Collections.Generic;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+internal static class TailAccept
+{
+    private const string Accumulator = "_acc";
+
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, int stage, bool last)
+    {
+        var self = NodeFactory.This();
+        var call = NodeFactory.NullForgiving(self.Member(shape.Field(stage))).Call(Cs.Id("item"));
+        if (!last)
+        {
+            var sink = NodeFactory.NullForgiving(self.Member("_sink"));
+            yield return Cs.Statement(sink.Member(SourceInterfaces.Accept).Call(call));
+            yield break;
+        }
+
+        var accumulator = self.Member(Accumulator);
+        switch (shape.Plan.Terminal.Kind)
+        {
+            case TerminalKind.Count:
+                yield return Cs.Statement(call);
+                yield return Add(accumulator, Cs.Literal(1));
+                break;
+            case TerminalKind.Sum:
+                yield return Add(accumulator, call);
+                break;
+            default:
+                yield return Cs.Var("value", call);
+                yield return Cs.Statement(Cs.Assign(Slot(shape, self), Cs.Id("value")));
+                yield return Cs.Statement(Cs.PostIncrement(accumulator));
+                break;
+        }
+    }
+
+    private static CsStatement Add(CsExpression accumulator, CsExpression addend) =>
+        Cs.Statement(Cs.Assign(accumulator, NodeFactory.Checked(Cs.Binary(CsOperator.Add, accumulator, addend))));
+
+    private static CsExpression Slot(ChainShape shape, CsExpression self)
+    {
+        if (TailTerminal.Buffered(shape))
+        {
+            return NodeFactory.Index(NodeFactory.NullForgiving(self.Member("_buffer")), self.Member(Accumulator));
+        }
+
+        var list = NodeFactory.NullForgiving(self.Member("_list"));
+        return NodeFactory.Index(ToListNames.Marshal("AsSpan").Call(list), self.Member(Accumulator));
+    }
+}

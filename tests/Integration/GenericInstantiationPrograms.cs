@@ -11,6 +11,13 @@ internal static class GenericInstantiationPrograms
 
             public static int Size<T, U>(List<T> a, Func<T, U> f) => a.Select(f).Count();
 
+            public static int Both<T>(T[] a, Func<T, int> f, Func<int, int> g) => a.Select(f).Select(g).Sum();
+
+            public static List<string> Texts<T>(List<T> a, Func<T, bool> p, Func<T, int> f, Func<int, string> g)
+                => a.Where(p).Select(f).Select(g).ToList();
+
+            public static int Pairs<T, U>(T[] a, Func<T, U> f, Func<U, int> g) => a.Select(f).Select(g).Count();
+
             public static string Names<T>(List<T> a, Func<T, bool> p) => string.Join(",", a.Where(p).ToList());
         }
         """;
@@ -31,6 +38,8 @@ internal static class GenericInstantiationPrograms
         Func<int, bool> pi = x => x > 1;
         Func<string, bool> ps = x => x.Length > 1;
         Func<object, bool> po = x => x is string;
+        Func<int, int> inc = x => x + 1;
+        Func<int, string> txt = x => x + "!";
         """;
 
     public static string Alternating(int rounds) =>
@@ -42,24 +51,23 @@ internal static class GenericInstantiationPrograms
         + "        + \" \" + G.Kept<object>(objects, po, to));\n"
         + "    Console.WriteLine(G.Size(words, ts) + \" \" + G.Size(words, so) + \" \" + G.Size(numbers, ti));\n"
         + "    Console.WriteLine(G.Names(words, ps) + \" \" + G.Names(boxes, po) + \" \" + G.Names(numbers, pi));\n"
+        + "    Console.WriteLine(G.Both(ints, ti, inc) + \" \" + G.Both(strings, ts, inc)\n"
+        + "        + \" \" + G.Both<object>(objects, to, inc));\n"
+        + "    Console.WriteLine(string.Join(\",\", G.Texts(words, ps, ts, txt))\n"
+        + "        + \" \" + string.Join(\",\", G.Texts(numbers, pi, ti, txt)));\n"
+        + "    Console.WriteLine(G.Pairs(ints, txt, ts) + \" \" + G.Pairs(strings, so, to));\n"
         + "}\n\n" + Methods;
 
     public static string AlternatingAllocation() =>
         Header + Calls + "\n"
         + "long Round() => G.Total(ints, ti) + G.Total(strings, ts) + G.Total<object>(objects, to)\n"
         + "    + G.Kept(ints, pi, ti) + G.Kept(strings, ps, ts) + G.Kept<object>(objects, po, to)\n"
-        + "    + G.Size(words, ts) + G.Size(words, so) + G.Size(numbers, ti);\n"
+        + "    + G.Size(words, ts) + G.Size(words, so) + G.Size(numbers, ti)\n"
+        + "    + G.Both(ints, ti, inc) + G.Both(strings, ts, inc) + G.Both<object>(objects, to, inc)\n"
+        + "    + G.Pairs(strings, so, to);\n"
         + "long sink = 0;\n"
         + "for (var n = 0; n < 500; n++) sink += Round();\n"
-        + "long worst = 0;\nlong total = 0;\n"
-        + "for (var n = 0; n < 2000; n++)\n{\n"
-        + "    var before = GC.GetAllocatedBytesForCurrentThread();\n"
-        + "    sink += Round();\n"
-        + "    var bytes = GC.GetAllocatedBytesForCurrentThread() - before;\n"
-        + "    total += bytes;\n"
-        + "    if (bytes > worst) worst = bytes;\n"
-        + "}\n"
-        + "Console.WriteLine(worst + \" \" + total);\n\n" + Methods;
+        + GenericPrograms.MeasureLoop("sink += Round();") + Methods;
 
     public static string Nested() =>
         Header + Calls + "\n"
@@ -67,6 +75,9 @@ internal static class GenericInstantiationPrograms
         + "Console.WriteLine(G.Total(ints, x => G.Total(objects, to) + G.Total(ints, ti) + x));\n"
         + "Console.WriteLine(G.Total(strings, s => G.Total(new[] { s.Length, 2 }, ti)\n"
         + "    + G.Total<object>(strings, to)));\n"
+        + "Console.WriteLine(G.Both(ints, x => G.Both(strings, ts, inc) + x, inc));\n"
+        + "Console.WriteLine(G.Both(ints, x => G.Both(ints, ti, inc) + x, x => G.Both(objects, to, inc) + x));\n"
+        + "Console.WriteLine(G.Texts(words, ps, x => G.Texts(numbers, pi, ti, txt).Count + x.Length, txt).Count);\n"
         + "Console.WriteLine(Deep<int>(new[] { 1, 2, 3 }, 3));\n"
         + "Console.WriteLine(Deep<string>(new[] { \"a\", \"b\" }, 2));\n"
         + "Console.WriteLine(G.Kept(ints, x => G.Kept(strings, ps, ts) > 3, x => G.Kept(ints, pi, ti) + x));\n\n"

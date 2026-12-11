@@ -24,11 +24,15 @@ public sealed class GenericToListPoolTests
             var items = new int[3000];
             for (var i = 0; i < items.Length; i++) items[i] = i;
             var kept = G.Kept(items, x => x % 2 == 0, x => new Boxed(x));
+            var again = G.Chained(items, x => x % 2 == 1, x => x + 1, x => new Boxed(x));
         }
 
         static class G
         {
             public static List<U> Kept<T, U>(T[] a, Func<T, bool> p, Func<T, U> f) => a.Where(p).Select(f).ToList();
+
+            public static List<V> Chained<T, U, V>(T[] a, Func<T, bool> p, Func<T, U> f, Func<U, V> g)
+                => a.Where(p).Select(f).Select(g).ToList();
         }
 
         sealed class Boxed

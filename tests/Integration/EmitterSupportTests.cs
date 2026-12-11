@@ -98,26 +98,22 @@ public sealed class EmitterSupportTests
         { "WS", TerminalKind.Count },
         { "WWS", TerminalKind.Sum },
         { "WS", TerminalKind.ToList },
+        { "SS", TerminalKind.Count },
+        { "SS", TerminalKind.Sum },
+        { "SS", TerminalKind.ToList },
+        { "WSS", TerminalKind.Count },
+        { "WSS", TerminalKind.ToList },
+        { "WSSS", TerminalKind.Sum },
+        { "SSSS", TerminalKind.ToList },
     };
 
     [Theory]
     [MemberData(nameof(GenericPlans))]
-    public void GenericPlanWithAtMostOneSelectIsAccepted(string chain, TerminalKind terminal)
+    public void GenericPlanIsAccepted(string chain, TerminalKind terminal)
     {
         var result = Emitter.Check(EmitterPlans.Generic(chain, terminal));
 
         Assert.True(result.Accepted);
-    }
-
-    [Theory]
-    [InlineData("SS", 1)]
-    [InlineData("WSS", 2)]
-    public void GenericPlanWithASecondSelectIsRefusedAtTheSecondSelect(string chain, int link)
-    {
-        var result = Emitter.Check(EmitterPlans.Generic(chain));
-
-        Assert.Equal(RefusalReason.GenericPlanNotEmitted, result.Refusal);
-        Assert.Equal(link, result.FailingLink);
     }
 
     [Theory]

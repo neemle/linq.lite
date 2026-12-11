@@ -7,7 +7,8 @@ internal sealed record GenericShape(string Name, string Chain, string Terminal, 
     public int Interceptors => Chain.Split('.').Length;
 
     public string Parameters =>
-        "Func<@E, bool> p, Func<@E, @E> g, Func<@E, int> i" + (Second ? ", Func<@E, @U> h" : string.Empty);
+        "Func<@E, bool> p, Func<@E, @E> g, Func<@E, int> i"
+        + (Second ? ", Func<@E, @U> h, Func<@U, int> k" : string.Empty);
 
     public string TypeParameters => Second ? "<E, U>" : "<E>";
 

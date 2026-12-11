@@ -42,18 +42,30 @@ public static class Emitter
             yield return TerminalInterface.Declaration(shape);
         }
 
+        if (shape.Pushes)
+        {
+            foreach (var declaration in SourceInterfaces.Declarations())
+            {
+                yield return declaration;
+            }
+        }
+
         if (shape.Prefix is not null)
         {
             yield return CarrierBuilder.Build(shape.Prefix);
         }
 
         yield return CarrierBuilder.Build(shape);
+        foreach (var stage in shape.Pushes ? shape.TailStages : [])
+        {
+            yield return TailBuilder.Build(shape, stage);
+        }
     }
 
     private static Exception Refusal(FoldResult support)
     {
         var message = "The plan is refused: " + support.Refusal + " at link " + support.FailingLink + ".";
-        return support.Refusal is RefusalReason.TerminalNotEmitted or RefusalReason.GenericPlanNotEmitted
+        return support.Refusal is RefusalReason.TerminalNotEmitted
             ? new NotSupportedException(message)
             : new ArgumentException(message, "plan");
     }

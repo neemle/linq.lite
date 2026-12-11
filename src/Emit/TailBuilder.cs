@@ -1,0 +1,133 @@
+using System.Collections.Generic;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Builders;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+internal static class TailBuilder
+{
+    private const string Up = "_up";
+    private const string Sink = "_sink";
+    private const string Accumulator = "_acc";
+    private const string List = "_list";
+    private const string Buffer = "_buffer";
+
+    public static string Name(int stage) => "Tail" + stage;
+
+    public static CsType Type(ChainShape shape, int stage) => Cs.Generic(
+        Name(stage),
+        TypeText.Parse(shape.SignatureText(stage)),
+        TypeText.Parse(shape.SignatureText(stage + 1)));
+
+    public static CsExpression Slot(ChainShape shape, int stage) => NodeFactory
+        .GenericName(
+            Name(stage),
+            [TypeText.Parse(shape.SignatureText(stage)), TypeText.Parse(shape.SignatureText(stage + 1))])
+        .Member(ChainShape.FreeSlotName);
+
+    public static CsTypeDeclaration Build(ChainShape shape, int stage)
+    {
+        var last = stage == shape.Plan.Stages.Length - 1;
+        var input = shape.SignatureText(stage);
+        var output = shape.SignatureText(stage + 1);
+        var self = Type(shape, stage);
+        var type = Cs.Document(Emitter.Version).Class(Name(stage)).Modifier("file").Sealed()
+            .Generic(input).Generic(output)
+            .Base(Cs.Generic("IEnumerable", TypeText.Parse(output)))
+            .Base(SourceInterfaces.ConsumerOf(input))
+            .Base(last ? TerminalInterface.Type(shape) : SourceInterfaces.SourceOf(output))
+            .Field(Cs.Nullable(self), ChainShape.FreeSlotName)
+            .Attribute(Cs.Attribute(Cs.Type("ThreadStatic"))).Internal().Static().End()
+            .Field(Cs.Nullable(SourceInterfaces.SourceOf(input)), Up).Internal().End()
+            .Field(Cs.Nullable(shape.Delegate(stage)), shape.Field(stage)).Internal().End();
+        foreach (var (name, fieldType) in State(shape, stage, last, output))
+        {
+            type = type.Field(fieldType, name).Internal().End();
+        }
+
+        type = type
+            .Add(Enumerator(Cs.Generic("IEnumerator", TypeText.Parse(output)), Cs.Generic("IEnumerable", TypeText.Parse(output))))
+            .Add(Enumerator(Cs.Type("IEnumerator"), Cs.Type("IEnumerable")))
+            .Method(Cs.Type("void"), SourceInterfaces.Accept).Public().Parameter(TypeText.Parse(input), "item")
+            .Body([.. TailAccept.Statements(shape, stage, last)]).End()
+            .Method(Cs.Type("void"), "Free").Private().Body([.. Free(shape, stage, last)]).End()
+            .Method(Cs.Type("void"), SourceInterfaces.Release).Public().Body([.. Unwind()]).End();
+        type = last ? TailTerminal.AddTo(type, shape, stage) : AddSource(type, shape, stage);
+        return type.End().Build().Types[0];
+    }
+
+    private static IEnumerable<(string Name, CsType Type)> State(ChainShape shape, int stage, bool last, string output)
+    {
+        if (!last)
+        {
+            yield return (Sink, Cs.Nullable(SourceInterfaces.ConsumerOf(output)));
+            yield break;
+        }
+
+        var kind = shape.Plan.Terminal.Kind;
+        yield return (Accumulator, Cs.Type("int"));
+        if (kind == TerminalKind.ToList)
+        {
+            var element = TypeText.Parse(output);
+            yield return TailTerminal.Buffered(shape)
+                ? (Buffer, Cs.Nullable(Cs.Array(element, 1)))
+                : (List, Cs.Nullable(Cs.Generic("global::System.Collections.Generic.List", element)));
+        }
+    }
+
+    private static TypeBuilder<FileBuilder> AddSource(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
+    {
+        var input = shape.SignatureText(stage);
+        var output = shape.SignatureText(stage + 1);
+        var up = NodeFactory.NullForgiving(NodeFactory.This().Member(Up));
+        var sink = Cs.Id("sink");
+        var run = new List<CsStatement>
+        {
+            Cs.Statement(Cs.Assign(NodeFactory.This().Member(Sink), sink)),
+            Cs.Try(
+                Cs.Body(Cs.Statement(up.Member(SourceInterfaces.Run).Call(NodeFactory.This()))),
+                null,
+                Cs.Body(Cs.Statement(Cs.Id("Free").Call()))),
+        };
+        return type
+            .Method(Cs.Type("void"), SourceInterfaces.Run).Public().Parameter(SourceInterfaces.ConsumerOf(output), "sink")
+            .Body([.. run]).End()
+            .Method(Cs.Type("int"), SourceInterfaces.Length).Public()
+            .Body(Cs.Return(up.Member(SourceInterfaces.Length).Call())).End();
+    }
+
+    private static IEnumerable<CsStatement> Free(ChainShape shape, int stage, bool last)
+    {
+        var self = NodeFactory.This();
+        yield return Cs.Statement(Cs.Assign(self.Member(Up), Cs.Literal(null)));
+        yield return Cs.Statement(Cs.Assign(self.Member(shape.Field(stage)), Cs.Literal(null)));
+        if (!last)
+        {
+            yield return Cs.Statement(Cs.Assign(self.Member(Sink), Cs.Literal(null)));
+        }
+        else if (shape.Plan.Terminal.Kind == TerminalKind.ToList)
+        {
+            yield return Cs.Statement(Cs.Assign(self.Member(TailTerminal.Buffered(shape) ? Buffer : List), Cs.Literal(null)));
+        }
+
+        yield return Cs.Statement(Cs.Assign(Slot(shape, stage), self));
+    }
+
+    private static IEnumerable<CsStatement> Unwind()
+    {
+        var up = Cs.Id("up");
+        yield return Cs.Var("up", NodeFactory.This().Member(Up));
+        yield return Cs.Statement(Cs.Id("Free").Call());
+        yield return Cs.If(
+            Cs.Binary(CsOperator.NotEqual, up, Cs.Literal(null)),
+            Cs.Body(Cs.Statement(up.Member(SourceInterfaces.Release).Call())));
+    }
+
+    private static CsMethod Enumerator(CsType enumerator, CsType enumerable) =>
+        NodeFactory.ExplicitInterfaceMethod(
+            enumerator,
+            "GetEnumerator",
+            enumerable,
+            Cs.Throw(NodeFactory.New(Cs.Type("NotSupportedException"))));
+}

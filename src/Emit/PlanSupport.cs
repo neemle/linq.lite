@@ -30,8 +30,7 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.TerminalNotEmitted, plan.Stages.Length);
         }
 
-        var generic = GenericFailingLink(plan);
-        return generic is null ? fold : FoldResult.Refuse(RefusalReason.GenericPlanNotEmitted, generic.Value);
+        return fold;
     }
 
     private static int? UnderstoodFailingLink(ChainPlan plan)
@@ -60,21 +59,6 @@ internal static class PlanSupport
         TerminalEmission.FusedToList => true,
         _ => false,
     };
-
-    private static int? GenericFailingLink(ChainPlan plan)
-    {
-        if (plan.TypeParameters.Length == 0)
-        {
-            return null;
-        }
-
-        var second = plan.Stages
-            .Select((stage, index) => (stage, index))
-            .Where(pair => pair.stage.Operator == OperatorKind.Select)
-            .Skip(1)
-            .FirstOrDefault();
-        return second.stage is null ? null : second.index;
-    }
 
     private static bool CanCarry(string elementType) =>
         TypeText.IsUnderstood(elementType) && !elementType.Contains('(') && !HasMultiDimensionalArray(elementType);
