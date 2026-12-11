@@ -9,41 +9,34 @@ internal static class GenericLayout
 
     public static ChainShape Of(ChainPlan plan)
     {
-        var parameters = new List<string> { Parameter(0) };
         var signatures = new List<string> { Parameter(0) };
         var stages = new List<Stage>();
-        var sumLast = plan.Terminal.Kind == TerminalKind.Sum;
+        var selects = 0;
         foreach (var (stage, index) in plan.Stages.Select((stage, index) => (stage, index)))
         {
             var input = signatures[^1];
-            if (stage.Operator == OperatorKind.Where)
-            {
-                signatures.Add(input);
-                stages.Add(stage with { ArgumentType = Func(input, "bool"), ResultElementType = input });
-                continue;
-            }
-
-            var output = Parameter(parameters.Count);
-            parameters.Add(output);
+            var isSelect = stage.Operator == OperatorKind.Select;
+            var output = isSelect ? Parameter(++selects) : input;
+            var last = index == plan.Stages.Length - 1;
+            var element = isSelect && last && plan.Terminal.Kind == TerminalKind.Sum ? Int : output;
             signatures.Add(output);
-            var element = sumLast && index == plan.Stages.Length - 1 ? Int : output;
-            stages.Add(stage with { ArgumentType = Func(input, element), ResultElementType = element });
+            var argument = isSelect ? Func(input, element) : Func(input, "bool");
+            stages.Add(stage with { ArgumentType = argument, ResultElementType = element });
         }
 
-        var last = signatures[^1];
-        var resultType = plan.Terminal.Kind == TerminalKind.ToList
-            ? "global::System.Collections.Generic.List<" + last + ">"
-            : Int;
         var positional = plan with
         {
             ElementType = Parameter(0),
             Stages = [.. stages],
-            Terminal = plan.Terminal with { ResultType = resultType },
-            TypeParameters = [.. parameters.Select(name => new TypeParameter(name))],
+            Terminal = plan.Terminal with { ResultType = ResultType(plan.Terminal.Kind, signatures[^1]) },
+            TypeParameters = [.. signatures.Distinct().Select(name => new TypeParameter(name))],
         };
         var first = stages.FindIndex(stage => stage.Operator == OperatorKind.Select);
         return first < 0 ? WhereOnly(positional, signatures) : Selected(positional, signatures, first);
     }
+
+    private static string ResultType(TerminalKind kind, string last) =>
+        kind == TerminalKind.ToList ? "global::System.Collections.Generic.List<" + last + ">" : Int;
 
     private static ChainShape WhereOnly(ChainPlan plan, List<string> signatures) => new(plan)
     {
