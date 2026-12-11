@@ -10,26 +10,20 @@ public sealed class GenericToListPoolTests
         using System.Linq;
         using System.Runtime.CompilerServices;
 
-        var held = Fill();
+        Fill();
         for (var i = 0; i < 3; i++)
         {
             GC.Collect();
             GC.WaitForPendingFinalizers();
         }
-        Console.WriteLine(held.Count(w => w.IsAlive));
+        Console.WriteLine(Boxed.Weak.Count(w => w.IsAlive));
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        static WeakReference[] Fill()
+        static void Fill()
         {
-            var items = new Boxed[3000];
-            var weak = new WeakReference[items.Length];
-            for (var i = 0; i < items.Length; i++)
-            {
-                items[i] = new Boxed(i);
-                weak[i] = new WeakReference(items[i]);
-            }
-            var kept = G.Kept(items, b => b.Value % 2 == 0, b => b);
-            return weak;
+            var items = new int[3000];
+            for (var i = 0; i < items.Length; i++) items[i] = i;
+            var kept = G.Kept(items, x => x % 2 == 0, x => new Boxed(x));
         }
 
         static class G
@@ -37,14 +31,22 @@ public sealed class GenericToListPoolTests
             public static List<U> Kept<T, U>(T[] a, Func<T, bool> p, Func<T, U> f) => a.Where(p).Select(f).ToList();
         }
 
-        sealed class Boxed(int value)
+        sealed class Boxed
         {
-            public int Value { get; } = value;
+            public static readonly List<WeakReference> Weak = new();
+
+            public Boxed(int value)
+            {
+                Value = value;
+                Weak.Add(new WeakReference(this));
+            }
+
+            public int Value { get; }
         }
         """;
 
     [Fact]
-    public void ElementsDroppedAfterABufferedGenericChainAreNotKeptAliveByThePool()
+    public void ElementsOfAnotherTypeDroppedAfterABufferedGenericChainAreNotKeptAliveByThePool()
     {
         var classic = Harness.Classic(RetentionProgram);
         var generated = Harness.Run(RetentionProgram);
