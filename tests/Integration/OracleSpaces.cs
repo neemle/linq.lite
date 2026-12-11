@@ -1,0 +1,61 @@
+using LinqLite.Emit;
+using LinqLite.Oracle;
+
+namespace LinqLite.Integration.Tests;
+
+internal static class OracleSpaces
+{
+    public static IReadOnlyList<string> Length(int length, IReadOnlyList<Shape> table)
+    {
+        var held = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
+        IEnumerable<string> sequences = [string.Empty];
+        for (var position = 0; position < length; position++)
+        {
+            sequences = sequences.SelectMany(Extended).ToList();
+        }
+
+        return
+        [
+            .. from root in Enum.GetValues<RootKind>()
+               from sequence in sequences
+               from terminal in Enum.GetValues<TerminalKind>()
+               let key = root + ":" + sequence + "." + terminal
+               where !held.Contains(key)
+               select key,
+        ];
+    }
+
+    public static IReadOnlyList<string> Typed(IReadOnlyList<Shape> table) =>
+    [
+        .. from domain in Domain.Others
+           from shape in table.DistinctBy(shape => shape.Key)
+           where shape.Terminal != TerminalKind.Sum
+           select shape.Root + ":" + shape.Text + " of "
+               + string.Join(">", Enumerable.Repeat(domain.Name, shape.Operators.Count + 1)),
+    ];
+
+    public static IReadOnlyList<string> Cycle(IReadOnlyList<Shape> table) =>
+    [
+        .. from start in Domain.Cycle
+           from shape in table.DistinctBy(shape => shape.Key)
+           where shape.Operators.Contains(OperatorKind.Select)
+           let path = Path(start, shape)
+           where shape.Terminal != TerminalKind.Sum || path[^1] == Domain.Int
+           select shape.Root + ":" + shape.Text + " of " + string.Join(">", path.Select(domain => domain.Name)),
+    ];
+
+    private static IEnumerable<string> Extended(string prefix) => Enum.GetValues<OperatorKind>()
+        .Select(op => prefix.Length == 0 ? op.ToString() : prefix + "." + op);
+
+    private static List<Domain> Path(Domain start, Shape shape)
+    {
+        var path = new List<Domain> { start };
+        foreach (var op in shape.Operators)
+        {
+            var step = op == OperatorKind.Select ? 1 : 0;
+            path.Add(Domain.Cycle[(Domain.Cycle.ToList().IndexOf(path[^1]) + step) % Domain.Cycle.Count]);
+        }
+
+        return path;
+    }
+}

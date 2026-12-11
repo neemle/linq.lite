@@ -9,7 +9,7 @@ internal static class OracleRecords
 
     private static readonly Lazy<IReadOnlyDictionary<string, string>> Lines = new(() =>
     {
-        var result = Harness.Run(WideOracle.Program.Source, GeneratorOff);
+        var result = Harness.Run(DefaultOracle.Program.Source, GeneratorOff);
         Assert.Null(result.Failure);
         return result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).ToDictionary(line => line.Split('\t')[0], StringComparer.Ordinal);
     });

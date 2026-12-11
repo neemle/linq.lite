@@ -21,17 +21,17 @@ internal static class FamilySelections
         ([OperatorKind.Where, OperatorKind.Select], TerminalKind.ToList),
     ];
 
-    public static IReadOnlyList<FamilySelection> All(IReadOnlyList<Shape> table, int? cap = null)
+    public static IReadOnlyList<FamilySelection> All(IReadOnlyList<Shape> table)
     {
         var distinct = table.DistinctBy(shape => shape.Key).ToList();
         return
         [
-            Sampled(ChainFamily.Length3, Space(3, table), cap ?? FamilyCaps.Length3),
-            Sampled(ChainFamily.Length4, Space(4, table), cap ?? FamilyCaps.Length4),
-            Sampled(ChainFamily.Length5, Space(5, table), cap ?? FamilyCaps.Length5),
+            Derived(ChainFamily.Length3, Space(3, table)),
+            Derived(ChainFamily.Length4, Space(4, table)),
+            Derived(ChainFamily.Length5, Space(5, table)),
             Fixed(ChainFamily.Bare, Space(0, table)),
-            Sampled(ChainFamily.Typed, Typed(distinct), cap ?? FamilyCaps.Typed),
-            Sampled(ChainFamily.Cycle, Cycle(distinct), cap ?? FamilyCaps.Cycle),
+            Derived(ChainFamily.Typed, Typed(distinct)),
+            Derived(ChainFamily.Cycle, Cycle(distinct)),
             Fixed(ChainFamily.Distinct, OutsideShapes.Distinct()),
             Fixed(ChainFamily.ToArray, OutsideShapes.ToArray()),
             Fixed(ChainFamily.Twice, Scenario(outer => true, false)),
@@ -41,22 +41,22 @@ internal static class FamilySelections
         ];
     }
 
-    private static FamilySelection Sampled(ChainFamily family, IReadOnlyList<Shape> space, int cap)
+    internal static FamilySelection Derived(ChainFamily family, IReadOnlyList<Shape> space)
     {
-        var stratum = Strata.For(family);
-        try
+        var written = Written(space);
+        if (written.Count != space.Count)
         {
-            var picked = Sampling.Stratified(space, stratum, cap, Sampling.Seed);
-            return new FamilySelection(family, space.Count, cap, picked, space.Select(stratum).Distinct().Count());
+            throw new FamilyNotWholeException(family.ToString(), written.Count, space.Count);
         }
-        catch (SamplingException e)
-        {
-            throw new SamplingException(family + ": " + e.Message + "; raise FamilyCaps." + family);
-        }
+
+        return new FamilySelection(family, space.Count, written, true);
     }
 
+    private static IReadOnlyList<Shape> Written(IReadOnlyList<Shape> space) =>
+        [.. space.DistinctBy(shape => shape.Key)];
+
     private static FamilySelection Fixed(ChainFamily family, IReadOnlyList<Shape> space) =>
-        new(family, space.Count, null, space);
+        new(family, space.Count, space, false);
 
     private static List<Shape> Typed(IReadOnlyList<Shape> table) =>
     [

@@ -10,17 +10,11 @@ public sealed class OracleTypesTests
     private static IEnumerable<string> Ids(string family) =>
         OracleRecords.Off.Keys.Where(id => id.StartsWith(family + ".", StringComparison.Ordinal));
 
-    private static string Mode(string family, int picked, int total, int cap, int strata) =>
-        "mode: " + family + (picked < total ? " sample " : " all ") + picked + " of " + total
-        + " (cap " + cap + ", seed " + Sampling.Seed + ", " + strata + " strata)";
-
     [Fact]
     public void TheTypedAndCycleFamiliesNameTheirModeAndNumber()
     {
-        Assert.Contains(Mode("Typed", FamilyCaps.Typed, 136, FamilyCaps.Typed, 24), Program.Modes);
-        Assert.Contains(Mode("Cycle", FamilyCaps.Cycle, 148, FamilyCaps.Cycle, 10), Program.Modes);
-        Assert.Contains(Mode("Typed", 136, 136, 10_000, 24), WideOracle.Program.Modes);
-        Assert.Contains(Mode("Cycle", 148, 148, 10_000, 10), WideOracle.Program.Modes);
+        Assert.Contains("mode: Typed all 136 of 136 (exhaustive)", Program.Modes);
+        Assert.Contains("mode: Cycle all 148 of 148 (exhaustive)", Program.Modes);
     }
 
     [Theory]
@@ -36,7 +30,7 @@ public sealed class OracleTypesTests
     [InlineData("List<Tracked> source = Trace.NullListOf<Tracked>()!;")]
     public void EveryNonIntElementTypeIsASourceOverBothRootsAndANullSource(string text)
     {
-        Assert.Contains(text, WideOracle.Program.Source, StringComparison.Ordinal);
+        Assert.Contains(text, DefaultOracle.Program.Source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -85,7 +79,7 @@ public sealed class OracleTypesTests
     [Fact]
     public void ADroppedCorpusEntryUncoversTheShapesOfTheTypedAndCycleFamiliesOverThatSource()
     {
-        var uncovered = Coverage.Uncovered(["n0"], 10_000);
+        var uncovered = Coverage.Uncovered(["n0"]);
 
         Assert.Contains("Typed chain Where.ToList of string>string of the Array root over Empty", uncovered);
         Assert.Contains("Cycle chain Select.ToList of int>string of the List root over Empty", uncovered);
