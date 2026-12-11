@@ -143,6 +143,37 @@ jobs:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
       - run: scripts/demo-aot.sh ${{ matrix.sdk }}
+  oracle-aot:
+    needs: [demo-aot, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: scripts/oracle-aot.sh ${{ matrix.sdk }}
+        env:
+          ORACLE_AOT_OUT: ${{ runner.temp }}/oracle-aot
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: oracle-aot-${{ matrix.sdk }}
+          path: |
+            ${{ runner.temp }}/oracle-aot/jit.txt
+            ${{ runner.temp }}/oracle-aot/aot.log
+            ${{ runner.temp }}/oracle-aot/aot/*/output.txt
+          retention-days: 7
+          if-no-files-found: ignore
   measure:
     needs: [demo-aot, channels]
     strategy:
@@ -231,7 +262,7 @@ jobs:
         env:
           OPTIMIZATION: ${{ matrix.variant == 'arm64' && 'Size' || '' }}
   history:
-    needs: [channels, lint, style, build, pack, test, demo-jit, oracle, demo-aot, measure, instr, time, demo-aot-extra]
+    needs: [channels, lint, style, build, pack, test, demo-jit, oracle, demo-aot, oracle-aot, measure, instr, time, demo-aot-extra]
     if: always()
     continue-on-error: true
     permissions:
