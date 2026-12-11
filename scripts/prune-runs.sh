@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Keeps the newest KEEP (20) workflow runs of the repository (every workflow and event, pull_request runs too) and deletes older completed ones; DRY_RUN=1 only prints the plan.
 set -uo pipefail
 repo=${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}
 keep=${KEEP:-20}
