@@ -14,6 +14,7 @@ var step = 0;
 Func<int, bool> big = x => x > 2;
 Func<int, int> twice = x => x * 2;
 string[] words = ["a", "bb", "ccc", "dd", "e"];
+List<string> wordList = [.. words];
 Func<string, int> len = s => s.Length;
 Func<string, bool> longer = s => s.Length > 1;
 
@@ -68,6 +69,17 @@ Scenario[] scenarios =
     new("generic-string-select-select-count", Gate.Zero, () => { static int C<T,U>(T[] a, Func<T,U> f, Func<U,int> g) => a.Select(f).Select(g).Count(); return C(words, w => w, len); }),
     new("generic-list-select-select-count", Gate.Zero, () => { static int C<T>(List<T> a, Func<T,T> f, Func<T,T> g) => a.Select(f).Select(g).Count(); return C(list, twice, twice); }),
     new("generic-where-select-select-tolist", Gate.NoMore, Items: () => { static List<V> M<T,U,V>(T[] a, Func<T,bool> p, Func<T,U> f, Func<U,V> g) => a.Where(p).Select(f).Select(g).ToList(); return M(words, longer, len, x => x * 10); }, Capacity: false),
+    GenericType<int>.SelectSum(data, twice),
+    GenericType<string>.WhereCount(words, longer),
+    new GenericType<int>(list).WhereSelectSum(big, twice),
+    new GenericType<string>(wordList).SelectToList(len),
+    GenericConstrained.StructSelectSum(data, twice),
+    GenericConstrained.StructWhereSelectToList(list, big, twice),
+    GenericConstrained.ComparableWhereCount(hundred),
+    GenericConstrained.ComparableSelectSum(words),
+    GenericCapturing.SelectToList(words, 10, len),
+    GenericCapturing.WhereCount(data, twice),
+    GenericCapturing.ListSelectSum(list, 1, twice),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
