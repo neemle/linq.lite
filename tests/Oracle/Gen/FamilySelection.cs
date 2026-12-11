@@ -1,17 +1,9 @@
 namespace LinqLite.Oracle;
 
-internal sealed record FamilySelection(
-    ChainFamily Family,
-    int Total,
-    int? Cap,
-    IReadOnlyList<Shape> Shapes,
-    int Strata = 0)
+internal sealed record FamilySelection(ChainFamily Family, int Total, IReadOnlyList<Shape> Shapes, bool Derived)
 {
-    public string Mode => Shapes.Count < Total ? "sample" : "all";
-
     public string Line =>
-        "mode: " + Family + " " + Mode + " " + Shapes.Count + " of " + Total
-        + (Cap is { } cap ? " (cap " + cap + ", seed " + Sampling.Seed + ", " + Strata + " strata)" : " (fixed set)");
+        "mode: " + Family + " all " + Shapes.Count + " of " + Total + (Derived ? " (exhaustive)" : " (fixed set)");
 
     public static bool RunsOverflow(ChainFamily family) => family is not (ChainFamily.Typed or ChainFamily.Cycle);
 

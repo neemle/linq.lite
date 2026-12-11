@@ -12,7 +12,7 @@ public static class Cli
         {
             return Write(args, output, droppedEntries);
         }
-        catch (SamplingException e)
+        catch (FamilyNotWholeException e)
         {
             output.WriteLine("sampling: " + e.Message);
             return 1;

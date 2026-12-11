@@ -5,34 +5,22 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleLengthFiveTests
 {
-    private const int Exhaustive = 10_000;
-
     private static readonly OracleProgram Program = OracleProgram.Build();
-
-    private static readonly OracleProgram Everything = OracleProgram.Build(Exhaustive);
 
     private static IEnumerable<string> Branches(string root) => Coverage.Required()
         .Where(branch => branch.StartsWith("null argument of ", StringComparison.Ordinal)
             && branch.EndsWith(" at link 4 of a chain over the " + root + " root", StringComparison.Ordinal));
 
     [Fact]
-    public void TheLengthFiveFamilyNamesItsModeItsNumberItsCapAndTheSeed()
+    public void TheLengthFiveFamilyNamesItsModeAndItsNumber()
     {
-        var picked = Math.Min(FamilyCaps.Length5, 192);
-
-        Assert.Contains(
-            "mode: Length5 " + (picked < 192 ? "sample" : "all") + " " + picked + " of 192 (cap " + FamilyCaps.Length5
-            + ", seed " + Sampling.Seed + ", 2 strata)",
-            Program.Modes);
-        Assert.Contains(
-            "mode: Length5 all 192 of 192 (cap " + Exhaustive + ", seed " + Sampling.Seed + ", 2 strata)",
-            Everything.Modes);
+        Assert.Contains("mode: Length5 all 192 of 192 (exhaustive)", Program.Modes);
     }
 
     [Fact]
     public void TheExhaustiveLengthFiveFamilyHoldsEverySequenceOfFiveOperatorsWithEachTerminalOverBothRoots()
     {
-        var ids = Everything.Source.Split("Trace.Record(\"").Skip(1).Select(part => part.Split('"')[0])
+        var ids = Program.Source.Split("Trace.Record(\"").Skip(1).Select(part => part.Split('"')[0])
             .Where(id => id.StartsWith("Length5.", StringComparison.Ordinal))
             .Select(id => string.Join('.', id.Split('.').Skip(1).SkipLast(1)))
             .Distinct()
@@ -45,14 +33,14 @@ public sealed class OracleLengthFiveTests
     }
 
     [Fact]
-    public void TheSampleOfTheFamilyHoldsAnInterceptedChainOverEachRootThatNullChecksTheFifthLink()
+    public void TheFamilyHoldsAnInterceptedChainOverEachRootThatNullChecksTheFifthLink()
     {
         Assert.NotEmpty(Branches("Array"));
         Assert.NotEmpty(Branches("List"));
     }
 
     [Fact]
-    public void TheFamilyIsReachedByTheCorpusSoEveryEntryRunsOverItsSample()
+    public void TheFamilyIsReachedByTheCorpusSoEveryEntryRunsOverEveryShape()
     {
         var uncovered = Coverage.Uncovered(["nullPredicate", "nullSelector"]);
 

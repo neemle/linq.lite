@@ -14,8 +14,6 @@ public sealed record OracleProgram(
 {
     public static OracleProgram Build() => Build(OracleSet.Default);
 
-    public static OracleProgram Build(int cap) => Build(OracleSet.Of(cap, []));
-
     internal static OracleProgram Build(OracleSet set)
     {
         var chains = set.Chains();
