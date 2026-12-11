@@ -1,0 +1,61 @@
+using System.Collections.Generic;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Builders;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+internal static class HeadPush
+{
+    private const string Sink = "sink";
+
+    public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
+    {
+        var output = shape.SignatureText(shape.Stages);
+        var length = shape.Plan.Root == RootKind.List ? "Count" : "Length";
+        var source = NodeFactory.NullForgiving(NodeFactory.This().Member(ChainShape.SourceFieldName));
+        return type
+            .Method(Cs.Type("void"), SourceInterfaces.Run).Public()
+            .Parameter(SourceInterfaces.ConsumerOf(output), Sink)
+            .Body([.. Run(shape)]).End()
+            .Method(Cs.Type("int"), SourceInterfaces.Length).Public()
+            .Body(Cs.Return(source.Member(length))).End()
+            .Method(Cs.Type("void"), SourceInterfaces.Release).Public()
+            .Body([.. Release(shape)]).End();
+    }
+
+    private static IEnumerable<CsStatement> Release(ChainShape shape)
+    {
+        var chain = Cs.Id("chain");
+        yield return Cs.Local(shape.Carrier, "chain", NodeFactory.This());
+        foreach (var statement in CarrierRelease.Statements(shape, chain))
+        {
+            yield return statement;
+        }
+    }
+
+    private static IEnumerable<CsStatement> Run(ChainShape shape)
+    {
+        var chain = Cs.Id("chain");
+        yield return Cs.Local(shape.Carrier, "chain", NodeFactory.This());
+        var source = NodeFactory.NullForgiving(chain.Member(ChainShape.SourceFieldName));
+        yield return shape.IteratesSpan
+            ? Cs.Var(ChainShape.ItemsName, ToListNames.Marshal("AsSpan").Call(source))
+            : Cs.Local(shape.Root, ChainShape.ItemsName, source);
+        for (var stage = 0; stage < shape.Stages; stage++)
+        {
+            var field = NodeFactory.NullForgiving(chain.Member(shape.Field(stage)));
+            yield return Cs.Local(shape.Delegate(stage), shape.Local(stage), field);
+        }
+
+        foreach (var statement in CarrierRelease.Statements(shape, chain))
+        {
+            yield return statement;
+        }
+
+        var body = new List<CsStatement>();
+        var last = FusedLoop.Stages(shape, false, body);
+        body.Add(Cs.Statement(Cs.Id(Sink).Member(SourceInterfaces.Accept).Call(Cs.Id(last))));
+        yield return FusedLoop.Over(shape, body);
+    }
+}

@@ -16,8 +16,6 @@ internal sealed record ArgumentCheckCase(
 
     public static readonly string[] OperatorLists = ["W", "S", "WS", "WW", "SS", "WSS"];
 
-    public static readonly string[] GenericOperatorLists = ["W", "S", "WS", "WW"];
-
     public static readonly string[] Terminals = ["Count", "Sum", "ToList"];
 
     public int Links => Operators.Length;
@@ -32,6 +30,8 @@ internal sealed record ArgumentCheckCase(
     public string RootValue => ValueOf(OverList);
 
     public string Element => Generic ? "E" : "int";
+
+    public string ElementAt(int link) => Generic && !Operators[..link].Contains('S') ? "E" : "int";
 
     public string ParameterType => OverList ? "List<" + Element + ">" : Element + "[]";
 
@@ -54,7 +54,7 @@ internal sealed record ArgumentCheckCase(
     public static IEnumerable<ArgumentCheckCase> AllGeneric() =>
         from shape in Shapes
         from overList in new[] { false, true }
-        from check in Over(overList, shape, GenericOperatorLists, true)
+        from check in Over(overList, shape, OperatorLists, true)
         select check;
 
     private static IEnumerable<ArgumentCheckCase> Over(bool overList, string shape, string[] lists, bool generic) =>

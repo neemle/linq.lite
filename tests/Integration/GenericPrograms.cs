@@ -65,9 +65,12 @@ internal static class GenericPrograms
         "Func<" + element.Type + ", bool> p = " + element.Predicate + ";\n"
         + "Func<" + element.Type + ", " + element.Type + "> g = " + element.Same + ";\n"
         + "Func<" + element.Type + ", int> i = " + element.ToInt + ";\n"
-        + (shape.Second ? "Func<" + element.Type + ", string> h = " + element.ToOther + ";\n" : string.Empty);
+        + (shape.Second
+            ? "Func<" + element.Type + ", string> h = " + element.ToOther + ";\n"
+                + "Func<string, int> k = s => Calls.Tick(s.Length);\n"
+            : string.Empty);
 
-    private static string Extra(GenericShape shape) => shape.Second ? ", h" : string.Empty;
+    private static string Extra(GenericShape shape) => shape.Second ? ", h, k" : string.Empty;
 
     private static string Print(GenericShape shape, GenericElement element, string call) =>
         shape.IsList

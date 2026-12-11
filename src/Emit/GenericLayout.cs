@@ -41,40 +41,42 @@ internal static class GenericLayout
             Terminal = plan.Terminal with { ResultType = resultType },
             TypeParameters = [.. parameters.Select(name => new TypeParameter(name))],
         };
-        var selects = stages.Count(stage => stage.Operator == OperatorKind.Select);
-        return selects == 0
-            ? new ChainShape(positional)
-            {
-                Parameters = [Parameter(0)],
-                Implemented = [Parameter(0)],
-                Signatures = signatures,
-            }
-            : Selected(positional, signatures, parameters);
+        var first = stages.FindIndex(stage => stage.Operator == OperatorKind.Select);
+        return first < 0 ? WhereOnly(positional, signatures) : Selected(positional, signatures, first);
     }
 
-    private static ChainShape Selected(ChainPlan plan, List<string> signatures, List<string> parameters)
+    private static ChainShape WhereOnly(ChainPlan plan, List<string> signatures) => new(plan)
     {
-        var first = plan.Stages.Select(stage => stage.Operator).ToList().IndexOf(OperatorKind.Select);
+        Parameters = [Parameter(0)],
+        Implemented = [Parameter(0)],
+        Signatures = signatures,
+    };
+
+    private static ChainShape Selected(ChainPlan plan, List<string> signatures, int first)
+    {
         ChainShape? prefix = null;
         if (first > 0)
         {
-            var kept = plan with { Stages = [.. plan.Stages.Take(first)] };
-            prefix = new ChainShape(kept)
+            prefix = new ChainShape(plan)
             {
                 ClassName = "Prefix",
                 Parameters = [Parameter(0)],
                 Implemented = [Parameter(0)],
-                Signatures = signatures.Take(first + 1).ToList(),
+                Signatures = signatures,
+                StageCount = first,
             };
         }
 
+        var pushes = plan.Stages.Skip(first + 1).Any();
         return new ChainShape(plan)
         {
-            Parameters = parameters,
-            Implemented = [parameters[^1]],
+            Parameters = [Parameter(0), Parameter(1)],
+            Implemented = [Parameter(1)],
             Signatures = signatures,
             Prefix = prefix,
             ThroughInterface = true,
+            Pushes = pushes,
+            StageCount = pushes ? first + 1 : -1,
         };
     }
 

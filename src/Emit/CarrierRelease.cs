@@ -9,7 +9,7 @@ internal static class CarrierRelease
     public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression chain)
     {
         yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), Cs.Literal(null)));
-        for (var stage = 0; stage < shape.Plan.Stages.Length; stage++)
+        for (var stage = 0; stage < shape.Stages; stage++)
         {
             yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(stage)), Cs.Literal(null)));
         }

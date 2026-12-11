@@ -18,7 +18,11 @@ internal static class CarrierBuilder
             type = type.Base(Cs.Generic("IEnumerable", TypeText.Parse(text)));
         }
 
-        if (shape.ThroughInterface)
+        if (shape.Pushes)
+        {
+            type = type.Base(SourceInterfaces.SourceOf(shape.SignatureText(shape.Stages)));
+        }
+        else if (shape.ThroughInterface)
         {
             type = type.Base(TerminalInterface.Type(shape));
         }
@@ -26,7 +30,7 @@ internal static class CarrierBuilder
         type = type
             .Field(Cs.Nullable(shape.Carrier), ChainShape.FreeSlotName).Attribute(Cs.Attribute(Cs.Type("ThreadStatic"))).Internal().Static().End()
             .Field(Cs.Nullable(shape.Root), ChainShape.SourceFieldName).Internal().End();
-        for (var stage = 0; stage < shape.Plan.Stages.Length; stage++)
+        for (var stage = 0; stage < shape.Stages; stage++)
         {
             type = type.Field(Cs.Nullable(shape.Delegate(stage)), shape.Field(stage)).Internal().End();
         }
@@ -38,7 +42,11 @@ internal static class CarrierBuilder
         }
 
         type = type.Add(Enumerator(Cs.Type("IEnumerator"), Cs.Type("IEnumerable")));
-        if (shape.ThroughInterface)
+        if (shape.Pushes)
+        {
+            type = HeadPush.AddTo(type, shape);
+        }
+        else if (shape.ThroughInterface)
         {
             type = TerminalBuilder.AddInstanceTo(type, shape);
         }

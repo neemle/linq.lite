@@ -62,7 +62,10 @@ Scenario[] scenarios =
     new("generic-select-tolist", Gate.NoMore, Items: () => { static List<U> M<T,U>(T[] a, Func<T,U> f) => a.Select(f).ToList(); return M(words, len); }, Capacity: false),
     new("generic-where-select-tolist", Gate.NoMore, Items: () => { static List<U> M<T,U>(T[] a, Func<T,bool> p, Func<T,U> f) => a.Where(p).Select(f).ToList(); return M(words, longer, len); }, Capacity: false),
     new("generic-closure-select-sum", Gate.Info, () => { static int S<T>(T[] a, Func<T,int> f) => a.Select(f).Sum(); return S(data, x => x + limit); }),
-    new("refused-generic-select-select-count", Gate.Info, () => { static int C<T>(T[] a, Func<T,T> f) => a.Select(f).Select(f).Count(); return C(data, twice); }),
+    new("generic-select-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f, Func<int,int> g) => a.Select(f).Select(g).Sum(); return S(data, twice, twice); }),
+    new("generic-string-select-select-count", Gate.Zero, () => { static int C<T,U>(T[] a, Func<T,U> f, Func<U,int> g) => a.Select(f).Select(g).Count(); return C(words, w => w, len); }),
+    new("generic-list-select-select-count", Gate.Zero, () => { static int C<T>(List<T> a, Func<T,T> f, Func<T,T> g) => a.Select(f).Select(g).Count(); return C(list, twice, twice); }),
+    new("generic-where-select-select-tolist", Gate.NoMore, Items: () => { static List<V> M<T,U,V>(T[] a, Func<T,bool> p, Func<T,U> f, Func<U,V> g) => a.Where(p).Select(f).Select(g).ToList(); return M(words, longer, len, x => x * 10); }, Capacity: false),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
