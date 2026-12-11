@@ -263,8 +263,15 @@ jobs:
       - run: scripts/demo-aot.sh ${{ matrix.sdk }} both demo-aot-${{ matrix.variant }}
         env:
           OPTIMIZATION: ${{ matrix.variant == 'arm64' && 'Size' || '' }}
+  units-table:
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: scripts/check-units-table.sh main release/10.0
   history:
-    needs: [channels, lint, style, build, pack, test, demo-jit, oracle, demo-aot, oracle-aot, measure, instr, time, demo-aot-extra]
+    needs: [channels, lint, style, build, pack, test, demo-jit, oracle, demo-aot, oracle-aot, measure, instr, time, demo-aot-extra, units-table]
     if: always()
     continue-on-error: true
     permissions:
