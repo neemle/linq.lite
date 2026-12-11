@@ -4,7 +4,7 @@ set -euo pipefail
 channel=${1:?usage: check-aot-size.sh <channel> <log>}
 log=${2:?usage: check-aot-size.sh <channel> <log>}
 channel=${channel%.x}
-tolerance=${AOT_SIZE_TOLERANCE:-1.05}
+tolerance=${AOT_SIZE_TOLERANCE:-1.01}
 bytes() {
   local v
   v=$(awk -v p="$channel $1:" 'index($0, p) == 1 { for (i = 1; i <= NF; i++) if ($i ~ /^bytes=/) print substr($i, 7) }' "$log")
