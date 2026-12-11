@@ -29,7 +29,12 @@ public sealed class OracleBreadthTests
     private static IEnumerable<string> Chains(int length) =>
         Sequences(length).SelectMany(sequence => Terminals.Select(terminal => sequence + "." + terminal));
 
-    private static bool IsRefused(string chain) => chain.Contains("Select.Where", StringComparison.Ordinal);
+    private static readonly string[] HeldByTheTable =
+    [
+        "Where.Select.Select.ToList", "Where.Select.Where.ToList", "Select.Where.Where.ToList",
+        "Select.Where.Select.ToList", "Select.Where.Select.Count", "Select.Where.Select.Sum",
+        "Select.Where.Select.Select.ToList", "Select.Where.Select.Where.ToList",
+    ];
 
     private static IEnumerable<string> ShapesOf(string family) => Everything.Source
         .Split("Trace.Record(\"").Skip(1)
@@ -47,42 +52,42 @@ public sealed class OracleBreadthTests
     [Fact]
     public void TheModeLinesNameTheFamilyTheModeTheNumberTheCapAndTheNamedSeed()
     {
-        Assert.Contains(Mode("Length3", "sample", FamilyCaps.Length3, 46, FamilyCaps.Length3), Program.Modes);
-        Assert.Contains(Mode("Length4", "sample", FamilyCaps.Length4, 96, FamilyCaps.Length4), Program.Modes);
+        Assert.Contains(Mode("Length3", "sample", FamilyCaps.Length3, 36, FamilyCaps.Length3), Program.Modes);
+        Assert.Contains(Mode("Length4", "sample", FamilyCaps.Length4, 92, FamilyCaps.Length4), Program.Modes);
         Assert.Contains("mode: Bare all 6 of 6 (fixed set)", Program.Modes);
-        Assert.Contains(Mode("Length3", "all", 46, 46, Exhaustive), Everything.Modes);
-        Assert.Contains(Mode("Length4", "all", 96, 96, Exhaustive), Everything.Modes);
+        Assert.Contains(Mode("Length3", "all", 36, 36, Exhaustive), Everything.Modes);
+        Assert.Contains(Mode("Length4", "all", 92, 92, Exhaustive), Everything.Modes);
     }
 
     [Fact]
-    public void TheLengthThreeFamilyHoldsEveryChainOfThreeOperatorsExceptTheOneTheTableAlreadyHolds()
+    public void TheLengthThreeFamilyHoldsEveryChainOfThreeOperatorsExceptTheOnesTheTableAlreadyHolds()
     {
         var shapes = ShapesOf("Length3").ToList();
 
-        Assert.Equal(Chains(3).Count() - 1, shapes.Count);
-        Assert.DoesNotContain("Where.Select.Select.ToList", shapes);
-        Assert.All(Chains(3).Where(chain => chain != "Where.Select.Select.ToList"), chain => Assert.Contains(chain, shapes));
+        var held = HeldByTheTable.Where(chain => chain.Split('.').Length == 4).ToList();
+        Assert.Equal(Chains(3).Count() - held.Count, shapes.Count);
+        Assert.All(held, chain => Assert.DoesNotContain(chain, shapes));
+        Assert.All(Chains(3).Where(chain => !held.Contains(chain)), chain => Assert.Contains(chain, shapes));
     }
 
     [Fact]
-    public void TheLengthFourFamilyHoldsEveryChainOfFourOperators()
+    public void TheLengthFourFamilyHoldsEveryChainOfFourOperatorsExceptTheOnesTheTableAlreadyHolds()
     {
         var shapes = ShapesOf("Length4").ToList();
 
-        Assert.Equal(Chains(4).Count(), shapes.Count);
-        Assert.All(Chains(4), chain => Assert.Contains(chain, shapes));
+        var held = HeldByTheTable.Where(chain => chain.Split('.').Length == 5).ToList();
+        Assert.Equal(Chains(4).Count() - held.Count, shapes.Count);
+        Assert.All(held, chain => Assert.DoesNotContain(chain, shapes));
+        Assert.All(Chains(4).Where(chain => !held.Contains(chain)), chain => Assert.Contains(chain, shapes));
     }
 
     [Fact]
-    public void SelectFollowedByWhereIsExpectedRefusedAtTheWhereLinkOverBothRootsAndAllEntries()
+    public void NoChainOfWhereAndSelectIsExpectedRefusedAnyMore()
     {
-        var perShape = 2 * Corpus.EntryCount;
+        var refused = Everything.Refusals.Select(line => line.Split(' ')[1]).ToHashSet();
 
-        foreach (var chain in Chains(3).Concat(Chains(4)))
-        {
-            var line = "LinkOutsideUnitTable " + chain + " Where " + perShape;
-            Assert.Equal(IsRefused(chain), Everything.Refusals.Contains(line));
-        }
+        Assert.All(Chains(3).Concat(Chains(4)).Concat(Chains(5)), chain => Assert.DoesNotContain(chain, refused));
+        Assert.DoesNotContain(Everything.Refusals, line => line.Contains(" Where ", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -125,8 +130,8 @@ public sealed class OracleBreadthTests
         var first = OracleProgram.Build(10);
         var second = OracleProgram.Build(10);
 
-        Assert.Contains(Mode("Length3", "sample", 10, 46, 10), first.Modes);
-        Assert.Contains(Mode("Length4", "sample", 10, 96, 10), first.Modes);
+        Assert.Contains(Mode("Length3", "sample", 10, 36, 10), first.Modes);
+        Assert.Contains(Mode("Length4", "sample", 10, 92, 10), first.Modes);
         Assert.Contains(Mode("Length5", "sample", 10, 192, 10), first.Modes);
         Assert.Contains("mode: Bare all 6 of 6 (fixed set)", first.Modes);
         Assert.Equal(first.Source, second.Source);
@@ -147,12 +152,12 @@ public sealed class OracleBreadthTests
     }
 
     [Fact]
-    public void TheRequiredBranchesNameTheRefusalOfEverySelectThenWhereShapeAndOfEveryBareTerminal()
+    public void TheRequiredBranchesNameTheRefusalOfEveryBareTerminalAndNoneOfAnyChainOfWhereAndSelect()
     {
         var required = Coverage.Required(Exhaustive);
 
-        Assert.Contains("refused chain Select.Where.Select.Count of the Array root: LinkOutsideUnitTable at link Where", required);
-        Assert.Contains("refused chain Where.Select.Where.Select.ToList of the List root: LinkOutsideUnitTable at link Where", required);
+        Assert.DoesNotContain(required, branch => branch.StartsWith("refused chain ", StringComparison.Ordinal)
+            && branch.Contains("at link Where", StringComparison.Ordinal));
         Assert.Contains("refused chain Sum of the Array root: LinkOutsideUnitTable at link Sum", required);
         Assert.Contains("null argument of Select at link 3 of a chain over the List root", required);
     }

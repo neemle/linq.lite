@@ -59,7 +59,6 @@ public sealed class OracleSamplingTests
             foreach (var root in Enum.GetValues<LinqLite.Emit.RootKind>())
             {
                 Assert.Contains(shapes, shape => shape.Root == root && shape.Accepted);
-                Assert.Contains(shapes, shape => shape.Root == root && !shape.Accepted);
             }
         }
 

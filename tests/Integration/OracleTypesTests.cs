@@ -17,10 +17,10 @@ public sealed class OracleTypesTests
     [Fact]
     public void TheTypedAndCycleFamiliesNameTheirModeAndNumber()
     {
-        Assert.Contains(Mode("Typed", FamilyCaps.Typed, 72, FamilyCaps.Typed), Program.Modes);
-        Assert.Contains(Mode("Cycle", FamilyCaps.Cycle, 64, FamilyCaps.Cycle), Program.Modes);
-        Assert.Contains(Mode("Typed", 72, 72, 10_000), WideOracle.Program.Modes);
-        Assert.Contains(Mode("Cycle", 64, 64, 10_000), WideOracle.Program.Modes);
+        Assert.Contains(Mode("Typed", FamilyCaps.Typed, 136, FamilyCaps.Typed), Program.Modes);
+        Assert.Contains(Mode("Cycle", FamilyCaps.Cycle, 148, FamilyCaps.Cycle), Program.Modes);
+        Assert.Contains(Mode("Typed", 136, 136, 10_000), WideOracle.Program.Modes);
+        Assert.Contains(Mode("Cycle", 148, 148, 10_000), WideOracle.Program.Modes);
     }
 
     [Theory]
