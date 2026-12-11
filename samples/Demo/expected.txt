@@ -58,3 +58,8 @@ generic-comparable-string-select-sum: 5
 generic-capture-string-select-tolist: [11,12,13,12,11] count 5
 generic-capture-where-count: 8
 generic-capture-list-select-sum: 99
+generic-select-where-count: 9
+generic-string-select-where-count: 3
+generic-string-select-where-sum: 7
+generic-list-select-where-tolist: [6,8,10,18,4,12,10,6,10] count 9
+generic-string-select-where-tolist: [2,3,2] count 3
