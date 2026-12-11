@@ -4,8 +4,8 @@ int[] one = [7];
 int[] hundred = new int[100];
 for (var i = 0; i < hundred.Length; i++) hundred[i] = i;
 int limit = 4;
+List<int> list = [.. data];
 var step = 0;
-var list = data.ToList();
 
 Scenario[] scenarios =
 [
@@ -15,7 +15,7 @@ Scenario[] scenarios =
     new("select-select-sum", Gate.Zero, () => data.Select(x => x + 1).Select(x => x * 3).Sum()),
     new("where-select-tolist", Gate.NoMore, Items: () => data.Where(x => x > 2).Select(x => x * 2).ToList()),
     new("closure-cached-where-select-sum", Gate.Info, () => data.Where(x => x > limit).Select(x => x - limit).Sum()),
-    new("varying-capture-where-select-sum", Gate.Info, () => Varying(data, 2 + (step++ & 1))),
+    new("varying-capture-where-select-sum", Gate.Info, () => { var bound = 2 + (step++ & 1); return data.Where(x => x > bound).Select(x => x - bound).Sum(); }),
     new("empty-where-select-count", Gate.Zero, () => none.Where(x => x > 0).Select(x => x).Count()),
     new("empty-where-select-sum", Gate.Zero, () => none.Where(x => x > 0).Select(x => x).Sum()),
     new("empty-where-select-tolist", Gate.NoMore, Items: () => none.Where(x => x > 0).Select(x => x).ToList()),
@@ -51,8 +51,6 @@ return 0;
 static void Report(string name, long value) => Console.WriteLine($"{name}: {value}");
 
 static void ReportList(string name, List<int> values, bool capacity) => Console.WriteLine($"{name}: [{string.Join(",", values)}] count {values.Count}{(capacity ? $" capacity {values.Capacity}" : "")}");
-
-static long Varying(int[] source, int bound) => source.Where(x => x > bound).Select(x => x - bound).Sum();
 
 static long Call(Scenario s) => s.Items is { } items ? items().Count : s.Value!();
 

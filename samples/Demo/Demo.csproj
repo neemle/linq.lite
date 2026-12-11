@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Neemle.LinqLite" />
+    <GlobalAnalyzerConfigFiles Include="report.globalconfig" />
   </ItemGroup>
 </Project>
