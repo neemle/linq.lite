@@ -127,12 +127,12 @@ public sealed class OracleBreadthTests
     [Fact]
     public void ACapBelowTheCountSwitchesTheFamiliesToTheSampleModeAndTheSourceStaysIdentical()
     {
-        var first = OracleProgram.Build(10);
-        var second = OracleProgram.Build(10);
+        var first = OracleProgram.Build(24);
+        var second = OracleProgram.Build(24);
 
-        Assert.Contains(Mode("Length3", "sample", 10, 36, 10), first.Modes);
-        Assert.Contains(Mode("Length4", "sample", 10, 92, 10), first.Modes);
-        Assert.Contains(Mode("Length5", "sample", 10, 192, 10), first.Modes);
+        Assert.Contains(Mode("Length3", "sample", 24, 36, 24), first.Modes);
+        Assert.Contains(Mode("Length4", "sample", 24, 92, 24), first.Modes);
+        Assert.Contains(Mode("Length5", "sample", 24, 192, 24), first.Modes);
         Assert.Contains("mode: Bare all 6 of 6 (fixed set)", first.Modes);
         Assert.Equal(first.Source, second.Source);
         Assert.True(first.Chains < Program.Chains);
