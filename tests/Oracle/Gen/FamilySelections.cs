@@ -26,12 +26,12 @@ internal static class FamilySelections
         var distinct = table.DistinctBy(shape => shape.Key).ToList();
         return
         [
-            Sampled(ChainFamily.Length3, Space(3, table), cap ?? FamilyCaps.Length3, ByReach),
-            Sampled(ChainFamily.Length4, Space(4, table), cap ?? FamilyCaps.Length4, ByReach),
-            Sampled(ChainFamily.Length5, Space(5, table), cap ?? FamilyCaps.Length5, ByReach),
+            Sampled(ChainFamily.Length3, Space(3, table), cap ?? FamilyCaps.Length3),
+            Sampled(ChainFamily.Length4, Space(4, table), cap ?? FamilyCaps.Length4),
+            Sampled(ChainFamily.Length5, Space(5, table), cap ?? FamilyCaps.Length5),
             Fixed(ChainFamily.Bare, Space(0, table)),
-            Sampled(ChainFamily.Typed, Typed(distinct), cap ?? FamilyCaps.Typed, ByElement),
-            Sampled(ChainFamily.Cycle, Cycle(distinct), cap ?? FamilyCaps.Cycle, ByElement),
+            Sampled(ChainFamily.Typed, Typed(distinct), cap ?? FamilyCaps.Typed),
+            Sampled(ChainFamily.Cycle, Cycle(distinct), cap ?? FamilyCaps.Cycle),
             Fixed(ChainFamily.Distinct, OutsideShapes.Distinct()),
             Fixed(ChainFamily.ToArray, OutsideShapes.ToArray()),
             Fixed(ChainFamily.Twice, Scenario(outer => true, false)),
@@ -41,17 +41,19 @@ internal static class FamilySelections
         ];
     }
 
-    private static FamilySelection Sampled<TKey>(
-        ChainFamily family,
-        IReadOnlyList<Shape> space,
-        int cap,
-        Func<Shape, TKey> stratum)
-        where TKey : notnull =>
-        new(family, space.Count, cap, Sampling.Stratified(space, stratum, cap, Sampling.Seed));
-
-    private static (RootKind, bool) ByReach(Shape shape) => (shape.Root, shape.Accepted);
-
-    private static (RootKind, Domain) ByElement(Shape shape) => (shape.Root, shape.At(0));
+    private static FamilySelection Sampled(ChainFamily family, IReadOnlyList<Shape> space, int cap)
+    {
+        var stratum = Strata.For(family);
+        try
+        {
+            var picked = Sampling.Stratified(space, stratum, cap, Sampling.Seed);
+            return new FamilySelection(family, space.Count, cap, picked, space.Select(stratum).Distinct().Count());
+        }
+        catch (SamplingException e)
+        {
+            throw new SamplingException(family + ": " + e.Message + "; raise FamilyCaps." + family);
+        }
+    }
 
     private static FamilySelection Fixed(ChainFamily family, IReadOnlyList<Shape> space) =>
         new(family, space.Count, null, space);

@@ -22,8 +22,7 @@ public static class Sampling
         return [.. indices.Take(cap).Order().Select(index => all[index])];
     }
 
-    public static IReadOnlyList<T> Stratified<T, TKey>(IReadOnlyList<T> all, Func<T, TKey> key, int cap, int seed)
-        where TKey : notnull
+    public static IReadOnlyList<T> Stratified<T>(IReadOnlyList<T> all, Func<T, string> key, int cap, int seed)
     {
         if (all.Count <= cap)
         {
@@ -32,11 +31,31 @@ public static class Sampling
 
         var strata = all.Select((item, index) => (Item: item, Index: index))
             .GroupBy(pair => key(pair.Item))
-            .Select(group => group.ToList())
             .ToList();
-        var shares = Shares([.. strata.Select(stratum => stratum.Count)], cap);
-        var picked = strata.SelectMany((stratum, i) => Pick(stratum, shares[i], seed));
+        if (cap < strata.Count)
+        {
+            throw new SamplingException(
+                "a cap of " + cap + " is below the " + strata.Count + " strata of the draw and would starve one");
+        }
+
+        var shares = Shares([.. strata.Select(stratum => stratum.Count())], cap);
+        var picked = strata.SelectMany(
+            (stratum, i) => Pick(stratum.ToList(), shares[i], StratumSeed(seed, stratum.Key)));
         return [.. picked.OrderBy(pair => pair.Index).Select(pair => pair.Item)];
+    }
+
+    public static int StratumSeed(int seed, string stratum)
+    {
+        unchecked
+        {
+            var hash = 2166136261u;
+            foreach (var character in stratum)
+            {
+                hash = (hash ^ character) * 16777619u;
+            }
+
+            return (int)(hash & 0x7FFFFFFF) ^ seed;
+        }
     }
 
     private static int[] Shares(IReadOnlyList<int> sizes, int cap)

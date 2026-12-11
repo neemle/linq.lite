@@ -45,7 +45,7 @@ public sealed class OracleCapTests
         Assert.Equal(caps.Count, caps.Values.Distinct().Count());
         foreach (var family in Capped)
         {
-            var cap = "\\(cap " + caps[family] + ", seed " + Sampling.Seed + "\\)";
+            var cap = "\\(cap " + caps[family] + ", seed " + Sampling.Seed + ", [0-9]+ strata\\)";
             Assert.Matches("^mode: " + family + " (all|sample) [0-9]+ of [0-9]+ " + cap + "$", ModeOf(Program, family));
         }
     }
@@ -65,8 +65,8 @@ public sealed class OracleCapTests
     [Fact]
     public void TableCellsAreNeverSampledWhateverTheCap()
     {
-        var program = OracleProgram.Build(1);
-        var set = OracleSet.Of(1, []);
+        var program = OracleProgram.Build(10);
+        var set = OracleSet.Of(10, []);
 
         var table = ChainWalk.TableShapes().Count;
 

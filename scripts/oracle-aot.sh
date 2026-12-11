@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 channel=${1:?usage: oracle-aot.sh <channel>}
 work=${ORACLE_AOT_OUT:-$(mktemp -d)}
 [ -n "${ORACLE_AOT_OUT-}" ] || trap 'rm -rf "$work"' EXIT
-gen=$(dotnet run --project tests/Oracle/Gen -c Release) || { printf '%s\n' "$gen" | grep '^coverage' >&2 || true; exit 1; }
+gen=$(dotnet run --project tests/Oracle/Gen -c Release) || { printf '%s\n' "$gen" | grep -E '^(coverage|sampling)' >&2 || true; exit 1; }
 read -r _ _ _ _ records <<< "$(printf '%s\n' "$gen" | tail -n 1)"
 scripts/consumer.sh tests/Oracle/Run Run jit true "$work/jit"
 dotnet "$work/jit/bin/Run.dll" > "$work/jit.txt"

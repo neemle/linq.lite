@@ -22,10 +22,10 @@ public sealed class OracleLengthFiveTests
 
         Assert.Contains(
             "mode: Length5 " + (picked < 192 ? "sample" : "all") + " " + picked + " of 192 (cap " + FamilyCaps.Length5
-            + ", seed " + Sampling.Seed + ")",
+            + ", seed " + Sampling.Seed + ", 4 strata)",
             Program.Modes);
         Assert.Contains(
-            "mode: Length5 all 192 of 192 (cap " + Exhaustive + ", seed " + Sampling.Seed + ")",
+            "mode: Length5 all 192 of 192 (cap " + Exhaustive + ", seed " + Sampling.Seed + ", 4 strata)",
             Everything.Modes);
     }
 

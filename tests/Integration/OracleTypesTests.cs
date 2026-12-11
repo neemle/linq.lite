@@ -10,17 +10,17 @@ public sealed class OracleTypesTests
     private static IEnumerable<string> Ids(string family) =>
         OracleRecords.Off.Keys.Where(id => id.StartsWith(family + ".", StringComparison.Ordinal));
 
-    private static string Mode(string family, int picked, int total, int cap) =>
+    private static string Mode(string family, int picked, int total, int cap, int strata) =>
         "mode: " + family + (picked < total ? " sample " : " all ") + picked + " of " + total
-        + " (cap " + cap + ", seed " + Sampling.Seed + ")";
+        + " (cap " + cap + ", seed " + Sampling.Seed + ", " + strata + " strata)";
 
     [Fact]
     public void TheTypedAndCycleFamiliesNameTheirModeAndNumber()
     {
-        Assert.Contains(Mode("Typed", FamilyCaps.Typed, 136, FamilyCaps.Typed), Program.Modes);
-        Assert.Contains(Mode("Cycle", FamilyCaps.Cycle, 148, FamilyCaps.Cycle), Program.Modes);
-        Assert.Contains(Mode("Typed", 136, 136, 10_000), WideOracle.Program.Modes);
-        Assert.Contains(Mode("Cycle", 148, 148, 10_000), WideOracle.Program.Modes);
+        Assert.Contains(Mode("Typed", FamilyCaps.Typed, 136, FamilyCaps.Typed, 8), Program.Modes);
+        Assert.Contains(Mode("Cycle", FamilyCaps.Cycle, 148, FamilyCaps.Cycle, 10), Program.Modes);
+        Assert.Contains(Mode("Typed", 136, 136, 10_000, 8), WideOracle.Program.Modes);
+        Assert.Contains(Mode("Cycle", 148, 148, 10_000, 10), WideOracle.Program.Modes);
     }
 
     [Theory]
