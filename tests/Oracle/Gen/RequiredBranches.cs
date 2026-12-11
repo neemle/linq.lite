@@ -4,7 +4,7 @@ namespace LinqLite.Oracle;
 
 internal static class RequiredBranches
 {
-    public static IReadOnlySet<string> All()
+    public static IReadOnlySet<string> All(OracleSet set)
     {
         var branches = new HashSet<string>();
         foreach (var root in Enum.GetValues<RootKind>())
@@ -23,7 +23,28 @@ internal static class RequiredBranches
             }
         }
 
+        foreach (var shape in set.Families.SelectMany(selection => selection.Shapes))
+        {
+            AddShape(branches, shape);
+        }
+
         return branches;
+    }
+
+    private static void AddShape(HashSet<string> branches, Shape shape)
+    {
+        var fold = UnitTable.Fold(shape.Root, shape.Operators, shape.Terminal);
+        if (!fold.Accepted)
+        {
+            branches.Add(Branches.Refused(shape, fold));
+            return;
+        }
+
+        branches.UnionWith(Branches.Sources.Select(source => Branches.Intercepted(shape, source)));
+        foreach (var op in shape.Operators.Distinct())
+        {
+            branches.Add(Branches.NullAt(shape.Root, op, shape.Operators.ToList().LastIndexOf(op)));
+        }
     }
 
     private static void AddArguments(HashSet<string> branches, RootKind root, UnitState state, bool first)

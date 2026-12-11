@@ -14,6 +14,14 @@ internal static class Branches
 
     public static string NullSource(RootKind root, OperatorKind first) => "null source before the first " + first + " of the " + root + " root";
 
+    public static string Intercepted(Shape shape, Situation source) => "chain " + shape.Text + " of the " + shape.Root + " root over " + source;
+
+    public static string Refused(Shape shape, FoldResult fold) =>
+        "refused chain " + shape.Text + " of the " + shape.Root + " root: " + fold.Refusal + " at link " + shape.LinkName(fold.FailingLink);
+
+    public static string NullAt(RootKind root, OperatorKind op, int link) =>
+        "null argument of " + op + " at link " + link + " of a chain over the " + root + " root";
+
     private static string Form(TerminalEmission emission, IEnumerable<OperatorKind> operators) => emission switch
     {
         TerminalEmission.FusedToList => operators.Contains(OperatorKind.Where) ? "buffered" : "sized",

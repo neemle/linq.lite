@@ -4,7 +4,7 @@ namespace LinqLite.Oracle;
 
 internal static class ExpectedCount
 {
-    public static int FromTable() => UnitTable.States.Sum(Cells) * Corpus.EntryCount;
+    public static int From(OracleSet set) => (UnitTable.States.Sum(Cells) + set.Families.Sum(selection => selection.Shapes.Count)) * set.Corpus.Count;
 
     private static int Cells(UnitState state) =>
         Enum.GetValues<OperatorKind>().Count(op => state.Next(op) is not null)
