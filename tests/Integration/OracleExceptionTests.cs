@@ -94,6 +94,12 @@ public sealed class OracleExceptionTests
     }
 
     [Fact]
+    public void NoRecordOfTheReferenceFlagsAnAliasedResultOrAChangedSource()
+    {
+        Assert.DoesNotContain(Records.Value.Values, record => record.Contains("!aliased", StringComparison.Ordinal) || record.Contains("!source-changed", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void EveryChainRunsOverEveryCorpusEntry()
     {
         var suffixes = Records.Value.Keys.Select(id => id.Split('.').Last()).Distinct().ToList();

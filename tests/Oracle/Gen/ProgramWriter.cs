@@ -58,8 +58,9 @@ internal static class ProgramWriter
         var id = "\"" + chain.Id + "\"";
         return "    private static string " + name + "()\n    {\n        Trace.Reset(" + chain.Entry.Arming + ");\n        try\n        {\n"
             + "            " + ChainText.RootType(chain) + " source = " + ChainText.Root(chain) + ";\n"
+            + "            var before = Trace.Snapshot(source);\n"
             + "            var result = " + ChainText.Expression(chain) + ";\n"
-            + "            return Trace.Record(" + id + ", Trace.Show(result));\n"
+            + "            return Trace.Record(" + id + ", Trace.Show(result) + Trace.Guard(source, result, before));\n"
             + "        }\n        catch (Exception e)\n        {\n"
             + "            return Trace.Record(" + id + ", Trace.Failure(e));\n"
             + "        }\n    }\n";
