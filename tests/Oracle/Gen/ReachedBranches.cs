@@ -9,22 +9,51 @@ internal static class ReachedBranches
         var branches = new HashSet<string>();
         foreach (var chain in chains)
         {
-            var found = UnitTable.Fold(chain.Root, chain.Operators, chain.Terminal);
-            var situation = chain.Entry.Situation;
-            if (found.State?.Answer(chain.Terminal) is { } emission && Branches.Sources.Contains(situation))
+            if (chain.Family == ChainFamily.Table)
             {
-                branches.Add(Branches.Terminal(found.State, chain.Terminal, emission, chain.Operators, situation));
+                AddTable(branches, chain);
             }
-            else if (situation == Situation.NullSource)
+            else
             {
-                branches.Add(Branches.NullSource(chain.Root, chain.Operators[0]));
-            }
-            else if (chain.Entry.NullLambda is { } op && chain.Operators.ToList().LastIndexOf(op) is var index and >= 0)
-            {
-                branches.Add(Branches.Argument(chain.Root, op, index == 0));
+                AddFamily(branches, chain);
             }
         }
 
         return branches;
+    }
+
+    private static void AddTable(HashSet<string> branches, ChainSpec chain)
+    {
+        var found = chain.Fold;
+        var situation = chain.Entry.Situation;
+        if (found.State?.Answer(chain.Terminal) is { } emission && Branches.Sources.Contains(situation))
+        {
+            branches.Add(Branches.Terminal(found.State, chain.Terminal, emission, chain.Operators, situation));
+        }
+        else if (situation == Situation.NullSource)
+        {
+            branches.Add(Branches.NullSource(chain.Root, chain.Operators[0]));
+        }
+        else if (chain.Entry.NullLambda is { } op && chain.Operators.ToList().LastIndexOf(op) is var index and >= 0)
+        {
+            branches.Add(Branches.Argument(chain.Root, op, index == 0));
+        }
+    }
+
+    private static void AddFamily(HashSet<string> branches, ChainSpec chain)
+    {
+        var found = chain.Fold;
+        if (!found.Accepted)
+        {
+            branches.Add(Branches.Refused(chain.Shape, found));
+        }
+        else if (Branches.Sources.Contains(chain.Entry.Situation))
+        {
+            branches.Add(Branches.Intercepted(chain.Shape, chain.Entry.Situation));
+        }
+        else if (chain.Entry.NullLambda is { } op && chain.Operators.ToList().LastIndexOf(op) is var index and >= 0)
+        {
+            branches.Add(Branches.NullAt(chain.Root, op, index));
+        }
     }
 }

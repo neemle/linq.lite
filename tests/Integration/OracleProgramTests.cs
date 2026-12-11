@@ -17,21 +17,23 @@ public sealed class OracleProgramTests
         output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 
     [Fact]
-    public void ChainCountEqualsTheTableCellsTimesTheCorpusEntries()
+    public void ChainCountEqualsTheTableCellsPlusTheShapesOfTheFamiliesTimesTheCorpusEntries()
     {
         var program = OracleProgram.Build();
 
-        Assert.Equal(CellsInTable() * Corpus.EntryCount, program.Chains);
+        Assert.Equal((CellsInTable() + (2 * 8 * 3) - 2 + (2 * 16 * 3) + (2 * 3)) * Corpus.EntryCount, program.Chains);
         Assert.Equal(program.Chains, program.Source.Split("private static string C").Length - 1);
     }
 
     [Fact]
-    public void TheTableAcceptsEveryChainOfTheProgramSoNoneIsExpectedRefused()
+    public void TheTableChainsAreAllExpectedInterceptedAndTheRefusedOnesAreOnlyTheFamilyChainsTheTableDoesNotHold()
     {
         var program = OracleProgram.Build();
+        var tableChains = CellsInTable() * Corpus.EntryCount;
 
-        Assert.Equal(program.Chains, program.Intercepted);
-        Assert.Equal(0, program.Refused);
+        Assert.True(program.Intercepted >= tableChains);
+        Assert.Equal(program.Chains, program.Intercepted + program.Refused);
+        Assert.Equal(program.Refused, program.Refusals.Sum(line => int.Parse(line.Split(' ')[^1], System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     [Fact]

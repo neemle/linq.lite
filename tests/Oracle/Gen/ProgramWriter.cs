@@ -8,7 +8,7 @@ internal static class ProgramWriter
 {
     public static string Write(IReadOnlyList<ChainSpec> chains)
     {
-        var groups = chains.GroupBy(chain => chain.State).ToList();
+        var groups = chains.GroupBy(chain => chain.Group).ToList();
         var text = new StringBuilder();
         text.Append("#nullable enable\nusing System;\nusing System.Collections.Generic;\nusing System.Linq;\n\nnamespace Oracle;\n\n");
         text.Append(EntryClass(groups.Select(group => ClassName(group.Key)))).Append('\n');
@@ -21,7 +21,7 @@ internal static class ProgramWriter
         return text.ToString();
     }
 
-    private static string ClassName(UnitState state) => state.Name + "Chains";
+    private static string ClassName(string group) => group + "Chains";
 
     private static string EntryClass(IEnumerable<string> classes)
     {
@@ -34,9 +34,9 @@ internal static class ProgramWriter
         return text.Append("        return 0;\n    }\n}\n").ToString();
     }
 
-    private static string StateClass(UnitState state, IReadOnlyList<ChainSpec> chains)
+    private static string StateClass(string group, IReadOnlyList<ChainSpec> chains)
     {
-        var text = new StringBuilder("internal static class ").Append(ClassName(state)).Append("\n{\n    public static string[] Run() =>\n    [\n");
+        var text = new StringBuilder("internal static class ").Append(ClassName(group)).Append("\n{\n    public static string[] Run() =>\n    [\n");
         for (var i = 0; i < chains.Count; i++)
         {
             text.Append("        ").Append(MethodName(i)).Append("(),\n");

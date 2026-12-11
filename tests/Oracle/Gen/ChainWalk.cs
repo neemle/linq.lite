@@ -4,9 +4,7 @@ namespace LinqLite.Oracle;
 
 internal static class ChainWalk
 {
-    public static IReadOnlyList<ChainSpec> All() => All(Corpus.Entries);
-
-    public static IReadOnlyList<ChainSpec> All(IEnumerable<CorpusEntry> corpus)
+    public static IReadOnlyList<ChainSpec> All(OracleSet set)
     {
         var chains = new List<ChainSpec>();
         foreach (var root in Enum.GetValues<RootKind>())
@@ -14,14 +12,40 @@ internal static class ChainWalk
             var paths = StatePaths.From(UnitTable.Start(root));
             foreach (var state in UnitTable.States.Where(paths.ContainsKey))
             {
-                foreach (var entry in corpus)
+                foreach (var entry in set.Corpus)
                 {
                     chains.AddRange(Chains(root, state, paths, entry));
                 }
             }
         }
 
+        foreach (var selection in set.Families)
+        {
+            foreach (var shape in selection.Shapes)
+            {
+                foreach (var entry in set.Corpus)
+                {
+                    chains.Add(new ChainSpec(FamilyId(selection.Family, shape, entry), selection.Family + shape.Root.ToString(), selection.Family, shape.Root, shape.Operators, shape.Terminal, entry));
+                }
+            }
+        }
+
         return chains;
+    }
+
+    public static IReadOnlyList<Shape> TableShapes()
+    {
+        var shapes = new List<Shape>();
+        foreach (var root in Enum.GetValues<RootKind>())
+        {
+            var paths = StatePaths.From(UnitTable.Start(root));
+            foreach (var state in UnitTable.States.Where(paths.ContainsKey))
+            {
+                shapes.AddRange(Chains(root, state, paths, Corpus.Entries[0]).Select(chain => chain.Shape));
+            }
+        }
+
+        return shapes;
     }
 
     private static IEnumerable<ChainSpec> Chains(RootKind root, UnitState state, IReadOnlyDictionary<UnitState, IReadOnlyList<OperatorKind>> paths, CorpusEntry entry)
@@ -31,7 +55,7 @@ internal static class ChainWalk
             var next = state.Next(op);
             if (next is not null)
             {
-                yield return new ChainSpec(Id(state, op, entry), root, state, [.. paths[state], op], LastAnswer(next), entry);
+                yield return new ChainSpec(Id(state, op, entry), state.Name, ChainFamily.Table, root, [.. paths[state], op], LastAnswer(next), entry);
             }
         }
 
@@ -39,7 +63,7 @@ internal static class ChainWalk
         {
             if (state.Answer(terminal) is not null)
             {
-                yield return new ChainSpec(Id(state, terminal, entry), root, state, paths[state], terminal, entry);
+                yield return new ChainSpec(Id(state, terminal, entry), state.Name, ChainFamily.Table, root, paths[state], terminal, entry);
             }
         }
     }
@@ -48,4 +72,6 @@ internal static class ChainWalk
         Enum.GetValues<TerminalKind>().Last(terminal => state.Answer(terminal) is not null);
 
     private static string Id(UnitState state, Enum step, CorpusEntry entry) => state.Name + "." + step + "." + entry.Name;
+
+    private static string FamilyId(ChainFamily family, Shape shape, CorpusEntry entry) => family + "." + shape.Root + "." + shape.Text + "." + entry.Name;
 }

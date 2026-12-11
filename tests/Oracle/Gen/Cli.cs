@@ -4,9 +4,11 @@ namespace LinqLite.Oracle;
 
 public static class Cli
 {
-    public static int Run(string[] args, TextWriter output)
+    public static int Run(string[] args, TextWriter output) => Run(args, output, []);
+
+    public static int Run(string[] args, TextWriter output, IReadOnlyCollection<string> droppedEntries)
     {
-        var uncovered = Coverage.Uncovered([]);
+        var uncovered = Coverage.Uncovered(droppedEntries);
         output.WriteLine("coverage: " + Coverage.Required().Count + " emitter branches, " + uncovered.Count + " uncovered");
         foreach (var branch in uncovered)
         {
@@ -22,6 +24,16 @@ public static class Cli
         var path = args.Length > 0 ? args[0] : DefaultPath();
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         File.WriteAllText(path, program.Source, new UTF8Encoding(false));
+        foreach (var mode in program.Modes)
+        {
+            output.WriteLine(mode);
+        }
+
+        foreach (var refusal in program.Refusals)
+        {
+            output.WriteLine("refused " + refusal);
+        }
+
         output.WriteLine(program.Chains + " " + program.Interceptors + " " + program.Intercepted + " " + program.Refused);
         return 0;
     }
