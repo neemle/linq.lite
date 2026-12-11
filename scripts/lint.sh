@@ -8,8 +8,13 @@ for d in scripts .githooks; do
     shellcheck "$f"
   done
 done
+scripts/check-workflow.sh
 rep() { printf '%7s' '' | tr ' ' "$1"; }
 if git grep -nI -E "^($(rep '<')|$(rep '=')\$|$(rep '>'))"; then
   echo "committed merge conflict markers" >&2
+  exit 1
+fi
+if git grep -nIE '"[^"]*\.(Where|Select)\([^"]*\)\.[A-Z][A-Za-z]*\(' -- . ':!tests/Integration' ':!samples/Demo' ':!docs' ':!*.md'; then
+  echo "chain literals outside the generated oracle source, tests/Integration and samples/Demo" >&2
   exit 1
 fi

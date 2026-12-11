@@ -8,5 +8,6 @@
   <ItemGroup>
     <Compile Include="..\Out\OracleProgram.cs" />
     <PackageReference Include="Neemle.LinqLite" />
+    <GlobalAnalyzerConfigFiles Include="..\..\..\samples\Demo\report.globalconfig" />
   </ItemGroup>
 </Project>

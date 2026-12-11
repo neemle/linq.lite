@@ -1,6 +1,8 @@
+using LinqLite.Emit;
+
 namespace LinqLite.Oracle;
 
-public sealed record OracleProgram(string Source, int Chains, int Interceptors)
+public sealed record OracleProgram(string Source, int Chains, int Interceptors, int Intercepted, int Refused)
 {
     public static OracleProgram Build()
     {
@@ -17,6 +19,12 @@ public sealed record OracleProgram(string Source, int Chains, int Interceptors)
             throw new InvalidOperationException("Chain ids repeat: " + string.Join(", ", duplicates));
         }
 
+        var uncovered = Coverage.Uncovered([]);
+        if (uncovered.Count > 0)
+        {
+            throw new InvalidOperationException("Emitter branches no corpus entry reaches: " + string.Join("; ", uncovered));
+        }
+
         var source = ProgramWriter.Write(chains);
         var methods = source.Split("private static string C").Length - 1;
         if (methods != expected)
@@ -24,6 +32,7 @@ public sealed record OracleProgram(string Source, int Chains, int Interceptors)
             throw new InvalidOperationException("The source holds " + methods + " chain methods but the unit table gives " + expected);
         }
 
-        return new OracleProgram(source, chains.Count, chains.Sum(chain => chain.Operators.Count + 1));
+        var intercepted = chains.Count(chain => UnitTable.Fold(chain.Root, chain.Operators, chain.Terminal).Accepted);
+        return new OracleProgram(source, chains.Count, chains.Sum(chain => chain.Operators.Count + 1), intercepted, chains.Count - intercepted);
     }
 }

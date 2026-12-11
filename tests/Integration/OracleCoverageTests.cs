@@ -1,0 +1,53 @@
+using LinqLite.Oracle;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class OracleCoverageTests
+{
+    private static readonly string[] Terminals = ["Count", "Sum", "ToList"];
+
+    [Fact]
+    public void NoEmitterBranchIsLeftWithoutACorpusEntry()
+    {
+        Assert.True(Coverage.Required().Count > 0);
+        Assert.True(Coverage.Uncovered([]).Count == 0, "uncovered: " + string.Join("; ", Coverage.Uncovered([])));
+    }
+
+    [Fact]
+    public void TheRequiredBranchesNameBothToListPathsAndEveryTerminalOverEverySourceSize()
+    {
+        var required = Coverage.Required();
+
+        Assert.Contains(required, branch => branch.Contains(".ToList sized over ", StringComparison.Ordinal));
+        Assert.Contains(required, branch => branch.Contains(".ToList buffered over ", StringComparison.Ordinal));
+        foreach (var terminal in Terminals)
+        {
+            foreach (var source in new[] { "Empty", "One", "Many" })
+            {
+                Assert.Contains(required, branch => branch.Contains("." + terminal + " ", StringComparison.Ordinal) && branch.EndsWith(" over " + source, StringComparison.Ordinal));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("n0", " over Empty")]
+    [InlineData("n1", " over One")]
+    [InlineData("nullSource", "null source before the first")]
+    [InlineData("nullPredicate", "null argument of Where at the first stage")]
+    [InlineData("nullSelector", "null argument of Select at a later stage")]
+    public void DroppingACorpusEntryUncoversTheBranchesOnlyItReaches(string entry, string branch)
+    {
+        var uncovered = Coverage.Uncovered([entry]);
+
+        Assert.Contains(uncovered, text => text.Contains(branch, StringComparison.Ordinal));
+        Assert.True(uncovered.Count < Coverage.Required().Count);
+    }
+
+    [Fact]
+    public void BothEntriesOfManyElementsMustGoBeforeTheManyBranchesAreUncovered()
+    {
+        Assert.DoesNotContain(Coverage.Uncovered(["n2"]), text => text.EndsWith(" over Many", StringComparison.Ordinal));
+        Assert.Contains(Coverage.Uncovered(["n2", "n5"]), text => text.EndsWith(" over Many", StringComparison.Ordinal));
+    }
+}

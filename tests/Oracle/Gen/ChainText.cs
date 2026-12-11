@@ -20,9 +20,12 @@ internal static class ChainText
             var op = chain.Operators[position];
             var occurrence = seen.GetValueOrDefault(op);
             seen[op] = occurrence + 1;
-            text.Append('.').Append(op).Append('(').Append(LambdaShapes.Text(op, position, occurrence, chain.Entry)).Append(')');
+            text.Append('.').Append(op).Append('(').Append(LambdaShapes.Text(op, position, occurrence, IsNulled(chain, op, occurrence))).Append(')');
         }
 
         return text.Append('.').Append(chain.Terminal).Append("()").ToString();
     }
+
+    private static bool IsNulled(ChainSpec chain, OperatorKind op, int occurrence) =>
+        chain.Entry.NullLambda == op && occurrence == chain.Operators.Count(other => other == op) - 1;
 }

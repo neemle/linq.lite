@@ -26,6 +26,15 @@ public sealed class OracleProgramTests
     }
 
     [Fact]
+    public void TheTableAcceptsEveryChainOfTheProgramSoNoneIsExpectedRefused()
+    {
+        var program = OracleProgram.Build();
+
+        Assert.Equal(program.Chains, program.Intercepted);
+        Assert.Equal(0, program.Refused);
+    }
+
+    [Fact]
     public void TwoBuildsGiveTheSameSource()
     {
         Assert.Equal(OracleProgram.Build().Source, OracleProgram.Build().Source);
@@ -46,7 +55,7 @@ public sealed class OracleProgramTests
 
             Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
             var built = OracleProgram.Build();
-            Assert.Equal(built.Chains + " " + built.Interceptors + Environment.NewLine, printed.ToString());
+            Assert.EndsWith(built.Chains + " " + built.Interceptors + " " + built.Intercepted + " " + built.Refused + Environment.NewLine, printed.ToString(), StringComparison.Ordinal);
         }
         finally
         {
