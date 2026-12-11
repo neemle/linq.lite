@@ -47,6 +47,11 @@ internal static class RequiredBranches
         }
 
         branches.UnionWith(Branches.Sources.Select(source => Branches.Intercepted(family, shape, source)));
+        if (shape.Terminal == TerminalKind.Sum && FamilySelection.RunsOverflow(family))
+        {
+            branches.Add(Branches.OverflowTail(family, shape));
+        }
+
         foreach (var op in shape.Operators.Distinct())
         {
             branches.Add(Branches.NullAt(shape.Root, op, shape.Operators.ToList().LastIndexOf(op)));
@@ -65,9 +70,16 @@ internal static class RequiredBranches
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
-            if (state.Answer(terminal) is { } emission)
+            if (state.Answer(terminal) is not { } emission)
             {
-                branches.UnionWith(Branches.Sources.Select(source => Branches.Terminal(state, terminal, emission, path, source)));
+                continue;
+            }
+
+            branches.UnionWith(
+                Branches.Sources.Select(source => Branches.Terminal(state, terminal, emission, path, source)));
+            if (terminal == TerminalKind.Sum)
+            {
+                branches.Add(Branches.TableOverflowTail(state));
             }
         }
     }

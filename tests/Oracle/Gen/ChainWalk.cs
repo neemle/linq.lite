@@ -25,7 +25,9 @@ internal static class ChainWalk
             {
                 foreach (var entry in set.Corpus.Where(selection.Applies))
                 {
-                    chains.Add(new ChainSpec(FamilyId(selection.Family, shape, entry), selection.Family + shape.Root.ToString(), selection.Family, shape, entry));
+                    var id = FamilyId(selection.Family, shape, entry);
+                    var group = selection.Family + shape.Root.ToString();
+                    chains.Add(new ChainSpec(id, group, selection.Family, shape, entry));
                 }
             }
         }
@@ -48,14 +50,19 @@ internal static class ChainWalk
         return shapes;
     }
 
-    private static IEnumerable<ChainSpec> Chains(RootKind root, UnitState state, IReadOnlyDictionary<UnitState, IReadOnlyList<OperatorKind>> paths, CorpusEntry entry)
+    private static IEnumerable<ChainSpec> Chains(
+        RootKind root,
+        UnitState state,
+        IReadOnlyDictionary<UnitState, IReadOnlyList<OperatorKind>> paths,
+        CorpusEntry entry)
     {
         foreach (var op in Enum.GetValues<OperatorKind>())
         {
             var next = state.Next(op);
             if (next is not null)
             {
-                yield return new ChainSpec(Id(state, op, entry), state.Name, ChainFamily.Table, new Shape(root, [.. paths[state], op], LastAnswer(next)), entry);
+                var shape = new Shape(root, [.. paths[state], op], LastAnswer(next));
+                yield return new ChainSpec(Id(state, op, entry), state.Name, ChainFamily.Table, shape, entry);
             }
         }
 
@@ -63,7 +70,8 @@ internal static class ChainWalk
         {
             if (state.Answer(terminal) is not null)
             {
-                yield return new ChainSpec(Id(state, terminal, entry), state.Name, ChainFamily.Table, new Shape(root, paths[state], terminal), entry);
+                var shape = new Shape(root, paths[state], terminal);
+                yield return new ChainSpec(Id(state, terminal, entry), state.Name, ChainFamily.Table, shape, entry);
             }
         }
     }
@@ -73,5 +81,6 @@ internal static class ChainWalk
 
     private static string Id(UnitState state, Enum step, CorpusEntry entry) => state.Name + "." + step + "." + entry.Name;
 
-    private static string FamilyId(ChainFamily family, Shape shape, CorpusEntry entry) => family + "." + shape.Root + "." + shape.IdText + "." + entry.Name;
+    private static string FamilyId(ChainFamily family, Shape shape, CorpusEntry entry) =>
+        family + "." + shape.Root + "." + shape.IdText + "." + entry.Name;
 }

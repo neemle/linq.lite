@@ -36,7 +36,8 @@ internal static class ProgramWriter
 
     private static string StateClass(string group, IReadOnlyList<ChainSpec> chains)
     {
-        var text = new StringBuilder("internal static class ").Append(ClassName(group)).Append("\n{\n    public static string[] Run() =>\n    [\n");
+        var text = new StringBuilder("internal static class ").Append(ClassName(group));
+        text.Append("\n{\n    public static string[] Run() =>\n    [\n");
         for (var i = 0; i < chains.Count; i++)
         {
             text.Append("        ").Append(MethodName(i)).Append("(),\n");

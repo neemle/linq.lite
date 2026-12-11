@@ -3,11 +3,6 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
-internal sealed record ExpressionOptions(string? Gate, string? Reenter)
-{
-    public static readonly ExpressionOptions None = new(null, null);
-}
-
 internal static class ChainText
 {
     public static string RootType(RootKind root, Domain domain) => root switch
@@ -21,9 +16,15 @@ internal static class ChainText
 
     public static string Root(ChainSpec chain) => chain.Entry.Source(chain.Root, chain.Shape.At(0));
 
-    public static string Expression(ChainSpec chain) => Expression(chain.Shape, chain.Entry.NullLambda, "source", string.Empty, ExpressionOptions.None);
+    public static string Expression(ChainSpec chain) =>
+        Expression(chain.Shape, chain.Entry.NullLambda, "source", string.Empty, ExpressionOptions.None);
 
-    public static string Expression(Shape shape, OperatorKind? nulled, string source, string prefix, ExpressionOptions options)
+    public static string Expression(
+        Shape shape,
+        OperatorKind? nulled,
+        string source,
+        string prefix,
+        ExpressionOptions options)
     {
         var text = new StringBuilder(source);
         var seen = new Dictionary<OperatorKind, int>();
@@ -33,7 +34,8 @@ internal static class ChainText
             var occurrence = seen.GetValueOrDefault(op);
             seen[op] = occurrence + 1;
             var isNull = nulled == op && occurrence == shape.Operators.Count(other => other == op) - 1;
-            var context = new LambdaContext(shape.At(position), shape.At(position + 1), prefix, position == 0 ? options.Gate : null, isNull);
+            var gate = position == 0 ? options.Gate : null;
+            var context = new LambdaContext(shape.At(position), shape.At(position + 1), prefix, gate, isNull);
             var lambda = LambdaShapes.Text(op, position, occurrence, context);
             if (options.Reenter is { } condition && position == shape.Operators.Count - 1)
             {

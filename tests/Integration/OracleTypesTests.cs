@@ -67,9 +67,13 @@ public sealed class OracleTypesTests
     [Fact]
     public void TheOverflowEntriesAreNotRunOverTheNonIntFamiliesBecauseTheyOnlyDecideASum()
     {
-        Assert.DoesNotContain(Ids("Typed"), id => id.EndsWith(".overflow", StringComparison.Ordinal) || id.EndsWith(".overflowSelect", StringComparison.Ordinal));
-        Assert.DoesNotContain(Ids("Cycle"), id => id.EndsWith(".overflow", StringComparison.Ordinal) || id.EndsWith(".overflowSelect", StringComparison.Ordinal));
-        Assert.DoesNotContain(Coverage.Uncovered(["overflow", "overflowSelect"]), branch => branch.StartsWith("Typed ", StringComparison.Ordinal) || branch.StartsWith("Cycle ", StringComparison.Ordinal));
+        var overflow = new[] { "overflow", "overflowSelect", "overflowTail", "overflowSelectTail" };
+
+        Assert.DoesNotContain(Ids("Typed"), id => overflow.Any(name => id.EndsWith("." + name, StringComparison.Ordinal)));
+        Assert.DoesNotContain(Ids("Cycle"), id => overflow.Any(name => id.EndsWith("." + name, StringComparison.Ordinal)));
+        Assert.DoesNotContain(
+            Coverage.Uncovered(overflow),
+            branch => branch.StartsWith("Typed ", StringComparison.Ordinal) || branch.StartsWith("Cycle ", StringComparison.Ordinal));
     }
 
     [Fact]
