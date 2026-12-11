@@ -34,7 +34,7 @@ public static class Cli
             output.WriteLine("refused " + refusal);
         }
 
-        output.WriteLine(program.Chains + " " + program.Interceptors + " " + program.Intercepted + " " + program.Refused);
+        output.WriteLine(program.Chains + " " + program.Interceptors + " " + program.Intercepted + " " + program.Refused + " " + program.Records);
         return 0;
     }
 

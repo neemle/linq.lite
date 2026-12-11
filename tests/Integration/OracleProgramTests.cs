@@ -13,6 +13,9 @@ public sealed class OracleProgramTests
             Enum.GetValues<OperatorKind>().Count(op => state.Next(op) is not null)
             + Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null));
 
+    private static int Selected(OracleProgram program, string family) =>
+        int.Parse(program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal)).Split(' ')[3], System.Globalization.CultureInfo.InvariantCulture);
+
     private static string[] Records(string output) =>
         output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 
@@ -21,8 +24,14 @@ public sealed class OracleProgramTests
     {
         var program = OracleProgram.Build();
 
-        Assert.Equal((CellsInTable() + (2 * 8 * 3) - 2 + (2 * 16 * 3) + (2 * 3)) * Corpus.EntryCount, program.Chains);
-        Assert.Equal(program.Chains, program.Source.Split("private static string C").Length - 1);
+        var overflowEntries = 2;
+        var perShape = Corpus.EntryCount;
+        var withoutOverflow = Corpus.EntryCount - overflowEntries;
+        var expected = ((CellsInTable() + Selected(program, "Length3") + Selected(program, "Length4") + Selected(program, "Bare") + Selected(program, "Twice") + Selected(program, "Nested") + Selected(program, "Recursive") + Selected(program, "Configuring")) * perShape)
+            + ((Selected(program, "Typed") + Selected(program, "Cycle")) * withoutOverflow);
+
+        Assert.Equal(expected, program.Records);
+        Assert.Equal(program.Records, program.Source.Split("private static string C").Length - 1);
     }
 
     [Fact]
@@ -69,7 +78,7 @@ public sealed class OracleProgramTests
 
             Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
             var built = OracleProgram.Build();
-            Assert.EndsWith(built.Chains + " " + built.Interceptors + " " + built.Intercepted + " " + built.Refused + Environment.NewLine, printed.ToString(), StringComparison.Ordinal);
+            Assert.EndsWith(built.Chains + " " + built.Interceptors + " " + built.Intercepted + " " + built.Refused + " " + built.Records + Environment.NewLine, printed.ToString(), StringComparison.Ordinal);
         }
         finally
         {
@@ -88,8 +97,8 @@ public sealed class OracleProgramTests
         Assert.Empty(result.GeneratedSources);
         Assert.Null(result.Failure);
         var records = Records(result.Output);
-        Assert.Equal(program.Chains, records.Length);
-        Assert.Equal(program.Chains, records.Select(record => record.Split('\t')[0]).Distinct().Count());
+        Assert.Equal(program.Records, records.Length);
+        Assert.Equal(program.Records, records.Select(record => record.Split('\t')[0]).Distinct().Count());
         Assert.All(records, record => Assert.Equal(3, record.Split('\t').Length));
     }
 
@@ -103,7 +112,7 @@ public sealed class OracleProgramTests
         Assert.True(result.ExitCode == 0, result.BuildLog);
         Assert.Contains("0 Warning(s)", result.BuildLog, StringComparison.Ordinal);
         Assert.Empty(result.GeneratedFiles);
-        Assert.Equal(program.Chains, Records(result.Output).Length);
+        Assert.Equal(program.Records, Records(result.Output).Length);
     }
 
     [Fact]

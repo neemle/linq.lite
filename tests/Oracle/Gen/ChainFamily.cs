@@ -6,4 +6,10 @@ internal enum ChainFamily
     Length3,
     Length4,
     Bare,
+    Typed,
+    Cycle,
+    Twice,
+    Nested,
+    Recursive,
+    Configuring,
 }

@@ -53,16 +53,12 @@ internal static class ProgramWriter
 
     private static string MethodName(int index) => "C" + index.ToString("0000", CultureInfo.InvariantCulture);
 
-    private static string Method(string name, ChainSpec chain)
+    private static string Method(string name, ChainSpec chain) => chain.Family switch
     {
-        var id = "\"" + chain.Id + "\"";
-        return "    private static string " + name + "()\n    {\n        Trace.Reset(" + chain.Entry.Arming + ");\n        try\n        {\n"
-            + "            " + ChainText.RootType(chain) + " source = " + ChainText.Root(chain) + ";\n"
-            + "            var before = Trace.Snapshot(source);\n"
-            + "            var result = " + ChainText.Expression(chain) + ";\n"
-            + "            return Trace.Record(" + id + ", Trace.Show(result) + Trace.Guard(source, result, before));\n"
-            + "        }\n        catch (Exception e)\n        {\n"
-            + "            return Trace.Record(" + id + ", Trace.Failure(e));\n"
-            + "        }\n    }\n";
-    }
+        ChainFamily.Twice => Scenarios.Twice(name, chain),
+        ChainFamily.Nested => Scenarios.Nested(name, chain),
+        ChainFamily.Recursive => Scenarios.Recursive(name, chain),
+        ChainFamily.Configuring => Scenarios.Configuring(name, chain),
+        _ => Scenarios.Plain(name, chain),
+    };
 }

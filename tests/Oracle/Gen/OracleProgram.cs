@@ -2,7 +2,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
-public sealed record OracleProgram(string Source, int Chains, int Interceptors, int Intercepted, int Refused, IReadOnlyList<string> Modes, IReadOnlyList<string> Refusals)
+public sealed record OracleProgram(string Source, int Chains, int Interceptors, int Intercepted, int Refused, IReadOnlyList<string> Modes, IReadOnlyList<string> Refusals, int Records)
 {
     public static OracleProgram Build() => Build(Sampling.Cap);
 
@@ -37,8 +37,9 @@ public sealed record OracleProgram(string Source, int Chains, int Interceptors, 
             throw new InvalidOperationException("The source holds " + methods + " chain methods but the unit table gives " + expected);
         }
 
-        var accepted = chains.Where(chain => chain.Fold.Accepted).ToList();
-        return new OracleProgram(source, chains.Count, accepted.Sum(chain => chain.Operators.Count + 1), accepted.Count, chains.Count - accepted.Count, ModeLines(set), RefusalLines(chains));
+        var sites = chains.SelectMany(chain => chain.Sites).ToList();
+        var accepted = sites.Where(site => site.Fold.Accepted).ToList();
+        return new OracleProgram(source, sites.Count, accepted.Sum(site => site.Operators.Count + 1), accepted.Count, sites.Count - accepted.Count, ModeLines(set), RefusalLines(sites), chains.Count);
     }
 
     private static List<string> ModeLines(OracleSet set)
@@ -49,9 +50,9 @@ public sealed record OracleProgram(string Source, int Chains, int Interceptors, 
         return lines;
     }
 
-    private static List<string> RefusalLines(IReadOnlyList<ChainSpec> chains) => chains
-        .Where(chain => !chain.Fold.Accepted)
-        .GroupBy(chain => chain.Fold.Refusal + " " + chain.Shape.Text + " " + chain.Shape.LinkName(chain.Fold.FailingLink))
+    private static List<string> RefusalLines(IReadOnlyList<Shape> sites) => sites
+        .Where(site => !site.Fold.Accepted)
+        .GroupBy(site => site.Fold.Refusal + " " + site.Text + " " + site.LinkName(site.Fold.FailingLink))
         .Select(group => group.Key + " " + group.Count())
         .Order(StringComparer.Ordinal)
         .ToList();
