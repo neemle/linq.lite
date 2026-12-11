@@ -8,6 +8,7 @@ internal enum Situation
     PredicateThrows,
     SelectorThrows,
     Overflow,
+    OverflowTail,
     NullSource,
     NullPredicate,
     NullSelector,

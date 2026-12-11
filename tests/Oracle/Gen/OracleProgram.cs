@@ -2,7 +2,15 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
-public sealed record OracleProgram(string Source, int Chains, int Interceptors, int Intercepted, int Refused, IReadOnlyList<string> Modes, IReadOnlyList<string> Refusals, int Records)
+public sealed record OracleProgram(
+    string Source,
+    int Chains,
+    int Interceptors,
+    int Intercepted,
+    int Refused,
+    IReadOnlyList<string> Modes,
+    IReadOnlyList<string> Refusals,
+    int Records)
 {
     public static OracleProgram Build() => Build(Sampling.Cap);
 
@@ -34,12 +42,21 @@ public sealed record OracleProgram(string Source, int Chains, int Interceptors, 
         var methods = source.Split("private static string C").Length - 1;
         if (methods != expected)
         {
-            throw new InvalidOperationException("The source holds " + methods + " chain methods but the unit table gives " + expected);
+            throw new InvalidOperationException("The source holds " + methods + " chain methods but the table gives " + expected);
         }
 
         var sites = chains.SelectMany(chain => chain.Sites).ToList();
         var accepted = sites.Where(site => site.Fold.Accepted).ToList();
-        return new OracleProgram(source, sites.Count, accepted.Sum(site => site.Operators.Count + 1), accepted.Count, sites.Count - accepted.Count, ModeLines(set), RefusalLines(sites), chains.Count);
+        var interceptors = accepted.Sum(site => site.Operators.Count + 1);
+        return new OracleProgram(
+            source,
+            sites.Count,
+            interceptors,
+            accepted.Count,
+            sites.Count - accepted.Count,
+            ModeLines(set),
+            RefusalLines(sites),
+            chains.Count);
     }
 
     private static List<string> ModeLines(OracleSet set)

@@ -30,13 +30,17 @@ internal static class ReachedBranches
         {
             branches.Add(Branches.Terminal(found.State, chain.Terminal, emission, chain.Operators, situation));
         }
+        else if (situation == Situation.OverflowTail && chain.Terminal == TerminalKind.Sum && found.State is { } state)
+        {
+            branches.Add(Branches.TableOverflowTail(state));
+        }
         else if (situation == Situation.NullSource)
         {
             branches.Add(Branches.NullSource(chain.Root, chain.Operators[0]));
         }
-        else if (chain.Entry.NullLambda is { } op && chain.Operators.ToList().LastIndexOf(op) is var index and >= 0)
+        else if (LastNullLink(chain) is { } link)
         {
-            branches.Add(Branches.Argument(chain.Root, op, index == 0));
+            branches.Add(Branches.Argument(chain.Root, link.Op, link.Index == 0));
         }
     }
 
@@ -56,9 +60,24 @@ internal static class ReachedBranches
         {
             branches.Add(Branches.Intercepted(chain.Family, chain.Shape, chain.Entry.Situation));
         }
-        else if (chain.Entry.NullLambda is { } op && chain.Operators.ToList().LastIndexOf(op) is var index and >= 0)
+        else if (chain.Entry.Situation == Situation.OverflowTail && chain.Terminal == TerminalKind.Sum)
         {
-            branches.Add(Branches.NullAt(chain.Root, op, index));
+            branches.Add(Branches.OverflowTail(chain.Family, chain.Shape));
         }
+        else if (LastNullLink(chain) is { } link)
+        {
+            branches.Add(Branches.NullAt(chain.Root, link.Op, link.Index));
+        }
+    }
+
+    private static (OperatorKind Op, int Index)? LastNullLink(ChainSpec chain)
+    {
+        if (chain.Entry.NullLambda is not { } op)
+        {
+            return null;
+        }
+
+        var index = chain.Operators.ToList().LastIndexOf(op);
+        return index >= 0 ? (op, index) : null;
     }
 }

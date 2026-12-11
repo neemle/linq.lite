@@ -34,7 +34,15 @@ public static class Cli
             output.WriteLine("refused " + refusal);
         }
 
-        output.WriteLine(program.Chains + " " + program.Interceptors + " " + program.Intercepted + " " + program.Refused + " " + program.Records);
+        var counts = new[]
+        {
+            program.Chains,
+            program.Interceptors,
+            program.Intercepted,
+            program.Refused,
+            program.Records,
+        };
+        output.WriteLine(string.Join(" ", counts));
         return 0;
     }
 

@@ -13,9 +13,12 @@ internal static class Support
 
             private static int? selectorThrowsOn;
 
+            public static int Round;
+
             public static void Reset(int? predicateThrowsOn = null, int? selectorThrowsOn = null)
             {
                 Calls.Clear();
+                Round = 0;
                 Trace.predicateThrowsOn = predicateThrowsOn;
                 Trace.selectorThrowsOn = selectorThrowsOn;
             }
@@ -64,16 +67,28 @@ internal static class Support
 
             public static void Equality(string kind) => Calls.Add(kind);
 
+            public static void Flip<T>(T[]? source)
+            {
+                if (source is not null)
+                {
+                    Array.Reverse(source);
+                }
+            }
+
+            public static void Flip<T>(List<T>? source) => source?.Reverse();
+
             public static string Show(int value) => FormattableString.Invariant($"{value}");
 
             public static string Show(List<int> value) => "[" + string.Join(",", value.ConvertAll(Show)) + "]";
 
             public static int Key(int value) => value;
 
-            public static string Snapshot<T>(IEnumerable<T>? source) => source is null ? string.Empty : string.Join(",", source);
+            public static string Snapshot<T>(IEnumerable<T>? source) =>
+                source is null ? string.Empty : string.Join(",", source);
 
             public static string Guard<T>(IEnumerable<T>? source, object result, string before) =>
-                (ReferenceEquals(source, result) ? "!aliased" : string.Empty) + (Snapshot(source) == before ? string.Empty : "!source-changed");
+                (ReferenceEquals(source, result) ? "!aliased" : string.Empty)
+                + (Snapshot(source) == before ? string.Empty : "!source-changed");
 
             public static string Failure(Exception e) =>
                 "!" + e.GetType().FullName + (e is ArgumentException { ParamName: { } name } ? "(" + name + ")" : string.Empty);
@@ -85,13 +100,16 @@ internal static class Support
     private const string Typed = """
             public static string Show(string value) => value is null ? "null" : "\"" + value + "\"";
 
-            public static int Key(string value) => value is null ? 0 : int.Parse(value.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture);
+            public static int Key(string value) =>
+                value is null ? 0 : int.Parse(value.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture);
 
-            public static string MakeString(int number) => number == 0 ? null! : "s" + FormattableString.Invariant($"{number}");
+            public static string MakeString(int number) =>
+                number == 0 ? null! : "s" + FormattableString.Invariant($"{number}");
 
             public static string Show(List<string> value) => "[" + string.Join(",", value.ConvertAll(Show)) + "]";
 
-            public static string Show(Box value) => value is null ? "null" : FormattableString.Invariant($"Box{value.Number}");
+            public static string Show(Box value) =>
+                value is null ? "null" : FormattableString.Invariant($"Box{value.Number}");
 
             public static int Key(Box value) => value is null ? 0 : value.Number;
 

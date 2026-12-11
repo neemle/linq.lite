@@ -59,6 +59,8 @@ public static class Corpus
         new CorpusEntry("throwSelector", Values, "selectorThrowsOn: -2", Situation.SelectorThrows),
         new CorpusEntry("overflow", [int.MaxValue, 1], string.Empty, Situation.Overflow),
         new CorpusEntry("overflowSelect", [1073741825, 1073741825], string.Empty, Situation.Overflow),
+        new CorpusEntry("overflowTail", [int.MaxValue, 1, 2, 3], string.Empty, Situation.OverflowTail),
+        new CorpusEntry("overflowSelectTail", [1073741825, 1073741825, 3, 5], string.Empty, Situation.OverflowTail),
         new CorpusEntry("nullSource", null, string.Empty, Situation.NullSource),
         new CorpusEntry("nullPredicate", Values, string.Empty, Situation.NullPredicate),
         new CorpusEntry("nullSelector", Values, string.Empty, Situation.NullSelector),
