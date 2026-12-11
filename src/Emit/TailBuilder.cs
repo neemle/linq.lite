@@ -32,9 +32,10 @@ internal static class TailBuilder
         var input = shape.SignatureText(stage);
         var output = shape.SignatureText(stage + 1);
         var self = Type(shape, stage);
+        var outputType = TypeText.Parse(output);
         var type = Cs.Document(Emitter.Version).Class(Name(stage)).Modifier("file").Sealed()
             .Generic(input).Generic(output)
-            .Base(Cs.Generic("IEnumerable", TypeText.Parse(output)))
+            .Base(Cs.Generic("IEnumerable", outputType))
             .Base(SourceInterfaces.ConsumerOf(input))
             .Base(last ? TerminalInterface.Type(shape) : SourceInterfaces.SourceOf(output))
             .Field(Cs.Nullable(self), ChainShape.FreeSlotName)
@@ -47,7 +48,7 @@ internal static class TailBuilder
         }
 
         type = type
-            .Add(Enumerator(Cs.Generic("IEnumerator", TypeText.Parse(output)), Cs.Generic("IEnumerable", TypeText.Parse(output))))
+            .Add(Enumerator(Cs.Generic("IEnumerator", outputType), Cs.Generic("IEnumerable", outputType)))
             .Add(Enumerator(Cs.Type("IEnumerator"), Cs.Type("IEnumerable")))
             .Method(Cs.Type("void"), SourceInterfaces.Accept).Public().Parameter(TypeText.Parse(input), "item")
             .Body([.. TailAccept.Statements(shape, stage, last)]).End()
@@ -91,7 +92,8 @@ internal static class TailBuilder
                 Cs.Body(Cs.Statement(Cs.Id("Free").Call()))),
         };
         return type
-            .Method(Cs.Type("void"), SourceInterfaces.Run).Public().Parameter(SourceInterfaces.ConsumerOf(output), "sink")
+            .Method(Cs.Type("void"), SourceInterfaces.Run).Public()
+            .Parameter(SourceInterfaces.ConsumerOf(output), "sink")
             .Body([.. run]).End()
             .Method(Cs.Type("int"), SourceInterfaces.Length).Public()
             .Body(Cs.Return(up.Member(SourceInterfaces.Length).Call())).End();
@@ -108,7 +110,8 @@ internal static class TailBuilder
         }
         else if (shape.Plan.Terminal.Kind == TerminalKind.ToList)
         {
-            yield return Cs.Statement(Cs.Assign(self.Member(TailTerminal.Buffered(shape) ? Buffer : List), Cs.Literal(null)));
+            var held = TailTerminal.Buffered(shape) ? Buffer : List;
+            yield return Cs.Statement(Cs.Assign(self.Member(held), Cs.Literal(null)));
         }
 
         yield return Cs.Statement(Cs.Assign(Slot(shape, stage), self));
