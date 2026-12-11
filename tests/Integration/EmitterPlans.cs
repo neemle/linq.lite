@@ -41,15 +41,13 @@ internal static class EmitterPlans
             var element = counted && stages.Count > lastSelect ? "int" : names[used];
             if (letter == 'W')
             {
-                var argument = "global::System.Func<" + element + ", bool>";
-                stages.Add(new Stage(OperatorKind.Where, argument, element, At(stages.Count)));
+                stages.Add(GenericStage(OperatorKind.Where, element, "bool", element, stages.Count));
                 continue;
             }
 
             used++;
             var result = counted ? "int" : names[used];
-            var selector = "global::System.Func<" + element + ", " + result + ">";
-            stages.Add(new Stage(OperatorKind.Select, selector, result, At(stages.Count)));
+            stages.Add(GenericStage(OperatorKind.Select, element, result, result, stages.Count));
         }
 
         var last = stages.Count == 0 ? names[0] : stages[^1].ResultElementType;
@@ -62,6 +60,9 @@ internal static class EmitterPlans
             new Terminal(terminal, resultType, At(stages.Count)),
             [.. names.Take(used + 1).Select(name => new TypeParameter(name))]);
     }
+
+    private static Stage GenericStage(OperatorKind kind, string element, string returned, string result, int index) =>
+        new(kind, "global::System.Func<" + element + ", " + returned + ">", result, At(index));
 
     public static Location At(int index) => new(1, "data-" + index, "Program.cs(5," + (10 + index) + ")");
 }

@@ -52,10 +52,7 @@ public sealed class WhereAfterSelectTests
             + Tracing(mode);
     }
 
-    private static string Tracing(int mode) => """
-        static class T
-        {
-        """ + "    private const int Mode = " + mode + ";\n" + """
+    private const string Helpers = """
             public static bool P(int x) { Console.WriteLine("p" + x); return x != 2; }
             public static bool Q(int x)
             {
@@ -74,6 +71,11 @@ public sealed class WhereAfterSelectTests
             public static int G(int x) { Console.WriteLine("g" + x); return x + 1; }
         }
         """;
+
+    private static string Tracing(int mode) => """
+        static class T
+        {
+        """ + "    private const int Mode = " + mode + ";\n" + Helpers;
 
     [Theory]
     [MemberData(nameof(Cases))]
