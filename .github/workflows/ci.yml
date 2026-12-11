@@ -231,7 +231,7 @@ jobs:
         env:
           OPTIMIZATION: ${{ matrix.variant == 'arm64' && 'Size' || '' }}
   history:
-    needs: [channels, lint, style, build, pack, test, demo-jit, oracle, demo-aot, measure, instr, demo-aot-extra]
+    needs: [channels, lint, style, build, pack, test, demo-jit, oracle, demo-aot, measure, instr, time, demo-aot-extra]
     if: always()
     continue-on-error: true
     permissions:
