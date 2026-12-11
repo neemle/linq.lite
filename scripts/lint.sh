@@ -8,3 +8,8 @@ for d in scripts .githooks; do
     shellcheck "$f"
   done
 done
+rep() { printf '%7s' '' | tr ' ' "$1"; }
+if git grep -nI -E "^($(rep '<')|$(rep '=')\$|$(rep '>'))"; then
+  echo "committed merge conflict markers" >&2
+  exit 1
+fi
