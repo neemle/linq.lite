@@ -30,6 +30,7 @@ internal static class ChainText
         var seen = new Dictionary<OperatorKind, int>();
         for (var position = 0; position < shape.Operators.Count; position++)
         {
+            AppendDistinct(text, shape, position);
             var op = shape.Operators[position];
             var occurrence = seen.GetValueOrDefault(op);
             seen[op] = occurrence + 1;
@@ -45,6 +46,15 @@ internal static class ChainText
             text.Append('.').Append(op).Append('(').Append(lambda).Append(')');
         }
 
-        return text.Append('.').Append(shape.Terminal).Append("()").ToString();
+        AppendDistinct(text, shape, shape.Operators.Count);
+        return text.Append('.').Append(shape.Links[^1]).Append("()").ToString();
+    }
+
+    private static void AppendDistinct(StringBuilder text, Shape shape, int position)
+    {
+        if (shape.Outside is { Link: OutsideLink.Distinct } cut && cut.At == position)
+        {
+            text.Append(".Distinct()");
+        }
     }
 }

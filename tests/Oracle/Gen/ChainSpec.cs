@@ -12,5 +12,7 @@ internal sealed record ChainSpec(string Id, string Group, ChainFamily Family, Sh
 
     public FoldResult Fold => Shape.Fold;
 
-    public IEnumerable<Shape> Sites => Shape.Sites;
+    public bool Accepted => Shape.Accepted;
+
+    public IEnumerable<Site> Sites => Shape.Sites;
 }

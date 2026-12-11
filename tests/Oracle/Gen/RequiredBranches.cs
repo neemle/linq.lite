@@ -36,12 +36,12 @@ internal static class RequiredBranches
 
     private static void AddShape(HashSet<string> branches, ChainFamily family, Shape shape)
     {
-        foreach (var site in shape.Sites.Where(site => !site.Fold.Accepted))
+        foreach (var site in shape.Sites.Where(site => !site.Accepted))
         {
-            branches.Add(Branches.Refused(site, site.Fold));
+            branches.Add(Branches.Refused(site));
         }
 
-        if (!shape.Fold.Accepted)
+        if (!shape.Accepted)
         {
             return;
         }

@@ -4,8 +4,6 @@ public static class Sampling
 {
     public const int Seed = 216;
 
-    public const int Cap = 500;
-
     public static IReadOnlyList<T> Pick<T>(IReadOnlyList<T> all, int cap, int seed)
     {
         if (all.Count <= cap)
@@ -22,6 +20,46 @@ public static class Sampling
         }
 
         return [.. indices.Take(cap).Order().Select(index => all[index])];
+    }
+
+    public static IReadOnlyList<T> Stratified<T, TKey>(IReadOnlyList<T> all, Func<T, TKey> key, int cap, int seed)
+        where TKey : notnull
+    {
+        if (all.Count <= cap)
+        {
+            return all;
+        }
+
+        var strata = all.Select((item, index) => (Item: item, Index: index))
+            .GroupBy(pair => key(pair.Item))
+            .Select(group => group.ToList())
+            .ToList();
+        var shares = Shares([.. strata.Select(stratum => stratum.Count)], cap);
+        var picked = strata.SelectMany((stratum, i) => Pick(stratum, shares[i], seed));
+        return [.. picked.OrderBy(pair => pair.Index).Select(pair => pair.Item)];
+    }
+
+    private static int[] Shares(IReadOnlyList<int> sizes, int cap)
+    {
+        var shares = new int[sizes.Count];
+        var open = Enumerable.Range(0, sizes.Count).ToList();
+        var left = cap;
+        while (left > 0 && open.Count > 0)
+        {
+            var each = Math.Max(1, left / open.Count);
+            foreach (var stratum in open.ToList())
+            {
+                var give = Math.Min(Math.Min(each, sizes[stratum] - shares[stratum]), left);
+                shares[stratum] += give;
+                left -= give;
+                if (shares[stratum] == sizes[stratum])
+                {
+                    open.Remove(stratum);
+                }
+            }
+        }
+
+        return shares;
     }
 
     private static ulong Next(ref ulong state)

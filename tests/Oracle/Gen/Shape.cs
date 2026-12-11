@@ -7,9 +7,23 @@ internal sealed record Shape(
     IReadOnlyList<OperatorKind> Operators,
     TerminalKind Terminal,
     IReadOnlyList<Domain>? Path = null,
-    Shape? Inner = null)
+    Shape? Inner = null,
+    Outside? Outside = null)
 {
-    public string Text => string.Join('.', Operators.Select(op => op.ToString()).Append(Terminal.ToString()));
+    public IReadOnlyList<string> Links => Outside switch
+    {
+        null => [.. Operators.Select(op => op.ToString()), Terminal.ToString()],
+        { Link: OutsideLink.ToArray } => [.. Operators.Select(op => op.ToString()), nameof(OutsideLink.ToArray)],
+        _ =>
+        [
+            .. Operators.Take(Outside.At).Select(op => op.ToString()),
+            nameof(OutsideLink.Distinct),
+            .. Operators.Skip(Outside.At).Select(op => op.ToString()),
+            Terminal.ToString(),
+        ],
+    };
+
+    public string Text => string.Join('.', Links);
 
     public string Label => Text + Variant + (Inner is null ? string.Empty : " around " + Inner.Text);
 
@@ -21,11 +35,39 @@ internal sealed record Shape(
 
     public string LinkName(int index) => index < Operators.Count ? Operators[index].ToString() : Terminal.ToString();
 
-    public IEnumerable<Shape> Sites => Inner is null ? [this] : [this, Inner];
+    public IEnumerable<Site> Sites => Inner is null ? Own : [.. Own, .. Inner.Sites];
 
     public FoldResult Fold => UnitTable.Fold(Root, Operators, Terminal);
 
+    public bool Accepted => Outside is null && Fold.Accepted;
+
     private string Variant => Path is null ? string.Empty : " of " + PathText(">", string.Empty);
+
+    private IEnumerable<Site> Own => Outside switch
+    {
+        null => [Plain()],
+        { Link: OutsideLink.ToArray } => [Refused(Text, nameof(OutsideLink.ToArray))],
+        _ =>
+        [
+            Refused(string.Join('.', Links.Take(Outside.At + 1)), nameof(OutsideLink.Distinct)),
+            new Site(
+                Root,
+                string.Join('.', Links.Skip(Outside.At + 1)),
+                0,
+                RefusalReason.RootTypeNotSupported,
+                string.Empty),
+        ],
+    };
+
+    private Site Plain() => new(
+        Root,
+        Text,
+        Operators.Count,
+        Fold.Refusal,
+        Fold.Accepted ? string.Empty : LinkName(Fold.FailingLink));
+
+    private Site Refused(string text, string link) =>
+        new(Root, text, Operators.Count, RefusalReason.LinkOutsideUnitTable, link);
 
     private string PathText(string separator, string suffix) =>
         Path is null ? string.Empty : string.Join(separator, Path.Select(domain => domain.Name)) + suffix;
