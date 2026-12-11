@@ -9,6 +9,7 @@ internal static class ArgumentCheckPrograms
         var text = new StringBuilder();
         text.AppendLine("using System;\nusing System.Collections.Generic;\nusing System.Linq;\n");
         text.AppendLine(check.RootType + " a = " + check.RootValue + ";");
+        text.AppendLine(Prelude(check));
         if (check.NullLink == ArgumentCheckCase.Root)
         {
             text.AppendLine(check.RootType + " none = null!;");
@@ -38,11 +39,50 @@ internal static class ArgumentCheckPrograms
         var isWhere = check.Operators[link] == 'W';
         if (link == nullLink)
         {
-            return isWhere ? "(Func<int, bool>)null!" : "(Func<int, int>)null!";
+            return NullArgument(check.Shape, isWhere);
         }
 
-        return "T.A(\"" + link + "\", x => T." + (isWhere ? "P" : "F") + "(x))";
+        return "T.A(\"" + link + "\", " + Delegate(check.Shape, isWhere) + ")";
     }
+
+    private static string Prelude(ArgumentCheckCase check)
+    {
+        if (check.Shape == "capturing")
+        {
+            return "var bias = args.Length;";
+        }
+
+        if (check.Shape != "variable")
+        {
+            return string.Empty;
+        }
+
+        var text = "Func<int, bool> p = x => T.P(x);\nFunc<int, int> f = x => T.F(x);";
+        if (check.NullLink == ArgumentCheckCase.Root)
+        {
+            return text;
+        }
+
+        return text + (check.Operators[check.NullLink] == 'W' ? "\nFunc<int, bool> np = null!;" : "\nFunc<int, int> nf = null!;");
+    }
+
+    private static string NullArgument(string shape, bool isWhere) => shape switch
+    {
+        "variable" => isWhere ? "np" : "nf",
+        _ => isWhere ? "(Func<int, bool>)null!" : "(Func<int, int>)null!",
+    };
+
+    private static string Delegate(string shape, bool isWhere) => (shape, isWhere) switch
+    {
+        ("variable", true) => "p",
+        ("variable", false) => "f",
+        ("static-group", true) => "T.P",
+        ("static-group", false) => "T.F",
+        ("capturing", true) => "x => T.P(x + bias)",
+        ("capturing", false) => "x => T.F(x + bias)",
+        (_, true) => "x => T.P(x)",
+        (_, false) => "x => T.F(x)",
+    };
 
     private static string Print(ArgumentCheckCase check, string chain) =>
         check.Terminal == "ToList" ? "Console.WriteLine(string.Join(\",\", " + chain + "));" : "Console.WriteLine(" + chain + ");";
