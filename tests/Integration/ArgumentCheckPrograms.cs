@@ -8,18 +8,30 @@ internal static class ArgumentCheckPrograms
     {
         var text = new StringBuilder();
         text.AppendLine("using System;\nusing System.Collections.Generic;\nusing System.Linq;\n");
-        text.AppendLine(check.RootType + " a = " + check.RootValue + ";");
+        if (check.Generic)
+        {
+            text.AppendLine(check.RootType + " a = " + check.RootValue + ";");
+            text.AppendLine("G.Run(a, null!, args.Length);\n");
+            text.AppendLine("static class G\n{");
+            text.AppendLine("public static void Run<E>(" + check.ParameterType + " a, " + check.ParameterType + " none, int bias)\n{");
+        }
+        else
+        {
+            text.AppendLine(check.RootType + " a = " + check.RootValue + ";");
+        }
+
         text.AppendLine(Prelude(check));
-        if (check.NullLink == ArgumentCheckCase.Root)
+        var nullRoot = check.NullLink == ArgumentCheckCase.Root;
+        if (nullRoot && !check.Generic)
         {
             text.AppendLine(check.RootType + " none = null!;");
         }
 
-        text.AppendLine("try { " + Print(check, Chain(check, check.NullLink == ArgumentCheckCase.Root ? "none" : "a", check.NullLink)) + " }");
+        text.AppendLine("try { " + Print(check, Chain(check, nullRoot ? "none" : "a", check.NullLink)) + " }");
         text.AppendLine("catch (ArgumentNullException e) { Console.WriteLine(\"ANE \" + e.GetType().FullName + \" \" + e.ParamName + \" \" + e.Message); }");
         text.AppendLine("Console.WriteLine(\"again\");");
         text.AppendLine(Print(check, Chain(check, "a", -2)));
-        text.AppendLine(Tracing);
+        text.AppendLine(check.Generic ? "}\n}\n" + GenericTracing : Tracing);
         return text.ToString();
     }
 
@@ -39,17 +51,17 @@ internal static class ArgumentCheckPrograms
         var isWhere = check.Operators[link] == 'W';
         if (link == nullLink)
         {
-            return NullArgument(check.Shape, isWhere);
+            return NullArgument(check, isWhere);
         }
 
-        return "T.A(\"" + link + "\", " + Delegate(check.Shape, isWhere) + ")";
+        return "T.A" + (check.Generic ? "<E>" : string.Empty) + "(\"" + link + "\", " + Delegate(check, isWhere) + ")";
     }
 
     private static string Prelude(ArgumentCheckCase check)
     {
         if (check.Shape == "capturing")
         {
-            return "var bias = args.Length;";
+            return check.Generic ? string.Empty : "var bias = args.Length;";
         }
 
         if (check.Shape != "variable")
@@ -57,29 +69,32 @@ internal static class ArgumentCheckPrograms
             return string.Empty;
         }
 
-        var text = "Func<int, bool> p = x => T.P(x);\nFunc<int, int> f = x => T.F(x);";
+        var element = check.Element;
+        var text = "Func<" + element + ", bool> p = x => T.P(x);\nFunc<" + element + ", int> f = x => T.F(x);";
         if (check.NullLink == ArgumentCheckCase.Root)
         {
             return text;
         }
 
-        return text + (check.Operators[check.NullLink] == 'W' ? "\nFunc<int, bool> np = null!;" : "\nFunc<int, int> nf = null!;");
+        return text + (check.Operators[check.NullLink] == 'W'
+            ? "\nFunc<" + element + ", bool> np = null!;"
+            : "\nFunc<" + element + ", int> nf = null!;");
     }
 
-    private static string NullArgument(string shape, bool isWhere) => shape switch
+    private static string NullArgument(ArgumentCheckCase check, bool isWhere) => check.Shape switch
     {
         "variable" => isWhere ? "np" : "nf",
-        _ => isWhere ? "(Func<int, bool>)null!" : "(Func<int, int>)null!",
+        _ => isWhere ? "(Func<" + check.Element + ", bool>)null!" : "(Func<" + check.Element + ", int>)null!",
     };
 
-    private static string Delegate(string shape, bool isWhere) => (shape, isWhere) switch
+    private static string Delegate(ArgumentCheckCase check, bool isWhere) => (check.Shape, isWhere) switch
     {
         ("variable", true) => "p",
         ("variable", false) => "f",
         ("static-group", true) => "T.P",
         ("static-group", false) => "T.F",
-        ("capturing", true) => "x => T.P(x + bias)",
-        ("capturing", false) => "x => T.F(x + bias)",
+        ("capturing", true) => check.Generic ? "x => T.P(x, bias)" : "x => T.P(x + bias)",
+        ("capturing", false) => check.Generic ? "x => T.F(x, bias)" : "x => T.F(x + bias)",
         (_, true) => "x => T.P(x)",
         (_, false) => "x => T.F(x)",
     };
@@ -94,6 +109,18 @@ internal static class ArgumentCheckPrograms
             public static Func<int, int> A(string name, Func<int, int> f) { Console.WriteLine("arg " + name); return f; }
             public static bool P(int x) { Console.WriteLine("p" + x); return x % 2 == 1; }
             public static int F(int x) { Console.WriteLine("f" + x); return x * 3; }
+        }
+        """;
+
+    public const string GenericTracing = """
+        static class T
+        {
+            public static Func<E, bool> A<E>(string name, Func<E, bool> f) { Console.WriteLine("arg " + name); return f; }
+            public static Func<E, int> A<E>(string name, Func<E, int> f) { Console.WriteLine("arg " + name); return f; }
+            public static bool P<E>(E x) => P(x, 0);
+            public static int F<E>(E x) => F(x, 0);
+            public static bool P<E>(E x, int bias) { var v = Convert.ToInt32(x) + bias; Console.WriteLine("p" + v); return v % 2 == 1; }
+            public static int F<E>(E x, int bias) { var v = Convert.ToInt32(x) + bias; Console.WriteLine("f" + v); return v * 3; }
         }
         """;
 }

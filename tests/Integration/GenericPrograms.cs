@@ -1,0 +1,74 @@
+namespace LinqLite.Integration.Tests;
+
+internal static class GenericPrograms
+{
+    private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n";
+
+    private const string Counter = """
+        static class Calls
+        {
+            public static int N;
+
+            public static readonly string[] Names = ["u", "vv", "www"];
+
+            public static R Tick<R>(R value)
+            {
+                N++;
+                return value;
+            }
+        }
+        """;
+
+    public static string Output(GenericShape shape, GenericElement element, bool overList, int length) =>
+        Header + element.Declaration(overList, length) + "\n"
+        + Delegates(element, shape) + "\n"
+        + Print(shape, element, "G.Run" + element.Arguments(shape) + "(a, p, g, i" + Extra(shape) + ")")
+        + "Console.WriteLine(\"calls \" + Calls.N);\n"
+        + Print(shape, element, "G.Run" + element.Arguments(shape) + "(a, p, g, i" + Extra(shape) + ")")
+        + "Console.WriteLine(\"calls \" + Calls.N);\n\n"
+        + Method(shape, overList) + "\n" + Counter + "\n" + element.Declarations;
+
+    public static string Allocation(GenericShape shape, GenericElement element, bool overList, bool generic)
+    {
+        var call = "G.Run" + (generic ? element.Arguments(shape) : string.Empty) + "(a, p, g, i" + Extra(shape) + ");\n";
+        return Header + element.Declaration(overList, 20) + "\n"
+        + Delegates(element, shape) + "\n"
+        + "for (var n = 0; n < 500; n++) " + call
+        + "var worsts = new long[3];\nvar totals = new long[3];\n"
+        + "for (var pass = 0; pass < 3; pass++)\n{\n"
+        + "    for (var n = 0; n < 1000; n++)\n    {\n"
+        + "        var before = GC.GetAllocatedBytesForCurrentThread();\n"
+        + "        " + call
+        + "        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;\n"
+        + "        totals[pass] += bytes;\n"
+        + "        if (bytes > worsts[pass]) worsts[pass] = bytes;\n"
+        + "    }\n"
+        + "}\n"
+        + "Array.Sort(worsts);\nArray.Sort(totals);\n"
+        + "Console.WriteLine(worsts[1] + \" \" + totals[1]);\n\n"
+        + Method(shape, overList, generic ? null : element) + "\n" + Counter + "\n" + element.Declarations;
+    }
+
+    public static string Method(GenericShape shape, bool overList, GenericElement? control = null)
+    {
+        var element = control?.Type ?? "E";
+        var text = "static class G\n{\n    public static " + shape.Result + " Run"
+            + (control is null ? shape.TypeParameters : string.Empty) + "("
+            + (overList ? "List<@E>" : "@E[]") + " a, " + shape.Parameters + ")\n"
+            + "        => " + shape.Chain + "." + shape.Terminal + "();\n}\n";
+        return text.Replace("@E", element, StringComparison.Ordinal).Replace("@U", control is null ? "U" : "string", StringComparison.Ordinal);
+    }
+
+    private static string Delegates(GenericElement element, GenericShape shape) =>
+        "Func<" + element.Type + ", bool> p = " + element.Predicate + ";\n"
+        + "Func<" + element.Type + ", " + element.Type + "> g = " + element.Same + ";\n"
+        + "Func<" + element.Type + ", int> i = " + element.ToInt + ";\n"
+        + (shape.Second ? "Func<" + element.Type + ", string> h = " + element.ToOther + ";\n" : string.Empty);
+
+    private static string Extra(GenericShape shape) => shape.Second ? ", h" : string.Empty;
+
+    private static string Print(GenericShape shape, GenericElement element, string call) =>
+        shape.IsList
+            ? "Console.WriteLine(string.Join(\",\", " + call + "));\n"
+            : "Console.WriteLine(" + call + ");\n";
+}
