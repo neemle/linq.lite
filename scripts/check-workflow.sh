@@ -14,3 +14,7 @@ if [ -n "$bad" ]; then
   echo "upload-artifact without retention-days: 7 at line(s) of $f: $bad" >&2
   exit 1
 fi
+awk '/^  units-table:$/{j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit} j&&/^    continue-on-error: true$/{f=1} END{exit !f}' "$f" || {
+  echo "job units-table is missing from $f or lacks continue-on-error: true (it reads the network, so it never gates)" >&2
+  exit 1
+}
