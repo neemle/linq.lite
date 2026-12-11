@@ -189,6 +189,28 @@ jobs:
           valgrind --version
           lscpu
       - run: scripts/measure-instr.sh ${{ matrix.sdk }}
+  time:
+    needs: [instr, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: scripts/measure-time.sh ${{ matrix.sdk }}
+        env:
+          NUGET_PACKAGES: ${{ runner.temp }}/nuget
+      - run: echo "Goal verdict ${{ matrix.sdk }}, generator on versus off, passed. JIT, allocation (measure) and time (time), instructions informational. NativeAOT, allocation (measure), instructions (instr) and time (time)." >> "$GITHUB_STEP_SUMMARY"
   demo-aot-extra:
     needs: [demo-jit, channels]
     continue-on-error: true

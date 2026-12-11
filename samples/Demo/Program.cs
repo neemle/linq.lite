@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Globalization;
+
 int[] data = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5];
 int[] none = [];
 int[] one = [7];
@@ -32,10 +35,11 @@ Scenario[] scenarios =
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
+if (args.Length == 3 && args[0] == "--time") return Time(scenarios, args[1], args[2]);
 
 if (args.Length > 1 || (args.Length == 1 && args[0] != "--measure"))
 {
-    Console.Error.WriteLine("usage: Demo [--measure | --repeat <scenario> <count>]");
+    Console.Error.WriteLine("usage: Demo [--measure | --repeat <scenario> <count> | --time <scenario> <milliseconds>]| --repeat <scenario> <count>]");
     return 2;
 }
 
@@ -66,6 +70,29 @@ static int Repeat(Scenario[] scenarios, string name, string count)
     long sink = 0;
     for (var i = 0L; i < calls; i++) sink += Call(found);
     Console.WriteLine($"{found.Name} {found.Gate.ToString().ToLowerInvariant()} {sink}");
+    return 0;
+}
+
+static int Time(Scenario[] scenarios, string name, string milliseconds)
+{
+    Scenario? found = null;
+    foreach (var s in scenarios) if (s.Name == name) found = s;
+    if (found is null || !long.TryParse(milliseconds, out var budget) || budget <= 0)
+    {
+        Console.Error.WriteLine($"unknown scenario or bad milliseconds: {name} {milliseconds}");
+        return 2;
+    }
+    long sink = 0;
+    for (var i = 0; i < 20000; i++) sink += Call(found);
+    long calls = 0, elapsed;
+    var start = Stopwatch.GetTimestamp();
+    do
+    {
+        for (var i = 0; i < 1000; i++) sink += Call(found);
+        calls += 1000;
+        elapsed = Stopwatch.GetTimestamp() - start;
+    } while (elapsed < Stopwatch.Frequency * budget / 1000);
+    Console.WriteLine($"{found.Name} {found.Gate.ToString().ToLowerInvariant()} {(elapsed * 1e9 / Stopwatch.Frequency / calls).ToString("F2", CultureInfo.InvariantCulture)} {sink}");
     return 0;
 }
 
