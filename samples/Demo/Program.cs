@@ -11,6 +11,8 @@ List<int> list = [.. data];
 List<int> noneList = [];
 List<int> hundredList = [.. hundred];
 var step = 0;
+Func<int, bool> big = x => x > 2;
+Func<int, int> twice = x => x * 2;
 
 Scenario[] scenarios =
 [
@@ -41,6 +43,11 @@ Scenario[] scenarios =
     new("empty-list-where-select-sum", Gate.Zero, () => noneList.Where(x => x > 0).Select(x => x).Sum()),
     new("hundred-list-where-select-count", Gate.Zero, () => hundredList.Where(x => x > 2).Select(x => x * 2).Count()),
     new("hundred-list-where-select-sum", Gate.Zero, () => hundredList.Where(x => x > 2).Select(x => x * 2).Sum()),
+    new("group-where-select-sum", Gate.Zero, () => data.Where(IsBig).Select(Twice).Sum()),
+    new("list-group-where-select-count", Gate.Zero, () => list.Where(IsBig).Select(Twice).Count()),
+    new("variable-where-select-count", Gate.Zero, () => data.Where(big).Select(twice).Count()),
+    new("list-variable-where-select-sum", Gate.Zero, () => list.Where(big).Select(twice).Sum()),
+    new("list-closure-where-select-sum", Gate.Info, () => list.Where(x => x > limit).Select(x => x - limit).Sum()),
     new("refused-select-where-count", Gate.Info, () => data.Select(x => x * 2).Where(x => x > 6).Count()),
     new("refused-list-select-where-count", Gate.Info, () => list.Select(x => x * 2).Where(x => x > 6).Count()),
     new("refused-where-select-sum-long", Gate.Info, () => data.Where(x => x > 2).Select(x => (long)x).Sum()),
@@ -63,6 +70,10 @@ foreach (var s in scenarios)
 
 if (args.Length == 1) Measure(scenarios);
 return 0;
+
+static bool IsBig(int x) => x > 2;
+
+static int Twice(int x) => x * 2;
 
 static void Report(string name, long value) => Console.WriteLine($"{name}: {value}");
 

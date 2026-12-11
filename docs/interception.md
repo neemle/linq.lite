@@ -20,6 +20,12 @@ Every diagnostic carries properties for a reader that works on the compilation: 
 
 The generator reports nothing when it stands down (`LinqLiteEnabled` is not true, or `LinqLiteEmbedded` is true).
 
+## Call shapes
+
+The front end reads the types of the links and never the form of an argument: the interceptor receives the delegate the caller built and the fused loop calls it once per element, in the order System.Linq does, whatever produced it. `CallShapeTests` proves, over `T[]` and `List<T>` with Count and Sum, that each of these argument forms is intercepted (listed once by the report, one interceptor per link) and prints what System.Linq prints: a lambda, a `static` method group, a delegate held in a local, in a field and in a parameter (also one made from a method group), a lambda that captures a local or `this`, an instance method group, a local function and a static local function as method group. `CallShapeRiskTests` adds a root passed by `ref` or `in`, a method that holds a ref struct local, a generic method group and a contravariant delegate variable, and a delegate returned by a call. The null checks and the order of argument evaluation are the 51 cells of `ArgumentCheckTests`, run for a lambda, a delegate variable, a static method group and a capturing lambda, and the ToList identity proofs run for every shape that needs no class.
+
+`CallShapeAllocationTests` pins the bytes per call with `GC.GetAllocatedBytesForCurrentThread` after a warm-up. With the generator on, a call allocates 0 bytes for a non-capturing lambda, a static method group, a delegate variable (the compiler builds these delegates once and caches them), a field and a static local function; with it off System.Linq allocates its iterators. A call that builds a delegate every time (a lambda that captures a local or `this`, an instance method group, a non-static local function) allocates that delegate in both builds, so the test asserts only that the bytes with the generator on are at most the bytes with it off; the generator never adds an allocation and removes the iterators.
+
 ## Reading it in a build
 
 Enable the three ids, for example in a `.globalconfig` that the project lists in `GlobalAnalyzerConfigFiles`, or in an `.editorconfig`:

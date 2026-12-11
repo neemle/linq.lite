@@ -31,7 +31,7 @@ internal static class ChainPrograms
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 
-    private static string Tracing => new StringBuilder()
+    public static string Tracing => new StringBuilder()
         .AppendLine("static class T")
         .AppendLine("{")
         .AppendLine("    public static bool P(int x) { Console.WriteLine(\"p\" + x); return x % 2 == 1; }")
