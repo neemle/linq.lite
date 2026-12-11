@@ -5,3 +5,5 @@
 !artifacts
 **/bin
 **/obj
+!tests/Oracle
+tests/Oracle/Gen
