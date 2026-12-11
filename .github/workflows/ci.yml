@@ -165,7 +165,7 @@ jobs:
         env:
           NUGET_PACKAGES: ${{ runner.temp }}/nuget
   instr:
-    needs: [measure, channels]
+    needs: [pack, channels]
     strategy:
       fail-fast: false
       matrix:

@@ -10,6 +10,9 @@ internal static class AccumulatingTerminal
     {
         var accumulator = Cs.Id(shape.Accumulator);
         yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(0));
+        var waste = new List<CsStatement>();
+        FusedLoop.Stages(shape, true, waste);
+        yield return FusedLoop.Over(shape, waste);
         var body = new List<CsStatement>();
         var current = FusedLoop.Stages(shape, shape.Plan.Terminal.Kind == TerminalKind.Count, body);
         var addend = shape.Plan.Terminal.Kind == TerminalKind.Count ? Cs.Literal(1) : Cs.Id(current);
