@@ -6,11 +6,23 @@ public static class Cli
 {
     public static int Run(string[] args, TextWriter output)
     {
+        var uncovered = Coverage.Uncovered([]);
+        output.WriteLine("coverage: " + Coverage.Required().Count + " emitter branches, " + uncovered.Count + " uncovered");
+        foreach (var branch in uncovered)
+        {
+            output.WriteLine("coverage: uncovered " + branch);
+        }
+
+        if (uncovered.Count > 0)
+        {
+            return 1;
+        }
+
         var program = OracleProgram.Build();
         var path = args.Length > 0 ? args[0] : DefaultPath();
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         File.WriteAllText(path, program.Source, new UTF8Encoding(false));
-        output.WriteLine(program.Chains + " " + program.Interceptors);
+        output.WriteLine(program.Chains + " " + program.Interceptors + " " + program.Intercepted + " " + program.Refused);
         return 0;
     }
 

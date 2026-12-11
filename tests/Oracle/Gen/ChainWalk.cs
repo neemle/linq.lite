@@ -4,7 +4,9 @@ namespace LinqLite.Oracle;
 
 internal static class ChainWalk
 {
-    public static IReadOnlyList<ChainSpec> All()
+    public static IReadOnlyList<ChainSpec> All() => All(Corpus.Entries);
+
+    public static IReadOnlyList<ChainSpec> All(IEnumerable<CorpusEntry> corpus)
     {
         var chains = new List<ChainSpec>();
         foreach (var root in Enum.GetValues<RootKind>())
@@ -12,7 +14,7 @@ internal static class ChainWalk
             var paths = StatePaths.From(UnitTable.Start(root));
             foreach (var state in UnitTable.States.Where(paths.ContainsKey))
             {
-                foreach (var entry in Corpus.Entries)
+                foreach (var entry in corpus)
                 {
                     chains.AddRange(Chains(root, state, paths, entry));
                 }

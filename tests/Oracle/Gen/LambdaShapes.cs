@@ -9,9 +9,9 @@ internal static class LambdaShapes
 
     private static readonly string[] Selectors = ["x * 2", "x - 1", "x + 10"];
 
-    public static string Text(OperatorKind op, int position, int occurrence, CorpusEntry entry)
+    public static string Text(OperatorKind op, int position, int occurrence, bool isNull)
     {
-        if (entry.NullLambda == op)
+        if (isNull)
         {
             return op == OperatorKind.Where ? "(Func<int, bool>)null!" : "(Func<int, int>)null!";
         }
