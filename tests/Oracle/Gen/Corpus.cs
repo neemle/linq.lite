@@ -3,7 +3,15 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
-internal sealed record CorpusEntry(string Name, string Source, string Arming, OperatorKind? NullLambda = null);
+internal sealed record CorpusEntry(string Name, string Source, string Arming, Situation Situation)
+{
+    public OperatorKind? NullLambda => Situation switch
+    {
+        Situation.NullPredicate => OperatorKind.Where,
+        Situation.NullSelector => OperatorKind.Select,
+        _ => null,
+    };
+}
 
 public static class Corpus
 {
@@ -11,14 +19,17 @@ public static class Corpus
 
     internal static IReadOnlyList<CorpusEntry> Entries { get; } =
     [
-        .. new[] { 0, 1, 2, Values.Length }.Select(length => new CorpusEntry("n" + length, ArrayLiteral(Values.Take(length)), string.Empty)),
-        new CorpusEntry("throwPredicate", ArrayLiteral(Values), "predicateThrowsOn: 7"),
-        new CorpusEntry("throwSelector", ArrayLiteral(Values), "selectorThrowsOn: -2"),
-        new CorpusEntry("overflow", ArrayLiteral([int.MaxValue, 1]), string.Empty),
-        new CorpusEntry("overflowSelect", ArrayLiteral([1073741825, 1073741825]), string.Empty),
-        new CorpusEntry("nullSource", "Trace.NullArray()!", string.Empty),
-        new CorpusEntry("nullPredicate", ArrayLiteral(Values), string.Empty, OperatorKind.Where),
-        new CorpusEntry("nullSelector", ArrayLiteral(Values), string.Empty, OperatorKind.Select),
+        new CorpusEntry("n0", ArrayLiteral([]), string.Empty, Situation.Empty),
+        new CorpusEntry("n1", ArrayLiteral(Values.Take(1)), string.Empty, Situation.One),
+        new CorpusEntry("n2", ArrayLiteral(Values.Take(2)), string.Empty, Situation.Many),
+        new CorpusEntry("n5", ArrayLiteral(Values), string.Empty, Situation.Many),
+        new CorpusEntry("throwPredicate", ArrayLiteral(Values), "predicateThrowsOn: 7", Situation.PredicateThrows),
+        new CorpusEntry("throwSelector", ArrayLiteral(Values), "selectorThrowsOn: -2", Situation.SelectorThrows),
+        new CorpusEntry("overflow", ArrayLiteral([int.MaxValue, 1]), string.Empty, Situation.Overflow),
+        new CorpusEntry("overflowSelect", ArrayLiteral([1073741825, 1073741825]), string.Empty, Situation.Overflow),
+        new CorpusEntry("nullSource", "Trace.NullArray()!", string.Empty, Situation.NullSource),
+        new CorpusEntry("nullPredicate", ArrayLiteral(Values), string.Empty, Situation.NullPredicate),
+        new CorpusEntry("nullSelector", ArrayLiteral(Values), string.Empty, Situation.NullSelector),
     ];
 
     public static int EntryCount { get; } = Entries.Count;

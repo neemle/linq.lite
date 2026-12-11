@@ -8,6 +8,7 @@ tag=$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' src/Package/Pack
 suffix=$(sed -n 's:.*<VersionSuffix>\(.*\)</VersionSuffix>.*:\1:p' src/Package/Package.csproj)
 wanted=artifacts/Neemle.LinqLite.$tag${suffix:+-$suffix}.nupkg
 [ "$(find artifacts -maxdepth 1 -name '*.nupkg' 2>/dev/null)" = "$wanted" ] || { echo "$name: artifacts must hold exactly one nupkg, $wanted" >&2; exit 2; }
+[ -z "$(ls -A "$out" 2>/dev/null)" ] || { echo "$name: the output folder $out exists and is not empty, use a fresh folder" >&2; exit 2; }
 mkdir -p "$out"
 export NUGET_PACKAGES=$out/packages
 dotnet build "$project" -c Release -warnaserror --artifacts-path "$out/art" -o "$out/bin" -p:LinqLitePackageVersion="$(scripts/demo-version.sh)" \

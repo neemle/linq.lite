@@ -34,7 +34,7 @@ internal static class Support
 
             public static string Show(int value) => FormattableString.Invariant($"{value}");
 
-            public static string Show(List<int> value) => "[" + string.Join(",", value.Select(Show)) + "]";
+            public static string Show(List<int> value) => "[" + string.Join(",", value.ConvertAll(Show)) + "]";
 
             public static string Failure(Exception e) =>
                 "!" + e.GetType().FullName + (e is ArgumentException { ParamName: { } name } ? "(" + name + ")" : string.Empty);

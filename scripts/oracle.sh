@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Builds the generated oracle program from the packed Neemle.LinqLite with the generator off and on, runs both in JIT and fails on any difference between the records.
+# Builds the generated oracle program from the packed Neemle.LinqLite with the generator off and on, runs both in JIT, fails on any difference between the records and unless the interception report of the on build lists every chain as intercepted.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-read -r chains interceptors <<< "$(dotnet run --project tests/Oracle/Gen -c Release | tail -n 1)"
+gen=$(dotnet run --project tests/Oracle/Gen -c Release) || { printf '%s\n' "$gen" | grep '^coverage' >&2 || true; exit 1; }
+printf '%s\n' "$gen" | grep '^coverage' || true
+read -r chains interceptors intercepted refused <<< "$(printf '%s\n' "$gen" | tail -n 1)"
 [ "$chains" -gt 0 ] || { echo "the generator printed no chains" >&2; exit 1; }
 oracle() {
-  scripts/consumer.sh tests/Oracle/Run Run "$1" "$2" "$work/$1"
+  scripts/consumer.sh tests/Oracle/Run Run "$1" "$2" "$work/$1" -p:ErrorLog="$work/$1/report.sarif"
   dotnet "$work/$1/bin/Run.dll" > "$work/$1/output.txt"
   lines=$(wc -l < "$work/$1/output.txt" | tr -d ' ')
   echo "$1: $lines records for $chains chains"
@@ -15,11 +17,19 @@ oracle() {
 }
 oracle off false
 oracle on true
+report=$work/on/report.sarif
+listed=$(grep -c '"ruleId": "LQL0001"' "$report" || true) refusals=$(grep -c '"ruleId": "LQL0002"' "$report" || true)
+links=$(grep -o '"message": "Intercepted [A-Za-z.]*' "$report" | awk '{ n += split($3, p, ".") } END { print n + 0 }')
+if [ "$listed" -ne "$intercepted" ] || [ "$refusals" -ne "$refused" ] || [ "$links" -ne "$interceptors" ]; then
+  echo "on: the report lists $listed intercepted chains with $links links and $refusals refused, the table expects $intercepted with $interceptors and $refused" >&2
+  grep -o '"message": "Refused .*' "$report" | sort | uniq -c >&2 || true
+  exit 1
+fi
 sources=$(find "$work/on/gen" -name '*.cs' | wc -l | tr -d ' ')
 [ "$sources" -eq "$chains" ] || { echo "on: $sources generated sources for $chains chains" >&2; exit 1; }
 calls=$(grep -rho "InterceptsLocation(" "$work/on/gen" | wc -l | tr -d ' ')
 [ "$calls" -eq "$interceptors" ] || { echo "on: $calls interceptors for $interceptors expected by the table" >&2; exit 1; }
-echo "on: $calls interceptors"
+echo "on: $calls interceptors, the report lists $listed chains intercepted and $refusals refused"
 off=$work/off/output.txt on=$work/on/output.txt
 if ! cmp -s "$off" "$on"; then
   line=$( { cmp "$off" "$on" || true; } | sed 's/.*line //')
