@@ -6,9 +6,15 @@ on=$1 off=$2 srcs=(samples/Demo/*.cs)
 fail=0 total=0 expect=0
 ops=$(grep '^| State |' docs/units.md | awk -F'|' '{ for (i = 4; i < NF; i++) { gsub(/ /, "", $i); printf "%s ", $i } }')
 [ "$(grep -c '"ruleId": "LQL0001"' "$off" || true)" -eq 0 ] || { echo "demo report: the generator-off build reports intercepted chains" >&2; exit 1; }
-seen=$(awk '/"ruleId"/ { r = $2; gsub(/[",]/, "", r) } /"uri"/ { u = $2; gsub(/[",]/, "", u); sub(/.*\//, "", u) } /"startLine"/ { l = $2; gsub(/,/, "", l); print r, u ":" l }' "$on")
+seen=$(awk '
+  /"ruleId"/ { r = $2; gsub(/[",]/, "", r) }
+  /"uri"/ { u = $2; gsub(/[",]/, "", u); sub(/.*\//, "", u) }
+  /"startLine"/ { l = $2; gsub(/,/, "", l); print r, u ":" l }
+' "$on")
 scenarios=$(grep -H -n '^ *new("' "${srcs[@]}" || true)
-[ "$(printf '%s\n' "$scenarios" | grep -c .)" -eq "$(grep -c . samples/Demo/expected.txt)" ] || { echo "demo report: the sources of samples/Demo and expected.txt list different scenarios" >&2; fail=1; }
+different="demo report: the sources of samples/Demo and expected.txt list different scenarios"
+[ "$(printf '%s\n' "$scenarios" | grep -c .)" -eq "$(grep -c . samples/Demo/expected.txt)" ] ||
+  { echo "$different" >&2; fail=1; }
 while IFS=: read -r name _; do
   site=$(grep -H -n -F "new(\"$name\"," "${srcs[@]}" | head -n 1 || true)
   [ -n "$site" ] || { echo "demo report: scenario $name is not in a source of samples/Demo" >&2; fail=1; continue; }

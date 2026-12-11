@@ -136,6 +136,75 @@ public sealed class GenericReleaseTests
             "  _list True",
             "  _select1 True",
             "  _up True"),
+        ThrowingChain(
+            "select-select-select-sum-second-throws",
+            Three("x => x", "Sum()"),
+            "x => x",
+            Throws,
+            ThreeSelectsTail(false)),
+        ThrowingChain(
+            "select-select-select-sum-third-throws",
+            Three(ThrowsAtThree, "Sum()"),
+            "x => x",
+            "x => x",
+            ThreeSelectsTail(false)),
+        ThrowingChain(
+            "select-select-select-tolist-second-throws",
+            Three("x => x", ToListTerminal),
+            "x => x",
+            Throws,
+            ThreeSelectsTail(true)),
+        ThrowingChain(
+            "select-select-select-tolist-third-throws",
+            Three(ThrowsAtThree, ToListTerminal),
+            "x => x",
+            "x => x",
+            ThreeSelectsTail(true)),
+        BufferedToList("where-select-select-tolist-first-throws", Throws, "x => x"),
+        BufferedToList("where-select-select-tolist-second-throws", "x => x", Throws),
+        new(
+            "where-where-where-null-third-predicate",
+            "a.Where(p).Where(q).Where((Func<T, bool>)null!).Count()",
+            "x => true",
+            "x => x",
+            "x => x",
+            "ANE predicate",
+            "Carrier`1 True",
+            "  _source True",
+            "  _where0 True",
+            "  _where1 True",
+            "  _where2 True"),
+        new(
+            "where-where-select-null-selector",
+            "a.Where(p).Where(q).Select((Func<T, int>)null!).Sum()",
+            "x => true",
+            "x => x",
+            "x => x",
+            "ANE selector",
+            "Carrier`2 False",
+            "Prefix`1 True",
+            "  _source True",
+            "  _where0 True",
+            "  _where1 True"),
+        new(
+            "select-select-select-select-null-fourth-selector",
+            "a.Select(f).Select(g).Select(x => x).Select((Func<int, int>)null!).Sum()",
+            "x => true",
+            "x => x",
+            "x => x",
+            "ANE selector",
+            "Carrier`2 True",
+            "  _select0 True",
+            "  _source True",
+            "Tail1`2 True",
+            "  _select1 True",
+            "  _sink True",
+            "  _up True",
+            "Tail2`2 True",
+            "  _select2 True",
+            "  _sink True",
+            "  _up True",
+            "Tail3`2 False"),
     ];
 
     public static TheoryData<string> Names
@@ -155,6 +224,10 @@ public sealed class GenericReleaseTests
     private static string ToListChain => "a.Select(f).Select(g).ToList() is { } list ? list.Count : -1";
 
     private static string Throws => "x => x == 2 ? throw new InvalidOperationException() : x";
+
+    private static string ThrowsAtThree => "x => x == 3 ? throw new InvalidOperationException() : x";
+
+    private static string ToListTerminal => "ToList() is { } list ? list.Count : -1";
 
     [Fact]
     public void ANullSelectorAtALaterLinkReturnsEveryCarrierBeforeItToItsFreeSlotWithNoReferenceKept()
@@ -205,6 +278,40 @@ public sealed class GenericReleaseTests
 
     private static string Lines(params string[] lines) =>
         string.Concat(lines.Select(line => line + Environment.NewLine));
+
+    private static string Three(string third, string terminal) =>
+        "a.Select(f).Select(g).Select(" + third + ")." + terminal;
+
+    private static string[] ThreeSelectsTail(bool toList) =>
+    [
+        "  _select1 True",
+        "  _sink True",
+        "  _up True",
+        "Tail2`2 True",
+        .. toList ? new[] { "  _list True" } : [],
+        "  _select2 True",
+        "  _up True",
+    ];
+
+    private static GenericReleaseCase BufferedToList(string name, string first, string second) =>
+        new(
+            name,
+            "a.Where(p).Select(f).Select(g)." + ToListTerminal,
+            "x => true",
+            first,
+            second,
+            "IOE",
+            "Carrier`2 True",
+            "  _select1 True",
+            "  _source True",
+            "  _where0 True",
+            "Prefix`1 True",
+            "  _source True",
+            "  _where0 True",
+            "Tail2`2 True",
+            "  _buffer True",
+            "  _select2 True",
+            "  _up True");
 
     private static GenericReleaseCase Throwing(string name, string terminal, string first, string second) =>
         ThrowingChain(
