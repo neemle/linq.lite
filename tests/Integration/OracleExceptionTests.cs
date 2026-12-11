@@ -5,14 +5,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleExceptionTests
 {
-    private static readonly IReadOnlyDictionary<string, string> GeneratorOff = new Dictionary<string, string> { ["LinqLiteEnabled"] = "false" };
-
-    private static readonly Lazy<IReadOnlyDictionary<string, string>> Records = new(() =>
-    {
-        var result = Harness.Run(OracleProgram.Build().Source, GeneratorOff);
-        Assert.Null(result.Failure);
-        return result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).ToDictionary(line => line.Split('\t')[0], StringComparer.Ordinal);
-    });
+    private static readonly Lazy<IReadOnlyDictionary<string, string>> Records = new(() => OracleRecords.Off);
 
     [Theory]
     [InlineData("Array")]
@@ -90,15 +83,22 @@ public sealed class OracleExceptionTests
         var failures = Records.Value.Values.Where(record => record.Split('\t')[1].StartsWith('!')).ToList();
 
         Assert.NotEmpty(failures);
-        Assert.All(failures, record => Assert.Matches(@"^[^\t]+\t![A-Za-z.]+(\([A-Za-z]+\))?\t[^\t]*$", record));
+        Assert.All(failures, record => Assert.Matches(@"^[^\t]+\t![A-Za-z.]+(\([A-Za-z]+\))?(\|[^\t]*)?\t[^\t]*$", record));
     }
 
     [Fact]
     public void EveryChainRunsOverEveryCorpusEntry()
     {
         var suffixes = Records.Value.Keys.Select(id => id.Split('.').Last()).Distinct().ToList();
+        var overflow = new[] { "overflow", "overflowSelect" };
+        var typed = Records.Value.Keys.Count(id => id.StartsWith("Typed.", StringComparison.Ordinal) || id.StartsWith("Cycle.", StringComparison.Ordinal));
 
         Assert.Equal(Corpus.EntryCount, suffixes.Count);
-        Assert.All(suffixes, suffix => Assert.Equal(Records.Value.Count / Corpus.EntryCount, Records.Value.Keys.Count(id => id.EndsWith("." + suffix, StringComparison.Ordinal))));
+        var others = (Records.Value.Count - typed) / Corpus.EntryCount;
+        var typedShapes = typed / (Corpus.EntryCount - overflow.Length);
+
+        Assert.Equal(Records.Value.Count, (others * Corpus.EntryCount) + typed);
+        Assert.All(suffixes.Except(overflow), suffix => Assert.Equal(others + typedShapes, Records.Value.Keys.Count(id => id.EndsWith("." + suffix, StringComparison.Ordinal))));
+        Assert.All(overflow, suffix => Assert.Equal(others, Records.Value.Keys.Count(id => id.EndsWith("." + suffix, StringComparison.Ordinal))));
     }
 }

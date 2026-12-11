@@ -127,8 +127,8 @@ public sealed class OracleBreadthTests
     {
         var uncovered = Coverage.Uncovered(["n0"]);
 
-        Assert.Contains("chain Where.Select.Select.Select.Count of the Array root over Empty", uncovered);
-        Assert.Contains("chain Select.Select.Select.Sum of the List root over Empty", uncovered);
+        Assert.Contains("Length4 chain Where.Select.Select.Select.Count of the Array root over Empty", uncovered);
+        Assert.Contains("Length3 chain Select.Select.Select.Sum of the List root over Empty", uncovered);
     }
 
     [Fact]
@@ -150,6 +150,6 @@ public sealed class OracleBreadthTests
         var code = Cli.Run([Path.Combine(Path.GetTempPath(), "linqlite-never-written.cs")], output, ["n2", "n5"]);
 
         Assert.Equal(1, code);
-        Assert.Contains("coverage: uncovered chain Where.Where.Select.Select.Sum of the Array root over Many", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("coverage: uncovered Length4 chain Where.Where.Select.Select.Sum of the Array root over Many", output.ToString(), StringComparison.Ordinal);
     }
 }

@@ -21,6 +21,27 @@ internal sealed record CorpusEntry(string Name, IReadOnlyList<int>? Values, stri
         _ => throw new NotSupportedException("No corpus root for " + root),
     };
 
+    public string Source(RootKind root, Domain domain)
+    {
+        if (domain == Domain.Int)
+        {
+            return Source(root);
+        }
+
+        var type = domain.Type;
+        return (root, Values) switch
+        {
+            (RootKind.Array, null) => "Trace.NullArrayOf<" + type + ">()!",
+            (RootKind.List, null) => "Trace.NullListOf<" + type + ">()!",
+            (RootKind.Array, _) => "new " + type + "[] { " + Items(domain, Values) + " }",
+            (RootKind.List, _) => "new List<" + type + "> { " + Items(domain, Values) + " }",
+            _ => throw new NotSupportedException("No corpus root for " + root),
+        };
+    }
+
+    private static string Items(Domain domain, IEnumerable<int> values) =>
+        string.Join(", ", values.Select(value => domain.Make(value.ToString(CultureInfo.InvariantCulture))));
+
     private static string Items(IEnumerable<int> values) => string.Join(", ", values.Select(value => value.ToString(CultureInfo.InvariantCulture)));
 }
 

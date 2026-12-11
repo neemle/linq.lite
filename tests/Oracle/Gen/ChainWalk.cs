@@ -23,9 +23,9 @@ internal static class ChainWalk
         {
             foreach (var shape in selection.Shapes)
             {
-                foreach (var entry in set.Corpus)
+                foreach (var entry in set.Corpus.Where(selection.Applies))
                 {
-                    chains.Add(new ChainSpec(FamilyId(selection.Family, shape, entry), selection.Family + shape.Root.ToString(), selection.Family, shape.Root, shape.Operators, shape.Terminal, entry));
+                    chains.Add(new ChainSpec(FamilyId(selection.Family, shape, entry), selection.Family + shape.Root.ToString(), selection.Family, shape, entry));
                 }
             }
         }
@@ -55,7 +55,7 @@ internal static class ChainWalk
             var next = state.Next(op);
             if (next is not null)
             {
-                yield return new ChainSpec(Id(state, op, entry), state.Name, ChainFamily.Table, root, [.. paths[state], op], LastAnswer(next), entry);
+                yield return new ChainSpec(Id(state, op, entry), state.Name, ChainFamily.Table, new Shape(root, [.. paths[state], op], LastAnswer(next)), entry);
             }
         }
 
@@ -63,7 +63,7 @@ internal static class ChainWalk
         {
             if (state.Answer(terminal) is not null)
             {
-                yield return new ChainSpec(Id(state, terminal, entry), state.Name, ChainFamily.Table, root, paths[state], terminal, entry);
+                yield return new ChainSpec(Id(state, terminal, entry), state.Name, ChainFamily.Table, new Shape(root, paths[state], terminal), entry);
             }
         }
     }
@@ -73,5 +73,5 @@ internal static class ChainWalk
 
     private static string Id(UnitState state, Enum step, CorpusEntry entry) => state.Name + "." + step + "." + entry.Name;
 
-    private static string FamilyId(ChainFamily family, Shape shape, CorpusEntry entry) => family + "." + shape.Root + "." + shape.Text + "." + entry.Name;
+    private static string FamilyId(ChainFamily family, Shape shape, CorpusEntry entry) => family + "." + shape.Root + "." + shape.IdText + "." + entry.Name;
 }

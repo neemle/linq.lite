@@ -14,7 +14,7 @@ internal static class Branches
 
     public static string NullSource(RootKind root, OperatorKind first) => "null source before the first " + first + " of the " + root + " root";
 
-    public static string Intercepted(Shape shape, Situation source) => "chain " + shape.Text + " of the " + shape.Root + " root over " + source;
+    public static string Intercepted(ChainFamily family, Shape shape, Situation source) => family + " chain " + shape.Label + " of the " + shape.Root + " root over " + source;
 
     public static string Refused(Shape shape, FoldResult fold) =>
         "refused chain " + shape.Text + " of the " + shape.Root + " root: " + fold.Refusal + " at link " + shape.LinkName(fold.FailingLink);

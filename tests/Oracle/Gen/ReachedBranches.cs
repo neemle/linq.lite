@@ -42,14 +42,19 @@ internal static class ReachedBranches
 
     private static void AddFamily(HashSet<string> branches, ChainSpec chain)
     {
-        var found = chain.Fold;
-        if (!found.Accepted)
+        foreach (var site in chain.Sites.Where(site => !site.Fold.Accepted))
         {
-            branches.Add(Branches.Refused(chain.Shape, found));
+            branches.Add(Branches.Refused(site, site.Fold));
         }
-        else if (Branches.Sources.Contains(chain.Entry.Situation))
+
+        if (!chain.Fold.Accepted)
         {
-            branches.Add(Branches.Intercepted(chain.Shape, chain.Entry.Situation));
+            return;
+        }
+
+        if (Branches.Sources.Contains(chain.Entry.Situation))
+        {
+            branches.Add(Branches.Intercepted(chain.Family, chain.Shape, chain.Entry.Situation));
         }
         else if (chain.Entry.NullLambda is { } op && chain.Operators.ToList().LastIndexOf(op) is var index and >= 0)
         {
