@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -25,13 +26,28 @@ public static class Emitter
             throw Refusal(support);
         }
 
-        var shape = new ChainShape(plan);
+        var shape = plan.TypeParameters.Length > 0 ? GenericLayout.Of(plan) : new ChainShape(plan);
         return NodeFactory.Document(
             Version,
             Header,
             ["System", "System.Collections", "System.Collections.Generic", "System.Runtime.CompilerServices"],
             NodeFactory.Namespace(LocationAttribute.Namespace, LocationAttribute.Declaration()),
-            NodeFactory.Namespace(GeneratedNamespace, CarrierBuilder.Build(shape), Interceptors(shape)));
+            NodeFactory.Namespace(GeneratedNamespace, [.. Types(shape), Interceptors(shape)]));
+    }
+
+    private static IEnumerable<CsTypeDeclaration> Types(ChainShape shape)
+    {
+        if (shape.ThroughInterface)
+        {
+            yield return TerminalInterface.Declaration(shape);
+        }
+
+        if (shape.Prefix is not null)
+        {
+            yield return CarrierBuilder.Build(shape.Prefix);
+        }
+
+        yield return CarrierBuilder.Build(shape);
     }
 
     private static Exception Refusal(FoldResult support)

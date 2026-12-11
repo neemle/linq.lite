@@ -24,7 +24,7 @@ internal static class TypeParameterReader
                 return null;
             }
 
-            result.Add(new TypeParameter(parameter.Name, [.. Constraints(parameter)]));
+            result.Add(new TypeParameter(parameter.Name));
         }
 
         return result.ToImmutable();
@@ -41,11 +41,6 @@ internal static class TypeParameterReader
                 }
 
                 found.Add(parameter);
-                foreach (var constraint in parameter.ConstraintTypes)
-                {
-                    Collect(constraint, found);
-                }
-
                 break;
             case IArrayTypeSymbol array:
                 Collect(array.ElementType, found);
@@ -57,38 +52,6 @@ internal static class TypeParameterReader
                 }
 
                 break;
-        }
-    }
-
-    private static IEnumerable<string> Constraints(ITypeParameterSymbol parameter)
-    {
-        if (parameter.HasReferenceTypeConstraint)
-        {
-            yield return parameter.ReferenceTypeConstraintNullableAnnotation == NullableAnnotation.Annotated ? "class?" : "class";
-        }
-
-        if (parameter.HasUnmanagedTypeConstraint)
-        {
-            yield return "unmanaged";
-        }
-        else if (parameter.HasValueTypeConstraint)
-        {
-            yield return "struct";
-        }
-
-        if (parameter.HasNotNullConstraint)
-        {
-            yield return "notnull";
-        }
-
-        foreach (var constraint in parameter.ConstraintTypes)
-        {
-            yield return TypeFormat.Text(constraint);
-        }
-
-        if (parameter.HasConstructorConstraint && !parameter.HasValueTypeConstraint && !parameter.HasUnmanagedTypeConstraint)
-        {
-            yield return "new()";
         }
     }
 }

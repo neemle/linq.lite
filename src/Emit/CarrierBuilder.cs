@@ -1,4 +1,3 @@
-using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
@@ -8,15 +7,20 @@ internal static class CarrierBuilder
 {
     public static CsTypeDeclaration Build(ChainShape shape)
     {
-        var type = Cs.Document(Emitter.Version).Class(ChainShape.CarrierName).Modifier("file").Sealed();
-        foreach (var parameter in shape.TypeParameters)
+        var type = Cs.Document(Emitter.Version).Class(shape.ClassName).Modifier("file").Sealed();
+        foreach (var parameter in shape.Parameters)
         {
-            type = type.Generic(parameter.Name, [.. parameter.Constraints.Select(ConstraintText.Parse)]);
+            type = type.Generic(parameter);
         }
 
-        foreach (var text in shape.DistinctElementTexts)
+        foreach (var text in shape.ImplementedTexts)
         {
             type = type.Base(Cs.Generic("IEnumerable", TypeText.Parse(text)));
+        }
+
+        if (shape.ThroughInterface)
+        {
+            type = type.Base(TerminalInterface.Type(shape));
         }
 
         type = type
@@ -27,13 +31,19 @@ internal static class CarrierBuilder
             type = type.Field(Cs.Nullable(shape.Delegate(stage)), shape.Field(stage)).Internal().End();
         }
 
-        foreach (var text in shape.DistinctElementTexts)
+        foreach (var text in shape.ImplementedTexts)
         {
             var element = TypeText.Parse(text);
             type = type.Add(Enumerator(Cs.Generic("IEnumerator", element), Cs.Generic("IEnumerable", element)));
         }
 
-        return type.Add(Enumerator(Cs.Type("IEnumerator"), Cs.Type("IEnumerable"))).End().Build().Types[0];
+        type = type.Add(Enumerator(Cs.Type("IEnumerator"), Cs.Type("IEnumerable")));
+        if (shape.ThroughInterface)
+        {
+            type = TerminalBuilder.AddInstanceTo(type, shape);
+        }
+
+        return type.End().Build().Types[0];
     }
 
     private static CsMethod Enumerator(CsType enumerator, CsType enumerable) =>

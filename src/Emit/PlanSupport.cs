@@ -50,7 +50,7 @@ internal static class PlanSupport
             return plan.Stages.Length;
         }
 
-        return plan.TypeParameters.SelectMany(p => p.Constraints).All(ConstraintText.IsUnderstood) ? null : Root;
+        return null;
     }
 
     private static bool IsEmitted(UnitState state, ChainPlan plan) => state.Answer(plan.Terminal.Kind) switch
@@ -68,15 +68,12 @@ internal static class PlanSupport
             return null;
         }
 
-        var firstOther = plan.Stages.Select((stage, index) => (stage, index)).FirstOrDefault(pair => pair.stage.Operator != OperatorKind.Where);
-        if (firstOther.stage is not null)
-        {
-            return firstOther.index;
-        }
-
-        return plan.TypeParameters.Length == 1 && plan.ElementType == plan.TypeParameters[0].Name && plan.Terminal.Kind == TerminalKind.Count
-            ? null
-            : Root;
+        var second = plan.Stages
+            .Select((stage, index) => (stage, index))
+            .Where(pair => pair.stage.Operator == OperatorKind.Select)
+            .Skip(1)
+            .FirstOrDefault();
+        return second.stage is null ? null : second.index;
     }
 
     private static bool CanCarry(string elementType) =>

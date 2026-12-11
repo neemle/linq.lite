@@ -114,7 +114,7 @@ public sealed class ChainShapesTests
     }
 
     [Fact]
-    public void GenericSelectAndSumStayOnSystemLinq()
+    public void GenericSelectAndSumAreIntercepted()
     {
         var source = """
             using System;
@@ -131,7 +131,7 @@ public sealed class ChainShapesTests
             }
             """;
 
-        Parity.Untouched(source);
+        Parity.Intercepted(source);
     }
 
     [Fact]
