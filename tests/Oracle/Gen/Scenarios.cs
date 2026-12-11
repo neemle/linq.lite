@@ -51,10 +51,13 @@ internal static class Scenarios
         return "    private static " + ResultType(chain.Shape) + " " + helper + "(int depth)\n    {\n"
             + "        " + ChainText.RootType(chain) + " source = " + ChainText.Root(chain) + ";\n"
             + "        return " + ChainText.Expression(chain.Shape, chain.Entry.NullLambda, "source", string.Empty, options) + ";\n    }\n\n"
-            + Head(name, chain) + "        try\n        {\n"
-            + "            var result = " + helper + "(2);\n"
-            + "            return Trace.Record(" + id + ", Trace.Show(result));\n"
-            + Catch(id);
+            + Head(name, chain) + "        var outcomes = new List<string>();\n"
+            + "        for (var round = 0; round < 2; round++)\n        {\n            try\n            {\n"
+            + "                var result = " + helper + "(2);\n"
+            + "                outcomes.Add(Trace.Show(result));\n"
+            + "            }\n            catch (Exception e)\n            {\n                outcomes.Add(Trace.Failure(e));\n            }\n\n"
+            + "            Trace.Disarm();\n        }\n\n"
+            + "        return Trace.Record(" + id + ", string.Join(\"|\", outcomes));\n    }\n";
     }
 
     private static string Outer(string name, ChainSpec chain, ExpressionOptions options)

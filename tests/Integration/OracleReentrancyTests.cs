@@ -7,6 +7,8 @@ public sealed class OracleReentrancyTests
 {
     private static readonly OracleProgram Program = OracleProgram.Build();
 
+    private static string Levels(string calls) => calls + " " + calls;
+
     [Fact]
     public void TheScenarioFamiliesNameTheirModeAndNumber()
     {
@@ -44,7 +46,7 @@ public sealed class OracleReentrancyTests
     public void AChainThatRunsItselfFromItsOwnLambdaRecordsTheCallsOfEveryLevel()
     {
         Assert.Equal(
-            "Recursive.Array.Select.Sum.n2\t2\tSelect0(3) Select0(-2) Select0(3) Select0(3) Select0(-2) Select0(-2) Select0(3) Select0(3) Select0(-2) Select0(3) Select0(3) Select0(-2) Select0(-2) Select0(-2)",
+            "Recursive.Array.Select.Sum.n2\t2|2\t" + Levels("Select0(3) Select0(-2) Select0(3) Select0(3) Select0(-2) Select0(-2) Select0(3) Select0(3) Select0(-2) Select0(3) Select0(3) Select0(-2) Select0(-2) Select0(-2)"),
             OracleRecords.Off["Recursive.Array.Select.Sum.n2"]);
     }
 
@@ -52,7 +54,7 @@ public sealed class OracleReentrancyTests
     public void AChainThatRunsItselfWhileItsLastArgumentIsBeingBuiltRecordsTheCallsOfEveryLevel()
     {
         Assert.Equal(
-            "Configuring.Array.Where.Where.Count.n2\t1\tWhere0(3) Where1(3) Where0(-2) Where0(3) Where1(3) Where0(-2) Where0(3) Where1(3) Where0(-2)",
+            "Configuring.Array.Where.Where.Count.n2\t1|1\t" + Levels("Where0(3) Where1(3) Where0(-2) Where0(3) Where1(3) Where0(-2) Where0(3) Where1(3) Where0(-2)"),
             OracleRecords.Off["Configuring.Array.Where.Where.Count.n2"]);
     }
 
