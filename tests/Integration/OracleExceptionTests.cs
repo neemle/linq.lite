@@ -77,6 +77,41 @@ public sealed class OracleExceptionTests
             Records.Value[root + "Select.Sum.overflowSelect"]);
     }
 
+    [Theory]
+    [InlineData("Array")]
+    [InlineData("List")]
+    public void ASumThatOverflowsBeforeTheLastElementStopsTheLambdaCallsAtTheOverflow(string root)
+    {
+        Assert.Equal(
+            root + "Where.Sum.overflowTail\t!System.OverflowException\tWhere0(2147483647) Where0(1)",
+            Records.Value[root + "Where.Sum.overflowTail"]);
+        Assert.Equal(
+            root + "Select.Sum.overflowSelectTail\t!System.OverflowException\tSelect0(1073741825) Select0(1073741825)",
+            Records.Value[root + "Select.Sum.overflowSelectTail"]);
+        Assert.Equal(
+            "Length4." + root + ".Where.Where.Where.Where.Sum.overflowTail\t!System.OverflowException\t"
+            + "Where0(2147483647) Where1(2147483647) Where2(2147483647) Where3(2147483647) "
+            + "Where0(1) Where1(1) Where2(1) Where3(1)",
+            Records.Value["Length4." + root + ".Where.Where.Where.Where.Sum.overflowTail"]);
+    }
+
+    [Fact]
+    public void TheOverflowEntriesWithTrailingElementsAreBranchesOfEveryFamilyThatRunsASum()
+    {
+        const string After = " overflows with elements after it";
+        var required = Coverage.Required();
+        var dropped = Coverage.Uncovered(["overflowTail", "overflowSelectTail"]);
+
+        Assert.Contains("ArrayWhere.Sum" + After, required);
+        Assert.Contains("ListWhereSelect.Sum" + After, required);
+        Assert.Contains("Length4 chain Where.Where.Select.Select.Sum of the Array root" + After, required);
+        Assert.Contains("Nested chain Select.Sum around Where.Select.ToList of the List root" + After, required);
+        Assert.DoesNotContain(required, branch => branch.StartsWith("Cycle ", StringComparison.Ordinal) && branch.EndsWith(After, StringComparison.Ordinal));
+        Assert.Contains("ArrayWhere.Sum" + After, dropped);
+        Assert.Contains("Length4 chain Where.Where.Select.Select.Sum of the Array root" + After, dropped);
+        Assert.DoesNotContain("ArrayWhere.Sum" + After, Coverage.Uncovered(["overflowTail"]));
+    }
+
     [Fact]
     public void ARecordNeverCarriesAnExceptionMessage()
     {
@@ -96,7 +131,7 @@ public sealed class OracleExceptionTests
     public void EveryChainRunsOverEveryCorpusEntry()
     {
         var suffixes = Records.Value.Keys.Select(id => id.Split('.').Last()).Distinct().ToList();
-        var overflow = new[] { "overflow", "overflowSelect" };
+        var overflow = new[] { "overflow", "overflowSelect", "overflowTail", "overflowSelectTail" };
         var typed = Records.Value.Keys.Count(id => id.StartsWith("Typed.", StringComparison.Ordinal) || id.StartsWith("Cycle.", StringComparison.Ordinal));
 
         Assert.Equal(Corpus.EntryCount, suffixes.Count);

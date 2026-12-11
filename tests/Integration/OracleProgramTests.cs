@@ -24,7 +24,7 @@ public sealed class OracleProgramTests
     {
         var program = OracleProgram.Build();
 
-        var overflowEntries = 2;
+        var overflowEntries = 4;
         var perShape = Corpus.EntryCount;
         var withoutOverflow = Corpus.EntryCount - overflowEntries;
         var expected = ((CellsInTable() + Selected(program, "Length3") + Selected(program, "Length4") + Selected(program, "Bare") + Selected(program, "Twice") + Selected(program, "Nested") + Selected(program, "Recursive") + Selected(program, "Configuring")) * perShape)
