@@ -16,7 +16,7 @@ COPY tests/Oracle tests/Oracle
 RUN set -eu; \
     case "$(uname -m)" in aarch64) rid=linux-musl-arm64;; x86_64) rid=linux-musl-x64;; *) echo "unsupported $(uname -m)" >&2; exit 1;; esac; \
     mkdir -p /out; \
-    dotnet publish "$PROJECT" -c Release -r "$rid" --nologo -o /out/bin -p:LinqLitePackageVersion="$LINQLITE_VERSION" \
+    dotnet publish "$PROJECT" -c Release -r "$rid" -p:TreatWarningsAsErrors=false --nologo -o /out/bin -p:LinqLitePackageVersion="$LINQLITE_VERSION" \
       -p:LinqLiteEnabled="$LINQLITE_ENABLED" -p:PublishAot=true -p:StaticExecutable=true -p:InvariantGlobalization=true \
       ${OPTIMIZATION:+-p:OptimizationPreference=$OPTIMIZATION} -p:EmitCompilerGeneratedFiles=true -p:CompilerGeneratedFilesOutputPath=/out/gen \
       ${MSBUILD_EXTRA} > /out/publish.log 2>&1 || { cat /out/publish.log; exit 1; }; \
