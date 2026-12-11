@@ -142,7 +142,9 @@ jobs:
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: scripts/demo-aot.sh ${{ matrix.sdk }}
+      - run: scripts/demo-aot.sh ${{ matrix.sdk }} | tee "$RUNNER_TEMP/demo-aot.log"
+        shell: bash
+      - run: scripts/check-aot-size.sh ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot.log"
   oracle-aot:
     needs: [demo-aot, channels]
     strategy:

@@ -27,7 +27,8 @@ RUN set -eu; \
     if readelf -dW /out/bin/$BIN | grep -q NEEDED; then echo "binary has DT_NEEDED entries" >&2; exit 1; fi; \
     interp=$(readelf -lW /out/bin/$BIN | grep -c INTERP || true); needed=$(readelf -dW /out/bin/$BIN | grep -c NEEDED || true); \
     il=$(grep -Ec 'IL[23][0-9]{3}' /out/publish.log || true); \
-    printf 'sdk=%s rid=%s generated=%s bytes=%s PT_INTERP=%s DT_NEEDED=%s IL2xxx_IL3xxx_warnings=%s\n' "$(dotnet --version)" "$rid" "$n" "$(stat -c %s /out/bin/$BIN)" "$interp" "$needed" "$il" | tee /out/info.txt
+    printf 'sdk=%s rid=%s generated=%s bytes=%s PT_INTERP=%s DT_NEEDED=%s IL2xxx_IL3xxx_warnings=%s\n' "$(dotnet --version)" "$rid" "$n" "$(stat -c %s /out/bin/$BIN)" "$interp" "$needed" "$il" | tee /out/info.txt; \
+    [ "$il" -eq 0 ] || { grep -E 'IL[23][0-9]{3}' /out/publish.log >&2; echo "publish log has $il lines with IL2xxx or IL3xxx" >&2; exit 1; }
 
 FROM scratch AS app
 ARG BIN=Demo
