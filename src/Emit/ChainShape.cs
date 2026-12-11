@@ -10,6 +10,7 @@ internal sealed class ChainShape
     public const string CarrierName = "Carrier";
     public const string FreeSlotName = "t_free";
     public const string SourceFieldName = "_source";
+    public const string ItemsName = "items";
 
     public ChainShape(ChainPlan plan)
     {
@@ -32,7 +33,11 @@ internal sealed class ChainShape
 
     public CsType Delegate(int stage) => TypeText.Parse(Plan.Stages[stage].ArgumentType);
 
-    public CsType Root => Cs.Array(Element(0));
+    public bool IteratesSpan => Plan.Root == RootKind.List && Plan.Terminal.Kind != TerminalKind.Sum;
+
+    public CsType Root => Plan.Root == RootKind.List
+        ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
+        : Cs.Array(Element(0));
 
     public CsType Carrier => IsGeneric
         ? Cs.Generic(CarrierName, [.. TypeParameters.Select(p => Cs.TypeParameter(p.Name))])

@@ -12,7 +12,7 @@ internal static class SizedToList
     public static IEnumerable<CsStatement> Statements(ChainShape shape)
     {
         var list = Cs.Id(shape.Accumulator);
-        var length = Cs.Id("array").Member("Length");
+        var length = Cs.Id(ChainShape.ItemsName).Member("Length");
         yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, NodeFactory.New(TypeText.Parse(shape.Plan.Terminal.ResultType), length));
         yield return Cs.Statement(ToListNames.Marshal("SetCount").Call(list, length));
         yield return Cs.Var(Span, ToListNames.Marshal("AsSpan").Call(list));

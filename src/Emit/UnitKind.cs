@@ -6,4 +6,8 @@ public enum UnitKind
     ArrayWhere,
     ArraySelect,
     ArrayWhereSelect,
+    ListRoot,
+    ListWhere,
+    ListSelect,
+    ListWhereSelect,
 }

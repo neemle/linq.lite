@@ -39,69 +39,83 @@ public sealed class ArgumentCheckTests
         Assert.All(chains, chain => Assert.Equal(ReportDescriptors.InterceptedId, chain.Id));
     }
 
-    [Fact]
-    public void ANullPredicateStopsTheChainBeforeTheSelectorArgumentIsEvaluated()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANullPredicateStopsTheChainBeforeTheSelectorArgumentIsEvaluated(bool overList)
     {
-        var run = Parity.Intercepted(Program("a.Where((Func<int, bool>)null!).Select(T.A(\"selector\", x => T.F(x))).Count()"));
+        var run = Parity.Intercepted(Program(overList, "a.Where((Func<int, bool>)null!).Select(T.A(\"selector\", x => T.F(x))).Count()"));
 
         Assert.Equal(
             Lines("ANE System.ArgumentNullException predicate Value cannot be null. (Parameter 'predicate')"),
             run.Output);
     }
 
-    [Fact]
-    public void ANullSelectorBehindAPredicateStopsAfterTheArgumentsOfTheEarlierLinks()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANullSelectorBehindAPredicateStopsAfterTheArgumentsOfTheEarlierLinks(bool overList)
     {
-        var run = Parity.Intercepted(Program("a.Where(T.A(\"predicate\", x => T.P(x))).Select((Func<int, int>)null!).Count()"));
+        var run = Parity.Intercepted(Program(overList, "a.Where(T.A(\"predicate\", x => T.P(x))).Select((Func<int, int>)null!).Count()"));
 
         Assert.Equal(
             Lines("arg predicate", "ANE System.ArgumentNullException selector Value cannot be null. (Parameter 'selector')"),
             run.Output);
     }
 
-    [Fact]
-    public void ANullArrayWithANullPredicateNamesTheSourceFirst()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANullRootWithANullPredicateNamesTheSourceFirst(bool overList)
     {
-        var run = Parity.Intercepted(Program("none.Where((Func<int, bool>)null!).Count()"));
+        var run = Parity.Intercepted(Program(overList, "none.Where((Func<int, bool>)null!).Count()"));
 
         Assert.Equal(
             Lines("ANE System.ArgumentNullException source Value cannot be null. (Parameter 'source')"),
             run.Output);
     }
 
-    [Fact]
-    public void ANullArrayStillEvaluatesTheArgumentOfTheFirstLinkBeforeTheThrow()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANullRootStillEvaluatesTheArgumentOfTheFirstLinkBeforeTheThrow(bool overList)
     {
-        var run = Parity.Intercepted(Program("none.Where(T.A(\"predicate\", x => T.P(x))).Select(T.A(\"selector\", x => T.F(x))).Sum()"));
+        var run = Parity.Intercepted(Program(overList, "none.Where(T.A(\"predicate\", x => T.P(x))).Select(T.A(\"selector\", x => T.F(x))).Sum()"));
 
         Assert.Equal(
             Lines("arg predicate", "ANE System.ArgumentNullException source Value cannot be null. (Parameter 'source')"),
             run.Output);
     }
 
-    [Fact]
-    public void ARepeatedThrowAtALaterLinkLeavesEveryNextChainWorking()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARepeatedThrowAtALaterLinkLeavesEveryNextChainWorking(bool overList)
     {
-        var source = Program("a.Where(T.A(\"predicate\", x => T.P(x))).Select((Func<int, int>)null!).Count()", repeat: 3);
+        var source = Program(overList, "a.Where(T.A(\"predicate\", x => T.P(x))).Select((Func<int, int>)null!).Count()", repeat: 3);
         var run = Parity.Intercepted(source);
 
         Assert.Equal(3, run.Output.Split("ANE ").Length - 1);
         Assert.Contains("again", run.Output);
     }
 
-    [Fact]
-    public void AThrowAtALaterLinkReturnsTheCarrierToTheFreeSlotWithNoReferenceKept()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AThrowAtALaterLinkReturnsTheCarrierToTheFreeSlotWithNoReferenceKept(bool overList)
     {
-        var result = Harness.Run(CarrierProbe("a.Where(x => T.P(x)).Select((Func<int, int>)null!).Count()"));
+        var result = Harness.Run(CarrierProbe(overList, "a.Where(x => T.P(x)).Select((Func<int, int>)null!).Count()"));
 
         Assert.Null(result.Failure);
         Assert.Equal(Lines("ANE", "slot True", "_select1 True", "_source True", "_where0 True"), result.Output);
     }
 
-    [Fact]
-    public void AThrowAtTheFirstLinkNeverTakesTheCarrierFromTheFreeSlot()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AThrowAtTheFirstLinkNeverTakesTheCarrierFromTheFreeSlot(bool overList)
     {
-        var result = Harness.Run(CarrierProbe("a.Where((Func<int, bool>)null!).Select(x => T.F(x)).Count()"));
+        var result = Harness.Run(CarrierProbe(overList, "a.Where((Func<int, bool>)null!).Select(x => T.F(x)).Count()"));
 
         Assert.Null(result.Failure);
         Assert.Equal(Lines("ANE", "slot False"), result.Output);
@@ -123,22 +137,24 @@ public sealed class ArgumentCheckTests
         Assert.True(lines.Length > again + 1 + check.Links);
     }
 
-    private static string Program(string chain, int repeat = 1) =>
-        "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\nint[] a = { 1, 2, 3, 4 };\n"
-        + (chain.StartsWith("none", StringComparison.Ordinal) ? "int[] none = null!;\n" : string.Empty)
+    private static string Program(bool overList, string chain, int repeat = 1) =>
+        "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n" + Declaration(overList)
+        + (chain.StartsWith("none", StringComparison.Ordinal) ? ArgumentCheckCase.TypeOf(overList) + " none = null!;\n" : string.Empty)
         + string.Concat(Enumerable.Repeat("try { Console.WriteLine(" + chain + "); }\ncatch (ArgumentNullException e) { Console.WriteLine(\"ANE \" + e.GetType().FullName + \" \" + e.ParamName + \" \" + e.Message); }\n", repeat))
         + (repeat > 1 ? "Console.WriteLine(\"again\");\nConsole.WriteLine(a.Where(x => T.P(x)).Select(x => T.F(x)).Count());\n" : string.Empty)
         + "\n"
         + ArgumentCheckPrograms.Tracing;
 
-    private static string CarrierProbe(string chain) =>
-        "using System;\nusing System.Collections.Generic;\nusing System.Linq;\nusing System.Reflection;\n\nint[] a = { 1, 2, 3, 4 };\n"
+    private static string CarrierProbe(bool overList, string chain) =>
+        "using System;\nusing System.Collections.Generic;\nusing System.Linq;\nusing System.Reflection;\n\n" + Declaration(overList)
         + "try { Console.WriteLine(" + chain + "); }\ncatch (ArgumentNullException) { Console.WriteLine(\"ANE\"); }\n"
         + "var carrier = typeof(T).Assembly.GetTypes().Single(t => t.Name.EndsWith(\"Carrier\"));\n"
         + "var slot = carrier.GetField(\"t_free\", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(null);\n"
         + "Console.WriteLine(\"slot \" + (slot is not null));\n"
         + "if (slot is not null) foreach (var f in carrier.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).OrderBy(f => f.Name)) Console.WriteLine(f.Name + \" \" + (f.GetValue(slot) is null));\n\n"
         + ArgumentCheckPrograms.Tracing;
+
+    private static string Declaration(bool overList) => ArgumentCheckCase.TypeOf(overList) + " a = " + ArgumentCheckCase.ValueOf(overList) + ";\n";
 
     private static string Lines(params string[] lines) => string.Concat(lines.Select(line => line + Environment.NewLine));
 }

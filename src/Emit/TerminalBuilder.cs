@@ -29,7 +29,10 @@ internal static class TerminalBuilder
     {
         var chain = Cs.Id(Chain);
         yield return Cs.Local(shape.Carrier, Chain, NodeFactory.Cast(shape.Carrier, Cs.Id("source")));
-        yield return Cs.Local(shape.Root, "array", NodeFactory.NullForgiving(chain.Member(ChainShape.SourceFieldName)));
+        var source = NodeFactory.NullForgiving(chain.Member(ChainShape.SourceFieldName));
+        yield return shape.IteratesSpan
+            ? Cs.Var(ChainShape.ItemsName, ToListNames.Marshal("AsSpan").Call(source))
+            : Cs.Local(shape.Root, ChainShape.ItemsName, source);
         for (var stage = 0; stage < shape.Plan.Stages.Length; stage++)
         {
             yield return Cs.Local(shape.Delegate(stage), shape.Local(stage), NodeFactory.NullForgiving(chain.Member(shape.Field(stage))));

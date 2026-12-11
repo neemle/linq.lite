@@ -22,10 +22,16 @@ public sealed class UnitState
         (UnitKind.ArrayWhere, OperatorKind.Select) => UnitTable.ArrayWhereSelect,
         (UnitKind.ArraySelect, OperatorKind.Select) => UnitTable.ArraySelect,
         (UnitKind.ArrayWhereSelect, OperatorKind.Select) => UnitTable.ArrayWhereSelect,
+        (UnitKind.ListRoot, OperatorKind.Where) => UnitTable.ListWhere,
+        (UnitKind.ListRoot, OperatorKind.Select) => UnitTable.ListSelect,
+        (UnitKind.ListWhere, OperatorKind.Where) => UnitTable.ListWhere,
+        (UnitKind.ListWhere, OperatorKind.Select) => UnitTable.ListWhereSelect,
+        (UnitKind.ListSelect, OperatorKind.Select) => UnitTable.ListSelect,
+        (UnitKind.ListWhereSelect, OperatorKind.Select) => UnitTable.ListWhereSelect,
         _ => null,
     };
 
-    public TerminalEmission? Answer(TerminalKind terminal) => Kind == UnitKind.ArrayRoot ? null : terminal switch
+    public TerminalEmission? Answer(TerminalKind terminal) => Kind is UnitKind.ArrayRoot or UnitKind.ListRoot ? null : terminal switch
     {
         TerminalKind.Count => TerminalEmission.FusedCount,
         TerminalKind.Sum => TerminalEmission.FusedSum,

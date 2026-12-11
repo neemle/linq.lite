@@ -8,10 +8,10 @@ internal static class ArgumentCheckPrograms
     {
         var text = new StringBuilder();
         text.AppendLine("using System;\nusing System.Collections.Generic;\nusing System.Linq;\n");
-        text.AppendLine("int[] a = { 1, 2, 3, 4 };");
+        text.AppendLine(check.RootType + " a = " + check.RootValue + ";");
         if (check.NullLink == ArgumentCheckCase.Root)
         {
-            text.AppendLine("int[] none = null!;");
+            text.AppendLine(check.RootType + " none = null!;");
         }
 
         text.AppendLine("try { " + Print(check, Chain(check, check.NullLink == ArgumentCheckCase.Root ? "none" : "a", check.NullLink)) + " }");

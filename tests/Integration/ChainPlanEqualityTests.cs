@@ -60,7 +60,7 @@ public sealed class ChainPlanEqualityTests
         var parameter = plan.TypeParameters[0];
         return field switch
         {
-            "Root" => plan with { Root = (RootKind)1 },
+            "Root" => plan with { Root = RootKind.List },
             "ElementType" => plan with { ElementType = "long" },
             "Stage.Operator" => WithStage(plan, stage with { Operator = OperatorKind.Select }),
             "Stage.ArgumentType" => WithStage(plan, stage with { ArgumentType = "global::System.Func<int, int>" }),
