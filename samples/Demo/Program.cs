@@ -8,6 +8,8 @@ int[] hundred = new int[100];
 for (var i = 0; i < hundred.Length; i++) hundred[i] = i;
 int limit = 4;
 List<int> list = [.. data];
+List<int> noneList = [];
+List<int> hundredList = [.. hundred];
 var step = 0;
 
 Scenario[] scenarios =
@@ -29,6 +31,16 @@ Scenario[] scenarios =
     new("hundred-where-select-sum", Gate.Zero, () => hundred.Where(x => x > 2).Select(x => x * 2).Sum()),
     new("hundred-where-select-tolist", Gate.NoMore, Items: () => hundred.Where(x => x > 2).Select(x => x * 2).ToList(), Capacity: false),
     new("nothing-passes-count", Gate.Zero, () => data.Where(x => x > 100).Select(x => x).Count()),
+    new("list-where-select-count", Gate.Zero, () => list.Where(x => x > 2).Select(x => x * 2).Count()),
+    new("list-where-select-sum", Gate.Zero, () => list.Where(x => x > 2).Select(x => x * 2).Sum()),
+    new("list-where-where-select-count", Gate.Zero, () => list.Where(x => x > 1).Where(x => x < 6).Select(x => x + 1).Count()),
+    new("list-select-select-sum", Gate.Zero, () => list.Select(x => x + 1).Select(x => x * 3).Sum()),
+    new("list-select-count", Gate.Zero, () => list.Select(x => x * 2).Count()),
+    new("list-where-select-tolist", Gate.NoMore, Items: () => list.Where(x => x > 2).Select(x => x * 2).ToList(), Capacity: false),
+    new("list-select-tolist", Gate.NoMore, Items: () => list.Select(x => x + 1).ToList(), Capacity: false),
+    new("empty-list-where-select-sum", Gate.Zero, () => noneList.Where(x => x > 0).Select(x => x).Sum()),
+    new("hundred-list-where-select-count", Gate.Zero, () => hundredList.Where(x => x > 2).Select(x => x * 2).Count()),
+    new("hundred-list-where-select-sum", Gate.Zero, () => hundredList.Where(x => x > 2).Select(x => x * 2).Sum()),
     new("refused-select-where-count", Gate.Info, () => data.Select(x => x * 2).Where(x => x > 6).Count()),
     new("refused-list-select-where-count", Gate.Info, () => list.Select(x => x * 2).Where(x => x > 6).Count()),
     new("refused-where-select-sum-long", Gate.Info, () => data.Where(x => x > 2).Select(x => (long)x).Sum()),
