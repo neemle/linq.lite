@@ -20,7 +20,8 @@ public sealed class GenericReleaseTests
         {
             var open = types.SingleOrDefault(t => t.Name.EndsWith(name));
             if (open is null) continue;
-            var closed = open.MakeGenericType(Enumerable.Repeat(typeof(int), open.GetGenericArguments().Length).ToArray());
+            var arguments = Enumerable.Repeat(typeof(int), open.GetGenericArguments().Length).ToArray();
+            var closed = open.MakeGenericType(arguments);
             var slot = closed.GetField("t_free", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null);
             Console.WriteLine(name + " " + (slot is not null));
             if (slot is null) continue;
@@ -34,6 +35,93 @@ public sealed class GenericReleaseTests
                 => a.Where(p).Select(f).Select(g).Sum();
         }
         """;
+
+    private const string SlotProbe = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+        using System.Reflection;
+
+        int[] a = { 1, 2, 3 };
+        Func<int, bool> p = x => x > 1;
+        Func<int, bool> q = QUERY;
+        Func<int, int> f = FIRST;
+        Func<int, int> g = SECOND;
+        try { Console.WriteLine(G.Run(a, p, q, f, g)); }
+        catch (ArgumentNullException e) { Console.WriteLine("ANE " + e.ParamName); }
+        catch (InvalidOperationException) { Console.WriteLine("IOE"); }
+        var found = typeof(G).Assembly.GetTypes()
+            .Where(t => t.IsGenericTypeDefinition)
+            .Select(t => (Name: t.Name[(t.Name.IndexOf("__") + 2)..], Type: t))
+            .OrderBy(t => t.Name);
+        foreach (var (name, open) in found)
+        {
+            var arguments = Enumerable.Repeat(typeof(int), open.GetGenericArguments().Length).ToArray();
+            var closed = open.MakeGenericType(arguments);
+            var field = closed.GetField("t_free", BindingFlags.Static | BindingFlags.NonPublic);
+            if (field is null) continue;
+            var slot = field.GetValue(null);
+            Console.WriteLine(name + " " + (slot is not null));
+            if (slot is null) continue;
+            var references = closed.GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+                .Where(x => !x.FieldType.IsValueType)
+                .OrderBy(x => x.Name);
+            foreach (var held in references)
+                Console.WriteLine("  " + held.Name + " " + (held.GetValue(slot) is null));
+        }
+
+        static class G
+        {
+            public static int Run<T>(T[] a, Func<T, bool> p, Func<T, bool> q, Func<T, int> f, Func<int, int> g)
+                => CHAIN;
+        }
+        """;
+
+    private static readonly GenericReleaseCase[] All =
+    [
+        new(
+            "where-select-null-selector",
+            "a.Where(p).Select(f).Sum()",
+            "x => true",
+            "null!",
+            "x => x",
+            "ANE selector",
+            "Carrier`2 False",
+            "Prefix`1 True",
+            "  _source True",
+            "  _where0 True"),
+        new(
+            "where-where-null-predicate",
+            "a.Where(p).Where(q).Count()",
+            "null!",
+            "x => x",
+            "x => x",
+            "ANE predicate",
+            "Carrier`1 True",
+            "  _source True",
+            "  _where0 True",
+            "  _where1 True"),
+        Throwing("select-select-sum-first-throws", "Sum", Throws, "x => x"),
+        Throwing("select-select-sum-second-throws", "Sum", "x => x", Throws),
+        Throwing("select-select-count-first-throws", "Count", Throws, "x => x"),
+        Throwing("select-select-count-second-throws", "Count", "x => x", Throws),
+    ];
+
+    public static TheoryData<string> Names
+    {
+        get
+        {
+            var data = new TheoryData<string>();
+            foreach (var item in All)
+            {
+                data.Add(item.Name);
+            }
+
+            return data;
+        }
+    }
+
+    private static string Throws => "x => x == 2 ? throw new InvalidOperationException() : x";
 
     [Fact]
     public void ANullSelectorAtALaterLinkReturnsEveryCarrierBeforeItToItsFreeSlotWithNoReferenceKept()
@@ -70,6 +158,33 @@ public sealed class GenericReleaseTests
         Assert.Contains("Prefix`1 True" + Environment.NewLine, generated.Output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void ALinkThatFailsLeavesEveryCarrierInItsFreeSlotWithNoReferenceKept(string name)
+    {
+        var item = All.Single(candidate => candidate.Name == name);
+
+        var generated = Harness.Run(item.Program(SlotProbe));
+
+        Assert.Null(generated.Failure);
+        Assert.Equal(item.Output(), generated.Output);
+    }
+
     private static string Lines(params string[] lines) =>
         string.Concat(lines.Select(line => line + Environment.NewLine));
+
+    private static GenericReleaseCase Throwing(string name, string terminal, string first, string second) =>
+        new(
+            name,
+            "a.Select(f).Select(g)." + terminal + "()",
+            "x => true",
+            first,
+            second,
+            "IOE",
+            "Carrier`2 True",
+            "  _select0 True",
+            "  _source True",
+            "Tail1`2 True",
+            "  _select1 True",
+            "  _up True");
 }
