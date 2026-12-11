@@ -1,3 +1,4 @@
+using LinqLite.Emit;
 using LinqLite.Oracle;
 using Xunit;
 
@@ -5,10 +6,18 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleSamplingTests
 {
+    private static readonly ChainFamily[] Sampled =
+        [ChainFamily.Length3, ChainFamily.Length4, ChainFamily.Length5, ChainFamily.Typed, ChainFamily.Cycle];
+
     private static string Stratum(int number) => number < 2 ? "small" : number < 50 ? "mid" : "big";
 
     private static IEnumerable<int> Of(IReadOnlyList<int> picked, string stratum) =>
         picked.Where(number => Stratum(number) == stratum);
+
+    private static IEnumerable<string> Labels(FamilySelection selection, RootKind root) => selection.Shapes
+        .Where(shape => shape.Root == root)
+        .Select(shape => shape.Label)
+        .Order();
 
     [Fact]
     public void AStratifiedPickGivesEveryStratumItsShareAndHandsWhatASmallStratumCannotUseToTheOthers()
@@ -36,10 +45,21 @@ public sealed class OracleSamplingTests
     }
 
     [Fact]
-    public void AStratifiedPickIsRepeatableKeepsEverythingUnderTheCapAndChangesWithTheSeed()
+    public void AStratifiedPickWithFewerPicksThanStrataFailsInsteadOfLeavingAStratumEmpty()
     {
         var items = Enumerable.Range(0, 100).ToList();
 
+        var failure = Assert.Throws<SamplingException>(
+            () => Sampling.Stratified(items, number => (number % 5).ToString(), 3, Sampling.Seed));
+
+        Assert.Contains("cap of 3", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("5 strata", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStratifiedPickIsRepeatableKeepsEverythingUnderTheCapAndChangesWithTheSeed()
+    {
+        var items = Enumerable.Range(0, 100).ToList();
         var picked = Sampling.Stratified(items, Stratum, 12, Sampling.Seed);
 
         Assert.Equal(items, Sampling.Stratified(items, Stratum, 100, Sampling.Seed));
@@ -48,26 +68,71 @@ public sealed class OracleSamplingTests
     }
 
     [Fact]
-    public void TheLengthFamiliesKeepAnInterceptedChainOverEachRootAndTheTypedFamiliesEveryElementTypeOverEachRoot()
+    public void EveryStratumDrawsWithItsOwnSeedDerivedFromTheNamedSeedAndTheStratumKey()
     {
-        var table = ChainWalk.TableShapes();
-        var families = FamilySelections.All(table);
+        var items = Enumerable.Range(0, 100).ToList();
+
+        var picked = Sampling.Stratified(items, number => number < 50 ? "first" : "second", 20, Sampling.Seed);
+
+        var first = picked.Where(number => number < 50);
+        var second = picked.Where(number => number >= 50).Select(number => number - 50);
+        Assert.NotEqual(first, second);
+        var array = Sampling.StratumSeed(Sampling.Seed, "Array/accepted");
+        Assert.Equal(array, Sampling.StratumSeed(Sampling.Seed, "Array/accepted"));
+        Assert.NotEqual(array, Sampling.StratumSeed(Sampling.Seed, "List/accepted"));
+        Assert.NotEqual(array, Sampling.StratumSeed(Sampling.Seed + 1, "Array/accepted"));
+    }
+
+    [Fact]
+    public void TheArrayAndTheListHalfOfASampledFamilyAreNotTheSameShapes()
+    {
+        var families = FamilySelections.All(ChainWalk.TableShapes());
+
+        foreach (var family in new[] { ChainFamily.Length5, ChainFamily.Typed, ChainFamily.Cycle })
+        {
+            var selection = families.Single(other => other.Family == family);
+            Assert.NotEqual(Labels(selection, RootKind.Array), Labels(selection, RootKind.List));
+        }
+    }
+
+    [Fact]
+    public void EverySampledFamilyHoldsAShapeOfEveryStratumAndItsCapIsAtLeastTwiceItsStrata()
+    {
+        var families = FamilySelections.All(ChainWalk.TableShapes()).Where(other => Sampled.Contains(other.Family));
+        foreach (var selection in families)
+        {
+            var held = selection.Shapes.Select(Strata.For(selection.Family)).Distinct().Count();
+            var name = selection.Family + " cap " + selection.Cap + " over " + selection.Strata + " strata";
+
+            Assert.True(held == selection.Strata, name + " holds " + held);
+            Assert.True(selection.Cap >= 2 * selection.Strata, name + " is below twice the strata");
+        }
+    }
+
+    [Fact]
+    public void ACapBelowTheStrataOfAFamilyFailsTheGeneratorAndNamesTheFamilyTheCapAndTheStrata()
+    {
+        var failure = Assert.Throws<SamplingException>(() => OracleSet.Of(9, []));
+
+        Assert.Contains("Cycle", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("cap of 9", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("10 strata", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("raise FamilyCaps.Cycle", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLengthFamiliesKeepAnInterceptedAndARefusedChainOverEachRoot()
+    {
+        var families = FamilySelections.All(ChainWalk.TableShapes());
 
         foreach (var family in new[] { ChainFamily.Length3, ChainFamily.Length4, ChainFamily.Length5 })
         {
             var shapes = families.Single(selection => selection.Family == family).Shapes;
-            foreach (var root in Enum.GetValues<LinqLite.Emit.RootKind>())
+            foreach (var root in Enum.GetValues<RootKind>())
             {
                 Assert.Contains(shapes, shape => shape.Root == root && shape.Accepted);
                 Assert.Contains(shapes, shape => shape.Root == root && !shape.Accepted);
             }
-        }
-
-        foreach (var family in new[] { ChainFamily.Typed, ChainFamily.Cycle })
-        {
-            var shapes = families.Single(selection => selection.Family == family).Shapes;
-            var domains = shapes.Select(shape => shape.At(0)).Distinct().Count();
-            Assert.Equal(family == ChainFamily.Typed ? 4 : 5, domains);
         }
     }
 }

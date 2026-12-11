@@ -42,12 +42,12 @@ public sealed class OracleBreadthTests
 
     private static string Mode(string family, string mode, int picked, int total, int cap) =>
         "mode: " + family + " " + mode + " " + picked + " of " + total
-        + " (cap " + cap + ", seed " + Sampling.Seed + ")";
+        + " (cap " + cap + ", seed " + Sampling.Seed + ", 4 strata)";
 
     [Fact]
     public void TheModeLinesNameTheFamilyTheModeTheNumberTheCapAndTheNamedSeed()
     {
-        Assert.Contains(Mode("Length3", "sample", FamilyCaps.Length3, 46, FamilyCaps.Length3), Program.Modes);
+        Assert.Contains(Mode("Length3", "all", 46, 46, FamilyCaps.Length3), Program.Modes);
         Assert.Contains(Mode("Length4", "sample", FamilyCaps.Length4, 96, FamilyCaps.Length4), Program.Modes);
         Assert.Contains("mode: Bare all 6 of 6 (fixed set)", Program.Modes);
         Assert.Contains(Mode("Length3", "all", 46, 46, Exhaustive), Everything.Modes);

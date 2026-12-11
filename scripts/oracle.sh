@@ -4,8 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-gen=$(dotnet run --project tests/Oracle/Gen -c Release) || { printf '%s\n' "$gen" | grep '^coverage' >&2 || true; exit 1; }
-printf '%s\n' "$gen" | grep -E '^(coverage|mode)' || true
+gen=$(dotnet run --project tests/Oracle/Gen -c Release) || { printf '%s\n' "$gen" | grep -E '^(coverage|sampling)' >&2 || true; exit 1; }
+printf '%s\n' "$gen" | grep -E '^(coverage|sampling|mode)' || true
 read -r chains interceptors intercepted refused records <<< "$(printf '%s\n' "$gen" | tail -n 1)"
 [ "$chains" -gt 0 ] || { echo "the generator printed no chains" >&2; exit 1; }
 oracle() {

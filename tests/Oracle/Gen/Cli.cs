@@ -8,6 +8,19 @@ public static class Cli
 
     public static int Run(string[] args, TextWriter output, IReadOnlyCollection<string> droppedEntries)
     {
+        try
+        {
+            return Write(args, output, droppedEntries);
+        }
+        catch (SamplingException e)
+        {
+            output.WriteLine("sampling: " + e.Message);
+            return 1;
+        }
+    }
+
+    private static int Write(string[] args, TextWriter output, IReadOnlyCollection<string> droppedEntries)
+    {
         var uncovered = Coverage.Uncovered(droppedEntries);
         output.WriteLine("coverage: " + Coverage.Required().Count + " emitter branches, " + uncovered.Count + " uncovered");
         foreach (var branch in uncovered)
