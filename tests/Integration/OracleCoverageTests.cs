@@ -31,6 +31,31 @@ public sealed class OracleCoverageTests
     }
 
     [Theory]
+    [InlineData("Array")]
+    [InlineData("List")]
+    public void TheRequiredBranchesNameEveryStateAndTheNullBranchesOfEachRoot(string root)
+    {
+        var required = Coverage.Required();
+
+        Assert.Contains(required, branch => branch.StartsWith(root + "Where.Count fused over Many", StringComparison.Ordinal));
+        Assert.Contains(required, branch => branch.StartsWith(root + "Select.Sum fused over One", StringComparison.Ordinal));
+        Assert.Contains(required, branch => branch.StartsWith(root + "Select.ToList sized over Empty", StringComparison.Ordinal));
+        Assert.Contains(required, branch => branch.StartsWith(root + "WhereSelect.ToList buffered over Many", StringComparison.Ordinal));
+        Assert.Contains(required, branch => branch == "null source before the first Select of the " + root + " root");
+        Assert.Contains(required, branch => branch == "null argument of Where at the first stage of the " + root + " root");
+        Assert.Contains(required, branch => branch == "null argument of Select at a later stage of the " + root + " root");
+    }
+
+    [Theory]
+    [InlineData("nullSource", "null source before the first Where of the List root")]
+    [InlineData("nullPredicate", "null argument of Where at the first stage of the List root")]
+    [InlineData("nullSelector", "null argument of Select at a later stage of the List root")]
+    public void DroppingACorpusEntryUncoversTheListBranchesOnlyItReaches(string entry, string branch)
+    {
+        Assert.Contains(branch, Coverage.Uncovered([entry]));
+    }
+
+    [Theory]
     [InlineData("n0", " over Empty")]
     [InlineData("n1", " over One")]
     [InlineData("nullSource", "null source before the first")]

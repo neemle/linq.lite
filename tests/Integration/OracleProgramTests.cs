@@ -35,6 +35,18 @@ public sealed class OracleProgramTests
     }
 
     [Fact]
+    public void TheProgramHoldsOneClassOfChainsForEveryStateOfBothRoots()
+    {
+        var source = OracleProgram.Build().Source;
+
+        Assert.Contains(UnitTable.States, state => state.Kind == UnitKind.ListWhereSelect);
+        Assert.All(UnitTable.States, state => Assert.Contains("internal static class " + state.Name + "Chains\n", source, StringComparison.Ordinal));
+        Assert.Contains("List<int> source = new List<int> { 3, -2, 7, 0, 5 };", source, StringComparison.Ordinal);
+        Assert.Contains("List<int> source = Trace.NullList()!;", source, StringComparison.Ordinal);
+        Assert.Contains("int[] source = Trace.NullArray()!;", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TwoBuildsGiveTheSameSource()
     {
         Assert.Equal(OracleProgram.Build().Source, OracleProgram.Build().Source);

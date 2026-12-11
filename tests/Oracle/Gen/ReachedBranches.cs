@@ -17,11 +17,11 @@ internal static class ReachedBranches
             }
             else if (situation == Situation.NullSource)
             {
-                branches.Add(Branches.NullSource(chain.Operators[0]));
+                branches.Add(Branches.NullSource(chain.Root, chain.Operators[0]));
             }
             else if (chain.Entry.NullLambda is { } op && chain.Operators.ToList().LastIndexOf(op) is var index and >= 0)
             {
-                branches.Add(Branches.Argument(op, index == 0));
+                branches.Add(Branches.Argument(chain.Root, op, index == 0));
             }
         }
 
