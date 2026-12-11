@@ -35,13 +35,11 @@ internal static class TerminalBuilder
             yield return Cs.Local(shape.Delegate(stage), shape.Local(stage), NodeFactory.NullForgiving(chain.Member(shape.Field(stage))));
         }
 
-        yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), Cs.Literal(null)));
-        for (var stage = 0; stage < shape.Plan.Stages.Length; stage++)
+        foreach (var statement in CarrierRelease.Statements(shape, chain))
         {
-            yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(stage)), Cs.Literal(null)));
+            yield return statement;
         }
 
-        yield return Cs.Statement(Cs.Assign(shape.FreeSlot, chain));
         var body = shape.Plan.Terminal.Kind == TerminalKind.ToList ? ToListTerminal.Statements(shape) : AccumulatingTerminal.Statements(shape);
         foreach (var statement in body)
         {

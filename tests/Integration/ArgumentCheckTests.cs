@@ -1,0 +1,144 @@
+using LinqLite.Generator;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class ArgumentCheckTests
+{
+    public static TheoryData<string> Cases
+    {
+        get
+        {
+            var data = new TheoryData<string>();
+            foreach (var check in ArgumentCheckCase.All())
+            {
+                data.Add(check.ToString());
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void EveryInterceptorThrowsWhatSystemLinqThrowsAtTheSameMoment(string name)
+    {
+        var check = ArgumentCheckCase.All().Single(c => c.ToString() == name);
+        var source = ArgumentCheckPrograms.Source(check);
+        var classic = Harness.Classic(source);
+        var run = Harness.Report(source);
+
+        Assert.Empty(classic.Diagnostics);
+        Assert.Empty(run.Result.Diagnostics);
+        Assert.Null(classic.Failure);
+        Assert.Equal(2 * (check.Links + 1), Parity.InterceptorCount(run.Result));
+        Parity.AssertSame(classic, run.Result);
+        AssertExpectedOutput(check, run.Result.Output);
+        var chains = ReportReader.Chains(run.Report);
+        Assert.Equal(2, chains.Length);
+        Assert.All(chains, chain => Assert.Equal(ReportDescriptors.InterceptedId, chain.Id));
+    }
+
+    [Fact]
+    public void ANullPredicateStopsTheChainBeforeTheSelectorArgumentIsEvaluated()
+    {
+        var run = Parity.Intercepted(Program("a.Where((Func<int, bool>)null!).Select(T.A(\"selector\", x => T.F(x))).Count()"));
+
+        Assert.Equal(
+            Lines("ANE System.ArgumentNullException predicate Value cannot be null. (Parameter 'predicate')"),
+            run.Output);
+    }
+
+    [Fact]
+    public void ANullSelectorBehindAPredicateStopsAfterTheArgumentsOfTheEarlierLinks()
+    {
+        var run = Parity.Intercepted(Program("a.Where(T.A(\"predicate\", x => T.P(x))).Select((Func<int, int>)null!).Count()"));
+
+        Assert.Equal(
+            Lines("arg predicate", "ANE System.ArgumentNullException selector Value cannot be null. (Parameter 'selector')"),
+            run.Output);
+    }
+
+    [Fact]
+    public void ANullArrayWithANullPredicateNamesTheSourceFirst()
+    {
+        var run = Parity.Intercepted(Program("none.Where((Func<int, bool>)null!).Count()"));
+
+        Assert.Equal(
+            Lines("ANE System.ArgumentNullException source Value cannot be null. (Parameter 'source')"),
+            run.Output);
+    }
+
+    [Fact]
+    public void ANullArrayStillEvaluatesTheArgumentOfTheFirstLinkBeforeTheThrow()
+    {
+        var run = Parity.Intercepted(Program("none.Where(T.A(\"predicate\", x => T.P(x))).Select(T.A(\"selector\", x => T.F(x))).Sum()"));
+
+        Assert.Equal(
+            Lines("arg predicate", "ANE System.ArgumentNullException source Value cannot be null. (Parameter 'source')"),
+            run.Output);
+    }
+
+    [Fact]
+    public void ARepeatedThrowAtALaterLinkLeavesEveryNextChainWorking()
+    {
+        var source = Program("a.Where(T.A(\"predicate\", x => T.P(x))).Select((Func<int, int>)null!).Count()", repeat: 3);
+        var run = Parity.Intercepted(source);
+
+        Assert.Equal(3, run.Output.Split("ANE ").Length - 1);
+        Assert.Contains("again", run.Output);
+    }
+
+    [Fact]
+    public void AThrowAtALaterLinkReturnsTheCarrierToTheFreeSlotWithNoReferenceKept()
+    {
+        var result = Harness.Run(CarrierProbe("a.Where(x => T.P(x)).Select((Func<int, int>)null!).Count()"));
+
+        Assert.Null(result.Failure);
+        Assert.Equal(Lines("ANE", "slot True", "_select1 True", "_source True", "_where0 True"), result.Output);
+    }
+
+    [Fact]
+    public void AThrowAtTheFirstLinkNeverTakesTheCarrierFromTheFreeSlot()
+    {
+        var result = Harness.Run(CarrierProbe("a.Where((Func<int, bool>)null!).Select(x => T.F(x)).Count()"));
+
+        Assert.Null(result.Failure);
+        Assert.Equal(Lines("ANE", "slot False"), result.Output);
+    }
+
+    private static void AssertExpectedOutput(ArgumentCheckCase check, string output)
+    {
+        var lines = output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        var thrown = Array.FindIndex(lines, line => line.StartsWith("ANE ", StringComparison.Ordinal));
+        var again = Array.IndexOf(lines, "again");
+        var arguments = Enumerable.Range(0, check.ArgumentsBeforeTheThrow).Select(link => "arg " + link);
+
+        Assert.Equal(arguments, lines[..thrown]);
+        Assert.Equal(
+            "ANE System.ArgumentNullException " + check.ExpectedParamName + " Value cannot be null. (Parameter '" + check.ExpectedParamName + "')",
+            lines[thrown]);
+        Assert.Equal(thrown + 1, again);
+        Assert.Equal(Enumerable.Range(0, check.Links).Select(link => "arg " + link), lines[(again + 1)..].TakeWhile(line => line.StartsWith("arg ", StringComparison.Ordinal)));
+        Assert.True(lines.Length > again + 1 + check.Links);
+    }
+
+    private static string Program(string chain, int repeat = 1) =>
+        "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\nint[] a = { 1, 2, 3, 4 };\n"
+        + (chain.StartsWith("none", StringComparison.Ordinal) ? "int[] none = null!;\n" : string.Empty)
+        + string.Concat(Enumerable.Repeat("try { Console.WriteLine(" + chain + "); }\ncatch (ArgumentNullException e) { Console.WriteLine(\"ANE \" + e.GetType().FullName + \" \" + e.ParamName + \" \" + e.Message); }\n", repeat))
+        + (repeat > 1 ? "Console.WriteLine(\"again\");\nConsole.WriteLine(a.Where(x => T.P(x)).Select(x => T.F(x)).Count());\n" : string.Empty)
+        + "\n"
+        + ArgumentCheckPrograms.Tracing;
+
+    private static string CarrierProbe(string chain) =>
+        "using System;\nusing System.Collections.Generic;\nusing System.Linq;\nusing System.Reflection;\n\nint[] a = { 1, 2, 3, 4 };\n"
+        + "try { Console.WriteLine(" + chain + "); }\ncatch (ArgumentNullException) { Console.WriteLine(\"ANE\"); }\n"
+        + "var carrier = typeof(T).Assembly.GetTypes().Single(t => t.Name.EndsWith(\"Carrier\"));\n"
+        + "var slot = carrier.GetField(\"t_free\", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(null);\n"
+        + "Console.WriteLine(\"slot \" + (slot is not null));\n"
+        + "if (slot is not null) foreach (var f in carrier.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).OrderBy(f => f.Name)) Console.WriteLine(f.Name + \" \" + (f.GetValue(slot) is null));\n\n"
+        + ArgumentCheckPrograms.Tracing;
+
+    private static string Lines(params string[] lines) => string.Concat(lines.Select(line => line + Environment.NewLine));
+}

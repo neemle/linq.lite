@@ -39,13 +39,18 @@ internal static class StageBuilder
         }
         else
         {
-            yield return NullCheck(argument);
             yield return Cs.Local(shape.Carrier, Chain, NodeFactory.Cast(shape.Carrier, Cs.Id("source")));
+            yield return ReleasingNullCheck(shape, chain, argument);
         }
 
         yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(stage)), Cs.Id(argument)));
         yield return Cs.Return(chain);
     }
+
+    private static CsStatement ReleasingNullCheck(ChainShape shape, CsExpression chain, string name) =>
+        Cs.If(
+            Cs.Binary(CsOperator.Equal, Cs.Id(name), Cs.Literal(null)),
+            Cs.Body([.. CarrierRelease.Statements(shape, chain), Cs.Throw(NodeFactory.New(Cs.Type("ArgumentNullException"), Cs.Literal(name)))]));
 
     private static CsStatement NullCheck(string name) =>
         Cs.Statement(Cs.Id("ArgumentNullException").Member("ThrowIfNull").Call(Cs.Id(name)));
