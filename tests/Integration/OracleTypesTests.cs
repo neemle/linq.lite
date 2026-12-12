@@ -13,8 +13,11 @@ public sealed class OracleTypesTests
     [Fact]
     public void TheTypedAndCycleFamiliesNameTheirModeAndNumber()
     {
-        Assert.Contains("mode: Typed all 136 of 136 (exhaustive)", Program.Modes);
-        Assert.Contains("mode: Cycle all 148 of 148 (exhaustive)", Program.Modes);
+        var table = ChainWalk.TableShapes();
+        var typed = OracleSpaces.Typed(table).Count;
+        var cycle = OracleSpaces.Cycle(table).Count;
+        Assert.Contains("mode: Typed all " + typed + " of " + typed + " (exhaustive)", Program.Modes);
+        Assert.Contains("mode: Cycle all " + cycle + " of " + cycle + " (exhaustive)", Program.Modes);
     }
 
     [Theory]

@@ -10,20 +10,11 @@ internal sealed record Shape(
     Shape? Inner = null,
     Outside? Outside = null)
 {
-    public IReadOnlyList<string> Links => Outside switch
-    {
-        null => [.. Operators.Select(op => op.ToString()), Terminal.ToString()],
-        { Link: OutsideLink.ToArray } => [.. Operators.Select(op => op.ToString()), nameof(OutsideLink.ToArray)],
-        _ =>
-        [
-            .. Operators.Take(Outside.At).Select(op => op.ToString()),
-            nameof(OutsideLink.Distinct),
-            .. Operators.Skip(Outside.At).Select(op => op.ToString()),
-            Terminal.ToString(),
-        ],
-    };
+    public IReadOnlyList<string> Links => Names(TerminalForms.Method(Terminal));
 
-    public string Text => string.Join('.', Links);
+    public string Text => string.Join('.', Names(Terminal.ToString()));
+
+    public string ReportText => string.Join('.', Links);
 
     public string Label => Text + Variant + (Inner is null ? string.Empty : " around " + Inner.Text);
 
@@ -33,7 +24,8 @@ internal sealed record Shape(
 
     public Domain At(int position) => Path?[position] ?? Domain.Int;
 
-    public string LinkName(int index) => index < Operators.Count ? Operators[index].ToString() : Terminal.ToString();
+    public string LinkName(int index) =>
+        index < Operators.Count ? Operators[index].ToString() : TerminalForms.Method(Terminal);
 
     public IEnumerable<Site> Sites => Inner is null ? Own : [.. Own, .. Inner.Sites];
 
@@ -61,13 +53,26 @@ internal sealed record Shape(
 
     private Site Plain() => new(
         Root,
-        Text,
+        ReportText,
         Operators.Count,
         Fold.Refusal,
         Fold.Accepted ? string.Empty : LinkName(Fold.FailingLink));
 
     private Site Refused(string text, string link) =>
         new(Root, text, Operators.Count, RefusalReason.LinkOutsideUnitTable, link);
+
+    private IReadOnlyList<string> Names(string terminal) => Outside switch
+    {
+        null => [.. Operators.Select(op => op.ToString()), terminal],
+        { Link: OutsideLink.ToArray } => [.. Operators.Select(op => op.ToString()), nameof(OutsideLink.ToArray)],
+        _ =>
+        [
+            .. Operators.Take(Outside.At).Select(op => op.ToString()),
+            nameof(OutsideLink.Distinct),
+            .. Operators.Skip(Outside.At).Select(op => op.ToString()),
+            terminal,
+        ],
+    };
 
     private string PathText(string separator, string suffix) =>
         Path is null ? string.Empty : string.Join(separator, Path.Select(domain => domain.Name)) + suffix;

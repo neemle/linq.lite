@@ -11,6 +11,11 @@ internal static class LambdaShapes
 
     private static readonly string[] Selectors = ["x * 2", "x - 1", "x + 10"];
 
+    private static readonly Dictionary<TerminalKind, string> TerminalPredicates = new()
+    {
+        [TerminalKind.CountPredicate] = "x > 0",
+    };
+
     public static string Text(OperatorKind op, int position, int occurrence, bool isNull) =>
         Text(op, position, occurrence, LambdaContext.Plain(isNull));
 
@@ -34,6 +39,25 @@ internal static class LambdaShapes
             _ => throw new NotSupportedException("No lambda shape for operator " + op),
         };
         return "x => " + body;
+    }
+
+    public static string Terminal(TerminalKind kind, int position, LambdaContext context)
+    {
+        if (context.IsNull)
+        {
+            return "(" + Delegate(OperatorKind.Where, context) + ")null!";
+        }
+
+        var number = position.ToString(CultureInfo.InvariantCulture);
+        var tag = "\"" + context.TagPrefix + TerminalForms.Method(kind) + number + "\"";
+        var expression = TerminalPredicates[kind];
+        if (context.From == Domain.Int)
+        {
+            return "x => Trace.PredT(" + tag + ", x, " + expression + ")";
+        }
+
+        var keyed = expression.Replace("x", Key, StringComparison.Ordinal);
+        return "x => Trace.PredKT(" + tag + ", Trace.Show(x), " + Key + ", " + keyed + ")";
     }
 
     public static string Delegate(OperatorKind op, LambdaContext context) => op == OperatorKind.Where

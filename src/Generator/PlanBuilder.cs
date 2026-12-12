@@ -102,6 +102,9 @@ internal static class PlanBuilder
             return null;
         }
 
-        return new Terminal(kind, TypeFormat.Text(call.Method.ReturnType), location);
+        return new Terminal(kind, TypeFormat.Text(call.Method.ReturnType), location, Arguments(call.Method));
     }
+
+    private static EquatableArray<TerminalArgument> Arguments(IMethodSymbol method) => EquatableArray.From(
+        method.Parameters.Select(parameter => new TerminalArgument(parameter.Name, TypeFormat.Text(parameter.Type))));
 }

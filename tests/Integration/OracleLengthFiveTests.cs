@@ -1,3 +1,4 @@
+using LinqLite.Emit;
 using LinqLite.Oracle;
 using Xunit;
 
@@ -14,7 +15,9 @@ public sealed class OracleLengthFiveTests
     [Fact]
     public void TheLengthFiveFamilyNamesItsModeAndItsNumber()
     {
-        Assert.Contains("mode: Length5 all 192 of 192 (exhaustive)", Program.Modes);
+        var shapes = OracleSpaces.Length(5, ChainWalk.TableShapes()).Count;
+
+        Assert.Contains("mode: Length5 all " + shapes + " of " + shapes + " (exhaustive)", Program.Modes);
     }
 
     [Fact]
@@ -26,7 +29,7 @@ public sealed class OracleLengthFiveTests
             .Distinct()
             .ToList();
 
-        Assert.Equal(192, ids.Count);
+        Assert.Equal(2 * 32 * Enum.GetValues<TerminalKind>().Length, ids.Count);
         Assert.All(ids, id => Assert.Equal(6, id.Split('.').Length - 1));
         Assert.Contains("Array.Where.Where.Where.Where.Where.Count", ids);
         Assert.Contains("List.Select.Select.Select.Select.Select.ToList", ids);

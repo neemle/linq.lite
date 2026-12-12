@@ -56,6 +56,11 @@ internal static class RequiredBranches
         {
             branches.Add(Branches.NullAt(shape.Root, op, shape.Operators.ToList().LastIndexOf(op)));
         }
+
+        if (TerminalForms.TakesPredicate(shape.Terminal))
+        {
+            branches.Add(Branches.NullTerminal(shape.Root, shape.Terminal, shape.Operators.Count));
+        }
     }
 
     private static void AddArguments(HashSet<string> branches, RootKind root, UnitState state, bool first)
@@ -80,6 +85,11 @@ internal static class RequiredBranches
             if (terminal == TerminalKind.Sum)
             {
                 branches.Add(Branches.TableOverflowTail(state));
+            }
+
+            if (TerminalForms.TakesPredicate(terminal))
+            {
+                branches.Add(Branches.TableNullTerminal(state, terminal));
             }
         }
     }

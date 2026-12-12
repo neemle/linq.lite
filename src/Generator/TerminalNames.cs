@@ -1,14 +1,16 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using LinqLite.Emit;
 
 namespace LinqLite.Generator;
 
 internal static class TerminalNames
 {
-    private static readonly Dictionary<string, TerminalKind> Kinds =
-        Enum.GetValues<TerminalKind>().ToDictionary(kind => kind.ToString(), StringComparer.Ordinal);
+    private static readonly HashSet<string> Names = new(TerminalForms.Methods, StringComparer.Ordinal);
 
-    public static bool TryGet(string name, out TerminalKind kind) => Kinds.TryGetValue(name, out kind);
+    public static bool TryGet(string name, out string method)
+    {
+        method = name;
+        return Names.Contains(name);
+    }
 }
