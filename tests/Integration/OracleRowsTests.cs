@@ -8,7 +8,10 @@ namespace LinqLite.Integration.Tests;
 public sealed class OracleRowsTests
 {
     private static readonly string[] Rowed =
-        ["Length3", "Length4", "Length5", "Bare", "Distinct", "ToArray", "Typed", "Cycle"];
+    [
+        "Length3", "Length4", "Length5", "Bare", "Distinct", "ToArray", "Typed", "Cycle",
+        "Twice", "Nested", "Recursive", "Configuring",
+    ];
 
     private static readonly OracleProgram Program = DefaultOracle.Program;
 

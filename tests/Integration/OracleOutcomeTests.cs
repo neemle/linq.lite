@@ -1,0 +1,95 @@
+using LinqLite.Oracle;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class OracleOutcomeTests
+{
+    private const string Invalid = "!System.InvalidOperationException";
+
+    private static readonly string[] Reentrant = ["Recursive", "Configuring"];
+
+    private static readonly string[] Overflow = ["overflow", "overflowSelect", "overflowTail", "overflowSelectTail"];
+
+    private sealed record Row(
+        string Family,
+        string Entry,
+        string Terminal,
+        string[] Operators,
+        string[] Segments,
+        string Calls,
+        string Id,
+        string[] Inner);
+
+    private static IEnumerable<Row> Rows() => OracleRecords.Off
+        .Where(pair => pair.Key.Split('.')[1] is "Array" or "List")
+        .Select(pair => Parse(pair.Key, pair.Value));
+
+    private static Row Parse(string id, string record)
+    {
+        var parts = id.Split('.');
+        var outer = parts.Skip(2).SkipLast(1).TakeWhile(part => part != "around").ToArray();
+        var fields = record.Split('\t');
+        var rounds = parts[0] is "Twice" or "Recursive" or "Configuring" ? 2 : 1;
+        var operators = outer.SkipLast(1).Where(part => part is "Where" or "Select").ToArray();
+        var inner = parts.SkipWhile(part => part != "around").Where(part => part is "Where" or "Select").ToArray();
+        var segments = fields[1].Split('|').Take(rounds).ToArray();
+        return new Row(parts[0], parts[^1], outer[^1], operators, segments, fields[2], id, inner);
+    }
+
+    private static string Expected(Row row, string name) => name switch
+    {
+        "nullSource" => "!System.ArgumentNullException(source)",
+        "nullPredicate" when row.Operators.Contains("Where") => "!System.ArgumentNullException(predicate)",
+        "nullSelector" when row.Operators.Contains("Select") => "!System.ArgumentNullException(selector)",
+        _ => string.Empty,
+    };
+
+    [Fact]
+    public void ANullSourceANullPredicateAndANullSelectorFailWithTheArgumentOfTheirLinkOnEveryRowOfEveryFamily()
+    {
+        var rows = Rows().Where(row => Expected(row, row.Entry).Length > 0).ToList();
+
+        Assert.True(rows.Count > 1500);
+        Assert.All(rows, row => Assert.All(row.Segments, segment => Assert.Equal(Expected(row, row.Entry), segment)));
+        var quiet = rows.Where(row => !Reentrant.Contains(row.Family) || row.Entry == "nullSource");
+        Assert.All(quiet, row => Assert.Equal(string.Empty, row.Calls));
+    }
+
+    [Fact]
+    public void ANullArgumentThatTheShapeDoesNotHoldAndTheFourPlainEntriesNeverFail()
+    {
+        var plain = new[] { "n0", "n1", "n2", "n5" };
+        var rows = Rows().Where(row => Expected(row, row.Entry).Length == 0
+            && (plain.Contains(row.Entry) || row.Entry.StartsWith("null", StringComparison.Ordinal)));
+
+        Assert.All(rows, row => Assert.All(row.Segments, segment => Assert.False(segment.StartsWith('!'))));
+    }
+
+    [Fact]
+    public void AThrowRowThrowsWhereTheArmedValueReachesTheFirstLambdaAndNeverInAShapeWithoutThatOperator()
+    {
+        var rows = Rows().Where(row => row.Entry is "throwPredicate" or "throwSelector").ToList();
+
+        foreach (var row in rows)
+        {
+            var operatorName = row.Entry == "throwPredicate" ? "Where" : "Select";
+            var first = row.Operators.Length > 0 && row.Operators[0] == operatorName;
+
+            Assert.True(first == (row.Segments[0] == Invalid) || row.Inner.Contains(operatorName), row.Id);
+            Assert.All(row.Segments.Skip(1), segment => Assert.NotEqual(Invalid, segment));
+            Assert.True(row.Operators.Concat(row.Inner).Contains(operatorName) || !row.Segments.Contains(Invalid));
+        }
+    }
+
+    [Fact]
+    public void AnOverflowRowOverflowsOnlyInAShapeThatEndsInASum()
+    {
+        var rows = Rows().Where(row => Overflow.Contains(row.Entry)).ToList();
+
+        Assert.NotEmpty(rows);
+        var other = rows.Where(row => row.Terminal != "Sum");
+        Assert.All(other, row => Assert.DoesNotContain("!System.OverflowException", row.Segments));
+        Assert.Contains(rows, row => row.Terminal == "Sum" && row.Segments[0] == "!System.OverflowException");
+    }
+}

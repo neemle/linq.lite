@@ -2,8 +2,7 @@ namespace LinqLite.Oracle;
 
 internal static class ChainGroups
 {
-    public static bool Rowed(ChainFamily family) => family is not (ChainFamily.Table or ChainFamily.Twice
-        or ChainFamily.Nested or ChainFamily.Recursive or ChainFamily.Configuring);
+    public static bool Rowed(ChainFamily family) => family != ChainFamily.Table;
 
     public static IReadOnlyList<ChainGroup> From(IEnumerable<ChainSpec> chains) =>
     [
