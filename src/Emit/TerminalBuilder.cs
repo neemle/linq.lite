@@ -17,6 +17,11 @@ internal static class TerminalBuilder
             .Method(TypeText.Parse(terminal.ResultType), shape.TerminalMethod).Public().Static()
             .Attribute(LocationAttribute.Usage(terminal.Location))
             .Parameter(shape.Sequence(shape.TerminalIndex), "source", "this");
+        foreach (var argument in terminal.Arguments)
+        {
+            method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);
+        }
+
         foreach (var parameter in shape.TerminalParameters)
         {
             method = method.Generic(parameter);
@@ -40,6 +45,11 @@ internal static class TerminalBuilder
     {
         var chain = Cs.Id(Chain);
         yield return Cs.Local(shape.Carrier, Chain, carrier);
+        foreach (var argument in shape.Plan.Terminal.Arguments)
+        {
+            yield return ArgumentChecks.Releasing(shape, chain, argument.Name);
+        }
+
         var source = NodeFactory.NullForgiving(chain.Member(ChainShape.SourceFieldName));
         yield return shape.IteratesSpan
             ? Cs.Var(ChainShape.ItemsName, ToListNames.Marshal("AsSpan").Call(source))
@@ -54,10 +64,16 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        var body = shape.Plan.Terminal.Kind == TerminalKind.ToList ? ToListTerminal.Statements(shape) : AccumulatingTerminal.Statements(shape);
-        foreach (var statement in body)
+        foreach (var statement in Body(shape))
         {
             yield return statement;
         }
     }
+
+    private static IEnumerable<CsStatement> Body(ChainShape shape) => shape.Plan.Terminal.Kind switch
+    {
+        TerminalKind.ToList => ToListTerminal.Statements(shape),
+        TerminalKind.CountPredicate => PredicateTerminal.Statements(shape),
+        _ => AccumulatingTerminal.Statements(shape),
+    };
 }

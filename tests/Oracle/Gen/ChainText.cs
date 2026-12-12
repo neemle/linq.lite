@@ -16,8 +16,12 @@ internal static class ChainText
 
     public static string Root(ChainSpec chain) => chain.Entry.Source(chain.Root, chain.Shape.At(0));
 
-    public static string Expression(ChainSpec chain) =>
-        Expression(chain.Shape, chain.Entry.NullLambda, "source", string.Empty, ExpressionOptions.None);
+    public static string Expression(ChainSpec chain) => Expression(
+        chain.Shape,
+        chain.Entry.NullLambda,
+        "source",
+        string.Empty,
+        ExpressionOptions.None with { NullTerminal = chain.Entry.NullsTerminal });
 
     public static string Expression(
         Shape shape,
@@ -45,7 +49,22 @@ internal static class ChainText
         }
 
         AppendDistinct(text, shape, shape.Operators.Count);
-        return text.Append('.').Append(shape.Links[^1]).Append("()").ToString();
+        var argument = Argument(shape, prefix, options);
+        return text.Append('.').Append(shape.Links[^1]).Append('(').Append(argument).Append(')').ToString();
+    }
+
+    private static string Argument(Shape shape, string prefix, ExpressionOptions options)
+    {
+        if (!TerminalForms.TakesPredicate(shape.Terminal))
+        {
+            return string.Empty;
+        }
+
+        var position = shape.Operators.Count;
+        var context = new LambdaContext(shape.At(position), shape.At(position), prefix, null, options.NullTerminal);
+        var lambda = LambdaShapes.Terminal(shape.Terminal, position, context);
+        var flag = options.Rowed ? "row.NullsTerminal" : null;
+        return Wrap(lambda, OperatorKind.Where, context, flag, options.Reenter);
     }
 
     private static string Wrap(string lambda, OperatorKind op, LambdaContext context, string? flag, string? condition)

@@ -17,7 +17,11 @@ public sealed class ChainPlanEqualityTests
                 new Stage(OperatorKind.Where, where, elementType, whereAt),
                 new Stage(OperatorKind.Select, "global::System.Func<int, string>", "string", selectAt),
             ],
-            new Terminal(TerminalKind.Count, "int", countAt),
+            new Terminal(
+                TerminalKind.CountPredicate,
+                "int",
+                countAt,
+                [new TerminalArgument("predicate", "global::System.Func<int, bool>")]),
             [new TypeParameter("T")]);
     }
 
@@ -47,6 +51,9 @@ public sealed class ChainPlanEqualityTests
         "Terminal.Location.Version",
         "Terminal.Location.Data",
         "Terminal.Location.Display",
+        "Terminal.Arguments.Count",
+        "Terminal.Argument.Name",
+        "Terminal.Argument.TypeText",
         "TypeParameters.Count",
         "TypeParameter.Name",
     ]);
@@ -71,6 +78,15 @@ public sealed class ChainPlanEqualityTests
             "Terminal.Location.Version" => plan with { Terminal = terminal with { Location = terminal.Location with { Version = 2 } } },
             "Terminal.Location.Data" => plan with { Terminal = terminal with { Location = terminal.Location with { Data = "other" } } },
             "Terminal.Location.Display" => plan with { Terminal = terminal with { Location = terminal.Location with { Display = "Other.cs(1,1)" } } },
+            "Terminal.Arguments.Count" => plan with { Terminal = terminal with { Arguments = [] } },
+            "Terminal.Argument.Name" => plan with
+            {
+                Terminal = terminal with { Arguments = [terminal.Arguments[0] with { Name = "other" }] },
+            },
+            "Terminal.Argument.TypeText" => plan with
+            {
+                Terminal = terminal with { Arguments = [terminal.Arguments[0] with { TypeText = "long" }] },
+            },
             "TypeParameters.Count" => plan with { TypeParameters = [parameter, new TypeParameter("U")] },
             "TypeParameter.Name" => plan with { TypeParameters = [parameter with { Name = "U" }] },
             _ => throw new ArgumentOutOfRangeException(nameof(field)),
@@ -93,7 +109,8 @@ public sealed class ChainPlanEqualityTests
     [Theory]
     [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters")]
     [InlineData(typeof(Stage), "Operator,ArgumentType,ResultElementType,Location")]
-    [InlineData(typeof(Terminal), "Kind,ResultType,Location")]
+    [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments")]
+    [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display")]
     [InlineData(typeof(TypeParameter), "Name")]
     public void PlanTypesHaveExactlyTheFieldsTheVariationsCover(Type type, string fields)

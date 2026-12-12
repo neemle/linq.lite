@@ -44,7 +44,7 @@ internal static class PlanSupport
             }
         }
 
-        if (!TypeText.IsUnderstood(plan.Terminal.ResultType))
+        if (!TypeText.IsUnderstood(plan.Terminal.ResultType) || !ArgumentsUnderstood(plan))
         {
             return plan.Stages.Length;
         }
@@ -57,8 +57,17 @@ internal static class PlanSupport
         TerminalEmission.FusedCount => true,
         TerminalEmission.FusedSum => IsInt(plan.Terminal.ResultType) && IsInt(LastElement(plan)),
         TerminalEmission.FusedToList => true,
+        TerminalEmission.FusedCountPredicate =>
+            HasPredicate(plan) && IsInt(plan.Terminal.ResultType) && !IsGeneric(plan),
         _ => false,
     };
+
+    private static bool ArgumentsUnderstood(ChainPlan plan) =>
+        plan.Terminal.Arguments.All(argument => TypeText.IsUnderstood(argument.TypeText));
+
+    private static bool IsGeneric(ChainPlan plan) => plan.TypeParameters.Length > 0;
+
+    private static bool HasPredicate(ChainPlan plan) => plan.Terminal.Arguments.Length == 1;
 
     private static bool CanCarry(string elementType) =>
         TypeText.IsUnderstood(elementType) && !elementType.Contains('(') && !HasMultiDimensionalArray(elementType);

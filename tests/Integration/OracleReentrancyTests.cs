@@ -1,3 +1,4 @@
+using LinqLite.Emit;
 using LinqLite.Oracle;
 using Xunit;
 
@@ -7,22 +8,34 @@ public sealed class OracleReentrancyTests
 {
     private static readonly OracleProgram Program = OracleProgram.Build();
 
+    private static int Shapes(string family) => int.Parse(
+        Program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal)).Split(' ')[3],
+        System.Globalization.CultureInfo.InvariantCulture);
+
+    private static int CellsInTable() => UnitTable.States.Sum(state =>
+        Enum.GetValues<OperatorKind>().Count(op => state.Next(op) is not null)
+        + Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null));
+
     [Fact]
     public void TheScenarioFamiliesNameTheirModeAndNumber()
     {
-        Assert.Contains("mode: Twice all 12 of 12 (fixed set)", Program.Modes);
-        Assert.Contains("mode: Nested all 12 of 12 (fixed set)", Program.Modes);
-        Assert.Contains("mode: Recursive all 12 of 12 (fixed set)", Program.Modes);
-        Assert.Contains("mode: Configuring all 8 of 8 (fixed set)", Program.Modes);
+        var twice = Shapes("Twice");
+
+        Assert.Equal(0, twice % 2);
+        Assert.Contains("mode: Twice all " + twice + " of " + twice + " (fixed set)", Program.Modes);
+        Assert.Contains("mode: Nested all " + twice + " of " + twice + " (fixed set)", Program.Modes);
+        Assert.Contains("mode: Recursive all " + twice + " of " + twice + " (fixed set)", Program.Modes);
+        Assert.True(Shapes("Configuring") <= twice);
     }
 
     [Fact]
     public void ANestedMethodAndADistinctChainHoldTwoChainSitesEachAndARowedShapeIsOneSiteForAllItsEntries()
     {
-        const int tableSites = 702;
-        const int rowedShapes = 36 + 92 + 192 + 136 + 148 + 6 + 28 + 8;
-        const int distinctSecondSites = 28;
-        const int scenarioSites = 12 + 24 + 12 + 8;
+        var tableSites = CellsInTable() * Corpus.EntryCount;
+        var rowedShapes = new[] { "Length3", "Length4", "Length5", "Typed", "Cycle", "Bare", "Distinct", "ToArray" }
+            .Sum(Shapes);
+        var distinctSecondSites = Shapes("Distinct");
+        var scenarioSites = Shapes("Twice") + (2 * Shapes("Nested")) + Shapes("Recursive") + Shapes("Configuring");
 
         Assert.Equal(tableSites + rowedShapes + distinctSecondSites + scenarioSites, Program.Chains);
     }

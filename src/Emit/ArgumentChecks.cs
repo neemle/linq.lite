@@ -1,0 +1,15 @@
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+internal static class ArgumentChecks
+{
+    public static CsStatement Releasing(ChainShape shape, CsExpression chain, string name) =>
+        Cs.If(
+            Cs.Binary(CsOperator.Equal, Cs.Id(name), Cs.Literal(null)),
+            Cs.Body([.. CarrierRelease.Statements(shape, chain), Throw(name)]));
+
+    private static CsStatement Throw(string name) =>
+        Cs.Throw(NodeFactory.New(Cs.Type("ArgumentNullException"), Cs.Literal(name)));
+}

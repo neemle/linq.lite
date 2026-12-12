@@ -14,6 +14,7 @@ public sealed class EmitterSupportTests
             {
                 data.Add(chain, TerminalKind.Count);
                 data.Add(chain, TerminalKind.Sum);
+                data.Add(chain, TerminalKind.CountPredicate);
             }
 
             return data;
@@ -219,5 +220,56 @@ public sealed class EmitterSupportTests
 
         Assert.Equal(RefusalReason.TypeTextNotSupported, result.Refusal);
         Assert.Equal(1, result.FailingLink);
+    }
+
+    [Fact]
+    public void APredicateTerminalWithoutItsArgumentIsRefusedAtTheTerminal()
+    {
+        var plan = EmitterPlans.Build("W", TerminalKind.CountPredicate);
+
+        var result = Emitter.Check(plan with { Terminal = plan.Terminal with { Arguments = [] } });
+
+        Assert.Equal(RefusalReason.TerminalNotEmitted, result.Refusal);
+        Assert.Equal(1, result.FailingLink);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnparsableTexts))]
+    public void AnUnparsablePredicateTypeIsRefusedAtTheTerminalAndNothingIsThrown(string text)
+    {
+        var plan = EmitterPlans.Build("W", TerminalKind.CountPredicate);
+
+        var argument = new TerminalArgument("predicate", text);
+
+        var result = Emitter.Check(plan with { Terminal = plan.Terminal with { Arguments = [argument] } });
+
+        Assert.Equal(RefusalReason.TypeTextNotSupported, result.Refusal);
+        Assert.Equal(1, result.FailingLink);
+    }
+
+    [Fact]
+    public void APredicateCountWithAResultOtherThanIntIsRefusedAtTheTerminal()
+    {
+        var plan = EmitterPlans.Build("W", TerminalKind.CountPredicate);
+
+        var result = Emitter.Check(plan with { Terminal = plan.Terminal with { ResultType = "long" } });
+
+        Assert.Equal(RefusalReason.TerminalNotEmitted, result.Refusal);
+        Assert.Equal(1, result.FailingLink);
+    }
+
+    [Theory]
+    [InlineData("W")]
+    [InlineData("WS")]
+    [InlineData("SS")]
+    public void AGenericPlanWithAPredicateTerminalIsRefusedAsNotEmittedAndEmitThrowsNotSupported(string chain)
+    {
+        var plan = EmitterPlans.Generic(chain, TerminalKind.CountPredicate);
+
+        var result = Emitter.Check(plan);
+
+        Assert.Equal(RefusalReason.TerminalNotEmitted, result.Refusal);
+        Assert.Equal(plan.Stages.Length, result.FailingLink);
+        Assert.Throws<NotSupportedException>(() => Emitter.Emit(plan));
     }
 }

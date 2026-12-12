@@ -162,8 +162,9 @@ public sealed class ArgumentCheckTests
             "ANE System.ArgumentNullException " + check.ExpectedParamName + " Value cannot be null. (Parameter '" + check.ExpectedParamName + "')",
             lines[thrown]);
         Assert.Equal(thrown + 1, again);
-        Assert.Equal(Enumerable.Range(0, check.Links).Select(link => "arg " + link), lines[(again + 1)..].TakeWhile(line => line.StartsWith("arg ", StringComparison.Ordinal)));
-        Assert.True(lines.Length > again + 1 + check.Links);
+        var later = lines[(again + 1)..].TakeWhile(line => line.StartsWith("arg ", StringComparison.Ordinal));
+        Assert.Equal(Enumerable.Range(0, check.Arguments).Select(link => "arg " + link), later);
+        Assert.True(lines.Length > again + 1 + check.Arguments);
     }
 
     private static string Program(bool overList, string chain, int repeat = 1) =>

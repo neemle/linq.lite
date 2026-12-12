@@ -27,6 +27,12 @@ internal static class Branches
         "refused chain " + site.Text + " of the " + site.Root + " root: " + site.Refusal
         + (site.Link.Length == 0 ? string.Empty : " at link " + site.Link);
 
+    public static string NullTerminal(RootKind root, TerminalKind terminal, int link) =>
+        "null predicate of " + terminal + " at link " + link + " of a chain over the " + root + " root";
+
+    public static string TableNullTerminal(UnitState state, TerminalKind terminal) =>
+        state.Name + "." + terminal + " with a null predicate";
+
     public static string NullAt(RootKind root, OperatorKind op, int link) =>
         "null argument of " + op + " at link " + link + " of a chain over the " + root + " root";
 

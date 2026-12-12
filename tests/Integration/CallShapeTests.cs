@@ -5,7 +5,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class CallShapeTests
 {
-    private static readonly string[] Terminals = ["Count", "Sum"];
+    private static readonly string[] Terminals = ["Count", "Sum", "CountPredicate"];
 
     public static TheoryData<string, bool, string, int> Cases
     {
@@ -79,7 +79,7 @@ public sealed class CallShapeTests
         Assert.Equal(ReportDescriptors.InterceptedId, chain.Id);
         Assert.Equal("Intercepted", chain.Outcome);
         Assert.Empty(chain.Reason);
-        Assert.Equal("Where.Select." + terminal, chain.Chain);
+        Assert.Equal("Where.Select." + CallShapePrograms.LinkName(terminal), chain.Chain);
     }
 
     [Theory]

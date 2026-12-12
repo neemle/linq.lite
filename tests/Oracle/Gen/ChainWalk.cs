@@ -61,7 +61,7 @@ internal static class ChainWalk
             var next = state.Next(op);
             if (next is not null)
             {
-                var shape = new Shape(root, [.. paths[state], op], LastAnswer(next));
+                var shape = new Shape(root, [.. paths[state], op], TerminalKind.ToList);
                 yield return new ChainSpec(Id(state, op, entry), state.Name, ChainFamily.Table, shape, entry);
             }
         }
@@ -75,9 +75,6 @@ internal static class ChainWalk
             }
         }
     }
-
-    private static TerminalKind LastAnswer(UnitState state) =>
-        Enum.GetValues<TerminalKind>().Last(terminal => state.Answer(terminal) is not null);
 
     private static string Id(UnitState state, Enum step, CorpusEntry entry) => state.Name + "." + step + "." + entry.Name;
 

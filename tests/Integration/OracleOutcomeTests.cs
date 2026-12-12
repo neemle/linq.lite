@@ -42,8 +42,11 @@ public sealed class OracleOutcomeTests
         "nullSource" => "!System.ArgumentNullException(source)",
         "nullPredicate" when row.Operators.Contains("Where") => "!System.ArgumentNullException(predicate)",
         "nullSelector" when row.Operators.Contains("Select") => "!System.ArgumentNullException(selector)",
+        "nullTerminal" when TakesPredicate(row) => "!System.ArgumentNullException(predicate)",
         _ => string.Empty,
     };
+
+    private static bool TakesPredicate(Row row) => row.Terminal.EndsWith("Predicate", StringComparison.Ordinal);
 
     [Fact]
     public void ANullSourceANullPredicateAndANullSelectorFailWithTheArgumentOfTheirLinkOnEveryRowOfEveryFamily()
@@ -76,10 +79,27 @@ public sealed class OracleOutcomeTests
             var operatorName = row.Entry == "throwPredicate" ? "Where" : "Select";
             var first = row.Operators.Length > 0 && row.Operators[0] == operatorName;
 
-            Assert.True(first == (row.Segments[0] == Invalid) || row.Inner.Contains(operatorName), row.Id);
+            var bare = row.Operators.Length == 0 && row.Entry == "throwPredicate" && TakesPredicate(row);
+            Assert.True(first == (row.Segments[0] == Invalid) || row.Inner.Contains(operatorName) || bare, row.Id);
             Assert.All(row.Segments.Skip(1), segment => Assert.NotEqual(Invalid, segment));
-            Assert.True(row.Operators.Concat(row.Inner).Contains(operatorName) || !row.Segments.Contains(Invalid));
+            var held = row.Operators.Concat(row.Inner).Contains(operatorName);
+            Assert.True(held || bare || !row.Segments.Contains(Invalid), row.Id);
         }
+    }
+
+    [Fact]
+    public void ATerminalThrowRowAlwaysThrowsWhereEveryElementReachesTheTerminalPredicateAndNeverWithoutOne()
+    {
+        var rows = Rows().Where(row => row.Entry is "throwTerminal" or "throwTerminalLater").ToList();
+
+        Assert.NotEmpty(rows);
+        foreach (var row in rows.Where(row => row.Family is "Length3" or "Length4" or "Length5" or "Bare"))
+        {
+            var reached = TakesPredicate(row) && row.Operators.All(op => op == "Select");
+            Assert.True(!reached || row.Segments[0] == Invalid, row.Id);
+        }
+
+        Assert.All(rows.Where(row => !TakesPredicate(row)), row => Assert.DoesNotContain(Invalid, row.Segments));
     }
 
     [Fact]

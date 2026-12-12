@@ -50,6 +50,7 @@ public sealed class OracleCoverageTests
     [InlineData("nullSource", "null source before the first Where of the List root")]
     [InlineData("nullPredicate", "null argument of Where at the first stage of the List root")]
     [InlineData("nullSelector", "null argument of Select at a later stage of the List root")]
+    [InlineData("nullTerminal", "ListWhere.CountPredicate with a null predicate")]
     public void DroppingACorpusEntryUncoversTheListBranchesOnlyItReaches(string entry, string branch)
     {
         Assert.Contains(branch, Coverage.Uncovered([entry]));
@@ -61,6 +62,7 @@ public sealed class OracleCoverageTests
     [InlineData("nullSource", "null source before the first")]
     [InlineData("nullPredicate", "null argument of Where at the first stage")]
     [InlineData("nullSelector", "null argument of Select at a later stage")]
+    [InlineData("nullTerminal", "null predicate of CountPredicate at link 2")]
     public void DroppingACorpusEntryUncoversTheBranchesOnlyItReaches(string entry, string branch)
     {
         var uncovered = Coverage.Uncovered([entry]);

@@ -6,7 +6,8 @@ internal sealed record ArgumentCheckCase(
     int NullLink,
     bool OverList = false,
     string Shape = "lambda",
-    bool Generic = false)
+    bool Generic = false,
+    bool AlsoNullTerminal = false)
 {
     public const int Root = -1;
 
@@ -16,12 +17,20 @@ internal sealed record ArgumentCheckCase(
 
     public static readonly string[] OperatorLists = ["W", "S", "WS", "WW", "SS", "WSS", "SW", "SWS", "WSW", "SWW"];
 
-    public static readonly string[] Terminals = ["Count", "Sum", "ToList"];
+    public static readonly string[] Terminals = ["Count", "Sum", "ToList", "CountPredicate"];
 
     public int Links => Operators.Length;
 
+    public bool HasTerminalArgument => Terminal.EndsWith("Predicate", StringComparison.Ordinal);
+
+    public string Method => HasTerminalArgument ? Terminal[..^"Predicate".Length] : Terminal;
+
+    public int Arguments => Links + (HasTerminalArgument ? 1 : 0);
+
+    public bool IsPredicate(int link) => link == Links || Operators[link] == 'W';
+
     public string ExpectedParamName =>
-        NullLink == Root ? "source" : Operators[NullLink] == 'W' ? "predicate" : "selector";
+        NullLink == Root ? "source" : IsPredicate(NullLink) ? "predicate" : "selector";
 
     public int ArgumentsBeforeTheThrow => NullLink == Root ? 1 : NullLink;
 
@@ -39,7 +48,8 @@ internal sealed record ArgumentCheckCase(
         (Generic ? "generic." : string.Empty)
         + (Shape == Lambda ? string.Empty : Shape + ".")
         + (OverList ? "list." : string.Empty)
-        + Operators + "." + Terminal + "." + (NullLink == Root ? "nullRoot" : "null" + ExpectedParamName + NullLink);
+        + Operators + "." + Terminal + "." + (NullLink == Root ? "nullRoot" : "null" + ExpectedParamName + NullLink)
+        + (AlsoNullTerminal ? ".andNullTerminal" : string.Empty);
 
     public static string TypeOf(bool overList) => overList ? "List<int>" : "int[]";
 
@@ -61,6 +71,10 @@ internal sealed record ArgumentCheckCase(
         from operators in lists
         from terminal in Terminals
         where !generic || terminal != "Sum" || operators.Contains('S')
-        from nullLink in Enumerable.Range(Root, operators.Length + 1)
-        select new ArgumentCheckCase(operators, terminal, nullLink, overList, shape, generic);
+        where !generic || terminal != "CountPredicate"
+        let takes = terminal.EndsWith("Predicate", StringComparison.Ordinal)
+        from nullLink in Enumerable.Range(Root, operators.Length + (takes ? 2 : 1))
+        from both in takes ? new[] { false, true } : [false]
+        where !both || nullLink < operators.Length
+        select new ArgumentCheckCase(operators, terminal, nullLink, overList, shape, generic, both);
 }

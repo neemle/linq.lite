@@ -31,10 +31,12 @@ internal static class ArgumentCheckPrograms
         text.AppendLine("try { " + Print(check, Chain(check, nullRoot ? "none" : "a", check.NullLink)) + " }");
         text.AppendLine("catch (ArgumentNullException e) { Console.WriteLine(\"ANE \" + e.GetType().FullName + \" \" + e.ParamName + \" \" + e.Message); }");
         text.AppendLine("Console.WriteLine(\"again\");");
-        text.AppendLine(Print(check, Chain(check, "a", -2)));
+        text.AppendLine(Print(check, Chain(check, "a", NoNull)));
         text.AppendLine(check.Generic ? "}\n}\n" + GenericTracing : Tracing);
         return text.ToString();
     }
+
+    private const int NoNull = -2;
 
     public static string Chain(ArgumentCheckCase check, string root, int nullLink)
     {
@@ -44,12 +46,19 @@ internal static class ArgumentCheckPrograms
             text.Append('.').Append(check.Operators[link] == 'W' ? "Where" : "Select").Append('(').Append(Argument(check, link, nullLink)).Append(')');
         }
 
-        return text.Append('.').Append(check.Terminal).Append("()").ToString();
+        text.Append('.').Append(check.Method).Append('(');
+        if (check.HasTerminalArgument)
+        {
+            var terminalNull = nullLink == check.Links || (check.AlsoNullTerminal && nullLink != NoNull);
+            text.Append(Argument(check, check.Links, terminalNull ? check.Links : NoNull));
+        }
+
+        return text.Append(')').ToString();
     }
 
     private static string Argument(ArgumentCheckCase check, int link, int nullLink)
     {
-        var isWhere = check.Operators[link] == 'W';
+        var isWhere = check.IsPredicate(link);
         if (link == nullLink)
         {
             return NullArgument(check, link);
@@ -78,18 +87,30 @@ internal static class ArgumentCheckPrograms
             text += "\nFunc<int, int> fi = x => T.F(x);\nFunc<int, bool> pi = x => T.P(x);";
         }
 
-        if (check.NullLink == ArgumentCheckCase.Root)
+        foreach (var link in NullLinks(check).DistinctBy(link => Variable(check, link)))
         {
-            return text;
+            var type = check.IsPredicate(link) ? "bool" : "int";
+            text += "\nFunc<" + check.ElementAt(link) + ", " + type + "> n" + Variable(check, link) + " = null!;";
         }
 
-        var variable = Variable(check, check.NullLink);
-        var type = check.Operators[check.NullLink] == 'W' ? "bool" : "int";
-        return text + "\nFunc<" + check.ElementAt(check.NullLink) + ", " + type + "> n" + variable + " = null!;";
+        return text;
+    }
+
+    private static IEnumerable<int> NullLinks(ArgumentCheckCase check)
+    {
+        if (check.NullLink != ArgumentCheckCase.Root)
+        {
+            yield return check.NullLink;
+        }
+
+        if (check.AlsoNullTerminal)
+        {
+            yield return check.Links;
+        }
     }
 
     private static string Variable(ArgumentCheckCase check, int link) =>
-        (check.Operators[link] == 'W' ? "p" : "f")
+        (check.IsPredicate(link) ? "p" : "f")
         + (check.ElementAt(link) == "int" && check.Generic ? "i" : string.Empty);
 
     private static string NullArgument(ArgumentCheckCase check, int link)
@@ -99,7 +120,7 @@ internal static class ArgumentCheckPrograms
             return "n" + Variable(check, link);
         }
 
-        var type = check.Operators[link] == 'W' ? "bool" : "int";
+        var type = check.IsPredicate(link) ? "bool" : "int";
         return "(Func<" + check.ElementAt(link) + ", " + type + ">)null!";
     }
 
