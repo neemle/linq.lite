@@ -4,8 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 on=$1 off=$2 srcs=(samples/Demo/*.cs)
 fail=0 total=0 expect=0
-ops=$(grep '^| State |' docs/units.md | awk -F'|' \
-  '{ for (i = 4; i < NF; i++) { gsub(/ /, "", $i); sub(/Predicate$/, "", $i); printf "%s ", $i } }')
+ops=$(grep '^| State |' docs/units.md | awk -F'|' '{ for (i = 4; i < NF; i++) { gsub(/ /, "", $i); printf "%s ", $i } }')
 [ "$(grep -c '"ruleId": "LQL0001"' "$off" || true)" -eq 0 ] || { echo "demo report: the generator-off build reports intercepted chains" >&2; exit 1; }
 seen=$(awk '
   /"ruleId"/ { r = $2; gsub(/[",]/, "", r) }
@@ -23,7 +22,7 @@ while IFS=: read -r name _; do
   all=0; case $name in refused-*) all=1 ;; esac
   calls=$(sed -n "${line}p" "$file" | grep -o '\.[A-Za-z]*(' | tr -d '.(' || true)
   read -r parts refused icalls bad <<< "$(printf '%s\n' "$calls" | awk -v ops="$ops" -v all=$all '
-    BEGIN { split(ops, k, " "); for (i in k) ok[k[i]] = 1; ok["ToArray"] = ok["Distinct"] = 1 }
+    BEGIN { split(ops, k, " "); for (i in k) { ok[k[i]] = 1; sub(/Predicate$/, "", k[i]); ok[k[i]] = 1 } ok["ToArray"] = ok["Distinct"] = 1 }
     $0 == "" { next }
     !($0 in ok) && bad == "" { bad = $0 }
     { n++ }
@@ -41,7 +40,10 @@ entries=$(printf '%s\n' "$seen" | grep -c . || true)
 made=$( { grep -rho 'InterceptsLocation(' "$(dirname "$on")/gen" 2>/dev/null || true; } | wc -l | tr -d ' ')
 [ "$made" -eq "$expect" ] || { echo "demo report: $made InterceptsLocation attributes in the generated sources, the intercepted chains of the report have $expect calls" >&2; fail=1; }
 for op in $ops; do
-  grep -q -F ".$op(" <<< "$scenarios" || { echo "demo report: $op of docs/units.md occurs in no scenario" >&2; fail=1; }
+  pat="\\.$op\\("
+  case $op in *Predicate) pat="\\.${op%Predicate}\\([^)]" ;; esac
+  case " $ops " in *" ${op}Predicate "*) pat="\\.$op\\(\\)" ;; esac
+  grep -q -E "$pat" <<< "$scenarios" || { echo "demo report: $op of docs/units.md occurs in no scenario" >&2; fail=1; }
 done
 [ "$fail" -eq 0 ] || exit 1
 echo "demo report: $total chains, each reported as expected; $made interceptors generated; every operator and terminal of docs/units.md has a scenario"

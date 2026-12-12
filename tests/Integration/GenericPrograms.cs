@@ -28,35 +28,24 @@ internal static class GenericPrograms
         + "Console.WriteLine(\"calls \" + Calls.N);\n\n"
         + Method(shape, overList) + "\n" + Counter + "\n" + element.Declarations;
 
-    public static string Allocation(GenericShape shape, GenericElement element, bool overList, bool generic)
+    public static string Allocation(
+        GenericShape shape,
+        GenericElement element,
+        bool overList,
+        bool generic,
+        bool diagnose = false)
     {
         var arguments = generic ? element.Arguments(shape) : string.Empty;
         var call = "G.Run" + arguments + "(a, p, g, i, r" + Extra(shape) + ");";
         return Header + element.Declaration(overList, 20) + "\n"
             + Delegates(element, shape) + "\n"
             + "for (var n = 0; n < 500; n++) " + call + "\n"
-            + MeasureLoop(call)
-            + Method(shape, overList, generic ? null : element) + "\n" + Counter + "\n" + element.Declarations;
+            + AllocationLoop.Text(call, diagnose, diagnose ? element.Type : null)
+            + Method(shape, overList, generic ? null : element) + "\n" + Counter + "\n" + element.Declarations
+            + (diagnose ? "\n" + AllocationLoop.ControlTypes : string.Empty);
     }
 
-    public static string MeasureLoop(string call) =>
-        "long worst = long.MaxValue;\nlong total = long.MaxValue;\nvar clean = 0;\n"
-        + "for (var attempt = 0; attempt < 200 && clean < 5; attempt++)\n{\n"
-        + "    var collections = GC.CollectionCount(0);\n"
-        + "    long passWorst = 0;\n    long passTotal = 0;\n"
-        + "    for (var n = 0; n < 400; n++)\n    {\n"
-        + "        var before = GC.GetAllocatedBytesForCurrentThread();\n"
-        + "        " + call + "\n"
-        + "        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;\n"
-        + "        passTotal += bytes;\n"
-        + "        if (bytes > passWorst) passWorst = bytes;\n"
-        + "    }\n"
-        + "    if (GC.CollectionCount(0) != collections) continue;\n"
-        + "    clean++;\n"
-        + "    if (passTotal < total) total = passTotal;\n"
-        + "    if (passWorst < worst) worst = passWorst;\n"
-        + "}\n"
-        + "Console.WriteLine(worst + \" \" + total + \" \" + clean);\n\n";
+    public static string MeasureLoop(string call, bool diagnose = false) => AllocationLoop.Text(call, diagnose);
 
     public static string Method(GenericShape shape, bool overList, GenericElement? control = null)
     {

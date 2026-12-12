@@ -14,4 +14,5 @@ internal enum Situation
     NullSelector,
     NullTerminal,
     TerminalThrows,
+    TerminalDecides,
 }

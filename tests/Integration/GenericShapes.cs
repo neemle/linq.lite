@@ -31,6 +31,12 @@ internal static class GenericShapes
 
     private static GenericShape[] Basic =>
     [
+        .. Leading,
+        .. Interleaved,
+    ];
+
+    private static GenericShape[] Leading =>
+    [
         new("select-count", "a.Select(g)", "Count", "int"),
         new("where-count", "a.Where(p)", "Count", "int"),
         new("where-where-count", "a.Where(p).Where(p)", "Count", "int"),
@@ -56,6 +62,10 @@ internal static class GenericShapes
         new("second-select-select-sum", "a.Select(h).Select(k)", "Sum", "int", true),
         new("second-where-select-select-tolist", "a.Where(p).Select(h).Select(k)", "ToList", "List<int>", true),
         new("to-int-select-tolist", "a.Select(i)", "ToList", "List<int>"),
+    ];
+
+    private static GenericShape[] Interleaved =>
+    [
         new("select-where-count", "a.Select(g).Where(p)", "Count", "int"),
         new("select-where-tolist", "a.Select(g).Where(p)", "ToList", "List<@E>"),
         new("select-where-select-sum", "a.Select(g).Where(p).Select(i)", "Sum", "int"),

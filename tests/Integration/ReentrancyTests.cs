@@ -2,6 +2,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(AllocationCollection.Name)]
 public sealed class ReentrancyTests
 {
     private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\nusing System.Threading;\nusing System.Threading.Tasks;\n\n";

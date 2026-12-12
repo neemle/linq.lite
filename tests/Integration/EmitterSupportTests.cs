@@ -89,45 +89,63 @@ public sealed class EmitterSupportTests
         Assert.Equal(1, result.FailingLink);
     }
 
-    public static TheoryData<string, TerminalKind> GenericPlans => new()
+    private static readonly (string Chain, TerminalKind Terminal)[] PlainGenericPlans =
+    [
+        ("W", TerminalKind.Count),
+        ("WW", TerminalKind.ToList),
+        ("S", TerminalKind.Count),
+        ("S", TerminalKind.Sum),
+        ("S", TerminalKind.ToList),
+        ("WS", TerminalKind.Count),
+        ("WWS", TerminalKind.Sum),
+        ("WS", TerminalKind.ToList),
+        ("SS", TerminalKind.Count),
+        ("SS", TerminalKind.Sum),
+        ("SS", TerminalKind.ToList),
+        ("WSS", TerminalKind.Count),
+        ("WSS", TerminalKind.ToList),
+        ("WSSS", TerminalKind.Sum),
+        ("SSSS", TerminalKind.ToList),
+        ("SW", TerminalKind.Count),
+        ("SW", TerminalKind.Sum),
+        ("SW", TerminalKind.ToList),
+        ("SWW", TerminalKind.Count),
+        ("SWS", TerminalKind.Sum),
+        ("WSW", TerminalKind.ToList),
+        ("SSW", TerminalKind.Sum),
+        ("SWSW", TerminalKind.Count),
+        ("SWSW", TerminalKind.Sum),
+        ("WSWSW", TerminalKind.ToList),
+    ];
+
+    private static readonly (string Chain, TerminalKind Terminal)[] PredicateGenericPlans =
+    [
+        ("W", TerminalKind.CountPredicate),
+        ("W", TerminalKind.AnyPredicate),
+        ("WW", TerminalKind.AllPredicate),
+        ("S", TerminalKind.CountPredicate),
+        ("S", TerminalKind.AnyPredicate),
+        ("S", TerminalKind.AllPredicate),
+        ("WS", TerminalKind.CountPredicate),
+        ("SS", TerminalKind.AnyPredicate),
+        ("SW", TerminalKind.AllPredicate),
+        ("WSSW", TerminalKind.CountPredicate),
+        ("SWSW", TerminalKind.AnyPredicate),
+    ];
+
+    public static TheoryData<string, TerminalKind> GenericPlans
     {
-        { "W", TerminalKind.Count },
-        { "WW", TerminalKind.ToList },
-        { "S", TerminalKind.Count },
-        { "S", TerminalKind.Sum },
-        { "S", TerminalKind.ToList },
-        { "WS", TerminalKind.Count },
-        { "WWS", TerminalKind.Sum },
-        { "WS", TerminalKind.ToList },
-        { "SS", TerminalKind.Count },
-        { "SS", TerminalKind.Sum },
-        { "SS", TerminalKind.ToList },
-        { "WSS", TerminalKind.Count },
-        { "WSS", TerminalKind.ToList },
-        { "WSSS", TerminalKind.Sum },
-        { "SSSS", TerminalKind.ToList },
-        { "SW", TerminalKind.Count },
-        { "SW", TerminalKind.Sum },
-        { "SW", TerminalKind.ToList },
-        { "SWW", TerminalKind.Count },
-        { "SWS", TerminalKind.Sum },
-        { "WSW", TerminalKind.ToList },
-        { "SSW", TerminalKind.Sum },
-        { "SWSW", TerminalKind.Count },
-        { "SWSW", TerminalKind.Sum },
-        { "WSWSW", TerminalKind.ToList },
-        { "W", TerminalKind.CountPredicate },
-        { "W", TerminalKind.AnyPredicate },
-        { "WW", TerminalKind.AllPredicate },
-        { "S", TerminalKind.CountPredicate },
-        { "S", TerminalKind.AnyPredicate },
-        { "S", TerminalKind.AllPredicate },
-        { "WS", TerminalKind.CountPredicate },
-        { "SS", TerminalKind.AnyPredicate },
-        { "SW", TerminalKind.AllPredicate },
-        { "WSSW", TerminalKind.CountPredicate },
-        { "SWSW", TerminalKind.AnyPredicate },
-    };
+        get
+        {
+            var data = new TheoryData<string, TerminalKind>();
+            foreach (var (chain, terminal) in PlainGenericPlans.Concat(PredicateGenericPlans))
+            {
+                data.Add(chain, terminal);
+            }
+
+            return data;
+        }
+    }
 
     [Theory]
     [MemberData(nameof(GenericPlans))]
