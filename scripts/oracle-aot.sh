@@ -21,7 +21,7 @@ differ() {
 }
 for f in jit.txt aot/off/output.txt aot/on/output.txt; do
   [ -s "$work/$f" ] || { echo "$f: no output" >&2; exit 1; }
-  [ "$(wc -l < "$work/$f" | tr -d ' ')" -eq "$records" ] || { echo "$f: records differ from the $records chain methods printed by the generator" >&2; exit 1; }
+  [ "$(wc -l < "$work/$f" | tr -d ' ')" -eq "$records" ] || { echo "$f: records differ from the $records records printed by the generator" >&2; exit 1; }
 done
 cmp -s "$work/jit.txt" "$work/aot/on/output.txt" || differ "$work/jit.txt" "$work/aot/on/output.txt" "NativeAOT on differs from JIT on" "jit on" "aot on"
 for m in off on; do awk -F'\t' -v OFS='\t' '{ print $1, $2 }' "$work/aot/$m/output.txt" > "$work/aot/$m/results.txt"; done

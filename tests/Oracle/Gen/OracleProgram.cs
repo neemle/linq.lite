@@ -17,6 +17,25 @@ public sealed record OracleProgram(
     internal static OracleProgram Build(OracleSet set)
     {
         var chains = set.Chains();
+        CheckChains(set, chains);
+        var source = ProgramWriter.Write(chains);
+        CheckMethods(set, source);
+        var sites = ChainGroups.From(chains).SelectMany(group => group.Sites).ToList();
+        var accepted = sites.Where(site => site.Accepted).ToList();
+        var interceptors = accepted.Sum(site => site.Operators + 1);
+        return new OracleProgram(
+            source,
+            sites.Count,
+            interceptors,
+            accepted.Count,
+            sites.Count - accepted.Count,
+            ModeLines(set),
+            RefusalLines(sites),
+            chains.Count);
+    }
+
+    private static void CheckChains(OracleSet set, IReadOnlyList<ChainSpec> chains)
+    {
         var expected = ExpectedCount.From(set);
         if (chains.Count != expected)
         {
@@ -35,26 +54,17 @@ public sealed record OracleProgram(
         {
             throw new InvalidOperationException("Emitter branches no corpus entry reaches: " + string.Join("; ", uncovered));
         }
+    }
 
-        var source = ProgramWriter.Write(chains);
+    private static void CheckMethods(OracleSet set, string source)
+    {
         var methods = source.Split("private static string C").Length - 1;
+        var expected = ExpectedCount.Methods(set);
         if (methods != expected)
         {
-            throw new InvalidOperationException("The source holds " + methods + " chain methods but the table gives " + expected);
+            throw new InvalidOperationException(
+                "The source holds " + methods + " chain methods but the table gives " + expected);
         }
-
-        var sites = chains.SelectMany(chain => chain.Sites).ToList();
-        var accepted = sites.Where(site => site.Accepted).ToList();
-        var interceptors = accepted.Sum(site => site.Operators + 1);
-        return new OracleProgram(
-            source,
-            sites.Count,
-            interceptors,
-            accepted.Count,
-            sites.Count - accepted.Count,
-            ModeLines(set),
-            RefusalLines(sites),
-            chains.Count);
     }
 
     private static List<string> ModeLines(OracleSet set)

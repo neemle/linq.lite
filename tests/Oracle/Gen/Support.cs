@@ -2,7 +2,7 @@ namespace LinqLite.Oracle;
 
 internal static class Support
 {
-    public static string Source => Head + Typed + Tail + Types;
+    public static string Source => Head + Typed + Rows + Tail + Types;
 
     private const string Head = """
         internal static class Trace
@@ -137,12 +137,90 @@ internal static class Support
 
         """;
 
+    private const string Rows = """
+            private static Func<string>? kept;
+
+            public static Row<TSource> Row<TSource>(
+                string id,
+                TSource source,
+                int? predicateThrowsOn = null,
+                int? selectorThrowsOn = null,
+                NullArg nulls = NullArg.None) => new(id, source, predicateThrowsOn, selectorThrowsOn, nulls);
+
+            public static TDelegate Nulled<TDelegate>(bool isNull, TDelegate lambda)
+                where TDelegate : class => isNull ? null! : lambda;
+
+            public static void Keep(Func<string> show) => kept = show;
+
+            public static T[]? Copy<T>(T[]? source) => (T[]?)source?.Clone();
+
+            public static List<T>? Copy<T>(List<T>? source) => source is null ? null : new List<T>(source);
+
+            public static string[] Both<TSource>(Func<Row<TSource>[]> rows, Func<Row<TSource>, string> site)
+            {
+                var forward = Pass(rows(), site, false);
+                var backward = Pass(rows(), site, true);
+                var records = new string[forward.Length];
+                for (var index = 0; index < records.Length; index++)
+                {
+                    var same = forward[index].Record == backward[index].Record
+                        && forward[index].Shown == backward[index].Shown
+                        && Held(forward[index])
+                        && Held(backward[index]);
+                    records[index] = same ? forward[index].Record : Mark(forward[index].Record);
+                }
+
+                return records;
+            }
+
+            private static Outcome[] Pass<TSource>(Row<TSource>[] rows, Func<Row<TSource>, string> site, bool reverse)
+            {
+                var outcomes = new Outcome[rows.Length];
+                for (var step = 0; step < rows.Length; step++)
+                {
+                    var index = reverse ? rows.Length - 1 - step : step;
+                    kept = null;
+                    var record = site(rows[index]);
+                    outcomes[index] = new Outcome(record, kept, kept?.Invoke());
+                }
+
+                return outcomes;
+            }
+
+            private static bool Held(Outcome outcome) => outcome.Keep is null || outcome.Keep() == outcome.Shown;
+
+            private static string Mark(string record) =>
+                record.Insert(record.IndexOf('\t', record.IndexOf('\t') + 1), "!order");
+
+        """;
+
     private const string Tail = """
         }
 
         """;
 
     private const string Types = """
+
+        internal enum NullArg
+        {
+            None,
+            Where,
+            Select,
+        }
+
+        internal sealed record Row<TSource>(
+            string Id,
+            TSource Source,
+            int? PredicateThrowsOn,
+            int? SelectorThrowsOn,
+            NullArg Nulls)
+        {
+            public bool NullsWhere => Nulls == NullArg.Where;
+
+            public bool NullsSelect => Nulls == NullArg.Select;
+        }
+
+        internal sealed record Outcome(string Record, Func<string>? Keep, string? Shown);
 
         internal sealed class Box
         {

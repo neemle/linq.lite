@@ -18,19 +18,23 @@ public sealed class OracleTypesTests
     }
 
     [Theory]
-    [InlineData("string[] source = new string[] { ")]
-    [InlineData("Box[] source = new Box[] { ")]
-    [InlineData("int?[] source = new int?[] { ")]
-    [InlineData("Tracked[] source = new Tracked[] { ")]
-    [InlineData("List<string> source = new List<string> { ")]
-    [InlineData("List<Box> source = new List<Box> { ")]
-    [InlineData("List<int?> source = new List<int?> { ")]
-    [InlineData("List<Tracked> source = new List<Tracked> { ")]
-    [InlineData("string[] source = Trace.NullArrayOf<string>()!;")]
-    [InlineData("List<Tracked> source = Trace.NullListOf<Tracked>()!;")]
-    public void EveryNonIntElementTypeIsASourceOverBothRootsAndANullSource(string text)
+    [InlineData("string[]", "new string[] { ")]
+    [InlineData("Box[]", "new Box[] { ")]
+    [InlineData("int?[]", "new int?[] { ")]
+    [InlineData("Tracked[]", "new Tracked[] { ")]
+    [InlineData("List<string>", "new List<string> { ")]
+    [InlineData("List<Box>", "new List<Box> { ")]
+    [InlineData("List<int?>", "new List<int?> { ")]
+    [InlineData("List<Tracked>", "new List<Tracked> { ")]
+    [InlineData("string[]", "Trace.NullArrayOf<string>()!")]
+    [InlineData("List<Tracked>", "Trace.NullListOf<Tracked>()!")]
+    public void EveryNonIntElementTypeIsASourceOverBothRootsAndANullSource(string type, string source)
     {
-        Assert.Contains(text, DefaultOracle.Program.Source, StringComparison.Ordinal);
+        var program = DefaultOracle.Program.Source;
+
+        Assert.Contains("Row<" + type + ">[] R", program, StringComparison.Ordinal);
+        Assert.Contains(type + " source = row.Source;", program, StringComparison.Ordinal);
+        Assert.Contains("\", " + source, program, StringComparison.Ordinal);
     }
 
     [Fact]

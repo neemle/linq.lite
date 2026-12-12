@@ -1,0 +1,63 @@
+using System.Text;
+using LinqLite.Emit;
+
+namespace LinqLite.Oracle;
+
+internal static class RowText
+{
+    public static string RowsName(string method) => "R" + method[1..];
+
+    public static string Run(string name, ChainGroup group) =>
+        ".. Trace.Both<" + ChainText.RootType(group.First) + ">(" + RowsName(name) + ", " + name + ")";
+
+    public static string Rows(string name, ChainGroup group)
+    {
+        var text = new StringBuilder("    private static Row<" + ChainText.RootType(group.First) + ">[] ");
+        text.Append(RowsName(name)).Append("() =>\n    [\n");
+        foreach (var chain in group.Chains)
+        {
+            text.Append("        ").Append(Row(chain)).Append(",\n");
+        }
+
+        return text.Append("    ];\n").ToString();
+    }
+
+    public static string Plain(string name, ChainSpec chain)
+    {
+        var keep = chain.Terminal == TerminalKind.ToList ? KeepResult : string.Empty;
+        var expression = ChainText.Expression(chain.Shape, null, "source", string.Empty, ExpressionOptions.Rows);
+        return Head(name, chain) + "        try\n        {\n"
+            + "            " + ChainText.RootType(chain) + " source = row.Source;\n"
+            + "            var before = Trace.Snapshot(source);\n"
+            + "            var result = " + expression + ";\n"
+            + keep
+            + "            return Trace.Record(row.Id, Trace.Show(result) + Trace.Guard(source, result, before));\n"
+            + Catch;
+    }
+
+    public static string Head(string name, ChainSpec chain) =>
+        "    private static string " + name + "(Row<" + ChainText.RootType(chain) + "> row)\n    {\n"
+        + "        Trace.Reset(row.PredicateThrowsOn, row.SelectorThrowsOn);\n";
+
+    private const string KeepResult = "            Trace.Keep(() => Trace.Show(result));\n";
+
+    public const string Catch =
+        "        }\n        catch (Exception e)\n        {\n"
+        + "            return Trace.Record(row.Id, Trace.Failure(e));\n        }\n    }\n";
+
+    private static string Row(ChainSpec chain)
+    {
+        var text = new StringBuilder("Trace.Row(\"").Append(chain.Id).Append("\", ").Append(ChainText.Root(chain));
+        if (chain.Entry.Arming.Length > 0)
+        {
+            text.Append(", ").Append(chain.Entry.Arming);
+        }
+
+        if (chain.Entry.NullLambda is { } nulled)
+        {
+            text.Append(", nulls: NullArg.").Append(nulled);
+        }
+
+        return text.Append(')').ToString();
+    }
+}

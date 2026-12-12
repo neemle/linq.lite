@@ -8,7 +8,7 @@ internal static class ProgramWriter
 {
     public static string Write(IReadOnlyList<ChainSpec> chains)
     {
-        var groups = chains.GroupBy(chain => chain.Group).ToList();
+        var groups = ChainGroups.From(chains).GroupBy(group => group.Class).ToList();
         var text = new StringBuilder();
         text.Append("#nullable enable\nusing System;\nusing System.Collections.Generic;\nusing System.Linq;\n\nnamespace Oracle;\n\n");
         text.Append(EntryClass(groups.Select(group => ClassName(group.Key)))).Append('\n');
@@ -34,23 +34,29 @@ internal static class ProgramWriter
         return text.Append("        return 0;\n    }\n}\n").ToString();
     }
 
-    private static string StateClass(string group, IReadOnlyList<ChainSpec> chains)
+    private static string StateClass(string group, IReadOnlyList<ChainGroup> chains)
     {
         var text = new StringBuilder("internal static class ").Append(ClassName(group));
         text.Append("\n{\n    public static string[] Run() =>\n    [\n");
         for (var i = 0; i < chains.Count; i++)
         {
-            text.Append("        ").Append(MethodName(i)).Append("(),\n");
+            text.Append("        ").Append(RunEntry(MethodName(i), chains[i])).Append(",\n");
         }
 
         text.Append("    ];\n");
         for (var i = 0; i < chains.Count; i++)
         {
-            text.Append('\n').Append(Method(MethodName(i), chains[i]));
+            text.Append('\n').Append(Methods(MethodName(i), chains[i]));
         }
 
         return text.Append("}\n").ToString();
     }
+
+    private static string RunEntry(string name, ChainGroup group) =>
+        group.Rowed ? RowText.Run(name, group) : name + "()";
+
+    private static string Methods(string name, ChainGroup group) =>
+        group.Rowed ? RowText.Rows(name, group) + "\n" + RowText.Plain(name, group.First) : Method(name, group.First);
 
     private static string MethodName(int index) => "C" + index.ToString("0000", CultureInfo.InvariantCulture);
 

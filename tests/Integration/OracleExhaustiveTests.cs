@@ -195,7 +195,7 @@ public sealed class OracleExhaustiveTests
     [InlineData("List")]
     public void TheSizedToListOverBoxToBoxIsARecordOfTheTypedFamily(string root)
     {
-        var ids = DefaultOracle.Program.Source.Split("Trace.Record(\"").Skip(1).Select(part => part.Split('"')[0]);
+        var ids = DefaultOracle.Program.Source.Split("Trace.Row(\"").Skip(1).Select(part => part.Split('"')[0]);
 
         Assert.Contains("Typed." + root + ".Box-Box.Select.ToList.n5", ids);
     }
