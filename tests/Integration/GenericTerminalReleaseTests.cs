@@ -2,6 +2,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(AllocationCollection.Name)]
 public sealed class GenericTerminalReleaseTests
 {
     private static readonly (string Layout, string Chain)[] Layouts =

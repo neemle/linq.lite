@@ -3,6 +3,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(AllocationCollection.Name)]
 public sealed class TerminalPredicateTests
 {
     private static readonly string[] Roots = ["int[]", "List<int>"];

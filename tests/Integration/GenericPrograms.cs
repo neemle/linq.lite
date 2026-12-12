@@ -40,8 +40,9 @@ internal static class GenericPrograms
         return Header + element.Declaration(overList, 20) + "\n"
             + Delegates(element, shape) + "\n"
             + "for (var n = 0; n < 500; n++) " + call + "\n"
-            + MeasureLoop(call, diagnose)
-            + Method(shape, overList, generic ? null : element) + "\n" + Counter + "\n" + element.Declarations;
+            + AllocationLoop.Text(call, diagnose, diagnose ? element.Type : null)
+            + Method(shape, overList, generic ? null : element) + "\n" + Counter + "\n" + element.Declarations
+            + (diagnose ? "\n" + AllocationLoop.ControlTypes : string.Empty);
     }
 
     public static string MeasureLoop(string call, bool diagnose = false) => AllocationLoop.Text(call, diagnose);

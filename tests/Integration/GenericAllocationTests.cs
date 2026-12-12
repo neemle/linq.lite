@@ -5,6 +5,10 @@ namespace LinqLite.Integration.Tests;
 [Collection(AllocationCollection.Name)]
 public sealed class GenericAllocationTests
 {
+    private const int MaxExplanations = 3;
+
+    private static int explanations;
+
     public static TheoryData<string, string, bool> Cases
     {
         get
@@ -60,7 +64,9 @@ public sealed class GenericAllocationTests
         && (shape.IsList || generic.Worst == 0 && generic.Total == 0);
 
     private static string Explained(GenericShape shape, GenericElement element, bool overList) =>
-        AllocationDiagnostics.Explain(GenericPrograms.Allocation(shape, element, overList, true, diagnose: true));
+        Interlocked.Increment(ref explanations) > MaxExplanations
+            ? string.Empty
+            : AllocationDiagnostics.Explain(GenericPrograms.Allocation(shape, element, overList, true, diagnose: true));
 
     private static Measurement Measure(HarnessResult result)
     {

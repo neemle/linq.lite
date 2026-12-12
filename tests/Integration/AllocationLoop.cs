@@ -8,17 +8,28 @@ internal static class AllocationLoop
 
     public const int SettleCalls = 200;
 
-    public static string Text(string call, bool diagnose = false) =>
-        "var events = new List<string>();\nvar tag = \"m1\";\n"
-        + Measure(call) + (diagnose ? Diagnostic : Verdict);
+    public const string ControlTypes =
+        "interface IDiagBox<T>\n{\n    bool All(Func<T, bool> predicate);\n}\n"
+        + "sealed class DiagBox<T> : IDiagBox<T>, IEnumerable<T>\n{\n"
+        + "    public bool All(Func<T, bool> predicate) => true;\n"
+        + "    public IEnumerator<T> GetEnumerator() => throw new NotSupportedException();\n"
+        + "    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();\n}\n"
+        + "static class DiagControl\n{\n"
+        + "    public static bool Run<T>(IEnumerable<T> source, Func<T, bool> predicate) =>\n"
+        + "        ((IDiagBox<T>)source).All(predicate);\n}\n";
 
-    private static string Measure(string call) =>
+    public static string Text(string call, bool diagnose = false, string? control = null) =>
+        "var events = new List<string>();\nvar tag = \"m1\";\n"
+        + (control is null ? string.Empty : "var box = new DiagBox<" + control + ">();\n")
+        + Measure(call, control) + (diagnose ? Diagnostic : Verdict);
+
+    private static string Measure(string call, string? control) =>
         "long[] Measure()\n{\n"
         + "    for (var warm = 0; warm < 500; warm++) " + call + "\n"
         + "    long worst = 0;\n    long total = 0;\n    long first = -1;\n    var clean = 0;\n"
         + "    for (var attempt = 0; attempt < 400 && clean < " + Passes + "; attempt++)\n    {\n"
         + Settle(call)
-        + Pass(call)
+        + Pass(call, control)
         + "        if (GC.CollectionCount(0) != collections) continue;\n"
         + "        clean++;\n"
         + "        if (passTotal > total) { total = passTotal; first = passFirst; }\n"
@@ -30,7 +41,15 @@ internal static class AllocationLoop
         "        GC.Collect(0);\n"
         + "        for (var settle = 0; settle < " + SettleCalls + "; settle++) " + call + "\n";
 
-    private static string Pass(string call) =>
+    private static string ControlStep(string? control) => control is null
+        ? string.Empty
+        : "            var controlBefore = GC.GetAllocatedBytesForCurrentThread();\n"
+        + "            DiagControl.Run<" + control + ">(box, p);\n"
+        + "            var controlBytes = GC.GetAllocatedBytesForCurrentThread() - controlBefore;\n"
+        + "            if (controlBytes > 0 && events.Count < 12)\n"
+        + "                Note(events, tag + \"-control\", step, controlBytes);\n";
+
+    private static string Pass(string call, string? control) =>
         "        var collections = GC.CollectionCount(0);\n"
         + "        long passWorst = 0;\n        long passTotal = 0;\n        long passFirst = -1;\n"
         + "        for (var step = 0; step < " + CallsPerPass + "; step++)\n        {\n"
@@ -41,6 +60,7 @@ internal static class AllocationLoop
         + "            if (bytes > passWorst) passWorst = bytes;\n"
         + "            if (bytes > 0 && passFirst < 0) passFirst = step;\n"
         + "            if (bytes > 0 && events.Count < 12) Note(events, tag, step, bytes);\n"
+        + ControlStep(control)
         + "        }\n";
 
     private const string Verdict =
