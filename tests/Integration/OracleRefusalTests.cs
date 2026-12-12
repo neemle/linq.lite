@@ -9,7 +9,7 @@ public sealed class OracleRefusalTests
 {
     private static readonly OracleProgram Program = OracleProgram.Build();
 
-    private static int PerShape => 2 * Corpus.EntryCount;
+    private static int PerShape => Enum.GetValues<RootKind>().Length;
 
     private static int Count(string line) => int.Parse(line.Split(' ')[^1], CultureInfo.InvariantCulture);
 

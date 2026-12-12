@@ -17,11 +17,14 @@ public sealed class OracleReentrancyTests
     }
 
     [Fact]
-    public void ANestedMethodAndADistinctChainHoldTwoChainSitesEachSoTheReportCountsMoreChainsThanTheProgramHasRecords()
+    public void ANestedMethodAndADistinctChainHoldTwoChainSitesEachAndARowedShapeIsOneSiteForAllItsEntries()
     {
-        const int distinctShapes = 28;
+        const int tableSites = 702;
+        const int rowedShapes = 36 + 92 + 192 + 136 + 148 + 6 + 28 + 8;
+        const int distinctSecondSites = 28;
+        const int scenarioSites = (12 + 24 + 12 + 8) * 13;
 
-        Assert.Equal((12 + distinctShapes) * Corpus.EntryCount, Program.Chains - Program.Records);
+        Assert.Equal(tableSites + rowedShapes + distinctSecondSites + scenarioSites, Program.Chains);
     }
 
     [Fact]

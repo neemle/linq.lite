@@ -9,7 +9,9 @@ public sealed class OracleTransitionTests
     private static readonly IReadOnlyDictionary<string, string> GeneratorOff = new Dictionary<string, string> { ["LinqLiteEnabled"] = "false" };
 
     private static IEnumerable<(string Id, string Method)> Methods(string source) =>
-        source.Split("private static string C").Skip(1).Select(part => (part.Split("Trace.Record(\"")[1].Split('"')[0], part));
+        source.Split("private static string C").Skip(1)
+            .Where(part => part.Contains("Trace.Record(\"", StringComparison.Ordinal))
+            .Select(part => (part.Split("Trace.Record(\"")[1].Split('"')[0], part));
 
     [Theory]
     [InlineData("Array")]

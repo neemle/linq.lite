@@ -20,7 +20,7 @@ public sealed class OracleLengthFiveTests
     [Fact]
     public void TheExhaustiveLengthFiveFamilyHoldsEverySequenceOfFiveOperatorsWithEachTerminalOverBothRoots()
     {
-        var ids = Program.Source.Split("Trace.Record(\"").Skip(1).Select(part => part.Split('"')[0])
+        var ids = Program.Source.Split("Trace.Row(\"").Skip(1).Select(part => part.Split('"')[0])
             .Where(id => id.StartsWith("Length5.", StringComparison.Ordinal))
             .Select(id => string.Join('.', id.Split('.').Skip(1).SkipLast(1)))
             .Distinct()

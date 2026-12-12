@@ -33,7 +33,7 @@ public sealed class OracleBreadthTests
     ];
 
     private static IEnumerable<string> ShapesOf(string family) => Program.Source
-        .Split("Trace.Record(\"").Skip(1)
+        .Split("Trace.Row(\"").Skip(1)
         .Select(part => part.Split('"')[0])
         .Where(id => id.StartsWith(family + ".", StringComparison.Ordinal))
         .Select(id => string.Join('.', id.Split('.').Skip(2).SkipLast(1)))
@@ -87,7 +87,7 @@ public sealed class OracleBreadthTests
     {
         foreach (var terminal in Terminals)
         {
-            Assert.Contains("LinkOutsideUnitTable " + terminal + " " + terminal + " " + (2 * Corpus.EntryCount), Program.Refusals);
+            Assert.Contains("LinkOutsideUnitTable " + terminal + " " + terminal + " " + 2, Program.Refusals);
             Assert.Equal(RefusalReason.LinkOutsideUnitTable, UnitTable.Fold(RootKind.List, [], Enum.Parse<TerminalKind>(terminal)).Refusal);
         }
     }

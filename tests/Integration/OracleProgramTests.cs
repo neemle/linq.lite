@@ -36,7 +36,12 @@ public sealed class OracleProgramTests
             + ((Selected(program, "Typed") + Selected(program, "Cycle")) * withoutOverflow);
 
         Assert.Equal(expected, program.Records);
-        Assert.Equal(program.Records, program.Source.Split("private static string C").Length - 1);
+        var rowed = new[] { "Length3", "Length4", "Length5", "Bare", "Distinct", "ToArray", "Typed", "Cycle" };
+        var perEntry = new[] { "Twice", "Nested", "Recursive", "Configuring" };
+        var methods = (CellsInTable() * perShape)
+            + rowed.Sum(family => Selected(program, family))
+            + (perEntry.Sum(family => Selected(program, family)) * perShape);
+        Assert.Equal(methods, program.Source.Split("private static string C").Length - 1);
     }
 
     [Fact]

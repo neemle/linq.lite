@@ -34,20 +34,25 @@ internal static class ChainText
             var op = shape.Operators[position];
             var occurrence = seen.GetValueOrDefault(op);
             seen[op] = occurrence + 1;
-            var isNull = nulled == op && occurrence == shape.Operators.Count(other => other == op) - 1;
+            var last = occurrence == shape.Operators.Count(other => other == op) - 1;
             var gate = position == 0 ? options.Gate : null;
+            var isNull = nulled == op && last;
             var context = new LambdaContext(shape.At(position), shape.At(position + 1), prefix, gate, isNull);
             var lambda = LambdaShapes.Text(op, position, occurrence, context);
-            if (options.Reenter is { } condition && position == shape.Operators.Count - 1)
-            {
-                lambda = "Trace.Pick<" + LambdaShapes.Delegate(op, context) + ">(" + condition + ", " + lambda + ")";
-            }
-
-            text.Append('.').Append(op).Append('(').Append(lambda).Append(')');
+            var flag = options.Rowed && last ? "row.Nulls" + op : null;
+            var condition = position == shape.Operators.Count - 1 ? options.Reenter : null;
+            text.Append('.').Append(op).Append('(').Append(Wrap(lambda, op, context, flag, condition)).Append(')');
         }
 
         AppendDistinct(text, shape, shape.Operators.Count);
         return text.Append('.').Append(shape.Links[^1]).Append("()").ToString();
+    }
+
+    private static string Wrap(string lambda, OperatorKind op, LambdaContext context, string? flag, string? condition)
+    {
+        var delegateType = LambdaShapes.Delegate(op, context);
+        var text = flag is null ? lambda : "Trace.Nulled<" + delegateType + ">(" + flag + ", " + lambda + ")";
+        return condition is null ? text : "Trace.Pick<" + delegateType + ">(" + condition + ", " + text + ")";
     }
 
     private static void AppendDistinct(StringBuilder text, Shape shape, int position)
