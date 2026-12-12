@@ -2,6 +2,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(AllocationCollection.Name)]
 public sealed class GenericAllocationTests
 {
     public static TheoryData<string, string, bool> Cases
