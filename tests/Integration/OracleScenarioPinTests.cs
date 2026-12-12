@@ -7,7 +7,7 @@ namespace LinqLite.Integration.Tests;
 public sealed class OracleScenarioPinTests
 {
     private const int TableCells = 84;
-    private const int CorpusEntries = 16;
+    private const int CorpusEntries = 19;
     private const int TableSites = TableCells * CorpusEntries;
     private const int RowedShapes = 78 + 188 + 384 + 12 + 256 + 268 + 28 + 8;
     private const int DistinctSecondSites = 28;
@@ -40,7 +40,7 @@ public sealed class OracleScenarioPinTests
 
         Assert.Equal(TableCells, cells);
         Assert.Equal(CorpusEntries, Corpus.EntryCount);
-        Assert.Equal(2680, TableSites + RowedShapes + DistinctSecondSites + ScenarioSites);
+        Assert.Equal(2932, TableSites + RowedShapes + DistinctSecondSites + ScenarioSites);
         Assert.Equal(TableSites + RowedShapes + DistinctSecondSites + ScenarioSites, Program.Chains);
     }
 
