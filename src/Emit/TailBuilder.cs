@@ -14,6 +14,8 @@ internal static class TailBuilder
     private const string List = "_list";
     private const string Buffer = "_buffer";
 
+    public const string Predicate = "_predicate";
+
     public static string Name(int stage) => "Tail" + stage;
 
     public static CsType Type(ChainShape shape, int stage) =>
@@ -38,7 +40,8 @@ internal static class TailBuilder
         type = type
             .Add(Enumerator(Cs.Generic("IEnumerator", outputType), Cs.Generic("IEnumerable", outputType)))
             .Add(Enumerator(Cs.Type("IEnumerator"), Cs.Type("IEnumerable")))
-            .Method(Cs.Type("void"), SourceInterfaces.Accept).Public().Parameter(TypeText.Parse(input), "item")
+            .Method(SourceInterfaces.AcceptResult(shape.Stops), SourceInterfaces.Accept).Public()
+            .Parameter(TypeText.Parse(input), "item")
             .Body([.. TailAccept.Statements(shape, stage, last)]).End()
             .Method(Cs.Type("void"), "Free").Private().Body([.. Free(shape, stage, last)]).End()
             .Method(Cs.Type("void"), SourceInterfaces.Release).Public().Body([.. Unwind()]).End();
@@ -75,7 +78,12 @@ internal static class TailBuilder
         }
 
         var kind = shape.Plan.Terminal.Kind;
-        yield return (Accumulator, Cs.Type("int"));
+        yield return (Accumulator, Cs.Type(TerminalForms.ReturnsBool(kind) ? "bool" : "int"));
+        foreach (var argument in shape.Plan.Terminal.Arguments)
+        {
+            yield return (Predicate, Cs.Nullable(TypeText.Parse(argument.TypeText)));
+        }
+
         if (kind == TerminalKind.ToList)
         {
             var element = TypeText.Parse(output);
@@ -120,6 +128,10 @@ internal static class TailBuilder
         {
             var held = TailTerminal.Buffered(shape) ? Buffer : List;
             yield return Cs.Statement(Cs.Assign(self.Member(held), Cs.Literal(null)));
+        }
+        else if (TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind))
+        {
+            yield return Cs.Statement(Cs.Assign(self.Member(Predicate), Cs.Literal(null)));
         }
 
         yield return Cs.Statement(Cs.Assign(Slot(shape, stage), self));

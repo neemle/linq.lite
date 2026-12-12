@@ -14,26 +14,35 @@ internal static class TailTerminal
     public static bool Buffered(ChainShape shape) =>
         shape.Plan.Stages.Any(stage => stage.Operator == OperatorKind.Where);
 
-    public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape, int stage) =>
-        type
-            .Method(TypeText.Parse(shape.Plan.Terminal.ResultType), TerminalInterface.Method(shape)).Public()
-            .Body([.. Statements(shape, stage)])
-            .End();
+    public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
+    {
+        var result = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        var method = type.Method(result, TerminalInterface.Method(shape)).Public();
+        foreach (var argument in shape.Plan.Terminal.Arguments)
+        {
+            method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);
+        }
+
+        return method.Body([.. Statements(shape, stage)]).End();
+    }
 
     private static IEnumerable<CsStatement> Statements(ChainShape shape, int stage)
     {
         var self = NodeFactory.This();
         var up = Cs.Id("up");
+        foreach (var statement in Arguments(shape))
+        {
+            yield return statement;
+        }
+
         yield return Cs.Var("up", NodeFactory.NullForgiving(self.Member(Up)));
         if (shape.Plan.Terminal.Kind != TerminalKind.ToList)
         {
-            yield return Cs.Statement(Cs.Assign(self.Member(Accumulator), Cs.Literal(0)));
-            yield return Cs.Try(
-                Cs.Body(
-                    Cs.Statement(up.Member(SourceInterfaces.Run).Call(self)),
-                    Cs.Return(self.Member(Accumulator))),
-                null,
-                Cs.Body(Cs.Statement(Cs.Id("Free").Call())));
+            foreach (var statement in Accumulated(shape))
+            {
+                yield return statement;
+            }
+
             yield break;
         }
 
@@ -46,6 +55,38 @@ internal static class TailTerminal
         foreach (var statement in statements)
         {
             yield return statement;
+        }
+    }
+
+    private static IEnumerable<CsStatement> Accumulated(ChainShape shape)
+    {
+        var self = NodeFactory.This();
+        yield return Cs.Statement(Cs.Assign(self.Member(Accumulator), Initial(shape)));
+        yield return Cs.Try(
+            Cs.Body(
+                Cs.Statement(Cs.Id("up").Member(SourceInterfaces.Run).Call(self)),
+                Cs.Return(self.Member(Accumulator))),
+            null,
+            Cs.Body(Cs.Statement(Cs.Id("Free").Call())));
+    }
+
+    private static CsExpression Initial(ChainShape shape) => shape.Plan.Terminal.Kind switch
+    {
+        TerminalKind.AnyPredicate => Cs.Literal(false),
+        TerminalKind.AllPredicate => Cs.Literal(true),
+        _ => Cs.Literal(0),
+    };
+
+    private static IEnumerable<CsStatement> Arguments(ChainShape shape)
+    {
+        var self = NodeFactory.This();
+        foreach (var argument in shape.Plan.Terminal.Arguments)
+        {
+            var name = Cs.Id(argument.Name);
+            var release = Cs.Statement(self.Member(SourceInterfaces.Release).Call());
+            var missing = Cs.Binary(CsOperator.Equal, name, Cs.Literal(null));
+            yield return Cs.If(missing, Cs.Body(release, ArgumentChecks.Throw(argument.Name)));
+            yield return Cs.Statement(Cs.Assign(self.Member(TailBuilder.Predicate), name));
         }
     }
 

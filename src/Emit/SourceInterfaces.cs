@@ -17,7 +17,9 @@ internal static class SourceInterfaces
 
     public static CsType ConsumerOf(string element) => Cs.Generic(Consumer, TypeText.Parse(element));
 
-    public static IEnumerable<CsTypeDeclaration> Declarations()
+    public static CsType AcceptResult(bool stops) => Cs.Type(stops ? "bool" : "void");
+
+    public static IEnumerable<CsTypeDeclaration> Declarations(bool stops)
     {
         var item = Cs.TypeParameter("T");
         yield return Cs.Document(Emitter.Version).Interface(Source).Modifier("file").Generic("T")
@@ -26,7 +28,7 @@ internal static class SourceInterfaces
             .Method(Cs.Type("void"), Release).End()
             .End().Build().Types[0];
         yield return Cs.Document(Emitter.Version).Interface(Consumer).Modifier("file").Generic("T")
-            .Method(Cs.Type("void"), Accept).Parameter(item, "item").End()
+            .Method(AcceptResult(stops), Accept).Parameter(item, "item").End()
             .End().Build().Types[0];
     }
 }

@@ -1,6 +1,12 @@
 namespace LinqLite.Integration.Tests;
 
-internal sealed record GenericShape(string Name, string Chain, string Terminal, string Result, bool Second = false)
+internal sealed record GenericShape(
+    string Name,
+    string Chain,
+    string Terminal,
+    string Result,
+    bool Second = false,
+    string Argument = "")
 {
     public bool IsList => Terminal == "ToList";
 

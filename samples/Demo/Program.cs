@@ -105,6 +105,23 @@ Scenario[] scenarios =
     GenericSelectWhere.StringSelectWhereSum(words, len, x => x > 1),
     GenericSelectWhere.ListSelectWhereToList(list, twice, x => x > 2),
     GenericSelectWhere.StringSelectWhereToList(words, len, x => x > 1),
+    GenericTerminals.WhereCount(data, big, x => x > 4),
+    GenericTerminals.SelectAny(data, twice, Gt6),
+    GenericTerminals.SelectAll(data, twice, Gt6),
+    GenericTerminals.WhereSelectCount(data, big, twice, x => x > 6),
+    GenericTerminals.WhereSelectAny(data, IsBig, Twice, Gt6),
+    GenericTerminals.WhereSelectAll(data, big, twice, x => x > 4),
+    GenericTerminals.SelectSelectCount(data, twice, x => x > 6),
+    GenericTerminals.SelectSelectAny(data, Twice, Gt6),
+    GenericTerminals.SelectSelectAll(data, twice, x => x > 0),
+    GenericTerminals.SelectWhereCount(data, twice, big, x => x > 6),
+    GenericTerminals.SelectWhereAny(data, Twice, IsBig, Gt6),
+    GenericTerminals.SelectWhereAll(data, twice, big, x => x > 6),
+    GenericTerminals.ListWhereSelectCount(list, big, twice, x => x > 6),
+    GenericTerminals.ListSelectSelectAny(list, Twice, Gt6),
+    GenericTerminals.ListSelectWhereAll(list, twice, big, Gt6),
+    GenericTerminals.ListWhereAny(list, IsBig, Gt6),
+    GenericTerminals.StringWhereSelectCount(words, longer, w => w, w => w.Length > 1),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);

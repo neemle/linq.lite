@@ -43,6 +43,8 @@ internal sealed class ChainShape
 
     public bool IsGeneric => Parameters.Count > 0;
 
+    public bool Stops => Plan.Terminal.Kind is TerminalKind.AnyPredicate or TerminalKind.AllPredicate;
+
     public IEnumerable<string> ImplementedTexts => Implemented ?? DistinctElementTexts;
 
     public string ElementText(int position) =>

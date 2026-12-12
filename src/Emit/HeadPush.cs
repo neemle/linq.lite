@@ -60,7 +60,8 @@ internal static class HeadPush
                 TypeText.Parse(shape.SignatureText(shape.Stages)),
                 NodeFactory.Cast(Cs.Type("object"), Cs.Id(last)))
             : Cs.Id(last);
-        body.Add(Cs.Statement(Cs.Id(Sink).Member(SourceInterfaces.Accept).Call(pushed)));
+        var accept = Cs.Id(Sink).Member(SourceInterfaces.Accept).Call(pushed);
+        body.Add(shape.Stops ? Cs.If(Cs.Unary(CsOperator.Not, accept), Cs.Body(Cs.Return())) : Cs.Statement(accept));
         yield return FusedLoop.Over(shape, body);
     }
 }

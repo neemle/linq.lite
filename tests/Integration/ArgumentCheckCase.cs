@@ -73,7 +73,6 @@ internal sealed record ArgumentCheckCase(
         from terminal in Terminals
         where !generic || terminal != "Sum" || operators.Contains('S')
         let takes = terminal.EndsWith("Predicate", StringComparison.Ordinal)
-        where !generic || !takes
         from nullLink in Enumerable.Range(Root, operators.Length + (takes ? 2 : 1))
         from both in takes ? new[] { false, true } : [false]
         where !both || nullLink < operators.Length

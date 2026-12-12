@@ -116,6 +116,17 @@ public sealed class EmitterSupportTests
         { "SWSW", TerminalKind.Count },
         { "SWSW", TerminalKind.Sum },
         { "WSWSW", TerminalKind.ToList },
+        { "W", TerminalKind.CountPredicate },
+        { "W", TerminalKind.AnyPredicate },
+        { "WW", TerminalKind.AllPredicate },
+        { "S", TerminalKind.CountPredicate },
+        { "S", TerminalKind.AnyPredicate },
+        { "S", TerminalKind.AllPredicate },
+        { "WS", TerminalKind.CountPredicate },
+        { "SS", TerminalKind.AnyPredicate },
+        { "SW", TerminalKind.AllPredicate },
+        { "WSSW", TerminalKind.CountPredicate },
+        { "SWSW", TerminalKind.AnyPredicate },
     };
 
     [Theory]
@@ -265,24 +276,5 @@ public sealed class EmitterSupportTests
 
         Assert.Equal(RefusalReason.TerminalNotEmitted, checkResult.Refusal);
         Assert.Equal(1, checkResult.FailingLink);
-    }
-
-    [Theory]
-    [InlineData("W", TerminalKind.CountPredicate)]
-    [InlineData("WS", TerminalKind.CountPredicate)]
-    [InlineData("SS", TerminalKind.CountPredicate)]
-    [InlineData("W", TerminalKind.AnyPredicate)]
-    [InlineData("WS", TerminalKind.AllPredicate)]
-    public void AGenericPlanWithAPredicateTerminalIsRefusedAsNotEmittedAndEmitThrowsNotSupported(
-        string chain,
-        TerminalKind kind)
-    {
-        var plan = EmitterPlans.Generic(chain, kind);
-
-        var result = Emitter.Check(plan);
-
-        Assert.Equal(RefusalReason.TerminalNotEmitted, result.Refusal);
-        Assert.Equal(plan.Stages.Length, result.FailingLink);
-        Assert.Throws<NotSupportedException>(() => Emitter.Emit(plan));
     }
 }

@@ -100,6 +100,19 @@ public sealed class TerminalPredicateTests
     }
 
     [Theory]
+    [InlineData("int[]")]
+    [InlineData("List<int>")]
+    public void CountWithAPredicateAddsWithTheCheckedArithmeticOfTheReference(string root)
+    {
+        var value = TerminalPredicatePrograms.Value(root, 5);
+        var source = TerminalPredicatePrograms.Source(root, value, "a.Where(T.P).Select(T.F).TERMINAL(T.R)", "Count");
+
+        var text = Assert.Single(Harness.Run(source).GeneratedSources);
+
+        Assert.Contains("countPredicate = checked(countPredicate + 1);", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("Count")]
     [InlineData("Any")]
     [InlineData("All")]
