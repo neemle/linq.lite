@@ -70,24 +70,24 @@ public sealed class ChainPlanEqualityTests
     {
         ["Root"] = plan => plan with { Root = RootKind.List },
         ["ElementType"] = plan => plan with { ElementType = "long" },
-        ["TypeParameters.Count"] = plan => plan with { TypeParameters = [plan.TypeParameters[0], new TypeParameter("U")] },
+        ["TypeParameters.Count"] = plan => plan with { TypeParameters = [plan.TypeParameters[0], new("U")] },
         ["TypeParameter.Name"] = plan => plan with { TypeParameters = [plan.TypeParameters[0] with { Name = "U" }] },
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> StageVariations => new()
     {
         ["Stage.Operator"] = plan => WithStage(plan, stage => stage with { Operator = OperatorKind.Select }),
-        ["Stage.ArgumentType"] = plan => WithStage(plan, stage => stage with { ArgumentType = "global::System.Func<int, int>" }),
+        ["Stage.ArgumentType"] = plan => WithStage(plan, s => s with { ArgumentType = IntToInt }),
         ["Stage.ResultElementType"] = plan => WithStage(plan, stage => stage with { ResultElementType = "long" }),
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> LocationVariations => new()
     {
-        ["Stage.Location.Version"] = plan => WithStage(plan, stage => stage with { Location = stage.Location with { Version = 2 } }),
-        ["Stage.Location.Data"] = plan => WithStage(plan, stage => stage with { Location = stage.Location with { Data = "other" } }),
-        ["Stage.Location.Display"] = plan => WithStage(plan, stage => stage with { Location = Moved(stage.Location) }),
-        ["Terminal.Location.Version"] = plan => WithTerminal(plan, t => t with { Location = t.Location with { Version = 2 } }),
-        ["Terminal.Location.Data"] = plan => WithTerminal(plan, t => t with { Location = t.Location with { Data = "other" } }),
+        ["Stage.Location.Version"] = plan => WithStage(plan, s => s with { Location = Newer(s.Location) }),
+        ["Stage.Location.Data"] = plan => WithStage(plan, s => s with { Location = Other(s.Location) }),
+        ["Stage.Location.Display"] = plan => WithStage(plan, s => s with { Location = Moved(s.Location) }),
+        ["Terminal.Location.Version"] = plan => WithTerminal(plan, t => t with { Location = Newer(t.Location) }),
+        ["Terminal.Location.Data"] = plan => WithTerminal(plan, t => t with { Location = Other(t.Location) }),
         ["Terminal.Location.Display"] = plan => WithTerminal(plan, t => t with { Location = Moved(t.Location) }),
     };
 
@@ -103,6 +103,12 @@ public sealed class ChainPlanEqualityTests
         ["Terminal.Argument.Name"] = plan => WithArgument(plan, argument => argument with { Name = "other" }),
         ["Terminal.Argument.TypeText"] = plan => WithArgument(plan, argument => argument with { TypeText = "long" }),
     };
+
+    private const string IntToInt = "global::System.Func<int, int>";
+
+    private static Location Newer(Location location) => location with { Version = 2 };
+
+    private static Location Other(Location location) => location with { Data = "other" };
 
     private static Location Moved(Location location) => location with { Display = "Other.cs(1,1)" };
 
