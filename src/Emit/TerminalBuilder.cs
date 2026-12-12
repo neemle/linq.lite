@@ -73,7 +73,8 @@ internal static class TerminalBuilder
     private static IEnumerable<CsStatement> Body(ChainShape shape) => shape.Plan.Terminal.Kind switch
     {
         TerminalKind.ToList => ToListTerminal.Statements(shape),
-        TerminalKind.CountPredicate => PredicateTerminal.Statements(shape),
+        TerminalKind.CountPredicate or TerminalKind.AnyPredicate or TerminalKind.AllPredicate =>
+            PredicateTerminal.Statements(shape),
         _ => AccumulatingTerminal.Statements(shape),
     };
 }

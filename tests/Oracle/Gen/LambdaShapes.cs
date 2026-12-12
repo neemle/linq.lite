@@ -14,6 +14,8 @@ internal static class LambdaShapes
     private static readonly Dictionary<TerminalKind, string> TerminalPredicates = new()
     {
         [TerminalKind.CountPredicate] = "x > 0",
+        [TerminalKind.AnyPredicate] = "x > 4",
+        [TerminalKind.AllPredicate] = "x != 7",
     };
 
     public static string Text(OperatorKind op, int position, int occurrence, bool isNull) =>

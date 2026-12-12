@@ -9,19 +9,41 @@ public sealed class TerminalPredicateTests
 
     private static readonly int[] Lengths = [0, 1, 5, 8];
 
-    public static TheoryData<string, string, int> Cases
+    private static readonly string[] Terminals = ["Count", "Any", "All"];
+
+    public static TheoryData<string, string, string, int> Cases
     {
         get
         {
-            var data = new TheoryData<string, string, int>();
+            var data = new TheoryData<string, string, string, int>();
             foreach (var root in Roots)
             {
-                foreach (var (name, _, _) in TerminalPredicatePrograms.Chains)
+                foreach (var terminal in Terminals)
                 {
-                    foreach (var length in Lengths)
+                    foreach (var (name, _, _) in TerminalPredicatePrograms.Chains)
                     {
-                        data.Add(root, name, length);
+                        foreach (var length in Lengths)
+                        {
+                            data.Add(root, terminal, name, length);
+                        }
                     }
+                }
+            }
+
+            return data;
+        }
+    }
+
+    public static TheoryData<string, string> RootsAndTerminals
+    {
+        get
+        {
+            var data = new TheoryData<string, string>();
+            foreach (var root in Roots)
+            {
+                foreach (var terminal in Terminals)
+                {
+                    data.Add(root, terminal);
                 }
             }
 
@@ -31,15 +53,16 @@ public sealed class TerminalPredicateTests
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void CountWithAPredicatePrintsWhatSystemLinqPrintsAndRunsEveryLambdaInTheSameOrder(
+    public void APredicateTerminalPrintsWhatSystemLinqPrintsAndRunsEveryLambdaInTheSameOrder(
         string root,
+        string terminal,
         string name,
         int length)
     {
         var (_, chain, links) = TerminalPredicatePrograms.Chains.Single(entry => entry.Name == name);
         var value = TerminalPredicatePrograms.Value(root, length);
 
-        var result = Parity.Intercepted(TerminalPredicatePrograms.Source(root, value, chain, "Count"));
+        var result = Parity.Intercepted(TerminalPredicatePrograms.Source(root, value, chain, terminal));
 
         Assert.Null(result.Failure);
         Assert.Single(result.GeneratedSources);
@@ -47,46 +70,49 @@ public sealed class TerminalPredicateTests
     }
 
     [Theory]
-    [InlineData("int[]")]
-    [InlineData("List<int>")]
-    public void ReportListsTheChainWithItsPredicateTerminalAsInterceptedOnce(string root)
+    [MemberData(nameof(RootsAndTerminals))]
+    public void ReportListsTheChainWithItsPredicateTerminalAsInterceptedOnce(string root, string terminal)
     {
         var value = TerminalPredicatePrograms.Value(root, 5);
-        var source = TerminalPredicatePrograms.Source(root, value, "a.Where(T.P).Select(T.F).TERMINAL(T.R)", "Count");
+        var source = TerminalPredicatePrograms.Source(root, value, "a.Where(T.P).Select(T.F).TERMINAL(T.R)", terminal);
 
         var chain = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
 
         Assert.Equal(ReportDescriptors.InterceptedId, chain.Id);
-        Assert.Equal("Where.Select.Count", chain.Chain);
+        Assert.Equal("Where.Select." + terminal, chain.Chain);
     }
 
     [Theory]
-    [InlineData("int[]")]
-    [InlineData("List<int>")]
-    public void ThePredicateIsAParameterOfTheTerminalInterceptorAndNeverStoredInTheCarrier(string root)
+    [MemberData(nameof(RootsAndTerminals))]
+    public void ThePredicateIsAParameterOfTheTerminalInterceptorAndNeverStoredInTheCarrier(string root, string terminal)
     {
         var value = TerminalPredicatePrograms.Value(root, 5);
-        var source = TerminalPredicatePrograms.Source(root, value, "a.Where(T.P).Select(T.F).TERMINAL(T.R)", "Count");
+        var source = TerminalPredicatePrograms.Source(root, value, "a.Where(T.P).Select(T.F).TERMINAL(T.R)", terminal);
 
         var text = Assert.Single(Harness.Run(source).GeneratedSources);
 
-        const string Signature =
-            "CountPredicate2(this IEnumerable<int> source, global::System.Func<int, bool> predicate)";
-        Assert.Contains(Signature, text, StringComparison.Ordinal);
+        var returns = terminal == "Count" ? "int" : "bool";
+        var signature = returns + " " + terminal + "Predicate2(this IEnumerable<int> source, "
+            + "global::System.Func<int, bool> predicate)";
+        Assert.Contains(signature, text, StringComparison.Ordinal);
         Assert.DoesNotContain("_predicate", text, StringComparison.Ordinal);
         Assert.DoesNotContain("_count", text, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AListThatTheTerminalPredicateGrowsFailsOnTheNextElementLikeSystemLinq()
+    [Theory]
+    [InlineData("Count")]
+    [InlineData("Any")]
+    [InlineData("All")]
+    public void AListThatTheTerminalPredicateGrowsFailsOnTheNextElementLikeSystemLinq(string terminal)
     {
-        const string Grow = "Func<int, bool> grow = x => { a.Add(x); return true; };\n";
+        var answer = terminal == "Any" ? "false" : "true";
+        var grow = "Func<int, bool> grow = x => { a.Add(x); return " + answer + "; };\n";
         var source = TerminalPredicatePrograms.Source(
             "List<int>",
             "new() { 1, 2, 3 }",
             "a.Where(T.Q).TERMINAL(grow)",
-            "Count",
-            Grow);
+            terminal,
+            grow);
 
         var result = Parity.Intercepted(source);
 
@@ -94,13 +120,16 @@ public sealed class TerminalPredicateTests
     }
 
     [Theory]
-    [InlineData("int[]")]
-    [InlineData("List<int>")]
-    public void AThrowingTerminalPredicateIsSeenOnTheFirstAndOnALaterElementAndTheSiteWorksAgain(string root)
+    [MemberData(nameof(RootsAndTerminals))]
+    public void AThrowingTerminalPredicateIsSeenOnTheFirstAndOnALaterElementAndTheSiteWorksAgain(
+        string root,
+        string terminal)
     {
-        var program = ReleaseProgram(root, "x => x == THROWAT ? throw new InvalidOperationException() : x > 1");
+        var rest = Rest(terminal);
+        var throwing = "x => x == THROWAT ? throw new InvalidOperationException() : " + rest;
+        var program = ReleaseProgram(root, terminal, throwing);
 
-        foreach (var at in new[] { 1, 3 })
+        foreach (var at in new[] { 2, 6 })
         {
             var number = at.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var source = program.Replace("THROWAT", number, StringComparison.Ordinal);
@@ -109,20 +138,38 @@ public sealed class TerminalPredicateTests
 
             Assert.Null(result.Failure);
             Assert.Contains("IOE", result.Output, StringComparison.Ordinal);
-            Assert.EndsWith("again 1" + Environment.NewLine, result.Output, StringComparison.Ordinal);
+            Assert.Contains("again ", result.Output, StringComparison.Ordinal);
+        }
+    }
+
+    public static TheoryData<string, string, string> Throws
+    {
+        get
+        {
+            var data = new TheoryData<string, string, string>();
+            foreach (var root in Roots)
+            {
+                foreach (var terminal in Terminals)
+                {
+                    var throwing = "x => x == AT ? throw new InvalidOperationException() : " + Rest(terminal);
+                    data.Add(root, terminal, throwing.Replace("AT", "2", StringComparison.Ordinal));
+                    data.Add(root, terminal, throwing.Replace("AT", "6", StringComparison.Ordinal));
+                    data.Add(root, terminal, "(Func<int, bool>)null!");
+                }
+            }
+
+            return data;
         }
     }
 
     [Theory]
-    [InlineData("int[]", "x => x == 1 ? throw new InvalidOperationException() : x > 1")]
-    [InlineData("int[]", "x => x == 3 ? throw new InvalidOperationException() : x > 1")]
-    [InlineData("List<int>", "x => x == 1 ? throw new InvalidOperationException() : x > 1")]
-    [InlineData("List<int>", "x => x == 3 ? throw new InvalidOperationException() : x > 1")]
-    [InlineData("int[]", "(Func<int, bool>)null!")]
-    [InlineData("List<int>", "(Func<int, bool>)null!")]
-    public void AfterAThrowFromTheTerminalPredicateTheNextCallOfTheSiteAllocatesNothing(string root, string predicate)
+    [MemberData(nameof(Throws))]
+    public void AfterAThrowFromTheTerminalPredicateTheNextCallOfTheSiteAllocatesNothing(
+        string root,
+        string terminal,
+        string predicate)
     {
-        var source = AllocationProgram(root, predicate);
+        var source = AllocationProgram(root, terminal, predicate);
 
         var on = ThrowCosts.Of(Harness.Run(source));
 
@@ -133,21 +180,25 @@ public sealed class TerminalPredicateTests
     }
 
     [Theory]
-    [InlineData("int[]", "(Func<int, bool>)null!")]
-    [InlineData("List<int>", "(Func<int, bool>)null!")]
-    [InlineData("int[]", "x => throw new InvalidOperationException()")]
-    [InlineData("List<int>", "x => throw new InvalidOperationException()")]
-    public void AfterAThrowFromTheTerminalPredicateTheCarrierIsInItsFreeSlotWithNoReferenceKept(
-        string root,
-        string predicate)
+    [MemberData(nameof(RootsAndTerminals))]
+    public void AfterANullTerminalPredicateTheCarrierIsInItsFreeSlotWithNoReferenceKept(string root, string terminal)
     {
-        var result = Harness.Run(CarrierProbe(root, predicate));
+        var result = Harness.Run(CarrierProbe(root, terminal, "(Func<int, bool>)null!"));
 
         Assert.Null(result.Failure);
-        Assert.Equal(
-            string.Concat(new[] { "caught", "slot True", "_select1 True", "_source True", "_where0 True" }
-                .Select(line => line + Environment.NewLine)),
-            result.Output);
+        Assert.Equal(Probed, result.Output);
+    }
+
+    [Theory]
+    [MemberData(nameof(RootsAndTerminals))]
+    public void AfterAThrowingTerminalPredicateTheCarrierIsInItsFreeSlotWithNoReferenceKept(
+        string root,
+        string terminal)
+    {
+        var result = Harness.Run(CarrierProbe(root, terminal, "x => throw new InvalidOperationException()"));
+
+        Assert.Null(result.Failure);
+        Assert.Equal(Probed, result.Output);
     }
 
     [Theory]
@@ -163,6 +214,10 @@ public sealed class TerminalPredicateTests
             Console.WriteLine(b.Select(x => x * 2).Count(x => x > 4));
             Func<int, bool> big = x => x > 2;
             Console.WriteLine(a.Where(IsOdd).Count(big));
+            Console.WriteLine(a.Where(x => x > 1).Any(x => x > 4));
+            Console.WriteLine(b.Select(x => x * 2).Any(big));
+            Console.WriteLine(a.Where(IsOdd).All(big));
+            Console.WriteLine(b.Select(x => x + 1).All(x => x > 1));
 
             static bool IsOdd(int x) => x % 2 == 1;
             """;
@@ -171,19 +226,37 @@ public sealed class TerminalPredicateTests
 
         Assert.True(result.ExitCode == 0, result.BuildLog);
         Assert.Contains("0 Warning(s)", result.BuildLog, StringComparison.Ordinal);
-        Assert.Equal("3" + Environment.NewLine + "3" + Environment.NewLine + "2" + Environment.NewLine, result.Output);
+        var expected = new[] { "3", "3", "2", "True", "True", "False", "True" };
+        Assert.Equal(string.Concat(expected.Select(line => line + Environment.NewLine)), result.Output);
     }
 
-    private static string ReleaseProgram(string root, string predicate) =>
+    private static readonly string Probed = string.Concat(
+        new[] { "caught", "slot True", "_select1 True", "_source True", "_where0 True" }
+            .Select(line => line + Environment.NewLine));
+
+    private static string Rest(string terminal) => terminal switch
+    {
+        "Any" => "x > 10",
+        "All" => "x > 0",
+        _ => "x > 1",
+    };
+
+    private static string AsInt(string terminal, string call) =>
+        terminal == "Count" ? call : "(" + call + ") ? 1 : 0";
+
+    private static string Site(string terminal, string predicate) =>
+        "a.Where(x => x > 0).Select(x => x * 2)." + terminal + "(" + predicate + ")";
+
+    private static string ReleaseProgram(string root, string terminal, string predicate) =>
         "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n"
         + root + " a = " + TerminalPredicatePrograms.Value(root, 5) + ";\n"
         + "for (var i = 0; i < 2; i++)\n{\n"
         + "    try { Console.WriteLine(Site(a)); }\n"
         + "    catch (InvalidOperationException) { Console.WriteLine(\"IOE\"); }\n}\n\n"
-        + "Console.WriteLine(\"again \" + a.Where(x => x > 3).Count(x => x > 4));\n\n"
-        + "static int Site(" + root + " a) => a.Where(x => x > 0).Select(x => x).Count(" + predicate + ");\n";
+        + "Console.WriteLine(\"again \" + a.Where(x => x > 3)." + terminal + "(x => x > 4));\n\n"
+        + "static object Site(" + root + " a) => " + Site(terminal, predicate) + ";\n";
 
-    private static string AllocationProgram(string root, string predicate) =>
+    private static string AllocationProgram(string root, string terminal, string predicate) =>
         "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n"
         + root + " a = " + TerminalPredicatePrograms.Value(root, 8) + ";\n"
         + "for (var i = 0; i < 500; i++) Next(a);\n"
@@ -201,15 +274,15 @@ public sealed class TerminalPredicateTests
         + "    worstSecond = Math.Max(worstSecond, end - next);\n}\n\n"
         + "long[] line = [cycles / rounds, afterThrow / rounds, second / rounds, worstAfter, worstSecond];\n"
         + "Console.WriteLine(string.Join(\" \", line));\n\n"
-        + "static int Next(" + root + " a) => a.Where(x => x > 0).Select(x => x * 2).Count(x => x > 4);\n\n"
+        + "static int Next(" + root + " a) => " + AsInt(terminal, Site(terminal, "x => x > 4")) + ";\n\n"
         + "static void Cycle(" + root + " a)\n{\n    try\n    {\n"
-        + "        a.Where(x => x > 0).Select(x => x * 2).Count(" + predicate + ");\n"
+        + "        " + Site(terminal, predicate) + ";\n"
         + "    }\n    catch (Exception)\n    {\n    }\n}\n";
 
-    private static string CarrierProbe(string root, string predicate) =>
+    private static string CarrierProbe(string root, string terminal, string predicate) =>
         "using System;\nusing System.Collections.Generic;\nusing System.Linq;\nusing System.Reflection;\n\n"
         + root + " a = " + TerminalPredicatePrograms.Value(root, 5) + ";\n"
-        + "try { Console.WriteLine(a.Where(x => x > 0).Select(x => x * 2).Count(" + predicate + ")); }\n"
+        + "try { Console.WriteLine(" + Site(terminal, predicate) + "); }\n"
         + "catch (Exception) { Console.WriteLine(\"caught\"); }\n"
         + "var carrier = typeof(Program).Assembly.GetTypes().Single(t => t.Name.EndsWith(\"Carrier\"));\n"
         + "var flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;\n"

@@ -108,6 +108,8 @@ internal static class Support
 
             public static string Show(int value) => FormattableString.Invariant($"{value}");
 
+            public static string Show(bool value) => value ? "true" : "false";
+
             public static string Show(List<int> value) => "[" + string.Join(",", value.ConvertAll(Show)) + "]";
 
             public static string Show(int[] value) => "[" + string.Join(",", Array.ConvertAll(value, Show)) + "]";

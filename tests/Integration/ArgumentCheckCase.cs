@@ -17,7 +17,8 @@ internal sealed record ArgumentCheckCase(
 
     public static readonly string[] OperatorLists = ["W", "S", "WS", "WW", "SS", "WSS", "SW", "SWS", "WSW", "SWW"];
 
-    public static readonly string[] Terminals = ["Count", "Sum", "ToList", "CountPredicate"];
+    public static readonly string[] Terminals =
+        ["Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate"];
 
     public int Links => Operators.Length;
 
@@ -71,8 +72,8 @@ internal sealed record ArgumentCheckCase(
         from operators in lists
         from terminal in Terminals
         where !generic || terminal != "Sum" || operators.Contains('S')
-        where !generic || terminal != "CountPredicate"
         let takes = terminal.EndsWith("Predicate", StringComparison.Ordinal)
+        where !generic || !takes
         from nullLink in Enumerable.Range(Root, operators.Length + (takes ? 2 : 1))
         from both in takes ? new[] { false, true } : [false]
         where !both || nullLink < operators.Length

@@ -59,6 +59,8 @@ internal static class PlanSupport
         TerminalEmission.FusedToList => true,
         TerminalEmission.FusedCountPredicate =>
             HasPredicate(plan) && IsInt(plan.Terminal.ResultType) && !IsGeneric(plan),
+        TerminalEmission.FusedAnyPredicate or TerminalEmission.FusedAllPredicate =>
+            HasPredicate(plan) && IsBool(plan.Terminal.ResultType) && !IsGeneric(plan),
         _ => false,
     };
 
@@ -94,6 +96,8 @@ internal static class PlanSupport
     }
 
     private static string LastElement(ChainPlan plan) => plan.Stages.Length == 0 ? plan.ElementType : plan.Stages[^1].ResultElementType;
+
+    private static bool IsBool(string type) => type is "bool" or "global::System.Boolean";
 
     private static bool IsInt(string type) => type is "int" or "global::System.Int32";
 }

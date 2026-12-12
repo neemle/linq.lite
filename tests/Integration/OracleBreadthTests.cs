@@ -9,7 +9,8 @@ public sealed class OracleBreadthTests
 {
     private static readonly OracleProgram Program = OracleProgram.Build();
 
-    private static readonly string[] Terminals = ["Count", "Sum", "ToList", "CountPredicate"];
+    private static readonly string[] Terminals =
+        ["Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate"];
 
     private static string Method(string terminal) =>
         terminal.Replace("Predicate", string.Empty, StringComparison.Ordinal);
@@ -33,6 +34,7 @@ public sealed class OracleBreadthTests
         "Where.Select.Select.ToList", "Where.Select.Where.ToList", "Select.Where.Where.ToList",
         "Select.Where.Select.ToList", "Select.Where.Select.Count", "Select.Where.Select.Sum",
         "Select.Where.Select.Select.ToList", "Select.Where.Select.Where.ToList", "Select.Where.Select.CountPredicate",
+        "Select.Where.Select.AnyPredicate", "Select.Where.Select.AllPredicate",
     ];
 
     private static IEnumerable<string> ShapesOf(string family) => Program.Source

@@ -15,6 +15,8 @@ public sealed class EmitterSupportTests
                 data.Add(chain, TerminalKind.Count);
                 data.Add(chain, TerminalKind.Sum);
                 data.Add(chain, TerminalKind.CountPredicate);
+                data.Add(chain, TerminalKind.AnyPredicate);
+                data.Add(chain, TerminalKind.AllPredicate);
             }
 
             return data;
@@ -222,10 +224,13 @@ public sealed class EmitterSupportTests
         Assert.Equal(1, result.FailingLink);
     }
 
-    [Fact]
-    public void APredicateTerminalWithoutItsArgumentIsRefusedAtTheTerminal()
+    [Theory]
+    [InlineData(TerminalKind.CountPredicate)]
+    [InlineData(TerminalKind.AnyPredicate)]
+    [InlineData(TerminalKind.AllPredicate)]
+    public void APredicateTerminalWithoutItsArgumentIsRefusedAtTheTerminal(TerminalKind kind)
     {
-        var plan = EmitterPlans.Build("W", TerminalKind.CountPredicate);
+        var plan = EmitterPlans.Build("W", kind);
 
         var result = Emitter.Check(plan with { Terminal = plan.Terminal with { Arguments = [] } });
 
@@ -247,24 +252,32 @@ public sealed class EmitterSupportTests
         Assert.Equal(1, result.FailingLink);
     }
 
-    [Fact]
-    public void APredicateCountWithAResultOtherThanIntIsRefusedAtTheTerminal()
+    [Theory]
+    [InlineData(TerminalKind.CountPredicate, "long")]
+    [InlineData(TerminalKind.CountPredicate, "bool")]
+    [InlineData(TerminalKind.AnyPredicate, "int")]
+    [InlineData(TerminalKind.AllPredicate, "long")]
+    public void APredicateTerminalWithAResultOfAnotherTypeIsRefusedAtTheTerminal(TerminalKind kind, string result)
     {
-        var plan = EmitterPlans.Build("W", TerminalKind.CountPredicate);
+        var plan = EmitterPlans.Build("W", kind);
 
-        var result = Emitter.Check(plan with { Terminal = plan.Terminal with { ResultType = "long" } });
+        var checkResult = Emitter.Check(plan with { Terminal = plan.Terminal with { ResultType = result } });
 
-        Assert.Equal(RefusalReason.TerminalNotEmitted, result.Refusal);
-        Assert.Equal(1, result.FailingLink);
+        Assert.Equal(RefusalReason.TerminalNotEmitted, checkResult.Refusal);
+        Assert.Equal(1, checkResult.FailingLink);
     }
 
     [Theory]
-    [InlineData("W")]
-    [InlineData("WS")]
-    [InlineData("SS")]
-    public void AGenericPlanWithAPredicateTerminalIsRefusedAsNotEmittedAndEmitThrowsNotSupported(string chain)
+    [InlineData("W", TerminalKind.CountPredicate)]
+    [InlineData("WS", TerminalKind.CountPredicate)]
+    [InlineData("SS", TerminalKind.CountPredicate)]
+    [InlineData("W", TerminalKind.AnyPredicate)]
+    [InlineData("WS", TerminalKind.AllPredicate)]
+    public void AGenericPlanWithAPredicateTerminalIsRefusedAsNotEmittedAndEmitThrowsNotSupported(
+        string chain,
+        TerminalKind kind)
     {
-        var plan = EmitterPlans.Generic(chain, TerminalKind.CountPredicate);
+        var plan = EmitterPlans.Generic(chain, kind);
 
         var result = Emitter.Check(plan);
 

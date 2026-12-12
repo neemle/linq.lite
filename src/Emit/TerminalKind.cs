@@ -6,4 +6,6 @@ public enum TerminalKind
     Sum,
     ToList,
     CountPredicate,
+    AnyPredicate,
+    AllPredicate,
 }

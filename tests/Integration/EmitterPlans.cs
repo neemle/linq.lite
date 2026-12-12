@@ -25,7 +25,8 @@ internal static class EmitterPlans
             element = result;
         }
 
-        var resultType = terminal == TerminalKind.ToList ? "global::System.Collections.Generic.List<" + element + ">" : "int";
+        var list = "global::System.Collections.Generic.List<" + element + ">";
+        var resultType = terminal == TerminalKind.ToList ? list : TerminalForms.ReturnsBool(terminal) ? "bool" : "int";
         var closed = new Terminal(terminal, resultType, At(stages.Count), Arguments(terminal, element));
         return new ChainPlan(RootKind.Array, "int", [.. stages], closed, []);
     }
@@ -53,7 +54,7 @@ internal static class EmitterPlans
 
         var last = stages.Count == 0 ? names[0] : stages[^1].ResultElementType;
         var list = "global::System.Collections.Generic.List<" + last + ">";
-        var resultType = terminal == TerminalKind.ToList ? list : "int";
+        var resultType = terminal == TerminalKind.ToList ? list : TerminalForms.ReturnsBool(terminal) ? "bool" : "int";
         return new ChainPlan(
             RootKind.Array,
             "T",
