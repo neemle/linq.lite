@@ -6,4 +6,6 @@ public enum TerminalEmission
     FusedSum,
     FusedToList,
     FusedCountPredicate,
+    FusedAnyPredicate,
+    FusedAllPredicate,
 }

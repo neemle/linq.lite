@@ -5,7 +5,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class CallShapeTests
 {
-    private static readonly string[] Terminals = ["Count", "Sum", "CountPredicate"];
+    private static readonly string[] Terminals = ["Count", "Sum", "CountPredicate", "AnyPredicate", "AllPredicate"];
 
     public static TheoryData<string, bool, string, int> Cases
     {

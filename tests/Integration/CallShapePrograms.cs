@@ -64,11 +64,14 @@ internal static class CallShapePrograms
         + " a, Func<int, bool> pp, Func<int, int> ff, int bias)\n"
         + "    {\n"
         + (shape.Prelude.Length > 0 ? Indented(shape.Prelude, "        ") + "\n" : string.Empty)
-        + "        return " + Chain(shape, "a", "WS") + TerminalCall(shape, terminal) + ";\n"
+        + "        return " + Returned(Chain(shape, "a", "WS") + TerminalCall(shape, terminal), terminal) + ";\n"
         + "    }\n}\n";
 
     public static string LinkName(string terminal) =>
         terminal.EndsWith("Predicate", StringComparison.Ordinal) ? terminal[..^"Predicate".Length] : terminal;
+
+    private static string Returned(string call, string terminal) =>
+        terminal is "AnyPredicate" or "AllPredicate" ? "(" + call + ") ? 1 : 0" : call;
 
     private static string TerminalCall(CallShape shape, string terminal) =>
         "." + LinkName(terminal) + "(" + (LinkName(terminal) == terminal ? string.Empty : shape.Where) + ")";

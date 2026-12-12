@@ -5,7 +5,8 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleCoverageTests
 {
-    private static readonly string[] Terminals = ["Count", "Sum", "ToList"];
+    private static readonly string[] Terminals =
+        ["Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate"];
 
     [Fact]
     public void NoEmitterBranchIsLeftWithoutACorpusEntry()

@@ -115,8 +115,12 @@ internal static class Scenarios
 
     private static string Quote(ChainSpec chain) => "\"" + chain.Id + "\"";
 
-    private static string ResultType(Shape shape) =>
-        shape.Terminal == TerminalKind.ToList ? "List<" + shape.At(shape.Operators.Count).Type + ">" : "int";
+    private static string ResultType(Shape shape) => shape.Terminal switch
+    {
+        TerminalKind.ToList => "List<" + shape.At(shape.Operators.Count).Type + ">",
+        TerminalKind.AnyPredicate or TerminalKind.AllPredicate => "bool",
+        _ => "int",
+    };
 
     private static string InnerSource(RootKind root) =>
         root == RootKind.Array ? "new int[] { x % 3, 2, 5 }" : "new List<int> { x % 3, 2, 5 }";

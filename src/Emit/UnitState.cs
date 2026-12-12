@@ -49,6 +49,8 @@ public sealed class UnitState
         TerminalKind.Sum => TerminalEmission.FusedSum,
         TerminalKind.ToList => TerminalEmission.FusedToList,
         TerminalKind.CountPredicate => TerminalEmission.FusedCountPredicate,
+        TerminalKind.AnyPredicate => TerminalEmission.FusedAnyPredicate,
+        TerminalKind.AllPredicate => TerminalEmission.FusedAllPredicate,
         _ => null,
     };
 }

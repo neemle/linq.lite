@@ -80,7 +80,9 @@ public sealed class OracleOutcomeTests
             var first = row.Operators.Length > 0 && row.Operators[0] == operatorName;
 
             var bare = row.Operators.Length == 0 && row.Entry == "throwPredicate" && TakesPredicate(row);
-            Assert.True(first == (row.Segments[0] == Invalid) || row.Inner.Contains(operatorName) || bare, row.Id);
+            var early = row.Terminal is "AnyPredicate" or "AllPredicate";
+            var thrown = first == (row.Segments[0] == Invalid) || row.Inner.Contains(operatorName) || bare;
+            Assert.True(early || thrown, row.Id);
             Assert.All(row.Segments.Skip(1), segment => Assert.NotEqual(Invalid, segment));
             var held = row.Operators.Concat(row.Inner).Contains(operatorName);
             Assert.True(held || bare || !row.Segments.Contains(Invalid), row.Id);
@@ -95,7 +97,8 @@ public sealed class OracleOutcomeTests
         Assert.NotEmpty(rows);
         foreach (var row in rows.Where(row => row.Family is "Length3" or "Length4" or "Length5" or "Bare"))
         {
-            var reached = TakesPredicate(row) && row.Operators.All(op => op == "Select");
+            var first = row.Entry == "throwTerminal" || row.Terminal == "CountPredicate";
+            var reached = first && TakesPredicate(row) && row.Operators.All(op => op == "Select");
             Assert.True(!reached || row.Segments[0] == Invalid, row.Id);
         }
 

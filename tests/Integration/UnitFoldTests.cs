@@ -129,6 +129,10 @@ public sealed class UnitFoldTests
     [InlineData(RootKind.List, TerminalKind.ToList)]
     [InlineData(RootKind.Array, TerminalKind.CountPredicate)]
     [InlineData(RootKind.List, TerminalKind.CountPredicate)]
+    [InlineData(RootKind.Array, TerminalKind.AnyPredicate)]
+    [InlineData(RootKind.List, TerminalKind.AnyPredicate)]
+    [InlineData(RootKind.Array, TerminalKind.AllPredicate)]
+    [InlineData(RootKind.List, TerminalKind.AllPredicate)]
     public void TerminalOnTheBareRootIsTheFailingLink(RootKind root, TerminalKind terminal)
     {
         var result = UnitTable.Fold(root, [], terminal);
@@ -221,6 +225,8 @@ public sealed class UnitFoldTests
                     TerminalEmission.FusedSum,
                     TerminalEmission.FusedToList,
                     TerminalEmission.FusedCountPredicate,
+                    TerminalEmission.FusedAnyPredicate,
+                    TerminalEmission.FusedAllPredicate,
                 ],
                 emissions.Select(e => e!.Value));
             Assert.Equal(emissions.Count, emissions.Distinct().Count());
