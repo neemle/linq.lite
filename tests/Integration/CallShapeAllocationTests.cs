@@ -4,7 +4,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class CallShapeAllocationTests
 {
-    private static readonly string[] Terminals = ["Count", "Sum"];
+    private static readonly string[] Terminals = ["Count", "Sum", "CountPredicate"];
 
     public static TheoryData<string, bool, string> Zero => Cases(zero: true);
 

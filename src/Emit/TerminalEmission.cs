@@ -5,4 +5,5 @@ public enum TerminalEmission
     FusedCount,
     FusedSum,
     FusedToList,
+    FusedCountPredicate,
 }

@@ -26,7 +26,8 @@ internal static class EmitterPlans
         }
 
         var resultType = terminal == TerminalKind.ToList ? "global::System.Collections.Generic.List<" + element + ">" : "int";
-        return new ChainPlan(RootKind.Array, "int", [.. stages], new Terminal(terminal, resultType, At(stages.Count)), []);
+        var closed = new Terminal(terminal, resultType, At(stages.Count), Arguments(terminal, element));
+        return new ChainPlan(RootKind.Array, "int", [.. stages], closed, []);
     }
 
     public static ChainPlan Generic(string chain, TerminalKind terminal = TerminalKind.Count)
@@ -57,9 +58,14 @@ internal static class EmitterPlans
             RootKind.Array,
             "T",
             [.. stages],
-            new Terminal(terminal, resultType, At(stages.Count)),
+            new Terminal(terminal, resultType, At(stages.Count), Arguments(terminal, last)),
             [.. names.Take(used + 1).Select(name => new TypeParameter(name))]);
     }
+
+    public static EquatableArray<TerminalArgument> Arguments(TerminalKind terminal, string element) =>
+        TerminalForms.TakesPredicate(terminal)
+            ? [new TerminalArgument("predicate", "global::System.Func<" + element + ", bool>")]
+            : [];
 
     private static Stage GenericStage(OperatorKind kind, string element, string returned, string result, int index) =>
         new(kind, "global::System.Func<" + element + ", " + returned + ">", result, At(index));

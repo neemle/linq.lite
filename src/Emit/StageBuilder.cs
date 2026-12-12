@@ -83,7 +83,7 @@ internal static class StageBuilder
         var owner = shape.Owner(stage);
         var chain = Cs.Id(Chain);
         yield return Cs.Local(owner.Carrier, Chain, NodeFactory.Cast(owner.Carrier, Cs.Id("source")));
-        yield return ReleasingNullCheck(owner, chain, argument);
+        yield return ArgumentChecks.Releasing(owner, chain, argument);
         yield return Store(owner, stage, argument);
         yield return Cs.Return(chain);
     }
@@ -93,7 +93,7 @@ internal static class StageBuilder
         var source = Cs.Id(Prefix);
         var chain = Cs.Id(Chain);
         yield return Cs.Local(prefix.Carrier, Prefix, NodeFactory.Cast(prefix.Carrier, Cs.Id("source")));
-        yield return ReleasingNullCheck(prefix, source, argument);
+        yield return ArgumentChecks.Releasing(prefix, source, argument);
         foreach (var statement in Acquire(shape))
         {
             yield return statement;
@@ -130,11 +130,6 @@ internal static class StageBuilder
             : Cs.Id(argument);
         return Cs.Statement(Cs.Assign(Cs.Id(Chain).Member(shape.Field(stage)), value));
     }
-
-    private static CsStatement ReleasingNullCheck(ChainShape shape, CsExpression chain, string name) =>
-        Cs.If(
-            Cs.Binary(CsOperator.Equal, Cs.Id(name), Cs.Literal(null)),
-            Cs.Body([.. CarrierRelease.Statements(shape, chain), Cs.Throw(NodeFactory.New(Cs.Type("ArgumentNullException"), Cs.Literal(name)))]));
 
     private static CsStatement NullCheck(string name) =>
         Cs.Statement(Cs.Id("ArgumentNullException").Member("ThrowIfNull").Call(Cs.Id(name)));

@@ -13,20 +13,30 @@ internal static class Support
 
             private static int? selectorThrowsOn;
 
+            private static int? terminalThrowsAt;
+
+            private static int terminalCalls;
+
             public static int Round;
 
-            public static void Reset(int? predicateThrowsOn = null, int? selectorThrowsOn = null)
+            public static void Reset(
+                int? predicateThrowsOn = null,
+                int? selectorThrowsOn = null,
+                int? terminalThrowsAt = null)
             {
                 Calls.Clear();
                 Round = 0;
+                terminalCalls = 0;
                 Trace.predicateThrowsOn = predicateThrowsOn;
                 Trace.selectorThrowsOn = selectorThrowsOn;
+                Trace.terminalThrowsAt = terminalThrowsAt;
             }
 
             public static void Disarm()
             {
                 predicateThrowsOn = null;
                 selectorThrowsOn = null;
+                terminalThrowsAt = null;
             }
 
             public static int[]? NullArray() => null;
@@ -41,6 +51,25 @@ internal static class Support
             {
                 Calls.Add(FormattableString.Invariant($"{tag}({x})"));
                 return x == predicateThrowsOn ? throw new InvalidOperationException() : answer;
+            }
+
+            public static bool PredT(string tag, int x, bool answer)
+            {
+                Calls.Add(FormattableString.Invariant($"{tag}({x})"));
+                return Terminal(x, answer);
+            }
+
+            public static bool PredKT(string tag, string shown, int key, bool answer)
+            {
+                Calls.Add(tag + "(" + shown + ")");
+                return Terminal(key, answer);
+            }
+
+            private static bool Terminal(int key, bool answer)
+            {
+                terminalCalls++;
+                var armed = key == predicateThrowsOn || terminalCalls == terminalThrowsAt;
+                return armed ? throw new InvalidOperationException() : answer;
             }
 
             public static int Map(string tag, int x, int answer)
@@ -145,7 +174,9 @@ internal static class Support
                 TSource source,
                 int? predicateThrowsOn = null,
                 int? selectorThrowsOn = null,
-                NullArg nulls = NullArg.None) => new(id, source, predicateThrowsOn, selectorThrowsOn, nulls);
+                NullArg nulls = NullArg.None,
+                int? terminalThrowsAt = null) =>
+                new(id, source, predicateThrowsOn, selectorThrowsOn, nulls, terminalThrowsAt);
 
             public static TDelegate Nulled<TDelegate>(bool isNull, TDelegate lambda)
                 where TDelegate : class => isNull ? null! : lambda;
@@ -206,6 +237,7 @@ internal static class Support
             None,
             Where,
             Select,
+            Terminal,
         }
 
         internal sealed record Row<TSource>(
@@ -213,11 +245,14 @@ internal static class Support
             TSource Source,
             int? PredicateThrowsOn,
             int? SelectorThrowsOn,
-            NullArg Nulls)
+            NullArg Nulls,
+            int? TerminalThrowsAt)
         {
             public bool NullsWhere => Nulls == NullArg.Where;
 
             public bool NullsSelect => Nulls == NullArg.Select;
+
+            public bool NullsTerminal => Nulls == NullArg.Terminal;
         }
 
         internal sealed record Outcome(string Record, Func<string>? Keep, string? Shown);

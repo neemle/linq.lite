@@ -9,7 +9,10 @@ public sealed class OracleBreadthTests
 {
     private static readonly OracleProgram Program = OracleProgram.Build();
 
-    private static readonly string[] Terminals = ["Count", "Sum", "ToList"];
+    private static readonly string[] Terminals = ["Count", "Sum", "ToList", "CountPredicate"];
+
+    private static string Method(string terminal) =>
+        terminal.Replace("Predicate", string.Empty, StringComparison.Ordinal);
 
     private static IEnumerable<string> Sequences(int length)
     {
@@ -29,7 +32,7 @@ public sealed class OracleBreadthTests
     [
         "Where.Select.Select.ToList", "Where.Select.Where.ToList", "Select.Where.Where.ToList",
         "Select.Where.Select.ToList", "Select.Where.Select.Count", "Select.Where.Select.Sum",
-        "Select.Where.Select.Select.ToList", "Select.Where.Select.Where.ToList",
+        "Select.Where.Select.Select.ToList", "Select.Where.Select.Where.ToList", "Select.Where.Select.CountPredicate",
     ];
 
     private static IEnumerable<string> ShapesOf(string family) => Program.Source
@@ -44,9 +47,13 @@ public sealed class OracleBreadthTests
     [Fact]
     public void TheModeLinesNameTheFamilyAllOfItsShapesAndWhetherItIsExhaustiveOrAFixedSet()
     {
-        Assert.Contains("mode: Length3 all 36 of 36 (exhaustive)", Program.Modes);
-        Assert.Contains("mode: Length4 all 92 of 92 (exhaustive)", Program.Modes);
-        Assert.Contains("mode: Bare all 6 of 6 (fixed set)", Program.Modes);
+        var table = ChainWalk.TableShapes();
+        var three = OracleSpaces.Length(3, table).Count;
+        var four = OracleSpaces.Length(4, table).Count;
+        var bare = 2 * Enum.GetValues<TerminalKind>().Length;
+        Assert.Contains("mode: Length3 all " + three + " of " + three + " (exhaustive)", Program.Modes);
+        Assert.Contains("mode: Length4 all " + four + " of " + four + " (exhaustive)", Program.Modes);
+        Assert.Contains("mode: Bare all " + bare + " of " + bare + " (fixed set)", Program.Modes);
         Assert.DoesNotContain(Program.Modes, line => line.Contains("sample", StringComparison.Ordinal));
         Assert.DoesNotContain(Program.Modes, line => line.Contains("seed", StringComparison.Ordinal));
     }
@@ -87,7 +94,9 @@ public sealed class OracleBreadthTests
     {
         foreach (var terminal in Terminals)
         {
-            Assert.Contains("LinkOutsideUnitTable " + terminal + " " + terminal + " " + 2, Program.Refusals);
+            var chains = 2 * Terminals.Count(other => Method(other) == Method(terminal));
+            var line = "LinkOutsideUnitTable " + Method(terminal) + " " + Method(terminal) + " " + chains;
+            Assert.Contains(line, Program.Refusals);
             Assert.Equal(RefusalReason.LinkOutsideUnitTable, UnitTable.Fold(RootKind.List, [], Enum.Parse<TerminalKind>(terminal)).Refusal);
         }
     }

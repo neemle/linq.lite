@@ -37,7 +37,7 @@ internal static class RowText
 
     public static string Head(string name, ChainSpec chain) =>
         "    private static string " + name + "(Row<" + ChainText.RootType(chain) + "> row)\n    {\n"
-        + "        Trace.Reset(row.PredicateThrowsOn, row.SelectorThrowsOn);\n";
+        + "        Trace.Reset(row.PredicateThrowsOn, row.SelectorThrowsOn, row.TerminalThrowsAt);\n";
 
     private const string KeepResult = "            Trace.Keep(() => Trace.Show(result));\n";
 
@@ -56,6 +56,10 @@ internal static class RowText
         if (chain.Entry.NullLambda is { } nulled)
         {
             text.Append(", nulls: NullArg.").Append(nulled);
+        }
+        else if (chain.Entry.NullsTerminal)
+        {
+            text.Append(", nulls: NullArg.Terminal");
         }
 
         return text.Append(')').ToString();

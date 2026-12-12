@@ -12,6 +12,8 @@ internal sealed record CorpusEntry(string Name, IReadOnlyList<int>? Values, stri
         _ => null,
     };
 
+    public bool NullsTerminal => Situation == Situation.NullTerminal;
+
     public string Source(RootKind root) => (root, Values) switch
     {
         (RootKind.Array, null) => "Trace.NullArray()!",
@@ -64,6 +66,9 @@ public static class Corpus
         new CorpusEntry("nullSource", null, string.Empty, Situation.NullSource),
         new CorpusEntry("nullPredicate", Values, string.Empty, Situation.NullPredicate),
         new CorpusEntry("nullSelector", Values, string.Empty, Situation.NullSelector),
+        new CorpusEntry("nullTerminal", Values, string.Empty, Situation.NullTerminal),
+        new CorpusEntry("throwTerminal", Values, "terminalThrowsAt: 1", Situation.TerminalThrows),
+        new CorpusEntry("throwTerminalLater", Values, "terminalThrowsAt: 2", Situation.TerminalThrows),
     ];
 
     public static int EntryCount { get; } = Entries.Count;

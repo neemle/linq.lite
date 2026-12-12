@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 on=$1 off=$2 srcs=(samples/Demo/*.cs)
 fail=0 total=0 expect=0
-ops=$(grep '^| State |' docs/units.md | awk -F'|' '{ for (i = 4; i < NF; i++) { gsub(/ /, "", $i); printf "%s ", $i } }')
+ops=$(grep '^| State |' docs/units.md | awk -F'|' \
+  '{ for (i = 4; i < NF; i++) { gsub(/ /, "", $i); sub(/Predicate$/, "", $i); printf "%s ", $i } }')
 [ "$(grep -c '"ruleId": "LQL0001"' "$off" || true)" -eq 0 ] || { echo "demo report: the generator-off build reports intercepted chains" >&2; exit 1; }
 seen=$(awk '
   /"ruleId"/ { r = $2; gsub(/[",]/, "", r) }

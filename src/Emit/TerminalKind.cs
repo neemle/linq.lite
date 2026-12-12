@@ -5,4 +5,5 @@ public enum TerminalKind
     Count,
     Sum,
     ToList,
+    CountPredicate,
 }

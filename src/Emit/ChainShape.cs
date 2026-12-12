@@ -73,7 +73,9 @@ internal sealed class ChainShape
     public IEnumerable<string> TerminalParameters =>
         IsGeneric && Plan.Terminal.Kind != TerminalKind.Sum ? [SignatureText(TerminalIndex)] : [];
 
-    public bool IteratesSpan => Plan.Root == RootKind.List && Plan.Terminal.Kind != TerminalKind.Sum;
+    public bool IteratesSpan => Plan.Root == RootKind.List
+        && Plan.Terminal.Kind != TerminalKind.Sum
+        && !TerminalForms.TakesPredicate(Plan.Terminal.Kind);
 
     public CsType Root => Plan.Root == RootKind.List
         ? Cs.Generic("global::System.Collections.Generic.List", Element(0))

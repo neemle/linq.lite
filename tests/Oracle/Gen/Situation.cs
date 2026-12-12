@@ -12,4 +12,6 @@ internal enum Situation
     NullSource,
     NullPredicate,
     NullSelector,
+    NullTerminal,
+    TerminalThrows,
 }
