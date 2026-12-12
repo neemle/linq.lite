@@ -88,7 +88,7 @@ Over a `List<T>` root the carrier holds the list and the terminal does the same 
 
 ToList called directly on the bare array or list root has no unit and stays refused (`LinkOutsideUnitTable`): the reference has its own path there and there is nothing to fuse. For an empty array the loop gives a list of capacity zero, the same list the reference gives.
 
-Only Count, Count, Any and All with a predicate, Sum over `int`, and ToList are emitted. Anything else is refused by `Emitter.Check`, and `Emitter.Emit` throws for it with a message that names the reason and the failing link.
+Only Count, Count with a predicate, Any with a predicate, All with a predicate, Sum over `int`, and ToList are emitted. Anything else is refused by `Emitter.Check`, and `Emitter.Emit` throws for it with a message that names the reason and the failing link.
 
 A call that throws while the argument of a later link is evaluated, after the first link has run, leaves the carrier of that call site out of its free slot, because only the terminal and the later-link null check put it back. The next call of the same site then builds one new carrier (40 bytes for the array and the list root) and puts it in the slot, and every call after it is back to 0 bytes; the dropped carrier is ordinary garbage. A loop of throwing calls therefore costs one carrier per throw on top of the exception, which is less than System.Linq spends on its iterators. This is accepted behaviour (`ThrowingArgumentTests`).
 
