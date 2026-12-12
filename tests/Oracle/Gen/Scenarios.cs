@@ -9,6 +9,12 @@ internal static class Scenarios
 
     private const string FlipSource = "            Trace.Flip(source);\n";
 
+    private const string KeepResult = "            Trace.Keep(() => Trace.Show(result));\n";
+
+    private const string KeepFirst =
+        "        outcomes.Add(first is null ? \"-\" : Trace.Show(first));\n"
+        + "        Trace.Keep(() => first is null ? \"-\" : Trace.Show(first));\n";
+
     public static string Plain(string name, ChainSpec chain)
     {
         var id = Quote(chain);
@@ -22,8 +28,9 @@ internal static class Scenarios
 
     public static string Twice(string name, ChainSpec chain)
     {
-        var source = "        " + ChainText.RootType(chain) + " source = " + ChainText.Root(chain) + ";\n";
-        return Head(name, chain) + source + Rounds(chain, ChainText.Expression(chain), FlipSource);
+        var source = "        " + ChainText.RootType(chain) + " source = row.Source;\n";
+        var expression = ChainText.Expression(chain.Shape, null, "source", string.Empty, ExpressionOptions.Rows);
+        return RowText.Head(name, chain) + source + Rounds(chain, expression, FlipSource);
     }
 
     public static string Nested(string name, ChainSpec chain)
@@ -34,7 +41,7 @@ internal static class Scenarios
         var innerExpression = ChainText.Expression(inner, null, "source", "N", ExpressionOptions.None);
         var innerBody = "    private static " + ResultType(inner) + " " + helper + "(int x)\n    {\n"
             + "        " + innerSource + "        return " + innerExpression + ";\n    }\n\n";
-        var options = new ExpressionOptions("Trace.Touch(" + helper + "(x)) == 0", null);
+        var options = new ExpressionOptions("Trace.Touch(" + helper + "(x)) == 0", null, true);
         return innerBody + Outer(name, chain, options);
     }
 
@@ -44,19 +51,21 @@ internal static class Scenarios
 
     private static ExpressionOptions Options(string name, bool gate)
     {
-        var condition = Reenter.Replace("H(", "H" + name[1..] + "(", StringComparison.Ordinal);
-        return gate ? new ExpressionOptions(condition, null) : new ExpressionOptions(null, condition);
+        var condition = Reenter.Replace("H(", "H" + name[1..] + "(row, ", StringComparison.Ordinal);
+        return gate ? new ExpressionOptions(condition, null, true) : new ExpressionOptions(null, condition, true);
     }
 
     private static string Recursion(string name, ChainSpec chain, ExpressionOptions options)
     {
         var helper = "H" + name[1..];
-        var expression = ChainText.Expression(chain.Shape, chain.Entry.NullLambda, "source", string.Empty, options);
-        return "    private static " + ResultType(chain.Shape) + " " + helper + "(int depth)\n    {\n"
-            + "        " + ChainText.RootType(chain) + " source = " + ChainText.Root(chain) + ";\n"
+        var expression = ChainText.Expression(chain.Shape, null, "source", string.Empty, options);
+        var rowType = "Row<" + ChainText.RootType(chain) + ">";
+        var signature = "    private static " + ResultType(chain.Shape) + " " + helper;
+        return signature + "(" + rowType + " row, int depth)\n    {\n"
+            + "        " + ChainText.RootType(chain) + " source = Trace.Copy(row.Source)!;\n"
             + "        if (Trace.Round == 1)\n        {\n            Trace.Flip(source);\n        }\n\n"
             + "        return " + expression + ";\n    }\n\n"
-            + Head(name, chain) + Rounds(chain, helper + "(2)", string.Empty);
+            + RowText.Head(name, chain) + Rounds(chain, helper + "(row, 2)", string.Empty);
     }
 
     private static string Rounds(ChainSpec chain, string call, string beforeRound)
@@ -80,20 +89,21 @@ internal static class Scenarios
         text.Append("            catch (Exception e)\n            {\n");
         text.Append("                outcomes.Add(Trace.Failure(e));\n            }\n\n");
         text.Append("            Trace.Disarm();\n        }\n\n");
-        text.Append(keep ? "        outcomes.Add(first is null ? \"-\" : Trace.Show(first));\n" : string.Empty);
-        text.Append("        return Trace.Record(").Append(Quote(chain)).Append(", string.Join(\"|\", outcomes));\n");
+        text.Append(keep ? KeepFirst : string.Empty);
+        text.Append("        return Trace.Record(row.Id, string.Join(\"|\", outcomes));\n");
         return text.Append("    }\n").ToString();
     }
 
     private static string Outer(string name, ChainSpec chain, ExpressionOptions options)
     {
-        var id = Quote(chain);
-        var expression = ChainText.Expression(chain.Shape, chain.Entry.NullLambda, "source", string.Empty, options);
-        return Head(name, chain) + "        try\n        {\n"
-            + "            " + ChainText.RootType(chain) + " source = " + ChainText.Root(chain) + ";\n"
+        var expression = ChainText.Expression(chain.Shape, null, "source", string.Empty, options);
+        var keep = chain.Terminal == TerminalKind.ToList ? KeepResult : string.Empty;
+        return RowText.Head(name, chain) + "        try\n        {\n"
+            + "            " + ChainText.RootType(chain) + " source = row.Source;\n"
             + "            var result = " + expression + ";\n"
-            + "            return Trace.Record(" + id + ", Trace.Show(result));\n"
-            + Catch(id);
+            + keep
+            + "            return Trace.Record(row.Id, Trace.Show(result));\n"
+            + RowText.Catch;
     }
 
     private static string Head(string name, ChainSpec chain) =>

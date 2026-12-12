@@ -56,7 +56,7 @@ internal static class ProgramWriter
         group.Rowed ? RowText.Run(name, group) : name + "()";
 
     private static string Methods(string name, ChainGroup group) =>
-        group.Rowed ? RowText.Rows(name, group) + "\n" + RowText.Plain(name, group.First) : Method(name, group.First);
+        group.Rowed ? RowText.Rows(name, group) + "\n" + Method(name, group.First) : Method(name, group.First);
 
     private static string MethodName(int index) => "C" + index.ToString("0000", CultureInfo.InvariantCulture);
 
@@ -66,6 +66,7 @@ internal static class ProgramWriter
         ChainFamily.Nested => Scenarios.Nested(name, chain),
         ChainFamily.Recursive => Scenarios.Recursive(name, chain),
         ChainFamily.Configuring => Scenarios.Configuring(name, chain),
-        _ => Scenarios.Plain(name, chain),
+        ChainFamily.Table => Scenarios.Plain(name, chain),
+        _ => RowText.Plain(name, chain),
     };
 }

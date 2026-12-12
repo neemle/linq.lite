@@ -22,7 +22,7 @@ public sealed class OracleReentrancyTests
         const int tableSites = 702;
         const int rowedShapes = 36 + 92 + 192 + 136 + 148 + 6 + 28 + 8;
         const int distinctSecondSites = 28;
-        const int scenarioSites = (12 + 24 + 12 + 8) * 13;
+        const int scenarioSites = 12 + 24 + 12 + 8;
 
         Assert.Equal(tableSites + rowedShapes + distinctSecondSites + scenarioSites, Program.Chains);
     }
