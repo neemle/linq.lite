@@ -192,7 +192,15 @@ internal static class Support
                 int? terminalThrowsAt = null,
                 int? terminalDecidesAt = null,
                 bool whereAccepts = false) =>
-                new(id, source, predicateThrowsOn, selectorThrowsOn, nulls, terminalThrowsAt, terminalDecidesAt, whereAccepts);
+                new(
+                    id,
+                    source,
+                    predicateThrowsOn,
+                    selectorThrowsOn,
+                    nulls,
+                    terminalThrowsAt,
+                    terminalDecidesAt,
+                    whereAccepts);
 
             public static TDelegate Nulled<TDelegate>(bool isNull, TDelegate lambda)
                 where TDelegate : class => isNull ? null! : lambda;
