@@ -8,7 +8,9 @@ internal static class AllocationLoop
 
     public const int SettleCalls = 200;
 
-    public static string Text(string call) => Measure(call) + Verdict;
+    public static string Text(string call, bool diagnose = false) =>
+        "var events = new List<string>();\nvar tag = \"m1\";\n"
+        + Measure(call) + (diagnose ? Diagnostic : Verdict);
 
     private static string Measure(string call) =>
         "long[] Measure()\n{\n"
@@ -38,6 +40,7 @@ internal static class AllocationLoop
         + "            passTotal += bytes;\n"
         + "            if (bytes > passWorst) passWorst = bytes;\n"
         + "            if (bytes > 0 && passFirst < 0) passFirst = step;\n"
+        + "            if (bytes > 0 && events.Count < 12) Note(events, tag, step, bytes);\n"
         + "        }\n";
 
     private const string Verdict =
@@ -48,5 +51,21 @@ internal static class AllocationLoop
         + "    seen = next;\n"
         + "    if (stop) break;\n"
         + "}\n"
-        + "Console.WriteLine(seen[0] + \" \" + seen[1] + \" \" + seen[2] + \" \" + seen[3]);\n\n";
+        + "Console.WriteLine(seen[0] + \" \" + seen[1] + \" \" + seen[2] + \" \" + seen[3]);\n"
+        + "foreach (var line in events) Console.WriteLine(line);\n"
+        + "static void Note(List<string> events, string tag, int step, long bytes) =>\n"
+        + "    events.Add(\"alloc \" + tag + \" \" + DateTime.UtcNow.Ticks + \" \" + step + \" \" + bytes);\n\n";
+
+    private const string Diagnostic =
+        "var last = new long[4];\n"
+        + "foreach (var round in new[] { \"m1\", \"m2\", \"m3\", \"m4\" })\n{\n"
+        + "    tag = round;\n"
+        + "    last = Measure();\n"
+        + "    events.Add(\"round \" + round + \" \" + DateTime.UtcNow.Ticks + \" \" + string.Join(\" \", last));\n"
+        + "    System.Threading.Thread.Sleep(400);\n"
+        + "}\n"
+        + "Console.WriteLine(last[0] + \" \" + last[1] + \" \" + last[2] + \" \" + last[3]);\n"
+        + "foreach (var line in events) Console.WriteLine(line);\n"
+        + "static void Note(List<string> events, string tag, int step, long bytes) =>\n"
+        + "    events.Add(\"alloc \" + tag + \" \" + DateTime.UtcNow.Ticks + \" \" + step + \" \" + bytes);\n\n";
 }
