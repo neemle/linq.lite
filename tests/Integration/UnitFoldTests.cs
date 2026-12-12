@@ -9,37 +9,16 @@ public sealed class UnitFoldTests
 
     private const OperatorKind S = OperatorKind.Select;
 
-    public static TheoryData<RootKind, OperatorKind[], UnitKind> AcceptedChains => new()
+    public static TheoryData<RootKind, OperatorKind[], UnitKind> AcceptedChains
     {
-        { RootKind.Array, [W], UnitKind.ArrayWhere },
-        { RootKind.Array, [S], UnitKind.ArraySelect },
-        { RootKind.Array, [W, S], UnitKind.ArrayWhereSelect },
-        { RootKind.Array, [W, W], UnitKind.ArrayWhere },
-        { RootKind.Array, [S, S], UnitKind.ArraySelect },
-        { RootKind.Array, [W, S, S], UnitKind.ArrayWhereSelect },
-        { RootKind.Array, [S, W], UnitKind.ArrayIEnumerableWhere },
-        { RootKind.Array, [W, S, W], UnitKind.ArrayIEnumerableWhere },
-        { RootKind.Array, [S, S, W], UnitKind.ArrayIEnumerableWhere },
-        { RootKind.Array, [S, W, W], UnitKind.ArrayIEnumerableWhere },
-        { RootKind.Array, [S, W, S], UnitKind.ArrayIEnumerableWhereSelect },
-        { RootKind.Array, [S, W, S, S], UnitKind.ArrayIEnumerableWhereSelect },
-        { RootKind.Array, [W, S, W, S], UnitKind.ArrayIEnumerableWhereSelect },
-        { RootKind.Array, [S, W, S, W], UnitKind.ArrayIEnumerableWhere },
-        { RootKind.List, [W], UnitKind.ListWhere },
-        { RootKind.List, [S], UnitKind.ListSelect },
-        { RootKind.List, [W, S], UnitKind.ListWhereSelect },
-        { RootKind.List, [W, W], UnitKind.ListWhere },
-        { RootKind.List, [S, S], UnitKind.ListSelect },
-        { RootKind.List, [W, S, S], UnitKind.ListWhereSelect },
-        { RootKind.List, [S, W], UnitKind.ListIEnumerableWhere },
-        { RootKind.List, [W, S, W], UnitKind.ListIEnumerableWhere },
-        { RootKind.List, [S, S, W], UnitKind.ListIEnumerableWhere },
-        { RootKind.List, [S, W, W], UnitKind.ListIEnumerableWhere },
-        { RootKind.List, [S, W, S], UnitKind.ListIEnumerableWhereSelect },
-        { RootKind.List, [S, W, S, S], UnitKind.ListIEnumerableWhereSelect },
-        { RootKind.List, [W, S, W, S], UnitKind.ListIEnumerableWhereSelect },
-        { RootKind.List, [S, W, S, W], UnitKind.ListIEnumerableWhere },
-    };
+        get
+        {
+            var data = new TheoryData<RootKind, OperatorKind[], UnitKind>();
+            AddArrayChains(data);
+            AddListChains(data);
+            return data;
+        }
+    }
 
     private static readonly Dictionary<(string Class, OperatorKind Op), string> Upstream = new()
     {
@@ -56,6 +35,42 @@ public sealed class UnitFoldTests
         [("IEnumerableWhereSelectIterator", W)] = "IEnumerableWhereIterator",
         [("IEnumerableWhereSelectIterator", S)] = "IEnumerableWhereSelectIterator",
     };
+
+    private static void AddArrayChains(TheoryData<RootKind, OperatorKind[], UnitKind> data)
+    {
+        data.Add(RootKind.Array, [W], UnitKind.ArrayWhere);
+        data.Add(RootKind.Array, [S], UnitKind.ArraySelect);
+        data.Add(RootKind.Array, [W, S], UnitKind.ArrayWhereSelect);
+        data.Add(RootKind.Array, [W, W], UnitKind.ArrayWhere);
+        data.Add(RootKind.Array, [S, S], UnitKind.ArraySelect);
+        data.Add(RootKind.Array, [W, S, S], UnitKind.ArrayWhereSelect);
+        data.Add(RootKind.Array, [S, W], UnitKind.ArrayIEnumerableWhere);
+        data.Add(RootKind.Array, [W, S, W], UnitKind.ArrayIEnumerableWhere);
+        data.Add(RootKind.Array, [S, S, W], UnitKind.ArrayIEnumerableWhere);
+        data.Add(RootKind.Array, [S, W, W], UnitKind.ArrayIEnumerableWhere);
+        data.Add(RootKind.Array, [S, W, S], UnitKind.ArrayIEnumerableWhereSelect);
+        data.Add(RootKind.Array, [S, W, S, S], UnitKind.ArrayIEnumerableWhereSelect);
+        data.Add(RootKind.Array, [W, S, W, S], UnitKind.ArrayIEnumerableWhereSelect);
+        data.Add(RootKind.Array, [S, W, S, W], UnitKind.ArrayIEnumerableWhere);
+    }
+
+    private static void AddListChains(TheoryData<RootKind, OperatorKind[], UnitKind> data)
+    {
+        data.Add(RootKind.List, [W], UnitKind.ListWhere);
+        data.Add(RootKind.List, [S], UnitKind.ListSelect);
+        data.Add(RootKind.List, [W, S], UnitKind.ListWhereSelect);
+        data.Add(RootKind.List, [W, W], UnitKind.ListWhere);
+        data.Add(RootKind.List, [S, S], UnitKind.ListSelect);
+        data.Add(RootKind.List, [W, S, S], UnitKind.ListWhereSelect);
+        data.Add(RootKind.List, [S, W], UnitKind.ListIEnumerableWhere);
+        data.Add(RootKind.List, [W, S, W], UnitKind.ListIEnumerableWhere);
+        data.Add(RootKind.List, [S, S, W], UnitKind.ListIEnumerableWhere);
+        data.Add(RootKind.List, [S, W, W], UnitKind.ListIEnumerableWhere);
+        data.Add(RootKind.List, [S, W, S], UnitKind.ListIEnumerableWhereSelect);
+        data.Add(RootKind.List, [S, W, S, S], UnitKind.ListIEnumerableWhereSelect);
+        data.Add(RootKind.List, [W, S, W, S], UnitKind.ListIEnumerableWhereSelect);
+        data.Add(RootKind.List, [S, W, S, W], UnitKind.ListIEnumerableWhere);
+    }
 
     public static TheoryData<RootKind, int> EverySequence()
     {
