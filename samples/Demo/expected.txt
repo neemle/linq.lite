@@ -34,6 +34,8 @@ select-where-count: 6
 list-select-where-count: 6
 where-select-where-select-sum: 74
 list-select-where-select-tolist: [9,11,19,13,11,11] count 6
+wsws-sum: 74
+list-sws-tolist: [9,11,19,13,11,11] count 6
 refused-where-select-sum-long: 40
 generic-select-sum: 88
 generic-string-select-sum: 9
