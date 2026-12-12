@@ -15,7 +15,11 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     public string Registration(int index) =>
         "P.Shape(\"" + Name + "\", \"" + Operators + "\", " + Flag(Terminal == "ToList") + ", "
-        + Flag(Terminal == "Sum") + ", S" + index + ".Go);";
+        + Flag(Terminal == "Sum") + ", \"" + (Takes ? Method : string.Empty) + "\", S" + index + ".Go);";
+
+    public bool Takes => Terminal.EndsWith("Predicate", StringComparison.Ordinal);
+
+    public string Method => Takes ? Terminal[..^"Predicate".Length] : Terminal;
 
     private string Run =>
         "    public static " + Result + " Run" + (Generic ? "<E>" : string.Empty) + "(" + Parameters + ")\n"
@@ -25,13 +29,16 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
         "    public static string Go(R r, Delegate?[] d)\n"
         + "        => P.Fmt(Run" + (Generic ? "<int>" : string.Empty) + "(P." + (OverList ? "Lst" : "Arr") + "(r)"
         + string.Concat(Enumerable.Range(0, Links).Select(Cast))
+        + (Takes ? ", (Func<int, bool>)d[" + Links + "]!" : string.Empty)
         + "));\n";
 
-    private string Result => Terminal == "ToList" ? "List<" + Element(Links) + ">" : "int";
+    private string Result =>
+        Terminal == "ToList" ? "List<" + Element(Links) + ">" : Method is "Any" or "All" ? "bool" : "int";
 
     private string Parameters =>
         (OverList ? "List<" + Element(0) + ">" : Element(0) + "[]") + " a"
-        + string.Concat(Enumerable.Range(0, Links).Select(Parameter));
+        + string.Concat(Enumerable.Range(0, Links).Select(Parameter))
+        + (Takes ? ", Func<" + Element(Links) + ", bool> dT" : string.Empty);
 
     private string Cast(int link) => ", (" + DelegateType(link, "int") + ")d[" + link + "]!";
 
@@ -39,7 +46,7 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     private string Chain =>
         string.Concat(Enumerable.Range(0, Links).Select(link => "." + OperatorName(link) + "(d" + link + ")"))
-        + "." + Terminal + "()";
+        + "." + Method + (Takes ? "(dT)" : "()");
 
     private string OperatorName(int link) => Operators[link] == 'W' ? "Where" : "Select";
 

@@ -67,15 +67,25 @@ public sealed class ReleaseInvariantTests
         [.. shapes.SelectMany(Rows)];
 
     private static IEnumerable<string> Rows(ReleaseShape shape) =>
-        Faults(shape).Select((fault, index) => shape.Name + " " + fault + (index == 0 ? " ok" : " threw"));
+        Faults(shape).Select(fault => shape.Name + " " + fault + (Survives(fault) ? " ok" : " threw"));
+
+    private static bool Survives(string fault) =>
+        fault == "warm" || fault.StartsWith("Early", StringComparison.Ordinal);
 
     private static IEnumerable<string> Faults(ReleaseShape shape) =>
     [
         "warm",
         "null-root",
         .. Enumerable.Range(0, shape.Links).SelectMany(AtLink),
+        .. AtTerminal(shape),
         .. shape.Terminal == "Sum" ? new[] { "overflow" } : [],
     ];
+
+    private static string[] AtTerminal(ReleaseShape shape) =>
+        !shape.Takes ? [] : [.. TerminalFaults(shape.Method).Select(fault => fault + "@" + shape.Links)];
+
+    private static string[] TerminalFaults(string method) =>
+        method == "Count" ? ["Null", "Throw1", "Throw2"] : ["Null", "Throw1", "Throw2", "Early1", "Early2"];
 
     private static string[] AtLink(int link) => ["Null@" + link, "Throw1@" + link, "Throw2@" + link];
 }
