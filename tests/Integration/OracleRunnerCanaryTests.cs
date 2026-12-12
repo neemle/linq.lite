@@ -13,6 +13,8 @@ public sealed class OracleRunnerCanaryTests
 
             private static readonly List<int> Shared = [];
 
+            private static string? previous;
+
             public static Row<int[]>[] Rows(string family) =>
             [
                 Trace.Row(family + ".a", new int[] { 1 }),
@@ -26,6 +28,8 @@ public sealed class OracleRunnerCanaryTests
 
             public static Row<int[]>[] SharedList() => Rows("shared");
 
+            public static Row<int[]>[] Predecessor() => Rows("after");
+
             public static string CleanSite(Row<int[]> row)
             {
                 Trace.Reset();
@@ -37,6 +41,14 @@ public sealed class OracleRunnerCanaryTests
                 Trace.Reset();
                 counter++;
                 return Trace.Record(row.Id, Trace.Show(counter));
+            }
+
+            public static string PredecessorSite(Row<int[]> row)
+            {
+                Trace.Reset();
+                var outcome = previous ?? "none";
+                previous = row.Id;
+                return Trace.Record(row.Id, outcome);
             }
 
             public static string SharedListSite(Row<int[]> row)
@@ -64,6 +76,11 @@ public sealed class OracleRunnerCanaryTests
                 }
 
                 foreach (var record in Trace.Both<int[]>(Canary.SharedList, Canary.SharedListSite))
+                {
+                    Console.WriteLine(record);
+                }
+
+                foreach (var record in Trace.Both<int[]>(Canary.Predecessor, Canary.PredecessorSite))
                 {
                     Console.WriteLine(record);
                 }
@@ -112,5 +129,13 @@ public sealed class OracleRunnerCanaryTests
         Assert.Equal("[1]", Outcome("shared.a"));
         Assert.Equal("[2]!order", Outcome("shared.b"));
         Assert.Equal("[3]!order", Outcome("shared.c"));
+    }
+
+    [Fact]
+    public void ASiteThatReportsItsPredecessorComesOutOfTheRunnerWithTheOrderSuffixBecauseTheSecondPassIsReversed()
+    {
+        Assert.Equal("none!order", Outcome("after.a"));
+        Assert.Equal("after.a!order", Outcome("after.b"));
+        Assert.Equal("after.b!order", Outcome("after.c"));
     }
 }
