@@ -25,6 +25,7 @@ internal static class AllocationLoop
 
     private static string Measure(string call, string? control) =>
         "long[] Measure()\n{\n"
+        + Drain
         + "    for (var warm = 0; warm < 500; warm++) " + call + "\n"
         + "    long worst = 0;\n    long total = 0;\n    long first = -1;\n    var clean = 0;\n"
         + "    for (var attempt = 0; attempt < 400 && clean < " + Passes + "; attempt++)\n    {\n"
@@ -36,6 +37,11 @@ internal static class AllocationLoop
         + "        if (passWorst > worst) worst = passWorst;\n"
         + "    }\n"
         + "    return new[] { worst, total, clean, first };\n}\n";
+
+    private const string Drain =
+        "    GC.Collect();\n    GC.WaitForPendingFinalizers();\n"
+        + "    GC.Collect();\n    GC.WaitForPendingFinalizers();\n"
+        + "    System.Threading.Thread.Sleep(50);\n";
 
     private static string Settle(string call) =>
         "        GC.Collect(0);\n"
