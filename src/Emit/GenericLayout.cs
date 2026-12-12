@@ -30,15 +30,28 @@ internal static class GenericLayout
         {
             ElementType = Parameter(0),
             Stages = [.. stages],
-            Terminal = plan.Terminal with { ResultType = ResultType(plan.Terminal.Kind, signatures[^1]) },
+            Terminal = Terminal(plan.Terminal, signatures[^1]),
             TypeParameters = [.. signatures.Distinct().Select(name => new TypeParameter(name))],
         };
         var first = stages.FindIndex(stage => stage.Operator == OperatorKind.Select);
         return first < 0 ? WhereOnly(positional, signatures) : Selected(positional, signatures, first);
     }
 
-    private static string ResultType(TerminalKind kind, string last) =>
-        kind == TerminalKind.ToList ? "global::System.Collections.Generic.List<" + last + ">" : Int;
+    private static Terminal Terminal(Terminal terminal, string last) => terminal with
+    {
+        ResultType = ResultType(terminal.Kind, last),
+        Arguments = Arguments(terminal, last),
+    };
+
+    private static string ResultType(TerminalKind kind, string last) => kind switch
+    {
+        TerminalKind.ToList => "global::System.Collections.Generic.List<" + last + ">",
+        TerminalKind.AnyPredicate or TerminalKind.AllPredicate => "bool",
+        _ => Int,
+    };
+
+    private static EquatableArray<TerminalArgument> Arguments(Terminal terminal, string last) =>
+        EquatableArray.From(terminal.Arguments.Select(argument => argument with { TypeText = Func(last, "bool") }));
 
     private static ChainShape WhereOnly(ChainPlan plan, List<string> signatures) => new(plan)
     {

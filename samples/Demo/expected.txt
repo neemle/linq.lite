@@ -80,3 +80,20 @@ generic-string-select-where-count: 3
 generic-string-select-where-sum: 7
 generic-list-select-where-tolist: [6,8,10,18,4,12,10,6,10] count 9
 generic-string-select-where-tolist: [2,3,2] count 3
+generic-where-countp: 5
+generic-select-any: 1
+generic-select-all: 0
+generic-where-select-countp: 6
+generic-where-select-any: 1
+generic-where-select-all: 1
+generic-select-select-countp: 9
+generic-select-select-any: 1
+generic-select-select-all: 1
+generic-select-where-countp: 6
+generic-select-where-any: 1
+generic-select-where-all: 0
+generic-list-where-select-countp: 6
+generic-list-select-select-any: 1
+generic-list-select-where-all: 0
+generic-list-where-any: 1
+generic-string-where-select-countp: 3

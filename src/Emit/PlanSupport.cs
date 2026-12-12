@@ -57,17 +57,14 @@ internal static class PlanSupport
         TerminalEmission.FusedCount => true,
         TerminalEmission.FusedSum => IsInt(plan.Terminal.ResultType) && IsInt(LastElement(plan)),
         TerminalEmission.FusedToList => true,
-        TerminalEmission.FusedCountPredicate =>
-            HasPredicate(plan) && IsInt(plan.Terminal.ResultType) && !IsGeneric(plan),
+        TerminalEmission.FusedCountPredicate => HasPredicate(plan) && IsInt(plan.Terminal.ResultType),
         TerminalEmission.FusedAnyPredicate or TerminalEmission.FusedAllPredicate =>
-            HasPredicate(plan) && IsBool(plan.Terminal.ResultType) && !IsGeneric(plan),
+            HasPredicate(plan) && IsBool(plan.Terminal.ResultType),
         _ => false,
     };
 
     private static bool ArgumentsUnderstood(ChainPlan plan) =>
         plan.Terminal.Arguments.All(argument => TypeText.IsUnderstood(argument.TypeText));
-
-    private static bool IsGeneric(ChainPlan plan) => plan.TypeParameters.Length > 0;
 
     private static bool HasPredicate(ChainPlan plan) => plan.Terminal.Arguments.Length == 1;
 

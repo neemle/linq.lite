@@ -2,7 +2,34 @@ namespace LinqLite.Integration.Tests;
 
 internal static class GenericShapes
 {
+    private static readonly (string Name, string Chain, string Argument, bool Second)[] PredicateChains =
+    [
+        ("where", "a.Where(p)", "p", false),
+        ("select", "a.Select(g)", "p", false),
+        ("where-select", "a.Where(p).Select(g)", "p", false),
+        ("select-select", "a.Select(g).Select(g)", "p", false),
+        ("select-where", "a.Select(g).Where(p)", "p", false),
+        ("where-select-select-where", "a.Where(p).Select(g).Select(g).Where(p)", "p", false),
+        ("to-int-select", "a.Select(i)", "r", false),
+        ("second-select", "a.Select(h)", "q", true),
+        ("second-select-select", "a.Select(h).Select(k)", "r", true),
+        ("second-select-where", "a.Select(h).Where(q)", "q", true),
+    ];
+
+    private static readonly (string Name, string Terminal, string Result)[] PredicateTerminals =
+    [
+        ("countp", "Count", "int"),
+        ("any", "Any", "bool"),
+        ("all", "All", "bool"),
+    ];
+
     public static readonly GenericShape[] All =
+    [
+        .. Basic,
+        .. PredicateShapes(),
+    ];
+
+    private static GenericShape[] Basic =>
     [
         new("select-count", "a.Select(g)", "Count", "int"),
         new("where-count", "a.Where(p)", "Count", "int"),
@@ -44,6 +71,17 @@ internal static class GenericShapes
         new("second-select-where-tolist", "a.Select(h).Where(q)", "ToList", "List<@U>", true),
         new("second-select-where-select-sum", "a.Select(h).Where(q).Select(k)", "Sum", "int", true),
     ];
+
+    private static IEnumerable<GenericShape> PredicateShapes() =>
+        from terminal in PredicateTerminals
+        from chain in PredicateChains
+        select new GenericShape(
+            chain.Name + "-" + terminal.Name,
+            chain.Chain,
+            terminal.Terminal,
+            terminal.Result,
+            chain.Second,
+            chain.Argument);
 
     public static GenericShape Named(string name) => All.Single(shape => shape.Name == name);
 }

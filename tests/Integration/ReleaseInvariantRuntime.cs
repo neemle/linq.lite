@@ -15,7 +15,7 @@ internal static class ReleaseInvariantRuntime
     public const string Support = """
         enum R { Normal, Null, Max }
 
-        enum K { Normal, Null, Throw1, Throw2, Max }
+        enum K { Normal, Null, Throw1, Throw2, Max, Early1, Early2 }
 
         static partial class P
         {
@@ -31,6 +31,8 @@ internal static class ReleaseInvariantRuntime
 
             public static string Fmt(int value) => value.ToString();
 
+            public static string Fmt(bool value) => value ? "true" : "false";
+
             public static string Fmt(List<int> list) => "[" + string.Join(",", list) + "]";
 
             public static Func<int, bool> W(int link, K mode) =>
@@ -38,6 +40,15 @@ internal static class ReleaseInvariantRuntime
 
             public static Func<int, int> S(int link, K mode) =>
                 mode == K.Null ? null! : x => { Enter(link, mode); return mode == K.Max ? int.MaxValue : x + 1; };
+
+            public static Func<int, bool> T(int link, K mode, string term) =>
+                mode == K.Null ? null! : x => { Enter(link, mode); return Decide(term, mode, Calls[link], x); };
+
+            static bool Decide(string term, K mode, int call, int x)
+            {
+                var early = mode == K.Early1 && call == 1 || mode == K.Early2 && call == 2;
+                return term == "Count" ? x % 2 == 0 : term == "Any" ? early : !early;
+            }
 
             static int[] Fill(R r) => r == R.Max
                 ? new[] { int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, 1, 1 }
@@ -73,8 +84,12 @@ internal static class ReleaseInvariantRuntime
 
             static List<Type> carriers = new();
 
-            public static void Shape(string name, string ops, bool toList, bool sum, Func<R, Delegate?[], string> go)
+            static string Term = string.Empty;
+
+            public static void Shape(
+                string name, string ops, bool toList, bool sum, string term, Func<R, Delegate?[], string> go)
             {
+                Term = term;
                 Prefixes.Clear();
                 carriers = new();
                 Capture = true;
@@ -87,23 +102,31 @@ internal static class ReleaseInvariantRuntime
                 for (var link = 0; link < ops.Length; link++)
                     foreach (var mode in new[] { K.Null, K.Throw1, K.Throw2 })
                         Attempt(name, ops, toList, go, mode + "@" + link, R.Normal, Modes(ops, link, mode));
+                foreach (var mode in TerminalModes())
+                    Attempt(name, ops, toList, go, mode + "@" + ops.Length, R.Normal, Modes(ops, ops.Length, mode));
                 if (!sum) return;
                 var last = ops.LastIndexOf('S');
                 Attempt(name, ops, toList, go, "overflow", last < 0 ? R.Max : R.Normal, Modes(ops, last, K.Max));
             }
 
+            static K[] TerminalModes() =>
+                Term == string.Empty ? new K[0]
+                : Term == "Count" ? new[] { K.Null, K.Throw1, K.Throw2 }
+                : new[] { K.Null, K.Throw1, K.Throw2, K.Early1, K.Early2 };
+
             static K[] Modes(string ops, int link, K mode)
             {
-                var modes = new K[ops.Length];
+                var modes = new K[ops.Length + 1];
                 if (link >= 0) modes[link] = mode;
                 return modes;
             }
 
             static Delegate?[] Build(string ops, K[] modes)
             {
-                var all = new Delegate?[ops.Length];
+                var all = new Delegate?[ops.Length + (Term == string.Empty ? 0 : 1)];
                 for (var link = 0; link < ops.Length; link++)
                     all[link] = ops[link] == 'W' ? W(link, modes[link]) : S(link, modes[link]);
+                if (Term != string.Empty) all[ops.Length] = T(ops.Length, modes[ops.Length], Term);
                 return all;
             }
 

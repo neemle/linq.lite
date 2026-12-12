@@ -30,16 +30,22 @@ internal static class TerminalBuilder
         var source = Cs.Id("source");
         var through = NodeFactory.Cast(TerminalInterface.Type(shape), source).Member(TerminalInterface.Method(shape));
         var body = shape.ThroughInterface
-            ? [Cs.Return(through.Call())]
+            ? [Cs.Return(through.Call([.. terminal.Arguments.Select(argument => Cs.Id(argument.Name))]))]
             : Statements(shape, NodeFactory.Cast(shape.Carrier, source));
         return method.Body([.. body]).End();
     }
 
-    public static TypeBuilder<FileBuilder> AddInstanceTo(TypeBuilder<FileBuilder> type, ChainShape shape) =>
-        type
-            .Method(TypeText.Parse(shape.Plan.Terminal.ResultType), TerminalInterface.Method(shape)).Public()
-            .Body([.. Statements(shape, NodeFactory.This())])
-            .End();
+    public static TypeBuilder<FileBuilder> AddInstanceTo(TypeBuilder<FileBuilder> type, ChainShape shape)
+    {
+        var result = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        var method = type.Method(result, TerminalInterface.Method(shape)).Public();
+        foreach (var argument in shape.Plan.Terminal.Arguments)
+        {
+            method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);
+        }
+
+        return method.Body([.. Statements(shape, NodeFactory.This())]).End();
+    }
 
     private static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression carrier)
     {

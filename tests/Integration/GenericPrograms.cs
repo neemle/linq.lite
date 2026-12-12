@@ -64,7 +64,7 @@ internal static class GenericPrograms
         var text = "static class G\n{\n    public static " + shape.Result + " Run"
             + (control is null ? shape.TypeParameters : string.Empty) + "("
             + (overList ? "List<@E>" : "@E[]") + " a, " + shape.Parameters + ")\n"
-            + "        => " + shape.Chain + "." + shape.Terminal + "();\n}\n";
+            + "        => " + shape.Chain + "." + shape.Terminal + "(" + shape.Argument + ");\n}\n";
         var other = control is null ? "U" : "string";
         return text.Replace("@E", element, StringComparison.Ordinal).Replace("@U", other, StringComparison.Ordinal);
     }
