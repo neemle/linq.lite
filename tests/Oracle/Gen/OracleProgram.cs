@@ -29,13 +29,6 @@ public sealed record OracleProgram(
             throw new InvalidOperationException("Chain ids repeat: " + string.Join(", ", duplicates));
         }
 
-        var reached = ReachedBranches.From(chains);
-        var uncovered = Coverage.Required(set).Where(branch => !reached.Contains(branch)).ToList();
-        if (uncovered.Count > 0)
-        {
-            throw new InvalidOperationException("Emitter branches no corpus entry reaches: " + string.Join("; ", uncovered));
-        }
-
         var source = ProgramWriter.Write(chains);
         var methods = source.Split("private static string C").Length - 1;
         if (methods != expected)

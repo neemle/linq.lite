@@ -110,7 +110,7 @@ jobs:
           path: artifacts
       - run: scripts/demo-jit.sh
   oracle:
-    needs: [demo-jit, channels]
+    needs: [pack, channels]
     strategy:
       fail-fast: false
       matrix:
@@ -146,7 +146,7 @@ jobs:
         shell: bash
       - run: scripts/check-aot-size.sh ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot.log"
   oracle-aot:
-    needs: [demo-aot, channels]
+    needs: [pack, channels]
     strategy:
       fail-fast: false
       matrix:
