@@ -39,24 +39,7 @@ internal static class GenericPrograms
             + Method(shape, overList, generic ? null : element) + "\n" + Counter + "\n" + element.Declarations;
     }
 
-    public static string MeasureLoop(string call) =>
-        "long worst = long.MaxValue;\nlong total = long.MaxValue;\nvar clean = 0;\n"
-        + "for (var attempt = 0; attempt < 200 && clean < 5; attempt++)\n{\n"
-        + "    var collections = GC.CollectionCount(0);\n"
-        + "    long passWorst = 0;\n    long passTotal = 0;\n"
-        + "    for (var n = 0; n < 400; n++)\n    {\n"
-        + "        var before = GC.GetAllocatedBytesForCurrentThread();\n"
-        + "        " + call + "\n"
-        + "        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;\n"
-        + "        passTotal += bytes;\n"
-        + "        if (bytes > passWorst) passWorst = bytes;\n"
-        + "    }\n"
-        + "    if (GC.CollectionCount(0) != collections) continue;\n"
-        + "    clean++;\n"
-        + "    if (passTotal < total) total = passTotal;\n"
-        + "    if (passWorst < worst) worst = passWorst;\n"
-        + "}\n"
-        + "Console.WriteLine(worst + \" \" + total + \" \" + clean);\n\n";
+    public static string MeasureLoop(string call) => AllocationLoop.Text(call);
 
     public static string Method(GenericShape shape, bool overList, GenericElement? control = null)
     {

@@ -15,6 +15,10 @@ internal static class Support
 
             private static int? terminalThrowsAt;
 
+            private static int? terminalDecidesAt;
+
+            private static bool whereAccepts;
+
             private static int terminalCalls;
 
             public static int Round;
@@ -22,7 +26,9 @@ internal static class Support
             public static void Reset(
                 int? predicateThrowsOn = null,
                 int? selectorThrowsOn = null,
-                int? terminalThrowsAt = null)
+                int? terminalThrowsAt = null,
+                int? terminalDecidesAt = null,
+                bool whereAccepts = false)
             {
                 Calls.Clear();
                 Round = 0;
@@ -30,6 +36,8 @@ internal static class Support
                 Trace.predicateThrowsOn = predicateThrowsOn;
                 Trace.selectorThrowsOn = selectorThrowsOn;
                 Trace.terminalThrowsAt = terminalThrowsAt;
+                Trace.terminalDecidesAt = terminalDecidesAt;
+                Trace.whereAccepts = whereAccepts;
             }
 
             public static void Disarm()
@@ -37,6 +45,8 @@ internal static class Support
                 predicateThrowsOn = null;
                 selectorThrowsOn = null;
                 terminalThrowsAt = null;
+                terminalDecidesAt = null;
+                whereAccepts = false;
             }
 
             public static int[]? NullArray() => null;
@@ -50,26 +60,28 @@ internal static class Support
             public static bool Pred(string tag, int x, bool answer)
             {
                 Calls.Add(FormattableString.Invariant($"{tag}({x})"));
-                return x == predicateThrowsOn ? throw new InvalidOperationException() : answer;
+                return x == predicateThrowsOn ? throw new InvalidOperationException() : whereAccepts || answer;
             }
 
-            public static bool PredT(string tag, int x, bool answer)
+            public static bool PredT(string tag, int x, bool answer, bool? decisive)
             {
                 Calls.Add(FormattableString.Invariant($"{tag}({x})"));
-                return Terminal(x, answer);
+                return Terminal(x, answer, decisive);
             }
 
-            public static bool PredKT(string tag, string shown, int key, bool answer)
+            public static bool PredKT(string tag, string shown, int key, bool answer, bool? decisive)
             {
                 Calls.Add(tag + "(" + shown + ")");
-                return Terminal(key, answer);
+                return Terminal(key, answer, decisive);
             }
 
-            private static bool Terminal(int key, bool answer)
+            private static bool Terminal(int key, bool answer, bool? decisive)
             {
                 terminalCalls++;
                 var armed = key == predicateThrowsOn || terminalCalls == terminalThrowsAt;
-                return armed ? throw new InvalidOperationException() : answer;
+                if (armed) throw new InvalidOperationException();
+                if (decisive is null || terminalDecidesAt is null) return answer;
+                return terminalCalls == terminalDecidesAt ? decisive.Value : !decisive.Value;
             }
 
             public static int Map(string tag, int x, int answer)
@@ -81,7 +93,7 @@ internal static class Support
             public static bool PredK(string tag, string shown, int key, bool answer)
             {
                 Calls.Add(tag + "(" + shown + ")");
-                return key == predicateThrowsOn ? throw new InvalidOperationException() : answer;
+                return key == predicateThrowsOn ? throw new InvalidOperationException() : whereAccepts || answer;
             }
 
             public static TOut MapK<TOut>(string tag, string shown, int key, TOut answer)
@@ -177,8 +189,10 @@ internal static class Support
                 int? predicateThrowsOn = null,
                 int? selectorThrowsOn = null,
                 NullArg nulls = NullArg.None,
-                int? terminalThrowsAt = null) =>
-                new(id, source, predicateThrowsOn, selectorThrowsOn, nulls, terminalThrowsAt);
+                int? terminalThrowsAt = null,
+                int? terminalDecidesAt = null,
+                bool whereAccepts = false) =>
+                new(id, source, predicateThrowsOn, selectorThrowsOn, nulls, terminalThrowsAt, terminalDecidesAt, whereAccepts);
 
             public static TDelegate Nulled<TDelegate>(bool isNull, TDelegate lambda)
                 where TDelegate : class => isNull ? null! : lambda;
@@ -248,7 +262,9 @@ internal static class Support
             int? PredicateThrowsOn,
             int? SelectorThrowsOn,
             NullArg Nulls,
-            int? TerminalThrowsAt)
+            int? TerminalThrowsAt,
+            int? TerminalDecidesAt,
+            bool WhereAccepts)
         {
             public bool NullsWhere => Nulls == NullArg.Where;
 

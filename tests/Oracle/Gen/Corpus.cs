@@ -69,6 +69,9 @@ public static class Corpus
         new CorpusEntry("nullTerminal", Values, string.Empty, Situation.NullTerminal),
         new CorpusEntry("throwTerminal", Values, "terminalThrowsAt: 1", Situation.TerminalThrows),
         new CorpusEntry("throwTerminalLater", Values, "terminalThrowsAt: 2", Situation.TerminalThrows),
+        new CorpusEntry("decideFirst", Values, "terminalDecidesAt: 1, whereAccepts: true", Situation.TerminalDecides),
+        new CorpusEntry("decideThird", Values, "terminalDecidesAt: 3, whereAccepts: true", Situation.TerminalDecides),
+        new CorpusEntry("decideNever", Values, "terminalDecidesAt: 0, whereAccepts: true", Situation.TerminalDecides),
     ];
 
     public static int EntryCount { get; } = Entries.Count;

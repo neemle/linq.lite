@@ -43,6 +43,13 @@ internal static class LambdaShapes
         return "x => " + body;
     }
 
+    private static readonly Dictionary<TerminalKind, string> Decisive = new()
+    {
+        [TerminalKind.CountPredicate] = "null",
+        [TerminalKind.AnyPredicate] = "true",
+        [TerminalKind.AllPredicate] = "false",
+    };
+
     public static string Terminal(TerminalKind kind, int position, LambdaContext context)
     {
         if (context.IsNull)
@@ -55,11 +62,11 @@ internal static class LambdaShapes
         var expression = TerminalPredicates[kind];
         if (context.From == Domain.Int)
         {
-            return "x => Trace.PredT(" + tag + ", x, " + expression + ")";
+            return "x => Trace.PredT(" + tag + ", x, " + expression + ", " + Decisive[kind] + ")";
         }
 
         var keyed = expression.Replace("x", Key, StringComparison.Ordinal);
-        return "x => Trace.PredKT(" + tag + ", Trace.Show(x), " + Key + ", " + keyed + ")";
+        return "x => Trace.PredKT(" + tag + ", Trace.Show(x), " + Key + ", " + keyed + ", " + Decisive[kind] + ")";
     }
 
     public static string Delegate(OperatorKind op, LambdaContext context) => op == OperatorKind.Where

@@ -72,7 +72,7 @@ public sealed class CallShapeAllocationTests
     private static void Report(string name, bool overList, string terminal, Measurement classic, Measurement generated)
     {
         var text = (overList ? "list " : "array ") + name + " Where.Select." + terminal
-            + " over 20 elements, worst call and total of 400 calls in bytes (minimum over the clean passes),"
+            + " over 20 elements, worst call and total of 2000 calls in bytes (largest over the clean passes),"
             + " generator off " + classic.Describe()
             + ", generator on " + generated.Describe();
         TestContext.Current.TestOutputHelper?.WriteLine(text);
