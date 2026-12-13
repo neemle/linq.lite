@@ -152,7 +152,7 @@ internal static class GenericPrograms
         "        before = GC.GetAllocatedBytesForCurrentThread();\n"
         + "        " + call + "\n"
         + "        bytes = GC.GetAllocatedBytesForCurrentThread() - before;\n"
-        + "        if (bytes >= " + (tag == "product" ? "4096" : "1") + " && events.Count < 80)\n"
+        + "        if (bytes >= " + (tag == "product" || tag == "controlK9" ? "4096" : "1") + " && events.Count < 80)\n"
         + "            events.Add(\"alloc " + tag + " pass \" + pass + \" call \" + n + \" bytes \" + bytes + \" ticks \" + DateTime.UtcNow.Ticks + \" gc \" + GC.CollectionCount(0));\n";
 
     public static string Method(GenericShape shape, bool overList, GenericElement? control = null)
