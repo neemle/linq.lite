@@ -93,6 +93,103 @@ internal static class GenericPrograms
                 return c;
             }
         }
+
+        static class RHand
+        {
+            public static List<T1> Run<T0, T1>(T0[] a, Func<T0, bool> p, Func<T0, T1> g) =>
+                RIx.ToList2(RIx.Select1(RIx.Where0(a, p), g));
+        }
+        sealed class RPrefix<T0> : IEnumerable<T0>
+        {
+            [ThreadStatic]
+            internal static RPrefix<T0>? t_free;
+            internal T0[]? _source;
+            internal Func<T0, bool>? _where0;
+            IEnumerator<T0> IEnumerable<T0>.GetEnumerator() => throw new NotSupportedException();
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw new NotSupportedException();
+        }
+        interface IRFusedToList<T1>
+        {
+            List<T1> ToList();
+        }
+        sealed class RCarrier<T0, T1> : IEnumerable<T1>, IRFusedToList<T1>
+        {
+            [ThreadStatic]
+            internal static RCarrier<T0, T1>? t_free;
+            internal T0[]? _source;
+            internal Func<T0, bool>? _where0;
+            internal Func<T0, T1>? _select1;
+            IEnumerator<T1> IEnumerable<T1>.GetEnumerator() => throw new NotSupportedException();
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw new NotSupportedException();
+            public List<T1> ToList()
+            {
+                RCarrier<T0, T1> chain = this;
+                T0[] items = chain._source!;
+                Func<T0, bool> where0 = chain._where0!;
+                Func<T0, T1> select1 = chain._select1!;
+                chain._source = null;
+                chain._where0 = null;
+                chain._select1 = null;
+                RCarrier<T0, T1>.t_free = chain;
+                var buffer = System.Buffers.ArrayPool<T1>.Shared.Rent(items.Length);
+                var count = 0;
+                try
+                {
+                    foreach (T0 item in items)
+                    {
+                        if (!where0(item))
+                        {
+                            continue;
+                        }
+
+                        T1 value1 = select1(item);
+                        buffer[count] = value1;
+                        count++;
+                    }
+
+                    List<T1> toList = new List<T1>(count);
+                    System.Runtime.InteropServices.CollectionsMarshal.SetCount(toList, count);
+                    new ReadOnlySpan<T1>(buffer, 0, count).CopyTo(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(toList));
+                    return toList;
+                }
+                finally
+                {
+                    System.Buffers.ArrayPool<T1>.Shared.Return(buffer, System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T1>());
+                }
+            }
+        }
+        static class RIx
+        {
+            public static IEnumerable<T0> Where0<T0>(IEnumerable<T0> source, Func<T0, bool> predicate)
+            {
+                ArgumentNullException.ThrowIfNull(source);
+                ArgumentNullException.ThrowIfNull(predicate);
+                RPrefix<T0> chain = RPrefix<T0>.t_free ?? new RPrefix<T0>();
+                RPrefix<T0>.t_free = null;
+                chain._source = (T0[])source;
+                chain._where0 = predicate;
+                return chain;
+            }
+            public static IEnumerable<T1> Select1<T0, T1>(IEnumerable<T0> source, Func<T0, T1> selector)
+            {
+                RPrefix<T0> prefix = (RPrefix<T0>)source;
+                if (selector == null)
+                {
+                    throw new ArgumentNullException("selector");
+                }
+
+                RCarrier<T0, T1> chain = RCarrier<T0, T1>.t_free ?? new RCarrier<T0, T1>();
+                RCarrier<T0, T1>.t_free = null;
+                chain._source = prefix._source;
+                chain._where0 = prefix._where0;
+                chain._select1 = selector;
+                prefix._source = null;
+                prefix._where0 = null;
+                RPrefix<T0>.t_free = prefix;
+                return chain;
+            }
+            public static List<T1> ToList2<T1>(IEnumerable<T1> source) => ((IRFusedToList<T1>)source).ToList();
+        }
         sealed class TS<T>
         {
             [ThreadStatic]
@@ -133,7 +230,8 @@ internal static class GenericPrograms
             + "    if (GC.CollectionCount(0) != collections && events.Count < 80)\n"
             + "        events.Add(\"pass \" + pass + \" collections \" + (GC.CollectionCount(0) - collections));\n"
             + "}\n"
-            + "foreach (var line in events) Console.WriteLine(line);\n\n"
+            + "foreach (var line in events) Console.WriteLine(line);\n"
+            + "Console.WriteLine(\"done\");\n\n"
             + Method(shape, overList) + "\n" + Counter + "\n" + element.Declarations + "\n" + ProbeTypes;
     }
 
@@ -146,13 +244,14 @@ internal static class GenericPrograms
         + Step("controlK6", "Ctl.K6<" + type + ">();")
         + Step("controlK7", "Ctl.K7<" + type + ">();")
         + Step("controlK8", "Ctl.K8<" + type + ">();")
-        + Step("controlK9", "Ctl.K9<" + type + ">(boxSeq);");
+        + Step("controlK9", "Ctl.K9<" + type + ">(boxSeq);")
+        + Step("controlReplica", "RHand.Run<" + type + ", " + type + ">(a, p, g);");
 
     private static string Step(string tag, string call) =>
         "        before = GC.GetAllocatedBytesForCurrentThread();\n"
         + "        " + call + "\n"
         + "        bytes = GC.GetAllocatedBytesForCurrentThread() - before;\n"
-        + "        if (bytes >= " + (tag == "product" || tag == "controlK9" ? "4096" : "1") + " && events.Count < 80)\n"
+        + "        if (bytes >= " + (tag == "product" || tag == "controlK9" || tag == "controlReplica" ? "4096" : "1") + " && events.Count < 80)\n"
         + "            events.Add(\"alloc " + tag + " pass \" + pass + \" call \" + n + \" bytes \" + bytes + \" ticks \" + DateTime.UtcNow.Ticks + \" gc \" + GC.CollectionCount(0));\n";
 
     public static string Method(GenericShape shape, bool overList, GenericElement? control = null)

@@ -36,6 +36,7 @@ public sealed class AllocationProbeTests
         var detail = Around(result.Output, log.Snapshot());
 
         Assert.Null(result.Failure);
+        Assert.True(result.Output.Contains("done", StringComparison.Ordinal), "the probe program did not run: " + string.Join("; ", result.Diagnostics));
         Assert.False(result.Output.Contains("alloc", StringComparison.Ordinal), "PROBE " + shapeName + (keepContexts ? " KEEP" : " UNLOAD") + " run " + run + "\n" + result.Output + detail);
     }
 
