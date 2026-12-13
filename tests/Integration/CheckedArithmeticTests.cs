@@ -6,15 +6,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed partial class CheckedArithmeticTests
 {
-    private static readonly TerminalKind[] Terminals =
-    [
-        TerminalKind.Count,
-        TerminalKind.Sum,
-        TerminalKind.ToList,
-        TerminalKind.CountPredicate,
-        TerminalKind.AnyPredicate,
-        TerminalKind.AllPredicate,
-    ];
+    private static readonly TerminalKind[] Terminals = Enum.GetValues<TerminalKind>();
 
     public static TheoryData<bool, string, TerminalKind, string> Sites => new()
     {

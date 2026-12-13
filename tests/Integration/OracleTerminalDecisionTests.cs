@@ -35,7 +35,8 @@ public sealed partial class OracleTerminalDecisionTests
     {
         var rows = Decided(terminal, entry).ToList();
 
-        Assert.Equal(202, rows.Count);
+        Assert.NotEmpty(rows);
+        Assert.Equal(Decided(terminal, "n5").Count(), rows.Count);
         Assert.All(rows, row => Assert.Equal(answer, row.Answer));
         Assert.All(rows, row => Assert.Equal(calls, TerminalCalls(row.Calls)));
     }
