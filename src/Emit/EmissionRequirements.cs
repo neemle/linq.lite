@@ -1,0 +1,39 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace LinqLite.Emit;
+
+public static class EmissionRequirements
+{
+    private static readonly Dictionary<TerminalEmission, EmissionRequirement> Rows = new()
+    {
+        { TerminalEmission.FusedCount, EmissionRequirement.None },
+        { TerminalEmission.FusedSum, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
+        { TerminalEmission.FusedToList, EmissionRequirement.None },
+        { TerminalEmission.FusedCountPredicate, EmissionRequirement.PredicateArgument | EmissionRequirement.IntResult },
+        { TerminalEmission.FusedAnyPredicate, EmissionRequirement.PredicateArgument | EmissionRequirement.BoolResult },
+        { TerminalEmission.FusedAllPredicate, EmissionRequirement.PredicateArgument | EmissionRequirement.BoolResult },
+    };
+
+    private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =
+    [
+        (EmissionRequirement.PredicateArgument, plan => plan.Terminal.Arguments.Length == 1),
+        (EmissionRequirement.IntResult, plan => IsInt(plan.Terminal.ResultType)),
+        (EmissionRequirement.BoolResult, plan => IsBool(plan.Terminal.ResultType)),
+        (EmissionRequirement.IntLastElement, plan => IsInt(LastElement(plan))),
+    ];
+
+    public static EmissionRequirement? Of(TerminalEmission emission) =>
+        Rows.TryGetValue(emission, out var flags) ? flags : null;
+
+    internal static bool Met(TerminalEmission emission, ChainPlan plan) =>
+        Of(emission) is { } flags && Tests.All(pair => !flags.HasFlag(pair.Flag) || pair.Test(plan));
+
+    private static string LastElement(ChainPlan plan) =>
+        plan.Stages.Length == 0 ? plan.ElementType : plan.Stages[^1].ResultElementType;
+
+    private static bool IsBool(string type) => type is "bool" or "global::System.Boolean";
+
+    private static bool IsInt(string type) => type is "int" or "global::System.Int32";
+}
