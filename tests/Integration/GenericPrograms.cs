@@ -34,10 +34,11 @@ internal static class GenericPrograms
         var call = "G.Run" + arguments + "(a, p, g, i, r" + Extra(shape) + ");";
         return Header + element.Declaration(overList, 20) + "\n"
             + Delegates(element, shape) + "\n"
-            + "for (var n = 0; n < 500; n++) " + call + "\n"
+            + "for (var n = 0; n < 501; n++) " + call + "\n"
             + "var worsts = new long[3];\nvar totals = new long[3];\n"
             + "for (var pass = 0; pass < 3; pass++)\n{\n"
-            + "    for (var n = 0; n < 1000; n++)\n    {\n"
+            + "    Calls.N = 0;\n"
+            + "    for (var n = 0; n < 999; n++)\n    {\n"
             + "        var before = GC.GetAllocatedBytesForCurrentThread();\n"
             + "        " + call + "\n"
             + "        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;\n"
