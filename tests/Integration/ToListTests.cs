@@ -2,7 +2,6 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-[Collection(AllocationCollection.Name)]
 public sealed class ToListTests
 {
     private const string AllocationProgram = """

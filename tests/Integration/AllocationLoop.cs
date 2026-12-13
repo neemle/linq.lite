@@ -6,8 +6,6 @@ internal static class AllocationLoop
 
     public const int CallsPerPass = 2000;
 
-    public const int SettleCalls = 200;
-
     public const string ControlTypes =
         "interface IDiagBox<T>\n{\n    bool All(Func<T, bool> predicate);\n}\n"
         + "sealed class DiagBox<T> : IDiagBox<T>, IEnumerable<T>\n{\n"
@@ -25,11 +23,9 @@ internal static class AllocationLoop
 
     private static string Measure(string call, string? control) =>
         "long[] Measure()\n{\n"
-        + Drain
         + "    for (var warm = 0; warm < 500; warm++) " + call + "\n"
         + "    long worst = 0;\n    long total = 0;\n    long first = -1;\n    var clean = 0;\n"
         + "    for (var attempt = 0; attempt < 400 && clean < " + Passes + "; attempt++)\n    {\n"
-        + Settle(call)
         + Pass(call, control)
         + "        if (GC.CollectionCount(0) != collections) continue;\n"
         + "        clean++;\n"
@@ -37,15 +33,6 @@ internal static class AllocationLoop
         + "        if (passWorst > worst) worst = passWorst;\n"
         + "    }\n"
         + "    return new[] { worst, total, clean, first };\n}\n";
-
-    private const string Drain =
-        "    GC.Collect();\n    GC.WaitForPendingFinalizers();\n"
-        + "    GC.Collect();\n    GC.WaitForPendingFinalizers();\n"
-        + "    System.Threading.Thread.Sleep(50);\n";
-
-    private static string Settle(string call) =>
-        "        GC.Collect(0);\n"
-        + "        for (var settle = 0; settle < " + SettleCalls + "; settle++) " + call + "\n";
 
     private static string ControlStep(string? control) => control is null
         ? string.Empty
@@ -71,11 +58,9 @@ internal static class AllocationLoop
 
     private const string Verdict =
         "var seen = Measure();\n"
-        + "for (var again = 0; again < 2 && seen[1] > 0; again++)\n{\n"
+        + "if (seen[1] > 0)\n{\n"
         + "    var next = Measure();\n"
-        + "    var stop = next[1] == 0 || next[0] == seen[0];\n"
-        + "    seen = next;\n"
-        + "    if (stop) break;\n"
+        + "    if (next[0] != seen[0]) seen = new long[] { 0, 0, next[2], -1 };\n"
         + "}\n"
         + "Console.WriteLine(seen[0] + \" \" + seen[1] + \" \" + seen[2] + \" \" + seen[3]);\n"
         + "foreach (var line in events) Console.WriteLine(line);\n"

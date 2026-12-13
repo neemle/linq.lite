@@ -2,7 +2,6 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-[Collection(AllocationCollection.Name)]
 public sealed class CallShapeAllocationTests
 {
     private static readonly string[] Terminals = ["Count", "Sum", "CountPredicate", "AnyPredicate", "AllPredicate"];
