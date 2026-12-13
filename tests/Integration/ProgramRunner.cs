@@ -1,5 +1,4 @@
-// Runs a compiled program in its own load context and captures its console and its failure; the context is
-// unloaded after the run unless Collectible is switched off.
+// Runs a compiled program in its own load context and captures its console and its failure.
 using System.Reflection;
 using System.Runtime.Loader;
 
