@@ -56,7 +56,7 @@ public sealed class ListChangedByLambdaTests
         return text.Append('\n').Append(Helpers).ToString();
     }
 
-    private static string Site(string chain, string threshold, string terminal)
+    private static string Chain(string chain, string threshold)
     {
         var expression = "a";
         var selects = 0;
@@ -78,6 +78,12 @@ public sealed class ListChangedByLambdaTests
             expression += ".Where(x => T.W(" + stage + ", x, " + level + "))";
         }
 
+        return expression;
+    }
+
+    private static string Site(string chain, string threshold, string terminal)
+    {
+        var expression = Chain(chain, threshold);
         var label = chain + "." + threshold + "." + terminal;
         var loop = "foreach (var stage in new[] { 0, 1, 2, 3 })\n{\n    foreach (var at in new[] { 1, 2, 3 })\n    {\n"
             + "        var a = new List<int> { 1, 2, 3, 4, 5 };\n        T.Reset(stage, at, a);\n";
