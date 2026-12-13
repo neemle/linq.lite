@@ -35,10 +35,22 @@ internal static class CallShapePrograms
         Header + Declaration(overList, length) + "\nvar probe = new Probe(0);\n" + Delegates + Calls
         + ProbeClass(shape, overList, terminal) + "\n" + ChainPrograms.Tracing;
 
+    public const int AllocationElements = 20;
+
+    public const int AllocationCalls = 2000;
+
     public static string Allocation(CallShape shape, bool overList, string terminal) =>
-        Header + Declaration(overList, 20) + "\nvar probe = new Probe(0);\n" + Delegates
+        Header + Declaration(overList, AllocationElements) + "\nvar probe = new Probe(0);\n" + Delegates
         + "for (var i = 0; i < 500; i++) probe.Run(a, pp, ff, 0);\n"
-        + GenericPrograms.MeasureLoop("probe.Run(a, pp, ff, 0);")
+        + "long worst = 0;\nlong total = 0;\n"
+        + "for (var i = 0; i < " + AllocationCalls + "; i++)\n{\n"
+        + "    var before = GC.GetAllocatedBytesForCurrentThread();\n"
+        + "    probe.Run(a, pp, ff, 0);\n"
+        + "    var bytes = GC.GetAllocatedBytesForCurrentThread() - before;\n"
+        + "    total += bytes;\n"
+        + "    if (bytes > worst) worst = bytes;\n"
+        + "}\n"
+        + "Console.WriteLine(worst + \" \" + total);\n\n"
         + ProbeClass(shape, overList, terminal) + "\n" + Silent;
 
     public static string Setup(CallShape shape) =>

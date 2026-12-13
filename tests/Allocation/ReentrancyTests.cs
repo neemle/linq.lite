@@ -129,41 +129,43 @@ public sealed class ReentrancyTests
         Parity.Intercepted(source);
     }
 
+    private const string SixteenThreads = """
+        var arrays = Enumerable.Range(0, 16).Select(i => Enumerable.Range(i, 6).ToArray()).ToArray();
+        var totals = new long[16];
+        var threads = new Thread[16];
+        for (var t = 0; t < 16; t++)
+        {
+            var index = t;
+            threads[t] = new Thread(() =>
+            {
+                long sum = 0;
+                for (var k = 0; k < 20000; k++)
+                {
+                    sum += Site.Run(arrays[index], k);
+                }
+
+                totals[index] = sum;
+            });
+            threads[t].Start();
+        }
+
+        foreach (var thread in threads)
+        {
+            thread.Join();
+        }
+
+        Console.WriteLine(string.Join(",", totals));
+
+        static class Site
+        {
+            public static int Run(int[] a, int k) => a.Where(x => x % 3 != k % 3).Select(x => x + k).Sum();
+        }
+        """;
+
     [Fact]
     public void SixteenThreadsRunOneSiteManyTimes()
     {
-        var source = Header + """
-            var arrays = Enumerable.Range(0, 16).Select(i => Enumerable.Range(i, 6).ToArray()).ToArray();
-            var totals = new long[16];
-            var threads = new Thread[16];
-            for (var t = 0; t < 16; t++)
-            {
-                var index = t;
-                threads[t] = new Thread(() =>
-                {
-                    long sum = 0;
-                    for (var k = 0; k < 20000; k++)
-                    {
-                        sum += Site.Run(arrays[index], k);
-                    }
-
-                    totals[index] = sum;
-                });
-                threads[t].Start();
-            }
-
-            foreach (var thread in threads)
-            {
-                thread.Join();
-            }
-
-            Console.WriteLine(string.Join(",", totals));
-
-            static class Site
-            {
-                public static int Run(int[] a, int k) => a.Where(x => x % 3 != k % 3).Select(x => x + k).Sum();
-            }
-            """;
+        var source = Header + SixteenThreads;
 
         var result = Parity.Intercepted(source);
 

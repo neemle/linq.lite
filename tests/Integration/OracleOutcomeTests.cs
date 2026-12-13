@@ -76,18 +76,27 @@ public sealed class OracleOutcomeTests
 
         foreach (var row in rows)
         {
-            var operatorName = row.Entry == "throwPredicate" ? "Where" : "Select";
-            var first = row.Operators.Length > 0 && row.Operators[0] == operatorName;
-
-            var bare = row.Operators.Length == 0 && row.Entry == "throwPredicate" && TakesPredicate(row);
-            var early = row.Terminal is "AnyPredicate" or "AllPredicate";
-            var thrown = first == (row.Segments[0] == Invalid) || row.Inner.Contains(operatorName) || bare;
-            Assert.True(early || thrown, row.Id);
-            Assert.All(row.Segments.Skip(1), segment => Assert.NotEqual(Invalid, segment));
-            var held = row.Operators.Concat(row.Inner).Contains(operatorName);
-            Assert.True(held || bare || !row.Segments.Contains(Invalid), row.Id);
+            AssertThrowRow(row);
         }
     }
+
+    private static void AssertThrowRow(Row row)
+    {
+        var operatorName = row.Entry == "throwPredicate" ? "Where" : "Select";
+        var bare = row.Operators.Length == 0 && row.Entry == "throwPredicate" && TakesPredicate(row);
+        var early = row.Terminal is "AnyPredicate" or "AllPredicate";
+        Assert.True(early || Thrown(row, operatorName, bare), row.Id);
+        Assert.All(row.Segments.Skip(1), segment => Assert.NotEqual(Invalid, segment));
+        Assert.True(Held(row, operatorName) || bare || !row.Segments.Contains(Invalid), row.Id);
+    }
+
+    private static bool Thrown(Row row, string operatorName, bool bare)
+    {
+        var first = row.Operators.Length > 0 && row.Operators[0] == operatorName;
+        return first == (row.Segments[0] == Invalid) || row.Inner.Contains(operatorName) || bare;
+    }
+
+    private static bool Held(Row row, string operatorName) => row.Operators.Concat(row.Inner).Contains(operatorName);
 
     [Fact]
     public void ATerminalThrowRowAlwaysThrowsWhereEveryElementReachesTheTerminalPredicateAndNeverWithoutOne()

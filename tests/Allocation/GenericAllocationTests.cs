@@ -42,21 +42,19 @@ public sealed class GenericAllocationTests
             shapeName + " " + elementName + (overList ? " list" : " array") + ": off "
             + classic.Describe() + ", on " + generic.Describe() + ", closed type " + closed.Describe());
         Assert.True(classic.Worst > 0, "System.Linq allocates for " + shapeName);
-        var seen = "off " + classic.Describe() + ", on " + generic.Describe() + ", closed " + closed.Describe();
-        Assert.True(generic.Total <= closed.Total, seen);
-        Assert.True(generic.Worst <= classic.Worst, seen);
-        Assert.True(generic.Total <= classic.Total, seen);
+        Assert.Equal(closed, generic);
+        Assert.True(generic.Worst <= classic.Worst);
+        Assert.True(generic.Total <= classic.Total);
         if (!shape.IsList)
         {
-            Assert.True(generic.Worst == 0, seen);
-            Assert.True(generic.Total == 0, seen);
+            Assert.Equal(0, generic.Worst);
+            Assert.Equal(0, generic.Total);
         }
     }
 
     private static Measurement Measure(HarnessResult result)
     {
         Assert.Null(result.Failure);
-        Assert.True(int.Parse(result.Output.Trim().Split(' ')[2]) >= 3, "too few passes without a collection");
         return Measurement.Of(result);
     }
 }

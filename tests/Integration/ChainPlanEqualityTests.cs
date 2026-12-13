@@ -58,42 +58,68 @@ public sealed class ChainPlanEqualityTests
         "TypeParameter.Name",
     ]);
 
-    private static ChainPlan Vary(ChainPlan plan, string field)
-    {
-        var stage = plan.Stages[0];
-        var terminal = plan.Terminal;
-        var parameter = plan.TypeParameters[0];
-        return field switch
-        {
-            "Root" => plan with { Root = RootKind.List },
-            "ElementType" => plan with { ElementType = "long" },
-            "Stage.Operator" => WithStage(plan, stage with { Operator = OperatorKind.Select }),
-            "Stage.ArgumentType" => WithStage(plan, stage with { ArgumentType = "global::System.Func<int, int>" }),
-            "Stage.ResultElementType" => WithStage(plan, stage with { ResultElementType = "long" }),
-            "Stage.Location.Version" => WithStage(plan, stage with { Location = stage.Location with { Version = 2 } }),
-            "Stage.Location.Data" => WithStage(plan, stage with { Location = stage.Location with { Data = "other" } }),
-            "Stage.Location.Display" => WithStage(plan, stage with { Location = stage.Location with { Display = "Other.cs(1,1)" } }),
-            "Terminal.Kind" => plan with { Terminal = terminal with { Kind = TerminalKind.Sum } },
-            "Terminal.ResultType" => plan with { Terminal = terminal with { ResultType = "long" } },
-            "Terminal.Location.Version" => plan with { Terminal = terminal with { Location = terminal.Location with { Version = 2 } } },
-            "Terminal.Location.Data" => plan with { Terminal = terminal with { Location = terminal.Location with { Data = "other" } } },
-            "Terminal.Location.Display" => plan with { Terminal = terminal with { Location = terminal.Location with { Display = "Other.cs(1,1)" } } },
-            "Terminal.Arguments.Count" => plan with { Terminal = terminal with { Arguments = [] } },
-            "Terminal.Argument.Name" => plan with
-            {
-                Terminal = terminal with { Arguments = [terminal.Arguments[0] with { Name = "other" }] },
-            },
-            "Terminal.Argument.TypeText" => plan with
-            {
-                Terminal = terminal with { Arguments = [terminal.Arguments[0] with { TypeText = "long" }] },
-            },
-            "TypeParameters.Count" => plan with { TypeParameters = [parameter, new TypeParameter("U")] },
-            "TypeParameter.Name" => plan with { TypeParameters = [parameter with { Name = "U" }] },
-            _ => throw new ArgumentOutOfRangeException(nameof(field)),
-        };
-    }
+    private static ChainPlan Vary(ChainPlan plan, string field) =>
+        Variations.TryGetValue(field, out var vary) ? vary(plan) : throw new ArgumentOutOfRangeException(nameof(field));
 
-    private static ChainPlan WithStage(ChainPlan plan, Stage stage) => plan with { Stages = [stage, plan.Stages[1]] };
+    private static Dictionary<string, Func<ChainPlan, ChainPlan>> Variations =>
+        new[] { PlanVariations, StageVariations, LocationVariations, TerminalVariations, ArgumentVariations }
+            .SelectMany(group => group)
+            .ToDictionary(pair => pair.Key, pair => pair.Value);
+
+    private static Dictionary<string, Func<ChainPlan, ChainPlan>> PlanVariations => new()
+    {
+        ["Root"] = plan => plan with { Root = RootKind.List },
+        ["ElementType"] = plan => plan with { ElementType = "long" },
+        ["TypeParameters.Count"] = plan => plan with { TypeParameters = [plan.TypeParameters[0], new("U")] },
+        ["TypeParameter.Name"] = plan => plan with { TypeParameters = [plan.TypeParameters[0] with { Name = "U" }] },
+    };
+
+    private static Dictionary<string, Func<ChainPlan, ChainPlan>> StageVariations => new()
+    {
+        ["Stage.Operator"] = plan => WithStage(plan, stage => stage with { Operator = OperatorKind.Select }),
+        ["Stage.ArgumentType"] = plan => WithStage(plan, s => s with { ArgumentType = IntToInt }),
+        ["Stage.ResultElementType"] = plan => WithStage(plan, stage => stage with { ResultElementType = "long" }),
+    };
+
+    private static Dictionary<string, Func<ChainPlan, ChainPlan>> LocationVariations => new()
+    {
+        ["Stage.Location.Version"] = plan => WithStage(plan, s => s with { Location = Newer(s.Location) }),
+        ["Stage.Location.Data"] = plan => WithStage(plan, s => s with { Location = Other(s.Location) }),
+        ["Stage.Location.Display"] = plan => WithStage(plan, s => s with { Location = Moved(s.Location) }),
+        ["Terminal.Location.Version"] = plan => WithTerminal(plan, t => t with { Location = Newer(t.Location) }),
+        ["Terminal.Location.Data"] = plan => WithTerminal(plan, t => t with { Location = Other(t.Location) }),
+        ["Terminal.Location.Display"] = plan => WithTerminal(plan, t => t with { Location = Moved(t.Location) }),
+    };
+
+    private static Dictionary<string, Func<ChainPlan, ChainPlan>> TerminalVariations => new()
+    {
+        ["Terminal.Kind"] = plan => WithTerminal(plan, terminal => terminal with { Kind = TerminalKind.Sum }),
+        ["Terminal.ResultType"] = plan => WithTerminal(plan, terminal => terminal with { ResultType = "long" }),
+        ["Terminal.Arguments.Count"] = plan => WithTerminal(plan, terminal => terminal with { Arguments = [] }),
+    };
+
+    private static Dictionary<string, Func<ChainPlan, ChainPlan>> ArgumentVariations => new()
+    {
+        ["Terminal.Argument.Name"] = plan => WithArgument(plan, argument => argument with { Name = "other" }),
+        ["Terminal.Argument.TypeText"] = plan => WithArgument(plan, argument => argument with { TypeText = "long" }),
+    };
+
+    private const string IntToInt = "global::System.Func<int, int>";
+
+    private static Location Newer(Location location) => location with { Version = 2 };
+
+    private static Location Other(Location location) => location with { Data = "other" };
+
+    private static Location Moved(Location location) => location with { Display = "Other.cs(1,1)" };
+
+    private static ChainPlan WithStage(ChainPlan plan, Func<Stage, Stage> change) =>
+        plan with { Stages = [change(plan.Stages[0]), plan.Stages[1]] };
+
+    private static ChainPlan WithTerminal(ChainPlan plan, Func<Terminal, Terminal> change) =>
+        plan with { Terminal = change(plan.Terminal) };
+
+    private static ChainPlan WithArgument(ChainPlan plan, Func<TerminalArgument, TerminalArgument> change) =>
+        WithTerminal(plan, terminal => terminal with { Arguments = [change(terminal.Arguments[0])] });
 
     [Theory]
     [MemberData(nameof(VariedFields))]

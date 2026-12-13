@@ -1,4 +1,4 @@
-// Runs a compiled program in a collectible load context and captures its console and its failure.
+// Runs a compiled program in its own load context and captures its console and its failure.
 using System.Reflection;
 using System.Runtime.Loader;
 
@@ -12,10 +12,12 @@ internal static class ProgramRunner
 {
     private static readonly object ConsoleGate = new();
 
+    public static bool Collectible { get; set; } = true;
+
     public static ProgramRun Run(MemoryStream image)
     {
         image.Position = 0;
-        var context = new AssemblyLoadContext("harness", isCollectible: true);
+        var context = new AssemblyLoadContext("harness", isCollectible: Collectible);
         try
         {
             var entry = context.LoadFromStream(image).EntryPoint ?? throw new InvalidOperationException("The program has no entry point.");
@@ -23,7 +25,10 @@ internal static class ProgramRunner
         }
         finally
         {
-            context.Unload();
+            if (Collectible)
+            {
+                context.Unload();
+            }
         }
     }
 

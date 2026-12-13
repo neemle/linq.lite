@@ -37,7 +37,8 @@ internal static class RowText
 
     public static string Head(string name, ChainSpec chain) =>
         "    private static string " + name + "(Row<" + ChainText.RootType(chain) + "> row)\n    {\n"
-        + "        Trace.Reset(row.PredicateThrowsOn, row.SelectorThrowsOn, row.TerminalThrowsAt);\n";
+        + "        Trace.Reset(row.PredicateThrowsOn, row.SelectorThrowsOn, row.TerminalThrowsAt,"
+        + " row.TerminalDecidesAt, row.WhereAccepts);\n";
 
     private const string KeepResult = "            Trace.Keep(() => Trace.Show(result));\n";
 
