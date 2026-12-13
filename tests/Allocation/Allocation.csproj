@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net$(BundledNETCoreAppTargetFrameworkVersion)</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Neemle.CSharpComposer" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Integration\Harness.cs" Link="Shared\Harness.cs" />
+    <Compile Include="..\Integration\ProgramRunner.cs" Link="Shared\ProgramRunner.cs" />
+    <Compile Include="..\Integration\Measurement.cs" Link="Shared\Measurement.cs" />
+    <Compile Include="..\Integration\Parity.cs" Link="Shared\Parity.cs" />
+    <Compile Include="..\Integration\ThrowCosts.cs" Link="Shared\ThrowCosts.cs" />
+    <Compile Include="..\Integration\GenericShape.cs" Link="Shared\GenericShape.cs" />
+    <Compile Include="..\Integration\GenericShapes.cs" Link="Shared\GenericShapes.cs" />
+    <Compile Include="..\Integration\GenericElement.cs" Link="Shared\GenericElement.cs" />
+    <Compile Include="..\Integration\GenericElements.cs" Link="Shared\GenericElements.cs" />
+    <Compile Include="..\Integration\GenericPrograms.cs" Link="Shared\GenericPrograms.cs" />
+    <Compile Include="..\Integration\CallShapePrograms.cs" Link="Shared\CallShapePrograms.cs" />
+    <Compile Include="..\Integration\CallShapes.cs" Link="Shared\CallShapes.cs" />
+    <Compile Include="..\Integration\CallShape.cs" Link="Shared\CallShape.cs" />
+    <Compile Include="..\Integration\GenericInstantiationPrograms.cs" Link="Shared\GenericInstantiationPrograms.cs" />
+    <Compile Include="..\Integration\TerminalPredicatePrograms.cs" Link="Shared\TerminalPredicatePrograms.cs" />
+    <Compile Include="..\Integration\ChainPrograms.cs" Link="Shared\ChainPrograms.cs" />
+    <Compile Include="..\Integration\ToListPrograms.cs" Link="Shared\ToListPrograms.cs" />
+    <Compile Include="..\Integration\ReportReader.cs" Link="Shared\ReportReader.cs" />
+    <Compile Include="..\Integration\ConsumerBuild.cs" Link="Shared\ConsumerBuild.cs" />
+    <Compile Include="..\Integration\RepoRoot.cs" Link="Shared\RepoRoot.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Generator\Generator.csproj" />
+  </ItemGroup>
+</Project>

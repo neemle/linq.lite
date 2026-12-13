@@ -5,6 +5,7 @@
     <Project Path="src/Package/Package.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Allocation/Allocation.csproj" />
     <Project Path="tests/Integration/Integration.csproj" />
     <Project Path="tests/Oracle/Gen/Gen.csproj" />
   </Folder>
