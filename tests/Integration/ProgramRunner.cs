@@ -12,6 +12,11 @@ internal static class ProgramRunner
 {
     private static readonly object ConsoleGate = new();
 
+    private static readonly List<AssemblyLoadContext> Kept = [];
+
+    [ThreadStatic]
+    internal static bool KeepContexts;
+
     public static ProgramRun Run(MemoryStream image)
     {
         image.Position = 0;
@@ -23,7 +28,14 @@ internal static class ProgramRunner
         }
         finally
         {
-            context.Unload();
+            if (KeepContexts)
+            {
+                Kept.Add(context);
+            }
+            else
+            {
+                context.Unload();
+            }
         }
     }
 

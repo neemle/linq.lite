@@ -50,6 +50,105 @@ internal static class GenericPrograms
             + Method(shape, overList, generic ? null : element) + "\n" + Counter + "\n" + element.Declarations;
     }
 
+    private const string ProbeTypes = """
+        interface IFS<T> { }
+        interface IFC { }
+        sealed class CBox<T> : IEnumerable<T>, IFS<T>, IFC
+        {
+            public IEnumerator<T> GetEnumerator() => throw new NotSupportedException();
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+        static class Ctl
+        {
+            public static object K1<T>(IEnumerable<T> s) => (T[])s;
+            public static object K2<T>(IEnumerable<T> s) => (CBox<T>)s;
+            public static object K3<T>(IEnumerable<T> s) => (IFS<T>)s;
+            public static object K4<T>(IEnumerable<T> s) => (IFC)s;
+            public static object K5<T>(object o) => (T)o;
+            public static object K6<T>()
+            {
+                var c = TS<T>.t_free ?? new TS<T>();
+                TS<T>.t_free = null;
+                c._source = null;
+                TS<T>.t_free = c;
+                return c;
+            }
+            public static object K7<T>()
+            {
+                var buffer = System.Buffers.ArrayPool<T>.Shared.Rent(20);
+                System.Buffers.ArrayPool<T>.Shared.Return(buffer, true);
+                return buffer;
+            }
+            public static object K8<T>()
+            {
+                var c = TS2<T, T>.t_free ?? new TS2<T, T>();
+                TS2<T, T>.t_free = null;
+                c._source = null;
+                TS2<T, T>.t_free = c;
+                return c;
+            }
+        }
+        sealed class TS<T>
+        {
+            [ThreadStatic]
+            internal static TS<T>? t_free;
+            internal T[]? _source;
+        }
+        sealed class TS2<T0, T1>
+        {
+            [ThreadStatic]
+            internal static TS2<T0, T1>? t_free;
+            internal T0[]? _source;
+        }
+        """;
+
+    public static string ProbeAllocation(GenericShape shape, GenericElement element, bool overList)
+    {
+        var call = "G.Run" + element.Arguments(shape) + "(a, p, g, i, r" + Extra(shape) + ");";
+        var type = element.Type;
+        return Header + element.Declaration(overList, 20) + "\n"
+            + Delegates(element, shape) + "\n"
+            + "for (var n = 0; n < 500; n++) " + call + "\n"
+            + "var events = new List<string>();\n"
+            + "IEnumerable<" + type + "> arrSeq = new " + type + "[1];\n"
+            + "IEnumerable<" + type + "> boxSeq = new CBox<" + type + ">();\n"
+            + "object sample = default(" + type + ")!;\n"
+            + "long before, bytes;\n"
+            + "for (var pass = 0; pass < 30; pass++)\n{\n"
+            + "    var collections = GC.CollectionCount(0);\n"
+            + "    for (var n = 0; n < 2000; n++)\n    {\n"
+            + "        if (pass % 2 == 0)\n        {\n"
+            + Step("product", call)
+            + Controls(type)
+            + "        }\n        else\n        {\n"
+            + Controls(type)
+            + Step("product", call)
+            + "        }\n"
+            + "    }\n"
+            + "    if (GC.CollectionCount(0) != collections && events.Count < 80)\n"
+            + "        events.Add(\"pass \" + pass + \" collections \" + (GC.CollectionCount(0) - collections));\n"
+            + "}\n"
+            + "foreach (var line in events) Console.WriteLine(line);\n\n"
+            + Method(shape, overList) + "\n" + Counter + "\n" + element.Declarations + "\n" + ProbeTypes;
+    }
+
+    private static string Controls(string type) =>
+        Step("controlK1", "Ctl.K1<" + type + ">(arrSeq);")
+        + Step("controlK2", "Ctl.K2<" + type + ">(boxSeq);")
+        + Step("controlK3", "Ctl.K3<" + type + ">(boxSeq);")
+        + Step("controlK4", "Ctl.K4<" + type + ">(boxSeq);")
+        + Step("controlK5", "Ctl.K5<" + type + ">(sample);")
+        + Step("controlK6", "Ctl.K6<" + type + ">();")
+        + Step("controlK7", "Ctl.K7<" + type + ">();")
+        + Step("controlK8", "Ctl.K8<" + type + ">();");
+
+    private static string Step(string tag, string call) =>
+        "        before = GC.GetAllocatedBytesForCurrentThread();\n"
+        + "        " + call + "\n"
+        + "        bytes = GC.GetAllocatedBytesForCurrentThread() - before;\n"
+        + "        if (bytes >= " + (tag == "product" ? "4096" : "1") + " && events.Count < 80)\n"
+        + "            events.Add(\"alloc " + tag + " pass \" + pass + \" call \" + n + \" bytes \" + bytes + \" ticks \" + DateTime.UtcNow.Ticks + \" gc \" + GC.CollectionCount(0));\n";
+
     public static string Method(GenericShape shape, bool overList, GenericElement? control = null)
     {
         var element = control?.Type ?? "E";
