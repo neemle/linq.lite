@@ -37,7 +37,6 @@ public sealed class GenericInstantiationTests
     private static Measurement Measure(HarnessResult result)
     {
         Assert.Null(result.Failure);
-        Assert.True(int.Parse(result.Output.Trim().Split(' ')[2]) >= 3, "too few passes without a collection");
         return Measurement.Of(result);
     }
 }

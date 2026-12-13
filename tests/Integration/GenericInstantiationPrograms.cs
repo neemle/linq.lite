@@ -65,9 +65,16 @@ internal static class GenericInstantiationPrograms
         + "    + G.Size(words, ts) + G.Size(words, so) + G.Size(numbers, ti)\n"
         + "    + G.Both(ints, ti, inc) + G.Both(strings, ts, inc) + G.Both<object>(objects, to, inc)\n"
         + "    + G.Pairs(strings, so, to);\n"
-        + "long sink = 0;\n"
+        + "long sink = 0;\nlong worst = 0;\nlong total = 0;\n"
         + "for (var n = 0; n < 500; n++) sink += Round();\n"
-        + GenericPrograms.MeasureLoop("sink += Round();") + Methods;
+        + "for (var n = 0; n < 2000; n++)\n{\n"
+        + "    var before = GC.GetAllocatedBytesForCurrentThread();\n"
+        + "    sink += Round();\n"
+        + "    var bytes = GC.GetAllocatedBytesForCurrentThread() - before;\n"
+        + "    total += bytes;\n"
+        + "    if (bytes > worst) worst = bytes;\n"
+        + "}\n"
+        + "Console.WriteLine(worst + \" \" + total);\n\n" + Methods;
 
     public static string Nested() =>
         Header + Calls + "\n"

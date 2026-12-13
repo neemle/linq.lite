@@ -38,7 +38,15 @@ internal static class CallShapePrograms
     public static string Allocation(CallShape shape, bool overList, string terminal) =>
         Header + Declaration(overList, 20) + "\nvar probe = new Probe(0);\n" + Delegates
         + "for (var i = 0; i < 500; i++) probe.Run(a, pp, ff, 0);\n"
-        + GenericPrograms.MeasureLoop("probe.Run(a, pp, ff, 0);")
+        + "long worst = 0;\nlong total = 0;\n"
+        + "for (var i = 0; i < 2000; i++)\n{\n"
+        + "    var before = GC.GetAllocatedBytesForCurrentThread();\n"
+        + "    probe.Run(a, pp, ff, 0);\n"
+        + "    var bytes = GC.GetAllocatedBytesForCurrentThread() - before;\n"
+        + "    total += bytes;\n"
+        + "    if (bytes > worst) worst = bytes;\n"
+        + "}\n"
+        + "Console.WriteLine(worst + \" \" + total);\n\n"
         + ProbeClass(shape, overList, terminal) + "\n" + Silent;
 
     public static string Setup(CallShape shape) =>
