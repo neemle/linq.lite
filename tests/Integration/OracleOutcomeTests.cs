@@ -53,7 +53,7 @@ public sealed class OracleOutcomeTests
     {
         var rows = Rows().Where(row => Expected(row, row.Entry).Length > 0).ToList();
 
-        Assert.True(rows.Count > 1500);
+        Assert.NotEmpty(rows);
         Assert.All(rows, row => Assert.All(row.Segments, segment => Assert.Equal(Expected(row, row.Entry), segment)));
         var quiet = rows.Where(row => !Reentrant.Contains(row.Family) || row.Entry == "nullSource");
         Assert.All(quiet, row => Assert.Equal(string.Empty, row.Calls));

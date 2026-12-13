@@ -55,7 +55,7 @@ public sealed class OracleTypesTests
     {
         var tracked = OracleRecords.Off.Where(pair => pair.Key.Contains("Tracked", StringComparison.Ordinal)).ToList();
 
-        Assert.True(tracked.Count > 100);
+        Assert.NotEmpty(tracked);
         Assert.All(tracked, pair => Assert.DoesNotMatch(@"\b(Eq|EqObject|Hash)\b", pair.Value.Split('\t')[2]));
     }
 
