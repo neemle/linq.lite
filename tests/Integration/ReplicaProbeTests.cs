@@ -186,27 +186,50 @@ public sealed class ReplicaProbeTests
         }
         """;
 
-    public static TheoryData<int> Runs
+    public static TheoryData<int, string> Runs
     {
         get
         {
-            var data = new TheoryData<int>();
-            for (var run = 0; run < 200; run++)
+            var data = new TheoryData<int, string>();
+            foreach (var variant in new[] { "marks", "plain", "file" })
             {
-                data.Add(run);
+                for (var run = 0; run < 100; run++)
+                {
+                    data.Add(run, variant);
+                }
             }
 
             return data;
         }
     }
 
+    private static string Variant(string variant)
+    {
+        if (variant == "marks")
+        {
+            return Program;
+        }
+
+        var lines = Program.Split('\n').Where(line => !line.Contains("M.At(", StringComparison.Ordinal) || line.Contains("M.At(99)", StringComparison.Ordinal));
+        var text = string.Join('\n', lines);
+        if (variant == "file")
+        {
+            foreach (var kind in new[] { "sealed class Prefix<", "interface IFusedToList<", "sealed class Carrier<", "static class Ix", "static class Hand" })
+            {
+                text = text.Replace("\n" + kind, "\nfile " + kind, StringComparison.Ordinal);
+            }
+        }
+
+        return text;
+    }
+
     [Theory]
     [MemberData(nameof(Runs))]
-    public void NoStatementOfTheHandWrittenReplicaTakesAnAllocationEvent(int run)
+    public void NoStatementOfTheHandWrittenReplicaTakesAnAllocationEvent(int run, string variant)
     {
-        var result = Harness.Run(Program);
+        var result = Harness.Run(Variant(variant));
 
         Assert.Null(result.Failure);
-        Assert.False(result.Output.Contains("alloc", StringComparison.Ordinal), "REPLICA run " + run + "\n" + result.Output);
+        Assert.False(result.Output.Contains("alloc", StringComparison.Ordinal), "REPLICA " + variant + " run " + run + "\n" + result.Output);
     }
 }
