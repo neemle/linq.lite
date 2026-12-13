@@ -1,53 +1,40 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace LinqLite.Emit;
 
 public static class UnitTable
 {
-    public static UnitState ArrayRoot { get; } = new(UnitKind.ArrayRoot, null);
+    public static UnitState ArrayRoot => Of(UnitKind.ArrayRoot);
 
-    public static UnitState ArrayWhere { get; } = new(UnitKind.ArrayWhere, "ArrayWhereIterator");
+    public static UnitState ArrayWhere => Of(UnitKind.ArrayWhere);
 
-    public static UnitState ArraySelect { get; } = new(UnitKind.ArraySelect, "ArraySelectIterator");
+    public static UnitState ArraySelect => Of(UnitKind.ArraySelect);
 
-    public static UnitState ArrayWhereSelect { get; } = new(UnitKind.ArrayWhereSelect, "ArrayWhereSelectIterator");
+    public static UnitState ArrayWhereSelect => Of(UnitKind.ArrayWhereSelect);
 
-    public static UnitState ArrayIEnumerableWhere { get; } =
-        new(UnitKind.ArrayIEnumerableWhere, "IEnumerableWhereIterator");
+    public static UnitState ArrayIEnumerableWhere => Of(UnitKind.ArrayIEnumerableWhere);
 
-    public static UnitState ArrayIEnumerableWhereSelect { get; } =
-        new(UnitKind.ArrayIEnumerableWhereSelect, "IEnumerableWhereSelectIterator");
+    public static UnitState ArrayIEnumerableWhereSelect => Of(UnitKind.ArrayIEnumerableWhereSelect);
 
-    public static UnitState ListRoot { get; } = new(UnitKind.ListRoot, null);
+    public static UnitState ListRoot => Of(UnitKind.ListRoot);
 
-    public static UnitState ListWhere { get; } = new(UnitKind.ListWhere, "ListWhereIterator");
+    public static UnitState ListWhere => Of(UnitKind.ListWhere);
 
-    public static UnitState ListSelect { get; } = new(UnitKind.ListSelect, "ListSelectIterator");
+    public static UnitState ListSelect => Of(UnitKind.ListSelect);
 
-    public static UnitState ListWhereSelect { get; } = new(UnitKind.ListWhereSelect, "ListWhereSelectIterator");
+    public static UnitState ListWhereSelect => Of(UnitKind.ListWhereSelect);
 
-    public static UnitState ListIEnumerableWhere { get; } =
-        new(UnitKind.ListIEnumerableWhere, "IEnumerableWhereIterator");
+    public static UnitState ListIEnumerableWhere => Of(UnitKind.ListIEnumerableWhere);
 
-    public static UnitState ListIEnumerableWhereSelect { get; } =
-        new(UnitKind.ListIEnumerableWhereSelect, "IEnumerableWhereSelectIterator");
+    public static UnitState ListIEnumerableWhereSelect => Of(UnitKind.ListIEnumerableWhereSelect);
 
-    public static IReadOnlyList<UnitState> States { get; } =
-    [
-        ArrayRoot,
-        ArrayWhere,
-        ArraySelect,
-        ArrayWhereSelect,
-        ArrayIEnumerableWhere,
-        ArrayIEnumerableWhereSelect,
-        ListRoot,
-        ListWhere,
-        ListSelect,
-        ListWhereSelect,
-        ListIEnumerableWhere,
-        ListIEnumerableWhereSelect,
-    ];
+    public static IReadOnlyList<UnitState> States { get; } = UnitRows.All;
+
+    private static readonly Dictionary<UnitKind, UnitState> ByKind = States.ToDictionary(state => state.Kind);
+
+    internal static UnitState Of(UnitKind kind) => ByKind[kind];
 
     public static UnitState Start(RootKind root) => root switch
     {
