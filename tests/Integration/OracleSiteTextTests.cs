@@ -62,7 +62,7 @@ public sealed class OracleSiteTextTests
         var spec = Spec(ChainFamily.Length3, Wide(), "n5");
         var rowed = RowText.Plain("C0000", spec);
 
-        Assert.Equal(2, Count(rowed, "Trace.Nulled<"));
+        Assert.Equal(Wide().Operators.Distinct().Count(), Count(rowed, "Trace.Nulled<"));
         Assert.Contains(".Where(x => Trace.Pred(\"Where0\"", rowed, StringComparison.Ordinal);
         Assert.Contains(
             ".Where(Trace.Nulled<Func<int, bool>>(row.NullsWhere, x => Trace.Pred(\"Where1\"",
@@ -109,6 +109,22 @@ public sealed class OracleSiteTextTests
         Assert.Equal(1, Count(rowed, "Trace.Nulled<Func<int, bool>>(row.NullsTerminal, x => Trace.PredT("));
         Assert.Equal(1, Count(table, "null!"));
         Assert.Equal(1, Count(table, ".Count((Func<int, bool>)null!)"));
+    }
+
+    [Fact]
+    public void TheGateIsWrittenIntoTheFirstOperatorOnlyAndTheReentryIntoTheLastOperatorOnly()
+    {
+        var options = new ExpressionOptions("G", "R");
+        var text = ChainText.Expression(Wide(), null, "source", string.Empty, options);
+
+        Assert.Equal(1, Count(text, "(G)"));
+        Assert.True(
+            text.IndexOf("(G)", StringComparison.Ordinal) < text.IndexOf("\"Where1\"", StringComparison.Ordinal));
+        Assert.Equal(1, Count(text, "Trace.Pick<"));
+        Assert.Contains(
+            ".Select(Trace.Pick<Func<int, int>>(R, x => Trace.Map(\"Select3\"",
+            text,
+            StringComparison.Ordinal);
     }
 
     private static ChainSpec Spec(ChainFamily family, Shape shape, string entry) =>
