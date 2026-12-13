@@ -65,6 +65,11 @@ internal static class GenericPrograms
             public static object K3<T>(IEnumerable<T> s) => (IFS<T>)s;
             public static object K4<T>(IEnumerable<T> s) => (IFC)s;
             public static object K5<T>(object o) => (T)o;
+            public static object K9<T>(IEnumerable<T> s)
+            {
+                var filler = new byte[512];
+                return filler.Length > 0 ? (IFS<T>)s : filler;
+            }
             public static object K6<T>()
             {
                 var c = TS<T>.t_free ?? new TS<T>();
@@ -140,7 +145,8 @@ internal static class GenericPrograms
         + Step("controlK5", "Ctl.K5<" + type + ">(sample);")
         + Step("controlK6", "Ctl.K6<" + type + ">();")
         + Step("controlK7", "Ctl.K7<" + type + ">();")
-        + Step("controlK8", "Ctl.K8<" + type + ">();");
+        + Step("controlK8", "Ctl.K8<" + type + ">();")
+        + Step("controlK9", "Ctl.K9<" + type + ">(boxSeq);");
 
     private static string Step(string tag, string call) =>
         "        before = GC.GetAllocatedBytesForCurrentThread();\n"
