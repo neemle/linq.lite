@@ -43,10 +43,10 @@ internal static class GenericLayout
         Arguments = Arguments(terminal, last),
     };
 
-    private static string ResultType(TerminalKind kind, string last) => kind switch
+    private static string ResultType(TerminalKind kind, string last) => TerminalForms.Result(kind) switch
     {
-        TerminalKind.ToList => "global::System.Collections.Generic.List<" + last + ">",
-        TerminalKind.AnyPredicate or TerminalKind.AllPredicate => "bool",
+        ResultForm.List => "global::System.Collections.Generic.List<" + last + ">",
+        ResultForm.Bool => "bool",
         _ => Int,
     };
 

@@ -52,21 +52,11 @@ internal static class PlanSupport
         return null;
     }
 
-    private static bool IsEmitted(UnitState state, ChainPlan plan) => state.Answer(plan.Terminal.Kind) switch
-    {
-        TerminalEmission.FusedCount => true,
-        TerminalEmission.FusedSum => IsInt(plan.Terminal.ResultType) && IsInt(LastElement(plan)),
-        TerminalEmission.FusedToList => true,
-        TerminalEmission.FusedCountPredicate => HasPredicate(plan) && IsInt(plan.Terminal.ResultType),
-        TerminalEmission.FusedAnyPredicate or TerminalEmission.FusedAllPredicate =>
-            HasPredicate(plan) && IsBool(plan.Terminal.ResultType),
-        _ => false,
-    };
+    private static bool IsEmitted(UnitState state, ChainPlan plan) =>
+        state.Answer(plan.Terminal.Kind) is { } emission && EmissionRequirements.Met(emission, plan);
 
     private static bool ArgumentsUnderstood(ChainPlan plan) =>
         plan.Terminal.Arguments.All(argument => TypeText.IsUnderstood(argument.TypeText));
-
-    private static bool HasPredicate(ChainPlan plan) => plan.Terminal.Arguments.Length == 1;
 
     private static bool CanCarry(string elementType) =>
         TypeText.IsUnderstood(elementType) && !elementType.Contains('(') && !HasMultiDimensionalArray(elementType);
@@ -91,10 +81,4 @@ internal static class PlanSupport
 
         return false;
     }
-
-    private static string LastElement(ChainPlan plan) => plan.Stages.Length == 0 ? plan.ElementType : plan.Stages[^1].ResultElementType;
-
-    private static bool IsBool(string type) => type is "bool" or "global::System.Boolean";
-
-    private static bool IsInt(string type) => type is "int" or "global::System.Int32";
 }

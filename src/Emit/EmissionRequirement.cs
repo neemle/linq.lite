@@ -1,0 +1,13 @@
+using System;
+
+namespace LinqLite.Emit;
+
+[Flags]
+public enum EmissionRequirement
+{
+    None = 0,
+    PredicateArgument = 1,
+    IntResult = 2,
+    BoolResult = 4,
+    IntLastElement = 8,
+}

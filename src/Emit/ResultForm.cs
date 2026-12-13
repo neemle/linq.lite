@@ -1,0 +1,8 @@
+namespace LinqLite.Emit;
+
+internal enum ResultForm
+{
+    Int,
+    Bool,
+    List,
+}

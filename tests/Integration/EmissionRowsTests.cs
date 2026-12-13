@@ -1,0 +1,184 @@
+using LinqLite.Emit;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class EmissionRowsTests
+{
+    private static IEnumerable<EmissionRequirement> Flags(TerminalEmission emission) =>
+        Enum.GetValues<EmissionRequirement>().Where(flag => flag != EmissionRequirement.None
+            && EmissionRequirements.Of(emission)!.Value.HasFlag(flag));
+
+    private static IEnumerable<(TerminalEmission Emission, TerminalKind Terminal, string Chain)> Plans()
+    {
+        foreach (var emission in Enum.GetValues<TerminalEmission>())
+        {
+            foreach (var terminal in Enum.GetValues<TerminalKind>())
+            {
+                foreach (var chain in EmitterPlans.Chains)
+                {
+                    var fold = UnitTable.Fold(RootKind.Array, chain.Select(Operator), terminal);
+                    if (fold.State?.Answer(terminal) == emission)
+                    {
+                        yield return (emission, terminal, chain);
+                    }
+                }
+            }
+        }
+    }
+
+    public static TheoryData<TerminalEmission, TerminalKind, string> MeetingPlans()
+    {
+        var data = new TheoryData<TerminalEmission, TerminalKind, string>();
+        foreach (var (emission, terminal, chain) in Plans())
+        {
+            data.Add(emission, terminal, chain);
+        }
+
+        return data;
+    }
+
+    public static TheoryData<TerminalEmission, TerminalKind, string, EmissionRequirement> BrokenPlans()
+    {
+        var data = new TheoryData<TerminalEmission, TerminalKind, string, EmissionRequirement>();
+        foreach (var (emission, terminal, chain) in Plans())
+        {
+            foreach (var flag in Flags(emission))
+            {
+                data.Add(emission, terminal, chain, flag);
+            }
+        }
+
+        return data;
+    }
+
+    [Fact]
+    public void EveryEmissionHasARowAndAnEmissionOutsideTheEnumHasNone()
+    {
+        Assert.All(Enum.GetValues<TerminalEmission>(), emission => Assert.NotNull(EmissionRequirements.Of(emission)));
+        Assert.Null(EmissionRequirements.Of(Enum.GetValues<TerminalEmission>().Max() + 1));
+        Assert.Null(EmissionRequirements.Of((TerminalEmission)(-1)));
+    }
+
+    [Fact]
+    public void EveryEmissionIsTheAnswerOfSomeStateAndSomeChainOfTheHandBuiltPlans()
+    {
+        foreach (var emission in Enum.GetValues<TerminalEmission>())
+        {
+            Assert.Contains(Plans(), plan => plan.Emission == emission);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(MeetingPlans))]
+    public void PlanThatMeetsEveryRequirementOfItsRowIsAccepted(
+        TerminalEmission emission,
+        TerminalKind terminal,
+        string chain)
+    {
+        var result = Emitter.Check(EmitterPlans.Build(chain, terminal));
+
+        Assert.True(result.Accepted);
+        Assert.Equal(emission, result.State!.Answer(terminal));
+    }
+
+    [Theory]
+    [MemberData(nameof(BrokenPlans))]
+    public void PlanThatBreaksOneRequirementOfItsRowIsRefusedAtTheTerminal(
+        TerminalEmission emission,
+        TerminalKind terminal,
+        string chain,
+        EmissionRequirement broken)
+    {
+        var plan = EmitterPlans.Build(chain, terminal);
+        var result = Emitter.Check(Break(plan, broken));
+
+        Assert.Equal(emission, Emitter.Check(plan).State!.Answer(terminal));
+        Assert.False(result.Accepted);
+        Assert.Equal(RefusalReason.TerminalNotEmitted, result.Refusal);
+        Assert.Equal(plan.Stages.Length, result.FailingLink);
+    }
+
+    [Fact]
+    public void EveryTerminalKindIsFoundByItsMethodNameInTheMapOfItsForm()
+    {
+        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        {
+            var method = TerminalForms.Method(terminal);
+            var found = TerminalForms.TakesPredicate(terminal)
+                ? TerminalForms.TryPredicate(method, out var kind)
+                : TerminalForms.TryPlain(method, out kind);
+
+            Assert.True(found);
+            Assert.Equal(terminal, kind);
+            Assert.Contains(method, TerminalForms.Methods);
+        }
+    }
+
+    [Fact]
+    public void EveryMethodNameIsTheNameOfSomeTerminalKind()
+    {
+        var names = Enum.GetValues<TerminalKind>().Select(TerminalForms.Method).ToHashSet();
+
+        Assert.Equal(names, TerminalForms.Methods.ToHashSet());
+    }
+
+    [Fact]
+    public void ATerminalKindOutsideTheEnumTakesNoPredicateAndReturnsNoBool()
+    {
+        var outside = Enum.GetValues<TerminalKind>().Max() + 1;
+
+        Assert.False(TerminalForms.TakesPredicate(outside));
+        Assert.False(TerminalForms.ReturnsBool(outside));
+        Assert.Equal(outside.ToString(), TerminalForms.Method(outside));
+    }
+
+    [Fact]
+    public void GenericLayoutReturnsTheResultTheHandBuiltPlanDeclares()
+    {
+        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        {
+            var plan = new[] { "W", "S" }.Select(chain => EmitterPlans.Generic(chain, terminal))
+                .First(candidate => Emitter.Check(candidate).Accepted);
+            var declared = TerminalResult(plan, terminal);
+
+            Assert.Equal(plan.Terminal.ResultType.Replace("<T>", "<T0>"), declared);
+        }
+    }
+
+    private static string TerminalResult(ChainPlan plan, TerminalKind terminal)
+    {
+        var root = CSharpSyntaxTree.ParseText(Emitter.Emit(plan).Render()).GetRoot();
+        var name = terminal.ToString();
+        var interceptors = root.DescendantNodes().OfType<MethodDeclarationSyntax>()
+            .Where(method => method.AttributeLists.Count > 0);
+
+        return interceptors.Single(method => method.Identifier.Text.StartsWith(name, StringComparison.Ordinal)
+            && method.Identifier.Text[name.Length..].All(char.IsDigit)).ReturnType.ToString();
+    }
+
+    private static OperatorKind Operator(char letter) => letter == 'W' ? OperatorKind.Where : OperatorKind.Select;
+
+    private static ChainPlan Break(ChainPlan plan, EmissionRequirement flag) => flag switch
+    {
+        EmissionRequirement.PredicateArgument => plan with { Terminal = plan.Terminal with { Arguments = [] } },
+        EmissionRequirement.IntResult or EmissionRequirement.BoolResult =>
+            plan with { Terminal = plan.Terminal with { ResultType = "string" } },
+        EmissionRequirement.IntLastElement => WithLastElement(plan, "long"),
+        _ => throw new ArgumentOutOfRangeException(nameof(flag), flag, "no way to break this requirement"),
+    };
+
+    private static ChainPlan WithLastElement(ChainPlan plan, string element)
+    {
+        if (plan.Stages.Length == 0)
+        {
+            return plan with { ElementType = element };
+        }
+
+        var last = plan.Stages[^1] with { ResultElementType = element };
+        return plan with { Stages = [.. plan.Stages.Take(plan.Stages.Length - 1), last] };
+    }
+}
