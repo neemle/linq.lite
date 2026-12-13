@@ -90,6 +90,10 @@ jobs:
           dotnet-version: ${{ matrix.sdk }}
       - run: scripts/use-sdk.sh ${{ matrix.sdk }}
       - run: dotnet test LinqLite.slnx -warnaserror
+        env:
+          ALLOC_DIAG_FILE: ${{ runner.temp }}/alloc-diag.txt
+      - if: always()
+        run: cat "${{ runner.temp }}/alloc-diag.txt" || echo "no allocation diagnostic"
   demo-jit:
     needs: [test, channels]
     strategy:
