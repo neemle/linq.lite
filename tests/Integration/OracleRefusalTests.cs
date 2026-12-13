@@ -9,20 +9,26 @@ public sealed class OracleRefusalTests
 {
     private static readonly OracleProgram Program = OracleProgram.Build();
 
-    private static int PerShape => Enum.GetValues<RootKind>().Length;
-
     private static int Count(string line) => int.Parse(line.Split(' ')[^1], CultureInfo.InvariantCulture);
 
     private static IEnumerable<ChainSpec> Chains(ChainFamily family) =>
         OracleSet.Default.Chains().Where(chain => chain.Family == family);
 
+    private static List<Shape> Shapes(ChainFamily family) =>
+        [.. Chains(family).Select(chain => chain.Shape).DistinctBy(shape => shape.Key)];
+
+    private static string Before(Shape shape) => string.Join('.', shape.Links.Take(shape.Outside!.At + 1));
+
+    private static string After(Shape shape) => string.Join('.', shape.Links.Skip(shape.Outside!.At + 1));
+
     [Fact]
     public void TheDistinctAndToArrayFamiliesAreFixedSetsOfRefusedChainsOverBothRoots()
     {
-        Assert.Contains("mode: Distinct all 28 of 28 (fixed set)", Program.Modes);
-        Assert.Contains("mode: ToArray all 8 of 8 (fixed set)", Program.Modes);
         foreach (var family in new[] { ChainFamily.Distinct, ChainFamily.ToArray })
         {
+            var shapes = Shapes(family).Count;
+
+            Assert.Contains("mode: " + family + " all " + shapes + " of " + shapes + " (fixed set)", Program.Modes);
             Assert.All(Chains(family), chain => Assert.False(chain.Accepted));
             var roots = Chains(family).Select(chain => chain.Root).Distinct().Order();
             Assert.Equal(Enum.GetValues<RootKind>().Order(), roots);
@@ -30,22 +36,29 @@ public sealed class OracleRefusalTests
     }
 
     [Theory]
-    [InlineData("Distinct", 3)]
-    [InlineData("Where.Distinct", 3)]
-    [InlineData("Select.Distinct", 5)]
-    [InlineData("Where.Select.Distinct", 3)]
-    public void ADistinctLinkIsExpectedRefusedAtTheDistinctLinkWithTheTableReason(string chain, int shapes)
+    [InlineData("Distinct")]
+    [InlineData("Where.Distinct")]
+    [InlineData("Select.Distinct")]
+    [InlineData("Where.Select.Distinct")]
+    public void ADistinctLinkIsExpectedRefusedAtTheDistinctLinkWithTheTableReason(string chain)
     {
-        Assert.Contains("LinkOutsideUnitTable " + chain + " Distinct " + (shapes * PerShape), Program.Refusals);
+        var shapes = Shapes(ChainFamily.Distinct).Count(shape => Before(shape) == chain);
+
+        Assert.NotEqual(0, shapes);
+        Assert.Contains("LinkOutsideUnitTable " + chain + " Distinct " + shapes, Program.Refusals);
     }
 
-    [Fact]
-    public void TheRestOfAChainAfterADistinctLinkIsAnotherReportEntryOverAnEnumerableRoot()
+    [Theory]
+    [InlineData("Count")]
+    [InlineData("ToList")]
+    [InlineData("Select.Sum")]
+    public void TheRestOfAChainAfterADistinctLinkIsAnotherReportEntryOverAnEnumerableRoot(string rest)
     {
-        Assert.Contains("RootTypeNotSupported Count - " + (5 * PerShape), Program.Refusals);
-        Assert.Contains("RootTypeNotSupported ToList - " + (5 * PerShape), Program.Refusals);
-        Assert.Contains("RootTypeNotSupported Select.Sum - " + (4 * PerShape), Program.Refusals);
+        var shapes = Shapes(ChainFamily.Distinct).Count(shape => After(shape) == rest);
         var sites = Chains(ChainFamily.Distinct).First(chain => chain.Shape.Operators.Count == 2).Sites.ToList();
+
+        Assert.NotEqual(0, shapes);
+        Assert.Contains("RootTypeNotSupported " + rest + " - " + shapes, Program.Refusals);
         Assert.Equal(
             [(RefusalReason.LinkOutsideUnitTable, "Distinct"), (RefusalReason.RootTypeNotSupported, string.Empty)],
             sites.Select(site => (site.Refusal!.Value, site.Link)));
@@ -58,7 +71,10 @@ public sealed class OracleRefusalTests
     [InlineData("Select.Select.ToArray")]
     public void AToArrayTerminalIsExpectedRefusedAtTheTerminalOverBothRoots(string chain)
     {
-        Assert.Contains("LinkOutsideUnitTable " + chain + " ToArray " + PerShape, Program.Refusals);
+        var shapes = Shapes(ChainFamily.ToArray).Count(shape => string.Join('.', shape.Links) == chain);
+
+        Assert.NotEqual(0, shapes);
+        Assert.Contains("LinkOutsideUnitTable " + chain + " ToArray " + shapes, Program.Refusals);
     }
 
     [Fact]
