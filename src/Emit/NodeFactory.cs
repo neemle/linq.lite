@@ -17,6 +17,9 @@ internal static class NodeFactory
     public static CsExpression Cast(CsType type, CsExpression value) =>
         new(ExpressionKind.Cast, string.Empty, new Values<CsExpression>([value])) { Type = type };
 
+    public static CsExpression Default() =>
+        new(ExpressionKind.Default, string.Empty, new Values<CsExpression>([]));
+
     public static CsExpression Checked(CsExpression value) =>
         new(ExpressionKind.Checked, string.Empty, new Values<CsExpression>([value]));
 

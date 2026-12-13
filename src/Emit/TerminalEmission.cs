@@ -8,4 +8,8 @@ public enum TerminalEmission
     FusedCountPredicate,
     FusedAnyPredicate,
     FusedAllPredicate,
+    AnyCheapLength,
+    AnyFirstPass,
+    FirstFound,
+    FirstOrDefaultFound,
 }

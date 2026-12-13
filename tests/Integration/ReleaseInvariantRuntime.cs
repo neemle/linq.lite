@@ -13,9 +13,9 @@ internal static class ReleaseInvariantRuntime
         """;
 
     public const string Support = """
-        enum R { Normal, Null, Max }
+        enum R { Normal, Null, Max, Empty }
 
-        enum K { Normal, Null, Throw1, Throw2, Max, Early1, Early2 }
+        enum K { Normal, Null, Throw1, Throw2, Max, Early1, Early2, Reject }
 
         static partial class P
         {
@@ -36,7 +36,7 @@ internal static class ReleaseInvariantRuntime
             public static string Fmt(List<int> list) => "[" + string.Join(",", list) + "]";
 
             public static Func<int, bool> W(int link, K mode) =>
-                mode == K.Null ? null! : x => { Enter(link, mode); return x % 5 != 0; };
+                mode == K.Null ? null! : x => { Enter(link, mode); return mode != K.Reject && x % 5 != 0; };
 
             public static Func<int, int> S(int link, K mode) =>
                 mode == K.Null ? null! : x => { Enter(link, mode); return mode == K.Max ? int.MaxValue : x + 1; };
@@ -52,7 +52,7 @@ internal static class ReleaseInvariantRuntime
 
             static int[] Fill(R r) => r == R.Max
                 ? new[] { int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, 1, 1 }
-                : new[] { 1, 2, 3, 4, 5, 6, 7, 8 };
+                : r == R.Empty ? new int[0] : new[] { 1, 2, 3, 4, 5, 6, 7, 8 };
 
             static void Enter(int link, K mode)
             {
@@ -87,15 +87,20 @@ internal static class ReleaseInvariantRuntime
             static string Term = string.Empty;
 
             public static void Shape(
-                string name, string ops, bool toList, bool sum, string term, Func<R, Delegate?[], string> go)
+                string name, string ops, bool toList, bool sum, string term, Func<R, Delegate?[], string> go,
+                string stopper = "")
             {
                 Term = term;
                 Prefixes.Clear();
                 carriers = new();
+                var before = Filled();
                 Capture = true;
                 Attempt(name, ops, toList, go, "warm", R.Normal, Modes(ops, -1, K.Normal));
                 Capture = false;
                 carriers = Find();
+                if (carriers.Count == 0)
+                    foreach (var type in Filled())
+                        if (!before.Contains(type)) carriers.Add(type);
                 Console.WriteLine("~CARRIERS " + name + " " + carriers.Count);
                 Verify(name + " warm");
                 Attempt(name, ops, toList, go, "null-root", R.Null, Modes(ops, -1, K.Normal));
@@ -104,6 +109,14 @@ internal static class ReleaseInvariantRuntime
                         Attempt(name, ops, toList, go, mode + "@" + link, R.Normal, Modes(ops, link, mode));
                 foreach (var mode in TerminalModes())
                     Attempt(name, ops, toList, go, mode + "@" + ops.Length, R.Normal, Modes(ops, ops.Length, mode));
+                if (stopper != string.Empty)
+                {
+                    Attempt(name, ops, toList, go, "empty", R.Empty, Modes(ops, -1, K.Normal));
+                    for (var link = 0; link < ops.Length; link++)
+                        if (ops[link] == 'W')
+                            Attempt(name, ops, toList, go, "Reject@" + link, R.Normal, Modes(ops, link, K.Reject));
+                }
+
                 if (!sum) return;
                 var last = ops.LastIndexOf('S');
                 Attempt(name, ops, toList, go, "overflow", last < 0 ? R.Max : R.Normal, Modes(ops, last, K.Max));
@@ -163,6 +176,19 @@ internal static class ReleaseInvariantRuntime
                     if (cut < 0 || !Prefixes.Contains(type.Name[..(cut + 2)])) continue;
                     var closed = type.IsGenericTypeDefinition ? type.MakeGenericType(Ints(type)) : type;
                     if (closed.GetField("t_free", Statics) is not null) found.Add(closed);
+                }
+
+                return found;
+            }
+
+            static List<Type> Filled()
+            {
+                var found = new List<Type>();
+                foreach (var type in typeof(P).Assembly.GetTypes())
+                {
+                    if (type.Name.IndexOf("__", StringComparison.Ordinal) < 0) continue;
+                    var closed = type.IsGenericTypeDefinition ? type.MakeGenericType(Ints(type)) : type;
+                    if (closed.GetField("t_free", Statics)?.GetValue(null) is not null) found.Add(closed);
                 }
 
                 return found;

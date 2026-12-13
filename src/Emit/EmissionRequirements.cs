@@ -14,6 +14,10 @@ public static class EmissionRequirements
         { TerminalEmission.FusedCountPredicate, EmissionRequirement.PredicateArgument | EmissionRequirement.IntResult },
         { TerminalEmission.FusedAnyPredicate, EmissionRequirement.PredicateArgument | EmissionRequirement.BoolResult },
         { TerminalEmission.FusedAllPredicate, EmissionRequirement.PredicateArgument | EmissionRequirement.BoolResult },
+        { TerminalEmission.AnyCheapLength, EmissionRequirement.BoolResult },
+        { TerminalEmission.AnyFirstPass, EmissionRequirement.BoolResult },
+        { TerminalEmission.FirstFound, EmissionRequirement.LastElementResult },
+        { TerminalEmission.FirstOrDefaultFound, EmissionRequirement.NullableLastElementResult },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =
@@ -22,6 +26,8 @@ public static class EmissionRequirements
         (EmissionRequirement.IntResult, plan => IsInt(plan.Terminal.ResultType)),
         (EmissionRequirement.BoolResult, plan => IsBool(plan.Terminal.ResultType)),
         (EmissionRequirement.IntLastElement, plan => IsInt(LastElement(plan))),
+        (EmissionRequirement.LastElementResult, plan => plan.Terminal.ResultType == LastElement(plan)),
+        (EmissionRequirement.NullableLastElementResult, plan => IsLastOrNullable(plan.Terminal.ResultType, plan)),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>
@@ -32,6 +38,9 @@ public static class EmissionRequirements
 
     private static string LastElement(ChainPlan plan) =>
         plan.Stages.Length == 0 ? plan.ElementType : plan.Stages[^1].ResultElementType;
+
+    private static bool IsLastOrNullable(string result, ChainPlan plan) =>
+        result == LastElement(plan) || result == LastElement(plan) + "?";
 
     private static bool IsBool(string type) => type is "bool" or "global::System.Boolean";
 

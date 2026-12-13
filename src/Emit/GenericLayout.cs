@@ -39,15 +39,8 @@ internal static class GenericLayout
 
     private static Terminal Terminal(Terminal terminal, string last) => terminal with
     {
-        ResultType = ResultType(terminal.Kind, last),
+        ResultType = TerminalForms.ResultType(terminal.Kind, last),
         Arguments = Arguments(terminal, last),
-    };
-
-    private static string ResultType(TerminalKind kind, string last) => TerminalForms.Result(kind) switch
-    {
-        ResultForm.List => "global::System.Collections.Generic.List<" + last + ">",
-        ResultForm.Bool => "bool",
-        _ => Int,
     };
 
     private static EquatableArray<TerminalArgument> Arguments(Terminal terminal, string last) =>

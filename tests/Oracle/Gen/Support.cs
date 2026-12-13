@@ -131,7 +131,7 @@ internal static class Support
             public static string Snapshot<T>(IEnumerable<T>? source) =>
                 source is null ? string.Empty : string.Join(",", source);
 
-            public static string Guard<T>(IEnumerable<T>? source, object result, string before) =>
+            public static string Guard<T>(IEnumerable<T>? source, object? result, string before) =>
                 (ReferenceEquals(source, result) ? "!aliased" : string.Empty)
                 + (Snapshot(source) == before ? string.Empty : "!source-changed");
 
@@ -143,7 +143,7 @@ internal static class Support
         """;
 
     private const string Typed = """
-            public static string Show(string value) => value is null ? "null" : "\"" + value + "\"";
+            public static string Show(string? value) => value is null ? "null" : "\"" + value + "\"";
 
             public static int Key(string value) =>
                 value is null ? 0 : int.Parse(value.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture);
@@ -153,7 +153,7 @@ internal static class Support
 
             public static string Show(List<string> value) => "[" + string.Join(",", value.ConvertAll(Show)) + "]";
 
-            public static string Show(Box value) =>
+            public static string Show(Box? value) =>
                 value is null ? "null" : FormattableString.Invariant($"Box{value.Number}");
 
             public static int Key(Box value) => value is null ? 0 : value.Number;

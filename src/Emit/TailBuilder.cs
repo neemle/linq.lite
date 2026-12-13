@@ -15,6 +15,7 @@ internal static class TailBuilder
     private const string Buffer = "_buffer";
 
     public const string Predicate = "_predicate";
+    public const string Result = "_result";
 
     public static string Name(int stage) => "Tail" + stage;
 
@@ -78,7 +79,12 @@ internal static class TailBuilder
         }
 
         var kind = shape.Plan.Terminal.Kind;
-        yield return (Accumulator, Cs.Type(TerminalForms.ReturnsBool(kind) ? "bool" : "int"));
+        yield return (Accumulator, Cs.Type(TerminalForms.Stops(kind) ? "bool" : "int"));
+        if (TerminalForms.ReturnsElement(kind))
+        {
+            yield return (Result, Cs.Nullable(TypeText.Parse(output)));
+        }
+
         foreach (var argument in shape.Plan.Terminal.Arguments)
         {
             yield return (Predicate, Cs.Nullable(TypeText.Parse(argument.TypeText)));
@@ -132,6 +138,10 @@ internal static class TailBuilder
         else if (TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind))
         {
             yield return Cs.Statement(Cs.Assign(self.Member(Predicate), Cs.Literal(null)));
+        }
+        else if (TerminalForms.ReturnsElement(shape.Plan.Terminal.Kind))
+        {
+            yield return Cs.Statement(Cs.Assign(self.Member(Result), NodeFactory.Default()));
         }
 
         yield return Cs.Statement(Cs.Assign(Slot(shape, stage), self));

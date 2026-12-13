@@ -5,7 +5,7 @@ internal static class ReleaseShapes
     public const int LongestChain = 5;
 
     public static readonly string[] Terminals =
-        ["Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate"];
+        ["Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate", "Any", "First", "FirstOrDefault"];
 
     public static IEnumerable<string> Sequences() =>
         from length in Enumerable.Range(1, LongestChain)

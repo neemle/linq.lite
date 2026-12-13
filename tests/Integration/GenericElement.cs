@@ -13,6 +13,8 @@ internal sealed record GenericElement(
 {
     public string ArrayType => Covariant ? "string" : Type;
 
+    public string Defaulted => Name is "string" or "object" ? Type + "?" : Type;
+
     public string Arguments(GenericShape shape) =>
         Covariant ? (shape.Second ? "<object, string>" : "<object>") : string.Empty;
 

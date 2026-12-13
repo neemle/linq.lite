@@ -1,12 +1,12 @@
 namespace LinqLite.Oracle;
 
-internal sealed record Domain(string Name, string Type, string Maker)
+internal sealed record Domain(string Name, string Type, string Maker, bool Reference = false)
 {
     public static readonly Domain Int = new("int", "int", string.Empty);
 
-    public static readonly Domain Text = new("string", "string", "Trace.MakeString");
+    public static readonly Domain Text = new("string", "string", "Trace.MakeString", true);
 
-    public static readonly Domain Box = new("Box", "Box", "Trace.MakeBox");
+    public static readonly Domain Box = new("Box", "Box", "Trace.MakeBox", true);
 
     public static readonly Domain Nullable = new("nullable", "int?", "Trace.MakeNullable");
 

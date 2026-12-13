@@ -5,4 +5,6 @@ internal enum ResultForm
     Int,
     Bool,
     List,
+    Element,
+    ElementOrDefault,
 }

@@ -66,8 +66,11 @@ public sealed class OracleOutcomeTests
         var rows = Rows().Where(row => Expected(row, row.Entry).Length == 0
             && (plain.Contains(row.Entry) || row.Entry.StartsWith("null", StringComparison.Ordinal)));
 
-        Assert.All(rows, row => Assert.All(row.Segments, segment => Assert.False(segment.StartsWith('!'))));
+        Assert.All(rows, row => Assert.All(row.Segments, segment => Assert.False(Fails(row, segment))));
     }
+
+    private static bool Fails(Row row, string segment) =>
+        segment.StartsWith('!') && !(row.Terminal == "First" && segment == Invalid);
 
     [Fact]
     public void AThrowRowThrowsWhereTheArmedValueReachesTheFirstLambdaAndNeverInAShapeWithoutThatOperator()
@@ -84,7 +87,7 @@ public sealed class OracleOutcomeTests
     {
         var operatorName = row.Entry == "throwPredicate" ? "Where" : "Select";
         var bare = row.Operators.Length == 0 && row.Entry == "throwPredicate" && TakesPredicate(row);
-        var early = row.Terminal is "AnyPredicate" or "AllPredicate";
+        var early = row.Terminal is "AnyPredicate" or "AllPredicate" or "Any" or "First" or "FirstOrDefault";
         Assert.True(early || Thrown(row, operatorName, bare), row.Id);
         Assert.All(row.Segments.Skip(1), segment => Assert.NotEqual(Invalid, segment));
         Assert.True(Held(row, operatorName) || bare || !row.Segments.Contains(Invalid), row.Id);
@@ -111,7 +114,8 @@ public sealed class OracleOutcomeTests
             Assert.True(!reached || row.Segments[0] == Invalid, row.Id);
         }
 
-        Assert.All(rows.Where(row => !TakesPredicate(row)), row => Assert.DoesNotContain(Invalid, row.Segments));
+        var plain = rows.Where(row => !TakesPredicate(row) && row.Terminal != "First");
+        Assert.All(plain, row => Assert.DoesNotContain(Invalid, row.Segments));
     }
 
     [Fact]

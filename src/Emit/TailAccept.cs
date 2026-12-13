@@ -43,9 +43,9 @@ internal static class TailAccept
         int stage,
         CsExpression call,
         CsExpression value) =>
-        TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind)
-            ? TailPredicate.Statements(shape, value)
-            : Accumulating(shape, stage, call, value);
+        TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind) ? TailPredicate.Statements(shape, value)
+        : shape.Stops ? TailStop.Statements(shape, Filtering(shape, stage), call, value)
+        : Accumulating(shape, stage, call, value);
 
     private static IEnumerable<CsStatement> Accumulating(
         ChainShape shape,

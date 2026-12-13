@@ -36,6 +36,16 @@ internal static class TailTerminal
         }
 
         yield return Cs.Var("up", NodeFactory.NullForgiving(self.Member(Up)));
+        if (shape.CheapLength)
+        {
+            foreach (var statement in TailResult.CheapLength())
+            {
+                yield return statement;
+            }
+
+            yield break;
+        }
+
         if (shape.Plan.Terminal.Kind != TerminalKind.ToList)
         {
             foreach (var statement in Accumulated(shape))
@@ -62,20 +72,15 @@ internal static class TailTerminal
     {
         var self = NodeFactory.This();
         yield return Cs.Statement(Cs.Assign(self.Member(Accumulator), Initial(shape)));
+        var run = Cs.Statement(Cs.Id("up").Member(SourceInterfaces.Run).Call(self));
         yield return Cs.Try(
-            Cs.Body(
-                Cs.Statement(Cs.Id("up").Member(SourceInterfaces.Run).Call(self)),
-                Cs.Return(self.Member(Accumulator))),
+            Cs.Body([run, .. TailResult.Returned(shape)]),
             null,
             Cs.Body(Cs.Statement(Cs.Id("Free").Call())));
     }
 
-    private static CsExpression Initial(ChainShape shape) => shape.Plan.Terminal.Kind switch
-    {
-        TerminalKind.AnyPredicate => Cs.Literal(false),
-        TerminalKind.AllPredicate => Cs.Literal(true),
-        _ => Cs.Literal(0),
-    };
+    private static CsExpression Initial(ChainShape shape) =>
+        shape.Stops ? Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate) : Cs.Literal(0);
 
     private static IEnumerable<CsStatement> Arguments(ChainShape shape)
     {

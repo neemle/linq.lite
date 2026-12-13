@@ -44,6 +44,10 @@ internal static class Branches
     private static string Form(TerminalEmission emission, IEnumerable<OperatorKind> operators) => emission switch
     {
         TerminalEmission.FusedToList => operators.Contains(OperatorKind.Where) ? "buffered" : "sized",
+        TerminalEmission.AnyCheapLength => "cheap length",
+        TerminalEmission.AnyFirstPass => "first pass",
+        TerminalEmission.FirstFound => "found",
+        TerminalEmission.FirstOrDefaultFound => "found or default",
         _ => "fused",
     };
 }
