@@ -15,7 +15,7 @@ internal static class ReleaseInvariantRuntime
     public const string Support = """
         enum R { Normal, Null, Max, Empty }
 
-        enum K { Normal, Null, Throw1, Throw2, Max, Early1, Early2, Reject }
+        enum K { Normal, Null, Throw1, Throw2, Max, Early1, Early2, Reject, Change }
 
         static partial class P
         {
@@ -27,7 +27,9 @@ internal static class ReleaseInvariantRuntime
 
             public static int[] Arr(R r) => r == R.Null ? null! : Fill(r);
 
-            public static List<int> Lst(R r) => r == R.Null ? null! : new List<int>(Fill(r));
+            public static List<int>? Current;
+
+            public static List<int> Lst(R r) => r == R.Null ? null! : Current = new List<int>(Fill(r));
 
             public static string Fmt(int value) => value.ToString();
 
@@ -58,6 +60,7 @@ internal static class ReleaseInvariantRuntime
             {
                 Calls[link]++;
                 if (Capture) Note();
+                if (mode == K.Change && Calls[link] == 1) Current!.Clear();
                 if (mode == K.Throw1 && Calls[link] == 1 || mode == K.Throw2 && Calls[link] == 2)
                     throw new InvalidOperationException("boom " + link);
             }
@@ -88,7 +91,7 @@ internal static class ReleaseInvariantRuntime
 
             public static void Shape(
                 string name, string ops, bool toList, bool sum, string term, Func<R, Delegate?[], string> go,
-                string stopper = "")
+                string stopper = "", bool list = false)
             {
                 Term = term;
                 Prefixes.Clear();
@@ -115,6 +118,13 @@ internal static class ReleaseInvariantRuntime
                     for (var link = 0; link < ops.Length; link++)
                         if (ops[link] == 'W')
                             Attempt(name, ops, toList, go, "Reject@" + link, R.Normal, Modes(ops, link, K.Reject));
+                }
+
+                if (list)
+                {
+                    for (var link = 0; link < ops.Length + (Term == string.Empty ? 0 : 1); link++)
+                        Attempt(name, ops, toList, go, "Change@" + link, R.Normal, Modes(ops, link, K.Change));
+                    Attempt(name, ops, toList, go, "again", R.Normal, Modes(ops, -1, K.Normal));
                 }
 
                 if (!sum) return;
