@@ -112,7 +112,7 @@ internal sealed class ChainShape
     public CsExpression FreeSlot => PerSite ? CarrierQualifier.Member(FreeSlotName) : Cs.Id(SlotName);
 
     public IEnumerable<string> DistinctElementTexts =>
-        Enumerable.Range(0, TerminalIndex + 1).Select(ElementText).Distinct();
+        Enumerable.Range(0, TerminalIndex + 1).Select(ElementText).DistinctBy(TypeText.RunTimeType);
 
     public string Method(int stage) => OperatorName(stage) + stage;
 
