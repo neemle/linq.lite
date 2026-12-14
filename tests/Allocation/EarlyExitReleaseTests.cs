@@ -16,7 +16,7 @@ public sealed class EarlyExitReleaseTests
 
     private static readonly string[] Roots = ["int[]", "List<int>"];
 
-    private static readonly string[] Terminals = ["Any", "First", "FirstOrDefault"];
+    private static readonly string[] Terminals = ["Any", "First", "FirstOrDefault", "Last", "LastOrDefault"];
 
     private static readonly string[] Bad =
     [
@@ -104,7 +104,7 @@ public sealed class EarlyExitReleaseTests
     private static string Result(string terminal) => terminal switch
     {
         "Any" => "bool",
-        "First" => "T",
+        "First" or "Last" => "T",
         _ => "T?",
     };
 

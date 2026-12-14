@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -25,6 +26,10 @@ internal sealed class ChainShape
     public TerminalEmission? Emission => State?.Answer(Plan.Terminal.Kind);
 
     public bool CheapLength => Emission == TerminalEmission.AnyCheapLength;
+
+    public int Cut => Array.FindLastIndex(Plan.Stages.ToArray(), stage => stage.Operator == OperatorKind.Where) + 1;
+
+    public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 
     public IEnumerable<int> LoadedStages => Enumerable.Range(0, CheapLength ? 0 : Stages);
 

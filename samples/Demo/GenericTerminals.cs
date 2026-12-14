@@ -125,4 +125,19 @@ static class GenericTerminals
 
     public static Scenario ListFirstOrDefaultSelectSelect<T>(List<T> a, Func<T, T> f, Func<T, int> g) =>
         new("generic-list-fod-select-select", Gate.Zero, () => a.Select(f).Select(g).FirstOrDefault());
+
+    public static Scenario LastWhereSelect<T>(T[] a, Func<T, bool> p, Func<T, int> f) =>
+        new("generic-last-where-select", Gate.Zero, () => a.Where(p).Select(f).Last());
+
+    public static Scenario LastSelectWhereSelect<T>(T[] a, Func<T, T> f, Func<T, bool> p, Func<T, int> g) =>
+        new("generic-last-select-where-select", Gate.Zero, () => a.Select(f).Where(p).Select(g).Last());
+
+    public static Scenario ListLastSelectWhere<T>(List<T> a, Func<T, T> f, Func<T, bool> p) =>
+        new("generic-list-last-select-where", Gate.Zero, () => a.Select(f).Where(p).Last() is not null ? 1 : 0);
+
+    public static Scenario LastOrDefaultWhere<T>(T[] a, Func<T, bool> p) =>
+        new("generic-lod-where", Gate.Zero, () => a.Where(p).LastOrDefault() is not null ? 1 : 0);
+
+    public static Scenario ListLastOrDefaultSelectSelect<T>(List<T> a, Func<T, T> f, Func<T, int> g) =>
+        new("generic-list-lod-select-select", Gate.Zero, () => a.Select(f).Select(g).LastOrDefault());
 }

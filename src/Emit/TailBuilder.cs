@@ -70,14 +70,17 @@ internal static class TailBuilder
             .Field(Cs.Nullable(shape.Delegate(stage)), shape.Field(stage)).Internal().End();
     }
 
-    private static IEnumerable<(string Name, CsType Type)> State(ChainShape shape, int stage, bool last, string output)
-    {
-        if (!last)
-        {
-            yield return (Sink, Cs.Nullable(SourceInterfaces.ConsumerOf(output)));
-            yield break;
-        }
+    private static IEnumerable<(string Name, CsType Type)> State(
+        ChainShape shape,
+        int stage,
+        bool last,
+        string output) =>
+        last
+            ? LastState(shape, output)
+            : [(Sink, Cs.Nullable(SourceInterfaces.ConsumerOf(output))), .. TailKeep.Fields(shape, stage)];
 
+    private static IEnumerable<(string Name, CsType Type)> LastState(ChainShape shape, string output)
+    {
         var kind = shape.Plan.Terminal.Kind;
         yield return (Accumulator, Cs.Type(TerminalForms.AccumulatesFlag(kind) ? "bool" : "int"));
         if (TerminalForms.ReturnsElement(kind))
@@ -105,11 +108,12 @@ internal static class TailBuilder
         var output = shape.SignatureText(stage + 1);
         var up = NodeFactory.NullForgiving(NodeFactory.This().Member(Up));
         var sink = Cs.Id("sink");
+        var source = Cs.Statement(up.Member(SourceInterfaces.Run).Call(NodeFactory.This()));
         var run = new List<CsStatement>
         {
             Cs.Statement(Cs.Assign(NodeFactory.This().Member(Sink), sink)),
             Cs.Try(
-                Cs.Body(Cs.Statement(up.Member(SourceInterfaces.Run).Call(NodeFactory.This()))),
+                Cs.Body([source, .. TailKeep.Deferred(shape, stage)]),
                 null,
                 Cs.Body(Cs.Statement(Cs.Id("Free").Call()))),
         };
@@ -129,6 +133,10 @@ internal static class TailBuilder
         if (!last)
         {
             yield return Cs.Statement(Cs.Assign(self.Member(Sink), Cs.Literal(null)));
+            foreach (var statement in TailKeep.Free(shape, stage))
+            {
+                yield return statement;
+            }
         }
         else if (shape.Plan.Terminal.Kind == TerminalKind.ToList)
         {

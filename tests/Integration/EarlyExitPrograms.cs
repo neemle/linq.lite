@@ -27,13 +27,14 @@ internal static class EarlyExitPrograms
         Header + "#nullable " + (nullable ? "enable" : "disable") + "\n" + Declaration(root, length)
         + Statements(Chains(3), terminal, "a") + "#nullable enable\n\n" + Helpers;
 
-    public static string Typed(string domain, string root, int length, bool nullable)
+    public static string Typed(string domain, string root, int length, bool nullable, string[]? terminals = null)
     {
         var items = string.Join(", ", Enumerable.Range(1, length).Select(number => Make(domain, number)));
         var declaration = root == "array"
             ? domain + "[] a = { " + items + " };\n"
             : "List<" + domain + "> a = new() { " + items + " };\n";
-        var statements = Terminals.Select(terminal => Statements(Chains(2).Append("SWS"), terminal, "a"));
+        var chains = Chains(2).Append("SWS");
+        var statements = (terminals ?? Terminals).Select(terminal => Statements(chains, terminal, "a"));
         return Header + "#nullable " + (nullable ? "enable" : "disable") + "\n" + declaration
             + string.Concat(statements) + "#nullable enable\n\n" + Helpers;
     }

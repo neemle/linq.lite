@@ -23,6 +23,12 @@ internal static class TerminalBuilder
         { TerminalEmission.AnyFirstPass, EarlyExitTerminal.Statements },
         { TerminalEmission.FirstFound, EarlyExitTerminal.Statements },
         { TerminalEmission.FirstOrDefaultFound, EarlyExitTerminal.Statements },
+        { TerminalEmission.LastFromEnd, FromEndTerminal.Closed },
+        { TerminalEmission.LastOrDefaultFromEnd, FromEndTerminal.Closed },
+        { TerminalEmission.LastAtEnd, AtEndTerminal.Closed },
+        { TerminalEmission.LastOrDefaultAtEnd, AtEndTerminal.Closed },
+        { TerminalEmission.LastFullScan, FullScanTerminal.Closed },
+        { TerminalEmission.LastOrDefaultFullScan, FullScanTerminal.Closed },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)

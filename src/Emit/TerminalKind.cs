@@ -11,4 +11,6 @@ public enum TerminalKind
     Any,
     First,
     FirstOrDefault,
+    Last,
+    LastOrDefault,
 }

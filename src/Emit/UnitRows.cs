@@ -17,11 +17,21 @@ internal static class UnitRows
         { TerminalKind.Any, TerminalEmission.AnyFirstPass },
         { TerminalKind.First, TerminalEmission.FirstFound },
         { TerminalKind.FirstOrDefault, TerminalEmission.FirstOrDefaultFound },
+        { TerminalKind.Last, TerminalEmission.LastFullScan },
+        { TerminalKind.LastOrDefault, TerminalEmission.LastOrDefaultFullScan },
     };
 
     private static readonly Dictionary<TerminalKind, TerminalEmission> FusedSelect = new(Fused)
     {
         [TerminalKind.Any] = TerminalEmission.AnyCheapLength,
+        [TerminalKind.Last] = TerminalEmission.LastAtEnd,
+        [TerminalKind.LastOrDefault] = TerminalEmission.LastOrDefaultAtEnd,
+    };
+
+    private static readonly Dictionary<TerminalKind, TerminalEmission> FusedWhere = new(Fused)
+    {
+        [TerminalKind.Last] = TerminalEmission.LastFromEnd,
+        [TerminalKind.LastOrDefault] = TerminalEmission.LastOrDefaultFromEnd,
     };
 
     private static readonly Dictionary<TerminalKind, WalkForm> NoWalks = new();
@@ -32,11 +42,13 @@ internal static class UnitRows
         { TerminalKind.ToList, WalkForm.Span },
     };
 
-    private static readonly Dictionary<TerminalKind, WalkForm> SpansFirst = new(Spans)
+    private static readonly Dictionary<TerminalKind, WalkForm> SpansWhere = new(Spans)
     {
         { TerminalKind.Any, WalkForm.Span },
         { TerminalKind.First, WalkForm.Span },
         { TerminalKind.FirstOrDefault, WalkForm.Span },
+        { TerminalKind.Last, WalkForm.Span },
+        { TerminalKind.LastOrDefault, WalkForm.Span },
     };
 
     public static IReadOnlyList<UnitState> All { get; } =
@@ -59,7 +71,7 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ArrayWhere },
                 { OperatorKind.Select, UnitKind.ArrayWhereSelect },
             },
-            Fused,
+            FusedWhere,
             NoWalks),
         new(
             UnitKind.ArraySelect,
@@ -79,7 +91,7 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ArrayIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ArrayWhereSelect },
             },
-            Fused,
+            FusedWhere,
             NoWalks),
         new(
             UnitKind.ArrayIEnumerableWhere,
@@ -119,8 +131,8 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ListWhere },
                 { OperatorKind.Select, UnitKind.ListWhereSelect },
             },
-            Fused,
-            SpansFirst),
+            FusedWhere,
+            SpansWhere),
         new(
             UnitKind.ListSelect,
             "ListSelectIterator",
@@ -139,8 +151,8 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ListIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ListWhereSelect },
             },
-            Fused,
-            SpansFirst),
+            FusedWhere,
+            SpansWhere),
         new(
             UnitKind.ListIEnumerableWhere,
             "IEnumerableWhereIterator",

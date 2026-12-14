@@ -12,4 +12,10 @@ public enum TerminalEmission
     AnyFirstPass,
     FirstFound,
     FirstOrDefaultFound,
+    LastFromEnd,
+    LastOrDefaultFromEnd,
+    LastAtEnd,
+    LastOrDefaultAtEnd,
+    LastFullScan,
+    LastOrDefaultFullScan,
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
@@ -8,6 +9,14 @@ namespace LinqLite.Emit;
 internal static class HeadPush
 {
     private const string Sink = "sink";
+
+    private static readonly Dictionary<TerminalEmission, Func<ChainShape, IEnumerable<CsStatement>>> Loops = new()
+    {
+        { TerminalEmission.LastFromEnd, FromEndTerminal.Pushed },
+        { TerminalEmission.LastOrDefaultFromEnd, FromEndTerminal.Pushed },
+        { TerminalEmission.LastAtEnd, AtEndTerminal.Pushed },
+        { TerminalEmission.LastOrDefaultAtEnd, AtEndTerminal.Pushed },
+    };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
@@ -41,7 +50,23 @@ internal static class HeadPush
             yield return statement;
         }
 
-        yield return PushLoop(shape);
+        var loop = shape.Emission is { } emission && Loops.TryGetValue(emission, out var scan)
+            ? scan(shape)
+            : [PushLoop(shape)];
+        foreach (var statement in loop)
+        {
+            yield return statement;
+        }
+    }
+
+    public static CsExpression Push(ChainShape shape, CsExpression value)
+    {
+        var pushed = shape.NeedsCast(shape.Stages - 1)
+            ? NodeFactory.Cast(
+                TypeText.Parse(shape.SignatureText(shape.Stages)),
+                NodeFactory.Cast(Cs.Type("object"), value))
+            : value;
+        return Cs.Id(Sink).Member(SourceInterfaces.Accept).Call(pushed);
     }
 
     private static IEnumerable<CsStatement> Preamble(ChainShape shape)
@@ -68,12 +93,7 @@ internal static class HeadPush
     {
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
-        var pushed = shape.NeedsCast(shape.Stages - 1)
-            ? NodeFactory.Cast(
-                TypeText.Parse(shape.SignatureText(shape.Stages)),
-                NodeFactory.Cast(Cs.Type("object"), Cs.Id(last)))
-            : Cs.Id(last);
-        var accept = Cs.Id(Sink).Member(SourceInterfaces.Accept).Call(pushed);
+        var accept = Push(shape, Cs.Id(last));
         body.Add(shape.Stops ? Cs.If(Cs.Unary(CsOperator.Not, accept), Cs.Body(Cs.Return())) : Cs.Statement(accept));
         return FusedLoop.Over(shape, body);
     }

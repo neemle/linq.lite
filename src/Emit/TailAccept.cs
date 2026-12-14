@@ -18,7 +18,7 @@ internal static class TailAccept
         }
 
         var value = filtering ? Cs.Id("item") : call;
-        var rest = last ? Terminal(shape, stage, call, value) : Push(shape, stage, value);
+        var rest = last ? Terminal(shape, stage, call, value) : Intermediate(shape, stage, value);
         foreach (var statement in rest)
         {
             yield return statement;
@@ -29,6 +29,9 @@ internal static class TailAccept
 
     private static bool Filtering(ChainShape shape, int stage) =>
         shape.Plan.Stages[stage].Operator == OperatorKind.Where;
+
+    private static IEnumerable<CsStatement> Intermediate(ChainShape shape, int stage, CsExpression value) =>
+        TailKeep.Keeps(shape, stage) ? TailKeep.Accept() : Push(shape, stage, value);
 
     private static IEnumerable<CsStatement> Push(ChainShape shape, int stage, CsExpression value)
     {
@@ -45,6 +48,7 @@ internal static class TailAccept
         CsExpression value) =>
         TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind) ? TailPredicate.Statements(shape, value)
         : shape.Stops ? TailStop.Statements(shape, Filtering(shape, stage), call, value)
+        : TerminalForms.ReturnsElement(shape.Plan.Terminal.Kind) ? TailStore.Statements(value)
         : Accumulating(shape, stage, call, value);
 
     private static IEnumerable<CsStatement> Accumulating(
