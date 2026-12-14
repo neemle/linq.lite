@@ -34,9 +34,26 @@ internal static class TerminalBuilder
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
         var terminal = shape.Plan.Terminal;
+        var method = Signature(type, shape, shape.TerminalMethod);
+        method = shape.PerSite
+            ? method.Attribute(LocationAttribute.Usage(terminal.Location))
+            : method.Parameter(Cs.Nullable(shape.Carrier), ChainShape.SlotName, "ref");
+        var source = Cs.Id("source");
+        var through = NodeFactory.Cast(TerminalInterface.Type(shape), source).Member(TerminalInterface.Method(shape));
+        var body = shape.ThroughInterface
+            ? [Cs.Return(through.Call([.. terminal.Arguments.Select(argument => Cs.Id(argument.Name))]))]
+            : Statements(shape, NodeFactory.Cast(shape.Carrier, source));
+        return method.Body([.. body]).End();
+    }
+
+    public static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
+        TypeBuilder<FileBuilder> type,
+        ChainShape shape,
+        string name)
+    {
+        var terminal = shape.Plan.Terminal;
         var method = type
-            .Method(TypeText.Parse(terminal.ResultType), shape.TerminalMethod).Public().Static()
-            .Attribute(LocationAttribute.Usage(terminal.Location))
+            .Method(TypeText.Parse(terminal.ResultType), name).Public().Static()
             .Parameter(shape.Sequence(shape.TerminalIndex), "source", "this");
         foreach (var argument in terminal.Arguments)
         {
@@ -48,12 +65,7 @@ internal static class TerminalBuilder
             method = method.Generic(parameter);
         }
 
-        var source = Cs.Id("source");
-        var through = NodeFactory.Cast(TerminalInterface.Type(shape), source).Member(TerminalInterface.Method(shape));
-        var body = shape.ThroughInterface
-            ? [Cs.Return(through.Call([.. terminal.Arguments.Select(argument => Cs.Id(argument.Name))]))]
-            : Statements(shape, NodeFactory.Cast(shape.Carrier, source));
-        return method.Body([.. body]).End();
+        return method;
     }
 
     public static TypeBuilder<FileBuilder> AddInstanceTo(TypeBuilder<FileBuilder> type, ChainShape shape)

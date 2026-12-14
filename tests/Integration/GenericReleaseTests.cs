@@ -52,15 +52,15 @@ public sealed class GenericReleaseTests
         catch (InvalidOperationException) { Console.WriteLine("IOE"); }
         var found = typeof(G).Assembly.GetTypes()
             .Where(t => t.IsGenericTypeDefinition)
-            .Select(t => (Name: t.Name[(t.Name.IndexOf("__") + 2)..], Type: t))
+            .Select(t => t.MakeGenericType(Enumerable.Repeat(typeof(int), t.GetGenericArguments().Length).ToArray()))
+            .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.NonPublic))
+            .Where(f => f.IsDefined(typeof(ThreadStaticAttribute), false))
+            .Select(f => (Name: f.FieldType.Name[(f.FieldType.Name.IndexOf("__") + 2)..], Free: f))
             .OrderBy(t => t.Name);
-        foreach (var (name, open) in found)
+        foreach (var (name, free) in found)
         {
-            var arguments = Enumerable.Repeat(typeof(int), open.GetGenericArguments().Length).ToArray();
-            var closed = open.MakeGenericType(arguments);
-            var field = closed.GetField("t_free", BindingFlags.Static | BindingFlags.NonPublic);
-            if (field is null) continue;
-            var slot = field.GetValue(null);
+            var closed = free.FieldType;
+            var slot = free.GetValue(null);
             Console.WriteLine(name + " " + (slot is not null));
             if (slot is null) continue;
             var references = closed.GetFields(BindingFlags.Instance | BindingFlags.NonPublic)

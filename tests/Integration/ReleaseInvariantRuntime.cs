@@ -82,7 +82,7 @@ internal static class ReleaseInvariantRuntime
 
             const BindingFlags Statics = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
-            static List<Type> carriers = new();
+            static List<FieldInfo> slots = new();
 
             static string Term = string.Empty;
 
@@ -92,16 +92,16 @@ internal static class ReleaseInvariantRuntime
             {
                 Term = term;
                 Prefixes.Clear();
-                carriers = new();
+                slots = new();
                 var before = Filled();
                 Capture = true;
                 Attempt(name, ops, toList, go, "warm", R.Normal, Modes(ops, -1, K.Normal));
                 Capture = false;
-                carriers = Find();
-                if (carriers.Count == 0)
-                    foreach (var type in Filled())
-                        if (!before.Contains(type)) carriers.Add(type);
-                Console.WriteLine("~CARRIERS " + name + " " + carriers.Count);
+                slots = Find();
+                if (slots.Count == 0)
+                    foreach (var slot in Filled())
+                        if (!before.Contains(slot)) slots.Add(slot);
+                Console.WriteLine("~CARRIERS " + name + " " + slots.Count);
                 Verify(name + " warm");
                 Attempt(name, ops, toList, go, "null-root", R.Null, Modes(ops, -1, K.Normal));
                 for (var link = 0; link < ops.Length; link++)
@@ -167,31 +167,37 @@ internal static class ReleaseInvariantRuntime
                 return buffer;
             }
 
-            static List<Type> Find()
+            static List<FieldInfo> Find()
             {
-                var found = new List<Type>();
+                var found = new List<FieldInfo>();
                 foreach (var type in typeof(P).Assembly.GetTypes())
                 {
                     var cut = type.Name.IndexOf("__", StringComparison.Ordinal);
                     if (cut < 0 || !Prefixes.Contains(type.Name[..(cut + 2)])) continue;
-                    var closed = type.IsGenericTypeDefinition ? type.MakeGenericType(Ints(type)) : type;
-                    if (closed.GetField("t_free", Statics) is not null) found.Add(closed);
+                    found.AddRange(Slots(type));
                 }
 
                 return found;
             }
 
-            static List<Type> Filled()
+            static List<FieldInfo> Filled()
             {
-                var found = new List<Type>();
+                var found = new List<FieldInfo>();
                 foreach (var type in typeof(P).Assembly.GetTypes())
                 {
                     if (type.Name.IndexOf("__", StringComparison.Ordinal) < 0) continue;
-                    var closed = type.IsGenericTypeDefinition ? type.MakeGenericType(Ints(type)) : type;
-                    if (closed.GetField("t_free", Statics)?.GetValue(null) is not null) found.Add(closed);
+                    foreach (var slot in Slots(type))
+                        if (slot.GetValue(null) is not null) found.Add(slot);
                 }
 
                 return found;
+            }
+
+            static IEnumerable<FieldInfo> Slots(Type type)
+            {
+                var closed = type.IsGenericTypeDefinition ? type.MakeGenericType(Ints(type)) : type;
+                foreach (var field in closed.GetFields(Statics))
+                    if (field.IsDefined(typeof(ThreadStaticAttribute), false)) yield return field;
             }
 
             static Type[] Ints(Type open)
@@ -205,9 +211,10 @@ internal static class ReleaseInvariantRuntime
 
             static void Verify(string label)
             {
-                foreach (var type in carriers)
+                foreach (var free in slots)
                 {
-                    var slot = type.GetField("t_free", Statics)!.GetValue(null);
+                    var type = free.FieldType;
+                    var slot = free.GetValue(null);
                     if (slot is null) Console.WriteLine("~LEAK " + label + " " + Short(type) + " slot");
                     if (slot is null) continue;
                     foreach (var field in type.GetFields(Fields))

@@ -61,6 +61,7 @@ internal static class GenericLayout
             prefix = new ChainShape(plan)
             {
                 ClassName = "Prefix",
+                PerSite = true,
                 Parameters = [Parameter(0)],
                 Implemented = [Parameter(0)],
                 Signatures = signatures,
@@ -76,6 +77,7 @@ internal static class GenericLayout
             Signatures = signatures,
             Prefix = prefix,
             ThroughInterface = true,
+            PerSite = true,
             Pushes = pushes,
             StageCount = pushes ? first + 1 : -1,
         };

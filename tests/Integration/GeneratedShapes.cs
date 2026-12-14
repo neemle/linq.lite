@@ -1,0 +1,97 @@
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace LinqLite.Integration.Tests;
+
+internal static partial class GeneratedShapes
+{
+    private const int ContentAndPosition = 20;
+
+    public static string[] Locations(IEnumerable<string> sources) =>
+        [.. sources.SelectMany(source => DataPattern().Matches(source)).Select(match => match.Groups[1].Value)
+            .Order(StringComparer.Ordinal)];
+
+    public static string WithoutFileNames(string source) =>
+        DataPattern().Replace(source, match => match.Value.Replace(
+            match.Groups[1].Value,
+            Convert.ToBase64String(Convert.FromBase64String(match.Groups[1].Value)[..ContentAndPosition]),
+            StringComparison.Ordinal));
+
+    public static bool KeepsItsSlotInTheType(string source) =>
+        Root(source).DescendantNodes().OfType<InterfaceDeclarationSyntax>()
+            .Any(type => type.Identifier.Text.StartsWith("IFused", StringComparison.Ordinal));
+
+    public static string SharedPart(string source)
+    {
+        var root = Root(source);
+        var sites = root.DescendantNodes().Where(IsOfOneSite).ToList();
+        return root.RemoveNodes(sites, SyntaxRemoveOptions.KeepNoTrivia)!.NormalizeWhitespace().ToFullString();
+    }
+
+    public static string[] ThinMethods(string source) =>
+        [.. Root(source).DescendantNodes().OfType<MethodDeclarationSyntax>().Where(IsIntercepting)
+            .Select(method => method.Identifier.Text)];
+
+    public static int Slots(string source) =>
+        Root(source).DescendantNodes().OfType<FieldDeclarationSyntax>().Count(IsSlot);
+
+    public static string[] ReportedLocations(string source, ReportRun run)
+    {
+        var sites = Harness.CallSites(source).ToDictionary(site => site.Span, site => site.Data);
+        var calls = Root(source).DescendantNodes().OfType<InvocationExpressionSyntax>()
+            .ToDictionary(call => call.Span);
+        var intercepted = run.Report.Where(entry => entry.Id == Generator.ReportDescriptors.InterceptedId);
+        return
+        [
+            .. intercepted
+                .SelectMany(entry => Links(
+                    calls[entry.Location.SourceSpan],
+                    entry.Properties[Generator.ReportDescriptors.ChainProperty]!.Split('.').Length))
+                .Select(call => sites[call.Span])
+                .Order(StringComparer.Ordinal),
+        ];
+    }
+
+    private static IEnumerable<InvocationExpressionSyntax> Links(InvocationExpressionSyntax terminal, int count)
+    {
+        var call = terminal;
+        yield return call;
+        for (var link = 1; link < count; link++)
+        {
+            var receiver = ((MemberAccessExpressionSyntax)call.Expression).Expression;
+            while (receiver is ParenthesizedExpressionSyntax wrapped)
+            {
+                receiver = wrapped.Expression;
+            }
+
+            call = (InvocationExpressionSyntax)receiver;
+            yield return call;
+        }
+    }
+
+    private static SyntaxNode Root(string source) =>
+        CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot();
+
+    private static bool IsOfOneSite(SyntaxNode node) => node switch
+    {
+        ClassDeclarationSyntax type => HolderName().IsMatch(type.Identifier.Text),
+        FieldDeclarationSyntax field => IsSlot(field) && ((ClassDeclarationSyntax)field.Parent!).Identifier.Text
+            == "Interceptors",
+        MethodDeclarationSyntax method => IsIntercepting(method),
+        _ => false,
+    };
+
+    private static bool IsSlot(FieldDeclarationSyntax field) =>
+        field.AttributeLists.Any(list => list.Attributes.Any(one => one.Name.ToString() == "ThreadStatic"));
+
+    private static bool IsIntercepting(MethodDeclarationSyntax method) =>
+        method.AttributeLists.Any(list => list.Attributes.Any(one => one.Name.ToString() == "InterceptsLocation"));
+
+    [GeneratedRegex("InterceptsLocation\\(\\d+, \"([^\"]+)\"\\)")]
+    private static partial Regex DataPattern();
+
+    [GeneratedRegex("^Site\\d+$")]
+    private static partial Regex HolderName();
+}

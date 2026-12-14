@@ -18,7 +18,28 @@ public static class Emitter
 
     public static FoldResult Check(ChainPlan plan) => PlanSupport.Evaluate(plan);
 
-    public static CsDocument Emit(ChainPlan plan)
+    public static CsDocument Emit(ChainPlan plan) => Emit([plan]);
+
+    public static CsDocument Emit(IReadOnlyList<ChainPlan> sites)
+    {
+        var shape = ShapeOf(sites[0]);
+        if (!shape.PerSite)
+        {
+            return Document(shape, sites);
+        }
+
+        return sites.Count == 1
+            ? Document(shape, [])
+            : throw new ArgumentException("A shape that keeps its slot in its type has one site.", nameof(sites));
+    }
+
+    public static string? ShareKey(ChainPlan plan)
+    {
+        var shape = ShapeOf(plan);
+        return shape.PerSite ? null : Document(shape, []).Render();
+    }
+
+    private static ChainShape ShapeOf(ChainPlan plan)
     {
         var support = Check(plan);
         if (!support.Accepted)
@@ -26,14 +47,18 @@ public static class Emitter
             throw Refusal(support);
         }
 
-        var shape = plan.TypeParameters.Length > 0 ? GenericLayout.Of(plan) : new ChainShape(plan);
-        return NodeFactory.Document(
+        return plan.TypeParameters.Length > 0 ? GenericLayout.Of(plan) : new ChainShape(plan);
+    }
+
+    private static CsDocument Document(ChainShape shape, IReadOnlyList<ChainPlan> sites) =>
+        NodeFactory.Document(
             Version,
             Header,
             ["System", "System.Collections", "System.Collections.Generic", "System.Runtime.CompilerServices"],
             NodeFactory.Namespace(LocationAttribute.Namespace, LocationAttribute.Declaration()),
-            NodeFactory.Namespace(GeneratedNamespace, [.. Types(shape), Interceptors(shape)]));
-    }
+            NodeFactory.Namespace(
+                GeneratedNamespace,
+                [.. Types(shape), .. SiteBuilder.Holders(shape, sites.Count), Interceptors(shape, sites)]));
 
     private static IEnumerable<CsTypeDeclaration> Types(ChainShape shape)
     {
@@ -70,9 +95,10 @@ public static class Emitter
             : new ArgumentException(message, "plan");
     }
 
-    private static CsTypeDeclaration Interceptors(ChainShape shape)
+    private static CsTypeDeclaration Interceptors(ChainShape shape, IReadOnlyList<ChainPlan> sites)
     {
         var type = Cs.Document(Version).Class(InterceptorClassName).Modifier("file").Static();
+        type = SiteBuilder.AddTo(type, shape, sites);
         for (var stage = 0; stage < shape.Plan.Stages.Length; stage++)
         {
             type = StageBuilder.AddTo(type, shape, stage);
