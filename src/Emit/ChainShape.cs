@@ -10,6 +10,8 @@ internal sealed class ChainShape
 {
     public const string CarrierName = "Carrier";
     public const string FreeSlotName = "t_free";
+    public const string SlotName = "slot";
+    public const string SiteTag = "TSite";
     public const string SourceFieldName = "_source";
     public const string ItemsName = "items";
 
@@ -44,6 +46,8 @@ internal sealed class ChainShape
     public ChainShape? Prefix { get; init; }
 
     public bool ThroughInterface { get; init; }
+
+    public bool PerSite { get; init; }
 
     public bool Pushes { get; init; }
 
@@ -105,7 +109,7 @@ internal sealed class ChainShape
         ? NodeFactory.GenericName(ClassName, Parameters.Select(Cs.TypeParameter))
         : Cs.Id(ClassName);
 
-    public CsExpression FreeSlot => CarrierQualifier.Member(FreeSlotName);
+    public CsExpression FreeSlot => PerSite ? CarrierQualifier.Member(FreeSlotName) : Cs.Id(SlotName);
 
     public IEnumerable<string> DistinctElementTexts =>
         Enumerable.Range(0, TerminalIndex + 1).Select(ElementText).Distinct();

@@ -13,18 +13,29 @@ internal static class StageBuilder
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
-        var argument = shape.ArgumentName(stage);
+        var method = Signature(type, shape, stage, shape.Method(stage));
+        method = shape.PerSite
+            ? method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
+            : method.Parameter(Cs.Nullable(shape.Carrier), ChainShape.SlotName, "ref");
+        return method.Body([.. Statements(shape, stage, shape.ArgumentName(stage))]).End();
+    }
+
+    public static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
+        TypeBuilder<FileBuilder> type,
+        ChainShape shape,
+        int stage,
+        string name)
+    {
         var method = type
-            .Method(shape.SignatureSequence(stage + 1), shape.Method(stage)).Public().Static()
-            .Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
+            .Method(shape.SignatureSequence(stage + 1), name).Public().Static()
             .Parameter(shape.SignatureSequence(stage), "source", "this")
-            .Parameter(shape.SignatureDelegate(stage), argument);
+            .Parameter(shape.SignatureDelegate(stage), shape.ArgumentName(stage));
         foreach (var parameter in shape.StageParameters(stage))
         {
             method = method.Generic(parameter);
         }
 
-        return method.Body([.. Statements(shape, stage, argument)]).End();
+        return method;
     }
 
     private static IEnumerable<CsStatement> Statements(ChainShape shape, int stage, string argument)

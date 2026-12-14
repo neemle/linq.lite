@@ -51,10 +51,14 @@ internal static class CarrierBuilder
 
     private static TypeBuilder<FileBuilder> Fields(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        type = type
-            .Field(Cs.Nullable(shape.Carrier), ChainShape.FreeSlotName)
-            .Attribute(Cs.Attribute(Cs.Type("ThreadStatic"))).Internal().Static().End()
-            .Field(Cs.Nullable(shape.Root), ChainShape.SourceFieldName).Internal().End();
+        if (shape.PerSite)
+        {
+            type = type
+                .Field(Cs.Nullable(shape.Carrier), ChainShape.FreeSlotName)
+                .Attribute(Cs.Attribute(Cs.Type("ThreadStatic"))).Internal().Static().End();
+        }
+
+        type = type.Field(Cs.Nullable(shape.Root), ChainShape.SourceFieldName).Internal().End();
         for (var stage = 0; stage < shape.Stages; stage++)
         {
             type = type.Field(Cs.Nullable(shape.Delegate(stage)), shape.Field(stage)).Internal().End();

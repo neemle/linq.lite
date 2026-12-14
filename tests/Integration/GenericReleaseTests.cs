@@ -52,15 +52,15 @@ public sealed class GenericReleaseTests
         catch (InvalidOperationException) { Console.WriteLine("IOE"); }
         var found = typeof(G).Assembly.GetTypes()
             .Where(t => t.IsGenericTypeDefinition)
-            .Select(t => (Name: t.Name[(t.Name.IndexOf("__") + 2)..], Type: t))
+            .Select(t => t.MakeGenericType(Enumerable.Repeat(typeof(int), t.GetGenericArguments().Length).ToArray()))
+            .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.NonPublic))
+            .Where(f => f.IsDefined(typeof(ThreadStaticAttribute), false))
+            .Select(f => (Name: f.FieldType.Name[(f.FieldType.Name.IndexOf("__") + 2)..], Free: f))
             .OrderBy(t => t.Name);
-        foreach (var (name, open) in found)
+        foreach (var (name, free) in found)
         {
-            var arguments = Enumerable.Repeat(typeof(int), open.GetGenericArguments().Length).ToArray();
-            var closed = open.MakeGenericType(arguments);
-            var field = closed.GetField("t_free", BindingFlags.Static | BindingFlags.NonPublic);
-            if (field is null) continue;
-            var slot = field.GetValue(null);
+            var closed = free.FieldType;
+            var slot = free.GetValue(null);
             Console.WriteLine(name + " " + (slot is not null));
             if (slot is null) continue;
             var references = closed.GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
@@ -205,6 +205,14 @@ public sealed class GenericReleaseTests
             "  _sink True",
             "  _up True",
             "Tail3`2 False"),
+        TwoSites(
+            "two-where-sites-null-predicate-at-the-second",
+            "a.Where(p).Where(q).Count() + a.Where(p).Where((Func<T, bool>)null!).Count()",
+            "ANE predicate"),
+        TwoSites(
+            "two-where-sites-throwing-predicate-at-the-second",
+            "a.Where(p).Where(q).Count() + a.Where(p).Where(x => throw new InvalidOperationException()).Count()",
+            "IOE"),
     ];
 
     public static TheoryData<string> Names
@@ -292,6 +300,12 @@ public sealed class GenericReleaseTests
         "  _select2 True",
         "  _up True",
     ];
+
+    private static GenericReleaseCase TwoSites(string name, string chain, string thrown)
+    {
+        string[] free = ["Carrier`1 True", "  _source True", "  _where0 True", "  _where1 True"];
+        return new(name, chain, "x => true", "x => x", "x => x", [thrown, .. free, .. free]);
+    }
 
     private static GenericReleaseCase BufferedToList(string name, string first, string second) =>
         new(

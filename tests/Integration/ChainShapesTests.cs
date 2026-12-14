@@ -135,7 +135,7 @@ public sealed class ChainShapesTests
     }
 
     [Fact]
-    public void ChainsInTwoFilesGetDistinctDeterministicHintNames()
+    public void ChainsOfOneShapeInTwoFilesShareOneSourceWithADeterministicHintName()
     {
         const string first = "using System;\nusing System.Linq;\n\nclass A { public static int Run(int[] a) => a.Where(x => x > 1).Count(); }\n";
         const string second = "using System;\nusing System.Linq;\n\nclass B { public static int Run(int[] a) => a.Where(x => x > 1).Count(); }\n";
@@ -145,9 +145,12 @@ public sealed class ChainShapesTests
         var two = Harness.Run([main, first, second]);
 
         Assert.Empty(one.Diagnostics);
-        Assert.Equal(2, one.GeneratedNames.Length);
-        Assert.Equal(2, one.GeneratedNames.Distinct().Count());
-        Assert.Equal(one.GeneratedNames, two.GeneratedNames);
+        var name = Assert.Single(one.GeneratedNames);
+        Assert.Equal(name, Assert.Single(two.GeneratedNames));
+        var shared = Assert.Single(one.GeneratedSources);
+        var locations = GeneratedShapes.Locations([shared]);
+        Assert.Equal(4, locations.Length);
+        Assert.Equal(locations.Length, locations.Distinct().Count());
         Assert.Equal("4" + Environment.NewLine, one.Output);
     }
 

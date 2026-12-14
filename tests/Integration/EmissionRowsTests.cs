@@ -159,7 +159,7 @@ public sealed class EmissionRowsTests
             .Where(method => method.AttributeLists.Count > 0);
 
         return interceptors.Single(method => method.Identifier.Text.StartsWith(name, StringComparison.Ordinal)
-            && method.Identifier.Text[name.Length..].All(char.IsDigit)).ReturnType.ToString();
+            && Regex.IsMatch(method.Identifier.Text[name.Length..], @"^\d+(_\d+)?$")).ReturnType.ToString();
     }
 
     private static OperatorKind Operator(char letter) => letter == 'W' ? OperatorKind.Where : OperatorKind.Select;
