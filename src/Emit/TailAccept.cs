@@ -29,6 +29,14 @@ internal static class TailAccept
         { TerminalEmission.LastOrDefaultAtEnd, Stored },
         { TerminalEmission.LastFullScan, Stored },
         { TerminalEmission.LastOrDefaultFullScan, Stored },
+        { TerminalEmission.FirstMatch, Matched },
+        { TerminalEmission.FirstOrDefaultMatch, Matched },
+        { TerminalEmission.LastMatch, Matched },
+        { TerminalEmission.LastOrDefaultMatch, Matched },
+        { TerminalEmission.SingleElement, Matched },
+        { TerminalEmission.SingleOrDefaultElement, Matched },
+        { TerminalEmission.SingleMatch, Matched },
+        { TerminalEmission.SingleOrDefaultMatch, Matched },
     };
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, int stage, bool last)
@@ -93,6 +101,13 @@ internal static class TailAccept
         CsExpression call,
         CsExpression value) =>
         TailStore.Statements(value);
+
+    private static IEnumerable<CsStatement> Matched(
+        ChainShape shape,
+        int stage,
+        CsExpression call,
+        CsExpression value) =>
+        TailMatch.Statements(shape, value);
 
     private static IEnumerable<CsStatement> Accumulating(
         ChainShape shape,

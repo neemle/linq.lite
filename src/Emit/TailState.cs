@@ -52,5 +52,13 @@ internal static class TailState
         {
             yield return Cs.Statement(Cs.Assign(self.Member(TailBuilder.Result), NodeFactory.Default()));
         }
+
+        if (Matches(kind))
+        {
+            yield return Cs.Statement(Cs.Assign(self.Member(Accumulator), NodeFactory.Default()));
+        }
     }
+
+    private static bool Matches(TerminalKind kind) =>
+        TerminalForms.Only(kind) || (TerminalForms.ReturnsElement(kind) && TerminalForms.TakesPredicate(kind));
 }
