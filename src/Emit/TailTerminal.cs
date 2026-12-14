@@ -69,8 +69,9 @@ internal static class TailTerminal
             Cs.Body(Cs.Statement(Cs.Id("Free").Call())));
     }
 
-    private static CsExpression Initial(ChainShape shape) =>
-        shape.Stops ? Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate) : Cs.Literal(0);
+    private static CsExpression Initial(ChainShape shape) => TerminalForms.AccumulatesFlag(shape.Plan.Terminal.Kind)
+        ? Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate)
+        : Cs.Literal(0);
 
     private static IEnumerable<CsStatement> Arguments(ChainShape shape)
     {

@@ -42,6 +42,10 @@ public static class TerminalForms
     public static bool ReturnsElement(TerminalKind kind) =>
         Row(kind).Result is ResultForm.Element or ResultForm.ElementOrDefault;
 
+    internal static ResultForm Result(TerminalKind kind) => Row(kind).Result;
+
+    internal static bool AccumulatesFlag(TerminalKind kind) => ReturnsBool(kind) || ReturnsElement(kind);
+
     public static string ResultType(TerminalKind kind, string last) => Row(kind).Result switch
     {
         ResultForm.List => "global::System.Collections.Generic.List<" + last + ">",

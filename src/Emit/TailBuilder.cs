@@ -79,7 +79,7 @@ internal static class TailBuilder
         }
 
         var kind = shape.Plan.Terminal.Kind;
-        yield return (Accumulator, Cs.Type(TerminalForms.Stops(kind) ? "bool" : "int"));
+        yield return (Accumulator, Cs.Type(TerminalForms.AccumulatesFlag(kind) ? "bool" : "int"));
         if (TerminalForms.ReturnsElement(kind))
         {
             yield return (Result, Cs.Nullable(TypeText.Parse(output)));

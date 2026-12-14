@@ -36,6 +36,16 @@ internal static class HeadPush
 
     private static IEnumerable<CsStatement> Run(ChainShape shape)
     {
+        foreach (var statement in Preamble(shape))
+        {
+            yield return statement;
+        }
+
+        yield return PushLoop(shape);
+    }
+
+    private static IEnumerable<CsStatement> Preamble(ChainShape shape)
+    {
         var chain = Cs.Id("chain");
         yield return Cs.Local(shape.Carrier, "chain", NodeFactory.This());
         var source = NodeFactory.NullForgiving(chain.Member(ChainShape.SourceFieldName));
@@ -52,7 +62,10 @@ internal static class HeadPush
         {
             yield return statement;
         }
+    }
 
+    private static CsStatement PushLoop(ChainShape shape)
+    {
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
         var pushed = shape.NeedsCast(shape.Stages - 1)
@@ -62,6 +75,6 @@ internal static class HeadPush
             : Cs.Id(last);
         var accept = Cs.Id(Sink).Member(SourceInterfaces.Accept).Call(pushed);
         body.Add(shape.Stops ? Cs.If(Cs.Unary(CsOperator.Not, accept), Cs.Body(Cs.Return())) : Cs.Statement(accept));
-        yield return FusedLoop.Over(shape, body);
+        return FusedLoop.Over(shape, body);
     }
 }

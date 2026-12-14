@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -9,6 +10,20 @@ namespace LinqLite.Emit;
 internal static class TerminalBuilder
 {
     private const string Chain = "chain";
+
+    private static readonly Dictionary<TerminalEmission, Func<ChainShape, IEnumerable<CsStatement>>> Bodies = new()
+    {
+        { TerminalEmission.FusedCount, AccumulatingTerminal.Statements },
+        { TerminalEmission.FusedSum, AccumulatingTerminal.Statements },
+        { TerminalEmission.FusedToList, ToListTerminal.Statements },
+        { TerminalEmission.FusedCountPredicate, PredicateTerminal.Statements },
+        { TerminalEmission.FusedAnyPredicate, PredicateTerminal.Statements },
+        { TerminalEmission.FusedAllPredicate, PredicateTerminal.Statements },
+        { TerminalEmission.AnyCheapLength, CheapLengthTerminal.Statements },
+        { TerminalEmission.AnyFirstPass, EarlyExitTerminal.Statements },
+        { TerminalEmission.FirstFound, EarlyExitTerminal.Statements },
+        { TerminalEmission.FirstOrDefaultFound, EarlyExitTerminal.Statements },
+    };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
@@ -76,14 +91,8 @@ internal static class TerminalBuilder
         }
     }
 
-    private static IEnumerable<CsStatement> Body(ChainShape shape) => shape.Plan.Terminal.Kind switch
-    {
-        TerminalKind.ToList => ToListTerminal.Statements(shape),
-        TerminalKind.CountPredicate or TerminalKind.AnyPredicate or TerminalKind.AllPredicate =>
-            PredicateTerminal.Statements(shape),
-        TerminalKind.Any or TerminalKind.First or TerminalKind.FirstOrDefault => shape.CheapLength
-            ? CheapLengthTerminal.Statements(shape)
-            : EarlyExitTerminal.Statements(shape),
-        _ => AccumulatingTerminal.Statements(shape),
-    };
+    private static IEnumerable<CsStatement> Body(ChainShape shape) =>
+        shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
+            ? body(shape)
+            : AccumulatingTerminal.Statements(shape);
 }
