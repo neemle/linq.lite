@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
@@ -45,22 +46,38 @@ internal sealed class TypeText
             {
                 type = _runTime ? type : Cs.Nullable(type);
             }
-            else if (Accept('['))
+            else if (Peek() == '[')
             {
-                var rank = 1;
-                while (Accept(','))
-                {
-                    rank++;
-                }
-
-                Expect(']');
-                type = Cs.Array(type, rank);
+                type = ReadRankGroup(type);
             }
             else
             {
                 return type;
             }
         }
+    }
+
+    private CsType ReadRankGroup(CsType element)
+    {
+        var ranks = new List<int>();
+        while (Accept('['))
+        {
+            var rank = 1;
+            while (Accept(','))
+            {
+                rank++;
+            }
+
+            Expect(']');
+            ranks.Add(rank);
+        }
+
+        if (_runTime)
+        {
+            ranks.Reverse();
+        }
+
+        return ranks.Aggregate(element, (inner, rank) => Cs.Array(inner, rank));
     }
 
     private CsType ReadTuple()
