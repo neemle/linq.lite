@@ -9,6 +9,10 @@ public sealed class OracleOutcomeTests
 
     private static readonly string[] Reentrant = ["Recursive", "Configuring"];
 
+    private static readonly string[] EarlyExits = ["AnyPredicate", "AllPredicate", "Any", "First", "FirstOrDefault"];
+
+    private static readonly string[] TerminalThrowFamilies = ["Length3", "Length4", "Length5", "Bare"];
+
     private static readonly string[] Overflow = ["overflow", "overflowSelect", "overflowTail", "overflowSelectTail"];
 
     private sealed record Row(
@@ -87,7 +91,7 @@ public sealed class OracleOutcomeTests
     {
         var operatorName = row.Entry == "throwPredicate" ? "Where" : "Select";
         var bare = row.Operators.Length == 0 && row.Entry == "throwPredicate" && TakesPredicate(row);
-        var early = row.Terminal is "AnyPredicate" or "AllPredicate" or "Any" or "First" or "FirstOrDefault";
+        var early = EarlyExits.Contains(row.Terminal);
         Assert.True(early || Thrown(row, operatorName, bare), row.Id);
         Assert.All(row.Segments.Skip(1), segment => Assert.NotEqual(Invalid, segment));
         Assert.True(Held(row, operatorName) || bare || !row.Segments.Contains(Invalid), row.Id);
@@ -107,16 +111,17 @@ public sealed class OracleOutcomeTests
         var rows = Rows().Where(row => row.Entry is "throwTerminal" or "throwTerminalLater").ToList();
 
         Assert.NotEmpty(rows);
-        foreach (var row in rows.Where(row => row.Family is "Length3" or "Length4" or "Length5" or "Bare"))
+        foreach (var row in rows.Where(row => TerminalThrowFamilies.Contains(row.Family)))
         {
             var first = row.Entry == "throwTerminal" || row.Terminal == "CountPredicate";
             var reached = first && TakesPredicate(row) && row.Operators.All(op => op == "Select");
             Assert.True(!reached || row.Segments[0] == Invalid, row.Id);
         }
 
-        var plain = rows.Where(row => !TakesPredicate(row) && row.Terminal != "First");
-        Assert.All(plain, row => Assert.DoesNotContain(Invalid, row.Segments));
+        Assert.All(rows.Where(Plain), row => Assert.DoesNotContain(Invalid, row.Segments));
     }
+
+    private static bool Plain(Row row) => !TakesPredicate(row) && row.Terminal != "First";
 
     [Fact]
     public void AnOverflowRowOverflowsOnlyInAShapeThatEndsInASum()
