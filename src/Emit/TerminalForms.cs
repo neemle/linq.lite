@@ -18,6 +18,8 @@ public static class TerminalForms
         { TerminalKind.Any, ("Any", false, ResultForm.Bool, true) },
         { TerminalKind.First, ("First", false, ResultForm.Element, true) },
         { TerminalKind.FirstOrDefault, ("FirstOrDefault", false, ResultForm.ElementOrDefault, true) },
+        { TerminalKind.Last, ("Last", false, ResultForm.Element, false) },
+        { TerminalKind.LastOrDefault, ("LastOrDefault", false, ResultForm.ElementOrDefault, false) },
     };
 
     private static readonly Dictionary<string, TerminalKind> Plain = Named(takesPredicate: false);

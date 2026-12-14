@@ -4,6 +4,8 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ReleaseInvariantTests
 {
+    private static readonly string[] NoElementThrowers = ["First", "Last"];
+
     public static TheoryData<string> Batches
     {
         get
@@ -82,7 +84,7 @@ public sealed class ReleaseInvariantTests
     {
         if (fault == "warm" || fault == "empty" || fault.StartsWith("Reject", StringComparison.Ordinal))
         {
-            return fault == "warm" || shape.Terminal != "First" ? " ok" : " threw";
+            return fault == "warm" || !NoElementThrowers.Contains(shape.Terminal) ? " ok" : " threw";
         }
 
         return fault == "null-root" || fault.StartsWith("Null", StringComparison.Ordinal) ? " threw" : string.Empty;

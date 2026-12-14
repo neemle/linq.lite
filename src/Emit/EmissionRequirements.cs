@@ -18,6 +18,12 @@ public static class EmissionRequirements
         { TerminalEmission.AnyFirstPass, EmissionRequirement.BoolResult },
         { TerminalEmission.FirstFound, EmissionRequirement.LastElementResult },
         { TerminalEmission.FirstOrDefaultFound, EmissionRequirement.NullableLastElementResult },
+        { TerminalEmission.LastFromEnd, EmissionRequirement.LastElementResult },
+        { TerminalEmission.LastOrDefaultFromEnd, EmissionRequirement.NullableLastElementResult },
+        { TerminalEmission.LastAtEnd, EmissionRequirement.LastElementResult },
+        { TerminalEmission.LastOrDefaultAtEnd, EmissionRequirement.NullableLastElementResult },
+        { TerminalEmission.LastFullScan, EmissionRequirement.LastElementResult },
+        { TerminalEmission.LastOrDefaultFullScan, EmissionRequirement.NullableLastElementResult },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =

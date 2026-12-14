@@ -6,12 +6,19 @@ internal static class Branches
 {
     public static readonly Situation[] Sources = [Situation.Empty, Situation.One, Situation.Many];
 
-    private static readonly Dictionary<TerminalEmission, string> Forms = new()
+    private static readonly Dictionary<TerminalEmission, Func<IEnumerable<OperatorKind>, string>> Forms = new()
     {
-        { TerminalEmission.AnyCheapLength, "cheap length" },
-        { TerminalEmission.AnyFirstPass, "first pass" },
-        { TerminalEmission.FirstFound, "found" },
-        { TerminalEmission.FirstOrDefaultFound, "found or default" },
+        { TerminalEmission.FusedToList, operators => operators.Contains(OperatorKind.Where) ? "buffered" : "sized" },
+        { TerminalEmission.AnyCheapLength, _ => "cheap length" },
+        { TerminalEmission.AnyFirstPass, _ => "first pass" },
+        { TerminalEmission.FirstFound, _ => "found" },
+        { TerminalEmission.FirstOrDefaultFound, _ => "found or default" },
+        { TerminalEmission.LastFromEnd, FromEnd },
+        { TerminalEmission.LastOrDefaultFromEnd, FromEnd },
+        { TerminalEmission.LastAtEnd, _ => "selector on the last element" },
+        { TerminalEmission.LastOrDefaultAtEnd, _ => "selector on the last element" },
+        { TerminalEmission.LastFullScan, FullScan },
+        { TerminalEmission.LastOrDefaultFullScan, FullScan },
     };
 
     public static string Terminal(
@@ -50,7 +57,14 @@ internal static class Branches
         family + " chain " + shape.Label + " of the " + shape.Root + " root overflows with elements after it";
 
     private static string Form(TerminalEmission emission, IEnumerable<OperatorKind> operators) =>
-        emission == TerminalEmission.FusedToList
-            ? operators.Contains(OperatorKind.Where) ? "buffered" : "sized"
-            : Forms.GetValueOrDefault(emission, "fused");
+        Forms.TryGetValue(emission, out var form) ? form(operators) : "fused";
+
+    private static string FromEnd(IEnumerable<OperatorKind> operators) =>
+        Selected(operators) ? "from the end, selector on the hit" : "from the end";
+
+    private static string FullScan(IEnumerable<OperatorKind> operators) =>
+        Selected(operators) ? "whole source, selector on the last pass" : "whole source, last pass kept";
+
+    private static bool Selected(IEnumerable<OperatorKind> operators) =>
+        operators.TakeLast(1).Contains(OperatorKind.Select);
 }

@@ -9,7 +9,10 @@ public sealed class OracleOutcomeTests
 
     private static readonly string[] Reentrant = ["Recursive", "Configuring"];
 
-    private static readonly string[] EarlyExits = ["AnyPredicate", "AllPredicate", "Any", "First", "FirstOrDefault"];
+    private static readonly string[] EarlyExits =
+        ["AnyPredicate", "AllPredicate", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault"];
+
+    private static readonly string[] NoElementThrowers = ["First", "Last"];
 
     private static readonly string[] TerminalThrowFamilies = ["Length3", "Length4", "Length5", "Bare"];
 
@@ -74,7 +77,7 @@ public sealed class OracleOutcomeTests
     }
 
     private static bool Fails(Row row, string segment) =>
-        segment.StartsWith('!') && !(row.Terminal == "First" && segment == Invalid);
+        segment.StartsWith('!') && !(NoElementThrowers.Contains(row.Terminal) && segment == Invalid);
 
     [Fact]
     public void AThrowRowThrowsWhereTheArmedValueReachesTheFirstLambdaAndNeverInAShapeWithoutThatOperator()
@@ -93,8 +96,16 @@ public sealed class OracleOutcomeTests
         var bare = row.Operators.Length == 0 && row.Entry == "throwPredicate" && TakesPredicate(row);
         var early = EarlyExits.Contains(row.Terminal);
         Assert.True(early || Thrown(row, operatorName, bare), row.Id);
-        Assert.All(row.Segments.Skip(1), segment => Assert.NotEqual(Invalid, segment));
+        AssertQuietLater(row);
         Assert.True(Held(row, operatorName) || bare || !row.Segments.Contains(Invalid), row.Id);
+    }
+
+    private static void AssertQuietLater(Row row)
+    {
+        if (!NoElementThrowers.Contains(row.Terminal))
+        {
+            Assert.All(row.Segments.Skip(1), segment => Assert.NotEqual(Invalid, segment));
+        }
     }
 
     private static bool Thrown(Row row, string operatorName, bool bare)
@@ -121,7 +132,7 @@ public sealed class OracleOutcomeTests
         Assert.All(rows.Where(Plain), row => Assert.DoesNotContain(Invalid, row.Segments));
     }
 
-    private static bool Plain(Row row) => !TakesPredicate(row) && row.Terminal != "First";
+    private static bool Plain(Row row) => !TakesPredicate(row) && !NoElementThrowers.Contains(row.Terminal);
 
     [Fact]
     public void AnOverflowRowOverflowsOnlyInAShapeThatEndsInASum()

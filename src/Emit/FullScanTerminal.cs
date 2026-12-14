@@ -1,0 +1,32 @@
+using System.Collections.Generic;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+internal static class FullScanTerminal
+{
+    private const string Found = "found";
+    private const string Kept = "kept";
+
+    public static IEnumerable<CsStatement> Closed(ChainShape shape) => Statements(shape, LastExit.Closed(shape));
+
+    private static IEnumerable<CsStatement> Statements(ChainShape shape, LastExit exit)
+    {
+        yield return Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false));
+        yield return Cs.Local(shape.Element(shape.Cut), Kept, NodeFactory.NullForgiving(NodeFactory.Default()));
+        var body = new List<CsStatement>();
+        var current = FusedLoop.Between(shape, 0..shape.Cut, FusedLoop.Item, false, body);
+        body.Add(Cs.Statement(Cs.Assign(Cs.Id(Kept), Cs.Id(current))));
+        body.Add(Cs.Statement(Cs.Assign(Cs.Id(Found), Cs.Literal(true))));
+        yield return FusedLoop.Over(shape, body);
+        var after = new List<CsStatement>();
+        var last = FusedLoop.Between(shape, shape.Cut..shape.Stages, Kept, false, after);
+        after.AddRange(exit.Answer(Cs.Id(last)));
+        yield return Cs.If(Cs.Id(Found), Cs.Body([.. after]));
+        foreach (var statement in exit.Missing)
+        {
+            yield return statement;
+        }
+    }
+}

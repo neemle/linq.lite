@@ -34,6 +34,8 @@ internal static class GenericShapes
         ("any-plain", "Any"),
         ("first", "First"),
         ("firstordefault", "FirstOrDefault"),
+        ("last", "Last"),
+        ("lastordefault", "LastOrDefault"),
     ];
 
     public static readonly GenericShape[] EarlyExit =
@@ -121,7 +123,7 @@ internal static class GenericShapes
         return method switch
         {
             "Any" => "bool",
-            "First" => last,
+            "First" or "Last" => last,
             _ => last == "int" ? last : last + "?",
         };
     }

@@ -72,6 +72,9 @@ public static class Corpus
         new CorpusEntry("decideFirst", Values, "terminalDecidesAt: 1, whereAccepts: true", Situation.TerminalDecides),
         new CorpusEntry("decideThird", Values, "terminalDecidesAt: 3, whereAccepts: true", Situation.TerminalDecides),
         new CorpusEntry("decideNever", Values, "terminalDecidesAt: 0, whereAccepts: true", Situation.TerminalDecides),
+        new CorpusEntry("throwPredicateBack", [3, 7, 0], "predicateThrowsOn: 7", Situation.PredicateThrows),
+        new CorpusEntry("throwSelectorLast", [3, -2, 7], "selectorThrowsOn: 7", Situation.SelectorThrows),
+        new CorpusEntry("noPass", [-2, 0, 4], string.Empty, Situation.NoMatch),
     ];
 
     public static int EntryCount { get; } = Entries.Count;

@@ -2,6 +2,12 @@ namespace LinqLite.Integration.Tests;
 
 internal sealed record ReleaseShape(string Operators, string Terminal, bool OverList, bool Generic)
 {
+    private static readonly string[] Finding = ["Any", "First", "FirstOrDefault", "Last", "LastOrDefault"];
+
+    private static readonly string[] Elements = ["First", "Last"];
+
+    private static readonly string[] OrDefaults = ["FirstOrDefault", "LastOrDefault"];
+
     public int Links => Operators.Length;
 
     public string Batch => (Generic ? "generic." : "closed.") + (OverList ? "list." : "array.") + Terminal;
@@ -20,7 +26,7 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     public bool Takes => Terminal.EndsWith("Predicate", StringComparison.Ordinal);
 
-    public bool Stops => Terminal is "Any" or "First" or "FirstOrDefault";
+    public bool Stops => Finding.Contains(Terminal);
 
     public string Method => Takes ? Terminal[..^"Predicate".Length] : Terminal;
 
@@ -35,13 +41,13 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
         + (Takes ? ", (Func<int, bool>)d[" + Links + "]!" : string.Empty)
         + "));\n";
 
-    private string Result => Terminal switch
-    {
-        "ToList" => "List<" + Element(Links) + ">",
-        "First" => Element(Links),
-        "FirstOrDefault" => Element(Links) + (Generic && Element(Links) == "E" ? "?" : string.Empty),
-        _ => Method is "Any" or "All" ? "bool" : "int",
-    };
+    private string Result => Terminal == "ToList" ? "List<" + Element(Links) + ">" : Returned;
+
+    private string Returned => Elements.Contains(Terminal) ? Element(Links)
+        : OrDefaults.Contains(Terminal) ? Element(Links) + Marked
+        : Method is "Any" or "All" ? "bool" : "int";
+
+    private string Marked => Generic && Element(Links) == "E" ? "?" : string.Empty;
 
     private string Parameters =>
         (OverList ? "List<" + Element(0) + ">" : Element(0) + "[]") + " a"
