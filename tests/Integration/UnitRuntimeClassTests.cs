@@ -32,7 +32,10 @@ public sealed class UnitRuntimeClassTests
     {
         var built = Source(root);
         var state = UnitTable.Start(root);
-        Assert.Null(state.ReferenceClass);
+        Assert.True(
+            state.ReferenceClass is null,
+            $"{root} chain {string.Join('.', chain)}, prefix empty: "
+            + $"expected {state.ReferenceClass}, built {built.GetType().Name.Split('`')[0]}");
         reached.Add(state.Kind);
         for (var link = 0; link < chain.Length; link++)
         {
