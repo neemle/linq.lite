@@ -102,7 +102,7 @@ public sealed class OracleOutcomeTests
 
     private static void AssertQuietLater(Row row)
     {
-        if (!NoElementThrowers.Contains(row.Terminal))
+        if (row.Terminal != "Last")
         {
             Assert.All(row.Segments.Skip(1), segment => Assert.NotEqual(Invalid, segment));
         }
