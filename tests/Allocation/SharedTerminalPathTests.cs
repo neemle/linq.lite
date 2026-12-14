@@ -38,7 +38,8 @@ public sealed class SharedTerminalPathTests
                 + Long1(texts) + Long2(texts) + Long3(texts);
 
             public static string Each(int[] a, List<int> list, string[] texts) => string.Join(" ",
-                Sum1(a), Sum2(a), Sum3(a), Count1(list), Count2(list), Count3(list), Long1(texts), Long2(texts), Long3(texts));
+                Sum1(a), Sum2(a), Sum3(a), Count1(list), Count2(list), Count3(list),
+                Long1(texts), Long2(texts), Long3(texts));
 
             static int Sum1(int[] a) => a.Where(x => x > 1).Select(x => x * 2).Sum();
             static int Sum2(int[] a) => a.Where(x => x > 2).Select(x => x * 3).Sum();
@@ -70,7 +71,8 @@ public sealed class SharedTerminalPathTests
         Assert.Equal(dynamicCode.ToString(), run[1]);
         Assert.Equal(run[2], run[3]);
         Assert.True(long.Parse(classic[3]) > long.Parse(classic[2]));
-        var shapes = result.GeneratedFiles.Where(text => text.Contains("[InterceptsLocation(", StringComparison.Ordinal));
+        var shapes = result.GeneratedFiles
+            .Where(text => text.Contains("[InterceptsLocation(", StringComparison.Ordinal));
         Assert.NotEmpty(shapes);
         Assert.All(shapes, text => Assert.Contains("IsDynamicCodeSupported", text, StringComparison.Ordinal));
     }
