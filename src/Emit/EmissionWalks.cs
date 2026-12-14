@@ -1,0 +1,39 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace LinqLite.Emit;
+
+internal static class EmissionWalks
+{
+    private static readonly WalkForm[] Looped = [WalkForm.Array, WalkForm.Span, WalkForm.Index, WalkForm.Enumerator];
+    private static readonly WalkForm[] Stopped = [WalkForm.Array, WalkForm.Span, WalkForm.Enumerator];
+    private static readonly WalkForm[] Backward = [WalkForm.Array, WalkForm.Span];
+    private static readonly WalkForm[] Endpoint = [WalkForm.Array, WalkForm.Index];
+    private static readonly WalkForm[] Sized = [WalkForm.Array, WalkForm.CountOnly];
+
+    private static readonly Dictionary<TerminalEmission, WalkForm[]> Supported = new()
+    {
+        { TerminalEmission.FusedCount, Looped },
+        { TerminalEmission.FusedSum, Looped },
+        { TerminalEmission.FusedToList, Looped },
+        { TerminalEmission.FusedCountPredicate, Looped },
+        { TerminalEmission.FusedAnyPredicate, Looped },
+        { TerminalEmission.FusedAllPredicate, Looped },
+        { TerminalEmission.AnyCheapLength, Sized },
+        { TerminalEmission.AnyFirstPass, Stopped },
+        { TerminalEmission.FirstFound, Looped },
+        { TerminalEmission.FirstOrDefaultFound, Looped },
+        { TerminalEmission.LastFromEnd, Backward },
+        { TerminalEmission.LastOrDefaultFromEnd, Backward },
+        { TerminalEmission.LastAtEnd, Endpoint },
+        { TerminalEmission.LastOrDefaultAtEnd, Endpoint },
+        { TerminalEmission.LastFullScan, Looped },
+        { TerminalEmission.LastOrDefaultFullScan, Looped },
+    };
+
+    public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>
+        Supported[emission].Contains(walk)
+            ? new UnitAnswer(emission, walk)
+            : throw new InvalidOperationException("The emission " + emission + " has no " + walk + " walk.");
+}

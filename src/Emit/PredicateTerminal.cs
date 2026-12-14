@@ -17,7 +17,11 @@ internal static class PredicateTerminal
         var current = FusedLoop.Stages(shape, false, body);
         var add = NodeFactory.Checked(Cs.Binary(CsOperator.Add, accumulator, Cs.Literal(1)));
         body.Add(Cs.If(Test(shape, current), Cs.Body(Cs.Statement(Cs.Assign(accumulator, add)))));
-        yield return FusedLoop.Over(shape, body);
+        foreach (var statement in FusedLoop.Over(shape, body))
+        {
+            yield return statement;
+        }
+
         yield return Cs.Return(accumulator);
     }
 
@@ -28,7 +32,11 @@ internal static class PredicateTerminal
         var current = FusedLoop.Stages(shape, false, body);
         var test = Test(shape, current);
         body.Add(Cs.If(any ? test : Cs.Unary(CsOperator.Not, test), Cs.Body(Cs.Return(Cs.Literal(any)))));
-        yield return FusedLoop.Over(shape, body);
+        foreach (var statement in FusedLoop.Over(shape, body))
+        {
+            yield return statement;
+        }
+
         yield return Cs.Return(Cs.Literal(!any));
     }
 

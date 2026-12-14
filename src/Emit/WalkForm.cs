@@ -2,6 +2,9 @@ namespace LinqLite.Emit;
 
 public enum WalkForm
 {
-    Enumerator,
+    Array,
     Span,
+    Index,
+    Enumerator,
+    CountOnly,
 }
