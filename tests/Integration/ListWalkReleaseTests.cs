@@ -4,35 +4,12 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ListWalkReleaseTests
 {
-    private const string Program = """
-        using System;
-        using System.Buffers;
-        using System.Collections.Generic;
-        using System.Linq;
-        using System.Reflection;
+    private const string Where = ".Select(x => H.Same(x)).Where(x => H.Change(x)).ToList()";
 
-        P.Case("closed.where", Closed.Where);
-        P.Case("closed.where-select", Closed.WhereSelect);
-        P.Case("generic.where", Generic.Where<Item>);
-        P.Case("generic.where-select", Generic.WhereSelect<Item>);
+    private const string WhereSelect = ".Select(x => H.Same(x)).Where(x => H.Change(x)).Select(x => H.Same(x)).ToList()";
 
+    private const string Runtime = """
         sealed record Item(string Name);
-
-        static class Closed
-        {
-            public static List<Item> Where(List<Item> a) => a.Select(x => H.Same(x)).Where(x => H.Change(x)).ToList();
-
-            public static List<Item> WhereSelect(List<Item> a) =>
-                a.Select(x => H.Same(x)).Where(x => H.Change(x)).Select(x => H.Same(x)).ToList();
-        }
-
-        static class Generic
-        {
-            public static List<T> Where<T>(List<T> a) => a.Select(x => H.Same(x)).Where(x => H.Change(x)).ToList();
-
-            public static List<T> WhereSelect<T>(List<T> a) =>
-                a.Select(x => H.Same(x)).Where(x => H.Change(x)).Select(x => H.Same(x)).ToList();
-        }
 
         static class H
         {
@@ -58,13 +35,14 @@ public sealed class ListWalkReleaseTests
                 Show(name + " warm", run(Source("a")));
                 var filled = Filled();
                 Console.WriteLine("~SLOTS " + filled.Count);
-                var seed = ArrayPool<Item>.Shared.Rent(4);
-                ArrayPool<Item>.Shared.Return(seed);
                 var items = Source("b");
+                var size = items.Count;
+                var seed = ArrayPool<Item>.Shared.Rent(size);
+                ArrayPool<Item>.Shared.Return(seed);
                 H.Pending = () => items.Add(new Item("late"));
                 try { Show(name + " faulted", run(items)); }
                 catch (InvalidOperationException e) { Console.WriteLine(name + " threw " + e.Message); }
-                var back = ArrayPool<Item>.Shared.Rent(4);
+                var back = ArrayPool<Item>.Shared.Rent(size);
                 Console.WriteLine(name + " same buffer " + ReferenceEquals(seed, back));
                 Console.WriteLine(name + " cleared " + Array.TrueForAll(back, item => item is null));
                 ArrayPool<Item>.Shared.Return(back);
@@ -119,21 +97,37 @@ public sealed class ListWalkReleaseTests
         }
         """;
 
-    [Fact]
-    public void AToListThatFailsOnAChangedListReturnsAClearedBufferAndFreesEveryCarrier()
+    [Theory]
+    [InlineData(Where, false)]
+    [InlineData(WhereSelect, false)]
+    [InlineData(Where, true)]
+    [InlineData(WhereSelect, true)]
+    public void AToListThatFailsOnAChangedListReturnsAClearedBufferAndFreesEveryCarrier(string chain, bool generic)
     {
-        var classic = Harness.Classic(Program);
-        var generated = Harness.Run(Program);
+        var program = Program(chain, generic);
+        var classic = Harness.Classic(program);
+        var generated = Harness.Run(program);
 
         Assert.Empty(classic.Diagnostics);
         Assert.Empty(generated.Diagnostics);
         Assert.Null(classic.Failure);
         Assert.Null(generated.Failure);
+        Assert.Equal(Parity.Links("a" + chain), Parity.InterceptorCount(generated));
+        Assert.Contains(Outcomes(classic.Output), line => line.Contains(" threw ", StringComparison.Ordinal));
         Assert.Equal(Outcomes(classic.Output), Outcomes(generated.Output));
-        Assert.Equal(4, Outcomes(generated.Output).Count(line => line.Contains(" threw ", StringComparison.Ordinal)));
         Assert.All(Outcomes(generated.Output), line => Assert.DoesNotContain("False", line, StringComparison.Ordinal));
         Assert.DoesNotContain("~LEAK", generated.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("~SLOTS 0" + Environment.NewLine, generated.Output, StringComparison.Ordinal);
+    }
+
+    private static string Program(string chain, bool generic)
+    {
+        var element = generic ? "T" : "Item";
+        var site = generic ? "Site.Run<Item>" : "Site.Run";
+        return "using System;\nusing System.Buffers;\nusing System.Collections.Generic;\nusing System.Linq;\n"
+            + "using System.Reflection;\n\nP.Case(\"site\", " + site + ");\n\n" + Runtime + "\n\n"
+            + "static class Site\n{\n    public static List<" + element + "> Run" + (generic ? "<T>" : string.Empty)
+            + "(List<" + element + "> a) =>\n        a" + chain + ";\n}\n";
     }
 
     private static string[] Outcomes(string output) =>

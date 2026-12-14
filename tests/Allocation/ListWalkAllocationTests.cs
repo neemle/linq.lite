@@ -5,18 +5,18 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ListWalkAllocationTests
 {
-    private static readonly (string Name, string Chain, int Links)[] Cells =
+    private static readonly (string Name, string Chain)[] Cells =
     [
-        ("select-count", "a.Select(x => x).Count()", 2),
-        ("select-select-count", "a.Select(x => x).Select(x => x).Count()", 3),
-        ("select-first", "a.Select(x => x).First()", 2),
-        ("select-select-first", "a.Select(x => x).Select(x => x).First()", 3),
-        ("select-firstordefault", "a.Select(x => x).FirstOrDefault()", 2),
-        ("select-select-firstordefault", "a.Select(x => x).Select(x => x).FirstOrDefault()", 3),
-        ("select-where-count", "a.Select(x => x).Where(x => x!.GetHashCode() > 1).Count()", 3),
-        ("select-where-select-count", "a.Select(x => x).Where(x => x!.GetHashCode() > 1).Select(x => x).Count()", 4),
-        ("select-where-tolist", "a.Select(x => x).Where(x => x!.GetHashCode() > 1).ToList()", 3),
-        ("select-where-select-tolist", "a.Select(x => x).Where(x => x!.GetHashCode() > 1).Select(x => x).ToList()", 4),
+        ("select-count", "a.Select(x => x).Count()"),
+        ("select-select-count", "a.Select(x => x).Select(x => x).Count()"),
+        ("select-first", "a.Select(x => x).First()"),
+        ("select-select-first", "a.Select(x => x).Select(x => x).First()"),
+        ("select-firstordefault", "a.Select(x => x).FirstOrDefault()"),
+        ("select-select-firstordefault", "a.Select(x => x).Select(x => x).FirstOrDefault()"),
+        ("select-where-count", "a.Select(x => x).Where(x => x!.GetHashCode() > 1).Count()"),
+        ("select-where-select-count", "a.Select(x => x).Where(x => x!.GetHashCode() > 1).Select(x => x).Count()"),
+        ("select-where-tolist", "a.Select(x => x).Where(x => x!.GetHashCode() > 1).ToList()"),
+        ("select-where-select-tolist", "a.Select(x => x).Where(x => x!.GetHashCode() > 1).Select(x => x).ToList()"),
     ];
 
     private const string Measuring = """
@@ -65,7 +65,7 @@ public sealed class ListWalkAllocationTests
         Assert.All(Cells, cell => Assert.DoesNotContain(cell.Name + " 0 0", classic.Output, StringComparison.Ordinal));
         Assert.Empty(result.Diagnostics);
         Assert.Null(result.Failure);
-        Assert.Equal(Cells.Sum(cell => cell.Links), Parity.InterceptorCount(result));
+        Assert.Equal(Cells.Sum(cell => Parity.Links(cell.Chain)), Parity.InterceptorCount(result));
         Assert.Equal(
             Cells.Select(cell => cell.Name + " 0 0"),
             result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));

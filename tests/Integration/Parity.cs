@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -37,4 +39,17 @@ internal static class Parity
 
     public static int InterceptorCount(HarnessResult result) =>
         result.GeneratedSources.Sum(text => text.Split("[InterceptsLocation(").Length - 1);
+
+    public static int Links(string expression)
+    {
+        var links = 0;
+        for (var node = SyntaxFactory.ParseExpression(expression);
+            node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax member };
+            node = member.Expression)
+        {
+            links++;
+        }
+
+        return links;
+    }
 }

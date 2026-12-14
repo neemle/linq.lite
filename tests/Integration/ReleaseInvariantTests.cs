@@ -60,7 +60,9 @@ public sealed class ReleaseInvariantTests
         output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 
     private static string[] Comparable(IEnumerable<string> actual, string[] expected) =>
-        [.. actual.Zip(expected, (line, row) => Wildcard(row) ? string.Join(' ', line.Split(' ').Take(2)) : line)];
+        [.. actual.Select((line, index) => index < expected.Length && Wildcard(expected[index])
+            ? string.Join(' ', line.Split(' ').Take(2))
+            : line)];
 
     private static bool Wildcard(string row) => row.Split(' ').Length == 2;
 
