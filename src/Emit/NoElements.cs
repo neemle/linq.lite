@@ -9,7 +9,8 @@ internal static class NoElements
     {
         var element = TypeText.Parse(shape.SignatureText(shape.TerminalIndex));
         var empty = Generic("global::System.Array", "Empty", element).Call();
-        return Cs.Return(Generic("global::System.Linq.Enumerable", "First", element).Call(empty));
+        var method = TerminalForms.Method(shape.Plan.Terminal.Kind);
+        return Cs.Return(Generic("global::System.Linq.Enumerable", method, element).Call(empty));
     }
 
     private static CsExpression Generic(string type, string method, CsType element) =>

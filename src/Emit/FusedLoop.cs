@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
@@ -8,17 +9,26 @@ internal static class FusedLoop
 {
     public const string Item = "item";
 
-    public static string Stages(ChainShape shape, bool discardLast, List<CsStatement> body)
+    public static string Stages(ChainShape shape, bool discardLast, List<CsStatement> body) =>
+        Between(shape, 0..shape.Stages, Item, discardLast, body);
+
+    public static string Between(
+        ChainShape shape,
+        Range stages,
+        string start,
+        bool discardLast,
+        List<CsStatement> body)
     {
-        var current = Item;
-        for (var stage = 0; stage < shape.Stages; stage++)
+        var current = start;
+        var end = stages.End.Value;
+        for (var stage = stages.Start.Value; stage < end; stage++)
         {
             var call = Cs.Id(shape.Local(stage)).Call(Cs.Id(current));
             if (shape.Plan.Stages[stage].Operator == OperatorKind.Where)
             {
                 body.Add(Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Cs.Continue())));
             }
-            else if (discardLast && stage == shape.Stages - 1)
+            else if (discardLast && stage == end - 1)
             {
                 body.Add(Cs.Statement(call));
             }

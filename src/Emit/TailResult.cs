@@ -12,13 +12,13 @@ internal static class TailResult
     {
         var self = NodeFactory.This();
         var slot = self.Member(TailBuilder.Result);
-        switch (shape.Plan.Terminal.Kind)
+        switch (TerminalForms.Result(shape.Plan.Terminal.Kind))
         {
-            case TerminalKind.First:
+            case ResultForm.Element:
                 yield return Cs.If(self.Member(Accumulator), Cs.Body(Cs.Return(NodeFactory.NullForgiving(slot))));
                 yield return NoElements.Raise(shape);
                 break;
-            case TerminalKind.FirstOrDefault:
+            case ResultForm.ElementOrDefault:
                 yield return Cs.Return(slot);
                 break;
             default:

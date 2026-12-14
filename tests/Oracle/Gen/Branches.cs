@@ -6,6 +6,14 @@ internal static class Branches
 {
     public static readonly Situation[] Sources = [Situation.Empty, Situation.One, Situation.Many];
 
+    private static readonly Dictionary<TerminalEmission, string> Forms = new()
+    {
+        { TerminalEmission.AnyCheapLength, "cheap length" },
+        { TerminalEmission.AnyFirstPass, "first pass" },
+        { TerminalEmission.FirstFound, "found" },
+        { TerminalEmission.FirstOrDefaultFound, "found or default" },
+    };
+
     public static string Terminal(
         UnitState state,
         TerminalKind terminal,
@@ -41,13 +49,8 @@ internal static class Branches
     public static string OverflowTail(ChainFamily family, Shape shape) =>
         family + " chain " + shape.Label + " of the " + shape.Root + " root overflows with elements after it";
 
-    private static string Form(TerminalEmission emission, IEnumerable<OperatorKind> operators) => emission switch
-    {
-        TerminalEmission.FusedToList => operators.Contains(OperatorKind.Where) ? "buffered" : "sized",
-        TerminalEmission.AnyCheapLength => "cheap length",
-        TerminalEmission.AnyFirstPass => "first pass",
-        TerminalEmission.FirstFound => "found",
-        TerminalEmission.FirstOrDefaultFound => "found or default",
-        _ => "fused",
-    };
+    private static string Form(TerminalEmission emission, IEnumerable<OperatorKind> operators) =>
+        emission == TerminalEmission.FusedToList
+            ? operators.Contains(OperatorKind.Where) ? "buffered" : "sized"
+            : Forms.GetValueOrDefault(emission, "fused");
 }
