@@ -178,8 +178,11 @@ public sealed class ArgumentCheckTests
     private static string CarrierProbe(bool overList, string chain) =>
         "using System;\nusing System.Collections.Generic;\nusing System.Linq;\nusing System.Reflection;\n\n" + Declaration(overList)
         + "try { Console.WriteLine(" + chain + "); }\ncatch (ArgumentNullException) { Console.WriteLine(\"ANE\"); }\n"
-        + "var carrier = typeof(T).Assembly.GetTypes().Single(t => t.Name.EndsWith(\"Carrier\"));\n"
-        + "var slot = carrier.GetField(\"t_free\", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(null);\n"
+        + "var flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;\n"
+        + "var free = typeof(T).Assembly.GetTypes().SelectMany(t => t.GetFields(flags)).Single(f =>\n"
+        + "    f.IsDefined(typeof(ThreadStaticAttribute), false) && f.FieldType.Name.EndsWith(\"Carrier\"));\n"
+        + "var carrier = free.FieldType;\n"
+        + "var slot = free.GetValue(null);\n"
         + "Console.WriteLine(\"slot \" + (slot is not null));\n"
         + "if (slot is not null) foreach (var f in carrier.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).OrderBy(f => f.Name)) Console.WriteLine(f.Name + \" \" + (f.GetValue(slot) is null));\n\n"
         + ArgumentCheckPrograms.Tracing;

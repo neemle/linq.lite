@@ -11,6 +11,15 @@ internal static class NodeFactory
     public static CsExpression New(CsType type, params CsExpression[] arguments) =>
         new(ExpressionKind.New, string.Empty, new Values<CsExpression>(arguments)) { Type = type };
 
+    public static CsExpression Ref(CsExpression value) =>
+        new(ExpressionKind.Argument, string.Empty, new Values<CsExpression>([value]))
+        {
+            ArgumentModifier = ArgumentModifier.Ref,
+        };
+
+    public static CsExpression Conditional(CsExpression test, CsExpression whenTrue, CsExpression whenFalse) =>
+        new(ExpressionKind.Conditional, string.Empty, new Values<CsExpression>([test, whenTrue, whenFalse]));
+
     public static CsExpression This() =>
         new(ExpressionKind.This, string.Empty, new Values<CsExpression>([]));
 

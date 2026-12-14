@@ -16,10 +16,15 @@ internal static class PlanSources
         var ordered = plans
             .OrderBy(plan => plan.Terminal.Location.Data, StringComparer.Ordinal)
             .ThenBy(plan => plan.Terminal.Location.Display, StringComparer.Ordinal);
-        foreach (var plan in ordered)
+        var shapes = ordered
+            .Select((plan, index) => (Plan: plan, Shared: Emitter.ShareKey(plan), Index: index))
+            .GroupBy(site => site.Shared is null ? (site.Index, string.Empty) : (-1, site.Shared));
+        foreach (var shape in shapes)
         {
-            var text = Emitter.Emit(plan).Render();
-            context.AddSource(HintNames.For(plan.Terminal.Location.Data, taken), SourceText.From(text, Encoding.UTF8));
+            var sites = shape.Select(site => site.Plan).ToArray();
+            var key = shape.First().Shared ?? sites[0].Terminal.Location.Data;
+            var text = Emitter.Emit(sites).Render();
+            context.AddSource(HintNames.For(key, taken), SourceText.From(text, Encoding.UTF8));
         }
     }
 }

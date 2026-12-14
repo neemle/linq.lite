@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using LinqLite.Emit;
 using LinqLite.Oracle;
 using Xunit;
@@ -37,8 +36,8 @@ public sealed class OracleRowsTests
         var result = Harness.Run(source);
 
         Assert.Null(result.Failure);
-        Assert.Equal(2, result.GeneratedSources.Length);
-        Assert.Equal(Normalised(result.GeneratedSources[0]), Normalised(result.GeneratedSources[1]));
+        Assert.Single(result.GeneratedSources);
+        Assert.Equal((shape.Operators.Count + 1) * 2, Parity.InterceptorCount(result));
         var plain = Harness.Run(source, new Dictionary<string, string> { ["LinqLiteEnabled"] = "false" });
         Assert.True(plain.Failure is null, plain.Failure + string.Join(";", plain.Diagnostics) + plain.Error);
         var failure = "\t!System.ArgumentNullException(predicate)\t";
@@ -46,7 +45,4 @@ public sealed class OracleRowsTests
             ["Twin.Table" + failure, "Twin.Rowed" + failure],
             plain.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
     }
-
-    private static string Normalised(string text) =>
-        Regex.Replace(text, "InterceptsLocation\\([0-9]+, \"[^\"]*\"\\)", "InterceptsLocation(0, \"\")");
 }

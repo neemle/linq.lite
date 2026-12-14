@@ -152,7 +152,9 @@ public sealed class EmitterTests
     {
         var text = Render(EmitterPlans.Build("WS", TerminalKind.Count));
 
-        Assert.True(text.IndexOf("Carrier.t_free = chain;", StringComparison.Ordinal) < text.IndexOf("foreach", StringComparison.Ordinal));
+        var release = text.IndexOf("slot = chain;", StringComparison.Ordinal);
+        Assert.True(release >= 0);
+        Assert.True(release < text.IndexOf("foreach", StringComparison.Ordinal));
     }
 
     [Fact]

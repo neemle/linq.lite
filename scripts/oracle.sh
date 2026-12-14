@@ -33,8 +33,6 @@ if [ "$expected" != "$actual" ]; then
   diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") >&2 || true
   exit 1
 fi
-sources=$(find "$work/on/gen" -name '*.cs' | wc -l | tr -d ' ')
-[ "$sources" -eq "$intercepted" ] || { echo "on: $sources generated sources for $intercepted intercepted chains" >&2; exit 1; }
 calls=$(grep -rho "InterceptsLocation(" "$work/on/gen" | wc -l | tr -d ' ')
 [ "$calls" -eq "$interceptors" ] || { echo "on: $calls interceptors for $interceptors expected by the table" >&2; exit 1; }
 echo "on: $calls interceptors, the report lists $listed chains intercepted and $refusals refused"

@@ -92,7 +92,7 @@ public sealed class TerminalPredicateTests
         var text = Assert.Single(Harness.Run(source).GeneratedSources);
 
         var returns = terminal == "Count" ? "int" : "bool";
-        var signature = returns + " " + terminal + "Predicate2(this IEnumerable<int> source, "
+        var signature = returns + " " + terminal + "Predicate2_0(this IEnumerable<int> source, "
             + "global::System.Func<int, bool> predicate)";
         Assert.Contains(signature, text, StringComparison.Ordinal);
         Assert.DoesNotContain("_predicate", text, StringComparison.Ordinal);
@@ -297,9 +297,11 @@ public sealed class TerminalPredicateTests
         + root + " a = " + TerminalPredicatePrograms.Value(root, 5) + ";\n"
         + "try { Console.WriteLine(" + Site(terminal, predicate) + "); }\n"
         + "catch (Exception) { Console.WriteLine(\"caught\"); }\n"
-        + "var carrier = typeof(Program).Assembly.GetTypes().Single(t => t.Name.EndsWith(\"Carrier\"));\n"
         + "var flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;\n"
-        + "var slot = carrier.GetField(\"t_free\", flags)!.GetValue(null);\n"
+        + "var free = typeof(Program).Assembly.GetTypes().SelectMany(t => t.GetFields(flags)).Single(f =>\n"
+        + "    f.IsDefined(typeof(ThreadStaticAttribute), false) && f.FieldType.Name.EndsWith(\"Carrier\"));\n"
+        + "var carrier = free.FieldType;\n"
+        + "var slot = free.GetValue(null);\n"
         + "Console.WriteLine(\"slot \" + (slot is not null));\n"
         + "if (slot is not null) foreach (var f in carrier.GetFields(BindingFlags.Instance | BindingFlags.Public"
         + " | BindingFlags.NonPublic).OrderBy(f => f.Name))\n"
