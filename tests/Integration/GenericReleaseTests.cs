@@ -205,6 +205,14 @@ public sealed class GenericReleaseTests
             "  _sink True",
             "  _up True",
             "Tail3`2 False"),
+        TwoSites(
+            "two-where-sites-null-predicate-at-the-second",
+            "a.Where(p).Where(q).Count() + a.Where(p).Where((Func<T, bool>)null!).Count()",
+            "ANE predicate"),
+        TwoSites(
+            "two-where-sites-throwing-predicate-at-the-second",
+            "a.Where(p).Where(q).Count() + a.Where(p).Where(x => throw new InvalidOperationException()).Count()",
+            "IOE"),
     ];
 
     public static TheoryData<string> Names
@@ -292,6 +300,12 @@ public sealed class GenericReleaseTests
         "  _select2 True",
         "  _up True",
     ];
+
+    private static GenericReleaseCase TwoSites(string name, string chain, string thrown)
+    {
+        string[] free = ["Carrier`1 True", "  _source True", "  _where0 True", "  _where1 True"];
+        return new(name, chain, "x => true", "x => x", "x => x", [thrown, .. free, .. free]);
+    }
 
     private static GenericReleaseCase BufferedToList(string name, string first, string second) =>
         new(
