@@ -69,8 +69,19 @@ internal static class PlanBuilder
 
         var plan = new ChainPlan(root.Kind, TypeFormat.Text(root.Element), new EquatableArray<Stage>(stages.ToImmutable()), terminal, new EquatableArray<TypeParameter>(parameters.Value));
         var check = Emitter.Check(plan);
-        return check.Accepted ? PlanAttempt.Accept(plan) : PlanAttempt.Refuse(check.Refusal!.Value, FailingLink(walk, check.FailingLink));
+        return check.Accepted
+            ? OutsideTree(model, walk, plan, cancellationToken)
+            : PlanAttempt.Refuse(check.Refusal!.Value, FailingLink(walk, check.FailingLink));
     }
+
+    private static PlanAttempt OutsideTree(
+        SemanticModel model,
+        ChainWalk walk,
+        ChainPlan plan,
+        CancellationToken cancellationToken) =>
+        ExpressionTreeContext.Contains(model, walk.Links[^1], cancellationToken)
+            ? PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty)
+            : PlanAttempt.Accept(plan);
 
     private static string FailingLink(ChainWalk walk, int index) =>
         index >= 0 && index < walk.Links.Length ? LinkName.Of(walk.Links[index]) : string.Empty;
