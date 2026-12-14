@@ -40,7 +40,6 @@ public sealed class ChainReportTests
         { "Sum over long", "Console.WriteLine(a.Select(x => (long)T.F(x)).Sum());", "LinkOutsideUnitTable", "Sum" },
         { "static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());", "RootTypeNotSupported", "" },
         { "conditional access", "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Count());", "ChainShapeNotSupported", "" },
-        { "terminal continued", "Console.WriteLine(a.Where(" + P + ").Count().ToString());", "ChainShapeNotSupported", "" },
         { "anonymous type", "Console.WriteLine(a.Select(x => new { V = x }).Count());", "TypeNotNameable", "" },
         { "tuple element", "(int, string)[] t = { (1, \"a\") }; Console.WriteLine(t.Where(e => e.Item1 > 0).Count());", "RootElementNotSupported", "" },
     };

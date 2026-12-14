@@ -50,7 +50,7 @@ internal static class TerminalBuilder
         var through = NodeFactory.Cast(TerminalInterface.Type(shape), source).Member(TerminalInterface.Method(shape));
         var body = shape.ThroughInterface
             ? [Cs.Return(through.Call([.. terminal.Arguments.Select(argument => Cs.Id(argument.Name))]))]
-            : Statements(shape, NodeFactory.Cast(shape.Carrier, source));
+            : Statements(shape, NodeFactory.Cast(shape.Carrier, NodeFactory.NullForgiving(source)));
         return method.Body([.. body]).End();
     }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
@@ -8,22 +9,28 @@ namespace LinqLite.Emit;
 internal sealed class TypeText
 {
     private readonly string _text;
+    private readonly bool _runTime;
     private int _position;
     private bool _failed;
 
-    private TypeText(string text)
+    private TypeText(string text, bool runTime)
     {
         _text = text;
+        _runTime = runTime;
     }
 
-    public static CsType Parse(string text) =>
-        TryParse(text) ?? throw new ArgumentException("The type text '" + text + "' is not understood.");
+    public static CsType Parse(string text) => TryParse(text, false) ?? throw NotUnderstood(text);
 
-    public static bool IsUnderstood(string text) => TryParse(text) is not null;
+    public static CsType RunTimeType(string text) => TryParse(text, true) ?? throw NotUnderstood(text);
 
-    private static CsType? TryParse(string text)
+    public static bool IsUnderstood(string text) => TryParse(text, false) is not null;
+
+    private static ArgumentException NotUnderstood(string text) =>
+        new("The type text '" + text + "' is not understood.");
+
+    private static CsType? TryParse(string text, bool runTime)
     {
-        var parser = new TypeText(text);
+        var parser = new TypeText(text, runTime);
         var type = parser.ReadType();
         parser.SkipSpaces();
         return parser._position == text.Length && !parser._failed ? type : null;
@@ -37,24 +44,40 @@ internal sealed class TypeText
             SkipSpaces();
             if (Accept('?'))
             {
-                type = Cs.Nullable(type);
+                type = _runTime ? type : Cs.Nullable(type);
             }
-            else if (Accept('['))
+            else if (Peek() == '[')
             {
-                var rank = 1;
-                while (Accept(','))
-                {
-                    rank++;
-                }
-
-                Expect(']');
-                type = Cs.Array(type, rank);
+                type = ReadRankGroup(type);
             }
             else
             {
                 return type;
             }
         }
+    }
+
+    private CsType ReadRankGroup(CsType element)
+    {
+        var ranks = new List<int>();
+        while (Accept('['))
+        {
+            var rank = 1;
+            while (Accept(','))
+            {
+                rank++;
+            }
+
+            Expect(']');
+            ranks.Add(rank);
+        }
+
+        if (_runTime)
+        {
+            ranks.Reverse();
+        }
+
+        return ranks.Aggregate(element, (inner, rank) => Cs.Array(inner, rank));
     }
 
     private CsType ReadTuple()
@@ -65,7 +88,8 @@ internal sealed class TypeText
         {
             var type = ReadType();
             SkipSpaces();
-            elements.Add(new TupleElement(type, IsNameStart(Peek()) ? ReadIdentifier() : null));
+            var name = IsNameStart(Peek()) ? ReadIdentifier() : null;
+            elements.Add(new TupleElement(type, _runTime ? null : name));
         }
         while (Accept(','));
         Expect(')');
