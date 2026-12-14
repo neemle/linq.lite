@@ -25,7 +25,11 @@ internal static class FullScanTerminal
 
         body.Add(Cs.Statement(Cs.Assign(Cs.Id(Kept), Cs.Id(current))));
         body.Add(Cs.Statement(Cs.Assign(Cs.Id(Found), Cs.Literal(true))));
-        yield return FusedLoop.Over(shape, body);
+        foreach (var statement in FusedLoop.Over(shape, body))
+        {
+            yield return statement;
+        }
+
         var after = new List<CsStatement>();
         var last = FusedLoop.Between(shape, cut..shape.Stages, Kept, false, after);
         after.AddRange(exit.Answer(Cs.Id(last)));

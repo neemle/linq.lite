@@ -60,7 +60,9 @@ public sealed class ReleaseInvariantTests
         output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 
     private static string[] Comparable(IEnumerable<string> actual, string[] expected) =>
-        [.. actual.Zip(expected, (line, row) => Wildcard(row) ? string.Join(' ', line.Split(' ').Take(2)) : line)];
+        [.. actual.Select((line, index) => index < expected.Length && Wildcard(expected[index])
+            ? string.Join(' ', line.Split(' ').Take(2))
+            : line)];
 
     private static bool Wildcard(string row) => row.Split(' ').Length == 2;
 
@@ -76,9 +78,16 @@ public sealed class ReleaseInvariantTests
     private static IEnumerable<string> Rows(ReleaseShape shape) =>
         Faults(shape).Select(fault => shape.Name + " " + fault + Outcome(shape, fault));
 
-    private static string Outcome(ReleaseShape shape, string fault) => shape.Stops
-        ? StopperOutcome(shape, fault)
-        : Survives(fault) ? " ok" : " threw";
+    private static string Outcome(ReleaseShape shape, string fault)
+    {
+        if (fault.StartsWith("Change", StringComparison.Ordinal))
+        {
+            return string.Empty;
+        }
+
+        var seen = fault == "again" ? "warm" : fault;
+        return shape.Stops ? StopperOutcome(shape, seen) : Survives(seen) ? " ok" : " threw";
+    }
 
     private static string StopperOutcome(ReleaseShape shape, string fault)
     {
@@ -100,7 +109,14 @@ public sealed class ReleaseInvariantTests
         .. Enumerable.Range(0, shape.Links).SelectMany(AtLink),
         .. AtTerminal(shape),
         .. shape.Stops ? StopperFaults(shape) : [],
+        .. shape.OverList ? ChangedList(shape) : [],
         .. shape.Terminal == "Sum" ? new[] { "overflow" } : [],
+    ];
+
+    private static IEnumerable<string> ChangedList(ReleaseShape shape) =>
+    [
+        .. Enumerable.Range(0, shape.Links + (shape.Takes ? 1 : 0)).Select(link => "Change@" + link),
+        "again",
     ];
 
     private static IEnumerable<string> StopperFaults(ReleaseShape shape) =>

@@ -1,0 +1,191 @@
+using System.Text;
+using LinqLite.Emit;
+
+namespace LinqLite.Integration.Tests;
+
+internal static class ListWalkPrograms
+{
+    public const int LongestChain = 4;
+
+    private const string Header = "using System;\nusing System.Collections;\nusing System.Collections.Generic;\n"
+        + "using System.Linq;\nusing System.Text;\n\n";
+
+    private const string Runtime = """
+        static class H
+        {
+            private static IList list = new List<int>();
+            private static int lambdaToChange;
+            private static int callToChangeAt;
+            private static int change;
+            private static int stageLevel;
+            private static int terminalLevel;
+            private static readonly int[] calls = new int[8];
+            private static readonly StringBuilder trace = new();
+
+            public static void Site(string label, int lambdas, Func<List<int>, string> run)
+            {
+                foreach (var (stages, terminal) in new[] { (0, 0), (3, 4) })
+                {
+                    stageLevel = stages;
+                    terminalLevel = terminal;
+                    var unchanged = Once(label + " " + stages, run, -1, 0, 0);
+                    for (var lambda = 0; lambda < lambdas; lambda++)
+                        foreach (var at in Numbers(unchanged[lambda]))
+                            for (var kind = 0; kind < 5; kind++)
+                                Once(label + " " + stages, run, lambda, at, kind);
+                }
+            }
+
+            public static string Show(object? value) => value switch
+            {
+                null => "null",
+                IList items => "[" + Join(items) + "]#" + items.Count,
+                _ => value.ToString()!,
+            };
+
+            public static bool W<T>(int lambda, T x)
+            {
+                var value = (int)(object)x!;
+                Enter(lambda, value);
+                return value % 10 >= stageLevel;
+            }
+
+            public static bool P<T>(int lambda, T x)
+            {
+                var value = (int)(object)x!;
+                Enter(lambda, value);
+                return value % 10 >= terminalLevel;
+            }
+
+            public static TOut S<TIn, TOut>(int lambda, TIn x)
+            {
+                var value = (int)(object)x!;
+                Enter(lambda, value);
+                return (TOut)(object)(value + 10);
+            }
+
+            private static IEnumerable<int> Numbers(int last) =>
+                new[] { 1, 2, 3, last }.Where(at => at > 0 && at <= last).Distinct();
+
+            private static int[] Once(string label, Func<List<int>, string> run, int lambda, int at, int kind)
+            {
+                var items = new List<int> { 1, 2, 3, 4, 5 };
+                list = items;
+                lambdaToChange = lambda;
+                callToChangeAt = at;
+                change = kind;
+                Array.Clear(calls);
+                trace.Clear();
+                string outcome;
+                try { outcome = "= " + run(items); }
+                catch (Exception e)
+                {
+                    outcome = "! " + e.GetType().FullName + "|" + (e as ArgumentException)?.ParamName + "|" + e.Message;
+                }
+
+                Console.WriteLine(label + " " + lambda + "." + at + "." + kind + ":" + trace + " " + outcome
+                    + " [" + Join(items) + "]");
+                return (int[])calls.Clone();
+            }
+
+            private static string Join(IList items)
+            {
+                var text = new StringBuilder();
+                foreach (var item in items) text.Append(item).Append(',');
+                return text.ToString();
+            }
+
+            private static void Enter(int lambda, int value)
+            {
+                trace.Append(' ').Append(lambda).Append(':').Append(value);
+                calls[lambda]++;
+                if (lambda == lambdaToChange && calls[lambda] == callToChangeAt) Change();
+            }
+
+            private static void Change()
+            {
+                switch (change)
+                {
+                    case 0:
+                        list.Add(100);
+                        break;
+                    case 1:
+                        list.Insert(0, 101);
+                        break;
+                    case 2:
+                        if (list.Count > 0) list.RemoveAt(0);
+                        break;
+                    case 3:
+                        list.Clear();
+                        break;
+                    default:
+                        if (list.Count > 0) list[list.Count - 1] = 107;
+                        break;
+                }
+            }
+        }
+        """;
+
+    public static IEnumerable<string> Chains() =>
+        from length in Enumerable.Range(1, LongestChain)
+        from bits in Enumerable.Range(0, 1 << length)
+        select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? 'W' : 'S'));
+
+    public static OperatorKind[] Operators(string chain) =>
+        [.. chain.Select(link => link == 'W' ? OperatorKind.Where : OperatorKind.Select)];
+
+    public static (string Chain, bool Generic)[] Sites(TerminalKind kind) =>
+    [
+        .. from generic in new[] { false, true }
+           from chain in Chains()
+           where !generic || kind != TerminalKind.Sum || chain.Contains('S')
+           select (chain, generic),
+    ];
+
+    public static string Source(TerminalKind kind)
+    {
+        var sites = Sites(kind);
+        var text = new StringBuilder(Header);
+        for (var index = 0; index < sites.Length; index++)
+        {
+            var (chain, generic) = sites[index];
+            var label = (generic ? "generic." : "closed.") + kind + "." + chain;
+            var lambdas = chain.Length + (TerminalForms.TakesPredicate(kind) ? 1 : 0);
+            text.Append("H.Site(\"" + label + "\", " + lambdas + ", S" + index + ".Run" + (generic ? "<int>" : "")
+                + ");\n");
+        }
+
+        text.Append('\n').Append(Runtime).Append('\n');
+        for (var index = 0; index < sites.Length; index++)
+        {
+            text.Append(Declaration(index, kind, sites[index].Chain, sites[index].Generic));
+        }
+
+        return text.ToString();
+    }
+
+    private static string Declaration(int index, TerminalKind kind, string chain, bool generic)
+    {
+        var element = generic ? "E" : "int";
+        var lastSelect = chain.LastIndexOf('S');
+        var expression = new StringBuilder("a");
+        var current = element;
+        for (var link = 0; link < chain.Length; link++)
+        {
+            if (chain[link] == 'W')
+            {
+                expression.Append(".Where(x => H.W(" + link + ", x))");
+                continue;
+            }
+
+            var next = kind == TerminalKind.Sum && link == lastSelect ? "int" : current;
+            expression.Append(".Select(x => H.S<" + current + ", " + next + ">(" + link + ", x))");
+            current = next;
+        }
+
+        var argument = TerminalForms.TakesPredicate(kind) ? "x => H.P(" + chain.Length + ", x)" : "";
+        expression.Append("." + TerminalForms.Method(kind) + "(" + argument + ")");
+        return "static class S" + index + "\n{\n    public static string Run" + (generic ? "<E>" : "") + "(List<"
+            + element + "> a) =>\n        H.Show(" + expression + ");\n}\n";
+    }
+}

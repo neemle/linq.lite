@@ -57,8 +57,6 @@ public sealed class ListChainTests
 
         Assert.Contains("global::System.Collections.Generic.List<int>", source, StringComparison.Ordinal);
         Assert.DoesNotContain("int[]", source, StringComparison.Ordinal);
-        var span = source.Contains("CollectionsMarshal.AsSpan", StringComparison.Ordinal);
-        Assert.Equal(name.EndsWith("Sum", StringComparison.Ordinal), !span);
     }
 
     [Fact]

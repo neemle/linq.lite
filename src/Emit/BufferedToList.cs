@@ -15,13 +15,13 @@ internal static class BufferedToList
         var resultType = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var list = Cs.Id(shape.Accumulator);
         var pool = ToListNames.SharedPool(element);
-        yield return Cs.Var(Buffer, pool.Member("Rent").Call(Cs.Id(ChainShape.ItemsName).Member("Length")));
+        yield return Cs.Var(Buffer, pool.Member("Rent").Call(Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember)));
         yield return Cs.Var(Count, Cs.Literal(0));
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
         body.Add(Cs.Statement(Cs.Assign(NodeFactory.Index(Cs.Id(Buffer), Cs.Id(Count)), Cs.Id(last))));
         body.Add(Cs.Statement(Cs.PostIncrement(Cs.Id(Count))));
-        var guarded = new List<CsStatement> { FusedLoop.Over(shape, body) };
+        var guarded = new List<CsStatement>(FusedLoop.Over(shape, body));
         guarded.Add(Cs.Local(resultType, shape.Accumulator, NodeFactory.New(resultType, Cs.Id(Count))));
         guarded.Add(Cs.Statement(ToListNames.Marshal("SetCount").Call(list, Cs.Id(Count))));
         var filled = NodeFactory.New(ToListNames.Span(element), Cs.Id(Buffer), Cs.Literal(0), Cs.Id(Count));
