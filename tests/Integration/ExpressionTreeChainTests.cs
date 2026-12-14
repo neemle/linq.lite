@@ -157,7 +157,7 @@ public sealed class ExpressionTreeChainTests
     {
         { "v.Count()", "LinkOutsideUnitTable", "Count", "Count" },
         { "v.Where((x, i) => i > 0).Count()", "LinkOutsideUnitTable", "Where", "Where.Count" },
-        { "v.Where(x => x > 1).ToList().Count", "ChainShapeNotSupported", "", "Where.ToList" },
+        { "v.Select(x => (long)x).Sum()", "LinkOutsideUnitTable", "Sum", "Select.Sum" },
         { "((IEnumerable<int>)v).Where(x => x > 1).Count()", "RootTypeNotSupported", "", "Where.Count" },
         { "v.Where(x => x > 1)", "NoTerminal", "", "Where" },
         { "v.Select(x => new { x }).Count()", "TypeNotNameable", "", "Select.Count" },
@@ -294,7 +294,7 @@ public sealed class ExpressionTreeChainTests
     public void EntryForAChainInATreeCarriesWhatAnyRefusedEntryCarries()
     {
         var inTree = Entry(Tree + " e = " + Chain + ";");
-        var ordinary = Entry(Data + "Console.WriteLine(data.Where(x => x > 1).Count().ToString());");
+        var ordinary = Entry(Data + "Console.WriteLine(data?.Where(x => x > 1).Count());");
 
         Assert.Equal(ordinary.Id, inTree.Id);
         Assert.Equal(ordinary.Severity, inTree.Severity);

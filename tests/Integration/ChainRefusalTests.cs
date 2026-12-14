@@ -45,7 +45,6 @@ public sealed class ChainRefusalTests
         { "parenthesized intermediate", "Console.WriteLine((a.Where(" + P + ")).Count());" },
         { "parenthesized intermediate before Select", "Console.WriteLine((a.Where(" + P + ").Select(" + F + ")).Sum());" },
         { "parenthesized then reused", "var q = (a.Where(" + P + ")); Console.WriteLine(q.Count() + q.Count());" },
-        { "terminal continued with a member access", "Console.WriteLine(a.Where(" + P + ").Count().ToString());" },
         {
             "one link outside the table refuses the whole chain",
             "Console.WriteLine(a.Where(" + P + ").Select(" + F + ").Distinct().Where(" + Q + ").Count());"

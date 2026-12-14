@@ -22,7 +22,6 @@ public sealed class ReportMessageTests
     {
         { "QuerySyntax", "Console.WriteLine((from x in a where T.P(x) select T.F(x)).Count());", "Refused [QuerySyntax] query.Count" },
         { "ChainShapeNotSupported", "int[]? n = a; Console.WriteLine(n?.Where(x => T.P(x)).Count());", "Refused [ChainShapeNotSupported] Where.Count" },
-        { "ChainShapeNotSupported", "Console.WriteLine(a.Where(x => T.P(x)).Count().ToString());", "Refused [ChainShapeNotSupported] Where.Count" },
         { "LinkOutsideUnitTable", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Count());", "Refused [LinkOutsideUnitTable] Where.Count at link Where" },
         { "LinkOutsideUnitTable", "var kept = a.Where(x => T.P(x)).ToArray();", "Refused [LinkOutsideUnitTable] Where.ToArray at link ToArray" },
         { "NoTerminal", "foreach (var v in a.Where(x => T.P(x)).Select(x => T.F(x))) Console.WriteLine(v);", "Refused [NoTerminal] Where.Select" },

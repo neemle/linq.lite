@@ -189,7 +189,7 @@ public sealed class ListChainTests
     }
 
     [Fact]
-    public void AToListThatIsContinuedStaysClassicAndTheChainAfterItIsInterceptedOverItsListRoot()
+    public void AToListThatIsContinuedIsInterceptedAndSoIsTheChainAfterItOverItsListRoot()
     {
         const string statement = "Console.WriteLine(a.Where(x => T.P(x)).ToList().Select(x => T.F(x)).Count());";
         var source = ListChainPrograms.Wrap("List<int> a = new() { 1, 2, 3 };", statement);
@@ -197,9 +197,10 @@ public sealed class ListChainTests
         var run = Harness.Report(source);
 
         Assert.Equal(["Where.ToList", "Select.Count"], ReportReader.Chains(run.Report).Select(chain => chain.Chain));
-        Assert.Equal(["ChainShapeNotSupported", "Intercepted"], ReportReader.Chains(run.Report).Select(chain => chain.Reason.Length == 0 ? chain.Outcome : chain.Reason));
-        Assert.Equal(2, Parity.InterceptorCount(run.Result));
-        Assert.Equal(Harness.Classic(source).Output, run.Result.Output);
+        Assert.Equal(["Intercepted", "Intercepted"], ReportReader.Chains(run.Report).Select(chain => chain.Outcome));
+        Assert.Equal(4, Parity.InterceptorCount(run.Result));
+        Parity.Intercepted(source);
+        ReportAgreementTests.AssertAgreement(source);
     }
 
     [Theory]
