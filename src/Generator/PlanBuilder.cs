@@ -15,7 +15,7 @@ internal static class PlanBuilder
 
     public static PlanAttempt Attempt(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
     {
-        if (!walk.IsWhole || (walk.IsContinued && TerminalNames.TryGet(LinkName.Of(walk.Links[^1]), out _)))
+        if (!walk.IsWhole)
         {
             return PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty);
         }

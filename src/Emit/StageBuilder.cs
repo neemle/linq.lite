@@ -86,17 +86,18 @@ internal static class StageBuilder
         var root = NodeFactory.Cast(shape.Root, Cs.Id("source"));
         yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), root));
         yield return Store(shape, 0, argument);
-        yield return Cs.Return(chain);
+        yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
 
     private static IEnumerable<CsStatement> Later(ChainShape shape, int stage, string argument)
     {
         var owner = shape.Owner(stage);
         var chain = Cs.Id(Chain);
-        yield return Cs.Local(owner.Carrier, Chain, NodeFactory.Cast(owner.Carrier, Cs.Id("source")));
+        var source = NodeFactory.NullForgiving(Cs.Id("source"));
+        yield return Cs.Local(owner.Carrier, Chain, NodeFactory.Cast(owner.Carrier, source));
         yield return ArgumentChecks.Releasing(owner, chain, argument);
         yield return Store(owner, stage, argument);
-        yield return Cs.Return(chain);
+        yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
 
     private static IEnumerable<CsStatement> Conversion(ChainShape shape, ChainShape prefix, int stage, string argument)

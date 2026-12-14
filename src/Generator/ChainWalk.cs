@@ -7,12 +7,11 @@ namespace LinqLite.Generator;
 
 internal sealed class ChainWalk
 {
-    private ChainWalk(ExpressionSyntax root, ImmutableArray<InvocationExpressionSyntax> links, bool isWhole, bool isContinued)
+    private ChainWalk(ExpressionSyntax root, ImmutableArray<InvocationExpressionSyntax> links, bool isWhole)
     {
         Root = root;
         Links = links;
         IsWhole = isWhole;
-        IsContinued = isContinued;
     }
 
     public ExpressionSyntax Root { get; }
@@ -21,11 +20,8 @@ internal sealed class ChainWalk
 
     public bool IsWhole { get; }
 
-    public bool IsContinued { get; }
-
     public static ChainWalk Of(InvocationExpressionSyntax end)
     {
-        var continued = IsContinuedCall(end);
         var links = ImmutableArray.CreateBuilder<InvocationExpressionSyntax>();
         links.Add(end);
         var current = end;
@@ -34,7 +30,7 @@ internal sealed class ChainWalk
             if (Receiver(current) is not { } receiver)
             {
                 links.Reverse();
-                return new ChainWalk(current.Expression, links.ToImmutable(), false, continued);
+                return new ChainWalk(current.Expression, links.ToImmutable(), false);
             }
 
             if (receiver is InvocationExpressionSyntax next && IsOperatorCall(next))
@@ -45,7 +41,7 @@ internal sealed class ChainWalk
             }
 
             links.Reverse();
-            return new ChainWalk(receiver, links.ToImmutable(), !IsConditionallyBound(receiver), continued);
+            return new ChainWalk(receiver, links.ToImmutable(), !IsConditionallyBound(receiver));
         }
     }
 
@@ -60,9 +56,6 @@ internal sealed class ChainWalk
         && Receiver(outer) == expression
             ? outer
             : null;
-
-    private static bool IsContinuedCall(InvocationExpressionSyntax call) =>
-        call.Parent is MemberAccessExpressionSyntax outer && outer.Expression == call;
 
     private static ExpressionSyntax? Receiver(InvocationExpressionSyntax call) =>
         call.Expression is MemberAccessExpressionSyntax member && member.IsKind(SyntaxKind.SimpleMemberAccessExpression)

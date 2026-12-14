@@ -110,10 +110,13 @@ public sealed class ToListTests
     }
 
     [Fact]
-    public void ListIsNotWrappedWhenTheChainContinuesWithAMemberAccess()
+    public void ContinuedListIsInterceptedAndTheContinuationReadsTheList()
     {
-        var result = Parity.Untouched(ChainPrograms.Wrap(ChainPrograms.Array(5), "Console.WriteLine(a.Where(x => T.P(x)).ToList().Count);"));
+        const string statement = "Console.WriteLine(a.Where(x => T.P(x)).ToList().Count);";
+
+        var result = Parity.Intercepted(ChainPrograms.Wrap(ChainPrograms.Array(5), statement));
 
         Assert.Null(result.Failure);
+        Assert.Equal(2, Parity.InterceptorCount(result));
     }
 }
