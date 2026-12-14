@@ -1,10 +1,12 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace LinqLite.Emit;
 
 internal static class UnitRows
 {
-    private static readonly Dictionary<TerminalKind, TerminalEmission> NoAnswers = new();
+    private static readonly Dictionary<TerminalKind, UnitAnswer> NoAnswers = new();
 
     private static readonly Dictionary<TerminalKind, TerminalEmission> Fused = new()
     {
@@ -34,21 +36,49 @@ internal static class UnitRows
         [TerminalKind.LastOrDefault] = TerminalEmission.LastOrDefaultFromEnd,
     };
 
-    private static readonly Dictionary<TerminalKind, WalkForm> NoWalks = new();
-
-    private static readonly Dictionary<TerminalKind, WalkForm> Spans = new()
+    private static readonly Dictionary<TerminalKind, WalkForm> WhereWalks = new()
     {
         { TerminalKind.Count, WalkForm.Span },
+        { TerminalKind.Sum, WalkForm.Enumerator },
         { TerminalKind.ToList, WalkForm.Span },
-    };
-
-    private static readonly Dictionary<TerminalKind, WalkForm> SpansWhere = new(Spans)
-    {
+        { TerminalKind.CountPredicate, WalkForm.Enumerator },
+        { TerminalKind.AnyPredicate, WalkForm.Enumerator },
+        { TerminalKind.AllPredicate, WalkForm.Enumerator },
         { TerminalKind.Any, WalkForm.Span },
         { TerminalKind.First, WalkForm.Span },
         { TerminalKind.FirstOrDefault, WalkForm.Span },
         { TerminalKind.Last, WalkForm.Span },
         { TerminalKind.LastOrDefault, WalkForm.Span },
+    };
+
+    private static readonly Dictionary<TerminalKind, WalkForm> SelectWalks = new()
+    {
+        { TerminalKind.Count, WalkForm.Index },
+        { TerminalKind.Sum, WalkForm.Enumerator },
+        { TerminalKind.ToList, WalkForm.Span },
+        { TerminalKind.CountPredicate, WalkForm.Enumerator },
+        { TerminalKind.AnyPredicate, WalkForm.Enumerator },
+        { TerminalKind.AllPredicate, WalkForm.Enumerator },
+        { TerminalKind.Any, WalkForm.CountOnly },
+        { TerminalKind.First, WalkForm.Index },
+        { TerminalKind.FirstOrDefault, WalkForm.Index },
+        { TerminalKind.Last, WalkForm.Index },
+        { TerminalKind.LastOrDefault, WalkForm.Index },
+    };
+
+    private static readonly Dictionary<TerminalKind, WalkForm> EnumeratedWalks = new()
+    {
+        { TerminalKind.Count, WalkForm.Enumerator },
+        { TerminalKind.Sum, WalkForm.Enumerator },
+        { TerminalKind.ToList, WalkForm.Enumerator },
+        { TerminalKind.CountPredicate, WalkForm.Enumerator },
+        { TerminalKind.AnyPredicate, WalkForm.Enumerator },
+        { TerminalKind.AllPredicate, WalkForm.Enumerator },
+        { TerminalKind.Any, WalkForm.Enumerator },
+        { TerminalKind.First, WalkForm.Enumerator },
+        { TerminalKind.FirstOrDefault, WalkForm.Enumerator },
+        { TerminalKind.Last, WalkForm.Enumerator },
+        { TerminalKind.LastOrDefault, WalkForm.Enumerator },
     };
 
     public static IReadOnlyList<UnitState> All { get; } =
@@ -61,8 +91,7 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ArrayWhere },
                 { OperatorKind.Select, UnitKind.ArraySelect },
             },
-            NoAnswers,
-            NoWalks),
+            NoAnswers),
         new(
             UnitKind.ArrayWhere,
             "ArrayWhereIterator",
@@ -71,8 +100,7 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ArrayWhere },
                 { OperatorKind.Select, UnitKind.ArrayWhereSelect },
             },
-            FusedWhere,
-            NoWalks),
+            Cells(FusedWhere, OverArray)),
         new(
             UnitKind.ArraySelect,
             "ArraySelectIterator",
@@ -81,8 +109,7 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ArrayIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ArraySelect },
             },
-            FusedSelect,
-            NoWalks),
+            Cells(FusedSelect, OverArray)),
         new(
             UnitKind.ArrayWhereSelect,
             "ArrayWhereSelectIterator",
@@ -91,8 +118,7 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ArrayIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ArrayWhereSelect },
             },
-            FusedWhere,
-            NoWalks),
+            Cells(FusedWhere, OverArray)),
         new(
             UnitKind.ArrayIEnumerableWhere,
             "IEnumerableWhereIterator",
@@ -101,8 +127,7 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ArrayIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ArrayIEnumerableWhereSelect },
             },
-            Fused,
-            NoWalks),
+            Cells(Fused, OverArray)),
         new(
             UnitKind.ArrayIEnumerableWhereSelect,
             "IEnumerableWhereSelectIterator",
@@ -111,8 +136,7 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ArrayIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ArrayIEnumerableWhereSelect },
             },
-            Fused,
-            NoWalks),
+            Cells(Fused, OverArray)),
         new(
             UnitKind.ListRoot,
             null,
@@ -121,8 +145,7 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ListWhere },
                 { OperatorKind.Select, UnitKind.ListSelect },
             },
-            NoAnswers,
-            NoWalks),
+            NoAnswers),
         new(
             UnitKind.ListWhere,
             "ListWhereIterator",
@@ -131,8 +154,7 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ListWhere },
                 { OperatorKind.Select, UnitKind.ListWhereSelect },
             },
-            FusedWhere,
-            SpansWhere),
+            Cells(FusedWhere, kind => WhereWalks[kind])),
         new(
             UnitKind.ListSelect,
             "ListSelectIterator",
@@ -141,8 +163,7 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ListIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ListSelect },
             },
-            FusedSelect,
-            Spans),
+            Cells(FusedSelect, kind => SelectWalks[kind])),
         new(
             UnitKind.ListWhereSelect,
             "ListWhereSelectIterator",
@@ -151,8 +172,7 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ListIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ListWhereSelect },
             },
-            FusedWhere,
-            SpansWhere),
+            Cells(FusedWhere, kind => WhereWalks[kind])),
         new(
             UnitKind.ListIEnumerableWhere,
             "IEnumerableWhereIterator",
@@ -161,8 +181,7 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ListIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ListIEnumerableWhereSelect },
             },
-            Fused,
-            Spans),
+            Cells(Fused, kind => EnumeratedWalks[kind])),
         new(
             UnitKind.ListIEnumerableWhereSelect,
             "IEnumerableWhereSelectIterator",
@@ -171,7 +190,13 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ListIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ListIEnumerableWhereSelect },
             },
-            Fused,
-            Spans),
+            Cells(Fused, kind => EnumeratedWalks[kind])),
     ];
+
+    private static WalkForm OverArray(TerminalKind kind) => WalkForm.Array;
+
+    private static Dictionary<TerminalKind, UnitAnswer> Cells(
+        Dictionary<TerminalKind, TerminalEmission> emissions,
+        Func<TerminalKind, WalkForm> walk) =>
+        emissions.ToDictionary(cell => cell.Key, cell => EmissionWalks.Cell(cell.Value, walk(cell.Key)));
 }

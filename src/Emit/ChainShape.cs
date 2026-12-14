@@ -94,6 +94,8 @@ internal sealed class ChainShape
 
     public bool IteratesSpan => State?.Walk(Plan.Terminal.Kind) == WalkForm.Span;
 
+    public bool ReadsByIndex => State?.Walk(Plan.Terminal.Kind) == WalkForm.Index;
+
     public CsType Root => Plan.Root == RootKind.List
         ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
         : Cs.Array(Element(0));

@@ -9,6 +9,9 @@ internal static class FusedLoop
 {
     public const string Item = "item";
 
+    private const string Size = "size";
+    private const string Position = "position";
+
     public static string Stages(ChainShape shape, bool discardLast, List<CsStatement> body) =>
         Between(shape, 0..shape.Stages, Item, discardLast, body);
 
@@ -42,6 +45,22 @@ internal static class FusedLoop
         return current;
     }
 
-    public static CsStatement Over(ChainShape shape, List<CsStatement> body) =>
-        Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]));
+    public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body) =>
+        shape.ReadsByIndex
+            ? ByIndex(shape, body)
+            : [Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];
+
+    private static CsStatement[] ByIndex(ChainShape shape, List<CsStatement> body)
+    {
+        var items = Cs.Id(ChainShape.ItemsName);
+        var position = Cs.Id(Position);
+        var read = Cs.Local(shape.Element(0), Item, NodeFactory.Index(items, position));
+        var more = Cs.Binary(CsOperator.LessThan, position, Cs.Id(Size));
+        var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
+        return
+        [
+            Cs.Var(Size, items.Member(shape.LengthMember)),
+            Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body])),
+        ];
+    }
 }

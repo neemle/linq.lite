@@ -14,7 +14,11 @@ internal static class AccumulatingTerminal
         var current = FusedLoop.Stages(shape, shape.Plan.Terminal.Kind == TerminalKind.Count, body);
         var addend = shape.Plan.Terminal.Kind == TerminalKind.Count ? Cs.Literal(1) : Cs.Id(current);
         body.Add(Cs.Statement(Cs.Assign(accumulator, NodeFactory.Checked(Cs.Binary(CsOperator.Add, accumulator, addend)))));
-        yield return FusedLoop.Over(shape, body);
+        foreach (var statement in FusedLoop.Over(shape, body))
+        {
+            yield return statement;
+        }
+
         yield return Cs.Return(accumulator);
     }
 }

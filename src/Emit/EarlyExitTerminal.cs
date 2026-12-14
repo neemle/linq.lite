@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
@@ -6,14 +7,16 @@ namespace LinqLite.Emit;
 
 internal static class EarlyExitTerminal
 {
-    public static IEnumerable<CsStatement> Statements(ChainShape shape)
+    public static IEnumerable<CsStatement> Statements(ChainShape shape) =>
+        shape.ReadsByIndex && shape.Cut == 0 ? AtEndTerminal.Front(shape) : Scanned(shape);
+
+    private static IEnumerable<CsStatement> Scanned(ChainShape shape)
     {
         var flag = Answers(shape);
         var body = new List<CsStatement>();
         var current = FusedLoop.Stages(shape, flag, body);
         body.Add(Cs.Return(flag ? Cs.Literal(true) : Cs.Id(current)));
-        yield return FusedLoop.Over(shape, body);
-        foreach (var statement in After(shape))
+        foreach (var statement in FusedLoop.Over(shape, body).Concat(After(shape)))
         {
             yield return statement;
         }

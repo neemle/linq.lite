@@ -52,7 +52,7 @@ internal static class HeadPush
 
         var loop = shape.Emission is { } emission && Loops.TryGetValue(emission, out var scan)
             ? scan(shape)
-            : [PushLoop(shape)];
+            : PushLoop(shape);
         foreach (var statement in loop)
         {
             yield return statement;
@@ -89,7 +89,7 @@ internal static class HeadPush
         }
     }
 
-    private static CsStatement PushLoop(ChainShape shape)
+    private static IEnumerable<CsStatement> PushLoop(ChainShape shape)
     {
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);

@@ -22,7 +22,7 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
     public string Registration(int index) =>
         "P.Shape(\"" + Name + "\", \"" + Operators + "\", " + Flag(Terminal == "ToList") + ", "
         + Flag(Terminal == "Sum") + ", \"" + (Takes ? Method : string.Empty) + "\", S" + index + ".Go"
-        + (Stops ? ", \"" + Terminal + "\"" : string.Empty) + ");";
+        + (Stops ? ", \"" + Terminal + "\"" : string.Empty) + (OverList ? ", list: true" : string.Empty) + ");";
 
     public bool Takes => Terminal.EndsWith("Predicate", StringComparison.Ordinal);
 
