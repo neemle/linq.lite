@@ -19,6 +19,14 @@ internal static class Branches
         { TerminalEmission.LastOrDefaultAtEnd, _ => "selector on the last element" },
         { TerminalEmission.LastFullScan, FullScan },
         { TerminalEmission.LastOrDefaultFullScan, FullScan },
+        { TerminalEmission.FirstMatch, _ => "first match" },
+        { TerminalEmission.FirstOrDefaultMatch, _ => "first match or default" },
+        { TerminalEmission.LastMatch, _ => "whole source, last match kept" },
+        { TerminalEmission.LastOrDefaultMatch, _ => "whole source, last match or default" },
+        { TerminalEmission.SingleElement, _ => "single element" },
+        { TerminalEmission.SingleOrDefaultElement, _ => "single element or default" },
+        { TerminalEmission.SingleMatch, _ => "single match" },
+        { TerminalEmission.SingleOrDefaultMatch, _ => "single match or default" },
     };
 
     public static string Terminal(

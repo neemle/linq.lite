@@ -12,7 +12,8 @@ public sealed class OracleBreadthTests
     private static readonly string[] Terminals =
         [
             "Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate", "Any", "First",
-            "FirstOrDefault", "Last", "LastOrDefault",
+            "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate", "LastPredicate", "LastOrDefaultPredicate", "Single",
+            "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate",
         ];
 
     private static string Method(string terminal) =>
@@ -39,7 +40,11 @@ public sealed class OracleBreadthTests
         "Select.Where.Select.Select.ToList", "Select.Where.Select.Where.ToList", "Select.Where.Select.CountPredicate",
         "Select.Where.Select.AnyPredicate", "Select.Where.Select.AllPredicate", "Select.Where.Select.Any",
         "Select.Where.Select.First", "Select.Where.Select.FirstOrDefault", "Select.Where.Select.Last",
-        "Select.Where.Select.LastOrDefault",
+        "Select.Where.Select.LastOrDefault", "Select.Where.Select.FirstPredicate",
+        "Select.Where.Select.FirstOrDefaultPredicate", "Select.Where.Select.LastPredicate",
+        "Select.Where.Select.LastOrDefaultPredicate", "Select.Where.Select.Single",
+        "Select.Where.Select.SingleOrDefault", "Select.Where.Select.SinglePredicate",
+        "Select.Where.Select.SingleOrDefaultPredicate",
     ];
 
     private static IEnumerable<string> ShapesOf(string family) => Program.Source

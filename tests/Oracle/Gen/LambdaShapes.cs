@@ -16,6 +16,12 @@ internal static class LambdaShapes
         [TerminalKind.CountPredicate] = "x > 0",
         [TerminalKind.AnyPredicate] = "x > 4",
         [TerminalKind.AllPredicate] = "x != 7",
+        [TerminalKind.FirstPredicate] = "x != 7",
+        [TerminalKind.FirstOrDefaultPredicate] = "x != 7",
+        [TerminalKind.LastPredicate] = "x != 7",
+        [TerminalKind.LastOrDefaultPredicate] = "x != 7",
+        [TerminalKind.SinglePredicate] = "x != 7",
+        [TerminalKind.SingleOrDefaultPredicate] = "x != 7",
     };
 
     public static string Text(OperatorKind op, int position, int occurrence, bool isNull) =>
@@ -48,6 +54,12 @@ internal static class LambdaShapes
         [TerminalKind.CountPredicate] = "null",
         [TerminalKind.AnyPredicate] = "true",
         [TerminalKind.AllPredicate] = "false",
+        [TerminalKind.FirstPredicate] = "true",
+        [TerminalKind.FirstOrDefaultPredicate] = "true",
+        [TerminalKind.LastPredicate] = "true",
+        [TerminalKind.LastOrDefaultPredicate] = "true",
+        [TerminalKind.SinglePredicate] = "true",
+        [TerminalKind.SingleOrDefaultPredicate] = "true",
     };
 
     public static string Terminal(TerminalKind kind, int position, LambdaContext context)
