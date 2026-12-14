@@ -14,6 +14,7 @@ internal static class NoElements
         var arguments = TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind)
             ? shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name))
             : [];
-        return Cs.Return(NodeFactory.Generic("global::System.Linq.Enumerable", method, element).Call([empty, .. arguments]));
+        var raising = NodeFactory.Generic("global::System.Linq.Enumerable", method, element);
+        return Cs.Return(raising.Call([empty, .. arguments]));
     }
 }
