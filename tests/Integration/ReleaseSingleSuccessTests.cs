@@ -1,0 +1,92 @@
+using System.Text;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class ReleaseSingleSuccessTests
+{
+    private const string Sources = """
+        static partial class P
+        {
+            public static int[] One(R r, int value) =>
+                r == R.Null ? null! : r == R.Empty ? new int[0] : new[] { value };
+
+            public static List<int> OneList(R r, int value) =>
+                r == R.Null ? null! : Current = new List<int>(One(r, value));
+        }
+
+        """;
+
+    private static readonly string[] Terminals =
+        ["Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate"];
+
+    public static TheoryData<string> Batches
+    {
+        get
+        {
+            var data = new TheoryData<string>();
+            foreach (var name in ReleaseShapes.Batches().Where(name => Terminals.Contains(name.Split('.')[2])))
+            {
+                data.Add(name);
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Batches))]
+    public void ASingleThatAnswersLeavesEveryCarrierFreeWithNothingKept(string batch)
+    {
+        var shapes = ReleaseShapes.Batch(batch);
+        var source = Source(shapes);
+
+        var classic = Harness.Classic(source);
+        var generated = Harness.Run(source);
+
+        Assert.Empty(classic.Diagnostics);
+        Assert.Empty(generated.Diagnostics);
+        Assert.Null(classic.Failure);
+        Assert.Null(generated.Failure);
+        Assert.Equal(shapes.Sum(shape => shape.Links + 1), Parity.InterceptorCount(generated));
+        var lines = generated.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(Outcomes(classic.Output), Outcomes(generated.Output));
+        Assert.All(
+            shapes,
+            shape => Assert.Contains(lines, line => line.StartsWith(shape.Name + " warm ok ", StringComparison.Ordinal)));
+        var carriers = lines.Where(line => line.StartsWith("~CARRIERS", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(shapes.Length, carriers.Length);
+        Assert.All(carriers, line => Assert.NotEqual("0", line.Split(' ')[2]));
+        Assert.DoesNotContain(lines, line => line.StartsWith("~LEAK", StringComparison.Ordinal));
+    }
+
+    private static string[] Outcomes(string output) =>
+        [.. output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Where(l => !l.StartsWith('~'))];
+
+    private static string Source(IReadOnlyList<ReleaseShape> shapes)
+    {
+        var text = new StringBuilder(ReleaseInvariantRuntime.Header);
+        for (var index = 0; index < shapes.Count; index++)
+        {
+            text.AppendLine(shapes[index].Registration(index));
+        }
+
+        text.AppendLine().Append(ReleaseInvariantRuntime.Support).Append(ReleaseInvariantRuntime.Checks);
+        text.Append(Sources);
+        for (var index = 0; index < shapes.Count; index++)
+        {
+            var value = Survivor(shapes[index].Operators);
+            text.AppendLine(shapes[index].Declaration(index)
+                .Replace("P.Arr(r)", "P.One(r, " + value + ")", StringComparison.Ordinal)
+                .Replace("P.Lst(r)", "P.OneList(r, " + value + ")", StringComparison.Ordinal));
+        }
+
+        return text.ToString();
+    }
+
+    // The shared Where rejects multiples of five, and each earlier Select adds one to the element.
+    private static int Survivor(string operators) =>
+        Enumerable.Range(1, ReleaseShapes.LongestChain).First(value => Enumerable.Range(0, operators.Length)
+            .Where(link => operators[link] == 'W')
+            .All(link => (value + operators[..link].Count(o => o == 'S')) % 5 != 0));
+}

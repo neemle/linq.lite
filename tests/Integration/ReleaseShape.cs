@@ -4,11 +4,13 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 {
     private static readonly string[] Finding =
     [
-        "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate", "LastPredicate", "LastOrDefaultPredicate", "Single",
-        "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate",
+        "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate",
+        "LastPredicate", "LastOrDefaultPredicate", "Single", "SingleOrDefault", "SinglePredicate",
+        "SingleOrDefaultPredicate",
     ];
 
-    private static readonly string[] Elements = ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate"];
+    private static readonly string[] Elements =
+        ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate"];
 
     private static readonly string[] OrDefaults =
     [

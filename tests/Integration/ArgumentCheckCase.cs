@@ -20,8 +20,8 @@ internal sealed record ArgumentCheckCase(
     public static readonly string[] Terminals =
         [
             "Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate", "Any", "First",
-            "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate", "LastPredicate", "LastOrDefaultPredicate", "Single",
-            "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate",
+            "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate", "LastPredicate",
+            "LastOrDefaultPredicate", "Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate",
         ];
 
     public int Links => Operators.Length;

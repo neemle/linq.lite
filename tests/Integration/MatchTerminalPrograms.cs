@@ -37,7 +37,8 @@ internal static class MatchTerminalPrograms
             public static void Changed(string label, int[] values, int target, Func<int[], string> go, int changes) =>
                 Every(label, values, target, items => go(items), false, changes);
 
-            public static void Changed(string label, int[] values, int target, Func<List<int>, string> go, int changes) =>
+            public static void Changed(
+                string label, int[] values, int target, Func<List<int>, string> go, int changes) =>
                 Every(label, values, target, items => go(list!), true, changes);
 
             private static void Every(

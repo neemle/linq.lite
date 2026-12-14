@@ -121,7 +121,7 @@ public sealed class MatchTerminalAllocationTests
 
         return Program
             .Replace("@ROOT@", overList ? "List<int>" : "int[]", StringComparison.Ordinal)
-            .Replace("@ITEMS@", overList ? "new() { " + values + " }" : "new[] { " + values + " }", StringComparison.Ordinal)
+            .Replace("@ITEMS@", (overList ? "new() { " : "new[] { ") + values + " }", StringComparison.Ordinal)
             .Replace("@BIG@", only ? Only(layout) : "0", StringComparison.Ordinal)
             .Replace("@MATCH@", Matched(form.Method, layout), StringComparison.Ordinal)
             .Replace("@ROUND@", "One(Items, Big, Twice, Match)", StringComparison.Ordinal)

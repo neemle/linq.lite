@@ -13,7 +13,8 @@ public sealed class MatchTailReleaseTests
         foreach (var fail in new[] { int.MaxValue, 2, 3, 4 })
         {
             var seen = 0;
-            Func<string, bool> accepts = x => ++seen < fail ? x.Length > @LENGTH@ : throw new InvalidOperationException("boom");
+            Func<string, bool> accepts = x =>
+                ++seen < fail ? x.Length > @LENGTH@ : throw new InvalidOperationException("boom");
             try { Console.WriteLine(P.Run(@SOURCE@, x => x + "!", x => x.Length > 0, accepts) ?? "null"); }
             catch (Exception e) { Console.WriteLine(e.GetType().Name + " " + e.Message); }
             Console.Error.WriteLine(P.Probe());
@@ -83,7 +84,10 @@ public sealed class MatchTailReleaseTests
             .Replace("@ROOT@", overList ? "List<T>" : "T[]", StringComparison.Ordinal)
             .Replace("@SOURCE@", Source(overList), StringComparison.Ordinal)
             .Replace("@CALL@", call, StringComparison.Ordinal)
-            .Replace("@LENGTH@", length.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            .Replace(
+                "@LENGTH@",
+                length.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                StringComparison.Ordinal);
 
         var classic = Harness.Classic(source);
         var generated = Harness.Run(source);
