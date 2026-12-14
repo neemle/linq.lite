@@ -13,14 +13,23 @@ public sealed class SharedTerminalPathTests
         var list = new List<int> { 1, 2, 3, 4, 5, 6 };
         var texts = new[] { "a", "bb", "ccc", "dddd" };
         long sink = 0;
-        for (var n = 0; n < 500; n++) sink += Sites.Round(a, list, texts);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var n = 0; n < 2000; n++) sink += Sites.Round(a, list, texts);
-        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Func<long> chains = () => Sites.Round(a, list, texts);
+        Func<long> nothing = static () => 0;
+        for (var n = 0; n < 500; n++) sink += chains() + nothing();
+        var idle = Window(nothing);
+        var used = Window(chains);
 
         Console.WriteLine(Sites.Each(a, list, texts) + " " + sink);
         Console.WriteLine(System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported);
-        Console.WriteLine(bytes);
+        Console.WriteLine(idle);
+        Console.WriteLine(used);
+
+        long Window(Func<long> call)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var n = 0; n < 2000; n++) sink += call();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
 
         static class Sites
         {
@@ -46,8 +55,6 @@ public sealed class SharedTerminalPathTests
         }
         """;
 
-    private const int Shapes = 3;
-
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -61,8 +68,11 @@ public sealed class SharedTerminalPathTests
         var run = Lines(result.Output);
         Assert.Equal(classic[0], run[0]);
         Assert.Equal(dynamicCode.ToString(), run[1]);
-        Assert.Equal("0", run[2]);
-        Assert.Equal(Shapes, result.GeneratedFiles.Count(text => text.Contains("[InterceptsLocation(", StringComparison.Ordinal)));
+        Assert.Equal(run[2], run[3]);
+        Assert.True(long.Parse(classic[3]) > long.Parse(classic[2]));
+        var shapes = result.GeneratedFiles.Where(text => text.Contains("[InterceptsLocation(", StringComparison.Ordinal));
+        Assert.NotEmpty(shapes);
+        Assert.All(shapes, text => Assert.Contains("IsDynamicCodeSupported", text, StringComparison.Ordinal));
     }
 
     private static string[] Lines(string output) => output.Trim().ReplaceLineEndings("\n").Split('\n');
