@@ -1,12 +1,35 @@
 using System.Collections.Generic;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
+using Builder = System.Func<
+    LinqLite.Emit.ChainShape,
+    int,
+    Neemle.CSharpComposer.Model.CsExpression,
+    Neemle.CSharpComposer.Model.CsExpression,
+    System.Collections.Generic.IEnumerable<Neemle.CSharpComposer.Model.CsStatement>>;
 
 namespace LinqLite.Emit;
 
 internal static class TailAccept
 {
     private const string Accumulator = "_acc";
+
+    private static readonly Dictionary<TerminalEmission, Builder> Terminals = new()
+    {
+        { TerminalEmission.FusedCountPredicate, Predicated },
+        { TerminalEmission.FusedAnyPredicate, Predicated },
+        { TerminalEmission.FusedAllPredicate, Predicated },
+        { TerminalEmission.AnyCheapLength, Stopping },
+        { TerminalEmission.AnyFirstPass, Stopping },
+        { TerminalEmission.FirstFound, Stopping },
+        { TerminalEmission.FirstOrDefaultFound, Stopping },
+        { TerminalEmission.LastFromEnd, Stored },
+        { TerminalEmission.LastOrDefaultFromEnd, Stored },
+        { TerminalEmission.LastAtEnd, Stored },
+        { TerminalEmission.LastOrDefaultAtEnd, Stored },
+        { TerminalEmission.LastFullScan, Stored },
+        { TerminalEmission.LastOrDefaultFullScan, Stored },
+    };
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, int stage, bool last)
     {
@@ -46,10 +69,30 @@ internal static class TailAccept
         int stage,
         CsExpression call,
         CsExpression value) =>
-        TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind) ? TailPredicate.Statements(shape, value)
-        : shape.Stops ? TailStop.Statements(shape, Filtering(shape, stage), call, value)
-        : TerminalForms.ReturnsElement(shape.Plan.Terminal.Kind) ? TailStore.Statements(value)
-        : Accumulating(shape, stage, call, value);
+        shape.Emission is { } emission && Terminals.TryGetValue(emission, out var build)
+            ? build(shape, stage, call, value)
+            : Accumulating(shape, stage, call, value);
+
+    private static IEnumerable<CsStatement> Stopping(
+        ChainShape shape,
+        int stage,
+        CsExpression call,
+        CsExpression value) =>
+        TailStop.Statements(shape, Filtering(shape, stage), call, value);
+
+    private static IEnumerable<CsStatement> Predicated(
+        ChainShape shape,
+        int stage,
+        CsExpression call,
+        CsExpression value) =>
+        TailPredicate.Statements(shape, value);
+
+    private static IEnumerable<CsStatement> Stored(
+        ChainShape shape,
+        int stage,
+        CsExpression call,
+        CsExpression value) =>
+        TailStore.Statements(value);
 
     private static IEnumerable<CsStatement> Accumulating(
         ChainShape shape,

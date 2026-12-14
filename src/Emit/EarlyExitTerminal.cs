@@ -8,18 +8,19 @@ internal static class EarlyExitTerminal
 {
     public static IEnumerable<CsStatement> Statements(ChainShape shape)
     {
-        var kind = shape.Plan.Terminal.Kind;
+        var flag = Answers(shape);
         var body = new List<CsStatement>();
-        var current = FusedLoop.Stages(shape, kind == TerminalKind.Any, body);
-        body.Add(Cs.Return(kind == TerminalKind.Any ? Cs.Literal(true) : Cs.Id(current)));
+        var current = FusedLoop.Stages(shape, flag, body);
+        body.Add(Cs.Return(flag ? Cs.Literal(true) : Cs.Id(current)));
         yield return FusedLoop.Over(shape, body);
-        yield return After(shape);
+        foreach (var statement in After(shape))
+        {
+            yield return statement;
+        }
     }
 
-    private static CsStatement After(ChainShape shape) => shape.Plan.Terminal.Kind switch
-    {
-        TerminalKind.Any => Cs.Return(Cs.Literal(false)),
-        TerminalKind.FirstOrDefault => Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default())),
-        _ => NoElements.Raise(shape),
-    };
+    private static bool Answers(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Bool;
+
+    private static IEnumerable<CsStatement> After(ChainShape shape) =>
+        Answers(shape) ? [Cs.Return(Cs.Literal(false))] : LastExit.MissingAnswer(shape);
 }
