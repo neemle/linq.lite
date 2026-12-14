@@ -21,6 +21,14 @@ internal static class UnitRows
         { TerminalKind.FirstOrDefault, TerminalEmission.FirstOrDefaultFound },
         { TerminalKind.Last, TerminalEmission.LastFullScan },
         { TerminalKind.LastOrDefault, TerminalEmission.LastOrDefaultFullScan },
+        { TerminalKind.FirstPredicate, TerminalEmission.FirstMatch },
+        { TerminalKind.FirstOrDefaultPredicate, TerminalEmission.FirstOrDefaultMatch },
+        { TerminalKind.LastPredicate, TerminalEmission.LastMatch },
+        { TerminalKind.LastOrDefaultPredicate, TerminalEmission.LastOrDefaultMatch },
+        { TerminalKind.Single, TerminalEmission.SingleElement },
+        { TerminalKind.SingleOrDefault, TerminalEmission.SingleOrDefaultElement },
+        { TerminalKind.SinglePredicate, TerminalEmission.SingleMatch },
+        { TerminalKind.SingleOrDefaultPredicate, TerminalEmission.SingleOrDefaultMatch },
     };
 
     private static readonly Dictionary<TerminalKind, TerminalEmission> FusedSelect = new(Fused)
@@ -49,6 +57,14 @@ internal static class UnitRows
         { TerminalKind.FirstOrDefault, WalkForm.Span },
         { TerminalKind.Last, WalkForm.Span },
         { TerminalKind.LastOrDefault, WalkForm.Span },
+        { TerminalKind.FirstPredicate, WalkForm.Enumerator },
+        { TerminalKind.FirstOrDefaultPredicate, WalkForm.Enumerator },
+        { TerminalKind.LastPredicate, WalkForm.Enumerator },
+        { TerminalKind.LastOrDefaultPredicate, WalkForm.Enumerator },
+        { TerminalKind.Single, WalkForm.Enumerator },
+        { TerminalKind.SingleOrDefault, WalkForm.Enumerator },
+        { TerminalKind.SinglePredicate, WalkForm.Enumerator },
+        { TerminalKind.SingleOrDefaultPredicate, WalkForm.Enumerator },
     };
 
     private static readonly Dictionary<TerminalKind, WalkForm> SelectWalks = new()
@@ -64,6 +80,14 @@ internal static class UnitRows
         { TerminalKind.FirstOrDefault, WalkForm.Index },
         { TerminalKind.Last, WalkForm.Index },
         { TerminalKind.LastOrDefault, WalkForm.Index },
+        { TerminalKind.FirstPredicate, WalkForm.Enumerator },
+        { TerminalKind.FirstOrDefaultPredicate, WalkForm.Enumerator },
+        { TerminalKind.LastPredicate, WalkForm.Enumerator },
+        { TerminalKind.LastOrDefaultPredicate, WalkForm.Enumerator },
+        { TerminalKind.Single, WalkForm.Enumerator },
+        { TerminalKind.SingleOrDefault, WalkForm.Enumerator },
+        { TerminalKind.SinglePredicate, WalkForm.Enumerator },
+        { TerminalKind.SingleOrDefaultPredicate, WalkForm.Enumerator },
     };
 
     private static readonly Dictionary<TerminalKind, WalkForm> EnumeratedWalks = new()
@@ -79,6 +103,14 @@ internal static class UnitRows
         { TerminalKind.FirstOrDefault, WalkForm.Enumerator },
         { TerminalKind.Last, WalkForm.Enumerator },
         { TerminalKind.LastOrDefault, WalkForm.Enumerator },
+        { TerminalKind.FirstPredicate, WalkForm.Enumerator },
+        { TerminalKind.FirstOrDefaultPredicate, WalkForm.Enumerator },
+        { TerminalKind.LastPredicate, WalkForm.Enumerator },
+        { TerminalKind.LastOrDefaultPredicate, WalkForm.Enumerator },
+        { TerminalKind.Single, WalkForm.Enumerator },
+        { TerminalKind.SingleOrDefault, WalkForm.Enumerator },
+        { TerminalKind.SinglePredicate, WalkForm.Enumerator },
+        { TerminalKind.SingleOrDefaultPredicate, WalkForm.Enumerator },
     };
 
     public static IReadOnlyList<UnitState> All { get; } =

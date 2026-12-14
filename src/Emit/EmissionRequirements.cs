@@ -24,6 +24,32 @@ public static class EmissionRequirements
         { TerminalEmission.LastOrDefaultAtEnd, EmissionRequirement.NullableLastElementResult },
         { TerminalEmission.LastFullScan, EmissionRequirement.LastElementResult },
         { TerminalEmission.LastOrDefaultFullScan, EmissionRequirement.NullableLastElementResult },
+        {
+            TerminalEmission.FirstMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.FirstOrDefaultMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.NullableLastElementResult
+        },
+        {
+            TerminalEmission.LastMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.LastOrDefaultMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.NullableLastElementResult
+        },
+        { TerminalEmission.SingleElement, EmissionRequirement.LastElementResult },
+        { TerminalEmission.SingleOrDefaultElement, EmissionRequirement.NullableLastElementResult },
+        {
+            TerminalEmission.SingleMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.SingleOrDefaultMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.NullableLastElementResult
+        },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =

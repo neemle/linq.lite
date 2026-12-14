@@ -12,6 +12,8 @@ internal sealed record LastExit(
 {
     public static LastExit Closed(ChainShape shape) => new(value => [Cs.Return(value)], MissingAnswer(shape), []);
 
+    public static LastExit Only(ChainShape shape) => Closed(shape) with { Second = [MoreThanOne.Raise(shape)] };
+
     public static LastExit Pushed(ChainShape shape) =>
         new(value => [Cs.Statement(HeadPush.Push(shape, value)), Cs.Return()], [], []);
 
