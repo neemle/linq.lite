@@ -104,7 +104,7 @@ public sealed class ExpressionTreeProviderTests
         "Where.Any");
 
     [Fact]
-    public void ProviderQueryOverListRowsStaysOnSystemLinq() =>ExpressionTreePrograms.StaysOnSystemLinq(
+    public void ProviderQueryOverListRowsStaysOnSystemLinq() => ExpressionTreePrograms.StaysOnSystemLinq(
         Program("List<int>[] rows = { new() { 1, 2 }, new() };\n"
             + "var q = Provider.Over(rows).Where(r => r.Where(x => x > 1).Count() > 0);"),
         "Where.Count");
