@@ -10,9 +10,6 @@ internal static class TailBuilder
 {
     private const string Up = "_up";
     private const string Sink = "_sink";
-    private const string Accumulator = "_acc";
-    private const string List = "_list";
-    private const string Buffer = "_buffer";
 
     public const string Predicate = "_predicate";
     public const string Result = "_result";
@@ -76,31 +73,8 @@ internal static class TailBuilder
         bool last,
         string output) =>
         last
-            ? LastState(shape, output)
+            ? TailState.Fields(shape, output)
             : [(Sink, Cs.Nullable(SourceInterfaces.ConsumerOf(output))), .. TailKeep.Fields(shape, stage)];
-
-    private static IEnumerable<(string Name, CsType Type)> LastState(ChainShape shape, string output)
-    {
-        var kind = shape.Plan.Terminal.Kind;
-        yield return (Accumulator, Cs.Type(TerminalForms.AccumulatesFlag(kind) ? "bool" : "int"));
-        if (TerminalForms.ReturnsElement(kind))
-        {
-            yield return (Result, Cs.Nullable(TypeText.Parse(output)));
-        }
-
-        foreach (var argument in shape.Plan.Terminal.Arguments)
-        {
-            yield return (Predicate, Cs.Nullable(TypeText.Parse(argument.TypeText)));
-        }
-
-        if (kind == TerminalKind.ToList)
-        {
-            var element = TypeText.Parse(output);
-            yield return TailTerminal.Buffered(shape)
-                ? (Buffer, Cs.Nullable(Cs.Array(element, 1)))
-                : (List, Cs.Nullable(Cs.Generic("global::System.Collections.Generic.List", element)));
-        }
-    }
 
     private static TypeBuilder<FileBuilder> AddSource(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
@@ -138,18 +112,12 @@ internal static class TailBuilder
                 yield return statement;
             }
         }
-        else if (shape.Plan.Terminal.Kind == TerminalKind.ToList)
+        else
         {
-            var held = TailTerminal.Buffered(shape) ? Buffer : List;
-            yield return Cs.Statement(Cs.Assign(self.Member(held), Cs.Literal(null)));
-        }
-        else if (TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind))
-        {
-            yield return Cs.Statement(Cs.Assign(self.Member(Predicate), Cs.Literal(null)));
-        }
-        else if (TerminalForms.ReturnsElement(shape.Plan.Terminal.Kind))
-        {
-            yield return Cs.Statement(Cs.Assign(self.Member(Result), NodeFactory.Default()));
+            foreach (var statement in TailState.Clears(shape))
+            {
+                yield return statement;
+            }
         }
 
         yield return Cs.Statement(Cs.Assign(Slot(shape, stage), self));

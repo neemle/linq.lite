@@ -5,14 +5,17 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-internal sealed record LastExit(Func<CsExpression, IEnumerable<CsStatement>> Answer, IReadOnlyList<CsStatement> Missing)
+internal sealed record LastExit(
+    Func<CsExpression, IEnumerable<CsStatement>> Answer,
+    IReadOnlyList<CsStatement> Missing,
+    IReadOnlyList<CsStatement> Second)
 {
-    public static LastExit Closed(ChainShape shape) => new(value => [Cs.Return(value)], MissingAnswer(shape));
+    public static LastExit Closed(ChainShape shape) => new(value => [Cs.Return(value)], MissingAnswer(shape), []);
 
     public static LastExit Pushed(ChainShape shape) =>
-        new(value => [Cs.Statement(HeadPush.Push(shape, value)), Cs.Return()], []);
+        new(value => [Cs.Statement(HeadPush.Push(shape, value)), Cs.Return()], [], []);
 
-    private static IReadOnlyList<CsStatement> MissingAnswer(ChainShape shape) =>
+    public static IReadOnlyList<CsStatement> MissingAnswer(ChainShape shape) =>
         TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Element
             ? [NoElements.Raise(shape)]
             : [Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default()))];
