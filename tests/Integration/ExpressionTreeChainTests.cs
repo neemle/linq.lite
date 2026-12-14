@@ -210,6 +210,26 @@ public sealed class ExpressionTreeChainTests
             ExpressionTreePrograms.Source(Data + statements, declarations), "Where.Count");
     }
 
+    [Fact]
+    public void DelegateNamedExpressionIsStillIntercepted() =>
+        ExpressionTreePrograms.IsIntercepted(
+            ExpressionTreePrograms.Source(
+                """
+                System.Linq.Expressions.Consumer.Expression run =
+                    values => values.Where(x => x > 1).Count();
+                Console.WriteLine(run(new[] { 1, 2, 3 }));
+                """,
+                """
+                namespace System.Linq.Expressions
+                {
+                    static class Consumer
+                    {
+                        public delegate int Expression(int[] values);
+                    }
+                }
+                """),
+            "Where.Count");
+
     [Theory]
     [MemberData(nameof(QueriesOverMemory))]
     public void ChainsInTheClausesOfAQueryOverMemoryAreIntercepted(string name, string query)
