@@ -58,7 +58,12 @@ public static class Emitter
             NodeFactory.Namespace(LocationAttribute.Namespace, LocationAttribute.Declaration()),
             NodeFactory.Namespace(
                 GeneratedNamespace,
-                [.. Types(shape), .. SiteBuilder.Holders(shape, sites.Count), Interceptors(shape, sites)]));
+                [
+                    .. Types(shape),
+                    .. SiteBuilder.Holders(shape, sites.Count),
+                    .. SiteBuilder.Tags(sites.Count),
+                    Interceptors(shape, sites),
+                ]));
 
     private static IEnumerable<CsTypeDeclaration> Types(ChainShape shape)
     {

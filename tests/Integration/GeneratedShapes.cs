@@ -77,6 +77,7 @@ internal static partial class GeneratedShapes
     private static bool IsOfOneSite(SyntaxNode node) => node switch
     {
         ClassDeclarationSyntax type => HolderName().IsMatch(type.Identifier.Text),
+        StructDeclarationSyntax type => TagName().IsMatch(type.Identifier.Text),
         FieldDeclarationSyntax field => IsSlot(field) && ((ClassDeclarationSyntax)field.Parent!).Identifier.Text
             == "Interceptors",
         MethodDeclarationSyntax method => IsIntercepting(method),
@@ -94,4 +95,7 @@ internal static partial class GeneratedShapes
 
     [GeneratedRegex("^Site\\d+$")]
     private static partial Regex HolderName();
+
+    [GeneratedRegex("^Tag\\d+$")]
+    private static partial Regex TagName();
 }

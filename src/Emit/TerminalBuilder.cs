@@ -37,7 +37,7 @@ internal static class TerminalBuilder
         var method = Signature(type, shape, shape.TerminalMethod);
         method = shape.PerSite
             ? method.Attribute(LocationAttribute.Usage(terminal.Location))
-            : method.Parameter(Cs.Nullable(shape.Carrier), ChainShape.SlotName, "ref");
+            : method.Generic(ChainShape.SiteTag).Parameter(Cs.Nullable(shape.Carrier), ChainShape.SlotName, "ref");
         var source = Cs.Id("source");
         var through = NodeFactory.Cast(TerminalInterface.Type(shape), source).Member(TerminalInterface.Method(shape));
         var body = shape.ThroughInterface

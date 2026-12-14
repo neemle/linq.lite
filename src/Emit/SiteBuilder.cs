@@ -10,8 +10,14 @@ internal static class SiteBuilder
 {
     private const string HolderName = "Site";
 
+    private const string TagName = "Tag";
+
+    private const string CompilerServices = "global::System.Runtime.CompilerServices.";
+
     public static IEnumerable<CsTypeDeclaration> Holders(ChainShape shape, int sites) =>
         shape.IsGeneric ? Enumerable.Range(0, sites).Select(site => Holder(shape, site)) : [];
+
+    public static IEnumerable<CsTypeDeclaration> Tags(int sites) => Enumerable.Range(0, sites).Select(Tag);
 
     public static TypeBuilder<FileBuilder> AddTo(
         TypeBuilder<FileBuilder> type,
@@ -37,6 +43,9 @@ internal static class SiteBuilder
 
         return type;
     }
+
+    private static CsTypeDeclaration Tag(int site) =>
+        Cs.Document(Emitter.Version).Struct(TagName + site).Modifier("file").End().Build().Types[0];
 
     private static CsTypeDeclaration Holder(ChainShape shape, int site)
     {
@@ -72,12 +81,34 @@ internal static class SiteBuilder
         ChainPlan plan,
         int site)
     {
-        var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
-        var call = Cs.Id(shape.TerminalMethod).Call([Cs.Id("source"), .. arguments, Slot(shape, site)]);
         return TerminalBuilder.Signature(type, shape, ThinName(shape.TerminalMethod, site))
             .Attribute(LocationAttribute.Usage(plan.Terminal.Location))
-            .Body(Cs.Return(call)).End();
+            .Attribute(Inlined())
+            .Body(Cs.Return(TerminalCall(shape, site))).End();
     }
+
+    private static CsExpression TerminalCall(ChainShape shape, int site)
+    {
+        var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
+        CsExpression[] passed = [Cs.Id("source"), .. arguments, Slot(shape, site)];
+        var first = Tagged(shape, 0).Call(passed);
+        if (site == 0)
+        {
+            return first;
+        }
+
+        var jit = NodeFactory.TypeReference(Cs.Type(CompilerServices + "RuntimeFeature"))
+            .Member("IsDynamicCodeSupported");
+        return NodeFactory.Conditional(jit, Tagged(shape, site).Call(passed), first);
+    }
+
+    private static CsExpression Tagged(ChainShape shape, int site) => NodeFactory.GenericName(
+        shape.TerminalMethod,
+        [.. shape.TerminalParameters.Select(Cs.TypeParameter), Cs.Type(TagName + site)]);
+
+    private static CsAttribute Inlined() => Cs.Attribute(
+        Cs.Type(CompilerServices + "MethodImpl"),
+        Cs.Arg(NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member("AggressiveInlining")));
 
     private static CsExpression Slot(ChainShape shape, int site) => NodeFactory.Ref(shape.IsGeneric
         ? NodeFactory.GenericName(HolderName + site, shape.Parameters.Select(Cs.TypeParameter))

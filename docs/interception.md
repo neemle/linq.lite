@@ -28,7 +28,7 @@ The front end reads the types of the links and never the form of an argument: th
 
 ## What is per shape and what is per call site
 
-Every link of an intercepted chain is intercepted at its own call site: each has one `InterceptsLocation` attribute, on a thin interception method of that site. The generated types (the carrier, and with it the link and terminal bodies) are per chain shape and shared by all sites of the shape in the compilation. The interception method and the `[ThreadStatic]` free slot stay per site. A generic chain with a Select is the exception: its types and its slot stay per site. `units.md`, Shapes and call sites, says what makes two sites one shape.
+Every link of an intercepted chain is intercepted at its own call site: each has one `InterceptsLocation` attribute, on a thin interception method of that site. The generated types (the carrier, and with it the link and terminal bodies) are per chain shape and shared by all sites of the shape in the compilation. The interception method, the `[ThreadStatic]` free slot and an empty tag type stay per site. Under a JIT the terminal body is compiled once per site, because the tag instantiates it, and under NativeAOT once per shape; a JIT run of a `PublishAot` project takes the shared path and compiles it once per shape. A generic chain with a Select is the exception: its types and its slot stay per site. `units.md`, Shapes and call sites, says what makes two sites one shape.
 
 ## Generic call sites
 

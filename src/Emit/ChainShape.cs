@@ -11,6 +11,7 @@ internal sealed class ChainShape
     public const string CarrierName = "Carrier";
     public const string FreeSlotName = "t_free";
     public const string SlotName = "slot";
+    public const string SiteTag = "TSite";
     public const string SourceFieldName = "_source";
     public const string ItemsName = "items";
 
