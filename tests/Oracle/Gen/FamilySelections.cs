@@ -15,6 +15,10 @@ internal static class FamilySelections
         ([OperatorKind.Where, OperatorKind.Select], TerminalKind.CountPredicate),
         ([OperatorKind.Where, OperatorKind.Select], TerminalKind.AnyPredicate),
         ([OperatorKind.Where, OperatorKind.Select], TerminalKind.AllPredicate),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.Any),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.First),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.FirstOrDefault),
+        ([OperatorKind.Select], TerminalKind.Any),
     ];
 
     private static readonly (OperatorKind[] Operators, TerminalKind Terminal)[] Inner =

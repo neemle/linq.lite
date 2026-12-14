@@ -15,9 +15,12 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     public string Registration(int index) =>
         "P.Shape(\"" + Name + "\", \"" + Operators + "\", " + Flag(Terminal == "ToList") + ", "
-        + Flag(Terminal == "Sum") + ", \"" + (Takes ? Method : string.Empty) + "\", S" + index + ".Go);";
+        + Flag(Terminal == "Sum") + ", \"" + (Takes ? Method : string.Empty) + "\", S" + index + ".Go"
+        + (Stops ? ", \"" + Terminal + "\"" : string.Empty) + ");";
 
     public bool Takes => Terminal.EndsWith("Predicate", StringComparison.Ordinal);
+
+    public bool Stops => Terminal is "Any" or "First" or "FirstOrDefault";
 
     public string Method => Takes ? Terminal[..^"Predicate".Length] : Terminal;
 
@@ -32,8 +35,13 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
         + (Takes ? ", (Func<int, bool>)d[" + Links + "]!" : string.Empty)
         + "));\n";
 
-    private string Result =>
-        Terminal == "ToList" ? "List<" + Element(Links) + ">" : Method is "Any" or "All" ? "bool" : "int";
+    private string Result => Terminal switch
+    {
+        "ToList" => "List<" + Element(Links) + ">",
+        "First" => Element(Links),
+        "FirstOrDefault" => Element(Links) + (Generic && Element(Links) == "E" ? "?" : string.Empty),
+        _ => Method is "Any" or "All" ? "bool" : "int",
+    };
 
     private string Parameters =>
         (OverList ? "List<" + Element(0) + ">" : Element(0) + "[]") + " a"

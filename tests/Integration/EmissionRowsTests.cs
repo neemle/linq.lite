@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -145,7 +146,8 @@ public sealed class EmissionRowsTests
                 .First(candidate => Emitter.Check(candidate).Accepted);
             var declared = TerminalResult(plan, terminal);
 
-            Assert.Equal(plan.Terminal.ResultType.Replace("<T>", "<T0>"), declared);
+            var marked = TerminalForms.ResultType(terminal, "x") == "x?" ? "?" : string.Empty;
+            Assert.Equal(Regex.Replace(plan.Terminal.ResultType, @"\bT\b", "T0") + marked, declared);
         }
     }
 
@@ -168,6 +170,8 @@ public sealed class EmissionRowsTests
         EmissionRequirement.IntResult or EmissionRequirement.BoolResult =>
             plan with { Terminal = plan.Terminal with { ResultType = "string" } },
         EmissionRequirement.IntLastElement => WithLastElement(plan, "long"),
+        EmissionRequirement.LastElementResult or EmissionRequirement.NullableLastElementResult =>
+            plan with { Terminal = plan.Terminal with { ResultType = "long" } },
         _ => throw new ArgumentOutOfRangeException(nameof(flag), flag, "no way to break this requirement"),
     };
 

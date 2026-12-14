@@ -50,4 +50,79 @@ static class GenericTerminals
 
     public static Scenario StringWhereSelectCount<T>(T[] a, Func<T, bool> p, Func<T, T> f, Func<T, bool> q) =>
         new("generic-string-where-select-countp", Gate.Zero, () => a.Where(p).Select(f).Count(q));
+
+    public static Scenario AnyWhere<T>(T[] a, Func<T, bool> p) =>
+        new("generic-any-where", Gate.Zero, () => a.Where(p).Any() ? 1 : 0);
+
+    public static Scenario AnySelect<T>(T[] a, Func<T, T> f) =>
+        new("generic-any-select", Gate.Zero, () => a.Select(f).Any() ? 1 : 0);
+
+    public static Scenario AnyWhereSelect<T>(T[] a, Func<T, bool> p, Func<T, T> f) =>
+        new("generic-any-where-select", Gate.Zero, () => a.Where(p).Select(f).Any() ? 1 : 0);
+
+    public static Scenario AnySelectSelect<T>(T[] a, Func<T, T> f) =>
+        new("generic-any-select-select", Gate.Zero, () => a.Select(f).Select(f).Any() ? 1 : 0);
+
+    public static Scenario AnySelectWhere<T>(T[] a, Func<T, T> f, Func<T, bool> p) =>
+        new("generic-any-select-where", Gate.Zero, () => a.Select(f).Where(p).Any() ? 1 : 0);
+
+    public static Scenario NothingPassesAny<T>(T[] a, Func<T, bool> p) =>
+        new("generic-nothing-passes-any", Gate.Zero, () => a.Select(x => x).Where(p).Any() ? 1 : 0);
+
+    public static Scenario ListAnySelect<T>(List<T> a, Func<T, T> f) =>
+        new("generic-list-any-select", Gate.Zero, () => a.Select(f).Any() ? 1 : 0);
+
+    public static Scenario ListAnySelectSelect<T>(List<T> a, Func<T, T> f) =>
+        new("generic-list-any-select-select", Gate.Zero, () => a.Select(f).Select(f).Any() ? 1 : 0);
+
+    public static Scenario ListAnyWhere<T>(List<T> a, Func<T, bool> p) =>
+        new("generic-list-any-where", Gate.Zero, () => a.Where(p).Any() ? 1 : 0);
+
+    public static Scenario FirstWhere<T>(T[] a, Func<T, bool> p) =>
+        new("generic-first-where", Gate.Zero, () => a.Where(p).First() is not null ? 1 : 0);
+
+    public static Scenario FirstSelect<T>(T[] a, Func<T, int> f) =>
+        new("generic-first-select", Gate.Zero, () => a.Select(f).First());
+
+    public static Scenario FirstWhereSelect<T>(T[] a, Func<T, bool> p, Func<T, int> f) =>
+        new("generic-first-where-select", Gate.Zero, () => a.Where(p).Select(f).First());
+
+    public static Scenario FirstSelectSelect<T, U>(T[] a, Func<T, U> f, Func<U, int> g) =>
+        new("generic-first-select-select", Gate.Zero, () => a.Select(f).Select(g).First());
+
+    public static Scenario FirstSelectWhere<T>(T[] a, Func<T, T> f, Func<T, bool> p) =>
+        new("generic-first-select-where", Gate.Zero, () => a.Select(f).Where(p).First() is not null ? 1 : 0);
+
+    public static Scenario ListFirstWhereSelect<T>(List<T> a, Func<T, bool> p, Func<T, int> f) =>
+        new("generic-list-first-where-select", Gate.Zero, () => a.Where(p).Select(f).First());
+
+    public static Scenario ListFirstSelectSelect<T>(List<T> a, Func<T, T> f, Func<T, int> g) =>
+        new("generic-list-first-select-select", Gate.Zero, () => a.Select(f).Select(g).First());
+
+    public static Scenario ListFirstSelectWhere<T>(List<T> a, Func<T, T> f, Func<T, bool> p) =>
+        new("generic-list-first-select-where", Gate.Zero, () => a.Select(f).Where(p).First() is not null ? 1 : 0);
+
+    public static Scenario FirstOrDefaultWhere<T>(T[] a, Func<T, bool> p) =>
+        new("generic-fod-where", Gate.Zero, () => a.Where(p).FirstOrDefault() is not null ? 1 : 0);
+
+    public static Scenario NothingPassesFirstOrDefault<T>(T[] a, Func<T, bool> p) =>
+        new("generic-nothing-passes-fod", Gate.Zero, () => a.Where(p).FirstOrDefault() is not null ? 1 : 0);
+
+    public static Scenario FirstOrDefaultSelect<T>(T[] a, Func<T, int> f) =>
+        new("generic-fod-select", Gate.Zero, () => a.Select(f).FirstOrDefault());
+
+    public static Scenario FirstOrDefaultWhereSelect<T>(T[] a, Func<T, bool> p, Func<T, int> f) =>
+        new("generic-fod-where-select", Gate.Zero, () => a.Where(p).Select(f).FirstOrDefault());
+
+    public static Scenario FirstOrDefaultSelectSelect<T, U>(T[] a, Func<T, U> f, Func<U, int> g) =>
+        new("generic-fod-select-select", Gate.Zero, () => a.Select(f).Select(g).FirstOrDefault());
+
+    public static Scenario FirstOrDefaultSelectWhere<T>(T[] a, Func<T, T> f, Func<T, bool> p) =>
+        new("generic-fod-select-where", Gate.Zero, () => a.Select(f).Where(p).FirstOrDefault() is not null ? 1 : 0);
+
+    public static Scenario ListFirstOrDefaultWhere<T>(List<T> a, Func<T, bool> p) =>
+        new("generic-list-fod-where", Gate.Zero, () => a.Where(p).FirstOrDefault() is not null ? 1 : 0);
+
+    public static Scenario ListFirstOrDefaultSelectSelect<T>(List<T> a, Func<T, T> f, Func<T, int> g) =>
+        new("generic-list-fod-select-select", Gate.Zero, () => a.Select(f).Select(g).FirstOrDefault());
 }

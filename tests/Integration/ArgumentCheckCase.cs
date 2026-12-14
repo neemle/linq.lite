@@ -18,7 +18,7 @@ internal sealed record ArgumentCheckCase(
     public static readonly string[] OperatorLists = ["W", "S", "WS", "WW", "SS", "WSS", "SW", "SWS", "WSW", "SWW"];
 
     public static readonly string[] Terminals =
-        ["Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate"];
+        ["Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate", "Any", "First", "FirstOrDefault"];
 
     public int Links => Operators.Length;
 

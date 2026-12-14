@@ -8,4 +8,7 @@ public enum TerminalKind
     CountPredicate,
     AnyPredicate,
     AllPredicate,
+    Any,
+    First,
+    FirstOrDefault,
 }

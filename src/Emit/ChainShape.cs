@@ -15,9 +15,18 @@ internal sealed class ChainShape
     public ChainShape(ChainPlan plan)
     {
         Plan = plan;
+        State = UnitTable.Fold(plan.Root, plan.Stages.Select(stage => stage.Operator), plan.Terminal.Kind).State;
     }
 
     public ChainPlan Plan { get; }
+
+    public UnitState? State { get; }
+
+    public TerminalEmission? Emission => State?.Answer(Plan.Terminal.Kind);
+
+    public bool CheapLength => Emission == TerminalEmission.AnyCheapLength;
+
+    public IEnumerable<int> LoadedStages => Enumerable.Range(0, CheapLength ? 0 : Stages);
 
     public string ClassName { get; init; } = CarrierName;
 
@@ -43,7 +52,7 @@ internal sealed class ChainShape
 
     public bool IsGeneric => Parameters.Count > 0;
 
-    public bool Stops => Plan.Terminal.Kind is TerminalKind.AnyPredicate or TerminalKind.AllPredicate;
+    public bool Stops => TerminalForms.Stops(Plan.Terminal.Kind);
 
     public IEnumerable<string> ImplementedTexts => Implemented ?? DistinctElementTexts;
 
@@ -75,9 +84,7 @@ internal sealed class ChainShape
     public IEnumerable<string> TerminalParameters =>
         IsGeneric && Plan.Terminal.Kind != TerminalKind.Sum ? [SignatureText(TerminalIndex)] : [];
 
-    public bool IteratesSpan => Plan.Root == RootKind.List
-        && Plan.Terminal.Kind != TerminalKind.Sum
-        && !TerminalForms.TakesPredicate(Plan.Terminal.Kind);
+    public bool IteratesSpan => State?.Walk(Plan.Terminal.Kind) == WalkForm.Span;
 
     public CsType Root => Plan.Root == RootKind.List
         ? Cs.Generic("global::System.Collections.Generic.List", Element(0))

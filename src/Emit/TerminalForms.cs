@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Form = (string Method, bool TakesPredicate, LinqLite.Emit.ResultForm Result);
+using Form = (string Method, bool TakesPredicate, LinqLite.Emit.ResultForm Result, bool Stops);
 
 namespace LinqLite.Emit;
 
@@ -9,12 +9,15 @@ public static class TerminalForms
 {
     private static readonly Dictionary<TerminalKind, Form> Rows = new()
     {
-        { TerminalKind.Count, ("Count", false, ResultForm.Int) },
-        { TerminalKind.Sum, ("Sum", false, ResultForm.Int) },
-        { TerminalKind.ToList, ("ToList", false, ResultForm.List) },
-        { TerminalKind.CountPredicate, ("Count", true, ResultForm.Int) },
-        { TerminalKind.AnyPredicate, ("Any", true, ResultForm.Bool) },
-        { TerminalKind.AllPredicate, ("All", true, ResultForm.Bool) },
+        { TerminalKind.Count, ("Count", false, ResultForm.Int, false) },
+        { TerminalKind.Sum, ("Sum", false, ResultForm.Int, false) },
+        { TerminalKind.ToList, ("ToList", false, ResultForm.List, false) },
+        { TerminalKind.CountPredicate, ("Count", true, ResultForm.Int, false) },
+        { TerminalKind.AnyPredicate, ("Any", true, ResultForm.Bool, true) },
+        { TerminalKind.AllPredicate, ("All", true, ResultForm.Bool, true) },
+        { TerminalKind.Any, ("Any", false, ResultForm.Bool, true) },
+        { TerminalKind.First, ("First", false, ResultForm.Element, true) },
+        { TerminalKind.FirstOrDefault, ("FirstOrDefault", false, ResultForm.ElementOrDefault, true) },
     };
 
     private static readonly Dictionary<string, TerminalKind> Plain = Named(takesPredicate: false);
@@ -34,10 +37,25 @@ public static class TerminalForms
     public static bool TryPredicate(string method, out TerminalKind kind) =>
         WithPredicate.TryGetValue(method, out kind);
 
-    internal static ResultForm Result(TerminalKind kind) => Row(kind).Result;
+    public static bool Stops(TerminalKind kind) => Row(kind).Stops;
+
+    public static bool ReturnsElement(TerminalKind kind) =>
+        Row(kind).Result is ResultForm.Element or ResultForm.ElementOrDefault;
+
+    public static string ResultType(TerminalKind kind, string last) => Row(kind).Result switch
+    {
+        ResultForm.List => "global::System.Collections.Generic.List<" + last + ">",
+        ResultForm.Bool => "bool",
+        ResultForm.Element => last,
+        ResultForm.ElementOrDefault => last + "?",
+        _ => "int",
+    };
+
+    internal static bool InterfaceNamesElement(TerminalKind kind) =>
+        Row(kind).Result is ResultForm.List || ReturnsElement(kind) || TakesPredicate(kind);
 
     private static Form Row(TerminalKind kind) =>
-        Rows.TryGetValue(kind, out var row) ? row : (kind.ToString(), false, ResultForm.Int);
+        Rows.TryGetValue(kind, out var row) ? row : (kind.ToString(), false, ResultForm.Int, false);
 
     private static Dictionary<string, TerminalKind> Named(bool takesPredicate) => Enum.GetValues<TerminalKind>()
         .Where(kind => Rows.TryGetValue(kind, out var row) && row.TakesPredicate == takesPredicate)

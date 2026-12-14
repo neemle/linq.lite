@@ -14,6 +14,29 @@ internal static class UnitRows
         { TerminalKind.CountPredicate, TerminalEmission.FusedCountPredicate },
         { TerminalKind.AnyPredicate, TerminalEmission.FusedAnyPredicate },
         { TerminalKind.AllPredicate, TerminalEmission.FusedAllPredicate },
+        { TerminalKind.Any, TerminalEmission.AnyFirstPass },
+        { TerminalKind.First, TerminalEmission.FirstFound },
+        { TerminalKind.FirstOrDefault, TerminalEmission.FirstOrDefaultFound },
+    };
+
+    private static readonly Dictionary<TerminalKind, TerminalEmission> FusedSelect = new(Fused)
+    {
+        [TerminalKind.Any] = TerminalEmission.AnyCheapLength,
+    };
+
+    private static readonly Dictionary<TerminalKind, WalkForm> NoWalks = new();
+
+    private static readonly Dictionary<TerminalKind, WalkForm> Spans = new()
+    {
+        { TerminalKind.Count, WalkForm.Span },
+        { TerminalKind.ToList, WalkForm.Span },
+    };
+
+    private static readonly Dictionary<TerminalKind, WalkForm> SpansFirst = new(Spans)
+    {
+        { TerminalKind.Any, WalkForm.Span },
+        { TerminalKind.First, WalkForm.Span },
+        { TerminalKind.FirstOrDefault, WalkForm.Span },
     };
 
     public static IReadOnlyList<UnitState> All { get; } =
@@ -26,7 +49,8 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ArrayWhere },
                 { OperatorKind.Select, UnitKind.ArraySelect },
             },
-            NoAnswers),
+            NoAnswers,
+            NoWalks),
         new(
             UnitKind.ArrayWhere,
             "ArrayWhereIterator",
@@ -35,7 +59,8 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ArrayWhere },
                 { OperatorKind.Select, UnitKind.ArrayWhereSelect },
             },
-            Fused),
+            Fused,
+            NoWalks),
         new(
             UnitKind.ArraySelect,
             "ArraySelectIterator",
@@ -44,7 +69,8 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ArrayIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ArraySelect },
             },
-            Fused),
+            FusedSelect,
+            NoWalks),
         new(
             UnitKind.ArrayWhereSelect,
             "ArrayWhereSelectIterator",
@@ -53,7 +79,8 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ArrayIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ArrayWhereSelect },
             },
-            Fused),
+            Fused,
+            NoWalks),
         new(
             UnitKind.ArrayIEnumerableWhere,
             "IEnumerableWhereIterator",
@@ -62,7 +89,8 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ArrayIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ArrayIEnumerableWhereSelect },
             },
-            Fused),
+            Fused,
+            NoWalks),
         new(
             UnitKind.ArrayIEnumerableWhereSelect,
             "IEnumerableWhereSelectIterator",
@@ -71,7 +99,8 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ArrayIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ArrayIEnumerableWhereSelect },
             },
-            Fused),
+            Fused,
+            NoWalks),
         new(
             UnitKind.ListRoot,
             null,
@@ -80,7 +109,8 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ListWhere },
                 { OperatorKind.Select, UnitKind.ListSelect },
             },
-            NoAnswers),
+            NoAnswers,
+            NoWalks),
         new(
             UnitKind.ListWhere,
             "ListWhereIterator",
@@ -89,7 +119,8 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ListWhere },
                 { OperatorKind.Select, UnitKind.ListWhereSelect },
             },
-            Fused),
+            Fused,
+            SpansFirst),
         new(
             UnitKind.ListSelect,
             "ListSelectIterator",
@@ -98,7 +129,8 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ListIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ListSelect },
             },
-            Fused),
+            FusedSelect,
+            Spans),
         new(
             UnitKind.ListWhereSelect,
             "ListWhereSelectIterator",
@@ -107,7 +139,8 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ListIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ListWhereSelect },
             },
-            Fused),
+            Fused,
+            SpansFirst),
         new(
             UnitKind.ListIEnumerableWhere,
             "IEnumerableWhereIterator",
@@ -116,7 +149,8 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ListIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ListIEnumerableWhereSelect },
             },
-            Fused),
+            Fused,
+            Spans),
         new(
             UnitKind.ListIEnumerableWhereSelect,
             "IEnumerableWhereSelectIterator",
@@ -125,6 +159,7 @@ internal static class UnitRows
                 { OperatorKind.Where, UnitKind.ListIEnumerableWhere },
                 { OperatorKind.Select, UnitKind.ListIEnumerableWhereSelect },
             },
-            Fused),
+            Fused,
+            Spans),
     ];
 }

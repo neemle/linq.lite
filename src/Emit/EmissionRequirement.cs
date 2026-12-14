@@ -10,4 +10,6 @@ public enum EmissionRequirement
     IntResult = 2,
     BoolResult = 4,
     IntLastElement = 8,
+    LastElementResult = 16,
+    NullableLastElementResult = 32,
 }

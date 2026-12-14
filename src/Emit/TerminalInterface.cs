@@ -30,6 +30,5 @@ internal static class TerminalInterface
         return method.End().End().Build().Types[0];
     }
 
-    private static bool IsGeneric(ChainShape shape) =>
-        shape.Plan.Terminal.Kind == TerminalKind.ToList || TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind);
+    private static bool IsGeneric(ChainShape shape) => TerminalForms.InterfaceNamesElement(shape.Plan.Terminal.Kind);
 }

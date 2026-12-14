@@ -28,54 +28,49 @@ internal static class TailTerminal
 
     private static IEnumerable<CsStatement> Statements(ChainShape shape, int stage)
     {
-        var self = NodeFactory.This();
-        var up = Cs.Id("up");
         foreach (var statement in Arguments(shape))
         {
             yield return statement;
         }
 
-        yield return Cs.Var("up", NodeFactory.NullForgiving(self.Member(Up)));
-        if (shape.Plan.Terminal.Kind != TerminalKind.ToList)
-        {
-            foreach (var statement in Accumulated(shape))
-            {
-                yield return statement;
-            }
-
-            yield break;
-        }
-
-        var element = TypeText.Parse(shape.SignatureText(stage + 1));
-        var resultType = TypeText.Parse(shape.Plan.Terminal.ResultType);
-        var length = up.Member(SourceInterfaces.Length).Call();
-        var statements = Buffered(shape)
-            ? BufferedStatements(element, resultType, length)
-            : SizedStatements(resultType, length);
-        foreach (var statement in statements)
+        yield return Cs.Var("up", NodeFactory.NullForgiving(NodeFactory.This().Member(Up)));
+        foreach (var statement in Answer(shape, stage))
         {
             yield return statement;
         }
+    }
+
+    private static IEnumerable<CsStatement> Answer(ChainShape shape, int stage)
+    {
+        if (shape.CheapLength)
+        {
+            return TailResult.CheapLength();
+        }
+
+        return shape.Plan.Terminal.Kind == TerminalKind.ToList ? Listed(shape, stage) : Accumulated(shape);
+    }
+
+    private static IEnumerable<CsStatement> Listed(ChainShape shape, int stage)
+    {
+        var element = TypeText.Parse(shape.SignatureText(stage + 1));
+        var resultType = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        var length = Cs.Id("up").Member(SourceInterfaces.Length).Call();
+        return Buffered(shape) ? BufferedStatements(element, resultType, length) : SizedStatements(resultType, length);
     }
 
     private static IEnumerable<CsStatement> Accumulated(ChainShape shape)
     {
         var self = NodeFactory.This();
         yield return Cs.Statement(Cs.Assign(self.Member(Accumulator), Initial(shape)));
+        var run = Cs.Statement(Cs.Id("up").Member(SourceInterfaces.Run).Call(self));
         yield return Cs.Try(
-            Cs.Body(
-                Cs.Statement(Cs.Id("up").Member(SourceInterfaces.Run).Call(self)),
-                Cs.Return(self.Member(Accumulator))),
+            Cs.Body([run, .. TailResult.Returned(shape)]),
             null,
             Cs.Body(Cs.Statement(Cs.Id("Free").Call())));
     }
 
-    private static CsExpression Initial(ChainShape shape) => shape.Plan.Terminal.Kind switch
-    {
-        TerminalKind.AnyPredicate => Cs.Literal(false),
-        TerminalKind.AllPredicate => Cs.Literal(true),
-        _ => Cs.Literal(0),
-    };
+    private static CsExpression Initial(ChainShape shape) =>
+        shape.Stops ? Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate) : Cs.Literal(0);
 
     private static IEnumerable<CsStatement> Arguments(ChainShape shape)
     {

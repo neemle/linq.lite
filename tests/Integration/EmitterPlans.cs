@@ -26,7 +26,7 @@ internal static class EmitterPlans
         }
 
         var list = "global::System.Collections.Generic.List<" + element + ">";
-        var resultType = GenericResult(terminal, list);
+        var resultType = Result(terminal, element, list);
         var closed = new Terminal(terminal, resultType, At(stages.Count), Arguments(terminal, element));
         return new ChainPlan(RootKind.Array, "int", [.. stages], closed, []);
     }
@@ -54,7 +54,7 @@ internal static class EmitterPlans
 
         var last = stages.Count == 0 ? names[0] : stages[^1].ResultElementType;
         var list = "global::System.Collections.Generic.List<" + last + ">";
-        var resultType = GenericResult(terminal, list);
+        var resultType = Result(terminal, last, list);
         return new ChainPlan(
             RootKind.Array,
             "T",
@@ -63,8 +63,11 @@ internal static class EmitterPlans
             [.. names.Take(used + 1).Select(name => new TypeParameter(name))]);
     }
 
-    private static string GenericResult(TerminalKind terminal, string list) =>
-        terminal == TerminalKind.ToList ? list : TerminalForms.ReturnsBool(terminal) ? "bool" : "int";
+    private static string Result(TerminalKind terminal, string element, string list) =>
+        terminal == TerminalKind.ToList ? list
+        : TerminalForms.ReturnsBool(terminal) ? "bool"
+        : TerminalForms.ReturnsElement(terminal) ? element
+        : "int";
 
     public static EquatableArray<TerminalArgument> Arguments(TerminalKind terminal, string element) =>
         TerminalForms.TakesPredicate(terminal)

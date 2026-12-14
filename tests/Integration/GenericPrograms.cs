@@ -56,7 +56,10 @@ internal static class GenericPrograms
             + (overList ? "List<@E>" : "@E[]") + " a, " + shape.Parameters + ")\n"
             + "        => " + shape.Chain + "." + shape.Terminal + "(" + shape.Argument + ");\n}\n";
         var other = control is null ? "U" : "string";
-        return text.Replace("@E", element, StringComparison.Ordinal).Replace("@U", other, StringComparison.Ordinal);
+        return text
+            .Replace("@E?", control is null ? "E?" : control.Defaulted, StringComparison.Ordinal)
+            .Replace("@E", element, StringComparison.Ordinal)
+            .Replace("@U", other, StringComparison.Ordinal);
     }
 
     private static string Delegates(GenericElement element, GenericShape shape) =>

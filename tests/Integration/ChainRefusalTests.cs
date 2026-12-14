@@ -23,7 +23,7 @@ public sealed class ChainRefusalTests
         { "Count on the root", "Console.WriteLine(a.Count());" },
         { "Sum on the root", "Console.WriteLine(a.Sum());" },
         { "Count with a predicate on the root", "Console.WriteLine(a.Count(" + P + "));" },
-        { "Any without a predicate after Where", "Console.WriteLine(a.Where(" + P + ").Any());" },
+        { "First with a predicate after Where", "Console.WriteLine(a.Where(" + P + ").First(" + Q + "));" },
         { "Sum with a selector", "Console.WriteLine(a.Where(" + P + ").Sum(" + F + "));" },
         { "Sum over long", "Console.WriteLine(a.Select(x => (long)T.F(x)).Sum());" },
         { "Sum over nullable int", "Console.WriteLine(a.Select(x => (int?)T.F(x)).Sum());" },

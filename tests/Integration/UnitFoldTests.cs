@@ -219,16 +219,17 @@ public sealed class UnitFoldTests
         {
             var emissions = Enum.GetValues<TerminalKind>().Select(t => state.Answer(t)).ToList();
 
-            Assert.Equal(
-                [
-                    TerminalEmission.FusedCount,
-                    TerminalEmission.FusedSum,
-                    TerminalEmission.FusedToList,
-                    TerminalEmission.FusedCountPredicate,
-                    TerminalEmission.FusedAnyPredicate,
-                    TerminalEmission.FusedAllPredicate,
-                ],
-                emissions.Select(e => e!.Value));
+            TerminalEmission[] expected =
+            [
+                TerminalEmission.FusedCount,
+                TerminalEmission.FusedSum,
+                TerminalEmission.FusedToList,
+                TerminalEmission.FusedCountPredicate,
+                TerminalEmission.FusedAnyPredicate,
+                TerminalEmission.FusedAllPredicate,
+            ];
+            Assert.Equal(expected, emissions.Take(expected.Length).Select(e => e!.Value));
+            Assert.All(emissions, emission => Assert.NotNull(emission));
             Assert.Equal(emissions.Count, emissions.Distinct().Count());
         }
     }

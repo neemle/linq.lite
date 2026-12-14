@@ -29,6 +29,25 @@ internal static class GenericShapes
         .. PredicateShapes(),
     ];
 
+    private static readonly (string Name, string Method)[] EarlyExitTerminals =
+    [
+        ("any-plain", "Any"),
+        ("first", "First"),
+        ("firstordefault", "FirstOrDefault"),
+    ];
+
+    public static readonly GenericShape[] EarlyExit =
+    [
+        .. from terminal in EarlyExitTerminals
+           from chain in PredicateChains
+           select new GenericShape(
+               chain.Name + "-" + terminal.Name,
+               chain.Chain,
+               terminal.Method,
+               EarlyExitResult(terminal.Method, chain.Argument),
+               chain.Second),
+    ];
+
     private static GenericShape[] Basic =>
     [
         .. Leading,
@@ -93,5 +112,17 @@ internal static class GenericShapes
             chain.Second,
             chain.Argument);
 
-    public static GenericShape Named(string name) => All.Single(shape => shape.Name == name);
+    public static GenericShape Named(string name) =>
+        All.Concat(EarlyExit).Single(shape => shape.Name == name);
+
+    private static string EarlyExitResult(string method, string lastElementArgument)
+    {
+        var last = lastElementArgument switch { "p" => "@E", "r" => "int", _ => "@U" };
+        return method switch
+        {
+            "Any" => "bool",
+            "First" => last,
+            _ => last == "int" ? last : last + "?",
+        };
+    }
 }
