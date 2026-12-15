@@ -90,6 +90,11 @@ public static class Emitter
         {
             yield return TailBuilder.Build(shape, stage);
         }
+
+        foreach (var declaration in Failures.Declarations(shape))
+        {
+            yield return declaration;
+        }
     }
 
     private static Exception Refusal(FoldResult support)

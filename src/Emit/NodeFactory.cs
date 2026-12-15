@@ -44,9 +44,6 @@ internal static class NodeFactory
     public static CsExpression Generic(string type, string method, CsType argument) =>
         TypeReference(Cs.Type(type)).Member(method) with { TypeArguments = new Values<CsType>([argument]) };
 
-    public static CsExpression Named(string name, CsExpression value) =>
-        new(ExpressionKind.Argument, name, new Values<CsExpression>([value]));
-
     public static CsExpression GenericName(string name, IEnumerable<CsType> arguments) =>
         Cs.Id(name) with { TypeArguments = new Values<CsType>(arguments.ToArray()) };
 

@@ -18,7 +18,7 @@ internal static class TailResult
 
         var more = Cs.Binary(CsOperator.GreaterThan, accumulator, Cs.Literal(1));
         var one = Cs.Binary(CsOperator.Equal, accumulator, Cs.Literal(1));
-        return [Cs.If(more, Cs.Body(MoreThanOne.Raise(shape))), .. Answered(shape, one)];
+        return [Cs.If(more, Cs.Body(Failures.Second(shape))), .. Answered(shape, one)];
     }
 
     private static IEnumerable<CsStatement> Answered(ChainShape shape, CsExpression found)
@@ -29,7 +29,7 @@ internal static class TailResult
         {
             case ResultForm.Element:
                 yield return Cs.If(found, Cs.Body(Cs.Return(NodeFactory.NullForgiving(slot))));
-                yield return NoElements.Raise(shape);
+                yield return Failures.Missing(shape);
                 break;
             case ResultForm.ElementOrDefault:
                 yield return Cs.Return(slot);
