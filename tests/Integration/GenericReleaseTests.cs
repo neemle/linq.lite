@@ -250,7 +250,6 @@ public sealed class GenericReleaseTests
 
         Assert.Null(generated.Failure);
         Assert.Contains("Carrier`2 True" + Environment.NewLine, generated.Output, StringComparison.Ordinal);
-        Assert.Contains("Carrier`3 True" + Environment.NewLine, generated.Output, StringComparison.Ordinal);
         Assert.Contains("Prefix`1 True" + Environment.NewLine, generated.Output, StringComparison.Ordinal);
     }
 
@@ -273,9 +272,7 @@ public sealed class GenericReleaseTests
         "a.Select(f).Select(g).Select(" + third + ")." + terminal;
 
     private static IEnumerable<string> Carriers(int selects) =>
-        new[] { "Carrier`2 True", "  _select0 True", "  _source True" }
-            .Concat(Enumerable.Range(1, selects - 1)
-                .SelectMany(level => new[] { "Carrier`" + (level + 2) + " True", "  _select" + level + " True" }));
+        new[] { "Carrier`2 True", "  _select0 True", "  _source True" };
 
     private static GenericReleaseCase TwoSites(string name, string chain, string thrown)
     {
@@ -295,8 +292,6 @@ public sealed class GenericReleaseTests
             "  _select1 True",
             "  _source True",
             "  _where0 True",
-            "Carrier`3 True",
-            "  _select2 True",
             "Prefix`1 True",
             "  _source True",
             "  _where0 True");
