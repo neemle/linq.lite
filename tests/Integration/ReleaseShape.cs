@@ -2,11 +2,21 @@ namespace LinqLite.Integration.Tests;
 
 internal sealed record ReleaseShape(string Operators, string Terminal, bool OverList, bool Generic)
 {
-    private static readonly string[] Finding = ["Any", "First", "FirstOrDefault", "Last", "LastOrDefault"];
+    private static readonly string[] Finding =
+    [
+        "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate",
+        "LastPredicate", "LastOrDefaultPredicate", "Single", "SingleOrDefault", "SinglePredicate",
+        "SingleOrDefaultPredicate",
+    ];
 
-    private static readonly string[] Elements = ["First", "Last"];
+    private static readonly string[] Elements =
+        ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate"];
 
-    private static readonly string[] OrDefaults = ["FirstOrDefault", "LastOrDefault"];
+    private static readonly string[] OrDefaults =
+    [
+        "FirstOrDefault", "LastOrDefault", "FirstOrDefaultPredicate", "LastOrDefaultPredicate", "SingleOrDefault",
+        "SingleOrDefaultPredicate",
+    ];
 
     public int Links => Operators.Length;
 

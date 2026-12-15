@@ -7,7 +7,8 @@ internal static class ReleaseShapes
     public static readonly string[] Terminals =
         [
             "Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate", "Any", "First",
-            "FirstOrDefault", "Last", "LastOrDefault",
+            "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate", "LastPredicate",
+            "LastOrDefaultPredicate", "Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate",
         ];
 
     public static IEnumerable<string> Sequences() =>

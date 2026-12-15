@@ -12,11 +12,13 @@ internal sealed record LastExit(
 {
     public static LastExit Closed(ChainShape shape) => new(value => [Cs.Return(value)], MissingAnswer(shape), []);
 
+    public static LastExit Only(ChainShape shape) => Closed(shape) with { Second = [Failures.Second(shape)] };
+
     public static LastExit Pushed(ChainShape shape) =>
         new(value => [Cs.Statement(HeadPush.Push(shape, value)), Cs.Return()], [], []);
 
     public static IReadOnlyList<CsStatement> MissingAnswer(ChainShape shape) =>
         TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Element
-            ? [NoElements.Raise(shape)]
+            ? [Failures.Missing(shape)]
             : [Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default()))];
 }

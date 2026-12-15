@@ -13,4 +13,12 @@ public enum TerminalKind
     FirstOrDefault,
     Last,
     LastOrDefault,
+    FirstPredicate,
+    FirstOrDefaultPredicate,
+    LastPredicate,
+    LastOrDefaultPredicate,
+    Single,
+    SingleOrDefault,
+    SinglePredicate,
+    SingleOrDefaultPredicate,
 }

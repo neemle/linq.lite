@@ -10,13 +10,26 @@ internal static class TailResult
 
     public static IEnumerable<CsStatement> Returned(ChainShape shape)
     {
+        var accumulator = NodeFactory.This().Member(Accumulator);
+        if (!TerminalForms.Only(shape.Plan.Terminal.Kind))
+        {
+            return Answered(shape, accumulator);
+        }
+
+        var more = Cs.Binary(CsOperator.GreaterThan, accumulator, Cs.Literal(1));
+        var one = Cs.Binary(CsOperator.Equal, accumulator, Cs.Literal(1));
+        return [Cs.If(more, Cs.Body(Failures.Second(shape))), .. Answered(shape, one)];
+    }
+
+    private static IEnumerable<CsStatement> Answered(ChainShape shape, CsExpression found)
+    {
         var self = NodeFactory.This();
         var slot = self.Member(TailBuilder.Result);
         switch (TerminalForms.Result(shape.Plan.Terminal.Kind))
         {
             case ResultForm.Element:
-                yield return Cs.If(self.Member(Accumulator), Cs.Body(Cs.Return(NodeFactory.NullForgiving(slot))));
-                yield return NoElements.Raise(shape);
+                yield return Cs.If(found, Cs.Body(Cs.Return(NodeFactory.NullForgiving(slot))));
+                yield return Failures.Missing(shape);
                 break;
             case ResultForm.ElementOrDefault:
                 yield return Cs.Return(slot);

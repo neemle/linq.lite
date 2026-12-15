@@ -23,6 +23,17 @@ internal static class FamilySelections
         ([OperatorKind.Where, OperatorKind.Select], TerminalKind.LastOrDefault),
         ([OperatorKind.Select], TerminalKind.Last),
         ([OperatorKind.Select, OperatorKind.Where], TerminalKind.Last),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.FirstPredicate),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.FirstOrDefaultPredicate),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.LastPredicate),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.LastOrDefaultPredicate),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.Single),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.SingleOrDefault),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.SinglePredicate),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.SingleOrDefaultPredicate),
+        ([OperatorKind.Select], TerminalKind.Single),
+        ([OperatorKind.Select, OperatorKind.Where], TerminalKind.LastPredicate),
+        ([OperatorKind.Select, OperatorKind.Where], TerminalKind.Single),
     ];
 
     private static readonly (OperatorKind[] Operators, TerminalKind Terminal)[] Inner =

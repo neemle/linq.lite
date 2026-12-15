@@ -62,7 +62,7 @@ internal static class PlanBuilder
         }
 
         var parameters = TypeParameterReader.Read(types);
-        if (parameters is null || !types.All(type => TypeSupport.CanBeNamed(type, model.Compilation)))
+        if (parameters is null || !TypeSupport.CanBeWritten(types, !parameters.Value.IsEmpty, model.Compilation))
         {
             return PlanAttempt.Refuse(RefusalReason.TypeNotNameable, string.Empty);
         }

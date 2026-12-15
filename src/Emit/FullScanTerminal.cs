@@ -12,12 +12,19 @@ internal static class FullScanTerminal
     public static IEnumerable<CsStatement> Closed(ChainShape shape) =>
         Statements(shape, shape.Cut, LastExit.Closed(shape));
 
+    public static IEnumerable<CsStatement> Matching(ChainShape shape) =>
+        Statements(shape, shape.Stages, LastExit.Closed(shape));
+
+    public static IEnumerable<CsStatement> Single(ChainShape shape) =>
+        Statements(shape, shape.Stages, LastExit.Only(shape));
+
     public static IEnumerable<CsStatement> Statements(ChainShape shape, int cut, LastExit exit)
     {
         yield return Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false));
         yield return Cs.Local(shape.Element(cut), Kept, NodeFactory.NullForgiving(NodeFactory.Default()));
         var body = new List<CsStatement>();
         var current = FusedLoop.Between(shape, 0..cut, FusedLoop.Item, false, body);
+        TerminalTest.Refuse(shape, current, body);
         if (exit.Second.Count > 0)
         {
             body.Add(Cs.If(Cs.Id(Found), Cs.Body([.. exit.Second])));

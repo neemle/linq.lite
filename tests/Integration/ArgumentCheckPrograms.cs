@@ -31,12 +31,20 @@ internal static class ArgumentCheckPrograms
         text.AppendLine("try { " + Print(check, Chain(check, nullRoot ? "none" : "a", check.NullLink)) + " }");
         text.AppendLine("catch (ArgumentNullException e) { Console.WriteLine(\"ANE \" + e.GetType().FullName + \" \" + e.ParamName + \" \" + e.Message); }");
         text.AppendLine("Console.WriteLine(\"again\");");
-        text.AppendLine(Print(check, Chain(check, "a", NoNull)));
+        text.AppendLine(Again(check));
         text.AppendLine(check.Generic ? "}\n}\n" + GenericTracing : Tracing);
         return text.ToString();
     }
 
     private const int NoNull = -2;
+
+    private static string Again(ArgumentCheckCase check)
+    {
+        var print = Print(check, Chain(check, "a", NoNull));
+        return check.Method.StartsWith("Single", StringComparison.Ordinal)
+            ? "try { " + print + " }\ncatch (InvalidOperationException e) { Console.WriteLine(\"IOE \" + e.Message); }"
+            : print;
+    }
 
     public static string Chain(ArgumentCheckCase check, string root, int nullLink)
     {

@@ -18,4 +18,12 @@ public enum TerminalEmission
     LastOrDefaultAtEnd,
     LastFullScan,
     LastOrDefaultFullScan,
+    FirstMatch,
+    FirstOrDefaultMatch,
+    LastMatch,
+    LastOrDefaultMatch,
+    SingleElement,
+    SingleOrDefaultElement,
+    SingleMatch,
+    SingleOrDefaultMatch,
 }

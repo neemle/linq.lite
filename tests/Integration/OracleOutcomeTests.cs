@@ -10,9 +10,17 @@ public sealed class OracleOutcomeTests
     private static readonly string[] Reentrant = ["Recursive", "Configuring"];
 
     private static readonly string[] EarlyExits =
-        ["AnyPredicate", "AllPredicate", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault"];
+    [
+        "AnyPredicate", "AllPredicate", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate",
+        "FirstOrDefaultPredicate", "LastPredicate", "LastOrDefaultPredicate", "Single", "SingleOrDefault",
+        "SinglePredicate", "SingleOrDefaultPredicate",
+    ];
 
-    private static readonly string[] NoElementThrowers = ["First", "Last"];
+    private static readonly string[] NoElementThrowers =
+        ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate"];
+
+    private static readonly string[] Singles =
+        ["Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate"];
 
     private static readonly string[] TerminalThrowFamilies = ["Length3", "Length4", "Length5", "Bare"];
 
@@ -77,7 +85,13 @@ public sealed class OracleOutcomeTests
     }
 
     private static bool Fails(Row row, string segment) =>
-        segment.StartsWith('!') && !(NoElementThrowers.Contains(row.Terminal) && segment == Invalid);
+        segment.StartsWith('!')
+        && !(segment == Invalid && (NoElementThrowers.Contains(row.Terminal) || MayFindTwo(row)));
+
+    private static bool MayFindNone(Row row) =>
+        row.Terminal != "First" && NoElementThrowers.Contains(row.Terminal);
+
+    private static bool MayFindTwo(Row row) => Singles.Contains(row.Terminal) && row.Entry is not ("n0" or "n1");
 
     [Fact]
     public void AThrowRowThrowsWhereTheArmedValueReachesTheFirstLambdaAndNeverInAShapeWithoutThatOperator()
@@ -97,12 +111,12 @@ public sealed class OracleOutcomeTests
         var early = EarlyExits.Contains(row.Terminal);
         Assert.True(early || Thrown(row, operatorName, bare), row.Id);
         AssertQuietLater(row);
-        Assert.True(Held(row, operatorName) || bare || !row.Segments.Contains(Invalid), row.Id);
+        Assert.True(Held(row, operatorName) || bare || MayFindTwo(row) || !row.Segments.Contains(Invalid), row.Id);
     }
 
     private static void AssertQuietLater(Row row)
     {
-        if (row.Terminal != "Last")
+        if (row.Terminal != "Last" && !MayFindTwo(row) && !MayFindNone(row))
         {
             Assert.All(row.Segments.Skip(1), segment => Assert.NotEqual(Invalid, segment));
         }
@@ -132,7 +146,8 @@ public sealed class OracleOutcomeTests
         Assert.All(rows.Where(Plain), row => Assert.DoesNotContain(Invalid, row.Segments));
     }
 
-    private static bool Plain(Row row) => !TakesPredicate(row) && !NoElementThrowers.Contains(row.Terminal);
+    private static bool Plain(Row row) =>
+        !TakesPredicate(row) && !NoElementThrowers.Contains(row.Terminal) && !Singles.Contains(row.Terminal);
 
     [Fact]
     public void AnOverflowRowOverflowsOnlyInAShapeThatEndsInASum()

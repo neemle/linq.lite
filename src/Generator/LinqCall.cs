@@ -60,14 +60,14 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
 
     private static TerminalKind? AsPredicateTerminal(IMethodSymbol method)
     {
-        var parameter = method.Parameters[0].Type;
+        var declared = method.OriginalDefinition.Parameters[0].Type;
         var known = TerminalForms.TryPredicate(method.Name, out var kind);
-        if (!known || method.TypeArguments.Length != 1 || !IsFunction(parameter))
+        if (!known || method.TypeArguments.Length != 1 || !IsFunction(declared))
         {
             return null;
         }
 
-        return ((INamedTypeSymbol)parameter).TypeArguments[1].SpecialType == SpecialType.System_Boolean ? kind : null;
+        return ((INamedTypeSymbol)declared).TypeArguments[1].SpecialType == SpecialType.System_Boolean ? kind : null;
     }
 
     private static bool IsFunction(ITypeSymbol type) =>
