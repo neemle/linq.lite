@@ -29,7 +29,11 @@ internal static class TailResult
         {
             case ResultForm.Element:
                 yield return Cs.If(found, Cs.Body(Cs.Return(NodeFactory.NullForgiving(slot))));
-                yield return Failures.Missing(shape);
+                foreach (var missing in Missing(shape))
+                {
+                    yield return missing;
+                }
+
                 break;
             case ResultForm.ElementOrDefault:
                 yield return Cs.Return(slot);
@@ -39,6 +43,11 @@ internal static class TailResult
                 break;
         }
     }
+
+    private static IEnumerable<CsStatement> Missing(ChainShape shape) =>
+        Failures.IsIndexed(shape.Plan.Terminal.Kind)
+            ? IndexFailure.Statements(shape, Cs.Id(TailElementAt.Empty))
+            : [Failures.Missing(shape)];
 
     public static IEnumerable<CsStatement> CheapLength()
     {

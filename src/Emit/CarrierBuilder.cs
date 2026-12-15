@@ -59,6 +59,11 @@ internal static class CarrierBuilder
         }
 
         type = type.Field(Cs.Nullable(shape.Root), ChainShape.SourceFieldName).Internal().End();
+        if (shape.Pushes && shape.Seeks)
+        {
+            type = type.Field(Cs.Type("int"), ChainShape.IndexFieldName).Internal().End();
+        }
+
         for (var stage = 0; stage < shape.Stages; stage++)
         {
             type = type.Field(Cs.Nullable(shape.Delegate(stage)), shape.Field(stage)).Internal().End();

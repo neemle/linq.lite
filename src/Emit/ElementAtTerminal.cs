@@ -8,6 +8,15 @@ internal static class ElementAtTerminal
 {
     public static IEnumerable<CsStatement> Closed(ChainShape shape) => Statements(shape, LastExit.Closed(shape));
 
+    public static IEnumerable<CsStatement> Pushed(ChainShape shape)
+    {
+        var seeked = Cs.Local(Cs.Type("int"), IndexName(shape), NodeFactory.This().Member(ChainShape.IndexFieldName));
+        return [seeked, .. Statements(shape, LastExit.Pushed(shape))];
+    }
+
+    public static IEnumerable<CsStatement> PushedOrScanned(ChainShape shape) =>
+        shape.Cut <= shape.Stages ? Pushed(shape) : HeadPush.PushLoop(shape);
+
     public static string IndexName(ChainShape shape) => shape.Plan.Terminal.Arguments[0].Name;
 
     private static IEnumerable<CsStatement> Statements(ChainShape shape, LastExit exit) =>

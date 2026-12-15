@@ -21,7 +21,10 @@ internal static class TailState
 
         foreach (var argument in shape.Plan.Terminal.Arguments)
         {
-            yield return (TailBuilder.Predicate, Cs.Nullable(TypeText.Parse(argument.TypeText)));
+            if (Held(kind) is { } name)
+            {
+                yield return (name, Cs.Nullable(TypeText.Parse(argument.TypeText)));
+            }
         }
 
         if (kind == TerminalKind.ToList)
@@ -43,9 +46,10 @@ internal static class TailState
             yield return Cs.Statement(Cs.Assign(self.Member(held), Cs.Literal(null)));
         }
 
-        if (TerminalForms.TakesPredicate(kind))
+        if (Held(kind) is { } name)
         {
-            yield return Cs.Statement(Cs.Assign(self.Member(TailBuilder.Predicate), Cs.Literal(null)));
+            var cleared = TerminalForms.TakesPredicate(kind) ? Cs.Literal(null) : NodeFactory.Default();
+            yield return Cs.Statement(Cs.Assign(self.Member(name), cleared));
         }
 
         if (TerminalForms.ReturnsElement(kind))
@@ -58,6 +62,13 @@ internal static class TailState
             yield return Cs.Statement(Cs.Assign(self.Member(Accumulator), NodeFactory.Default()));
         }
     }
+
+    private static string? Held(TerminalKind kind) => TerminalForms.Argument(kind) switch
+    {
+        TerminalArgumentForm.Predicate => TailBuilder.Predicate,
+        TerminalArgumentForm.Value => TailBuilder.Value,
+        _ => null,
+    };
 
     private static bool Matches(TerminalKind kind) =>
         TerminalForms.Only(kind) || (TerminalForms.ReturnsElement(kind) && TerminalForms.TakesPredicate(kind));

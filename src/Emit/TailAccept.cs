@@ -37,6 +37,11 @@ internal static class TailAccept
         { TerminalEmission.SingleOrDefaultElement, Matched },
         { TerminalEmission.SingleMatch, Matched },
         { TerminalEmission.SingleOrDefaultMatch, Matched },
+        { TerminalEmission.ElementAtIndexed, Stopping },
+        { TerminalEmission.ElementAtOrDefaultIndexed, Stopping },
+        { TerminalEmission.ElementAtCounted, Stopping },
+        { TerminalEmission.ElementAtOrDefaultCounted, Stopping },
+        { TerminalEmission.ContainsValue, Contained },
     };
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, int stage, bool last)
@@ -46,6 +51,14 @@ internal static class TailAccept
         if (filtering)
         {
             yield return Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Continue(shape)));
+        }
+
+        if (TailSeek.Owns(shape, stage))
+        {
+            foreach (var counting in TailSeek.Count())
+            {
+                yield return counting;
+            }
         }
 
         var value = filtering ? Cs.Id("item") : call;
@@ -101,6 +114,13 @@ internal static class TailAccept
         CsExpression call,
         CsExpression value) =>
         TailStore.Statements(value);
+
+    private static IEnumerable<CsStatement> Contained(
+        ChainShape shape,
+        int stage,
+        CsExpression call,
+        CsExpression value) =>
+        TailContains.Statements(shape, value);
 
     private static IEnumerable<CsStatement> Matched(
         ChainShape shape,

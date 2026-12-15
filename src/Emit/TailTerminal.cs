@@ -47,6 +47,11 @@ internal static class TailTerminal
             return TailResult.CheapLength();
         }
 
+        if (shape.Seeks)
+        {
+            return TailElementAt.Statements(shape, stage);
+        }
+
         return shape.Plan.Terminal.Kind == TerminalKind.ToList ? Listed(shape, stage) : Accumulated(shape);
     }
 
@@ -76,13 +81,19 @@ internal static class TailTerminal
     private static IEnumerable<CsStatement> Arguments(ChainShape shape)
     {
         var self = NodeFactory.This();
-        foreach (var argument in shape.Plan.Terminal.Arguments)
+        foreach (var argument in shape.CheckedArguments)
         {
             var name = Cs.Id(argument.Name);
             var release = Cs.Statement(self.Member(SourceInterfaces.Release).Call());
             var missing = Cs.Binary(CsOperator.Equal, name, Cs.Literal(null));
             yield return Cs.If(missing, Cs.Body(release, ArgumentChecks.Throw(argument.Name)));
             yield return Cs.Statement(Cs.Assign(self.Member(TailBuilder.Predicate), name));
+        }
+
+        if (TerminalForms.Argument(shape.Plan.Terminal.Kind) == TerminalArgumentForm.Value)
+        {
+            var value = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
+            yield return Cs.Statement(Cs.Assign(self.Member(TailBuilder.Value), value));
         }
     }
 

@@ -16,6 +16,10 @@ internal static class HeadPush
         { TerminalEmission.LastOrDefaultFromEnd, FromEndTerminal.Pushed },
         { TerminalEmission.LastAtEnd, AtEndTerminal.Pushed },
         { TerminalEmission.LastOrDefaultAtEnd, AtEndTerminal.Pushed },
+        { TerminalEmission.ElementAtIndexed, ElementAtTerminal.Pushed },
+        { TerminalEmission.ElementAtOrDefaultIndexed, ElementAtTerminal.Pushed },
+        { TerminalEmission.ElementAtCounted, ElementAtTerminal.PushedOrScanned },
+        { TerminalEmission.ElementAtOrDefaultCounted, ElementAtTerminal.PushedOrScanned },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
@@ -23,7 +27,7 @@ internal static class HeadPush
         var output = shape.SignatureText(shape.Stages);
         var length = shape.Plan.Root == RootKind.List ? "Count" : "Length";
         var source = NodeFactory.NullForgiving(NodeFactory.This().Member(ChainShape.SourceFieldName));
-        return type
+        type = type
             .Method(Cs.Type("void"), SourceInterfaces.Run).Public()
             .Parameter(SourceInterfaces.ConsumerOf(output), Sink)
             .Body([.. Run(shape)]).End()
@@ -31,6 +35,15 @@ internal static class HeadPush
             .Body(Cs.Return(source.Member(length))).End()
             .Method(Cs.Type("void"), SourceInterfaces.Release).Public()
             .Body([.. Release(shape)]).End();
+        return shape.Seeks ? SeekTo(type) : type;
+    }
+
+    private static TypeBuilder<FileBuilder> SeekTo(TypeBuilder<FileBuilder> type)
+    {
+        var stored = Cs.Assign(NodeFactory.This().Member(ChainShape.IndexFieldName), Cs.Id("index"));
+        return type
+            .Method(Cs.Type("void"), SourceInterfaces.Seek).Public().Parameter(Cs.Type("int"), "index")
+            .Body(Cs.Statement(stored)).End();
     }
 
     private static IEnumerable<CsStatement> Release(ChainShape shape)
@@ -89,7 +102,7 @@ internal static class HeadPush
         }
     }
 
-    private static IEnumerable<CsStatement> PushLoop(ChainShape shape)
+    internal static IEnumerable<CsStatement> PushLoop(ChainShape shape)
     {
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);

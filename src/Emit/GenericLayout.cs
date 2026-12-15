@@ -44,7 +44,15 @@ internal static class GenericLayout
     };
 
     private static EquatableArray<TerminalArgument> Arguments(Terminal terminal, string last) =>
-        EquatableArray.From(terminal.Arguments.Select(argument => argument with { TypeText = Func(last, "bool") }));
+        EquatableArray.From(
+            terminal.Arguments.Select(argument => argument with { TypeText = Argument(terminal, last) }));
+
+    private static string Argument(Terminal terminal, string last) => TerminalForms.Argument(terminal.Kind) switch
+    {
+        TerminalArgumentForm.Predicate => Func(last, "bool"),
+        TerminalArgumentForm.Value => last,
+        _ => Int,
+    };
 
     private static ChainShape WhereOnly(ChainPlan plan, List<string> signatures) => new(plan)
     {

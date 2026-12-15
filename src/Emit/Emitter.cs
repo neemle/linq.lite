@@ -74,7 +74,7 @@ public static class Emitter
 
         if (shape.Pushes)
         {
-            foreach (var declaration in SourceInterfaces.Declarations(shape.Stops))
+            foreach (var declaration in SourceInterfaces.Declarations(shape))
             {
                 yield return declaration;
             }

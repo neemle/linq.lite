@@ -12,6 +12,7 @@ internal static class TailBuilder
     private const string Sink = "_sink";
 
     public const string Predicate = "_predicate";
+    public const string Value = "_value";
     public const string Result = "_result";
 
     public static string Name(int stage) => "Tail" + stage;
@@ -72,9 +73,11 @@ internal static class TailBuilder
         int stage,
         bool last,
         string output) =>
-        last
-            ? TailState.Fields(shape, output)
-            : [(Sink, Cs.Nullable(SourceInterfaces.ConsumerOf(output))), .. TailKeep.Fields(shape, stage)];
+        (last ? TailState.Fields(shape, output) : Intermediate(shape, stage, output))
+            .Concat(TailSeek.Fields(shape, stage));
+
+    private static IEnumerable<(string Name, CsType Type)> Intermediate(ChainShape shape, int stage, string output) =>
+        [(Sink, Cs.Nullable(SourceInterfaces.ConsumerOf(output))), .. TailKeep.Fields(shape, stage)];
 
     private static TypeBuilder<FileBuilder> AddSource(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
@@ -91,13 +94,18 @@ internal static class TailBuilder
                 null,
                 Cs.Body(Cs.Statement(Cs.Id("Free").Call()))),
         };
-        return type
+        type = type
             .Method(Cs.Type("void"), SourceInterfaces.Run).Public()
             .Parameter(SourceInterfaces.ConsumerOf(output), "sink")
             .Body([.. run]).End()
             .Method(Cs.Type("int"), SourceInterfaces.Length).Public()
             .Body(Cs.Return(up.Member(SourceInterfaces.Length).Call())).End();
+        return shape.Seeks ? SeekThrough(type, shape, stage) : type;
     }
+
+    private static TypeBuilder<FileBuilder> SeekThrough(TypeBuilder<FileBuilder> type, ChainShape shape, int stage) =>
+        type.Method(Cs.Type("void"), SourceInterfaces.Seek).Public().Parameter(Cs.Type("int"), "index")
+            .Body(TailSeek.Store(shape, stage, Cs.Id("index"))).End();
 
     private static IEnumerable<CsStatement> Free(ChainShape shape, int stage, bool last)
     {
