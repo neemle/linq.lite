@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -72,9 +73,10 @@ public static class Emitter
             yield return TerminalInterface.Declaration(shape);
         }
 
-        if (shape.Steps)
+        IReadOnlyList<ChainShape> carriers = shape.Carriers.Count > 0 ? shape.Carriers : [shape];
+        foreach (var step in carriers.Where(carrier => carrier.Steps))
         {
-            yield return StepInterface.Declaration(shape);
+            yield return StepInterface.Declaration(step);
         }
 
         if (shape.Pushes)
@@ -90,7 +92,11 @@ public static class Emitter
             yield return CarrierBuilder.Build(shape.Prefix);
         }
 
-        yield return CarrierBuilder.Build(shape);
+        foreach (var carrier in carriers)
+        {
+            yield return CarrierBuilder.Build(carrier);
+        }
+
         foreach (var stage in shape.Pushes ? shape.TailStages : [])
         {
             yield return TailBuilder.Build(shape, stage);

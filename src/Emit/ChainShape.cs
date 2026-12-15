@@ -58,7 +58,15 @@ internal sealed class ChainShape
 
     public int SelectStage { get; init; } = -1;
 
+    public ChainShape? Next { get; init; }
+
+    public IReadOnlyList<ChainShape> Carriers { get; init; } = [];
+
     public IEnumerable<int> HeldWheres => StepInterface.Held(this);
+
+    public ChainShape CarrierOf(int stage) => Prefix is not null && stage < Prefix.Stages
+        ? Prefix
+        : Carriers.LastOrDefault(carrier => carrier.SelectStage <= stage) ?? this;
 
     public int StageCount { get; init; } = -1;
 

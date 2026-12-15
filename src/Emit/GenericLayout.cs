@@ -42,7 +42,9 @@ internal static class GenericLayout
     private static bool Pushes(ChainPlan plan)
     {
         var first = Array.FindIndex(plan.Stages.ToArray(), stage => stage.Operator == OperatorKind.Select);
-        return first >= 0 && plan.Stages.Skip(first + 1).Any(stage => stage.Operator == OperatorKind.Select);
+        return plan.Terminal.Kind != TerminalKind.Contains
+            && first >= 0
+            && plan.Stages.Skip(first + 1).Any(stage => stage.Operator == OperatorKind.Select);
     }
 
     private static Terminal Terminal(Terminal terminal, string last) => terminal with
@@ -85,7 +87,11 @@ internal static class GenericLayout
             };
         }
 
-        return new ChainShape(plan)
+        return pushes ? Pushing(plan, signatures, prefix, first) : Carried(plan, signatures, prefix);
+    }
+
+    private static ChainShape Pushing(ChainPlan plan, List<string> signatures, ChainShape? prefix, int first) =>
+        new(plan)
         {
             Parameters = [Parameter(0), Parameter(1)],
             Implemented = [Parameter(1)],
@@ -93,11 +99,41 @@ internal static class GenericLayout
             Prefix = prefix,
             ThroughInterface = true,
             PerSite = true,
-            Pushes = pushes,
-            Steps = !pushes && plan.Stages.Skip(first + 1).Any(),
+            Pushes = true,
             SelectStage = first,
-            StageCount = pushes ? first + 1 : -1,
+            StageCount = first + 1,
         };
+
+    private static ChainShape Carried(ChainPlan plan, List<string> signatures, ChainShape? prefix)
+    {
+        var selects = Enumerable.Range(0, plan.Stages.Length)
+            .Where(stage => plan.Stages[stage].Operator == OperatorKind.Select)
+            .ToArray();
+        var carriers = new List<ChainShape>();
+        ChainShape? next = null;
+        for (var level = selects.Length; level >= 1; level--)
+        {
+            var last = level == selects.Length;
+            var end = last ? plan.Stages.Length : selects[level];
+            next = new ChainShape(plan)
+            {
+                Parameters = [.. Enumerable.Range(0, level + 1).Select(Parameter)],
+                Implemented = [Parameter(level)],
+                Signatures = signatures,
+                Prefix = prefix,
+                ThroughInterface = last,
+                PerSite = true,
+                Level = level,
+                SelectStage = selects[level - 1],
+                Steps = next is not null || end > selects[level - 1] + 1,
+                Next = next,
+                StageCount = last ? -1 : end,
+                Carriers = carriers,
+            };
+            carriers.Insert(0, next);
+        }
+
+        return carriers[^1];
     }
 
     private static string Parameter(int index) => "T" + index;

@@ -45,17 +45,23 @@ internal static class StageBuilder
             return Tail(shape, stage, argument);
         }
 
-        if (shape.HeldWheres.Contains(stage))
+        var carrier = shape.CarrierOf(stage);
+        if (carrier.HeldWheres.Contains(stage))
         {
-            return StepInterface.Interceptor(shape, stage, argument);
+            return StepInterface.Interceptor(carrier, stage, argument);
+        }
+
+        if (carrier.Level > 1 && carrier.SelectStage == stage)
+        {
+            return StepInterface.Chained(shape.Carriers[carrier.Level - 2], stage, argument);
         }
 
         if (shape.Prefix is { } prefix && stage > 0 && stage == prefix.Stages)
         {
-            return Conversion(shape, prefix, stage, argument);
+            return Conversion(carrier, prefix, stage, argument);
         }
 
-        return stage == 0 ? First(shape.Owner(stage), argument) : Later(shape, stage, argument);
+        return stage == 0 ? First(carrier, argument) : Later(shape, stage, argument);
     }
 
     private static IEnumerable<CsStatement> Tail(ChainShape shape, int stage, string argument)
@@ -133,7 +139,7 @@ internal static class StageBuilder
         yield return Cs.Return(chain);
     }
 
-    private static IEnumerable<CsStatement> Acquire(ChainShape shape)
+    public static IEnumerable<CsStatement> Acquire(ChainShape shape)
     {
         var created = NodeFactory.New(shape.Carrier);
         yield return Cs.Local(shape.Carrier, Chain, Cs.Binary(CsOperator.Coalesce, shape.FreeSlot, created));
