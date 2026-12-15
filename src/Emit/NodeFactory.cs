@@ -65,5 +65,6 @@ internal static class NodeFactory
         new(name, new Values<CsNode>([.. types]));
 
     public static CsNamespace Namespace(string name, IEnumerable<string> imports, params CsTypeDeclaration[] types) =>
-        new(name, new Values<CsNode>([.. imports.Select(import => (CsNode)new CsUsing("global::" + import)), .. types]));
+        new(name, new Values<CsNode>(
+            [.. imports.Select(import => (CsNode)new CsUsing("global::" + import)), .. types]));
 }
