@@ -105,7 +105,9 @@ internal static class ListBuilderMembers
             .End();
     }
 
-    public static TypeBuilder<TypeBuilder<FileBuilder>> Dispose(TypeBuilder<TypeBuilder<FileBuilder>> type, CsType item)
+    public static TypeBuilder<TypeBuilder<FileBuilder>> Dispose(
+        TypeBuilder<TypeBuilder<FileBuilder>> type,
+        CsType item)
     {
         var count = ListBuilderNames.This(ListBuilderNames.Count);
         var segment = Cs.Id(Segment);
@@ -152,9 +154,12 @@ internal static class ListBuilderMembers
             new Values<CsExpression>([Cs.PostIncrement(index)]),
             Cs.Body(
                 Cs.Var(Segment, NodeFactory.Index(segments, index)),
-                Cs.Statement(NodeFactory.New(ListBuilderNames.SpanOf(item), segment).Member("CopyTo").Call(destination)),
+                Cs.Statement(Whole(item, segment).Member("CopyTo").Call(destination)),
                 Cs.Statement(Cs.Assign(destination, destination.Member("Slice").Call(segment.Member("Length"))))));
     }
+
+    private static CsExpression Whole(CsType item, CsExpression segment) =>
+        NodeFactory.New(ListBuilderNames.SpanOf(item), segment);
 
     private static CsType SegmentSpan(CsType item) =>
         ListBuilderNames.SpanOf(Cs.Array(item, 1));
