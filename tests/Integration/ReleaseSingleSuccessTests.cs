@@ -53,7 +53,9 @@ public sealed class ReleaseSingleSuccessTests
         Assert.Equal(Outcomes(classic.Output), Outcomes(generated.Output));
         Assert.All(
             shapes,
-            shape => Assert.Contains(lines, line => line.StartsWith(shape.Name + " warm ok ", StringComparison.Ordinal)));
+            shape => Assert.Contains(
+                lines,
+                line => line.StartsWith(shape.Name + " warm ok ", StringComparison.Ordinal)));
         var carriers = lines.Where(line => line.StartsWith("~CARRIERS", StringComparison.Ordinal)).ToArray();
         Assert.Equal(shapes.Length, carriers.Length);
         Assert.All(carriers, line => Assert.NotEqual("0", line.Split(' ')[2]));

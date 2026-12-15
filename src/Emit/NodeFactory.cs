@@ -53,14 +53,17 @@ internal static class NodeFactory
     public static CsMethod ExplicitInterfaceMethod(CsType returnType, string name, CsType implemented, params CsStatement[] body) =>
         new(returnType, name) { ExplicitInterface = implemented, Body = Cs.Body(body) };
 
-    public static CsDocument Document(CsLanguageVersion version, string header, IEnumerable<string> usings, params CsNamespace[] namespaces) =>
+    public static CsDocument Document(CsLanguageVersion version, string header, params CsNamespace[] namespaces) =>
         new(version)
         {
             Header = header,
             NullableContext = NullableMode.Enable,
-            Items = new Values<CsNode>([.. usings.Select(name => (CsNode)new CsUsing(name)), .. namespaces]),
+            Items = new Values<CsNode>([.. namespaces]),
         };
 
     public static CsNamespace Namespace(string name, params CsTypeDeclaration[] types) =>
         new(name, new Values<CsNode>([.. types]));
+
+    public static CsNamespace Namespace(string name, IEnumerable<string> imports, params CsTypeDeclaration[] types) =>
+        new(name, new Values<CsNode>([.. imports.Select(import => (CsNode)new CsUsing("global::" + import)), .. types]));
 }

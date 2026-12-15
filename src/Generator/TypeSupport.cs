@@ -6,20 +6,32 @@ namespace LinqLite.Generator;
 
 internal static class TypeSupport
 {
-    public static bool CanBeWritten(IReadOnlyList<ITypeSymbol> types, bool generic, Compilation compilation) =>
-        types.All(type => CanBeNamed(type, compilation)) && (generic || !types.Any(NamesObsolete));
+    private const string Obsolete = "System.ObsoleteAttribute";
 
-    private static bool NamesObsolete(ITypeSymbol type) => type switch
+    private const string Experimental = "System.Diagnostics.CodeAnalysis.ExperimentalAttribute";
+
+    public static bool CanBeWritten(IReadOnlyList<ITypeSymbol> types, bool generic, Compilation compilation) =>
+        types.All(type => CanBeNamed(type, compilation))
+        && (generic || !types.Any(type => NamesDiagnosed(type, compilation)));
+
+    private static bool NamesDiagnosed(ITypeSymbol type, Compilation compilation) => type switch
     {
-        IArrayTypeSymbol array => NamesObsolete(array.ElementType),
-        INamedTypeSymbol named => named.GetAttributes().Any(IsObsolete)
-            || named.TypeArguments.Any(NamesObsolete)
-            || (named.ContainingType is not null && NamesObsolete(named.ContainingType)),
+        IArrayTypeSymbol array => NamesDiagnosed(array.ElementType, compilation),
+        INamedTypeSymbol named => named.GetAttributes().Any(a => Is(a, Obsolete) || Is(a, Experimental))
+            || FromExperimentalAssembly(named, compilation)
+            || named.TypeArguments.Any(argument => NamesDiagnosed(argument, compilation))
+            || (named.ContainingType is not null && NamesDiagnosed(named.ContainingType, compilation)),
         _ => false,
     };
 
-    private static bool IsObsolete(AttributeData attribute) =>
-        attribute.AttributeClass?.ToDisplayString() == "System.ObsoleteAttribute";
+    private static bool FromExperimentalAssembly(INamedTypeSymbol type, Compilation compilation) =>
+        !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly)
+        && type.ContainingAssembly.GetAttributes()
+            .Concat(type.ContainingModule.GetAttributes())
+            .Any(attribute => Is(attribute, Experimental));
+
+    private static bool Is(AttributeData attribute, string name) =>
+        attribute.AttributeClass?.ToDisplayString() == name;
 
     private static bool CanBeNamed(ITypeSymbol type, Compilation compilation)
     {

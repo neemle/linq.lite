@@ -54,10 +54,10 @@ public static class Emitter
         NodeFactory.Document(
             Version,
             Header,
-            ["System", "System.Collections", "System.Collections.Generic", "System.Runtime.CompilerServices"],
             NodeFactory.Namespace(LocationAttribute.Namespace, LocationAttribute.Declaration()),
             NodeFactory.Namespace(
                 GeneratedNamespace,
+                ["System", "System.Collections", "System.Collections.Generic", "System.Runtime.CompilerServices"],
                 [
                     .. Types(shape),
                     .. SiteBuilder.Holders(shape, sites.Count),
