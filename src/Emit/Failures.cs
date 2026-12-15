@@ -20,9 +20,10 @@ internal static class Failures
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
         var kind = shape.Plan.Terminal.Kind;
-        var missing = TerminalForms.Result(kind) == ResultForm.Element;
+        var missing = TerminalForms.Result(kind) == ResultForm.Element && !IsIndexed(kind);
         var second = TerminalForms.Only(kind);
-        if (!missing && !second)
+        var empty = IndexFailure.Declares(shape);
+        if (!missing && !second && !empty)
         {
             yield break;
         }
@@ -38,11 +39,13 @@ internal static class Failures
             type = Factory(type, shape, SecondName(shape), Two());
         }
 
-        yield return type.End().Build().Types[0];
+        yield return (empty ? IndexFailure.AddTo(type) : type).End().Build().Types[0];
     }
 
-    private static CsStatement Thrown(string factory) =>
+    internal static CsStatement Thrown(string factory) =>
         Cs.Throw(Cs.Id(ClassName).Member(factory).Call());
+
+    internal static bool IsIndexed(TerminalKind kind) => TerminalForms.Argument(kind) == TerminalArgumentForm.Index;
 
     private static string MissingName(ChainShape shape) =>
         TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind) ? "NoMatch" : "NoElements";

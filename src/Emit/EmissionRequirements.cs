@@ -50,6 +50,23 @@ public static class EmissionRequirements
             TerminalEmission.SingleOrDefaultMatch,
             EmissionRequirement.PredicateArgument | EmissionRequirement.NullableLastElementResult
         },
+        {
+            TerminalEmission.ElementAtIndexed,
+            EmissionRequirement.IndexArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.ElementAtOrDefaultIndexed,
+            EmissionRequirement.IndexArgument | EmissionRequirement.NullableLastElementResult
+        },
+        {
+            TerminalEmission.ElementAtCounted,
+            EmissionRequirement.IndexArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.ElementAtOrDefaultCounted,
+            EmissionRequirement.IndexArgument | EmissionRequirement.NullableLastElementResult
+        },
+        { TerminalEmission.ContainsValue, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =
@@ -60,6 +77,8 @@ public static class EmissionRequirements
         (EmissionRequirement.IntLastElement, plan => IsInt(LastElement(plan))),
         (EmissionRequirement.LastElementResult, plan => plan.Terminal.ResultType == LastElement(plan)),
         (EmissionRequirement.NullableLastElementResult, plan => IsLastOrNullable(plan.Terminal.ResultType, plan)),
+        (EmissionRequirement.IndexArgument, plan => IsIndex(plan.Terminal.Arguments)),
+        (EmissionRequirement.ValueArgument, plan => IsValue(plan.Terminal.Arguments, LastElement(plan))),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>
@@ -73,6 +92,12 @@ public static class EmissionRequirements
 
     private static bool IsLastOrNullable(string result, ChainPlan plan) =>
         result == LastElement(plan) || result == LastElement(plan) + "?";
+
+    private static bool IsIndex(EquatableArray<TerminalArgument> arguments) =>
+        arguments.Length == 1 && IsInt(arguments[0].TypeText);
+
+    private static bool IsValue(EquatableArray<TerminalArgument> arguments, string last) =>
+        arguments.Length == 1 && TypeText.RunTimeType(arguments[0].TypeText) == TypeText.RunTimeType(last);
 
     private static bool IsBool(string type) => type is "bool" or "global::System.Boolean";
 

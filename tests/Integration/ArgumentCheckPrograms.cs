@@ -60,9 +60,20 @@ internal static class ArgumentCheckPrograms
             var terminalNull = nullLink == check.Links || (check.AlsoNullTerminal && nullLink != NoNull);
             text.Append(Argument(check, check.Links, terminalNull ? check.Links : NoNull));
         }
+        else
+        {
+            text.Append(ValueArgument(check));
+        }
 
         return text.Append(')').ToString();
     }
+
+    private static string ValueArgument(ArgumentCheckCase check) => check.Method switch
+    {
+        "ElementAt" or "ElementAtOrDefault" => "0",
+        "Contains" => "default!",
+        _ => string.Empty,
+    };
 
     private static string Argument(ArgumentCheckCase check, int link, int nullLink)
     {

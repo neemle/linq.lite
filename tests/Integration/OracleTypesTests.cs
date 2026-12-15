@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using LinqLite.Oracle;
 using Xunit;
 
@@ -51,13 +52,22 @@ public sealed class OracleTypesTests
     }
 
     [Fact]
-    public void TheStructWithTheTracingEqualityIsNeverComparedByAnyChainOfTheTable()
+    public void TheStructWithTheTracingEqualityIsComparedOnlyByTheChainsOfContainsThatEndOnIt()
     {
         var tracked = OracleRecords.Off.Where(pair => pair.Key.Contains("Tracked", StringComparison.Ordinal)).ToList();
 
         Assert.NotEmpty(tracked);
-        Assert.All(tracked, pair => Assert.DoesNotMatch(@"\b(Eq|EqObject|Hash)\b", pair.Value.Split('\t')[2]));
+        var compared = tracked.Where(pair => IsContains(pair.Key) && EndsOnTracked(pair.Key)).ToList();
+        Assert.Contains(compared, pair => Compares(pair.Value));
+        Assert.All(tracked.Except(compared), pair => Assert.False(Compares(pair.Value), pair.Key));
     }
+
+    private static bool Compares(string record) =>
+        Regex.IsMatch(record.Split('\t')[2], @"\b(Eq|EqObject|Hash)\b");
+
+    private static bool IsContains(string id) => id.Split('.')[^2] == "Contains";
+
+    private static bool EndsOnTracked(string id) => id.Split('.')[2].EndsWith("Tracked", StringComparison.Ordinal);
 
     [Fact]
     public void TheCycleChainsChangeTheElementTypeAtEverySelectAndSumOnlyEndsOnInt()

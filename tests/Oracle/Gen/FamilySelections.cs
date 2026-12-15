@@ -34,6 +34,11 @@ internal static class FamilySelections
         ([OperatorKind.Select], TerminalKind.Single),
         ([OperatorKind.Select, OperatorKind.Where], TerminalKind.LastPredicate),
         ([OperatorKind.Select, OperatorKind.Where], TerminalKind.Single),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.ElementAt),
+        ([OperatorKind.Select], TerminalKind.ElementAtOrDefault),
+        ([OperatorKind.Select, OperatorKind.Where], TerminalKind.ElementAt),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.Contains),
+        ([OperatorKind.Select, OperatorKind.Where], TerminalKind.Contains),
     ];
 
     private static readonly (OperatorKind[] Operators, TerminalKind Terminal)[] Inner =
@@ -51,7 +56,7 @@ internal static class FamilySelections
             Derived(ChainFamily.Length3, Space(3, table)),
             Derived(ChainFamily.Length4, Space(4, table)),
             Derived(ChainFamily.Length5, Space(5, table)),
-            Fixed(ChainFamily.Bare, Space(0, table)),
+            Fixed(ChainFamily.Bare, Bare(table)),
             Derived(ChainFamily.Typed, Typed(distinct)),
             Derived(ChainFamily.Cycle, Cycle(distinct)),
             Fixed(ChainFamily.Distinct, OutsideShapes.Distinct()),
@@ -79,6 +84,9 @@ internal static class FamilySelections
 
     private static FamilySelection Fixed(ChainFamily family, IReadOnlyList<Shape> space) =>
         new(family, space.Count, space, false);
+
+    private static IReadOnlyList<Shape> Bare(IReadOnlyList<Shape> table) =>
+        [.. Space(0, table).Where(shape => shape.Terminal != TerminalKind.Contains)];
 
     private static List<Shape> Typed(IReadOnlyList<Shape> table) =>
     [

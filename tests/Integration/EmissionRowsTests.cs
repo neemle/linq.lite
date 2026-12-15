@@ -109,9 +109,7 @@ public sealed class EmissionRowsTests
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
             var method = TerminalForms.Method(terminal);
-            var found = TerminalForms.TakesPredicate(terminal)
-                ? TerminalForms.TryPredicate(method, out var kind)
-                : TerminalForms.TryPlain(method, out kind);
+            var found = TerminalForms.TryForm(TerminalForms.Argument(terminal), method, out var kind);
 
             Assert.True(found);
             Assert.Equal(terminal, kind);
@@ -166,7 +164,8 @@ public sealed class EmissionRowsTests
 
     private static ChainPlan Break(ChainPlan plan, EmissionRequirement flag) => flag switch
     {
-        EmissionRequirement.PredicateArgument => plan with { Terminal = plan.Terminal with { Arguments = [] } },
+        EmissionRequirement.PredicateArgument or EmissionRequirement.IndexArgument
+            or EmissionRequirement.ValueArgument => plan with { Terminal = plan.Terminal with { Arguments = [] } },
         EmissionRequirement.IntResult or EmissionRequirement.BoolResult =>
             plan with { Terminal = plan.Terminal with { ResultType = "string" } },
         EmissionRequirement.IntLastElement => WithLastElement(plan, "long"),

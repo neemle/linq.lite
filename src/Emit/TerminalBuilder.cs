@@ -37,6 +37,11 @@ internal static class TerminalBuilder
         { TerminalEmission.SingleOrDefaultElement, FullScanTerminal.Single },
         { TerminalEmission.SingleMatch, FullScanTerminal.Single },
         { TerminalEmission.SingleOrDefaultMatch, FullScanTerminal.Single },
+        { TerminalEmission.ElementAtIndexed, ElementAtTerminal.Closed },
+        { TerminalEmission.ElementAtOrDefaultIndexed, ElementAtTerminal.Closed },
+        { TerminalEmission.ElementAtCounted, ElementAtTerminal.Closed },
+        { TerminalEmission.ElementAtOrDefaultCounted, ElementAtTerminal.Closed },
+        { TerminalEmission.ContainsValue, EarlyExitTerminal.Statements },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
@@ -62,7 +67,7 @@ internal static class TerminalBuilder
         var terminal = shape.Plan.Terminal;
         var method = type
             .Method(TypeText.Parse(terminal.ResultType), name).Public().Static()
-            .Parameter(shape.Sequence(shape.TerminalIndex), "source", "this");
+            .Parameter(shape.TerminalSequence, "source", "this");
         foreach (var argument in terminal.Arguments)
         {
             method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);
@@ -92,7 +97,7 @@ internal static class TerminalBuilder
     {
         var chain = Cs.Id(Chain);
         yield return Cs.Local(shape.Carrier, Chain, carrier);
-        foreach (var argument in shape.Plan.Terminal.Arguments)
+        foreach (var argument in shape.CheckedArguments)
         {
             yield return ArgumentChecks.Releasing(shape, chain, argument.Name);
         }

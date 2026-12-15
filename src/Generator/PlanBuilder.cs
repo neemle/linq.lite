@@ -55,7 +55,7 @@ internal static class PlanBuilder
             stages.Add(new Stage(op, TypeFormat.Text(call.Method.Parameters[0].Type), element, location));
         }
 
-        var terminal = Terminal(model, walk, element, cancellationToken, out var refusal);
+        var terminal = Terminal(model, walk, types, cancellationToken, out var refusal);
         if (terminal is null)
         {
             return refusal!;
@@ -86,7 +86,12 @@ internal static class PlanBuilder
     private static string FailingLink(ChainWalk walk, int index) =>
         index >= 0 && index < walk.Links.Length ? LinkName.Of(walk.Links[index]) : string.Empty;
 
-    private static Terminal? Terminal(SemanticModel model, ChainWalk walk, string element, CancellationToken cancellationToken, out PlanAttempt? refusal)
+    private static Terminal? Terminal(
+        SemanticModel model,
+        ChainWalk walk,
+        List<ITypeSymbol> types,
+        CancellationToken cancellationToken,
+        out PlanAttempt? refusal)
     {
         var last = walk.Links[^1];
         var name = LinkName.Of(last);
@@ -106,14 +111,31 @@ internal static class PlanBuilder
             return null;
         }
 
-        var input = call.Method.IsGenericMethod ? TypeFormat.Text(call.Method.TypeArguments[0]) : "int";
-        if (input != element)
+        var bound = call.Method.IsGenericMethod ? call.Method.TypeArguments[0] : null;
+        if (!Fits(model.Compilation, kind, bound, types[^1]))
         {
             refusal = PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
             return null;
         }
 
+        if (bound is not null && TerminalForms.Argument(kind) == TerminalArgumentForm.Value)
+        {
+            types.Add(bound);
+        }
+
         return new Terminal(kind, TypeFormat.Text(call.Method.ReturnType), location, Arguments(call.Method));
+    }
+
+    private static bool Fits(Compilation compilation, TerminalKind kind, ITypeSymbol? bound, ITypeSymbol last)
+    {
+        if (bound is null)
+        {
+            return TypeFormat.Text(last) == "int";
+        }
+
+        return TerminalForms.Argument(kind) == TerminalArgumentForm.Value
+            ? compilation.ClassifyCommonConversion(bound, last).IsIdentity
+            : TypeFormat.Text(bound) == TypeFormat.Text(last);
     }
 
     private static EquatableArray<TerminalArgument> Arguments(IMethodSymbol method) => EquatableArray.From(

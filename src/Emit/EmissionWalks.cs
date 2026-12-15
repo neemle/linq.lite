@@ -39,6 +39,11 @@ internal static class EmissionWalks
         { TerminalEmission.SingleOrDefaultElement, Matched },
         { TerminalEmission.SingleMatch, Matched },
         { TerminalEmission.SingleOrDefaultMatch, Matched },
+        { TerminalEmission.ElementAtIndexed, Endpoint },
+        { TerminalEmission.ElementAtOrDefaultIndexed, Endpoint },
+        { TerminalEmission.ElementAtCounted, Stopped },
+        { TerminalEmission.ElementAtOrDefaultCounted, Stopped },
+        { TerminalEmission.ContainsValue, Looped },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>

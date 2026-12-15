@@ -10,8 +10,17 @@ internal static class TerminalTest
     {
         foreach (var argument in shape.Plan.Terminal.Arguments)
         {
-            var accepted = Cs.Id(argument.Name).Call(Cs.Id(current));
+            var accepted = Accepts(shape, argument, Cs.Id(current));
             body.Add(Cs.If(Cs.Unary(CsOperator.Not, accepted), Cs.Body(Cs.Continue())));
         }
     }
+
+    public static CsExpression Comparison(TerminalArgument argument, CsExpression element, CsExpression value) =>
+        NodeFactory.TypeReference(Cs.Generic("EqualityComparer", TypeText.Parse(argument.TypeText)))
+            .Member("Default").Member("Equals").Call(element, value);
+
+    private static CsExpression Accepts(ChainShape shape, TerminalArgument argument, CsExpression current) =>
+        TerminalForms.Argument(shape.Plan.Terminal.Kind) == TerminalArgumentForm.Value
+            ? Comparison(argument, current, Cs.Id(argument.Name))
+            : Cs.Id(argument.Name).Call(current);
 }

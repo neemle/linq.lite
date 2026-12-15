@@ -14,6 +14,7 @@ public sealed class OracleBreadthTests
             "Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate", "Any", "First",
             "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate", "LastPredicate",
             "LastOrDefaultPredicate", "Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate",
+            "ElementAt", "ElementAtOrDefault", "Contains",
         ];
 
     private static string Method(string terminal) =>
@@ -44,7 +45,8 @@ public sealed class OracleBreadthTests
         "Select.Where.Select.FirstOrDefaultPredicate", "Select.Where.Select.LastPredicate",
         "Select.Where.Select.LastOrDefaultPredicate", "Select.Where.Select.Single",
         "Select.Where.Select.SingleOrDefault", "Select.Where.Select.SinglePredicate",
-        "Select.Where.Select.SingleOrDefaultPredicate",
+        "Select.Where.Select.SingleOrDefaultPredicate", "Select.Where.Select.ElementAt",
+        "Select.Where.Select.ElementAtOrDefault", "Select.Where.Select.Contains",
     ];
 
     private static IEnumerable<string> ShapesOf(string family) => Program.Source
@@ -62,7 +64,7 @@ public sealed class OracleBreadthTests
         var table = ChainWalk.TableShapes();
         var three = OracleSpaces.Length(3, table).Count;
         var four = OracleSpaces.Length(4, table).Count;
-        var bare = 2 * Enum.GetValues<TerminalKind>().Length;
+        var bare = 2 * (Enum.GetValues<TerminalKind>().Length - 1);
         Assert.Contains("mode: Length3 all " + three + " of " + three + " (exhaustive)", Program.Modes);
         Assert.Contains("mode: Length4 all " + four + " of " + four + " (exhaustive)", Program.Modes);
         Assert.Contains("mode: Bare all " + bare + " of " + bare + " (fixed set)", Program.Modes);
@@ -104,7 +106,7 @@ public sealed class OracleBreadthTests
     [Fact]
     public void ABareTerminalOverAnArrayOrAListIsExpectedRefusedAtItsOwnLinkWithTheTableReason()
     {
-        foreach (var terminal in Terminals)
+        foreach (var terminal in Terminals.Where(terminal => terminal != "Contains"))
         {
             var chains = 2 * Terminals.Count(other => Method(other) == Method(terminal));
             var line = "LinkOutsideUnitTable " + Method(terminal) + " " + Method(terminal) + " " + chains;
@@ -150,7 +152,10 @@ public sealed class OracleBreadthTests
     {
         var output = new StringWriter();
 
-        var code = Cli.Run([Path.Combine(Path.GetTempPath(), "linqlite-never-written.cs")], output, ["n2", "n5"]);
+        var code = Cli.Run(
+            [Path.Combine(Path.GetTempPath(), "linqlite-never-written.cs")],
+            output,
+            ["n2", "n5", "repeated"]);
 
         Assert.Equal(1, code);
         Assert.Matches(

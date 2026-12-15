@@ -7,14 +7,18 @@ public sealed class OracleOutcomeTests
 {
     private const string Invalid = "!System.InvalidOperationException";
 
+    private const string OutOfRange = "!System.ArgumentOutOfRangeException(index)";
+
     private static readonly string[] Reentrant = ["Recursive", "Configuring"];
 
     private static readonly string[] EarlyExits =
     [
         "AnyPredicate", "AllPredicate", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate",
         "FirstOrDefaultPredicate", "LastPredicate", "LastOrDefaultPredicate", "Single", "SingleOrDefault",
-        "SinglePredicate", "SingleOrDefaultPredicate",
+        "SinglePredicate", "SingleOrDefaultPredicate", "ElementAt", "ElementAtOrDefault", "Contains",
     ];
+
+    private static readonly string[] SweptKinds = ["ElementAt", "ElementAtOrDefault", "Contains"];
 
     private static readonly string[] NoElementThrowers =
         ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate"];
@@ -34,7 +38,8 @@ public sealed class OracleOutcomeTests
         string[] Segments,
         string Calls,
         string Id,
-        string[] Inner);
+        string[] Inner,
+        bool Swept = false);
 
     private static IEnumerable<Row> Rows() => OracleRecords.Off
         .Where(pair => pair.Key.Split('.')[1] is "Array" or "List")
@@ -48,8 +53,10 @@ public sealed class OracleOutcomeTests
         var rounds = parts[0] is "Twice" or "Recursive" or "Configuring" ? 2 : 1;
         var operators = outer.SkipLast(1).Where(part => part is "Where" or "Select").ToArray();
         var inner = parts.SkipWhile(part => part != "around").Where(part => part is "Where" or "Select").ToArray();
-        var segments = fields[1].Split('|').Take(rounds).ToArray();
-        return new Row(parts[0], parts[^1], outer[^1], operators, segments, fields[2], id, inner);
+        var swept = SweptKinds.Contains(outer[^1]) && rounds == 1 && parts[0] != "Nested";
+        var segments = fields[1].Split('|').Take(swept ? int.MaxValue : rounds).ToArray();
+        var calls = swept ? string.Join(' ', fields[2].Split(' ').Where(call => call != "#")) : fields[2];
+        return new Row(parts[0], parts[^1], outer[^1], operators, segments, calls, id, inner, swept);
     }
 
     private static string Expected(Row row, string name) => name switch
@@ -86,7 +93,8 @@ public sealed class OracleOutcomeTests
 
     private static bool Fails(Row row, string segment) =>
         segment.StartsWith('!')
-        && !(segment == Invalid && (NoElementThrowers.Contains(row.Terminal) || MayFindTwo(row)));
+        && !(segment == Invalid && (NoElementThrowers.Contains(row.Terminal) || MayFindTwo(row)))
+        && !(segment == OutOfRange && row.Terminal == "ElementAt");
 
     private static bool MayFindNone(Row row) =>
         row.Terminal != "First" && NoElementThrowers.Contains(row.Terminal);
@@ -116,7 +124,7 @@ public sealed class OracleOutcomeTests
 
     private static void AssertQuietLater(Row row)
     {
-        if (row.Terminal != "Last" && !MayFindTwo(row) && !MayFindNone(row))
+        if (row.Terminal != "Last" && !row.Swept && !MayFindTwo(row) && !MayFindNone(row))
         {
             Assert.All(row.Segments.Skip(1), segment => Assert.NotEqual(Invalid, segment));
         }

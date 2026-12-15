@@ -21,16 +21,21 @@ internal static class Scenarios
         return Head(name, chain) + "        try\n        {\n"
             + "            " + ChainText.RootType(chain) + " source = " + ChainText.Root(chain) + ";\n"
             + "            var before = Trace.Snapshot(source);\n"
-            + "            var result = " + ChainText.Expression(chain) + ";\n"
-            + "            return Trace.Record(" + id + ", Trace.Show(result) + Trace.Guard(source, result, before));\n"
+            + Finish(chain, id)
             + Catch(id);
     }
+
+    private static string Finish(ChainSpec chain, string id) =>
+        ArgumentSweep.Applies(chain.Terminal)
+            ? ArgumentSweep.Statements(id, chain, ChainText.Expression(chain))
+            : "            var result = " + ChainText.Expression(chain) + ";\n" + RowText.Recorded(id);
 
     public static string Twice(string name, ChainSpec chain)
     {
         var source = "        " + ChainText.RootType(chain) + " source = row.Source;\n";
         var expression = ChainText.Expression(chain.Shape, null, "source", string.Empty, ExpressionOptions.Rows);
-        return RowText.Head(name, chain) + source + Rounds(chain, expression, FlipSource);
+        var head = RowText.Head(name, chain) + source + ArgumentSweep.Declaration(chain);
+        return head + Rounds(chain, expression, FlipSource);
     }
 
     public static string Nested(string name, ChainSpec chain)
@@ -63,6 +68,7 @@ internal static class Scenarios
         var signature = "    private static " + ResultType(chain.Shape) + " " + helper;
         return signature + "(" + rowType + " row, int depth)\n    {\n"
             + "        " + ChainText.RootType(chain) + " source = Trace.Copy(row.Source)!;\n"
+            + ArgumentSweep.Declaration(chain)
             + "        if (Trace.Round == 1)\n        {\n            Trace.Flip(source);\n        }\n\n"
             + "        return " + expression + ";\n    }\n\n"
             + RowText.Head(name, chain) + Rounds(chain, helper + "(row, 2)", string.Empty);
@@ -98,7 +104,7 @@ internal static class Scenarios
     {
         var expression = ChainText.Expression(chain.Shape, null, "source", string.Empty, options);
         var keep = chain.Terminal == TerminalKind.ToList ? KeepResult : string.Empty;
-        return RowText.Head(name, chain) + "        try\n        {\n"
+        return RowText.Head(name, chain) + ArgumentSweep.Declaration(chain) + "        try\n        {\n"
             + "            " + ChainText.RootType(chain) + " source = row.Source;\n"
             + "            var result = " + expression + ";\n"
             + keep

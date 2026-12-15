@@ -26,4 +26,9 @@ public enum TerminalEmission
     SingleOrDefaultElement,
     SingleMatch,
     SingleOrDefaultMatch,
+    ElementAtIndexed,
+    ElementAtOrDefaultIndexed,
+    ElementAtCounted,
+    ElementAtOrDefaultCounted,
+    ContainsValue,
 }

@@ -6,16 +6,16 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
     [
         "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate",
         "LastPredicate", "LastOrDefaultPredicate", "Single", "SingleOrDefault", "SinglePredicate",
-        "SingleOrDefaultPredicate",
+        "SingleOrDefaultPredicate", "ElementAt", "ElementAtOrDefault", "Contains",
     ];
 
     private static readonly string[] Elements =
-        ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate"];
+        ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate", "ElementAt"];
 
     private static readonly string[] OrDefaults =
     [
         "FirstOrDefault", "LastOrDefault", "FirstOrDefaultPredicate", "LastOrDefaultPredicate", "SingleOrDefault",
-        "SingleOrDefaultPredicate",
+        "SingleOrDefaultPredicate", "ElementAtOrDefault",
     ];
 
     public int Links => Operators.Length;
@@ -55,7 +55,7 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     private string Returned => Elements.Contains(Terminal) ? Element(Links)
         : OrDefaults.Contains(Terminal) ? Element(Links) + Marked
-        : Method is "Any" or "All" ? "bool" : "int";
+        : Method is "Any" or "All" or "Contains" ? "bool" : "int";
 
     private string Marked => Generic && Element(Links) == "E" ? "?" : string.Empty;
 
@@ -70,7 +70,14 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     private string Chain =>
         string.Concat(Enumerable.Range(0, Links).Select(link => "." + OperatorName(link) + "(d" + link + ")"))
-        + "." + Method + (Takes ? "(dT)" : "()");
+        + "." + Method + "(" + (Takes ? "dT" : Argument) + ")";
+
+    private string Argument => Terminal switch
+    {
+        "ElementAt" or "ElementAtOrDefault" => "0",
+        "Contains" => Generic ? "(" + Element(Links) + ")(object)3" : "3",
+        _ => string.Empty,
+    };
 
     private string OperatorName(int link) => Operators[link] == 'W' ? "Where" : "Select";
 

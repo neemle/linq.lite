@@ -14,6 +14,7 @@ internal sealed class ChainShape
     public const string SiteTag = "TSite";
     public const string SourceFieldName = "_source";
     public const string ItemsName = "items";
+    public const string IndexFieldName = "_index";
 
     public ChainShape(ChainPlan plan)
     {
@@ -63,6 +64,8 @@ internal sealed class ChainShape
 
     public bool Stops => TerminalForms.Stops(Plan.Terminal.Kind);
 
+    public bool Seeks => TerminalForms.Argument(Plan.Terminal.Kind) == TerminalArgumentForm.Index;
+
     public IEnumerable<string> ImplementedTexts => Implemented ?? DistinctElementTexts;
 
     public string ElementText(int position) =>
@@ -73,6 +76,14 @@ internal sealed class ChainShape
     public CsType Element(int position) => TypeText.Parse(ElementText(position));
 
     public CsType Sequence(int position) => Cs.Generic("IEnumerable", Element(position));
+
+    public IEnumerable<TerminalArgument> CheckedArguments => TerminalForms.TakesPredicate(Plan.Terminal.Kind)
+        ? Plan.Terminal.Arguments
+        : Enumerable.Empty<TerminalArgument>();
+
+    public CsType TerminalSequence => TerminalForms.Argument(Plan.Terminal.Kind) == TerminalArgumentForm.Value
+        ? Cs.Generic("IEnumerable", TypeText.Parse(Plan.Terminal.Arguments[0].TypeText))
+        : Sequence(TerminalIndex);
 
     public CsType SignatureSequence(int position) =>
         Cs.Generic("IEnumerable", TypeText.Parse(SignatureText(position)));

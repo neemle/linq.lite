@@ -5,7 +5,7 @@ namespace LinqLite.Integration.Tests;
 public sealed class ReleaseInvariantTests
 {
     private static readonly string[] NoElementThrowers =
-        ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate"];
+        ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate", "ElementAt"];
 
     public static TheoryData<string> Batches
     {
