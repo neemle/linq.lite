@@ -43,12 +43,12 @@ internal static class StageBuilder
         var carrier = shape.CarrierOf(stage);
         if (carrier.HeldWheres.Contains(stage))
         {
-            return StepInterface.Interceptor(carrier, stage, argument);
+            return StepClass.Interceptor(shape, stage, argument);
         }
 
         if (carrier.Level > 1 && carrier.SelectStage == stage)
         {
-            return StepInterface.Chained(shape.Carriers[carrier.Level - 2], stage, argument);
+            return StepClass.Chained(shape, stage, argument);
         }
 
         if (shape.Prefix is { } prefix && stage > 0 && stage == prefix.Stages)

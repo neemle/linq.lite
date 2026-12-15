@@ -59,7 +59,17 @@ internal sealed class ChainShape
 
     public IReadOnlyList<ChainShape> Carriers { get; init; } = [];
 
-    public IEnumerable<int> HeldWheres => StepInterface.Held(this);
+    public int FirstStage { get; init; }
+
+    public IEnumerable<int> HeldWheres => StepClass.Held(this);
+
+    public ChainShape RootLevel => Carriers.Count > 0 ? Carriers[0] : this;
+
+    public int HolderLevel(int stage) => Carriers
+        .Where(carrier => carrier.SelectStage <= stage)
+        .Select(carrier => carrier.Level)
+        .DefaultIfEmpty(1)
+        .Max();
 
     public ChainShape CarrierOf(int stage) => Prefix is not null && stage < Prefix.Stages
         ? Prefix

@@ -102,16 +102,26 @@ internal static class TerminalBuilder
             yield return ArgumentChecks.Releasing(shape, chain, argument.Name);
         }
 
-        var source = NodeFactory.NullForgiving(chain.Member(ChainShape.SourceFieldName));
+        for (var level = shape.Level - 1; level >= 1; level--)
+        {
+            var previous = NodeFactory.NullForgiving(Holder(shape, level + 1).Member(StepClass.Previous));
+            yield return Cs.Var(LevelName(level), previous);
+        }
+
+        var source = NodeFactory.NullForgiving(Holder(shape, 1).Member(ChainShape.SourceFieldName));
         yield return shape.IteratesSpan
             ? Cs.Var(ChainShape.ItemsName, ToListNames.Marshal("AsSpan").Call(source))
             : Cs.Local(shape.Root, ChainShape.ItemsName, source);
         foreach (var stage in shape.LoadedStages)
         {
-            yield return Cs.Local(shape.Delegate(stage), shape.Local(stage), NodeFactory.NullForgiving(chain.Member(shape.Field(stage))));
+            var holder = Holder(shape, shape.HolderLevel(stage));
+            yield return Cs.Local(
+                shape.Delegate(stage),
+                shape.Local(stage),
+                NodeFactory.NullForgiving(holder.Member(shape.Field(stage))));
         }
 
-        foreach (var statement in CarrierRelease.Statements(shape, chain))
+        foreach (var statement in Released(shape, chain))
         {
             yield return statement;
         }
@@ -121,6 +131,16 @@ internal static class TerminalBuilder
             yield return statement;
         }
     }
+
+    private static IEnumerable<CsStatement> Released(ChainShape shape, CsExpression chain) =>
+        shape.Level > 1
+            ? CarrierRelease.Flatten(shape, level => Holder(shape, level))
+            : CarrierRelease.Statements(shape, chain);
+
+    private static string LevelName(int level) => "level" + level;
+
+    private static CsExpression Holder(ChainShape shape, int level) =>
+        Cs.Id(level == shape.Level ? Chain : LevelName(level));
 
     private static IEnumerable<CsStatement> Body(ChainShape shape) =>
         shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)

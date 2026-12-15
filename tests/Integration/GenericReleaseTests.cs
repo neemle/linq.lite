@@ -15,26 +15,14 @@ public sealed class GenericReleaseTests
         Func<int, int> f = x => x * 2;
         try { Console.WriteLine(G.Run(a, p, f, CHAIN)); }
         catch (ArgumentNullException e) { Console.WriteLine("ANE " + e.ParamName); }
-        var types = typeof(G).Assembly.GetTypes();
-        foreach (var name in new[] { "Prefix`1", "Carrier`2", "Carrier`3" })
-        {
-            var open = types.SingleOrDefault(t => t.Name.EndsWith(name));
-            if (open is null) continue;
-            var arguments = Enumerable.Repeat(typeof(int), open.GetGenericArguments().Length).ToArray();
-            var closed = open.MakeGenericType(arguments);
-            var slot = closed.GetField("t_free", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null);
-            Console.WriteLine(name + " " + (slot is not null));
-            if (slot is null) continue;
-            foreach (var field in closed.GetFields(BindingFlags.Instance | BindingFlags.NonPublic).OrderBy(x => x.Name))
-                Console.WriteLine("  " + field.Name + " " + (field.GetValue(slot) is null));
-        }
+        W.Dump(typeof(G).Assembly);
 
         static class G
         {
             public static int Run<T>(T[] a, Func<T, bool> p, Func<T, int> f, Func<int, int> g)
                 => a.Where(p).Select(f).Select(g).Sum();
         }
-        """;
+        """ + Walker;
 
     private const string SlotProbe = """
         using System;
@@ -50,30 +38,59 @@ public sealed class GenericReleaseTests
         try { Console.WriteLine(G.Run(a, p, q, f, g)); }
         catch (ArgumentNullException e) { Console.WriteLine("ANE " + e.ParamName); }
         catch (InvalidOperationException) { Console.WriteLine("IOE"); }
-        var found = typeof(G).Assembly.GetTypes()
-            .Where(t => t.IsGenericTypeDefinition)
-            .Select(t => t.MakeGenericType(Enumerable.Repeat(typeof(int), t.GetGenericArguments().Length).ToArray()))
-            .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.NonPublic))
-            .Where(f => f.IsDefined(typeof(ThreadStaticAttribute), false))
-            .Select(f => (Name: f.FieldType.Name[(f.FieldType.Name.IndexOf("__") + 2)..], Free: f))
-            .OrderBy(t => t.Name);
-        foreach (var (name, free) in found)
-        {
-            var closed = free.FieldType;
-            var slot = free.GetValue(null);
-            Console.WriteLine(name + " " + (slot is not null));
-            if (slot is null) continue;
-            var references = closed.GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
-                .Where(x => !x.FieldType.IsValueType)
-                .OrderBy(x => x.Name);
-            foreach (var held in references)
-                Console.WriteLine("  " + held.Name + " " + (held.GetValue(slot) is null));
-        }
+        W.Dump(typeof(G).Assembly);
 
         static class G
         {
             public static int Run<T>(T[] a, Func<T, bool> p, Func<T, bool> q, Func<T, int> f, Func<int, int> g)
                 => CHAIN;
+        }
+        """ + Walker;
+
+    private const string Walker = """
+
+
+        static class W
+        {
+            private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.NonPublic;
+
+            private static readonly string[] Links = { "_spare", "_prev", "Sibling" };
+
+            public static void Dump(Assembly assembly)
+            {
+                var found = assembly.GetTypes()
+                    .Where(t => t.IsGenericTypeDefinition)
+                    .Select(Close)
+                    .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.NonPublic))
+                    .Where(f => f.IsDefined(typeof(ThreadStaticAttribute), false))
+                    .Select(f => (Name: Short(f.FieldType), Free: f))
+                    .OrderBy(t => t.Name);
+                foreach (var (name, free) in found)
+                {
+                    var node = free.GetValue(null);
+                    Console.WriteLine(name + " " + (node is not null));
+                    for (var first = true; node is not null; first = false)
+                    {
+                        if (!first) Console.WriteLine(Short(node.GetType()) + " True");
+                        Print(node);
+                        node = node.GetType().GetField("_spare", Fields)?.GetValue(node);
+                    }
+                }
+            }
+
+            private static void Print(object node)
+            {
+                var references = node.GetType().GetFields(Fields)
+                    .Where(x => !x.FieldType.IsValueType && !Links.Contains(x.Name))
+                    .OrderBy(x => x.Name);
+                foreach (var held in references)
+                    Console.WriteLine("  " + held.Name + " " + (held.GetValue(node) is null));
+            }
+
+            private static Type Close(Type open) =>
+                open.MakeGenericType(Enumerable.Repeat(typeof(int), open.GetGenericArguments().Length).ToArray());
+
+            private static string Short(Type type) => type.Name[(type.Name.IndexOf("__") + 2)..];
         }
         """;
 
@@ -111,7 +128,7 @@ public sealed class GenericReleaseTests
             "x => true",
             "x => x",
             "x => x",
-            ["ANE selector", .. Carriers(1, 2), "Carrier`4 False"]),
+            ["ANE selector", .. Carriers(2)]),
         ThrowingChain("select-select-tolist-first-throws", ToListChain, Throws, "x => x", 2),
         ThrowingChain("select-select-tolist-second-throws", ToListChain, "x => x", Throws, 2),
         ThrowingChain(
@@ -170,7 +187,7 @@ public sealed class GenericReleaseTests
             "x => true",
             "x => x",
             "x => x",
-            ["ANE selector", .. Carriers(1, 3), "Carrier`5 False"]),
+            ["ANE selector", .. Carriers(3)]),
         TwoSites(
             "two-where-sites-null-predicate-at-the-second",
             "a.Where(p).Where(q).Count() + a.Where(p).Where((Func<T, bool>)null!).Count()",
@@ -214,14 +231,13 @@ public sealed class GenericReleaseTests
         Assert.Equal(
             Lines(
                 "ANE selector",
-                "Prefix`1 True",
-                "  _source True",
-                "  _where0 True",
                 "Carrier`2 True",
                 "  _select1 True",
                 "  _source True",
                 "  _where0 True",
-                "Carrier`3 False"),
+                "Prefix`1 True",
+                "  _source True",
+                "  _where0 True"),
             generated.Output);
     }
 
@@ -256,10 +272,10 @@ public sealed class GenericReleaseTests
     private static string Three(string third, string terminal) =>
         "a.Select(f).Select(g).Select(" + third + ")." + terminal;
 
-    private static IEnumerable<string> Carriers(int from, int to) => Enumerable.Range(from, to - from + 1)
-        .SelectMany(selects => new[] { "Carrier`" + (selects + 1) + " True" }
-            .Concat(Enumerable.Range(0, selects).Select(stage => "  _select" + stage + " True"))
-            .Append("  _source True"));
+    private static IEnumerable<string> Carriers(int selects) =>
+        new[] { "Carrier`2 True", "  _select0 True", "  _source True" }
+            .Concat(Enumerable.Range(1, selects - 1)
+                .SelectMany(level => new[] { "Carrier`" + (level + 2) + " True", "  _select" + level + " True" }));
 
     private static GenericReleaseCase TwoSites(string name, string chain, string thrown)
     {
@@ -280,10 +296,7 @@ public sealed class GenericReleaseTests
             "  _source True",
             "  _where0 True",
             "Carrier`3 True",
-            "  _select1 True",
             "  _select2 True",
-            "  _source True",
-            "  _where0 True",
             "Prefix`1 True",
             "  _source True",
             "  _where0 True");
@@ -297,5 +310,5 @@ public sealed class GenericReleaseTests
         string first,
         string second,
         int selects) =>
-        new(name, chain, "x => true", first, second, ["IOE", .. Carriers(1, selects)]);
+        new(name, chain, "x => true", first, second, ["IOE", .. Carriers(selects)]);
 }

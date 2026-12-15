@@ -74,9 +74,9 @@ public static class Emitter
         }
 
         IReadOnlyList<ChainShape> carriers = shape.Carriers.Count > 0 ? shape.Carriers : [shape];
-        foreach (var step in carriers.Where(carrier => carrier.Steps))
+        foreach (var declaration in StepClass.Declarations(carriers))
         {
-            yield return StepInterface.Declaration(step);
+            yield return declaration;
         }
 
         if (shape.Prefix is not null)
