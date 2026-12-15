@@ -14,7 +14,6 @@ internal sealed class ChainShape
     public const string SiteTag = "TSite";
     public const string SourceFieldName = "_source";
     public const string ItemsName = "items";
-    public const string IndexFieldName = "_index";
 
     public ChainShape(ChainPlan plan)
     {
@@ -50,8 +49,6 @@ internal sealed class ChainShape
 
     public bool PerSite { get; init; }
 
-    public bool Pushes { get; init; }
-
     public bool Steps { get; init; }
 
     public int Level { get; init; } = 1;
@@ -72,15 +69,9 @@ internal sealed class ChainShape
 
     public int Stages => StageCount < 0 ? Plan.Stages.Length : StageCount;
 
-    public IEnumerable<int> TailStages => Enumerable.Range(Stages, Plan.Stages.Length - Stages);
-
     public int TerminalIndex => Plan.Stages.Length;
 
     public bool IsGeneric => Parameters.Count > 0;
-
-    public bool Stops => TerminalForms.Stops(Plan.Terminal.Kind);
-
-    public bool Seeks => TerminalForms.Argument(Plan.Terminal.Kind) == TerminalArgumentForm.Index;
 
     public IEnumerable<string> ImplementedTexts => Implemented ?? DistinctElementTexts;
 

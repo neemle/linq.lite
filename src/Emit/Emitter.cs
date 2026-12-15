@@ -79,14 +79,6 @@ public static class Emitter
             yield return StepInterface.Declaration(step);
         }
 
-        if (shape.Pushes)
-        {
-            foreach (var declaration in SourceInterfaces.Declarations(shape))
-            {
-                yield return declaration;
-            }
-        }
-
         if (shape.Prefix is not null)
         {
             yield return CarrierBuilder.Build(shape.Prefix);
@@ -95,11 +87,6 @@ public static class Emitter
         foreach (var carrier in carriers)
         {
             yield return CarrierBuilder.Build(carrier);
-        }
-
-        foreach (var stage in shape.Pushes ? shape.TailStages : [])
-        {
-            yield return TailBuilder.Build(shape, stage);
         }
 
         foreach (var declaration in Failures.Declarations(shape))

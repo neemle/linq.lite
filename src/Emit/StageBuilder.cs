@@ -40,11 +40,6 @@ internal static class StageBuilder
 
     private static IEnumerable<CsStatement> Statements(ChainShape shape, int stage, string argument)
     {
-        if (shape.Pushes && stage >= shape.Stages)
-        {
-            return Tail(shape, stage, argument);
-        }
-
         var carrier = shape.CarrierOf(stage);
         if (carrier.HeldWheres.Contains(stage))
         {
@@ -62,26 +57,6 @@ internal static class StageBuilder
         }
 
         return stage == 0 ? First(carrier, argument) : Later(shape, stage, argument);
-    }
-
-    private static IEnumerable<CsStatement> Tail(ChainShape shape, int stage, string argument)
-    {
-        var up = Cs.Id("up");
-        var chain = Cs.Id(Chain);
-        var self = TailBuilder.Type(shape, stage);
-        var input = SourceInterfaces.SourceOf(shape.SignatureText(stage));
-        yield return Cs.Local(input, "up", NodeFactory.Cast(input, Cs.Id("source")));
-        var release = Cs.Statement(up.Member(SourceInterfaces.Release).Call());
-        yield return Cs.If(
-            Cs.Binary(CsOperator.Equal, Cs.Id(argument), Cs.Literal(null)),
-            Cs.Body(release, Cs.Throw(NodeFactory.New(Cs.Type("ArgumentNullException"), Cs.Literal(argument)))));
-        var slot = TailBuilder.Slot(shape, stage);
-        var created = NodeFactory.New(self);
-        yield return Cs.Local(self, Chain, Cs.Binary(CsOperator.Coalesce, slot, created));
-        yield return Cs.Statement(Cs.Assign(slot, Cs.Literal(null)));
-        yield return Cs.Statement(Cs.Assign(chain.Member("_up"), up));
-        yield return Store(shape, chain, stage, argument);
-        yield return Cs.Return(chain);
     }
 
     private static IEnumerable<CsStatement> First(ChainShape shape, string argument)

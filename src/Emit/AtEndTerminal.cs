@@ -11,8 +11,6 @@ internal static class AtEndTerminal
 
     public static IEnumerable<CsStatement> Closed(ChainShape shape) => Statements(shape, LastExit.Closed(shape));
 
-    public static IEnumerable<CsStatement> Pushed(ChainShape shape) => Statements(shape, LastExit.Pushed(shape));
-
     public static IEnumerable<CsStatement> Front(ChainShape shape)
     {
         var length = Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);

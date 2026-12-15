@@ -16,7 +16,7 @@ public sealed class GenericReleaseTests
         try { Console.WriteLine(G.Run(a, p, f, CHAIN)); }
         catch (ArgumentNullException e) { Console.WriteLine("ANE " + e.ParamName); }
         var types = typeof(G).Assembly.GetTypes();
-        foreach (var name in new[] { "Prefix`1", "Carrier`2", "Tail2`2", "Tail3`2" })
+        foreach (var name in new[] { "Prefix`1", "Carrier`2", "Carrier`3" })
         {
             var open = types.SingleOrDefault(t => t.Name.EndsWith(name));
             if (open is null) continue;
@@ -111,55 +111,33 @@ public sealed class GenericReleaseTests
             "x => true",
             "x => x",
             "x => x",
-            "ANE selector",
-            "Carrier`2 True",
-            "  _select0 True",
-            "  _source True",
-            "Tail1`2 True",
-            "  _select1 True",
-            "  _sink True",
-            "  _up True",
-            "Tail2`2 False"),
-        ThrowingChain(
-            "select-select-tolist-first-throws",
-            ToListChain,
-            Throws,
-            "x => x",
-            "  _list True",
-            "  _select1 True",
-            "  _up True"),
-        ThrowingChain(
-            "select-select-tolist-second-throws",
-            ToListChain,
-            "x => x",
-            Throws,
-            "  _list True",
-            "  _select1 True",
-            "  _up True"),
+            ["ANE selector", .. Carriers(1, 2), "Carrier`4 False"]),
+        ThrowingChain("select-select-tolist-first-throws", ToListChain, Throws, "x => x", 2),
+        ThrowingChain("select-select-tolist-second-throws", ToListChain, "x => x", Throws, 2),
         ThrowingChain(
             "select-select-select-sum-second-throws",
             Three("x => x", "Sum()"),
             "x => x",
             Throws,
-            ThreeSelectsTail(false)),
+            3),
         ThrowingChain(
             "select-select-select-sum-third-throws",
             Three(ThrowsAtThree, "Sum()"),
             "x => x",
             "x => x",
-            ThreeSelectsTail(false)),
+            3),
         ThrowingChain(
             "select-select-select-tolist-second-throws",
             Three("x => x", ToListTerminal),
             "x => x",
             Throws,
-            ThreeSelectsTail(true)),
+            3),
         ThrowingChain(
             "select-select-select-tolist-third-throws",
             Three(ThrowsAtThree, ToListTerminal),
             "x => x",
             "x => x",
-            ThreeSelectsTail(true)),
+            3),
         BufferedToList("where-select-select-tolist-first-throws", Throws, "x => x"),
         BufferedToList("where-select-select-tolist-second-throws", "x => x", Throws),
         new(
@@ -192,19 +170,7 @@ public sealed class GenericReleaseTests
             "x => true",
             "x => x",
             "x => x",
-            "ANE selector",
-            "Carrier`2 True",
-            "  _select0 True",
-            "  _source True",
-            "Tail1`2 True",
-            "  _select1 True",
-            "  _sink True",
-            "  _up True",
-            "Tail2`2 True",
-            "  _select2 True",
-            "  _sink True",
-            "  _up True",
-            "Tail3`2 False"),
+            ["ANE selector", .. Carriers(1, 3), "Carrier`5 False"]),
         TwoSites(
             "two-where-sites-null-predicate-at-the-second",
             "a.Where(p).Where(q).Count() + a.Where(p).Where((Func<T, bool>)null!).Count()",
@@ -255,7 +221,7 @@ public sealed class GenericReleaseTests
                 "  _select1 True",
                 "  _source True",
                 "  _where0 True",
-                "Tail2`2 False"),
+                "Carrier`3 False"),
             generated.Output);
     }
 
@@ -268,7 +234,7 @@ public sealed class GenericReleaseTests
 
         Assert.Null(generated.Failure);
         Assert.Contains("Carrier`2 True" + Environment.NewLine, generated.Output, StringComparison.Ordinal);
-        Assert.Contains("Tail2`2 True" + Environment.NewLine, generated.Output, StringComparison.Ordinal);
+        Assert.Contains("Carrier`3 True" + Environment.NewLine, generated.Output, StringComparison.Ordinal);
         Assert.Contains("Prefix`1 True" + Environment.NewLine, generated.Output, StringComparison.Ordinal);
     }
 
@@ -290,16 +256,10 @@ public sealed class GenericReleaseTests
     private static string Three(string third, string terminal) =>
         "a.Select(f).Select(g).Select(" + third + ")." + terminal;
 
-    private static string[] ThreeSelectsTail(bool toList) =>
-    [
-        "  _select1 True",
-        "  _sink True",
-        "  _up True",
-        "Tail2`2 True",
-        .. toList ? new[] { "  _list True" } : [],
-        "  _select2 True",
-        "  _up True",
-    ];
+    private static IEnumerable<string> Carriers(int from, int to) => Enumerable.Range(from, to - from + 1)
+        .SelectMany(selects => new[] { "Carrier`" + (selects + 1) + " True" }
+            .Concat(Enumerable.Range(0, selects).Select(stage => "  _select" + stage + " True"))
+            .Append("  _source True"));
 
     private static GenericReleaseCase TwoSites(string name, string chain, string thrown)
     {
@@ -319,34 +279,23 @@ public sealed class GenericReleaseTests
             "  _select1 True",
             "  _source True",
             "  _where0 True",
-            "Prefix`1 True",
+            "Carrier`3 True",
+            "  _select1 True",
+            "  _select2 True",
             "  _source True",
             "  _where0 True",
-            "Tail2`2 True",
-            "  _buffer True",
-            "  _select2 True",
-            "  _up True");
+            "Prefix`1 True",
+            "  _source True",
+            "  _where0 True");
 
     private static GenericReleaseCase Throwing(string name, string terminal, string first, string second) =>
-        ThrowingChain(
-            name,
-            "a.Select(f).Select(g)." + terminal + "()",
-            first,
-            second,
-            "  _select1 True",
-            "  _up True");
+        ThrowingChain(name, "a.Select(f).Select(g)." + terminal + "()", first, second, 2);
 
     private static GenericReleaseCase ThrowingChain(
         string name,
         string chain,
         string first,
         string second,
-        params string[] tail) =>
-        new(
-            name,
-            chain,
-            "x => true",
-            first,
-            second,
-            ["IOE", "Carrier`2 True", "  _select0 True", "  _source True", "Tail1`2 True", .. tail]);
+        int selects) =>
+        new(name, chain, "x => true", first, second, ["IOE", .. Carriers(1, selects)]);
 }

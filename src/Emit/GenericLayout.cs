@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -15,7 +14,6 @@ internal static class GenericLayout
         var selects = 0;
         var lastSelect = plan.Stages.Select((stage, index) => (stage, index))
             .LastOrDefault(pair => pair.stage.Operator == OperatorKind.Select, (null!, -1)).index;
-        var pushes = Pushes(plan);
         foreach (var (stage, index) in plan.Stages.Select((stage, index) => (stage, index)))
         {
             var input = signatures[^1];
@@ -24,7 +22,7 @@ internal static class GenericLayout
             var counted = plan.Terminal.Kind == TerminalKind.Sum && lastSelect >= 0 && index >= lastSelect;
             var element = counted ? Int : output;
             signatures.Add(output);
-            var argument = isSelect ? Func(input, element) : Func(counted && !pushes ? Int : input, "bool");
+            var argument = isSelect ? Func(input, element) : Func(counted ? Int : input, "bool");
             stages.Add(stage with { ArgumentType = argument, ResultElementType = element });
         }
 
@@ -36,15 +34,7 @@ internal static class GenericLayout
             TypeParameters = [.. signatures.Distinct().Select(name => new TypeParameter(name))],
         };
         var first = stages.FindIndex(stage => stage.Operator == OperatorKind.Select);
-        return first < 0 ? WhereOnly(positional, signatures) : Selected(positional, signatures, first, pushes);
-    }
-
-    private static bool Pushes(ChainPlan plan)
-    {
-        var first = Array.FindIndex(plan.Stages.ToArray(), stage => stage.Operator == OperatorKind.Select);
-        return plan.Terminal.Kind != TerminalKind.Contains
-            && first >= 0
-            && plan.Stages.Skip(first + 1).Any(stage => stage.Operator == OperatorKind.Select);
+        return first < 0 ? WhereOnly(positional, signatures) : Selected(positional, signatures, first);
     }
 
     private static Terminal Terminal(Terminal terminal, string last) => terminal with
@@ -71,7 +61,7 @@ internal static class GenericLayout
         Signatures = signatures,
     };
 
-    private static ChainShape Selected(ChainPlan plan, List<string> signatures, int first, bool pushes)
+    private static ChainShape Selected(ChainPlan plan, List<string> signatures, int first)
     {
         ChainShape? prefix = null;
         if (first > 0)
@@ -87,22 +77,8 @@ internal static class GenericLayout
             };
         }
 
-        return pushes ? Pushing(plan, signatures, prefix, first) : Carried(plan, signatures, prefix);
+        return Carried(plan, signatures, prefix);
     }
-
-    private static ChainShape Pushing(ChainPlan plan, List<string> signatures, ChainShape? prefix, int first) =>
-        new(plan)
-        {
-            Parameters = [Parameter(0), Parameter(1)],
-            Implemented = [Parameter(1)],
-            Signatures = signatures,
-            Prefix = prefix,
-            ThroughInterface = true,
-            PerSite = true,
-            Pushes = true,
-            SelectStage = first,
-            StageCount = first + 1,
-        };
 
     private static ChainShape Carried(ChainPlan plan, List<string> signatures, ChainShape? prefix)
     {
