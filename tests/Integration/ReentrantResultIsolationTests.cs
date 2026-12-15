@@ -45,7 +45,7 @@ public sealed class ReentrantResultIsolationTests
 
         Assert.Null(run.Failure);
         Assert.Equal("isolated", run.Output.Trim());
-        Assert.Contains("Tail", Assert.Single(run.GeneratedSources),
+        Assert.Contains("Carrier<T0, T1>", Assert.Single(run.GeneratedSources),
             StringComparison.Ordinal);
     }
 }

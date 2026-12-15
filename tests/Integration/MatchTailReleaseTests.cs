@@ -29,17 +29,17 @@ public sealed class MatchTailReleaseTests
             {
                 const BindingFlags statics = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
                 const BindingFlags fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-                var tails = 0;
+                var carriers = 0;
                 var kept = new List<string>();
                 foreach (var open in typeof(P).Assembly.GetTypes())
                 {
-                    if (!open.IsGenericTypeDefinition || !open.Name.Contains("Tail")) continue;
+                    if (!open.IsGenericTypeDefinition || !open.Name.Contains("Carrier")) continue;
                     var arguments = new Type[open.GetGenericArguments().Length];
                     Array.Fill(arguments, typeof(string));
                     var type = open.MakeGenericType(arguments);
                     var slot = type.GetField("t_free", statics)!.GetValue(null);
                     if (slot is null) continue;
-                    tails++;
+                    carriers++;
                     foreach (var field in type.GetFields(fields))
                     {
                         var initial = field.FieldType.IsValueType ? Activator.CreateInstance(field.FieldType) : null;
@@ -47,7 +47,7 @@ public sealed class MatchTailReleaseTests
                     }
                 }
 
-                return tails + " " + string.Join(",", kept);
+                return carriers + " " + string.Join(",", kept);
             }
         }
         """;
@@ -78,7 +78,7 @@ public sealed class MatchTailReleaseTests
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void TheFreeTailHoldsItsDefaultStateAfterSuccessAndAfterAThrow(bool overList, string call, int length)
+    public void TheFreeCarrierHoldsItsDefaultStateAfterSuccessAndAfterAThrow(bool overList, string call, int length)
     {
         var source = Program
             .Replace("@ROOT@", overList ? "List<T>" : "T[]", StringComparison.Ordinal)

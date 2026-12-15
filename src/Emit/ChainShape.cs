@@ -52,6 +52,14 @@ internal sealed class ChainShape
 
     public bool Pushes { get; init; }
 
+    public bool Steps { get; init; }
+
+    public int Level { get; init; } = 1;
+
+    public int SelectStage { get; init; } = -1;
+
+    public IEnumerable<int> HeldWheres => StepInterface.Held(this);
+
     public int StageCount { get; init; } = -1;
 
     public int Stages => StageCount < 0 ? Plan.Stages.Length : StageCount;

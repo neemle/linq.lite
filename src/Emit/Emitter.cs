@@ -72,6 +72,11 @@ public static class Emitter
             yield return TerminalInterface.Declaration(shape);
         }
 
+        if (shape.Steps)
+        {
+            yield return StepInterface.Declaration(shape);
+        }
+
         if (shape.Pushes)
         {
             foreach (var declaration in SourceInterfaces.Declarations(shape))

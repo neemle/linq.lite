@@ -25,6 +25,11 @@ internal static class CarrierBuilder
             type = TerminalBuilder.AddInstanceTo(type, shape);
         }
 
+        if (shape.Steps)
+        {
+            type = StepInterface.AddTo(type, shape);
+        }
+
         return type.End().Build().Types[0];
     }
 
@@ -46,7 +51,8 @@ internal static class CarrierBuilder
             return type.Base(SourceInterfaces.SourceOf(shape.SignatureText(shape.Stages)));
         }
 
-        return shape.ThroughInterface ? type.Base(TerminalInterface.Type(shape)) : type;
+        type = shape.ThroughInterface ? type.Base(TerminalInterface.Type(shape)) : type;
+        return shape.Steps ? type.Base(StepInterface.Type(shape)) : type;
     }
 
     private static TypeBuilder<FileBuilder> Fields(TypeBuilder<FileBuilder> type, ChainShape shape)

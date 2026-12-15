@@ -45,6 +45,11 @@ internal static class StageBuilder
             return Tail(shape, stage, argument);
         }
 
+        if (shape.HeldWheres.Contains(stage))
+        {
+            return StepInterface.Interceptor(shape, stage, argument);
+        }
+
         if (shape.Prefix is { } prefix && stage > 0 && stage == prefix.Stages)
         {
             return Conversion(shape, prefix, stage, argument);
@@ -69,7 +74,7 @@ internal static class StageBuilder
         yield return Cs.Local(self, Chain, Cs.Binary(CsOperator.Coalesce, slot, created));
         yield return Cs.Statement(Cs.Assign(slot, Cs.Literal(null)));
         yield return Cs.Statement(Cs.Assign(chain.Member("_up"), up));
-        yield return Store(shape, stage, argument);
+        yield return Store(shape, chain, stage, argument);
         yield return Cs.Return(chain);
     }
 
@@ -85,7 +90,7 @@ internal static class StageBuilder
         var chain = Cs.Id(Chain);
         var root = NodeFactory.Cast(shape.Root, Cs.Id("source"));
         yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), root));
-        yield return Store(shape, 0, argument);
+        yield return Store(shape, chain, 0, argument);
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
 
@@ -96,7 +101,7 @@ internal static class StageBuilder
         var source = NodeFactory.NullForgiving(Cs.Id("source"));
         yield return Cs.Local(owner.Carrier, Chain, NodeFactory.Cast(owner.Carrier, source));
         yield return ArgumentChecks.Releasing(owner, chain, argument);
-        yield return Store(owner, stage, argument);
+        yield return Store(owner, chain, stage, argument);
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
 
@@ -119,7 +124,7 @@ internal static class StageBuilder
             yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(copied)), field));
         }
 
-        yield return Store(shape, stage, argument);
+        yield return Store(shape, chain, stage, argument);
         foreach (var statement in CarrierRelease.Statements(prefix, source))
         {
             yield return statement;
@@ -135,12 +140,12 @@ internal static class StageBuilder
         yield return Cs.Statement(Cs.Assign(shape.FreeSlot, Cs.Literal(null)));
     }
 
-    private static CsStatement Store(ChainShape shape, int stage, string argument)
+    public static CsStatement Store(ChainShape shape, CsExpression target, int stage, string argument)
     {
         var value = shape.NeedsCast(stage)
             ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
             : Cs.Id(argument);
-        return Cs.Statement(Cs.Assign(Cs.Id(Chain).Member(shape.Field(stage)), value));
+        return Cs.Statement(Cs.Assign(target.Member(shape.Field(stage)), value));
     }
 
     private static CsStatement NullCheck(string name) =>

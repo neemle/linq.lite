@@ -106,7 +106,7 @@ internal static class SiteBuilder
         shape.TerminalMethod,
         [.. shape.TerminalParameters.Select(Cs.TypeParameter), Cs.Type(TagName + site)]);
 
-    private static CsAttribute Inlined() => Cs.Attribute(
+    public static CsAttribute Inlined() => Cs.Attribute(
         Cs.Type(CompilerServices + "MethodImpl"),
         Cs.Arg(NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions"))
             .Member("AggressiveInlining")));
