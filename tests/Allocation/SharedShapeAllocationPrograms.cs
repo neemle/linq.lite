@@ -32,7 +32,8 @@ internal static class SharedShapeAllocationPrograms
                         if (free is null) continue;
                         occupied++;
                         foreach (var field in slot.FieldType.GetFields(fields))
-                            if (!field.FieldType.IsValueType && field.GetValue(free) is not null) kept++;
+                            if (!field.FieldType.IsValueType && field.Name != "_spare"
+                                && field.GetValue(free) is not null) kept++;
                     }
                 }
 
