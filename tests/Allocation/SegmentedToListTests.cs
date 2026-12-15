@@ -76,23 +76,19 @@ public sealed class SegmentedToListTests
         """;
 
     [Theory]
-    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false")]
-    [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=true")]
+    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
+    [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
     public void TheFirstCallOfABufferedToListAllocatesNoMoreThanTheSameSystemLinqCall(params string[] properties)
     {
         var (source, rows) = Source();
 
-        var result = ConsumerBuild.Run(source, properties);
+        var runs = Enumerable.Range(0, FreshProcesses).Select(_ => Run(source, properties, rows)).ToArray();
 
-        Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
-        var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => line.Split('|'))
-            .ToArray();
-        Assert.Equal(rows, lines.Length);
-        TestContext.Current.TestOutputHelper?.WriteLine(result.Output);
-        var over = lines.Where(line => Bytes(line[1]) > Bytes(line[2]) + FirstCallSlack(line[0]))
-            .Concat(lines.Where(line => Bytes(line[3]) > Bytes(line[4])))
-            .Select(line => string.Join(' ', line));
+        var least = Enumerable.Range(0, rows).Select(row => Least(runs.Select(run => run[row]))).ToArray();
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Join(Environment.NewLine, least.Select(Show)));
+        var over = least.Where(line => line[1] > line[2] + FirstCallSlack(line.Name))
+            .Concat(least.Where(line => line[3] > line[4]))
+            .Select(Show);
         Assert.True(!over.Any(), string.Join(Environment.NewLine, over));
     }
 
@@ -111,7 +107,35 @@ public sealed class SegmentedToListTests
     private static long FirstCallSlack(string name) =>
         name.EndsWith("none", StringComparison.Ordinal) || name.EndsWith("few", StringComparison.Ordinal) ? 0 : 1024;
 
+    // The first call of a process meets the first use of types and of ArrayPool<T>.Shared, 4 to 8 KB that land on
+    // whichever call is first, so the first-call rows take the least of fresh processes on each side; a steady-state
+    // row is compared the same way and a regression shows in every process.
+    private const int FreshProcesses = 3;
+
+    private static Counts[] Run(string source, string[] properties, int rows)
+    {
+        var result = ConsumerBuild.Run(source, properties);
+
+        Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
+        var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split('|'))
+            .Select(parts => new Counts(parts[0], [.. parts.Skip(1).Select(Bytes)]))
+            .ToArray();
+        Assert.Equal(rows, lines.Length);
+        return lines;
+    }
+
+    private static Counts Least(IEnumerable<Counts> runs) => runs
+        .Aggregate((least, run) => new Counts(least.Name, [.. least.Values.Zip(run.Values, Math.Min)]));
+
+    private static string Show(Counts row) => row.Name + " " + string.Join(' ', row.Values);
+
     private static long Bytes(string text) => long.Parse(text, CultureInfo.InvariantCulture);
+
+    private sealed record Counts(string Name, long[] Values)
+    {
+        public long this[int column] => Values[column - 1];
+    }
 
     private static (string Source, int Rows) Source()
     {

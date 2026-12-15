@@ -18,6 +18,7 @@ internal static class StepClass
     private const string Next = "Next";
     private const string Selector = "selector";
     private const string Predicate = "predicate";
+    private const int SpareLimit = 8;
 
     public static string Method(int stage) => "Where" + stage;
 
@@ -137,23 +138,36 @@ internal static class StepClass
         var self = NodeFactory.This();
         var link = Cs.Id("link");
         var chain = Cs.Id("chain");
+        var hops = Cs.Id("hops");
         var type = next.Carrier;
         yield return Cs.Local(Cs.Nullable(Cs.Type(Link)), "link", self.Member(Spare));
         yield return Cs.Local(Cs.Nullable(type), "chain", Cs.Literal(null));
+        yield return Cs.Local(Cs.Type("int"), "hops", Cs.Literal(0));
         yield return Cs.While(
             Cs.Binary(CsOperator.NotEqual, link, Cs.Literal(null)),
             Cs.Body(
                 Cs.Statement(Cs.Assign(chain, NodeFactory.As(type, link))),
                 Cs.If(Cs.Binary(CsOperator.NotEqual, chain, Cs.Literal(null)), Cs.Body(Cs.Break())),
-                Cs.Statement(Cs.Assign(link, link.Member(Sibling)))));
+                Cs.Statement(Cs.Assign(link, link.Member(Sibling))),
+                Cs.Statement(Cs.PostIncrement(hops))));
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, chain, Cs.Literal(null)),
             Cs.Body(
                 Cs.Statement(Cs.Assign(chain, NodeFactory.New(type))),
                 Cs.Statement(Cs.Assign(chain.Member(Previous), self)),
-                Cs.Statement(Cs.Assign(chain.Member(Sibling), self.Member(Spare))),
-                Cs.Statement(Cs.Assign(self.Member(Spare), chain))));
+                Cached(self, chain, hops, type)));
         yield return StageBuilder.Store(next, chain, stage, Selector);
         yield return Cs.Return(chain);
+    }
+
+    private static CsStatement Cached(CsExpression self, CsExpression chain, CsExpression hops, CsType type)
+    {
+        var room = Cs.Binary(CsOperator.LessThan, hops, Cs.Literal(SpareLimit));
+        var live = Cs.Unary(CsOperator.Not, NodeFactory.TypeOf(type).Member("IsCollectible"));
+        return Cs.If(
+            Cs.Binary(CsOperator.AndAlso, room, live),
+            Cs.Body(
+                Cs.Statement(Cs.Assign(chain.Member(Sibling), self.Member(Spare))),
+                Cs.Statement(Cs.Assign(self.Member(Spare), chain))));
     }
 }

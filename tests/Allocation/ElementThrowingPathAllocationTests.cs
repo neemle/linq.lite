@@ -23,6 +23,22 @@ public sealed class ElementThrowingPathAllocationTests
                 Console.WriteLine(name + "|" + bytes + "|" + expected + "|" + text + "|" + message);
             }
 
+            public static void Pair(string name, Action<bool> generated, Action<bool> linq)
+            {
+                var (bytes, text) = Of(() => Both(generated));
+                var (expected, message) = Of(() => Both(linq));
+                Console.WriteLine(name + "|" + bytes + "|" + expected + "|" + text + "|" + message);
+            }
+
+            private static void Both(Action<bool> go)
+            {
+                try { go(true); }
+                catch (InvalidOperationException raised) { Thrown = raised.GetType().Name + " " + raised.Message; }
+                go(false);
+            }
+
+            private static string? Thrown;
+
             private static (long Bytes, string Text) Of(Action go)
             {
                 var text = "answered";
@@ -36,6 +52,8 @@ public sealed class ElementThrowingPathAllocationTests
                     var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
                     if (round >= 20 && bytes < least) least = bytes;
                     if (caught is not null) text = caught.GetType().Name + " " + caught.Message;
+                    if (Thrown is not null) text = Thrown;
+                    Thrown = null;
                 }
 
                 return (least, text);
@@ -162,7 +180,7 @@ public sealed class ElementThrowingPathAllocationTests
                 layout.Name, path.Method, path.Argument, path.Elements, path.Missing, path.Throwing, path.Next);
             calls.Append("S" + index + ".Run(\"" + name + "\");\n");
             chains.Append(Site(index++, element, generic, overList, layout, path));
-            links += layout.Fluent.Split('.').Length * (path.Next is null ? 1 : 2);
+            links += layout.Fluent.Split('.').Length;
         }
 
         var source = Program
@@ -186,7 +204,8 @@ public sealed class ElementThrowingPathAllocationTests
         var fluent = layout.Fluent + "." + path.Method + "(" + path.Argument + ")";
         var called = "Enumerable." + path.Method + "(" + layout.Static + ", " + path.Argument + ")";
         var open = generic ? "<T>" : string.Empty;
-        var declared = "(" + parameters + ")\n    {\n        ";
+        var flagged = path.Next is null ? parameters : parameters + ", bool fail";
+        var declared = "(" + flagged + ")\n    {\n        ";
         var instantiated = generic ? "<" + element + ">" : string.Empty;
         return "static class S" + index + "\n{\n"
             + "    static void Fused" + open + declared + Body(fluent, path) + "\n    }\n\n"
@@ -195,20 +214,17 @@ public sealed class ElementThrowingPathAllocationTests
             + "        Go" + instantiated + "(name, " + CallArguments(element, overList, path)
             + ");\n    }\n\n"
             + "    static void Go" + open + "(string name, " + parameters + ") =>\n"
-            + "        Cost.Compare(name, () => Fused(a, p, f, value), () => Linq(a, p, f, value));\n}\n";
+            + "        " + Compare(path) + ";\n}\n";
     }
 
-    private static string Body(string call, Path path)
-    {
-        if (path.Next is null)
-        {
-            return "_ = " + call + ";";
-        }
+    private static string Compare(Path path) => path.Next is null
+        ? "Cost.Compare(name, () => Fused(a, p, f, value), () => Linq(a, p, f, value))"
+        : "Cost.Pair(name, fail => Fused(a, p, f, value, fail), fail => Linq(a, p, f, value, fail))";
 
-        var next = call.Replace(path.Argument, path.Next, StringComparison.Ordinal);
-        return "try { _ = " + call + "; } catch (InvalidOperationException) { } _ = " + next
-            + "; throw new InvalidOperationException(\"argument\");";
-    }
+    private static string Body(string call, Path path) => path.Next is null
+        ? "_ = " + call + ";"
+        : "_ = " + call.Replace(path.Argument, "(fail ? " + path.Argument + " : " + path.Next + ")",
+            StringComparison.Ordinal) + ";";
 
     private static string CallArguments(string element, bool overList, Path path)
     {

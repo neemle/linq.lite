@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using Xunit;
 
@@ -78,41 +77,21 @@ public sealed class GenericSelectCountTimeTests
         rows.Append("Time.Row(\"" + label + " string one\", () => G." + name + "(oneText, g, q));\n");
     }
 
-    private static Dictionary<string, double> Parse(string output) => output
-        .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
-        .Select(line => line.Split('|'))
-        .ToDictionary(parts => parts[0], parts => double.Parse(parts[1], CultureInfo.InvariantCulture));
-
     [Fact]
     public void BuildingAChainOfOneToSixtyFourSelectsIsNoSlowerThanSystemLinqOverAnEmptyAndAOneElementSource()
     {
-        var first = Over();
-        var second = first.Count == 0 ? first : Over();
-
-        var both = first.Intersect(second).ToList();
-        Assert.True(both.Count == 0, string.Join(Environment.NewLine, both));
-    }
-
-    private static List<string> Over()
-    {
         string[] properties = ["-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false"];
+        var program = Program();
 
-        var classic = ConsumerBuild.Run(Program(), [.. properties, "-p:LinqLiteEnabled=false"]);
-        var generated = ConsumerBuild.Run(Program(), [.. properties, "-p:LinqLiteEnabled=true"]);
+        var (expected, classic) = FreshRuns.Least(program, [.. properties, "-p:LinqLiteEnabled=false"]);
+        var (actual, generated) = FreshRuns.Least(program, [.. properties, "-p:LinqLiteEnabled=true"]);
 
-        Assert.True(classic.ExitCode == 0, classic.BuildLog + classic.Output);
-        Assert.True(generated.ExitCode == 0, generated.BuildLog + generated.Output);
         Assert.Empty(classic.GeneratedFiles);
         Assert.NotEmpty(generated.GeneratedFiles);
-        TestContext.Current.TestOutputHelper?.WriteLine(classic.Output + "--" + Environment.NewLine + generated.Output);
-        var expected = Parse(classic.Output);
-        var actual = Parse(generated.Output);
         Assert.Equal(expected.Count, actual.Count);
-        return
-        [
-            .. expected
-                .Where(row => actual[row.Key] > row.Value * Tolerance + SlackNanoseconds)
-                .Select(row => row.Key + ": more than " + Tolerance + " times the time of System.Linq"),
-        ];
+        var over = expected
+            .Where(row => actual[row.Key] > row.Value * Tolerance + SlackNanoseconds)
+            .Select(row => row.Key + ": " + actual[row.Key] + " ns against " + row.Value + " ns of System.Linq");
+        Assert.True(!over.Any(), string.Join(Environment.NewLine, over));
     }
 }
