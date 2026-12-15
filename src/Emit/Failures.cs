@@ -22,8 +22,7 @@ internal static class Failures
         var kind = shape.Plan.Terminal.Kind;
         var missing = TerminalForms.Result(kind) == ResultForm.Element && !IsIndexed(kind);
         var second = TerminalForms.Only(kind);
-        var empty = IndexFailure.Declares(shape);
-        if (!missing && !second && !empty)
+        if (!missing && !second)
         {
             yield break;
         }
@@ -39,7 +38,7 @@ internal static class Failures
             type = Factory(type, shape, SecondName(shape), Two());
         }
 
-        yield return (empty ? IndexFailure.AddTo(type) : type).End().Build().Types[0];
+        yield return type.End().Build().Types[0];
     }
 
     internal static CsStatement Thrown(string factory) =>
