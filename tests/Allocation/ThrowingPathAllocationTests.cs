@@ -115,7 +115,8 @@ public sealed class ThrowingPathAllocationTests
     private static IEnumerable<Path> Paths(string element, (string Name, string Fluent, string Static) layout)
     {
         var nulls = element == "int"
-            ? NullArguments.Where(path => path.Missing is "a" or "q" || layout.Fluent.Contains("(" + path.Missing + ")"))
+            ? NullArguments.Where(
+                path => path.Missing is "a" or "q" || layout.Fluent.Contains("(" + path.Missing + ")"))
             : [];
         return Raising.Concat(nulls);
     }
