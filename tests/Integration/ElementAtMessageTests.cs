@@ -1,0 +1,88 @@
+using System.Text;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class ElementAtMessageTests
+{
+    private static readonly string[] Layouts =
+        ["", ".Where(x => x > 1)", ".Select(x => x + 1)", ".Where(x => x > 1).Select(x => x + 1)",
+            ".Select(x => x + 1).Where(x => x > 2)", ".Select(x => x + 1).Select(x => x + 1)",
+            ".Select(x => x + 1).Where(x => x > 2).Select(x => x + 1)"];
+
+    private static readonly string[] Methods = ["ElementAt", "ElementAtOrDefault"];
+
+    private static readonly int[] Indexes = [int.MinValue, -1, 0, 1, 2, 9, int.MaxValue];
+
+    private static string Program()
+    {
+        var text = new StringBuilder("using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n");
+        text.Append("int[][] data = { new int[0], new[] { 1 }, new[] { 1, 2, 3 } };\n");
+        text.Append("foreach (var values in data)\nforeach (var index in new[] { "
+            + string.Join(", ", Indexes) + " })\n{\n");
+        text.Append("    var array = values;\n    var list = new List<int>(values);\n");
+        foreach (var method in Methods)
+        {
+            foreach (var layout in Layouts.Where(layout => layout.Length > 0))
+            {
+                text.Append("    T.Run(\"array " + method + layout + "\", values, index, () => array" + layout
+                    + "." + method + "(index));\n");
+                text.Append("    T.Run(\"list " + method + layout + "\", values, index, () => list" + layout
+                    + "." + method + "(index));\n");
+                text.Append("    T.Run(\"generic " + method + layout + "\", values, index, () => G.Array(array, index)"
+                    + ".Select(x => x).Where(x => true)." + method + "(index));\n");
+            }
+        }
+
+        return text.Append("}\n\n").Append(Support).ToString();
+    }
+
+    private const string Support = """
+        static class G
+        {
+            public static T[] Array<T>(T[] values, int index) => values;
+        }
+
+        static class T
+        {
+            public static void Run<R>(string label, int[] values, int index, Func<R> go)
+            {
+                var shown = label + " [" + string.Join(",", values) + "] " + index + " = ";
+                try { Console.WriteLine(shown + go()); }
+                catch (Exception e)
+                {
+                    Console.WriteLine(shown + e.GetType().FullName + " | " + (e as ArgumentException)?.ParamName
+                        + " | " + e.Message);
+                }
+            }
+        }
+        """;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnElementAtThatFindsNothingHasTheTypeParamNameAndMessageOfSystemLinqInBothResourceModes(
+        bool resourceKeys)
+    {
+        var mode = "-p:UseSystemResourceKeys=" + (resourceKeys ? "true" : "false");
+
+        var classic = ConsumerBuild.Run(Program(), mode, "-p:LinqLiteEnabled=false");
+        var generated = ConsumerBuild.Run(Program(), mode, "-p:LinqLiteEnabled=true");
+
+        Assert.True(classic.ExitCode == 0, classic.BuildLog + classic.Output);
+        Assert.True(generated.ExitCode == 0, generated.BuildLog + generated.Output);
+        Assert.Empty(classic.GeneratedFiles);
+        Assert.NotEmpty(generated.GeneratedFiles);
+        Assert.Equal(classic.Output, generated.Output);
+        var thrown = generated.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+            .Where(line => line.Contains("System.ArgumentOutOfRangeException", StringComparison.Ordinal))
+            .ToList();
+        Assert.NotEmpty(thrown);
+        Assert.All(thrown, line => Assert.Contains("| index |", line, StringComparison.Ordinal));
+        var messages = thrown.Select(line => line.Split(" | ")[2]).Distinct().ToList();
+        Assert.Equal(2, messages.Count);
+        Assert.All(
+            messages,
+            message => Assert.Equal(resourceKeys, message.StartsWith("Arg", StringComparison.Ordinal)));
+    }
+}
