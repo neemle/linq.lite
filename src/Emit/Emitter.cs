@@ -93,6 +93,11 @@ public static class Emitter
         {
             yield return declaration;
         }
+
+        foreach (var declaration in ListBuilderType.Declarations(shape))
+        {
+            yield return declaration;
+        }
     }
 
     private static Exception Refusal(FoldResult support)

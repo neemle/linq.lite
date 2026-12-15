@@ -1,0 +1,45 @@
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+internal static class ListBuilderNames
+{
+    public const string Container = "ListBuilders";
+    public const string Builder = "Builder";
+    public const string Scratch = "Scratch";
+    public const string Segments = "Segments";
+    public const string Element = "T";
+
+    public const string Used = "_used";
+    public const string Full = "_full";
+    public const string Count = "_count";
+    public const string Current = "_current";
+    public const string First = "_first";
+    public const string Held = "_held";
+
+    private const string CompilerServices = "global::System.Runtime.CompilerServices.";
+
+    public static CsType Item => Cs.TypeParameter(Element);
+
+    public static CsType SpanOf(CsType element) => Cs.Generic("global::System.Span", element);
+
+    public static CsType BuilderOf(CsType element) => Cs.Generic(Container + "." + Builder, element);
+
+    public static CsType ScratchOf(CsType element) => Cs.Generic(Container + "." + Scratch, element);
+
+    public static CsExpression This(string field) => NodeFactory.This().Member(field);
+
+    public static CsExpression System(string type) => NodeFactory.TypeReference(Cs.Type("global::System." + type));
+
+    public static CsExpression Pool => NodeFactory
+        .TypeReference(Cs.Generic("global::System.Buffers.ArrayPool", Item))
+        .Member("Shared");
+
+    public static CsAttribute Inlining(string option) => Cs.Attribute(
+        Cs.Type(CompilerServices + "MethodImpl"),
+        Cs.Arg(NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option)));
+
+    public static CsAttribute InlineArray(int length) =>
+        Cs.Attribute(Cs.Type(CompilerServices + "InlineArray"), Cs.Arg(Cs.Literal(length)));
+}
