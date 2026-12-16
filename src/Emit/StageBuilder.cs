@@ -63,13 +63,20 @@ internal static class StageBuilder
     {
         yield return NullCheck("source");
         yield return NullCheck(argument);
+        var root = NodeFactory.Cast(shape.Root, Cs.Id("source"));
+        if (EmptyArray.Applies(shape))
+        {
+            yield return Cs.Local(shape.Root, ChainShape.ItemsName, root);
+            yield return EmptyArray.Guard(shape, 0, Cs.Id(ChainShape.ItemsName));
+            root = Cs.Id(ChainShape.ItemsName);
+        }
+
         foreach (var statement in Acquire(shape))
         {
             yield return statement;
         }
 
         var chain = Cs.Id(Chain);
-        var root = NodeFactory.Cast(shape.Root, Cs.Id("source"));
         yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), root));
         yield return Store(shape, chain, 0, argument);
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
@@ -79,8 +86,11 @@ internal static class StageBuilder
     {
         var owner = shape.Owner(stage);
         var chain = Cs.Id(Chain);
-        var source = NodeFactory.NullForgiving(Cs.Id("source"));
-        yield return Cs.Local(owner.Carrier, Chain, NodeFactory.Cast(owner.Carrier, source));
+        foreach (var statement in Taken(shape, owner, stage, argument, Chain))
+        {
+            yield return statement;
+        }
+
         yield return ArgumentChecks.Releasing(owner, chain, argument);
         yield return Store(owner, chain, stage, argument);
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
@@ -90,7 +100,11 @@ internal static class StageBuilder
     {
         var source = Cs.Id(Prefix);
         var chain = Cs.Id(Chain);
-        yield return Cs.Local(prefix.Carrier, Prefix, NodeFactory.Cast(prefix.Carrier, Cs.Id("source")));
+        foreach (var statement in Taken(shape, prefix, stage, argument, Prefix))
+        {
+            yield return statement;
+        }
+
         yield return ArgumentChecks.Releasing(prefix, source, argument);
         foreach (var statement in Acquire(shape))
         {
@@ -112,6 +126,26 @@ internal static class StageBuilder
         }
 
         yield return Cs.Return(chain);
+    }
+
+    // The carrier a later link takes from its source; over an empty array the source is no carrier (EmptyArray).
+    private static IEnumerable<CsStatement> Taken(
+        ChainShape shape,
+        ChainShape owner,
+        int stage,
+        string argument,
+        string name)
+    {
+        var source = Cs.Id("source");
+        if (!EmptyArray.Applies(shape))
+        {
+            var cast = NodeFactory.Cast(owner.Carrier, NodeFactory.NullForgiving(source));
+            yield return Cs.Local(owner.Carrier, name, cast);
+            yield break;
+        }
+
+        yield return Cs.Local(Cs.Nullable(owner.Carrier), name, NodeFactory.As(owner.Carrier, source));
+        yield return EmptyArray.Passed(shape, stage, argument, Cs.Id(name));
     }
 
     public static IEnumerable<CsStatement> Acquire(ChainShape shape)

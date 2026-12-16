@@ -46,7 +46,7 @@ public sealed class GenericChainLayoutTests
         Assert.Equal(selects - 1, Count(text, @"StepLink\? _spare;"));
         Assert.Equal(1, Count(text, @"\[ThreadStatic\]"));
         Assert.Equal(0, Count(text, @"\._select\d+ = (?!null;|selector;)"));
-        Assert.Equal(0, Count(text, @"\._source = (?!null;|\(.*\)source;)"));
+        Assert.Equal(0, Count(text, @"\._source = (?!null;|items;|\(.*\)source;)"));
     }
 
     [Fact]

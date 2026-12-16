@@ -89,6 +89,9 @@ public sealed class GenericSelectCountTimeTests
         Assert.Empty(classic.GeneratedFiles);
         Assert.NotEmpty(generated.GeneratedFiles);
         Assert.Equal(expected.Count, actual.Count);
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Join(
+            Environment.NewLine,
+            expected.Select(row => row.Key + ": System.Linq " + row.Value + ", generated " + actual[row.Key])));
         var over = expected
             .Where(row => actual[row.Key] > row.Value * Tolerance + SlackNanoseconds)
             .Select(row => row.Key + ": " + actual[row.Key] + " ns against " + row.Value + " ns of System.Linq");

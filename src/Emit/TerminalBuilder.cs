@@ -51,12 +51,44 @@ internal static class TerminalBuilder
         method = shape.PerSite
             ? method.Attribute(LocationAttribute.Usage(terminal.Location)).Attribute(SiteBuilder.Inlined())
             : method.Generic(ChainShape.SiteTag).Parameter(Cs.Nullable(shape.Carrier), ChainShape.SlotName, "ref");
+        return method.Body([.. Interception(shape)]).End();
+    }
+
+    private static IEnumerable<CsStatement> Interception(ChainShape shape)
+    {
         var source = Cs.Id("source");
-        var through = NodeFactory.Cast(TerminalInterface.Type(shape), source).Member(TerminalInterface.Method(shape));
-        var body = shape.ThroughInterface
-            ? [Cs.Return(through.Call([.. terminal.Arguments.Select(argument => Cs.Id(argument.Name))]))]
-            : Statements(shape, NodeFactory.Cast(shape.Carrier, NodeFactory.NullForgiving(source)));
-        return method.Body([.. body]).End();
+        var arrays = EmptyArray.Applies(shape);
+        if (shape.ThroughInterface)
+        {
+            var type = TerminalInterface.Type(shape);
+            var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name)).ToArray();
+            if (!arrays)
+            {
+                var through = NodeFactory.Cast(type, source).Member(TerminalInterface.Method(shape));
+                return [Cs.Return(through.Call(arguments))];
+            }
+
+            var fused = Cs.Id("fused");
+            return
+            [
+                Cs.Local(Cs.Nullable(type), "fused", NodeFactory.As(type, source)),
+                EmptyArray.Terminal(shape, fused),
+                Cs.Return(fused.Member(TerminalInterface.Method(shape)).Call(arguments)),
+            ];
+        }
+
+        if (!arrays)
+        {
+            return Statements(shape, NodeFactory.Cast(shape.Carrier, NodeFactory.NullForgiving(source)));
+        }
+
+        var link = Cs.Id("link");
+        return
+        [
+            Cs.Local(Cs.Nullable(shape.Carrier), "link", NodeFactory.As(shape.Carrier, source)),
+            EmptyArray.Terminal(shape, link),
+            .. Statements(shape, link),
+        ];
     }
 
     public static MethodBuilder<TypeBuilder<FileBuilder>> Signature(

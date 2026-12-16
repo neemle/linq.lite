@@ -71,7 +71,11 @@ internal static class StepClass
     {
         var up = Cs.Id("up");
         var type = Of(shape.SignatureText(stage));
-        yield return Cs.Local(type, "up", NodeFactory.Cast(type, Cs.Id("source")));
+        foreach (var statement in Taken(shape, stage, argument, type))
+        {
+            yield return statement;
+        }
+
         yield return NullCheck(up, argument);
         yield return Cs.Statement(up.Member(Method(stage)).Call(Cs.Id(argument)));
         yield return Cs.Return(Cs.Id("source"));
@@ -81,9 +85,26 @@ internal static class StepClass
     {
         var up = Cs.Id("up");
         var type = Of(shape.SignatureText(stage));
-        yield return Cs.Local(type, "up", NodeFactory.Cast(type, Cs.Id("source")));
+        foreach (var statement in Taken(shape, stage, argument, type))
+        {
+            yield return statement;
+        }
+
         yield return NullCheck(up, argument);
         yield return Cs.Return(up.Member(Next).Call(Cs.Id(argument)));
+    }
+
+    private static IEnumerable<CsStatement> Taken(ChainShape shape, int stage, string argument, CsType type)
+    {
+        var source = Cs.Id("source");
+        if (!EmptyArray.Applies(shape))
+        {
+            yield return Cs.Local(type, "up", NodeFactory.Cast(type, source));
+            yield break;
+        }
+
+        yield return Cs.Local(Cs.Nullable(type), "up", NodeFactory.As(type, source));
+        yield return EmptyArray.Passed(shape, stage, argument, Cs.Id("up"));
     }
 
     private static CsTypeDeclaration Declaration(IReadOnlyList<ChainShape> carriers)

@@ -41,7 +41,9 @@ internal static class EmptyArray
     {
         var terminal = shape.Plan.Terminal;
         var arguments = new[] { Cs.Id(Source) }.Concat(terminal.Arguments.Select(argument => Cs.Id(argument.Name)));
-        var call = Cs.Id(Enumerable).Member(TerminalForms.Method(terminal.Kind)).Call([.. arguments]);
+        var call = NodeFactory.TypeReference(Cs.Type(Enumerable))
+            .Member(TerminalForms.Method(terminal.Kind))
+            .Call([.. arguments]);
         return Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body(Cs.Return(call)));
     }
 }
