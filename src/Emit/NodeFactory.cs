@@ -11,6 +11,9 @@ internal static class NodeFactory
     public static CsExpression New(CsType type, params CsExpression[] arguments) =>
         new(ExpressionKind.New, string.Empty, new Values<CsExpression>(arguments)) { Type = type };
 
+    public static CsExpression NewArray(CsType element, CsExpression length) =>
+        new(ExpressionKind.Array, string.Empty, new Values<CsExpression>([length])) { Type = element, ArrayRank = 1 };
+
     public static CsExpression Ref(CsExpression value) =>
         new(ExpressionKind.Argument, string.Empty, new Values<CsExpression>([value]))
         {

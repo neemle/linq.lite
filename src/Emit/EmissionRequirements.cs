@@ -67,6 +67,7 @@ public static class EmissionRequirements
             EmissionRequirement.IndexArgument | EmissionRequirement.NullableLastElementResult
         },
         { TerminalEmission.ContainsValue, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
+        { TerminalEmission.FusedToArray, EmissionRequirement.None },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =
