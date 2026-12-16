@@ -4,8 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// An empty array never takes a carrier: the first link answers the empty array of System.Linq, every later link
-// passes it on and every terminal asks System.Linq about it (LINQ-235, Architecture Decision version 7, item 19).
+// An empty array never takes a carrier (LINQ-235, Architecture Decision version 7, item 19).
 internal static class EmptyArray
 {
     private const string Source = "source";
@@ -21,7 +20,6 @@ internal static class EmptyArray
         Cs.Binary(CsOperator.Equal, items.Member("Length"), Cs.Literal(0)),
         Cs.Body(Cs.Return(Result(shape, stage))));
 
-    // The statement of a later link whose input is not a carrier: only the empty array can be.
     public static CsStatement Passed(ChainShape shape, int stage, string argument, CsExpression carrier)
     {
         var result = shape.Plan.Stages[stage].Operator == OperatorKind.Where
@@ -36,7 +34,6 @@ internal static class EmptyArray
                 Cs.Return(result)));
     }
 
-    // The statement of a terminal whose input is not a carrier: System.Linq answers over the empty array.
     public static CsStatement Terminal(ChainShape shape, CsExpression carrier)
     {
         var terminal = shape.Plan.Terminal;
