@@ -10,13 +10,14 @@ internal static class StageBuilder
 {
     private const string Chain = "chain";
     private const string Prefix = "prefix";
+    private const string Level = "level";
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
         var method = Signature(type, shape, stage, shape.Method(stage));
         method = shape.PerSite
             ? method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
-            : method.Parameter(Cs.Nullable(shape.Carrier), ChainShape.SlotName, "ref");
+            : method.Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
         return method.Body([.. Statements(shape, stage, shape.ArgumentName(stage))]).End();
     }
 
@@ -40,23 +41,38 @@ internal static class StageBuilder
 
     private static IEnumerable<CsStatement> Statements(ChainShape shape, int stage, string argument)
     {
-        var carrier = shape.CarrierOf(stage);
-        if (carrier.HeldWheres.Contains(stage))
+        if (!shape.Layered)
         {
-            return StepClass.Interceptor(shape, stage, argument);
+            return Linked(shape, shape, stage, argument);
         }
 
-        if (carrier.Level > 1 && carrier.SelectStage == stage)
+        if (stage > shape.FirstSelect)
         {
-            return StepClass.Chained(shape, stage, argument);
+            return StepClass.Link(shape, stage, argument);
         }
 
-        if (shape.Prefix is { } prefix && stage > 0 && stage == prefix.Stages)
+        if (stage < shape.FirstSelect)
         {
-            return Conversion(carrier, prefix, stage, argument);
+            return Linked(shape, shape.Prefix!, stage, argument);
         }
 
-        return stage == 0 ? First(carrier, argument) : Later(shape, stage, argument);
+        return stage == 0
+            ? First(shape.RootLevel, argument)
+            : Conversion(shape, shape.RootLevel, stage, argument);
+    }
+
+    private static IEnumerable<CsStatement> Linked(ChainShape shape, ChainShape chain, int stage, string argument)
+    {
+        var target = chain.ObjectOf(stage);
+        if (stage == 0)
+        {
+            return First(target, argument);
+        }
+
+        var input = chain.ObjectOf(stage - 1);
+        return input == target
+            ? Later(shape, target, stage, argument)
+            : Successor(shape, input, target, stage, argument);
     }
 
     private static IEnumerable<CsStatement> First(ChainShape shape, string argument)
@@ -82,9 +98,8 @@ internal static class StageBuilder
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
 
-    private static IEnumerable<CsStatement> Later(ChainShape shape, int stage, string argument)
+    private static IEnumerable<CsStatement> Later(ChainShape shape, ChainShape owner, int stage, string argument)
     {
-        var owner = shape.Owner(stage);
         var chain = Cs.Id(Chain);
         foreach (var statement in Taken(shape, owner, stage, argument, Chain))
         {
@@ -96,31 +111,60 @@ internal static class StageBuilder
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
 
-    private static IEnumerable<CsStatement> Conversion(ChainShape shape, ChainShape prefix, int stage, string argument)
+    private static IEnumerable<CsStatement> Successor(
+        ChainShape shape,
+        ChainShape input,
+        ChainShape target,
+        int stage,
+        string argument)
     {
+        var up = Cs.Id("up");
+        var next = Cs.Id("next");
+        foreach (var statement in Taken(shape, input, stage, argument, "up"))
+        {
+            yield return statement;
+        }
+
+        yield return ArgumentChecks.Releasing(input, up, argument);
+        yield return Cs.Local(Cs.Nullable(target.Carrier), "next", up.Member(StepClass.Spare));
+        yield return Cs.If(
+            Cs.Binary(CsOperator.Equal, next, Cs.Literal(null)),
+            Cs.Body(
+                Cs.Statement(Cs.Assign(next, NodeFactory.New(target.Carrier))),
+                Cs.Statement(Cs.Assign(next.Member(StepClass.Previous), up)),
+                Cs.Statement(Cs.Assign(up.Member(StepClass.Spare), next))));
+        yield return Store(target, next, stage, argument);
+        yield return Cs.Return(next);
+    }
+
+    private static IEnumerable<CsStatement> Conversion(ChainShape shape, ChainShape root, int stage, string argument)
+    {
+        var prefix = shape.Prefix!;
         var source = Cs.Id(Prefix);
         var chain = Cs.Id(Chain);
+        CsExpression Holder(int level) => CarrierRelease.Holder(prefix, source, level, Level);
         foreach (var statement in Taken(shape, prefix, stage, argument, Prefix))
         {
             yield return statement;
         }
 
         yield return ArgumentChecks.Releasing(prefix, source, argument);
-        foreach (var statement in Acquire(shape))
+        foreach (var statement in CarrierRelease.Walk(prefix, source, Level).Concat(Acquire(root)))
         {
             yield return statement;
         }
 
-        var from = source.Member(ChainShape.SourceFieldName);
-        yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), from));
+        yield return Cs.Statement(Cs.Assign(
+            chain.Member(ChainShape.SourceFieldName),
+            Holder(1).Member(ChainShape.SourceFieldName)));
         for (var copied = 0; copied < stage; copied++)
         {
-            var field = source.Member(prefix.Field(copied));
-            yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(copied)), field));
+            var field = Holder(prefix.HolderLevel(copied)).Member(prefix.Field(copied));
+            yield return Cs.Statement(Cs.Assign(chain.Member(root.Field(copied)), field));
         }
 
-        yield return Store(shape, chain, stage, argument);
-        foreach (var statement in CarrierRelease.Statements(prefix, source))
+        yield return Store(root, chain, stage, argument);
+        foreach (var statement in CarrierRelease.Flatten(prefix, Holder))
         {
             yield return statement;
         }

@@ -53,7 +53,11 @@ internal sealed class ChainShape
 
     public int Level { get; init; } = 1;
 
-    public int SelectStage { get; init; } = -1;
+    public int LevelStage { get; init; } = -1;
+
+    public LevelKind Kind { get; init; }
+
+    public int FirstSelect { get; init; } = -1;
 
     public ChainShape? Next { get; init; }
 
@@ -61,19 +65,21 @@ internal sealed class ChainShape
 
     public int FirstStage { get; init; }
 
-    public IEnumerable<int> HeldWheres => StepClass.Held(this);
+    public bool Layered => FirstSelect >= 0;
+
+    public bool Linked => Carriers.Any(carrier => carrier.Level > 1 && carrier.Kind == LevelKind.Select);
 
     public ChainShape RootLevel => Carriers.Count > 0 ? Carriers[0] : this;
 
-    public int HolderLevel(int stage) => Carriers
-        .Where(carrier => carrier.SelectStage <= stage)
-        .Select(carrier => carrier.Level)
-        .DefaultIfEmpty(1)
-        .Max();
+    public IReadOnlyList<ChainShape> Objects => Carriers.Count > 0 ? Carriers : [this];
 
-    public ChainShape CarrierOf(int stage) => Prefix is not null && stage < Prefix.Stages
-        ? Prefix
-        : Carriers.LastOrDefault(carrier => carrier.SelectStage <= stage) ?? this;
+    public int HolderLevel(int stage) => Carriers.Count == 0
+        ? 1
+        : Carriers.Last(carrier => carrier.FirstStage <= stage).Level;
+
+    public ChainShape ObjectOf(int stage) => Prefix is { } prefix && stage < prefix.Stages
+        ? prefix.ObjectOf(stage)
+        : Objects.Last(carrier => carrier.FirstStage <= stage);
 
     public int StageCount { get; init; } = -1;
 
@@ -111,9 +117,6 @@ internal sealed class ChainShape
         Signatures is null ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
 
     public bool NeedsCast(int stage) => Signatures is not null && ElementText(stage + 1) != SignatureText(stage + 1);
-
-    public ChainShape Owner(int stage) =>
-        Prefix is not null && stage < Prefix.Stages ? Prefix : this;
 
     public IEnumerable<string> StageParameters(int stage) =>
         IsGeneric ? new[] { SignatureText(stage), SignatureText(stage + 1) }.Distinct() : [];

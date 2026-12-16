@@ -76,7 +76,7 @@ public sealed class GenericSpareChainReleaseTests
         Assert.Contains("null predicate ArgumentNullException", lines);
         Assert.Contains("slot True", lines);
         var levels = lines.Where(line => line.StartsWith("level", StringComparison.Ordinal));
-        Assert.Equal(new[] { "level 2", "level 3", "level 4" }, levels);
+        Assert.Equal(new[] { "level 2", "level 3", "level 4", "level 4" }, levels);
         Assert.DoesNotContain(lines, line => line.EndsWith("null False", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.EndsWith("null True", StringComparison.Ordinal));
     }

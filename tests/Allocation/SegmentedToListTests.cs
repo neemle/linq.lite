@@ -6,26 +6,6 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class SegmentedToListTests
 {
-    private const string Program = """
-        using System;
-        using System.Collections.Generic;
-        using System.Linq;
-
-        @CALLS@
-
-        static class Cost
-        {
-            public static long Of(Action go)
-            {
-                var before = GC.GetAllocatedBytesForCurrentThread();
-                go();
-                return GC.GetAllocatedBytesForCurrentThread() - before;
-            }
-        }
-
-        @ROWS@
-        """;
-
     private const string Marker = """
         using System;
         using System.Buffers;
@@ -82,9 +62,10 @@ public sealed class SegmentedToListTests
     {
         var (source, rows) = Source();
 
-        var runs = Enumerable.Range(0, FreshProcesses).Select(_ => Run(source, properties, rows)).ToArray();
+        var runs = Run(source, properties, rows);
 
-        var least = Enumerable.Range(0, rows).Select(row => Least(runs.Select(run => run[row]))).ToArray();
+        var least = runs.GroupBy(run => run.Name).Select(Least).ToArray();
+        Assert.Equal(rows, least.Length);
         TestContext.Current.TestOutputHelper?.WriteLine(string.Join(Environment.NewLine, least.Select(Show)));
         var over = least.Where(line => line[1] > line[2] + FirstCallSlack(line.Name))
             .Concat(least.Where(line => line[3] > line[4]))
@@ -107,11 +88,8 @@ public sealed class SegmentedToListTests
     private static long FirstCallSlack(string name) =>
         name.EndsWith("none", StringComparison.Ordinal) || name.EndsWith("few", StringComparison.Ordinal) ? 0 : 1024;
 
-    // The first call of a process meets the first use of types and of ArrayPool<T>.Shared, 4 to 8 KB that land on
-    // whichever call is first, so the first-call rows take the least of fresh processes on each side; a steady-state
-    // row is compared the same way and a regression shows in every process.
-    private const int FreshProcesses = 3;
-
+    // A row is measured in fresh processes of its own (SegmentedRowProcesses); the first-call columns take the least
+    // of them on each side, and a steady-state column is compared the same way. A regression shows in every process.
     private static Counts[] Run(string source, string[] properties, int rows)
     {
         var result = ConsumerBuild.Run(source, properties);
@@ -119,10 +97,10 @@ public sealed class SegmentedToListTests
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split('|'))
-            .Select(parts => new Counts(parts[0], [.. parts.Skip(1).Select(Bytes)]))
             .ToArray();
-        Assert.Equal(rows, lines.Length);
-        return lines;
+        Assert.DoesNotContain(lines, parts => parts[0] == "FAILED");
+        Assert.Equal(rows * SegmentedRowProcesses.FreshProcesses, lines.Length);
+        return [.. lines.Select(parts => new Counts(parts[0], [.. parts.Skip(1).Select(Bytes)]))];
     }
 
     private static Counts Least(IEnumerable<Counts> runs) => runs
@@ -139,8 +117,8 @@ public sealed class SegmentedToListTests
 
     private static (string Source, int Rows) Source()
     {
-        var calls = new StringBuilder();
-        var rows = new StringBuilder();
+        var names = new List<string>();
+        var rows = new List<string>();
         var shapes =
             from reference in new[] { false, true }
             from list in new[] { false, true }
@@ -159,12 +137,11 @@ public sealed class SegmentedToListTests
                 generic ? "generic" : "closed",
                 length,
                 kept);
-            calls.Append("Row" + index + ".Run(\"" + name + "\");\n");
-            rows.Append(Row(index++, reference, list, generic, length, kept));
+            names.Add(name);
+            rows.Add(Row(index++, reference, list, generic, length, kept));
         }
 
-        return (Program.Replace("@CALLS@", calls.ToString(), StringComparison.Ordinal)
-            .Replace("@ROWS@", rows.ToString(), StringComparison.Ordinal), index);
+        return (SegmentedRowProcesses.Program(names, rows), index);
     }
 
     private static string Row(int index, bool reference, bool list, bool generic, int length, string kept)
@@ -198,7 +175,7 @@ public sealed class SegmentedToListTests
             + ", bool> p) => items.Where(p).ToList();\n"
             + "    static List<" + item(l) + "> Lin" + open + "(" + root(item(l)) + " items, Func<" + item(l)
             + ", bool> p) =>\n        Enumerable.ToList(Enumerable.Where(items, p));\n\n"
-            + "    public static void Run(string name)\n    {\n"
+            + "    public static void Run(string name, bool print)\n    {\n"
             + "        var generated = " + made(g) + ";\n"
             + "        var linq = " + made(l) + ";\n"
             + "        Func<" + g + ", bool> pg = x => x.V < " + limit + ";\n"
@@ -209,7 +186,7 @@ public sealed class SegmentedToListTests
             + "        var firstLinq = Cost.Of(() => _ = " + call("Lin", l) + "(linq, pl));\n"
             + "        var again = Cost.Of(() => _ = " + call("Gen", g) + "(generated, pg));\n"
             + "        var againLinq = Cost.Of(() => _ = " + call("Lin", l) + "(linq, pl));\n"
-            + "        Console.WriteLine(string.Join('|', name, first, firstLinq, again, againLinq));\n"
+            + "        if (print) Console.WriteLine(string.Join('|', name, first, firstLinq, again, againLinq));\n"
             + "    }\n}\n";
     }
 }

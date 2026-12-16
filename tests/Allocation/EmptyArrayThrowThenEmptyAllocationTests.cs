@@ -48,16 +48,12 @@ public sealed class EmptyArrayThrowThenEmptyAllocationTests
         @CHAINS@
         """;
 
-    private static readonly int[] Wheres = [0, 1, 2, 8, 17];
-
-    // The abandoned root is 16 bytes plus 8 bytes per field; System.Linq's first iterator is 48 bytes. The bound is
-    // 8 bytes for every Where beyond one, as docs/units.md derives it for generic chains (closed chains are below it).
-    private static long Allowed(int wheres) => 8L * Math.Max(0, wheres - 1);
+    private static readonly int[] Wheres = [0, 1, 2, 8, 17, 32, 64];
 
     [Theory]
     [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false")]
     [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=true")]
-    public void AThrowAtLinkOneThenAnEmptyCallCostsNoMoreThanSystemLinqPlusEightBytesPerWhereBeyondOne(
+    public void AThrowAtLinkOneThenAnEmptyCallCostsNoMoreThanSystemLinq(
         params string[] properties)
     {
         var (source, names) = Source();
@@ -73,8 +69,8 @@ public sealed class EmptyArrayThrowThenEmptyAllocationTests
         Assert.All(rows, row => Assert.Equal(row[4], row[3]));
         Assert.All(rows, row => Assert.NotEqual("answered", row[3]));
         var over = rows
-            .Where(row => Bytes(row[1]) > Bytes(row[2]) + Allowed(names[row[0]]))
-            .Select(row => string.Join(' ', row.Take(3)) + " allowed " + Allowed(names[row[0]]));
+            .Where(row => Bytes(row[1]) > Bytes(row[2]))
+            .Select(row => string.Join(' ', row.Take(3)));
         Assert.True(!over.Any(), string.Join(Environment.NewLine, over));
     }
 

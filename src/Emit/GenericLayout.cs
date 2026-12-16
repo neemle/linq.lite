@@ -54,57 +54,46 @@ internal static class GenericLayout
         _ => Int,
     };
 
-    private static ChainShape WhereOnly(ChainPlan plan, List<string> signatures) => new(plan)
-    {
-        Parameters = [Parameter(0)],
-        Implemented = [Parameter(0)],
-        Signatures = signatures,
-    };
+    private static ChainShape WhereOnly(ChainPlan plan, List<string> signatures) => ObjectLayout.Of(
+        plan,
+        new ObjectSpec("Carrier", [Parameter(0)], signatures, false, plan.Stages.Length, [Parameter(0)]));
 
     private static ChainShape Selected(ChainPlan plan, List<string> signatures, int first)
     {
-        ChainShape? prefix = null;
-        if (first > 0)
-        {
-            prefix = new ChainShape(plan)
-            {
-                ClassName = "Prefix",
-                PerSite = true,
-                Parameters = [Parameter(0)],
-                Implemented = [Parameter(0)],
-                Signatures = signatures,
-                StageCount = first,
-            };
-        }
-
-        return Carried(plan, signatures, prefix);
+        ChainShape? prefix = first > 0
+            ? ObjectLayout.Of(plan, new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)]))
+            : null;
+        return Carried(plan, signatures, prefix, first);
     }
 
-    private static ChainShape Carried(ChainPlan plan, List<string> signatures, ChainShape? prefix)
+    private static ChainShape Carried(ChainPlan plan, List<string> signatures, ChainShape? prefix, int first)
     {
-        var selects = Enumerable.Range(0, plan.Stages.Length)
-            .Where(stage => plan.Stages[stage].Operator == OperatorKind.Select)
-            .ToArray();
+        var count = plan.Stages.Length - first;
         var carriers = new List<ChainShape>();
         ChainShape? next = null;
-        for (var level = selects.Length; level >= 1; level--)
+        for (var level = count; level >= 1; level--)
         {
-            var last = level == selects.Length;
-            var end = last ? plan.Stages.Length : selects[level];
+            var stage = first + level - 1;
+            var isSelect = plan.Stages[stage].Operator == OperatorKind.Select;
+            var selects = plan.Stages.Take(stage + 1).Count(item => item.Operator == OperatorKind.Select);
+            var last = level == count;
             next = new ChainShape(plan)
             {
-                Parameters = [.. Enumerable.Range(0, level + 1).Select(Parameter)],
-                Implemented = [Parameter(level)],
+                ClassName = isSelect ? "Carrier" : "Held" + stage,
+                Parameters = [.. Enumerable.Range(0, selects + 1).Select(Parameter)],
+                Implemented = [Parameter(selects)],
                 Signatures = signatures,
                 Prefix = prefix,
                 ThroughInterface = last,
                 PerSite = true,
                 Level = level,
-                SelectStage = selects[level - 1],
-                Steps = level > 1 || next is not null || end > selects[level - 1] + 1,
-                FirstStage = level == 1 ? 0 : selects[level - 1],
+                LevelStage = stage,
+                Kind = isSelect ? LevelKind.Select : LevelKind.Held,
+                FirstSelect = first,
+                Steps = count > 1,
+                FirstStage = level == 1 ? 0 : stage,
                 Next = next,
-                StageCount = last ? -1 : end,
+                StageCount = last ? -1 : stage + 1,
                 Carriers = carriers,
             };
             carriers.Insert(0, next);

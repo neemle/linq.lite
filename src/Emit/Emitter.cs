@@ -48,8 +48,12 @@ public static class Emitter
             throw Refusal(support);
         }
 
-        return plan.TypeParameters.Length > 0 ? GenericLayout.Of(plan) : new ChainShape(plan);
+        return plan.TypeParameters.Length > 0 ? GenericLayout.Of(plan) : Closed(plan);
     }
+
+    private static ChainShape Closed(ChainPlan plan) => ObjectLayout.Of(
+        plan,
+        new ObjectSpec(ChainShape.CarrierName, [], null, false, plan.Stages.Length, null));
 
     private static CsDocument Document(ChainShape shape, IReadOnlyList<ChainPlan> sites) =>
         NodeFactory.Document(
@@ -73,15 +77,15 @@ public static class Emitter
             yield return TerminalInterface.Declaration(shape);
         }
 
-        IReadOnlyList<ChainShape> carriers = shape.Carriers.Count > 0 ? shape.Carriers : [shape];
+        var carriers = shape.Objects;
         foreach (var declaration in StepClass.Declarations(carriers))
         {
             yield return declaration;
         }
 
-        if (shape.Prefix is not null)
+        foreach (var prefix in shape.Prefix?.Objects ?? [])
         {
-            yield return CarrierBuilder.Build(shape.Prefix);
+            yield return CarrierBuilder.Build(prefix);
         }
 
         foreach (var carrier in carriers)

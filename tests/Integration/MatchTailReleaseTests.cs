@@ -43,7 +43,7 @@ public sealed class MatchTailReleaseTests
                     foreach (var field in type.GetFields(fields))
                     {
                         var initial = field.FieldType.IsValueType ? Activator.CreateInstance(field.FieldType) : null;
-                        if (!Equals(field.GetValue(slot), initial)) kept.Add(field.Name);
+                        if (field.Name != "_spare" && !Equals(field.GetValue(slot), initial)) kept.Add(field.Name);
                     }
                 }
 

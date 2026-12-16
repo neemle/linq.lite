@@ -10,6 +10,7 @@ namespace LinqLite.Emit;
 internal static class TerminalBuilder
 {
     private const string Chain = "chain";
+    private const string LevelName = "level";
 
     private static readonly Dictionary<TerminalEmission, Func<ChainShape, IEnumerable<CsStatement>>> Bodies = new()
     {
@@ -50,7 +51,8 @@ internal static class TerminalBuilder
         var method = Signature(type, shape, shape.TerminalMethod);
         method = shape.PerSite
             ? method.Attribute(LocationAttribute.Usage(terminal.Location)).Attribute(SiteBuilder.Inlined())
-            : method.Generic(ChainShape.SiteTag).Parameter(Cs.Nullable(shape.Carrier), ChainShape.SlotName, "ref");
+            : method.Generic(ChainShape.SiteTag)
+                .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
         return method.Body([.. Interception(shape)]).End();
     }
 
@@ -134,10 +136,9 @@ internal static class TerminalBuilder
             yield return ArgumentChecks.Releasing(shape, chain, argument.Name);
         }
 
-        for (var level = shape.Level - 1; level >= 1; level--)
+        foreach (var statement in CarrierRelease.Walk(shape, chain, LevelName))
         {
-            var previous = NodeFactory.NullForgiving(Holder(shape, level + 1).Member(StepClass.Previous));
-            yield return Cs.Var(LevelName(level), previous);
+            yield return statement;
         }
 
         var source = NodeFactory.NullForgiving(Holder(shape, 1).Member(ChainShape.SourceFieldName));
@@ -169,10 +170,8 @@ internal static class TerminalBuilder
             ? CarrierRelease.Flatten(shape, level => Holder(shape, level))
             : CarrierRelease.Statements(shape, chain);
 
-    private static string LevelName(int level) => "level" + level;
-
     private static CsExpression Holder(ChainShape shape, int level) =>
-        Cs.Id(level == shape.Level ? Chain : LevelName(level));
+        CarrierRelease.Holder(shape, Cs.Id(Chain), level, LevelName);
 
     private static IEnumerable<CsStatement> Body(ChainShape shape) =>
         shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)

@@ -98,8 +98,12 @@ internal static class CarrierBuilder
             type = type.Field(Cs.Nullable(previous), StepClass.Previous).Internal().End();
         }
 
-        return shape.Next is null
-            ? type
-            : type.Field(Cs.Nullable(Cs.Type("StepLink")), StepClass.Spare).Internal().End();
+        if (shape.Next is not { } next)
+        {
+            return type;
+        }
+
+        var spare = shape.Steps && next.Kind == LevelKind.Select ? Cs.Type("StepLink") : next.Carrier;
+        return type.Field(Cs.Nullable(spare), StepClass.Spare).Internal().End();
     }
 }
