@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -47,8 +48,12 @@ public static class Emitter
             throw Refusal(support);
         }
 
-        return plan.TypeParameters.Length > 0 ? GenericLayout.Of(plan) : new ChainShape(plan);
+        return plan.TypeParameters.Length > 0 ? GenericLayout.Of(plan) : Closed(plan);
     }
+
+    private static ChainShape Closed(ChainPlan plan) => ObjectLayout.Of(
+        plan,
+        new ObjectSpec(ChainShape.CarrierName, [], null, false, plan.Stages.Length, null));
 
     private static CsDocument Document(ChainShape shape, IReadOnlyList<ChainPlan> sites) =>
         NodeFactory.Document(
@@ -72,26 +77,28 @@ public static class Emitter
             yield return TerminalInterface.Declaration(shape);
         }
 
-        if (shape.Pushes)
+        var carriers = shape.Objects;
+        foreach (var declaration in StepClass.Declarations(carriers))
         {
-            foreach (var declaration in SourceInterfaces.Declarations(shape.Stops))
-            {
-                yield return declaration;
-            }
+            yield return declaration;
         }
 
-        if (shape.Prefix is not null)
+        foreach (var prefix in shape.Prefix?.Objects ?? [])
         {
-            yield return CarrierBuilder.Build(shape.Prefix);
+            yield return CarrierBuilder.Build(prefix);
         }
 
-        yield return CarrierBuilder.Build(shape);
-        foreach (var stage in shape.Pushes ? shape.TailStages : [])
+        foreach (var carrier in carriers)
         {
-            yield return TailBuilder.Build(shape, stage);
+            yield return CarrierBuilder.Build(carrier);
         }
 
         foreach (var declaration in Failures.Declarations(shape))
+        {
+            yield return declaration;
+        }
+
+        foreach (var declaration in ListBuilderType.Declarations(shape))
         {
             yield return declaration;
         }

@@ -12,4 +12,6 @@ public enum EmissionRequirement
     IntLastElement = 8,
     LastElementResult = 16,
     NullableLastElementResult = 32,
+    IndexArgument = 64,
+    ValueArgument = 128,
 }

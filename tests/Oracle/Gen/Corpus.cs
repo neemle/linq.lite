@@ -75,6 +75,7 @@ public static class Corpus
         new CorpusEntry("throwPredicateBack", [3, 7, 0], "predicateThrowsOn: 7", Situation.PredicateThrows),
         new CorpusEntry("throwSelectorLast", [3, -2, 7], "selectorThrowsOn: 7", Situation.SelectorThrows),
         new CorpusEntry("noPass", [-2, 0, 4], string.Empty, Situation.NoMatch),
+        new CorpusEntry("repeated", [3, 5, 3, 5, 3], string.Empty, Situation.NoMatch),
     ];
 
     public static int EntryCount { get; } = Entries.Count;

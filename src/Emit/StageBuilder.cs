@@ -10,13 +10,14 @@ internal static class StageBuilder
 {
     private const string Chain = "chain";
     private const string Prefix = "prefix";
+    private const string Level = "level";
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
         var method = Signature(type, shape, stage, shape.Method(stage));
         method = shape.PerSite
             ? method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
-            : method.Parameter(Cs.Nullable(shape.Carrier), ChainShape.SlotName, "ref");
+            : method.Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
         return method.Body([.. Statements(shape, stage, shape.ArgumentName(stage))]).End();
     }
 
@@ -40,87 +41,130 @@ internal static class StageBuilder
 
     private static IEnumerable<CsStatement> Statements(ChainShape shape, int stage, string argument)
     {
-        if (shape.Pushes && stage >= shape.Stages)
+        if (!shape.Layered)
         {
-            return Tail(shape, stage, argument);
+            return Linked(shape, shape, stage, argument);
         }
 
-        if (shape.Prefix is { } prefix && stage > 0 && stage == prefix.Stages)
+        if (stage > shape.FirstSelect)
         {
-            return Conversion(shape, prefix, stage, argument);
+            return StepClass.Link(shape, stage, argument);
         }
 
-        return stage == 0 ? First(shape.Owner(stage), argument) : Later(shape, stage, argument);
+        if (stage < shape.FirstSelect)
+        {
+            return Linked(shape, shape.Prefix!, stage, argument);
+        }
+
+        return stage == 0
+            ? First(shape.RootLevel, argument)
+            : Conversion(shape, shape.RootLevel, stage, argument);
     }
 
-    private static IEnumerable<CsStatement> Tail(ChainShape shape, int stage, string argument)
+    private static IEnumerable<CsStatement> Linked(ChainShape shape, ChainShape chain, int stage, string argument)
     {
-        var up = Cs.Id("up");
-        var chain = Cs.Id(Chain);
-        var self = TailBuilder.Type(shape, stage);
-        var input = SourceInterfaces.SourceOf(shape.SignatureText(stage));
-        yield return Cs.Local(input, "up", NodeFactory.Cast(input, Cs.Id("source")));
-        var release = Cs.Statement(up.Member(SourceInterfaces.Release).Call());
-        yield return Cs.If(
-            Cs.Binary(CsOperator.Equal, Cs.Id(argument), Cs.Literal(null)),
-            Cs.Body(release, Cs.Throw(NodeFactory.New(Cs.Type("ArgumentNullException"), Cs.Literal(argument)))));
-        var slot = TailBuilder.Slot(shape, stage);
-        var created = NodeFactory.New(self);
-        yield return Cs.Local(self, Chain, Cs.Binary(CsOperator.Coalesce, slot, created));
-        yield return Cs.Statement(Cs.Assign(slot, Cs.Literal(null)));
-        yield return Cs.Statement(Cs.Assign(chain.Member("_up"), up));
-        yield return Store(shape, stage, argument);
-        yield return Cs.Return(chain);
+        var target = chain.ObjectOf(stage);
+        if (stage == 0)
+        {
+            return First(target, argument);
+        }
+
+        var input = chain.ObjectOf(stage - 1);
+        return input == target
+            ? Later(shape, target, stage, argument)
+            : Successor(shape, input, target, stage, argument);
     }
 
     private static IEnumerable<CsStatement> First(ChainShape shape, string argument)
     {
         yield return NullCheck("source");
         yield return NullCheck(argument);
+        var root = NodeFactory.Cast(shape.Root, Cs.Id("source"));
+        if (EmptyArray.Applies(shape))
+        {
+            yield return Cs.Local(shape.Root, ChainShape.ItemsName, root);
+            yield return EmptyArray.Guard(shape, 0, Cs.Id(ChainShape.ItemsName));
+            root = Cs.Id(ChainShape.ItemsName);
+        }
+
         foreach (var statement in Acquire(shape))
         {
             yield return statement;
         }
 
         var chain = Cs.Id(Chain);
-        var root = NodeFactory.Cast(shape.Root, Cs.Id("source"));
         yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), root));
-        yield return Store(shape, 0, argument);
+        yield return Store(shape, chain, 0, argument);
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
 
-    private static IEnumerable<CsStatement> Later(ChainShape shape, int stage, string argument)
+    private static IEnumerable<CsStatement> Later(ChainShape shape, ChainShape owner, int stage, string argument)
     {
-        var owner = shape.Owner(stage);
         var chain = Cs.Id(Chain);
-        var source = NodeFactory.NullForgiving(Cs.Id("source"));
-        yield return Cs.Local(owner.Carrier, Chain, NodeFactory.Cast(owner.Carrier, source));
+        foreach (var statement in Taken(shape, owner, stage, argument, Chain))
+        {
+            yield return statement;
+        }
+
         yield return ArgumentChecks.Releasing(owner, chain, argument);
-        yield return Store(owner, stage, argument);
+        yield return Store(owner, chain, stage, argument);
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
 
-    private static IEnumerable<CsStatement> Conversion(ChainShape shape, ChainShape prefix, int stage, string argument)
+    private static IEnumerable<CsStatement> Successor(
+        ChainShape shape,
+        ChainShape input,
+        ChainShape target,
+        int stage,
+        string argument)
     {
+        var up = Cs.Id("up");
+        var next = Cs.Id("next");
+        foreach (var statement in Taken(shape, input, stage, argument, "up"))
+        {
+            yield return statement;
+        }
+
+        yield return ArgumentChecks.Releasing(input, up, argument);
+        yield return Cs.Local(Cs.Nullable(target.Carrier), "next", up.Member(StepClass.Spare));
+        yield return Cs.If(
+            Cs.Binary(CsOperator.Equal, next, Cs.Literal(null)),
+            Cs.Body(
+                Cs.Statement(Cs.Assign(next, NodeFactory.New(target.Carrier))),
+                Cs.Statement(Cs.Assign(next.Member(StepClass.Previous), up)),
+                Cs.Statement(Cs.Assign(up.Member(StepClass.Spare), next))));
+        yield return Store(target, next, stage, argument);
+        yield return Cs.Return(next);
+    }
+
+    private static IEnumerable<CsStatement> Conversion(ChainShape shape, ChainShape root, int stage, string argument)
+    {
+        var prefix = shape.Prefix!;
         var source = Cs.Id(Prefix);
         var chain = Cs.Id(Chain);
-        yield return Cs.Local(prefix.Carrier, Prefix, NodeFactory.Cast(prefix.Carrier, Cs.Id("source")));
-        yield return ArgumentChecks.Releasing(prefix, source, argument);
-        foreach (var statement in Acquire(shape))
+        CsExpression Holder(int level) => CarrierRelease.Holder(prefix, source, level, Level);
+        foreach (var statement in Taken(shape, prefix, stage, argument, Prefix))
         {
             yield return statement;
         }
 
-        var from = source.Member(ChainShape.SourceFieldName);
-        yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), from));
-        for (var copied = 0; copied < stage; copied++)
+        yield return ArgumentChecks.Releasing(prefix, source, argument);
+        foreach (var statement in CarrierRelease.Walk(prefix, source, Level).Concat(Acquire(root)))
         {
-            var field = source.Member(prefix.Field(copied));
-            yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(copied)), field));
+            yield return statement;
         }
 
-        yield return Store(shape, stage, argument);
-        foreach (var statement in CarrierRelease.Statements(prefix, source))
+        yield return Cs.Statement(Cs.Assign(
+            chain.Member(ChainShape.SourceFieldName),
+            Holder(1).Member(ChainShape.SourceFieldName)));
+        for (var copied = 0; copied < stage; copied++)
+        {
+            var field = Holder(prefix.HolderLevel(copied)).Member(prefix.Field(copied));
+            yield return Cs.Statement(Cs.Assign(chain.Member(root.Field(copied)), field));
+        }
+
+        yield return Store(root, chain, stage, argument);
+        foreach (var statement in CarrierRelease.Flatten(prefix, Holder))
         {
             yield return statement;
         }
@@ -128,19 +172,39 @@ internal static class StageBuilder
         yield return Cs.Return(chain);
     }
 
-    private static IEnumerable<CsStatement> Acquire(ChainShape shape)
+    // The carrier a later link takes from its source; over an empty array the source is no carrier (EmptyArray).
+    private static IEnumerable<CsStatement> Taken(
+        ChainShape shape,
+        ChainShape owner,
+        int stage,
+        string argument,
+        string name)
+    {
+        var source = Cs.Id("source");
+        if (!EmptyArray.Applies(shape))
+        {
+            var cast = NodeFactory.Cast(owner.Carrier, NodeFactory.NullForgiving(source));
+            yield return Cs.Local(owner.Carrier, name, cast);
+            yield break;
+        }
+
+        yield return Cs.Local(Cs.Nullable(owner.Carrier), name, NodeFactory.As(owner.Carrier, source));
+        yield return EmptyArray.Passed(shape, stage, argument, Cs.Id(name));
+    }
+
+    public static IEnumerable<CsStatement> Acquire(ChainShape shape)
     {
         var created = NodeFactory.New(shape.Carrier);
         yield return Cs.Local(shape.Carrier, Chain, Cs.Binary(CsOperator.Coalesce, shape.FreeSlot, created));
         yield return Cs.Statement(Cs.Assign(shape.FreeSlot, Cs.Literal(null)));
     }
 
-    private static CsStatement Store(ChainShape shape, int stage, string argument)
+    public static CsStatement Store(ChainShape shape, CsExpression target, int stage, string argument)
     {
         var value = shape.NeedsCast(stage)
             ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
             : Cs.Id(argument);
-        return Cs.Statement(Cs.Assign(Cs.Id(Chain).Member(shape.Field(stage)), value));
+        return Cs.Statement(Cs.Assign(target.Member(shape.Field(stage)), value));
     }
 
     private static CsStatement NullCheck(string name) =>

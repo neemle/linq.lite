@@ -27,7 +27,7 @@ internal static class SiteBuilder
         for (var site = 0; !shape.IsGeneric && site < sites.Count; site++)
         {
             type = type
-                .Field(Cs.Nullable(shape.Carrier), ClosedSlotName(site))
+                .Field(Cs.Nullable(shape.RootLevel.Carrier), ClosedSlotName(site))
                 .Attribute(ThreadStatic()).Private().Static().End();
         }
 
@@ -56,7 +56,7 @@ internal static class SiteBuilder
         }
 
         return type
-            .Field(Cs.Nullable(shape.Carrier), ChainShape.FreeSlotName)
+            .Field(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.FreeSlotName)
             .Attribute(ThreadStatic()).Internal().Static().End()
             .End().Build().Types[0];
     }
@@ -106,7 +106,7 @@ internal static class SiteBuilder
         shape.TerminalMethod,
         [.. shape.TerminalParameters.Select(Cs.TypeParameter), Cs.Type(TagName + site)]);
 
-    private static CsAttribute Inlined() => Cs.Attribute(
+    public static CsAttribute Inlined() => Cs.Attribute(
         Cs.Type(CompilerServices + "MethodImpl"),
         Cs.Arg(NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions"))
             .Member("AggressiveInlining")));

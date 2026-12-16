@@ -10,8 +10,6 @@ internal static class FromEndTerminal
 
     public static IEnumerable<CsStatement> Closed(ChainShape shape) => Statements(shape, LastExit.Closed(shape));
 
-    public static IEnumerable<CsStatement> Pushed(ChainShape shape) => Statements(shape, LastExit.Pushed(shape));
-
     private static IEnumerable<CsStatement> Statements(ChainShape shape, LastExit exit)
     {
         var items = Cs.Id(ChainShape.ItemsName);

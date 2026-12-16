@@ -22,6 +22,7 @@ internal sealed record ArgumentCheckCase(
             "Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate", "Any", "First",
             "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate", "LastPredicate",
             "LastOrDefaultPredicate", "Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate",
+            "ElementAt", "ElementAtOrDefault", "Contains",
         ];
 
     public int Links => Operators.Length;

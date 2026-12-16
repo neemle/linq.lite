@@ -164,6 +164,15 @@ internal static class ListWalkPrograms
         return text.ToString();
     }
 
+    private static string Argument(TerminalKind kind, string chain, string element) =>
+        TerminalForms.Argument(kind) switch
+        {
+            TerminalArgumentForm.Predicate => "x => H.P(" + chain.Length + ", x)",
+            TerminalArgumentForm.Index => "1",
+            TerminalArgumentForm.Value => "(" + element + ")(object)" + (3 + 10 * chain.Count(link => link == 'S')),
+            _ => string.Empty,
+        };
+
     private static string Declaration(int index, TerminalKind kind, string chain, bool generic)
     {
         var element = generic ? "E" : "int";
@@ -183,7 +192,7 @@ internal static class ListWalkPrograms
             current = next;
         }
 
-        var argument = TerminalForms.TakesPredicate(kind) ? "x => H.P(" + chain.Length + ", x)" : "";
+        var argument = Argument(kind, chain, current);
         expression.Append("." + TerminalForms.Method(kind) + "(" + argument + ")");
         return "static class S" + index + "\n{\n    public static string Run" + (generic ? "<E>" : "") + "(List<"
             + element + "> a) =>\n        H.Show(" + expression + ");\n}\n";

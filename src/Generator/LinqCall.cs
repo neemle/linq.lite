@@ -40,13 +40,13 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
     private static TerminalKind? AsTerminal(IMethodSymbol method) => method.Parameters.Length switch
     {
         0 => AsPlainTerminal(method),
-        1 => AsPredicateTerminal(method),
+        1 => AsArgumentTerminal(method),
         _ => null,
     };
 
     private static TerminalKind? AsPlainTerminal(IMethodSymbol method)
     {
-        if (!TerminalForms.TryPlain(method.Name, out var kind))
+        if (!TerminalForms.TryForm(TerminalArgumentForm.None, method.Name, out var kind))
         {
             return null;
         }
@@ -58,17 +58,28 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
         };
     }
 
-    private static TerminalKind? AsPredicateTerminal(IMethodSymbol method)
+    private static TerminalKind? AsArgumentTerminal(IMethodSymbol method)
     {
         var declared = method.OriginalDefinition.Parameters[0].Type;
-        var known = TerminalForms.TryPredicate(method.Name, out var kind);
-        if (!known || method.TypeArguments.Length != 1 || !IsFunction(declared))
+        if (method.TypeArguments.Length != 1 || ArgumentForm(declared) is not { } form)
         {
             return null;
         }
 
-        return ((INamedTypeSymbol)declared).TypeArguments[1].SpecialType == SpecialType.System_Boolean ? kind : null;
+        return TerminalForms.TryForm(form, method.Name, out var kind) ? kind : null;
     }
+
+    private static TerminalArgumentForm? ArgumentForm(ITypeSymbol declared) => declared switch
+    {
+        ITypeParameterSymbol => TerminalArgumentForm.Value,
+        { SpecialType: SpecialType.System_Int32 } => TerminalArgumentForm.Index,
+        _ when IsPredicate(declared) => TerminalArgumentForm.Predicate,
+        _ => null,
+    };
+
+    private static bool IsPredicate(ITypeSymbol declared) =>
+        IsFunction(declared)
+        && ((INamedTypeSymbol)declared).TypeArguments[1].SpecialType == SpecialType.System_Boolean;
 
     private static bool IsFunction(ITypeSymbol type) =>
         type is INamedTypeSymbol { Name: "Func", TypeArguments.Length: 2 } function && IsSystem(function);

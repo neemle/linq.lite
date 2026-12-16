@@ -9,7 +9,7 @@ internal static class ChainFinder
 {
     public static bool IsCandidate(SyntaxNode node, CancellationToken cancellationToken) =>
         node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax member }
-        && TerminalNames.TryGet(member.Name.Identifier.Text, out _);
+        && TerminalNames.TryGet(member.Name.Identifier.ValueText, out _);
 
     public static ChainPlan? Find(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {

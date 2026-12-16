@@ -21,4 +21,7 @@ public enum TerminalKind
     SingleOrDefault,
     SinglePredicate,
     SingleOrDefaultPredicate,
+    ElementAt,
+    ElementAtOrDefault,
+    Contains,
 }

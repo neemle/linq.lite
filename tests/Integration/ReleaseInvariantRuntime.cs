@@ -228,7 +228,7 @@ internal static class ReleaseInvariantRuntime
                     if (slot is null) Console.WriteLine("~LEAK " + label + " " + Short(type) + " slot");
                     if (slot is null) continue;
                     foreach (var field in type.GetFields(Fields))
-                        if (!field.FieldType.IsValueType && field.GetValue(slot) is not null)
+                        if (!field.FieldType.IsValueType && field.Name != "_spare" && field.GetValue(slot) is not null)
                             Console.WriteLine("~LEAK " + label + " " + Short(type) + " " + field.Name);
                 }
             }

@@ -29,11 +29,17 @@ internal static class RowText
         return Head(name, chain) + "        try\n        {\n"
             + "            " + ChainText.RootType(chain) + " source = row.Source;\n"
             + "            var before = Trace.Snapshot(source);\n"
-            + "            var result = " + expression + ";\n"
-            + keep
-            + "            return Trace.Record(row.Id, Trace.Show(result) + Trace.Guard(source, result, before));\n"
+            + Finish(chain, expression, keep)
             + Catch;
     }
+
+    public static string Recorded(string id) =>
+        "            return Trace.Record(" + id + ", Trace.Show(result) + Trace.Guard(source, result, before));\n";
+
+    private static string Finish(ChainSpec chain, string expression, string keep) =>
+        ArgumentSweep.Applies(chain.Terminal)
+            ? ArgumentSweep.Statements("row.Id", chain, expression)
+            : "            var result = " + expression + ";\n" + keep + Recorded("row.Id");
 
     public static string Head(string name, ChainSpec chain) =>
         "    private static string " + name + "(Row<" + ChainText.RootType(chain) + "> row)\n    {\n"

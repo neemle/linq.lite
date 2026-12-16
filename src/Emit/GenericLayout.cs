@@ -22,7 +22,7 @@ internal static class GenericLayout
             var counted = plan.Terminal.Kind == TerminalKind.Sum && lastSelect >= 0 && index >= lastSelect;
             var element = counted ? Int : output;
             signatures.Add(output);
-            var argument = isSelect ? Func(input, element) : Func(input, "bool");
+            var argument = isSelect ? Func(input, element) : Func(counted ? Int : input, "bool");
             stages.Add(stage with { ArgumentType = argument, ResultElementType = element });
         }
 
@@ -44,43 +44,62 @@ internal static class GenericLayout
     };
 
     private static EquatableArray<TerminalArgument> Arguments(Terminal terminal, string last) =>
-        EquatableArray.From(terminal.Arguments.Select(argument => argument with { TypeText = Func(last, "bool") }));
+        EquatableArray.From(
+            terminal.Arguments.Select(argument => argument with { TypeText = Argument(terminal, last) }));
 
-    private static ChainShape WhereOnly(ChainPlan plan, List<string> signatures) => new(plan)
+    private static string Argument(Terminal terminal, string last) => TerminalForms.Argument(terminal.Kind) switch
     {
-        Parameters = [Parameter(0)],
-        Implemented = [Parameter(0)],
-        Signatures = signatures,
+        TerminalArgumentForm.Predicate => Func(last, "bool"),
+        TerminalArgumentForm.Value => last,
+        _ => Int,
     };
+
+    private static ChainShape WhereOnly(ChainPlan plan, List<string> signatures) => ObjectLayout.Of(
+        plan,
+        new ObjectSpec("Carrier", [Parameter(0)], signatures, false, plan.Stages.Length, [Parameter(0)]));
 
     private static ChainShape Selected(ChainPlan plan, List<string> signatures, int first)
     {
-        ChainShape? prefix = null;
-        if (first > 0)
+        ChainShape? prefix = first > 0
+            ? ObjectLayout.Of(plan, new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)]))
+            : null;
+        return Carried(plan, signatures, prefix, first);
+    }
+
+    private static ChainShape Carried(ChainPlan plan, List<string> signatures, ChainShape? prefix, int first)
+    {
+        var count = plan.Stages.Length - first;
+        var carriers = new List<ChainShape>();
+        ChainShape? next = null;
+        for (var level = count; level >= 1; level--)
         {
-            prefix = new ChainShape(plan)
+            var stage = first + level - 1;
+            var isSelect = plan.Stages[stage].Operator == OperatorKind.Select;
+            var selects = plan.Stages.Take(stage + 1).Count(item => item.Operator == OperatorKind.Select);
+            var last = level == count;
+            next = new ChainShape(plan)
             {
-                ClassName = "Prefix",
-                PerSite = true,
-                Parameters = [Parameter(0)],
-                Implemented = [Parameter(0)],
+                ClassName = isSelect ? "Carrier" : "Held" + stage,
+                Parameters = [.. Enumerable.Range(0, selects + 1).Select(Parameter)],
+                Implemented = [Parameter(selects)],
                 Signatures = signatures,
-                StageCount = first,
+                Prefix = prefix,
+                ThroughInterface = last,
+                PerSite = true,
+                Level = level,
+                LevelStage = stage,
+                Kind = isSelect ? LevelKind.Select : LevelKind.Held,
+                FirstSelect = first,
+                Steps = count > 1,
+                FirstStage = level == 1 ? 0 : stage,
+                Next = next,
+                StageCount = last ? -1 : stage + 1,
+                Carriers = carriers,
             };
+            carriers.Insert(0, next);
         }
 
-        var pushes = plan.Stages.Skip(first + 1).Any();
-        return new ChainShape(plan)
-        {
-            Parameters = [Parameter(0), Parameter(1)],
-            Implemented = [Parameter(1)],
-            Signatures = signatures,
-            Prefix = prefix,
-            ThroughInterface = true,
-            PerSite = true,
-            Pushes = pushes,
-            StageCount = pushes ? first + 1 : -1,
-        };
+        return carriers[^1];
     }
 
     private static string Parameter(int index) => "T" + index;

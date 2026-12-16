@@ -27,6 +27,11 @@ internal static class Branches
         { TerminalEmission.SingleOrDefaultElement, _ => "single element or default" },
         { TerminalEmission.SingleMatch, _ => "single match" },
         { TerminalEmission.SingleOrDefaultMatch, _ => "single match or default" },
+        { TerminalEmission.ElementAtIndexed, _ => "element at the index" },
+        { TerminalEmission.ElementAtOrDefaultIndexed, _ => "element at the index or default" },
+        { TerminalEmission.ElementAtCounted, _ => "element after counting" },
+        { TerminalEmission.ElementAtOrDefaultCounted, _ => "element after counting or default" },
+        { TerminalEmission.ContainsValue, _ => "contains the value" },
     };
 
     public static string Terminal(

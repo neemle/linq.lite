@@ -53,7 +53,10 @@ internal static class ChainText
         return text.Append('.').Append(shape.Links[^1]).Append('(').Append(argument).Append(')').ToString();
     }
 
-    private static string Argument(Shape shape, string prefix, ExpressionOptions options)
+    private static string Argument(Shape shape, string prefix, ExpressionOptions options) =>
+        ArgumentSweep.Applies(shape.Terminal) ? ArgumentSweep.Name : Predicate(shape, prefix, options);
+
+    private static string Predicate(Shape shape, string prefix, ExpressionOptions options)
     {
         if (!TerminalForms.TakesPredicate(shape.Terminal))
         {

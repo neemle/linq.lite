@@ -49,19 +49,45 @@ internal sealed class ChainShape
 
     public bool PerSite { get; init; }
 
-    public bool Pushes { get; init; }
+    public bool Steps { get; init; }
+
+    public int Level { get; init; } = 1;
+
+    public int LevelStage { get; init; } = -1;
+
+    public LevelKind Kind { get; init; }
+
+    public int FirstSelect { get; init; } = -1;
+
+    public ChainShape? Next { get; init; }
+
+    public IReadOnlyList<ChainShape> Carriers { get; init; } = [];
+
+    public int FirstStage { get; init; }
+
+    public bool Layered => FirstSelect >= 0;
+
+    public bool Linked => Carriers.Any(carrier => carrier.Level > 1 && carrier.Kind == LevelKind.Select);
+
+    public ChainShape RootLevel => Carriers.Count > 0 ? Carriers[0] : this;
+
+    public IReadOnlyList<ChainShape> Objects => Carriers.Count > 0 ? Carriers : [this];
+
+    public int HolderLevel(int stage) => Carriers.Count == 0
+        ? 1
+        : Carriers.Last(carrier => carrier.FirstStage <= stage).Level;
+
+    public ChainShape ObjectOf(int stage) => Prefix is { } prefix && stage < prefix.Stages
+        ? prefix.ObjectOf(stage)
+        : Objects.Last(carrier => carrier.FirstStage <= stage);
 
     public int StageCount { get; init; } = -1;
 
     public int Stages => StageCount < 0 ? Plan.Stages.Length : StageCount;
 
-    public IEnumerable<int> TailStages => Enumerable.Range(Stages, Plan.Stages.Length - Stages);
-
     public int TerminalIndex => Plan.Stages.Length;
 
     public bool IsGeneric => Parameters.Count > 0;
-
-    public bool Stops => TerminalForms.Stops(Plan.Terminal.Kind);
 
     public IEnumerable<string> ImplementedTexts => Implemented ?? DistinctElementTexts;
 
@@ -74,6 +100,14 @@ internal sealed class ChainShape
 
     public CsType Sequence(int position) => Cs.Generic("IEnumerable", Element(position));
 
+    public IEnumerable<TerminalArgument> CheckedArguments => TerminalForms.TakesPredicate(Plan.Terminal.Kind)
+        ? Plan.Terminal.Arguments
+        : Enumerable.Empty<TerminalArgument>();
+
+    public CsType TerminalSequence => TerminalForms.Argument(Plan.Terminal.Kind) == TerminalArgumentForm.Value
+        ? Cs.Generic("IEnumerable", TypeText.Parse(Plan.Terminal.Arguments[0].TypeText))
+        : Sequence(TerminalIndex);
+
     public CsType SignatureSequence(int position) =>
         Cs.Generic("IEnumerable", TypeText.Parse(SignatureText(position)));
 
@@ -83,9 +117,6 @@ internal sealed class ChainShape
         Signatures is null ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
 
     public bool NeedsCast(int stage) => Signatures is not null && ElementText(stage + 1) != SignatureText(stage + 1);
-
-    public ChainShape Owner(int stage) =>
-        Prefix is not null && stage < Prefix.Stages ? Prefix : this;
 
     public IEnumerable<string> StageParameters(int stage) =>
         IsGeneric ? new[] { SignatureText(stage), SignatureText(stage + 1) }.Distinct() : [];

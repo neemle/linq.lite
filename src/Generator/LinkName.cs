@@ -6,8 +6,8 @@ internal static class LinkName
 {
     public static string Of(InvocationExpressionSyntax call) => call.Expression switch
     {
-        MemberAccessExpressionSyntax member => member.Name.Identifier.Text,
-        MemberBindingExpressionSyntax binding => binding.Name.Identifier.Text,
+        MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
+        MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
         _ => string.Empty,
     };
 }

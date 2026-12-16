@@ -9,23 +9,40 @@ internal static class CarrierBuilder
     public static CsTypeDeclaration Build(ChainShape shape)
     {
         var type = Fields(Header(shape), shape);
+        if (!shape.Steps)
+        {
+            type = Enumerators(type, shape);
+        }
+
+        if (shape.ThroughInterface)
+        {
+            type = TerminalBuilder.AddInstanceTo(type, shape);
+        }
+
+        if (shape.Steps)
+        {
+            type = StepClass.AddTo(type, shape);
+        }
+
+        return type.End().Build().Types[0];
+    }
+
+    public static CsMethod Enumerator(CsType enumerator, CsType enumerable) =>
+        NodeFactory.ExplicitInterfaceMethod(
+            enumerator,
+            "GetEnumerator",
+            enumerable,
+            Cs.Throw(NodeFactory.New(Cs.Type("NotSupportedException"))));
+
+    private static TypeBuilder<FileBuilder> Enumerators(TypeBuilder<FileBuilder> type, ChainShape shape)
+    {
         foreach (var text in shape.ImplementedTexts)
         {
             var element = TypeText.Parse(text);
             type = type.Add(Enumerator(Cs.Generic("IEnumerator", element), Cs.Generic("IEnumerable", element)));
         }
 
-        type = type.Add(Enumerator(Cs.Type("IEnumerator"), Cs.Type("IEnumerable")));
-        if (shape.Pushes)
-        {
-            type = HeadPush.AddTo(type, shape);
-        }
-        else if (shape.ThroughInterface)
-        {
-            type = TerminalBuilder.AddInstanceTo(type, shape);
-        }
-
-        return type.End().Build().Types[0];
+        return type.Add(Enumerator(Cs.Type("IEnumerator"), Cs.Type("IEnumerable")));
     }
 
     private static TypeBuilder<FileBuilder> Header(ChainShape shape)
@@ -36,14 +53,16 @@ internal static class CarrierBuilder
             type = type.Generic(parameter);
         }
 
-        foreach (var text in shape.ImplementedTexts)
+        if (shape.Steps)
         {
-            type = type.Base(Cs.Generic("IEnumerable", TypeText.Parse(text)));
+            type = type.Base(StepClass.Type(shape));
         }
-
-        if (shape.Pushes)
+        else
         {
-            return type.Base(SourceInterfaces.SourceOf(shape.SignatureText(shape.Stages)));
+            foreach (var text in shape.ImplementedTexts)
+            {
+                type = type.Base(Cs.Generic("IEnumerable", TypeText.Parse(text)));
+            }
         }
 
         return shape.ThroughInterface ? type.Base(TerminalInterface.Type(shape)) : type;
@@ -51,26 +70,40 @@ internal static class CarrierBuilder
 
     private static TypeBuilder<FileBuilder> Fields(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        if (shape.PerSite)
+        if (shape.PerSite && shape.Level == 1)
         {
             type = type
                 .Field(Cs.Nullable(shape.Carrier), ChainShape.FreeSlotName)
                 .Attribute(Cs.Attribute(Cs.Type("ThreadStatic"))).Internal().Static().End();
         }
 
-        type = type.Field(Cs.Nullable(shape.Root), ChainShape.SourceFieldName).Internal().End();
-        for (var stage = 0; stage < shape.Stages; stage++)
+        if (shape.Level == 1)
+        {
+            type = type.Field(Cs.Nullable(shape.Root), ChainShape.SourceFieldName).Internal().End();
+        }
+
+        for (var stage = shape.FirstStage; stage < shape.Stages; stage++)
         {
             type = type.Field(Cs.Nullable(shape.Delegate(stage)), shape.Field(stage)).Internal().End();
         }
 
-        return type;
+        return Links(type, shape);
     }
 
-    private static CsMethod Enumerator(CsType enumerator, CsType enumerable) =>
-        NodeFactory.ExplicitInterfaceMethod(
-            enumerator,
-            "GetEnumerator",
-            enumerable,
-            Cs.Throw(NodeFactory.New(Cs.Type("NotSupportedException"))));
+    private static TypeBuilder<FileBuilder> Links(TypeBuilder<FileBuilder> type, ChainShape shape)
+    {
+        if (shape.Level > 1)
+        {
+            var previous = shape.Carriers[shape.Level - 2].Carrier;
+            type = type.Field(Cs.Nullable(previous), StepClass.Previous).Internal().End();
+        }
+
+        if (shape.Next is not { } next)
+        {
+            return type;
+        }
+
+        var spare = shape.Steps && next.Kind == LevelKind.Select ? Cs.Type("StepLink") : next.Carrier;
+        return type.Field(Cs.Nullable(spare), StepClass.Spare).Internal().End();
+    }
 }

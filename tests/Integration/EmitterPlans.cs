@@ -70,9 +70,14 @@ internal static class EmitterPlans
         : "int";
 
     public static EquatableArray<TerminalArgument> Arguments(TerminalKind terminal, string element) =>
-        TerminalForms.TakesPredicate(terminal)
-            ? [new TerminalArgument("predicate", "global::System.Func<" + element + ", bool>")]
-            : [];
+        TerminalForms.Argument(terminal) switch
+        {
+            TerminalArgumentForm.Predicate =>
+                [new TerminalArgument("predicate", "global::System.Func<" + element + ", bool>")],
+            TerminalArgumentForm.Index => [new TerminalArgument("index", "int")],
+            TerminalArgumentForm.Value => [new TerminalArgument("value", element)],
+            _ => [],
+        };
 
     private static Stage GenericStage(OperatorKind kind, string element, string returned, string result, int index) =>
         new(kind, "global::System.Func<" + element + ", " + returned + ">", result, At(index));

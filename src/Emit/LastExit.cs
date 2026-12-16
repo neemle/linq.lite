@@ -14,11 +14,15 @@ internal sealed record LastExit(
 
     public static LastExit Only(ChainShape shape) => Closed(shape) with { Second = [Failures.Second(shape)] };
 
-    public static LastExit Pushed(ChainShape shape) =>
-        new(value => [Cs.Statement(HeadPush.Push(shape, value)), Cs.Return()], [], []);
+    public static IReadOnlyList<CsStatement> MissingAnswer(ChainShape shape)
+    {
+        var kind = shape.Plan.Terminal.Kind;
+        if (TerminalForms.Result(kind) != ResultForm.Element)
+        {
+            return [Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default()))];
+        }
 
-    public static IReadOnlyList<CsStatement> MissingAnswer(ChainShape shape) =>
-        TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Element
-            ? [Failures.Missing(shape)]
-            : [Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default()))];
+        var emptied = Cs.Binary(CsOperator.Equal, Cs.Id(ChainShape.ItemsName).Member("Length"), Cs.Literal(0));
+        return Failures.IsIndexed(kind) ? [.. IndexFailure.Statements(shape, emptied)] : [Failures.Missing(shape)];
+    }
 }

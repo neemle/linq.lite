@@ -91,7 +91,8 @@ public sealed class ListWalkReleaseTests
                     }
 
                     foreach (var field in carrier.GetType().GetFields(Fields))
-                        if (!field.FieldType.IsValueType && field.GetValue(carrier) is not null)
+                        if (!field.FieldType.IsValueType && field.Name != "_spare"
+                            && field.GetValue(carrier) is not null)
                             Console.WriteLine("~LEAK " + name + " " + field.Name);
                 }
             }
