@@ -60,7 +60,6 @@ internal static class FamilySelections
             Derived(ChainFamily.Typed, Typed(distinct)),
             Derived(ChainFamily.Cycle, Cycle(distinct)),
             Fixed(ChainFamily.Distinct, OutsideShapes.Distinct()),
-            Fixed(ChainFamily.ToArray, OutsideShapes.ToArray()),
             Fixed(ChainFamily.Twice, Scenario(outer => true, false)),
             Fixed(ChainFamily.Nested, Scenario(outer => true, true)),
             Fixed(ChainFamily.Recursive, Scenario(outer => true, false)),

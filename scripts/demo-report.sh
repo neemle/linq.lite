@@ -26,18 +26,27 @@ while IFS=: read -r name _; do
     BEGIN {
       split(ops, k, " ")
       for (i in k) { ok[k[i]] = 1; sub(/Predicate$/, "", k[i]); ok[k[i]] = 1 }
-      ok["ToArray"] = ok["Distinct"] = 1
+      ok["Distinct"] = 1
     }
     $0 == "" { next }
     !($0 in ok) && bad == "" { bad = $0 }
     { n++ }
-    $0 != "Where" && $0 != "Select" { parts++; if (all || $0 == "ToArray" || $0 == "Distinct") refused++; else icalls += n; n = 0 }
+    $0 != "Where" && $0 != "Select" { parts++; if (all || $0 == "Distinct") refused++; else icalls += n; n = 0 }
     END { print parts + 0, refused + 0, icalls + 0, (bad == "" ? "-" : bad) }')"
   [ "$bad" = - ] || { echo "demo report: scenario line $at has an unexpected call $bad; scenario lines hold only the chain" >&2; fail=1; continue; }
-  [ "$all" -eq 1 ] || ! grep -qx Distinct <<< "$calls" || { echo "demo report: scenario $name has a Distinct, and Distinct and ToArray parts are refused, as are the parts after a Distinct; name such a scenario refused-" >&2; fail=1; continue; }
+  [ "$all" -eq 1 ] || ! grep -qx Distinct <<< "$calls" || {
+    echo "demo report: scenario $name has a Distinct, and Distinct parts are refused, as are the parts after a" \
+      "Distinct; name such a scenario refused-" >&2
+    fail=1
+    continue
+  }
   got_on=$(printf '%s\n' "$seen" | grep -c "^LQL0001 $at\$" || true)
   got_re=$(printf '%s\n' "$seen" | grep -c "^LQL0002 $at\$" || true)
-  [ "$got_on" -eq $((parts - refused)) ] && [ "$got_re" -eq "$refused" ] || { echo "demo report: $name ($at): $got_on intercepted, $got_re refused, expected $((parts - refused)) and $refused (ToArray and Distinct parts are refused, and so are the parts after a Distinct)" >&2; fail=1; }
+  [ "$got_on" -eq $((parts - refused)) ] && [ "$got_re" -eq "$refused" ] || {
+    echo "demo report: $name ($at): $got_on intercepted, $got_re refused, expected $((parts - refused)) and $refused" \
+      "(Distinct parts are refused, and so are the parts after a Distinct)" >&2
+    fail=1
+  }
   total=$((total + parts)) expect=$((expect + icalls))
 done < samples/Demo/expected.txt
 entries=$(printf '%s\n' "$seen" | grep -c . || true)

@@ -30,9 +30,11 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
         "static class S" + index + "\n{\n" + Run + Go + "}\n";
 
     public string Registration(int index) =>
-        "P.Shape(\"" + Name + "\", \"" + Operators + "\", " + Flag(Terminal == "ToList") + ", "
+        "P.Shape(\"" + Name + "\", \"" + Operators + "\", " + Flag(Pooled) + ", "
         + Flag(Terminal == "Sum") + ", \"" + (Takes ? Method : string.Empty) + "\", S" + index + ".Go"
         + (Stops ? ", \"" + Terminal + "\"" : string.Empty) + (OverList ? ", list: true" : string.Empty) + ");";
+
+    public bool Pooled => Terminal is "ToList" or "ToArray";
 
     public bool Takes => Terminal.EndsWith("Predicate", StringComparison.Ordinal);
 
@@ -46,12 +48,18 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     private string Go =>
         "    public static string Go(R r, Delegate?[] d)\n"
-        + "        => P.Fmt(Run" + (Generic ? "<int>" : string.Empty) + "(P." + (OverList ? "Lst" : "Arr") + "(r)"
+        + "        => P.Fmt(" + (Terminal == "ToArray" ? "new List<int>(" : string.Empty)
+        + "Run" + (Generic ? "<int>" : string.Empty) + "(P." + (OverList ? "Lst" : "Arr") + "(r)"
         + string.Concat(Enumerable.Range(0, Links).Select(Cast))
         + (Takes ? ", (Func<int, bool>)d[" + Links + "]!" : string.Empty)
-        + "));\n";
+        + (Terminal == "ToArray" ? ")" : string.Empty) + "));\n";
 
-    private string Result => Terminal == "ToList" ? "List<" + Element(Links) + ">" : Returned;
+    private string Result => Terminal switch
+    {
+        "ToList" => "List<" + Element(Links) + ">",
+        "ToArray" => Element(Links) + "[]",
+        _ => Returned,
+    };
 
     private string Returned => Elements.Contains(Terminal) ? Element(Links)
         : OrDefaults.Contains(Terminal) ? Element(Links) + Marked

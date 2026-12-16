@@ -50,16 +50,20 @@ public sealed partial class ReportAgreementTests
         AssertAgreement(ChainPrograms.Wrap(ChainPrograms.Array(3), string.Join("\n", Corpus.Select(statement => "{ " + statement + " }"))));
 
     [Theory]
-    [InlineData("Console.WriteLine(a.Where(" + P + ").ToArray().Select(" + F + ").Count());", 2, "Select.Count")]
+    [InlineData(
+        "Console.WriteLine(a.Where(" + P + ").ToArray().Select(" + F + ").Count());",
+        2,
+        "Where.ToArray,Select.Count")]
     [InlineData("Console.WriteLine(a.ToArray().Where(" + P + ").Count());", 2, "Where.Count")]
-    [InlineData("var kept = a.Where(" + P + ").ToArray();", 1, "")]
+    [InlineData("var kept = a.Where(" + P + ").ToArray();", 1, "Where.ToArray")]
     public void ChainThroughToArrayIsSplitThereAndEachPartHasItsOwnOutcome(string statement, int entries, string intercepted)
     {
         var run = Harness.Report(ChainPrograms.Wrap(ChainPrograms.Array(3), statement));
         var chains = ReportReader.Chains(run.Report);
 
         Assert.Equal(entries, chains.Length);
-        Assert.Equal(intercepted.Length == 0 ? [] : [intercepted], chains.Where(chain => chain.Outcome == "Intercepted").Select(chain => chain.Chain));
+        var found = chains.Where(chain => chain.Outcome == "Intercepted").Select(chain => chain.Chain);
+        Assert.Equal(intercepted.Length == 0 ? [] : intercepted.Split(','), found);
         Assert.All(chains.Where(chain => chain.Outcome == "Refused"), chain => Assert.Equal("LinkOutsideUnitTable", chain.Reason));
     }
 

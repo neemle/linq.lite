@@ -10,8 +10,6 @@ internal static class OutsideShapes
 
     private static readonly OperatorKind[][] BeforeDistinct = [[], [Where], [Select], [Where, Select]];
 
-    private static readonly OperatorKind[][] BeforeToArray = [[Where], [Select], [Where, Select], [Select, Select]];
-
     private static readonly (OperatorKind[] Tail, TerminalKind Terminal)[] Tails =
     [
         ([], TerminalKind.Count),
@@ -24,15 +22,6 @@ internal static class OutsideShapes
         .. Enum.GetValues<RootKind>().SelectMany(root => BeforeDistinct
             .SelectMany(before => Tails.Select(tail => Cut(root, before, tail)))
             .Concat(Typed(root))),
-    ];
-
-    public static List<Shape> ToArray() =>
-    [
-        .. Enum.GetValues<RootKind>().SelectMany(root => BeforeToArray.Select(before => new Shape(
-            root,
-            before,
-            TerminalKind.ToList,
-            Outside: new Outside(OutsideLink.ToArray, before.Length)))),
     ];
 
     private static Shape Cut(RootKind root, OperatorKind[] before, (OperatorKind[] Tail, TerminalKind Terminal) tail) =>
