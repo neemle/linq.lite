@@ -6,6 +6,7 @@
     <Description>Build-time generator that runs System.Linq chains without allocations.</Description>
     <Authors>Neemle</Authors>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <DevelopmentDependency>true</DevelopmentDependency>
@@ -21,5 +22,31 @@
     <None Include="$(PkgNeemle_CSharpComposer)\lib\$(TargetFramework)\Neemle.CSharpComposer.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="buildTransitive\Neemle.LinqLite.props" Pack="true" PackagePath="buildTransitive" />
     <None Include="README.md" Pack="true" PackagePath="" />
+    <None Include="..\..\LICENSE" Pack="true" PackagePath="" Visible="false" />
   </ItemGroup>
+  <Target Name="LinqLiteThirdPartyNotice" BeforeTargets="_GetPackageFiles">
+    <PropertyGroup>
+      <ComposerDirectory>$([MSBuild]::EnsureTrailingSlash('$(PkgNeemle_CSharpComposer)'))</ComposerDirectory>
+      <ComposerVersion>$([System.IO.Path]::GetFileName($([System.IO.Path]::TrimEndingDirectorySeparator('$(ComposerDirectory)'))))</ComposerVersion>
+      <ComposerLicenceText>$([System.IO.File]::ReadAllText('$(ComposerDirectory)LICENSE'))</ComposerLicenceText>
+      <ThirdPartyNotice>$(IntermediateOutputPath)THIRD-PARTY-NOTICES.txt</ThirdPartyNotice>
+    </PropertyGroup>
+    <XmlPeek XmlInputPath="$(ComposerDirectory)neemle.csharpcomposer.nuspec" Namespaces="&lt;Namespace Prefix='n' Uri='http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd' /&gt;" Query="/n:package/n:metadata/n:projectUrl/text()">
+      <Output TaskParameter="Result" PropertyName="ComposerUrl" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(ComposerDirectory)neemle.csharpcomposer.nuspec" Namespaces="&lt;Namespace Prefix='n' Uri='http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd' /&gt;" Query="/n:package/n:metadata/n:license/text()">
+      <Output TaskParameter="Result" PropertyName="ComposerLicence" />
+    </XmlPeek>
+    <ItemGroup>
+      <NoticeLine Include="Third-party notices for Neemle.LinqLite" />
+      <NoticeLine Include="Neemle.CSharpComposer $(ComposerVersion)" />
+      <NoticeLine Include="Project: $(ComposerUrl)" />
+      <NoticeLine Include="Licence: $(ComposerLicence)" />
+      <NoticeLine Include="$([MSBuild]::Escape($(ComposerLicenceText)))" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(ThirdPartyNotice)" Lines="@(NoticeLine)" Overwrite="true" />
+    <ItemGroup>
+      <None Include="$(ThirdPartyNotice)" Pack="true" PackagePath="" Visible="false" />
+    </ItemGroup>
+  </Target>
 </Project>
