@@ -44,22 +44,16 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     private string Run =>
         "    public static " + Result + " Run" + (Generic ? "<E>" : string.Empty) + "(" + Parameters + ")\n"
-        + "        => a" + Chain + ";\n\n";
+        + "        => " + (Terminal == "ToArray" ? "new " + Result + "(a" + Chain + ")" : "a" + Chain) + ";\n\n";
 
     private string Go =>
         "    public static string Go(R r, Delegate?[] d)\n"
-        + "        => P.Fmt(" + (Terminal == "ToArray" ? "new List<int>(" : string.Empty)
-        + "Run" + (Generic ? "<int>" : string.Empty) + "(P." + (OverList ? "Lst" : "Arr") + "(r)"
+        + "        => P.Fmt(Run" + (Generic ? "<int>" : string.Empty) + "(P." + (OverList ? "Lst" : "Arr") + "(r)"
         + string.Concat(Enumerable.Range(0, Links).Select(Cast))
         + (Takes ? ", (Func<int, bool>)d[" + Links + "]!" : string.Empty)
-        + (Terminal == "ToArray" ? ")" : string.Empty) + "));\n";
+        + "));\n";
 
-    private string Result => Terminal switch
-    {
-        "ToList" => "List<" + Element(Links) + ">",
-        "ToArray" => Element(Links) + "[]",
-        _ => Returned,
-    };
+    private string Result => Terminal is "ToList" or "ToArray" ? "List<" + Element(Links) + ">" : Returned;
 
     private string Returned => Elements.Contains(Terminal) ? Element(Links)
         : OrDefaults.Contains(Terminal) ? Element(Links) + Marked
