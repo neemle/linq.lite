@@ -10,18 +10,31 @@ public sealed class ElementAtFirstChanceTests
         using System.Linq;
 
         var raised = 0;
-        AppDomain.CurrentDomain.FirstChanceException += (_, _) => raised++;
+        var probing = Environment.CurrentManagedThreadId;
+        void Count(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+        {
+            if (Environment.CurrentManagedThreadId == probing) raised++;
+        }
+
         var empty = Array.Empty<int>();
         var some = new[] { 1, 2, 3 };
-        Probe("where", () => empty.Where(x => x > 0).ElementAt(1));
-        Probe("select", () => empty.Select(x => x + 1).ElementAt(1));
-        Probe("select-where", () => empty.Select(x => x + 1).Where(x => x > 0).ElementAt(1));
-        Probe("negative", () => empty.Where(x => x > 0).ElementAt(-1));
-        Probe("generic where", () => G.Where(empty, x => x > 0, 1));
-        Probe("generic select-where", () => G.SelectWhere(empty, x => x, x => x > 0, 1));
-        Probe("generic select-select", () => G.SelectSelect(empty, x => x, 1));
-        Probe("past the end", () => some.Where(x => x > 1).ElementAt(5));
-        Probe("list", () => new List<int>().Where(x => x > 0).ElementAt(1));
+        AppDomain.CurrentDomain.FirstChanceException += Count;
+        try
+        {
+            Probe("where", () => empty.Where(x => x > 0).ElementAt(1));
+            Probe("select", () => empty.Select(x => x + 1).ElementAt(1));
+            Probe("select-where", () => empty.Select(x => x + 1).Where(x => x > 0).ElementAt(1));
+            Probe("negative", () => empty.Where(x => x > 0).ElementAt(-1));
+            Probe("generic where", () => G.Where(empty, x => x > 0, 1));
+            Probe("generic select-where", () => G.SelectWhere(empty, x => x, x => x > 0, 1));
+            Probe("generic select-select", () => G.SelectSelect(empty, x => x, 1));
+            Probe("past the end", () => some.Where(x => x > 1).ElementAt(5));
+            Probe("list", () => new List<int>().Where(x => x > 0).ElementAt(1));
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= Count;
+        }
 
         void Probe(string name, Func<int> call)
         {
