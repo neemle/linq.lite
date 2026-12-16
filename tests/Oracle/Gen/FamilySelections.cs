@@ -85,7 +85,10 @@ internal static class FamilySelections
         new(family, space.Count, space, false);
 
     private static IReadOnlyList<Shape> Bare(IReadOnlyList<Shape> table) =>
-        [.. Space(0, table).Where(shape => shape.Terminal != TerminalKind.Contains)];
+        [.. Space(0, table).Where(shape => shape.Terminal != TerminalKind.Contains && !IsListToArray(shape))];
+
+    private static bool IsListToArray(Shape shape) =>
+        shape.Root == RootKind.List && shape.Terminal == TerminalKind.ToArray;
 
     private static List<Shape> Typed(IReadOnlyList<Shape> table) =>
     [
