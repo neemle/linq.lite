@@ -20,6 +20,9 @@ internal static class NodeFactory
             ArgumentModifier = ArgumentModifier.Ref,
         };
 
+    public static CsExpression RefValue(CsExpression value) =>
+        new(ExpressionKind.Ref, string.Empty, new Values<CsExpression>([value]));
+
     public static CsExpression Conditional(CsExpression test, CsExpression whenTrue, CsExpression whenFalse) =>
         new(ExpressionKind.Conditional, string.Empty, new Values<CsExpression>([test, whenTrue, whenFalse]));
 

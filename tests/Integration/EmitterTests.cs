@@ -91,12 +91,19 @@ public sealed class EmitterTests
     }
 
     [Fact]
-    public void CarrierHoldsOneThreadStaticFreeSlot()
+    public void CarrierHoldsOneStaticFreeSlotOfEightStripesAndNoThreadStatic()
     {
         var root = Parse(Render(EmitterPlans.Build("WS", TerminalKind.Count)));
 
-        var slot = Assert.Single(root.DescendantNodes().OfType<FieldDeclarationSyntax>(), f => f.AttributeLists.Any(l => l.ToString().Contains("ThreadStatic")));
-        Assert.Contains(slot.Modifiers, m => m.IsKind(SyntaxKind.StaticKeyword));
+        Assert.DoesNotContain(
+            root.DescendantNodes().OfType<FieldDeclarationSyntax>(),
+            f => f.AttributeLists.Any(l => l.ToString().Contains("ThreadStatic")));
+        var stripes = root.DescendantNodes().OfType<FieldDeclarationSyntax>()
+            .Where(f => f.Declaration.Variables.Any(
+                v => v.Identifier.Text.StartsWith("s_free", StringComparison.Ordinal)))
+            .ToArray();
+        Assert.Equal(8, stripes.Length);
+        Assert.All(stripes, slot => Assert.Contains(slot.Modifiers, m => m.IsKind(SyntaxKind.StaticKeyword)));
     }
 
     [Fact]
@@ -118,7 +125,8 @@ public sealed class EmitterTests
         var carrier = root.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c => c.Identifier.Text == "Carrier");
         Assert.Equal("T0", Assert.Single(carrier.TypeParameterList!.Parameters).Identifier.Text);
         Assert.Empty(carrier.ConstraintClauses);
-        var interceptors = root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => m.AttributeLists.Count > 0).ToList();
+        var interceptors = root.DescendantNodes().OfType<MethodDeclarationSyntax>()
+            .Where(m => m.AttributeLists.Any(l => l.ToString().Contains("InterceptsLocation"))).ToList();
         Assert.Equal(3, interceptors.Count);
         Assert.All(
             interceptors,
@@ -152,7 +160,7 @@ public sealed class EmitterTests
     {
         var text = Render(EmitterPlans.Build("WS", TerminalKind.Count));
 
-        var release = text.IndexOf("slot = chain;", StringComparison.Ordinal);
+        var release = text.IndexOf("Volatile.Write(ref slot, chain);", StringComparison.Ordinal);
         Assert.True(release >= 0);
         Assert.True(release < text.IndexOf("foreach", StringComparison.Ordinal));
     }

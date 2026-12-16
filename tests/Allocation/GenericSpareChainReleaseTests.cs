@@ -45,7 +45,8 @@ public sealed class GenericSpareChainReleaseTests
                     .Select(t => t.MakeGenericType(Enumerable.Repeat(typeof(int), t.GetGenericArguments().Length)
                         .ToArray()))
                     .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.NonPublic))
-                    .Where(f => f.IsDefined(typeof(ThreadStaticAttribute), false));
+                    .Where(f => f.Name.StartsWith("s_free")
+                        && f.Name.EndsWith("" + (Environment.CurrentManagedThreadId & 7)));
                 foreach (var slot in slots)
                 {
                     var node = slot.GetValue(null);

@@ -207,7 +207,9 @@ internal static class ReleaseInvariantRuntime
             {
                 var closed = type.IsGenericTypeDefinition ? type.MakeGenericType(Ints(type)) : type;
                 foreach (var field in closed.GetFields(Statics))
-                    if (field.IsDefined(typeof(ThreadStaticAttribute), false)) yield return field;
+                    if (field.Name.StartsWith("s_free")
+                        && field.Name.EndsWith("" + (Environment.CurrentManagedThreadId & 7)))
+                        yield return field;
             }
 
             static Type[] Ints(Type open)

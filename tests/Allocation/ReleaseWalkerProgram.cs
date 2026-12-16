@@ -74,7 +74,7 @@ internal static class ReleaseWalkerProgram
                     if (type.Name.IndexOf("__", StringComparison.Ordinal) < 0) continue;
                     var closed = type.IsGenericTypeDefinition ? type.MakeGenericType(Ints(type)) : type;
                     foreach (var field in closed.GetFields(Statics))
-                        if (field.IsDefined(typeof(ThreadStaticAttribute), false) && field.GetValue(null) is not null)
+                        if (field.Name.StartsWith("s_free") && field.GetValue(null) is not null)
                             found.Add(field);
                 }
 

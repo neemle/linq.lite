@@ -78,14 +78,18 @@ internal static partial class GeneratedShapes
     {
         ClassDeclarationSyntax type => HolderName().IsMatch(type.Identifier.Text),
         StructDeclarationSyntax type => TagName().IsMatch(type.Identifier.Text),
-        FieldDeclarationSyntax field => IsSlot(field) && ((ClassDeclarationSyntax)field.Parent!).Identifier.Text
+        FieldDeclarationSyntax field => IsStripe(field) && ((ClassDeclarationSyntax)field.Parent!).Identifier.Text
             == "Interceptors",
-        MethodDeclarationSyntax method => IsIntercepting(method),
+        MethodDeclarationSyntax method => IsIntercepting(method) || AccessorName().IsMatch(method.Identifier.Text),
         _ => false,
     };
 
     private static bool IsSlot(FieldDeclarationSyntax field) =>
-        field.AttributeLists.Any(list => list.Attributes.Any(one => one.Name.ToString() == "ThreadStatic"));
+        field.Declaration.Variables.Any(variable => FirstStripeName().IsMatch(variable.Identifier.Text));
+
+    private static bool IsStripe(FieldDeclarationSyntax field) => field.Declaration.Variables.Any(variable =>
+        variable.Identifier.Text.StartsWith("s_free", StringComparison.Ordinal)
+        || variable.Identifier.Text.StartsWith("_pad", StringComparison.Ordinal));
 
     private static bool IsIntercepting(MethodDeclarationSyntax method) =>
         method.AttributeLists.Any(list => list.Attributes.Any(one => one.Name.ToString() == "InterceptsLocation"));
@@ -98,4 +102,10 @@ internal static partial class GeneratedShapes
 
     [GeneratedRegex("^Tag\\d+$")]
     private static partial Regex TagName();
+
+    [GeneratedRegex("^Slot\\d+$")]
+    private static partial Regex AccessorName();
+
+    [GeneratedRegex("^s_free(\\d+_)?0$")]
+    private static partial Regex FirstStripeName();
 }

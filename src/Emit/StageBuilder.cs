@@ -195,8 +195,8 @@ internal static class StageBuilder
     public static IEnumerable<CsStatement> Acquire(ChainShape shape)
     {
         var created = NodeFactory.New(shape.Carrier);
-        yield return Cs.Local(shape.Carrier, Chain, Cs.Binary(CsOperator.Coalesce, shape.FreeSlot, created));
-        yield return Cs.Statement(Cs.Assign(shape.FreeSlot, Cs.Literal(null)));
+        var taken = SlotStripes.Take(shape.FreeSlot);
+        yield return Cs.Local(shape.Carrier, Chain, Cs.Binary(CsOperator.Coalesce, taken, created));
     }
 
     public static CsStatement Store(ChainShape shape, CsExpression target, int stage, string argument)

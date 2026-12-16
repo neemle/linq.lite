@@ -27,7 +27,7 @@ internal static class SharedShapeAllocationPrograms
 
                     foreach (var slot in type.GetFields(statics))
                     {
-                        if (!slot.IsDefined(typeof(ThreadStaticAttribute), false)) continue;
+                        if (!slot.Name.StartsWith("s_free")) continue;
                         var free = slot.GetValue(null);
                         if (free is null) continue;
                         occupied++;

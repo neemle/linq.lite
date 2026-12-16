@@ -85,7 +85,8 @@ public sealed class ListWalkLargeReleaseTests
                     var closed = type.IsGenericTypeDefinition ? type.MakeGenericType(Items(type)) : type;
                     foreach (var slot in closed.GetFields(BindingFlags.Static | BindingFlags.NonPublic))
                     {
-                        if (!slot.IsDefined(typeof(ThreadStaticAttribute), false)) continue;
+                        if (!slot.Name.StartsWith("s_free")
+                            || !slot.Name.EndsWith("" + (Environment.CurrentManagedThreadId & 7))) continue;
                         var node = slot.GetValue(null);
                         if (node is null) Console.WriteLine("~LEAK slot " + closed.Name);
                         for (; node is not null; node = node.GetType().GetField("_spare", Fields)?.GetValue(node))

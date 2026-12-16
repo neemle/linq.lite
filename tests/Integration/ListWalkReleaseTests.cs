@@ -65,7 +65,7 @@ public sealed class ListWalkReleaseTests
                     if (type.Name.IndexOf("__", StringComparison.Ordinal) < 0) continue;
                     var closed = type.IsGenericTypeDefinition ? type.MakeGenericType(Items(type)) : type;
                     foreach (var slot in closed.GetFields(Statics))
-                        if (slot.IsDefined(typeof(ThreadStaticAttribute), false) && slot.GetValue(null) is not null)
+                        if (slot.Name.StartsWith("s_free") && slot.GetValue(null) is not null)
                             found.Add(slot);
                 }
 

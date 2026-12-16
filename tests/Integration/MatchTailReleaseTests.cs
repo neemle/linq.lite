@@ -37,7 +37,8 @@ public sealed class MatchTailReleaseTests
                     var arguments = new Type[open.GetGenericArguments().Length];
                     Array.Fill(arguments, typeof(string));
                     var type = open.MakeGenericType(arguments);
-                    var slot = type.GetField("t_free", statics)!.GetValue(null);
+                    var stripe = "s_free" + (Environment.CurrentManagedThreadId & 7);
+                    var slot = type.GetField(stripe, statics)!.GetValue(null);
                     if (slot is null) continue;
                     carriers++;
                     foreach (var field in type.GetFields(fields))

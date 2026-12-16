@@ -72,9 +72,7 @@ internal static class CarrierBuilder
     {
         if (shape.PerSite && shape.Level == 1)
         {
-            type = type
-                .Field(Cs.Nullable(shape.Carrier), ChainShape.FreeSlotName)
-                .Attribute(Cs.Attribute(Cs.Type("ThreadStatic"))).Internal().Static().End();
+            type = SlotStripes.AddTo(type, shape.Carrier);
         }
 
         if (shape.Level == 1)

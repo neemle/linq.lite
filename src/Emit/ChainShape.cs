@@ -9,7 +9,6 @@ namespace LinqLite.Emit;
 internal sealed class ChainShape
 {
     public const string CarrierName = "Carrier";
-    public const string FreeSlotName = "t_free";
     public const string SlotName = "slot";
     public const string SiteTag = "TSite";
     public const string SourceFieldName = "_source";
@@ -140,7 +139,7 @@ internal sealed class ChainShape
         ? NodeFactory.GenericName(ClassName, Parameters.Select(Cs.TypeParameter))
         : Cs.Id(ClassName);
 
-    public CsExpression FreeSlot => PerSite ? CarrierQualifier.Member(FreeSlotName) : Cs.Id(SlotName);
+    public CsExpression FreeSlot => PerSite ? CarrierQualifier.Member(SlotStripes.Method).Call() : Cs.Id(SlotName);
 
     public IEnumerable<string> DistinctElementTexts =>
         Enumerable.Range(0, TerminalIndex + 1).Select(ElementText).DistinctBy(TypeText.RunTimeType);
