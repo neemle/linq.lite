@@ -14,7 +14,20 @@ public sealed class PackedPackage : IDisposable
     public PackedPackage()
     {
         var root = RepoRoot.Find();
-        var pack = Dotnet(root, ["pack", "src/Package", "-c", "Release", "-warnaserror", "-nologo", "-o", directory]);
+        var pack = Dotnet(
+            root,
+            [
+                "pack",
+                "src/Package",
+                "-c",
+                "Release",
+                "-warnaserror",
+                "-nologo",
+                "-nodeReuse:false",
+                "-p:UseSharedCompilation=false",
+                "-o",
+                directory,
+            ]);
         if (pack.ExitCode != 0)
         {
             throw new InvalidOperationException(
@@ -34,6 +47,7 @@ public sealed class PackedPackage : IDisposable
                 "-getProperty:PkgNeemle_CSharpComposer",
                 "-p:Configuration=Release",
                 "-nologo",
+                "-nodeReuse:false",
             ]);
         ComposerDirectory = property.Output.Trim();
     }
