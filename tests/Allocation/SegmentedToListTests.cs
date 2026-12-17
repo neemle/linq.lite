@@ -56,8 +56,12 @@ public sealed class SegmentedToListTests
         """;
 
     [Theory]
-    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
-    [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
+    [InlineData(
+        "-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false",
+        "-p:ConcurrentGarbageCollection=false")]
+    [InlineData(
+        "-p:Configuration=Debug", "-p:TieredCompilation=false", "-p:TieredPGO=false",
+        "-p:ConcurrentGarbageCollection=false")]
     public void TheFirstCallOfABufferedToListAllocatesNoMoreThanTheSameSystemLinqCall(params string[] properties)
     {
         var (source, rows) = Source();
