@@ -37,7 +37,7 @@ internal static class SlotStripes
 
     private static TypeBuilder<FileBuilder> Stripes(TypeBuilder<FileBuilder> type, CsType slot, string name)
     {
-        var wide = type.Class(name).Internal().Static();
+        var wide = type.Class(name).Internal().Static().Attribute(Layout());
         for (var stripe = 0; stripe < Count; stripe++)
         {
             wide = wide.Field(slot, Free + stripe).Internal().Static().End();
@@ -55,6 +55,10 @@ internal static class SlotStripes
             .Attribute(SiteBuilder.Impl("NoInlining"))
             .Body(Cs.Switch(which, [.. sections])).End().End();
     }
+
+    private static CsAttribute Layout() => Cs.Attribute(
+        Cs.Type("global::System.Runtime.InteropServices.StructLayout"),
+        Cs.Arg(NodeFactory.TypeReference(Cs.Type("global::System.Runtime.InteropServices.LayoutKind")).Member("Auto")));
 
     private static TypeBuilder<FileBuilder> Taker(TypeBuilder<FileBuilder> type, CsType slot, string suffix)
     {
