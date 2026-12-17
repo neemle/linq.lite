@@ -10,7 +10,6 @@ internal enum ChainFamily
     Typed,
     Cycle,
     Distinct,
-    ToArray,
     Twice,
     Nested,
     Recursive,

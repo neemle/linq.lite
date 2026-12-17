@@ -24,15 +24,13 @@ internal static class SiteBuilder
         ChainShape shape,
         IReadOnlyList<ChainPlan> sites)
     {
-        for (var site = 0; !shape.IsGeneric && site < sites.Count; site++)
-        {
-            type = type
-                .Field(Cs.Nullable(shape.RootLevel.Carrier), ClosedSlotName(site))
-                .Attribute(ThreadStatic()).Private().Static().End();
-        }
-
         for (var site = 0; site < sites.Count; site++)
         {
+            if (!shape.IsGeneric)
+            {
+                type = SlotStripes.AddTo(type, shape.RootLevel.Carrier, site.ToString());
+            }
+
             for (var stage = 0; stage < sites[site].Stages.Length; stage++)
             {
                 type = AddStage(type, shape, stage, sites[site], site);
@@ -55,10 +53,7 @@ internal static class SiteBuilder
             type = type.Generic(parameter);
         }
 
-        return type
-            .Field(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.FreeSlotName)
-            .Attribute(ThreadStatic()).Internal().Static().End()
-            .End().Build().Types[0];
+        return SlotStripes.AddTo(type, shape.RootLevel.Carrier, string.Empty).End().Build().Types[0];
     }
 
     private static TypeBuilder<FileBuilder> AddStage(
@@ -69,7 +64,8 @@ internal static class SiteBuilder
         int site)
     {
         var shared = shape.Method(stage);
-        var call = Cs.Id(shared).Call(Cs.Id("source"), Cs.Id(shape.ArgumentName(stage)), Slot(shape, site));
+        var slot = Slot(shape, site, stage == 0 ? SlotStripes.Take : SlotStripes.Put);
+        var call = Cs.Id(shared).Call(Cs.Id("source"), Cs.Id(shape.ArgumentName(stage)), slot);
         return StageBuilder.Signature(type, shape, stage, ThinName(shared, site))
             .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location))
             .Body(Cs.Return(call)).End();
@@ -90,7 +86,7 @@ internal static class SiteBuilder
     private static CsExpression TerminalCall(ChainShape shape, int site)
     {
         var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
-        CsExpression[] passed = [Cs.Id("source"), .. arguments, Slot(shape, site)];
+        CsExpression[] passed = [Cs.Id("source"), .. arguments, Slot(shape, site, SlotStripes.Put)];
         var first = Tagged(shape, 0).Call(passed);
         if (site == 0)
         {
@@ -106,19 +102,16 @@ internal static class SiteBuilder
         shape.TerminalMethod,
         [.. shape.TerminalParameters.Select(Cs.TypeParameter), Cs.Type(TagName + site)]);
 
-    public static CsAttribute Inlined() => Cs.Attribute(
+    public static CsAttribute Inlined() => Impl("AggressiveInlining");
+
+    public static CsAttribute Impl(string option) => Cs.Attribute(
         Cs.Type(CompilerServices + "MethodImpl"),
-        Cs.Arg(NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions"))
-            .Member("AggressiveInlining")));
+        Cs.Arg(NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option)));
 
-    private static CsExpression Slot(ChainShape shape, int site) => NodeFactory.Ref(shape.IsGeneric
+    private static CsExpression Slot(ChainShape shape, int site, string accessor) => NodeFactory.Ref(shape.IsGeneric
         ? NodeFactory.GenericName(HolderName + site, shape.Parameters.Select(Cs.TypeParameter))
-            .Member(ChainShape.FreeSlotName)
-        : Cs.Id(ClosedSlotName(site)));
-
-    private static string ClosedSlotName(int site) => ChainShape.FreeSlotName + site;
+            .Member(accessor).Call()
+        : Cs.Id(accessor + site).Call());
 
     private static string ThinName(string shared, int site) => shared + "_" + site;
-
-    private static CsAttribute ThreadStatic() => Cs.Attribute(Cs.Type("ThreadStatic"));
 }

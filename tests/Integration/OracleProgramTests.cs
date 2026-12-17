@@ -29,7 +29,7 @@ public sealed class OracleProgramTests
         var withoutOverflow = Corpus.EntryCount - overflowEntries;
         var plain = new[]
         {
-            "Length3", "Length4", "Length5", "Bare", "Distinct", "ToArray",
+            "Length3", "Length4", "Length5", "Bare", "Distinct",
             "Twice", "Nested", "Recursive", "Configuring",
         };
         var expected = ((CellsInTable() + plain.Sum(family => Selected(program, family))) * perShape)
@@ -38,7 +38,7 @@ public sealed class OracleProgramTests
         Assert.Equal(expected, program.Records);
         var rowed = new[]
         {
-            "Length3", "Length4", "Length5", "Bare", "Distinct", "ToArray", "Typed", "Cycle",
+            "Length3", "Length4", "Length5", "Bare", "Distinct", "Typed", "Cycle",
             "Twice", "Nested", "Recursive", "Configuring",
         };
         var methods = (CellsInTable() * perShape) + rowed.Sum(family => Selected(program, family));

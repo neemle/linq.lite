@@ -31,4 +31,5 @@ public enum TerminalEmission
     ElementAtCounted,
     ElementAtOrDefaultCounted,
     ContainsValue,
+    FusedToArray,
 }

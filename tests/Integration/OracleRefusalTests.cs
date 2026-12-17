@@ -22,9 +22,9 @@ public sealed class OracleRefusalTests
     private static string After(Shape shape) => string.Join('.', shape.Links.Skip(shape.Outside!.At + 1));
 
     [Fact]
-    public void TheDistinctAndToArrayFamiliesAreFixedSetsOfRefusedChainsOverBothRoots()
+    public void TheDistinctFamilyIsAFixedSetOfRefusedChainsOverBothRoots()
     {
-        foreach (var family in new[] { ChainFamily.Distinct, ChainFamily.ToArray })
+        foreach (var family in new[] { ChainFamily.Distinct })
         {
             var shapes = Shapes(family).Count;
 
@@ -64,28 +64,14 @@ public sealed class OracleRefusalTests
             sites.Select(site => (site.Refusal!.Value, site.Link)));
     }
 
-    [Theory]
-    [InlineData("Where.ToArray")]
-    [InlineData("Select.ToArray")]
-    [InlineData("Where.Select.ToArray")]
-    [InlineData("Select.Select.ToArray")]
-    public void AToArrayTerminalIsExpectedRefusedAtTheTerminalOverBothRoots(string chain)
-    {
-        var shapes = Shapes(ChainFamily.ToArray).Count(shape => string.Join('.', shape.Links) == chain);
-
-        Assert.NotEqual(0, shapes);
-        Assert.Contains("LinkOutsideUnitTable " + chain + " ToArray " + shapes, Program.Refusals);
-    }
-
     [Fact]
-    public void TheChainsWriteTheDistinctCallBeforeTheirTerminalAndTheToArrayCallInsteadOfIt()
+    public void TheChainsWriteTheDistinctCallBeforeTheirTerminal()
     {
         var source = Program.Source;
 
         Assert.Contains(".Distinct().Count()", source, StringComparison.Ordinal);
         Assert.Contains(".Distinct().Select(", source, StringComparison.Ordinal);
         Assert.Contains(".Select(", source, StringComparison.Ordinal);
-        Assert.Contains("ToArray.Array.Where.Select.ToArray.n5", source, StringComparison.Ordinal);
         Assert.Contains("Distinct.List.Select.Distinct.ToList.n5", source, StringComparison.Ordinal);
         Assert.Contains("Distinct.Array.int-string.Select.Distinct.ToList.n5", source, StringComparison.Ordinal);
     }

@@ -38,7 +38,6 @@ internal sealed record Shape(
     private IEnumerable<Site> Own => Outside switch
     {
         null => [Plain()],
-        { Link: OutsideLink.ToArray } => [Refused(Text, nameof(OutsideLink.ToArray))],
         _ =>
         [
             Refused(string.Join('.', Links.Take(Outside.At + 1)), nameof(OutsideLink.Distinct)),
@@ -64,7 +63,6 @@ internal sealed record Shape(
     private IReadOnlyList<string> Names(string terminal) => Outside switch
     {
         null => [.. Operators.Select(op => op.ToString()), terminal],
-        { Link: OutsideLink.ToArray } => [.. Operators.Select(op => op.ToString()), nameof(OutsideLink.ToArray)],
         _ =>
         [
             .. Operators.Take(Outside.At).Select(op => op.ToString()),

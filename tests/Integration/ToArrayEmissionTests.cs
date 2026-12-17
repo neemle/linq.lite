@@ -1,0 +1,188 @@
+using System.Text.RegularExpressions;
+using LinqLite.Emit;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class ToArrayEmissionTests
+{
+    public static TheoryData<string> Chains()
+    {
+        var data = new TheoryData<string>();
+        foreach (var chain in EmitterPlans.Chains)
+        {
+            data.Add(chain);
+        }
+
+        return data;
+    }
+
+    public static TheoryData<string> GenericChains() => new(["W", "S", "WS", "SW", "SS", "WSW"]);
+
+    [Theory]
+    [MemberData(nameof(Chains))]
+    public void ConcretePlanRendersToSourceWithoutSyntaxErrors(string chain)
+    {
+        AssertRendersCleanly(EmitterPlans.Build(chain, TerminalKind.ToArray));
+    }
+
+    [Theory]
+    [MemberData(nameof(GenericChains))]
+    public void GenericPlanRendersToSourceWithoutSyntaxErrors(string chain)
+    {
+        AssertRendersCleanly(EmitterPlans.Generic(chain, TerminalKind.ToArray));
+    }
+
+    [Theory]
+    [MemberData(nameof(Chains))]
+    public void ConcretePlanHasOneInterceptorPerLinkAndTheTerminalReturnsTheArrayOfTheLastElement(string chain)
+    {
+        var plan = EmitterPlans.Build(chain, TerminalKind.ToArray);
+
+        var terminal = Terminal(Render(plan));
+
+        Assert.Equal(plan.Stages.Length + 1, Interceptors(Render(plan)).Count);
+        var last = plan.Stages.Length == 0 ? plan.ElementType : plan.Stages[^1].ResultElementType;
+        Assert.Equal(last + "[]", terminal.ReturnType.ToString());
+    }
+
+    [Theory]
+    [MemberData(nameof(GenericChains))]
+    public void GenericPlanReturnsTheArrayOfTheLastTypeParameter(string chain)
+    {
+        var plan = EmitterPlans.Generic(chain, TerminalKind.ToArray);
+
+        var terminal = Terminal(Render(plan));
+
+        Assert.Equal(plan.Stages.Length + 1, Interceptors(Render(plan)).Count);
+        Assert.Matches(@"^T\d\[\]$", terminal.ReturnType.ToString());
+    }
+
+    [Theory]
+    [MemberData(nameof(Chains))]
+    public void ATerminalThatGetsNoCarrierReturnsTheSharedEmptyArrayAndNeverCallsSystemLinq(string chain)
+    {
+        var plan = EmitterPlans.Build(chain, TerminalKind.ToArray);
+
+        var terminal = Terminal(Render(plan));
+
+        var guard = terminal.DescendantNodes().OfType<IfStatementSyntax>().First();
+        var answer = Assert.Single(guard.Statement.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>());
+        Assert.Matches(@"^global::System\.Array\.Empty<[^>]+>\(\)$", answer.Expression!.ToString());
+        Assert.DoesNotContain(Calls(terminal), call => call.Contains("Enumerable", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(GenericChains))]
+    public void AGenericTerminalThatGetsNoCarrierAnswersTheEmptyArrayOfItsLastTypeParameter(string chain)
+    {
+        var plan = EmitterPlans.Generic(chain, TerminalKind.ToArray);
+
+        var terminal = Terminal(Render(plan));
+
+        var guard = terminal.DescendantNodes().OfType<IfStatementSyntax>().First();
+        var answer = Assert.Single(guard.Statement.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>());
+        var element = terminal.ReturnType.ToString()[..^2];
+        Assert.Equal("global::System.Array.Empty<" + element + ">()", answer.Expression!.ToString());
+    }
+
+    [Fact]
+    public void EveryTerminalOtherThanToArrayStillCallsSystemLinqWhenItGetsNoCarrier()
+    {
+        foreach (var kind in new[] { TerminalKind.Count, TerminalKind.ToList })
+        {
+            var terminal = Terminal(Render(EmitterPlans.Build("WS", kind)), kind);
+
+            Assert.Contains(Calls(terminal), call => call.Contains("Enumerable", StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData("S", false)]
+    [InlineData("SS", false)]
+    [InlineData("W", true)]
+    [InlineData("WS", true)]
+    [InlineData("SW", true)]
+    public void OnlyAChainWithAWhereStageCarriesTheBuilderAndItHoldsOnlyTheArrayFinish(string chain, bool buffered)
+    {
+        var text = Render(EmitterPlans.Build(chain, TerminalKind.ToArray));
+
+        var methods = Parse(text).DescendantNodes().OfType<MethodDeclarationSyntax>()
+            .Select(method => method.Identifier.Text).ToList();
+        Assert.Equal(buffered, text.Contains("ListBuilders", StringComparison.Ordinal));
+        Assert.Equal(buffered, methods.Contains("CopyTo"));
+        Assert.Equal(buffered, methods.Contains("ToArray"));
+        Assert.DoesNotContain("ToList", methods);
+    }
+
+    [Theory]
+    [InlineData("W")]
+    [InlineData("WS")]
+    public void TheBufferedListAndTheBufferedArrayShareOneCopyingMember(string chain)
+    {
+        var list = Render(EmitterPlans.Build(chain, TerminalKind.ToList));
+        var array = Render(EmitterPlans.Build(chain, TerminalKind.ToArray));
+
+        Assert.Equal(1, Count(list, "private void CopyTo("));
+        Assert.Equal(1, Count(array, "private void CopyTo("));
+    }
+
+    [Fact]
+    public void ToArrayAnswersEveryStateTheSameWalkAsToList()
+    {
+        foreach (var state in UnitTable.States.Where(state => state.Answer(TerminalKind.ToList) is not null))
+        {
+            Assert.Equal(TerminalEmission.FusedToArray, state.Answer(TerminalKind.ToArray));
+            Assert.Equal(state.Walk(TerminalKind.ToList), state.Walk(TerminalKind.ToArray));
+        }
+    }
+
+    [Fact]
+    public void TheRootsAnswerNoToArrayAndABareChainIsNotAccepted()
+    {
+        Assert.Null(UnitTable.ArrayRoot.Answer(TerminalKind.ToArray));
+        Assert.Null(UnitTable.ListRoot.Answer(TerminalKind.ToArray));
+        Assert.False(Emitter.Check(EmitterPlans.Build(string.Empty, TerminalKind.ToArray)).Accepted);
+    }
+
+    [Fact]
+    public void TheNameToArrayIsATerminalMethodWithNoArgument()
+    {
+        Assert.Contains("ToArray", TerminalForms.Methods);
+        Assert.True(TerminalForms.TryForm(TerminalArgumentForm.None, "ToArray", out var kind));
+        Assert.Equal(TerminalKind.ToArray, kind);
+        Assert.Equal("ToArray", TerminalForms.Method(kind));
+        Assert.Equal("(int a, string? b)[]", TerminalForms.ResultType(kind, "(int a, string? b)"));
+    }
+
+    private static string Render(ChainPlan plan) => Emitter.Emit(plan).Render();
+
+    private static void AssertRendersCleanly(ChainPlan plan)
+    {
+        var document = Emitter.Emit(plan);
+
+        Assert.Empty(document.Validate());
+        var tree = CSharpSyntaxTree.ParseText(document.Render(), new CSharpParseOptions(LanguageVersion.Latest));
+        Assert.DoesNotContain(tree.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    private static SyntaxNode Parse(string text) =>
+        CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot();
+
+    private static IEnumerable<string> Calls(SyntaxNode node) =>
+        node.DescendantNodes().OfType<InvocationExpressionSyntax>().Select(call => call.Expression.ToString());
+
+    private static int Count(string text, string part) => text.Split(part).Length - 1;
+
+    private static List<MethodDeclarationSyntax> Interceptors(string text) => Parse(text)
+        .DescendantNodes().OfType<MethodDeclarationSyntax>().Where(method => method.AttributeLists.Count > 0
+            && method.AttributeLists.Any(list => list.ToString().Contains("InterceptsLocation")))
+        .ToList();
+
+    private static MethodDeclarationSyntax Terminal(string text, TerminalKind kind = TerminalKind.ToArray) =>
+        Parse(text).DescendantNodes().OfType<MethodDeclarationSyntax>()
+            .Single(method => Regex.IsMatch(method.Identifier.Text, "^" + kind + "[0-9]+" + "$"));
+}

@@ -326,6 +326,49 @@ Scenario[] scenarios =
     GenericElements.ListEaodSelectWhere(list, twice, x => x > 6, 2),
     GenericElements.ListContainsWhere(list, big, 9),
     GenericElements.ListContainsSelectSelect(list, twice, 36),
+    new("toarray-select", Gate.NoMore, Elements: () => data.Select(x => x + 1).ToArray()),
+    new("toarray-where", Gate.NoMore, Elements: () => data.Where(x => x > 2).ToArray()),
+    new("toarray-where-select", Gate.NoMore, Elements: () => data.Where(x => x > 2).Select(x => x * 2).ToArray()),
+    new("toarray-select-where", Gate.NoMore, Elements: () => data.Select(x => x * 2).Where(x => x > 6).ToArray()),
+    new("toarray-group-select", Gate.NoMore, Elements: () => data.Select(Twice).ToArray()),
+    new("toarray-group-where-select", Gate.NoMore, Elements: () => data.Where(IsBig).Select(Twice).ToArray()),
+    new("toarray-group-sws", Gate.NoMore, Elements: () => data.Select(Twice).Where(Gt6).Select(Inc).ToArray()),
+    new("toarray-4", Gate.NoMore, Elements: () => data.Select(Twice).Where(Gt6).Select(Inc).Where(Gt8).ToArray()),
+    new("list-toarray-select", Gate.NoMore, Elements: () => list.Select(x => x + 1).ToArray()),
+    new("list-toarray-where", Gate.NoMore, Elements: () => list.Where(x => x > 2).ToArray()),
+    new("list-toarray-where-select", Gate.NoMore, Elements: () => list.Where(x => x > 2).Select(x => x * 2).ToArray()),
+    new("list-toarray-select-where", Gate.NoMore, Elements: () => list.Select(x => x * 2).Where(x => x > 6).ToArray()),
+    new("list-toarray-group-select", Gate.NoMore, Elements: () => list.Select(Twice).ToArray()),
+    new("list-toarray-group-where-select", Gate.NoMore, Elements: () => list.Where(IsBig).Select(Twice).ToArray()),
+    new("empty-toarray-select", Gate.NoMore, Elements: () => none.Select(x => x + 1).ToArray()),
+    new("empty-toarray-where", Gate.NoMore, Elements: () => none.Where(x => x > 0).ToArray()),
+    new("empty-toarray-where-select", Gate.NoMore, Elements: () => none.Where(x => x > 0).Select(x => x).ToArray()),
+    new("empty-toarray-group-where-select", Gate.NoMore, Elements: () => none.Where(IsBig).Select(Twice).ToArray()),
+    new("empty-toarray-4", Gate.NoMore, Elements: () => none.Select(Twice).Where(Gt6).Select(Inc).Where(Gt8).ToArray()),
+    new("list-empty-toarray-ws", Gate.NoMore, Elements: () => noneList.Where(x => x > 0).Select(x => x).ToArray()),
+    new("one-toarray-where-select", Gate.NoMore, Elements: () => one.Where(x => x > 2).Select(x => x * 2).ToArray()),
+    new("hundred-toarray-select", Gate.NoMore, Elements: () => hundred.Select(x => x * 2).ToArray()),
+    new("hundred-toarray-ws", Gate.NoMore, Elements: () => hundred.Where(x => x > 2).Select(x => x * 2).ToArray()),
+    new("hundred-list-toarray", Gate.NoMore, Elements: () => hundredList.Where(IsBig).Select(Twice).ToArray()),
+    new("nothing-passes-toarray", Gate.NoMore, Elements: () => data.Where(x => x > 100).Select(x => x).ToArray()),
+    GenericArrays.SelectToArray(data, twice),
+    GenericArrays.WhereToArray(data, big),
+    GenericArrays.WhereSelectToArray(data, big, twice),
+    GenericArrays.SelectWhereToArray(data, twice, big),
+    GenericArrays.SelectSelectToArray(data, twice),
+    GenericArrays.WhereSelectSelectToArray(data, big, twice),
+    GenericArrays.SelectWhereSelectWhereToArray(data, twice, big),
+    GenericArrays.StringSelectToArray(words, len),
+    GenericArrays.StringWhereSelectToArray(words, longer, len),
+    GenericArrays.ListSelectToArray(list, twice),
+    GenericArrays.ListWhereToArray(list, big),
+    GenericArrays.ListWhereSelectToArray(list, big, twice),
+    GenericArrays.EmptySelectToArray(none, twice),
+    GenericArrays.EmptyWhereToArray(none, big),
+    GenericArrays.EmptySelectWhereToArray(none, twice, big),
+    GenericArrays.EmptySelectSelectToArray(none, twice),
+    GenericArrays.EmptyWhereSelectSelectToArray(none, big, twice),
+    GenericArrays.EmptyListWhereSelectToArray(noneList, big, twice),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
@@ -340,6 +383,7 @@ if (args.Length > 1 || (args.Length == 1 && args[0] != "--measure"))
 foreach (var s in scenarios)
 {
     if (s.Items is { } items) ReportList(s.Name, items(), s.Capacity);
+    else if (s.Elements is { } elements) ReportArray(s.Name, elements());
     else Report(s.Name, s.Value!());
 }
 
@@ -362,7 +406,15 @@ static void Report(string name, long value) => Console.WriteLine($"{name}: {valu
 
 static void ReportList(string name, List<int> values, bool capacity) => Console.WriteLine($"{name}: [{string.Join(",", values)}] count {values.Count}{(capacity ? $" capacity {values.Capacity}" : "")}");
 
-static long Call(Scenario s) => s.Items is { } items ? items().Count : s.Value!();
+static void ReportArray(string name, Array values)
+{
+    var text = new System.Text.StringBuilder();
+    foreach (var value in values) text.Append(text.Length == 0 ? "" : ",").Append(value);
+    Console.WriteLine($"{name}: [{text}] {values.GetType().Name} length {values.Length}");
+}
+
+static long Call(Scenario s) =>
+    s.Items is { } items ? items().Count : s.Elements is { } elements ? elements().Length : s.Value!();
 
 static int Repeat(Scenario[] scenarios, string name, string count)
 {
@@ -432,4 +484,10 @@ static void Measure(Scenario[] scenarios)
 
 enum Gate { Info, Zero, NoMore }
 
-sealed record Scenario(string Name, Gate Gate, Func<long>? Value = null, Func<List<int>>? Items = null, bool Capacity = true);
+sealed record Scenario(
+    string Name,
+    Gate Gate,
+    Func<long>? Value = null,
+    Func<List<int>>? Items = null,
+    bool Capacity = true,
+    Func<Array>? Elements = null);
