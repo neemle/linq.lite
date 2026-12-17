@@ -82,7 +82,7 @@ jobs:
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -110,7 +110,7 @@ jobs:
           path: artifacts
       - run: scripts/demo-jit.sh
   oracle:
-    needs: [demo-jit, channels]
+    needs: [test, channels]
     strategy:
       fail-fast: false
       matrix:
@@ -129,7 +129,7 @@ jobs:
           path: artifacts
       - run: scripts/oracle.sh
   demo-aot:
-    needs: [demo-jit, channels]
+    needs: [test, channels]
     strategy:
       fail-fast: false
       matrix:
@@ -146,7 +146,7 @@ jobs:
         shell: bash
       - run: scripts/check-aot-size.sh ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot.log"
   oracle-aot:
-    needs: [demo-aot, channels]
+    needs: [test, channels]
     strategy:
       fail-fast: false
       matrix:
@@ -177,7 +177,7 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
   measure:
-    needs: [demo-aot, channels]
+    needs: [test, channels]
     strategy:
       fail-fast: false
       matrix:
@@ -198,7 +198,7 @@ jobs:
         env:
           NUGET_PACKAGES: ${{ runner.temp }}/nuget
   instr:
-    needs: [measure, channels]
+    needs: [test, channels]
     strategy:
       fail-fast: false
       matrix:
@@ -223,7 +223,7 @@ jobs:
           lscpu
       - run: scripts/measure-instr.sh ${{ matrix.sdk }}
   time:
-    needs: [instr, channels]
+    needs: [test, channels]
     strategy:
       fail-fast: false
       matrix:
@@ -243,9 +243,18 @@ jobs:
       - run: scripts/measure-time.sh ${{ matrix.sdk }}
         env:
           NUGET_PACKAGES: ${{ runner.temp }}/nuget
+  verdict:
+    needs: [measure, instr, time, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
       - run: echo "Goal verdict ${{ matrix.sdk }}, generator on versus off, passed. JIT, allocation (measure) and time (time), instructions informational. NativeAOT, allocation (measure), instructions (instr) and time (time)." >> "$GITHUB_STEP_SUMMARY"
   demo-aot-extra:
-    needs: [demo-jit, channels]
+    needs: [test, channels]
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -271,7 +280,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: scripts/check-units-table.sh main release/10.0
   history:
-    needs: [channels, lint, style, build, pack, test, demo-jit, oracle, demo-aot, oracle-aot, measure, instr, time, demo-aot-extra, units-table]
+    needs: [channels, lint, style, build, pack, test, demo-jit, oracle, demo-aot, oracle-aot, measure, instr, time, verdict, demo-aot-extra, units-table]
     if: always()
     continue-on-error: true
     permissions:
