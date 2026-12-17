@@ -197,31 +197,6 @@ jobs:
       - run: scripts/measure-alloc.sh ${{ matrix.sdk }}
         env:
           NUGET_PACKAGES: ${{ runner.temp }}/nuget
-  instr:
-    needs: [test, channels]
-    strategy:
-      fail-fast: false
-      matrix:
-        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: nupkg-${{ matrix.sdk }}
-          path: artifacts
-      - run: |
-          set -e
-          sudo apt-get update
-          sudo apt-get install -y valgrind
-          valgrind --version
-          lscpu
-      - run: scripts/measure-instr.sh ${{ matrix.sdk }}
   instr-leg:
     needs: [test, channels]
     strategy:
@@ -254,7 +229,7 @@ jobs:
           path: ${{ runner.temp }}/instr/leg-*.json
           retention-days: 7
           if-no-files-found: error
-  instr-gate:
+  instr:
     needs: [instr-leg, channels]
     if: ${{ !cancelled() }}
     strategy:
@@ -335,7 +310,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: scripts/check-units-table.sh main release/10.0
   history:
-    needs: [channels, lint, style, build, pack, test, demo-jit, oracle, demo-aot, oracle-aot, measure, instr, instr-leg, instr-gate, time, verdict, demo-aot-extra, units-table]
+    needs: [channels, lint, style, build, pack, test, demo-jit, oracle, demo-aot, oracle-aot, measure, instr, instr-leg, time, verdict, demo-aot-extra, units-table]
     if: always()
     continue-on-error: true
     permissions:
