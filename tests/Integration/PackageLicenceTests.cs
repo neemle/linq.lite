@@ -66,12 +66,8 @@ public sealed class PackageLicenceTests(PackedPackage package) : IClassFixture<P
     [Fact]
     public void TheIdentityAndTheLayoutAreTheOnesOfTheProject()
     {
-        var project = XDocument.Load(Path.Combine(RepoRoot.Find(), "src", "Package", "Package.csproj"));
-        var prefix = Property(project, "VersionPrefix");
-        var suffix = Property(project, "VersionSuffix");
-
-        Assert.Equal(Property(project, "PackageId"), Assert.Single(package.Metadata("id")).Value);
-        Assert.Equal(prefix + "-" + suffix, Assert.Single(package.Metadata("version")).Value);
+        Assert.Equal(package.PackageId, Assert.Single(package.Metadata("id")).Value);
+        Assert.Equal(package.PackageVersion, Assert.Single(package.Metadata("version")).Value);
         Assert.DoesNotContain(package.Names, name => name.StartsWith("lib/", StringComparison.Ordinal));
         Assert.DoesNotContain(package.Names, name => name.StartsWith("ref/", StringComparison.Ordinal));
     }
@@ -90,7 +86,4 @@ public sealed class PackageLicenceTests(PackedPackage package) : IClassFixture<P
 
     private static string Field(XDocument spec, string name) =>
         spec.Root!.Descendants().First(element => element.Name.LocalName == name).Value;
-
-    private static string Property(XDocument project, string name) =>
-        project.Descendants(name).Single().Value;
 }
