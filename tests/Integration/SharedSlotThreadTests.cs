@@ -56,7 +56,6 @@ public sealed class SharedSlotThreadTests
 
         int[] a = { 1, 2, 3, 4, 5 };
         var caller = Environment.CurrentManagedThreadId;
-        Flow.Home = caller;
         Console.WriteLine(Flow.First(a));
         Console.WriteLine(Flow.Second(a));
         var (count, other, heldThere) = Flow.Hopping(a).GetAwaiter().GetResult();
@@ -88,8 +87,6 @@ public sealed class SharedSlotThreadTests
 
         static class Flow
         {
-            public static int Home;
-
             public static int First(int[] a) => a.Where(x => x > 1).Where(x => x < 5).Count();
 
             public static int Second(int[] a) => a.Where(x => x > 2).Where(x => x < 4).Count();
@@ -105,7 +102,7 @@ public sealed class SharedSlotThreadTests
                 var flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
                 var slots = typeof(Flow).Assembly.GetTypes().SelectMany(t => t.GetFields(flags))
                     .Where(f => f.Name.StartsWith("s_free")
-                        && f.Name.EndsWith("" + (Environment.CurrentManagedThreadId & 7)))
+                        && !f.DeclaringType!.Name.StartsWith("Wide"))
                     .OrderBy(f => f.Name);
                 return string.Join(" ", slots.Select(f => f.GetValue(null) is null ? "-" : "held"));
             }
@@ -117,13 +114,7 @@ public sealed class SharedSlotThreadTests
 
             public bool IsCompleted => false;
 
-            public void OnCompleted(Action continuation)
-            {
-                Thread thread;
-                do thread = new Thread(() => continuation());
-                while ((thread.ManagedThreadId & 7) == (Flow.Home & 7));
-                thread.Start();
-            }
+            public void OnCompleted(Action continuation) => new Thread(() => continuation()).Start();
 
             public Func<int, bool> GetResult() => value;
         }
@@ -139,7 +130,7 @@ public sealed class SharedSlotThreadTests
     }
 
     [Fact]
-    public void AChainThatHopsBetweenThreadsLeavesItsFreeObjectInTheStripeOfTheThreadThatEndsIt()
+    public void AChainThatHopsBetweenThreadsLeavesItsFreeObjectInTheOneSlotWhateverThreadEndsIt()
     {
         var classic = Harness.Classic(Hop);
 
@@ -152,8 +143,8 @@ public sealed class SharedSlotThreadTests
         var lines = generated.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(Answers(classic.Output), Answers(generated.Output));
         Assert.Equal("hopped True", lines[3]);
-        Assert.Equal(1, lines[4].Split(' ').Count(word => word == "held"));
-        Assert.Equal(["-", "held", "held"], lines[5].Split(' ').Skip(1).Order(StringComparer.Ordinal));
+        Assert.Equal(["held", "held", "held"], lines[4].Split(' ').Skip(1));
+        Assert.Equal(["held", "held", "held"], lines[5].Split(' ').Skip(1));
     }
 
     private static string[] Answers(string output) =>

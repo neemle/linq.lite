@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
@@ -7,94 +5,92 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The free slot of a slot class: Count static stripe fields, 128 bytes apart, and a method for the stripe of a thread.
+// The free slot of a slot class: one static, and eight padded stripes in a nested class that a second thread opens.
 internal static class SlotStripes
 {
     public const int Count = 8;
     public const int Apart = 16;
-    public const string Method = "Slot";
+    public const string Take = "Slot";
+    public const string Put = "Home";
+    public const string Free = "s_free";
+    public const string Flag = "s_wide";
+    public const string Owner = "s_owner";
+    public const string Wide = "Wide";
 
-    private const string Prefix = "s_free";
     private const string Pad = "_pad";
 
-    public static CsExpression Take(CsExpression slot) =>
-        Interlocked("Exchange", NodeFactory.Ref(slot), Cs.Literal(null));
+    public static CsExpression Exchange(CsExpression slot) =>
+        Static("Threading.Interlocked", "Exchange", NodeFactory.Ref(slot), Cs.Literal(null));
 
-    public static CsStatement Put(CsExpression slot, CsExpression chain) =>
-        Cs.Statement(Volatile("Write", NodeFactory.Ref(slot), chain));
+    public static CsStatement Release(CsExpression slot, CsExpression chain) =>
+        Cs.Statement(Static("Threading.Volatile", "Write", NodeFactory.Ref(slot), chain));
 
-    public static string Stripe(int stripe) => Prefix + stripe;
-
-    public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, CsType carrier)
+    public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, CsType carrier, string suffix)
     {
         var slot = Cs.Nullable(carrier);
+        type = type.Field(slot, Free + suffix).Internal().Static().End()
+            .Field(Cs.Type("bool"), Flag + suffix).Internal().Static().End()
+            .Field(Cs.Type("int"), Owner + suffix).Internal().Static().End();
+        type = Stripes(type, slot, Wide + suffix);
+        return Home(Taker(type, slot, suffix), slot, suffix);
+    }
+
+    private static TypeBuilder<FileBuilder> Stripes(TypeBuilder<FileBuilder> type, CsType slot, string name)
+    {
+        var wide = type.Class(name).Internal().Static();
         for (var stripe = 0; stripe < Count; stripe++)
         {
-            type = Field(type, slot, Stripe(stripe));
+            wide = wide.Field(slot, Free + stripe).Internal().Static().End();
             for (var pad = 1; pad < Apart; pad++)
             {
-                type = Padding(type, Pad + stripe + "_" + pad);
+                wide = wide.Field(Cs.Nullable(Cs.Type("object")), Pad + stripe + "_" + pad).Internal().Static().End();
             }
         }
 
-        return Accessor(type, slot, Method, Stripe);
-    }
-
-    public static TypeBuilder<FileBuilder> AddTo(
-        TypeBuilder<FileBuilder> type,
-        CsType carrier,
-        IReadOnlyList<int> sites)
-    {
-        var slot = Cs.Nullable(carrier);
-        for (var stripe = 0; stripe < Count; stripe++)
-        {
-            foreach (var site in sites)
-            {
-                type = Field(type, slot, Stripe(site, stripe));
-            }
-
-            for (var pad = sites.Count; pad < Apart; pad++)
-            {
-                type = Padding(type, Pad + stripe + "_" + pad);
-            }
-        }
-
-        foreach (var site in sites)
-        {
-            var captured = site;
-            type = Accessor(type, slot, Method + site, stripe => Stripe(captured, stripe));
-        }
-
-        return type;
-    }
-
-    public static string Stripe(int site, int stripe) => Prefix + site + "_" + stripe;
-
-    private static TypeBuilder<FileBuilder> Field(TypeBuilder<FileBuilder> type, CsType slot, string name) =>
-        type.Field(slot, name).Internal().Static().End();
-
-    private static TypeBuilder<FileBuilder> Padding(TypeBuilder<FileBuilder> type, string name) =>
-        type.Field(Cs.Nullable(Cs.Type("object")), name).Internal().Static().Initialize(Cs.Literal(null)).End();
-
-    private static TypeBuilder<FileBuilder> Accessor(
-        TypeBuilder<FileBuilder> type,
-        CsType slot,
-        string name,
-        Func<int, string> field)
-    {
         var sections = Enumerable.Range(0, Count).Select(stripe => Cs.Section(
-            Cs.Body(Cs.Return(NodeFactory.RefValue(Cs.Id(field(stripe))))),
+            Cs.Body(Cs.Return(NodeFactory.RefValue(Cs.Id(Free + stripe)))),
             stripe == Count - 1 ? Cs.Default() : Cs.Case(Cs.Literal(stripe), null)));
-        var thread = NodeFactory.TypeReference(Cs.Type("global::System.Environment")).Member("CurrentManagedThreadId");
-        var which = Cs.Binary(CsOperator.BitwiseAnd, thread, Cs.Literal(Count - 1));
-        return type.Method(slot.Ref(false), name).Internal().Static()
-            .Attribute(SiteBuilder.Inlined())
-            .Body(Cs.Switch(which, [.. sections])).End();
+        var which = Cs.Binary(CsOperator.BitwiseAnd, ThreadId(), Cs.Literal(Count - 1));
+        return wide.Method(slot.Ref(false), Take).Internal().Static()
+            .Attribute(SiteBuilder.Impl("NoInlining"))
+            .Body(Cs.Switch(which, [.. sections])).End().End();
     }
 
-    private static CsExpression Interlocked(string method, params CsExpression[] arguments) =>
-        NodeFactory.TypeReference(Cs.Type("global::System.Threading.Interlocked")).Member(method).Call(arguments);
+    private static TypeBuilder<FileBuilder> Taker(TypeBuilder<FileBuilder> type, CsType slot, string suffix)
+    {
+        var owner = Cs.Id(Owner + suffix);
+        var free = Cs.Id(Free + suffix);
+        var flag = Cs.Id(Flag + suffix);
+        var open = Cs.Binary(
+            CsOperator.AndAlso,
+            Cs.Binary(CsOperator.NotEqual, Cs.Id("owner"), Cs.Literal(0)),
+            Cs.Binary(CsOperator.Equal, Static("Threading.Volatile", "Read", NodeFactory.Ref(free)), Cs.Literal(null)));
+        var other = Cs.Body(
+            Cs.If(open, Cs.Body(Cs.Statement(Cs.Assign(flag, Cs.Literal(true))), Widened(suffix))),
+            Cs.Statement(Cs.Assign(owner, Cs.Id("id"))));
+        return type.Method(slot.Ref(false), Take + suffix).Internal().Static()
+            .Attribute(SiteBuilder.Impl("AggressiveInlining"))
+            .Body(
+                Cs.If(flag, Cs.Body(Widened(suffix))),
+                Cs.Var("id", ThreadId()),
+                Cs.Var("owner", owner),
+                Cs.If(Cs.Binary(CsOperator.NotEqual, Cs.Id("owner"), Cs.Id("id")), other),
+                Cs.Return(NodeFactory.RefValue(free))).End();
+    }
 
-    private static CsExpression Volatile(string method, params CsExpression[] arguments) =>
-        NodeFactory.TypeReference(Cs.Type("global::System.Threading.Volatile")).Member(method).Call(arguments);
+    private static TypeBuilder<FileBuilder> Home(TypeBuilder<FileBuilder> type, CsType slot, string suffix) =>
+        type.Method(slot.Ref(false), Put + suffix).Internal().Static()
+            .Attribute(SiteBuilder.Impl("AggressiveInlining"))
+            .Body(
+                Cs.If(Cs.Id(Flag + suffix), Cs.Body(Widened(suffix))),
+                Cs.Return(NodeFactory.RefValue(Cs.Id(Free + suffix)))).End();
+
+    private static CsStatement Widened(string suffix) =>
+        Cs.Return(NodeFactory.RefValue(Cs.Id(Wide + suffix).Member(Take).Call()));
+
+    private static CsExpression ThreadId() => NodeFactory.TypeReference(Cs.Type("global::System.Environment"))
+        .Member("CurrentManagedThreadId");
+
+    private static CsExpression Static(string type, string method, params CsExpression[] arguments) =>
+        NodeFactory.TypeReference(Cs.Type("global::System." + type)).Member(method).Call(arguments);
 }

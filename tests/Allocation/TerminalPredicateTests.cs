@@ -299,7 +299,7 @@ public sealed class TerminalPredicateTests
         + "catch (Exception) { Console.WriteLine(\"caught\"); }\n"
         + "var flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;\n"
         + "var free = typeof(Program).Assembly.GetTypes().SelectMany(t => t.GetFields(flags)).Single(f =>\n"
-        + "    f.Name.StartsWith(\"s_free\") && f.Name.EndsWith(\"\" + (Environment.CurrentManagedThreadId & 7))\n"
+        + "    f.Name.StartsWith(\"s_free\") && !f.DeclaringType!.Name.StartsWith(\"Wide\")\n"
         + "    && f.FieldType.Name.EndsWith(\"Carrier\"));\n"
         + "var carrier = free.FieldType;\n"
         + "var slot = free.GetValue(null);\n"

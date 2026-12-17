@@ -68,59 +68,72 @@ public sealed partial class SlotStripeEmissionTests
     [InlineData(15)]
     [InlineData(16)]
     [InlineData(20)]
-    public void TheEightStripesOfAClosedSlotAreAtLeastOneHundredAndTwentyEightBytesApart(int sites)
+    public void EveryClosedSiteHoldsOneReferenceStaticAndItsStripesLieBehindANotInlinedMethod(int sites)
     {
         var plan = EmitterPlans.Build("WS", TerminalKind.Count);
 
         var text = Emitter.Emit([.. Enumerable.Repeat(plan, sites)]).Render();
 
-        var fields = Fields(text, "Interceptors");
+        var holder = Parse(text).DescendantNodes().OfType<ClassDeclarationSyntax>()
+            .Single(one => one.Identifier.Text == "Interceptors");
         for (var site = 0; site < sites; site++)
         {
-            var positions = Enumerable.Range(0, 8)
-                .Select(stripe => fields.IndexOf(Stripes + site + "_" + stripe))
-                .ToArray();
-            Assert.DoesNotContain(-1, positions);
-            Assert.Equal(positions.Order().ToArray(), positions);
-            for (var stripe = 1; stripe < positions.Length; stripe++)
-            {
-                Assert.True(positions[stripe] - positions[stripe - 1] >= 16, "site " + site + " stripe " + stripe);
-            }
+            AssertSlotClass(holder, "" + site);
         }
+
+        Assert.Equal(sites, holder.Members.OfType<ClassDeclarationSyntax>().Count());
     }
 
     [Theory]
     [InlineData("S")]
     [InlineData("WS")]
     [InlineData("SW")]
-    public void TheEightStripesOfAGenericSlotClassAreAtLeastOneHundredAndTwentyEightBytesApart(string chain)
+    [InlineData("WW")]
+    public void EveryGenericSlotClassHoldsOneReferenceStaticAndItsStripesLieBehindANotInlinedMethod(string chain)
     {
         var text = Emitter.Emit(EmitterPlans.Generic(chain, TerminalKind.ToArray)).Render();
 
-        var checkedClasses = 0;
-        foreach (var type in Parse(text).DescendantNodes().OfType<ClassDeclarationSyntax>())
+        var holders = Parse(text).DescendantNodes().OfType<ClassDeclarationSyntax>()
+            .Where(one => one.Members.OfType<ClassDeclarationSyntax>().Any(nested => nested.Identifier.Text == "Wide"))
+            .ToList();
+        Assert.NotEmpty(holders);
+        Assert.All(holders, holder => AssertSlotClass(holder, string.Empty));
+    }
+
+    private static void AssertSlotClass(ClassDeclarationSyntax holder, string suffix)
+    {
+        var statics = Statics(holder);
+        var free = Assert.Single(statics, field => field.Name == "s_free" + suffix);
+        Assert.EndsWith("?", free.Type);
+        Assert.Equal("bool", Assert.Single(statics, field => field.Name == "s_wide" + suffix).Type);
+        Assert.Equal("int", Assert.Single(statics, field => field.Name == "s_owner" + suffix).Type);
+        Assert.DoesNotContain(holder.Members, member => member is ConstructorDeclarationSyntax);
+        var wide = Assert.Single(
+            holder.Members.OfType<ClassDeclarationSyntax>(),
+            one => one.Identifier.Text == "Wide" + suffix);
+        Assert.DoesNotContain(wide.Members, member => member is ConstructorDeclarationSyntax);
+        var names = Statics(wide).Select(field => field.Name).ToList();
+        var stripes = names.Where(name => name.StartsWith(Stripes, StringComparison.Ordinal)).ToList();
+        Assert.Equal(8, stripes.Count);
+        for (var stripe = 1; stripe < stripes.Count; stripe++)
         {
-            var names = type.Members.OfType<FieldDeclarationSyntax>()
-                .Where(field => field.Modifiers.Any(modifier => modifier.IsKind(SyntaxKind.StaticKeyword)))
-                .SelectMany(field => field.Declaration.Variables.Select(variable => variable.Identifier.Text))
-                .ToList();
-            var stripes = names.Where(name => name.StartsWith(Stripes, StringComparison.Ordinal)).ToList();
-            if (stripes.Count == 0)
-            {
-                continue;
-            }
-
-            Assert.Equal(8, stripes.Count);
-            for (var stripe = 1; stripe < stripes.Count; stripe++)
-            {
-                Assert.True(names.IndexOf(stripes[stripe]) - names.IndexOf(stripes[stripe - 1]) >= 16);
-            }
-
-            checkedClasses++;
+            Assert.True(names.IndexOf(stripes[stripe]) - names.IndexOf(stripes[stripe - 1]) >= 16);
         }
 
-        Assert.True(checkedClasses > 0);
+        Assert.All(Statics(wide), field => Assert.False(field.Initialized, field.Name));
+        var accessor = Assert.Single(wide.Members.OfType<MethodDeclarationSyntax>());
+        Assert.Contains("NoInlining", accessor.AttributeLists.ToString());
     }
+
+    private static List<(string Name, string Type, bool Initialized)> Statics(ClassDeclarationSyntax type) =>
+    [
+        .. type.Members.OfType<FieldDeclarationSyntax>()
+            .Where(field => field.Modifiers.Any(modifier => modifier.IsKind(SyntaxKind.StaticKeyword)))
+            .SelectMany(field => field.Declaration.Variables.Select(variable => (
+                Name: variable.Identifier.Text,
+                Type: field.Declaration.Type.ToString(),
+                Initialized: variable.Initializer is not null))),
+    ];
 
     private static IEnumerable<ChainPlan> Plans(RootKind root, bool generic)
     {

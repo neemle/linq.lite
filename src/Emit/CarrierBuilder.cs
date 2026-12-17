@@ -72,7 +72,7 @@ internal static class CarrierBuilder
     {
         if (shape.PerSite && shape.Level == 1)
         {
-            type = SlotStripes.AddTo(type, shape.Carrier);
+            type = SlotStripes.AddTo(type, shape.Carrier, string.Empty);
         }
 
         if (shape.Level == 1)

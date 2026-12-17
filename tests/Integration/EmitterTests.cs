@@ -91,19 +91,20 @@ public sealed class EmitterTests
     }
 
     [Fact]
-    public void CarrierHoldsOneStaticFreeSlotOfEightStripesAndNoThreadStatic()
+    public void CarrierHoldsOneStaticFreeSlotAndNoThreadStatic()
     {
         var root = Parse(Render(EmitterPlans.Build("WS", TerminalKind.Count)));
 
         Assert.DoesNotContain(
             root.DescendantNodes().OfType<FieldDeclarationSyntax>(),
             f => f.AttributeLists.Any(l => l.ToString().Contains("ThreadStatic")));
-        var stripes = root.DescendantNodes().OfType<FieldDeclarationSyntax>()
+        var slots = root.DescendantNodes().OfType<FieldDeclarationSyntax>()
             .Where(f => f.Declaration.Variables.Any(
                 v => v.Identifier.Text.StartsWith("s_free", StringComparison.Ordinal)))
-            .ToArray();
-        Assert.Equal(8, stripes.Length);
-        Assert.All(stripes, slot => Assert.Contains(slot.Modifiers, m => m.IsKind(SyntaxKind.StaticKeyword)));
+            .ToLookup(f => ((ClassDeclarationSyntax)f.Parent!).Identifier.Text.StartsWith("Wide"));
+        var slot = Assert.Single(slots[false]);
+        Assert.Contains(slot.Modifiers, m => m.IsKind(SyntaxKind.StaticKeyword));
+        Assert.Equal(8, slots[true].Count());
     }
 
     [Fact]

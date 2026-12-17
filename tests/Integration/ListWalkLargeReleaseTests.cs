@@ -86,7 +86,7 @@ public sealed class ListWalkLargeReleaseTests
                     foreach (var slot in closed.GetFields(BindingFlags.Static | BindingFlags.NonPublic))
                     {
                         if (!slot.Name.StartsWith("s_free")
-                            || !slot.Name.EndsWith("" + (Environment.CurrentManagedThreadId & 7))) continue;
+                            || slot.DeclaringType!.Name.StartsWith("Wide")) continue;
                         var node = slot.GetValue(null);
                         if (node is null) Console.WriteLine("~LEAK slot " + closed.Name);
                         for (; node is not null; node = node.GetType().GetField("_spare", Fields)?.GetValue(node))

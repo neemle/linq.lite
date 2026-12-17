@@ -63,7 +63,7 @@ public sealed class GenericReleaseTests
                     .Select(Close)
                     .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.NonPublic))
                     .Where(f => f.Name.StartsWith("s_free")
-                        && f.Name.EndsWith("" + (Environment.CurrentManagedThreadId & 7)))
+                        && !f.DeclaringType!.Name.StartsWith("Wide"))
                     .Select(f => (Name: Short(f.FieldType), Free: f))
                     .OrderBy(t => t.Name);
                 foreach (var (name, free) in found)

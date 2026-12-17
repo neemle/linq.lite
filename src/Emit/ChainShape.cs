@@ -139,7 +139,9 @@ internal sealed class ChainShape
         ? NodeFactory.GenericName(ClassName, Parameters.Select(Cs.TypeParameter))
         : Cs.Id(ClassName);
 
-    public CsExpression FreeSlot => PerSite ? CarrierQualifier.Member(SlotStripes.Method).Call() : Cs.Id(SlotName);
+    public CsExpression TakeSlot => PerSite ? CarrierQualifier.Member(SlotStripes.Take).Call() : Cs.Id(SlotName);
+
+    public CsExpression PutSlot => PerSite ? CarrierQualifier.Member(SlotStripes.Put).Call() : Cs.Id(SlotName);
 
     public IEnumerable<string> DistinctElementTexts =>
         Enumerable.Range(0, TerminalIndex + 1).Select(ElementText).DistinctBy(TypeText.RunTimeType);
