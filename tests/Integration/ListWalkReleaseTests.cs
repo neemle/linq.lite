@@ -55,7 +55,7 @@ public sealed class ListWalkReleaseTests
                 new() { new(prefix + "1"), new(prefix + "2"), new(prefix + "3"), new(prefix + "4") };
 
             private static void Show(string label, List<Item> items) =>
-                Console.WriteLine(label + " " + string.Join(",", items.Select(item => item.Name).ToArray()));
+                Console.WriteLine(label + " " + string.Join(",", items.Select(item => item.Name)));
 
             private static List<FieldInfo> Filled()
             {
