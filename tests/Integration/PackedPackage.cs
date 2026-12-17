@@ -9,20 +9,30 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class PackedPackage : IDisposable
 {
+    private static readonly TimeSpan Deadline = TimeSpan.FromMinutes(10);
+
     private readonly string directory = Directory.CreateTempSubdirectory("linqlite-pack-").FullName;
     private readonly string nupkg;
 
     public PackedPackage()
     {
-        var root = RepoRoot.Find();
-        nupkg = Pack(root, directory);
-        using var archive = ZipFile.OpenRead(nupkg);
-        Names = archive.Entries.Select(entry => entry.FullName).ToList();
-        Nuspec = XDocument.Parse(Text(Names.Single(IsRootNuspec)));
-        var properties = Properties(root);
-        ComposerDirectory = properties["PkgNeemle_CSharpComposer"];
-        PackageId = properties["PackageId"];
-        PackageVersion = properties["PackageVersion"];
+        try
+        {
+            var root = RepoRoot.Find();
+            nupkg = Pack(root, directory);
+            using var archive = ZipFile.OpenRead(nupkg);
+            Names = archive.Entries.Select(entry => entry.FullName).ToList();
+            Nuspec = XDocument.Parse(Text(Names.Single(IsRootNuspec)));
+            var properties = Properties(root);
+            ComposerDirectory = properties["PkgNeemle_CSharpComposer"];
+            PackageId = properties["PackageId"];
+            PackageVersion = properties["PackageVersion"];
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     public IReadOnlyList<string> Names { get; }
@@ -128,7 +138,19 @@ public sealed class PackedPackage : IDisposable
         process.ErrorDataReceived += (_, e) => Append(e.Data, text);
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        process.WaitForExit();
+        using var deadline = new CancellationTokenSource(Deadline);
+        try
+        {
+            process.WaitForExitAsync(deadline.Token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw new TimeoutException(
+                "dotnet " + string.Join(' ', arguments) + " did not finish within " + Deadline
+                + " and was killed; its output so far:" + Environment.NewLine + text);
+        }
+
         return (process.ExitCode, output.ToString(), text.ToString());
     }
 

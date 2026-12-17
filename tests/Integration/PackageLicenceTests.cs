@@ -38,7 +38,7 @@ public sealed class PackageLicenceTests(PackedPackage package) : IClassFixture<P
     {
         var notice = Lf(package.Text("THIRD-PARTY-NOTICES.txt"));
         var composer = package.ComposerDirectory;
-        var spec = XDocument.Load(Directory.EnumerateFiles(composer, "*.nuspec").Single());
+        var spec = ComposerSpec();
         var version = Path.GetFileName(composer.TrimEnd(Path.DirectorySeparatorChar));
 
         Assert.Contains(Field(spec, "id") + " " + version, notice);
@@ -50,16 +50,18 @@ public sealed class PackageLicenceTests(PackedPackage package) : IClassFixture<P
     [Fact]
     public void EveryThirdPartyAssemblyUnderAnalyzersIsNamedInTheNotice()
     {
-        var notice = package.Text("THIRD-PARTY-NOTICES.txt");
+        var lines = Lf(package.Text("THIRD-PARTY-NOTICES.txt")).Split('\n');
         var thirdParty = package.Names
             .Where(name => name.StartsWith("analyzers/dotnet/cs/", StringComparison.Ordinal))
             .Where(name => name.EndsWith(".dll", StringComparison.Ordinal))
             .Select(name => Path.GetFileNameWithoutExtension(name))
             .Where(name => !OwnAssemblies.Contains(name))
             .ToList();
+        var composer = Field(ComposerSpec(), "id");
 
-        var unnamed = thirdParty.Where(name => !notice.Contains(name, StringComparison.Ordinal)).ToList();
+        var unnamed = thirdParty.Where(name => !lines.Any(line => NamesInNotice(line, name))).ToList();
 
+        Assert.True(thirdParty.Contains(composer), "the nupkg has no analyzers/dotnet/cs/" + composer + ".dll");
         Assert.True(unnamed.Count == 0, "assemblies packed without a notice entry: " + string.Join(", ", unnamed));
     }
 
@@ -83,6 +85,12 @@ public sealed class PackageLicenceTests(PackedPackage package) : IClassFixture<P
     }
 
     private static string Lf(string text) => text.Replace("\r\n", "\n");
+
+    private static bool NamesInNotice(string line, string assembly) =>
+        line == assembly || line.StartsWith(assembly + " ", StringComparison.Ordinal);
+
+    private XDocument ComposerSpec() =>
+        XDocument.Load(Directory.EnumerateFiles(package.ComposerDirectory, "*.nuspec").Single());
 
     private static string Field(XDocument spec, string name) =>
         spec.Root!.Descendants().First(element => element.Name.LocalName == name).Value;
