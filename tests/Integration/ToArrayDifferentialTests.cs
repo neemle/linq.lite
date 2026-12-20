@@ -44,9 +44,14 @@ public sealed class ToArrayDifferentialTests
         var result = Parity.Intercepted(ToArrayPrograms.Source(root, length, expressions));
 
         var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(ToArrayPrograms.Chains.Length, lines.Count(line => line.StartsWith("System.Int32[] ", StringComparison.Ordinal)));
-        Assert.All(lines.Where(line => line.StartsWith("alias", StringComparison.Ordinal)), line => Assert.Equal("alias False", line));
-        Assert.All(lines.Where(line => line.StartsWith("independent", StringComparison.Ordinal)), line => Assert.Equal("independent True", line));
+        var typed = lines.Count(line => line.StartsWith("System.Int32[] ", StringComparison.Ordinal));
+        Assert.Equal(ToArrayPrograms.Chains.Length, typed);
+        Assert.All(
+            lines.Where(line => line.StartsWith("alias", StringComparison.Ordinal)),
+            line => Assert.Equal("alias False", line));
+        Assert.All(
+            lines.Where(line => line.StartsWith("independent", StringComparison.Ordinal)),
+            line => Assert.Equal("independent True", line));
     }
 
     [Theory]
@@ -90,7 +95,8 @@ public sealed class ToArrayDifferentialTests
             int[] a = { 1, 2, 3 };
             var none = a.Where(x => x > 10).ToArray();
             var noneSelected = a.Where(x => x > 10).Select(x => "s").ToArray();
-            Console.WriteLine(none.GetType() + " " + none.Length + " " + noneSelected.GetType() + " " + noneSelected.Length);
+            Console.WriteLine(
+                none.GetType() + " " + none.Length + " " + noneSelected.GetType() + " " + noneSelected.Length);
             """;
 
         var result = Parity.Intercepted("using System;\nusing System.Linq;\n\n" + statements);
@@ -104,10 +110,12 @@ public sealed class ToArrayDifferentialTests
         const string statements = """
             int[] a = { 1, 2, 3 };
             var l = new List<int> { 1, 2, 3 };
-            Console.WriteLine(a.ToArray().Length + " " + l.ToArray().Length + " " + System.Runtime.InteropServices.CollectionsMarshal.AsSpan(l).ToArray().Length);
+            var span = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(l);
+            Console.WriteLine(a.ToArray().Length + " " + l.ToArray().Length + " " + span.ToArray().Length);
             """;
 
-        var result = Parity.Untouched("using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n" + statements);
+        var usings = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n";
+        var result = Parity.Untouched(usings + statements);
 
         Assert.Equal("3 3 3", result.Output.Trim());
     }

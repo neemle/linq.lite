@@ -138,57 +138,56 @@ public sealed class ToArrayFirstCallAllocationTests
         return (SegmentedRowProcesses.Program(names, rows), index);
     }
 
+    private const string Fill = "    static T[] Fill<T>(T[] items, Func<int, T> make)\n    {\n"
+        + "        for (var i = 0; i < items.Length; i++) items[i] = make(i);\n"
+        + "        return items;\n    }\n\n";
+
+    private static int Limit(string kept, int length) => kept switch
+    {
+        "none" => 0,
+        "few" => Math.Min(3, length),
+        "half" => length / 2,
+        _ => length,
+    };
+
     private static string Row(int index, Shape shape, Chain chain, string kept, bool generatedFirst)
     {
-        var (reference, list, generic, length) = shape;
-        var limit = kept switch
-        {
-            "none" => 0,
-            "few" => Math.Min(3, length),
-            "half" => length / 2,
-            _ => length,
-        };
         var (g, l) = ("G" + index, "L" + index);
-        var kind = reference ? "sealed class " : "struct ";
-        var root = (string type) => list ? "List<" + type + ">" : type + "[]";
-        var made = (string type) => list
-            ? "new List<" + type + ">(Make" + type + "(" + length + "))"
-            : "Make" + type + "(" + length + ")";
-        var maker = (string type) => "    static " + type + "[] Make" + type + "(int length) =>\n"
-            + "        Fill(new " + type + "[length], i => new " + type + " { V = i });\n";
-        var open = generic ? "<T>" : string.Empty;
-        var item = (string type) => generic ? "T" : type;
-        var call = (string name, string type) => name + (generic ? "<" + type + ">" : string.Empty);
-        var empty = (string type) => list ? "new List<" + type + ">()" : "new " + type + "[0]";
-        var parameters = (string type) => "(" + root(item(type)) + " items, Func<" + item(type) + ", bool> p, Func<"
-            + item(type) + ", " + item(type) + "> f)";
-        var generatedCall = "() => _ = " + call("Gen", g) + "(generated, pg, fg)";
-        var linqCall = "() => _ = " + call("Lin", l) + "(linq, pl, fl)";
+        var kind = shape.Reference ? "sealed class " : "struct ";
+        return kind + g + " { public int V; }\n" + kind + l + " { public int V; }\n\n"
+            + "static class Row" + index + "\n{\n"
+            + shape.Maker(g) + shape.Maker(l) + Fill + Methods(shape, chain, g, l)
+            + RunMethod(shape, Limit(kept, shape.Length), g, l, generatedFirst) + "}\n";
+    }
+
+    private static string Methods(Shape shape, Chain chain, string g, string l)
+    {
+        var open = shape.Generic ? "<T>" : string.Empty;
+        return "    static " + Result(chain.Ending, shape.Item(g)) + " Gen" + open + shape.Parameters(g) + " => items"
+            + chain.Fluent + "." + chain.Ending + "();\n\n"
+            + "    static " + Result(chain.Ending, shape.Item(l)) + " Lin" + open + shape.Parameters(l)
+            + " =>\n        Enumerable." + chain.Ending + "(" + chain.Static + ");\n\n";
+    }
+
+    private static string RunMethod(Shape shape, int limit, string g, string l, bool generatedFirst)
+    {
+        var generatedCall = "() => _ = " + shape.Call("Gen", g) + "(generated, pg, fg)";
+        var linqCall = "() => _ = " + shape.Call("Lin", l) + "(linq, pl, fl)";
         var runs = generatedFirst
             ? new[] { ("first", generatedCall), ("firstLinq", linqCall), ("again", generatedCall) }
             : new[] { ("firstLinq", linqCall), ("first", generatedCall), ("again", generatedCall) };
         var measured = string.Concat(
             runs.Select(run => "        var " + run.Item1 + " = Cost.Of(" + run.Item2 + ");\n"));
-        return kind + g + " { public int V; }\n" + kind + l + " { public int V; }\n\n"
-            + "static class Row" + index + "\n{\n"
-            + maker(g) + maker(l)
-            + "    static T[] Fill<T>(T[] items, Func<int, T> make)\n    {\n"
-            + "        for (var i = 0; i < items.Length; i++) items[i] = make(i);\n"
-            + "        return items;\n    }\n\n"
-            + "    static " + Result(chain.Ending, item(g)) + " Gen" + open + parameters(g) + " => items" + chain.Fluent
-            + "." + chain.Ending + "();\n\n"
-            + "    static " + Result(chain.Ending, item(l)) + " Lin" + open + parameters(l) + " =>\n        Enumerable."
-            + chain.Ending + "(" + chain.Static + ");\n\n"
-            + "    public static void Run(string name, bool print)\n    {\n"
-            + "        var generated = " + made(g) + ";\n"
-            + "        var linq = " + made(l) + ";\n"
+        return "    public static void Run(string name, bool print)\n    {\n"
+            + "        var generated = " + shape.Made(g) + ";\n"
+            + "        var linq = " + shape.Made(l) + ";\n"
             + "        Func<" + g + ", bool> pg = x => x.V < " + limit + ";\n"
             + "        Func<" + l + ", bool> pl = x => x.V < " + limit + ";\n"
             + "        Func<" + g + ", " + g + "> fg = x => x;\n"
             + "        Func<" + l + ", " + l + "> fl = x => x;\n"
-            + "        try { _ = " + call("Gen", g) + "(" + empty(g) + ", pg, fg); }\n"
+            + "        try { _ = " + shape.Call("Gen", g) + "(" + shape.Empty(g) + ", pg, fg); }\n"
             + "        catch (InvalidOperationException) { }\n"
-            + "        try { _ = " + call("Lin", l) + "(" + empty(l) + ", pl, fl); }\n"
+            + "        try { _ = " + shape.Call("Lin", l) + "(" + shape.Empty(l) + ", pl, fl); }\n"
             + "        catch (InvalidOperationException) { }\n"
             + measured
             + "        var againLinq = Cost.Of(" + linqCall + ");\n"
@@ -196,10 +195,29 @@ public sealed class ToArrayFirstCallAllocationTests
             + "        var thirdLinq = Cost.Of(" + linqCall + ");\n"
             + "        if (print) Console.WriteLine(string.Join('|', name, first, firstLinq, again, againLinq, third, "
             + "thirdLinq));\n"
-            + "    }\n}\n";
+            + "    }\n";
     }
 
-    private sealed record Shape(bool Reference, bool List, bool Generic, int Length);
+    private sealed record Shape(bool Reference, bool List, bool Generic, int Length)
+    {
+        public string Item(string type) => Generic ? "T" : type;
+
+        public string Call(string name, string type) => name + (Generic ? "<" + type + ">" : string.Empty);
+
+        public string Empty(string type) => List ? "new List<" + type + ">()" : "new " + type + "[0]";
+
+        public string Made(string type) => List
+            ? "new List<" + type + ">(Make" + type + "(" + Length + "))"
+            : "Make" + type + "(" + Length + ")";
+
+        public string Maker(string type) => "    static " + type + "[] Make" + type + "(int length) =>\n"
+            + "        Fill(new " + type + "[length], i => new " + type + " { V = i });\n";
+
+        public string Parameters(string type) => "(" + Root(Item(type)) + " items, Func<" + Item(type)
+            + ", bool> p, Func<" + Item(type) + ", " + Item(type) + "> f)";
+
+        private string Root(string type) => List ? "List<" + type + ">" : type + "[]";
+    }
 
     private sealed record Chain(string Name, string Fluent, string Static, string[] Kept, Ending Ending);
 

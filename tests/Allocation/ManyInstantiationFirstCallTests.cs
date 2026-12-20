@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Xunit;
 
@@ -9,6 +10,32 @@ namespace LinqLite.Integration.Tests;
 public sealed class ManyInstantiationFirstCallTests
 {
     private const int Types = 2400;
+
+    private const string Driver = """
+        using System;
+        using System.Linq;
+        using System.Reflection;
+
+        var method = typeof(Sites).GetMethod("Run")!;
+        var calls = new Func<int>[@TYPES@];
+        for (var i = 0; i < calls.Length; i++)
+            calls[i] = (Func<int>)Delegate.CreateDelegate(
+                typeof(Func<int>), method.MakeGenericMethod(Sites.Kinds[i]));
+        long sum = 0, largest = 0, lumps = 0;
+        for (var i = 0; i < calls.Length; i++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            if (calls[i]() != 3) throw new InvalidOperationException("wrong");
+            var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            sum += bytes;
+            if (bytes > largest) largest = bytes;
+            if (bytes >= 4096) lumps++;
+        }
+        Console.WriteLine("sum|" + sum);
+        Console.WriteLine("largest|" + largest);
+        Console.WriteLine("lumps|" + lumps);
+
+        """;
 
     private const string Generated = "a.Select(x => x).ToArray().Length";
 
@@ -36,28 +63,14 @@ public sealed class ManyInstantiationFirstCallTests
         Assert.True(generated["sum"] <= linq["sum"], report);
     }
 
-    private static string Program(string chain)
+    private static string Program(string chain) =>
+        Driver.Replace("@TYPES@", Types.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+        + Sites(chain)
+        + Classes();
+
+    private static string Sites(string chain)
     {
         var text = new StringBuilder();
-        text.AppendLine("using System;\nusing System.Linq;\nusing System.Reflection;\n");
-        text.AppendLine("var method = typeof(Sites).GetMethod(\"Run\")!;");
-        text.AppendLine("var calls = new Func<int>[" + Types + "];");
-        text.AppendLine("for (var i = 0; i < calls.Length; i++)");
-        text.AppendLine("    calls[i] = (Func<int>)Delegate.CreateDelegate(");
-        text.AppendLine("        typeof(Func<int>), method.MakeGenericMethod(Sites.Kinds[i]));");
-        text.AppendLine("long sum = 0, largest = 0, lumps = 0;");
-        text.AppendLine("for (var i = 0; i < calls.Length; i++)");
-        text.AppendLine("{");
-        text.AppendLine("    var before = GC.GetAllocatedBytesForCurrentThread();");
-        text.AppendLine("    if (calls[i]() != 3) throw new InvalidOperationException(\"wrong\");");
-        text.AppendLine("    var bytes = GC.GetAllocatedBytesForCurrentThread() - before;");
-        text.AppendLine("    sum += bytes;");
-        text.AppendLine("    if (bytes > largest) largest = bytes;");
-        text.AppendLine("    if (bytes >= 4096) lumps++;");
-        text.AppendLine("}");
-        text.AppendLine("Console.WriteLine(\"sum|\" + sum);");
-        text.AppendLine("Console.WriteLine(\"largest|\" + largest);");
-        text.AppendLine("Console.WriteLine(\"lumps|\" + lumps);");
         text.AppendLine("\nstatic class Sites\n{");
         text.AppendLine("    public static readonly Type[] Kinds =\n    [");
         for (var i = 0; i < Types; i++)
@@ -69,11 +82,9 @@ public sealed class ManyInstantiationFirstCallTests
         text.AppendLine("    public static int Run<T>()\n    {\n        var a = new T[3];");
         text.AppendLine("        return " + chain + ";\n    }");
         text.AppendLine("}\n");
-        for (var i = 0; i < Types; i++)
-        {
-            text.AppendLine("sealed class K" + i + " { }");
-        }
-
         return text.ToString();
     }
+
+    private static string Classes() =>
+        string.Concat(Enumerable.Range(0, Types).Select(i => "sealed class K" + i + " { }\n"));
 }

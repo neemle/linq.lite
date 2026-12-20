@@ -25,7 +25,8 @@ public sealed class ToArrayChangedByLambdaTests
     {
         var output = Run("list").Output;
 
-        Assert.Contains("! System.InvalidOperationException: Collection was modified", output, StringComparison.Ordinal);
+        const string modified = "! System.InvalidOperationException: Collection was modified";
+        Assert.Contains(modified, output, StringComparison.Ordinal);
         Assert.Contains(" = ", output, StringComparison.Ordinal);
     }
 
@@ -88,7 +89,8 @@ public sealed class ToArrayChangedByLambdaTests
         var shown = "\"" + label + " \" + stage + at + \"";
         return "foreach (var stage in new[] { 0, 1, 2, 3 })\n{\n    foreach (var at in new[] { 1, 2, 3 })\n    {\n"
             + "        " + declaration
-            + "        try { Console.WriteLine(" + shown + " = \" + T.Show(" + Chain(chain, threshold) + ".ToArray())); }\n"
+            + "        try { Console.WriteLine(" + shown + " = \" + T.Show("
+            + Chain(chain, threshold) + ".ToArray())); }\n"
             + "        catch (Exception e)\n        {\n"
             + "            Console.WriteLine(" + shown + " ! \" + e.GetType().FullName + \": \" + e.Message);\n"
             + "        }\n    }\n}\n";

@@ -56,7 +56,8 @@ public sealed class ToArrayEmptyArrayRowsAllocationTests
                     + "|" + Shape(linq));
             }
 
-            private static string Shape(Func<object> go) => go() is Array array ? array.GetType() + " " + array.Length : "-";
+            private static string Shape(Func<object> go) =>
+                go() is Array array ? array.GetType() + " " + array.Length : "-";
 
             private static long Bytes(Func<object> go)
             {
@@ -126,41 +127,44 @@ public sealed class ToArrayEmptyArrayRowsAllocationTests
 
     private static (string Source, int Throwing, int Steady) Source()
     {
-        var calls = new StringBuilder();
-        var chains = new StringBuilder();
-        var throwing = 0;
-        var steady = 0;
-        var index = 0;
+        var plan = new Plan();
         foreach (var (name, links) in Layouts)
         {
             foreach (var generic in new[] { false, true })
             {
-                var kind = generic ? "generic " : "closed ";
-                foreach (var mode in Modes)
-                {
-                    foreach (var at in Links(links))
-                    {
-                        calls.Append("S" + index + ".Run(\"" + kind + name + " " + mode + " at " + at + "\");\n");
-                        chains.Append(Site(index++, links, at, generic, mode));
-                        throwing++;
-                    }
-                }
-
-                calls.Append("S" + index + ".Run(\"" + kind + name + " after a throw\");\n");
-                chains.Append(Site(index++, links, 1, generic, "after"));
-                throwing++;
-                calls.Append("S" + index + ".Run(\"" + kind + name + " nested\");\n");
-                chains.Append(Site(index++, links, links.Length, generic, "nested"));
-                steady++;
+                AddLayout(plan, name, links, generic);
             }
         }
 
-        return (Program.Replace("@CALLS@", calls.ToString(), StringComparison.Ordinal)
-            .Replace("@CHAINS@", chains.ToString(), StringComparison.Ordinal), throwing, steady);
+        return (Program.Replace("@CALLS@", plan.Calls.ToString(), StringComparison.Ordinal)
+            .Replace("@CHAINS@", plan.Chains.ToString(), StringComparison.Ordinal), plan.Throwing, plan.Steady);
+    }
+
+    private static void AddLayout(Plan plan, string name, string[] links, bool generic)
+    {
+        var kind = (generic ? "generic " : "closed ") + name;
+        foreach (var mode in Modes)
+        {
+            foreach (var at in Links(links))
+            {
+                plan.Add(kind + " " + mode + " at " + at, links, at, generic, mode);
+            }
+        }
+
+        plan.Add(kind + " after a throw", links, 1, generic, "after");
+        plan.Add(kind + " nested", links, links.Length, generic, "nested");
     }
 
     private static IEnumerable<int> Links(string[] links) =>
         Enumerable.Range(1, Math.Min(4, links.Length)).Concat([links.Length]).Distinct();
+
+    private static string Argument(string plain, string mode, bool fluent) => mode switch
+    {
+        "nested" => "(deep > 0 ? Inner" + plain.ToUpperInvariant() + (fluent ? "F" : "L")
+            + "(a, f, p, deep - 1) : " + plain + ")",
+        "null" => "Pick.Null(fail, " + plain + ")",
+        _ => "Pick.Of(fail, " + plain + ")",
+    };
 
     private static string Chain(string[] links, int at, string mode, bool fluent)
     {
@@ -168,14 +172,7 @@ public sealed class ToArrayEmptyArrayRowsAllocationTests
         for (var link = 1; link <= links.Length; link++)
         {
             var plain = links[link - 1] == "Where" ? "p" : "f";
-            var argument = link != at ? plain : mode switch
-            {
-                "nested" => "(deep > 0 ? Inner" + plain.ToUpperInvariant() + (fluent ? "F" : "L")
-                    + "(a, f, p, deep - 1) : " + plain + ")",
-                "null" => "Pick.Null(fail, " + plain + ")",
-                "after" => "Pick.Of(fail, " + plain + ")",
-                _ => "Pick.Of(fail, " + plain + ")",
-            };
+            var argument = link != at ? plain : Argument(plain, mode, fluent);
             text = fluent
                 ? text + "." + links[link - 1] + "(" + argument + ")"
                 : "Enumerable." + links[link - 1] + "(" + text + ", " + argument + ")";
@@ -188,37 +185,73 @@ public sealed class ToArrayEmptyArrayRowsAllocationTests
     {
         var open = generic ? "<T>" : string.Empty;
         var type = generic ? "T" : "int";
-        var element = generic ? "<int>" : string.Empty;
         var function = "Func<" + type + ", " + type + ">";
         var parameters = "(" + type + "[] a, " + function + " f, Func<" + type + ", bool> p, int deep, bool fail)";
-        var text = "static class S" + index + "\n{\n"
+        return "static class S" + index + "\n{\n"
             + "    static " + type + "[] Fused" + open + parameters + " =>\n        "
             + Chain(links, at, mode, true) + ";\n\n"
             + "    static " + type + "[] Linq" + open + parameters + " =>\n        "
-            + Chain(links, at, mode, false) + ";\n\n";
-        if (mode == "nested")
+            + Chain(links, at, mode, false) + ";\n\n"
+            + (mode == "nested" ? Inners(type, open, function) : string.Empty)
+            + Run(mode, generic);
+    }
+
+    private static string Inners(string type, string open, string function)
+    {
+        var text = string.Empty;
+        foreach (var (letter, name) in new[] { ("P", "p"), ("F", "f") })
         {
-            foreach (var (letter, name) in new[] { ("P", "p"), ("F", "f") })
+            foreach (var (side, method) in new[] { ("F", "Fused"), ("L", "Linq") })
             {
-                foreach (var (side, method) in new[] { ("F", "Fused"), ("L", "Linq") })
-                {
-                    var delegateType = letter == "P" ? "Func<" + type + ", bool>" : "Func<" + type + ", " + type + ">";
-                    text += "    static " + delegateType + " Inner" + letter + side + open + "(" + type
-                        + "[] a, " + function + " f, Func<" + type + ", bool> p, int deep)\n    {\n        "
-                        + method + "(a, f, p, deep, false);\n        return " + name + ";\n    }\n\n";
-                }
+                var delegateType = letter == "P" ? "Func<" + type + ", bool>" : function;
+                text += "    static " + delegateType + " Inner" + letter + side + open + "(" + type
+                    + "[] a, " + function + " f, Func<" + type + ", bool> p, int deep)\n    {\n        "
+                    + method + "(a, f, p, deep, false);\n        return " + name + ";\n    }\n\n";
             }
         }
 
+        return text;
+    }
+
+    private static string Run(string mode, bool generic)
+    {
+        var element = generic ? "<int>" : string.Empty;
         var root = mode == "after" ? "fail ? some : none" : "none";
         var run = mode == "nested"
             ? "Cost.Steady(name, () => Fused" + element + "(none, f, p, 1, false),"
                 + " () => Linq" + element + "(none, f, p, 1, false))"
             : "Cost.Pair(name, fail => Fused" + element + "(" + root + ", f, p, 0, fail),"
                 + " fail => Linq" + element + "(" + root + ", f, p, 0, fail))";
-        return text + "    public static void Run(string name)\n    {\n"
+        return "    public static void Run(string name)\n    {\n"
             + "        var some = new[] { 1, 2, 3 };\n        var none = new int[0];\n"
             + "        Func<int, int> f = x => x;\n        Func<int, bool> p = x => true;\n"
             + "        " + run + ";\n    }\n}\n";
+    }
+
+    private sealed class Plan
+    {
+        private int index;
+
+        public StringBuilder Calls { get; } = new();
+
+        public StringBuilder Chains { get; } = new();
+
+        public int Throwing { get; private set; }
+
+        public int Steady { get; private set; }
+
+        public void Add(string label, string[] links, int at, bool generic, string mode)
+        {
+            Calls.Append("S" + index + ".Run(\"" + label + "\");\n");
+            Chains.Append(Site(index++, links, at, generic, mode));
+            if (mode == "nested")
+            {
+                Steady++;
+            }
+            else
+            {
+                Throwing++;
+            }
+        }
     }
 }

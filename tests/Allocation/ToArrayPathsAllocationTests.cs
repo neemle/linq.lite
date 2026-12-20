@@ -54,14 +54,14 @@ public sealed class ToArrayPathsAllocationTests
         @CHAINS@
         """;
 
-    private static readonly (string Name, string Fluent, string Static)[] Layouts =
+    private static readonly Layout[] Layouts =
     [
-        ("where", "a.Where(p)", "Enumerable.Where(a, p)"),
-        ("select", "a.Select(f)", "Enumerable.Select(a, f)"),
-        ("select-where", "a.Select(f).Where(p)", "Enumerable.Where(Enumerable.Select(a, f), p)"),
-        ("where-select", "a.Where(p).Select(f)", "Enumerable.Select(Enumerable.Where(a, p), f)"),
-        ("select-select", "a.Select(f).Select(f)", "Enumerable.Select(Enumerable.Select(a, f), f)"),
-        ("where-where", "a.Where(p).Where(p)", "Enumerable.Where(Enumerable.Where(a, p), p)"),
+        new("where", "a.Where(p)", "Enumerable.Where(a, p)"),
+        new("select", "a.Select(f)", "Enumerable.Select(a, f)"),
+        new("select-where", "a.Select(f).Where(p)", "Enumerable.Where(Enumerable.Select(a, f), p)"),
+        new("where-select", "a.Where(p).Select(f)", "Enumerable.Select(Enumerable.Where(a, p), f)"),
+        new("select-select", "a.Select(f).Select(f)", "Enumerable.Select(Enumerable.Select(a, f), f)"),
+        new("where-where", "a.Where(p).Where(p)", "Enumerable.Where(Enumerable.Where(a, p), p)"),
     ];
 
     private static readonly Path[] Paths =
@@ -105,28 +105,36 @@ public sealed class ToArrayPathsAllocationTests
 
     private static long Bytes(string text) => long.Parse(text, CultureInfo.InvariantCulture);
 
-    private static IEnumerable<Path> Applicable(string element, bool overList, (string Name, string Fluent, string Static) layout) =>
-        Paths.Where(path => (path.Missing is "" or "a" || layout.Fluent.Contains("(" + path.Missing + ")"))
-            && (path.Throws is "" || layout.Fluent.Contains("(" + path.Throws + ")"))
-            && (path.Changes is "" || (overList && element == "int" && layout.Fluent.Contains("(" + path.Changes + ")"))));
+    private static bool Mentions(Layout layout, string stage) =>
+        stage is "" || layout.Fluent.Contains("(" + stage + ")");
+
+    private static bool Fits(Shape shape)
+    {
+        var (path, layout) = (shape.Path, shape.Layout);
+        var listOfInt = shape.OverList && shape.Element == "int";
+        var changed = path.Changes is "" || (listOfInt && Mentions(layout, path.Changes));
+        return (path.Missing == "a" || Mentions(layout, path.Missing)) && Mentions(layout, path.Throws) && changed;
+    }
+
+    private static IEnumerable<Shape> Shapes() =>
+        from element in Elements
+        from generic in new[] { false, true }
+        from overList in new[] { false, true }
+        from layout in Layouts
+        from path in Paths
+        select new Shape(element, generic, overList, layout, path) into shape
+        where Fits(shape)
+        select shape;
 
     private static (string Source, int Sites) Source()
     {
         var calls = new StringBuilder();
         var chains = new StringBuilder();
         var index = 0;
-        var shapes =
-            from element in Elements
-            from generic in new[] { false, true }
-            from overList in new[] { false, true }
-            from layout in Layouts
-            from path in Applicable(element, overList, layout)
-            select (element, generic, overList, layout, path);
-        foreach (var (element, generic, overList, layout, path) in shapes)
+        foreach (var shape in Shapes())
         {
-            var name = string.Join(' ', element, generic ? "generic" : "closed", overList ? "list" : "array", layout.Name, path.Name);
-            calls.Append("S" + index + ".Run(\"" + name + "\");\n");
-            chains.Append(Site(index++, element, generic, overList, layout, path));
+            calls.Append("S" + index + ".Run(\"" + shape.Name + "\");\n");
+            chains.Append(Site(index++, shape));
         }
 
         var source = Program
@@ -135,31 +143,28 @@ public sealed class ToArrayPathsAllocationTests
         return (source, index);
     }
 
-    private static string Site(
-        int index,
-        string element,
-        bool generic,
-        bool overList,
-        (string Name, string Fluent, string Static) layout,
-        Path path)
+    private static string Site(int index, Shape shape)
     {
-        var type = generic ? "T" : element;
-        var root = overList ? "List<" + type + ">" : type + "[]";
-        var parameters = root + " a, Func<" + type + ", bool> p, Func<" + type + ", " + type + "> f";
-        var open = generic ? "<T>" : string.Empty;
-        var closed = overList ? "List<" + element + ">" : element + "[]";
-        var values = "new " + element + "[" + path.Elements + "]";
-        var made = overList ? "new List<" + element + ">(" + values + ")" : values;
-        var call = generic ? "<" + element + ">" : string.Empty;
-        var reset = (path.Throws.Length > 0 ? "n = 0; " : string.Empty)
-            + (path.Changes.Length > 0 ? "a = " + made + "; " : string.Empty);
+        var type = shape.Type;
+        var parameters = shape.Root + " a, Func<" + type + ", bool> p, Func<" + type + ", " + type + "> f";
+        var open = shape.Generic ? "<T>" : string.Empty;
         return "static class S" + index + "\n{\n"
-            + "    static " + type + "[] Fused" + open + "(" + parameters + ") => " + layout.Fluent + ".ToArray();\n\n"
+            + "    static " + type + "[] Fused" + open + "(" + parameters + ") =>\n        "
+            + shape.Layout.Fluent + ".ToArray();\n\n"
             + "    static " + type + "[] Linq" + open + "(" + parameters + ") =>\n        Enumerable.ToArray("
-            + layout.Static + ");\n\n"
-            + "    public static void Run(string name)\n    {\n"
+            + shape.Layout.Static + ");\n\n"
+            + Run(shape);
+    }
+
+    private static string Run(Shape shape)
+    {
+        var (element, path) = (shape.Element, shape.Path);
+        var call = shape.Generic ? "<" + element + ">" : string.Empty;
+        var reset = (path.Throws.Length > 0 ? "n = 0; " : string.Empty)
+            + (path.Changes.Length > 0 ? "a = " + shape.Made + "; " : string.Empty);
+        return "    public static void Run(string name)\n    {\n"
             + (path.Throws.Length > 0 ? "        var n = 0;\n" : string.Empty)
-            + "        " + closed + " a = " + path.Given("a", made) + ";\n"
+            + "        " + shape.Closed + " a = " + path.Given("a", shape.Made) + ";\n"
             + "        Func<" + element + ", bool> p = " + path.Given("p", Lambda(path, "p")) + ";\n"
             + "        Func<" + element + ", " + element + "> f = " + path.Given("f", Lambda(path, "f")) + ";\n"
             + "        Cost.Compare(\n            name,\n"
@@ -177,6 +182,29 @@ public sealed class ToArrayPathsAllocationTests
         }
 
         return path.Changes == name ? "x => { a.Add(default); return " + fallback + "; }" : "x => " + fallback;
+    }
+
+    private sealed record Layout(string Name, string Fluent, string Static);
+
+    private sealed record Shape(string Element, bool Generic, bool OverList, Layout Layout, Path Path)
+    {
+        public string Type => Generic ? "T" : Element;
+
+        public string Root => OverList ? "List<" + Type + ">" : Type + "[]";
+
+        public string Closed => OverList ? "List<" + Element + ">" : Element + "[]";
+
+        public string Made
+        {
+            get
+            {
+                var values = "new " + Element + "[" + Path.Elements + "]";
+                return OverList ? "new List<" + Element + ">(" + values + ")" : values;
+            }
+        }
+
+        public string Name => string.Join(
+            ' ', Element, Generic ? "generic" : "closed", OverList ? "list" : "array", Layout.Name, Path.Name);
     }
 
     private sealed record Path(
