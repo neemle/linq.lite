@@ -47,16 +47,41 @@ internal sealed class InstrLegCommand : ICommand
         }
     }
 
-    private static List<ScenarioMeasure> Scenarios(LegPlan plan, IReadOnlyList<InstrBinary> binaries, string directory)
+    private static IReadOnlyList<ScenarioMeasure> Scenarios(
+        LegPlan plan,
+        IReadOnlyList<InstrBinary> binaries,
+        string directory)
     {
-        var scenarios = new List<ScenarioMeasure>();
-        foreach (var name in plan.Names)
+        var jobs = InstrJobs.Read();
+        Console.WriteLine($"measuring {plan.Names.Count} scenarios, {jobs} at a time");
+        var measures = ParallelOrdered.Map(
+            plan.Names,
+            jobs,
+            (name, index) => MeasureOwn(plan, binaries, Path.Combine(directory, $"{index}"), name));
+        foreach (var measure in measures)
         {
-            var measure = ScenarioMeter.Measure(binaries, name, plan.Calls, directory);
             Console.WriteLine($"{measure.Name} {measure.Mark} {measure.NetsText()}");
-            scenarios.Add(measure);
         }
 
-        return scenarios;
+        return measures;
+    }
+
+    private static ScenarioMeasure MeasureOwn(LegPlan plan, IReadOnlyList<InstrBinary> all, string own, string name)
+    {
+        try
+        {
+            return ScenarioMeter.Measure(all, name, plan.Calls, own);
+        }
+        catch (ToolFailure failure)
+        {
+            throw new ToolFailure($"{name}: {failure.Message}");
+        }
+        finally
+        {
+            if (Directory.Exists(own))
+            {
+                Directory.Delete(own, true);
+            }
+        }
     }
 }
