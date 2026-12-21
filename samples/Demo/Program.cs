@@ -408,6 +408,7 @@ static void Window(Scenario[] scenarios, int rounds)
 {
     long sink = 0;
     Diagnostics.Mode();
+    if (Environment.GetEnvironmentVariable("DEMO_PRESSURE") == "1") Diagnostics.Pressure();
     foreach (var s in scenarios) for (var i = 0; i < 200; i++) sink += Call(s);
     for (var round = 0; round < rounds; round++)
     {

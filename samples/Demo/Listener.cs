@@ -22,6 +22,24 @@ sealed class Listener : EventListener
         return found;
     }
 
+    public static string Summary()
+    {
+        var counts = new Dictionary<string, int>();
+        lock (Instance.seen)
+        {
+            foreach (var (_, text) in Instance.seen)
+            {
+                var parts = text.Split(' ');
+                var key = parts[0] + (parts[0].StartsWith("GCStart") ? " type=" + parts[1].Split(',')[3] : "")
+                    + (parts[0].StartsWith("GCSuspendEEBegin") ? " reason=" + parts[1].Split(',')[0] : "");
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+            }
+        }
+        var lines = new List<string>();
+        foreach (var pair in counts) if (pair.Key.StartsWith("GCStart") || pair.Key.StartsWith("GCSuspendEEBegin")) lines.Add($"{pair.Key} x{pair.Value}");
+        return string.Join("; ", lines);
+    }
+
     protected override void OnEventSourceCreated(EventSource source)
     {
         if (source.Name == "Microsoft-Windows-DotNETRuntime")
@@ -40,5 +58,7 @@ static class Listener
     public static bool Active => false;
 
     public static List<string> Around(long ticks) => [];
+
+    public static string Summary() => "";
 }
 #endif

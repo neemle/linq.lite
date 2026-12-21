@@ -14,6 +14,7 @@ internal static class Commands
         new PinsCommand(),
         new MeasureSweepCommand(),
         new AllocProbeCommand(),
+        new BackgroundGcProbeCommand(),
     ];
 
     public static int Run(string[] args)

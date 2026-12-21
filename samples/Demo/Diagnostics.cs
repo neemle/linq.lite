@@ -6,6 +6,7 @@ static class Diagnostics
 {
     static readonly List<string> Lines = [];
     static int events;
+    static byte[]? Kept;
 
     public static void Mode()
     {
@@ -29,6 +30,27 @@ static class Diagnostics
         Console.Error.WriteLine(text.ToString());
     }
 
+    // Another thread allocates large arrays so that generation 2 collections (background ones when concurrent GC is on)
+    // run during the measured windows of this thread; this thread itself allocates nothing in a window.
+    public static void Pressure()
+    {
+        if (Environment.GetEnvironmentVariable("DEMO_PRESSURE_LOH") == "1")
+        {
+            Kept = new byte[80_000_000];
+            return;
+        }
+
+        var thread = new Thread(() =>
+        {
+            while (true)
+            {
+                Kept = new byte[200_000];
+                Thread.Sleep(1);
+            }
+        }) { IsBackground = true };
+        thread.Start();
+    }
+
     public static void Event(string scenario, long bytes, int round, int call)
     {
         var now = DateTime.UtcNow.Ticks;
@@ -42,6 +64,7 @@ static class Diagnostics
     public static void Flush()
     {
         foreach (var line in Lines) Console.Error.WriteLine(line);
-        Console.Error.WriteLine($"events {events}");
+        Console.Error.WriteLine($"events {events} collections {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}");
+        if (Listener.Active) { Thread.Sleep(700); Console.Error.WriteLine("gc " + Listener.Summary()); }
     }
 }
