@@ -6,6 +6,9 @@
     <IsPackable>false</IsPackable>
     <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(DiagListener)' == 'true'">
+    <DefineConstants>$(DefineConstants);DIAG_LISTENER</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Neemle.LinqLite" />
     <GlobalAnalyzerConfigFiles Include="report.globalconfig" />

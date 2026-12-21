@@ -1,0 +1,86 @@
+# LINQ-303 investigation only: never merged. Runs the allocation-event instruments on both channels, JIT and NativeAOT.
+name: alloc-investigation
+on:
+  push:
+    branches: [investigate/LINQ-303-alloc-events]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  channels:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      sdks: ${{ steps.probe.outputs.sdks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - id: probe
+        run: |
+          sdks=$(scripts/channels.sh)
+          echo "sdks=$sdks" | tee -a "$GITHUB_OUTPUT"
+  jit:
+    needs: channels
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    env:
+      NUGET_PACKAGES: ${{ runner.temp }}/nuget
+      DOTNET_TieredPGO: "0"
+      DOTNET_TieredCompilation: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet --info
+      - run: dotnet pack src/Package -c Release -warnaserror -o artifacts
+      - run: dotnet build tools/Neemle.LinqLite.Tools -c Release -warnaserror -o "$RUNNER_TEMP/tools"
+      - run: scripts/consumer.sh samples/Demo Demo plain true "$RUNNER_TEMP/plain"
+      - run: scripts/consumer.sh samples/Demo Demo lis true "$RUNNER_TEMP/lis" -p:DiagListener=true
+      - name: probes
+        run: |
+          for c in 1 0; do for k in nothing small loh; do
+            DOTNET_gcConcurrent=$c dotnet "$RUNNER_TEMP/tools/Neemle.LinqLite.Tools.dll" alloc-probe $k 20000
+          done; done
+      - name: window, listener build
+        run: |
+          for c in 1 0; do
+            echo "== gcConcurrent=$c"
+            DOTNET_gcConcurrent=$c dotnet "$RUNNER_TEMP/lis/bin/Demo.dll" --window 40 2>&1 >/dev/null | cut -c1-400
+          done
+      - name: sweep, fresh processes
+        run: |
+          for c in 1 0; do
+            dotnet "$RUNNER_TEMP/tools/Neemle.LinqLite.Tools.dll" measure-sweep "$RUNNER_TEMP/plain/bin/Demo.dll" $c 1500 "$RUNNER_TEMP/events-$c.txt"
+            cat "$RUNNER_TEMP/events-$c.txt" 2>/dev/null | cut -c1-400 || true
+          done
+  aot:
+    needs: channels
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        variant: [default, nonconcurrent]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    env:
+      NUGET_PACKAGES: ${{ runner.temp }}/nuget
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet pack src/Package -c Release -warnaserror -o artifacts
+      - name: NativeAOT window and measure
+        env:
+          MSBUILD_EXTRA: ${{ matrix.variant == 'nonconcurrent' && '-p:ConcurrentGarbageCollection=false' || '' }}
+          DEMO_OUT: ${{ runner.temp }}/aotout
+        run: |
+          scripts/demo-aot.sh ${{ matrix.sdk }} on aot-${{ matrix.variant }} --window 60 2>&1 | cut -c1-400
+          binary="$DEMO_OUT/on/Demo"
+          for i in 1 2 3 4 5 6 7 8 9 10; do "$binary" --measure 2>&1 >/dev/null | grep -E '^(mode|note|ctx) ' | cut -c1-400 || true; done

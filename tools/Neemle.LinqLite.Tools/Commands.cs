@@ -12,6 +12,8 @@ internal static class Commands
         new TestShardCommand(),
         new TestGateCommand(),
         new PinsCommand(),
+        new MeasureSweepCommand(),
+        new AllocProbeCommand(),
     ];
 
     public static int Run(string[] args)

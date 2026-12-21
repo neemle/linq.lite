@@ -331,9 +331,10 @@ Scenario[] scenarios =
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
 if (args.Length == 3 && args[0] == "--time") return Time(scenarios, args[1], args[2]);
 
-if (args.Length > 1 || (args.Length == 1 && args[0] != "--measure"))
+var window = args.Length == 2 && args[0] == "--window" && int.TryParse(args[1], out _);
+if (!window && (args.Length > 1 || (args.Length == 1 && args[0] != "--measure")))
 {
-    Console.Error.WriteLine("usage: Demo [--measure | --repeat <scenario> <count> | --time <scenario> <milliseconds>]");
+    Console.Error.WriteLine("usage: Demo [--measure | --window <rounds> | --repeat <scenario> <count> | --time <scenario> <milliseconds>]");
     return 2;
 }
 
@@ -343,7 +344,8 @@ foreach (var s in scenarios)
     else Report(s.Name, s.Value!());
 }
 
-if (args.Length == 1) Measure(scenarios);
+if (window) Window(scenarios, int.Parse(args[1]));
+else if (args.Length == 1) Measure(scenarios);
 return 0;
 
 static bool IsBig(int x) => x > 2;
@@ -402,10 +404,33 @@ static int Time(Scenario[] scenarios, string name, string milliseconds)
     return 0;
 }
 
+static void Window(Scenario[] scenarios, int rounds)
+{
+    long sink = 0;
+    Diagnostics.Mode();
+    foreach (var s in scenarios) for (var i = 0; i < 200; i++) sink += Call(s);
+    for (var round = 0; round < rounds; round++)
+    {
+        foreach (var s in scenarios)
+        {
+            for (var i = 0; i < 3000; i++)
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                sink += Call(s);
+                var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                if (bytes > 0 && s.Gate == Gate.Zero) Diagnostics.Event(s.Name, bytes, round, i);
+            }
+        }
+    }
+    Diagnostics.Flush();
+    GC.KeepAlive(sink);
+}
+
 static void Measure(Scenario[] scenarios)
 {
     long sink = 0;
     var maxima = new long[3];
+    Diagnostics.Mode();
     foreach (var s in scenarios)
     {
         for (var i = 0; i < 200; i++) sink += Call(s);
@@ -419,6 +444,7 @@ static void Measure(Scenario[] scenarios)
                 sink += Call(s);
                 var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
                 if (bytes > worst) worst = bytes;
+                if (bytes > 0 && s.Gate == Gate.Zero) Diagnostics.Event(s.Name, bytes, pass, i);
             }
             maxima[pass] = worst;
             if (worst > 0) allocating++;
@@ -427,6 +453,7 @@ static void Measure(Scenario[] scenarios)
         Array.Sort(maxima);
         Console.Error.WriteLine($"{s.Name} {maxima[1]} {s.Gate.ToString().ToLowerInvariant()}");
     }
+    Diagnostics.Flush();
     GC.KeepAlive(sink);
 }
 
