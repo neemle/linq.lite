@@ -27,10 +27,10 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     env:
-      NUGET_PACKAGES: ${{ runner.temp }}/nuget
       DOTNET_TieredPGO: "0"
       DOTNET_TieredCompilation: "0"
     steps:
+      - run: echo "NUGET_PACKAGES=$RUNNER_TEMP/nuget" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
@@ -73,9 +73,8 @@ jobs:
         variant: [default, nonconcurrent]
     runs-on: ubuntu-26.04
     timeout-minutes: 120
-    env:
-      NUGET_PACKAGES: ${{ runner.temp }}/nuget
     steps:
+      - run: echo "NUGET_PACKAGES=$RUNNER_TEMP/nuget" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
@@ -85,8 +84,8 @@ jobs:
       - name: NativeAOT window and measure
         env:
           MSBUILD_EXTRA: ${{ matrix.variant == 'nonconcurrent' && '-p:ConcurrentGarbageCollection=false' || '' }}
-          DEMO_OUT: ${{ runner.temp }}/aotout
         run: |
+          export DEMO_OUT="$RUNNER_TEMP/aotout"
           scripts/demo-aot.sh ${{ matrix.sdk }} on aot-${{ matrix.variant }} --window 60 2>&1 | cut -c1-400
           binary="$DEMO_OUT/on/Demo"
           for c in 1 0; do
