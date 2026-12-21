@@ -1,0 +1,64 @@
+using Neemle.LinqLite.Tools;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class ShardRunTests : IDisposable
+{
+    private static readonly string Prefix = typeof(Fnv1a64Tests).FullName + ".";
+
+    private readonly string directory = Path.Combine(Path.GetTempPath(), "shard-run-" + Guid.NewGuid().ToString("N"));
+
+    [Theory]
+    [InlineData(ShardRun.DefaultBudget)]
+    [InlineData(150)]
+    public void TheSelectedCasesOfACheapClassRunExactlyAsSelectedWhateverTheBatching(int budget)
+    {
+        var ids = CheapIds();
+
+        var run = ShardRun.Execute(new ShardRunPlan(OwnListing.Executable(), directory, "0", ids, budget));
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Equal(ids.Count, run.Totals.Total);
+        Assert.True(run.Totals.Clean);
+        Assert.Equal(ArgumentBatches.Split(ids, budget).Count, Directory.GetFiles(directory, "*.xml").Length);
+        Assert.Equal(ArgumentBatches.Split(ids, budget).Count, Directory.GetFiles(directory, "*.trx").Length);
+    }
+
+    [Fact]
+    public void AnIdTheRunnerDoesNotKnowRunsNothingAndStillExitsZeroSoTheTotalsMustBeChecked()
+    {
+        var run = ShardRun.Execute(new ShardRunPlan(OwnListing.Executable(), directory, "0", ["unknown"], 1000));
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Equal(0, run.Totals.Total);
+    }
+
+    [Fact]
+    public void AShardManifestOfARealRunPassesTheGateOnlyWhenTheWholeListingIsCovered()
+    {
+        var ids = CheapIds();
+        var run = ShardRun.Execute(new ShardRunPlan(OwnListing.Executable(), directory, "0", ids, 1000));
+        var listing = OwnListing.Cases;
+        var digest = ListingDigest.Of(listing);
+        var shard = new ShardManifest(new ShardSpec(0, 1), listing.Count, digest, ids.Count, run.Totals);
+
+        Assert.Empty(ShardChecks.Run(shard));
+        Assert.NotEmpty(ShardChecks.Problems([shard]));
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(directory))
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    private static List<string> CheapIds()
+    {
+        var cases = OwnListing.Cases.Where(c => c.DisplayName.StartsWith(Prefix, StringComparison.Ordinal)).ToList();
+        Assert.True(cases.Count > 2);
+        return cases.Select(c => c.Id).ToList();
+    }
+}
