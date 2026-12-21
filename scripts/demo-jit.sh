@@ -13,7 +13,8 @@ demo() {
   local name=$1 enabled=$2; shift 2
   scripts/consumer.sh samples/Demo Demo "$name" "$enabled" "$work/$name" -p:ErrorLog="$work/$name/report.sarif"
   if [ $# -gt 0 ]; then
-    DOTNET_TieredPGO=0 DOTNET_TieredCompilation=0 DOTNET_gcConcurrent=0 dotnet "$work/$name/bin/Demo.dll" "$@" > "$work/$name/output.txt"
+    DOTNET_TieredPGO=0 DOTNET_TieredCompilation=0 DOTNET_gcConcurrent=0 \
+      dotnet "$work/$name/bin/Demo.dll" "$@" > "$work/$name/output.txt"
   else
     dotnet "$work/$name/bin/Demo.dll" > "$work/$name/output.txt"
   fi
