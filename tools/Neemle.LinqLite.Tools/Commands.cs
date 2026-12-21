@@ -5,7 +5,13 @@ namespace Neemle.LinqLite.Tools;
 
 internal static class Commands
 {
-    private static readonly ICommand[] All = [new InstrLegCommand(), new InstrGateCommand()];
+    private static readonly ICommand[] All =
+    [
+        new InstrLegCommand(),
+        new InstrGateCommand(),
+        new TestShardCommand(),
+        new TestGateCommand(),
+    ];
 
     public static int Run(string[] args)
     {

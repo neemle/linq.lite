@@ -11,21 +11,31 @@ internal static class ManifestFiles
 
     public static string Write(string directory, LegManifest manifest)
     {
-        Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, $"leg-{manifest.Index}.json");
-        File.WriteAllText(path, JsonSerializer.Serialize(manifest, Options));
-        return path;
+        return Write(directory, $"leg-{manifest.Index}.json", manifest);
     }
 
     public static IReadOnlyList<LegManifest> ReadAll(string directory)
     {
-        var files = Directory.GetFiles(directory, "leg-*.json").Order().ToList();
-        return files.Select(Read).ToList();
+        return ReadAll<LegManifest>(directory, "leg-*.json");
     }
 
-    private static LegManifest Read(string path)
+    public static string Write<T>(string directory, string fileName, T manifest)
     {
-        return JsonSerializer.Deserialize<LegManifest>(File.ReadAllText(path), Options)
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, fileName);
+        File.WriteAllText(path, JsonSerializer.Serialize(manifest, Options));
+        return path;
+    }
+
+    public static IReadOnlyList<T> ReadAll<T>(string directory, string pattern)
+    {
+        var files = Directory.GetFiles(directory, pattern).Order().ToList();
+        return files.Select(Read<T>).ToList();
+    }
+
+    private static T Read<T>(string path)
+    {
+        return JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options)
             ?? throw new ToolFailure($"{path} holds no manifest");
     }
 }
