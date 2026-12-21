@@ -16,5 +16,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Generator\Generator.csproj" />
     <ProjectReference Include="..\Oracle\Gen\Gen.csproj" />
+    <ProjectReference Include="..\..\tools\Neemle.LinqLite.Tools\Neemle.LinqLite.Tools.csproj" />
   </ItemGroup>
 </Project>

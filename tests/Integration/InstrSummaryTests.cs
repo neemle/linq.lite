@@ -1,0 +1,73 @@
+using Neemle.LinqLite.Tools;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class InstrSummaryTests
+{
+    private const long Calls = 100;
+
+    [Fact]
+    public void ARowHoldsTheNamesTheMarkTheFourFiguresPerCallAndTheRatio()
+    {
+        var row = InstrManifests.Row("x-row", "zero", 50, 25);
+
+        Assert.Equal("| x-row | zero | 3.0 | 2.0 | 0.5 | 0.2 | 0.500 |", InstrSummary.Row(row, Calls));
+    }
+
+    [Fact]
+    public void TheRatioIsZeroWhenTheOffNativeAotFigureIsZero()
+    {
+        var row = InstrManifests.Row("x-row", "zero", 0, 0);
+
+        Assert.EndsWith("| 0.000 |", InstrSummary.Row(row, Calls), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSummaryListsTheRowsInTheOrderGivenAndFourRawLinesForEach()
+    {
+        var names = InstrManifests.RealNames();
+        var legs = InstrManifests.Legs(names, 4);
+        var rows = GateChecks.Merge(names, legs);
+
+        var lines = InstrSummary.Build("10.0.x", legs, rows).Split('\n');
+
+        Assert.StartsWith("### 10.0.x:", lines[0], StringComparison.Ordinal);
+        Assert.Equal(names, lines.Where(l => l.StartsWith("| ", StringComparison.Ordinal)).Skip(1).Select(Cell));
+        Assert.Equal(names.Count * 4, lines.Count(l => l.StartsWith("    ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void AGatedRowWithJitOnAboveOffGetsOneInformationalLineAndAnInfoRowDoesNot()
+    {
+        var jitUp = new ScenarioMeasure("up", "zero", Runs(10, 20));
+        var infoUp = new ScenarioMeasure("noted", "info", Runs(10, 20));
+        var down = new ScenarioMeasure("down", "zero", Runs(20, 10));
+        var leg = InstrManifests.Leg([], 0, 1) with { Scenarios = [jitUp, infoUp, down] };
+
+        var text = InstrSummary.Build("10.0.x", [leg], [jitUp, infoUp, down]);
+
+        Assert.Contains("Informational, JIT on above off: up\n", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Informational, JIT on above off: noted", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Informational, JIT on above off: down", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EqualHostValuesAreNamedOnceAndDifferentOnesPerLeg()
+    {
+        var legs = InstrManifests.Legs(["a", "b", "c", "d"], 2);
+
+        Assert.Equal("cpu-test", InstrSummary.Distinct(legs, l => l.Cpu));
+        Assert.Equal("cpu-0 (legs 0); cpu-1 (legs 1)", InstrSummary.Distinct(legs, l => $"cpu-{l.Index}"));
+    }
+
+    private static string Cell(string line)
+    {
+        return line.Split('|', StringSplitOptions.TrimEntries)[1];
+    }
+
+    private static List<RunCount> Runs(long offJit, long onJit)
+    {
+        return [new("off-jit", 0, offJit), new("on-jit", 0, onJit), new("off-aot", 0, 1), new("on-aot", 0, 1)];
+    }
+}
