@@ -96,7 +96,7 @@ public sealed class GenericThrowRowsAllocationTests
     {
         var (source, links, sites, names) = Source(group == "Contains");
 
-        var result = ConsumerBuild.Run(source, properties);
+        var result = AllocationConsumer.Run(source, properties);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         Assert.Equal(links, result.GeneratedFiles.Sum(text => text.Split("[InterceptsLocation(").Length - 1));

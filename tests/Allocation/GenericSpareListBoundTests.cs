@@ -90,8 +90,10 @@ public sealed class GenericSpareListBoundTests
     private static Measured Measure()
     {
         var program = Program();
-        var (classic, off) = FreshRuns.Least(program, [.. Properties, "-p:LinqLiteEnabled=false"]);
-        var (generated, on) = FreshRuns.Least(program, [.. Properties, "-p:LinqLiteEnabled=true"]);
+        var (classic, off) = FreshRuns.Least(
+            AllocationConsumer.Run, program, [.. Properties, "-p:LinqLiteEnabled=false"]);
+        var (generated, on) = FreshRuns.Least(
+            AllocationConsumer.Run, program, [.. Properties, "-p:LinqLiteEnabled=true"]);
 
         Assert.Empty(off.GeneratedFiles);
         Assert.NotEmpty(on.GeneratedFiles);

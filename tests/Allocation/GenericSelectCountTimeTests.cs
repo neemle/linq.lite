@@ -83,8 +83,10 @@ public sealed class GenericSelectCountTimeTests
         string[] properties = ["-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false"];
         var program = Program();
 
-        var (expected, classic) = FreshRuns.Least(program, [.. properties, "-p:LinqLiteEnabled=false"]);
-        var (actual, generated) = FreshRuns.Least(program, [.. properties, "-p:LinqLiteEnabled=true"]);
+        var (expected, classic) = FreshRuns.Least(
+            ConsumerBuild.Run, program, [.. properties, "-p:LinqLiteEnabled=false"]);
+        var (actual, generated) = FreshRuns.Least(
+            ConsumerBuild.Run, program, [.. properties, "-p:LinqLiteEnabled=true"]);
 
         Assert.Empty(classic.GeneratedFiles);
         Assert.NotEmpty(generated.GeneratedFiles);

@@ -235,7 +235,7 @@ public sealed class TerminalPredicateTests
             static bool IsOdd(int x) => x % 2 == 1;
             """;
 
-        var result = ConsumerBuild.Run(Program, "-p:Nullable=" + nullable);
+        var result = AllocationConsumer.Run(Program, "-p:Nullable=" + nullable);
 
         Assert.True(result.ExitCode == 0, result.BuildLog);
         Assert.Contains("0 Warning(s)", result.BuildLog, StringComparison.Ordinal);
