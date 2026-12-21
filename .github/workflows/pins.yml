@@ -1,0 +1,19 @@
+# Weekly check of the container pins (docs/pins.md); not part of CI and not a required context.
+# Action pins are commit SHAs: checkout v7.0.1, setup-dotnet v6.1.0.
+name: Pins
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pins:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- pins check

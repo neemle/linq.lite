@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   channels:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       sdks: ${{ steps.probe.outputs.sdks }}
@@ -22,14 +22,14 @@ jobs:
           sdks=$(scripts/channels.sh)
           echo "sdks=$sdks" | tee -a "$GITHUB_OUTPUT"
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: scripts/lint.sh
   style:
     needs: lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -44,7 +44,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -59,7 +59,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -81,7 +81,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -97,7 +97,7 @@ jobs:
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         shard: ["0/4", "1/4", "2/4", "3/4"]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -123,7 +123,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -145,7 +145,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -164,7 +164,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -183,7 +183,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -191,6 +191,9 @@ jobs:
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
+      - run: >-
+          docker build --progress=plain -f docker/demo-aot.Dockerfile
+          --build-arg CHANNEL=${{ matrix.sdk }} --target toolchain .
       - run: scripts/demo-aot.sh ${{ matrix.sdk }} | tee "$RUNNER_TEMP/demo-aot.log"
         shell: bash
       - run: scripts/check-aot-size.sh ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot.log"
@@ -200,7 +203,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -231,7 +234,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -253,7 +256,7 @@ jobs:
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         leg: ["0/4", "1/4", "2/4", "3/4"]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -268,7 +271,7 @@ jobs:
       - run: |
           set -e
           sudo apt-get update
-          sudo apt-get install -y valgrind
+          sudo apt-get install -y valgrind=1:3.26.0-0ubuntu1
           valgrind --version
           lscpu
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-leg ${{ matrix.sdk }} ${{ matrix.leg }} "$RUNNER_TEMP/instr"
@@ -285,7 +288,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -307,7 +310,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -328,7 +331,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - run: echo "Goal verdict ${{ matrix.sdk }}, generator on versus off, passed. JIT, allocation (measure) and time (time), instructions informational. NativeAOT, allocation (measure), instructions (instr) and time (time)." >> "$GITHUB_STEP_SUMMARY"
@@ -340,7 +343,7 @@ jobs:
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         variant: [plain, arm64]
-    runs-on: ${{ matrix.variant == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.variant == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -348,12 +351,15 @@ jobs:
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
+      - run: >-
+          docker build --progress=plain -f docker/demo-aot.Dockerfile
+          --build-arg CHANNEL=${{ matrix.sdk }} --target toolchain .
       - run: scripts/demo-aot.sh ${{ matrix.sdk }} both demo-aot-${{ matrix.variant }}
         env:
           OPTIMIZATION: ${{ matrix.variant == 'arm64' && 'Size' || '' }}
   units-table:
     continue-on-error: true
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -365,7 +371,7 @@ jobs:
     permissions:
       actions: write
       contents: read
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
