@@ -1,13 +1,18 @@
-# Static musl NativeAOT publish of one console project (default samples/Demo); the app stage is one binary on scratch, the info stage its facts; context is the repository root.
+# Static musl NativeAOT publish of one console project (default samples/Demo); the app stage is one binary on scratch, the info stage its facts; context is the repository root. The SDK image of each channel is pinned by exact tag and manifest-list digest (docs/pins.md); a channel needs its stage and aliases here.
 ARG CHANNEL
-FROM mcr.microsoft.com/dotnet/sdk:${CHANNEL}-alpine AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405-alpine3.24-aot AS sdk-10.0
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101-alpine3.24-aot AS sdk-11.0
+FROM sdk-10.0 AS sdk-10.0.x
+FROM sdk-11.0 AS sdk-11.0.x
+FROM sdk-${CHANNEL} AS toolchain
+RUN apk add --no-cache zlib-static openssl-libs-static openssl-dev
+FROM toolchain AS build
 ARG LINQLITE_VERSION
 ARG LINQLITE_ENABLED=true
 ARG OPTIMIZATION=Size
 ARG MSBUILD_EXTRA=""
 ARG PROJECT=samples/Demo
 ARG BIN=Demo
-RUN apk add --no-cache build-base clang zlib-dev zlib-static openssl-libs-static openssl-dev
 WORKDIR /src
 COPY Directory.Build.props Directory.Build.targets Directory.Packages.props global.json ./
 COPY artifacts artifacts
