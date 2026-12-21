@@ -50,16 +50,19 @@ public sealed class JitRuleTests
         var failed = JitRule.Failures(rows).ToList();
 
         Assert.Equal(names.Count - JitInformational.All.Count, failed.Count);
-        foreach (var name in JitInformational.All)
-        {
-            Assert.DoesNotContain(failed, f => f.Contains(": " + name + " ", StringComparison.Ordinal));
-        }
+        var listedAmongFailures = JitInformational.All
+            .Count(name => failed.Any(f => f.Contains(": " + name + " ", StringComparison.Ordinal)));
+        Assert.Equal(0, listedAmongFailures);
     }
 
     [Fact]
     public void EveryNameOnTheInformationalListIsAScenarioOfExpectedTxt()
     {
-        Assert.Empty(JitInformational.All.Except(InstrManifests.RealNames()));
+        var names = InstrManifests.RealNames();
+
+        var unknown = JitInformational.All.Count(listed => !names.Any(name => name == listed));
+
+        Assert.Equal(0, unknown);
     }
 
     [Fact]
@@ -67,6 +70,8 @@ public sealed class JitRuleTests
     {
         var rows = InstrManifests.RealNames().Select(n => InstrManifests.JitRow(n, "nomore", 300, 200));
 
-        Assert.Empty(JitRule.Failures(rows));
+        var reported = JitRule.Failures(rows).Count();
+
+        Assert.Equal(0, reported);
     }
 }

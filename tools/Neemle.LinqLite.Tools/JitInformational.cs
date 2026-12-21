@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
@@ -6,7 +7,7 @@ internal static class JitInformational
 {
     public const string Reason = "generator on above off in untiered JIT, a finding for LINQ-218 and LINQ-301, not gated";
 
-    private static readonly HashSet<string> Listed =
+    private static readonly string[] Listed =
     [
         "empty-where-select-any",
         "empty-any-select",
@@ -40,6 +41,6 @@ internal static class JitInformational
 
     public static bool Contains(string name)
     {
-        return Listed.Contains(name);
+        return Listed.Any(listed => listed == name);
     }
 }

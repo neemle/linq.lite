@@ -16,13 +16,21 @@ static class GenericSpare
     {
         var ready = false;
         var value = scenario.Value!;
-        var warm = () =>
+
+        void Warm()
         {
             SpareWarm.Run(site);
             ready = true;
-        };
-        if (args is ["--repeat", var name, _] && name == scenario.Name) warm();
-        return scenario with { Value = () => { if (!ready) warm(); return value(); } };
+        }
+
+        long Guarded()
+        {
+            if (!ready) Warm();
+            return value();
+        }
+
+        if (args is ["--repeat", var name, _] && name == scenario.Name) Warm();
+        return scenario with { Value = Guarded };
     }
 
     private static long Present<U>(U element) => element is null ? 0 : 1;
