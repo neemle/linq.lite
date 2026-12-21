@@ -11,6 +11,7 @@ internal static class Commands
         new InstrGateCommand(),
         new TestShardCommand(),
         new TestGateCommand(),
+        new PinsCommand(),
     ];
 
     public static int Run(string[] args)
