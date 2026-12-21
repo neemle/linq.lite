@@ -21,6 +21,9 @@ public sealed class ManifestFilesTests : IDisposable
         Assert.Equal(legs.Select(l => l.Index), read.Select(l => l.Index));
         Assert.Equal(Names(legs), Names(read));
         Assert.Equal(legs[1].Scenarios[0].NetsText(), read[1].Scenarios[0].NetsText());
+        Assert.Equal(legs[1].Shard, read[1].Shard);
+        Assert.Equal(legs[1].Host, read[1].Host);
+        Assert.Equal(legs[1].Calls, read[1].Calls);
     }
 
     [Fact]

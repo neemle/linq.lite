@@ -13,7 +13,8 @@ internal static class FixedFormat
             return value.ToString(pattern, CultureInfo.InvariantCulture);
         }
 
-        return Math.Round((decimal)value, digits, MidpointRounding.ToEven).ToString(pattern, CultureInfo.InvariantCulture);
+        var even = Math.Round((decimal)value, digits, MidpointRounding.ToEven);
+        return even.ToString(pattern, CultureInfo.InvariantCulture);
     }
 
     private static bool IsTie(double value, int digits)

@@ -20,7 +20,7 @@ internal static class InstrManifests
     {
         var owned = names.Where(new ShardSpec(index, count).Owns).ToList();
         var rows = owned.Select(n => Row(n)).ToList();
-        return new LegManifest(index, count, 100, "valgrind-test", "cpu-test", owned, rows);
+        return new LegManifest(new ShardSpec(index, count), 100, new LegHost("valgrind-test", "cpu-test"), owned, rows);
     }
 
     public static List<LegManifest> Legs(IReadOnlyList<string> names, int count)

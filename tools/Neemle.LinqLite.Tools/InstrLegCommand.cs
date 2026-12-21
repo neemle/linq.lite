@@ -38,8 +38,8 @@ internal sealed class InstrLegCommand : ICommand
         {
             var binaries = InstrBinaries.Build(plan.Root, plan.Sdk, work.FullName);
             var scenarios = Scenarios(plan, binaries, Path.Combine(work.FullName, "cg"));
-            var (index, count) = plan.Shard;
-            return new LegManifest(index, count, plan.Calls, valgrind, HostCpu.Read(), plan.Names, scenarios);
+            var host = new LegHost(valgrind, HostCpu.Read());
+            return new LegManifest(plan.Shard, plan.Calls, host, plan.Names, scenarios);
         }
         finally
         {

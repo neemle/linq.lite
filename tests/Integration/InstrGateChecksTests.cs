@@ -118,7 +118,7 @@ public sealed class InstrGateChecksTests
     public void LegsOfDifferentCountsOrCallNumbersAreProblems()
     {
         var legs = InstrManifests.Legs(names, 4);
-        legs[1] = legs[1] with { Count = 5 };
+        legs[1] = legs[1] with { Shard = legs[1].Shard with { Count = 5 } };
         legs[2] = legs[2] with { Calls = legs[2].Calls + 1 };
 
         var problems = GateChecks.Problems(names, legs);
