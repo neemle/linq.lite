@@ -75,43 +75,6 @@ jobs:
           path: artifacts/*.nupkg
           retention-days: 7
           if-no-files-found: error
-  test:
-    needs: [pack, channels]
-    strategy:
-      fail-fast: false
-      matrix:
-        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
-      - run: dotnet test LinqLite.slnx -warnaserror
-  test-baseline:
-    needs: [pack, channels]
-    strategy:
-      fail-fast: false
-      matrix:
-        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
-      - run: dotnet test LinqLite.slnx -warnaserror --logger trx --results-directory "$RUNNER_TEMP/baseline"
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: test-baseline-${{ matrix.sdk }}
-          path: ${{ runner.temp }}/baseline/*.trx
-          retention-days: 7
-          if-no-files-found: error
   test-alloc:
     needs: [pack, channels]
     strategy:
@@ -126,14 +89,7 @@ jobs:
         with:
           dotnet-version: ${{ matrix.sdk }}
       - run: scripts/use-sdk.sh ${{ matrix.sdk }}
-      - run: dotnet test tests/Allocation -warnaserror --logger trx --results-directory "$RUNNER_TEMP/alloc"
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: test-alloc-${{ matrix.sdk }}
-          path: ${{ runner.temp }}/alloc/*.trx
-          retention-days: 7
-          if-no-files-found: error
+      - run: dotnet test tests/Allocation -warnaserror
   test-shard:
     needs: [pack, channels]
     strategy:
@@ -160,7 +116,7 @@ jobs:
             ${{ runner.temp }}/shard/*.trx
           retention-days: 7
           if-no-files-found: error
-  test-gate:
+  test:
     needs: [test-alloc, test-shard, channels]
     if: ${{ !cancelled() }}
     strategy:
@@ -403,7 +359,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: scripts/check-units-table.sh main release/10.0
   history:
-    needs: [channels, lint, style, build, pack, test, test-baseline, test-alloc, test-shard, test-gate, demo-jit, oracle, demo-aot, oracle-aot, measure, instr, instr-leg, time, verdict, demo-aot-extra, units-table]
+    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, demo-jit, oracle, demo-aot, oracle-aot, measure, instr, instr-leg, time, verdict, demo-aot-extra, units-table]
     if: always()
     continue-on-error: true
     permissions:
