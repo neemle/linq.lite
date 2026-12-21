@@ -19,6 +19,7 @@ jobs:
           sdks=$(scripts/channels.sh)
           echo "sdks=$sdks" | tee -a "$GITHUB_OUTPUT"
   jit:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     needs: channels
     strategy:
       fail-fast: false
@@ -65,6 +66,7 @@ jobs:
             if [ -f "$RUNNER_TEMP/events-$c.txt" ]; then cut -c1-400 "$RUNNER_TEMP/events-$c.txt"; fi
           done
   aot:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     needs: channels
     strategy:
       fail-fast: false
@@ -93,3 +95,49 @@ jobs:
             DOTNET_gcConcurrent=$c "$binary" --window 20 2>&1 >/dev/null | cut -c1-400
           done
           for i in 1 2 3 4 5 6 7 8 9 10; do "$binary" --measure 2>&1 >/dev/null | grep -E '^(mode|note|ctx|events) ' | cut -c1-400 || true; done
+  alloc-tests:
+    needs: channels
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        gc: ["1", "0"]
+        rep: [1, 2]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    steps:
+      - run: echo "NUGET_PACKAGES=$RUNNER_TEMP/nuget" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - name: allocation tests, three suite runs with the GC mode forced for every process
+        run: |
+          for i in 1 2 3; do
+            echo "== suite run $i, DOTNET_gcConcurrent=${{ matrix.gc }}"
+            DOTNET_gcConcurrent=${{ matrix.gc }} dotnet test tests/Allocation -warnaserror > "$RUNNER_TEMP/suite$i.log" 2>&1 || true
+            grep -E "^(Passed|Failed)!" "$RUNNER_TEMP/suite$i.log" || tail -30 "$RUNNER_TEMP/suite$i.log"
+            grep -E -A14 "^ +Failed " "$RUNNER_TEMP/suite$i.log" | cut -c1-400 || true
+          done
+  probes:
+    needs: channels
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - run: echo "NUGET_PACKAGES=$RUNNER_TEMP/nuget" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet build tools/Neemle.LinqLite.Tools -c Release -warnaserror -o "$RUNNER_TEMP/tools"
+      - name: LOH probe, sizes of the segmented ToList result arrays, both GC modes
+        run: |
+          for size in 85000 400000 800000 3200000; do for c in 1 0; do
+            PROBE_LOH=$size DOTNET_gcConcurrent=$c dotnet "$RUNNER_TEMP/tools/Neemle.LinqLite.Tools.dll" alloc-probe loh 50000 | tr '\n' ' '; echo "size=$size"
+          done; done
