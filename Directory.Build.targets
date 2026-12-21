@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <NuGetLockFilePath>$(MSBuildProjectDirectory)/packages.$(TargetFramework).lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+  <Target Name="RequireCommittedLockFile" BeforeTargets="CollectPackageReferences"
+          Condition="'$(RestorePackagesWithLockFile)' == 'true' And '$(RestoreLockedMode)' == 'true' And '$(RestoreForceEvaluate)' != 'true' And !Exists('$(NuGetLockFilePath)')">
+    <Error Text="$(MSBuildProjectName): no committed lock file at $(NuGetLockFilePath); generate it with docs/pins.md (restore with --force-evaluate and RestoreLockedMode=false) and commit it." />
+  </Target>
+</Project>

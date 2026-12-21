@@ -9,7 +9,7 @@ ARG PROJECT=samples/Demo
 ARG BIN=Demo
 RUN apk add --no-cache build-base clang zlib-dev zlib-static openssl-libs-static openssl-dev
 WORKDIR /src
-COPY Directory.Build.props Directory.Packages.props ./
+COPY Directory.Build.props Directory.Build.targets Directory.Packages.props global.json ./
 COPY artifacts artifacts
 COPY samples/Demo samples/Demo
 COPY tests/Oracle tests/Oracle
