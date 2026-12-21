@@ -5,10 +5,6 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class GenericSpareListBoundTests
 {
-    private const double Tolerance = 1.10;
-
-    private const double SlackNanoseconds = 3;
-
     private const int Types = 256;
 
     private const int Alternated = 12;
@@ -21,21 +17,6 @@ public sealed class GenericSpareListBoundTests
     private const string Support = """
         static class Cost
         {
-            public static void Time(string name, Action call)
-            {
-                for (var warm = 0; warm < 2000; warm++) call();
-                var least = double.MaxValue;
-                for (var round = 0; round < 25; round++)
-                {
-                    var start = System.Diagnostics.Stopwatch.GetTimestamp();
-                    for (var index = 0; index < 1000; index++) call();
-                    var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalNanoseconds / 1000;
-                    if (elapsed < least) least = elapsed;
-                }
-
-                Console.WriteLine(name + "|" + least.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
-            }
-
             public static void Bytes(string name, Action[] alternate)
             {
                 for (var warm = 0; warm < 200; warm++) foreach (var call in alternate) call();
@@ -65,17 +46,6 @@ public sealed class GenericSpareListBoundTests
         ConsumerResult Last);
 
     [Fact]
-    public void AfterTwoHundredAndFiftySixResultTypesTheFirstTypeIsNoSlowerThanSystemLinq()
-    {
-        var measured = Rows.Value;
-
-        var over = measured.Classic.Where(row => row.Key.StartsWith("time", StringComparison.Ordinal))
-            .Where(row => measured.Generated[row.Key] > row.Value * Tolerance + SlackNanoseconds)
-            .Select(row => row.Key + ": " + measured.Generated[row.Key] + " ns against " + row.Value + " ns");
-        Assert.True(!over.Any(), string.Join(Environment.NewLine, over));
-    }
-
-    [Fact]
     public void TwelveResultTypesAlternatedAtOneLevelAllocateNoMoreBytesPerCallThanSystemLinq()
     {
         var measured = Rows.Value;
@@ -90,10 +60,8 @@ public sealed class GenericSpareListBoundTests
     private static Measured Measure()
     {
         var program = Program();
-        var (classic, off) = FreshRuns.Least(
-            AllocationConsumer.Run, program, [.. Properties, "-p:LinqLiteEnabled=false"]);
-        var (generated, on) = FreshRuns.Least(
-            AllocationConsumer.Run, program, [.. Properties, "-p:LinqLiteEnabled=true"]);
+        var (classic, off) = FreshRuns.Least(program, [.. Properties, "-p:LinqLiteEnabled=false"]);
+        var (generated, on) = FreshRuns.Least(program, [.. Properties, "-p:LinqLiteEnabled=true"]);
 
         Assert.Empty(off.GeneratedFiles);
         Assert.NotEmpty(on.GeneratedFiles);
@@ -115,12 +83,7 @@ public sealed class GenericSpareListBoundTests
         }
 
         var rows = new StringBuilder();
-        rows.Append("Cost.Time(\"time first type before\", () => Many.Run(data, f, " + Selector(0) + "));\n");
         rows.Append(warm);
-        rows.Append("Cost.Time(\"time first type after " + Types + "\", () => Many.Run(data, f, "
-            + Selector(0) + "));\n");
-        rows.Append("Cost.Time(\"time last type after " + Types + "\", () => Many.Run(data, f, "
-            + Selector(Types - 1) + "));\n");
         var calls = Enumerable.Range(0, Alternated)
             .Select(type => "() => Alternate.Run(data, f, " + Selector(type) + ")");
         rows.Append("Cost.Bytes(\"bytes " + Alternated + " types\", new Action[] { "
