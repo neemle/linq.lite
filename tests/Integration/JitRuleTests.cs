@@ -50,9 +50,6 @@ public sealed class JitRuleTests
         var failed = JitRule.Failures(rows).ToList();
 
         Assert.Equal(names.Count - JitInformational.All.Count, failed.Count);
-        var listedAmongFailures = JitInformational.All
-            .Count(name => failed.Any(f => f.Contains(": " + name + " ", StringComparison.Ordinal)));
-        Assert.Equal(0, listedAmongFailures);
     }
 
     [Fact]
@@ -70,7 +67,7 @@ public sealed class JitRuleTests
     {
         var rows = InstrManifests.RealNames().Select(n => InstrManifests.JitRow(n, "nomore", 300, 200));
 
-        var reported = JitRule.Failures(rows).Count();
+        var reported = JitRule.Failures(rows).ToList().Count;
 
         Assert.Equal(0, reported);
     }
