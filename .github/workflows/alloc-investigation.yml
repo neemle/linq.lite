@@ -52,11 +52,17 @@ jobs:
             echo "== gcConcurrent=$c"
             DOTNET_gcConcurrent=$c dotnet "$RUNNER_TEMP/lis/bin/Demo.dll" --window 40 2>&1 >/dev/null | cut -c1-400
           done
+      - name: window, no listener
+        run: |
+          for c in 1 0; do
+            echo "== gcConcurrent=$c"
+            DOTNET_gcConcurrent=$c dotnet "$RUNNER_TEMP/plain/bin/Demo.dll" --window 150 2>&1 >/dev/null | cut -c1-400
+          done
       - name: sweep, fresh processes
         run: |
           for c in 1 0; do
-            dotnet "$RUNNER_TEMP/tools/Neemle.LinqLite.Tools.dll" measure-sweep "$RUNNER_TEMP/plain/bin/Demo.dll" $c 1500 "$RUNNER_TEMP/events-$c.txt"
-            cat "$RUNNER_TEMP/events-$c.txt" 2>/dev/null | cut -c1-400 || true
+            dotnet "$RUNNER_TEMP/tools/Neemle.LinqLite.Tools.dll" measure-sweep "$RUNNER_TEMP/plain/bin/Demo.dll" $c 3000 "$RUNNER_TEMP/events-$c.txt"
+            if [ -f "$RUNNER_TEMP/events-$c.txt" ]; then cut -c1-400 "$RUNNER_TEMP/events-$c.txt"; fi
           done
   aot:
     needs: channels
@@ -83,4 +89,8 @@ jobs:
         run: |
           scripts/demo-aot.sh ${{ matrix.sdk }} on aot-${{ matrix.variant }} --window 60 2>&1 | cut -c1-400
           binary="$DEMO_OUT/on/Demo"
-          for i in 1 2 3 4 5 6 7 8 9 10; do "$binary" --measure 2>&1 >/dev/null | grep -E '^(mode|note|ctx) ' | cut -c1-400 || true; done
+          for c in 1 0; do
+            echo "== binary run, DOTNET_gcConcurrent=$c"
+            DOTNET_gcConcurrent=$c "$binary" --window 20 2>&1 >/dev/null | cut -c1-400
+          done
+          for i in 1 2 3 4 5 6 7 8 9 10; do "$binary" --measure 2>&1 >/dev/null | grep -E '^(mode|note|ctx|events) ' | cut -c1-400 || true; done
