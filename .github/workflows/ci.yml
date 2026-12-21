@@ -191,7 +191,9 @@ jobs:
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: docker build --progress=plain -f docker/demo-aot.Dockerfile --build-arg CHANNEL=${{ matrix.sdk }} --target toolchain .
+      - run: >-
+          docker build --progress=plain -f docker/demo-aot.Dockerfile
+          --build-arg CHANNEL=${{ matrix.sdk }} --target toolchain .
       - run: scripts/demo-aot.sh ${{ matrix.sdk }} | tee "$RUNNER_TEMP/demo-aot.log"
         shell: bash
       - run: scripts/check-aot-size.sh ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot.log"
@@ -349,7 +351,9 @@ jobs:
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: docker build --progress=plain -f docker/demo-aot.Dockerfile --build-arg CHANNEL=${{ matrix.sdk }} --target toolchain .
+      - run: >-
+          docker build --progress=plain -f docker/demo-aot.Dockerfile
+          --build-arg CHANNEL=${{ matrix.sdk }} --target toolchain .
       - run: scripts/demo-aot.sh ${{ matrix.sdk }} both demo-aot-${{ matrix.variant }}
         env:
           OPTIMIZATION: ${{ matrix.variant == 'arm64' && 'Size' || '' }}

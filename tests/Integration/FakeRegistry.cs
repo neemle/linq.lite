@@ -8,6 +8,7 @@ namespace LinqLite.Integration.Tests;
 internal sealed class FakeRegistry : HttpMessageHandler
 {
     private readonly Dictionary<string, string> digests = [];
+    private readonly Dictionary<string, string[]> sent = [];
     private readonly List<(string Channel, string Phase)> channels = [];
 
     public bool Unreachable { get; set; }
@@ -28,6 +29,12 @@ internal sealed class FakeRegistry : HttpMessageHandler
     public void Point(string floating, string tag)
     {
         digests[floating] = digests[tag];
+    }
+
+    public void Answer(string tag, params string[] headerValues)
+    {
+        digests.TryAdd(tag, DigestOf(tag));
+        sent[tag] = headerValues;
     }
 
     public void Offer(string channel, string phase)
@@ -87,7 +94,11 @@ internal sealed class FakeRegistry : HttpMessageHandler
         }
 
         var response = new HttpResponseMessage(HttpStatusCode.OK);
-        response.Headers.TryAddWithoutValidation("Docker-Content-Digest", digest);
+        foreach (var value in sent.TryGetValue(tag, out var chosen) ? chosen : [digest])
+        {
+            response.Headers.TryAddWithoutValidation("Docker-Content-Digest", value);
+        }
+
         return response;
     }
 }

@@ -6,8 +6,6 @@ namespace Neemle.LinqLite.Tools;
 
 internal sealed class StageRefresh(PinsRegistry registry, TextWriter output)
 {
-    private const int Attempts = 8;
-
     public SdkStage Run(SdkStage stage)
     {
         var floating = registry.Digest(stage, stage.Floating);
@@ -30,9 +28,8 @@ internal sealed class StageRefresh(PinsRegistry registry, TextWriter output)
 
     private string ExactTag(SdkStage stage, string floating)
     {
-        var candidates = stage.Siblings(registry.Tags(stage)).Take(Attempts);
+        var candidates = stage.Siblings(registry.Tags(stage));
         return candidates.FirstOrDefault(tag => registry.Digest(stage, tag) == floating)
-            ?? throw new FormatException(
-                $"no exact tag among the newest {Attempts} of {stage.Floating} has its digest");
+            ?? throw new FormatException($"no exact tag of {stage.Floating} has the digest the floating tag has");
     }
 }

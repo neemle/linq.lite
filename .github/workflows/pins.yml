@@ -1,4 +1,5 @@
-# Weekly check of the container pins (docs/pins.md); not part of CI and not a required context. Action pins are commit SHAs: checkout v7.0.1, setup-dotnet v6.1.0.
+# Weekly check of the container pins (docs/pins.md); not part of CI and not a required context.
+# Action pins are commit SHAs: checkout v7.0.1, setup-dotnet v6.1.0.
 name: Pins
 on:
   schedule:

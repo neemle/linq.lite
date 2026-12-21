@@ -34,6 +34,11 @@ internal sealed class PinsWorkspace : IDisposable
         return (code, output.ToString());
     }
 
+    public void DeleteDockerfile()
+    {
+        File.Delete(dockerfile);
+    }
+
     public void Dispose()
     {
         Directory.Delete(Root, recursive: true);

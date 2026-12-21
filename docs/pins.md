@@ -36,7 +36,7 @@ A refresh is an ordinary change: a branch, `pins refresh`, the diff of the Docke
 
 ## The weekly check
 
-`.github/workflows/pins.yml` runs `pins check` every week and on demand. It is a workflow of its own: it is not a job of `ci.yml`, not a required context and not part of the job order of CI. A red run means a pin is stale or missing. It reads the registry and the releases index only; it does not cover the `valgrind` version (which comes from the apt archive of the runner image), the runner label, the Alpine packages or a stale lock file.
+`.github/workflows/pins.yml` runs `pins check` every week and on demand. It is a workflow of its own: it is not a job of `ci.yml`, not a required context and not part of the job order of CI. A red run means a pin is stale or missing. It reads the registry and the releases index only; it does not cover the `valgrind` version (which comes from the apt archive of the runner image), the runner label, the Alpine packages or a stale lock file. A red run is read in the Actions tab by whoever owns the weekly check (the orchestrator): GitHub mails a failed scheduled run only to the person who last edited the cron line, and it switches scheduled workflows off after 60 days without repository activity, so a quiet repository needs a manual run of the workflow now and then.
 
 ## Other pins
 
