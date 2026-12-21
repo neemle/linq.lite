@@ -23,45 +23,19 @@ internal static class GateChecks
 
     private static int? OneCount(IReadOnlyList<LegManifest> legs)
     {
-        var counts = legs.Select(l => l.Count).Distinct().ToList();
-        return counts.Count == 1 && counts[0] >= 1 ? counts[0] : null;
+        return ShardIndexes.OneCount(legs.Select(l => l.Shard).ToList());
     }
 
     private static IEnumerable<string> Legs(IReadOnlyList<LegManifest> legs)
     {
-        if (OneCount(legs) is { } count)
+        foreach (var problem in ShardIndexes.Problems(legs.Select(l => l.Shard).ToList(), "leg"))
         {
-            foreach (var problem in Indexes(legs.Select(l => l.Index).ToList(), count))
-            {
-                yield return problem;
-            }
-        }
-        else
-        {
-            yield return "the legs do not agree on one leg count of at least 1";
+            yield return problem;
         }
 
         if (legs.Select(l => l.Calls).Distinct().Count() != 1)
         {
             yield return "the legs used different call counts";
-        }
-    }
-
-    private static IEnumerable<string> Indexes(IReadOnlyList<int> seen, int count)
-    {
-        foreach (var index in Enumerable.Range(0, count).Except(seen))
-        {
-            yield return $"leg {index} of {count} is missing";
-        }
-
-        foreach (var index in seen.GroupBy(i => i).Where(g => g.Count() > 1).Select(g => g.Key))
-        {
-            yield return $"leg {index} appears more than once";
-        }
-
-        foreach (var index in seen.Where(i => i < 0 || i >= count).Distinct())
-        {
-            yield return $"leg index {index} is outside 0 to {count - 1}";
         }
     }
 

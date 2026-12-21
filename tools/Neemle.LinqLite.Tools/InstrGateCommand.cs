@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
@@ -32,19 +31,9 @@ internal sealed class InstrGateCommand : ICommand
         }
 
         var rows = GateChecks.Merge(expected, legs);
-        Publish(InstrSummary.Build(args[0], legs, rows));
+        StepSummary.Publish(InstrSummary.Build(args[0], legs, rows));
         var failures = NativeAotRule.Failures(rows).ToList();
         failures.ForEach(f => Console.Error.WriteLine(f));
         return failures.Count == 0 ? 0 : 1;
-    }
-
-    private static void Publish(string summary)
-    {
-        Console.Write(summary);
-        var file = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
-        if (!string.IsNullOrEmpty(file))
-        {
-            File.AppendAllText(file, summary);
-        }
     }
 }
