@@ -4,6 +4,11 @@ on:
   push:
     branches: [investigate/LINQ-303-alloc-events]
   workflow_dispatch:
+    inputs:
+      only:
+        description: "jit, aot or tests"
+        required: true
+        default: aot
 permissions:
   contents: read
 jobs:
@@ -19,7 +24,7 @@ jobs:
           sdks=$(scripts/channels.sh)
           echo "sdks=$sdks" | tee -a "$GITHUB_OUTPUT"
   jit:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.only == 'jit' }}
     needs: channels
     strategy:
       fail-fast: false
@@ -66,7 +71,7 @@ jobs:
             if [ -f "$RUNNER_TEMP/events-$c.txt" ]; then cut -c1-400 "$RUNNER_TEMP/events-$c.txt"; fi
           done
   aot:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.only == 'aot' }}
     needs: channels
     strategy:
       fail-fast: false
@@ -88,14 +93,18 @@ jobs:
           MSBUILD_EXTRA: ${{ matrix.variant == 'nonconcurrent' && '-p:ConcurrentGarbageCollection=false' || '' }}
         run: |
           export DEMO_OUT="$RUNNER_TEMP/aotout"
-          scripts/demo-aot.sh ${{ matrix.sdk }} on aot-${{ matrix.variant }} --window 60 2>&1 | cut -c1-400
+          scripts/demo-aot.sh ${{ matrix.sdk }} on aot-${{ matrix.variant }} --measure 2>&1 | cut -c1-400
           binary="$DEMO_OUT/on/Demo"
+          echo "== measure runs, mode and collections"
+          for i in 1 2 3; do "$binary" --measure > /dev/null 2> "$RUNNER_TEMP/m.err"; grep -E '^(mode|events|note|ctx) ' "$RUNNER_TEMP/m.err" | cut -c1-400; done
+          echo "== idle reproducer, setting of the binary"
+          "$binary" --idle 300 300000 > /dev/null 2> "$RUNNER_TEMP/i.err"; cut -c1-500 "$RUNNER_TEMP/i.err"
           for c in 1 0; do
-            echo "== binary run, DOTNET_gcConcurrent=$c"
-            DOTNET_gcConcurrent=$c "$binary" --window 20 2>&1 >/dev/null | cut -c1-400
+            echo "== idle reproducer, DOTNET_gcConcurrent=$c"
+            DOTNET_gcConcurrent=$c "$binary" --idle 300 300000 > /dev/null 2> "$RUNNER_TEMP/i.err"; cut -c1-500 "$RUNNER_TEMP/i.err"
           done
-          for i in 1 2 3 4 5 6 7 8 9 10; do "$binary" --measure 2>&1 >/dev/null | grep -E '^(mode|note|ctx|events) ' | cut -c1-400 || true; done
   alloc-tests:
+    if: ${{ github.event_name == 'push' || inputs.only == 'tests' }}
     needs: channels
     strategy:
       fail-fast: false
@@ -121,6 +130,7 @@ jobs:
             grep -E -A14 "^ +Failed " "$RUNNER_TEMP/suite$i.log" | cut -c1-400 || true
           done
   probes:
+    if: ${{ github.event_name == 'push' || inputs.only == 'tests' }}
     needs: channels
     strategy:
       fail-fast: false

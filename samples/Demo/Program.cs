@@ -330,6 +330,7 @@ Scenario[] scenarios =
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
 if (args.Length == 3 && args[0] == "--time") return Time(scenarios, args[1], args[2]);
+if (args.Length == 3 && args[0] == "--idle") return IdleProbe.Run(int.Parse(args[1]), int.Parse(args[2]));
 
 var window = args.Length == 2 && args[0] == "--window" && int.TryParse(args[1], out _);
 if (!window && (args.Length > 1 || (args.Length == 1 && args[0] != "--measure")))
