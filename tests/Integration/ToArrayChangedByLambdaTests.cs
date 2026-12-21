@@ -57,13 +57,13 @@ public sealed class ToArrayChangedByLambdaTests
 
     private static string Chain(string chain, string threshold)
     {
-        var expression = "a";
+        var expression = new StringBuilder("a");
         var selects = 0;
         for (var stage = 0; stage < chain.Length; stage++)
         {
             if (chain[stage] == 'S')
             {
-                expression += ".Select(x => T.S(" + stage + ", x))";
+                expression.Append(".Select(x => T.S(" + stage + ", x))");
                 selects++;
                 continue;
             }
@@ -74,10 +74,10 @@ public sealed class ToArrayChangedByLambdaTests
                 "Third" => (3 * (int)Math.Pow(3, selects)).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 _ => "1000000",
             };
-            expression += ".Where(x => T.W(" + stage + ", x, " + level + "))";
+            expression.Append(".Where(x => T.W(" + stage + ", x, " + level + "))");
         }
 
-        return expression;
+        return expression.ToString();
     }
 
     private static string Site(string root, string chain, string threshold)

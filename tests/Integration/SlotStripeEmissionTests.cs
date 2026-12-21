@@ -26,10 +26,8 @@ public sealed partial class SlotStripeEmissionTests
     public void NoSlotIsThreadStaticAndEverySlotIsTakenByAnExchange(RootKind root, bool generic)
     {
         var audited = 0;
-        foreach (var plan in Plans(root, generic))
+        foreach (var text in Plans(root, generic).Select(plan => Emitter.Emit(plan).Render()))
         {
-            var text = Emitter.Emit(plan).Render();
-
             Assert.DoesNotContain("ThreadStatic", text, StringComparison.Ordinal);
             Assert.DoesNotMatch(SlotAssignment(), text);
             Assert.Equal(Count(text, "Interlocked.Exchange("), Count(text, "?? new "));
@@ -179,13 +177,6 @@ public sealed partial class SlotStripeEmissionTests
             .Where(statement => statement.Expression.ToString().StartsWith(
                 "global::System.Threading.Volatile.Write(",
                 StringComparison.Ordinal));
-
-    private static List<string> Fields(string text, string type) =>
-    [
-        .. Parse(text).DescendantNodes().OfType<ClassDeclarationSyntax>().Single(one => one.Identifier.Text == type)
-            .Members.OfType<FieldDeclarationSyntax>()
-            .SelectMany(field => field.Declaration.Variables.Select(variable => variable.Identifier.Text)),
-    ];
 
     private static SyntaxNode Parse(string text) =>
         CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot();

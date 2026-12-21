@@ -198,19 +198,19 @@ public sealed class ToArrayEmptyArrayRowsAllocationTests
 
     private static string Inners(string type, string open, string function)
     {
-        var text = string.Empty;
+        var text = new StringBuilder();
         foreach (var (letter, name) in new[] { ("P", "p"), ("F", "f") })
         {
             foreach (var (side, method) in new[] { ("F", "Fused"), ("L", "Linq") })
             {
                 var delegateType = letter == "P" ? "Func<" + type + ", bool>" : function;
-                text += "    static " + delegateType + " Inner" + letter + side + open + "(" + type
+                text.Append("    static " + delegateType + " Inner" + letter + side + open + "(" + type
                     + "[] a, " + function + " f, Func<" + type + ", bool> p, int deep)\n    {\n        "
-                    + method + "(a, f, p, deep, false);\n        return " + name + ";\n    }\n\n";
+                    + method + "(a, f, p, deep, false);\n        return " + name + ";\n    }\n\n");
             }
         }
 
-        return text;
+        return text.ToString();
     }
 
     private static string Run(string mode, bool generic)

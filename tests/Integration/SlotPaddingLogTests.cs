@@ -23,9 +23,12 @@ public sealed class SlotPaddingLogTests
         var result = ConsumerBuild.Run(Program);
 
         Assert.True(result.ExitCode == 0, result.BuildLog);
-        Assert.Contains("_pad", string.Concat(result.GeneratedFiles), StringComparison.Ordinal);
-        Assert.NotEmpty(result.ErrorLog);
-        Assert.DoesNotContain("CS0649", result.ErrorLog, StringComparison.Ordinal);
-        Assert.DoesNotContain("CS0169", result.ErrorLog, StringComparison.Ordinal);
+        var padded = result.GeneratedFiles.Any(file => file.Contains("_pad", StringComparison.Ordinal));
+        var logged = result.ErrorLog.Length > 0;
+        var unreferenced = result.ErrorLog.Contains("CS0649", StringComparison.Ordinal)
+            || result.ErrorLog.Contains("CS0169", StringComparison.Ordinal);
+        Assert.True(padded, "no generated file holds the slot padding");
+        Assert.True(logged, "the error log is empty");
+        Assert.False(unreferenced, "the error log holds a result for the slot padding");
     }
 }

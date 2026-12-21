@@ -66,15 +66,15 @@ internal static class ToArrayPrograms
 
     public static string Expression(string chain, string root, string terminal = "ToArray()")
     {
-        var expression = root;
+        var expression = new System.Text.StringBuilder(root);
         for (var stage = 0; stage < chain.Length; stage++)
         {
-            expression += chain[stage] == 'W'
+            expression.Append(chain[stage] == 'W'
                 ? ".Where(x => T.W(" + stage + ", x))"
-                : ".Select(x => T.S(" + stage + ", x))";
+                : ".Select(x => T.S(" + stage + ", x))");
         }
 
-        return expression + "." + terminal;
+        return expression.Append('.').Append(terminal).ToString();
     }
 
     public static string Site(string expression, string root, int index) =>

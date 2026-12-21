@@ -342,15 +342,15 @@ Scenario[] scenarios =
     new("list-toarray-group-where-select", Gate.NoMore, Elements: () => list.Where(IsBig).Select(Twice).ToArray()),
     new("empty-toarray-select", Gate.NoMore, Elements: () => none.Select(x => x + 1).ToArray()),
     new("empty-toarray-where", Gate.NoMore, Elements: () => none.Where(x => x > 0).ToArray()),
-    new("empty-toarray-where-select", Gate.NoMore, Elements: () => none.Where(x => x > 0).Select(x => x).ToArray()),
+    new("empty-toarray-where-select", Gate.NoMore, Elements: () => none.Where(x => x > 0).Select(Same).ToArray()),
     new("empty-toarray-group-where-select", Gate.NoMore, Elements: () => none.Where(IsBig).Select(Twice).ToArray()),
     new("empty-toarray-4", Gate.NoMore, Elements: () => none.Select(Twice).Where(Gt6).Select(Inc).Where(Gt8).ToArray()),
-    new("list-empty-toarray-ws", Gate.NoMore, Elements: () => noneList.Where(x => x > 0).Select(x => x).ToArray()),
+    new("list-empty-toarray-ws", Gate.NoMore, Elements: () => noneList.Where(x => x > 0).Select(Same).ToArray()),
     new("one-toarray-where-select", Gate.NoMore, Elements: () => one.Where(x => x > 2).Select(x => x * 2).ToArray()),
     new("hundred-toarray-select", Gate.NoMore, Elements: () => hundred.Select(x => x * 2).ToArray()),
     new("hundred-toarray-ws", Gate.NoMore, Elements: () => hundred.Where(x => x > 2).Select(x => x * 2).ToArray()),
     new("hundred-list-toarray", Gate.NoMore, Elements: () => hundredList.Where(IsBig).Select(Twice).ToArray()),
-    new("nothing-passes-toarray", Gate.NoMore, Elements: () => data.Where(x => x > 100).Select(x => x).ToArray()),
+    new("nothing-passes-toarray", Gate.NoMore, Elements: () => data.Where(x => x > 100).Select(Same).ToArray()),
     GenericArrays.SelectToArray(data, twice),
     GenericArrays.WhereToArray(data, big),
     GenericArrays.WhereSelectToArray(data, big, twice),
@@ -401,6 +401,8 @@ static bool Gt6(int x) => x > 6;
 static bool Gt8(int x) => x > 8;
 
 static int Inc(int x) => x + 1;
+
+static int Same(int x) => x;
 
 static void Report(string name, long value) => Console.WriteLine($"{name}: {value}");
 
