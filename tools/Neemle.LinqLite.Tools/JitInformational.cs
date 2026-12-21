@@ -5,7 +5,8 @@ namespace Neemle.LinqLite.Tools;
 
 internal static class JitInformational
 {
-    public const string Reason = "generator on above off in untiered JIT, a finding for LINQ-218 and LINQ-301, not gated";
+    public const string Reason =
+        "generator on above off in untiered JIT, a finding for LINQ-218 and LINQ-301, not gated";
 
     private static readonly string[] Listed =
     [
