@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# Builds samples/Demo from the packed Neemle.LinqLite with the generator off and on, runs both in JIT and compares them with expected.txt, then checks the interception report of both builds with demo-report.sh; run arguments go to the demo and a run with arguments is untiered and runs with concurrent GC off (measure; with it on, a background collection voids the allocation contexts of the threads without correcting the allocated-bytes counter, so the counter of the measuring thread can jump with no allocation: see The measurement in docs/required-checks.md).
+# Builds samples/Demo from the packed Neemle.LinqLite with the generator off and on, runs both in JIT and compares
+# them with expected.txt, then checks the interception report of both builds with demo-report.sh; run arguments go
+# to the demo and a run with arguments is untiered and runs with concurrent GC off (measure; with it on, a
+# background collection voids the allocation contexts of the threads without correcting the allocated-bytes
+# counter, so the counter of the measuring thread can jump with no allocation: see The measurement in
+# docs/required-checks.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)

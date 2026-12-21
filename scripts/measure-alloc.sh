@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# Measures bytes per call of every demo scenario, generator off and on, in JIT and static NativeAOT, prints the table and gates it; usage: measure-alloc.sh <channel>. Each demo reads one strict window per scenario (the worst single call) with concurrent GC off (JIT: DOTNET_gcConcurrent=0 in scripts/demo-jit.sh; NativeAOT: MSBUILD_EXTRA below); the stage fails when a demo does not print that effective mode, and when the varying-capture info scenario, which always allocates, reports no allocation in any of the four runs.
+# Measures bytes per call of every demo scenario, generator off and on, in JIT and static NativeAOT, prints the table
+# and gates it; usage: measure-alloc.sh <channel>. Each demo reads one strict window per scenario (the worst single
+# call) with concurrent GC off (JIT: DOTNET_gcConcurrent=0 in scripts/demo-jit.sh; NativeAOT: MSBUILD_EXTRA below);
+# the stage fails when a demo does not print that effective mode, and when the varying-capture info scenario, which
+# always allocates, reports no allocation in any of the four runs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 channel=${1:?usage: measure-alloc.sh <channel>}
@@ -9,11 +13,16 @@ cut -d: -f1 samples/Demo/expected.txt > "$work/names"
 n=$(wc -l < "$work/names" | tr -d ' ')
 intended='gcmode concurrent=False server=False'
 scripts/demo-jit.sh --measure > "$work/jit.out" 2> "$work/jit.err" || { cat "$work/jit.err" >&2; exit 1; }
-MSBUILD_EXTRA=-p:ConcurrentGarbageCollection=false scripts/demo-aot.sh "$channel" both measure-alloc --measure > "$work/aot.out" 2> "$work/aot.err" || { cat "$work/aot.err" >&2; exit 1; }
+MSBUILD_EXTRA=-p:ConcurrentGarbageCollection=false scripts/demo-aot.sh "$channel" both measure-alloc --measure \
+  > "$work/aot.out" 2> "$work/aot.err" || { cat "$work/aot.err" >&2; exit 1; }
 for f in jit aot; do
   grep -E '^(gcmode|context) ' "$work/$f.err" | sed "s/^/$f: /" >> "$work/context" || true
   grep -Ev '^(gcmode|context) ' "$work/$f.err" > "$work/$f.lines" || true
-  [ "$(grep '^gcmode ' "$work/$f.err" | paste -s -d'|' -)" = "$intended|$intended" ] || { echo "$f: expected the effective GC mode '$intended' once per demo run (off, on), got: $(grep '^gcmode ' "$work/$f.err" | paste -s -d'|' -)" >&2; exit 1; }
+  modes=$(grep '^gcmode ' "$work/$f.err" | paste -s -d'|' -)
+  [ "$modes" = "$intended|$intended" ] || {
+    echo "$f: expected the effective GC mode '$intended' once per demo run (off, on), got: $modes" >&2
+    exit 1
+  }
 done
 split() {
   [ "$(wc -l < "$work/$1.lines" | tr -d ' ')" -eq $((2 * n)) ] || { echo "$1: expected $((2 * n)) measure lines" >&2; exit 1; }
@@ -34,7 +43,8 @@ paste -d' ' "$work/names" <(col jit-on 3) <(col jit-off 2) <(col jit-on 2) <(col
   echo
   echo "NativeAOT binary bytes off/on: $(sed -n 's/.*bytes=\([0-9]*\) .*/\1/p' "$work/aot.out" | paste -s -d/ -)"
   echo
-  echo "<details><summary>GC mode of each run, and a context line (counters only) for each scenario whose worst call allocated</summary>"
+  echo "<details><summary>GC mode of each run, and a context line (counters only) for each scenario" \
+    "whose worst call allocated</summary>"
   echo
   echo '```'
   cat "$work/context"
@@ -44,7 +54,13 @@ paste -d' ' "$work/names" <(col jit-on 3) <(col jit-off 2) <(col jit-on 2) <(col
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 awk '$2 == "zero" && ($4 > 0 || $6 > 0) { print "FAIL zero-allocation scenario allocates: " $0 }
      $2 == "nomore" && ($4 > $3 || $6 > $5) { print "FAIL more bytes with the generator on than off: " $0 }
-     $1 == "varying-capture-where-select-sum" { seen = 1; if ($3 <= 0 || $4 <= 0 || $5 <= 0 || $6 <= 0) print "FAIL positive control: the varying-capture scenario reported no allocation in a run: " $0 }
-     END { if (!seen) print "FAIL positive control: the varying-capture scenario was not measured" }' "$work/all" > "$work/fail"
+     $1 == "varying-capture-where-select-sum" {
+       seen = 1
+       if ($3 <= 0 || $4 <= 0 || $5 <= 0 || $6 <= 0)
+         print "FAIL positive control: the varying-capture scenario reported no allocation in a run: " $0
+     }
+     END {
+       if (!seen) print "FAIL positive control: the varying-capture scenario was not measured"
+     }' "$work/all" > "$work/fail"
 cat "$work/fail" >&2
 [ ! -s "$work/fail" ]
