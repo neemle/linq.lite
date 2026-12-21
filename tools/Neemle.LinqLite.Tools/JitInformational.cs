@@ -4,7 +4,7 @@ namespace Neemle.LinqLite.Tools;
 
 internal static class JitInformational
 {
-    public const string Reason = "generator on above off in untiered JIT, a finding for LINQ-218, not gated";
+    public const string Reason = "generator on above off in untiered JIT, a finding for LINQ-218 and LINQ-301, not gated";
 
     private static readonly HashSet<string> Listed =
     [
@@ -33,6 +33,7 @@ internal static class JitInformational
         "group-contains-select",
         "generic-capture-where-count",
         "list-select-tolist",
+        "generic-spare-last-of-256",
     ];
 
     public static IReadOnlyCollection<string> All => Listed;
