@@ -1,3 +1,4 @@
+using LinqLite.Emit;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -27,18 +28,18 @@ public sealed class SlotStructureTests
             }
 
             var fields = closed.GetFields(flags);
-            if (closed.Name.StartsWith("Wide"))
+            if (closed.Name.StartsWith("@WIDE@"))
             {
-                var slot = closed.GetMethod("Slot", flags)!;
-                var stripes = fields.Count(f => f.Name.StartsWith("s_free"));
-                var pads = fields.Count(f => f.Name.StartsWith("_pad"));
+                var slot = closed.GetMethod("@TAKE@", flags)!;
+                var stripes = fields.Count(f => f.Name.StartsWith("@FREE@"));
+                var pads = fields.Count(f => f.Name.StartsWith("@PAD@"));
                 var noInlining = slot.MethodImplementationFlags.HasFlag(MethodImplAttributes.NoInlining);
                 var plain = closed.TypeInitializer is null;
                 Console.WriteLine("wide " + stripes + " " + pads + " " + noInlining + " " + plain);
             }
-            else if (fields.Any(f => f.Name.StartsWith("s_wide")))
+            else if (fields.Any(f => f.Name.StartsWith("@FLAG@")))
             {
-                var sites = fields.Count(f => f.Name.StartsWith("s_wide"));
+                var sites = fields.Count(f => f.Name.StartsWith("@FLAG@"));
                 var references = fields.Count(f => !f.FieldType.IsValueType);
                 Console.WriteLine("slot " + sites + " " + references + " " + (closed.TypeInitializer is null));
             }
@@ -63,7 +64,7 @@ public sealed class SlotStructureTests
     [Fact]
     public void EverySlotClassHoldsOneReferenceStaticPerSiteAndItsStripesSitBehindANotInlinedMethod()
     {
-        var generated = Harness.Run(Program);
+        var generated = Harness.Run(Source());
 
         Assert.Empty(generated.Diagnostics);
         Assert.Null(generated.Failure);
@@ -74,8 +75,16 @@ public sealed class SlotStructureTests
         Assert.All(slots, parts => Assert.Equal(parts[0], parts[1]));
         Assert.All(slots, parts => Assert.Equal("True", parts[2]));
         Assert.Equal(slots.Sum(parts => int.Parse(parts[0])), wides.Length);
-        Assert.All(wides, line => Assert.Equal("wide 8 120 True True", line));
+        var padding = SlotStripes.Count * (SlotStripes.Apart - 1);
+        Assert.All(wides, line => Assert.Equal("wide " + SlotStripes.Count + " " + padding + " True True", line));
     }
+
+    private static string Source() => Program
+        .Replace("@WIDE@", SlotStripes.Wide, StringComparison.Ordinal)
+        .Replace("@TAKE@", SlotStripes.Take, StringComparison.Ordinal)
+        .Replace("@FREE@", SlotStripes.Free, StringComparison.Ordinal)
+        .Replace("@PAD@", SlotStripes.Pad, StringComparison.Ordinal)
+        .Replace("@FLAG@", SlotStripes.Flag, StringComparison.Ordinal);
 
     private static string[] Parts(string line) => line.Split(' ')[1..];
 }

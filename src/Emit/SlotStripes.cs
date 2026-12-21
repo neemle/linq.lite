@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 namespace LinqLite.Emit;
 
 // The free slot of a slot class: one static, and eight padded stripes in a nested class that a second thread opens.
-internal static class SlotStripes
+public static class SlotStripes
 {
     public const int Count = 8;
     public const int Apart = 16;
@@ -16,8 +16,7 @@ internal static class SlotStripes
     public const string Flag = "s_wide";
     public const string Owner = "s_owner";
     public const string Wide = "Wide";
-
-    private const string Pad = "_pad";
+    public const string Pad = "_pad";
 
     public static CsExpression Exchange(CsExpression slot) =>
         Static("Threading.Interlocked", "Exchange", NodeFactory.Ref(slot), Cs.Literal(null));

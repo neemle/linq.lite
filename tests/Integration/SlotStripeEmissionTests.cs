@@ -9,8 +9,6 @@ namespace LinqLite.Integration.Tests;
 
 public sealed partial class SlotStripeEmissionTests
 {
-    private const string Stripes = "s_free";
-
     public static TheoryData<RootKind, bool> Variants()
     {
         var data = new TheoryData<RootKind, bool>();
@@ -94,7 +92,8 @@ public sealed partial class SlotStripeEmissionTests
         var text = Emitter.Emit(EmitterPlans.Generic(chain, TerminalKind.ToArray)).Render();
 
         var holders = Parse(text).DescendantNodes().OfType<ClassDeclarationSyntax>()
-            .Where(one => one.Members.OfType<ClassDeclarationSyntax>().Any(nested => nested.Identifier.Text == "Wide"))
+            .Where(one => one.Members.OfType<ClassDeclarationSyntax>()
+                .Any(nested => nested.Identifier.Text == SlotStripes.Wide))
             .ToList();
         Assert.NotEmpty(holders);
         Assert.All(holders, holder => AssertSlotClass(holder, string.Empty));
@@ -103,21 +102,21 @@ public sealed partial class SlotStripeEmissionTests
     private static void AssertSlotClass(ClassDeclarationSyntax holder, string suffix)
     {
         var statics = Statics(holder);
-        var free = Assert.Single(statics, field => field.Name == "s_free" + suffix);
+        var free = Assert.Single(statics, field => field.Name == SlotStripes.Free + suffix);
         Assert.EndsWith("?", free.Type);
-        Assert.Equal("bool", Assert.Single(statics, field => field.Name == "s_wide" + suffix).Type);
-        Assert.Equal("int", Assert.Single(statics, field => field.Name == "s_owner" + suffix).Type);
+        Assert.Equal("bool", Assert.Single(statics, field => field.Name == SlotStripes.Flag + suffix).Type);
+        Assert.Equal("int", Assert.Single(statics, field => field.Name == SlotStripes.Owner + suffix).Type);
         Assert.DoesNotContain(holder.Members, member => member is ConstructorDeclarationSyntax);
         var wide = Assert.Single(
             holder.Members.OfType<ClassDeclarationSyntax>(),
-            one => one.Identifier.Text == "Wide" + suffix);
+            one => one.Identifier.Text == SlotStripes.Wide + suffix);
         Assert.DoesNotContain(wide.Members, member => member is ConstructorDeclarationSyntax);
         var names = Statics(wide).Select(field => field.Name).ToList();
-        var stripes = names.Where(name => name.StartsWith(Stripes, StringComparison.Ordinal)).ToList();
-        Assert.Equal(8, stripes.Count);
+        var stripes = names.Where(name => name.StartsWith(SlotStripes.Free, StringComparison.Ordinal)).ToList();
+        Assert.Equal(SlotStripes.Count, stripes.Count);
         for (var stripe = 1; stripe < stripes.Count; stripe++)
         {
-            Assert.True(names.IndexOf(stripes[stripe]) - names.IndexOf(stripes[stripe - 1]) >= 16);
+            Assert.True(names.IndexOf(stripes[stripe]) - names.IndexOf(stripes[stripe - 1]) >= SlotStripes.Apart);
         }
 
         Assert.All(Statics(wide), field => Assert.False(field.Initialized, field.Name));
