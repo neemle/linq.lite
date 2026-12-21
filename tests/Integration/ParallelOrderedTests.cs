@@ -86,6 +86,33 @@ public sealed class ParallelOrderedTests
     }
 
     [Fact]
+    public void TheEarliestScenarioInOrderIsReportedEvenWhenALaterOneFailedFirstInTime()
+    {
+        var names = InstrManifests.RealNames();
+        var laterFailed = new ManualResetEventSlim();
+
+        var error = Assert.Throws<ToolFailure>(() => ParallelOrdered.Map(names, 4, (name, index) =>
+        {
+            if (index == 3)
+            {
+                Assert.True(laterFailed.Wait(Patience));
+                Thread.Sleep(100);
+                throw new ToolFailure($"{name} failed");
+            }
+
+            if (index == 7)
+            {
+                laterFailed.Set();
+                throw new ToolFailure($"{name} failed");
+            }
+
+            return index;
+        }));
+
+        Assert.Equal($"{names[3]} failed", error.Message);
+    }
+
+    [Fact]
     public void AFailureOfAnyOtherKindIsNotSwallowed()
     {
         var names = InstrManifests.RealNames().Take(10).ToList();
