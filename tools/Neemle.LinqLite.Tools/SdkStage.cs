@@ -17,7 +17,7 @@ internal sealed record SdkStage(string Host, string Repository, string Tag, stri
         @"^(?<channel>\d+\.\d+)\.(?<patch>\d+)-(?<os>[a-z]+)(?<release>\d+\.\d+)(?:-(?<variant>[a-z0-9-]+))?$",
         RegexOptions.CultureInvariant);
 
-    public Version SdkVersion => Version.Parse($"{Channel}.{TagParts(Tag).Groups["patch"].Value}");
+    public Version SdkVersion => ParseVersion($"{Channel}.{TagParts(Tag).Groups["patch"].Value}");
 
     public string Release => TagParts(Tag).Groups["release"].Value;
 
@@ -63,9 +63,11 @@ internal sealed record SdkStage(string Host, string Repository, string Tag, stri
         return tags
             .Select(tag => (Tag: tag, Match: TagForm.Match(tag)))
             .Where(t => t.Match.Success && SameLine(own, t.Match))
-            .OrderByDescending(t => int.Parse(t.Match.Groups["patch"].Value, CultureInfo.InvariantCulture))
-            .ThenByDescending(t => Version.Parse(t.Match.Groups["release"].Value))
-            .Select(t => t.Tag);
+            .Select(t => (t.Tag, Patch: Patch(t.Match), Release: ParseVersion(t.Match.Groups["release"].Value)))
+            .OrderByDescending(t => t.Patch)
+            .ThenByDescending(t => t.Release)
+            .Select(t => t.Tag)
+            .ToList();
     }
 
     private static bool SameLine(Match own, Match other)
@@ -73,6 +75,21 @@ internal sealed record SdkStage(string Host, string Repository, string Tag, stri
         return own.Groups["channel"].Value == other.Groups["channel"].Value
             && own.Groups["os"].Value == other.Groups["os"].Value
             && own.Groups["variant"].Value == other.Groups["variant"].Value;
+    }
+
+    private static int Patch(Match tag)
+    {
+        var text = tag.Groups["patch"].Value;
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var patch)
+            ? patch
+            : throw new FormatException($"the patch number of the tag {tag.Value} is not a number this tool reads");
+    }
+
+    private static Version ParseVersion(string text)
+    {
+        return Version.TryParse(text, out var version)
+            ? version
+            : throw new FormatException($"{text} is not a version number this tool reads");
     }
 
     private static Match TagParts(string tag)
