@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
+namespace Neemle.LinqLite.Tools;
+
+internal static class InstrSummary
+{
+    public static string Build(string sdk, IReadOnlyList<LegManifest> legs, IReadOnlyList<ScenarioMeasure> rows)
+    {
+        var calls = legs[0].Calls;
+        var text = new StringBuilder(Header(sdk, legs, calls));
+        foreach (var row in rows)
+        {
+            text.Append(Row(row, calls)).Append('\n');
+        }
+
+        text.Append("\nRaw Ir of every run, net = (N Ir - N=0 Ir) / N (scenario, generator-binary, N=0, N):\n\n");
+        foreach (var row in rows)
+        {
+            text.Append(RawLines(row, calls));
+        }
+
+        foreach (var row in rows.Where(JitOnAboveOff))
+        {
+            text.Append($"\nInformational, JIT on above off: {row.Name}\n");
+        }
+
+        return text.ToString();
+    }
+
+    public static string Row(ScenarioMeasure row, long calls)
+    {
+        var cells = string.Join(" | ", row.Runs.Select(r => FixedFormat.Format(r.Net / (double)calls, 1)));
+        var off = row.NetOf(InstrBinaries.OffAot);
+        var ratio = off > 0 ? row.NetOf(InstrBinaries.OnAot) / (double)off : 0;
+        return $"| {row.Name} | {row.Mark} | {cells} | {FixedFormat.Format(ratio, 3)} |";
+    }
+
+    public static string Distinct(IReadOnlyList<LegManifest> legs, Func<LegManifest, string> value)
+    {
+        var groups = legs.GroupBy(value).ToList();
+        if (groups.Count == 1)
+        {
+            return groups[0].Key;
+        }
+
+        return string.Join("; ", groups.Select(g => $"{g.Key} (legs {Indexes(g)})"));
+    }
+
+    private static string Indexes(IEnumerable<LegManifest> legs)
+    {
+        var indexes = legs.Select(l => l.Index).Order();
+        return string.Join(", ", indexes);
+    }
+
+    private static string RawLines(ScenarioMeasure row, long calls)
+    {
+        var text = new StringBuilder();
+        foreach (var run in row.Runs)
+        {
+            text.Append($"    {row.Name} {run.Binary} N=0 Ir={run.Baseline} N={calls} Ir={run.Total}\n");
+        }
+
+        return text.ToString();
+    }
+
+    private static bool JitOnAboveOff(ScenarioMeasure row)
+    {
+        return row.Gated && row.NetOf(InstrBinaries.OnJit) > row.NetOf(InstrBinaries.OffJit);
+    }
+
+    private static string Header(string sdk, IReadOnlyList<LegManifest> legs, long calls)
+    {
+        var cpu = Distinct(legs, l => l.Cpu);
+        var valgrind = Distinct(legs, l => l.Valgrind);
+        return $"### {sdk}: instructions per call, cachegrind Ir, net of the N=0 run, N={calls} calls\n\n"
+            + $"Host CPU: {cpu}. Instrument: {valgrind}, --cache-sim=no, Ir from the I refs line. "
+            + "JIT untiered (DOTNET_TieredCompilation=0), informational. NativeAOT: the static musl binary of the "
+            + "scratch image on the host; the off build uses the size-optimised System.Linq. "
+            + "On versus off is compared only inside one leg of this run.\n\n"
+            + "| scenario | gate | off JIT | on JIT | off NativeAOT | on NativeAOT | on/off NativeAOT |\n"
+            + "|---|---|---|---|---|---|---|\n";
+    }
+}
