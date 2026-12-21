@@ -84,7 +84,7 @@ quiet repository may find the workflow switched off and must re-enable it in the
   refresh.
 - The runner label is `ubuntu-26.04`, which is what `ubuntu-latest` meant when it was pinned; the label is moved by hand
   when the runner series moves. The arm64 variant keeps its exact label.
-- The actions are pinned by commit SHA in `ci.yml` and `pins.yml`.
+- The actions are pinned by commit SHA in `ci.yml`, `pins.yml` and `codeql.yml`.
 
 ## Recorded exceptions (rule 804.1)
 
