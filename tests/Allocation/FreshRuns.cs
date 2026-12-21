@@ -3,9 +3,9 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// A timed or counted row of a consumer program is read as the least of fresh processes, so that a spike of one
-// process (a table of the runtime that grows, a first use of a pool) does not decide a row and a regression, which
-// shows in every process, does.
+// A counted row of a consumer program is read as the least of fresh processes, so that a spike of one process (a
+// table of the runtime that grows, a first use of a pool) does not decide a row and a regression, which shows in
+// every process, does.
 internal static class FreshRuns
 {
     public const int Processes = 3;
