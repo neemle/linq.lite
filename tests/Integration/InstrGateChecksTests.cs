@@ -21,6 +21,19 @@ public sealed class InstrGateChecksTests
     }
 
     [Fact]
+    public void AnInformationalJitNameThatExpectedTxtLacksIsAProblem()
+    {
+        var listed = JitInformational.All.First();
+        var remaining = names.Where(n => n != listed).ToList();
+        var legs = InstrManifests.Legs(remaining, 4);
+
+        var problems = GateChecks.Problems(remaining, legs);
+
+        Mentioned(problems, listed);
+        Mentioned(problems, "JIT informational list");
+    }
+
+    [Fact]
     public void NoManifestAtAllIsAProblem()
     {
         Assert.NotEmpty(GateChecks.Problems(names, []));

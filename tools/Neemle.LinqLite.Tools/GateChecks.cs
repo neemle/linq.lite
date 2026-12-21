@@ -12,13 +12,28 @@ internal static class GateChecks
             return ["no leg manifest was found"];
         }
 
-        return [.. Legs(legs), .. Partition(expected, legs), .. Coverage(expected, legs), .. Rows(legs)];
+        return
+        [
+            .. Legs(legs),
+            .. Partition(expected, legs),
+            .. Coverage(expected, legs),
+            .. Rows(legs),
+            .. Listed(expected),
+        ];
     }
 
     public static IReadOnlyList<ScenarioMeasure> Merge(IReadOnlyList<string> expected, IReadOnlyList<LegManifest> legs)
     {
         var byName = legs.SelectMany(l => l.Scenarios).ToDictionary(s => s.Name);
         return expected.Select(n => byName[n]).ToList();
+    }
+
+    private static IEnumerable<string> Listed(IReadOnlyList<string> expected)
+    {
+        foreach (var name in JitInformational.All.Except(expected))
+        {
+            yield return $"the JIT informational list names scenario {name}, which is not in expected.txt";
+        }
     }
 
     private static int? OneCount(IReadOnlyList<LegManifest> legs)
