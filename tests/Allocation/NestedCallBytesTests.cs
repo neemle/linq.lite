@@ -14,7 +14,7 @@ public sealed class NestedCallBytesTests
         bool generic,
         params string[] properties)
     {
-        var result = ConsumerBuild.Run(NestedCallProgram.Source(generic), properties);
+        var result = AllocationConsumer.Run(NestedCallProgram.Source(generic), properties);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         var rows = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)

@@ -16,7 +16,7 @@ public sealed class ReleaseWalkerTests
         var shapes = generic ? ObjectBytesProgram.GenericShapes() : ObjectBytesProgram.ClosedShapes();
         shapes = [.. shapes.Where(shape => shape.Length <= 10)];
 
-        var result = ConsumerBuild.Run(ReleaseWalkerProgram.Source(shapes, generic), properties);
+        var result = AllocationConsumer.Run(ReleaseWalkerProgram.Source(shapes, generic), properties);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);

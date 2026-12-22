@@ -101,12 +101,8 @@ public sealed class SegmentedToListTests
         """;
 
     [Theory]
-    [InlineData(
-        "-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false",
-        "-p:ConcurrentGarbageCollection=false")]
-    [InlineData(
-        "-p:Configuration=Debug", "-p:TieredCompilation=false", "-p:TieredPGO=false",
-        "-p:ConcurrentGarbageCollection=false")]
+    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
+    [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
     public void TheFirstCallOfABufferedToListAllocatesNoMoreThanTheSameSystemLinqCall(params string[] properties)
     {
         var (source, rows) = Source();
@@ -129,7 +125,7 @@ public sealed class SegmentedToListTests
     [Fact]
     public void NoValueIsReadableInThePoolAfterBufferedToListCallsThatAnswerOrThrow()
     {
-        var generated = ConsumerBuild.Run("#define PROBE\n" + Marker, "-p:Configuration=Release");
+        var generated = AllocationConsumer.Run("#define PROBE\n" + Marker, "-p:Configuration=Release");
         var classic = Harness.Classic(Marker);
 
         TestContext.Current.TestOutputHelper?.WriteLine(generated.Output);
@@ -151,7 +147,7 @@ public sealed class SegmentedToListTests
     // of them on each side, and a steady-state column is compared the same way. A regression shows in every process.
     private static Counts[] Run(string source, string[] properties, int rows)
     {
-        var result = ConsumerBuild.Run(source, properties);
+        var result = AllocationConsumer.Run(source, properties);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
