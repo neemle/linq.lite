@@ -9,6 +9,7 @@ internal static class Branches
     private static readonly Dictionary<TerminalEmission, Func<IEnumerable<OperatorKind>, string>> Forms = new()
     {
         { TerminalEmission.FusedToList, operators => operators.Contains(OperatorKind.Where) ? "buffered" : "sized" },
+        { TerminalEmission.FusedToArray, operators => operators.Contains(OperatorKind.Where) ? "buffered" : "sized" },
         { TerminalEmission.AnyCheapLength, _ => "cheap length" },
         { TerminalEmission.AnyFirstPass, _ => "first pass" },
         { TerminalEmission.FirstFound, _ => "found" },

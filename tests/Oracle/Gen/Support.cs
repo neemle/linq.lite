@@ -153,6 +153,8 @@ internal static class Support
 
             public static string Show(List<string> value) => "[" + string.Join(",", value.ConvertAll(Show)) + "]";
 
+            public static string Show(string[] value) => "[" + string.Join(",", Array.ConvertAll(value, Show)) + "]";
+
             public static string Show(Box? value) =>
                 value is null ? "null" : FormattableString.Invariant($"Box{value.Number}");
 
@@ -162,6 +164,8 @@ internal static class Support
 
             public static string Show(List<Box> value) => "[" + string.Join(",", value.ConvertAll(Show)) + "]";
 
+            public static string Show(Box[] value) => "[" + string.Join(",", Array.ConvertAll(value, Show)) + "]";
+
             public static string Show(int? value) => value is null ? "null" : FormattableString.Invariant($"{value}");
 
             public static int Key(int? value) => value ?? 0;
@@ -170,6 +174,8 @@ internal static class Support
 
             public static string Show(List<int?> value) => "[" + string.Join(",", value.ConvertAll(Show)) + "]";
 
+            public static string Show(int?[] value) => "[" + string.Join(",", Array.ConvertAll(value, Show)) + "]";
+
             public static string Show(Tracked value) => FormattableString.Invariant($"Tracked{value.Number}");
 
             public static int Key(Tracked value) => value.Number;
@@ -177,6 +183,8 @@ internal static class Support
             public static Tracked MakeTracked(int number) => new(number);
 
             public static string Show(List<Tracked> value) => "[" + string.Join(",", value.ConvertAll(Show)) + "]";
+
+            public static string Show(Tracked[] value) => "[" + string.Join(",", Array.ConvertAll(value, Show)) + "]";
 
         """;
 

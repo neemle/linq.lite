@@ -36,11 +36,15 @@ public sealed class RedeclaredNameTests
         {
         }
 
-        class ThreadStatic
+        class Interlocked
         {
         }
 
-        class ThreadStaticAttribute : System.Attribute
+        class Volatile
+        {
+        }
+
+        class Environment
         {
         }
 

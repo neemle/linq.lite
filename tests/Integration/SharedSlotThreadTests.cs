@@ -101,7 +101,8 @@ public sealed class SharedSlotThreadTests
             {
                 var flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
                 var slots = typeof(Flow).Assembly.GetTypes().SelectMany(t => t.GetFields(flags))
-                    .Where(f => f.IsDefined(typeof(ThreadStaticAttribute), false))
+                    .Where(f => f.Name.StartsWith("s_free")
+                        && !f.DeclaringType!.Name.StartsWith("Wide"))
                     .OrderBy(f => f.Name);
                 return string.Join(" ", slots.Select(f => f.GetValue(null) is null ? "-" : "held"));
             }
@@ -129,7 +130,7 @@ public sealed class SharedSlotThreadTests
     }
 
     [Fact]
-    public void AChainThatHopsBetweenThreadsLeavesItsFreeObjectInTheSlotOfTheThreadThatEndsIt()
+    public void AChainThatHopsBetweenThreadsLeavesItsFreeObjectInTheOneSlotWhateverThreadEndsIt()
     {
         var classic = Harness.Classic(Hop);
 
@@ -142,8 +143,8 @@ public sealed class SharedSlotThreadTests
         var lines = generated.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(Answers(classic.Output), Answers(generated.Output));
         Assert.Equal("hopped True", lines[3]);
-        Assert.Equal(1, lines[4].Split(' ').Count(word => word == "held"));
-        Assert.Equal(["-", "held", "held"], lines[5].Split(' ').Skip(1).Order(StringComparer.Ordinal));
+        Assert.Equal(["held", "held", "held"], lines[4].Split(' ').Skip(1));
+        Assert.Equal(["held", "held", "held"], lines[5].Split(' ').Skip(1));
     }
 
     private static string[] Answers(string output) =>

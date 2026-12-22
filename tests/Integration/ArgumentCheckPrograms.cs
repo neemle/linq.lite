@@ -155,7 +155,9 @@ internal static class ArgumentCheckPrograms
     };
 
     private static string Print(ArgumentCheckCase check, string chain) =>
-        check.Terminal == "ToList" ? "Console.WriteLine(string.Join(\",\", " + chain + "));" : "Console.WriteLine(" + chain + ");";
+        check.Terminal is "ToList" or "ToArray"
+            ? "Console.WriteLine(string.Join(\",\", " + chain + "));"
+            : "Console.WriteLine(" + chain + ");";
 
     public const string Tracing = """
         static class T
