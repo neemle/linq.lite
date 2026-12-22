@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Neemle.LinqLite.Tools;
 
@@ -25,8 +27,9 @@ internal sealed class OrderedDrain<TItem, TResult>(IReadOnlyList<TItem> items, F
         }
     }
 
-    public IReadOnlyList<TResult> Outcome()
+    public IReadOnlyList<TResult> Outcome(IReadOnlyList<Task> workers)
     {
+        Task.WaitAll(workers.Select(w => w.ContinueWith(t => t.Exception is null, TaskScheduler.Default)).ToArray());
         var first = Array.FindIndex(failures, f => f is not null);
         return first < 0 ? results : throw failures[first]!;
     }
@@ -41,6 +44,7 @@ internal sealed class OrderedDrain<TItem, TResult>(IReadOnlyList<TItem> items, F
         {
             failures[index] = error;
             Volatile.Write(ref stopped, 1);
+            throw;
         }
     }
 }

@@ -34,7 +34,7 @@ public sealed class ParallelOrderedTests
             return Label(name);
         });
 
-        Assert.Equal(names.Select(Label).ToList(), results);
+        Assert.True(names.Select(Label).SequenceEqual(results));
         Assert.All([1, 2, 3], i => Assert.True(finished.IndexOf(i) < finished.IndexOf(0)));
     }
 
@@ -74,14 +74,14 @@ public sealed class ParallelOrderedTests
         var names = InstrManifests.RealNames();
         var started = 0;
 
-        var error = Assert.Throws<ToolFailure>(() => ParallelOrdered.Map(names, 4, (name, index) =>
+        var error = Assert.Throws<ToolFailure>(() => ParallelOrdered.Map(names, 4, (_, index) =>
         {
             Interlocked.Increment(ref started);
             Thread.Sleep(2);
-            return index is 3 or 7 ? throw new ToolFailure($"{name} failed") : index;
+            return index is 3 or 7 ? throw new ToolFailure($"scenario {index} failed") : index;
         }));
 
-        Assert.Equal($"{names[3]} failed", error.Message);
+        Assert.Equal("scenario 3 failed", error.Message);
         Assert.True(started < names.Count);
     }
 
@@ -91,25 +91,25 @@ public sealed class ParallelOrderedTests
         var names = InstrManifests.RealNames();
         using var laterFailed = new ManualResetEventSlim();
 
-        var error = Assert.Throws<ToolFailure>(() => ParallelOrdered.Map(names, 4, (name, index) =>
+        var error = Assert.Throws<ToolFailure>(() => ParallelOrdered.Map(names, 4, (_, index) =>
         {
             if (index == 3)
             {
                 Assert.True(laterFailed.Wait(Patience));
                 Thread.Sleep(100);
-                throw new ToolFailure($"{name} failed");
+                throw new ToolFailure($"scenario {index} failed");
             }
 
             if (index == 7)
             {
                 laterFailed.Set();
-                throw new ToolFailure($"{name} failed");
+                throw new ToolFailure($"scenario {index} failed");
             }
 
             return index;
         }));
 
-        Assert.Equal($"{names[3]} failed", error.Message);
+        Assert.Equal("scenario 3 failed", error.Message);
     }
 
     [Fact]

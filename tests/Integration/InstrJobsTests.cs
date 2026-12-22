@@ -1,3 +1,4 @@
+using System.Globalization;
 using Neemle.LinqLite.Tools;
 using Xunit;
 
@@ -19,10 +20,19 @@ public sealed class InstrJobsTests
     [Theory]
     [InlineData("1", 1)]
     [InlineData("2", 2)]
-    [InlineData("16", 16)]
-    public void APositiveWholeNumberOverridesTheRunner(string text, int expected)
+    [InlineData("4", 4)]
+    public void AWholeNumberFromOneUpToTheBoundOverridesTheRunner(string text, int expected)
     {
         Assert.Equal(expected, InstrJobs.From(text));
+    }
+
+    [Fact]
+    public void TheBoundIsAFewTimesTheProcessorsAndOneMoreIsRefused()
+    {
+        var most = Environment.ProcessorCount * 4;
+
+        Assert.Equal(most, InstrJobs.From(most.ToString(CultureInfo.InvariantCulture)));
+        Assert.Throws<ToolFailure>(() => InstrJobs.From((most + 1).ToString(CultureInfo.InvariantCulture)));
     }
 
     [Theory]
@@ -31,7 +41,7 @@ public sealed class InstrJobsTests
     [InlineData("1.5")]
     [InlineData("four")]
     [InlineData(" 2")]
-    public void AnOverrideThatIsNotPositiveAndWholeIsRefused(string text)
+    public void AnOverrideThatIsNotAPositiveWholeNumberIsRefused(string text)
     {
         Assert.Throws<ToolFailure>(() => InstrJobs.From(text));
     }
