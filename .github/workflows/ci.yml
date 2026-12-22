@@ -313,7 +313,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
-      - run: echo "Goal verdict ${{ matrix.sdk }}, generator on versus off, passed in JIT and in NativeAOT: allocation (measure) and instructions (instr)." >> "$GITHUB_STEP_SUMMARY"
+      - run: echo "Goal verdict ${{ matrix.sdk }}, generator on versus off, passed in JIT and in NativeAOT on allocation (measure) and on instructions (instr)." >> "$GITHUB_STEP_SUMMARY"
   demo-aot-extra:
     needs: [test, channels]
     continue-on-error: true
