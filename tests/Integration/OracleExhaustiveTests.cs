@@ -10,7 +10,7 @@ public sealed class OracleExhaustiveTests
     private static readonly string[] Derived = ["Length3", "Length4", "Length5", "Typed", "Cycle"];
 
     private static readonly string[] Fixed =
-        ["Bare", "Distinct", "ToArray", "Twice", "Nested", "Recursive", "Configuring"];
+        ["Bare", "Distinct", "Twice", "Nested", "Recursive", "Configuring"];
 
     private static IReadOnlyList<Shape> Grown(IReadOnlyList<Shape> table) =>
     [

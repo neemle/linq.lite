@@ -65,6 +65,7 @@ internal static class EmitterPlans
 
     private static string Result(TerminalKind terminal, string element, string list) =>
         terminal == TerminalKind.ToList ? list
+        : terminal == TerminalKind.ToArray ? TerminalForms.ResultType(terminal, element)
         : TerminalForms.ReturnsBool(terminal) ? "bool"
         : TerminalForms.ReturnsElement(terminal) ? element
         : "int";

@@ -7,6 +7,8 @@ internal static class RowText
 {
     public static string RowsName(string method) => "R" + method[1..];
 
+    public static bool Keeps(TerminalKind terminal) => terminal is TerminalKind.ToList or TerminalKind.ToArray;
+
     public static string Run(string name, ChainGroup group) =>
         ".. Trace.Both<" + ChainText.RootType(group.First) + ">(" + RowsName(name) + ", " + name + ")";
 
@@ -24,7 +26,7 @@ internal static class RowText
 
     public static string Plain(string name, ChainSpec chain)
     {
-        var keep = chain.Terminal == TerminalKind.ToList ? KeepResult : string.Empty;
+        var keep = RowText.Keeps(chain.Terminal) ? KeepResult : string.Empty;
         var expression = ChainText.Expression(chain.Shape, null, "source", string.Empty, ExpressionOptions.Rows);
         return Head(name, chain) + "        try\n        {\n"
             + "            " + ChainText.RootType(chain) + " source = row.Source;\n"

@@ -52,6 +52,7 @@ public static class TerminalForms
         { TerminalKind.ElementAt, ("ElementAt", Index, ResultForm.Element, false) },
         { TerminalKind.ElementAtOrDefault, ("ElementAtOrDefault", Index, ResultForm.ElementOrDefault, false) },
         { TerminalKind.Contains, ("Contains", Value, ResultForm.Bool, false) },
+        { TerminalKind.ToArray, ("ToArray", None, ResultForm.Array, false) },
     };
 
     private static readonly Dictionary<TerminalArgumentForm, Dictionary<string, TerminalKind>> Maps =
@@ -81,6 +82,7 @@ public static class TerminalForms
     public static string ResultType(TerminalKind kind, string last) => Row(kind).Result switch
     {
         ResultForm.List => "global::System.Collections.Generic.List<" + last + ">",
+        ResultForm.Array => last + "[]",
         ResultForm.Bool => "bool",
         ResultForm.Element => last,
         ResultForm.ElementOrDefault => last + "?",
@@ -88,7 +90,9 @@ public static class TerminalForms
     };
 
     internal static bool InterfaceNamesElement(TerminalKind kind) =>
-        Row(kind).Result is ResultForm.List || ReturnsElement(kind) || Argument(kind) is Predicate or Value;
+        Row(kind).Result is ResultForm.List or ResultForm.Array
+        || ReturnsElement(kind)
+        || Argument(kind) is Predicate or Value;
 
     private static Form Row(TerminalKind kind) =>
         Rows.TryGetValue(kind, out var row) ? row : (kind.ToString(), None, ResultForm.Int, false);
