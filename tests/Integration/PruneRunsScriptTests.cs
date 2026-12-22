@@ -43,23 +43,23 @@ public sealed class PruneRunsScriptTests : IDisposable
     // window), 20 Dependency pins (five today, one old), 30 CodeQL (three old), 40 Rare (two old, fewer than KEEP).
     private static readonly string[] Scenario =
     [
-        "2026-12-22T10:00:00Z 101 completed 10 CI",
-        "2026-12-21T10:00:00Z 102 completed 10 CI",
-        "2026-12-20T10:00:00Z 103 completed 10 CI",
-        "2026-12-19T13:00:00Z 104 completed 10 CI",
-        "2026-12-18T10:00:00Z 105 completed 10 CI",
-        "2026-12-10T10:00:00Z 106 completed 10 CI",
-        "2026-12-22T11:00:00Z 201 completed 20 Dependency pins",
-        "2026-12-22T09:00:00Z 202 completed 20 Dependency pins",
-        "2026-12-22T08:00:00Z 203 completed 20 Dependency pins",
-        "2026-12-22T07:00:00Z 204 completed 20 Dependency pins",
-        "2026-12-22T06:00:00Z 205 completed 20 Dependency pins",
-        "2026-12-01T06:00:00Z 206 completed 20 Dependency pins",
-        "2026-12-01T00:00:00Z 301 completed 30 CodeQL",
-        "2026-11-30T00:00:00Z 302 completed 30 CodeQL",
-        "2026-11-29T00:00:00Z 303 completed 30 CodeQL",
-        "2025-11-01T00:00:00Z 401 completed 40 Rare",
-        "2025-10-01T00:00:00Z 402 completed 40 Rare",
+        "2026-12-22T10:00:00Z 101 completed 10 \"CI\"",
+        "2026-12-21T10:00:00Z 102 completed 10 \"CI\"",
+        "2026-12-20T10:00:00Z 103 completed 10 \"CI\"",
+        "2026-12-19T13:00:00Z 104 completed 10 \"CI\"",
+        "2026-12-18T10:00:00Z 105 completed 10 \"CI\"",
+        "2026-12-10T10:00:00Z 106 completed 10 \"CI\"",
+        "2026-12-22T11:00:00Z 201 completed 20 \"Dependency pins\"",
+        "2026-12-22T09:00:00Z 202 completed 20 \"Dependency pins\"",
+        "2026-12-22T08:00:00Z 203 completed 20 \"Dependency pins\"",
+        "2026-12-22T07:00:00Z 204 completed 20 \"Dependency pins\"",
+        "2026-12-22T06:00:00Z 205 completed 20 \"Dependency pins\"",
+        "2026-12-01T06:00:00Z 206 completed 20 \"Dependency pins\"",
+        "2026-12-01T00:00:00Z 301 completed 30 \"CodeQL\"",
+        "2026-11-30T00:00:00Z 302 completed 30 \"CodeQL\"",
+        "2026-11-29T00:00:00Z 303 completed 30 \"CodeQL\"",
+        "2025-11-01T00:00:00Z 401 completed 40 \"Rare\"",
+        "2025-10-01T00:00:00Z 402 completed 40 \"Rare\"",
     ];
 
     // The runs the dry run of the scenario reports and the real run deletes, ascending.
@@ -100,10 +100,10 @@ public sealed class PruneRunsScriptTests : IDisposable
     {
         string[] runs =
         [
-            "2026-12-22T11:59:59Z 501 completed 10 CI",
-            "2026-12-19T12:00:01Z 502 completed 10 CI",
-            "2026-12-19T12:00:00Z 503 completed 10 CI",
-            "2026-12-19T11:59:59Z 504 completed 10 CI",
+            "2026-12-22T11:59:59Z 501 completed 10 \"CI\"",
+            "2026-12-19T12:00:01Z 502 completed 10 \"CI\"",
+            "2026-12-19T12:00:00Z 503 completed 10 \"CI\"",
+            "2026-12-19T11:59:59Z 504 completed 10 \"CI\"",
         ];
 
         var result = Run(Lines(runs), dryRun: true, "KEEP=1");
@@ -125,9 +125,9 @@ public sealed class PruneRunsScriptTests : IDisposable
     {
         string[] runs =
         [
-            $"{now} 11 completed 10 CI",
-            $"{justInside} 12 completed 10 CI",
-            $"{exactlyTheWindow} 13 completed 10 CI",
+            $"{now} 11 completed 10 \"CI\"",
+            $"{justInside} 12 completed 10 \"CI\"",
+            $"{exactlyTheWindow} 13 completed 10 \"CI\"",
         ];
 
         var result = Run(Lines(runs), dryRun: true, "KEEP=1", $"NOW_UTC={now}", $"WINDOW_DAYS={days}");
@@ -145,12 +145,12 @@ public sealed class PruneRunsScriptTests : IDisposable
         var keep = int.Parse(announced.Groups[1].Value, CultureInfo.InvariantCulture);
         var days = int.Parse(announced.Groups[2].Value, CultureInfo.InvariantCulture);
         var now = DateTime.Parse(Now, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal);
-        var newest = Enumerable.Range(1, keep).Select(i => $"{Stamp(now.AddMinutes(-i))} {i} completed 10 CI");
+        var newest = Enumerable.Range(1, keep).Select(i => $"{Stamp(now.AddMinutes(-i))} {i} completed 10 \"CI\"");
         string[] older =
         [
-            $"{Stamp(now.AddDays(-days).AddSeconds(1))} 5001 completed 10 CI",
-            $"{Stamp(now.AddDays(-days))} 5002 completed 10 CI",
-            $"{Stamp(now.AddDays(-days - 30))} 5003 completed 10 CI",
+            $"{Stamp(now.AddDays(-days).AddSeconds(1))} 5001 completed 10 \"CI\"",
+            $"{Stamp(now.AddDays(-days))} 5002 completed 10 \"CI\"",
+            $"{Stamp(now.AddDays(-days - 30))} 5003 completed 10 \"CI\"",
         ];
 
         var result = Run(Lines([.. newest, .. older]), dryRun: true, "KEEP=", "WINDOW_DAYS=");
@@ -163,9 +163,9 @@ public sealed class PruneRunsScriptTests : IDisposable
     {
         string[] runs =
         [
-            "2999-01-01T00:00:00Z 21 completed 10 CI",
-            "2000-01-02T00:00:00Z 22 completed 10 CI",
-            "2000-01-01T00:00:00Z 23 completed 10 CI",
+            "2999-01-01T00:00:00Z 21 completed 10 \"CI\"",
+            "2000-01-02T00:00:00Z 22 completed 10 \"CI\"",
+            "2000-01-01T00:00:00Z 23 completed 10 \"CI\"",
         ];
 
         var result = Run(Lines(runs), dryRun: true, "KEEP=0", "NOW_UTC=");
@@ -180,15 +180,15 @@ public sealed class PruneRunsScriptTests : IDisposable
     {
         string[] runs =
         [
-            "2026-12-22T11:00:00Z 701 completed 10 CI",
-            "2026-11-01T00:00:00Z 702 in_progress 10 CI",
-            "2026-10-30T00:00:00Z 703 queued 10 CI",
-            "2026-10-29T00:00:00Z 704 waiting 10 CI",
-            "2026-10-28T00:00:00Z 705 requested 10 CI",
-            "2026-10-27T00:00:00Z 706 pending 10 CI",
-            "2026-10-26T00:00:00Z 707 weird_state 10 CI",
-            "2026-10-25T00:00:00Z 708 completed 10 CI",
-            "2026-10-24T00:00:00Z 709 completed 10 CI",
+            "2026-12-22T11:00:00Z 701 completed 10 \"CI\"",
+            "2026-11-01T00:00:00Z 702 in_progress 10 \"CI\"",
+            "2026-10-30T00:00:00Z 703 queued 10 \"CI\"",
+            "2026-10-29T00:00:00Z 704 waiting 10 \"CI\"",
+            "2026-10-28T00:00:00Z 705 requested 10 \"CI\"",
+            "2026-10-27T00:00:00Z 706 pending 10 \"CI\"",
+            "2026-10-26T00:00:00Z 707 weird_state 10 \"CI\"",
+            "2026-10-25T00:00:00Z 708 completed 10 \"CI\"",
+            "2026-10-24T00:00:00Z 709 completed 10 \"CI\"",
         ];
 
         var result = Run(Lines(runs), dryRun, "KEEP=1", "WINDOW_DAYS=1", "GITHUB_RUN_ID=708");
@@ -208,8 +208,8 @@ public sealed class PruneRunsScriptTests : IDisposable
     {
         string[] runs =
         [
-            "2026-12-22T11:00:00Z 801 in_progress 10 CI",
-            "2026-11-01T00:00:00Z 802 completed 10 CI",
+            "2026-12-22T11:00:00Z 801 in_progress 10 \"CI\"",
+            "2026-11-01T00:00:00Z 802 completed 10 \"CI\"",
         ];
 
         var result = Run(Lines(runs), dryRun: true, "KEEP=1", "WINDOW_DAYS=1");
@@ -287,20 +287,70 @@ public sealed class PruneRunsScriptTests : IDisposable
 
     [Theory]
     [InlineData("2026-12-22T10:00:00Z 101 completed 10")]
-    [InlineData("2026-12-22 101 completed 10 CI")]
-    [InlineData("2026-13-22T10:00:00Z 101 completed 10 CI")]
-    [InlineData("2026-02-30T10:00:00Z 101 completed 10 CI")]
-    [InlineData("2100-02-29T10:00:00Z 101 completed 10 CI")]
-    [InlineData("2026-04-31T10:00:00Z 101 completed 10 CI")]
-    [InlineData("2026-12-22T24:00:00Z 101 completed 10 CI")]
-    [InlineData("2026-12-22T10:60:00Z 101 completed 10 CI")]
-    [InlineData("2026-12-22T10:00:00Z abc completed 10 CI")]
-    [InlineData("2026-12-22T10:00:00Z 101 completed ten CI")]
-    [InlineData("2026-12-22T10:00:00Z 101 completed 10  CI")]
+    [InlineData("2026-12-22 101 completed 10 \"CI\"")]
+    [InlineData("2026-13-22T10:00:00Z 101 completed 10 \"CI\"")]
+    [InlineData("2026-02-30T10:00:00Z 101 completed 10 \"CI\"")]
+    [InlineData("2100-02-29T10:00:00Z 101 completed 10 \"CI\"")]
+    [InlineData("2026-04-31T10:00:00Z 101 completed 10 \"CI\"")]
+    [InlineData("2026-12-22T24:00:00Z 101 completed 10 \"CI\"")]
+    [InlineData("2026-12-22T10:60:00Z 101 completed 10 \"CI\"")]
+    [InlineData("2026-12-22T10:00:00Z abc completed 10 \"CI\"")]
+    [InlineData("2026-12-22T10:00:00Z 101 completed ten \"CI\"")]
+    [InlineData("2026-12-22T10:00:00Z 101 completed 10  \"CI\"")]
+    [InlineData("2026-12-22T10:00:00Z 101 completed 10 CI")]
+    [InlineData("2026-12-22T10:00:00Z 101 completed 10 \"CI")]
+    [InlineData("2026-12-22T10:00:00Z 101 completed 10 \"C\"I\"")]
+    [InlineData("2026-12-22T10:00:00Z 101 completed 10 \"C\\xI\"")]
+    [InlineData("2026-12-22T10:00:00Z 101 completed 10 \"CI\" 2026-12-01T00:00:00Z")]
+    [InlineData("")]
+    [InlineData("   ")]
     [InlineData("garbage")]
     public void AListingLineThatDoesNotParseStopsTheScriptBeforeAnyDelete(string badLine)
     {
-        string[] runs = ["2026-12-01T00:00:00Z 1 completed 10 CI", badLine, "2026-11-01T00:00:00Z 2 completed 10 CI"];
+        string[] runs =
+        [
+            "2026-12-01T00:00:00Z 1 completed 10 \"CI\"",
+            badLine,
+            "2026-11-01T00:00:00Z 2 completed 10 \"CI\"",
+        ];
+
+        var result = Run(Lines(runs), dryRun: false, "KEEP=1", "WINDOW_DAYS=1");
+
+        Assert.NotEqual(0, result.Exit);
+        Assert.False(string.IsNullOrWhiteSpace(result.Err));
+        Assert.True(result.Calls.SequenceEqual([ListCall]), Unexpected);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ANameWithALineBreakStaysOneQuotedLineAndForgesNoRun(bool dryRun)
+    {
+        // What jq prints for a workflow named "CI", a line break and then a look-alike listing line.
+        string[] runs =
+        [
+            "2026-12-22T10:00:00Z 101 completed 10 \"CI\"",
+            "2026-12-01T00:00:00Z 102 completed 10 \"CI\\n2026-01-01T00:00:00Z 999 completed 10 CI\"",
+        ];
+
+        var result = Run(Lines(runs), dryRun, "KEEP=1", "WINDOW_DAYS=1");
+
+        Assert.Equal(0, result.Exit);
+        Assert.True(Deleted(result).SequenceEqual(dryRun ? [] : [102]), Unexpected);
+        Assert.Equal(["102"], Ids(result.Out, dryRun ? "would delete" : "deleted"));
+        Assert.DoesNotContain("999", result.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALineBreakInANameThatIsNotQuotedCannotForgeARunAndStopsTheScript()
+    {
+        // The listing of a gh that did not quote the name: the name "CI", a line break and a valid-looking line.
+        string[] runs =
+        [
+            "2026-12-22T10:00:00Z 101 completed 10 \"CI\"",
+            "2026-12-01T00:00:00Z 102 completed 10 \"CI",
+            "2026-01-01T00:00:00Z 999 completed 10 \"CI\"",
+        ];
 
         var result = Run(Lines(runs), dryRun: false, "KEEP=1", "WINDOW_DAYS=1");
 
@@ -356,7 +406,7 @@ public sealed class PruneRunsScriptTests : IDisposable
         return [.. result.Calls.Where(call => call != ListCall)];
     }
 
-    private static string Hot(string created, int id) => $"{created} {id} completed 90 Hot";
+    private static string Hot(string created, int id) => $"{created} {id} completed 90 \"Hot\"";
 
     // An override "NAME=VALUE" replaces a default of the run; "NAME=" removes it.
     private Result Run(string listing, bool dryRun, params string[] overrides)

@@ -9,14 +9,19 @@ now=${NOW_UTC:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
 self=${GITHUB_RUN_ID:-0}
 case $keep in '' | *[!0-9]*) echo "KEEP must be a non-negative integer, got: $keep" >&2; exit 1 ;; esac
 case $window in '' | *[!0-9]*) echo "WINDOW_DAYS must be a non-negative integer, got: $window" >&2; exit 1 ;; esac
-# One listing line: <created_at> <run id> <status> <workflow id> <workflow name>. Verdict line: <verdict> <workflow id>
-# <run id> <created_at> <status> <workflow name>, the runs of every workflow numbered newest first.
+# One listing line: <created_at> <run id> <status> <workflow id> <workflow name as a JSON string>. The name is quoted
+# by jq (tojson) so that it stays on its line; any line that does not parse stops the script before a delete, a
+# blank line included. Verdict line: <verdict> <workflow id> <run id> <created_at> <status> <name without quotes>,
+# the runs of every workflow numbered newest first.
 IFS= read -r -d '' rule <<'AWK' || true
 function leap(y) { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 }
 function dim(m, y) {
   if (m == 2) return (leap(y) ? 29 : 28)
   if (m == 4 || m == 6 || m == 9 || m == 11) return 30
   return 31
+}
+function quoted(s) {
+  return s ~ /^"([^"\\]|\\(["\\bfnrt]|u[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]))*"$/
 }
 function valid(ts,   y, m, d) {
   if (ts !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z$/) return 0
@@ -38,14 +43,14 @@ BEGIN {
   nowsec = epoch(now)
   span = days * 86400
 }
-NF == 0 { next }
 {
-  if ($0 !~ /^[0-9T:-]+Z [0-9]+ [A-Za-z_]+ [0-9]+ [^ ]/ || !valid($1)) {
+  name = substr($0, length($1 $2 $3 $4) + 5)
+  if ($0 !~ /^[0-9T:-]+Z [0-9]+ [A-Za-z_]+ [0-9]+ "/ || !valid($1) || !quoted(name)) {
     print "unparsable run line, nothing is deleted: " $0 > "/dev/stderr"
     exit 1
   }
   rank = ++seen[$4]
-  name = substr($0, length($1 $2 $3 $4) + 5)
+  name = substr(name, 2, length(name) - 2)
   if (($2 "") == (self "") || $3 != "completed") verdict = "busy"
   else if (rank <= keep + 0) verdict = "keep"
   else if (nowsec - epoch($1) < span) verdict = "keep"
@@ -56,12 +61,15 @@ AWK
 awk -v now="$now" </dev/null "$rule" || exit 1
 repo=${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}
 echo "keep: $keep per workflow, window: $window days, as of $now"
-fields='"\(.created_at) \(.id) \(.status) \(.workflow_id) \(.name)"'
+fields='"\(.created_at) \(.id) \(.status) \(.workflow_id) \(.name // "" | tojson)"'
 list=$(gh api --paginate "repos/$repo/actions/runs?per_page=100" --jq ".workflow_runs[] | $fields") ||
   { echo "listing runs failed" >&2; exit 1; }
-plan=$(printf '%s\n' "$list" | LC_ALL=C sort -r |
-  awk -v now="$now" -v days="$window" -v keep="$keep" -v self="$self" "$rule") ||
-  { echo "no run was deleted" >&2; exit 1; }
+plan=
+if [ -n "$list" ]; then
+  plan=$(printf '%s\n' "$list" | LC_ALL=C sort -r |
+    awk -v now="$now" -v days="$window" -v keep="$keep" -v self="$self" "$rule") ||
+    { echo "no run was deleted" >&2; exit 1; }
+fi
 deleted=0
 skipped=0
 results=
