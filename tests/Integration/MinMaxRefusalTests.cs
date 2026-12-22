@@ -45,8 +45,8 @@ public sealed class MinMaxRefusalTests
         var refused = Assert.Single(ReportReader.Chains(run.Report));
 
         Assert.Equal(ReportDescriptors.RefusedId, refused.Id);
-        Assert.Equal("LinkOutsideUnitTable", refused.Reason);
-        Assert.Equal(method, refused.Link);
+        Assert.True(refused.Reason == "LinkOutsideUnitTable");
+        Assert.True(refused.Link == method);
         Assert.Empty(run.Result.GeneratedSources);
     }
 
@@ -64,7 +64,7 @@ public sealed class MinMaxRefusalTests
         var chains = ReportReader.Chains(Harness.Report(source).Report);
 
         Assert.Equal(2, chains.Length);
-        Assert.All(chains, chain => Assert.Equal(ReportDescriptors.InterceptedId, chain.Id));
+        Assert.Equal(0, chains.Count(chain => chain.Id != ReportDescriptors.InterceptedId));
         Assert.Equal(5, Parity.InterceptorCount(result));
     }
 }

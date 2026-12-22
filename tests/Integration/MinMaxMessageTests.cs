@@ -75,8 +75,10 @@ public sealed class MinMaxMessageTests
         var classic = ConsumerBuild.Run(Program, mode, "-p:LinqLiteEnabled=false");
         var generated = ConsumerBuild.Run(Program, mode, "-p:LinqLiteEnabled=true");
 
-        Assert.True(classic.ExitCode == 0, classic.BuildLog + classic.Output);
-        Assert.True(generated.ExitCode == 0, generated.BuildLog + generated.Output);
+        TestContext.Current.TestOutputHelper?.WriteLine(classic.BuildLog + classic.Output);
+        Assert.Equal(0, classic.ExitCode);
+        TestContext.Current.TestOutputHelper?.WriteLine(generated.BuildLog + generated.Output);
+        Assert.Equal(0, generated.ExitCode);
         Assert.Empty(classic.GeneratedFiles);
         Assert.NotEmpty(generated.GeneratedFiles);
         Assert.Equal(classic.Output, generated.Output);
@@ -84,7 +86,7 @@ public sealed class MinMaxMessageTests
             .Select(row => row.Split('|'))
             .ToList();
         Assert.NotEmpty(rows);
-        Assert.All(rows, row => Assert.Equal("1", row[1]));
-        Assert.All(rows, row => Assert.Equal(resourceKeys, !row[3].Contains(' ', StringComparison.Ordinal)));
+        Assert.Equal(0, rows.Count(row => row[1] != "1"));
+        Assert.Equal(0, rows.Count(row => row[3].Contains(' ', StringComparison.Ordinal) == resourceKeys));
     }
 }

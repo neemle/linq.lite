@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -29,7 +30,9 @@ public sealed class MinMaxFirstCallAllocationTests
     {
         var over = Measure(properties).Where(row => row.Pairs.Any(pair => pair.Generated > pair.Linq)).Select(Show);
 
-        Assert.True(!over.Any(), string.Join(Environment.NewLine, over));
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Join(Environment.NewLine, over));
+        var overCount = over.Count();
+        Assert.True(overCount == 0);
     }
 
     [Theory]
@@ -48,7 +51,8 @@ public sealed class MinMaxFirstCallAllocationTests
 
         var result = ConsumerBuild.Run(source, properties);
 
-        Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
+        TestContext.Current.TestOutputHelper?.WriteLine(result.BuildLog + result.Output);
+        Assert.Equal(0, result.ExitCode);
         Assert.NotEmpty(result.GeneratedFiles);
         var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split('|'))
@@ -163,16 +167,9 @@ public sealed class MinMaxFirstCallAllocationTests
 
         public string Static
         {
-            get
-            {
-                var text = "items";
-                for (var at = 0; at < Layout.Length; at++)
-                {
-                    text = "Enumerable." + (Layout[at] == 'W' ? "Where" : "Select") + "(" + text + ", d" + at + ")";
-                }
-
-                return text;
-            }
+            get => Enumerable.Range(0, Layout.Length).Aggregate(
+                "items",
+                (text, at) => "Enumerable." + (Layout[at] == 'W' ? "Where" : "Select") + "(" + text + ", d" + at + ")");
         }
 
         public string Call(string name, string type) => name + (Generic ? "<" + type + ">" : string.Empty);
@@ -195,11 +192,11 @@ public sealed class MinMaxFirstCallAllocationTests
         {
             var root = Generic ? "T" : Root == "int" ? "int" : type;
             var seen = false;
-            var text = (List ? "List<" + root + ">" : root + "[]") + " items";
+            var text = new StringBuilder((List ? "List<" + root + ">" : root + "[]") + " items");
             for (var at = 0; at < Layout.Length; at++)
             {
                 var input = seen ? "int" : root;
-                text += ", Func<" + input + ", " + (Layout[at] == 'W' ? "bool" : "int") + "> d" + at;
+                text.Append(", Func<" + input + ", " + (Layout[at] == 'W' ? "bool" : "int") + "> d" + at);
                 seen |= Layout[at] == 'S';
             }
 
@@ -212,7 +209,7 @@ public sealed class MinMaxFirstCallAllocationTests
         public string Lambdas(string type, string side)
         {
             var seen = false;
-            var text = string.Empty;
+            var text = new StringBuilder();
             var limit = Outcome == "none kept" ? "0" : "int.MaxValue";
             for (var at = 0; at < Layout.Length; at++)
             {
@@ -220,11 +217,11 @@ public sealed class MinMaxFirstCallAllocationTests
                 var read = input == "int" ? "x" : "x.V";
                 var body = Layout[at] == 'W' ? read + " < " + limit : read;
                 var output = Layout[at] == 'W' ? "bool" : "int";
-                text += "        Func<" + input + ", " + output + "> " + side + at + " = x => " + body + ";\n";
+                text.Append("        Func<" + input + ", " + output + "> " + side + at + " = x => " + body + ";\n");
                 seen |= Layout[at] == 'S';
             }
 
-            return text;
+            return text.ToString();
         }
     }
 

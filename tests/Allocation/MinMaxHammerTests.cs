@@ -114,8 +114,9 @@ public sealed class MinMaxHammerTests
     {
         var result = ConsumerBuild.Run(Program, properties);
 
-        Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
+        TestContext.Current.TestOutputHelper?.WriteLine(result.BuildLog + result.Output);
+        Assert.Equal(0, result.ExitCode);
         Assert.NotEmpty(result.GeneratedFiles);
-        Assert.Equal("all equal", result.Output.Trim());
+        Assert.True(result.Output.Trim() == "all equal");
     }
 }

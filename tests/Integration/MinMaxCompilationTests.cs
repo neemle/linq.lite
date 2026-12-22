@@ -61,8 +61,10 @@ public sealed class MinMaxCompilationTests
         var classic = ConsumerBuild.Run(Program, mode, annotations, "-p:LinqLiteEnabled=false");
         var generated = ConsumerBuild.Run(Program, mode, annotations, "-p:LinqLiteEnabled=true");
 
-        Assert.True(classic.ExitCode == 0, classic.BuildLog + classic.Output);
-        Assert.True(generated.ExitCode == 0, generated.BuildLog + generated.Output);
+        TestContext.Current.TestOutputHelper?.WriteLine(classic.BuildLog + classic.Output);
+        Assert.Equal(0, classic.ExitCode);
+        TestContext.Current.TestOutputHelper?.WriteLine(generated.BuildLog + generated.Output);
+        Assert.Equal(0, generated.ExitCode);
         Assert.Empty(classic.GeneratedFiles);
         Assert.NotEmpty(generated.GeneratedFiles);
         Assert.Equal(classic.Output, generated.Output);

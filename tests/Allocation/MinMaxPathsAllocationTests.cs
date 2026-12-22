@@ -77,20 +77,26 @@ public sealed class MinMaxPathsAllocationTests
 
         var result = ConsumerBuild.Run(source, properties);
 
-        Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
+        TestContext.Current.TestOutputHelper?.WriteLine(result.BuildLog + result.Output);
+        Assert.Equal(0, result.ExitCode);
         Assert.NotEmpty(result.GeneratedFiles);
         var rows = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split('|'))
             .ToArray();
         TestContext.Current.TestOutputHelper?.WriteLine(result.Output);
         Assert.Equal(sites, rows.Length);
-        Assert.All(rows, row => Assert.Equal(row[4], row[3]));
+        Assert.Equal(0, rows.Count(row => row[4] != row[3]));
         var over = rows.Where(row => Bytes(row[1]) > Bytes(row[2])).Select(row => string.Join(' ', row.Take(3)));
-        Assert.True(!over.Any(), string.Join(Environment.NewLine, over));
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Join(Environment.NewLine, over));
+        var overCount = over.Count();
+        Assert.True(overCount == 0);
         var answered = rows.Where(row => row[3].StartsWith("answered", StringComparison.Ordinal));
-        Assert.True(answered.Any());
+        var answeredCount = answered.Count();
+        Assert.True(answeredCount > 0);
         var allocating = answered.Where(row => Bytes(row[1]) != 0).Select(row => row[0]);
-        Assert.True(!allocating.Any(), string.Join(Environment.NewLine, allocating));
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Join(Environment.NewLine, allocating));
+        var allocatingCount = allocating.Count();
+        Assert.True(allocatingCount == 0);
     }
 
     private static long Bytes(string text) => long.Parse(text, CultureInfo.InvariantCulture);
@@ -172,16 +178,9 @@ public sealed class MinMaxPathsAllocationTests
 
         public string Static
         {
-            get
-            {
-                var text = "a";
-                for (var at = 0; at < Layout.Length; at++)
-                {
-                    text = "Enumerable." + (Layout[at] == 'W' ? "Where" : "Select") + "(" + text + ", d" + at + ")";
-                }
-
-                return text;
-            }
+            get => Enumerable.Range(0, Layout.Length).Aggregate(
+                "a",
+                (text, at) => "Enumerable." + (Layout[at] == 'W' ? "Where" : "Select") + "(" + text + ", d" + at + ")");
         }
 
         public string Parameters
@@ -190,11 +189,11 @@ public sealed class MinMaxPathsAllocationTests
             {
                 var root = Generic ? "T" : "int";
                 var seen = false;
-                var text = (OverList ? "List<" + root + ">" : root + "[]") + " a";
+                var text = new StringBuilder((OverList ? "List<" + root + ">" : root + "[]") + " a");
                 for (var at = 0; at < Layout.Length; at++)
                 {
                     var input = seen ? "int" : root;
-                    text += ", Func<" + input + ", " + (Layout[at] == 'W' ? "bool" : "int") + "> d" + at;
+                    text.Append(", Func<" + input + ", " + (Layout[at] == 'W' ? "bool" : "int") + "> d" + at);
                     seen |= Layout[at] == 'S';
                 }
 
