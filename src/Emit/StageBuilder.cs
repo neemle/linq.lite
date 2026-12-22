@@ -14,7 +14,7 @@ internal static class StageBuilder
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
-        var method = Signature(type, shape, stage, shape.Method(stage));
+        var method = Signature(type, shape, stage, shape.Method(stage), EmptyArray.GuardedInInterceptor(shape, stage));
         method = shape.PerSite
             ? method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
             : method.Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
@@ -25,12 +25,14 @@ internal static class StageBuilder
         TypeBuilder<FileBuilder> type,
         ChainShape shape,
         int stage,
-        string name)
+        string name,
+        bool typedSource = false)
     {
-        var method = type
-            .Method(shape.SignatureSequence(stage + 1), name).Public().Static()
-            .Parameter(shape.SignatureSequence(stage), "source", "this")
-            .Parameter(shape.SignatureDelegate(stage), shape.ArgumentName(stage));
+        var method = type.Method(shape.SignatureSequence(stage + 1), name).Public().Static();
+        method = typedSource
+            ? method.Parameter(shape.Root, "source")
+            : method.Parameter(shape.SignatureSequence(stage), "source", "this");
+        method = method.Parameter(shape.SignatureDelegate(stage), shape.ArgumentName(stage));
         foreach (var parameter in shape.StageParameters(stage))
         {
             method = method.Generic(parameter);
@@ -75,18 +77,31 @@ internal static class StageBuilder
             : Successor(shape, input, target, stage, argument);
     }
 
-    private static IEnumerable<CsStatement> First(ChainShape shape, string argument)
+    public static IEnumerable<CsStatement> Checked(ChainShape shape, string argument)
     {
         yield return NullCheck("source");
         yield return NullCheck(argument);
-        var root = NodeFactory.Cast(shape.Root, Cs.Id("source"));
         if (EmptyArray.Applies(shape))
         {
-            yield return Cs.Local(shape.Root, ChainShape.ItemsName, root);
+            yield return Cs.Local(shape.Root, ChainShape.ItemsName, NodeFactory.Cast(shape.Root, Cs.Id("source")));
             yield return EmptyArray.Guard(shape, 0, Cs.Id(ChainShape.ItemsName));
-            root = Cs.Id(ChainShape.ItemsName);
+        }
+    }
+
+    private static IEnumerable<CsStatement> First(ChainShape shape, string argument)
+    {
+        var guarded = EmptyArray.GuardedInInterceptor(shape, 0);
+        if (!guarded)
+        {
+            foreach (var statement in Checked(shape, argument))
+            {
+                yield return statement;
+            }
         }
 
+        var root = guarded ? Cs.Id("source")
+            : EmptyArray.Applies(shape) ? Cs.Id(ChainShape.ItemsName)
+            : NodeFactory.Cast(shape.Root, Cs.Id("source"));
         foreach (var statement in Acquire(shape))
         {
             yield return statement;

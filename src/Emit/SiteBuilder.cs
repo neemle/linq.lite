@@ -65,10 +65,16 @@ internal static class SiteBuilder
     {
         var shared = shape.Method(stage);
         var slot = Slot(shape, site, stage == 0 ? SlotStripes.Take : SlotStripes.Put);
-        var call = Cs.Id(shared).Call(Cs.Id("source"), Cs.Id(shape.ArgumentName(stage)), slot);
+        var argument = shape.ArgumentName(stage);
+        var guarded = EmptyArray.GuardedInInterceptor(shape, stage);
+        var passed = guarded ? Cs.Id(ChainShape.ItemsName) : Cs.Id("source");
+        var call = Cs.Id(shared).Call(passed, Cs.Id(argument), slot);
+        CsStatement[] body = guarded
+            ? [.. StageBuilder.Checked(shape, argument), Cs.Return(call)]
+            : [Cs.Return(call)];
         return StageBuilder.Signature(type, shape, stage, ThinName(shared, site))
             .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location))
-            .Body(Cs.Return(call)).End();
+            .Body(body).End();
     }
 
     private static TypeBuilder<FileBuilder> AddTerminal(

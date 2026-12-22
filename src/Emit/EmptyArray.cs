@@ -12,6 +12,9 @@ internal static class EmptyArray
 
     public static bool Applies(ChainShape shape) => shape.Plan.Root == RootKind.Array;
 
+    public static bool GuardedInInterceptor(ChainShape shape, int stage) =>
+        stage == 0 && !shape.PerSite && Applies(shape);
+
     public static CsExpression Result(ChainShape shape, int stage) => NodeFactory
         .Generic("global::System.Array", "Empty", TypeText.Parse(shape.SignatureText(stage + 1)))
         .Call();
