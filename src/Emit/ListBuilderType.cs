@@ -1,16 +1,23 @@
+using System;
 using System.Collections.Generic;
-using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
+using Members = Neemle.CSharpComposer.Builders.TypeBuilder<
+    Neemle.CSharpComposer.Builders.TypeBuilder<Neemle.CSharpComposer.Builders.FileBuilder>>;
 
 namespace LinqLite.Emit;
 
 internal static class ListBuilderType
 {
+    private static readonly Dictionary<TerminalKind, Func<Members, CsType, Members>> Finishes = new()
+    {
+        { TerminalKind.ToList, ListBuilderMembers.ToList },
+        { TerminalKind.ToArray, ListBuilderMembers.ToArray },
+    };
+
     public static bool Uses(ChainShape shape) =>
-        shape.Plan.Terminal.Kind == TerminalKind.ToList
-        && shape.Plan.Stages.Any(stage => stage.Operator == OperatorKind.Where);
+        Finishes.ContainsKey(shape.Plan.Terminal.Kind) && BufferedCollection.Needed(shape);
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
@@ -22,7 +29,7 @@ internal static class ListBuilderType
         var container = Cs.Document(Emitter.Version).Class(ListBuilderNames.Container).Modifier("file").Static();
         container = InlineStruct(container, ListBuilderNames.Scratch, 8, ListBuilderNames.Item);
         container = InlineStruct(container, ListBuilderNames.Segments, 27, Cs.Array(ListBuilderNames.Item, 1));
-        yield return Builder(container).End().Build().Types[0];
+        yield return Builder(container, Finishes[shape.Plan.Terminal.Kind]).End().Build().Types[0];
     }
 
     private static TypeBuilder<FileBuilder> InlineStruct(
@@ -35,7 +42,9 @@ internal static class ListBuilderType
             .Field(element, "_element").Private().End()
             .End();
 
-    private static TypeBuilder<FileBuilder> Builder(TypeBuilder<FileBuilder> container)
+    private static TypeBuilder<FileBuilder> Builder(
+        TypeBuilder<FileBuilder> container,
+        Func<Members, CsType, Members> finish)
     {
         var item = ListBuilderNames.Item;
         var span = ListBuilderNames.SpanOf(item);
@@ -50,7 +59,8 @@ internal static class ListBuilderType
         type = ListBuilderMembers.Create(type, item, span);
         type = ListBuilderMembers.Add(type, item);
         type = ListBuilderMembers.Grow(type, item);
-        type = ListBuilderMembers.ToList(type, item);
+        type = finish(type, item);
+        type = ListBuilderMembers.CopyTo(type, item);
         return ListBuilderMembers.Dispose(type, item).End();
     }
 }

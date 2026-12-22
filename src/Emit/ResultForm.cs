@@ -7,4 +7,5 @@ internal enum ResultForm
     List,
     Element,
     ElementOrDefault,
+    Array,
 }

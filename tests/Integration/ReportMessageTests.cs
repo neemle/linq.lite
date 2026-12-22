@@ -23,7 +23,11 @@ public sealed class ReportMessageTests
         { "QuerySyntax", "Console.WriteLine((from x in a where T.P(x) select T.F(x)).Count());", "Refused [QuerySyntax] query.Count" },
         { "ChainShapeNotSupported", "int[]? n = a; Console.WriteLine(n?.Where(x => T.P(x)).Count());", "Refused [ChainShapeNotSupported] Where.Count" },
         { "LinkOutsideUnitTable", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Count());", "Refused [LinkOutsideUnitTable] Where.Count at link Where" },
-        { "LinkOutsideUnitTable", "var kept = a.Where(x => T.P(x)).ToArray();", "Refused [LinkOutsideUnitTable] Where.ToArray at link ToArray" },
+        {
+            "LinkOutsideUnitTable",
+            "var kept = a.Where(x => T.P(x)).Distinct();",
+            "Refused [LinkOutsideUnitTable] Where.Distinct at link Distinct"
+        },
         { "NoTerminal", "foreach (var v in a.Where(x => T.P(x)).Select(x => T.F(x))) Console.WriteLine(v);", "Refused [NoTerminal] Where.Select" },
         { "RootTypeNotSupported", "IEnumerable<int> e = a; Console.WriteLine(e.Where(x => T.P(x)).Count());", "Refused [RootTypeNotSupported] Where.Count" },
         { "RootElementNotSupported", "(int, string)[] t = { (1, \"a\") }; Console.WriteLine(t.Where(e => e.Item1 > 0).Count());", "Refused [RootElementNotSupported] Where.Count" },

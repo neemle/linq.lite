@@ -84,24 +84,44 @@ internal static class ListBuilderMembers
     {
         var listType = Cs.Generic("global::System.Collections.Generic.List", item);
         var list = Cs.Id("list");
-        var destination = Cs.Id("destination");
-        var total = Cs.Binary(
-            CsOperator.Add,
-            ListBuilderNames.This(ListBuilderNames.Full),
-            ListBuilderNames.This(ListBuilderNames.Used));
-        var last = ListBuilderNames.This(ListBuilderNames.Current).Member("Slice")
-            .Call(Cs.Literal(0), ListBuilderNames.This(ListBuilderNames.Used)).Member("CopyTo").Call(destination);
         return type.Method(listType, "ToList").Public()
             .Body(
-                Cs.Var("count", total),
+                Cs.Var("count", Total()),
                 Cs.Var("list", NodeFactory.New(listType, Cs.Id("count"))),
                 Cs.Statement(ToListNames.Marshal("SetCount").Call(list, Cs.Id("count"))),
-                Cs.Var("destination", ToListNames.Marshal("AsSpan").Call(list)),
+                Cs.Statement(Cs.Id("CopyTo").Call(ToListNames.Marshal("AsSpan").Call(list))),
+                Cs.Return(list))
+            .End();
+    }
+
+    public static TypeBuilder<TypeBuilder<FileBuilder>> ToArray(TypeBuilder<TypeBuilder<FileBuilder>> type, CsType item)
+    {
+        var count = Cs.Id("count");
+        var array = Cs.Id("array");
+        var empty = NodeFactory.Generic("global::System.Array", "Empty", item);
+        var allocate = NodeFactory.Generic("global::System.GC", "AllocateUninitializedArray", item);
+        return type.Method(Cs.Array(item, 1), "ToArray").Public()
+            .Body(
+                Cs.Var("count", Total()),
+                Cs.If(Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)), Cs.Body(Cs.Return(empty.Call()))),
+                Cs.Var("array", allocate.Call(count)),
+                Cs.Statement(Cs.Id("CopyTo").Call(array)),
+                Cs.Return(array))
+            .End();
+    }
+
+    public static TypeBuilder<TypeBuilder<FileBuilder>> CopyTo(TypeBuilder<TypeBuilder<FileBuilder>> type, CsType item)
+    {
+        var destination = Cs.Id("destination");
+        var last = ListBuilderNames.This(ListBuilderNames.Current).Member("Slice")
+            .Call(Cs.Literal(0), ListBuilderNames.This(ListBuilderNames.Used)).Member("CopyTo").Call(destination);
+        return type.Method(Cs.Type("void"), "CopyTo").Private()
+            .Parameter(ListBuilderNames.SpanOf(item), "destination", null, null)
+            .Body(
                 Cs.If(
                     Cs.Binary(CsOperator.GreaterThan, ListBuilderNames.This(ListBuilderNames.Count), Cs.Literal(0)),
                     Cs.Body([.. Earlier(item)])),
-                Cs.Statement(last),
-                Cs.Return(list))
+                Cs.Statement(last))
             .End();
     }
 
@@ -131,6 +151,11 @@ internal static class ListBuilderMembers
                 loop)
             .End();
     }
+
+    private static CsExpression Total() => Cs.Binary(
+        CsOperator.Add,
+        ListBuilderNames.This(ListBuilderNames.Full),
+        ListBuilderNames.This(ListBuilderNames.Used));
 
     private static IEnumerable<CsStatement> Earlier(CsType item)
     {

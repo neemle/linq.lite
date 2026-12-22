@@ -63,7 +63,8 @@ public sealed class GenericChainLayoutTests
         Assert.Equal(selects, Count(text, @"Func<[^;]*>\? _select\d+;"));
         Assert.Equal(selects - 1, Count(text, @"Carrier<[^;]*>\? _prev;"));
         Assert.Equal(selects - 1, Count(text, @"StepLink\? _spare;"));
-        Assert.Equal(1, Count(text, @"\[ThreadStatic\]"));
+        Assert.Equal(0, Count(text, @"ThreadStatic"));
+        Assert.Equal(1, Count(text, @"static Carrier<[^;]*>\? s_free;"));
         Assert.Equal(0, Count(text, @"\._select\d+ = (?!null;|selector;)"));
         Assert.Equal(0, Count(text, @"\._source = (?!null;|items;|\(.*\)source;)"));
     }
@@ -81,7 +82,8 @@ public sealed class GenericChainLayoutTests
         Assert.Equal(selects, Count(text, @"Func<[^;]*>\? _select\d+;"));
         Assert.Equal(selects, Count(text, @"Func<[^;]*>\? _where\d+;"));
         Assert.Equal(2 * selects - 1, Count(text, @"(Carrier|Held\d+)<[^;]*>\? _prev;"));
-        Assert.Equal(1, Count(text, @"\[ThreadStatic\]"));
+        Assert.Equal(0, Count(text, @"ThreadStatic"));
+        Assert.Equal(1, Count(text, @"static Carrier<[^;]*>\? s_free;"));
         Assert.Equal(0, Count(text, @"\._(select|where)\d+ = (?!null;|selector;|predicate;)"));
         Assert.Equal(1, Count(text, @"virtual IEnumerable<T> Where\("));
         Assert.Equal(0, Count(text, @"Where\d+\("));

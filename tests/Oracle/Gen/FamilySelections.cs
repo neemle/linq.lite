@@ -60,7 +60,6 @@ internal static class FamilySelections
             Derived(ChainFamily.Typed, Typed(distinct)),
             Derived(ChainFamily.Cycle, Cycle(distinct)),
             Fixed(ChainFamily.Distinct, OutsideShapes.Distinct()),
-            Fixed(ChainFamily.ToArray, OutsideShapes.ToArray()),
             Fixed(ChainFamily.Twice, Scenario(outer => true, false)),
             Fixed(ChainFamily.Nested, Scenario(outer => true, true)),
             Fixed(ChainFamily.Recursive, Scenario(outer => true, false)),
@@ -86,7 +85,10 @@ internal static class FamilySelections
         new(family, space.Count, space, false);
 
     private static IReadOnlyList<Shape> Bare(IReadOnlyList<Shape> table) =>
-        [.. Space(0, table).Where(shape => shape.Terminal != TerminalKind.Contains)];
+        [.. Space(0, table).Where(shape => shape.Terminal != TerminalKind.Contains && !IsListToArray(shape))];
+
+    private static bool IsListToArray(Shape shape) =>
+        shape.Root == RootKind.List && shape.Terminal == TerminalKind.ToArray;
 
     private static List<Shape> Typed(IReadOnlyList<Shape> table) =>
     [

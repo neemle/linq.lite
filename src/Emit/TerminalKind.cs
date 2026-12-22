@@ -24,4 +24,5 @@ public enum TerminalKind
     ElementAt,
     ElementAtOrDefault,
     Contains,
+    ToArray,
 }

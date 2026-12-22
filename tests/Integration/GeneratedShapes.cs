@@ -76,16 +76,22 @@ internal static partial class GeneratedShapes
 
     private static bool IsOfOneSite(SyntaxNode node) => node switch
     {
-        ClassDeclarationSyntax type => HolderName().IsMatch(type.Identifier.Text),
+        ClassDeclarationSyntax type => HolderName().IsMatch(type.Identifier.Text)
+            || WideName().IsMatch(type.Identifier.Text),
         StructDeclarationSyntax type => TagName().IsMatch(type.Identifier.Text),
-        FieldDeclarationSyntax field => IsSlot(field) && ((ClassDeclarationSyntax)field.Parent!).Identifier.Text
+        FieldDeclarationSyntax field => IsStripe(field) && ((ClassDeclarationSyntax)field.Parent!).Identifier.Text
             == "Interceptors",
-        MethodDeclarationSyntax method => IsIntercepting(method),
+        MethodDeclarationSyntax method => IsIntercepting(method) || AccessorName().IsMatch(method.Identifier.Text),
         _ => false,
     };
 
     private static bool IsSlot(FieldDeclarationSyntax field) =>
-        field.AttributeLists.Any(list => list.Attributes.Any(one => one.Name.ToString() == "ThreadStatic"));
+        !WideName().IsMatch(((ClassDeclarationSyntax)field.Parent!).Identifier.Text)
+        && field.Declaration.Variables.Any(
+            variable => variable.Identifier.Text.StartsWith("s_free", StringComparison.Ordinal));
+
+    private static bool IsStripe(FieldDeclarationSyntax field) => field.Declaration.Variables.Any(variable =>
+        variable.Identifier.Text.StartsWith("s_", StringComparison.Ordinal));
 
     private static bool IsIntercepting(MethodDeclarationSyntax method) =>
         method.AttributeLists.Any(list => list.Attributes.Any(one => one.Name.ToString() == "InterceptsLocation"));
@@ -98,4 +104,10 @@ internal static partial class GeneratedShapes
 
     [GeneratedRegex("^Tag\\d+$")]
     private static partial Regex TagName();
+
+    [GeneratedRegex("^(Slot|Home)\\d+$")]
+    private static partial Regex AccessorName();
+
+    [GeneratedRegex("^Wide\\d*$")]
+    private static partial Regex WideName();
 }
