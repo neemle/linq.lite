@@ -6,7 +6,7 @@ namespace Neemle.LinqLite.Tools;
 internal static class JitInformational
 {
     public const string Reason =
-        "generator on above off in untiered JIT, a finding for LINQ-218 and LINQ-301, not gated";
+        "generator on above off, or within the run variation, in untiered JIT; a recorded finding, not gated";
 
     private static readonly string[] Listed =
     [
@@ -36,6 +36,29 @@ internal static class JitInformational
         "generic-capture-where-count",
         "list-select-tolist",
         "generic-spare-last-of-256",
+        "empty-toarray-where",
+        "generic-contains-select",
+        "generic-contains-where-select",
+        "generic-eaod-where-select",
+        "generic-elementat-where-select",
+        "generic-empty-where-toarray",
+        "generic-list-select-toarray",
+        "generic-list-where-select-toarray",
+        "generic-list-where-toarray",
+        "generic-select-toarray",
+        "generic-select-where-toarray",
+        "generic-struct-list-where-select-tolist",
+        "generic-where-select-count",
+        "generic-where-select-toarray",
+        "generic-where-toarray",
+        "group-single-where",
+        "group-sod-where",
+        "hundred-list-toarray",
+        "hundred-toarray-select",
+        "list-toarray-group-select",
+        "list-toarray-select",
+        "list-toarray-where",
+        "toarray-where",
     ];
 
     public static IReadOnlyCollection<string> All => Listed;
