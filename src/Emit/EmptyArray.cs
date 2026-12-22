@@ -35,12 +35,18 @@ internal static class EmptyArray
     }
 
     public static CsStatement Terminal(ChainShape shape, CsExpression carrier) =>
-        Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body(Cs.Return(Absent(shape))));
+        Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body(Absent(shape)));
 
-    private static CsExpression Absent(ChainShape shape) =>
-        TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Array
-            ? Result(shape, shape.TerminalIndex - 1)
-            : Classic(shape);
+    private static CsStatement Absent(ChainShape shape)
+    {
+        var kind = shape.Plan.Terminal.Kind;
+        return TerminalForms.Result(kind) switch
+        {
+            ResultForm.Array => Cs.Return(Result(shape, shape.TerminalIndex - 1)),
+            ResultForm.Int when TerminalForms.Raises(kind) => Failures.Missing(shape),
+            _ => Cs.Return(Classic(shape)),
+        };
+    }
 
     private static CsExpression Classic(ChainShape shape)
     {

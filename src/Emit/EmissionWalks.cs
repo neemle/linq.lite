@@ -45,6 +45,8 @@ internal static class EmissionWalks
         { TerminalEmission.ElementAtOrDefaultCounted, Stopped },
         { TerminalEmission.ContainsValue, Looped },
         { TerminalEmission.FusedToArray, Looped },
+        { TerminalEmission.FusedMin, Matched },
+        { TerminalEmission.FusedMax, Matched },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>

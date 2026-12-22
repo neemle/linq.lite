@@ -14,7 +14,7 @@ public sealed class OracleBreadthTests
             "Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate", "Any", "First",
             "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate", "LastPredicate",
             "LastOrDefaultPredicate", "Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate",
-            "ElementAt", "ElementAtOrDefault", "Contains", "ToArray",
+            "ElementAt", "ElementAtOrDefault", "Contains", "ToArray", "Min", "Max",
         ];
 
     private static string Method(string terminal) =>
@@ -47,6 +47,7 @@ public sealed class OracleBreadthTests
         "Select.Where.Select.SingleOrDefault", "Select.Where.Select.SinglePredicate",
         "Select.Where.Select.SingleOrDefaultPredicate", "Select.Where.Select.ElementAt",
         "Select.Where.Select.ElementAtOrDefault", "Select.Where.Select.Contains", "Select.Where.Select.ToArray",
+        "Select.Where.Select.Min", "Select.Where.Select.Max",
     ];
 
     private static IEnumerable<string> ShapesOf(string family) => Program.Source

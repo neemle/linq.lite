@@ -39,6 +39,8 @@ internal static class FamilySelections
         ([OperatorKind.Select, OperatorKind.Where], TerminalKind.ElementAt),
         ([OperatorKind.Where, OperatorKind.Select], TerminalKind.Contains),
         ([OperatorKind.Select, OperatorKind.Where], TerminalKind.Contains),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.Min),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.Max),
     ];
 
     private static readonly (OperatorKind[] Operators, TerminalKind Terminal)[] Inner =
@@ -93,7 +95,7 @@ internal static class FamilySelections
     private static List<Shape> Typed(IReadOnlyList<Shape> table) =>
     [
         .. Domain.Others.SelectMany(domain => table
-            .Where(shape => shape.Terminal != TerminalKind.Sum)
+            .Where(shape => !TerminalForms.OverInt(shape.Terminal))
             .Select(shape => shape with { Path = [.. Enumerable.Repeat(domain, shape.Operators.Count + 1)] })),
     ];
 
@@ -110,7 +112,7 @@ internal static class FamilySelections
                     path.Add(op == OperatorKind.Select ? path[^1].Next : path[^1]);
                 }
 
-                if (shape.Terminal != TerminalKind.Sum || path[^1] == Domain.Int)
+                if (!TerminalForms.OverInt(shape.Terminal) || path[^1] == Domain.Int)
                 {
                     shapes.Add(shape with { Path = path });
                 }

@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Neemle.CSharpComposer.Model;
 using Form = (
     string Method,
     LinqLite.Emit.TerminalArgumentForm Argument,
     LinqLite.Emit.ResultForm Result,
-    bool Only);
+    LinqLite.Emit.TerminalTraits Traits);
 
 namespace LinqLite.Emit;
 
@@ -19,40 +20,56 @@ public static class TerminalForms
 
     private const TerminalArgumentForm Value = TerminalArgumentForm.Value;
 
+    private const TerminalTraits Plain = TerminalTraits.None;
+
+    private const TerminalTraits Alone = TerminalTraits.Only;
+
+    private const TerminalTraits Failing = TerminalTraits.Raises;
+
+    private const TerminalTraits Integer = TerminalTraits.IntSource;
+
     private static readonly Dictionary<TerminalKind, Form> Rows = new()
     {
-        { TerminalKind.Count, ("Count", None, ResultForm.Int, false) },
-        { TerminalKind.Sum, ("Sum", None, ResultForm.Int, false) },
-        { TerminalKind.ToList, ("ToList", None, ResultForm.List, false) },
-        { TerminalKind.CountPredicate, ("Count", Predicate, ResultForm.Int, false) },
-        { TerminalKind.AnyPredicate, ("Any", Predicate, ResultForm.Bool, false) },
-        { TerminalKind.AllPredicate, ("All", Predicate, ResultForm.Bool, false) },
-        { TerminalKind.Any, ("Any", None, ResultForm.Bool, false) },
-        { TerminalKind.First, ("First", None, ResultForm.Element, false) },
-        { TerminalKind.FirstOrDefault, ("FirstOrDefault", None, ResultForm.ElementOrDefault, false) },
-        { TerminalKind.Last, ("Last", None, ResultForm.Element, false) },
-        { TerminalKind.LastOrDefault, ("LastOrDefault", None, ResultForm.ElementOrDefault, false) },
-        { TerminalKind.FirstPredicate, ("First", Predicate, ResultForm.Element, false) },
+        { TerminalKind.Count, ("Count", None, ResultForm.Int, Plain) },
+        { TerminalKind.Sum, ("Sum", None, ResultForm.Int, Integer) },
+        { TerminalKind.ToList, ("ToList", None, ResultForm.List, Plain) },
+        { TerminalKind.CountPredicate, ("Count", Predicate, ResultForm.Int, Plain) },
+        { TerminalKind.AnyPredicate, ("Any", Predicate, ResultForm.Bool, Plain) },
+        { TerminalKind.AllPredicate, ("All", Predicate, ResultForm.Bool, Plain) },
+        { TerminalKind.Any, ("Any", None, ResultForm.Bool, Plain) },
+        { TerminalKind.First, ("First", None, ResultForm.Element, Failing) },
+        { TerminalKind.FirstOrDefault, ("FirstOrDefault", None, ResultForm.ElementOrDefault, Plain) },
+        { TerminalKind.Last, ("Last", None, ResultForm.Element, Failing) },
+        { TerminalKind.LastOrDefault, ("LastOrDefault", None, ResultForm.ElementOrDefault, Plain) },
+        { TerminalKind.FirstPredicate, ("First", Predicate, ResultForm.Element, Failing) },
         {
             TerminalKind.FirstOrDefaultPredicate,
-            ("FirstOrDefault", Predicate, ResultForm.ElementOrDefault, false)
+            ("FirstOrDefault", Predicate, ResultForm.ElementOrDefault, Plain)
         },
-        { TerminalKind.LastPredicate, ("Last", Predicate, ResultForm.Element, false) },
+        { TerminalKind.LastPredicate, ("Last", Predicate, ResultForm.Element, Failing) },
         {
             TerminalKind.LastOrDefaultPredicate,
-            ("LastOrDefault", Predicate, ResultForm.ElementOrDefault, false)
+            ("LastOrDefault", Predicate, ResultForm.ElementOrDefault, Plain)
         },
-        { TerminalKind.Single, ("Single", None, ResultForm.Element, true) },
-        { TerminalKind.SingleOrDefault, ("SingleOrDefault", None, ResultForm.ElementOrDefault, true) },
-        { TerminalKind.SinglePredicate, ("Single", Predicate, ResultForm.Element, true) },
+        { TerminalKind.Single, ("Single", None, ResultForm.Element, Alone | Failing) },
+        { TerminalKind.SingleOrDefault, ("SingleOrDefault", None, ResultForm.ElementOrDefault, Alone) },
+        { TerminalKind.SinglePredicate, ("Single", Predicate, ResultForm.Element, Alone | Failing) },
         {
             TerminalKind.SingleOrDefaultPredicate,
-            ("SingleOrDefault", Predicate, ResultForm.ElementOrDefault, true)
+            ("SingleOrDefault", Predicate, ResultForm.ElementOrDefault, Alone)
         },
-        { TerminalKind.ElementAt, ("ElementAt", Index, ResultForm.Element, false) },
-        { TerminalKind.ElementAtOrDefault, ("ElementAtOrDefault", Index, ResultForm.ElementOrDefault, false) },
-        { TerminalKind.Contains, ("Contains", Value, ResultForm.Bool, false) },
-        { TerminalKind.ToArray, ("ToArray", None, ResultForm.Array, false) },
+        { TerminalKind.ElementAt, ("ElementAt", Index, ResultForm.Element, Plain) },
+        { TerminalKind.ElementAtOrDefault, ("ElementAtOrDefault", Index, ResultForm.ElementOrDefault, Plain) },
+        { TerminalKind.Contains, ("Contains", Value, ResultForm.Bool, Plain) },
+        { TerminalKind.ToArray, ("ToArray", None, ResultForm.Array, Plain) },
+        { TerminalKind.Min, ("Min", None, ResultForm.Int, Integer | Failing) },
+        { TerminalKind.Max, ("Max", None, ResultForm.Int, Integer | Failing) },
+    };
+
+    private static readonly Dictionary<TerminalKind, CsOperator> Comparisons = new()
+    {
+        { TerminalKind.Min, CsOperator.LessThan },
+        { TerminalKind.Max, CsOperator.GreaterThan },
     };
 
     private static readonly Dictionary<TerminalArgumentForm, Dictionary<string, TerminalKind>> Maps =
@@ -77,7 +94,13 @@ public static class TerminalForms
 
     internal static ResultForm Result(TerminalKind kind) => Row(kind).Result;
 
-    internal static bool Only(TerminalKind kind) => Row(kind).Only;
+    internal static bool Only(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.Only);
+
+    internal static bool Raises(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.Raises);
+
+    public static bool OverInt(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.IntSource);
+
+    internal static CsOperator Replacing(TerminalKind kind) => Comparisons[kind];
 
     public static string ResultType(TerminalKind kind, string last) => Row(kind).Result switch
     {
@@ -95,7 +118,7 @@ public static class TerminalForms
         || Argument(kind) is Predicate or Value;
 
     private static Form Row(TerminalKind kind) =>
-        Rows.TryGetValue(kind, out var row) ? row : (kind.ToString(), None, ResultForm.Int, false);
+        Rows.TryGetValue(kind, out var row) ? row : (kind.ToString(), None, ResultForm.Int, Plain);
 
     private static Dictionary<string, TerminalKind> Named(TerminalArgumentForm form) =>
         Enum.GetValues<TerminalKind>()

@@ -20,7 +20,7 @@ internal static class Failures
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
         var kind = shape.Plan.Terminal.Kind;
-        var missing = TerminalForms.Result(kind) == ResultForm.Element && !IsIndexed(kind);
+        var missing = TerminalForms.Raises(kind);
         var second = TerminalForms.Only(kind);
         if (!missing && !second)
         {
@@ -72,6 +72,11 @@ internal static class Failures
     private static CsStatement Reading(ChainShape shape, CsExpression source)
     {
         var kind = shape.Plan.Terminal.Kind;
+        if (TerminalForms.Result(kind) == ResultForm.Int)
+        {
+            return Keeping(shape, source);
+        }
+
         var method = NodeFactory.Generic("global::System.Linq.Enumerable", TerminalForms.Method(kind), Cs.Type("int"));
         var always = Cs.Lambda(Cs.Literal(true), Cs.LambdaParameter("_", null, null)) with { IsStatic = true };
         CsExpression[] arguments = TerminalForms.TakesPredicate(kind) ? [source, always] : [source];
@@ -80,6 +85,21 @@ internal static class Failures
         return Cs.Try(
             Cs.Body(Cs.Return(text)),
             new Values<CsCatch>([Cs.Catch(Cs.Type(Exception), Cs.Body(Cs.Return(raised)), "raised")]),
+            null);
+    }
+
+    private static CsStatement Keeping(ChainShape shape, CsExpression source)
+    {
+        var kind = shape.Plan.Terminal.Kind;
+        var text = NodeFactory.TypeReference(Cs.Type("global::System.Linq.Enumerable"))
+            .Member(TerminalForms.Method(kind)).Call(source).Member("ToString").Call();
+        var kept = Cs.Id("s_" + MissingName(shape));
+        var stored = Cs.Assign(kept, Cs.Id("raised").Member("Message"));
+        var unmatched = Cs.Binary(CsOperator.Equal, stored, Cs.Literal(null));
+        var handler = Cs.Catch(Cs.Type(Exception), Cs.Body(Cs.Return(Cs.Literal(string.Empty))), "raised");
+        return Cs.Try(
+            Cs.Body(Cs.Return(text)),
+            new Values<CsCatch>([handler with { Filter = unmatched }]),
             null);
     }
 

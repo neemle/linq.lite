@@ -44,6 +44,8 @@ internal static class TerminalBuilder
         { TerminalEmission.ElementAtOrDefaultCounted, ElementAtTerminal.Closed },
         { TerminalEmission.ContainsValue, EarlyExitTerminal.Statements },
         { TerminalEmission.FusedToArray, ToArrayTerminal.Statements },
+        { TerminalEmission.FusedMin, ExtremeTerminal.Statements },
+        { TerminalEmission.FusedMax, ExtremeTerminal.Statements },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)

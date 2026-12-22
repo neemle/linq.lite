@@ -138,7 +138,7 @@ internal static class ListWalkPrograms
     [
         .. from generic in new[] { false, true }
            from chain in Chains()
-           where !generic || kind != TerminalKind.Sum || chain.Contains('S')
+           where !generic || !TerminalForms.OverInt(kind) || chain.Contains('S')
            select (chain, generic),
     ];
 
@@ -187,7 +187,7 @@ internal static class ListWalkPrograms
                 continue;
             }
 
-            var next = kind == TerminalKind.Sum && link == lastSelect ? "int" : current;
+            var next = TerminalForms.OverInt(kind) && link == lastSelect ? "int" : current;
             expression.Append(".Select(x => H.S<" + current + ", " + next + ">(" + link + ", x))");
             current = next;
         }
