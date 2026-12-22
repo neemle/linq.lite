@@ -21,7 +21,8 @@ while IFS=: read -r name _; do
   [ -n "$site" ] || { echo "demo report: scenario $name is not in a source of samples/Demo" >&2; fail=1; continue; }
   file=${site%%:*} line=${site#*:}; line=${line%%:*}; at=${file##*/}:$line
   all=0; case $name in refused-*) all=1 ;; esac
-  calls=$(awk -v n="$line" 'NR == n { print; next } NR > n && /^ *\./ { print; next } NR > n { exit }' "$file" | grep -o '\.[A-Za-z]*(' | tr -d '.(' || true)
+  calls=$(awk -v n="$line" 'NR == n { print; next } NR > n && /^ *\./ { print; next } NR > n { exit }' "$file" |
+    grep -o '\.[A-Za-z]*(' | tr -d '.(' || true)
   read -r parts refused icalls bad <<< "$(printf '%s\n' "$calls" | awk -v ops="$ops" -v all=$all '
     BEGIN {
       split(ops, k, " ")
