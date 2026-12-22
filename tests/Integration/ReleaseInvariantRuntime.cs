@@ -70,7 +70,8 @@ internal static class ReleaseInvariantRuntime
                 foreach (var frame in new StackTrace().GetFrames())
                 {
                     var type = frame.GetMethod()?.DeclaringType;
-                    if (type?.Namespace != "Neemle.LinqLite.Generated") continue;
+                    if (type?.Namespace is not { } scope) continue;
+                    if (!scope.StartsWith("Neemle.LinqLite.Generated.", StringComparison.Ordinal)) continue;
                     Prefixes.Add(type.Name[..(type.Name.IndexOf("__", StringComparison.Ordinal) + 2)]);
                 }
             }

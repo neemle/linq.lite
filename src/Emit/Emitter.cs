@@ -33,7 +33,8 @@ public static class Emitter
         return Emit(sites, shape, Scope(KeyHash(KeyOf(shape, sites[0]))));
     }
 
-    public static CsDocument Emit(IReadOnlyList<ChainPlan> sites, string scope) => Emit(sites, ShapeOf(sites[0]), scope);
+    public static CsDocument Emit(IReadOnlyList<ChainPlan> sites, string scope) =>
+        Emit(sites, ShapeOf(sites[0]), scope);
 
     public static string? ShareKey(ChainPlan plan)
     {
@@ -61,7 +62,7 @@ public static class Emitter
     {
         if (scope.Length == 0 || !scope.All(char.IsAsciiLetterOrDigit) || char.IsAsciiDigit(scope[0]))
         {
-            throw new ArgumentException("The scope of a document is one identifier of letters and digits.", nameof(scope));
+            throw new ArgumentException("The scope of a document is one identifier.", nameof(scope));
         }
 
         if (!shape.PerSite)

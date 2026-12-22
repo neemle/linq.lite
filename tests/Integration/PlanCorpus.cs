@@ -53,7 +53,8 @@ internal static partial class PlanCorpus
             ResultType = Rename(plan.Terminal.ResultType, names),
             Arguments =
             [
-                .. plan.Terminal.Arguments.Select(argument => argument with { TypeText = Rename(argument.TypeText, names) }),
+                .. plan.Terminal.Arguments.Select(
+                    argument => argument with { TypeText = Rename(argument.TypeText, names) }),
             ],
         },
         TypeParameters = [.. plan.TypeParameters.Select(parameter => new TypeParameter(Rename(parameter.Name, names)))],

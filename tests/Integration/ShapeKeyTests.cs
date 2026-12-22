@@ -68,7 +68,9 @@ public sealed class ShapeKeyTests
         var shared = Documents.Value.Where(document => document.Key is not null).ToList();
 
         Assert.NotEmpty(shared);
-        Assert.All(shared, document => Assert.Equal(document.Key, Emitter.ShareKey(PlanCorpus.AtOneLocation(document.Plan))));
+        Assert.All(
+            shared,
+            document => Assert.Equal(document.Key, Emitter.ShareKey(PlanCorpus.AtOneLocation(document.Plan))));
     }
 
     [Fact]

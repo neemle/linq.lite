@@ -78,7 +78,7 @@ public sealed class EmitterTests
     }
 
     [Fact]
-    public void CarrierAndInterceptorClassAreFileLocalInTheGeneratedNamespace()
+    public void CarrierAndInterceptorClassAreFileLocalInAChildOfTheGeneratedNamespace()
     {
         var root = Parse(Render(EmitterPlans.Build("WS", TerminalKind.Count)));
 
@@ -86,7 +86,9 @@ public sealed class EmitterTests
         {
             var declaration = Assert.Single(root.DescendantNodes().OfType<ClassDeclarationSyntax>(), c => c.Identifier.Text == name);
             Assert.Contains(declaration.Modifiers, m => m.IsKind(SyntaxKind.FileKeyword));
-            Assert.Equal(Emitter.GeneratedNamespace, Assert.IsType<NamespaceDeclarationSyntax>(declaration.Parent).Name.ToString());
+            var scope = Assert.IsType<NamespaceDeclarationSyntax>(declaration.Parent).Name.ToString();
+            Assert.StartsWith(Emitter.GeneratedNamespace + ".", scope, StringComparison.Ordinal);
+            Assert.DoesNotContain('.', scope[(Emitter.GeneratedNamespace.Length + 1)..]);
         }
     }
 
