@@ -38,18 +38,42 @@ public sealed class InstrSummaryTests
     }
 
     [Fact]
-    public void AGatedRowWithJitOnAboveOffGetsOneInformationalLineAndAnInfoRowDoesNot()
+    public void AListedRowWithJitOnAboveOffGetsOneInformationalLineWithTheReason()
     {
-        var jitUp = new ScenarioMeasure("up", "zero", Runs(10, 20));
+        var listed = JitInformational.All.First();
+        var up = new ScenarioMeasure(listed, "zero", Runs(10, 20));
+        var leg = InstrManifests.Leg([], 0, 1) with { Scenarios = [up] };
+
+        var text = InstrSummary.Build("10.0.x", [leg], [up]);
+
+        var line = "Informational, JIT on above off, " + JitInformational.Reason + ": " + listed + "\n";
+        Assert.Contains(line, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AListedRowThatIsNoLongerAboveOffIsSaidToBeAbleToLeaveTheList()
+    {
+        var listed = JitInformational.All.First();
+        var down = new ScenarioMeasure(listed, "zero", Runs(20, 10));
+        var leg = InstrManifests.Leg([], 0, 1) with { Scenarios = [down] };
+
+        var text = InstrSummary.Build("10.0.x", [leg], [down]);
+
+        Assert.Contains("can leave the JIT informational list: " + listed + "\n", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Informational, JIT on above off", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnUnlistedRowAndAnInfoRowGetNoInformationalLineWhateverTheJitFiguresAre()
+    {
+        var unlistedUp = new ScenarioMeasure("up", "zero", Runs(10, 20));
         var infoUp = new ScenarioMeasure("noted", "info", Runs(10, 20));
-        var down = new ScenarioMeasure("down", "zero", Runs(20, 10));
-        var leg = InstrManifests.Leg([], 0, 1) with { Scenarios = [jitUp, infoUp, down] };
+        var leg = InstrManifests.Leg([], 0, 1) with { Scenarios = [unlistedUp, infoUp] };
 
-        var text = InstrSummary.Build("10.0.x", [leg], [jitUp, infoUp, down]);
+        var text = InstrSummary.Build("10.0.x", [leg], [unlistedUp, infoUp]);
 
-        Assert.Contains("Informational, JIT on above off: up\n", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Informational, JIT on above off: noted", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Informational, JIT on above off: down", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Informational, JIT on above off", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("can leave the JIT informational list", text, StringComparison.Ordinal);
     }
 
     [Fact]
