@@ -142,7 +142,7 @@ public sealed class SlotHammerAllocationTests
     public void ThreadsOnOneSiteAllocateNoMoreThanSystemLinqAtEveryCountAndAFreshThreadPaysNoTableGrowth(
         params string[] properties)
     {
-        var result = ConsumerBuild.Run(Program, properties);
+        var result = AllocationConsumer.Run(Program, properties);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         Assert.NotEmpty(result.GeneratedFiles);

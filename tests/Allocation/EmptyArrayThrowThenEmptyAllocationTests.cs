@@ -58,7 +58,7 @@ public sealed class EmptyArrayThrowThenEmptyAllocationTests
     {
         var (source, names) = Source();
 
-        var result = ConsumerBuild.Run(source, properties);
+        var result = AllocationConsumer.Run(source, properties);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         TestContext.Current.TestOutputHelper?.WriteLine(result.Output);

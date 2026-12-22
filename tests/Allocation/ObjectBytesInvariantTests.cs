@@ -15,7 +15,7 @@ public sealed class ObjectBytesInvariantTests
     {
         var shapes = generic ? ObjectBytesProgram.GenericShapes() : ObjectBytesProgram.ClosedShapes();
 
-        var result = ConsumerBuild.Run(ObjectBytesProgram.Source(shapes, generic), properties);
+        var result = AllocationConsumer.Run(ObjectBytesProgram.Source(shapes, generic), properties);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
