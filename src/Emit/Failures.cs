@@ -13,6 +13,13 @@ internal static class Failures
 
     private const string Read = "Read";
 
+    private const string Switch = "System.Resources.UseSystemResourceKeys";
+
+    private static readonly Dictionary<string, string> Texts = new()
+    {
+        ["NoElements"] = "Sequence contains no elements",
+    };
+
     public static CsStatement Missing(ChainShape shape) => Thrown(MissingName(shape));
 
     public static CsStatement Second(ChainShape shape) => Thrown(SecondName(shape));
@@ -66,15 +73,15 @@ internal static class Failures
             .Method(Cs.Type(Exception), name).Public().Static()
             .Body(Cs.Return(NodeFactory.New(Cs.Type(Exception), message))).End()
             .Method(Cs.Type("string"), Read + name).Private().Static()
-            .Body(Reading(shape, source)).End();
+            .Body([.. Reading(shape, source)]).End();
     }
 
-    private static CsStatement Reading(ChainShape shape, CsExpression source)
+    private static IEnumerable<CsStatement> Reading(ChainShape shape, CsExpression source)
     {
         var kind = shape.Plan.Terminal.Kind;
         if (TerminalForms.Result(kind) == ResultForm.Int)
         {
-            return Keeping(shape, source);
+            return Written(shape);
         }
 
         var method = NodeFactory.Generic("global::System.Linq.Enumerable", TerminalForms.Method(kind), Cs.Type("int"));
@@ -82,25 +89,26 @@ internal static class Failures
         CsExpression[] arguments = TerminalForms.TakesPredicate(kind) ? [source, always] : [source];
         var text = method.Call(arguments).Member("ToString").Call();
         var raised = Cs.Id("raised").Member("Message");
-        return Cs.Try(
-            Cs.Body(Cs.Return(text)),
-            new Values<CsCatch>([Cs.Catch(Cs.Type(Exception), Cs.Body(Cs.Return(raised)), "raised")]),
-            null);
+        return
+        [
+            Cs.Try(
+                Cs.Body(Cs.Return(text)),
+                new Values<CsCatch>([Cs.Catch(Cs.Type(Exception), Cs.Body(Cs.Return(raised)), "raised")]),
+                null),
+        ];
     }
 
-    private static CsStatement Keeping(ChainShape shape, CsExpression source)
+    private static IEnumerable<CsStatement> Written(ChainShape shape)
     {
-        var kind = shape.Plan.Terminal.Kind;
-        var text = NodeFactory.TypeReference(Cs.Type("global::System.Linq.Enumerable"))
-            .Member(TerminalForms.Method(kind)).Call(source).Member("ToString").Call();
-        var kept = Cs.Id("s_" + MissingName(shape));
-        var stored = Cs.Assign(kept, Cs.Id("raised").Member("Message"));
-        var unmatched = Cs.Binary(CsOperator.Equal, stored, Cs.Literal(null));
-        var handler = Cs.Catch(Cs.Type(Exception), Cs.Body(Cs.Return(Cs.Literal(string.Empty))), "raised");
-        return Cs.Try(
-            Cs.Body(Cs.Return(text)),
-            new Values<CsCatch>([handler with { Filter = unmatched }]),
-            null);
+        var name = MissingName(shape);
+        var keys = Cs.Id("keys");
+        var asked = NodeFactory.TypeReference(Cs.Type("global::System.AppContext"))
+            .Member("TryGetSwitch").Call(Cs.Literal(Switch), NodeFactory.Out(keys));
+        var text = NodeFactory.Conditional(
+            Cs.Binary(CsOperator.AndAlso, asked, keys),
+            Cs.Literal(name),
+            Cs.Literal(Texts[name]));
+        return [Cs.Local(Cs.Type("bool"), "keys", Cs.Literal(false)), Cs.Return(text)];
     }
 
     private static CsExpression Empty() =>

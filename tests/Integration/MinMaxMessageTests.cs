@@ -40,13 +40,18 @@ public sealed class MinMaxMessageTests
 
         void Probe(string name, Func<int> call)
         {
-            for (var round = 0; round < 3; round++)
+            foreach (var culture in new[] { "", "de-DE", "ja-JP", "uk-UA" })
             {
-                raised = 0;
-                try { call(); }
-                catch (InvalidOperationException e)
+                System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo(culture);
+                for (var round = 0; round < 3; round++)
                 {
-                    Console.WriteLine(name + "|" + raised + "|" + e.GetType().FullName + "|" + e.Message);
+                    raised = 0;
+                    try { call(); }
+                    catch (InvalidOperationException e)
+                    {
+                        var type = e.GetType().FullName;
+                        Console.WriteLine(name + " " + culture + "|" + raised + "|" + type + "|" + e.Message);
+                    }
                 }
             }
         }
