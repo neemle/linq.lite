@@ -9,8 +9,12 @@ public sealed class PruneRunsScriptTests : IDisposable
 {
     private const string Now = "2026-12-22T12:00:00Z";
 
-    // The gh of these tests: it records every call in calls.log, prints the fixture listing for the listing call
-    // (it does not run the --jq filter) and answers DELETE calls, failing for the ids named in two variables.
+    private const int ListCall = 0;
+    private const string Unexpected = "the calls of the stub gh were not as expected";
+
+    // The gh of these tests: it records every call in calls.log as one whole number (0 for the listing, the run id
+    // for a DELETE, 999999999 for anything else), prints the fixture listing for the listing call (it does not run
+    // the --jq filter) and answers DELETE calls, failing for the ids named in two variables.
     private const string StubGh = """
         #!/usr/bin/env bash
         dir=$(dirname "$0")
@@ -18,17 +22,17 @@ public sealed class PruneRunsScriptTests : IDisposable
           *"-X DELETE"*)
             args="$*"
             id=${args##*/}
-            echo "DELETE $id" >> "$dir/calls.log"
+            echo "$id" >> "$dir/calls.log"
             case " ${STUB_NOT_FOUND:-} " in *" $id "*) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;; esac
             case " ${STUB_FAIL:-} " in *" $id "*) echo "gh: Server Error (HTTP 500)" >&2; exit 1 ;; esac
             ;;
           *"--paginate"*)
-            echo "LIST" >> "$dir/calls.log"
+            echo "0" >> "$dir/calls.log"
             [ -z "${STUB_LIST_FAIL:-}" ] || { echo "gh: listing broke" >&2; exit 1; }
             cat "$dir/listing.txt"
             ;;
           *)
-            echo "OTHER $*" >> "$dir/calls.log"
+            echo "999999999" >> "$dir/calls.log"
             exit 1
             ;;
         esac
@@ -58,7 +62,10 @@ public sealed class PruneRunsScriptTests : IDisposable
         "2025-10-01T00:00:00Z 402 completed 40 Rare",
     ];
 
-    private readonly string root = Path.Combine(Path.GetTempPath(), "prune-runs-" + Guid.NewGuid().ToString("N"));
+    // The runs the dry run of the scenario reports and the real run deletes, ascending.
+    private static readonly int[] ScenarioDeletes = [105, 106, 206, 303];
+
+    private readonly string root = Path.Join(Path.GetTempPath(), "prune-runs-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
     public void RunsInsideTheWindowAreKeptAndOnlyOldRunsBeyondTheNewestKeepAreDeleted()
@@ -187,13 +194,27 @@ public sealed class PruneRunsScriptTests : IDisposable
         var result = Run(Lines(runs), dryRun, "KEEP=1", "WINDOW_DAYS=1", "GITHUB_RUN_ID=708");
 
         Assert.Equal(0, result.Exit);
-        var deleted = Deleted(result);
-        var planned = Ids(result.Out, "would delete");
-        Assert.Equal(["709"], dryRun ? planned : deleted);
-        Assert.Empty(dryRun ? deleted : planned);
+        string[] none = [];
+        int[] deleted = dryRun ? [] : [709];
+        Assert.Equal(dryRun ? ["709"] : none, Ids(result.Out, "would delete"));
+        Assert.True(Deleted(result).SequenceEqual(deleted), Unexpected);
         Assert.Contains("kept 707 (weird_state)", result.Out, StringComparison.Ordinal);
         Assert.Contains("kept 708 (completed)", result.Out, StringComparison.Ordinal);
         Assert.Contains("deleted: 1, kept running or queued: 7", result.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARunThatIsNotCompletedCountsTowardTheNewestKeepOfItsWorkflow()
+    {
+        string[] runs =
+        [
+            "2026-12-22T11:00:00Z 801 in_progress 10 CI",
+            "2026-11-01T00:00:00Z 802 completed 10 CI",
+        ];
+
+        var result = Run(Lines(runs), dryRun: true, "KEEP=1", "WINDOW_DAYS=1");
+
+        Assert.Equal(["802"], Ids(result.Out, "would delete"));
     }
 
     [Fact]
@@ -203,8 +224,8 @@ public sealed class PruneRunsScriptTests : IDisposable
         var real = Run(Lines(Scenario), dryRun: false);
 
         Assert.Equal(["105", "106", "206", "303"], Ids(dry.Out, "would delete"));
-        Assert.Empty(Deleted(dry));
-        Assert.Equal(["105", "106", "206", "303"], Deleted(real).Order(StringComparer.Ordinal));
+        Assert.True(Deleted(dry).Count == 0, Unexpected);
+        Assert.True(Deleted(real).Order().SequenceEqual(ScenarioDeletes), Unexpected);
         Assert.Equal(["105", "106", "206", "303"], Ids(real.Out, "deleted"));
     }
 
@@ -215,7 +236,7 @@ public sealed class PruneRunsScriptTests : IDisposable
 
         Assert.Equal(0, result.Exit);
         Assert.Contains("already gone 105", result.Out, StringComparison.Ordinal);
-        Assert.Equal(["105", "106", "206", "303"], Deleted(result).Order(StringComparer.Ordinal));
+        Assert.True(Deleted(result).Order().SequenceEqual(ScenarioDeletes), Unexpected);
         Assert.Contains("workflow 10 CI: listed 6, kept 4, deleted 1, already gone 1", Out(result));
         Assert.Contains("deleted: 3, kept running or queued: 0", Out(result));
     }
@@ -227,7 +248,7 @@ public sealed class PruneRunsScriptTests : IDisposable
 
         Assert.NotEqual(0, result.Exit);
         Assert.Contains("delete 206 failed: gh: Server Error (HTTP 500)", result.Err, StringComparison.Ordinal);
-        Assert.Equal(["105", "106", "206"], Deleted(result));
+        Assert.True(Deleted(result).SequenceEqual([105, 106, 206]), Unexpected);
     }
 
     [Fact]
@@ -237,7 +258,7 @@ public sealed class PruneRunsScriptTests : IDisposable
 
         Assert.NotEqual(0, result.Exit);
         Assert.Contains("listing runs failed", result.Err, StringComparison.Ordinal);
-        Assert.Equal(["LIST"], result.Calls);
+        Assert.True(result.Calls.SequenceEqual([ListCall]), Unexpected);
     }
 
     [Fact]
@@ -260,7 +281,7 @@ public sealed class PruneRunsScriptTests : IDisposable
         var result = Run("", dryRun: false);
 
         Assert.Equal(0, result.Exit);
-        Assert.Equal(["LIST"], result.Calls);
+        Assert.True(result.Calls.SequenceEqual([ListCall]), Unexpected);
         Assert.Contains("deleted: 0, kept running or queued: 0", Out(result));
     }
 
@@ -285,7 +306,7 @@ public sealed class PruneRunsScriptTests : IDisposable
 
         Assert.NotEqual(0, result.Exit);
         Assert.False(string.IsNullOrWhiteSpace(result.Err));
-        Assert.Equal(["LIST"], result.Calls);
+        Assert.True(result.Calls.SequenceEqual([ListCall]), Unexpected);
     }
 
     [Theory]
@@ -304,7 +325,7 @@ public sealed class PruneRunsScriptTests : IDisposable
 
         Assert.NotEqual(0, result.Exit);
         Assert.Contains(name, result.Err, StringComparison.Ordinal);
-        Assert.Empty(result.Calls);
+        Assert.True(result.Calls.Count == 0, Unexpected);
     }
 
     public void Dispose()
@@ -328,11 +349,11 @@ public sealed class PruneRunsScriptTests : IDisposable
             .Select(line => line.Split(' ')[verb.Count(c => c == ' ') + 1])
             .Order(StringComparer.Ordinal)];
 
-    private static string[] Deleted(Result result)
+    // The run ids of the DELETE calls of the stub, in call order (every call that is not the listing).
+    private static List<int> Deleted(Result result)
     {
-        Assert.NotEmpty(result.Calls);
-        var deletes = result.Calls.Where(call => call.StartsWith("DELETE ", StringComparison.Ordinal));
-        return [.. deletes.Select(call => call[7..])];
+        Assert.True(result.Calls.Count > 0, "the stub gh was never called");
+        return [.. result.Calls.Where(call => call != ListCall)];
     }
 
     private static string Hot(string created, int id) => $"{created} {id} completed 90 Hot";
@@ -341,16 +362,16 @@ public sealed class PruneRunsScriptTests : IDisposable
     private Result Run(string listing, bool dryRun, params string[] overrides)
     {
         Directory.CreateDirectory(root);
-        var stub = Path.Combine(root, "gh");
+        var stub = Path.Join(root, "gh");
         File.WriteAllText(stub, StubGh + "\n");
         if (!OperatingSystem.IsWindows())
         {
             File.SetUnixFileMode(stub, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
-        File.WriteAllText(Path.Combine(root, "listing.txt"), listing + "\n");
+        File.WriteAllText(Path.Join(root, "listing.txt"), listing + "\n");
         var start = new ProcessStartInfo("bash") { RedirectStandardOutput = true, RedirectStandardError = true };
-        start.ArgumentList.Add(Path.Combine(RepoRoot.Find(), "scripts", "prune-runs.sh"));
+        start.ArgumentList.Add(Path.Join(RepoRoot.Find(), "scripts", "prune-runs.sh"));
         start.Environment.Clear();
         foreach (var (name, value) in Variables(dryRun, overrides))
         {
@@ -361,8 +382,24 @@ public sealed class PruneRunsScriptTests : IDisposable
         var error = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
-        var log = Path.Combine(root, "calls.log");
-        return new Result(process.ExitCode, output, error.Result, File.Exists(log) ? File.ReadAllLines(log) : []);
+        return new Result(process.ExitCode, output, error.Result, ReadCalls());
+    }
+
+    // The stub logs one whole number per call (0 for the listing, the run id for a DELETE); the file is turned into
+    // plain integers here and nothing read from it is used any other way.
+    private List<int> ReadCalls()
+    {
+        var calls = new List<int>();
+        var log = Path.Join(root, "calls.log");
+        if (File.Exists(log))
+        {
+            foreach (var line in File.ReadAllLines(log))
+            {
+                calls.Add(int.Parse(line, NumberStyles.None, CultureInfo.InvariantCulture));
+            }
+        }
+
+        return calls;
     }
 
     private Dictionary<string, string> Variables(bool dryRun, string[] overrides)
@@ -402,5 +439,5 @@ public sealed class PruneRunsScriptTests : IDisposable
         }
     }
 
-    private sealed record Result(int Exit, string Out, string Err, string[] Calls);
+    private sealed record Result(int Exit, string Out, string Err, List<int> Calls);
 }
