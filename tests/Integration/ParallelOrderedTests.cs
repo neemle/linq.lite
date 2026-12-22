@@ -11,7 +11,7 @@ public sealed class ParallelOrderedTests
     public void TheResultsFollowTheInputOrderAlthoughTheFirstScenarioFinishesLast()
     {
         var names = InstrManifests.RealNames().Take(40).ToList();
-        var others = new CountdownEvent(3);
+        using var others = new CountdownEvent(3);
         var finished = new List<int>();
 
         var results = ParallelOrdered.Map(names, 4, (name, index) =>
@@ -46,7 +46,7 @@ public sealed class ParallelOrderedTests
     {
         var degree = bound == 0 ? InstrJobs.From(null) : bound;
         var names = InstrManifests.RealNames();
-        var meeting = new CountdownEvent(degree);
+        using var meeting = new CountdownEvent(degree);
         var running = 0;
         var peak = 0;
 
@@ -89,7 +89,7 @@ public sealed class ParallelOrderedTests
     public void TheEarliestScenarioInOrderIsReportedEvenWhenALaterOneFailedFirstInTime()
     {
         var names = InstrManifests.RealNames();
-        var laterFailed = new ManualResetEventSlim();
+        using var laterFailed = new ManualResetEventSlim();
 
         var error = Assert.Throws<ToolFailure>(() => ParallelOrdered.Map(names, 4, (name, index) =>
         {

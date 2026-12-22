@@ -57,7 +57,7 @@ internal sealed class InstrLegCommand : ICommand
         var measures = ParallelOrdered.Map(
             plan.Names,
             jobs,
-            (name, index) => MeasureOwn(plan, binaries, Path.Combine(directory, $"{index}"), name));
+            (name, index) => MeasureOwn(plan, binaries, Path.Join(directory, $"{index}"), name));
         foreach (var measure in measures)
         {
             Console.WriteLine($"{measure.Name} {measure.Mark} {measure.NetsText()}");
