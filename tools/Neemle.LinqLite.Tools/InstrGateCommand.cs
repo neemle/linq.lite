@@ -32,7 +32,7 @@ internal sealed class InstrGateCommand : ICommand
 
         var rows = GateChecks.Merge(expected, legs);
         StepSummary.Publish(InstrSummary.Build(args[0], legs, rows));
-        var failures = NativeAotRule.Failures(rows).ToList();
+        var failures = NativeAotRule.Failures(rows).Concat(JitRule.Failures(rows)).ToList();
         failures.ForEach(f => Console.Error.WriteLine(f));
         return failures.Count == 0 ? 0 : 1;
     }

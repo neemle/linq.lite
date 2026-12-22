@@ -16,6 +16,13 @@ internal static class InstrManifests
         return new ScenarioMeasure(name, mark, runs);
     }
 
+    public static ScenarioMeasure JitRow(string name, string mark, long offJit, long onJit)
+    {
+        long[] nets = [offJit, onJit, 50, 25];
+        var runs = InstrBinaries.Labels.Select((label, i) => new RunCount(label, 1000, 1000 + nets[i])).ToList();
+        return new ScenarioMeasure(name, mark, runs);
+    }
+
     public static LegManifest Leg(IReadOnlyList<string> names, int index, int count)
     {
         var owned = names.Where(new ShardSpec(index, count).Owns).ToList();
