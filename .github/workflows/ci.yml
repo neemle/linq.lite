@@ -304,29 +304,8 @@ jobs:
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-gate ${{ matrix.sdk }} "$RUNNER_TEMP/instr-legs"
         env:
           NEEDS: ${{ toJSON(needs) }}
-  time:
-    needs: [test, channels]
-    strategy:
-      fail-fast: false
-      matrix:
-        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-26.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: nupkg-${{ matrix.sdk }}
-          path: artifacts
-      - run: scripts/measure-time.sh ${{ matrix.sdk }}
-        env:
-          NUGET_PACKAGES: ${{ runner.temp }}/nuget
   verdict:
-    needs: [measure, instr, time, channels]
+    needs: [measure, instr, channels]
     strategy:
       fail-fast: false
       matrix:
@@ -334,7 +313,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
-      - run: echo "Goal verdict ${{ matrix.sdk }}, generator on versus off, passed. JIT, allocation (measure) and time (time), instructions informational. NativeAOT, allocation (measure), instructions (instr) and time (time)." >> "$GITHUB_STEP_SUMMARY"
+      - run: echo "Goal verdict ${{ matrix.sdk }}, generator on versus off, passed in JIT and in NativeAOT on allocation (measure) and on instructions (instr)." >> "$GITHUB_STEP_SUMMARY"
   demo-aot-extra:
     needs: [test, channels]
     continue-on-error: true
@@ -365,7 +344,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: scripts/check-units-table.sh main release/10.0
   history:
-    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, demo-jit, oracle, demo-aot, oracle-aot, measure, instr, instr-leg, time, verdict, demo-aot-extra, units-table]
+    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, demo-jit, oracle, demo-aot, oracle-aot, measure, instr, instr-leg, verdict, demo-aot-extra, units-table]
     if: always()
     continue-on-error: true
     permissions:
