@@ -76,7 +76,7 @@ internal static class Scenarios
 
     private static string Rounds(ChainSpec chain, string call, string beforeRound)
     {
-        var keep = chain.Terminal == TerminalKind.ToList;
+        var keep = RowText.Keeps(chain.Terminal);
         var text = new StringBuilder("        var outcomes = new List<string>();\n");
         if (keep)
         {
@@ -103,7 +103,7 @@ internal static class Scenarios
     private static string Outer(string name, ChainSpec chain, ExpressionOptions options)
     {
         var expression = ChainText.Expression(chain.Shape, null, "source", string.Empty, options);
-        var keep = chain.Terminal == TerminalKind.ToList ? KeepResult : string.Empty;
+        var keep = RowText.Keeps(chain.Terminal) ? KeepResult : string.Empty;
         return RowText.Head(name, chain) + ArgumentSweep.Declaration(chain) + "        try\n        {\n"
             + "            " + ChainText.RootType(chain) + " source = row.Source;\n"
             + "            var result = " + expression + ";\n"

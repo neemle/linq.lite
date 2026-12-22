@@ -9,7 +9,7 @@ internal static class ReleaseShapes
             "Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate", "Any", "First",
             "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate", "LastPredicate",
             "LastOrDefaultPredicate", "Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate",
-            "ElementAt", "ElementAtOrDefault", "Contains",
+            "ElementAt", "ElementAtOrDefault", "Contains", "ToArray",
         ];
 
     public static IEnumerable<string> Sequences() =>

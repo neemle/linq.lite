@@ -34,13 +34,20 @@ internal static class EmptyArray
                 Cs.Return(result)));
     }
 
-    public static CsStatement Terminal(ChainShape shape, CsExpression carrier)
+    public static CsStatement Terminal(ChainShape shape, CsExpression carrier) =>
+        Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body(Cs.Return(Absent(shape))));
+
+    private static CsExpression Absent(ChainShape shape) =>
+        TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Array
+            ? Result(shape, shape.TerminalIndex - 1)
+            : Classic(shape);
+
+    private static CsExpression Classic(ChainShape shape)
     {
         var terminal = shape.Plan.Terminal;
         var arguments = new[] { Cs.Id(Source) }.Concat(terminal.Arguments.Select(argument => Cs.Id(argument.Name)));
-        var call = NodeFactory.TypeReference(Cs.Type(Enumerable))
+        return NodeFactory.TypeReference(Cs.Type(Enumerable))
             .Member(TerminalForms.Method(terminal.Kind))
             .Call([.. arguments]);
-        return Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body(Cs.Return(call)));
     }
 }

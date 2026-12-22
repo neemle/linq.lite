@@ -1,13 +1,16 @@
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-internal static class BufferedToList
+internal static class BufferedCollection
 {
     private const string Scratch = "scratch";
     private const string Builder = "builder";
+
+    public static bool Needed(ChainShape shape) => shape.Plan.Stages.Any(stage => stage.Operator == OperatorKind.Where);
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape)
     {
@@ -21,7 +24,7 @@ internal static class BufferedToList
         body.Add(Cs.Statement(builder.Member("Add").Call(Cs.Id(last))));
         var guarded = new List<CsStatement>(FusedLoop.Over(shape, body))
         {
-            Cs.Return(builder.Member("ToList").Call()),
+            Cs.Return(builder.Member(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call()),
         };
         var disposed = Cs.Statement(builder.Member("Dispose").Call());
         yield return Cs.Try(Cs.Body([.. guarded]), null, Cs.Body(disposed));

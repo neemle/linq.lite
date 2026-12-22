@@ -32,6 +32,7 @@ internal static class UnitRows
         { TerminalKind.ElementAt, TerminalEmission.ElementAtCounted },
         { TerminalKind.ElementAtOrDefault, TerminalEmission.ElementAtOrDefaultCounted },
         { TerminalKind.Contains, TerminalEmission.ContainsValue },
+        { TerminalKind.ToArray, TerminalEmission.FusedToArray },
     };
 
     private static readonly Dictionary<TerminalKind, TerminalEmission> FusedSelect = new(Fused)
@@ -73,6 +74,7 @@ internal static class UnitRows
         { TerminalKind.ElementAt, WalkForm.Span },
         { TerminalKind.ElementAtOrDefault, WalkForm.Span },
         { TerminalKind.Contains, WalkForm.Enumerator },
+        { TerminalKind.ToArray, WalkForm.Span },
     };
 
     private static readonly Dictionary<TerminalKind, WalkForm> WhereSelectWalks = new(WhereWalks)
@@ -104,6 +106,7 @@ internal static class UnitRows
         { TerminalKind.ElementAt, WalkForm.Index },
         { TerminalKind.ElementAtOrDefault, WalkForm.Index },
         { TerminalKind.Contains, WalkForm.Index },
+        { TerminalKind.ToArray, WalkForm.Span },
     };
 
     private static readonly Dictionary<TerminalKind, WalkForm> EnumeratedWalks = new()
@@ -130,6 +133,7 @@ internal static class UnitRows
         { TerminalKind.ElementAt, WalkForm.Enumerator },
         { TerminalKind.ElementAtOrDefault, WalkForm.Enumerator },
         { TerminalKind.Contains, WalkForm.Enumerator },
+        { TerminalKind.ToArray, WalkForm.Enumerator },
     };
 
     public static IReadOnlyList<UnitState> All { get; } =
