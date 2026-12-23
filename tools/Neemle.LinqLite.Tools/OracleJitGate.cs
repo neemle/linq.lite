@@ -17,8 +17,10 @@ internal static class OracleJitGate
         OracleGateChecks.Require(placement);
         var shards = placed.Select(slots => slots[0]).ToList();
         OracleGateChecks.Require(Prefixed(shards, OracleGateChecks.Files));
+        OracleGateChecks.Require(Prefixed(shards, OracleShardCoverage.Label));
         OracleGateChecks.Require(Prefixed(shards, Lines));
         OracleShardSums.Require(input.WholeGen, shards);
+        OracleShardCoverage.Require(shards);
         publish(Summary(input.Channel, shards));
     }
 
