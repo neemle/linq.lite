@@ -9,6 +9,14 @@ internal static class OracleGateChecks
 {
     private const string NotRecorded = "not recorded";
 
+    public static void Require(IReadOnlyList<string> problems)
+    {
+        if (problems.Count > 0)
+        {
+            throw new ToolFailure(string.Join('\n', problems.Select(p => $"FAIL {p}")));
+        }
+    }
+
     public static IReadOnlyList<string> Files(OracleArtifactSet set)
     {
         return set.All.SelectMany(Files).ToList();
@@ -36,8 +44,12 @@ internal static class OracleGateChecks
 
     public static IReadOnlyList<string> Lines(OracleArtifactSet set)
     {
-        var records = OracleCounts.Records(CountsOf(set.JitOn));
-        return set.All
+        return Lines(set.All, OracleCounts.Records(CountsOf(set.JitOn)));
+    }
+
+    public static IReadOnlyList<string> Lines(IReadOnlyList<LoadedArtifact> artifacts, long records)
+    {
+        return artifacts
             .Select(a => (a.Slot, Lines: OracleCounts.Lines(a.PathOf(OracleArtifacts.Output))))
             .Where(o => o.Lines != records)
             .Select(o => $"{o.Slot}: the output holds {o.Lines} records, the generator printed {records}")
@@ -76,7 +88,7 @@ internal static class OracleGateChecks
         return string.Join("; ", values.Select(v => $"{v.Slot.Safe()}: {v.Value.Safe()}"));
     }
 
-    private static IEnumerable<string> Files(LoadedArtifact artifact)
+    public static IEnumerable<string> Files(LoadedArtifact artifact)
     {
         var required = OracleArtifacts.Required(artifact.Manifest.Identity.Kind);
         foreach (var name in required.Where(n => !artifact.Lists(n)))

@@ -10,5 +10,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\Emit\Emit.csproj" />
+    <ProjectReference Include="..\..\..\tools\Neemle.LinqLite.Tools\Neemle.LinqLite.Tools.csproj" />
   </ItemGroup>
 </Project>

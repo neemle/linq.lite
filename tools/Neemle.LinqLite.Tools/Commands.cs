@@ -17,6 +17,7 @@ internal static class Commands
         new TestGateCommand(),
         new ShardPlanCommand(),
         new PinsCommand(),
+        new OracleGateCommand(),
         new OraclePackCommand(),
         new OracleAotGateCommand(),
         new CodeScanSourcesCommand(),

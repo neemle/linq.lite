@@ -198,7 +198,8 @@
       "gen": {
         "type": "Project",
         "dependencies": {
-          "Emit": "[1.0.0, )"
+          "Emit": "[1.0.0, )",
+          "Neemle.LinqLite.Tools": "[1.0.0, )"
         }
       },
       "generator": {

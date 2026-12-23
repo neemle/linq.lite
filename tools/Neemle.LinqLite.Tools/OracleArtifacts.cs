@@ -22,8 +22,10 @@ internal static class OracleArtifacts
     public const string CountsFact = "counts";
     public const string IlFact = "il_warnings";
     public const string InfoFact = "info";
+    public const string ShardFact = "shard";
 
     public static readonly IReadOnlyList<string> Slots = [JitOn, AotOff, AotOn];
+    public static readonly IReadOnlyList<string> JitSlots = [JitOn];
 
     public static IReadOnlyList<string> Required(string kind)
     {

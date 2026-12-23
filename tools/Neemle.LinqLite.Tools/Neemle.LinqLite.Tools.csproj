@@ -9,5 +9,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <InternalsVisibleTo Include="Integration" />
+    <InternalsVisibleTo Include="Gen" />
   </ItemGroup>
 </Project>
