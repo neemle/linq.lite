@@ -60,7 +60,7 @@ public static class Emitter
 
     private static CsDocument Emit(IReadOnlyList<ChainPlan> sites, ChainShape shape, string scope)
     {
-        if (scope.Length == 0 || !scope.All(char.IsAsciiLetterOrDigit) || char.IsAsciiDigit(scope[0]))
+        if (!IsIdentifier(scope))
         {
             throw new ArgumentException("The scope of a document is one identifier.", nameof(scope));
         }
@@ -74,6 +74,11 @@ public static class Emitter
             ? Document(shape, [], scope)
             : throw new ArgumentException("A shape that keeps its slot in its type has one site.", nameof(sites));
     }
+
+    private static bool IsIdentifier(string scope) =>
+        scope.Length > 0
+        && char.IsAsciiLetter(scope[0])
+        && scope.All(letter => char.IsAsciiLetterOrDigit(letter) || letter == '_');
 
     private static ChainShape ShapeOf(ChainPlan plan)
     {

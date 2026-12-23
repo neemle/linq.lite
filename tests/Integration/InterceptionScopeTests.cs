@@ -1,4 +1,5 @@
 using LinqLite.Emit;
+using LinqLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -9,6 +10,24 @@ namespace LinqLite.Integration.Tests;
 public sealed class InterceptionScopeTests
 {
     private const string Usage = "[AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]";
+
+    private const string AliasLine =
+        "using InterceptsLocationAttribute = global::System.Runtime.CompilerServices.InterceptsLocationAttribute;";
+
+    private const string ImportsAndAlias = "    using global::System.Runtime.CompilerServices;\n    " + AliasLine;
+
+    private const string AttributeCopy = """
+        namespace System.Runtime.CompilerServices
+        {
+            [AttributeUsage(AttributeTargets.Method)]
+            sealed file class InterceptsLocationAttribute : Attribute
+            {
+                public InterceptsLocationAttribute(int version, string data)
+                {
+                }
+            }
+        }
+        """;
 
     private static readonly Dictionary<string, string> Forms = new()
     {
@@ -86,6 +105,42 @@ public sealed class InterceptionScopeTests
             Assert.Equal(LocationAttribute.Name, usings[^1].Alias!.Name.ToString());
             Assert.Contains("[InterceptsLocation(", source, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void EveryDocumentKeepsItsOwnAttributeCopyUnchangedAndTheAliasLineAfterTheFourImports()
+    {
+        var run = Harness.Generate([DocumentCorpus.Source]);
+
+        Assert.NotEmpty(run.Sources);
+        foreach (var source in run.Sources.Select(text => text.ReplaceLineEndings("\n")))
+        {
+            Assert.Contains(AttributeCopy, source, StringComparison.Ordinal);
+            Assert.Contains(ImportsAndAlias, source, StringComparison.Ordinal);
+            Assert.Equal(1, source.Split(AliasLine).Length - 1);
+        }
+    }
+
+    [Fact]
+    public void TwoDocumentsWhoseHintNamesCollideAreEmittedInTwoNamespacesAndCompileCleanly()
+    {
+        var plans = PlanCorpus.Of(DocumentCorpus.Source)
+            .Where(plan => Emitter.ShareKey(plan) is not null)
+            .DistinctBy(Emitter.ShareKey)
+            .Take(2)
+            .ToList();
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        var hints = plans.Select(_ => HintNames.For("one colliding key", taken)).ToList();
+
+        var documents = plans.Zip(hints, (plan, hint) => Emitter.Emit([plan], HintNames.Scope(hint)).Render()).ToList();
+        var run = Harness.Compiled([DocumentCorpus.Source, .. documents]);
+
+        Assert.Equal(2, documents.Count);
+        var scopes = documents.Select(text => Assert.Single(GeneratedDocuments.Namespaces(text))).ToList();
+        Assert.Equal(2, scopes.Distinct().Count());
+        Assert.EndsWith("_1", scopes[1], StringComparison.Ordinal);
+        Assert.Empty(Errors(run));
+        Assert.Equal(GeneratedShapes.Locations(documents).Length, Intercepting(run).Count);
     }
 
     private static List<IMethodSymbol> Intercepting(GeneratedRun run) =>

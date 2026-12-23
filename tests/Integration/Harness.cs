@@ -23,12 +23,6 @@ public sealed record HarnessResult(
 
 public sealed record CallSite(TextSpan Span, string Data);
 
-public sealed record GeneratedRun(
-    Compilation Output,
-    ImmutableArray<Diagnostic> DriverDiagnostics,
-    ImmutableArray<string> Sources,
-    ImmutableArray<string> Names);
-
 public sealed record ReportRun(HarnessResult Result, ImmutableArray<Diagnostic> Report);
 
 public sealed record IncrementalRun(GeneratorRunResult First, GeneratorRunResult Second)
@@ -69,6 +63,9 @@ public static class Harness
             [.. trees.Select(tree => tree.GetText().ToString())],
             [.. trees.Select(tree => Path.GetFileName(tree.FilePath))]);
     }
+
+    public static GeneratedRun Compiled(IReadOnlyList<string> sources) =>
+        new(Compile(sources, ParseOptions(Properties(null))), [], [], []);
 
     public static ImmutableArray<CallSite> CallSites(string source)
     {
