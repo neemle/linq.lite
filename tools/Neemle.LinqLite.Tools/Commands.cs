@@ -19,6 +19,9 @@ internal static class Commands
         new PinsCommand(),
         new OraclePackCommand(),
         new OracleAotGateCommand(),
+        new CodeScanSourcesCommand(),
+        new ComplexityCommand(),
+        new LayoutCommand(),
     ];
 
     public static int Run(string[] args)

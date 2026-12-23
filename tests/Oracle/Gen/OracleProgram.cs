@@ -39,10 +39,12 @@ public sealed record OracleProgram(
         var expected = ExpectedCount.From(set);
         if (chains.Count != expected)
         {
-            throw new InvalidOperationException("The walk wrote " + chains.Count + " chains but the unit table gives " + expected);
+            throw new InvalidOperationException("The walk wrote " + chains.Count + " chains but the unit table gives "
+                + expected);
         }
 
-        var duplicates = chains.GroupBy(chain => chain.Id).Where(group => group.Count() > 1).Select(group => group.Key).ToList();
+        var duplicates = chains.GroupBy(chain => chain.Id).Where(group => group.Count() > 1).Select(group => group.Key)
+            .ToList();
         if (duplicates.Count > 0)
         {
             throw new InvalidOperationException("Chain ids repeat: " + string.Join(", ", duplicates));
@@ -52,7 +54,8 @@ public sealed record OracleProgram(
         var uncovered = Coverage.Required(set).Where(branch => !reached.Contains(branch)).ToList();
         if (uncovered.Count > 0)
         {
-            throw new InvalidOperationException("Emitter branches no corpus entry reaches: " + string.Join("; ", uncovered));
+            throw new InvalidOperationException("Emitter branches no corpus entry reaches: "
+                + string.Join("; ", uncovered));
         }
     }
 

@@ -23,7 +23,8 @@ internal static class ChainClassifier
     }
 
     public static ChainReportEntry Query(QueryExpressionSyntax query) =>
-        new(ChainOutcome.Refused, RefusalReason.QuerySyntax, string.Empty, ReportSyntax.QueryName, SourcePlace.Of(query));
+        new(ChainOutcome.Refused, RefusalReason.QuerySyntax, string.Empty, ReportSyntax.QueryName,
+            SourcePlace.Of(query));
 
     private static ChainReportEntry Refused(RefusalReason reason, string link, string text, SourcePlace place) =>
         new(ChainOutcome.Refused, reason, link, text, place);

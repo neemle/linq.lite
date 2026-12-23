@@ -9,6 +9,8 @@ namespace LinqLite.Emit;
 
 internal static class TerminalBuilder
 {
+    public const string Link = "link";
+
     private const string Chain = "chain";
     private const string LevelName = "level";
 
@@ -46,12 +48,17 @@ internal static class TerminalBuilder
         { TerminalEmission.FusedToArray, ToArrayTerminal.Statements },
         { TerminalEmission.FusedMin, ExtremeTerminal.Statements },
         { TerminalEmission.FusedMax, ExtremeTerminal.Statements },
+        { TerminalEmission.FusedAggregate, FoldTerminal.Statements },
+        { TerminalEmission.FusedAggregateSeed, FoldTerminal.Statements },
+        { TerminalEmission.FusedAggregateSelector, FoldTerminal.Statements },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
         var terminal = shape.Plan.Terminal;
-        var method = Signature(type, shape, shape.TerminalMethod);
+        var method = EmptyArray.InInterceptor(shape)
+            ? Signature(type, shape, shape.TerminalMethod, shape.Carrier)
+            : Signature(type, shape, shape.TerminalMethod);
         method = shape.PerSite
             ? method.Attribute(LocationAttribute.Usage(terminal.Location)).Attribute(SiteBuilder.Inlined())
             : method.Generic(ChainShape.SiteTag)
@@ -65,21 +72,7 @@ internal static class TerminalBuilder
         var arrays = EmptyArray.Applies(shape);
         if (shape.ThroughInterface)
         {
-            var type = TerminalInterface.Type(shape);
-            var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name)).ToArray();
-            if (!arrays)
-            {
-                var through = NodeFactory.Cast(type, source).Member(TerminalInterface.Method(shape));
-                return [Cs.Return(through.Call(arguments))];
-            }
-
-            var fused = Cs.Id("fused");
-            return
-            [
-                Cs.Local(Cs.Nullable(type), "fused", NodeFactory.As(type, source)),
-                EmptyArray.Terminal(shape, fused),
-                Cs.Return(fused.Member(TerminalInterface.Method(shape)).Call(arguments)),
-            ];
+            return InterfaceCall.Statements(shape, source);
         }
 
         if (!arrays)
@@ -87,10 +80,15 @@ internal static class TerminalBuilder
             return Statements(shape, NodeFactory.Cast(shape.Carrier, NodeFactory.NullForgiving(source)));
         }
 
-        var link = Cs.Id("link");
+        var link = Cs.Id(Link);
+        if (EmptyArray.InInterceptor(shape))
+        {
+            return Statements(shape, link);
+        }
+
         return
         [
-            Cs.Local(Cs.Nullable(shape.Carrier), "link", NodeFactory.As(shape.Carrier, source)),
+            Cs.Local(Cs.Nullable(shape.Carrier), Link, NodeFactory.As(shape.Carrier, source)),
             EmptyArray.Terminal(shape, link),
             .. Statements(shape, link),
         ];
@@ -99,12 +97,14 @@ internal static class TerminalBuilder
     public static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
         TypeBuilder<FileBuilder> type,
         ChainShape shape,
-        string name)
+        string name,
+        CsType? carrier = null)
     {
-        var terminal = shape.Plan.Terminal;
-        var method = type
-            .Method(TypeText.Parse(terminal.ResultType), name).Public().Static()
-            .Parameter(shape.TerminalSequence, "source", "this");
+        var terminal = shape.Signature;
+        var method = type.Method(TypeText.Parse(terminal.ResultType), name).Public().Static();
+        method = carrier is null
+            ? method.Parameter(shape.TerminalSequence, "source", "this")
+            : method.Parameter(carrier, Link);
         foreach (var argument in terminal.Arguments)
         {
             method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);

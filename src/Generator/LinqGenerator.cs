@@ -16,7 +16,8 @@ public sealed class LinqGenerator : IIncrementalGenerator
             .Collect()
             .Select(static (all, _) => new EquatableArray<ChainPlan>(all))
             .WithTrackingName(TrackingNames.Collected);
-        var settings = context.AnalyzerConfigOptionsProvider.Select(GeneratorSettings.From).WithTrackingName(TrackingNames.Settings);
+        var settings = context.AnalyzerConfigOptionsProvider.Select(GeneratorSettings.From)
+            .WithTrackingName(TrackingNames.Settings);
         var active = plans
             .Combine(settings)
             .Select(static (pair, _) => pair.Right.Active ? pair.Left : default)

@@ -76,7 +76,8 @@ internal static class ChainWalk
         }
     }
 
-    private static string Id(UnitState state, Enum step, CorpusEntry entry) => state.Name + "." + step + "." + entry.Name;
+    private static string Id(UnitState state, Enum step, CorpusEntry entry) =>
+        state.Name + "." + step + "." + entry.Name;
 
     private static string FamilyId(ChainFamily family, Shape shape, CorpusEntry entry) =>
         family + "." + shape.Root + "." + shape.IdText + "." + entry.Name;

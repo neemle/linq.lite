@@ -10,6 +10,7 @@ internal sealed class TypeText
 {
     private readonly string _text;
     private readonly bool _runTime;
+    private readonly List<string> _names = [];
     private int _position;
     private bool _failed;
 
@@ -24,6 +25,13 @@ internal sealed class TypeText
     public static CsType RunTimeType(string text) => TryParse(text, true) ?? throw NotUnderstood(text);
 
     public static bool IsUnderstood(string text) => TryParse(text, false) is not null;
+
+    public static IReadOnlyList<string> Names(string text)
+    {
+        var parser = new TypeText(text, false);
+        parser.ReadType();
+        return parser._names;
+    }
 
     private static ArgumentException NotUnderstood(string text) =>
         new("The type text '" + text + "' is not understood.");
@@ -105,6 +113,7 @@ internal sealed class TypeText
             return Cs.Type("_");
         }
 
+        _names.Add(name);
         SkipSpaces();
         if (!Accept('<'))
         {
@@ -125,7 +134,8 @@ internal sealed class TypeText
     {
         var start = _position;
         ReadSegment();
-        if (_text.AsSpan(start).StartsWith("global::", StringComparison.Ordinal) && _position - start == "global".Length)
+        if (_text.AsSpan(start).StartsWith("global::", StringComparison.Ordinal)
+            && _position - start == "global".Length)
         {
             _position += 2;
             ReadSegment();

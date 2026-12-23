@@ -33,15 +33,18 @@ for f in jit aot; do
   grep -Ev '^(gcmode|context) ' "$work/$f.err" > "$work/$f.lines" || true
 done
 split() {
-  [ "$(wc -l < "$work/$1.lines" | tr -d ' ')" -eq $((2 * n)) ] || { echo "$1: expected $((2 * n)) measure lines" >&2; exit 1; }
+  [ "$(wc -l < "$work/$1.lines" | tr -d ' ')" -eq $((2 * n)) ] ||
+    { echo "$1: expected $((2 * n)) measure lines" >&2; exit 1; }
   head -n "$n" "$work/$1.lines" > "$work/$1-off"
   tail -n "$n" "$work/$1.lines" > "$work/$1-on"
-  for m in off on; do cut -d' ' -f1 "$work/$1-$m" | cmp - "$work/names" || { echo "$1 $m: scenarios differ from expected.txt" >&2; exit 1; }; done
+  for m in off on; do cut -d' ' -f1 "$work/$1-$m" | cmp - "$work/names" ||
+    { echo "$1 $m: scenarios differ from expected.txt" >&2; exit 1; }; done
 }
 split jit
 split aot
 col() { cut -d' ' -f"$2" "$work/$1"; }
-paste -d' ' "$work/names" <(col jit-on 3) <(col jit-off 2) <(col jit-on 2) <(col aot-off 2) <(col aot-on 2) > "$work/all"
+paste -d' ' "$work/names" <(col jit-on 3) <(col jit-off 2) <(col jit-on 2) <(col aot-off 2) <(col aot-on 2) \
+  > "$work/all"
 {
   echo "### $channel: bytes per call (JIT untiered, static NativeAOT size-optimised, concurrent GC off)"
   echo
@@ -49,7 +52,8 @@ paste -d' ' "$work/names" <(col jit-on 3) <(col jit-off 2) <(col jit-on 2) <(col
   echo "|---|---|---|---|---|---|"
   sed 's/ / | /g; s/^/| /; s/$/ |/' "$work/all"
   echo
-  echo "NativeAOT binary bytes off/on: $(awk '$1 == "verified" && $2 ~ /-aot$/ { print $3 }' "$work/verified" | paste -s -d/ -)"
+  echo "NativeAOT binary bytes off/on:" \
+    "$(awk '$1 == "verified" && $2 ~ /-aot$/ { print $3 }' "$work/verified" | paste -s -d/ -)"
   echo
   echo "<details><summary>GC mode of each run, and a context line (counters only) for each scenario" \
     "whose worst call allocated</summary>"

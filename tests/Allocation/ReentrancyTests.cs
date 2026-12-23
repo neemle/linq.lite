@@ -4,7 +4,9 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ReentrancyTests
 {
-    private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\nusing System.Threading;\nusing System.Threading.Tasks;\n\n";
+    private const string Header =
+        "using System;\nusing System.Collections.Generic;\nusing System.Linq;\nusing System.Threading;\nusing "
+            + "System.Threading.Tasks;\n\n";
 
     [Fact]
     public void SameSiteRecursionThroughTheLambdaBody()
@@ -19,7 +21,8 @@ public sealed class ReentrancyTests
                 public static int Run(int[] a, int depth) =>
                     depth == 0
                         ? a.Length
-                        : a.Where(x => { Console.WriteLine("p" + depth + ":" + x); return x <= Run(a, depth - 1); }).Select(x => x * depth).Sum();
+                        : a.Where(x => { Console.WriteLine("p" + depth + ":" + x); return x <= Run(a, depth - 1); })
+                            .Select(x => x * depth).Sum();
             }
             """;
 
@@ -61,11 +64,14 @@ public sealed class ReentrancyTests
 
             static class Rec
             {
-                public static int Run(int[] a, int depth) => a.Where(Gate(a, depth - 1)).Select(Map(a, depth - 1)).Sum();
+                public static int Run(int[] a, int depth) =>
+                    a.Where(Gate(a, depth - 1)).Select(Map(a, depth - 1)).Sum();
 
-                private static Func<int, bool> Gate(int[] a, int depth) => depth < 0 ? (x => true) : (x => x <= a.Length - Run(a, depth - 1) % 2);
+                private static Func<int, bool> Gate(int[] a, int depth) =>
+                    depth < 0 ? (x => true) : (x => x <= a.Length - Run(a, depth - 1) % 2);
 
-                private static Func<int, int> Map(int[] a, int depth) => depth < 0 ? (x => x) : (x => x + Run(a, depth - 1) % 3);
+                private static Func<int, int> Map(int[] a, int depth) =>
+                    depth < 0 ? (x => x) : (x => x + Run(a, depth - 1) % 3);
             }
             """;
 
@@ -77,7 +83,8 @@ public sealed class ReentrancyTests
     {
         var source = Header + """
             int[] a = { 1, 2, 3, 4, 5 };
-            Console.WriteLine(a.Where(x => a.Where(y => y < x).Select(y => y * 2).Sum() > 2).Select(x => a.Where(y => y > x).Count()).Sum());
+            Console.WriteLine(a.Where(x => a.Where(y => y < x).Select(y => y * 2).Sum() > 2)
+                .Select(x => a.Where(y => y > x).Count()).Sum());
             """;
 
         var result = Parity.Intercepted(source);
@@ -91,7 +98,8 @@ public sealed class ReentrancyTests
         var source = Header + """
             var ids = new HashSet<int>();
             var total = 0;
-            foreach (var n in await Task.WhenAll(Enumerable.Range(0, 24).Select(i => Task.Run(() => Flow.Run(new[] { 1, 2, 3, 4, 5, 6 }, i)))))
+            foreach (var n in await Task.WhenAll(
+                Enumerable.Range(0, 24).Select(i => Task.Run(() => Flow.Run(new[] { 1, 2, 3, 4, 5, 6 }, i)))))
             {
                 total += n;
             }
@@ -100,7 +108,8 @@ public sealed class ReentrancyTests
 
             static class Flow
             {
-                public static async Task<int> Run(int[] a, int i) => a.Where(x => x > 1).Where(await Limit(i % 5)).Select(x => x + i).Sum();
+                public static async Task<int> Run(int[] a, int i) =>
+                    a.Where(x => x > 1).Where(await Limit(i % 5)).Select(x => x + i).Sum();
 
                 private static async Task<Func<int, bool>> Limit(int limit)
                 {
@@ -118,7 +127,8 @@ public sealed class ReentrancyTests
     {
         var source = Header + """
             int[] a = { 1, 2, 3, 4, 5 };
-            Console.WriteLine(a.Where(x => x > 1).Select(x => x * 2).Sum() + a.Where(x => x > 1).Select(x => x * 2).Sum());
+            Console.WriteLine(a.Where(x => x > 1).Select(x => x * 2).Sum()
+                + a.Where(x => x > 1).Select(x => x * 2).Sum());
             Console.WriteLine(a.Where(x => x > a.Where(y => y > 2).Count()).Count());
             for (var i = 0; i < 3; i++)
             {

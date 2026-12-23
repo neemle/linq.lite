@@ -6,7 +6,8 @@ public sealed class ListWalkReleaseTests
 {
     private const string Where = ".Select(x => H.Same(x)).Where(x => H.Change(x)).ToList()";
 
-    private const string WhereSelect = ".Select(x => H.Same(x)).Where(x => H.Change(x)).Select(x => H.Same(x)).ToList()";
+    private const string WhereSelect =
+        ".Select(x => H.Same(x)).Where(x => H.Change(x)).Select(x => H.Same(x)).ToList()";
 
     private const string Runtime = """
         sealed record Item(string Name);

@@ -12,6 +12,8 @@ internal static class ArgumentSweep
 
     private const int Absent = 1_000_003;
 
+    private const string NoElement = "100";
+
     private static readonly string[] Indexes =
         ["int.MinValue", "-1", "0", "1", "2", "3", "4", "5", "int.MaxValue"];
 
@@ -19,8 +21,12 @@ internal static class ArgumentSweep
 
     private static readonly Func<int, int>[] Selectors = [x => unchecked(x * 2), x => unchecked(x - 1), x => x + 10];
 
-    public static bool Applies(TerminalKind kind) =>
-        TerminalForms.Argument(kind) is TerminalArgumentForm.Index or TerminalArgumentForm.Value;
+    public static bool Applies(TerminalKind kind) => TerminalForms.Argument(kind)
+        is TerminalArgumentForm.Index or TerminalArgumentForm.Value
+        or TerminalArgumentForm.SeededFold or TerminalArgumentForm.SelectedFold;
+
+    public static bool Sweeps(ChainSpec chain) =>
+        Applies(chain.Terminal) || ArgumentSlots.Of(chain.Shape).Count > 0;
 
     public static string Declaration(ChainSpec chain) => Applies(chain.Terminal)
         ? "        " + ArgumentType(chain.Shape) + " " + Name + " = " + Fixed(chain.Shape) + ";\n"
@@ -28,13 +34,15 @@ internal static class ArgumentSweep
 
     public static string Fixed(Shape shape) => TerminalForms.Argument(shape.Terminal) == TerminalArgumentForm.Index
         ? "0"
+        : TerminalForms.Folds(shape.Terminal) ? FoldShapes.Accumulator(shape).Make(NoElement)
         : shape.At(shape.Operators.Count).Make("0");
 
     public static string Statements(string id, ChainSpec chain, string expression)
     {
+        var counted = ArgumentSlots.Of(chain.Shape).Count > 0;
         var text = new StringBuilder("            var outcomes = new List<string>();\n");
-        text.Append("            foreach (var " + Name + " in new " + ArgumentType(chain.Shape) + "[] { ");
-        text.Append(string.Join(", ", Arguments(chain))).Append(" })\n            {\n");
+        text.Append(Loops(chain, counted)).Append("            {\n");
+        text.Append(counted ? "                Trace.Rearm();\n" : string.Empty);
         text.Append("                " + Boundary + "\n                try\n                {\n");
         text.Append("                    var result = " + expression + ";\n");
         text.Append("                    outcomes.Add(Trace.Show(result) + Trace.Guard(source, result, before));\n");
@@ -44,7 +52,15 @@ internal static class ArgumentSweep
     }
 
     public static IReadOnlyList<string> Arguments(ChainSpec chain) =>
-        TerminalForms.Argument(chain.Terminal) == TerminalArgumentForm.Index ? Indexes : Values(chain);
+        TerminalForms.Argument(chain.Terminal) == TerminalArgumentForm.Index ? Indexes
+        : TerminalForms.Folds(chain.Terminal) ? Seeds(chain.Shape)
+        : Values(chain);
+
+    private static string[] Seeds(Shape shape)
+    {
+        var domain = FoldShapes.Accumulator(shape);
+        return [domain.Make("0"), domain.Make(NoElement)];
+    }
 
     public static IReadOnlyList<int> Results(ChainSpec chain)
     {
@@ -55,17 +71,34 @@ internal static class ArgumentSweep
         {
             var occurrence = seen.GetValueOrDefault(op);
             seen[op] = occurrence + 1;
-            current = op == OperatorKind.Where
-                ? [.. current.Where(x => accepts || Predicates[occurrence % Predicates.Length](x))]
-                : [.. current.Select(Selectors[occurrence % Selectors.Length])];
+            current = op switch
+            {
+                OperatorKind.Where => [.. current.Where(x => accepts || Predicates[occurrence % Predicates.Length](x))],
+                OperatorKind.Select => [.. current.Select(Selectors[occurrence % Selectors.Length])],
+                _ => current,
+            };
         }
 
         return current;
     }
 
+    private static string Loops(ChainSpec chain, bool counted)
+    {
+        var counts = counted ? "            foreach (var counts in row.Counts!)\n" : string.Empty;
+        if (!Applies(chain.Terminal))
+        {
+            return counts;
+        }
+
+        var values = string.Join(", ", Arguments(chain));
+        return counts + "            foreach (var " + Name + " in new " + ArgumentType(chain.Shape)
+            + "[] { " + values + " })\n";
+    }
+
     private static string ArgumentType(Shape shape) =>
         TerminalForms.Argument(shape.Terminal) == TerminalArgumentForm.Index
             ? "int"
+            : TerminalForms.Folds(shape.Terminal) ? FoldShapes.Accumulator(shape).Type
             : shape.At(shape.Operators.Count).Type;
 
     private static List<string> Values(ChainSpec chain)

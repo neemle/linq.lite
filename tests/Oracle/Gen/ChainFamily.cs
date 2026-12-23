@@ -14,4 +14,5 @@ internal enum ChainFamily
     Nested,
     Recursive,
     Configuring,
+    CountRefusals,
 }

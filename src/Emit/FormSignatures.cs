@@ -1,0 +1,43 @@
+using System;
+using System.Collections.Generic;
+using Argument = (string Name, System.Func<string, string, string, string> Type, bool Checked);
+
+namespace LinqLite.Emit;
+
+public static class FormSignatures
+{
+    public const string Accumulated = "TAccumulate";
+
+    public const string Selected = "TResult";
+
+    private static readonly Argument Seed = ("seed", (_, accumulated, _) => accumulated, false);
+
+    private static readonly Argument Accumulating =
+        ("func", (last, accumulated, _) => Func(accumulated, last, accumulated), true);
+
+    private static readonly Dictionary<TerminalArgumentForm, FormSignature> Rows = new()
+    {
+        { TerminalArgumentForm.None, Plain() },
+        { TerminalArgumentForm.Predicate, Plain(("predicate", (last, _, _) => Func(last, "bool"), true)) },
+        { TerminalArgumentForm.Index, Plain(("index", (_, _, _) => "int", false)) },
+        { TerminalArgumentForm.Value, Plain(("value", (last, _, _) => last, false)) },
+        { TerminalArgumentForm.Fold, Plain(("func", (last, _, _) => Func(last, last, last), true)) },
+        { TerminalArgumentForm.SeededFold, new FormSignature([Seed, Accumulating], [Accumulated]) },
+        {
+            TerminalArgumentForm.SelectedFold,
+            new FormSignature(
+                [
+                    Seed,
+                    Accumulating,
+                    ("resultSelector", (_, accumulated, selected) => Func(accumulated, selected), true),
+                ],
+                [Accumulated, Selected])
+        },
+    };
+
+    public static FormSignature Of(TerminalArgumentForm form) => Rows[form];
+
+    internal static string Func(params string[] types) => "global::System.Func<" + string.Join(", ", types) + ">";
+
+    private static FormSignature Plain(params Argument[] arguments) => new(arguments, []);
+}

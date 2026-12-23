@@ -125,15 +125,6 @@ public sealed class ElementTerminalAllocationTests
         bool generic,
         string element)
     {
-        var type = generic ? "T" : element;
-        var root = overList ? "List<" + type + ">" : type + "[]";
-        var parameters = root + " a, Func<" + type + ", bool> p, Func<" + type + ", " + type + "> f, " + type
-            + " value";
-        var argument = form.Method == "Contains" ? "value" : form.Argument;
-        var orDefault = generic && form.Method.EndsWith("OrDefault", StringComparison.Ordinal);
-        var result = form.Boolean ? "bool" : orDefault ? "T?" : type;
-        var member = "static " + result + " One" + (generic ? "<T>" : string.Empty) + "(" + parameters + ") => "
-            + chain + "." + form.Method + "(" + argument + ");";
         var values = element == "int" ? "1, 2, 3, 4, 5, 6" : "new(1), new(2), new(3), new(4), new(5), new(6)";
         var items = (overList ? "new() { " : "new " + element + "[] { ") + values + " }";
         return Program
@@ -143,7 +134,25 @@ public sealed class ElementTerminalAllocationTests
             .Replace("@ITEMS@", items)
             .Replace("@WANTED@", element == "int" ? "6" : "new(6)")
             .Replace("@ROUND@", Round(element, form.Boolean))
-            .Replace("@MEMBER@", member);
+            .Replace("@MEMBER@", Member(chain, form, overList, generic, element));
+    }
+
+    private static string Member(
+        string chain,
+        (string Method, string Argument, bool Boolean) form,
+        bool overList,
+        bool generic,
+        string element)
+    {
+        var type = generic ? "T" : element;
+        var root = overList ? "List<" + type + ">" : type + "[]";
+        var parameters = root + " a, Func<" + type + ", bool> p, Func<" + type + ", " + type + "> f, " + type
+            + " value";
+        var argument = form.Method == "Contains" ? "value" : form.Argument;
+        var orDefault = generic && form.Method.EndsWith("OrDefault", StringComparison.Ordinal);
+        var result = form.Boolean ? "bool" : orDefault ? "T?" : type;
+        return "static " + result + " One" + (generic ? "<T>" : string.Empty) + "(" + parameters + ") => "
+            + chain + "." + form.Method + "(" + argument + ");";
     }
 
     private static string Round(string element, bool boolean)

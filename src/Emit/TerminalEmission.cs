@@ -34,4 +34,7 @@ public enum TerminalEmission
     FusedToArray,
     FusedMin,
     FusedMax,
+    FusedAggregate,
+    FusedAggregateSeed,
+    FusedAggregateSelector,
 }

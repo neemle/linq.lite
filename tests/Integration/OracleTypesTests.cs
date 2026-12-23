@@ -45,10 +45,13 @@ public sealed class OracleTypesTests
     public void ANullElementTravelsThroughWhereSelectAndToListForTheReferenceAndTheNullableTypes()
     {
         Assert.Equal(
-            "Typed.List.string-string.Select.ToList.n5\t[\"s6\",\"s-4\",\"s14\",null,\"s10\"]\tSelect0(\"s3\") Select0(\"s-2\") Select0(\"s7\") Select0(null) Select0(\"s5\")",
+            "Typed.List.string-string.Select.ToList.n5\t[\"s6\",\"s-4\",\"s14\",null,\"s10\"]\tSelect0(\"s3\") "
+                + "Select0(\"s-2\") Select0(\"s7\") Select0(null) Select0(\"s5\")",
             OracleRecords.Off["Typed.List.string-string.Select.ToList.n5"]);
-        Assert.Contains("null", OracleRecords.Off["Typed.Array.nullable-nullable.Select.ToList.n5"].Split('\t')[1], StringComparison.Ordinal);
-        Assert.Contains("null", OracleRecords.Off["Typed.Array.Box-Box.Select.ToList.n5"].Split('\t')[1], StringComparison.Ordinal);
+        Assert.Contains("null", OracleRecords.Off["Typed.Array.nullable-nullable.Select.ToList.n5"].Split('\t')[1],
+            StringComparison.Ordinal);
+        Assert.Contains("null", OracleRecords.Off["Typed.Array.Box-Box.Select.ToList.n5"].Split('\t')[1],
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -77,7 +80,8 @@ public sealed class OracleTypesTests
         Assert.Contains(ids, parts => parts[2] == "int-string");
         Assert.Contains(ids, parts => parts[2] == "string-Box");
         Assert.Contains(ids, parts => parts[2] == "Tracked-int");
-        Assert.All(ids.Where(parts => parts[^2] == "Sum"), parts => Assert.EndsWith("-int", parts[2], StringComparison.Ordinal));
+        Assert.All(ids.Where(parts => parts[^2] == "Sum"),
+            parts => Assert.EndsWith("-int", parts[2], StringComparison.Ordinal));
         Assert.Contains("Cycle.Array.int-string.Select.ToList.n5", OracleRecords.Off.Keys);
     }
 
@@ -86,11 +90,14 @@ public sealed class OracleTypesTests
     {
         var overflow = new[] { "overflow", "overflowSelect", "overflowTail", "overflowSelectTail" };
 
-        Assert.DoesNotContain(Ids("Typed"), id => overflow.Any(name => id.EndsWith("." + name, StringComparison.Ordinal)));
-        Assert.DoesNotContain(Ids("Cycle"), id => overflow.Any(name => id.EndsWith("." + name, StringComparison.Ordinal)));
+        Assert.DoesNotContain(Ids("Typed"), id =>
+            overflow.Any(name => id.EndsWith("." + name, StringComparison.Ordinal)));
+        Assert.DoesNotContain(Ids("Cycle"), id =>
+            overflow.Any(name => id.EndsWith("." + name, StringComparison.Ordinal)));
         Assert.DoesNotContain(
             Coverage.Uncovered(overflow),
-            branch => branch.StartsWith("Typed ", StringComparison.Ordinal) || branch.StartsWith("Cycle ", StringComparison.Ordinal));
+            branch => branch.StartsWith("Typed ", StringComparison.Ordinal)
+                || branch.StartsWith("Cycle ", StringComparison.Ordinal));
     }
 
     [Fact]

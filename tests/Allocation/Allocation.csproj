@@ -36,6 +36,14 @@
     <Compile Include="..\Integration\ReportReader.cs" Link="Shared\ReportReader.cs" />
     <Compile Include="..\Integration\ConsumerBuild.cs" Link="Shared\ConsumerBuild.cs" />
     <Compile Include="..\Integration\RepoRoot.cs" Link="Shared\RepoRoot.cs" />
+    <Compile Include="..\Integration\HarnessResult.cs" Link="Shared\HarnessResult.cs" />
+    <Compile Include="..\Integration\CallSite.cs" Link="Shared\CallSite.cs" />
+    <Compile Include="..\Integration\ReportRun.cs" Link="Shared\ReportRun.cs" />
+    <Compile Include="..\Integration\IncrementalRun.cs" Link="Shared\IncrementalRun.cs" />
+    <Compile Include="..\Integration\ProgramRun.cs" Link="Shared\ProgramRun.cs" />
+    <Compile Include="..\Integration\ProgramFailure.cs" Link="Shared\ProgramFailure.cs" />
+    <Compile Include="..\Integration\ReportItem.cs" Link="Shared\ReportItem.cs" />
+    <Compile Include="..\Integration\ConsumerResult.cs" Link="Shared\ConsumerResult.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Generator\Generator.csproj" />

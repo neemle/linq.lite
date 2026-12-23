@@ -57,9 +57,9 @@ internal static class RequiredBranches
             branches.Add(Branches.NullAt(shape.Root, op, shape.Operators.ToList().LastIndexOf(op)));
         }
 
-        if (TerminalForms.TakesPredicate(shape.Terminal))
+        foreach (var argument in Branches.Checked(shape.Terminal))
         {
-            branches.Add(Branches.NullTerminal(shape.Root, shape.Terminal, shape.Operators.Count));
+            branches.Add(Branches.NullTerminal(shape.Root, shape.Terminal, shape.Operators.Count, argument));
         }
     }
 
@@ -87,9 +87,9 @@ internal static class RequiredBranches
                 branches.Add(Branches.TableOverflowTail(state));
             }
 
-            if (TerminalForms.TakesPredicate(terminal))
+            foreach (var argument in Branches.Checked(terminal))
             {
-                branches.Add(Branches.TableNullTerminal(state, terminal));
+                branches.Add(Branches.TableNullTerminal(state, terminal, argument));
             }
         }
     }

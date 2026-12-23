@@ -106,7 +106,8 @@ public sealed class OracleExceptionTests
         Assert.Contains("ListWhereSelect.Sum" + After, required);
         Assert.Contains("Length4 chain Where.Where.Select.Select.Sum of the Array root" + After, required);
         Assert.Contains("Nested chain Select.Sum around Where.Select.ToList of the List root" + After, required);
-        Assert.DoesNotContain(required, branch => branch.StartsWith("Cycle ", StringComparison.Ordinal) && branch.EndsWith(After, StringComparison.Ordinal));
+        Assert.DoesNotContain(required, branch => branch.StartsWith("Cycle ", StringComparison.Ordinal)
+            && branch.EndsWith(After, StringComparison.Ordinal));
         Assert.Contains("ArrayWhere.Sum" + After, dropped);
         Assert.Contains("Length4 chain Where.Where.Select.Select.Sum of the Array root" + After, dropped);
         Assert.DoesNotContain("ArrayWhere.Sum" + After, Coverage.Uncovered(["overflowTail"]));
@@ -118,13 +119,16 @@ public sealed class OracleExceptionTests
         var failures = Records.Value.Values.Where(record => record.Split('\t')[1].StartsWith('!')).ToList();
 
         Assert.NotEmpty(failures);
-        Assert.All(failures, record => Assert.Matches(@"^[^\t]+\t![A-Za-z.]+(\([A-Za-z]+\))?(\|[^\t]*)?\t[^\t]*$", record));
+        Assert.All(failures, record => Assert.Matches(@"^[^\t]+\t![A-Za-z.]+(\([A-Za-z]+\))?(\|[^\t]*)?\t[^\t]*$",
+            record));
     }
 
     [Fact]
     public void NoRecordOfTheReferenceFlagsAnAliasedResultOrAChangedSource()
     {
-        Assert.DoesNotContain(Records.Value.Values, record => record.Contains("!aliased", StringComparison.Ordinal) || record.Contains("!source-changed", StringComparison.Ordinal));
+        Assert.DoesNotContain(Records.Value.Values,
+            record => record.Contains("!aliased", StringComparison.Ordinal)
+                || record.Contains("!source-changed", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -132,14 +136,17 @@ public sealed class OracleExceptionTests
     {
         var suffixes = Records.Value.Keys.Select(id => id.Split('.').Last()).Distinct().ToList();
         var overflow = new[] { "overflow", "overflowSelect", "overflowTail", "overflowSelectTail" };
-        var typed = Records.Value.Keys.Count(id => id.StartsWith("Typed.", StringComparison.Ordinal) || id.StartsWith("Cycle.", StringComparison.Ordinal));
+        var typed = Records.Value.Keys.Count(id => id.StartsWith("Typed.", StringComparison.Ordinal)
+            || id.StartsWith("Cycle.", StringComparison.Ordinal));
 
         Assert.Equal(Corpus.EntryCount, suffixes.Count);
         var others = (Records.Value.Count - typed) / Corpus.EntryCount;
         var typedShapes = typed / (Corpus.EntryCount - overflow.Length);
 
         Assert.Equal(Records.Value.Count, (others * Corpus.EntryCount) + typed);
-        Assert.All(suffixes.Except(overflow), suffix => Assert.Equal(others + typedShapes, Records.Value.Keys.Count(id => id.EndsWith("." + suffix, StringComparison.Ordinal))));
-        Assert.All(overflow, suffix => Assert.Equal(others, Records.Value.Keys.Count(id => id.EndsWith("." + suffix, StringComparison.Ordinal))));
+        Assert.All(suffixes.Except(overflow), suffix => Assert.Equal(others + typedShapes,
+            Records.Value.Keys.Count(id => id.EndsWith("." + suffix, StringComparison.Ordinal))));
+        Assert.All(overflow, suffix => Assert.Equal(others,
+            Records.Value.Keys.Count(id => id.EndsWith("." + suffix, StringComparison.Ordinal))));
     }
 }

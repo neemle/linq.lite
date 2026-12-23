@@ -6,13 +6,17 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ReportPipelineTests
 {
-    private const string Chains = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\nint[] a = { 1, 2, 3 };\nIEnumerable<int> e = a;\nConsole.WriteLine(a.Where(x => x > 1).Select(x => x * 2).Sum());\nConsole.WriteLine(e.Where(x => x > 1).Count());\n";
+    private const string Chains =
+        "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\nint[] a = { 1, 2, 3 "
+            + "};\nIEnumerable<int> e = a;\nConsole.WriteLine(a.Where(x => x > 1).Select(x => x * "
+            + "2).Sum());\nConsole.WriteLine(e.Where(x => x > 1).Count());\n";
 
     private const string SourceOutput = "SourceOutput";
 
     private const string Other = "class Other { public int Value = 1; }\n";
 
-    private static readonly string[] Steps = [ReportTrackingNames.Entries, ReportTrackingNames.Collected, ReportTrackingNames.Active];
+    private static readonly string[] Steps = [ReportTrackingNames.Entries, ReportTrackingNames.Collected,
+        ReportTrackingNames.Active];
 
     [Fact]
     public void EditToAnUnrelatedFileLeavesEveryReportStepCachedOrUnchanged()
@@ -22,7 +26,9 @@ public sealed class ReportPipelineTests
         foreach (var step in Steps.Append(SourceOutput))
         {
             Assert.NotEmpty(run.Reasons(step));
-            Assert.All(run.Reasons(step), reason => Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, step + ": " + reason));
+            Assert.All(run.Reasons(step), reason =>
+                Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged,
+                    step + ": " + reason));
         }
     }
 
@@ -38,8 +44,10 @@ public sealed class ReportPipelineTests
     [Fact]
     public void ReportEntriesAreValueEquatableAndTheSameAcrossRuns()
     {
-        var one = Harness.RerunReport([Chains], [Chains]).Values(ReportTrackingNames.Entries).OfType<ChainReportEntry>().ToList();
-        var two = Harness.RerunReport([Chains], [Chains]).Values(ReportTrackingNames.Entries).OfType<ChainReportEntry>().ToList();
+        var one = Harness.RerunReport([Chains], [Chains]).Values(ReportTrackingNames.Entries).OfType<ChainReportEntry>()
+            .ToList();
+        var two = Harness.RerunReport([Chains], [Chains]).Values(ReportTrackingNames.Entries).OfType<ChainReportEntry>()
+            .ToList();
 
         Assert.NotEmpty(one);
         Assert.Equal(one, two);

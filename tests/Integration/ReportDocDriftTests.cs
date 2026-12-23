@@ -35,7 +35,8 @@ public sealed class ReportDocDriftTests
     [Fact]
     public void DescriptorsAreInfoAndDisabledByDefault()
     {
-        foreach (var descriptor in new[] { ReportDescriptors.Intercepted, ReportDescriptors.Refused, ReportDescriptors.Summary })
+        foreach (var descriptor in new[] { ReportDescriptors.Intercepted, ReportDescriptors.Refused,
+            ReportDescriptors.Summary })
         {
             Assert.Equal(DiagnosticSeverity.Info, descriptor.DefaultSeverity);
             Assert.False(descriptor.IsEnabledByDefault);

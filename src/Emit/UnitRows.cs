@@ -35,6 +35,9 @@ internal static class UnitRows
         { TerminalKind.ToArray, TerminalEmission.FusedToArray },
         { TerminalKind.Min, TerminalEmission.FusedMin },
         { TerminalKind.Max, TerminalEmission.FusedMax },
+        { TerminalKind.Aggregate, TerminalEmission.FusedAggregate },
+        { TerminalKind.AggregateSeed, TerminalEmission.FusedAggregateSeed },
+        { TerminalKind.AggregateSelector, TerminalEmission.FusedAggregateSelector },
     };
 
     private static readonly Dictionary<TerminalKind, TerminalEmission> FusedSelect = new(Fused)
@@ -79,6 +82,9 @@ internal static class UnitRows
         { TerminalKind.ToArray, WalkForm.Span },
         { TerminalKind.Min, WalkForm.Enumerator },
         { TerminalKind.Max, WalkForm.Enumerator },
+        { TerminalKind.Aggregate, WalkForm.Enumerator },
+        { TerminalKind.AggregateSeed, WalkForm.Enumerator },
+        { TerminalKind.AggregateSelector, WalkForm.Enumerator },
     };
 
     private static readonly Dictionary<TerminalKind, WalkForm> WhereSelectWalks = new(WhereWalks)
@@ -113,6 +119,9 @@ internal static class UnitRows
         { TerminalKind.ToArray, WalkForm.Span },
         { TerminalKind.Min, WalkForm.Enumerator },
         { TerminalKind.Max, WalkForm.Enumerator },
+        { TerminalKind.Aggregate, WalkForm.Enumerator },
+        { TerminalKind.AggregateSeed, WalkForm.Enumerator },
+        { TerminalKind.AggregateSelector, WalkForm.Enumerator },
     };
 
     private static readonly Dictionary<TerminalKind, WalkForm> EnumeratedWalks = new()
@@ -142,6 +151,9 @@ internal static class UnitRows
         { TerminalKind.ToArray, WalkForm.Enumerator },
         { TerminalKind.Min, WalkForm.Enumerator },
         { TerminalKind.Max, WalkForm.Enumerator },
+        { TerminalKind.Aggregate, WalkForm.Enumerator },
+        { TerminalKind.AggregateSeed, WalkForm.Enumerator },
+        { TerminalKind.AggregateSelector, WalkForm.Enumerator },
     };
 
     public static IReadOnlyList<UnitState> All { get; } =

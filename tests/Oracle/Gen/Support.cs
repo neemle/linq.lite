@@ -40,6 +40,8 @@ internal static class Support
                 Trace.whereAccepts = whereAccepts;
             }
 
+            public static void Rearm() => terminalCalls = 0;
+
             public static void Disarm()
             {
                 predicateThrowsOn = null;
@@ -73,6 +75,13 @@ internal static class Support
             {
                 Calls.Add(tag + "(" + shown + ")");
                 return Terminal(key, answer, decisive);
+            }
+
+            public static T Fold<T>(string tag, string shown, T answer)
+            {
+                Calls.Add(tag + "(" + shown + ")");
+                terminalCalls++;
+                return terminalCalls == terminalThrowsAt ? throw new InvalidOperationException() : answer;
             }
 
             private static bool Terminal(int key, bool answer, bool? decisive)
@@ -136,9 +145,11 @@ internal static class Support
                 + (Snapshot(source) == before ? string.Empty : "!source-changed");
 
             public static string Failure(Exception e) =>
-                "!" + e.GetType().FullName + (e is ArgumentException { ParamName: { } name } ? "(" + name + ")" : string.Empty);
+                "!" + e.GetType().FullName
+                    + (e is ArgumentException { ParamName: { } name } ? "(" + name + ")" : string.Empty);
 
-            public static string Record(string id, string outcome) => id + "\t" + outcome + "\t" + string.Join(" ", Calls);
+            public static string Record(string id, string outcome) =>
+                id + "\t" + outcome + "\t" + string.Join(" ", Calls);
 
         """;
 
@@ -199,9 +210,30 @@ internal static class Support
                 NullArg nulls = NullArg.None,
                 int? terminalThrowsAt = null,
                 int? terminalDecidesAt = null,
-                bool whereAccepts = false) =>
+                bool whereAccepts = false,
+                int[][]? counts = null) =>
                 new(
                     id,
+                    source,
+                    predicateThrowsOn,
+                    selectorThrowsOn,
+                    nulls,
+                    terminalThrowsAt,
+                    terminalDecidesAt,
+                    whereAccepts,
+                    counts);
+
+            public static Row<TSource> Row<TSource>(
+                ReadOnlySpan<byte> id,
+                TSource source,
+                int? predicateThrowsOn = null,
+                int? selectorThrowsOn = null,
+                NullArg nulls = NullArg.None,
+                int? terminalThrowsAt = null,
+                int? terminalDecidesAt = null,
+                bool whereAccepts = false) =>
+                Row(
+                    System.Text.Encoding.UTF8.GetString(id),
                     source,
                     predicateThrowsOn,
                     selectorThrowsOn,
@@ -270,6 +302,7 @@ internal static class Support
             Where,
             Select,
             Terminal,
+            Result,
         }
 
         internal sealed record Row<TSource>(
@@ -280,13 +313,16 @@ internal static class Support
             NullArg Nulls,
             int? TerminalThrowsAt,
             int? TerminalDecidesAt,
-            bool WhereAccepts)
+            bool WhereAccepts,
+            int[][]? Counts)
         {
             public bool NullsWhere => Nulls == NullArg.Where;
 
             public bool NullsSelect => Nulls == NullArg.Select;
 
             public bool NullsTerminal => Nulls == NullArg.Terminal;
+
+            public bool NullsResult => Nulls == NullArg.Result;
         }
 
         internal sealed record Outcome(string Record, Func<string>? Keep, string? Shown);

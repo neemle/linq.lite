@@ -208,7 +208,10 @@
         }
       },
       "neemle.linqlite.tools": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.CodeAnalysis.CSharp": "[5.0.0, )"
+        }
       }
     }
   }

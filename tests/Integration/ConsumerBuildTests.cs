@@ -18,7 +18,9 @@ public sealed class ConsumerBuildTests
         Assert.True(result.ExitCode == 0, result.BuildLog);
         Assert.Contains("0 Warning(s)", result.BuildLog, StringComparison.Ordinal);
         Assert.Equal("27" + Environment.NewLine + "3" + Environment.NewLine, result.Output);
-        Assert.Equal(1, result.GeneratedFiles.Count(text => text.Contains("[InterceptsLocation(", StringComparison.Ordinal) && text.Contains("Sum2", StringComparison.Ordinal)));
+        Assert.Equal(1, result.GeneratedFiles.Count(
+            text => text.Contains("[InterceptsLocation(", StringComparison.Ordinal)
+                && text.Contains("Sum2", StringComparison.Ordinal)));
         Assert.Equal(6, result.GeneratedFiles.Sum(text => text.Split("[InterceptsLocation(").Length - 1));
     }
 

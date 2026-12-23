@@ -16,18 +16,21 @@ internal static class EmitterPlans
             var index = stages.Count;
             if (letter == 'W')
             {
-                stages.Add(new Stage(OperatorKind.Where, "global::System.Func<" + element + ", bool>", element, At(index)));
+                var kept = "global::System.Func<" + element + ", bool>";
+                stages.Add(new Stage(OperatorKind.Where, ArgumentKind.Delegate, kept, element, At(index)));
                 continue;
             }
 
             var result = TerminalForms.OverInt(terminal) || element == "string" ? "int" : "string";
-            stages.Add(new Stage(OperatorKind.Select, "global::System.Func<" + element + ", " + result + ">", result, At(index)));
+            var mapped = "global::System.Func<" + element + ", " + result + ">";
+            stages.Add(new Stage(OperatorKind.Select, ArgumentKind.Delegate, mapped, result, At(index)));
             element = result;
         }
 
         var list = "global::System.Collections.Generic.List<" + element + ">";
-        var resultType = Result(terminal, element, list);
-        var closed = new Terminal(terminal, resultType, At(stages.Count), Arguments(terminal, element));
+        var resultType = Result(terminal, element, list, "long", "string");
+        var arguments = Arguments(terminal, element, "long", "string");
+        var closed = new Terminal(terminal, resultType, At(stages.Count), arguments);
         return new ChainPlan(RootKind.Array, "int", [.. stages], closed, []);
     }
 
@@ -54,34 +57,42 @@ internal static class EmitterPlans
 
         var last = stages.Count == 0 ? names[0] : stages[^1].ResultElementType;
         var list = "global::System.Collections.Generic.List<" + last + ">";
-        var resultType = Result(terminal, last, list);
+        var own = FormSignatures.Of(TerminalForms.Argument(terminal)).TypeParameters;
+        var resultType = Result(terminal, last, list, FormSignatures.Accumulated, FormSignatures.Selected);
+        var arguments = Arguments(terminal, last, FormSignatures.Accumulated, FormSignatures.Selected);
         return new ChainPlan(
             RootKind.Array,
             "T",
             [.. stages],
-            new Terminal(terminal, resultType, At(stages.Count), Arguments(terminal, last)),
-            [.. names.Take(used + 1).Select(name => new TypeParameter(name))]);
+            new Terminal(terminal, resultType, At(stages.Count), arguments),
+            [.. names.Take(used + 1).Concat(own).Select(name => new TypeParameter(name))]);
     }
 
-    private static string Result(TerminalKind terminal, string element, string list) =>
+    private static string Result(
+        TerminalKind terminal,
+        string element,
+        string list,
+        string accumulated,
+        string selected) =>
         terminal == TerminalKind.ToList ? list
         : terminal == TerminalKind.ToArray ? TerminalForms.ResultType(terminal, element)
         : TerminalForms.ReturnsBool(terminal) ? "bool"
         : TerminalForms.ReturnsElement(terminal) ? element
+        : TerminalForms.Folds(terminal) ? Folded(terminal, accumulated, selected)
         : "int";
 
-    public static EquatableArray<TerminalArgument> Arguments(TerminalKind terminal, string element) =>
-        TerminalForms.Argument(terminal) switch
-        {
-            TerminalArgumentForm.Predicate =>
-                [new TerminalArgument("predicate", "global::System.Func<" + element + ", bool>")],
-            TerminalArgumentForm.Index => [new TerminalArgument("index", "int")],
-            TerminalArgumentForm.Value => [new TerminalArgument("value", element)],
-            _ => [],
-        };
+    private static string Folded(TerminalKind terminal, string accumulated, string selected) =>
+        TerminalForms.Argument(terminal) == TerminalArgumentForm.SeededFold ? accumulated : selected;
+
+    public static EquatableArray<TerminalArgument> Arguments(
+        TerminalKind terminal,
+        string element,
+        string accumulated,
+        string selected) => EquatableArray.From(FormSignatures.Of(TerminalForms.Argument(terminal)).Arguments
+            .Select(row => new TerminalArgument(row.Name, row.Type(element, accumulated, selected))));
 
     private static Stage GenericStage(OperatorKind kind, string element, string returned, string result, int index) =>
-        new(kind, "global::System.Func<" + element + ", " + returned + ">", result, At(index));
+        new(kind, ArgumentKind.Delegate, "global::System.Func<" + element + ", " + returned + ">", result, At(index));
 
     public static Location At(int index) => new(1, "data-" + index, "Program.cs(5," + (10 + index) + ")");
 }

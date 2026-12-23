@@ -10,4 +10,7 @@ internal enum TerminalTraits
     IntSource = 2,
     Raises = 4,
     KeepsSmaller = 8,
+    Folds = 16,
+    WrittenText = 32,
+    SpanRaise = 64,
 }

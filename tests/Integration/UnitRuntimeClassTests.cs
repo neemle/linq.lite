@@ -83,14 +83,22 @@ public sealed class UnitRuntimeClassTests
 
     private static List<OperatorKind[]> Chains()
     {
-        List<OperatorKind[]> chains = [[]];
+        List<OperatorKind[]> chains = [];
+        List<OperatorKind[]> open = [[]];
         for (var length = 0; length < Depth; length++)
         {
-            chains = [.. chains.SelectMany(Extended)];
+            var extended = open.SelectMany(Extended).ToList();
+            open = [.. extended.Where(Held)];
+            chains.AddRange(length == Depth - 1 ? extended : extended.Where(chain => !Held(chain)));
         }
 
         return chains;
     }
+
+    private static bool Held(OperatorKind[] chain) => Enum.GetValues<RootKind>().Any(root => Holds(root, chain));
+
+    private static bool Holds(RootKind root, OperatorKind[] chain) =>
+        chain.Aggregate((UnitState?)UnitTable.Start(root), (state, op) => state?.Next(op)) is not null;
 
     private static IEnumerable<OperatorKind[]> Extended(OperatorKind[] chain) =>
         Enum.GetValues<OperatorKind>().Select(op => (OperatorKind[])[.. chain, op]);
@@ -106,6 +114,8 @@ public sealed class UnitRuntimeClassTests
     {
         OperatorKind.Where => source.Where(x => x > 0),
         OperatorKind.Select => source.Select(x => x),
+        OperatorKind.Skip => source.Skip(1),
+        OperatorKind.Take => source.Take(2),
         _ => throw new ArgumentOutOfRangeException(nameof(op), op, "the probe cannot build this operator"),
     };
 }

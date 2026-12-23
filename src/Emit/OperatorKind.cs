@@ -4,4 +4,6 @@ public enum OperatorKind
 {
     Where,
     Select,
+    Skip,
+    Take,
 }

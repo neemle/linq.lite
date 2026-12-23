@@ -19,7 +19,8 @@ internal static class ReportDiagnostics
             properties[ReportDescriptors.LinkProperty] = entry.Link;
         }
 
-        var descriptor = entry.Outcome == ChainOutcome.Intercepted ? ReportDescriptors.Intercepted : ReportDescriptors.Refused;
+        var descriptor = entry.Outcome == ChainOutcome.Intercepted ? ReportDescriptors.Intercepted
+            : ReportDescriptors.Refused;
         return Diagnostic.Create(descriptor, entry.Place.ToLocation(), null, properties.ToImmutable(), Message(entry));
     }
 
@@ -41,11 +42,13 @@ internal static class ReportDiagnostics
         }
 
         var detail = string.Join(", ", reasons.Select(group => group.Key + " " + group.Count()));
-        var message = "Interception report: " + entries.Length + " chains, " + intercepted + " intercepted, " + (entries.Length - intercepted) + " refused" + (detail.Length == 0 ? string.Empty : " (" + detail + ")");
+        var message = "Interception report: " + entries.Length + " chains, " + intercepted + " intercepted, "
+            + (entries.Length - intercepted) + " refused" + (detail.Length == 0 ? string.Empty : " (" + detail + ")");
         return Diagnostic.Create(ReportDescriptors.Summary, CodeLocation.None, null, properties.ToImmutable(), message);
     }
 
     private static string Message(ChainReportEntry entry) => entry.Reason is not { } reason
         ? "Intercepted " + entry.Chain
-        : "Refused [" + reason + "] " + entry.Chain + (entry.Link.Length == 0 ? string.Empty : " at link " + entry.Link);
+        : "Refused [" + reason + "] " + entry.Chain
+            + (entry.Link.Length == 0 ? string.Empty : " at link " + entry.Link);
 }

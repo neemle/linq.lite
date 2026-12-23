@@ -47,7 +47,8 @@ public sealed partial class ReportAgreementTests
 
     [Fact]
     public void WholeCorpusInOneProgramAgrees() =>
-        AssertAgreement(ChainPrograms.Wrap(ChainPrograms.Array(3), string.Join("\n", Corpus.Select(statement => "{ " + statement + " }"))));
+        AssertAgreement(ChainPrograms.Wrap(ChainPrograms.Array(3),
+            string.Join("\n", Corpus.Select(statement => "{ " + statement + " }"))));
 
     [Theory]
     [InlineData(
@@ -56,7 +57,8 @@ public sealed partial class ReportAgreementTests
         "Where.ToArray,Select.Count")]
     [InlineData("Console.WriteLine(a.ToArray().Where(" + P + ").Count());", 2, "Where.Count")]
     [InlineData("var kept = a.Where(" + P + ").ToArray();", 1, "Where.ToArray")]
-    public void ChainThroughToArrayIsSplitThereAndEachPartHasItsOwnOutcome(string statement, int entries, string intercepted)
+    public void ChainThroughToArrayIsSplitThereAndEachPartHasItsOwnOutcome(string statement, int entries,
+        string intercepted)
     {
         var run = Harness.Report(ChainPrograms.Wrap(ChainPrograms.Array(3), statement));
         var chains = ReportReader.Chains(run.Report);
@@ -64,7 +66,8 @@ public sealed partial class ReportAgreementTests
         Assert.Equal(entries, chains.Length);
         var found = chains.Where(chain => chain.Outcome == "Intercepted").Select(chain => chain.Chain);
         Assert.Equal(intercepted.Length == 0 ? [] : intercepted.Split(','), found);
-        Assert.All(chains.Where(chain => chain.Outcome == "Refused"), chain => Assert.Equal("LinkOutsideUnitTable", chain.Reason));
+        Assert.All(chains.Where(chain => chain.Outcome == "Refused"),
+            chain => Assert.Equal("LinkOutsideUnitTable", chain.Reason));
     }
 
     internal static void AssertAgreement(string source)
@@ -82,7 +85,8 @@ public sealed partial class ReportAgreementTests
             Assert.Equal(exists, entry.Id == ReportDescriptors.InterceptedId);
         }
 
-        var links = entries.Where(entry => entry.Id == ReportDescriptors.InterceptedId).Sum(entry => entry.Properties[ReportDescriptors.ChainProperty]!.Split('.').Length);
+        var links = entries.Where(entry => entry.Id == ReportDescriptors.InterceptedId)
+            .Sum(entry => entry.Properties[ReportDescriptors.ChainProperty]!.Split('.').Length);
         Assert.Equal(links, interceptors.Count);
     }
 

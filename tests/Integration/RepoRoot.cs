@@ -10,6 +10,7 @@ internal static class RepoRoot
             directory = directory.Parent;
         }
 
-        return directory?.FullName ?? throw new DirectoryNotFoundException("LinqLite.slnx not found above the test output");
+        return directory?.FullName ?? throw new DirectoryNotFoundException(
+            "LinqLite.slnx not found above the test output");
     }
 }

@@ -6,7 +6,8 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleProgramTests
 {
-    private static readonly IReadOnlyDictionary<string, string> GeneratorOff = new Dictionary<string, string> { ["LinqLiteEnabled"] = "false" };
+    private static readonly IReadOnlyDictionary<string, string> GeneratorOff =
+        new Dictionary<string, string> { ["LinqLiteEnabled"] = "false" };
 
     private static int CellsInTable() =>
         UnitTable.States.Sum(state =>
@@ -14,7 +15,8 @@ public sealed class OracleProgramTests
             + Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null));
 
     private static int Selected(OracleProgram program, string family) =>
-        int.Parse(program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal)).Split(' ')[3], System.Globalization.CultureInfo.InvariantCulture);
+        int.Parse(program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal))
+            .Split(' ')[3], System.Globalization.CultureInfo.InvariantCulture);
 
     private static string[] Records(string output) =>
         output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
@@ -30,7 +32,7 @@ public sealed class OracleProgramTests
         var plain = new[]
         {
             "Length3", "Length4", "Length5", "Bare", "Distinct",
-            "Twice", "Nested", "Recursive", "Configuring",
+            "Twice", "Nested", "Recursive", "Configuring", "CountRefusals",
         };
         var expected = ((CellsInTable() + plain.Sum(family => Selected(program, family))) * perShape)
             + ((Selected(program, "Typed") + Selected(program, "Cycle")) * withoutOverflow);
@@ -39,7 +41,7 @@ public sealed class OracleProgramTests
         var rowed = new[]
         {
             "Length3", "Length4", "Length5", "Bare", "Distinct", "Typed", "Cycle",
-            "Twice", "Nested", "Recursive", "Configuring",
+            "Twice", "Nested", "Recursive", "Configuring", "CountRefusals",
         };
         var methods = (CellsInTable() * perShape) + rowed.Sum(family => Selected(program, family));
         Assert.Equal(methods, program.Source.Split("private static string C").Length - 1);
@@ -53,7 +55,8 @@ public sealed class OracleProgramTests
 
         Assert.True(program.Intercepted >= tableChains);
         Assert.Equal(program.Chains, program.Intercepted + program.Refused);
-        Assert.Equal(program.Refused, program.Refusals.Sum(line => int.Parse(line.Split(' ')[^1], System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Equal(program.Refused, program.Refusals.Sum(line => int.Parse(line.Split(' ')[^1],
+            System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     [Fact]
@@ -62,7 +65,8 @@ public sealed class OracleProgramTests
         var source = OracleProgram.Build().Source;
 
         Assert.Contains(UnitTable.States, state => state.Kind == UnitKind.ListWhereSelect);
-        Assert.All(UnitTable.States, state => Assert.Contains("internal static class " + state.Name + "Chains\n", source, StringComparison.Ordinal));
+        Assert.All(UnitTable.States, state => Assert.Contains("internal static class " + state.Name + "Chains\n",
+            source, StringComparison.Ordinal));
         Assert.Contains("List<int> source = new List<int> { 3, -2, 7, 0, 5 };", source, StringComparison.Ordinal);
         Assert.Contains("List<int> source = Trace.NullList()!;", source, StringComparison.Ordinal);
         Assert.Contains("int[] source = Trace.NullArray()!;", source, StringComparison.Ordinal);
@@ -89,7 +93,8 @@ public sealed class OracleProgramTests
 
             Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
             var built = OracleProgram.Build();
-            Assert.EndsWith(built.Chains + " " + built.Interceptors + " " + built.Intercepted + " " + built.Refused + " " + built.Records + Environment.NewLine, printed.ToString(), StringComparison.Ordinal);
+            Assert.EndsWith(built.Chains + " " + built.Interceptors + " " + built.Intercepted + " " + built.Refused
+                + " " + built.Records + Environment.NewLine, printed.ToString(), StringComparison.Ordinal);
         }
         finally
         {
@@ -141,9 +146,11 @@ public sealed class OracleProgramTests
             var text = File.ReadAllText(path);
 
             Assert.DoesNotContain("Microsoft.CodeAnalysis", text, StringComparison.Ordinal);
-            Assert.True(File.ReadAllLines(path).Count(line => line.TrimStart().StartsWith("//", StringComparison.Ordinal)) <= 1, path);
+            Assert.True(File.ReadAllLines(path).Count(line => line.TrimStart().StartsWith("//",
+                StringComparison.Ordinal)) <= 1, path);
         }
 
-        Assert.DoesNotContain(typeof(OracleProgram).Assembly.GetReferencedAssemblies(), r => r.Name!.StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal));
+        Assert.DoesNotContain(typeof(OracleProgram).Assembly.GetReferencedAssemblies(),
+            r => r.Name!.StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal));
     }
 }

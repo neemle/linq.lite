@@ -39,7 +39,7 @@ internal static class RowText
         "            return Trace.Record(" + id + ", Trace.Show(result) + Trace.Guard(source, result, before));\n";
 
     private static string Finish(ChainSpec chain, string expression, string keep) =>
-        ArgumentSweep.Applies(chain.Terminal)
+        ArgumentSweep.Sweeps(chain)
             ? ArgumentSweep.Statements("row.Id", chain, expression)
             : "            var result = " + expression + ";\n" + keep + Recorded("row.Id");
 
@@ -56,7 +56,9 @@ internal static class RowText
 
     private static string Row(ChainSpec chain)
     {
-        var text = new StringBuilder("Trace.Row(\"").Append(chain.Id).Append("\", ").Append(ChainText.Root(chain));
+        var utf8 = chain.Family == ChainFamily.Length5 ? "u8" : string.Empty;
+        var text = new StringBuilder("Trace.Row(\"").Append(chain.Id).Append('"').Append(utf8).Append(", ")
+            .Append(ChainText.Root(chain));
         if (chain.Entry.Arming.Length > 0)
         {
             text.Append(", ").Append(chain.Entry.Arming);
@@ -69,6 +71,15 @@ internal static class RowText
         else if (chain.Entry.NullsTerminal)
         {
             text.Append(", nulls: NullArg.Terminal");
+        }
+        else if (chain.Entry.NullsResult)
+        {
+            text.Append(", nulls: NullArg.Result");
+        }
+
+        if (ArgumentSlots.Of(chain.Shape).Count > 0)
+        {
+            text.Append(", counts: ").Append(ArgumentSlots.Literal(ArgumentSlots.Tuples(chain.Shape, chain.Entry)));
         }
 
         return text.Append(')').ToString();

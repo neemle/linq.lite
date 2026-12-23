@@ -87,9 +87,10 @@ public sealed class ReleaseInvariantTests
         }
 
         var seen = fault == "again" ? "warm" : fault;
-        if (shape.Empties && (seen == "empty" || seen.StartsWith("Reject", StringComparison.Ordinal)))
+        var nothing = seen == "empty" || seen.StartsWith("Reject", StringComparison.Ordinal);
+        if ((shape.Empties || shape.Seeds) && nothing)
         {
-            return " threw";
+            return shape.Empties ? " threw" : " ok";
         }
 
         return shape.Stops ? StopperOutcome(shape, seen) : Survives(seen) ? " ok" : " threw";
@@ -119,14 +120,14 @@ public sealed class ReleaseInvariantTests
         "null-root",
         .. Enumerable.Range(0, shape.Links).SelectMany(AtLink),
         .. AtTerminal(shape),
-        .. shape.Stops || shape.Empties ? StopperFaults(shape) : [],
+        .. shape.Stops || shape.Empties || shape.Seeds ? StopperFaults(shape) : [],
         .. shape.OverList ? ChangedList(shape) : [],
         .. shape.Terminal == "Sum" ? new[] { "overflow" } : [],
     ];
 
     private static IEnumerable<string> ChangedList(ReleaseShape shape) =>
     [
-        .. Enumerable.Range(0, shape.Links + (shape.Takes ? 1 : 0)).Select(link => "Change@" + link),
+        .. Enumerable.Range(0, shape.Links + shape.Delegates).Select(link => "Change@" + link),
         "again",
     ];
 
@@ -135,10 +136,17 @@ public sealed class ReleaseInvariantTests
             .Select(link => "Reject@" + link)];
 
     private static string[] AtTerminal(ReleaseShape shape) =>
-        !shape.Takes ? [] : [.. TerminalFaults(shape.Method).Select(fault => fault + "@" + shape.Links)];
+        shape.Delegates == 0
+            ? []
+            : [.. TerminalFaults(shape).Select(fault => fault + "@" + shape.Links), .. AtResult(shape)];
 
-    private static string[] TerminalFaults(string method) =>
-        method == "Count" ? ["Null", "Throw1", "Throw2"] : ["Null", "Throw1", "Throw2", "Early1", "Early2"];
+    private static string[] TerminalFaults(ReleaseShape shape) =>
+        shape.Folds || shape.Method == "Count"
+            ? ["Null", "Throw1", "Throw2"]
+            : ["Null", "Throw1", "Throw2", "Early1", "Early2"];
+
+    private static string[] AtResult(ReleaseShape shape) =>
+        shape.Selects ? ["Null@" + (shape.Links + 1), "Throw1@" + (shape.Links + 1)] : [];
 
     private static string[] AtLink(int link) => ["Null@" + link, "Throw1@" + link, "Throw2@" + link];
 }

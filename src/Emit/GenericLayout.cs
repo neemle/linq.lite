@@ -22,7 +22,9 @@ internal static class GenericLayout
             var counted = TerminalForms.OverInt(plan.Terminal.Kind) && lastSelect >= 0 && index >= lastSelect;
             var element = counted ? Int : output;
             signatures.Add(output);
-            var argument = isSelect ? Func(input, element) : Func(counted ? Int : input, "bool");
+            var argument = isSelect
+                ? FormSignatures.Func(input, element)
+                : FormSignatures.Func(counted ? Int : input, "bool");
             stages.Add(stage with { ArgumentType = argument, ResultElementType = element });
         }
 
@@ -30,54 +32,75 @@ internal static class GenericLayout
         {
             ElementType = Parameter(0),
             Stages = [.. stages],
-            Terminal = Terminal(plan.Terminal, signatures[^1]),
+            Terminal = Positional(plan.Terminal, signatures[^1]),
             TypeParameters = [.. signatures.Distinct().Select(name => new TypeParameter(name))],
         };
         var first = stages.FindIndex(stage => stage.Operator == OperatorKind.Select);
-        return first < 0 ? WhereOnly(positional, signatures) : Selected(positional, signatures, first);
+        return first < 0
+            ? WhereOnly(positional, signatures)
+            : Selected(positional, plan.Terminal, signatures, first);
     }
 
-    private static Terminal Terminal(Terminal terminal, string last) => terminal with
+    public static bool ThroughInterface(ChainPlan plan) =>
+        plan.TypeParameters.Length > 0 && plan.Stages.Any(stage => stage.Operator == OperatorKind.Select);
+
+    private static Terminal Positional(Terminal terminal, string last) => terminal with
     {
         ResultType = TerminalForms.ResultType(terminal.Kind, last),
-        Arguments = Arguments(terminal, last),
+        Arguments = Arguments(terminal, last, FormSignatures.Accumulated, FormSignatures.Selected),
+        SourceElement = terminal.SourceElement is null ? null : last,
     };
 
-    private static EquatableArray<TerminalArgument> Arguments(Terminal terminal, string last) =>
-        EquatableArray.From(
-            terminal.Arguments.Select(argument => argument with { TypeText = Argument(terminal, last) }));
+    private static EquatableArray<TerminalArgument> Arguments(
+        Terminal terminal,
+        string last,
+        string accumulated,
+        string selected) => EquatableArray.From(terminal.Arguments.Zip(
+            FormSignatures.Of(TerminalForms.Argument(terminal.Kind)).Arguments,
+            (argument, row) => argument with { TypeText = row.Type(last, accumulated, selected) }));
 
-    private static string Argument(Terminal terminal, string last) => TerminalForms.Argument(terminal.Kind) switch
+    private static Terminal Closed(Terminal positional, Terminal bound, string last) => positional with
     {
-        TerminalArgumentForm.Predicate => Func(last, "bool"),
-        TerminalArgumentForm.Value => last,
-        _ => Int,
+        ResultType = TerminalForms.Result(bound.Kind) == ResultForm.Selected
+            ? bound.Arguments[0].TypeText
+            : bound.ResultType,
+        Arguments = Arguments(positional, last, bound.Arguments[0].TypeText, bound.ResultType),
     };
 
     private static ChainShape WhereOnly(ChainPlan plan, List<string> signatures) => ObjectLayout.Of(
         plan,
         new ObjectSpec("Carrier", [Parameter(0)], signatures, false, plan.Stages.Length, [Parameter(0)]));
 
-    private static ChainShape Selected(ChainPlan plan, List<string> signatures, int first)
+    private static ChainShape Selected(ChainPlan plan, Terminal bound, List<string> signatures, int first)
     {
         ChainShape? prefix = first > 0
             ? ObjectLayout.Of(plan, new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)]))
             : null;
-        return Carried(plan, signatures, prefix, first);
+        if (FormSignatures.Of(TerminalForms.Argument(bound.Kind)).TypeParameters.Count == 0)
+        {
+            return Carried(plan, null, signatures, prefix, first);
+        }
+
+        var closed = plan with { Terminal = Closed(plan.Terminal, bound, signatures[^1]) };
+        return Carried(closed, plan.Terminal, signatures, prefix, first);
     }
 
-    private static ChainShape Carried(ChainPlan plan, List<string> signatures, ChainShape? prefix, int first)
+    private static ChainShape Carried(
+        ChainPlan plan,
+        Terminal? declared,
+        List<string> signatures,
+        ChainShape? prefix,
+        int first)
     {
         var count = plan.Stages.Length - first;
         var carriers = new List<ChainShape>();
-        ChainShape? next = null;
         for (var level = count; level >= 1; level--)
         {
             var stage = first + level - 1;
             var isSelect = plan.Stages[stage].Operator == OperatorKind.Select;
             var selects = plan.Stages.Take(stage + 1).Count(item => item.Operator == OperatorKind.Select);
             var last = level == count;
-            next = new ChainShape(plan)
+            carriers.Insert(0, new ChainShape(plan)
             {
                 ClassName = isSelect ? "Carrier" : "Held" + stage,
                 Parameters = [.. Enumerable.Range(0, selects + 1).Select(Parameter)],
@@ -85,6 +108,7 @@ internal static class GenericLayout
                 Signatures = signatures,
                 Prefix = prefix,
                 ThroughInterface = last,
+                Declared = declared,
                 PerSite = true,
                 Level = level,
                 LevelStage = stage,
@@ -92,17 +116,14 @@ internal static class GenericLayout
                 FirstSelect = first,
                 Steps = count > 1,
                 FirstStage = level == 1 ? 0 : stage,
-                Next = next,
+                Next = carriers.FirstOrDefault(),
                 StageCount = last ? -1 : stage + 1,
                 Carriers = carriers,
-            };
-            carriers.Insert(0, next);
+            });
         }
 
         return carriers[^1];
     }
 
     private static string Parameter(int index) => "T" + index;
-
-    private static string Func(string input, string output) => "global::System.Func<" + input + ", " + output + ">";
 }

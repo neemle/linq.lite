@@ -70,6 +70,15 @@ public static class EmissionRequirements
         { TerminalEmission.FusedToArray, EmissionRequirement.None },
         { TerminalEmission.FusedMin, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
         { TerminalEmission.FusedMax, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
+        { TerminalEmission.FusedAggregate, EmissionRequirement.FormArguments },
+        {
+            TerminalEmission.FusedAggregateSeed,
+            EmissionRequirement.FormArguments | EmissionRequirement.ClosedThroughInterface
+        },
+        {
+            TerminalEmission.FusedAggregateSelector,
+            EmissionRequirement.FormArguments | EmissionRequirement.ClosedThroughInterface
+        },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =
@@ -82,6 +91,9 @@ public static class EmissionRequirements
         (EmissionRequirement.NullableLastElementResult, plan => IsLastOrNullable(plan.Terminal.ResultType, plan)),
         (EmissionRequirement.IndexArgument, plan => IsIndex(plan.Terminal.Arguments)),
         (EmissionRequirement.ValueArgument, plan => IsValue(plan.Terminal.Arguments, LastElement(plan))),
+        (EmissionRequirement.FormArguments, HasFormArguments),
+        (EmissionRequirement.ClosedThroughInterface, plan => !GenericLayout.ThroughInterface(plan)
+            || AccumulatorTypes.AreClosed(plan)),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>
@@ -89,6 +101,9 @@ public static class EmissionRequirements
 
     internal static bool Met(TerminalEmission emission, ChainPlan plan) =>
         Of(emission) is { } flags && Tests.All(pair => !flags.HasFlag(pair.Flag) || pair.Test(plan));
+
+    private static bool HasFormArguments(ChainPlan plan) =>
+        plan.Terminal.Arguments.Length == FormSignatures.Of(TerminalForms.Argument(plan.Terminal.Kind)).Arguments.Count;
 
     private static string LastElement(ChainPlan plan) =>
         plan.Stages.Length == 0 ? plan.ElementType : plan.Stages[^1].ResultElementType;

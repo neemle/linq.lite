@@ -8,7 +8,8 @@ public sealed class BuildPropertyTests
 {
     private static readonly string Source = ChainPrograms.Source("WhereSelectSum", 5);
 
-    public static TheoryData<string> EnabledOff => new(["false", "False", "FALSE", "no", "0", "", "yes", "enabled", "tru", " true "]);
+    public static TheoryData<string> EnabledOff =>
+        new(["false", "False", "FALSE", "no", "0", "", "yes", "enabled", "tru", " true "]);
 
     public static TheoryData<string> EnabledOn => new(["true", "True", "TRUE"]);
 
@@ -31,7 +32,11 @@ public sealed class BuildPropertyTests
     [MemberData(nameof(EnabledOff))]
     public void AnyEnabledValueOtherThanTrueAddsZeroSources(string value)
     {
-        var result = Parity.Untouched(Source, new Dictionary<string, string> { ["LinqLiteEnabled"] = value, ["LinqLiteEmbedded"] = "false" });
+        var result = Parity.Untouched(Source, new Dictionary<string, string>
+        {
+            ["LinqLiteEnabled"] = value,
+            ["LinqLiteEmbedded"] = "false"
+        });
 
         Assert.Equal(1, result.GeneratorsRun);
     }
@@ -48,7 +53,11 @@ public sealed class BuildPropertyTests
     [InlineData("TRUE")]
     public void EmbeddedTrueAddsZeroSources(string value)
     {
-        Parity.Untouched(Source, new Dictionary<string, string> { ["LinqLiteEnabled"] = "true", ["LinqLiteEmbedded"] = value });
+        Parity.Untouched(Source, new Dictionary<string, string>
+        {
+            ["LinqLiteEnabled"] = "true",
+            ["LinqLiteEmbedded"] = value
+        });
     }
 
     [Theory]
@@ -57,7 +66,11 @@ public sealed class BuildPropertyTests
     [InlineData("1")]
     public void EmbeddedOtherThanTrueLeavesTheGeneratorOn(string value)
     {
-        Parity.Intercepted(Source, new Dictionary<string, string> { ["LinqLiteEnabled"] = "true", ["LinqLiteEmbedded"] = value });
+        Parity.Intercepted(Source, new Dictionary<string, string>
+        {
+            ["LinqLiteEnabled"] = "true",
+            ["LinqLiteEmbedded"] = value
+        });
     }
 
     [Fact]
@@ -69,7 +82,11 @@ public sealed class BuildPropertyTests
     [Fact]
     public void DisabledAndEmbeddedTogetherAddZeroSources()
     {
-        Parity.Untouched(Source, new Dictionary<string, string> { ["LinqLiteEnabled"] = "false", ["LinqLiteEmbedded"] = "true" });
+        Parity.Untouched(Source, new Dictionary<string, string>
+        {
+            ["LinqLiteEnabled"] = "false",
+            ["LinqLiteEmbedded"] = "true"
+        });
     }
 
     [Fact]
@@ -80,14 +97,16 @@ public sealed class BuildPropertyTests
 
         Assert.Equal("Neemle.LinqLite.Generated", Emitter.GeneratedNamespace);
         Assert.Equal(Emitter.GeneratedNamespace, namespaces[^1]);
-        Assert.Contains("namespace " + Emitter.GeneratedNamespace, Harness.Run(Source).GeneratedSources[0], StringComparison.Ordinal);
+        Assert.Contains("namespace " + Emitter.GeneratedNamespace, Harness.Run(Source).GeneratedSources[0],
+            StringComparison.Ordinal);
     }
 
     [Fact]
     public void PropsFileMakesBothPropertiesVisibleToTheCompilerWithTheDocumentedDefaults()
     {
         var props = XDocument.Load(PropsPath());
-        var visible = props.Descendants("CompilerVisibleProperty").Select(e => (string?)e.Attribute("Include")).ToList();
+        var visible = props.Descendants("CompilerVisibleProperty").Select(e => (string?)e.Attribute("Include"))
+            .ToList();
         var enabled = props.Descendants("LinqLiteEnabled").Single();
         var embedded = props.Descendants("LinqLiteEmbedded").Single();
 
@@ -95,8 +114,10 @@ public sealed class BuildPropertyTests
         Assert.Contains("LinqLiteEmbedded", visible);
         Assert.Equal("true", enabled.Value);
         Assert.Equal("false", embedded.Value);
-        Assert.Equal("'$(LinqLiteEnabled)' == 'true'", (string?)props.Descendants("InterceptorsNamespaces").Single().Attribute("Condition"));
+        Assert.Equal("'$(LinqLiteEnabled)' == 'true'",
+            (string?)props.Descendants("InterceptorsNamespaces").Single().Attribute("Condition"));
     }
 
-    private static string PropsPath() => Path.Combine(RepoRoot.Find(), "src", "Package", "buildTransitive", "Neemle.LinqLite.props");
+    private static string PropsPath() => Path.Combine(RepoRoot.Find(), "src", "Package", "buildTransitive",
+        "Neemle.LinqLite.props");
 }

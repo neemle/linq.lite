@@ -41,6 +41,9 @@ internal static class NodeFactory
     public static CsExpression As(CsType type, CsExpression value) =>
         new(ExpressionKind.As, string.Empty, new Values<CsExpression>([value])) { Type = type };
 
+    public static CsExpression Is(CsExpression value, CsPattern pattern) =>
+        new(ExpressionKind.Is, string.Empty, new Values<CsExpression>([value])) { Pattern = pattern };
+
     public static CsExpression TypeOf(CsType type) =>
         new(ExpressionKind.TypeOf, string.Empty, new Values<CsExpression>([])) { Type = type };
 
@@ -65,7 +68,8 @@ internal static class NodeFactory
     public static CsExpression GenericName(string name, IEnumerable<CsType> arguments) =>
         Cs.Id(name) with { TypeArguments = new Values<CsType>(arguments.ToArray()) };
 
-    public static CsMethod ExplicitInterfaceMethod(CsType returnType, string name, CsType implemented, params CsStatement[] body) =>
+    public static CsMethod ExplicitInterfaceMethod(CsType returnType, string name, CsType implemented,
+        params CsStatement[] body) =>
         new(returnType, name) { ExplicitInterface = implemented, Body = Cs.Body(body) };
 
     public static CsDocument Document(CsLanguageVersion version, string header, params CsNamespace[] namespaces) =>

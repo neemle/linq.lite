@@ -6,4 +6,7 @@ public enum TerminalArgumentForm
     Predicate,
     Index,
     Value,
+    Fold,
+    SeededFold,
+    SelectedFold,
 }

@@ -6,7 +6,13 @@ namespace LinqLite.Integration.Tests;
 
 internal static class PipelineAudit
 {
-    private static readonly Type[] Forbidden = [typeof(Compilation), typeof(SyntaxNode), typeof(SyntaxTree), typeof(ISymbol), typeof(SemanticModel), typeof(Location)];
+    private const BindingFlags Declared = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+    private static readonly Type[] Forbidden =
+    [
+        typeof(Compilation), typeof(SyntaxNode), typeof(SyntaxTree), typeof(ISymbol), typeof(SemanticModel),
+        typeof(Location),
+    ];
 
     public static IEnumerable<string> Violations(object? value)
     {
@@ -16,12 +22,7 @@ internal static class PipelineAudit
 
     private static IEnumerable<string> Walk(object? value, string path, HashSet<object> seen)
     {
-        if (value is null || value is string || value.GetType().IsPrimitive || value.GetType().IsEnum)
-        {
-            yield break;
-        }
-
-        if (!seen.Add(value) && !value.GetType().IsValueType)
+        if (value is null || IsLeaf(value) || (!seen.Add(value) && !value.GetType().IsValueType))
         {
             yield break;
         }
@@ -33,24 +34,21 @@ internal static class PipelineAudit
             yield break;
         }
 
-        foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+        foreach (var violation in Fields(value, path, seen).Concat(Items(value, path, seen)))
         {
-            foreach (var violation in Walk(field.GetValue(value), path + "." + field.Name, seen))
-            {
-                yield return violation;
-            }
-        }
-
-        if (value is IEnumerable items && value is not string)
-        {
-            var index = 0;
-            foreach (var item in items)
-            {
-                foreach (var violation in Walk(item, path + "[" + index++ + "]", seen))
-                {
-                    yield return violation;
-                }
-            }
+            yield return violation;
         }
     }
+
+    private static bool IsLeaf(object value) =>
+        value is string || value.GetType().IsPrimitive || value.GetType().IsEnum;
+
+    private static IEnumerable<string> Fields(object value, string path, HashSet<object> seen) =>
+        value.GetType().GetFields(Declared)
+            .SelectMany(field => Walk(field.GetValue(value), path + "." + field.Name, seen));
+
+    private static IEnumerable<string> Items(object value, string path, HashSet<object> seen) =>
+        value is IEnumerable items
+            ? items.Cast<object?>().SelectMany((item, index) => Walk(item, path + "[" + index + "]", seen))
+            : [];
 }

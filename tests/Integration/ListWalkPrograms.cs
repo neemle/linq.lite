@@ -64,6 +64,19 @@ internal static class ListWalkPrograms
                 return (TOut)(object)(value + 10);
             }
 
+            public static T F<T, TIn>(int lambda, T total, TIn x)
+            {
+                var value = (int)(object)x!;
+                Enter(lambda, value);
+                return (T)(object)(((int)(object)total! * 3 + value) % 1009);
+            }
+
+            public static int R(int lambda, int total)
+            {
+                Enter(lambda, total);
+                return total + 1000;
+            }
+
             private static IEnumerable<int> Numbers(int last) =>
                 new[] { 1, 2, 3, last }.Where(at => at > 0 && at <= last).Distinct();
 
@@ -150,7 +163,8 @@ internal static class ListWalkPrograms
         {
             var (chain, generic) = sites[index];
             var label = (generic ? "generic." : "closed.") + kind + "." + chain;
-            var lambdas = chain.Length + (TerminalForms.TakesPredicate(kind) ? 1 : 0);
+            var lambdas = chain.Length
+                + FormSignatures.Of(TerminalForms.Argument(kind)).Arguments.Count(argument => argument.Checked);
             text.Append("H.Site(\"" + label + "\", " + lambdas + ", S" + index + ".Run" + (generic ? "<int>" : "")
                 + ");\n");
         }
@@ -170,8 +184,14 @@ internal static class ListWalkPrograms
             TerminalArgumentForm.Predicate => "x => H.P(" + chain.Length + ", x)",
             TerminalArgumentForm.Index => "1",
             TerminalArgumentForm.Value => "(" + element + ")(object)" + (3 + 10 * chain.Count(link => link == 'S')),
+            TerminalArgumentForm.Fold => Folding(chain.Length),
+            TerminalArgumentForm.SeededFold => "100, " + Folding(chain.Length),
+            TerminalArgumentForm.SelectedFold =>
+                "100, " + Folding(chain.Length) + ", x => H.R(" + (chain.Length + 1) + ", x)",
             _ => string.Empty,
         };
+
+    private static string Folding(int lambda) => "(x, y) => H.F(" + lambda + ", x, y)";
 
     private static string Declaration(int index, TerminalKind kind, string chain, bool generic)
     {

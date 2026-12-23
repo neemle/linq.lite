@@ -7,6 +7,7 @@
     <RootNamespace>Neemle.LinqLite.Tools</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <InternalsVisibleTo Include="Integration" />
   </ItemGroup>
 </Project>

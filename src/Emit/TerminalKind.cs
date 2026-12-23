@@ -27,4 +27,7 @@ public enum TerminalKind
     ToArray,
     Min,
     Max,
+    Aggregate,
+    AggregateSeed,
+    AggregateSelector,
 }

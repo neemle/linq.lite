@@ -52,9 +52,11 @@ public readonly struct EquatableArray<T> : IEquatable<EquatableArray<T>>, IEnume
         return hash.ToHashCode();
     }
 
-    public ImmutableArray<T>.Enumerator GetEnumerator() => Length == 0 ? ImmutableArray<T>.Empty.GetEnumerator() : _items.GetEnumerator();
+    public ImmutableArray<T>.Enumerator GetEnumerator() =>
+        Length == 0 ? ImmutableArray<T>.Empty.GetEnumerator() : _items.GetEnumerator();
 
-    IEnumerator<T> IEnumerable<T>.GetEnumerator() => ((IEnumerable<T>)(Length == 0 ? ImmutableArray<T>.Empty : _items)).GetEnumerator();
+    IEnumerator<T> IEnumerable<T>.GetEnumerator() =>
+        ((IEnumerable<T>)(Length == 0 ? ImmutableArray<T>.Empty : _items)).GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable<T>)this).GetEnumerator();
 

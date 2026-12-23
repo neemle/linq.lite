@@ -40,9 +40,7 @@ internal sealed record LoadedArtifact(string Folder, ArtifactManifest Manifest)
 
     private static string? Invalid(ArtifactManifest manifest)
     {
-        var identity = manifest.Identity;
-        var fields = new[] { identity?.Kind, identity?.Channel, identity?.Mode, identity?.Commit };
-        if (fields.Any(f => f is null))
+        if (!IsComplete(manifest.Identity))
         {
             return "the identity is missing or lacks the kind, the channel, the mode or the commit";
         }
@@ -56,6 +54,12 @@ internal sealed record LoadedArtifact(string Folder, ArtifactManifest Manifest)
         return files is null || files.Any(f => f is null || f.Path is null || f.Sha256 is null)
             ? "the file list is missing or an entry has no path or no digest"
             : null;
+    }
+
+    private static bool IsComplete(ArtifactIdentity? identity)
+    {
+        var fields = new[] { identity?.Kind, identity?.Channel, identity?.Mode, identity?.Commit };
+        return fields.All(f => f is not null);
     }
 
     private static LoadedArtifact Read(string folder)

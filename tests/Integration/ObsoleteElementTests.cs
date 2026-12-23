@@ -73,8 +73,8 @@ public sealed class ObsoleteElementTests
 
     private static readonly string[] Calls =
     [
-        "Count()", "Count(x => true)", "Any()", "Any(x => false)", "All(x => true)", "ToList()", "First()",
-        "FirstOrDefault()", "Last()", "LastOrDefault()", "First(x => true)", "FirstOrDefault(x => false)",
+        "Count()", "Count(x => true)", "Any()", "Any(x => false)", "All(x => true)", "ToList()", "ToArray()",
+        "First()", "FirstOrDefault()", "Last()", "LastOrDefault()", "First(x => true)", "FirstOrDefault(x => false)",
         "Last(x => false)", "LastOrDefault(x => true)", "Single()", "SingleOrDefault()", "Single(x => true)",
         "SingleOrDefault(x => false)",
     ];

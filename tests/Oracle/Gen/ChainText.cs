@@ -21,7 +21,7 @@ internal static class ChainText
         chain.Entry.NullLambda,
         "source",
         string.Empty,
-        ExpressionOptions.None with { NullTerminal = chain.Entry.NullsTerminal });
+        ExpressionOptions.None with { NullTerminal = chain.Entry.NullsTerminal, NullResult = chain.Entry.NullsResult });
 
     public static string Expression(
         Shape shape,
@@ -32,10 +32,16 @@ internal static class ChainText
     {
         var text = new StringBuilder(source);
         var seen = new Dictionary<OperatorKind, int>();
+        var slots = ArgumentSlots.Of(shape).ToList();
         for (var position = 0; position < shape.Operators.Count; position++)
         {
             AppendDistinct(text, shape, position);
             var op = shape.Operators[position];
+            if (AppendSlot(text, slots, op, position))
+            {
+                continue;
+            }
+
             var occurrence = seen.GetValueOrDefault(op);
             seen[op] = occurrence + 1;
             var last = occurrence == shape.Operators.Count(other => other == op) - 1;
@@ -53,8 +59,23 @@ internal static class ChainText
         return text.Append('.').Append(shape.Links[^1]).Append('(').Append(argument).Append(')').ToString();
     }
 
+    private static bool AppendSlot(StringBuilder text, List<ArgumentSlot> slots, OperatorKind op, int position)
+    {
+        var index = slots.FindIndex(slot => slot.Link == position);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        var argument = ArgumentSlots.Argument(slots[index], index);
+        text.Append('.').Append(op).Append('(').Append(argument).Append(')');
+        return true;
+    }
+
     private static string Argument(Shape shape, string prefix, ExpressionOptions options) =>
-        ArgumentSweep.Applies(shape.Terminal) ? ArgumentSweep.Name : Predicate(shape, prefix, options);
+        TerminalForms.Folds(shape.Terminal) ? FoldShapes.Arguments(shape, prefix, options)
+        : ArgumentSweep.Applies(shape.Terminal) ? ArgumentSweep.Name
+        : Predicate(shape, prefix, options);
 
     private static string Predicate(Shape shape, string prefix, ExpressionOptions options)
     {

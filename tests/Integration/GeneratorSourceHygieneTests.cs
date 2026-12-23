@@ -16,7 +16,8 @@ public sealed class GeneratorSourceHygieneTests
     [InlineData("net11")]
     public void GeneratorSourcesNeverMention(string forbidden)
     {
-        Assert.DoesNotContain(GeneratorFiles(), path => File.ReadAllText(path).Contains(forbidden, StringComparison.Ordinal));
+        Assert.DoesNotContain(GeneratorFiles(), path => File.ReadAllText(path).Contains(forbidden,
+            StringComparison.Ordinal));
     }
 
     [Fact]
@@ -24,7 +25,8 @@ public sealed class GeneratorSourceHygieneTests
     {
         foreach (var path in GeneratorFiles())
         {
-            var comments = File.ReadAllLines(path).Where(line => line.TrimStart().StartsWith("//", StringComparison.Ordinal)).ToList();
+            var comments = File.ReadAllLines(path)
+                .Where(line => line.TrimStart().StartsWith("//", StringComparison.Ordinal)).ToList();
 
             Assert.True(comments.Count <= 1, path);
         }

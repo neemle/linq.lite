@@ -7,7 +7,9 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class IncrementalPipelineTests
 {
-    private const string Chain = "using System;\nusing System.Linq;\n\nConsole.WriteLine(new[] { 1, 2, 3 }.Where(x => x > 1).Select(x => x * 2).Sum());\n";
+    private const string Chain =
+        "using System;\nusing System.Linq;\n\nConsole.WriteLine(new[] { 1, 2, 3 }.Where(x => x > 1).Select(x => x * "
+            + "2).Sum());\n";
 
     private const string SourceOutput = "SourceOutput";
 
@@ -21,12 +23,15 @@ public sealed class IncrementalPipelineTests
         foreach (var step in new[] { TrackingNames.Plans, TrackingNames.Collected, SourceOutput })
         {
             Assert.NotEmpty(run.Reasons(step));
-            Assert.All(run.Reasons(step), reason => Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, step + ": " + reason));
+            Assert.All(run.Reasons(step), reason =>
+                Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged,
+                    step + ": " + reason));
         }
 
         Assert.Single(run.Second.GeneratedSources);
         Assert.Equal(run.First.GeneratedSources[0].HintName, run.Second.GeneratedSources[0].HintName);
-        Assert.Equal(run.First.GeneratedSources[0].SourceText.ToString(), run.Second.GeneratedSources[0].SourceText.ToString());
+        Assert.Equal(run.First.GeneratedSources[0].SourceText.ToString(),
+            run.Second.GeneratedSources[0].SourceText.ToString());
     }
 
     [Fact]
@@ -54,7 +59,8 @@ public sealed class IncrementalPipelineTests
     {
         var run = Harness.Rerun([Chain, Other], [Chain, Other]);
 
-        foreach (var name in new[] { TrackingNames.Plans, TrackingNames.Collected, TrackingNames.Settings, TrackingNames.Active })
+        foreach (var name in new[] { TrackingNames.Plans, TrackingNames.Collected, TrackingNames.Settings,
+            TrackingNames.Active })
         {
             foreach (var value in run.Values(name))
             {
@@ -66,7 +72,8 @@ public sealed class IncrementalPipelineTests
     [Fact]
     public void AuditFlagsASyntaxNodeSoTheAssertionAboveCanFail()
     {
-        var tree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText("class C {}", cancellationToken: TestContext.Current.CancellationToken);
+        var tree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText("class C {}",
+            cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotEmpty(PipelineAudit.Violations(new { Node = tree.GetRoot(TestContext.Current.CancellationToken) }));
     }
@@ -76,6 +83,7 @@ public sealed class IncrementalPipelineTests
     {
         var run = Harness.Rerun([Chain], [Chain]);
 
-        Assert.Empty(new[] { TrackingNames.Active, TrackingNames.Collected, TrackingNames.Plans, TrackingNames.Settings }.Except(run.First.TrackedSteps.Keys));
+        Assert.Empty(new[] { TrackingNames.Active, TrackingNames.Collected, TrackingNames.Plans,
+            TrackingNames.Settings }.Except(run.First.TrackedSteps.Keys));
     }
 }

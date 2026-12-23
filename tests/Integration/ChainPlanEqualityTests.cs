@@ -14,8 +14,8 @@ public sealed class ChainPlanEqualityTests
             RootKind.Array,
             elementType,
             [
-                new Stage(OperatorKind.Where, where, elementType, whereAt),
-                new Stage(OperatorKind.Select, "global::System.Func<int, string>", "string", selectAt),
+                new Stage(OperatorKind.Where, ArgumentKind.Delegate, where, elementType, whereAt),
+                new Stage(OperatorKind.Select, ArgumentKind.Delegate, IntToString, "string", selectAt),
             ],
             new Terminal(
                 TerminalKind.CountPredicate,
@@ -41,6 +41,7 @@ public sealed class ChainPlanEqualityTests
         "Root",
         "ElementType",
         "Stage.Operator",
+        "Stage.ArgumentKind",
         "Stage.ArgumentType",
         "Stage.ResultElementType",
         "Stage.Location.Version",
@@ -52,6 +53,7 @@ public sealed class ChainPlanEqualityTests
         "Terminal.Location.Data",
         "Terminal.Location.Display",
         "Terminal.Arguments.Count",
+        "Terminal.SourceElement",
         "Terminal.Argument.Name",
         "Terminal.Argument.TypeText",
         "TypeParameters.Count",
@@ -77,6 +79,7 @@ public sealed class ChainPlanEqualityTests
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> StageVariations => new()
     {
         ["Stage.Operator"] = plan => WithStage(plan, stage => stage with { Operator = OperatorKind.Select }),
+        ["Stage.ArgumentKind"] = plan => WithStage(plan, stage => stage with { ArgumentKind = ArgumentKind.Count }),
         ["Stage.ArgumentType"] = plan => WithStage(plan, s => s with { ArgumentType = IntToInt }),
         ["Stage.ResultElementType"] = plan => WithStage(plan, stage => stage with { ResultElementType = "long" }),
     };
@@ -96,6 +99,7 @@ public sealed class ChainPlanEqualityTests
         ["Terminal.Kind"] = plan => WithTerminal(plan, terminal => terminal with { Kind = TerminalKind.Sum }),
         ["Terminal.ResultType"] = plan => WithTerminal(plan, terminal => terminal with { ResultType = "long" }),
         ["Terminal.Arguments.Count"] = plan => WithTerminal(plan, terminal => terminal with { Arguments = [] }),
+        ["Terminal.SourceElement"] = plan => WithTerminal(plan, terminal => terminal with { SourceElement = "long" }),
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> ArgumentVariations => new()
@@ -105,6 +109,8 @@ public sealed class ChainPlanEqualityTests
     };
 
     private const string IntToInt = "global::System.Func<int, int>";
+
+    private const string IntToString = "global::System.Func<int, string>";
 
     private static Location Newer(Location location) => location with { Version = 2 };
 
@@ -134,8 +140,8 @@ public sealed class ChainPlanEqualityTests
 
     [Theory]
     [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters")]
-    [InlineData(typeof(Stage), "Operator,ArgumentType,ResultElementType,Location")]
-    [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments")]
+    [InlineData(typeof(Stage), "Operator,ArgumentKind,ArgumentType,ResultElementType,Location")]
+    [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display")]
     [InlineData(typeof(TypeParameter), "Name")]
