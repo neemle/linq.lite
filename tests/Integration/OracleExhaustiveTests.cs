@@ -42,7 +42,7 @@ public sealed class OracleExhaustiveTests
 
     private static string PathKind(Shape shape) => shape.Terminal switch
     {
-        TerminalKind.ToList => shape.Operators.Contains(OperatorKind.Where) ? "buffered" : "sized",
+        TerminalKind.ToList => shape.Operators.Any(OracleSpaces.Filtering.Contains) ? "buffered" : "sized",
         _ => shape.Terminal.ToString(),
     };
 

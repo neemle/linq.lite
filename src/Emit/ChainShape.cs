@@ -28,7 +28,7 @@ internal sealed class ChainShape
 
     public bool CheapLength => Emission == TerminalEmission.AnyCheapLength;
 
-    public int Cut => Array.FindLastIndex(Plan.Stages.ToArray(), stage => stage.Operator == OperatorKind.Where) + 1;
+    public int Cut => Array.FindLastIndex(Plan.Stages.ToArray(), stage => OperatorTraits.Filters(stage.Operator)) + 1;
 
     public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 
@@ -166,8 +166,8 @@ internal sealed class ChainShape
     public string Accumulator => char.ToLowerInvariant(Plan.Terminal.Kind.ToString()[0])
         + Plan.Terminal.Kind.ToString()[1..];
 
-    public string ArgumentName(int stage) => Plan.Stages[stage].Operator == OperatorKind.Where ? "predicate"
-        : "selector";
+    public string ArgumentName(int stage) =>
+        OperatorTraits.Filters(Plan.Stages[stage].Operator) ? "predicate" : "selector";
 
     private FormSignature TerminalSignature => FormSignatures.Of(TerminalForms.Argument(Plan.Terminal.Kind));
 
@@ -175,5 +175,5 @@ internal sealed class ChainShape
 
     private string SignatureDelegateText(int stage) => FormSignatures.Func(
         SignatureText(stage),
-        Plan.Stages[stage].Operator == OperatorKind.Where ? "bool" : SignatureText(stage + 1));
+        OperatorTraits.Filters(Plan.Stages[stage].Operator) ? "bool" : SignatureText(stage + 1));
 }

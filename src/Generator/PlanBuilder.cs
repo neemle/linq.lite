@@ -157,7 +157,7 @@ internal static class PlanBuilder
         IEnumerable<Stage> stages,
         CancellationToken cancellationToken)
     {
-        if (!TerminalForms.Folds(kind) || stages.All(stage => stage.Operator != OperatorKind.Select))
+        if (!TerminalForms.Folds(kind) || stages.All(stage => !OperatorTraits.Maps(stage.Operator)))
         {
             return true;
         }

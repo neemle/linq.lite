@@ -13,11 +13,11 @@ internal static class GenericLayout
         var stages = new List<Stage>();
         var selects = 0;
         var lastSelect = plan.Stages.Select((stage, index) => (stage, index))
-            .LastOrDefault(pair => pair.stage.Operator == OperatorKind.Select, (null!, -1)).index;
+            .LastOrDefault(pair => OperatorTraits.Maps(pair.stage.Operator), (null!, -1)).index;
         foreach (var (stage, index) in plan.Stages.Select((stage, index) => (stage, index)))
         {
             var input = signatures[^1];
-            var isSelect = stage.Operator == OperatorKind.Select;
+            var isSelect = OperatorTraits.Maps(stage.Operator);
             var output = isSelect ? Parameter(++selects) : input;
             var counted = TerminalForms.OverInt(plan.Terminal.Kind) && lastSelect >= 0 && index >= lastSelect;
             var element = counted ? Int : output;
@@ -35,14 +35,14 @@ internal static class GenericLayout
             Terminal = Positional(plan.Terminal, signatures[^1]),
             TypeParameters = [.. signatures.Distinct().Select(name => new TypeParameter(name))],
         };
-        var first = stages.FindIndex(stage => stage.Operator == OperatorKind.Select);
+        var first = stages.FindIndex(stage => OperatorTraits.Maps(stage.Operator));
         return first < 0
             ? WhereOnly(positional, signatures)
             : Selected(positional, plan.Terminal, signatures, first);
     }
 
     public static bool ThroughInterface(ChainPlan plan) =>
-        plan.TypeParameters.Length > 0 && plan.Stages.Any(stage => stage.Operator == OperatorKind.Select);
+        plan.TypeParameters.Length > 0 && plan.Stages.Any(stage => OperatorTraits.Maps(stage.Operator));
 
     private static Terminal Positional(Terminal terminal, string last) => terminal with
     {
@@ -97,8 +97,8 @@ internal static class GenericLayout
         for (var level = count; level >= 1; level--)
         {
             var stage = first + level - 1;
-            var isSelect = plan.Stages[stage].Operator == OperatorKind.Select;
-            var selects = plan.Stages.Take(stage + 1).Count(item => item.Operator == OperatorKind.Select);
+            var isSelect = OperatorTraits.Maps(plan.Stages[stage].Operator);
+            var selects = plan.Stages.Take(stage + 1).Count(item => OperatorTraits.Maps(item.Operator));
             var last = level == count;
             carriers.Insert(0, new ChainShape(plan)
             {

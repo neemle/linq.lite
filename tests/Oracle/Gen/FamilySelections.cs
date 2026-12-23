@@ -117,12 +117,12 @@ internal static class FamilySelections
         var shapes = new List<Shape>();
         foreach (var start in Domain.Cycle)
         {
-            foreach (var shape in table.Where(shape => shape.Operators.Contains(OperatorKind.Select)))
+            foreach (var shape in table.Where(shape => shape.Operators.Any(OperatorTraits.Maps)))
             {
                 var path = new List<Domain> { start };
                 foreach (var op in shape.Operators)
                 {
-                    path.Add(op == OperatorKind.Select ? path[^1].Next : path[^1]);
+                    path.Add(OperatorTraits.Maps(op) ? path[^1].Next : path[^1]);
                 }
 
                 if (!TerminalForms.OverInt(shape.Terminal) || path[^1] == Domain.Int)
@@ -145,7 +145,7 @@ internal static class FamilySelections
             var index = 0;
             foreach (var outer in Outer.Where(applies))
             {
-                var inner = nested ? Inner[outer.Operators[0] == OperatorKind.Select ? 2 : index++ % 2] : default;
+                var inner = nested ? Inner[OperatorTraits.Maps(outer.Operators[0]) ? 2 : index++ % 2] : default;
                 var around = nested ? new Shape(root, inner.Operators, inner.Terminal) : null;
                 shapes.Add(new Shape(root, outer.Operators, outer.Terminal, null, around));
             }

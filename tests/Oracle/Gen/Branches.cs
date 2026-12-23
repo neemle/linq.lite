@@ -8,8 +8,8 @@ internal static class Branches
 
     private static readonly Dictionary<TerminalEmission, Func<IEnumerable<OperatorKind>, string>> Forms = new()
     {
-        { TerminalEmission.FusedToList, operators => operators.Contains(OperatorKind.Where) ? "buffered" : "sized" },
-        { TerminalEmission.FusedToArray, operators => operators.Contains(OperatorKind.Where) ? "buffered" : "sized" },
+        { TerminalEmission.FusedToList, Collected },
+        { TerminalEmission.FusedToArray, Collected },
         { TerminalEmission.AnyCheapLength, _ => "cheap length" },
         { TerminalEmission.AnyFirstPass, _ => "first pass" },
         { TerminalEmission.FirstFound, _ => "found" },
@@ -83,6 +83,9 @@ internal static class Branches
     private static string Form(TerminalEmission emission, IEnumerable<OperatorKind> operators) =>
         Forms.TryGetValue(emission, out var form) ? form(operators) : "fused";
 
+    private static string Collected(IEnumerable<OperatorKind> operators) =>
+        operators.Any(OperatorTraits.Filters) ? "buffered" : "sized";
+
     private static string FromEnd(IEnumerable<OperatorKind> operators) =>
         Selected(operators) ? "from the end, selector on the hit" : "from the end";
 
@@ -90,5 +93,5 @@ internal static class Branches
         Selected(operators) ? "whole source, selector on the last pass" : "whole source, last pass kept";
 
     private static bool Selected(IEnumerable<OperatorKind> operators) =>
-        operators.TakeLast(1).Contains(OperatorKind.Select);
+        operators.TakeLast(1).Any(OperatorTraits.Maps);
 }

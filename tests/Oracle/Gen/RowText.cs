@@ -65,7 +65,7 @@ internal static class RowText
             text.Append(", ").Append(chain.Entry.Arming);
         }
 
-        if (chain.Entry.NullLambda is { } nulled)
+        if (chain.Entry.NulledLink is { } nulled)
         {
             text.Append(", nulls: NullArg.").Append(nulled);
         }

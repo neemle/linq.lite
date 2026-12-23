@@ -5,10 +5,17 @@ namespace LinqLite.Oracle;
 
 internal sealed record CorpusEntry(string Name, IReadOnlyList<int>? Values, string Arming, Situation Situation)
 {
-    public OperatorKind? NullLambda => Situation switch
+    public Func<OperatorKind, bool>? NullLambda => Situation switch
     {
-        Situation.NullPredicate => OperatorKind.Where,
-        Situation.NullSelector => OperatorKind.Select,
+        Situation.NullPredicate => OperatorTraits.Filters,
+        Situation.NullSelector => OperatorTraits.Maps,
+        _ => null,
+    };
+
+    public string? NulledLink => Situation switch
+    {
+        Situation.NullPredicate => nameof(OperatorKind.Where),
+        Situation.NullSelector => nameof(OperatorKind.Select),
         _ => null,
     };
 

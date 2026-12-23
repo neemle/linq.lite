@@ -31,7 +31,7 @@ internal static class EmptyArray
     public static IEnumerable<CsStatement> PassedOn(ChainShape shape, int stage, string argument)
     {
         yield return Rejected(argument);
-        yield return Cs.Return(shape.Plan.Stages[stage].Operator == OperatorKind.Where
+        yield return Cs.Return(OperatorTraits.Filters(shape.Plan.Stages[stage].Operator)
             ? Cs.Id(Source)
             : Result(shape, stage));
     }
