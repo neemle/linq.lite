@@ -27,6 +27,7 @@ internal static class NestedCallProgram
         ("ElementAtOrDefault", ".ElementAtOrDefault(1)", "Enumerable.ElementAtOrDefault(@, 1)"),
         ("Contains", ".Contains(v)", "Enumerable.Contains(@, v)"),
         ("ToList", ".ToList()", "Enumerable.ToList(@)"),
+        ("ToArray", ".ToArray()", "Enumerable.ToArray(@)"),
     ];
 
     public static readonly string[] Shapes = ["SWSW", "WWWWSW", "SSWW"];
