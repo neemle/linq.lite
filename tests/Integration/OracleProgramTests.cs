@@ -30,7 +30,7 @@ public sealed class OracleProgramTests
         var plain = new[]
         {
             "Length3", "Length4", "Length5", "Bare", "Distinct",
-            "Twice", "Nested", "Recursive", "Configuring",
+            "Twice", "Nested", "Recursive", "Configuring", "CountRefusals",
         };
         var expected = ((CellsInTable() + plain.Sum(family => Selected(program, family))) * perShape)
             + ((Selected(program, "Typed") + Selected(program, "Cycle")) * withoutOverflow);
@@ -39,7 +39,7 @@ public sealed class OracleProgramTests
         var rowed = new[]
         {
             "Length3", "Length4", "Length5", "Bare", "Distinct", "Typed", "Cycle",
-            "Twice", "Nested", "Recursive", "Configuring",
+            "Twice", "Nested", "Recursive", "Configuring", "CountRefusals",
         };
         var methods = (CellsInTable() * perShape) + rowed.Sum(family => Selected(program, family));
         Assert.Equal(methods, program.Source.Split("private static string C").Length - 1);

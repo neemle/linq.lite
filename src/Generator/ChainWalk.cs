@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Threading;
+using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -7,6 +11,14 @@ namespace LinqLite.Generator;
 
 internal sealed class ChainWalk
 {
+    private static readonly Dictionary<string, ArgumentKind> Operators = new(StringComparer.Ordinal)
+    {
+        { nameof(OperatorKind.Where), ArgumentKind.Delegate },
+        { nameof(OperatorKind.Select), ArgumentKind.Delegate },
+        { nameof(OperatorKind.Skip), ArgumentKind.Count },
+        { nameof(OperatorKind.Take), ArgumentKind.Count },
+    };
+
     private ChainWalk(ExpressionSyntax root, ImmutableArray<InvocationExpressionSyntax> links, bool isWhole)
     {
         Root = root;
@@ -20,7 +32,7 @@ internal sealed class ChainWalk
 
     public bool IsWhole { get; }
 
-    public static ChainWalk Of(InvocationExpressionSyntax end)
+    public static ChainWalk Of(SemanticModel model, InvocationExpressionSyntax end, CancellationToken cancellationToken)
     {
         var links = ImmutableArray.CreateBuilder<InvocationExpressionSyntax>();
         links.Add(end);
@@ -33,7 +45,7 @@ internal sealed class ChainWalk
                 return new ChainWalk(current.Expression, links.ToImmutable(), false);
             }
 
-            if (receiver is InvocationExpressionSyntax next && IsOperatorCall(next))
+            if (receiver is InvocationExpressionSyntax next && IsOperatorCall(model, next, cancellationToken))
             {
                 links.Add(next);
                 current = next;
@@ -45,9 +57,13 @@ internal sealed class ChainWalk
         }
     }
 
-    public static bool IsOperatorCall(InvocationExpressionSyntax call) =>
+    public static bool IsOperatorCall(
+        SemanticModel model,
+        InvocationExpressionSyntax call,
+        CancellationToken cancellationToken) =>
         call.Expression is MemberBindingExpressionSyntax or MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression }
-        && LinkName.Of(call) is "Where" or "Select";
+        && Operators.TryGetValue(LinkName.Of(call), out var argument)
+        && (argument == ArgumentKind.Delegate || ReportSyntax.IsEnumerableCall(model, call, cancellationToken));
 
     public static InvocationExpressionSyntax? ConsumerOf(ExpressionSyntax expression) =>
         expression.Parent is MemberAccessExpressionSyntax member

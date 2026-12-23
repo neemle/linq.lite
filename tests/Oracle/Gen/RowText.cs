@@ -39,7 +39,7 @@ internal static class RowText
         "            return Trace.Record(" + id + ", Trace.Show(result) + Trace.Guard(source, result, before));\n";
 
     private static string Finish(ChainSpec chain, string expression, string keep) =>
-        ArgumentSweep.Applies(chain.Terminal)
+        ArgumentSweep.Sweeps(chain)
             ? ArgumentSweep.Statements("row.Id", chain, expression)
             : "            var result = " + expression + ";\n" + keep + Recorded("row.Id");
 
@@ -75,6 +75,11 @@ internal static class RowText
         else if (chain.Entry.NullsResult)
         {
             text.Append(", nulls: NullArg.Result");
+        }
+
+        if (ArgumentSlots.Of(chain.Shape).Count > 0)
+        {
+            text.Append(", counts: ").Append(ArgumentSlots.Literal(ArgumentSlots.Tuples(chain.Shape, chain.Entry)));
         }
 
         return text.Append(')').ToString();

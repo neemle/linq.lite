@@ -16,6 +16,9 @@ internal sealed record CorpusEntry(string Name, IReadOnlyList<int>? Values, stri
 
     public bool NullsResult => Situation == Situation.NullResult;
 
+    public bool IsValueEntry =>
+        Values is not null && Arming.Length == 0 && NullLambda is null && !NullsTerminal && !NullsResult;
+
     public string Source(RootKind root) => (root, Values) switch
     {
         (RootKind.Array, null) => "Trace.NullArray()!",

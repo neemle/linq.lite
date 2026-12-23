@@ -16,12 +16,14 @@ internal static class EmitterPlans
             var index = stages.Count;
             if (letter == 'W')
             {
-                stages.Add(new Stage(OperatorKind.Where, "global::System.Func<" + element + ", bool>", element, At(index)));
+                var kept = "global::System.Func<" + element + ", bool>";
+                stages.Add(new Stage(OperatorKind.Where, ArgumentKind.Delegate, kept, element, At(index)));
                 continue;
             }
 
             var result = TerminalForms.OverInt(terminal) || element == "string" ? "int" : "string";
-            stages.Add(new Stage(OperatorKind.Select, "global::System.Func<" + element + ", " + result + ">", result, At(index)));
+            var mapped = "global::System.Func<" + element + ", " + result + ">";
+            stages.Add(new Stage(OperatorKind.Select, ArgumentKind.Delegate, mapped, result, At(index)));
             element = result;
         }
 
@@ -90,7 +92,7 @@ internal static class EmitterPlans
             .Select(row => new TerminalArgument(row.Name, row.Type(element, accumulated, selected))));
 
     private static Stage GenericStage(OperatorKind kind, string element, string returned, string result, int index) =>
-        new(kind, "global::System.Func<" + element + ", " + returned + ">", result, At(index));
+        new(kind, ArgumentKind.Delegate, "global::System.Func<" + element + ", " + returned + ">", result, At(index));
 
     public static Location At(int index) => new(1, "data-" + index, "Program.cs(5," + (10 + index) + ")");
 }

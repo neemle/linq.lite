@@ -1,0 +1,31 @@
+// Provenance: item LINQ-242, rule 803 pass FULL, round 1.
+using LinqLite.Generator;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class CountRefusalPrecedenceAttackTests
+{
+    [Theory]
+    [InlineData("a", "Skip")]
+    [InlineData("a", "Take")]
+    [InlineData("new List<int>(a)", "Skip")]
+    [InlineData("new List<int>(a)", "Take")]
+    public void BoundCountLinkFailsBeforeAnonymousIntermediateNeedsEmission(
+        string root, string operation)
+    {
+        var source = ChainPrograms.Wrap(
+            ChainPrograms.Array(5),
+            "Console.WriteLine(" + root + "." + operation
+            + "(1).Select(x => new { Value = x }).Count());");
+
+        var run = Harness.Report(source);
+        var entry = Assert.Single(ReportReader.Chains(run.Report));
+
+        Assert.Equal(ReportDescriptors.RefusedId, entry.Id);
+        Assert.Equal(operation + ".Select.Count", entry.Chain);
+        Assert.Equal(
+            ("LinkOutsideUnitTable", operation),
+            (entry.Reason, entry.Link));
+    }
+}

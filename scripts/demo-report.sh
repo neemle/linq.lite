@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 on=$1 off=$2 srcs=(samples/Demo/*.cs)
 fail=0 total=0 expect=0
-ops=$(sed -n 's/^    \([A-Za-z]*\),$/\1/p' src/Emit/OperatorKind.cs src/Emit/TerminalKind.cs | tr '\n' ' ')
+ops=$(grep -oE '(OperatorKind|TerminalKind)\.[A-Za-z]+' src/Emit/UnitRows.cs | sed 's/.*\.//' | sort -u | tr '\n' ' ')
 [ "$(grep -c '"ruleId": "LQL0001"' "$off" || true)" -eq 0 ] || { echo "demo report: the generator-off build reports intercepted chains" >&2; exit 1; }
 seen=$(awk '
   /"ruleId"/ { r = $2; gsub(/[",]/, "", r) }

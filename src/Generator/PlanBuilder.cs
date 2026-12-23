@@ -43,7 +43,7 @@ internal static class PlanBuilder
             }
 
             var input = call.Method.TypeArguments[0];
-            var result = op == OperatorKind.Where ? input : call.Method.TypeArguments[1];
+            var result = call.Method.TypeArguments.Length == 1 ? input : call.Method.TypeArguments[1];
             if (TypeFormat.Text(input) != element)
             {
                 return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
@@ -52,7 +52,8 @@ internal static class PlanBuilder
             types.Add(call.Method.Parameters[0].Type);
             types.Add(result);
             element = TypeFormat.Text(result);
-            stages.Add(new Stage(op, TypeFormat.Text(call.Method.Parameters[0].Type), element, location));
+            var argument = TypeFormat.Text(call.Method.Parameters[0].Type);
+            stages.Add(new Stage(op, call.Argument, argument, element, location));
         }
 
         var terminal = Terminal(model, walk, types, cancellationToken, out var refusal);
@@ -61,6 +62,19 @@ internal static class PlanBuilder
             return refusal!;
         }
 
+        return CountRefusal(walk, root.Kind, stages, terminal.Kind)
+            ?? Planned(model, walk, root, types, stages.ToImmutable(), terminal, cancellationToken);
+    }
+
+    private static PlanAttempt Planned(
+        SemanticModel model,
+        ChainWalk walk,
+        PlanRoot root,
+        List<ITypeSymbol> types,
+        ImmutableArray<Stage> stages,
+        Terminal terminal,
+        CancellationToken cancellationToken)
+    {
         var parameters = TypeParameterReader.Read(types);
         if (parameters is null || !TypeSupport.CanBeWritten(types, !parameters.Value.IsEmpty, model.Compilation)
             || !CanWriteClosedAccumulator(model, walk, terminal.Kind, stages, cancellationToken))
@@ -68,7 +82,12 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.TypeNotNameable, string.Empty);
         }
 
-        var plan = new ChainPlan(root.Kind, TypeFormat.Text(root.Element), new EquatableArray<Stage>(stages.ToImmutable()), terminal, new EquatableArray<TypeParameter>(parameters.Value));
+        var plan = new ChainPlan(
+            root.Kind,
+            TypeFormat.Text(root.Element),
+            new EquatableArray<Stage>(stages),
+            terminal,
+            new EquatableArray<TypeParameter>(parameters.Value));
         var check = Emitter.Check(plan);
         return check.Accepted
             ? OutsideTree(model, walk, plan, cancellationToken)
@@ -91,6 +110,23 @@ internal static class PlanBuilder
         var written = symbol.TypeArguments.Skip(1).ToArray();
         return TypeParameterReader.Read(written) is not { IsEmpty: true }
             || TypeSupport.CanBeWritten(written, false, model.Compilation);
+    }
+
+    private static PlanAttempt? CountRefusal(
+        ChainWalk walk,
+        RootKind root,
+        IReadOnlyList<Stage> stages,
+        TerminalKind terminal)
+    {
+        if (stages.All(stage => stage.ArgumentKind != ArgumentKind.Count))
+        {
+            return null;
+        }
+
+        var fold = UnitTable.Fold(root, stages.Select(stage => stage.Operator), terminal);
+        return fold.Accepted
+            ? null
+            : PlanAttempt.Refuse(fold.Refusal!.Value, FailingLink(walk, fold.FailingLink));
     }
 
     private static PlanAttempt OutsideTree(

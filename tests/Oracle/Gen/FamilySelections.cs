@@ -70,6 +70,7 @@ internal static class FamilySelections
             Fixed(ChainFamily.Nested, Scenario(outer => true, true)),
             Fixed(ChainFamily.Recursive, Scenario(outer => true, false)),
             Fixed(ChainFamily.Configuring, Scenario(outer => outer.Operators.Length >= 2, false)),
+            Fixed(ChainFamily.CountRefusals, CountShapes.Refused()),
         ];
     }
 
@@ -170,7 +171,9 @@ internal static class FamilySelections
     }
 
     private static IEnumerable<IReadOnlyList<OperatorKind>> Extend(IReadOnlyList<OperatorKind> prefix) =>
-        Enum.GetValues<OperatorKind>().Select(op => (IReadOnlyList<OperatorKind>)[.. prefix, op]);
+        Enum.GetValues<OperatorKind>()
+            .Where(op => UnitTable.States.Any(state => state.Next(op) is not null))
+            .Select(op => (IReadOnlyList<OperatorKind>)[.. prefix, op]);
 
     private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length)
     {

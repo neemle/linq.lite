@@ -5,6 +5,8 @@ namespace LinqLite.Generator;
 
 internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, TerminalKind? Terminal)
 {
+    public ArgumentKind Argument => TakesCount(Method) ? ArgumentKind.Count : ArgumentKind.Delegate;
+
     public static LinqCall? Bind(IMethodSymbol? method)
     {
         if (method is null || method.ReducedFrom is null || !IsEnumerable(method.ContainingType))
@@ -23,7 +25,29 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
 
     private static OperatorKind? AsOperator(IMethodSymbol method)
     {
-        if (method.Parameters.Length != 1 || !IsFunction(method.Parameters[0].Type))
+        if (method.Parameters.Length != 1)
+        {
+            return null;
+        }
+
+        return TakesCount(method) ? AsCountOperator(method) : AsDelegateOperator(method);
+    }
+
+    private static bool TakesCount(IMethodSymbol method) =>
+        method.Parameters.Length == 1
+        && method.OriginalDefinition.Parameters[0].Type.SpecialType == SpecialType.System_Int32;
+
+    private static OperatorKind? AsCountOperator(IMethodSymbol method) =>
+        (method.Name, method.TypeArguments.Length) switch
+        {
+            ("Skip", 1) => OperatorKind.Skip,
+            ("Take", 1) => OperatorKind.Take,
+            _ => null,
+        };
+
+    private static OperatorKind? AsDelegateOperator(IMethodSymbol method)
+    {
+        if (!IsFunction(method.Parameters[0].Type))
         {
             return null;
         }

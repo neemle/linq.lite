@@ -42,6 +42,23 @@ public sealed class ChainReportTests
         { "conditional access", "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Count());", "ChainShapeNotSupported", "" },
         { "anonymous type", "Console.WriteLine(a.Select(x => new { V = x }).Count());", "TypeNotNameable", "" },
         { "tuple element", "(int, string)[] t = { (1, \"a\") }; Console.WriteLine(t.Where(e => e.Item1 > 0).Count());", "RootElementNotSupported", "" },
+        { "Skip", "Console.WriteLine(a.Skip(1).Count());", "LinkOutsideUnitTable", "Skip" },
+        { "Take", "Console.WriteLine(a.Take(1).Count());", "LinkOutsideUnitTable", "Take" },
+        { "Skip in the middle", "Console.WriteLine(a.Where(" + P + ").Skip(1).Select(" + F + ").Sum());",
+            "LinkOutsideUnitTable", "Skip" },
+        { "Take after Select", "Console.WriteLine(a.Select(" + F + ").Take(2).ToList().Count);",
+            "LinkOutsideUnitTable", "Take" },
+        { "Skip before Take", "Console.WriteLine(new List<int>(a).Skip(1).Take(2).ToArray().Length);",
+            "LinkOutsideUnitTable", "Skip" },
+        { "Take over a range", "Console.WriteLine(a.Take(1..3).Count());", "LinkOutsideUnitTable", "Take" },
+        { "terminal outside the table behind Skip", "Console.WriteLine(a.Skip(1).Average());",
+            "LinkOutsideUnitTable", "Average" },
+        { "indexed Where behind Skip", "Console.WriteLine(a.Skip(1).Where((x, i) => i >= 0).Count());",
+            "LinkOutsideUnitTable", "Where" },
+        { "Skip without terminal", "foreach (var v in a.Where(" + P + ").Skip(1)) Console.WriteLine(v);",
+            "NoTerminal", "" },
+        { "Skip over an IEnumerable root", "IEnumerable<int> e = a; Console.WriteLine(e.Skip(1).Count());",
+            "RootTypeNotSupported", "" },
     };
 
     [Fact]

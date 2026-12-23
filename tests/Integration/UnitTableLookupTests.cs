@@ -7,6 +7,9 @@ public sealed class UnitTableLookupTests
 {
     private static OperatorKind NoOperator => Enum.GetValues<OperatorKind>().Max() + 1;
 
+    private static IEnumerable<OperatorKind> Held =>
+        Enum.GetValues<OperatorKind>().Where(op => UnitTable.States.Any(state => state.Next(op) is not null));
+
     private static TerminalKind NoTerminal => Enum.GetValues<TerminalKind>().Max() + 1;
 
     public static TheoryData<RootKind> Roots()
@@ -31,7 +34,7 @@ public sealed class UnitTableLookupTests
     {
         foreach (var state in UnitTable.States)
         {
-            foreach (var op in Enum.GetValues<OperatorKind>())
+            foreach (var op in Held)
             {
                 var next = state.Next(op);
 
@@ -93,5 +96,5 @@ public sealed class UnitTableLookupTests
     }
 
     private static IEnumerable<OperatorKind[]> Extended(OperatorKind[] prefix) =>
-        Enum.GetValues<OperatorKind>().Select(op => (OperatorKind[])[.. prefix, op]);
+        Held.Select(op => (OperatorKind[])[.. prefix, op]);
 }

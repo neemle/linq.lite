@@ -40,6 +40,8 @@ internal static class Support
                 Trace.whereAccepts = whereAccepts;
             }
 
+            public static void Rearm() => terminalCalls = 0;
+
             public static void Disarm()
             {
                 predicateThrowsOn = null;
@@ -206,7 +208,8 @@ internal static class Support
                 NullArg nulls = NullArg.None,
                 int? terminalThrowsAt = null,
                 int? terminalDecidesAt = null,
-                bool whereAccepts = false) =>
+                bool whereAccepts = false,
+                int[][]? counts = null) =>
                 new(
                     id,
                     source,
@@ -215,7 +218,8 @@ internal static class Support
                     nulls,
                     terminalThrowsAt,
                     terminalDecidesAt,
-                    whereAccepts);
+                    whereAccepts,
+                    counts);
 
             public static Row<TSource> Row<TSource>(
                 ReadOnlySpan<byte> id,
@@ -307,7 +311,8 @@ internal static class Support
             NullArg Nulls,
             int? TerminalThrowsAt,
             int? TerminalDecidesAt,
-            bool WhereAccepts)
+            bool WhereAccepts,
+            int[][]? Counts)
         {
             public bool NullsWhere => Nulls == NullArg.Where;
 

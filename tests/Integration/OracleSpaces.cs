@@ -46,7 +46,9 @@ internal static class OracleSpaces
            select shape.Root + ":" + shape.Text + " of " + string.Join(">", path.Select(domain => domain.Name)),
     ];
 
-    private static IEnumerable<string> Extended(string prefix) => Enum.GetValues<OperatorKind>()
+    private static IEnumerable<string> Extended(string prefix) => UnitTable.States
+        .SelectMany(state => Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null))
+        .Distinct()
         .Select(op => prefix.Length == 0 ? op.ToString() : prefix + "." + op);
 
     private static List<Domain> Path(Domain start, Shape shape)

@@ -32,8 +32,8 @@ public sealed class OracleReentrancyTests
     public void ANestedMethodAndADistinctChainHoldTwoChainSitesEachAndARowedShapeIsOneSiteForAllItsEntries()
     {
         var tableSites = CellsInTable() * Corpus.EntryCount;
-        var rowedShapes = new[] { "Length3", "Length4", "Length5", "Typed", "Cycle", "Bare", "Distinct" }
-            .Sum(Shapes);
+        var rowed = new[] { "Length3", "Length4", "Length5", "Typed", "Cycle", "Bare", "Distinct", "CountRefusals" };
+        var rowedShapes = rowed.Sum(Shapes);
         var distinctSecondSites = Shapes("Distinct");
         var scenarioSites = Shapes("Twice") + (2 * Shapes("Nested")) + Shapes("Recursive") + Shapes("Configuring");
 

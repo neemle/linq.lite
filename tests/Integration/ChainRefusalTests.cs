@@ -32,6 +32,13 @@ public sealed class ChainRefusalTests
         { "Sum over nullable int", "Console.WriteLine(a.Select(x => (int?)T.F(x)).Sum());" },
         { "static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());" },
         { "static terminal form", "Console.WriteLine(Enumerable.Count(a.Where(" + P + ")));" },
+        { "Skip", "Console.WriteLine(a.Skip(2).Count());" },
+        { "Take", "Console.WriteLine(a.Take(2).Sum());" },
+        { "Skip after Where", "Console.WriteLine(a.Where(" + P + ").Skip(1).Count());" },
+        { "Take between Where and Select", "Console.WriteLine(a.Where(" + P + ").Take(2).Select(" + F + ").Sum());" },
+        { "Skip then Take", "Console.WriteLine(string.Join(\",\", a.Skip(1).Take(2).ToArray()));" },
+        { "Skip over a list", "Console.WriteLine(new List<int>(a).Skip(1).Select(" + F + ").Sum());" },
+        { "Take over a range", "Console.WriteLine(a.Take(1..3).Count());" },
     };
 
     public static TheoryData<string, string> NotWholeChains => new()
