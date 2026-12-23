@@ -14,7 +14,7 @@ internal sealed class OraclePackWork : IDisposable
         ["Z.g.cs"] = "class Upper;",
     };
 
-    public string Root { get; } = Path.Join(Path.GetTempPath(), "oracle-pack-" + Guid.NewGuid().ToString("N"));
+    public string Root { get; } = Directory.CreateTempSubdirectory("oracle-pack-").FullName;
 
     public string Work => Path.Join(Root, "work");
 
