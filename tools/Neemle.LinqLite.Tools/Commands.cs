@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
@@ -12,15 +13,22 @@ internal static class Commands
         new TestShardCommand(),
         new TestGateCommand(),
         new PinsCommand(),
+        new OraclePackCommand(),
+        new OracleAotGateCommand(),
     ];
 
     public static int Run(string[] args)
+    {
+        return Run(args, Console.Error);
+    }
+
+    public static int Run(string[] args, TextWriter error)
     {
         var command = args.Length == 0 ? null : All.FirstOrDefault(c => c.Name == args[0]);
         if (command is null)
         {
             var names = string.Join(", ", All.Select(c => c.Name));
-            Console.Error.WriteLine($"usage: <command> [arguments]; commands: {names}");
+            error.WriteLine($"usage: <command> [arguments]; commands: {names}");
             return 2;
         }
 
@@ -30,7 +38,7 @@ internal static class Commands
         }
         catch (ToolFailure failure)
         {
-            Console.Error.WriteLine(failure.Message);
+            error.WriteLine(failure.Message);
             return 1;
         }
     }

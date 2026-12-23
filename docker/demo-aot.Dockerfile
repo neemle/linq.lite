@@ -44,3 +44,6 @@ ENTRYPOINT ["/app"]
 
 FROM scratch AS info
 COPY --from=build /out/info.txt /info.txt
+
+FROM scratch AS gen
+COPY --from=build /out/gen /
