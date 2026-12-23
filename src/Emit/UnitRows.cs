@@ -156,7 +156,7 @@ internal static class UnitRows
         { TerminalKind.AggregateSelector, WalkForm.Enumerator },
     };
 
-    public static IReadOnlyList<UnitState> All { get; } =
+    public static IReadOnlyList<UnitRow> All { get; } =
     [
         new(
             UnitKind.ArrayRoot,

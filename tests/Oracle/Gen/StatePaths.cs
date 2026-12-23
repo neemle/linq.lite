@@ -4,6 +4,8 @@ namespace LinqLite.Oracle;
 
 internal static class StatePaths
 {
+    public const int SourceDepth = 3;
+
     public static IReadOnlyDictionary<UnitState, IReadOnlyList<OperatorKind>> From(UnitState start)
     {
         var paths = new Dictionary<UnitState, IReadOnlyList<OperatorKind>> { [start] = [] };
@@ -14,7 +16,7 @@ internal static class StatePaths
             foreach (var op in Enum.GetValues<OperatorKind>())
             {
                 var next = state.Next(op);
-                if (next is not null && paths.TryAdd(next, [.. paths[state], op]))
+                if (next is not null && Depth(next) <= SourceDepth && paths.TryAdd(next, [.. paths[state], op]))
                 {
                     queue.Enqueue(next);
                 }
@@ -23,4 +25,6 @@ internal static class StatePaths
 
         return paths;
     }
+
+    private static int Depth(UnitState state) => state.Source is null ? 0 : 1 + Depth(state.Source);
 }
