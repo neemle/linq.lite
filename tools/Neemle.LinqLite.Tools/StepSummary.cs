@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 
 namespace Neemle.LinqLite.Tools;
@@ -7,8 +6,13 @@ internal static class StepSummary
 {
     public static void Publish(string text)
     {
-        Console.Write(text);
-        var file = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
+        Publish(text, ToolContext.Process);
+    }
+
+    public static void Publish(string text, ToolContext context)
+    {
+        context.Output.Write(text);
+        var file = context.Variable("GITHUB_STEP_SUMMARY");
         if (!string.IsNullOrEmpty(file))
         {
             File.AppendAllText(file, text);
