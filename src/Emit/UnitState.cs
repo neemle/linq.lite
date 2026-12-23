@@ -18,7 +18,7 @@ public sealed class UnitState
 
     internal EquatableArray<UnitParameter> Parameters { get; }
 
-    public string Name => Kind.ToString()
+    public string Name => Kind
         + (Parameters.Length == 0 ? string.Empty : "(" + string.Join(",", Parameters) + ")")
         + (Source is null ? string.Empty : "[" + Source.Name + "]");
 
