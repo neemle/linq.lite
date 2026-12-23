@@ -38,12 +38,20 @@ internal static class ConsumerBuild
         ["is_global = true", .. new[] { ReportDescriptors.InterceptedId, ReportDescriptors.RefusedId,
             ReportDescriptors.SummaryId }.Select(id => "dotnet_diagnostic." + id + ".severity = suggestion")]);
 
-    public static ConsumerResult Run(string program, params string[] msbuildProperties)
+    public static ConsumerResult Run(string program, params string[] msbuildProperties) =>
+        RunWith(program, string.Empty, string.Empty, msbuildProperties);
+
+    public static ConsumerResult RunWith(string program, string file, string text, params string[] msbuildProperties)
     {
         var directory = Directory.CreateTempSubdirectory("linqlite-consumer-").FullName;
         try
         {
             Write(directory, program);
+            if (file.Length > 0)
+            {
+                File.AppendAllText(Path.Join(directory, file), text);
+            }
+
             var build = Dotnet(directory, ["build", "Consumer.csproj", "-nologo", "-nodeReuse:false",
                 "-p:UseSharedCompilation=false", .. msbuildProperties]);
             if (build.ExitCode != 0)

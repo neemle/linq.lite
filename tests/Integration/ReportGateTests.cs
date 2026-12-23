@@ -14,6 +14,34 @@ public sealed class ReportGateTests
 
     private static readonly CSharpCompilationOptions Off = new(OutputKind.ConsoleApplication);
 
+    private static readonly string LongChain =
+        "using System;\nusing System.Linq;\n\nConsole.WriteLine(new[] { 1, 2, 3 }"
+            + string.Concat(Enumerable.Repeat(".Where(x => x > 0)", ChainLimit.CallsBeforeTheLast + 1))
+            + ".Count());\n";
+
+    [Theory]
+    [InlineData("true", "false", 1)]
+    [InlineData("false", "false", 0)]
+    [InlineData("true", "true", 0)]
+    public void OnlyAnActiveGeneratorReadsALongChain(string enabled, string embedded, int read)
+    {
+        var run = Harness.TrackReport([LongChain], Properties(enabled, embedded), Off)[0];
+
+        Assert.Equal(read, Values(run, ReportTrackingNames.LongChains).Count());
+        Assert.Equal(read, run.Diagnostics.Count(d => d.Id == ReportDescriptors.ChainTooLongId));
+        Assert.Null(run.Exception);
+    }
+
+    [Fact]
+    public void ARunThatChangesNoTreeReportsNoLongChainAgain()
+    {
+        var run = Harness.TrackReport([LongChain], Properties("true", "false"), Off, Off)[1];
+
+        Assert.Single(run.Diagnostics, d => d.Id == ReportDescriptors.ChainTooLongId);
+        Assert.All(run.TrackedOutputSteps.SelectMany(steps => steps.Value).SelectMany(step => step.Outputs),
+            output => Assert.Equal(IncrementalStepRunReason.Cached, output.Reason));
+    }
+
     [Theory]
     [InlineData("true", "false", false)]
     [InlineData("false", "false", true)]
@@ -24,7 +52,7 @@ public sealed class ReportGateTests
         var run = Harness.TrackReport([Calls], Properties(enabled, embedded),
             reportIdsOn ? On(ReportDescriptors.InterceptedId) : Off)[0];
 
-        Assert.Empty(Entries(run));
+        Assert.Empty(Values(run, ReportTrackingNames.Entries));
         Assert.Empty(run.Diagnostics);
         Assert.Null(run.Exception);
     }
@@ -37,7 +65,7 @@ public sealed class ReportGateTests
     {
         var run = Harness.TrackReport([Calls], Properties("true", "false"), On(id))[0];
 
-        Assert.Single(Entries(run).OfType<ChainReportEntry>());
+        Assert.Single(Values(run, ReportTrackingNames.Entries).OfType<ChainReportEntry>());
     }
 
     [Fact]
@@ -49,8 +77,8 @@ public sealed class ReportGateTests
         Assert.Equal([0, 1, 0], runs.Select(run => run.Diagnostics.Length));
     }
 
-    private static IEnumerable<object?> Entries(GeneratorRunResult run) =>
-        run.TrackedSteps.TryGetValue(ReportTrackingNames.Entries, out var steps)
+    private static IEnumerable<object?> Values(GeneratorRunResult run, string name) =>
+        run.TrackedSteps.TryGetValue(name, out var steps)
             ? steps.SelectMany(step => step.Outputs).Select(output => output.Value)
             : [];
 

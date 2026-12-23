@@ -39,7 +39,7 @@ internal static class ReportFinder
             _ => null,
         };
 
-    private static bool IsChainEnd(SemanticModel model, InvocationExpressionSyntax call,
+    internal static bool IsChainEnd(SemanticModel model, InvocationExpressionSyntax call,
         CancellationToken cancellationToken) =>
         ReportSyntax.IsEnumerableCall(model, call, cancellationToken) && !IsAbsorbed(model, call, cancellationToken);
 

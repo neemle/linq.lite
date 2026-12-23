@@ -178,7 +178,8 @@ public static class Harness
                 OutputKind.ConsoleApplication,
                 nullableContextOptions: NullableContextOptions.Enable,
                 generalDiagnosticOption: ReportDiagnostic.Error,
-                specificDiagnosticOptions: ReportIds.ToDictionary(id => id, _ => ReportDiagnostic.Info)));
+                specificDiagnosticOptions: ReportIds.ToDictionary(id => id, _ => ReportDiagnostic.Info)
+                    .Append(new(ReportDescriptors.ChainTooLongId, ReportDiagnostic.Warn))));
 
     private static CSharpGeneratorDriver Driver(IReadOnlyDictionary<string, string> properties,
         CSharpParseOptions parseOptions, bool withReport = false, bool trackSteps = false) =>

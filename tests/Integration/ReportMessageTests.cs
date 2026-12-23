@@ -24,6 +24,8 @@ public sealed class ReportMessageTests
         }
         """;
 
+    private const int OverTheLimit = ChainLimit.CallsBeforeTheLast + 1;
+
     private static readonly string[] Defensive = ["LocationNotInterceptable"];
 
     public static TheoryData<string, string, string> Messages => new()
@@ -54,6 +56,11 @@ public sealed class ReportMessageTests
             "TerminalNotEmitted",
             "Console.WriteLine(Folds.Last(a, 0));" + Open,
             "Refused [TerminalNotEmitted] Select.Aggregate at link Aggregate"
+        },
+        {
+            "ChainTooLong",
+            "Console.WriteLine(a" + string.Concat(Enumerable.Repeat(".Where(x => T.P(x))", OverTheLimit)) + ".Count());",
+            "Refused [ChainTooLong] " + string.Concat(Enumerable.Repeat("Where.", OverTheLimit)) + "Count"
         },
     };
 
