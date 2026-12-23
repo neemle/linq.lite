@@ -39,13 +39,12 @@ public sealed class SlotStripeReachTests
             .Order(StringComparer.Ordinal),
     ];
 
-    // The fields the emitted switch returns for the thread ids below the bound: the id masked as the emitted text
-    // masks it, then the case of that value, or the default case.
     private static List<string> Reached(ClassDeclarationSyntax wide, int ids)
     {
         var choice = Assert.Single(wide.DescendantNodes().OfType<SwitchStatementSyntax>());
         var masked = Assert.IsType<BinaryExpressionSyntax>(choice.Expression);
         Assert.Equal(SyntaxKind.BitwiseAndExpression, masked.Kind());
+        Assert.EndsWith("Environment.CurrentManagedThreadId", masked.Left.ToString(), StringComparison.Ordinal);
         var mask = Number(masked.Right);
         var reached = Enumerable.Range(0, ids).Select(id => Returned(Section(choice, id & mask)));
         return [.. reached.Distinct().Order(StringComparer.Ordinal)];
