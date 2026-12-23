@@ -35,7 +35,8 @@ internal static class WrapperArgumentPrograms
         IEnumerable<IReadOnlyList<string>> forms = [[]];
         foreach (var letter in operators)
         {
-            forms = forms.SelectMany(chosen => FormsOf(letter).Select(form => (IReadOnlyList<string>)[.. chosen, form]))
+            forms = forms
+                .SelectMany(chosen => FormsOf(letter).Select<string, IReadOnlyList<string>>(form => [.. chosen, form]))
                 .ToList();
         }
 
