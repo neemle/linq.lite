@@ -82,7 +82,7 @@ internal static class Failures
         TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind) ? "MoreThanOneMatch" : "MoreThanOneElement";
 
     private static bool RaisesOverEmptyArray(ChainShape shape) =>
-        EmptyArray.Applies(shape) && TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Int;
+        EmptyArray.Applies(shape) && TerminalForms.SpanRaise(shape.Plan.Terminal.Kind);
 
     private static TypeBuilder<FileBuilder> Factory(
         TypeBuilder<FileBuilder> type,
@@ -153,7 +153,7 @@ internal static class Failures
     private static IEnumerable<CsStatement> Reading(ChainShape shape, CsExpression source)
     {
         var kind = shape.Plan.Terminal.Kind;
-        if (TerminalForms.Result(kind) == ResultForm.Int)
+        if (TerminalForms.WrittenText(kind))
         {
             return
             [

@@ -8,4 +8,6 @@ internal enum ResultForm
     Element,
     ElementOrDefault,
     Array,
+    Accumulator,
+    Selected,
 }

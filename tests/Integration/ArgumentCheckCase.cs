@@ -21,21 +21,32 @@ internal sealed record ArgumentCheckCase(
             "Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate", "Any", "First",
             "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate", "LastPredicate",
             "LastOrDefaultPredicate", "Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate",
-            "ElementAt", "ElementAtOrDefault", "Contains", "ToArray", "Min", "Max",
+            "ElementAt", "ElementAtOrDefault", "Contains", "ToArray", "Min", "Max", "Aggregate", "AggregateSeed",
+            "AggregateSelector",
         ];
 
     public int Links => Operators.Length;
 
-    public bool HasTerminalArgument => Terminal.EndsWith("Predicate", StringComparison.Ordinal);
+    public bool HasTerminalArgument => TerminalArguments(Terminal) > 0;
 
-    public string Method => HasTerminalArgument ? Terminal[..^"Predicate".Length] : Terminal;
+    public bool Folds => IsFold(Terminal);
+
+    public bool Seeds => Folds && Terminal != "Aggregate";
+
+    public bool Selects => Terminal == "AggregateSelector";
+
+    public string Method => Folds ? "Aggregate"
+        : HasTerminalArgument ? Terminal[..^"Predicate".Length] : Terminal;
 
     public int Arguments => Links + (HasTerminalArgument ? 1 : 0);
 
     public bool IsPredicate(int link) => link == Links || Operators[link] == 'W';
 
     public string ExpectedParamName =>
-        NullLink == Root ? "source" : IsPredicate(NullLink) ? "predicate" : "selector";
+        NullLink == Root ? "source" : NullLink >= Links ? TerminalParamName
+        : Operators[NullLink] == 'W' ? "predicate" : "selector";
+
+    private string TerminalParamName => NullLink > Links ? "resultSelector" : Folds ? "func" : "predicate";
 
     public int ArgumentsBeforeTheThrow => NullLink == Root ? 1 : NullLink;
 
@@ -55,6 +66,12 @@ internal sealed record ArgumentCheckCase(
         + (OverList ? "list." : string.Empty)
         + Operators + "." + Terminal + "." + (NullLink == Root ? "nullRoot" : "null" + ExpectedParamName + NullLink)
         + (AlsoNullTerminal ? ".andNullTerminal" : string.Empty);
+
+    private static bool IsFold(string terminal) => terminal.StartsWith("Aggregate", StringComparison.Ordinal);
+
+    private static int TerminalArguments(string terminal) =>
+        terminal == "AggregateSelector" ? 2
+        : IsFold(terminal) || terminal.EndsWith("Predicate", StringComparison.Ordinal) ? 1 : 0;
 
     public static string TypeOf(bool overList) => overList ? "List<int>" : "int[]";
 
@@ -76,8 +93,8 @@ internal sealed record ArgumentCheckCase(
         from operators in lists
         from terminal in Terminals
         where !generic || !ReleaseShapes.OverInt(terminal) || operators.Contains('S')
-        let takes = terminal.EndsWith("Predicate", StringComparison.Ordinal)
-        from nullLink in Enumerable.Range(Root, operators.Length + (takes ? 2 : 1))
+        let takes = TerminalArguments(terminal) > 0
+        from nullLink in Enumerable.Range(Root, operators.Length + 1 + TerminalArguments(terminal))
         from both in takes ? new[] { false, true } : [false]
         where !both || nullLink < operators.Length
         select new ArgumentCheckCase(operators, terminal, nullLink, overList, shape, generic, both);

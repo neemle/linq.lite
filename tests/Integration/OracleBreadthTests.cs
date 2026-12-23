@@ -14,11 +14,14 @@ public sealed class OracleBreadthTests
             "Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate", "Any", "First",
             "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate", "LastPredicate",
             "LastOrDefaultPredicate", "Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate",
-            "ElementAt", "ElementAtOrDefault", "Contains", "ToArray", "Min", "Max",
+            "ElementAt", "ElementAtOrDefault", "Contains", "ToArray", "Min", "Max", "Aggregate", "AggregateSeed",
+            "AggregateSelector",
         ];
 
     private static string Method(string terminal) =>
-        terminal.Replace("Predicate", string.Empty, StringComparison.Ordinal);
+        terminal.StartsWith("Aggregate", StringComparison.Ordinal)
+            ? "Aggregate"
+            : terminal.Replace("Predicate", string.Empty, StringComparison.Ordinal);
 
     private static IEnumerable<string> Sequences(int length)
     {
@@ -47,7 +50,8 @@ public sealed class OracleBreadthTests
         "Select.Where.Select.SingleOrDefault", "Select.Where.Select.SinglePredicate",
         "Select.Where.Select.SingleOrDefaultPredicate", "Select.Where.Select.ElementAt",
         "Select.Where.Select.ElementAtOrDefault", "Select.Where.Select.Contains", "Select.Where.Select.ToArray",
-        "Select.Where.Select.Min", "Select.Where.Select.Max",
+        "Select.Where.Select.Min", "Select.Where.Select.Max", "Select.Where.Select.Aggregate",
+        "Select.Where.Select.AggregateSeed", "Select.Where.Select.AggregateSelector",
     ];
 
     private static IEnumerable<string> ShapesOf(string family) => Program.Source

@@ -21,7 +21,7 @@ internal static class ChainText
         chain.Entry.NullLambda,
         "source",
         string.Empty,
-        ExpressionOptions.None with { NullTerminal = chain.Entry.NullsTerminal });
+        ExpressionOptions.None with { NullTerminal = chain.Entry.NullsTerminal, NullResult = chain.Entry.NullsResult });
 
     public static string Expression(
         Shape shape,
@@ -54,7 +54,9 @@ internal static class ChainText
     }
 
     private static string Argument(Shape shape, string prefix, ExpressionOptions options) =>
-        ArgumentSweep.Applies(shape.Terminal) ? ArgumentSweep.Name : Predicate(shape, prefix, options);
+        TerminalForms.Folds(shape.Terminal) ? FoldShapes.Arguments(shape, prefix, options)
+        : ArgumentSweep.Applies(shape.Terminal) ? ArgumentSweep.Name
+        : Predicate(shape, prefix, options);
 
     private static string Predicate(Shape shape, string prefix, ExpressionOptions options)
     {

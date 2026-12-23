@@ -55,7 +55,11 @@ internal static class ArgumentCheckPrograms
         }
 
         text.Append('.').Append(check.Method).Append('(');
-        if (check.HasTerminalArgument)
+        if (check.Folds)
+        {
+            text.Append(FoldArguments(check, nullLink));
+        }
+        else if (check.HasTerminalArgument)
         {
             var terminalNull = nullLink == check.Links || (check.AlsoNullTerminal && nullLink != NoNull);
             text.Append(Argument(check, check.Links, terminalNull ? check.Links : NoNull));
@@ -66,6 +70,72 @@ internal static class ArgumentCheckPrograms
         }
 
         return text.Append(')').ToString();
+    }
+
+    private static string FoldArguments(ArgumentCheckCase check, int nullLink)
+    {
+        var both = check.AlsoNullTerminal && nullLink != NoNull;
+        var func = nullLink == check.Links || both
+            ? NullFold(check)
+            : "T.A" + FoldTypes(check) + "(\"" + check.Links + "\", " + Fold(check) + ")";
+        var seeded = (check.Seeds ? "100, " : string.Empty) + func;
+        if (!check.Selects)
+        {
+            return seeded;
+        }
+
+        return seeded + ", " + (nullLink == check.Links + 1 ? NullResult(check) : Result(check));
+    }
+
+    private static string Accumulator(ArgumentCheckCase check) =>
+        check.Seeds ? "int" : check.ElementAt(check.Links);
+
+    private static string FoldTypes(ArgumentCheckCase check) =>
+        check.Generic ? "<" + Accumulator(check) + ", " + check.ElementAt(check.Links) + ">" : string.Empty;
+
+    private static string FoldDelegate(ArgumentCheckCase check) =>
+        "Func<" + Accumulator(check) + ", " + check.ElementAt(check.Links) + ", " + Accumulator(check) + ">";
+
+    private static string Fold(ArgumentCheckCase check) => check.Shape switch
+    {
+        "variable" => "g",
+        "static-group" => "T.G" + FoldTypes(check),
+        "capturing" => "(x, y) => T.G(x, y, bias)",
+        _ => "(x, y) => T.G(x, y)",
+    };
+
+    private static string Result(ArgumentCheckCase check) => check.Shape switch
+    {
+        "variable" => "r",
+        "static-group" => "T.R",
+        "capturing" => "x => T.R(x + bias)",
+        _ => "x => T.R(x)",
+    };
+
+    private static string NullFold(ArgumentCheckCase check) =>
+        check.Shape == "variable" ? "ng" : "(" + FoldDelegate(check) + ")null!";
+
+    private static string NullResult(ArgumentCheckCase check) =>
+        check.Shape == "variable" ? "nr" : "(Func<int, int>)null!";
+
+    private static string FoldVariables(ArgumentCheckCase check)
+    {
+        if (!check.Folds)
+        {
+            return string.Empty;
+        }
+
+        var type = FoldDelegate(check);
+        var text = "\n" + type + " g = (x, y) => T.G(x, y);";
+        var nulls = NullLinks(check).ToHashSet();
+        text += nulls.Contains(check.Links) ? "\n" + type + " ng = null!;" : string.Empty;
+        if (!check.Selects)
+        {
+            return text;
+        }
+
+        text += "\nFunc<int, int> r = x => T.R(x);";
+        return nulls.Contains(check.Links + 1) ? text + "\nFunc<int, int> nr = null!;" : text;
     }
 
     private static string ValueArgument(ArgumentCheckCase check) => check.Method switch
@@ -104,7 +174,9 @@ internal static class ArgumentCheckPrograms
             text += "\n" + CallShapes.DelegateVariables("int", "i");
         }
 
-        foreach (var link in NullLinks(check).DistinctBy(link => Variable(check, link)))
+        text += FoldVariables(check);
+        var stages = NullLinks(check).Where(link => !check.Folds || link < check.Links);
+        foreach (var link in stages.DistinctBy(link => Variable(check, link)))
         {
             var type = check.IsPredicate(link) ? "bool" : "int";
             text += "\nFunc<" + check.ElementAt(link) + ", " + type + "> n" + Variable(check, link) + " = null!;";
@@ -165,6 +237,12 @@ internal static class ArgumentCheckPrograms
         {
             public static Func<int, bool> A(string name, Func<int, bool> f) { Console.WriteLine("arg " + name); return f; }
             public static Func<int, int> A(string name, Func<int, int> f) { Console.WriteLine("arg " + name); return f; }
+            public static Func<int, int, int> A(string name, Func<int, int, int> f)
+            { Console.WriteLine("arg " + name); return f; }
+            public static int G(int x, int y) => G(x, y, 0);
+            public static int G(int x, int y, int bias)
+            { Console.WriteLine("g" + x + "," + y); return x * 7 + y + bias; }
+            public static int R(int x) { Console.WriteLine("r" + x); return x - 1; }
             public static bool P(int x) { Console.WriteLine("p" + x); return x % 2 == 1; }
             public static int F(int x) { Console.WriteLine("f" + x); return x * 3; }
         }
@@ -184,6 +262,22 @@ internal static class ArgumentCheckPrograms
                 Console.WriteLine("arg " + name);
                 return f;
             }
+
+            public static Func<TAcc, E, TAcc> A<TAcc, E>(string name, Func<TAcc, E, TAcc> f)
+            {
+                Console.WriteLine("arg " + name);
+                return f;
+            }
+
+            public static TAcc G<TAcc, E>(TAcc x, E y) => G(x, y, 0);
+
+            public static TAcc G<TAcc, E>(TAcc x, E y, int bias)
+            {
+                Console.WriteLine("g" + x + "," + y);
+                return (TAcc)(object)(Convert.ToInt32(x) * 7 + Convert.ToInt32(y) + bias);
+            }
+
+            public static int R(int x) { Console.WriteLine("r" + x); return x - 1; }
 
             public static bool P<E>(E x) => P(x, 0);
             public static int F<E>(E x) => F(x, 0);

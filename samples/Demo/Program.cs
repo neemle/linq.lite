@@ -478,6 +478,49 @@ Scenario[] scenarios =
     GenericExtremes.ListMaxWSSW(list, big, twice, twice, big),
     GenericExtremes.ListMaxWSWS(list, big, twice, big, twice),
     GenericExtremes.ListMaxWSWW(list, big, twice, big, big),
+    new("aggregate-where-select", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2)
+        .Aggregate((t, x) => t * 31 + x)),
+    new("aggregate-seed-where-select", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2)
+        .Aggregate(100, (t, x) => t * 31 + x)),
+    new("aggregate-selector-where-select", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2)
+        .Aggregate(100, (t, x) => t * 31 + x, t => t + 1)),
+    new("group-aggregate-where-select", Gate.Zero, () => data.Where(IsBig).Select(Twice).Aggregate(Fold)),
+    new("group-aggregate-seed-where-select", Gate.Zero, () => data.Where(IsBig).Select(Twice).Aggregate(100, Fold)),
+    new("group-aggregate-selector-where-select", Gate.Zero, () => data.Where(IsBig).Select(Twice)
+        .Aggregate(100, Fold, Inc)),
+    new("list-aggregate-where-select", Gate.Zero, () => list.Where(x => x > 2).Select(x => x * 2)
+        .Aggregate((t, x) => t * 31 + x)),
+    new("list-aggregate-seed-where-select", Gate.Zero, () => list.Where(x => x > 2).Select(x => x * 2)
+        .Aggregate(100, (t, x) => t * 31 + x)),
+    new("list-aggregate-selector-where-select", Gate.Zero, () => list.Where(x => x > 2).Select(x => x * 2)
+        .Aggregate(100, (t, x) => t * 31 + x, t => t + 1)),
+    new("list-group-aggregate-where-select", Gate.Zero, () => list.Where(IsBig).Select(Twice).Aggregate(Fold)),
+    new("list-group-aggregate-seed-where-select", Gate.Zero, () => list.Where(IsBig).Select(Twice)
+        .Aggregate(100, Fold)),
+    new("list-group-aggregate-selector-where-select", Gate.Zero, () => list.Where(IsBig).Select(Twice)
+        .Aggregate(100, Fold, Inc)),
+    GenericAggregates.FoldWhere(data, big, Fold),
+    GenericAggregates.SeedWhere(data, big, Fold),
+    GenericAggregates.SelectorWhere(data, big, Fold, Inc),
+    GenericAggregates.FoldSelect(data, twice, Fold),
+    GenericAggregates.SeedSelect(data, twice, Fold),
+    GenericAggregates.SelectorSelect(data, twice, Fold, Inc),
+    GenericAggregates.FoldWhereSelect(data, big, twice, Fold),
+    GenericAggregates.SeedWhereSelect(data, big, twice, Fold),
+    GenericAggregates.SelectorWhereSelect(data, big, twice, Fold, Inc),
+    GenericAggregates.FoldSelectWhere(data, twice, big, Fold),
+    GenericAggregates.SeedSelectWhere(data, twice, big, Fold),
+    GenericAggregates.SelectorSelectWhere(data, twice, big, Fold, Inc),
+    GenericAggregates.FoldSelectSelect(data, twice, Twice, Fold),
+    GenericAggregates.SeedSelectSelect(data, twice, Twice, Fold),
+    GenericAggregates.SelectorSelectSelect(data, twice, Twice, Fold, Inc),
+    GenericAggregates.ListFoldWhere(list, big, Fold),
+    GenericAggregates.ListSeedWhere(list, big, Fold),
+    GenericAggregates.ListSelectorWhere(list, big, Fold, Inc),
+    GenericAggregates.ListFoldSelect(list, twice, Fold),
+    GenericAggregates.ListSeedSelect(list, twice, Fold),
+    GenericAggregates.ListSelectorSelect(list, twice, Fold, Inc),
+    GenericAggregates.Refused(data, twice, Fold, 100),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
@@ -511,6 +554,8 @@ static bool Gt8(int x) => x > 8;
 static int Inc(int x) => x + 1;
 
 static int Same(int x) => x;
+
+static int Fold(int t, int x) => t * 31 + x;
 
 static void Report(string name, long value) => Console.WriteLine($"{name}: {value}");
 

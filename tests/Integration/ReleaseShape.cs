@@ -10,7 +10,7 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
     ];
 
     private static readonly string[] Elements =
-        ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate", "ElementAt"];
+        ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate", "ElementAt", "Aggregate"];
 
     private static readonly string[] OrDefaults =
     [
@@ -31,19 +31,33 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     public string Registration(int index) =>
         "P.Shape(\"" + Name + "\", \"" + Operators + "\", " + Flag(Pooled) + ", "
-        + Flag(Terminal == "Sum") + ", \"" + (Takes ? Method : string.Empty) + "\", S" + index + ".Go"
-        + (Stops || Empties ? ", \"" + Terminal + "\"" : string.Empty)
+        + Flag(Terminal == "Sum") + ", \"" + Named + "\", S" + index + ".Go"
+        + (Stops || Empties || Seeds ? ", \"" + Terminal + "\"" : string.Empty)
         + (OverList ? ", list: true" : string.Empty) + ");";
 
     public bool Pooled => Terminal is "ToList" or "ToArray";
 
     public bool Takes => Terminal.EndsWith("Predicate", StringComparison.Ordinal);
 
+    public bool Folds => Terminal.StartsWith("Aggregate", StringComparison.Ordinal);
+
+    public bool Selects => Terminal == "AggregateSelector";
+
+    public bool Seeds => Folds && Terminal != "Aggregate";
+
+    public int Delegates => Selects ? 2 : Takes || Folds ? 1 : 0;
+
     public bool Stops => Finding.Contains(Terminal);
 
-    public bool Empties => Terminal is "Min" or "Max";
+    public bool Empties => Terminal is "Min" or "Max" or "Aggregate";
 
-    public string Method => Takes ? Terminal[..^"Predicate".Length] : Terminal;
+    public string Method => Takes ? Terminal[..^"Predicate".Length] : Folds ? "Aggregate" : Terminal;
+
+    private string Named => Takes ? Method : Folds ? Terminal : string.Empty;
+
+    private string Accumulator => Seeds ? "int" : Element(Links);
+
+    private string FoldType => "Func<" + Accumulator + ", " + Element(Links) + ", " + Accumulator + ">";
 
     private string Run =>
         "    public static " + Result + " Run" + (Generic ? "<E>" : string.Empty) + "(" + Parameters + ")\n"
@@ -54,6 +68,8 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
         + "        => P.Fmt(Run" + (Generic ? "<int>" : string.Empty) + "(P." + (OverList ? "Lst" : "Arr") + "(r)"
         + string.Concat(Enumerable.Range(0, Links).Select(Cast))
         + (Takes ? ", (Func<int, bool>)d[" + Links + "]!" : string.Empty)
+        + (Folds ? ", (Func<int, int, int>)d[" + Links + "]!" : string.Empty)
+        + (Selects ? ", (Func<int, int>)d[" + (Links + 1) + "]!" : string.Empty)
         + "));\n";
 
     private string Result => Terminal is "ToList" or "ToArray" ? "List<" + Element(Links) + ">" : Returned;
@@ -67,7 +83,9 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
     private string Parameters =>
         (OverList ? "List<" + Element(0) + ">" : Element(0) + "[]") + " a"
         + string.Concat(Enumerable.Range(0, Links).Select(Parameter))
-        + (Takes ? ", Func<" + Element(Links) + ", bool> dT" : string.Empty);
+        + (Takes ? ", Func<" + Element(Links) + ", bool> dT" : string.Empty)
+        + (Folds ? ", " + FoldType + " dT" : string.Empty)
+        + (Selects ? ", Func<int, int> dR" : string.Empty);
 
     private string Cast(int link) => ", (" + DelegateType(link, "int") + ")d[" + link + "]!";
 
@@ -75,7 +93,9 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     private string Chain =>
         string.Concat(Enumerable.Range(0, Links).Select(link => "." + OperatorName(link) + "(d" + link + ")"))
-        + "." + Method + "(" + (Takes ? "dT" : Argument) + ")";
+        + "." + Method + "(" + (Takes ? "dT" : Folds ? Folding : Argument) + ")";
+
+    private string Folding => (Seeds ? "100, " : string.Empty) + "dT" + (Selects ? ", dR" : string.Empty);
 
     private string Argument => Terminal switch
     {

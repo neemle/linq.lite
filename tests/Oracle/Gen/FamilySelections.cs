@@ -41,6 +41,10 @@ internal static class FamilySelections
         ([OperatorKind.Select, OperatorKind.Where], TerminalKind.Contains),
         ([OperatorKind.Where, OperatorKind.Select], TerminalKind.Min),
         ([OperatorKind.Where, OperatorKind.Select], TerminalKind.Max),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.Aggregate),
+        ([OperatorKind.Select], TerminalKind.Aggregate),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.AggregateSeed),
+        ([OperatorKind.Select, OperatorKind.Where], TerminalKind.AggregateSelector),
     ];
 
     private static readonly (OperatorKind[] Operators, TerminalKind Terminal)[] Inner =

@@ -75,6 +75,13 @@ internal static class Support
                 return Terminal(key, answer, decisive);
             }
 
+            public static T Fold<T>(string tag, string shown, T answer)
+            {
+                Calls.Add(tag + "(" + shown + ")");
+                terminalCalls++;
+                return terminalCalls == terminalThrowsAt ? throw new InvalidOperationException() : answer;
+            }
+
             private static bool Terminal(int key, bool answer, bool? decisive)
             {
                 terminalCalls++;
@@ -210,6 +217,25 @@ internal static class Support
                     terminalDecidesAt,
                     whereAccepts);
 
+            public static Row<TSource> Row<TSource>(
+                ReadOnlySpan<byte> id,
+                TSource source,
+                int? predicateThrowsOn = null,
+                int? selectorThrowsOn = null,
+                NullArg nulls = NullArg.None,
+                int? terminalThrowsAt = null,
+                int? terminalDecidesAt = null,
+                bool whereAccepts = false) =>
+                Row(
+                    System.Text.Encoding.UTF8.GetString(id),
+                    source,
+                    predicateThrowsOn,
+                    selectorThrowsOn,
+                    nulls,
+                    terminalThrowsAt,
+                    terminalDecidesAt,
+                    whereAccepts);
+
             public static TDelegate Nulled<TDelegate>(bool isNull, TDelegate lambda)
                 where TDelegate : class => isNull ? null! : lambda;
 
@@ -270,6 +296,7 @@ internal static class Support
             Where,
             Select,
             Terminal,
+            Result,
         }
 
         internal sealed record Row<TSource>(
@@ -287,6 +314,8 @@ internal static class Support
             public bool NullsSelect => Nulls == NullArg.Select;
 
             public bool NullsTerminal => Nulls == NullArg.Terminal;
+
+            public bool NullsResult => Nulls == NullArg.Result;
         }
 
         internal sealed record Outcome(string Record, Func<string>? Keep, string? Shown);

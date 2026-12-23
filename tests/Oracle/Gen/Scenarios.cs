@@ -123,6 +123,11 @@ internal static class Scenarios
 
     private static string ResultType(Shape shape)
     {
+        if (TerminalForms.Folds(shape.Terminal))
+        {
+            return FoldShapes.Result(shape).Type;
+        }
+
         var element = shape.At(shape.Operators.Count);
         var type = TerminalForms.ResultType(shape.Terminal, element.Type);
         return TerminalForms.ReturnsElement(shape.Terminal) && !element.Reference

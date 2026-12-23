@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
@@ -35,15 +36,18 @@ internal static class EmptyArray
     }
 
     public static CsStatement Terminal(ChainShape shape, CsExpression carrier) =>
-        Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body(Absent(shape)));
+        Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body([.. Absent(shape)]));
 
-    private static CsStatement Absent(ChainShape shape)
+    private static IEnumerable<CsStatement> Absent(ChainShape shape) =>
+        TerminalForms.Folds(shape.Plan.Terminal.Kind) ? FoldTerminal.Absent(shape) : [Answered(shape)];
+
+    private static CsStatement Answered(ChainShape shape)
     {
         var kind = shape.Plan.Terminal.Kind;
         return TerminalForms.Result(kind) switch
         {
             ResultForm.Array => Cs.Return(Result(shape, shape.TerminalIndex - 1)),
-            ResultForm.Int when TerminalForms.Raises(kind) => Failures.MissingOverEmptyArray(shape),
+            _ when TerminalForms.SpanRaise(kind) => Failures.MissingOverEmptyArray(shape),
             _ => Cs.Return(Classic(shape)),
         };
     }

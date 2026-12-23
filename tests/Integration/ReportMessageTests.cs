@@ -16,7 +16,15 @@ public sealed class ReportMessageTests
         }
         """;
 
-    private static readonly string[] Defensive = ["LocationNotInterceptable", "TerminalNotEmitted"];
+    private const string Open = """
+
+        static class Folds
+        {
+            public static T Last<T>(T[] a, T seed) => a.Select(x => x).Aggregate(seed, (t, x) => x);
+        }
+        """;
+
+    private static readonly string[] Defensive = ["LocationNotInterceptable"];
 
     public static TheoryData<string, string, string> Messages => new()
     {
@@ -33,6 +41,11 @@ public sealed class ReportMessageTests
         { "RootElementNotSupported", "(int, string)[] t = { (1, \"a\") }; Console.WriteLine(t.Where(e => e.Item1 > 0).Count());", "Refused [RootElementNotSupported] Where.Count" },
         { "TypeTextNotSupported", "Console.WriteLine(a.Select(x => new Outer<int>.Inner()).Count());" + Nested, "Refused [TypeTextNotSupported] Select.Count at link Select" },
         { "TypeNotNameable", "Console.WriteLine(a.Select(x => new { V = x }).Count());", "Refused [TypeNotNameable] Select.Count" },
+        {
+            "TerminalNotEmitted",
+            "Console.WriteLine(Folds.Last(a, 0));" + Open,
+            "Refused [TerminalNotEmitted] Select.Aggregate at link Aggregate"
+        },
     };
 
     [Theory]

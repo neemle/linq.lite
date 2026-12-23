@@ -20,6 +20,12 @@ public static class TerminalForms
 
     private const TerminalArgumentForm Value = TerminalArgumentForm.Value;
 
+    private const TerminalArgumentForm Fold = TerminalArgumentForm.Fold;
+
+    private const TerminalArgumentForm SeededFold = TerminalArgumentForm.SeededFold;
+
+    private const TerminalArgumentForm SelectedFold = TerminalArgumentForm.SelectedFold;
+
     private const TerminalTraits Plain = TerminalTraits.None;
 
     private const TerminalTraits Alone = TerminalTraits.Only;
@@ -29,6 +35,13 @@ public static class TerminalForms
     private const TerminalTraits Integer = TerminalTraits.IntSource;
 
     private const TerminalTraits Smaller = TerminalTraits.KeepsSmaller;
+
+    private const TerminalTraits Folding = TerminalTraits.Folds;
+
+    private const TerminalTraits Extreme =
+        TerminalTraits.IntSource | TerminalTraits.Raises | TerminalTraits.WrittenText | TerminalTraits.SpanRaise;
+
+    private const TerminalTraits Unseeded = Folding | TerminalTraits.Raises | TerminalTraits.WrittenText;
 
     private static readonly Dictionary<TerminalKind, Form> Rows = new()
     {
@@ -64,8 +77,11 @@ public static class TerminalForms
         { TerminalKind.ElementAtOrDefault, ("ElementAtOrDefault", Index, ResultForm.ElementOrDefault, Plain) },
         { TerminalKind.Contains, ("Contains", Value, ResultForm.Bool, Plain) },
         { TerminalKind.ToArray, ("ToArray", None, ResultForm.Array, Plain) },
-        { TerminalKind.Min, ("Min", None, ResultForm.Int, Integer | Failing | Smaller) },
-        { TerminalKind.Max, ("Max", None, ResultForm.Int, Integer | Failing) },
+        { TerminalKind.Min, ("Min", None, ResultForm.Int, Extreme | Smaller) },
+        { TerminalKind.Max, ("Max", None, ResultForm.Int, Extreme) },
+        { TerminalKind.Aggregate, ("Aggregate", Fold, ResultForm.Element, Unseeded) },
+        { TerminalKind.AggregateSeed, ("Aggregate", SeededFold, ResultForm.Accumulator, Folding) },
+        { TerminalKind.AggregateSelector, ("Aggregate", SelectedFold, ResultForm.Selected, Folding) },
     };
 
     private static readonly Dictionary<TerminalArgumentForm, Dictionary<string, TerminalKind>> Maps =
@@ -96,6 +112,14 @@ public static class TerminalForms
 
     public static bool OverInt(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.IntSource);
 
+    public static bool Folds(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.Folds);
+
+    public static bool SpellsSource(TerminalKind kind) => Argument(kind) == Value || Folds(kind);
+
+    internal static bool WrittenText(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.WrittenText);
+
+    internal static bool SpanRaise(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.SpanRaise);
+
     internal static CsOperator Replacing(TerminalKind kind) =>
         Row(kind).Traits.HasFlag(TerminalTraits.KeepsSmaller) ? CsOperator.LessThan : CsOperator.GreaterThan;
 
@@ -106,12 +130,15 @@ public static class TerminalForms
         ResultForm.Bool => "bool",
         ResultForm.Element => last,
         ResultForm.ElementOrDefault => last + "?",
+        ResultForm.Accumulator => FormSignatures.Accumulated,
+        ResultForm.Selected => FormSignatures.Selected,
         _ => "int",
     };
 
     internal static bool InterfaceNamesElement(TerminalKind kind) =>
         Row(kind).Result is ResultForm.List or ResultForm.Array
         || ReturnsElement(kind)
+        || Folds(kind)
         || Argument(kind) is Predicate or Value;
 
     private static Form Row(TerminalKind kind) =>

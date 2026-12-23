@@ -12,6 +12,8 @@ internal static class ArgumentSweep
 
     private const int Absent = 1_000_003;
 
+    private const string NoElement = "100";
+
     private static readonly string[] Indexes =
         ["int.MinValue", "-1", "0", "1", "2", "3", "4", "5", "int.MaxValue"];
 
@@ -19,8 +21,9 @@ internal static class ArgumentSweep
 
     private static readonly Func<int, int>[] Selectors = [x => unchecked(x * 2), x => unchecked(x - 1), x => x + 10];
 
-    public static bool Applies(TerminalKind kind) =>
-        TerminalForms.Argument(kind) is TerminalArgumentForm.Index or TerminalArgumentForm.Value;
+    public static bool Applies(TerminalKind kind) => TerminalForms.Argument(kind)
+        is TerminalArgumentForm.Index or TerminalArgumentForm.Value
+        or TerminalArgumentForm.SeededFold or TerminalArgumentForm.SelectedFold;
 
     public static string Declaration(ChainSpec chain) => Applies(chain.Terminal)
         ? "        " + ArgumentType(chain.Shape) + " " + Name + " = " + Fixed(chain.Shape) + ";\n"
@@ -28,6 +31,7 @@ internal static class ArgumentSweep
 
     public static string Fixed(Shape shape) => TerminalForms.Argument(shape.Terminal) == TerminalArgumentForm.Index
         ? "0"
+        : TerminalForms.Folds(shape.Terminal) ? FoldShapes.Accumulator(shape).Make(NoElement)
         : shape.At(shape.Operators.Count).Make("0");
 
     public static string Statements(string id, ChainSpec chain, string expression)
@@ -44,7 +48,15 @@ internal static class ArgumentSweep
     }
 
     public static IReadOnlyList<string> Arguments(ChainSpec chain) =>
-        TerminalForms.Argument(chain.Terminal) == TerminalArgumentForm.Index ? Indexes : Values(chain);
+        TerminalForms.Argument(chain.Terminal) == TerminalArgumentForm.Index ? Indexes
+        : TerminalForms.Folds(chain.Terminal) ? Seeds(chain.Shape)
+        : Values(chain);
+
+    private static string[] Seeds(Shape shape)
+    {
+        var domain = FoldShapes.Accumulator(shape);
+        return [domain.Make("0"), domain.Make(NoElement)];
+    }
 
     public static IReadOnlyList<int> Results(ChainSpec chain)
     {
@@ -66,6 +78,7 @@ internal static class ArgumentSweep
     private static string ArgumentType(Shape shape) =>
         TerminalForms.Argument(shape.Terminal) == TerminalArgumentForm.Index
             ? "int"
+            : TerminalForms.Folds(shape.Terminal) ? FoldShapes.Accumulator(shape).Type
             : shape.At(shape.Operators.Count).Type;
 
     private static List<string> Values(ChainSpec chain)

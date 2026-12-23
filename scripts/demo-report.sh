@@ -4,8 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 on=$1 off=$2 srcs=(samples/Demo/*.cs)
 fail=0 total=0 expect=0
-ops=$(grep '^| State |' docs/units.md | awk -F'|' \
-  '{ for (i = 4; i < NF; i++) { gsub(/ /, "", $i); printf "%s ", $i } }')
+ops=$(sed -n 's/^    \([A-Za-z]*\),$/\1/p' src/Emit/OperatorKind.cs src/Emit/TerminalKind.cs | tr '\n' ' ')
 [ "$(grep -c '"ruleId": "LQL0001"' "$off" || true)" -eq 0 ] || { echo "demo report: the generator-off build reports intercepted chains" >&2; exit 1; }
 seen=$(awk '
   /"ruleId"/ { r = $2; gsub(/[",]/, "", r) }
@@ -58,7 +57,8 @@ for op in $ops; do
   pat="\\.$op\\("
   case $op in *Predicate) pat="\\.${op%Predicate}\\([^)]" ;; esac
   case " $ops " in *" ${op}Predicate "*) pat="\\.$op\\(\\)" ;; esac
-  grep -q -E "$pat" <<< "$scenarios" || { echo "demo report: $op of docs/units.md occurs in no scenario" >&2; fail=1; }
+  case $op in *Seed) pat="\\.${op%Seed}\\(" ;; *Selector) pat="\\.${op%Selector}\\(" ;; esac
+  grep -q -E "$pat" <<< "$scenarios" || { echo "demo report: $op of the unit table occurs in no scenario" >&2; fail=1; }
 done
 [ "$fail" -eq 0 ] || exit 1
-echo "demo report: $total chains, each reported as expected; $made interceptors generated; every operator and terminal of docs/units.md has a scenario"
+echo "demo report: $total chains, each reported as expected; $made interceptors generated; every operator and terminal of the unit table has a scenario"

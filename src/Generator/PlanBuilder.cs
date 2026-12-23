@@ -62,7 +62,8 @@ internal static class PlanBuilder
         }
 
         var parameters = TypeParameterReader.Read(types);
-        if (parameters is null || !TypeSupport.CanBeWritten(types, !parameters.Value.IsEmpty, model.Compilation))
+        if (parameters is null || !TypeSupport.CanBeWritten(types, !parameters.Value.IsEmpty, model.Compilation)
+            || !CanWriteClosedAccumulator(model, walk, terminal.Kind, stages, cancellationToken))
         {
             return PlanAttempt.Refuse(RefusalReason.TypeNotNameable, string.Empty);
         }
@@ -72,6 +73,24 @@ internal static class PlanBuilder
         return check.Accepted
             ? OutsideTree(model, walk, plan, cancellationToken)
             : PlanAttempt.Refuse(check.Refusal!.Value, FailingLink(walk, check.FailingLink));
+    }
+
+    private static bool CanWriteClosedAccumulator(
+        SemanticModel model,
+        ChainWalk walk,
+        TerminalKind kind,
+        IEnumerable<Stage> stages,
+        CancellationToken cancellationToken)
+    {
+        if (!TerminalForms.Folds(kind) || stages.All(stage => stage.Operator != OperatorKind.Select))
+        {
+            return true;
+        }
+
+        var symbol = (IMethodSymbol)model.GetSymbolInfo(walk.Links[^1], cancellationToken).Symbol!;
+        var written = symbol.TypeArguments.Skip(1).ToArray();
+        return TypeParameterReader.Read(written) is not { IsEmpty: true }
+            || TypeSupport.CanBeWritten(written, false, model.Compilation);
     }
 
     private static PlanAttempt OutsideTree(
@@ -118,12 +137,15 @@ internal static class PlanBuilder
             return null;
         }
 
-        if (bound is not null && TerminalForms.Argument(kind) == TerminalArgumentForm.Value)
+        var source = bound is not null && TerminalForms.SpellsSource(kind) ? bound : null;
+        if (source is not null)
         {
-            types.Add(bound);
+            types.Add(source);
+            types.AddRange(call.Method.TypeArguments.Skip(1));
         }
 
-        return new Terminal(kind, TypeFormat.Text(call.Method.ReturnType), location, Arguments(call.Method));
+        var written = source is null ? null : TypeFormat.Text(source);
+        return new Terminal(kind, TypeFormat.Text(call.Method.ReturnType), location, Arguments(call.Method), written);
     }
 
     private static bool Fits(Compilation compilation, TerminalKind kind, ITypeSymbol? bound, ITypeSymbol last)
@@ -133,7 +155,7 @@ internal static class PlanBuilder
             return TypeFormat.Text(last) == "int";
         }
 
-        return TerminalForms.Argument(kind) == TerminalArgumentForm.Value
+        return TerminalForms.SpellsSource(kind)
             ? compilation.ClassifyCommonConversion(bound, last).IsIdentity
             : TypeFormat.Text(bound) == TypeFormat.Text(last);
     }

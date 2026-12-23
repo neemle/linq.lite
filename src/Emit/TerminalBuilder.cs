@@ -46,6 +46,9 @@ internal static class TerminalBuilder
         { TerminalEmission.FusedToArray, ToArrayTerminal.Statements },
         { TerminalEmission.FusedMin, ExtremeTerminal.Statements },
         { TerminalEmission.FusedMax, ExtremeTerminal.Statements },
+        { TerminalEmission.FusedAggregate, FoldTerminal.Statements },
+        { TerminalEmission.FusedAggregateSeed, FoldTerminal.Statements },
+        { TerminalEmission.FusedAggregateSelector, FoldTerminal.Statements },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
@@ -65,21 +68,7 @@ internal static class TerminalBuilder
         var arrays = EmptyArray.Applies(shape);
         if (shape.ThroughInterface)
         {
-            var type = TerminalInterface.Type(shape);
-            var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name)).ToArray();
-            if (!arrays)
-            {
-                var through = NodeFactory.Cast(type, source).Member(TerminalInterface.Method(shape));
-                return [Cs.Return(through.Call(arguments))];
-            }
-
-            var fused = Cs.Id("fused");
-            return
-            [
-                Cs.Local(Cs.Nullable(type), "fused", NodeFactory.As(type, source)),
-                EmptyArray.Terminal(shape, fused),
-                Cs.Return(fused.Member(TerminalInterface.Method(shape)).Call(arguments)),
-            ];
+            return InterfaceCall.Statements(shape, source);
         }
 
         if (!arrays)
@@ -101,7 +90,7 @@ internal static class TerminalBuilder
         ChainShape shape,
         string name)
     {
-        var terminal = shape.Plan.Terminal;
+        var terminal = shape.Signature;
         var method = type
             .Method(TypeText.Parse(terminal.ResultType), name).Public().Static()
             .Parameter(shape.TerminalSequence, "source", "this");

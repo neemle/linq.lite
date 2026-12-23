@@ -38,9 +38,9 @@ internal static class ReachedBranches
         {
             branches.Add(Branches.NullSource(chain.Root, chain.Operators[0]));
         }
-        else if (NullTerminalState(chain) is { } held)
+        else if (Branches.Nulled(chain.Entry, chain.Terminal) is { } argument && chain.Fold.State is { } held)
         {
-            branches.Add(Branches.TableNullTerminal(held, chain.Terminal));
+            branches.Add(Branches.TableNullTerminal(held, chain.Terminal, argument));
         }
         else if (LastNullLink(chain) is { } link)
         {
@@ -72,14 +72,11 @@ internal static class ReachedBranches
         {
             branches.Add(Branches.NullAt(chain.Root, link.Op, link.Index));
         }
-        else if (chain.Entry.NullsTerminal && TerminalForms.TakesPredicate(chain.Terminal))
+        else if (Branches.Nulled(chain.Entry, chain.Terminal) is { } argument)
         {
-            branches.Add(Branches.NullTerminal(chain.Root, chain.Terminal, chain.Operators.Count));
+            branches.Add(Branches.NullTerminal(chain.Root, chain.Terminal, chain.Operators.Count, argument));
         }
     }
-
-    private static UnitState? NullTerminalState(ChainSpec chain) =>
-        chain.Entry.NullsTerminal && TerminalForms.TakesPredicate(chain.Terminal) ? chain.Fold.State : null;
 
     private static (OperatorKind Op, int Index)? LastNullLink(ChainSpec chain)
     {

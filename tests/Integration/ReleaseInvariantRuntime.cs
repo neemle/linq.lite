@@ -46,6 +46,12 @@ internal static class ReleaseInvariantRuntime
             public static Func<int, bool> T(int link, K mode, string term) =>
                 mode == K.Null ? null! : x => { Enter(link, mode); return Decide(term, mode, Calls[link], x); };
 
+            public static Func<int, int, int> F(int link, K mode) =>
+                mode == K.Null ? null! : (a, x) => { Enter(link, mode); return unchecked(a * 31 + x); };
+
+            public static Func<int, int> Q(int link, K mode) =>
+                mode == K.Null ? null! : a => { Enter(link, mode); return a - 1; };
+
             static bool Decide(string term, K mode, int call, int x)
             {
                 var early = mode == K.Early1 && call == 1 || mode == K.Early2 && call == 2;
@@ -111,8 +117,9 @@ internal static class ReleaseInvariantRuntime
                 for (var link = 0; link < ops.Length; link++)
                     foreach (var mode in new[] { K.Null, K.Throw1, K.Throw2 })
                         Attempt(name, ops, toList, go, mode + "@" + link, R.Normal, Modes(ops, link, mode));
-                foreach (var mode in TerminalModes())
-                    Attempt(name, ops, toList, go, mode + "@" + ops.Length, R.Normal, Modes(ops, ops.Length, mode));
+                for (var link = ops.Length; link < ops.Length + Delegates; link++)
+                    foreach (var mode in link == ops.Length ? TerminalModes() : new[] { K.Null, K.Throw1 })
+                        Attempt(name, ops, toList, go, mode + "@" + link, R.Normal, Modes(ops, link, mode));
                 if (stopper != string.Empty)
                 {
                     Attempt(name, ops, toList, go, "empty", R.Empty, Modes(ops, -1, K.Normal));
@@ -123,7 +130,7 @@ internal static class ReleaseInvariantRuntime
 
                 if (list)
                 {
-                    for (var link = 0; link < ops.Length + (Term == string.Empty ? 0 : 1); link++)
+                    for (var link = 0; link < ops.Length + Delegates; link++)
                         Attempt(name, ops, toList, go, "Change@" + link, R.Normal, Modes(ops, link, K.Change));
                     Attempt(name, ops, toList, go, "again", R.Normal, Modes(ops, -1, K.Normal));
                 }
@@ -133,24 +140,30 @@ internal static class ReleaseInvariantRuntime
                 Attempt(name, ops, toList, go, "overflow", last < 0 ? R.Max : R.Normal, Modes(ops, last, K.Max));
             }
 
+            static int Delegates => Term == string.Empty ? 0 : Term == "AggregateSelector" ? 2 : 1;
+
+            static bool Folding => Term.StartsWith("Aggregate", StringComparison.Ordinal);
+
             static K[] TerminalModes() =>
                 Term == string.Empty ? new K[0]
-                : Term == "Count" ? new[] { K.Null, K.Throw1, K.Throw2 }
+                : Term == "Count" || Folding ? new[] { K.Null, K.Throw1, K.Throw2 }
                 : new[] { K.Null, K.Throw1, K.Throw2, K.Early1, K.Early2 };
 
             static K[] Modes(string ops, int link, K mode)
             {
-                var modes = new K[ops.Length + 1];
+                var modes = new K[ops.Length + 2];
                 if (link >= 0) modes[link] = mode;
                 return modes;
             }
 
             static Delegate?[] Build(string ops, K[] modes)
             {
-                var all = new Delegate?[ops.Length + (Term == string.Empty ? 0 : 1)];
+                var all = new Delegate?[ops.Length + Delegates];
                 for (var link = 0; link < ops.Length; link++)
                     all[link] = ops[link] == 'W' ? W(link, modes[link]) : S(link, modes[link]);
-                if (Term != string.Empty) all[ops.Length] = T(ops.Length, modes[ops.Length], Term);
+                if (Folding) all[ops.Length] = F(ops.Length, modes[ops.Length]);
+                else if (Term != string.Empty) all[ops.Length] = T(ops.Length, modes[ops.Length], Term);
+                if (Delegates == 2) all[ops.Length + 1] = Q(ops.Length + 1, modes[ops.Length + 1]);
                 return all;
             }
 

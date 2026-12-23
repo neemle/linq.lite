@@ -18,12 +18,13 @@ public sealed class OracleOutcomeTests
         "SinglePredicate", "SingleOrDefaultPredicate", "ElementAt", "ElementAtOrDefault", "Contains",
     ];
 
-    private static readonly string[] SweptKinds = ["ElementAt", "ElementAtOrDefault", "Contains"];
+    private static readonly string[] SweptKinds =
+        ["ElementAt", "ElementAtOrDefault", "Contains", "AggregateSeed", "AggregateSelector"];
 
     private static readonly string[] NoElementThrowers =
         ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate"];
 
-    private static readonly string[] MayFindNothing = [.. NoElementThrowers, "Min", "Max"];
+    private static readonly string[] MayFindNothing = [.. NoElementThrowers, "Min", "Max", "Aggregate"];
 
     private static readonly string[] Singles =
         ["Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate"];
@@ -67,10 +68,16 @@ public sealed class OracleOutcomeTests
         "nullPredicate" when row.Operators.Contains("Where") => "!System.ArgumentNullException(predicate)",
         "nullSelector" when row.Operators.Contains("Select") => "!System.ArgumentNullException(selector)",
         "nullTerminal" when TakesPredicate(row) => "!System.ArgumentNullException(predicate)",
+        "nullTerminal" when Folds(row) => "!System.ArgumentNullException(func)",
+        "nullResult" when row.Terminal == "AggregateSelector" => "!System.ArgumentNullException(resultSelector)",
         _ => string.Empty,
     };
 
     private static bool TakesPredicate(Row row) => row.Terminal.EndsWith("Predicate", StringComparison.Ordinal);
+
+    private static bool Folds(Row row) => row.Terminal.StartsWith("Aggregate", StringComparison.Ordinal);
+
+    private static bool TakesLambda(Row row) => TakesPredicate(row) || Folds(row);
 
     [Fact]
     public void ANullSourceANullPredicateAndANullSelectorFailWithTheArgumentOfTheirLinkOnEveryRowOfEveryFamily()
@@ -136,7 +143,7 @@ public sealed class OracleOutcomeTests
     {
         var first = row.Operators.Length > 0 && row.Operators[0] == operatorName;
         var threw = row.Segments[0] == Invalid;
-        var empty = row.Terminal is "Min" or "Max";
+        var empty = row.Terminal is "Min" or "Max" or "Aggregate";
         return (empty ? !first || threw : first == threw) || row.Inner.Contains(operatorName) || bare;
     }
 
@@ -151,7 +158,7 @@ public sealed class OracleOutcomeTests
         foreach (var row in rows.Where(row => TerminalThrowFamilies.Contains(row.Family)))
         {
             var first = row.Entry == "throwTerminal" || row.Terminal == "CountPredicate";
-            var reached = first && TakesPredicate(row) && row.Operators.All(op => op == "Select");
+            var reached = first && TakesLambda(row) && row.Operators.All(op => op == "Select");
             Assert.True(!reached || row.Segments[0] == Invalid, row.Id);
         }
 
@@ -159,7 +166,7 @@ public sealed class OracleOutcomeTests
     }
 
     private static bool Plain(Row row) =>
-        !TakesPredicate(row) && !MayFindNothing.Contains(row.Terminal) && !Singles.Contains(row.Terminal);
+        !TakesLambda(row) && !MayFindNothing.Contains(row.Terminal) && !Singles.Contains(row.Terminal);
 
     [Fact]
     public void AnOverflowRowOverflowsOnlyInAShapeThatEndsInASum()

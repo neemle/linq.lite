@@ -47,7 +47,7 @@ public sealed class EmissionRowsTests
         var data = new TheoryData<TerminalEmission, TerminalKind, string, EmissionRequirement>();
         foreach (var (emission, terminal, chain) in Plans())
         {
-            foreach (var flag in Flags(emission))
+            foreach (var flag in Flags(emission).Where(flag => Breakable(flag, chain)))
             {
                 data.Add(emission, terminal, chain, flag);
             }
@@ -55,6 +55,9 @@ public sealed class EmissionRowsTests
 
         return data;
     }
+
+    private static bool Breakable(EmissionRequirement flag, string chain) =>
+        flag != EmissionRequirement.ClosedThroughInterface || chain.Contains('S');
 
     [Fact]
     public void EveryEmissionHasARowAndAnEmissionOutsideTheEnumHasNone()
@@ -165,7 +168,13 @@ public sealed class EmissionRowsTests
     private static ChainPlan Break(ChainPlan plan, EmissionRequirement flag) => flag switch
     {
         EmissionRequirement.PredicateArgument or EmissionRequirement.IndexArgument
-            or EmissionRequirement.ValueArgument => plan with { Terminal = plan.Terminal with { Arguments = [] } },
+            or EmissionRequirement.ValueArgument or EmissionRequirement.FormArguments =>
+            plan with { Terminal = plan.Terminal with { Arguments = [] } },
+        EmissionRequirement.ClosedThroughInterface => plan with
+        {
+            TypeParameters = [new TypeParameter("TOpen")],
+            Terminal = plan.Terminal with { ResultType = "TOpen" },
+        },
         EmissionRequirement.IntResult or EmissionRequirement.BoolResult =>
             plan with { Terminal = plan.Terminal with { ResultType = "string" } },
         EmissionRequirement.IntLastElement => WithLastElement(plan, "long"),

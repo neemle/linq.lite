@@ -14,4 +14,6 @@ public enum EmissionRequirement
     NullableLastElementResult = 32,
     IndexArgument = 64,
     ValueArgument = 128,
+    FormArguments = 256,
+    ClosedThroughInterface = 512,
 }

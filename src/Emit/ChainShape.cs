@@ -46,6 +46,13 @@ internal sealed class ChainShape
 
     public bool ThroughInterface { get; init; }
 
+    public Terminal? Declared { get; init; }
+
+    public Terminal Signature => Declared ?? Plan.Terminal;
+
+    public bool DefersSelector =>
+        Declared is not null && TerminalForms.Result(Plan.Terminal.Kind) == ResultForm.Selected;
+
     public bool PerSite { get; init; }
 
     public bool Steps { get; init; }
@@ -99,12 +106,13 @@ internal sealed class ChainShape
 
     public CsType Sequence(int position) => Cs.Generic("IEnumerable", Element(position));
 
-    public IEnumerable<TerminalArgument> CheckedArguments => TerminalForms.TakesPredicate(Plan.Terminal.Kind)
-        ? Plan.Terminal.Arguments
-        : Enumerable.Empty<TerminalArgument>();
+    public IEnumerable<TerminalArgument> CheckedArguments => Plan.Terminal.Arguments
+        .Zip(TerminalSignature.Arguments, (argument, row) => (argument, row.Checked))
+        .Where(pair => pair.Checked)
+        .Select(pair => pair.argument);
 
-    public CsType TerminalSequence => TerminalForms.Argument(Plan.Terminal.Kind) == TerminalArgumentForm.Value
-        ? Cs.Generic("IEnumerable", TypeText.Parse(Plan.Terminal.Arguments[0].TypeText))
+    public CsType TerminalSequence => Signature.SourceElement is { } source
+        ? Cs.Generic("IEnumerable", TypeText.Parse(source))
         : Sequence(TerminalIndex);
 
     public CsType SignatureSequence(int position) =>
@@ -120,8 +128,9 @@ internal sealed class ChainShape
     public IEnumerable<string> StageParameters(int stage) =>
         IsGeneric ? new[] { SignatureText(stage), SignatureText(stage + 1) }.Distinct() : [];
 
-    public IEnumerable<string> TerminalParameters =>
-        IsGeneric && !TerminalForms.OverInt(Plan.Terminal.Kind) ? [SignatureText(TerminalIndex)] : [];
+    public IEnumerable<string> TerminalParameters => IsGeneric && !TerminalForms.OverInt(Plan.Terminal.Kind)
+        ? [SignatureText(TerminalIndex), .. TerminalSignature.TypeParameters]
+        : [];
 
     public bool IteratesSpan => State?.Walk(Plan.Terminal.Kind) == WalkForm.Span;
 
@@ -154,13 +163,16 @@ internal sealed class ChainShape
 
     public string TerminalMethod => Plan.Terminal.Kind.ToString() + TerminalIndex;
 
-    public string Accumulator => char.ToLowerInvariant(Plan.Terminal.Kind.ToString()[0]) + Plan.Terminal.Kind.ToString()[1..];
+    public string Accumulator =>
+        char.ToLowerInvariant(Plan.Terminal.Kind.ToString()[0]) + Plan.Terminal.Kind.ToString()[1..];
 
     public string ArgumentName(int stage) => Plan.Stages[stage].Operator == OperatorKind.Where ? "predicate" : "selector";
 
+    private FormSignature TerminalSignature => FormSignatures.Of(TerminalForms.Argument(Plan.Terminal.Kind));
+
     private string OperatorName(int stage) => Plan.Stages[stage].Operator.ToString();
 
-    private string SignatureDelegateText(int stage) => Plan.Stages[stage].Operator == OperatorKind.Where
-        ? "global::System.Func<" + SignatureText(stage) + ", bool>"
-        : "global::System.Func<" + SignatureText(stage) + ", " + SignatureText(stage + 1) + ">";
+    private string SignatureDelegateText(int stage) => FormSignatures.Func(
+        SignatureText(stage),
+        Plan.Stages[stage].Operator == OperatorKind.Where ? "bool" : SignatureText(stage + 1));
 }

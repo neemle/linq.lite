@@ -40,9 +40,15 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
     private static TerminalKind? AsTerminal(IMethodSymbol method) => method.Parameters.Length switch
     {
         0 => AsPlainTerminal(method),
-        1 => AsArgumentTerminal(method),
-        _ => null,
+        1 => AsArgumentTerminal(method) ?? AsFoldTerminal(method),
+        _ => AsFoldTerminal(method),
     };
+
+    private static TerminalKind? AsFoldTerminal(IMethodSymbol method) =>
+        FoldForms.Of(method.ReducedFrom!.OriginalDefinition) is { } form
+        && TerminalForms.TryForm(form, method.Name, out var kind)
+            ? kind
+            : null;
 
     private static TerminalKind? AsPlainTerminal(IMethodSymbol method)
     {

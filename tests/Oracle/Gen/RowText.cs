@@ -56,7 +56,9 @@ internal static class RowText
 
     private static string Row(ChainSpec chain)
     {
-        var text = new StringBuilder("Trace.Row(\"").Append(chain.Id).Append("\", ").Append(ChainText.Root(chain));
+        var utf8 = chain.Family == ChainFamily.Length5 ? "u8" : string.Empty;
+        var text = new StringBuilder("Trace.Row(\"").Append(chain.Id).Append('"').Append(utf8).Append(", ")
+            .Append(ChainText.Root(chain));
         if (chain.Entry.Arming.Length > 0)
         {
             text.Append(", ").Append(chain.Entry.Arming);
@@ -69,6 +71,10 @@ internal static class RowText
         else if (chain.Entry.NullsTerminal)
         {
             text.Append(", nulls: NullArg.Terminal");
+        }
+        else if (chain.Entry.NullsResult)
+        {
+            text.Append(", nulls: NullArg.Result");
         }
 
         return text.Append(')').ToString();

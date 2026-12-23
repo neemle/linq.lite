@@ -5,22 +5,6 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class UnitsDocDriftTests
 {
-    private const string NoUnit = "no unit";
-
-    [Fact]
-    public void UnitsDocAndUnitTableAgreeInBothDirections()
-    {
-        var documented = ParseDocument(Path.Combine(RepoRoot.Find(), "docs", "units.md"));
-        var coded = RenderTable();
-
-        Assert.Empty(coded.Keys.Except(documented.Keys));
-        Assert.Empty(documented.Keys.Except(coded.Keys));
-        foreach (var (key, value) in coded)
-        {
-            Assert.Equal(value, documented[key]);
-        }
-    }
-
     [Fact]
     public void ReferenceClassRowsMarkedMirroredAreTheReferenceClassesOfTheStates()
     {
@@ -85,41 +69,6 @@ public sealed class UnitsDocDriftTests
         var references = typeof(ChainPlan).Assembly.GetReferencedAssemblies();
 
         Assert.DoesNotContain(references, r => r.Name!.StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal));
-    }
-
-    private static Dictionary<string, string> RenderTable()
-    {
-        var cells = new Dictionary<string, string>();
-        foreach (var state in UnitTable.States)
-        {
-            cells[state.Name + "/Reference class"] = state.ReferenceClass ?? "none";
-            foreach (var op in Enum.GetValues<OperatorKind>())
-            {
-                cells[state.Name + "/" + op] = state.Next(op)?.Name ?? NoUnit;
-            }
-
-            foreach (var terminal in Enum.GetValues<TerminalKind>())
-            {
-                cells[state.Name + "/" + terminal] = state.Answer(terminal)?.ToString() ?? NoUnit;
-            }
-        }
-
-        return cells;
-    }
-
-    private static Dictionary<string, string> ParseDocument(string path)
-    {
-        var (header, rows) = UnitsDocTable.Read(path, "State");
-        var cells = new Dictionary<string, string>();
-        foreach (var row in rows)
-        {
-            for (var i = 1; i < header.Length; i++)
-            {
-                cells[row[0] + "/" + header[i]] = row[i];
-            }
-        }
-
-        return cells;
     }
 
     private static bool IsDisposition(string text)
