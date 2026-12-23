@@ -1,3 +1,4 @@
+using System.Globalization;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -9,6 +10,7 @@ public sealed class MinMaxMessageTests
         using System.Collections.Generic;
         using System.Linq;
 
+        Console.WriteLine("runtime " + Environment.Version.Major);
         var raised = 0;
         var probing = Environment.CurrentManagedThreadId;
         void Count(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
@@ -65,15 +67,19 @@ public sealed class MinMaxMessageTests
         """;
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
     public void AnEmptyResultRaisesOneFirstChanceExceptionOnEveryRaiseAndTheMessageOfSystemLinqInBothModes(
-        bool resourceKeys)
+        bool resourceKeys,
+        bool builtForNet10)
     {
         var mode = "-p:UseSystemResourceKeys=" + (resourceKeys ? "true" : "false");
+        string[] framework = builtForNet10 ? ["-p:ConsumerFramework=net10.0", "-p:RollForward=LatestMajor"] : [];
 
-        var classic = ConsumerBuild.Run(Program, mode, "-p:LinqLiteEnabled=false");
-        var generated = ConsumerBuild.Run(Program, mode, "-p:LinqLiteEnabled=true");
+        var classic = ConsumerBuild.Run(Program, [mode, .. framework, "-p:LinqLiteEnabled=false"]);
+        var generated = ConsumerBuild.Run(Program, [mode, .. framework, "-p:LinqLiteEnabled=true"]);
 
         TestContext.Current.TestOutputHelper?.WriteLine(classic.BuildLog + classic.Output);
         Assert.Equal(0, classic.ExitCode);
@@ -82,9 +88,10 @@ public sealed class MinMaxMessageTests
         Assert.Empty(classic.GeneratedFiles);
         Assert.NotEmpty(generated.GeneratedFiles);
         Assert.Equal(classic.Output, generated.Output);
-        var rows = generated.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
-            .Select(row => row.Split('|'))
-            .ToList();
+        var lines = generated.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        var runtime = int.Parse(lines[0].Split(' ')[1], CultureInfo.InvariantCulture);
+        Assert.InRange(runtime, Environment.Version.Major, int.MaxValue);
+        var rows = lines.Skip(1).Select(row => row.Split('|')).ToList();
         Assert.NotEmpty(rows);
         Assert.Equal(0, rows.Count(row => row[1] != "1"));
         Assert.Equal(0, rows.Count(row => row[3].Contains(' ', StringComparison.Ordinal) == resourceKeys));

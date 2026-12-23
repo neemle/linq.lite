@@ -120,15 +120,10 @@ public static class Harness
 
     private static CSharpParseOptions ParseOptions(IReadOnlyDictionary<string, string> properties)
     {
-        var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest)
-            .WithPreprocessorSymbols(FrameworkSymbols());
+        var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
         var enabled = !properties.TryGetValue("LinqLiteEnabled", out var value) || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
         return enabled ? parseOptions.WithFeatures([new("InterceptorsNamespaces", Emitter.GeneratedNamespace)]) : parseOptions;
     }
-
-    // The symbols the SDK defines for the framework these tests run on, whose references the compilation takes.
-    private static IEnumerable<string> FrameworkSymbols() =>
-        Enumerable.Range(5, Environment.Version.Major - 4).Select(major => "NET" + major + "_0_OR_GREATER");
 
     private static CSharpCompilation Compile(
         IReadOnlyList<string> sources, CSharpParseOptions options, string root = "") =>

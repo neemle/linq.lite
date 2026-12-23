@@ -2,10 +2,6 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// Threads of one process run the Min and Max forms at the same call sites at the same time, with lambdas that take a
-// while, so a terminal loop that still touched the carrier after handing it back to the slot would meet another
-// thread's chain: every answer, and every exception, is compared with the System.Linq one computed before the threads
-// start.
 public sealed class MinMaxHammerTests
 {
     private const string Program = """

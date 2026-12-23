@@ -4,12 +4,6 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// A row is measured in fresh processes, each side first once: whichever call runs first in a process pays the one-time
-// costs the runtime shares between element types, so the cold column compares the generated call that ran first with
-// the System.Linq call that ran first, and the later columns compare the calls that followed, in both orders. A call
-// either answers or raises, and the first raise of a generated file is a row of its own. The bound is strict with
-// tiering off and with default tiering, in both resource modes: the generated call allocates at most what the
-// System.Linq call does, the first call and the first raise included.
 public sealed class MinMaxFirstCallAllocationTests
 {
     private const string GeneratedFirst = "generated-first";

@@ -94,7 +94,6 @@ internal static class FamilySelections
     private static bool IsListToArray(Shape shape) =>
         shape.Root == RootKind.List && shape.Terminal == TerminalKind.ToArray;
 
-    // Min and Max on an array bind to MemoryExtensions where it offers them, so the bare call is no LINQ call there.
     private static bool IsSpanCall(Shape shape) =>
         shape.Root == RootKind.Array
         && shape.Terminal is TerminalKind.Min or TerminalKind.Max

@@ -17,20 +17,22 @@ internal static class Failures
 
     private const string OverEmptyArray = "OverEmptyArray";
 
-    private const string SpanText = "SpanText";
-
-    private const string Message = "message";
-
     private const string Named = "named";
+
+    private const string Description = "description";
+
+    private const string Major = "major";
+
+    private const string At = "at";
 
     private static readonly Dictionary<string, string> Texts = new()
     {
         ["NoElements"] = "Sequence contains no elements",
     };
 
-    private static readonly Dictionary<string, (string Key, string Text)> SpanTexts = new()
+    private static readonly Dictionary<string, (int Major, string Key, string Text)> SpanTexts = new()
     {
-        ["NoElements"] = ("InvalidOperation_NoElements", "Sequence contains no elements."),
+        ["NoElements"] = (11, "InvalidOperation_NoElements", "Sequence contains no elements."),
     };
 
     public static CsStatement Missing(ChainShape shape) => Thrown(MissingName(shape));
@@ -98,29 +100,54 @@ internal static class Failures
             .Body([.. reading]).End();
     }
 
-    private static TypeBuilder<FileBuilder> EmptyArrayFactory(TypeBuilder<FileBuilder> type, string name)
-    {
-        var condition = Cs.Attribute(
-            Cs.Type("global::System.Diagnostics.Conditional"),
-            Cs.Arg(Cs.Literal("NET11_0_OR_GREATER")));
-        var (key, text) = SpanTexts[name];
-        var span = NodeFactory.Conditional(Cs.Id(Named), Cs.Literal(key), Cs.Literal(text));
-        return Factory(type, name + OverEmptyArray, Chosen(name))
-            .Method(Cs.Type("void"), SpanText).Private().Static().Attribute(condition)
-            .Parameter(Cs.Type("bool"), Named)
-            .Parameter(Cs.Type("string"), Message, "ref")
-            .Body(Cs.Statement(Cs.Assign(Cs.Id(Message), span))).End();
-    }
+    private static TypeBuilder<FileBuilder> EmptyArrayFactory(TypeBuilder<FileBuilder> type, string name) =>
+        Factory(type, name + OverEmptyArray, Chosen(name));
 
     private static IEnumerable<CsStatement> Chosen(string name)
     {
+        var (first, key, text) = SpanTexts[name];
         var named = Cs.Id(Named);
-        var message = Cs.Id(Message);
         yield return Cs.Local(Cs.Type("bool"), "keys", Cs.Literal(false));
         yield return Cs.Local(Cs.Type("bool"), Named, ResourceKeys());
-        yield return Cs.Local(Cs.Type("string"), Message, Written(name, named));
-        yield return Cs.Statement(Cs.Id(SpanText).Call(named, NodeFactory.Ref(message)));
-        yield return Cs.Return(message);
+        foreach (var statement in MajorOfTheRuntime())
+        {
+            yield return statement;
+        }
+
+        var reached = Cs.Binary(CsOperator.GreaterThanOrEqual, Cs.Id(Major), Cs.Literal(first));
+        var span = NodeFactory.Conditional(named, Cs.Literal(key), Cs.Literal(text));
+        yield return Cs.Return(NodeFactory.Conditional(reached, span, Written(name, named)));
+    }
+
+    private static IEnumerable<CsStatement> MajorOfTheRuntime()
+    {
+        var description = Cs.Id(Description);
+        var major = Cs.Id(Major);
+        var at = Cs.Id(At);
+        var runtime = Cs.Type("global::System.Runtime.InteropServices.RuntimeInformation");
+        yield return Cs.Local(
+            Cs.Type("string"), Description, NodeFactory.TypeReference(runtime).Member("FrameworkDescription"));
+        yield return Cs.Local(Cs.Type("int"), Major, Cs.Literal(0));
+        var space = description.Member("IndexOf").Call(Cs.Literal(' '));
+        var start = Cs.Binary(CsOperator.Add, space, Cs.Literal(1));
+        var step = new Values<CsExpression>([Cs.PostIncrement(at)]);
+        var shifted = Cs.Binary(CsOperator.Multiply, major, Cs.Literal(10));
+        var digit = Cs.Binary(CsOperator.Subtract, NodeFactory.Index(description, at), Cs.Literal('0'));
+        var next = Cs.Body(Cs.Statement(Cs.Assign(major, Cs.Binary(CsOperator.Add, shifted, digit))));
+        yield return Cs.For(Cs.ForVar(At, start), OnADigit(description, at), step, next);
+    }
+
+    private static CsExpression OnADigit(CsExpression description, CsExpression at)
+    {
+        var letter = NodeFactory.Index(description, at);
+        var found = Cs.Binary(CsOperator.GreaterThan, at, Cs.Literal(0));
+        var inside = Cs.Binary(CsOperator.LessThan, at, description.Member("Length"));
+        var above = Cs.Binary(CsOperator.GreaterThanOrEqual, letter, Cs.Literal('0'));
+        var below = Cs.Binary(CsOperator.LessThanOrEqual, letter, Cs.Literal('9'));
+        return Cs.Binary(
+            CsOperator.AndAlso,
+            Cs.Binary(CsOperator.AndAlso, found, inside),
+            Cs.Binary(CsOperator.AndAlso, above, below));
     }
 
     private static IEnumerable<CsStatement> Reading(ChainShape shape, CsExpression source)

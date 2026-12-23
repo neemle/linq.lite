@@ -1,4 +1,5 @@
 using System.Globalization;
+using LinqLite.Oracle;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -25,6 +26,34 @@ public sealed class MinMaxCorpusTests
         var text = extreme.ToString(CultureInfo.InvariantCulture);
         var reached = rows.Count(row => row.Entry == "extremes" && row.Result.EndsWith(text, StringComparison.Ordinal));
         Assert.NotEqual(0, reached);
+    }
+
+    [Theory]
+    [InlineData("Min")]
+    [InlineData("Max")]
+    public void TheRecordsReachAnAnswerTakenFromTheStartTheMiddleAndTheEndOfASource(string terminal)
+    {
+        var places =
+            from row in Rows(terminal)
+            where !row.Result.StartsWith('!') && row.Operators.All(part => part == "Where")
+            let values = Corpus.Entries.Single(entry => entry.Name == row.Entry).Values
+            where values is { Count: > 2 }
+            select Place(values, row.Result);
+
+        Assert.Superset(new HashSet<string>(["first", "middle", "last"]), places.ToHashSet());
+    }
+
+    private static string Place(IReadOnlyList<int> values, string answer)
+    {
+        var number = int.Parse(answer, CultureInfo.InvariantCulture);
+        var found = Enumerable.Range(0, values.Count).Where(at => values[at] == number).ToList();
+
+        return found switch
+        {
+            [0] => "first",
+            [var at] => at == values.Count - 1 ? "last" : "middle",
+            _ => "not one place",
+        };
     }
 
     private static List<Row> Rows(string terminal) =>
