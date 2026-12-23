@@ -5,15 +5,14 @@ internal sealed record ArgumentCheckCase(
     string Terminal,
     int NullLink,
     bool OverList = false,
-    string Shape = "lambda",
+    string Shape = CallShapes.LambdaName,
     bool Generic = false,
     bool AlsoNullTerminal = false)
 {
     public const int Root = -1;
 
-    public const string Lambda = "lambda";
-
-    public static readonly string[] Shapes = [Lambda, "variable", "static-group", "capturing"];
+    public static readonly string[] Shapes =
+        [.. CallShapes.All.Where(shape => shape.ArgumentChecked).Select(shape => shape.Name)];
 
     public static readonly string[] OperatorLists = ["W", "S", "WS", "WW", "SS", "WSS", "SW", "SWS", "WSW", "SWW"];
 
@@ -52,7 +51,7 @@ internal sealed record ArgumentCheckCase(
 
     public override string ToString() =>
         (Generic ? "generic." : string.Empty)
-        + (Shape == Lambda ? string.Empty : Shape + ".")
+        + (Shape == CallShapes.LambdaName ? string.Empty : Shape + ".")
         + (OverList ? "list." : string.Empty)
         + Operators + "." + Terminal + "." + (NullLink == Root ? "nullRoot" : "null" + ExpectedParamName + NullLink)
         + (AlsoNullTerminal ? ".andNullTerminal" : string.Empty);

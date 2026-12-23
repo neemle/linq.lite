@@ -77,33 +77,31 @@ internal static class ArgumentCheckPrograms
 
     private static string Argument(ArgumentCheckCase check, int link, int nullLink)
     {
-        var isWhere = check.IsPredicate(link);
         if (link == nullLink)
         {
             return NullArgument(check, link);
         }
 
         return "T.A" + (check.Generic ? "<" + check.ElementAt(link) + ">" : string.Empty)
-            + "(\"" + link + "\", " + Delegate(check, link, isWhere) + ")";
+            + "(\"" + link + "\", " + Delegate(check, link) + ")";
     }
 
     private static string Prelude(ArgumentCheckCase check)
     {
-        if (check.Shape == "capturing")
+        if (check.Shape == CallShapes.CapturingName)
         {
             return check.Generic ? string.Empty : "var bias = args.Length;";
         }
 
-        if (check.Shape != "variable")
+        if (check.Shape != CallShapes.VariableName)
         {
             return string.Empty;
         }
 
-        var element = check.Element;
-        var text = "Func<" + element + ", bool> p = x => T.P(x);\nFunc<" + element + ", int> f = x => T.F(x);";
+        var text = CallShapes.DelegateVariables(check.Element, string.Empty);
         if (check.Generic)
         {
-            text += "\nFunc<int, int> fi = x => T.F(x);\nFunc<int, bool> pi = x => T.P(x);";
+            text += "\n" + CallShapes.DelegateVariables("int", "i");
         }
 
         foreach (var link in NullLinks(check).DistinctBy(link => Variable(check, link)))
@@ -129,12 +127,21 @@ internal static class ArgumentCheckPrograms
     }
 
     private static string Variable(ArgumentCheckCase check, int link) =>
-        (check.IsPredicate(link) ? "p" : "f")
+        Snippet(CallShapes.Named(CallShapes.VariableName), check, link)
         + (check.ElementAt(link) == "int" && check.Generic ? "i" : string.Empty);
+
+    private static string Snippet(CallShape shape, ArgumentCheckCase check, int link) =>
+        (check.IsPredicate(link), check.Generic) switch
+        {
+            (true, false) => shape.Where,
+            (true, true) => shape.GenericWhere,
+            (false, false) => shape.Select,
+            (false, true) => shape.GenericSelect,
+        };
 
     private static string NullArgument(ArgumentCheckCase check, int link)
     {
-        if (check.Shape == "variable")
+        if (check.Shape == CallShapes.VariableName)
         {
             return "n" + Variable(check, link);
         }
@@ -143,16 +150,10 @@ internal static class ArgumentCheckPrograms
         return "(Func<" + check.ElementAt(link) + ", " + type + ">)null!";
     }
 
-    private static string Delegate(ArgumentCheckCase check, int link, bool isWhere) => (check.Shape, isWhere) switch
-    {
-        ("variable", _) => Variable(check, link),
-        ("static-group", true) => "T.P",
-        ("static-group", false) => "T.F",
-        ("capturing", true) => check.Generic ? "x => T.P(x, bias)" : "x => T.P(x + bias)",
-        ("capturing", false) => check.Generic ? "x => T.F(x, bias)" : "x => T.F(x + bias)",
-        (_, true) => "x => T.P(x)",
-        (_, false) => "x => T.F(x)",
-    };
+    private static string Delegate(ArgumentCheckCase check, int link) =>
+        check.Shape == CallShapes.VariableName
+            ? Variable(check, link)
+            : Snippet(CallShapes.Named(check.Shape), check, link);
 
     private static string Print(ArgumentCheckCase check, string chain) =>
         check.Terminal is "ToList" or "ToArray"
