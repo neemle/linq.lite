@@ -20,20 +20,23 @@ public sealed class SegmentedToListTests
         #if PROBE
         var seeded = Seed(items.Length);
         var leaked = new List<string>();
+        var leastUsed = int.MaxValue;
         #endif
+        const int ThrowsBeforeTheFirstRent = 5;
         for (var round = 0; round < 3; round++)
         {
-            foreach (var fail in new[] { int.MaxValue, 700, 5 })
+            foreach (var fail in new[] { int.MaxValue, 700, ThrowsBeforeTheFirstRent })
             {
                 results.Add(Chain(items, fail));
         #if PROBE
-                Inspect(seeded, items, "fail " + fail + ", round " + round, leaked);
+                var used = Inspect(seeded, items, "fail " + fail + ", round " + round, leaked);
+                if (fail != ThrowsBeforeTheFirstRent) leastUsed = Math.Min(leastUsed, used);
         #endif
             }
         }
         Console.WriteLine(string.Join(",", results));
         #if PROBE
-        Report(seeded, items, leaked);
+        Report(seeded, items, leaked, leastUsed);
         #endif
 
         static int Chain(int[] items, int fail)
@@ -53,19 +56,24 @@ public sealed class SegmentedToListTests
         #if PROBE
         static int[][] Seed(int count)
         {
+            const int PerSize = 4;
             var seeded = new List<int[]>();
             for (var size = 16; size / 8 <= count; size <<= 1)
             {
-                var buffer = new int[size];
-                Array.Fill(buffer, -1);
-                ArrayPool<int>.Shared.Return(buffer);
-                seeded.Add(buffer);
+                for (var copy = 0; copy < PerSize; copy++)
+                {
+                    var buffer = new int[size];
+                    Array.Fill(buffer, -1);
+                    ArrayPool<int>.Shared.Return(buffer);
+                    seeded.Add(buffer);
+                }
             }
             return seeded.ToArray();
         }
 
-        static void Inspect(int[][] seeded, int[] items, string chain, List<string> leaked)
+        static int Inspect(int[][] seeded, int[] items, string chain, List<string> leaked)
         {
+            var used = 0;
             foreach (var buffer in seeded)
             {
                 var found = 0;
@@ -74,24 +82,16 @@ public sealed class SegmentedToListTests
                     if (Array.BinarySearch(items, value) >= 0) found++;
                 }
                 if (found > 0) leaked.Add(chain + ": " + found + " in a buffer of " + buffer.Length);
+                if (Array.IndexOf(buffer, 0) >= 0) used++;
+                Array.Fill(buffer, -1);
             }
+            return used;
         }
 
-        static int Cleared(int[][] seeded)
-        {
-            var cleared = 0;
-            foreach (var buffer in seeded)
-            {
-                if (Array.IndexOf(buffer, 0) >= 0) cleared++;
-            }
-            return cleared;
-        }
-
-        static void Report(int[][] seeded, int[] items, List<string> leaked)
+        static void Report(int[][] seeded, int[] items, List<string> leaked, int leastUsed)
         {
             Console.WriteLine(leaked.Count == 0 ? "0" : string.Join("; ", leaked));
-            Console.WriteLine(Cleared(seeded));
-            foreach (var buffer in seeded) Array.Fill(buffer, -1);
+            Console.WriteLine(leastUsed);
             _ = Enumerable.ToList(Enumerable.Where(items, x => x > 0));
             var control = new List<string>();
             Inspect(seeded, items, "System.Linq", control);
@@ -118,10 +118,6 @@ public sealed class SegmentedToListTests
         Assert.True(!over.Any(), string.Join(Environment.NewLine, over));
     }
 
-    // The program seeds the shared int pool with arrays it keeps, runs every chain, and after each one reads only those
-    // arrays (never renting), so what it finds was written by the program or by the generated code, never residue of
-    // dead heap objects. Output lines: answers, leak report, seeded buffers a chain used, control (System.Linq; never
-    // asserted).
     [Fact]
     public void NoValueIsReadableInThePoolAfterBufferedToListCallsThatAnswerOrThrow()
     {
@@ -132,9 +128,12 @@ public sealed class SegmentedToListTests
         Assert.True(generated.ExitCode == 0, generated.BuildLog + generated.Output);
         Assert.NotEmpty(generated.GeneratedFiles);
         var lines = Lines(generated.Output);
-        Assert.Equal(Lines(classic.Output)[0], lines[0]);
+        Assert.True(lines.Length == 4, "not the four probe lines:" + Environment.NewLine + generated.Output);
+        Assert.Equal(Assert.Single(Lines(classic.Output)), lines[0]);
         Assert.Equal("0", lines[1]);
-        Assert.True(int.Parse(lines[2], CultureInfo.InvariantCulture) > 0, "the chains never used the seeded buffers");
+        Assert.True(
+            int.TryParse(lines[2], CultureInfo.InvariantCulture, out var leastUsed) && leastUsed > 0,
+            "a chain that rents used no seeded buffer:" + Environment.NewLine + generated.Output);
     }
 
     private static string[] Lines(string text) =>
