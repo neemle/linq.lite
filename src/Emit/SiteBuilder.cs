@@ -62,9 +62,17 @@ internal static class SiteBuilder
             .End().Build().Types[0];
     }
 
-    private static CsExpression Wide(ChainShape shape, int site) => NodeFactory.TypeReference(Cs.Generic(
-        shape.IsGeneric ? Emitter.InterceptorClassName + "." + SlotStripes.Wide : SlotStripes.Wide,
-        [.. shape.Parameters.Select(Cs.TypeParameter), Cs.Type(TagName + site)]));
+    private static CsExpression Wide(ChainShape shape, int site)
+    {
+        CsType[] arguments = [.. shape.Parameters.Select(Cs.TypeParameter), Cs.Type(TagName + site)];
+        if (!shape.IsGeneric)
+        {
+            return NodeFactory.GenericName(SlotStripes.Wide, arguments);
+        }
+
+        var wide = Cs.Id(Emitter.InterceptorClassName).Member(SlotStripes.Wide);
+        return wide with { TypeArguments = new Values<CsType>(arguments) };
+    }
 
     private static TypeBuilder<FileBuilder> AddStage(
         TypeBuilder<FileBuilder> type,
