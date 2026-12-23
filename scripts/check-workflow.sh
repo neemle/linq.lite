@@ -27,7 +27,7 @@ for job in measure instr-leg; do
     echo "job $job is missing from $f or does not need test, demo-aot and demo-jit and run if test succeeded (a failed or skipped producer must fail the consumer by name, never skip it)" >&2
     exit 1
   }
-  if awk -v job="$job" '$0 == "  " job ":" {j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit} j&&/docker build|demo-aot\.sh|demo-jit\.sh|consumer\.sh/{f=1} END{exit !f}' "$f"; then
+  if awk -v job="$job" '$0 == "  " job ":" {j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit} j{b=b " " $0} END{exit !(b ~ /docker[[:space:]]+(buildx[[:space:]]+)?build|dotnet[[:space:]]+(build|publish|pack|msbuild)|samples\/Demo|demo-aot\.sh|demo-jit\.sh|consumer\.sh/)}' "$f"; then
     echo "job $job builds the Demo; only demo-aot and demo-jit build it, the consumers download and verify" >&2
     exit 1
   fi
