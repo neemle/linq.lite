@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Neemle.LinqLite.Tools;
 using Xunit;
 
@@ -53,6 +54,35 @@ public sealed class ShardPlanTests : IDisposable
 
         var expected = cases.Select(c => c.DisplayName).Order(StringComparer.Ordinal);
         Assert.Equal(expected, run.Cases.Select(c => c.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void TheNamesOfARealRunThatHoldQuotesAndBackslashesAreTheNamesOfTheListing()
+    {
+        var prefix = typeof(TestListingTests).FullName + ".";
+        var cases = OwnListing.Cases.Where(c => c.DisplayName.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+        Assert.Contains(cases, c => c.DisplayName.Contains("\\\"", StringComparison.Ordinal));
+        var ids = cases.Select(c => c.Id).ToList();
+        var budget = ShardRun.DefaultBudget;
+        ShardRun.Execute(new ShardRunPlan(OwnListing.Executable(), work.FullName, "Real-1", ids, budget));
+
+        var run = TrxReader.Read(Path.Join(work.FullName, "result-Real-1-0.trx"));
+
+        var expected = cases.Select(c => c.DisplayName).Order(StringComparer.Ordinal);
+        Assert.Equal(expected, run.Cases.Select(c => c.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("executor://run/xunit.v3/3.2.2", "N.C.M(t: \"x\")")]
+    [InlineData("executor://run/xunit.v3/4.0.4", "N.C.M(t: \\\"x\\\")")]
+    public void TheNamesAreDecodedOnlyForAFileThatARunnerBeforeFourWrote(string adapter, string expected)
+    {
+        var path = TrxFixture.Write(work.FullName, "a.trx", TimeSpan.FromSeconds(30), [("N.C.M(t: \\\"x\\\")", 1)]);
+        var document = XDocument.Load(path);
+        document.Root!.Add(new XElement("TestMethod", new XAttribute("adapterTypeName", adapter)));
+        document.Save(path);
+
+        Assert.Equal([expected], TrxReader.Read(path).Cases.Select(c => c.Name));
     }
 
     [Fact]

@@ -11,16 +11,25 @@ internal static class TrxReader
     {
         var document = XDocument.Load(path);
         var results = document.Descendants().Where(e => e.Name.LocalName == "UnitTestResult");
-        var cases = results.Select(e => Case(e, path)).ToList();
+        var escaped = Escaped(document);
+        var cases = results.Select(e => Case(e, path, escaped)).ToList();
         var times = document.Descendants().FirstOrDefault(e => e.Name.LocalName == "Times");
         return new TrxRun(cases, times is null ? throw Missing(path, "Times") : Wall(times, path));
     }
 
-    private static TrxCase Case(XElement result, string path)
+    private static bool Escaped(XDocument document)
+    {
+        var names = document.Descendants().Select(e => (string?)e.Attribute("adapterTypeName"));
+        var adapter = names.FirstOrDefault(name => name is not null);
+        return adapter is null || adapter.Contains("/xunit.v3/3.", StringComparison.Ordinal);
+    }
+
+    private static TrxCase Case(XElement result, string path, bool escaped)
     {
         var name = (string?)result.Attribute("testName") ?? throw Missing(path, "testName");
         var text = (string?)result.Attribute("duration") ?? throw Missing(path, "duration");
-        return new TrxCase(NameEscape.Decode(name), Parse<TimeSpan>(text, path, TimeSpan.TryParse));
+        var decoded = escaped ? NameEscape.Decode(name) : name;
+        return new TrxCase(decoded, Parse<TimeSpan>(text, path, TimeSpan.TryParse));
     }
 
     private static TimeSpan Wall(XElement times, string path)
