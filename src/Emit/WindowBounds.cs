@@ -100,7 +100,7 @@ internal static class WindowBounds
     {
         var first = Cs.Id(First);
         var sum = Cs.Binary(CsOperator.Add, Cs.Id(Min), Cs.Id(Count));
-        var past = Cs.Binary(CsOperator.GreaterThan, Unsigned(first), Unsigned(Cs.Id(Max)));
+        var past = Cs.Binary(CsOperator.GreaterThan, NodeFactory.Unsigned(first), NodeFactory.Unsigned(Cs.Id(Max)));
         return type.Method(Cs.Type("bool"), nameof(OperatorKind.Skip)).Public().Static()
             .Attribute(SiteBuilder.Inlined())
             .Parameter(Cs.Type("int"), Min, "ref")
@@ -122,7 +122,7 @@ internal static class WindowBounds
             CsOperator.Subtract,
             Cs.Binary(CsOperator.Add, Cs.Id(Min), Cs.Id(Count)),
             Cs.Literal(1));
-        var inside = Cs.Binary(CsOperator.LessThan, Unsigned(last), Unsigned(Cs.Id(Max)));
+        var inside = Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(last), NodeFactory.Unsigned(Cs.Id(Max)));
         return type.Method(Cs.Type("bool"), nameof(OperatorKind.Take)).Public().Static()
             .Attribute(SiteBuilder.Inlined())
             .Parameter(Cs.Type("int"), Min)
@@ -137,6 +137,4 @@ internal static class WindowBounds
     }
 
     private static CsExpression Nothing() => Cs.Binary(CsOperator.LessThanOrEqual, Cs.Id(Count), Cs.Literal(0));
-
-    private static CsExpression Unsigned(CsExpression value) => NodeFactory.Cast(Cs.Type("uint"), value);
 }

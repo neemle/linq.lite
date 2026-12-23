@@ -87,6 +87,15 @@ public sealed class CheckedConsumerTests
             }
         }
 
+        List<int> odd = new Odd { 1, 2, 3 };
+        T.Run("odd count last", () => odd.Skip(1).Last());
+        T.Run("odd count sum", () => odd.Skip(1).Sum());
+
+        class Odd : List<int>, ICollection<int>
+        {
+            int ICollection<int>.Count => int.MinValue;
+        }
+
         static class G
         {
             public static int Count<T>(T[] source, int a, int b) => source.Skip(a).Take(b).Skip(a).Count();
@@ -116,5 +125,34 @@ public sealed class CheckedConsumerTests
         Assert.NotEmpty(generated.GeneratedFiles);
         Assert.Equal(classic.Output, generated.Output);
         Assert.DoesNotContain("OverflowException", generated.Output, StringComparison.Ordinal);
+    }
+
+    // Review provenance: LINQ-244, FULL pass, round 1.
+    [Fact]
+    public void OverflowingSkipBoundsCollapseInACheckedConsumer()
+    {
+        const string program = """
+            using System;
+            using System.Linq;
+
+            try
+            {
+                Console.WriteLine(new[] { 1 }.Skip(int.MaxValue).Skip(1).Count());
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine(e.GetType().Name);
+            }
+            """;
+
+        var classic = ConsumerBuild.Run(program,
+            "-p:CheckForOverflowUnderflow=true", "-p:LinqLiteEnabled=false");
+        var generated = ConsumerBuild.Run(program,
+            "-p:CheckForOverflowUnderflow=true", "-p:LinqLiteEnabled=true");
+
+        Assert.Equal(0, classic.ExitCode);
+        Assert.Equal(0, generated.ExitCode);
+        Assert.NotEmpty(generated.GeneratedFiles);
+        Assert.Equal(classic.Output, generated.Output);
     }
 }

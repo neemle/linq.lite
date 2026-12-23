@@ -32,9 +32,9 @@ internal static class WindowLoop
         var position = Cs.Id(Position);
         var min = Cs.Id(WindowBounds.Min);
         var width = Cs.Binary(CsOperator.Subtract, Cs.Id(WindowBounds.Max), min);
-        var inside = Cs.Binary(CsOperator.LessThanOrEqual, Unsigned(position), Unsigned(width));
-        var held = Cs.Binary(
-            CsOperator.LessThan, position, Cs.Binary(CsOperator.Subtract, items.Member("Count"), min));
+        var inside = Cs.Binary(CsOperator.LessThanOrEqual, NodeFactory.Unsigned(position), NodeFactory.Unsigned(width));
+        var left = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, items.Member("Count"), min));
+        var held = Cs.Binary(CsOperator.LessThan, position, left);
         var at = Cs.Binary(CsOperator.Add, min, position);
         return
         [
@@ -50,6 +50,4 @@ internal static class WindowLoop
 
     private static CsStatement Read(ChainShape shape, CsExpression index) =>
         Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(Cs.Id(ChainShape.ItemsName), index));
-
-    private static CsExpression Unsigned(CsExpression value) => NodeFactory.Cast(Cs.Type("uint"), value);
 }

@@ -41,8 +41,7 @@ internal static class WindowTerminal
     public static CsExpression Length(ChainShape shape) => Cs.Id(ChainShape.ItemsName)
         .Member(shape.Plan.Root == RootKind.List ? "Count" : "Length");
 
-    public static CsExpression LastIndex(CsExpression length) => Smaller(
-        Cs.Binary(CsOperator.Subtract, length, Cs.Literal(1)), Cs.Id(WindowBounds.Max));
+    public static CsExpression LastIndex(CsExpression length) => Smaller(End(length), Cs.Id(WindowBounds.Max));
 
     public static IEnumerable<CsStatement> Counting(ChainShape shape)
     {
@@ -59,6 +58,10 @@ internal static class WindowTerminal
 
     public static CsExpression Offset(CsExpression position) =>
         Cs.Binary(CsOperator.Add, Cs.Id(WindowBounds.Min), position);
+
+    // A List<T> subclass may answer any Count, and the reference's subtraction wraps.
+    private static CsExpression End(CsExpression length) =>
+        NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, length, Cs.Literal(1)));
 
     private static CsExpression Smaller(CsExpression left, CsExpression right) =>
         NodeFactory.TypeReference(Cs.Type("global::System.Math")).Member("Min").Call(left, right);
@@ -84,7 +87,7 @@ internal static class WindowTerminal
     private static IEnumerable<CsStatement> Last(ChainShape shape)
     {
         var size = Cs.Id(Size);
-        yield return Cs.Var(Size, Cs.Binary(CsOperator.Subtract, Length(shape), Cs.Literal(1)));
+        yield return Cs.Var(Size, End(Length(shape)));
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThanOrEqual, size, Cs.Id(WindowBounds.Min)),
             Cs.Body(Cs.Return(Element(Smaller(size, Cs.Id(WindowBounds.Max))))));
@@ -159,10 +162,8 @@ internal static class WindowTerminal
         yield return Cs.If(Cs.Unary(CsOperator.Not, within), Cs.Body(OutOfRange()));
     }
 
-    private static CsExpression Within(CsExpression index, CsExpression count) => Cs.Binary(
-        CsOperator.LessThan,
-        NodeFactory.Cast(Cs.Type("uint"), index),
-        NodeFactory.Cast(Cs.Type("uint"), count));
+    private static CsExpression Within(CsExpression index, CsExpression count) =>
+        Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(index), NodeFactory.Unsigned(count));
 
     private static CsStatement OutOfRange() =>
         Cs.Throw(NodeFactory.New(Cs.Type("ArgumentOutOfRangeException"), Cs.Literal("index")));
