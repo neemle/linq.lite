@@ -14,7 +14,8 @@ internal static class ConsumerBuild
           <Import Project="{PROPS}" />
           <PropertyGroup>
             <OutputType>Exe</OutputType>
-            <TargetFramework>{TFM}</TargetFramework>
+            <ConsumerFramework Condition="'$(ConsumerFramework)' == ''">{TFM}</ConsumerFramework>
+            <TargetFramework>$(ConsumerFramework)</TargetFramework>
             <Nullable>enable</Nullable>
             <ImplicitUsings>enable</ImplicitUsings>
             <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

@@ -32,13 +32,16 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
     public string Registration(int index) =>
         "P.Shape(\"" + Name + "\", \"" + Operators + "\", " + Flag(Pooled) + ", "
         + Flag(Terminal == "Sum") + ", \"" + (Takes ? Method : string.Empty) + "\", S" + index + ".Go"
-        + (Stops ? ", \"" + Terminal + "\"" : string.Empty) + (OverList ? ", list: true" : string.Empty) + ");";
+        + (Stops || Empties ? ", \"" + Terminal + "\"" : string.Empty)
+        + (OverList ? ", list: true" : string.Empty) + ");";
 
     public bool Pooled => Terminal is "ToList" or "ToArray";
 
     public bool Takes => Terminal.EndsWith("Predicate", StringComparison.Ordinal);
 
     public bool Stops => Finding.Contains(Terminal);
+
+    public bool Empties => Terminal is "Min" or "Max";
 
     public string Method => Takes ? Terminal[..^"Predicate".Length] : Terminal;
 
