@@ -37,7 +37,7 @@ internal sealed class InstrLegCommand(ToolContext? context = null) : ICommand
         var work = Directory.CreateTempSubdirectory("instr-");
         try
         {
-            var scenarios = Scenarios(plan, binaries, Path.Combine(work.FullName, "cg"), tool);
+            var scenarios = Scenarios(plan, binaries, Path.Join(work.FullName, "cg"), tool);
             var host = new LegHost(valgrind, HostCpu.Read());
             return new LegManifest(plan.Shard, plan.Calls, host, plan.Names, scenarios);
         }
