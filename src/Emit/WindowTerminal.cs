@@ -105,7 +105,10 @@ internal static class WindowTerminal
         }
 
         var index = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
-        yield return Cs.If(Within(index, Cs.Id(Count)), Cs.Body(Cs.Return(Element(Offset(index)))));
+        var lenient = shape.Emission == TerminalEmission.ElementAtOrDefaultIndexed;
+        CsStatement[] read =
+            [.. lenient ? Recounted(shape, index) : [], Cs.Return(Element(Offset(index)))];
+        yield return Cs.If(Within(index, Cs.Id(Count)), Cs.Body(read));
         yield return shape.Emission == TerminalEmission.ElementAtIndexed
             ? OutOfRange()
             : Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default()));
@@ -121,7 +124,7 @@ internal static class WindowTerminal
         var count = Cs.Id(Count);
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, count, Cs.Literal(1)),
-            Cs.Body(Cs.Return(Element(Cs.Id(WindowBounds.Min)))));
+            Cs.Body([.. Recounted(shape, Cs.Literal(0)), Cs.Return(Element(Cs.Id(WindowBounds.Min)))]));
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)),
             Cs.Body([.. LastExit.MissingAnswer(shape)]));
@@ -150,6 +153,13 @@ internal static class WindowTerminal
             yield return statement;
         }
     }
+
+    // In these terminals the reference reads through the window's indexer, which asks the source's Count again. Only
+    // a source that is not exactly List<T> can tell, so a List<T> pays the type test and no second call.
+    private static IEnumerable<CsStatement> Recounted(ChainShape shape, CsExpression position) =>
+        shape.Plan.Root == RootKind.List
+            ? [Cs.If(WindowCopy.Exact(shape, CsOperator.NotEqual), Cs.Body([.. Indexed(shape, position)]))]
+            : [];
 
     private static IEnumerable<CsStatement> Indexed(ChainShape shape, CsExpression position)
     {

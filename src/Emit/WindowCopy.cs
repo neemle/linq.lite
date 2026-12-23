@@ -99,8 +99,8 @@ internal static class WindowCopy
         return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body(body));
     }
 
-    private static CsExpression Exact(ChainShape shape) => Cs.Binary(
-        CsOperator.Equal,
+    public static CsExpression Exact(ChainShape shape, CsOperator comparison = CsOperator.Equal) => Cs.Binary(
+        comparison,
         Cs.Id(ChainShape.ItemsName).Member("GetType").Call(),
         NodeFactory.TypeOf(shape.Root));
 
