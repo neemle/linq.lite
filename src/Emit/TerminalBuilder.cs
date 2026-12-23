@@ -14,6 +14,15 @@ internal static class TerminalBuilder
     private const string Chain = "chain";
     private const string LevelName = "level";
 
+    private static readonly HashSet<TerminalEmission> Unwalked =
+    [
+        TerminalEmission.AnyCheapLength,
+        TerminalEmission.LastAtEnd,
+        TerminalEmission.LastOrDefaultAtEnd,
+        TerminalEmission.ElementAtIndexed,
+        TerminalEmission.ElementAtOrDefaultIndexed,
+    ];
+
     private static readonly Dictionary<TerminalEmission, Func<ChainShape, IEnumerable<CsStatement>>> Bodies = new()
     {
         { TerminalEmission.FusedCount, AccumulatingTerminal.Statements },
@@ -120,9 +129,12 @@ internal static class TerminalBuilder
     }
 
     public static TypeBuilder<FileBuilder> AddInstanceTo(TypeBuilder<FileBuilder> type, ChainShape shape) =>
-        shape.Plan.Terminal.Kind == TerminalKind.Contains
+        Walks(shape)
             ? Forwarder(StaticBody(type, shape), shape)
             : Instance(type, shape, Statements(shape, NodeFactory.This(), shape.RootLevel.PutSlot));
+
+    private static bool Walks(ChainShape shape) =>
+        !(shape.Emission is { } emission && Unwalked.Contains(emission)) && !EarlyExitTerminal.ReadsFront(shape);
 
     private static TypeBuilder<FileBuilder> StaticBody(TypeBuilder<FileBuilder> type, ChainShape shape)
     {

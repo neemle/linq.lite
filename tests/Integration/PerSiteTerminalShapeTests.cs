@@ -56,34 +56,82 @@ public sealed class PerSiteTerminalShapeTests
         Assert.Equal(9, intercepted);
     }
 
-    [Theory]
-    [InlineData(RootKind.Array)]
-    [InlineData(RootKind.List)]
-    public void TheContainsLoopIsInAStaticBodyThatReceivesTheSlotFromAOneStatementForwarder(RootKind root)
+    public static TheoryData<RootKind, TerminalKind> Terminals()
     {
-        foreach (var chain in Chains)
+        var data = new TheoryData<RootKind, TerminalKind>();
+        foreach (var kind in Enum.GetValues<TerminalKind>())
         {
-            var document = Parse(root, chain, TerminalKind.Contains);
-
-            var terminal = InterfaceMethod(document, TerminalKind.Contains);
-
-            var statement = Assert.IsType<ReturnStatementSyntax>(Assert.Single(terminal.Body!.Statements));
-            var call = Assert.IsType<InvocationExpressionSyntax>(statement.Expression);
-            Assert.Single(Names(terminal), name => name == SlotStripes.Put);
-            var target = Assert.Single(
-                ((ClassDeclarationSyntax)terminal.Parent!).Members.OfType<MethodDeclarationSyntax>(),
-                method => method.Identifier.Text == call.Expression.ToString());
-            Assert.Contains(target.Modifiers, modifier => modifier.IsKind(SyntaxKind.StaticKeyword));
-            Assert.True(Loops(target));
-            Assert.DoesNotContain(Methods(document).Where(Loops), method => Names(method).Intersect(SlotNames).Any());
+            data.Add(RootKind.Array, kind);
+            data.Add(RootKind.List, kind);
         }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Terminals))]
+    public void AWalkingPerSiteTerminalForwardsToAStaticBodyAndNoLoopSharesAMethodWithTheSlot(
+        RootKind root,
+        TerminalKind kind)
+    {
+        var audited = 0;
+        foreach (var chain in Chains.Where(chain => Emitter.Check(Plan(root, chain, kind)).Accepted))
+        {
+            var document = Parse(root, chain, kind);
+            var terminal = InterfaceMethod(document, kind);
+
+            Assert.DoesNotContain(Methods(document).Where(Loops), method => Names(method).Intersect(SlotNames).Any());
+            if (Target(terminal) is { } target)
+            {
+                Assert.Single(Names(terminal), name => name == SlotStripes.Put);
+                Assert.True(Loops(target));
+            }
+            else
+            {
+                Assert.False(Loops(terminal));
+            }
+
+            audited++;
+        }
+
+        Assert.True(audited > 0);
+    }
+
+    private static MethodDeclarationSyntax? Target(MethodDeclarationSyntax terminal)
+    {
+        if (terminal.Body!.Statements is not [ReturnStatementSyntax { Expression: InvocationExpressionSyntax call }])
+        {
+            return null;
+        }
+
+        return ((ClassDeclarationSyntax)terminal.Parent!).Members.OfType<MethodDeclarationSyntax>()
+            .SingleOrDefault(method => method.Identifier.Text == call.Expression.ToString()
+                && method.Modifiers.Any(modifier => modifier.IsKind(SyntaxKind.StaticKeyword)));
+    }
+
+    private static ChainPlan Plan(RootKind root, string chain, TerminalKind kind)
+    {
+        var plan = EmitterPlans.Generic(chain, kind);
+        var rooted = new ChainPlan(root, plan.ElementType, plan.Stages, plan.Terminal, plan.TypeParameters);
+        return kind is TerminalKind.AggregateSeed or TerminalKind.AggregateSelector ? Accumulating(rooted) : rooted;
+    }
+
+    private static ChainPlan Accumulating(ChainPlan plan)
+    {
+        var kind = plan.Terminal.Kind;
+        var result = kind == TerminalKind.AggregateSeed ? "long" : "string";
+        var arguments = EmitterPlans.Arguments(kind, plan.Stages[^1].ResultElementType, "long", "string");
+        string[] open = [FormSignatures.Accumulated, FormSignatures.Selected];
+        return plan with
+        {
+            Terminal = new Terminal(kind, result, plan.Terminal.Location, arguments),
+            TypeParameters = [.. plan.TypeParameters.Where(parameter => !open.Contains(parameter.Name))],
+        };
     }
 
     private static SyntaxNode Parse(RootKind root, string chain, TerminalKind kind)
     {
-        var plan = EmitterPlans.Generic(chain, kind);
-        var rooted = new ChainPlan(root, plan.ElementType, plan.Stages, plan.Terminal, plan.TypeParameters);
-        var text = Emitter.Emit(rooted).Render();
+        var text = Emitter.Emit(Plan(root, chain, kind)).Render();
         return CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot();
     }
 
