@@ -28,29 +28,20 @@ public sealed class EmptyArrayTerminalAnswerTests
     [Fact]
     public void AnEmptyArrayAnswersEveryTerminalThatCannotThrowAsSystemLinqDoesWithNoLambdaCall()
     {
+        var plain = Layouts.SelectMany(layout => Plain.Select(terminal =>
+            (Chain: layout + "." + terminal, Predicates: new[] { "Any" })));
+        var predicated = Layouts.SelectMany(layout => Predicated.Select(method =>
+            (Chain: layout + "." + method + "(Trace.Note(\"c\", c!))", Predicates: new[] { "Any", "Absent" })));
+        var cases = plain.Concat(predicated).ToArray();
         var methods = new StringBuilder("static class G\n{\n");
         var calls = new StringBuilder();
-        var index = 0;
-        var links = 0;
-        foreach (var layout in Layouts)
+        for (var index = 0; index < cases.Length; index++)
         {
-            foreach (var terminal in Plain)
+            var (chain, predicates) = cases[index];
+            AddMethod(methods, index, chain);
+            foreach (var predicate in predicates)
             {
-                var chain = layout + "." + terminal;
-                AddMethod(methods, index, chain);
-                AddCalls(calls, index, chain, "Any");
-                links += Parity.Links("a" + chain);
-                index++;
-            }
-
-            foreach (var method in Predicated)
-            {
-                var chain = layout + "." + method + "(Trace.Note(\"c\", c!))";
-                AddMethod(methods, index, chain);
-                AddCalls(calls, index, chain, "Any");
-                AddCalls(calls, index, chain, "Absent");
-                links += Parity.Links("a" + chain);
-                index++;
+                AddCalls(calls, index, chain, predicate);
             }
         }
 
@@ -60,7 +51,8 @@ public sealed class EmptyArrayTerminalAnswerTests
             + "var first = Ints.Empty.Where(Ints.Any).ToList();\n"
             + "var second = Ints.Empty.Where(Ints.Any).ToList();\n"
             + "Console.WriteLine(\"lists \" + ReferenceEquals(first, second) + \" \" + first.Capacity);\n");
-        links += Parity.Links("a.Where(p).Sum()") + 2 * Parity.Links("a.Where(p).ToList()");
+        var links = cases.Sum(item => Parity.Links("a" + item.Chain))
+            + Parity.Links("a.Where(p).Sum()") + 2 * Parity.Links("a.Where(p).ToList()");
 
         var run = Parity.Intercepted("using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n"
             + calls + "\n" + Support + methods);
