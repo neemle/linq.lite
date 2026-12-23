@@ -7,6 +7,8 @@ namespace Neemle.LinqLite.Tools;
 
 internal static class OracleGateChecks
 {
+    private const string NotRecorded = "not recorded";
+
     public static IReadOnlyList<string> Files(OracleArtifactSet set)
     {
         return set.All.SelectMany(Files).ToList();
@@ -15,13 +17,15 @@ internal static class OracleGateChecks
     public static IReadOnlyList<string> Agreement(OracleArtifactSet set)
     {
         var problems = new List<string>();
-        var programs = set.All.Select(a => (a.Slot, Value: a.Fact(OracleArtifacts.ProgramFact))).ToList();
-        if (programs.Any(p => p.Value is null) || programs.Select(p => p.Value).Distinct().Count() != 1)
+        var programs = set.All
+            .Select(a => (a.Slot, Value: a.Fact(OracleArtifacts.ProgramFact) ?? NotRecorded))
+            .ToList();
+        if (programs.Any(p => p.Value == NotRecorded) || programs.Select(p => p.Value).Distinct().Count() != 1)
         {
             problems.Add($"the artifacts were not built from one oracle program ({Listed(programs)})");
         }
 
-        var counts = set.All.Select(a => (a.Slot, Value: (string?)CountsOf(a))).ToList();
+        var counts = set.All.Select(a => (a.Slot, Value: CountsOf(a))).ToList();
         if (counts.Select(c => c.Value).Distinct().Count() != 1)
         {
             problems.Add($"the count lines of the generator differ ({Listed(counts)})");
@@ -64,12 +68,12 @@ internal static class OracleGateChecks
 
     private static string Warnings(LoadedArtifact artifact)
     {
-        return artifact.Fact(OracleArtifacts.IlFact) ?? "not recorded";
+        return artifact.Fact(OracleArtifacts.IlFact) ?? NotRecorded;
     }
 
-    private static string Listed(IEnumerable<(string Slot, string? Value)> values)
+    private static string Listed(IEnumerable<(string Slot, string Value)> values)
     {
-        return string.Join("; ", values.Select(v => $"{v.Slot}: {v.Value ?? "not recorded"}"));
+        return string.Join("; ", values.Select(v => $"{v.Slot}: {v.Value}"));
     }
 
     private static IEnumerable<string> Files(LoadedArtifact artifact)
@@ -80,13 +84,10 @@ internal static class OracleGateChecks
             yield return $"{artifact.Slot}: {name} is not listed in the manifest";
         }
 
-        foreach (var file in artifact.Manifest.Files)
+        var problems = artifact.Manifest.Files.Select(f => Problem(artifact, f)).OfType<string>();
+        foreach (var problem in problems)
         {
-            var problem = Problem(artifact, file);
-            if (problem is not null)
-            {
-                yield return $"{artifact.Slot}: {problem}";
-            }
+            yield return $"{artifact.Slot}: {problem}";
         }
     }
 

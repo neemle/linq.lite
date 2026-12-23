@@ -19,7 +19,6 @@ internal sealed class OracleArtifactFixture : IDisposable
 
     public OracleArtifactFixture()
     {
-        Directory.CreateDirectory(Root);
         Slots.ToList().ForEach(Create);
     }
 
@@ -31,7 +30,7 @@ internal sealed class OracleArtifactFixture : IDisposable
     public static IReadOnlyDictionary<string, string> Tree { get; } =
         new Dictionary<string, string> { ["a.cs"] = "class A;", ["dir/b.cs"] = "class B;" };
 
-    public string Root { get; } = Path.Join(Path.GetTempPath(), "oracle-gate-" + Guid.NewGuid().ToString("N"));
+    public string Root { get; } = Directory.CreateTempSubdirectory("oracle-gate-").FullName;
 
     public static string CountsLine => $"3 5 2 1 {Lines.Count}";
 
