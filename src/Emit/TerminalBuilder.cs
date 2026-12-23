@@ -55,6 +55,11 @@ internal static class TerminalBuilder
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
+        if (shape.OwnFrame)
+        {
+            return type;
+        }
+
         var terminal = shape.Plan.Terminal;
         var method = EmptyArray.InInterceptor(shape)
             ? Signature(type, shape, shape.TerminalMethod, shape.Carrier)
@@ -63,10 +68,22 @@ internal static class TerminalBuilder
             ? method.Attribute(LocationAttribute.Usage(terminal.Location)).Attribute(SiteBuilder.Inlined())
             : method.Generic(ChainShape.SiteTag)
                 .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
-        return method.Body([.. Interception(shape)]).End();
+        return method.Body([.. Interception(shape, EmptyArray.InInterceptor(shape))]).End();
     }
 
-    private static IEnumerable<CsStatement> Interception(ChainShape shape)
+    // The body of a kind whose reference calls the caller's lambda itself: it is the site's interceptor, so no frame
+    // lies between the lambda and the caller. It holds the loop, so no compilation hint is put on it.
+    public static TypeBuilder<FileBuilder> AddSiteTo(
+        TypeBuilder<FileBuilder> type,
+        ChainShape shape,
+        string name,
+        Location location) =>
+        Signature(type, shape, name)
+            .Attribute(LocationAttribute.Usage(location))
+            .Body([.. Interception(shape, false)])
+            .End();
+
+    private static IEnumerable<CsStatement> Interception(ChainShape shape, bool linkGiven)
     {
         var source = Cs.Id("source");
         var arrays = EmptyArray.Applies(shape);
@@ -81,7 +98,7 @@ internal static class TerminalBuilder
         }
 
         var link = Cs.Id(Link);
-        if (EmptyArray.InInterceptor(shape))
+        if (linkGiven)
         {
             return Statements(shape, link);
         }

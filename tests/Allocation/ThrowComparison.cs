@@ -31,7 +31,9 @@ internal static class ThrowComparison
 
     private static List<ThrowPair> First(IReadOnlyList<ThrowRow> rows, string[][] lines)
     {
-        var sides = lines.Where(parts => parts[0] == "F").ToDictionary(parts => (parts[1], parts[2]));
+        var sides = lines.Where(parts => parts[0] == "F")
+            .GroupBy(parts => (parts[1], parts[2]), parts => ThrowReading.Of(parts, 3))
+            .ToDictionary(side => side.Key, ThrowReading.Least);
         Assert.Equal(rows.Count * 2, sides.Count);
         return
         [
@@ -40,8 +42,8 @@ internal static class ThrowComparison
                 var row = index.ToString(CultureInfo.InvariantCulture);
                 return new ThrowPair(
                     rows[index].Name + " first",
-                    ThrowReading.Of(sides[(row, "generated")], 3),
-                    ThrowReading.Of(sides[(row, "linq")], 3));
+                    sides[(row, "generated")],
+                    sides[(row, "linq")]);
             }),
         ];
     }

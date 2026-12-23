@@ -118,7 +118,14 @@ internal static class SiteBuilder
         ChainPlan plan,
         int site)
     {
-        var method = TerminalBuilder.Signature(type, shape, ThinName(shape.TerminalMethod, site))
+        var name = ThinName(shape.TerminalMethod, site);
+        if (shape.OwnFrame)
+        {
+            var own = shape.AtSite(SlotCall(shape, site, SlotStripes.Put));
+            return TerminalBuilder.AddSiteTo(type, own, name, plan.Terminal.Location);
+        }
+
+        var method = TerminalBuilder.Signature(type, shape, name)
             .Attribute(LocationAttribute.Usage(plan.Terminal.Location))
             .Attribute(Inlined());
         if (!EmptyArray.InInterceptor(shape))
@@ -165,10 +172,13 @@ internal static class SiteBuilder
         Cs.Type(CompilerServices + "MethodImpl"),
         Cs.Arg(NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option)));
 
-    private static CsExpression Slot(ChainShape shape, int site, string accessor) => NodeFactory.Ref(shape.IsGeneric
+    private static CsExpression Slot(ChainShape shape, int site, string accessor) =>
+        NodeFactory.Ref(SlotCall(shape, site, accessor));
+
+    private static CsExpression SlotCall(ChainShape shape, int site, string accessor) => shape.IsGeneric
         ? NodeFactory.GenericName(HolderName + site, shape.Parameters.Select(Cs.TypeParameter))
             .Member(accessor).Call()
-        : Cs.Id(accessor + site).Call());
+        : Cs.Id(accessor + site).Call();
 
     private static string ThinName(string shared, int site) => shared + "_" + site;
 }

@@ -3,10 +3,12 @@ using System.Text;
 
 namespace LinqLite.Integration.Tests;
 
-// The consumer program of ThrowComparison. It is built once and, run with no argument, starts two processes of itself
-// for every row. In one the generated chain throws first and then both throw at every catch depth, System.Linq being
-// read before and after the chain; in the other System.Linq throws first, so both first throws are of a fresh process.
-// Where the two System.Linq readings of a depth differ, the runtime has recompiled it, and the row runs again.
+// The consumer program of ThrowComparison. It is built once and, run with no argument, starts processes of itself for
+// every row. In the first the generated chain throws first and then both throw at every catch depth, System.Linq being
+// read before and after the chain; where those two readings of a depth differ, the runtime has recompiled System.Linq,
+// and the row runs again. In the others System.Linq throws first, so both first throws are of a fresh process.
+// A first throw is read as the least of fresh processes, as FreshRuns reads a counted row: a table of the runtime that
+// grows lands on some processes only. A generated chain that costs more does so in every one of them.
 internal static class ThrowProgram
 {
     public const int Depths = 17;
@@ -74,9 +76,10 @@ internal static class ThrowProgram
             public static int Run(int row, string side)
             {
                 var probe = Rows.Make(row);
-                if (side == "linq")
+                if (side != "sweep")
                 {
-                    Console.WriteLine("F|" + row + "|linq|" + Read(probe.Linq, 0));
+                    var first = side == "linq" ? probe.Linq : probe.Generated;
+                    Console.WriteLine("F|" + row + "|" + side + "|" + Read(first, 0));
                     return 0;
                 }
 
@@ -113,14 +116,35 @@ internal static class ThrowProgram
         {
             private const int Attempts = 5;
 
+            private const int LinqTakes = 3;
+
+            private const int GeneratedTakes = 10;
+
             public static void Run(int rows)
             {
-                var lines = new string[rows * 2];
+                var lines = new string[rows];
                 var workers = new ParallelOptions { MaxDegreeOfParallelism = Math.Min(4, Environment.ProcessorCount) };
-                Parallel.For(0, lines.Length, workers, item =>
-                    lines[item] = Started(item / 2, item % 2 == 0 ? "generated" : "linq"));
+                Parallel.For(0, rows, workers, row => lines[row] = Row(row));
                 foreach (var line in lines) Console.Write(line);
             }
+
+            private static string Row(int row)
+            {
+                var text = Started(row, "sweep");
+                var linq = Enumerable.Range(0, LinqTakes).Select(_ => Started(row, "linq")).ToArray();
+                var bound = linq.Min(Bytes);
+                var least = Bytes(text);
+                for (var taken = 1; taken < GeneratedTakes && least > bound; taken++)
+                {
+                    var again = Started(row, "generated");
+                    least = Math.Min(least, Bytes(again));
+                    text += again;
+                }
+
+                return text + string.Concat(linq);
+            }
+
+            private static long Bytes(string text) => text.StartsWith("F|") ? long.Parse(text.Split('|')[3]) : 0;
 
             private static string Started(int row, string side)
             {

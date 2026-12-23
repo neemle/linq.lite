@@ -53,11 +53,10 @@ public sealed class AggregatePathsAllocationTests
     private static readonly string[] Layouts = ["W", "S", "WS", "SW", "SS", "WW", "SWS", "WSWS"];
 
     [Theory]
-    [InlineData(true, "-p:Configuration=Release", "-p:TieredCompilation=false")]
-    [InlineData(false, "-p:Configuration=Debug", "-p:TieredCompilation=true")]
-    [InlineData(true, "-p:Configuration=Release", "-p:TieredCompilation=false", "-p:UseSystemResourceKeys=true")]
+    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false")]
+    [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=true")]
+    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:UseSystemResourceKeys=true")]
     public void NoPathOfAnAggregateChainAllocatesMoreThanTheSameSystemLinqCallAndAnAnswerAllocatesNothing(
-        bool optimised,
         params string[] properties)
     {
         var (source, sites) = Source();
@@ -72,7 +71,7 @@ public sealed class AggregatePathsAllocationTests
             .ToArray();
         Assert.Equal(sites, rows.Length);
         Assert.Equal(0, rows.Count(row => row[4] != row[3]));
-        var over = rows.Where(row => Bytes(row[1]) > Bytes(row[2]) && (optimised || !OneFrameMore(row[0])))
+        var over = rows.Where(row => Bytes(row[1]) > Bytes(row[2]))
             .Select(row => string.Join(' ', row.Take(3)))
             .ToList();
         Assert.True(over.Count == 0, over.Count + " over:" + Environment.NewLine
@@ -82,10 +81,6 @@ public sealed class AggregatePathsAllocationTests
         var allocating = answered.Where(row => Bytes(row[1]) != 0).Select(row => row[0]).ToList();
         Assert.True(allocating.Count == 0, string.Join(Environment.NewLine, allocating.Take(60)));
     }
-
-    private static bool OneFrameMore(string name) =>
-        name.EndsWith("func throws", StringComparison.Ordinal)
-        || name.EndsWith("result selector throws", StringComparison.Ordinal);
 
     private static long Bytes(string text) => long.Parse(text, CultureInfo.InvariantCulture);
 
