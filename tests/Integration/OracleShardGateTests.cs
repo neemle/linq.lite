@@ -125,6 +125,40 @@ public sealed class OracleShardGateTests(OracleShardRuns runs) : IClassFixture<O
         GateAssert.Names(jit, $"shard 1/3: oracle-jit/on: the output holds {records.Count - 1} records");
     }
 
+    [Theory]
+    [InlineData("   ")]
+    [InlineData(" \tresult")]
+    [InlineData("truncated")]
+    [InlineData("truncated\t")]
+    public void ALineWithoutARecordIdAndResultCannotStandForARecord(string line)
+    {
+        var records = runs.Records(runs.Shards[1]).ToArray();
+        records[0] = line;
+        PackAllWith(1, records);
+
+        var jit = artifacts.Jit(artifacts.WholeGen, out _);
+        var aot = artifacts.Aot(artifacts.WholeGen, out _);
+
+        const string named = "shard 1/3: oracle-jit/on: output line 1 holds no record id with a result";
+        GateAssert.Names(jit, named);
+        GateAssert.Names(aot, named);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("extra\tresult")]
+    public void AnExtraOutputLineFailsTheRecordCount(string line)
+    {
+        var records = runs.Records(runs.Shards[1]);
+        PackAllWith(1, [.. records, line]);
+
+        var jit = artifacts.Jit(artifacts.WholeGen, out _);
+        var aot = artifacts.Aot(artifacts.WholeGen, out _);
+
+        GateAssert.Names(jit, $"the output holds {records.Count + 1} records");
+        GateAssert.Names(aot, $"the output holds {records.Count + 1} records");
+    }
+
     [Fact]
     public void AnUnshardedRunPackedWithoutAShardPassesAgainstItsOwnLine()
     {
@@ -222,10 +256,15 @@ public sealed class OracleShardGateTests(OracleShardRuns runs) : IClassFixture<O
 
     private void PackAll()
     {
+        PackAllWith(-1, []);
+    }
+
+    private void PackAllWith(int replaced, IReadOnlyList<string> output)
+    {
         artifacts.Whole(runs.Whole);
         for (var shard = 0; shard < runs.Shards.Count; shard++)
         {
-            var records = runs.Records(runs.Shards[shard]);
+            var records = shard == replaced ? output : runs.Records(runs.Shards[shard]);
             foreach (var slot in OracleArtifacts.Slots)
             {
                 artifacts.Pack(slot, shard, runs.Shards[shard], records);
