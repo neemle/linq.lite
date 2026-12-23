@@ -112,7 +112,7 @@ public sealed class MinMaxHammerTests
     [InlineData("-p:Configuration=Release")]
     public void EveryMinAndMaxFormAnswersAsSystemLinqWhileThreadsRunTheSameSitesAtOnce(params string[] properties)
     {
-        var result = ConsumerBuild.Run(Program, properties);
+        var result = AllocationConsumer.Run(Program, properties);
 
         TestContext.Current.TestOutputHelper?.WriteLine(result.BuildLog + result.Output);
         Assert.Equal(0, result.ExitCode);

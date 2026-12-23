@@ -7,9 +7,9 @@ namespace LinqLite.Integration.Tests;
 // A row is measured in fresh processes, each side first once: whichever call runs first in a process pays the one-time
 // costs the runtime shares between element types, so the cold column compares the generated call that ran first with
 // the System.Linq call that ran first, and the later columns compare the calls that followed, in both orders. A call
-// either answers or raises, and the first raise of a generated file is a row of its own. With tiering off the bound is
-// strict: the generated call allocates at most what the System.Linq call does, the first call and the first raise
-// included. With default tiering the same rows are printed and not compared against a figure.
+// either answers or raises, and the first raise of a generated file is a row of its own. The bound is strict with
+// tiering off and with default tiering, in both resource modes: the generated call allocates at most what the
+// System.Linq call does, the first call and the first raise included.
 public sealed class MinMaxFirstCallAllocationTests
 {
     private const string GeneratedFirst = "generated-first";
@@ -21,35 +21,25 @@ public sealed class MinMaxFirstCallAllocationTests
     private static readonly string[] Outcomes = ["answered", "empty", "none kept"];
 
     [Theory]
-    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false",
-        "-p:ConcurrentGarbageCollection=false")]
-    [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=false", "-p:TieredPGO=false",
-        "-p:ConcurrentGarbageCollection=false")]
-    public void TheFirstCallAndTheFirstRaiseAllocateNoMoreThanTheSameSystemLinqCallWithTieringOff(
-        params string[] properties)
-    {
-        var over = Measure(properties).Where(row => row.Pairs.Any(pair => pair.Generated > pair.Linq)).Select(Show);
-
-        TestContext.Current.TestOutputHelper?.WriteLine(string.Join(Environment.NewLine, over));
-        var overCount = over.Count();
-        Assert.True(overCount == 0);
-    }
-
-    [Theory]
+    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
+    [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
     [InlineData("-p:Configuration=Release")]
     [InlineData("-p:Configuration=Release", "-p:UseSystemResourceKeys=true")]
-    public void TheRowsOfDefaultTieringArePrintedAndNotComparedAgainstAFigure(params string[] properties)
+    public void TheFirstCallAndTheFirstRaiseAllocateNoMoreThanTheSameSystemLinqCall(params string[] properties)
     {
         var rows = Measure(properties);
 
+        var over = rows.Where(row => row.Pairs.Any(pair => pair.Generated > pair.Linq)).Select(Show).ToList();
+
         Assert.NotEmpty(rows);
+        Assert.True(over.Count == 0, string.Join(Environment.NewLine, over));
     }
 
     private static Comparison[] Measure(string[] properties)
     {
         var (source, rows) = Source();
 
-        var result = ConsumerBuild.Run(source, properties);
+        var result = AllocationConsumer.Run(source, properties);
 
         TestContext.Current.TestOutputHelper?.WriteLine(result.BuildLog + result.Output);
         Assert.Equal(0, result.ExitCode);

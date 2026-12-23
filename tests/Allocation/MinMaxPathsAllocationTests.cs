@@ -75,7 +75,7 @@ public sealed class MinMaxPathsAllocationTests
     {
         var (source, sites) = Source();
 
-        var result = ConsumerBuild.Run(source, properties);
+        var result = AllocationConsumer.Run(source, properties);
 
         TestContext.Current.TestOutputHelper?.WriteLine(result.BuildLog + result.Output);
         Assert.Equal(0, result.ExitCode);
@@ -86,17 +86,13 @@ public sealed class MinMaxPathsAllocationTests
         TestContext.Current.TestOutputHelper?.WriteLine(result.Output);
         Assert.Equal(sites, rows.Length);
         Assert.Equal(0, rows.Count(row => row[4] != row[3]));
-        var over = rows.Where(row => Bytes(row[1]) > Bytes(row[2])).Select(row => string.Join(' ', row.Take(3)));
-        TestContext.Current.TestOutputHelper?.WriteLine(string.Join(Environment.NewLine, over));
-        var overCount = over.Count();
-        Assert.True(overCount == 0);
-        var answered = rows.Where(row => row[3].StartsWith("answered", StringComparison.Ordinal));
-        var answeredCount = answered.Count();
-        Assert.True(answeredCount > 0);
-        var allocating = answered.Where(row => Bytes(row[1]) != 0).Select(row => row[0]);
-        TestContext.Current.TestOutputHelper?.WriteLine(string.Join(Environment.NewLine, allocating));
-        var allocatingCount = allocating.Count();
-        Assert.True(allocatingCount == 0);
+        var over = rows.Where(row => Bytes(row[1]) > Bytes(row[2])).Select(row => string.Join(' ', row.Take(3)))
+            .ToList();
+        Assert.True(over.Count == 0, string.Join(Environment.NewLine, over));
+        var answered = rows.Where(row => row[3].StartsWith("answered", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(answered);
+        var allocating = answered.Where(row => Bytes(row[1]) != 0).Select(row => row[0]).ToList();
+        Assert.True(allocating.Count == 0, string.Join(Environment.NewLine, allocating));
     }
 
     private static long Bytes(string text) => long.Parse(text, CultureInfo.InvariantCulture);
