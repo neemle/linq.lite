@@ -8,8 +8,7 @@ namespace LinqLite.Generator;
 
 internal static class ReportDiagnostics
 {
-    // The driver filters a generator diagnostic by the compilation options alone when it has no source tree, and no
-    // report diagnostic has one, so an id that is suppressed here cannot reach any reader.
+    // No report diagnostic has a source tree, so the compilation options alone decide whether a reader can see its id.
     public static bool Enabled(CompilationOptions options) =>
         IsOn(ReportDescriptors.Intercepted, options)
         || IsOn(ReportDescriptors.Refused, options)

@@ -5,9 +5,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Generator;
 
-// Keeps the texts of the last run by document, so a run renders only the documents it has not rendered already. Roslyn
-// matches step results by position, and a chain added in one file moves every position after it. A dictionary is never
-// changed after it is stored, so runs that overlap only render more than they need to.
+// Texts of the last run by document: Roslyn matches step results by position. A stored dictionary is never changed.
 internal sealed class DocumentRenderer
 {
     private Dictionary<PlanDocument, string> _texts = [];
