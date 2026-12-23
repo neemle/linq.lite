@@ -63,7 +63,8 @@ public sealed class ShardChecksTests
     public void ShardsThatSawDifferentListingsAreAProblem()
     {
         var shards = ShardManifests.Complete(listing, 4);
-        shards[3] = shards[3] with { Digest = ListingDigest.Of(listing.Skip(1)) };
+        var other = shards[3].Listing with { Digest = ListingDigest.Of(listing.Skip(1)) };
+        shards[3] = shards[3] with { Listing = other };
 
         Mentioned(ShardChecks.Problems(shards), "did not see the same test listing");
     }
@@ -72,7 +73,8 @@ public sealed class ShardChecksTests
     public void ShardsThatListedDifferentNumbersOfCasesAreAProblem()
     {
         var shards = ShardManifests.Complete(listing, 4);
-        shards[1] = shards[1] with { Listed = shards[1].Listed + 1 };
+        var other = shards[1].Listing with { Count = shards[1].Listed + 1 };
+        shards[1] = shards[1] with { Listing = other };
 
         Mentioned(ShardChecks.Problems(shards), "listed different numbers of test cases");
     }
@@ -112,7 +114,8 @@ public sealed class ShardChecksTests
     public void AShardThatSelectedNothingIsAProblemOfItsOwn()
     {
         var shards = ShardManifests.Complete(listing, 4);
-        shards[3] = shards[3] with { Selected = 0, Totals = ShardManifests.Clean(0) };
+        var none = shards[3].Selection with { Count = 0 };
+        shards[3] = shards[3] with { Selection = none, Totals = ShardManifests.Clean(0) };
 
         Mentioned(ShardChecks.Problems(shards), "shard 3 selected no test case");
     }

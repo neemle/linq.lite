@@ -1,4 +1,3 @@
-using System;
 using System.Globalization;
 
 namespace Neemle.LinqLite.Tools;
@@ -7,9 +6,8 @@ internal static class InstrCalls
 {
     private const long Default = 200000;
 
-    public static long Read()
+    public static long From(string? text)
     {
-        var text = Environment.GetEnvironmentVariable("INSTR_CALLS");
         return string.IsNullOrEmpty(text) ? Default : Parse(text);
     }
 

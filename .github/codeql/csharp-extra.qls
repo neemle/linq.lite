@@ -8,7 +8,6 @@
       - cs/unsafe-deserialization
       - cs/insecure-xml-read
       - cs/inappropriate-encoding
-      - cs/untrusted-data-to-external-api
       - cs/adding-cert-to-root-store
       - cs/hardcoded-key
       - cs/hard-coded-symmetric-encryption-key

@@ -89,7 +89,7 @@ public sealed class ToArrayPathsAllocationTests
     {
         var (source, sites) = Source();
 
-        var result = ConsumerBuild.Run(source, properties);
+        var result = AllocationConsumer.Run(source, properties);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         Assert.NotEmpty(result.GeneratedFiles);

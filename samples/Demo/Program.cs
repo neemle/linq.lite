@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 
 int[] data = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5];
 int[] none = [];
@@ -122,6 +121,20 @@ Scenario[] scenarios =
     GenericTerminals.ListSelectWhereAll(list, twice, big, Gt6),
     GenericTerminals.ListWhereAny(list, IsBig, Gt6),
     GenericTerminals.StringWhereSelectCount(words, longer, w => w, w => w.Length > 1),
+    GenericSelectChains.Count1Empty(none, Inc),
+    GenericSelectChains.Eaod1Empty(none, Inc, x => x),
+    GenericSelectChains.Count1One(one, Inc),
+    GenericSelectChains.Eaod1One(one, Inc, x => x),
+    GenericSelectChains.Count8Empty(none, Inc),
+    GenericSelectChains.Eaod8Empty(none, Inc, x => x),
+    GenericSelectChains.Count8One(one, Inc),
+    GenericSelectChains.Eaod8One(one, Inc, x => x),
+    GenericSelectChains.Count64Empty(none, Inc),
+    GenericSelectChains.Eaod64Empty(none, Inc, x => x),
+    GenericSelectChains.Count64One(one, Inc),
+    GenericSelectChains.Eaod64One(one, Inc, x => x),
+    GenericSpare.First(one, Inc, args),
+    GenericSpare.Last(one, Inc, args),
     new("any-where-select", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Any() ? 1 : 0),
     new("group-any-where-select", Gate.Zero, () => data.Where(IsBig).Select(Twice).Any() ? 1 : 0),
     new("any-select", Gate.Zero, () => data.Select(x => x * 2).Any() ? 1 : 0),
@@ -468,11 +481,10 @@ Scenario[] scenarios =
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
-if (args.Length == 3 && args[0] == "--time") return Time(scenarios, args[1], args[2]);
 
 if (args.Length > 1 || (args.Length == 1 && args[0] != "--measure"))
 {
-    Console.Error.WriteLine("usage: Demo [--measure | --repeat <scenario> <count> | --time <scenario> <milliseconds>]");
+    Console.Error.WriteLine("usage: Demo [--measure | --repeat <scenario> <count>]");
     return 2;
 }
 
@@ -529,55 +541,48 @@ static int Repeat(Scenario[] scenarios, string name, string count)
     return 0;
 }
 
-static int Time(Scenario[] scenarios, string name, string milliseconds)
-{
-    Scenario? found = null;
-    foreach (var s in scenarios) if (s.Name == name) found = s;
-    if (found is null || !long.TryParse(milliseconds, out var budget) || budget <= 0)
-    {
-        Console.Error.WriteLine($"unknown scenario or bad milliseconds: {name} {milliseconds}");
-        return 2;
-    }
-    long sink = 0;
-    for (var i = 0; i < 20000; i++) sink += Call(found);
-    long calls = 0, elapsed;
-    var start = Stopwatch.GetTimestamp();
-    do
-    {
-        for (var i = 0; i < 1000; i++) sink += Call(found);
-        calls += 1000;
-        elapsed = Stopwatch.GetTimestamp() - start;
-    } while (elapsed < Stopwatch.Frequency * budget / 1000);
-    Console.WriteLine($"{found.Name} {found.Gate.ToString().ToLowerInvariant()} {(elapsed * 1e9 / Stopwatch.Frequency / calls).ToString("F2", CultureInfo.InvariantCulture)} {sink}");
-    return 0;
-}
-
 static void Measure(Scenario[] scenarios)
 {
     long sink = 0;
-    var maxima = new long[3];
+    var concurrent = GC.GetConfigurationVariables().GetValueOrDefault("ConcurrentGC", "unknown");
+    Console.Error.WriteLine($"gcmode concurrent={concurrent} server={System.Runtime.GCSettings.IsServerGC}");
     foreach (var s in scenarios)
     {
         for (var i = 0; i < 200; i++) sink += Call(s);
-        var allocating = 0;
-        for (var pass = 0; pass < 3; pass++)
-        {
-            long worst = 0;
-            for (var i = 0; i < 1000; i++)
-            {
-                var before = GC.GetAllocatedBytesForCurrentThread();
-                sink += Call(s);
-                var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-                if (bytes > worst) worst = bytes;
-            }
-            maxima[pass] = worst;
-            if (worst > 0) allocating++;
-        }
-        if (allocating == 1) Console.Error.WriteLine($"note {s.Name} allocated in one pass of three, pass maxima {string.Join(' ', maxima)}");
-        Array.Sort(maxima);
-        Console.Error.WriteLine($"{s.Name} {maxima[1]} {s.Gate.ToString().ToLowerInvariant()}");
+        var worst = Window(s, ref sink);
+        Console.Error.WriteLine($"{s.Name} {worst} {s.Gate.ToString().ToLowerInvariant()}");
     }
     GC.KeepAlive(sink);
+}
+
+// One strict window of 3000 single calls: the worst call is the figure. A worst above 0 also prints one context line
+// of counters, whose prefix is no scenario name, so a call that allocated can be told from a skewed counter.
+static long Window(Scenario s, ref long sink)
+{
+    long worst = 0, worstAt = 0;
+    var collections = $"{GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}";
+    var allocated = GC.GetTotalAllocatedBytes(false);
+    var begin = Stopwatch.GetTimestamp();
+    for (var i = 0; i < 3000; i++)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        sink += Call(s);
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        if (bytes <= worst) continue;
+        worst = bytes;
+        worstAt = Stopwatch.GetTimestamp();
+    }
+    if (worst > 0)
+    {
+        var end = Stopwatch.GetTimestamp();
+        Console.Error.WriteLine($"context {s.Name} worst={worst} collections={collections}"
+            + $"->{GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}"
+            + $" total-allocated={allocated}->{GC.GetTotalAllocatedBytes(false)}"
+            + $" thread={Environment.CurrentManagedThreadId}"
+            + $" worst-after-us={Stopwatch.GetElapsedTime(begin, worstAt).TotalMicroseconds:F0}"
+            + $" window-us={Stopwatch.GetElapsedTime(begin, end).TotalMicroseconds:F0}");
+    }
+    return worst;
 }
 
 enum Gate { Info, Zero, NoMore }
