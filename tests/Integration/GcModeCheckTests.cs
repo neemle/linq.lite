@@ -3,11 +3,6 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// The fixtures are captures of real --measure runs, cut to the mode line and to some scenario lines without their bytes
-// column: ModeOff as the JIT demo printed it on a local machine and as the NativeAOT demo printed it in the CI measure
-// job (the "aot: " prefix of the job log removed), ModeConcurrent from a JIT run with DOTNET_gcConcurrent=1. The
-// missing and the doubled cases are built here from those lines. The found lines below are written out as the log
-// shows them, with the punctuation escaped.
 public sealed class GcModeCheckTests : IDisposable
 {
     private const string ModeOff = "gcmode concurrent=False server=False";

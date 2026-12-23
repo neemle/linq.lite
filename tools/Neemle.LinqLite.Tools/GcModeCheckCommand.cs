@@ -4,8 +4,6 @@ using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
-// The effective GC mode of the four measure runs, each in a stderr file of its own, so a mode line is never counted for
-// another run. A run passes only when its file holds the intended line exactly once; an absent file holds nothing.
 internal sealed class GcModeCheckCommand : ICommand
 {
     private const string Intended = "gcmode concurrent=False server=False";
