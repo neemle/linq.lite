@@ -8,7 +8,7 @@ internal static class ShapeKey
     {
         var key = new StringBuilder();
         Line(key, plan.Root.ToString());
-        Line(key, plan.ElementType);
+        Line(key, Canonical(plan.ElementType));
         Line(key, plan.TypeParameters.Length.ToString());
         foreach (var parameter in plan.TypeParameters)
         {
@@ -19,20 +19,44 @@ internal static class ShapeKey
         foreach (var stage in plan.Stages)
         {
             Line(key, stage.Operator.ToString());
-            Line(key, stage.ArgumentType);
-            Line(key, stage.ResultElementType);
+            Line(key, Canonical(stage.ArgumentType));
+            Line(key, Canonical(stage.ResultElementType));
         }
 
         Line(key, plan.Terminal.Kind.ToString());
-        Line(key, plan.Terminal.ResultType);
+        Line(key, Canonical(plan.Terminal.ResultType));
         Line(key, plan.Terminal.Arguments.Length.ToString());
         foreach (var argument in plan.Terminal.Arguments)
         {
             Line(key, argument.Name);
-            Line(key, argument.TypeText);
+            Line(key, Canonical(argument.TypeText));
         }
 
         return key.ToString();
+    }
+
+    private static string Canonical(string type)
+    {
+        var text = new StringBuilder(type.Length);
+        var spaced = false;
+        foreach (var letter in type)
+        {
+            if (letter == ' ')
+            {
+                spaced = true;
+                continue;
+            }
+
+            if (spaced && text.Length > 0 && TypeText.IsNamePart(text[^1]) && TypeText.IsNamePart(letter))
+            {
+                text.Append(' ');
+            }
+
+            spaced = false;
+            text.Append(letter);
+        }
+
+        return text.ToString();
     }
 
     private static void Line(StringBuilder key, string value) => key.Append(value).Append('\n');

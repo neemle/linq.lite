@@ -84,6 +84,36 @@ public sealed class ShapeKeyTests
         Assert.Throws<NotSupportedException>(() => Emitter.ShareKey(longs));
     }
 
+    [Fact]
+    public void TheSpacingOfATypeTextIsNotPartOfTheKeyButTheSeparationOfTwoNamesIs()
+    {
+        var plain = TupleSelect("(int a, string b)");
+        var spaced = TupleSelect(" ( int a ,string b ) ");
+        var glued = TupleSelect("(inta, string b)");
+
+        Assert.All([plain, spaced, glued], plan => Assert.True(Emitter.Check(plan).Accepted));
+        Assert.Equal(OneSiteOf(plain).Text, OneSiteOf(spaced).Text);
+        Assert.Equal(OneSiteOf(plain).Key, OneSiteOf(spaced).Key);
+        Assert.NotEqual(OneSiteOf(plain).Text, OneSiteOf(glued).Text);
+        Assert.NotEqual(OneSiteOf(plain).Key, OneSiteOf(glued).Key);
+    }
+
+    private static ChainPlan TupleSelect(string result)
+    {
+        var plan = EmitterPlans.Build("S", TerminalKind.Count);
+        return plan with
+        {
+            Stages =
+            [
+                plan.Stages[0] with
+                {
+                    ArgumentType = "global::System.Func<int, " + result + ">",
+                    ResultElementType = result,
+                },
+            ],
+        };
+    }
+
     private static OneSite OneSiteOf(ChainPlan plan) =>
         new(plan, Emitter.ShareKey(plan), Emitter.Emit([PlanCorpus.AtOneLocation(plan)], OneScope).Render());
 
