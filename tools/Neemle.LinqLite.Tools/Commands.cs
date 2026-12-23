@@ -22,6 +22,7 @@ internal static class Commands
         new CodeScanSourcesCommand(),
         new ComplexityCommand(),
         new LayoutCommand(),
+        new DockerBuildCommand(),
     ];
 
     public static int Run(string[] args)

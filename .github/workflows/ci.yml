@@ -250,9 +250,6 @@ jobs:
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: >-
-          docker build --progress=plain -f docker/demo-aot.Dockerfile
-          --build-arg CHANNEL=${{ matrix.sdk }} --target toolchain .
       - run: scripts/demo-aot.sh ${{ matrix.sdk }} | tee "$RUNNER_TEMP/demo-aot.log"
         shell: bash
         env:
@@ -436,13 +433,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: >-
-          docker build --progress=plain -f docker/demo-aot.Dockerfile
-          --build-arg CHANNEL=${{ matrix.sdk }} --target toolchain .
       - run: scripts/demo-aot.sh ${{ matrix.sdk }} both demo-aot-${{ matrix.variant }}
         env:
           OPTIMIZATION: ${{ matrix.variant == 'arm64' && 'Size' || '' }}

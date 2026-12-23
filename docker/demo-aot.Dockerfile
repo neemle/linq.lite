@@ -5,29 +5,32 @@ FROM sdk-10.0 AS sdk-10.0.x
 FROM sdk-11.0 AS sdk-11.0.x
 FROM sdk-${CHANNEL} AS toolchain
 RUN apk add --no-cache zlib-static openssl-libs-static openssl-dev
-FROM toolchain AS build
+FROM toolchain AS fetch
 ARG LINQLITE_VERSION
 ARG LINQLITE_ENABLED=true
 ARG OPTIMIZATION=Size
 ARG MSBUILD_EXTRA=""
 ARG PROJECT=samples/Demo
-ARG BIN=Demo
 WORKDIR /src
 COPY Directory.Build.props Directory.Build.targets Directory.Packages.props global.json ./
 COPY artifacts artifacts
 COPY samples/Demo samples/Demo
 COPY tests/Oracle tests/Oracle
+ENV AOT_PROPERTIES="-p:LinqLitePackageVersion=$LINQLITE_VERSION -p:LinqLiteEnabled=$LINQLITE_ENABLED \
+-p:PublishAot=true -p:StaticExecutable=true -p:InvariantGlobalization=true \
+${OPTIMIZATION:+-p:OptimizationPreference=$OPTIMIZATION} -p:EmitCompilerGeneratedFiles=true \
+-p:CompilerGeneratedFilesOutputPath=/out/gen $MSBUILD_EXTRA"
 RUN set -eu; \
     case "$(uname -m)" in aarch64) rid=linux-musl-arm64;; x86_64) rid=linux-musl-x64;; \
       *) echo "unsupported $(uname -m)" >&2; exit 1;; esac; \
-    mkdir -p /out; \
-    dotnet publish "$PROJECT" -c Release -r "$rid" -warnaserror --nologo -o /out/bin \
-      -p:LinqLitePackageVersion="$LINQLITE_VERSION" \
-      -p:LinqLiteEnabled="$LINQLITE_ENABLED" -p:PublishAot=true -p:StaticExecutable=true \
-      -p:InvariantGlobalization=true \
-      ${OPTIMIZATION:+-p:OptimizationPreference=$OPTIMIZATION} -p:EmitCompilerGeneratedFiles=true \
-      -p:CompilerGeneratedFilesOutputPath=/out/gen \
-      ${MSBUILD_EXTRA} > /out/publish.log 2>&1 || { cat /out/publish.log; exit 1; }; \
+    mkdir -p /out; echo "$rid" > /out/rid; \
+    dotnet restore "$PROJECT" -r "$rid" --nologo -p:Configuration=Release $AOT_PROPERTIES
+
+FROM fetch AS build
+ARG BIN=Demo
+RUN set -eu; rid=$(cat /out/rid); \
+    dotnet publish "$PROJECT" -c Release -r "$rid" --no-restore -warnaserror --nologo -o /out/bin \
+      $AOT_PROPERTIES > /out/publish.log 2>&1 || { cat /out/publish.log; exit 1; }; \
     ! grep -Eq 'CS8032|AD0001' /out/publish.log || { echo "generator did not load" >&2; exit 1; }; \
     n=$(find /out/gen -name '*.cs' | wc -l); \
     if [ "$LINQLITE_ENABLED" = true ]; then [ "$n" -gt 0 ]; else [ "$n" -eq 0 ]; fi; \

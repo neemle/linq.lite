@@ -11,12 +11,15 @@ project=${AOT_PROJECT-samples/Demo} bin=${AOT_BIN-Demo} expect=${AOT_EXPECT-samp
 version=$(scripts/demo-version.sh)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+tools=tools/Neemle.LinqLite.Tools
+dotnet build "$tools" -c Release --nologo -v quiet >&2
 build() {
-  docker build -f docker/demo-aot.Dockerfile --progress=plain --build-arg CHANNEL="$channel" \
+  dotnet run --project "$tools" -c Release --no-build -- docker-build \
+    -f docker/demo-aot.Dockerfile --progress=plain --build-arg CHANNEL="$channel" \
     --build-arg LINQLITE_VERSION="$version" \
     --build-arg LINQLITE_ENABLED="$enabled" --build-arg OPTIMIZATION="${OPTIMIZATION-Size}" \
     --build-arg MSBUILD_EXTRA="${MSBUILD_EXTRA-}" --build-arg PROJECT="$project" --build-arg BIN="$bin" \
-    "$@" . >> "$work/$m.log" 2>&1 || { cat "$work/$m.log" >&2; exit 1; }
+    -- "$@" 2>&1 | tee -a "$work/$m.log" >&2 || exit 1
 }
 aot() {
   local m=$1 enabled=false img layer files; shift
