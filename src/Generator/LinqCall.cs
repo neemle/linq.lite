@@ -51,12 +51,16 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
             return null;
         }
 
-        return kind switch
+        if (TerminalForms.OverInt(kind))
         {
-            TerminalKind.Sum => method.TypeArguments.Length == 0 && method.ReturnType.SpecialType == SpecialType.System_Int32 ? kind : null,
-            _ => method.TypeArguments.Length == 1 ? kind : null,
-        };
+            return AsIntTerminal(method, kind);
+        }
+
+        return method.TypeArguments.Length == 1 ? kind : null;
     }
+
+    private static TerminalKind? AsIntTerminal(IMethodSymbol method, TerminalKind kind) =>
+        method.TypeArguments.Length == 0 && method.ReturnType.SpecialType == SpecialType.System_Int32 ? kind : null;
 
     private static TerminalKind? AsArgumentTerminal(IMethodSymbol method)
     {

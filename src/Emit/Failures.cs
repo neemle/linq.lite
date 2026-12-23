@@ -13,14 +13,38 @@ internal static class Failures
 
     private const string Read = "Read";
 
+    private const string Switch = "System.Resources.UseSystemResourceKeys";
+
+    private const string OverEmptyArray = "OverEmptyArray";
+
+    private const string Named = "named";
+
+    private const string Description = "description";
+
+    private const string Major = "major";
+
+    private const string At = "at";
+
+    private static readonly Dictionary<string, string> Texts = new()
+    {
+        ["NoElements"] = "Sequence contains no elements",
+    };
+
+    private static readonly Dictionary<string, (int Major, string Key, string Text)> SpanTexts = new()
+    {
+        ["NoElements"] = (11, "InvalidOperation_NoElements", "Sequence contains no elements."),
+    };
+
     public static CsStatement Missing(ChainShape shape) => Thrown(MissingName(shape));
 
     public static CsStatement Second(ChainShape shape) => Thrown(SecondName(shape));
 
+    public static CsStatement MissingOverEmptyArray(ChainShape shape) => Thrown(MissingName(shape) + OverEmptyArray);
+
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
         var kind = shape.Plan.Terminal.Kind;
-        var missing = TerminalForms.Result(kind) == ResultForm.Element && !IsIndexed(kind);
+        var missing = TerminalForms.Raises(kind);
         var second = TerminalForms.Only(kind);
         if (!missing && !second)
         {
@@ -30,12 +54,17 @@ internal static class Failures
         var type = Cs.Document(Emitter.Version).Class(ClassName).Modifier("file").Static();
         if (missing)
         {
-            type = Factory(type, shape, MissingName(shape), Empty());
+            type = Factory(type, MissingName(shape), Reading(shape, Empty()));
+        }
+
+        if (missing && RaisesOverEmptyArray(shape))
+        {
+            type = EmptyArrayFactory(type, MissingName(shape));
         }
 
         if (second)
         {
-            type = Factory(type, shape, SecondName(shape), Two());
+            type = Factory(type, SecondName(shape), Reading(shape, Two()));
         }
 
         yield return type.End().Build().Types[0];
@@ -52,11 +81,13 @@ internal static class Failures
     private static string SecondName(ChainShape shape) =>
         TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind) ? "MoreThanOneMatch" : "MoreThanOneElement";
 
+    private static bool RaisesOverEmptyArray(ChainShape shape) =>
+        EmptyArray.Applies(shape) && TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Int;
+
     private static TypeBuilder<FileBuilder> Factory(
         TypeBuilder<FileBuilder> type,
-        ChainShape shape,
         string name,
-        CsExpression source)
+        IEnumerable<CsStatement> reading)
     {
         var field = "s_" + name;
         var kept = Cs.Id(field);
@@ -66,22 +97,95 @@ internal static class Failures
             .Method(Cs.Type(Exception), name).Public().Static()
             .Body(Cs.Return(NodeFactory.New(Cs.Type(Exception), message))).End()
             .Method(Cs.Type("string"), Read + name).Private().Static()
-            .Body(Reading(shape, source)).End();
+            .Body([.. reading]).End();
     }
 
-    private static CsStatement Reading(ChainShape shape, CsExpression source)
+    private static TypeBuilder<FileBuilder> EmptyArrayFactory(TypeBuilder<FileBuilder> type, string name) =>
+        Factory(type, name + OverEmptyArray, Chosen(name));
+
+    private static IEnumerable<CsStatement> Chosen(string name)
+    {
+        var (first, key, text) = SpanTexts[name];
+        var named = Cs.Id(Named);
+        yield return Cs.Local(Cs.Type("bool"), "keys", Cs.Literal(false));
+        yield return Cs.Local(Cs.Type("bool"), Named, ResourceKeys());
+        foreach (var statement in MajorOfTheRuntime())
+        {
+            yield return statement;
+        }
+
+        var reached = Cs.Binary(CsOperator.GreaterThanOrEqual, Cs.Id(Major), Cs.Literal(first));
+        var span = NodeFactory.Conditional(named, Cs.Literal(key), Cs.Literal(text));
+        yield return Cs.Return(NodeFactory.Conditional(reached, span, Written(name, named)));
+    }
+
+    private static IEnumerable<CsStatement> MajorOfTheRuntime()
+    {
+        var description = Cs.Id(Description);
+        var major = Cs.Id(Major);
+        var at = Cs.Id(At);
+        var runtime = Cs.Type("global::System.Runtime.InteropServices.RuntimeInformation");
+        yield return Cs.Local(
+            Cs.Type("string"), Description, NodeFactory.TypeReference(runtime).Member("FrameworkDescription"));
+        yield return Cs.Local(Cs.Type("int"), Major, Cs.Literal(0));
+        var space = description.Member("IndexOf").Call(Cs.Literal(' '));
+        var start = Cs.Binary(CsOperator.Add, space, Cs.Literal(1));
+        var step = new Values<CsExpression>([Cs.PostIncrement(at)]);
+        var shifted = Cs.Binary(CsOperator.Multiply, major, Cs.Literal(10));
+        var digit = Cs.Binary(CsOperator.Subtract, NodeFactory.Index(description, at), Cs.Literal('0'));
+        var next = Cs.Body(Cs.Statement(Cs.Assign(major, Cs.Binary(CsOperator.Add, shifted, digit))));
+        yield return Cs.For(Cs.ForVar(At, start), OnADigit(description, at), step, next);
+    }
+
+    private static CsExpression OnADigit(CsExpression description, CsExpression at)
+    {
+        var letter = NodeFactory.Index(description, at);
+        var found = Cs.Binary(CsOperator.GreaterThan, at, Cs.Literal(0));
+        var inside = Cs.Binary(CsOperator.LessThan, at, description.Member("Length"));
+        var above = Cs.Binary(CsOperator.GreaterThanOrEqual, letter, Cs.Literal('0'));
+        var below = Cs.Binary(CsOperator.LessThanOrEqual, letter, Cs.Literal('9'));
+        return Cs.Binary(
+            CsOperator.AndAlso,
+            Cs.Binary(CsOperator.AndAlso, found, inside),
+            Cs.Binary(CsOperator.AndAlso, above, below));
+    }
+
+    private static IEnumerable<CsStatement> Reading(ChainShape shape, CsExpression source)
     {
         var kind = shape.Plan.Terminal.Kind;
+        if (TerminalForms.Result(kind) == ResultForm.Int)
+        {
+            return
+            [
+                Cs.Local(Cs.Type("bool"), "keys", Cs.Literal(false)),
+                Cs.Return(Written(MissingName(shape), ResourceKeys())),
+            ];
+        }
+
         var method = NodeFactory.Generic("global::System.Linq.Enumerable", TerminalForms.Method(kind), Cs.Type("int"));
         var always = Cs.Lambda(Cs.Literal(true), Cs.LambdaParameter("_", null, null)) with { IsStatic = true };
         CsExpression[] arguments = TerminalForms.TakesPredicate(kind) ? [source, always] : [source];
         var text = method.Call(arguments).Member("ToString").Call();
         var raised = Cs.Id("raised").Member("Message");
-        return Cs.Try(
-            Cs.Body(Cs.Return(text)),
-            new Values<CsCatch>([Cs.Catch(Cs.Type(Exception), Cs.Body(Cs.Return(raised)), "raised")]),
-            null);
+        return
+        [
+            Cs.Try(
+                Cs.Body(Cs.Return(text)),
+                new Values<CsCatch>([Cs.Catch(Cs.Type(Exception), Cs.Body(Cs.Return(raised)), "raised")]),
+                null),
+        ];
     }
+
+    private static CsExpression ResourceKeys()
+    {
+        var keys = Cs.Id("keys");
+        var asked = NodeFactory.TypeReference(Cs.Type("global::System.AppContext"))
+            .Member("TryGetSwitch").Call(Cs.Literal(Switch), NodeFactory.Out(keys));
+        return Cs.Binary(CsOperator.AndAlso, asked, keys);
+    }
+
+    private static CsExpression Written(string name, CsExpression named) =>
+        NodeFactory.Conditional(named, Cs.Literal(name), Cs.Literal(Texts[name]));
 
     private static CsExpression Empty() =>
         NodeFactory.Generic("global::System.Array", "Empty", Cs.Type("int")).Call();

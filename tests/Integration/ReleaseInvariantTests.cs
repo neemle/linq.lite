@@ -87,6 +87,11 @@ public sealed class ReleaseInvariantTests
         }
 
         var seen = fault == "again" ? "warm" : fault;
+        if (shape.Empties && (seen == "empty" || seen.StartsWith("Reject", StringComparison.Ordinal)))
+        {
+            return " threw";
+        }
+
         return shape.Stops ? StopperOutcome(shape, seen) : Survives(seen) ? " ok" : " threw";
     }
 
@@ -114,7 +119,7 @@ public sealed class ReleaseInvariantTests
         "null-root",
         .. Enumerable.Range(0, shape.Links).SelectMany(AtLink),
         .. AtTerminal(shape),
-        .. shape.Stops ? StopperFaults(shape) : [],
+        .. shape.Stops || shape.Empties ? StopperFaults(shape) : [],
         .. shape.OverList ? ChangedList(shape) : [],
         .. shape.Terminal == "Sum" ? new[] { "overflow" } : [],
     ];

@@ -33,7 +33,8 @@ public sealed class SharedReleaseTests
             var data = new TheoryData<bool, bool, string>();
             foreach (var generic in new[] { false, true })
             {
-                foreach (var terminal in ReleaseShapes.Terminals.Where(terminal => !generic || terminal != "Sum"))
+                var terminals = ReleaseShapes.Terminals.Where(terminal => !generic || !ReleaseShapes.OverInt(terminal));
+                foreach (var terminal in terminals)
                 {
                     data.Add(generic, false, terminal);
                     data.Add(generic, true, terminal);
