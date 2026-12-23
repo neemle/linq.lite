@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -84,15 +85,31 @@ internal static class SiteBuilder
         var shared = shape.Method(stage);
         var slot = Slot(shape, site, stage == 0 ? SlotStripes.Take : SlotStripes.Put);
         var argument = shape.ArgumentName(stage);
-        var guarded = EmptyArray.GuardedInInterceptor(shape, stage);
-        var passed = guarded ? Cs.Id(ChainShape.ItemsName) : Cs.Id("source");
-        var call = Cs.Id(shared).Call(passed, Cs.Id(argument), slot);
-        CsStatement[] body = guarded
-            ? [.. StageBuilder.Checked(shape, argument), Cs.Return(call)]
-            : [Cs.Return(call)];
-        return StageBuilder.Signature(type, shape, stage, ThinName(shared, site))
-            .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location))
-            .Body(body).End();
+        CsExpression Shared(CsExpression input) => Cs.Id(shared).Call(input, Cs.Id(argument), slot);
+        var method = StageBuilder.Signature(type, shape, stage, ThinName(shared, site))
+            .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location));
+        return EmptyArray.InInterceptor(shape)
+            ? method.Attribute(Inlined()).Body([.. Deciding(shape, stage, argument, Shared)]).End()
+            : method.Body(Cs.Return(Shared(Cs.Id("source")))).End();
+    }
+
+    private static IEnumerable<CsStatement> Deciding(
+        ChainShape shape,
+        int stage,
+        string argument,
+        Func<CsExpression, CsExpression> shared)
+    {
+        var (type, name) = StageBuilder.Input(shape, stage);
+        if (stage == 0)
+        {
+            return [.. StageBuilder.Checked(shape, argument), Cs.Return(shared(Cs.Id(name)))];
+        }
+
+        return
+        [
+            CarrierGiven(type, name, shared(Cs.Id(name))),
+            .. EmptyArray.PassedOn(shape, stage, argument),
+        ];
     }
 
     private static TypeBuilder<FileBuilder> AddTerminal(
@@ -101,16 +118,30 @@ internal static class SiteBuilder
         ChainPlan plan,
         int site)
     {
-        return TerminalBuilder.Signature(type, shape, ThinName(shape.TerminalMethod, site))
+        var method = TerminalBuilder.Signature(type, shape, ThinName(shape.TerminalMethod, site))
             .Attribute(LocationAttribute.Usage(plan.Terminal.Location))
-            .Attribute(Inlined())
-            .Body(Cs.Return(TerminalCall(shape, site))).End();
+            .Attribute(Inlined());
+        if (!EmptyArray.InInterceptor(shape))
+        {
+            return method.Body(Cs.Return(TerminalCall(shape, site, Cs.Id("source")))).End();
+        }
+
+        var link = Cs.Id(TerminalBuilder.Link);
+        return method.Body(
+            CarrierGiven(shape.Carrier, TerminalBuilder.Link, TerminalCall(shape, site, link)),
+            Cs.Return(EmptyArray.Absent(shape))).End();
     }
 
-    private static CsExpression TerminalCall(ChainShape shape, int site)
+    private static CsStatement CarrierGiven(CsType carrier, string name, CsExpression call)
+    {
+        var test = NodeFactory.Is(Cs.Id("source"), Cs.DeclarationPattern(carrier, name));
+        return Cs.If(test, Cs.Body(Cs.Return(call)));
+    }
+
+    private static CsExpression TerminalCall(ChainShape shape, int site, CsExpression input)
     {
         var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
-        CsExpression[] passed = [Cs.Id("source"), .. arguments, Slot(shape, site, SlotStripes.Put)];
+        CsExpression[] passed = [input, .. arguments, Slot(shape, site, SlotStripes.Put)];
         var first = Tagged(shape, 0).Call(passed);
         if (site == 0)
         {

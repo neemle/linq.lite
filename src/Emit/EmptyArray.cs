@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
@@ -12,8 +13,7 @@ internal static class EmptyArray
 
     public static bool Applies(ChainShape shape) => shape.Plan.Root == RootKind.Array;
 
-    public static bool GuardedInInterceptor(ChainShape shape, int stage) =>
-        stage == 0 && !shape.PerSite && Applies(shape);
+    public static bool InInterceptor(ChainShape shape) => !shape.PerSite && Applies(shape);
 
     public static CsExpression Result(ChainShape shape, int stage) => NodeFactory
         .Generic("global::System.Array", "Empty", TypeText.Parse(shape.SignatureText(stage + 1)))
@@ -23,24 +23,25 @@ internal static class EmptyArray
         Cs.Binary(CsOperator.Equal, items.Member("Length"), Cs.Literal(0)),
         Cs.Body(Cs.Return(Result(shape, stage))));
 
-    public static CsStatement Passed(ChainShape shape, int stage, string argument, CsExpression carrier)
-    {
-        var result = shape.Plan.Stages[stage].Operator == OperatorKind.Where
-            ? Cs.Id(Source)
-            : Result(shape, stage);
-        return Cs.If(
+    public static CsStatement Passed(ChainShape shape, int stage, string argument, CsExpression carrier) =>
+        Cs.If(
             Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)),
-            Cs.Body(
-                Cs.If(
-                    Cs.Binary(CsOperator.Equal, Cs.Id(argument), Cs.Literal(null)),
-                    Cs.Body(ArgumentChecks.Throw(argument))),
-                Cs.Return(result)));
+            Cs.Body([.. PassedOn(shape, stage, argument)]));
+
+    public static IEnumerable<CsStatement> PassedOn(ChainShape shape, int stage, string argument)
+    {
+        yield return Cs.If(
+            Cs.Binary(CsOperator.Equal, Cs.Id(argument), Cs.Literal(null)),
+            Cs.Body(ArgumentChecks.Throw(argument)));
+        yield return Cs.Return(shape.Plan.Stages[stage].Operator == OperatorKind.Where
+            ? Cs.Id(Source)
+            : Result(shape, stage));
     }
 
     public static CsStatement Terminal(ChainShape shape, CsExpression carrier) =>
         Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body(Cs.Return(Absent(shape))));
 
-    private static CsExpression Absent(ChainShape shape) =>
+    public static CsExpression Absent(ChainShape shape) =>
         TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Array
             ? Result(shape, shape.TerminalIndex - 1)
             : Classic(shape);

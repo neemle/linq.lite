@@ -67,12 +67,13 @@ public sealed class ToArrayEmissionTests
     {
         var plan = EmitterPlans.Build(chain, TerminalKind.ToArray);
 
-        var terminal = Terminal(Render(plan));
+        var terminals = TerminalMethods(Render(plan));
 
-        var guard = terminal.DescendantNodes().OfType<IfStatementSyntax>().First();
-        var answer = Assert.Single(guard.Statement.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>());
-        Assert.Matches(@"^global::System\.Array\.Empty<[^>]+>\(\)$", answer.Expression!.ToString());
-        Assert.DoesNotContain(Calls(terminal), call => call.Contains("Enumerable", StringComparison.Ordinal));
+        var answer = Assert.Single(EmptyAnswers(terminals));
+        Assert.Matches(@"^global::System\.Array\.Empty<[^>]+>\(\)$", answer);
+        Assert.DoesNotContain(
+            terminals.SelectMany(Calls),
+            call => call.Contains("Enumerable", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -80,13 +81,12 @@ public sealed class ToArrayEmissionTests
     public void AGenericTerminalThatGetsNoCarrierAnswersTheEmptyArrayOfItsLastTypeParameter(string chain)
     {
         var plan = EmitterPlans.Generic(chain, TerminalKind.ToArray);
+        var text = Render(plan);
 
-        var terminal = Terminal(Render(plan));
+        var element = Terminal(text).ReturnType.ToString()[..^2];
 
-        var guard = terminal.DescendantNodes().OfType<IfStatementSyntax>().First();
-        var answer = Assert.Single(guard.Statement.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>());
-        var element = terminal.ReturnType.ToString()[..^2];
-        Assert.Equal("global::System.Array.Empty<" + element + ">()", answer.Expression!.ToString());
+        var answer = Assert.Single(EmptyAnswers(TerminalMethods(text)));
+        Assert.Equal("global::System.Array.Empty<" + element + ">()", answer);
     }
 
     [Fact]
@@ -94,9 +94,11 @@ public sealed class ToArrayEmissionTests
     {
         foreach (var kind in new[] { TerminalKind.Count, TerminalKind.ToList })
         {
-            var terminal = Terminal(Render(EmitterPlans.Build("WS", kind)), kind);
+            var terminals = TerminalMethods(Render(EmitterPlans.Build("WS", kind)), kind);
 
-            Assert.Contains(Calls(terminal), call => call.Contains("Enumerable", StringComparison.Ordinal));
+            Assert.Contains(
+                terminals.SelectMany(Calls),
+                call => call.Contains("Enumerable", StringComparison.Ordinal));
         }
     }
 
@@ -182,7 +184,19 @@ public sealed class ToArrayEmissionTests
             && method.AttributeLists.Any(list => list.ToString().Contains("InterceptsLocation")))
         .ToList();
 
-    private static MethodDeclarationSyntax Terminal(string text, TerminalKind kind = TerminalKind.ToArray) =>
+    private static List<MethodDeclarationSyntax> TerminalMethods(
+        string text,
+        TerminalKind kind = TerminalKind.ToArray) =>
         Parse(text).DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Single(method => Regex.IsMatch(method.Identifier.Text, "^" + kind + "[0-9]+" + "$"));
+            .Where(method => Regex.IsMatch(method.Identifier.Text, "^" + kind + "[0-9]+(_[0-9]+)?$"))
+            .ToList();
+
+    private static IEnumerable<string> EmptyAnswers(IEnumerable<MethodDeclarationSyntax> methods) => methods
+        .SelectMany(method => method.DescendantNodes().OfType<ReturnStatementSyntax>())
+        .Select(statement => statement.Expression!.ToString())
+        .Where(answer => answer.Contains("Array.Empty", StringComparison.Ordinal));
+
+    private static MethodDeclarationSyntax Terminal(string text) =>
+        Parse(text).DescendantNodes().OfType<MethodDeclarationSyntax>()
+            .Single(method => Regex.IsMatch(method.Identifier.Text, "^ToArray[0-9]+$"));
 }
