@@ -68,6 +68,8 @@ public static class EmissionRequirements
         },
         { TerminalEmission.ContainsValue, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
         { TerminalEmission.FusedToArray, EmissionRequirement.None },
+        { TerminalEmission.FusedMin, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
+        { TerminalEmission.FusedMax, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =

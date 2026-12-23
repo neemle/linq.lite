@@ -121,7 +121,7 @@ internal sealed class ChainShape
         IsGeneric ? new[] { SignatureText(stage), SignatureText(stage + 1) }.Distinct() : [];
 
     public IEnumerable<string> TerminalParameters =>
-        IsGeneric && Plan.Terminal.Kind != TerminalKind.Sum ? [SignatureText(TerminalIndex)] : [];
+        IsGeneric && !TerminalForms.OverInt(Plan.Terminal.Kind) ? [SignatureText(TerminalIndex)] : [];
 
     public bool IteratesSpan => State?.Walk(Plan.Terminal.Kind) == WalkForm.Span;
 

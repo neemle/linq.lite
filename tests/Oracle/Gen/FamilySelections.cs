@@ -39,6 +39,8 @@ internal static class FamilySelections
         ([OperatorKind.Select, OperatorKind.Where], TerminalKind.ElementAt),
         ([OperatorKind.Where, OperatorKind.Select], TerminalKind.Contains),
         ([OperatorKind.Select, OperatorKind.Where], TerminalKind.Contains),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.Min),
+        ([OperatorKind.Where, OperatorKind.Select], TerminalKind.Max),
     ];
 
     private static readonly (OperatorKind[] Operators, TerminalKind Terminal)[] Inner =
@@ -85,15 +87,22 @@ internal static class FamilySelections
         new(family, space.Count, space, false);
 
     private static IReadOnlyList<Shape> Bare(IReadOnlyList<Shape> table) =>
-        [.. Space(0, table).Where(shape => shape.Terminal != TerminalKind.Contains && !IsListToArray(shape))];
+        [.. Space(0, table).Where(shape => shape.Terminal != TerminalKind.Contains && !IsNoLinqCall(shape))];
+
+    private static bool IsNoLinqCall(Shape shape) => IsListToArray(shape) || IsSpanCall(shape);
 
     private static bool IsListToArray(Shape shape) =>
         shape.Root == RootKind.List && shape.Terminal == TerminalKind.ToArray;
 
+    private static bool IsSpanCall(Shape shape) =>
+        shape.Root == RootKind.Array
+        && shape.Terminal is TerminalKind.Min or TerminalKind.Max
+        && typeof(MemoryExtensions).GetMethods().Any(method => method.Name == shape.Terminal.ToString());
+
     private static List<Shape> Typed(IReadOnlyList<Shape> table) =>
     [
         .. Domain.Others.SelectMany(domain => table
-            .Where(shape => shape.Terminal != TerminalKind.Sum)
+            .Where(shape => !TerminalForms.OverInt(shape.Terminal))
             .Select(shape => shape with { Path = [.. Enumerable.Repeat(domain, shape.Operators.Count + 1)] })),
     ];
 
@@ -110,7 +119,7 @@ internal static class FamilySelections
                     path.Add(op == OperatorKind.Select ? path[^1].Next : path[^1]);
                 }
 
-                if (shape.Terminal != TerminalKind.Sum || path[^1] == Domain.Int)
+                if (!TerminalForms.OverInt(shape.Terminal) || path[^1] == Domain.Int)
                 {
                     shapes.Add(shape with { Path = path });
                 }

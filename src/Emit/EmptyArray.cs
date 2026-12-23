@@ -39,10 +39,16 @@ internal static class EmptyArray
     public static CsStatement Terminal(ChainShape shape, CsExpression carrier) =>
         Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body([.. Absent(shape)]));
 
-    public static IEnumerable<CsStatement> Absent(ChainShape shape) =>
-        TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Element
-            ? [Cs.Return(Classic(shape))]
-            : [.. shape.CheckedArguments.Select(argument => Rejected(argument.Name)), Cs.Return(Answer(shape))];
+    public static IEnumerable<CsStatement> Absent(ChainShape shape)
+    {
+        var kind = shape.Plan.Terminal.Kind;
+        return TerminalForms.Result(kind) switch
+        {
+            ResultForm.Element => [Cs.Return(Classic(shape))],
+            ResultForm.Int when TerminalForms.Raises(kind) => [Failures.MissingOverEmptyArray(shape)],
+            _ => [.. shape.CheckedArguments.Select(argument => Rejected(argument.Name)), Cs.Return(Answer(shape))],
+        };
+    }
 
     private static CsStatement Rejected(string argument) => Cs.If(
         Cs.Binary(CsOperator.Equal, Cs.Id(argument), Cs.Literal(null)),

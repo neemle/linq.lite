@@ -20,7 +20,7 @@ internal static class EmitterPlans
                 continue;
             }
 
-            var result = terminal == TerminalKind.Sum || element == "string" ? "int" : "string";
+            var result = TerminalForms.OverInt(terminal) || element == "string" ? "int" : "string";
             stages.Add(new Stage(OperatorKind.Select, "global::System.Func<" + element + ", " + result + ">", result, At(index)));
             element = result;
         }
@@ -39,7 +39,7 @@ internal static class EmitterPlans
         var lastSelect = chain.LastIndexOf('S');
         foreach (var letter in chain)
         {
-            var counted = terminal == TerminalKind.Sum && lastSelect >= 0 && stages.Count >= lastSelect;
+            var counted = TerminalForms.OverInt(terminal) && lastSelect >= 0 && stages.Count >= lastSelect;
             var element = counted && stages.Count > lastSelect ? "int" : names[used];
             if (letter == 'W')
             {
