@@ -155,7 +155,8 @@ public sealed class ShardPlanTests : IDisposable
     [InlineData("one two three")]
     public void TheCommandNeedsADirectoryAndAMaximumCount(string arguments)
     {
-        var command = new ShardPlanCommand(new ToolContext(new StringWriter(), _ => null));
+        using var output = new StringWriter();
+        var command = new ShardPlanCommand(new ToolContext(output, _ => null));
 
         var parts = arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
@@ -170,7 +171,8 @@ public sealed class ShardPlanTests : IDisposable
     [InlineData("-1")]
     public void AMaximumCountBelowOneOrNoNumberIsRefused(string maximum)
     {
-        var command = new ShardPlanCommand(new ToolContext(new StringWriter(), _ => null));
+        using var output = new StringWriter();
+        var command = new ShardPlanCommand(new ToolContext(output, _ => null));
 
         var failure = Assert.Throws<ToolFailure>(() => command.Run([work.FullName, maximum]));
 
@@ -180,7 +182,8 @@ public sealed class ShardPlanTests : IDisposable
     [Fact]
     public void ADirectoryThatDoesNotExistAndADirectoryWithoutTrxFilesAreBothRefused()
     {
-        var command = new ShardPlanCommand(new ToolContext(new StringWriter(), _ => null));
+        using var output = new StringWriter();
+        var command = new ShardPlanCommand(new ToolContext(output, _ => null));
 
         Assert.Throws<ToolFailure>(() => command.Run([Path.Join(work.FullName, "none"), "2"]));
         Assert.Throws<ToolFailure>(() => command.Run([work.FullName, "2"]));
