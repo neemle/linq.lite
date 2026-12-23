@@ -37,12 +37,35 @@ internal sealed record LoadedArtifact(string Folder, ArtifactManifest Manifest)
         return files.Order().Select(f => Read(Path.GetDirectoryName(f)!)).ToList();
     }
 
+    private static string? Invalid(ArtifactManifest manifest)
+    {
+        var identity = manifest.Identity;
+        var fields = new[] { identity?.Kind, identity?.Channel, identity?.Mode, identity?.Commit };
+        if (fields.Any(f => f is null))
+        {
+            return "the identity is missing or lacks the kind, the channel, the mode or the commit";
+        }
+
+        if (manifest.Facts is null || manifest.Facts.Values.Any(v => v is null))
+        {
+            return "the facts are missing or a fact has no value";
+        }
+
+        var files = manifest.Files;
+        return files is null || files.Any(f => f is null || f.Path is null || f.Sha256 is null)
+            ? "the file list is missing or an entry has no path or no digest"
+            : null;
+    }
+
     private static LoadedArtifact Read(string folder)
     {
         try
         {
-            var read = ManifestFiles.ReadAll<ArtifactManifest>(folder, OracleArtifacts.Manifest);
-            return new LoadedArtifact(folder, read[0]);
+            var manifest = ManifestFiles.ReadAll<ArtifactManifest>(folder, OracleArtifacts.Manifest)[0];
+            var invalid = Invalid(manifest);
+            return invalid is null
+                ? new LoadedArtifact(folder, manifest)
+                : throw new ToolFailure($"the manifest in {folder} is not valid: {invalid}");
         }
         catch (JsonException failure)
         {

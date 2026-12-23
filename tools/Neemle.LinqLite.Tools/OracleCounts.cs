@@ -25,6 +25,6 @@ internal static partial class OracleCounts
         return File.ReadAllBytes(path).LongCount(b => b == (byte)'\n');
     }
 
-    [GeneratedRegex("^[0-9]+( [0-9]+){4}$")]
+    [GeneratedRegex("^[0-9]{1,15}( [0-9]{1,15}){4}$")]
     private static partial Regex CountsLine();
 }

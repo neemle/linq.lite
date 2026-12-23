@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 
 namespace Neemle.LinqLite.Tools;
 
@@ -9,7 +10,7 @@ internal static class OracleAotGate
 {
     public static void Run(string channel, string directory, string commit, string? needs, Action<string> publish)
     {
-        var failed = NeedsResults.NotSuccessful(needs);
+        var failed = NotSuccessful(needs);
         if (failed.Count > 0)
         {
             throw new ToolFailure($"FAIL not every needed job succeeded: {string.Join("; ", failed)}");
@@ -24,6 +25,18 @@ internal static class OracleAotGate
         Fail(OracleGateChecks.Equality(set));
         Fail(OracleGateChecks.Il(set));
         publish(Summary(channel, set));
+    }
+
+    private static IReadOnlyList<string> NotSuccessful(string? needs)
+    {
+        try
+        {
+            return NeedsResults.NotSuccessful(needs);
+        }
+        catch (JsonException failure)
+        {
+            throw new ToolFailure($"FAIL the needs results are not valid JSON: {failure.Message}");
+        }
     }
 
     private static void Fail(IReadOnlyList<string> problems)
@@ -43,7 +56,11 @@ internal static class OracleAotGate
             var lines = OracleCounts.Lines(artifact.PathOf(OracleArtifacts.Output));
             var counts = OracleGateChecks.CountsOf(artifact);
             text.Append($"  {artifact.Slot}: {lines} records, generator counts {counts}\n");
-            artifact.Manifest.Files.ToList().ForEach(f => text.Append($"    {f.Path} {f.Bytes} bytes\n"));
+            text.Append($"    {OracleArtifacts.ProgramFact} {artifact.Fact(OracleArtifacts.ProgramFact)}\n");
+            foreach (var file in artifact.Manifest.Files)
+            {
+                text.Append($"    {file.Path} {file.Bytes} bytes sha256 {file.Sha256}\n");
+            }
         }
 
         text.Append($"oracle-aot {channel}: NativeAOT on identical to JIT on and to NativeAOT off\n");

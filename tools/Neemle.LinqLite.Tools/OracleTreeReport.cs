@@ -61,6 +61,11 @@ internal static class OracleTreeReport
                 return (null, "the index file is missing");
             }
 
+            if (read[0].Any(f => f is null || f.Path is null || f.Sha256 is null))
+            {
+                return (null, "the index holds an entry without a path or without a digest");
+            }
+
             var unique = read[0].Select(f => f.Path).Distinct().Count() == read[0].Length;
             return unique ? (read[0], "") : (null, "the index lists a path twice");
         }

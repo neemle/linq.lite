@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Neemle.LinqLite.Tools;
 
 namespace LinqLite.Integration.Tests;
@@ -63,6 +64,13 @@ internal sealed class OracleArtifactFixture : IDisposable
     public void Alter(string slot, string name, string content)
     {
         File.WriteAllText(Path.Join(FolderOf(slot), name), content);
+    }
+
+    public void CorruptManifest(string slot, Action<JsonObject> change)
+    {
+        var node = (JsonObject)JsonNode.Parse(JsonSerializer.Serialize(manifests[slot]))!;
+        change(node);
+        Alter(slot, "manifest.json", node.ToJsonString());
     }
 
     public void Delete(string slot, string name)

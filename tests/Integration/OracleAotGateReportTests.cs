@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Neemle.LinqLite.Tools;
 using Xunit;
@@ -33,6 +34,24 @@ public sealed class OracleAotGateReportTests : IDisposable
 
         GateAssert.Names(published, $"output.txt {output} bytes");
         GateAssert.Names(published, $"gen.zip {"zip of the tree".Length} bytes");
+    }
+
+    [Fact]
+    public void TheGatePrintsTheSha256OfEveryOutputAndTheProgramDigestOfEveryArtifact()
+    {
+        var text = string.Join('\n', OracleArtifactFixture.Lines) + "\n";
+        var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+        var program = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("program")));
+
+        var (published, _) = artifacts.Attempt();
+
+        foreach (var slot in OracleArtifactFixture.Slots)
+        {
+            GateAssert.Names(published, $"{slot}: {OracleArtifactFixture.Lines.Count} records");
+        }
+
+        GateAssert.Names(published, $"output.txt {text.Length} bytes sha256 {digest}");
+        GateAssert.Names(published, $"program_sha256 {program}");
     }
 
     [Fact]

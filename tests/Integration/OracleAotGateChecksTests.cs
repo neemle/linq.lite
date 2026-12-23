@@ -34,7 +34,7 @@ public sealed class OracleAotGateChecksTests : IDisposable
     {
         artifacts.Edit(
             OracleArtifactFixture.JitOn,
-            m => m with { Files = m.Files.Select(f => f.Path == "gen.txt" ? f with { Bytes = f.Bytes + 1 } : f).ToList() });
+            m => m with { Files = m.Files.Select(WithMoreBytes).ToList() });
 
         var (_, failure) = artifacts.Attempt();
 
@@ -231,6 +231,11 @@ public sealed class OracleAotGateChecksTests : IDisposable
     public void Dispose()
     {
         artifacts.Dispose();
+    }
+
+    private static ArtifactFile WithMoreBytes(ArtifactFile file)
+    {
+        return file.Path == "gen.txt" ? file with { Bytes = file.Bytes + 1 } : file;
     }
 
     private static string Output(int index, string replacement)
