@@ -382,7 +382,6 @@ Scenario[] scenarios =
     GenericArrays.EmptySelectSelectToArray(none, twice),
     GenericArrays.EmptyWhereSelectSelectToArray(none, big, twice),
     GenericArrays.EmptyListWhereSelectToArray(noneList, big, twice),
-    .. SourceLengthRows.All(),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
