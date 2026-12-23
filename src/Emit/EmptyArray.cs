@@ -43,7 +43,7 @@ internal static class EmptyArray
         return TerminalForms.Result(kind) switch
         {
             ResultForm.Array => Cs.Return(Result(shape, shape.TerminalIndex - 1)),
-            ResultForm.Int when TerminalForms.Raises(kind) => Failures.Missing(shape),
+            ResultForm.Int when TerminalForms.Raises(kind) => Failures.MissingOverEmptyArray(shape),
             _ => Cs.Return(Classic(shape)),
         };
     }

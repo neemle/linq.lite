@@ -87,10 +87,18 @@ internal static class FamilySelections
         new(family, space.Count, space, false);
 
     private static IReadOnlyList<Shape> Bare(IReadOnlyList<Shape> table) =>
-        [.. Space(0, table).Where(shape => shape.Terminal != TerminalKind.Contains && !IsListToArray(shape))];
+        [.. Space(0, table).Where(shape => shape.Terminal != TerminalKind.Contains && !IsNoLinqCall(shape))];
+
+    private static bool IsNoLinqCall(Shape shape) => IsListToArray(shape) || IsSpanCall(shape);
 
     private static bool IsListToArray(Shape shape) =>
         shape.Root == RootKind.List && shape.Terminal == TerminalKind.ToArray;
+
+    // Min and Max on an array bind to MemoryExtensions where it offers them, so the bare call is no LINQ call there.
+    private static bool IsSpanCall(Shape shape) =>
+        shape.Root == RootKind.Array
+        && shape.Terminal is TerminalKind.Min or TerminalKind.Max
+        && typeof(MemoryExtensions).GetMethods().Any(method => method.Name == shape.Terminal.ToString());
 
     private static List<Shape> Typed(IReadOnlyList<Shape> table) =>
     [

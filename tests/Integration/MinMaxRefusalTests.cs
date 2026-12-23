@@ -42,11 +42,17 @@ public sealed class MinMaxRefusalTests
 
         Parity.Untouched(source);
         var run = Harness.Report(source);
-        var refused = Assert.Single(ReportReader.Chains(run.Report));
+        var chains = ReportReader.Chains(run.Report);
 
-        Assert.Equal(ReportDescriptors.RefusedId, refused.Id);
-        Assert.True(refused.Reason == "LinkOutsideUnitTable");
-        Assert.True(refused.Link == method);
+        var span = statement.Contains("(a." + method + "()", StringComparison.Ordinal)
+            && SpanCalls.TakesOverOnAnArray(method);
+        Assert.Equal(span ? 0 : 1, chains.Length);
+        Assert.All(chains, refused =>
+        {
+            Assert.Equal(ReportDescriptors.RefusedId, refused.Id);
+            Assert.True(refused.Reason == "LinkOutsideUnitTable");
+            Assert.True(refused.Link == method);
+        });
         Assert.Empty(run.Result.GeneratedSources);
     }
 
