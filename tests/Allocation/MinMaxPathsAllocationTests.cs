@@ -153,12 +153,21 @@ public sealed class MinMaxPathsAllocationTests
 
     private sealed record Shape(string Method, bool Generic, bool OverList, string Layout, Path Path)
     {
-        public bool Fits => (!Generic || Layout.Contains('S'))
-            && (!Path.Rejects || Layout.Contains('W'))
-            && (Path.Changes < 0 || OverList)
-            && Path.Missing < Layout.Length
-            && Path.Throws < Layout.Length
-            && Path.Changes < Layout.Length;
+        public bool Fits => CanBeBuilt && ReachesOnlyItsOwnLinks;
+
+        private bool CanBeBuilt
+        {
+            get
+            {
+                var typed = !Generic || Layout.Contains('S');
+                var rejects = !Path.Rejects || Layout.Contains('W');
+                var changes = Path.Changes < 0 || OverList;
+                return typed && rejects && changes;
+            }
+        }
+
+        private bool ReachesOnlyItsOwnLinks =>
+            Math.Max(Path.Missing, Math.Max(Path.Throws, Path.Changes)) < Layout.Length;
 
         public string Name => string.Join(
             ' ', Method, Generic ? "generic" : "closed", OverList ? "list" : "array", Layout, Path.Name);
