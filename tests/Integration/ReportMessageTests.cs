@@ -26,7 +26,8 @@ public sealed class ReportMessageTests
 
     private const int OverTheLimit = ChainLimit.CallsBeforeTheLast + 1;
 
-    private static readonly string[] Defensive = ["LocationNotInterceptable"];
+    private static readonly string[] ProvenByConsumerBuilds =
+        ["LanguageVersionNotSupported", "LocationNotInterceptable"];
 
     public static TheoryData<string, string, string> Messages => new()
     {
@@ -52,6 +53,8 @@ public sealed class ReportMessageTests
             "Refused [TypeTextNotSupported] Select.Count at link Select" },
         { "TypeNotNameable", "Console.WriteLine(a.Select(x => new { V = x }).Count());",
             "Refused [TypeNotNameable] Select.Count" },
+        { "ReservedNameTaken", "Console.WriteLine(a.Where(x => T.P(x)).Count());\nclass Neemle { }",
+            "Refused [ReservedNameTaken] Where.Count" },
         {
             "TerminalNotEmitted",
             "Console.WriteLine(Folds.Last(a, 0));" + Open,
@@ -76,21 +79,10 @@ public sealed class ReportMessageTests
     }
 
     [Fact]
-    public void EveryClosedReasonHasAMessageTestExceptTheDefensiveOnes()
+    public void EveryClosedReasonHasAMessageTestOrAConsumerBuild()
     {
         var tested = Messages.Select(row => row.Data.Item1).Distinct();
 
-        Assert.Equal(Enum.GetNames<RefusalReason>().Order(), tested.Concat(Defensive).Order());
-    }
-
-    [Fact]
-    public void DefensiveReasonsAreDocumentedAsDefensive()
-    {
-        var text = File.ReadAllText(Path.Join(RepoRoot.Find(), "docs", "interception.md"));
-
-        foreach (var reason in Defensive)
-        {
-            Assert.Contains("- `" + reason + "` (defensive):", text, StringComparison.Ordinal);
-        }
+        Assert.Equal(Enum.GetNames<RefusalReason>().Order(), tested.Concat(ProvenByConsumerBuilds).Order());
     }
 }

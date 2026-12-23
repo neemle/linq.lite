@@ -75,6 +75,17 @@ public sealed class PackageLicenceTests(PackedPackage package) : IClassFixture<P
     }
 
     [Fact]
+    public void EveryBuildFileOfTheSourceTreeIsInThePackage()
+    {
+        var files = Directory.EnumerateFiles(Path.Join(RepoRoot.Find(), "src", "Package", "buildTransitive"))
+            .Select(file => "buildTransitive/" + Path.GetFileName(file))
+            .ToList();
+
+        Assert.NotEmpty(files);
+        Assert.Empty(files.Except(package.Names));
+    }
+
+    [Fact]
     public void ThePackedReadmeStatesTheLicenceAndPointsToTheFilesOfThePackage()
     {
         var readme = package.Text("README.md");

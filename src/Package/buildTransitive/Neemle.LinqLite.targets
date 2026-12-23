@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup>
+    <InterceptorsNamespaces Condition="'$(LinqLiteEnabled)' == 'true'">$(InterceptorsNamespaces);Neemle.LinqLite.Generated</InterceptorsNamespaces>
+  </PropertyGroup>
+</Project>

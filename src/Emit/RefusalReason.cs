@@ -13,4 +13,6 @@ public enum RefusalReason
     TypeNotNameable,
     LocationNotInterceptable,
     ChainTooLong,
+    ReservedNameTaken,
+    LanguageVersionNotSupported,
 }
