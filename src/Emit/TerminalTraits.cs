@@ -9,4 +9,5 @@ internal enum TerminalTraits
     Only = 1,
     IntSource = 2,
     Raises = 4,
+    KeepsSmaller = 8,
 }

@@ -28,6 +28,8 @@ public static class TerminalForms
 
     private const TerminalTraits Integer = TerminalTraits.IntSource;
 
+    private const TerminalTraits Smaller = TerminalTraits.KeepsSmaller;
+
     private static readonly Dictionary<TerminalKind, Form> Rows = new()
     {
         { TerminalKind.Count, ("Count", None, ResultForm.Int, Plain) },
@@ -62,14 +64,8 @@ public static class TerminalForms
         { TerminalKind.ElementAtOrDefault, ("ElementAtOrDefault", Index, ResultForm.ElementOrDefault, Plain) },
         { TerminalKind.Contains, ("Contains", Value, ResultForm.Bool, Plain) },
         { TerminalKind.ToArray, ("ToArray", None, ResultForm.Array, Plain) },
-        { TerminalKind.Min, ("Min", None, ResultForm.Int, Integer | Failing) },
+        { TerminalKind.Min, ("Min", None, ResultForm.Int, Integer | Failing | Smaller) },
         { TerminalKind.Max, ("Max", None, ResultForm.Int, Integer | Failing) },
-    };
-
-    private static readonly Dictionary<TerminalKind, CsOperator> Comparisons = new()
-    {
-        { TerminalKind.Min, CsOperator.LessThan },
-        { TerminalKind.Max, CsOperator.GreaterThan },
     };
 
     private static readonly Dictionary<TerminalArgumentForm, Dictionary<string, TerminalKind>> Maps =
@@ -100,7 +96,8 @@ public static class TerminalForms
 
     public static bool OverInt(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.IntSource);
 
-    internal static CsOperator Replacing(TerminalKind kind) => Comparisons[kind];
+    internal static CsOperator Replacing(TerminalKind kind) =>
+        Row(kind).Traits.HasFlag(TerminalTraits.KeepsSmaller) ? CsOperator.LessThan : CsOperator.GreaterThan;
 
     public static string ResultType(TerminalKind kind, string last) => Row(kind).Result switch
     {
