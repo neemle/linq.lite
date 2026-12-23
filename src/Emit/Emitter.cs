@@ -143,6 +143,11 @@ public static class Emitter
             yield return declaration;
         }
 
+        foreach (var declaration in WindowBounds.Declarations(shape))
+        {
+            yield return declaration;
+        }
+
         foreach (var declaration in ListBuilderType.Declarations(shape))
         {
             yield return declaration;

@@ -53,6 +53,9 @@ internal static class NodeFactory
     public static CsExpression Checked(CsExpression value) =>
         new(ExpressionKind.Checked, string.Empty, new Values<CsExpression>([value]));
 
+    public static CsExpression Unchecked(CsExpression value) =>
+        new(ExpressionKind.Unchecked, string.Empty, new Values<CsExpression>([value]));
+
     public static CsExpression NullForgiving(CsExpression value) =>
         new(ExpressionKind.NullForgiving, string.Empty, new Values<CsExpression>([value]));
 

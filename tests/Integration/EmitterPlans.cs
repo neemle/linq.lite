@@ -14,6 +14,12 @@ internal static class EmitterPlans
         foreach (var letter in chain)
         {
             var index = stages.Count;
+            if (letter == 'K')
+            {
+                stages.Add(new Stage(OperatorKind.Skip, ArgumentKind.Count, "int", element, At(index)));
+                continue;
+            }
+
             if (letter == 'W')
             {
                 var kept = "global::System.Func<" + element + ", bool>";

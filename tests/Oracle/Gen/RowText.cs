@@ -41,7 +41,7 @@ internal static class RowText
 
     private static string Finish(ChainSpec chain, string expression, string keep) =>
         ArgumentSweep.Sweeps(chain)
-            ? ArgumentSweep.Statements("row.Id", chain, expression)
+            ? ArgumentSweep.Statements("row.Id", chain, expression, "row.Counts!")
             : "            var result = " + expression + ";\n" + keep + Recorded("row.Id");
 
     public static string Head(string name, ChainSpec chain) =>

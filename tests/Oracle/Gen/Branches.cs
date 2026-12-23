@@ -33,6 +33,14 @@ internal static class Branches
         { TerminalEmission.ElementAtCounted, _ => "element after counting" },
         { TerminalEmission.ElementAtOrDefaultCounted, _ => "element after counting or default" },
         { TerminalEmission.ContainsValue, _ => "contains the value" },
+        { TerminalEmission.WindowCount, _ => "count of the window" },
+        { TerminalEmission.WindowSingle, _ => "single from the count" },
+        { TerminalEmission.WindowSingleOrDefault, _ => "single or default from the count" },
+        { TerminalEmission.WindowLastMatch, _ => "from the end of the window" },
+        { TerminalEmission.WindowLastOrDefaultMatch, _ => "from the end of the window or default" },
+        { TerminalEmission.WindowToList, _ => "copied slice" },
+        { TerminalEmission.WindowToArray, _ => "copied slice" },
+        { TerminalEmission.WindowContains, _ => "searched slice" },
     };
 
     public static string Terminal(
@@ -42,6 +50,9 @@ internal static class Branches
         IEnumerable<OperatorKind> operators,
         Situation source) =>
         state.Name + "." + terminal + " " + Form(emission, operators) + " over " + source;
+
+    public static string Outcome(UnitState state, TerminalKind terminal, bool collapsed) =>
+        state.Name + "." + terminal + (collapsed ? " of a collapsed chain" : " of a window that stays");
 
     public static string Argument(RootKind root, OperatorKind op, bool first) =>
         "null argument of " + op + " at " + (first ? "the first stage" : "a later stage") + " of the " + root + " root";

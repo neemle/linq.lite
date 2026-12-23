@@ -7,6 +7,9 @@ public sealed class UnitRuntimeClassTests
 {
     private const int Depth = 6;
 
+    // Counts that keep a window, pass its end, take nothing, take everything and leave it past its last index.
+    private static readonly (int Skip, int Take)[] Counts = [(1, 2), (0, 0), (4, 1), (-1, int.MaxValue)];
+
     [Fact]
     public void EveryPrefixOfEveryChainBuildsTheClassTheTableNames()
     {
@@ -16,69 +19,31 @@ public sealed class UnitRuntimeClassTests
 
         var reached = new HashSet<UnitKind>();
         var exercised = new HashSet<(UnitKind, OperatorKind)>();
+        var chains = Chains();
+        var counted = chains.Where(chain => chain.Length > 0 && Counting(chain[0])).ToList();
         foreach (var root in Enum.GetValues<RootKind>())
         {
-            foreach (var chain in Chains())
+            foreach (var counts in Counts)
             {
-                Walk(root, chain, reached, exercised);
+                chains.ForEach(chain => new Probe(root, [1, 2, 3], chain, counts).Walk(reached, exercised));
+                counted.ForEach(chain => new Probe(root, [], chain, counts).Walk(reached, exercised));
             }
         }
 
         AssertCovered(reached, exercised);
     }
 
-    private static void Walk(
-        RootKind root, OperatorKind[] chain, HashSet<UnitKind> reached, HashSet<(UnitKind, OperatorKind)> exercised)
-    {
-        var built = Source(root);
-        var state = UnitTable.Start(root);
-        Assert.True(
-            state.ReferenceClass is null,
-            $"{root} chain {string.Join('.', chain)}, prefix empty: "
-            + $"expected {state.ReferenceClass}, built {built.GetType().Name.Split('`')[0]}");
-        reached.Add(state.Kind);
-        for (var link = 0; link < chain.Length; link++)
-        {
-            built = Link(built, chain[link]);
-            exercised.Add((state.Kind, chain[link]));
-            var next = state.Next(chain[link]);
-            var actual = built.GetType().Name.Split('`')[0];
-            if (Expected(next, actual) is { } expected)
-            {
-                Assert.Fail(
-                    $"{root} chain {string.Join('.', chain)}, prefix {string.Join('.', chain[..(link + 1)])}: "
-                    + $"expected {expected}, built {actual}");
-            }
-
-            if (next is null)
-            {
-                return;
-            }
-
-            state = next;
-            reached.Add(state.Kind);
-        }
-    }
-
-    private static string? Expected(UnitState? next, string actual)
-    {
-        if (next is null)
-        {
-            return UnitTable.States.Any(state => state.ReferenceClass == actual) ? "the table refuses this link" : null;
-        }
-
-        return next.ReferenceClass == actual ? null : next.ReferenceClass ?? "a state without a class";
-    }
+    private static bool Counting(OperatorKind op) => op is OperatorKind.Skip or OperatorKind.Take;
 
     private static void AssertCovered(HashSet<UnitKind> reached, HashSet<(UnitKind, OperatorKind)> exercised)
     {
-        var states = UnitTable.States.Select(state => state.Kind).ToList();
+        var states = TableStates.All.Select(state => state.Kind).Distinct().ToList();
         var pairs = states.SelectMany(kind => Enum.GetValues<OperatorKind>().Select(op => (kind, op)));
-        var missing = states.Except(reached).Select(kind => $"state {kind}")
-            .Concat(pairs.Except(exercised).Select(pair => $"pair {pair}"))
+        var missing = states.Except(reached).Select(kind => "state " + kind)
+            .Concat(pairs.Except(exercised).Select(pair => "pair " + pair))
             .ToList();
 
-        Assert.True(missing.Count == 0, $"not covered: {string.Join(", ", missing)}");
+        Assert.True(missing.Count == 0, "not covered: " + string.Join(", ", missing));
     }
 
     private static List<OperatorKind[]> Chains()
@@ -103,22 +68,70 @@ public sealed class UnitRuntimeClassTests
     private static IEnumerable<OperatorKind[]> Extended(OperatorKind[] chain) =>
         Enum.GetValues<OperatorKind>().Select(op => (OperatorKind[])[.. chain, op]);
 
-    private static IEnumerable<int> Source(RootKind root) => root switch
+    private sealed class Probe(RootKind root, int[] values, OperatorKind[] chain, (int Skip, int Take) counts)
     {
-        RootKind.Array => new[] { 1, 2, 3 },
-        RootKind.List => new List<int> { 1, 2, 3 },
-        _ => throw new ArgumentOutOfRangeException(nameof(root), root, "the probe cannot build this root"),
-    };
+        public void Walk(HashSet<UnitKind> reached, HashSet<(UnitKind, OperatorKind)> exercised)
+        {
+            var built = Source();
+            var state = UnitTable.Start(root);
+            var collapsible = false;
+            reached.Add(state.Kind);
+            for (var link = 0; link < chain.Length; link++)
+            {
+                built = Link(built, chain[link]);
+                exercised.Add((state.Kind, chain[link]));
+                if (state.Edge(chain[link]) is not { } edge)
+                {
+                    AssertRefusable(state, chain[link], built, link);
+                    return;
+                }
 
-    private static IEnumerable<int> Link(IEnumerable<int> source, OperatorKind op) => op switch
-    {
-        OperatorKind.Where => source.Where(x => x > 0),
-        OperatorKind.Select => source.Select(x => x),
-        OperatorKind.Skip => source.Skip(1),
-        OperatorKind.Take => source.Take(2),
-        OperatorKind.Append => source.Append(1),
-        OperatorKind.Prepend => source.Prepend(1),
-        OperatorKind.Concat => source.Concat([1]),
-        _ => throw new ArgumentOutOfRangeException(nameof(op), op, "the probe cannot build this operator"),
-    };
+                collapsible |= edge.MayCollapse;
+                if (collapsible && built is int[] { Length: 0 })
+                {
+                    return;
+                }
+
+                state = edge.Next;
+                reached.Add(state.Kind);
+                Assert.True(
+                    state.ReferenceClass == Class(built),
+                    Text(link) + "expected " + state.ReferenceClass + ", built " + Class(built));
+            }
+        }
+
+        private static string Class(IEnumerable<int> built) => built.GetType().Name.Split('`')[0];
+
+        // A link with no edge builds a class of no state, but for the two this table does not hold yet: Where or
+        // Select over a window, and Skip or Take over a state of Where or Select.
+        private void AssertRefusable(UnitState state, OperatorKind op, IEnumerable<int> built, int link)
+        {
+            var later = state.Kind == UnitKind.IListSkipTake ? !Counting(op) : Counting(op);
+            var held = TableStates.All.Any(other => other.ReferenceClass == Class(built));
+
+            Assert.True(later || !held, Text(link) + "the table refuses this link, built " + Class(built));
+        }
+
+        private string Text(int link) => root + " of " + values.Length + " chain " + string.Join('.', chain) + " "
+            + counts + ", link " + link + ": ";
+
+        private IEnumerable<int> Source() => root switch
+        {
+            RootKind.Array => values.ToArray(),
+            RootKind.List => new List<int>(values),
+            _ => throw new ArgumentOutOfRangeException(nameof(root), root, "the probe cannot build this root"),
+        };
+
+        private IEnumerable<int> Link(IEnumerable<int> source, OperatorKind op) => op switch
+        {
+            OperatorKind.Where => source.Where(x => x > 0),
+            OperatorKind.Select => source.Select(x => x),
+            OperatorKind.Skip => source.Skip(counts.Skip),
+            OperatorKind.Take => source.Take(counts.Take),
+            OperatorKind.Append => source.Append(1),
+            OperatorKind.Prepend => source.Prepend(1),
+            OperatorKind.Concat => source.Concat([1]),
+            _ => throw new ArgumentOutOfRangeException(nameof(op), op, "the probe cannot build this operator"),
+        };
+    }
 }

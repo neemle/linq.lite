@@ -12,10 +12,6 @@ public sealed class OracleReentrancyTests
         Program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal)).Split(' ')[3],
         System.Globalization.CultureInfo.InvariantCulture);
 
-    private static int CellsInTable() => UnitTable.States.Sum(state =>
-        Enum.GetValues<OperatorKind>().Count(op => state.Next(op) is not null)
-        + Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null));
-
     [Fact]
     public void TheScenarioFamiliesNameTheirModeAndNumber()
     {
@@ -31,10 +27,11 @@ public sealed class OracleReentrancyTests
     [Fact]
     public void ANestedMethodAndADistinctChainHoldTwoChainSitesEachAndARowedShapeIsOneSiteForAllItsEntries()
     {
-        var tableSites = CellsInTable() * Corpus.EntryCount;
+        var tableSites = TableStates.Cells * Corpus.EntryCount;
         var rowed = new[]
         {
-            "Length3", "Length4", "Length5", "Typed", "Cycle", "Bare", "Distinct", "CountRefusals", "WrapperRefusals",
+            "Length3", "Length4", "Length5", "Reach4", "Reach5", "Typed", "Cycle", "Bare", "Distinct", "CountRefusals",
+            "WrapperRefusals",
         };
         var rowedShapes = rowed.Sum(Shapes);
         var distinctSecondSites = Shapes("Distinct");

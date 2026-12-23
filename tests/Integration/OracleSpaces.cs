@@ -16,10 +16,13 @@ internal static class OracleSpaces
     public static IReadOnlyList<string> Length(int length, IReadOnlyList<Shape> table)
     {
         var held = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
+        var operators = Enum.GetValues<OperatorKind>()
+            .Where(op => length <= 3 || op is OperatorKind.Where or OperatorKind.Select)
+            .ToList();
         IEnumerable<string> sequences = [string.Empty];
         for (var position = 0; position < length; position++)
         {
-            sequences = sequences.SelectMany(Extended).ToList();
+            sequences = sequences.SelectMany(prefix => Extended(prefix, operators)).ToList();
         }
 
         return
@@ -52,10 +55,8 @@ internal static class OracleSpaces
            select shape.Root + ":" + shape.Text + " of " + string.Join(">", path.Select(domain => domain.Name)),
     ];
 
-    private static IEnumerable<string> Extended(string prefix) => UnitTable.States
-        .SelectMany(state => Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null))
-        .Distinct()
-        .Select(op => prefix.Length == 0 ? op.ToString() : prefix + "." + op);
+    private static IEnumerable<string> Extended(string prefix, IEnumerable<OperatorKind> operators) =>
+        operators.Select(op => prefix.Length == 0 ? op.ToString() : prefix + "." + op);
 
     private static List<Domain> Path(Domain start, Shape shape)
     {

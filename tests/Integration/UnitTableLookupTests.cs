@@ -7,8 +7,9 @@ public sealed class UnitTableLookupTests
 {
     private static OperatorKind NoOperator => Enum.GetValues<OperatorKind>().Max() + 1;
 
-    private static IEnumerable<OperatorKind> Held =>
-        Enum.GetValues<OperatorKind>().Where(op => UnitTable.States.Any(state => state.Next(op) is not null));
+    private static readonly OperatorKind[] Held = [OperatorKind.Where, OperatorKind.Select];
+
+    private static readonly OperatorKind[] Counting = [OperatorKind.Skip, OperatorKind.Take];
 
     private static TerminalKind NoTerminal => Enum.GetValues<TerminalKind>().Max() + 1;
 
@@ -24,9 +25,48 @@ public sealed class UnitTableLookupTests
     }
 
     [Fact]
-    public void StatesAreTheUnitKindsInOrder()
+    public void TheFlatStatesAreEveryKindButTheWindowInOrder()
     {
-        Assert.Equal(Enum.GetValues<UnitKind>(), UnitTable.States.Select(state => state.Kind));
+        Assert.Equal(
+            Enum.GetValues<UnitKind>().Where(kind => kind != UnitKind.IListSkipTake),
+            UnitTable.States.Select(state => state.Kind));
+    }
+
+    [Theory]
+    [MemberData(nameof(Roots))]
+    public void SkipAndTakeLeadFromABareRootToItsWindowAndStayThere(RootKind root)
+    {
+        var start = UnitTable.Start(root);
+
+        foreach (var op in Counting)
+        {
+            var window = start.Next(op)!;
+
+            Assert.Equal((UnitKind.IListSkipTake, start), (window.Kind, window.Source));
+            Assert.All(Counting, next => Assert.Same(window, window.Next(next)));
+            Assert.All(Held, next => Assert.Null(window.Next(next)));
+        }
+    }
+
+    [Fact]
+    public void NoFlatStateButABareRootTakesSkipOrTake()
+    {
+        foreach (var state in UnitTable.States.Where(state => state.ReferenceClass is not null))
+        {
+            Assert.All(Counting, op => Assert.Null(state.Next(op)));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Roots))]
+    public void OnlyAnEdgeThatCanGiveTheEmptyArraySaysSo(RootKind root)
+    {
+        var start = UnitTable.Start(root);
+        var window = start.Next(OperatorKind.Skip)!;
+
+        Assert.Equal(root == RootKind.Array, start.Edge(OperatorKind.Skip)!.Value.MayCollapse);
+        Assert.True(start.Edge(OperatorKind.Take)!.Value.MayCollapse);
+        Assert.All(Counting, op => Assert.True(window.Edge(op)!.Value.MayCollapse));
     }
 
     [Fact]

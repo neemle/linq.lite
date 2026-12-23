@@ -7,7 +7,8 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleExhaustiveTests
 {
-    private static readonly string[] Derived = ["Length3", "Length4", "Length5", "Typed", "Cycle"];
+    private static readonly string[] Derived =
+        ["Length3", "Length4", "Length5", "Reach4", "Reach5", "Typed", "Cycle"];
 
     private static readonly string[] Fixed =
         [
@@ -34,11 +35,6 @@ public sealed class OracleExhaustiveTests
 
     private static string ModeOf(string family) => DefaultOracle.Program.Modes
         .Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal));
-
-    private static int CellsInTable() =>
-        UnitTable.States.Sum(state =>
-            Enum.GetValues<OperatorKind>().Count(op => state.Next(op) is not null)
-            + Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null));
 
     private static string PathKind(Shape shape) => shape.Terminal switch
     {
@@ -106,7 +102,7 @@ public sealed class OracleExhaustiveTests
         Assert.Contains("mode: Table all " + table + " of " + table, DefaultOracle.Program.Modes);
         Assert.DoesNotContain(set.Families, selection => selection.Family == ChainFamily.Table);
         Assert.Equal(
-            CellsInTable() * Corpus.EntryCount,
+            TableStates.Cells * Corpus.EntryCount,
             set.Chains().Count(chain => chain.Family == ChainFamily.Table));
     }
 

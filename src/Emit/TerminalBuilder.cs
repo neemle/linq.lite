@@ -145,16 +145,16 @@ internal static class TerminalBuilder
         }
 
         var source = NodeFactory.NullForgiving(Holder(shape, 1).Member(ChainShape.SourceFieldName));
-        yield return shape.IteratesSpan
+        yield return shape.IteratesSpan && !shape.IsWindow
             ? Cs.Var(ChainShape.ItemsName, ToListNames.Marshal("AsSpan").Call(source))
-            : Cs.Local(shape.Root, ChainShape.ItemsName, source);
+            : Cs.Local(shape.Items, ChainShape.ItemsName, source);
         foreach (var stage in shape.LoadedStages)
         {
-            var holder = Holder(shape, shape.HolderLevel(stage));
+            var held = Holder(shape, shape.HolderLevel(stage)).Member(shape.Field(stage));
             yield return Cs.Local(
                 shape.Delegate(stage),
                 shape.Local(stage),
-                NodeFactory.NullForgiving(holder.Member(shape.Field(stage))));
+                shape.Counted(stage) ? held : NodeFactory.NullForgiving(held));
         }
 
         foreach (var statement in Released(shape, chain))
@@ -162,7 +162,7 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in Body(shape))
+        foreach (var statement in shape.IsWindow ? WindowTerminal.Statements(shape, Body) : Body(shape))
         {
             yield return statement;
         }

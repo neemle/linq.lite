@@ -9,11 +9,6 @@ public sealed class OracleProgramTests
     private static readonly IReadOnlyDictionary<string, string> GeneratorOff =
         new Dictionary<string, string> { ["LinqLiteEnabled"] = "false" };
 
-    private static int CellsInTable() =>
-        UnitTable.States.Sum(state =>
-            Enum.GetValues<OperatorKind>().Count(op => state.Next(op) is not null)
-            + Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null));
-
     private static int Selected(OracleProgram program, string family) =>
         int.Parse(program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal))
             .Split(' ')[3], System.Globalization.CultureInfo.InvariantCulture);
@@ -31,19 +26,19 @@ public sealed class OracleProgramTests
         var withoutOverflow = Corpus.EntryCount - overflowEntries;
         var plain = new[]
         {
-            "Length3", "Length4", "Length5", "Bare", "Distinct",
+            "Length3", "Length4", "Length5", "Reach4", "Reach5", "Bare", "Distinct",
             "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals",
         };
-        var expected = ((CellsInTable() + plain.Sum(family => Selected(program, family))) * perShape)
+        var expected = ((TableStates.Cells + plain.Sum(family => Selected(program, family))) * perShape)
             + ((Selected(program, "Typed") + Selected(program, "Cycle")) * withoutOverflow);
 
         Assert.Equal(expected, program.Records);
         var rowed = new[]
         {
-            "Length3", "Length4", "Length5", "Bare", "Distinct", "Typed", "Cycle",
+            "Length3", "Length4", "Length5", "Reach4", "Reach5", "Bare", "Distinct", "Typed", "Cycle",
             "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals",
         };
-        var methods = (CellsInTable() * perShape) + rowed.Sum(family => Selected(program, family));
+        var methods = (TableStates.Cells * perShape) + rowed.Sum(family => Selected(program, family));
         Assert.Equal(methods, program.Source.Split("private static string C").Length - 1);
     }
 
@@ -51,7 +46,7 @@ public sealed class OracleProgramTests
     public void TheTableChainsAreAllExpectedInterceptedAndTheRefusedOnesAreOnlyTheFamilyChainsTheTableDoesNotHold()
     {
         var program = OracleProgram.Build();
-        var tableChains = CellsInTable() * Corpus.EntryCount;
+        var tableChains = TableStates.Cells * Corpus.EntryCount;
 
         Assert.True(program.Intercepted >= tableChains);
         Assert.Equal(program.Chains, program.Intercepted + program.Refused);
@@ -65,8 +60,9 @@ public sealed class OracleProgramTests
         var source = OracleProgram.Build().Source;
 
         Assert.Contains(UnitTable.States, state => state.Kind == UnitKind.ListWhereSelect);
-        Assert.All(UnitTable.States, state => Assert.Contains("internal static class " + state.Name + "Chains\n",
-            source, StringComparison.Ordinal));
+        Assert.All(TableStates.All, state => Assert.Contains("internal static class "
+            + state.Name.Replace("[", "Over", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal)
+            + "Chains\n", source, StringComparison.Ordinal));
         Assert.Contains("List<int> source = new List<int> { 3, -2, 7, 0, 5 };", source, StringComparison.Ordinal);
         Assert.Contains("List<int> source = Trace.NullList()!;", source, StringComparison.Ordinal);
         Assert.Contains("int[] source = Trace.NullArray()!;", source, StringComparison.Ordinal);

@@ -69,9 +69,13 @@ internal static class CarrierRelease
             yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), Cs.Literal(null)));
         }
 
+        // A count is an int that keeps nothing alive; it is written again before it is read.
         for (var stage = shape.FirstStage; stage < shape.Stages; stage++)
         {
-            yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(stage)), Cs.Literal(null)));
+            if (!shape.Counted(stage))
+            {
+                yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(stage)), Cs.Literal(null)));
+            }
         }
     }
 }

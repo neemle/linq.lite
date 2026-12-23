@@ -1,4 +1,5 @@
 using LinqLite.Emit;
+using LinqLite.Oracle;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -175,40 +176,31 @@ public sealed class UnitFoldTests
     [Fact]
     public void NoStateOfOneRootLeadsIntoTheOther()
     {
-        foreach (var state in UnitTable.States)
+        foreach (var state in TableStates.All)
         {
-            var family = state.Name[..4];
             foreach (var op in Enum.GetValues<OperatorKind>())
             {
                 if (state.Next(op) is { } next)
                 {
-                    Assert.Equal(family, next.Name[..4]);
+                    Assert.Same(Root(state), Root(next));
                 }
             }
         }
     }
+
+    private static UnitState Root(UnitState state) => state.Source is not null ? Root(state.Source)
+        : state.Name.StartsWith("Array", StringComparison.Ordinal) ? UnitTable.ArrayRoot
+        : UnitTable.ListRoot;
 
     [Theory]
     [InlineData(RootKind.Array, "Arra")]
     [InlineData(RootKind.List, "List")]
     public void EachRootReachesTheStatesOfItsOwnFamilyAndNoOther(RootKind root, string family)
     {
-        var reached = new HashSet<UnitState> { UnitTable.Start(root) };
-        var queue = new Queue<UnitState>(reached);
-        while (queue.Count > 0)
-        {
-            foreach (var op in Enum.GetValues<OperatorKind>())
-            {
-                if (queue.Peek().Next(op) is { } next && reached.Add(next))
-                {
-                    queue.Enqueue(next);
-                }
-            }
+        var reached = StatePaths.From(UnitTable.Start(root)).Keys;
 
-            queue.Dequeue();
-        }
-
-        var own = UnitTable.States.Where(state => state.Name.StartsWith(family, StringComparison.Ordinal));
+        var own = UnitTable.States.Where(state => state.Name.StartsWith(family, StringComparison.Ordinal))
+            .Append(UnitTable.Start(root).Next(OperatorKind.Skip)!);
         Assert.Equal(own, reached.OrderBy(state => state.Kind));
     }
 

@@ -26,6 +26,8 @@ public sealed class UnitState
 
     public UnitState? Next(OperatorKind op) => Edge(op)?.Next;
 
+    public bool MayCollapse(OperatorKind op) => Edge(op) is { MayCollapse: true };
+
     internal UnitEdge? Edge(OperatorKind op) => _rule.Next(this, op);
 
     public TerminalEmission? Answer(TerminalKind terminal) => _rule.Answer(this, terminal)?.Emission;
