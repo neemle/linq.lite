@@ -13,7 +13,10 @@ public sealed class EarlyExitPositionTests
 
     private static readonly string[] Filled = ["n1", "n2", "n5"];
 
-    private sealed record Record(string Id, string Terminal, string Entry, string Outcome, string Calls);
+    private sealed record Record(string Id, string Terminal, string Entry, string[] Outcomes, string Calls)
+    {
+        public string Outcome => Outcomes[0];
+    }
 
     private static IEnumerable<Record> Records() => OracleRecords.Off
         .Where(pair => pair.Key.Split('.') is [_, "Array" or "List", .., _, _] parts && !parts.Contains("around"))
@@ -23,7 +26,8 @@ public sealed class EarlyExitPositionTests
     {
         var parts = id.Split('.');
         var fields = record.Split('\t');
-        return new Record(id, parts[^2], parts[^1], fields[1].Split('|')[0], fields[2]);
+        var calls = fields[2].Split(' ').Where(call => call != "#");
+        return new Record(id, parts[^2], parts[^1], fields[1].Split('|'), string.Join(' ', calls));
     }
 
     private static IEnumerable<Record> Exiting() => Records().Where(record => Exits.Contains(record.Terminal));
@@ -82,6 +86,8 @@ public sealed class EarlyExitPositionTests
 
         Assert.NotEmpty(empty);
         Assert.All(empty, record => Assert.Equal(string.Empty, record.Calls));
-        Assert.All(empty, record => Assert.Equal(record.Terminal == "First", record.Outcome == Invalid));
+        Assert.All(empty, record => Assert.All(
+            record.Outcomes,
+            outcome => Assert.Equal(record.Terminal == "First", outcome == Invalid)));
     }
 }
