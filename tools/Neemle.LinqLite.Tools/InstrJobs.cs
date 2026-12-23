@@ -8,11 +8,6 @@ internal static class InstrJobs
 {
     private const int MostPerProcessor = 4;
 
-    public static int Read()
-    {
-        return From(Environment.GetEnvironmentVariable("INSTR_JOBS"));
-    }
-
     public static int From(string? text)
     {
         return string.IsNullOrEmpty(text) ? Environment.ProcessorCount : Parse(text);
