@@ -84,12 +84,12 @@ public static class Cli
     private static string DefaultPath()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "LinqLite.slnx")))
+        while (directory is not null && !File.Exists(Path.Join(directory.FullName, "LinqLite.slnx")))
         {
             directory = directory.Parent;
         }
 
-        return Path.Combine(directory?.FullName ?? throw new DirectoryNotFoundException(
+        return Path.Join(directory?.FullName ?? throw new DirectoryNotFoundException(
             "LinqLite.slnx not found above the generator output"), "tests", "Oracle", "Out", "OracleProgram.cs");
     }
 }

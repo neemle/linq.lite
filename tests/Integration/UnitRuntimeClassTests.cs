@@ -63,10 +63,10 @@ public sealed class UnitRuntimeClassTests
     private static bool Held(OperatorKind[] chain) => Enum.GetValues<RootKind>().Any(root => Holds(root, chain));
 
     private static bool Holds(RootKind root, OperatorKind[] chain) =>
-        chain.Aggregate((UnitState?)UnitTable.Start(root), (state, op) => state?.Next(op)) is not null;
+        chain.Aggregate<OperatorKind, UnitState?>(UnitTable.Start(root), (state, op) => state?.Next(op)) is not null;
 
     private static IEnumerable<OperatorKind[]> Extended(OperatorKind[] chain) =>
-        Enum.GetValues<OperatorKind>().Select(op => (OperatorKind[])[.. chain, op]);
+        Enum.GetValues<OperatorKind>().Select<OperatorKind, OperatorKind[]>(op => [.. chain, op]);
 
     private sealed class Probe(RootKind root, int[] values, OperatorKind[] chain, (int Skip, int Take) counts)
     {

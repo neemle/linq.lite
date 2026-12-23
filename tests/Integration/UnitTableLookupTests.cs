@@ -74,10 +74,8 @@ public sealed class UnitTableLookupTests
     {
         foreach (var state in UnitTable.States)
         {
-            foreach (var op in Held)
+            foreach (var next in Held.Select(op => state.Next(op)))
             {
-                var next = state.Next(op);
-
                 Assert.NotNull(next);
                 Assert.Same(UnitTable.States.Single(candidate => candidate.Kind == next.Kind), next);
             }
@@ -136,5 +134,5 @@ public sealed class UnitTableLookupTests
     }
 
     private static IEnumerable<OperatorKind[]> Extended(OperatorKind[] prefix) =>
-        Held.Select(op => (OperatorKind[])[.. prefix, op]);
+        Held.Select<OperatorKind, OperatorKind[]>(op => [.. prefix, op]);
 }

@@ -80,12 +80,13 @@ public sealed class OracleProgramTests
         var directory = Directory.CreateTempSubdirectory("linqlite-oracle-").FullName;
         try
         {
-            var first = Path.Combine(directory, "first", "Oracle.cs");
-            var second = Path.Combine(directory, "second", "Oracle.cs");
-            var printed = new StringWriter();
+            var first = Path.Join(directory, "first", "Oracle.cs");
+            var second = Path.Join(directory, "second", "Oracle.cs");
+            using var printed = new StringWriter();
+            using var repeated = new StringWriter();
 
             Assert.Equal(0, Cli.Run([first], printed));
-            Assert.Equal(0, Cli.Run([second], new StringWriter()));
+            Assert.Equal(0, Cli.Run([second], repeated));
 
             Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
             var built = OracleProgram.Build();
@@ -130,7 +131,7 @@ public sealed class OracleProgramTests
     [Fact]
     public void GeneratorSourcesNameNoCompilerPlatformAndCarryNoCommentsBeyondOneHeaderLine()
     {
-        var directory = Path.Combine(RepoRoot.Find(), "tests", "Oracle", "Gen");
+        var directory = Path.Join(RepoRoot.Find(), "tests", "Oracle", "Gen");
         var files = Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
             .Where(path => !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)
                 && !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar))

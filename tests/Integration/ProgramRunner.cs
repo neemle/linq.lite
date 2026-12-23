@@ -31,8 +31,8 @@ internal static class ProgramRunner
 
     private static ProgramRun Invoke(MethodInfo entry)
     {
-        var output = new StringWriter();
-        var error = new StringWriter();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
         ProgramFailure? failure = null;
         lock (ConsoleGate)
         {

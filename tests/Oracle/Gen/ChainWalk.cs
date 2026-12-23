@@ -66,13 +66,10 @@ internal static class ChainWalk
             }
         }
 
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in Enum.GetValues<TerminalKind>().Where(kind => state.Answer(kind) is not null))
         {
-            if (state.Answer(terminal) is not null)
-            {
-                var shape = new Shape(root, paths[state], terminal);
-                yield return new ChainSpec(Id(state, terminal, entry), state.Name, ChainFamily.Table, shape, entry);
-            }
+            var shape = new Shape(root, paths[state], terminal);
+            yield return new ChainSpec(Id(state, terminal, entry), state.Name, ChainFamily.Table, shape, entry);
         }
     }
 

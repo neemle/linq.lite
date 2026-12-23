@@ -184,7 +184,8 @@ internal static class FamilySelections
         for (var position = 0; position < length; position++)
         {
             sequences = sequences
-                .SelectMany(prefix => operators.Select(op => (IReadOnlyList<OperatorKind>)[.. prefix, op]))
+                .SelectMany(prefix =>
+                    operators.Select<OperatorKind, IReadOnlyList<OperatorKind>>(op => [.. prefix, op]))
                 .ToList();
         }
 

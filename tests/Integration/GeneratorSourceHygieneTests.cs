@@ -5,7 +5,7 @@ namespace LinqLite.Integration.Tests;
 public sealed class GeneratorSourceHygieneTests
 {
     private static IEnumerable<string> GeneratorFiles() =>
-        Directory.EnumerateFiles(Path.Combine(RepoRoot.Find(), "src", "Generator"), "*.cs", SearchOption.AllDirectories)
+        Directory.EnumerateFiles(Path.Join(RepoRoot.Find(), "src", "Generator"), "*.cs", SearchOption.AllDirectories)
             .Where(path => !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)
                 && !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar));
 
@@ -35,7 +35,7 @@ public sealed class GeneratorSourceHygieneTests
     [Fact]
     public void RoslynIsReferencedOnlyByTheGeneratorProject()
     {
-        var emit = File.ReadAllText(Path.Combine(RepoRoot.Find(), "src", "Emit", "Emit.csproj"));
+        var emit = File.ReadAllText(Path.Join(RepoRoot.Find(), "src", "Emit", "Emit.csproj"));
 
         Assert.DoesNotContain("CodeAnalysis", emit, StringComparison.Ordinal);
     }

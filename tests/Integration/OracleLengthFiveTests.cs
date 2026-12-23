@@ -47,9 +47,9 @@ public sealed class OracleLengthFiveTests
     {
         var uncovered = Coverage.Uncovered(["nullPredicate", "nullSelector"]);
 
-        foreach (var root in new[] { "Array", "List" })
+        var roots = new[] { "Array", "List" };
+        foreach (var suffix in roots.Select(root => " at link 4 of a chain over the " + root + " root"))
         {
-            var suffix = " at link 4 of a chain over the " + root + " root";
             Assert.Contains(uncovered, branch => branch.EndsWith(suffix, StringComparison.Ordinal));
         }
     }

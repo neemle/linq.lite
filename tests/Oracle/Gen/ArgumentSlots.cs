@@ -68,7 +68,9 @@ internal static class ArgumentSlots
         IEnumerable<IReadOnlyList<int>> tuples = [[]];
         foreach (var values in slots)
         {
-            tuples = tuples.SelectMany(tuple => values.Select(value => (IReadOnlyList<int>)[.. tuple, value])).ToList();
+            tuples = tuples
+                .SelectMany(tuple => values.Select<int, IReadOnlyList<int>>(value => [.. tuple, value]))
+                .ToList();
         }
 
         return [.. tuples];

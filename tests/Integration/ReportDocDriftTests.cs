@@ -8,7 +8,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ReportDocDriftTests
 {
-    private static string Text => File.ReadAllText(Path.Combine(RepoRoot.Find(), "docs", "interception.md"));
+    private static string Text => File.ReadAllText(Path.Join(RepoRoot.Find(), "docs", "interception.md"));
 
     [Fact]
     public void EveryRefusalReasonIsListedInTheDocAndEveryListedReasonExists()

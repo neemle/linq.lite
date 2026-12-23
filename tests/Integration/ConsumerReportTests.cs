@@ -43,7 +43,7 @@ public sealed class ConsumerReportTests
     public void ErrorLogOfTheConsumerBuildIsCountedByGrepOnOneFile()
     {
         var result = ConsumerBuild.Run(Program);
-        var path = Path.Combine(Path.GetTempPath(), "linqlite-report-" + Guid.NewGuid().ToString("N") + ".sarif");
+        var path = Path.Join(Path.GetTempPath(), "linqlite-report-" + Guid.NewGuid().ToString("N") + ".sarif");
         File.WriteAllText(path, result.ErrorLog);
         try
         {

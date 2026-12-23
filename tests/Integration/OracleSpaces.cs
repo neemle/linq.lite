@@ -61,9 +61,8 @@ internal static class OracleSpaces
     private static List<Domain> Path(Domain start, Shape shape)
     {
         var path = new List<Domain> { start };
-        foreach (var op in shape.Operators)
+        foreach (var step in shape.Operators.Select(op => Mapping.Contains(op) ? 1 : 0))
         {
-            var step = Mapping.Contains(op) ? 1 : 0;
             path.Add(Domain.Cycle[(Domain.Cycle.ToList().IndexOf(path[^1]) + step) % Domain.Cycle.Count]);
         }
 

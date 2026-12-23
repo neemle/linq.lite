@@ -159,10 +159,10 @@ public sealed class OracleBreadthTests
     [Fact]
     public void TheGeneratorTurnsRedWhenNoCorpusEntryReachesTheManyElementShapesTheFamiliesAdded()
     {
-        var output = new StringWriter();
+        using var output = new StringWriter();
 
         var code = Cli.Run(
-            [Path.Combine(Path.GetTempPath(), "linqlite-never-written.cs")],
+            [Path.Join(Path.GetTempPath(), "linqlite-never-written.cs")],
             output,
             ["n2", "n5", "repeated"]);
 

@@ -5,7 +5,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ManifestFilesTests : IDisposable
 {
-    private readonly string directory = Path.Combine(Path.GetTempPath(), "manifests-" + Guid.NewGuid().ToString("N"));
+    private readonly string directory = Path.Join(Path.GetTempPath(), "manifests-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
     public void LegManifestsWrittenAreReadBackEqualInTheOrderOfTheirIndexes()
@@ -30,7 +30,7 @@ public sealed class ManifestFilesTests : IDisposable
     public void AFileThatHoldsNoManifestIsRefused()
     {
         Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Combine(directory, "leg-0.json"), "null");
+        File.WriteAllText(Path.Join(directory, "leg-0.json"), "null");
 
         Assert.Throws<ToolFailure>(() => ManifestFiles.ReadAll(directory));
     }

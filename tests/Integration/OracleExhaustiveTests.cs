@@ -64,9 +64,8 @@ public sealed class OracleExhaustiveTests
         var table = grown ? Grown(ChainWalk.TableShapes()) : ChainWalk.TableShapes();
         var families = FamilySelections.All(table);
 
-        foreach (var name in Derived)
+        foreach (var family in Derived.Select(name => Enum.Parse<ChainFamily>(name)))
         {
-            var family = Enum.Parse<ChainFamily>(name);
             var selection = families.Single(other => other.Family == family);
             var space = Space(family, table);
 
@@ -114,9 +113,8 @@ public sealed class OracleExhaustiveTests
         var grown = FamilySelections.All(Grown(table));
         var empty = FamilySelections.All([]);
 
-        foreach (var family in Fixed)
+        foreach (var name in Fixed.Select(family => Enum.Parse<ChainFamily>(family)))
         {
-            var name = Enum.Parse<ChainFamily>(family);
             var keys = now.Single(selection => selection.Family == name).Shapes.Select(shape => shape.Key).ToList();
             Assert.False(now.Single(selection => selection.Family == name).Derived);
             Assert.Equal(keys, grown.Single(selection => selection.Family == name).Shapes.Select(shape => shape.Key));
@@ -146,7 +144,7 @@ public sealed class OracleExhaustiveTests
     [Fact]
     public void TheGeneratorSourcesHoldNoSamplingNoCapAndNoStrataMachinery()
     {
-        var directory = Path.Combine(RepoRoot.Find(), "tests", "Oracle", "Gen");
+        var directory = Path.Join(RepoRoot.Find(), "tests", "Oracle", "Gen");
         var text = string.Concat(Directory.EnumerateFiles(directory, "*.cs").Select(File.ReadAllText));
 
         Assert.DoesNotMatch(
