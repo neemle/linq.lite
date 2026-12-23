@@ -1,20 +1,27 @@
 #!/usr/bin/env bash
 # Measures bytes per call of every demo scenario, generator off and on, in JIT and static NativeAOT, prints the table
-# and gates it; usage: measure-alloc.sh <channel>. Each demo reads one strict window per scenario (the worst single
-# call) with concurrent GC off (JIT: DOTNET_gcConcurrent=0 in scripts/demo-jit.sh; NativeAOT: MSBUILD_EXTRA below);
+# and gates it; usage: measure-alloc.sh <channel> <dir>. <dir> holds the downloaded artifacts demo-aot-<channel> and
+# demo-jit-<channel> of the producer jobs; the script builds nothing and first lets the tools project verify them
+# (demo-verify: channel, mode, commit, digests), which fails by name on any other artifact. Each demo reads one strict
+# window per scenario (the worst single call) with concurrent GC off (JIT: DOTNET_gcConcurrent=0 in
+# scripts/demo-jit.sh; NativeAOT: an emptied environment plus DOTNET_gcConcurrent=0, below, on the default binary);
 # the stage fails when a demo does not print that effective mode, and when the varying-capture info scenario, which
 # always allocates, reports no allocation in any of the four runs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-channel=${1:?usage: measure-alloc.sh <channel>}
+channel=${1:?usage: measure-alloc.sh <channel> <dir>}
+dir=${2:?usage: measure-alloc.sh <channel> <dir>}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cut -d: -f1 samples/Demo/expected.txt > "$work/names"
 n=$(wc -l < "$work/names" | tr -d ' ')
 intended='gcmode concurrent=False server=False'
-scripts/demo-jit.sh --measure > "$work/jit.out" 2> "$work/jit.err" || { cat "$work/jit.err" >&2; exit 1; }
-MSBUILD_EXTRA=-p:ConcurrentGarbageCollection=false scripts/demo-aot.sh "$channel" both measure-alloc --measure \
-  > "$work/aot.out" 2> "$work/aot.err" || { cat "$work/aot.err" >&2; exit 1; }
+dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-verify "$channel" "$dir" > "$work/verified"
+grep '^verified ' "$work/verified"
+DEMO_BIN="$dir/demo-jit-$channel" scripts/demo-jit.sh --measure > "$work/jit.out" 2> "$work/jit.err" || { cat "$work/jit.err" >&2; exit 1; }
+for m in off on; do
+  env -i DOTNET_gcConcurrent=0 "$dir/demo-aot-$channel/$m/Demo" --measure >> "$work/aot.out" 2>> "$work/aot.err" || { cat "$work/aot.err" >&2; exit 1; }
+done
 for f in jit aot; do
   grep -E '^(gcmode|context) ' "$work/$f.err" | sed "s/^/$f: /" >> "$work/context" || true
   grep -Ev '^(gcmode|context) ' "$work/$f.err" > "$work/$f.lines" || true
@@ -41,7 +48,7 @@ paste -d' ' "$work/names" <(col jit-on 3) <(col jit-off 2) <(col jit-on 2) <(col
   echo "|---|---|---|---|---|---|"
   sed 's/ / | /g; s/^/| /; s/$/ |/' "$work/all"
   echo
-  echo "NativeAOT binary bytes off/on: $(sed -n 's/.*bytes=\([0-9]*\) .*/\1/p' "$work/aot.out" | paste -s -d/ -)"
+  echo "NativeAOT binary bytes off/on: $(awk '$1 == "verified" && $2 ~ /-aot$/ { print $3 }' "$work/verified" | paste -s -d/ -)"
   echo
   echo "<details><summary>GC mode of each run, and a context line (counters only) for each scenario" \
     "whose worst call allocated</summary>"

@@ -1,43 +1,43 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
-internal sealed class InstrLegCommand : ICommand
+internal sealed class InstrLegCommand(ToolContext? context = null) : ICommand
 {
     public string Name => "instr-leg";
 
     public int Run(string[] args)
     {
-        if (args.Length != 3)
+        if (args.Length != 4)
         {
-            throw new ToolFailure("usage: instr-leg <sdk> <index>/<count> <out dir>");
+            throw new ToolFailure("usage: instr-leg <sdk> <index>/<count> <out dir> <binaries dir>");
         }
 
+        var tool = context ?? ToolContext.Process;
         var shard = ShardSpec.Parse(args[1]);
-        var root = RepoRoot.Find();
-        var names = ExpectedNames.Read(root).Where(shard.Owns).ToList();
+        var binaries = InstrBinaries.FromArtifacts(args[3], args[0], DemoCommit.Read(tool));
+        var names = ExpectedNames.Read(RepoRoot.Find()).Where(shard.Owns).ToList();
         if (names.Count == 0)
         {
             throw new ToolFailure($"leg {args[1]} selects no scenario");
         }
 
-        var manifest = Measure(new LegPlan(root, args[0], shard, names, InstrCalls.Read()));
-        Console.WriteLine($"wrote {ManifestFiles.Write(args[2], manifest)}");
+        var plan = new LegPlan(shard, names, InstrCalls.From(tool.Variable("INSTR_CALLS")));
+        var manifest = Measure(plan, binaries, tool);
+        tool.Output.WriteLine($"wrote {ManifestFiles.Write(args[2], manifest)}");
         return 0;
     }
 
-    private static LegManifest Measure(LegPlan plan)
+    private static LegManifest Measure(LegPlan plan, IReadOnlyList<InstrBinary> binaries, ToolContext tool)
     {
         var valgrind = ProcessRunner.Capture("valgrind", ["--version"]).Output.Trim();
-        Console.WriteLine(valgrind);
+        tool.Output.WriteLine(valgrind);
         var work = Directory.CreateTempSubdirectory("instr-");
         try
         {
-            var binaries = InstrBinaries.Build(plan.Root, plan.Sdk, work.FullName);
-            var scenarios = Scenarios(plan, binaries, Path.Combine(work.FullName, "cg"));
+            var scenarios = Scenarios(plan, binaries, Path.Join(work.FullName, "cg"), tool);
             var host = new LegHost(valgrind, HostCpu.Read());
             return new LegManifest(plan.Shard, plan.Calls, host, plan.Names, scenarios);
         }
@@ -50,17 +50,18 @@ internal sealed class InstrLegCommand : ICommand
     private static IReadOnlyList<ScenarioMeasure> Scenarios(
         LegPlan plan,
         IReadOnlyList<InstrBinary> binaries,
-        string directory)
+        string directory,
+        ToolContext tool)
     {
-        var jobs = InstrJobs.Read();
-        Console.WriteLine($"measuring {plan.Names.Count} scenarios, {jobs} at a time");
+        var jobs = InstrJobs.From(tool.Variable("INSTR_JOBS"));
+        tool.Output.WriteLine($"measuring {plan.Names.Count} scenarios, {jobs} at a time");
         var measures = ParallelOrdered.Map(
             plan.Names,
             jobs,
             (name, index) => MeasureOwn(plan, binaries, Path.Join(directory, $"{index}"), name));
         foreach (var measure in measures)
         {
-            Console.WriteLine($"{measure.Name} {measure.Mark} {measure.NetsText()}");
+            tool.Output.WriteLine($"{measure.Name} {measure.Mark} {measure.NetsText()}");
         }
 
         return measures;

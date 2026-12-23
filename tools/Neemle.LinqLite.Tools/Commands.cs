@@ -9,6 +9,8 @@ internal static class Commands
     private static readonly ICommand[] All =
     [
         new InstrLegCommand(),
+        new DemoPackCommand(),
+        new DemoVerifyCommand(),
         new InstrGateCommand(),
         new TestShardCommand(),
         new TestGateCommand(),

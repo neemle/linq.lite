@@ -65,7 +65,8 @@ internal sealed record LoadedArtifact(string Folder, ArtifactManifest Manifest)
         {
             manifest = ManifestFiles.ReadAll<ArtifactManifest>(folder, OracleArtifacts.Manifest)[0];
         }
-        catch (Exception failure) when (failure is JsonException or ToolFailure)
+        catch (Exception failure) when (failure is JsonException or ToolFailure or IOException
+            or UnauthorizedAccessException)
         {
             throw new ToolFailure($"the manifest in {folder.Safe()} is not readable: {failure.Message.Safe()}");
         }
