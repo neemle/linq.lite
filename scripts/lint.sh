@@ -14,8 +14,9 @@ if git grep -nI -E "^($(rep '<')|$(rep '=')\$|$(rep '>'))"; then
   echo "committed merge conflict markers" >&2
   exit 1
 fi
-if git grep -nIE '"[^"]*\.(Where|Select)\([^"]*\)\.[A-Z][A-Za-z]*\(' -- . \
-  ':!tests/Integration' ':!tests/Allocation' ':!samples/Demo' ':!docs' ':!*.md'; then
+if git grep -nIE -e '"[^"]*\.(Where|Select)\([^"]*\)\.[A-Z][A-Za-z]*\(' \
+  -e '"[A-Za-z_][^"]*\.(Append|Prepend|Concat)\([^"]*\)\.[A-Z][A-Za-z]*\(' \
+  -- . ':!tests/Integration' ':!tests/Allocation' ':!samples/Demo' ':!docs' ':!*.md'; then
   echo "chain literals outside the generated oracle source, tests/Integration, tests/Allocation and samples/Demo" >&2
   exit 1
 fi

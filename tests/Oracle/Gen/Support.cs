@@ -247,6 +247,8 @@ internal static class Support
 
             public static void Keep(Func<string> show) => kept = show;
 
+            public static T Held<T>(IReadOnlyList<T>? source) => source is { Count: > 0 } ? source[0] : default!;
+
             public static T[]? Copy<T>(T[]? source) => (T[]?)source?.Clone();
 
             public static List<T>? Copy<T>(List<T>? source) => source is null ? null : new List<T>(source);

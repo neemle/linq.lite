@@ -5,7 +5,7 @@ namespace LinqLite.Generator;
 
 internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, TerminalKind? Terminal)
 {
-    public ArgumentKind Argument => TakesCount(Method) ? ArgumentKind.Count : ArgumentKind.Delegate;
+    public ArgumentKind Argument => KindOf(Method);
 
     public static LinqCall? Bind(IMethodSymbol? method)
     {
@@ -31,27 +31,28 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
         }
         && type.ContainingAssembly.Name == "System.Linq";
 
-    private static OperatorKind? AsOperator(IMethodSymbol method)
+    private static OperatorKind? AsOperator(IMethodSymbol method) =>
+        method.Parameters.Length != 1
+            ? null
+            : (KindOf(method), method.Name, method.TypeArguments.Length) switch
+            {
+                (ArgumentKind.Count, "Skip", 1) => OperatorKind.Skip,
+                (ArgumentKind.Count, "Take", 1) => OperatorKind.Take,
+                (ArgumentKind.Item, "Append", 1) => OperatorKind.Append,
+                (ArgumentKind.Item, "Prepend", 1) => OperatorKind.Prepend,
+                (ArgumentKind.Sequence, "Concat", 1) => OperatorKind.Concat,
+                (ArgumentKind.Delegate, _, _) => AsDelegateOperator(method),
+                _ => null,
+            };
+
+    private static ArgumentKind KindOf(IMethodSymbol method) => method.OriginalDefinition.Parameters[0].Type switch
     {
-        if (method.Parameters.Length != 1)
-        {
-            return null;
-        }
-
-        return TakesCount(method) ? AsCountOperator(method) : AsDelegateOperator(method);
-    }
-
-    private static bool TakesCount(IMethodSymbol method) =>
-        method.Parameters.Length == 1
-        && method.OriginalDefinition.Parameters[0].Type.SpecialType == SpecialType.System_Int32;
-
-    private static OperatorKind? AsCountOperator(IMethodSymbol method) =>
-        (method.Name, method.TypeArguments.Length) switch
-        {
-            ("Skip", 1) => OperatorKind.Skip,
-            ("Take", 1) => OperatorKind.Take,
-            _ => null,
-        };
+        { SpecialType: SpecialType.System_Int32 } => ArgumentKind.Count,
+        ITypeParameterSymbol => ArgumentKind.Item,
+        INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Collections_Generic_IEnumerable_T } =>
+            ArgumentKind.Sequence,
+        _ => ArgumentKind.Delegate,
+    };
 
     private static OperatorKind? AsDelegateOperator(IMethodSymbol method)
     {

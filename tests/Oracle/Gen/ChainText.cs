@@ -37,7 +37,7 @@ internal static class ChainText
         {
             AppendDistinct(text, shape, position);
             var op = shape.Operators[position];
-            if (AppendSlot(text, slots, op, position))
+            if (AppendSlot(text, shape, slots, position))
             {
                 continue;
             }
@@ -59,7 +59,7 @@ internal static class ChainText
         return text.Append('.').Append(shape.Links[^1]).Append('(').Append(argument).Append(')').ToString();
     }
 
-    private static bool AppendSlot(StringBuilder text, List<ArgumentSlot> slots, OperatorKind op, int position)
+    private static bool AppendSlot(StringBuilder text, Shape shape, List<ArgumentSlot> slots, int position)
     {
         var index = slots.FindIndex(slot => slot.Link == position);
         if (index < 0)
@@ -67,8 +67,8 @@ internal static class ChainText
             return false;
         }
 
-        var argument = ArgumentSlots.Argument(slots[index], index);
-        text.Append('.').Append(op).Append('(').Append(argument).Append(')');
+        var argument = ArgumentSlots.Argument(shape, slots[index], index);
+        text.Append('.').Append(shape.Operators[position]).Append('(').Append(argument).Append(')');
         return true;
     }
 

@@ -4,4 +4,6 @@ public enum ArgumentKind
 {
     Delegate,
     Count,
+    Item,
+    Sequence,
 }

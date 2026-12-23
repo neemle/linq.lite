@@ -6,4 +6,7 @@ public enum OperatorKind
     Select,
     Skip,
     Take,
+    Append,
+    Prepend,
+    Concat,
 }

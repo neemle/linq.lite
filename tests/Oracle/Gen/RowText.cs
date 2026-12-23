@@ -31,6 +31,7 @@ internal static class RowText
         return Head(name, chain) + "        try\n        {\n"
             + "            " + ChainText.RootType(chain) + " source = row.Source;\n"
             + "            var before = Trace.Snapshot(source);\n"
+            + SlotValues.Declarations(chain.Shape)
             + Finish(chain, expression, keep)
             + Catch;
     }
