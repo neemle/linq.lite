@@ -173,10 +173,12 @@ internal static class FamilySelections
         return shapes;
     }
 
-    // Every sequence up to three links is over the four operators; a longer one is over Where and Select, and the
-    // edges of Skip and Take are reached by Reach.
-    private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length) =>
-        Sequences(length, [.. Enum.GetValues<OperatorKind>().Where(op => length <= 3 || !ArgumentSlots.Holds(op))]);
+    // Every sequence up to three links is over the operators with an edge; a longer one is over Where and Select, and
+    // the edges of Skip and Take are reached by Reach.
+    private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length) => Sequences(length, [
+        .. Enum.GetValues<OperatorKind>()
+            .Where(op => UnitTable.States.Any(state => state.Next(op) is not null))
+            .Where(op => length <= 3 || !ArgumentSlots.Holds(op))]);
 
     private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length, OperatorKind[] operators)
     {
