@@ -8,11 +8,7 @@ public sealed class CallTraversal(ImageAnalysis analysis)
     {
         var nodes = Discover(roots);
         Settle(nodes);
-        foreach (var node in nodes)
-        {
-            node.Guard = Entered(node);
-        }
-
+        Guarded(nodes);
         var unknown = nodes.SelectMany(node => analysis.Model(node.Method).Scan.Unknown);
         return new WalkResult(
             [.. nodes.SelectMany(Sites)],
@@ -74,15 +70,40 @@ public sealed class CallTraversal(ImageAnalysis analysis)
         return changed;
     }
 
-    private Guard Entered(TraversalNode node)
+    private void Guarded(List<TraversalNode> nodes)
     {
-        if (node.Unconditional || node.Parent is not { } parent)
+        foreach (var node in nodes.Where(node => node.Unconditional))
         {
-            return Guard.Unconditional;
+            node.Guard = Guard.Unconditional;
         }
 
-        var at = analysis.Model(parent.Method).At(node.Reached!.Instruction).Guard;
-        return at == Guard.Unconditional ? parent.Guard : at;
+        var changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (var node in nodes.Where(node => !node.Unconditional))
+            {
+                var entered = Entered(node);
+                changed |= entered != node.Guard;
+                node.Guard = entered;
+            }
+        }
+    }
+
+    private Guard? Entered(TraversalNode node)
+    {
+        var guards = node.Incoming
+            .Select(edge => analysis.Model(edge.Caller.Method).At(edge.Instruction).Guard is var at
+                && at != Guard.Unconditional ? at : edge.Caller.Guard)
+            .OfType<Guard>()
+            .Distinct()
+            .ToList();
+        return guards.Count switch
+        {
+            0 => null,
+            1 => guards[0],
+            _ => Guard.Unrecognised,
+        };
     }
 
     private IEnumerable<FoundSite> Sites(TraversalNode node)
@@ -94,7 +115,7 @@ public sealed class CallTraversal(ImageAnalysis analysis)
             var flags = new BlockFlags(
                 node.InLoop || own.InLoop,
                 node.ThrowOnly || own.ThrowOnly,
-                own.Guard == Guard.Unconditional ? node.Guard : own.Guard);
+                own.Guard == Guard.Unconditional ? node.Guard ?? Guard.Unrecognised : own.Guard);
             var readable = site with { Subject = analysis.Readable(site.Subject) };
             yield return new FoundSite(readable, model.Name, flags, Path(node), Explanations.Label(readable, flags));
         }

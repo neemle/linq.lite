@@ -18,5 +18,5 @@ public sealed class TraversalNode(int method, bool root)
 
     public bool Unconditional { get; set; } = root;
 
-    public Guard Guard { get; set; } = Guard.Unconditional;
+    public Guard? Guard { get; set; }
 }
