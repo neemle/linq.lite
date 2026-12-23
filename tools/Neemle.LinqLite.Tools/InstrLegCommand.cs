@@ -18,7 +18,7 @@ internal sealed class InstrLegCommand(ToolContext? context = null) : ICommand
         var tool = context ?? ToolContext.Process;
         var shard = ShardSpec.Parse(args[1]);
         var binaries = InstrBinaries.FromArtifacts(args[3], args[0], DemoCommit.Read(tool));
-        var names = ExpectedNames.Read(RepoRoot.Find()).Where(shard.Owns).ToList();
+        var names = LegSplit.Names(ExpectedNames.Read(RepoRoot.Find()), shard);
         if (names.Count == 0)
         {
             throw new ToolFailure($"leg {args[1]} selects no scenario");

@@ -63,7 +63,7 @@ internal static class GateChecks
 
         foreach (var leg in legs)
         {
-            var assigned = expected.Where(new ShardSpec(leg.Index, count).Owns).ToList();
+            var assigned = LegSplit.Names(expected, new ShardSpec(leg.Index, count));
             if (leg.Names.Count == 0)
             {
                 yield return $"leg {leg.Index} selected no scenario";

@@ -25,7 +25,7 @@ internal static class InstrManifests
 
     public static LegManifest Leg(IReadOnlyList<string> names, int index, int count)
     {
-        var owned = names.Where(new ShardSpec(index, count).Owns).ToList();
+        var owned = names.Where((_, position) => position % count == index).ToList();
         var rows = owned.Select(n => Row(n)).ToList();
         return new LegManifest(new ShardSpec(index, count), 100, new LegHost("valgrind-test", "cpu-test"), owned, rows);
     }
