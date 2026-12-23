@@ -36,7 +36,9 @@ public static class TerminalForms
 
     private const TerminalTraits Smaller = TerminalTraits.KeepsSmaller;
 
-    private const TerminalTraits Folding = TerminalTraits.Folds;
+    private const TerminalTraits Calling = TerminalTraits.OwnFrame;
+
+    private const TerminalTraits Folding = TerminalTraits.Folds | TerminalTraits.OwnFrame;
 
     private const TerminalTraits Extreme =
         TerminalTraits.IntSource | TerminalTraits.Raises | TerminalTraits.WrittenText | TerminalTraits.SpanRaise;
@@ -48,9 +50,9 @@ public static class TerminalForms
         { TerminalKind.Count, ("Count", None, ResultForm.Int, Plain) },
         { TerminalKind.Sum, ("Sum", None, ResultForm.Int, Integer) },
         { TerminalKind.ToList, ("ToList", None, ResultForm.List, Plain) },
-        { TerminalKind.CountPredicate, ("Count", Predicate, ResultForm.Int, Plain) },
-        { TerminalKind.AnyPredicate, ("Any", Predicate, ResultForm.Bool, Plain) },
-        { TerminalKind.AllPredicate, ("All", Predicate, ResultForm.Bool, Plain) },
+        { TerminalKind.CountPredicate, ("Count", Predicate, ResultForm.Int, Calling) },
+        { TerminalKind.AnyPredicate, ("Any", Predicate, ResultForm.Bool, Calling) },
+        { TerminalKind.AllPredicate, ("All", Predicate, ResultForm.Bool, Calling) },
         { TerminalKind.Any, ("Any", None, ResultForm.Bool, Plain) },
         { TerminalKind.First, ("First", None, ResultForm.Element, Failing) },
         { TerminalKind.FirstOrDefault, ("FirstOrDefault", None, ResultForm.ElementOrDefault, Plain) },
@@ -119,6 +121,8 @@ public static class TerminalForms
     internal static bool WrittenText(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.WrittenText);
 
     internal static bool SpanRaise(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.SpanRaise);
+
+    public static bool OwnFrame(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.OwnFrame);
 
     internal static CsOperator Replacing(TerminalKind kind) =>
         Row(kind).Traits.HasFlag(TerminalTraits.KeepsSmaller) ? CsOperator.LessThan : CsOperator.GreaterThan;
