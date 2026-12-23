@@ -12,6 +12,8 @@ internal static class Commands
         new TestShardCommand(),
         new TestGateCommand(),
         new PinsCommand(),
+        new OraclePackCommand(),
+        new OracleAotGateCommand(),
     ];
 
     public static int Run(string[] args)

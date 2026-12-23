@@ -1,0 +1,34 @@
+using System;
+using System.IO;
+
+namespace Neemle.LinqLite.Tools;
+
+internal sealed class OraclePackCommand : ICommand
+{
+    public string Name => "oracle-pack";
+
+    public int Run(string[] args)
+    {
+        if (args.Length != 5)
+        {
+            throw new ToolFailure("usage: oracle-pack <kind> <mode> <channel> <work dir> <out dir>");
+        }
+
+        var commit = Environment.GetEnvironmentVariable("GITHUB_SHA");
+        if (string.IsNullOrWhiteSpace(commit))
+        {
+            throw new ToolFailure("GITHUB_SHA is not set");
+        }
+
+        var program = Path.Join(RepoRoot.Find(), "tests", "Oracle", "Out", "OracleProgram.cs");
+        var identity = new ArtifactIdentity(args[0], args[2], args[1], commit);
+        var manifest = OraclePacker.Pack(identity, args[3], args[4], program);
+        Console.WriteLine($"{identity.Slot} {identity.Channel}: {manifest.Files.Count} files packed");
+        foreach (var file in manifest.Files)
+        {
+            Console.WriteLine($"  {file.Path} {file.Bytes} bytes");
+        }
+
+        return 0;
+    }
+}
