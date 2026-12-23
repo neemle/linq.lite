@@ -89,17 +89,39 @@ public sealed class ToArrayEmissionTests
         Assert.Equal("global::System.Array.Empty<" + element + ">()", answer);
     }
 
-    [Fact]
-    public void EveryTerminalOtherThanToArrayStillCallsSystemLinqWhenItGetsNoCarrier()
+    [Theory]
+    [InlineData(TerminalKind.Count, false)]
+    [InlineData(TerminalKind.CountPredicate, false)]
+    [InlineData(TerminalKind.Sum, false)]
+    [InlineData(TerminalKind.Any, false)]
+    [InlineData(TerminalKind.AnyPredicate, false)]
+    [InlineData(TerminalKind.AllPredicate, false)]
+    [InlineData(TerminalKind.FirstOrDefault, false)]
+    [InlineData(TerminalKind.FirstOrDefaultPredicate, false)]
+    [InlineData(TerminalKind.LastOrDefault, false)]
+    [InlineData(TerminalKind.LastOrDefaultPredicate, false)]
+    [InlineData(TerminalKind.SingleOrDefault, false)]
+    [InlineData(TerminalKind.SingleOrDefaultPredicate, false)]
+    [InlineData(TerminalKind.ElementAtOrDefault, false)]
+    [InlineData(TerminalKind.Contains, false)]
+    [InlineData(TerminalKind.ToList, false)]
+    [InlineData(TerminalKind.First, true)]
+    [InlineData(TerminalKind.FirstPredicate, true)]
+    [InlineData(TerminalKind.Last, true)]
+    [InlineData(TerminalKind.LastPredicate, true)]
+    [InlineData(TerminalKind.Single, true)]
+    [InlineData(TerminalKind.SinglePredicate, true)]
+    [InlineData(TerminalKind.ElementAt, true)]
+    public void ATerminalThatGetsNoCarrierCallsSystemLinqOnlyWhenSystemLinqCanThrowForIt(
+        TerminalKind kind,
+        bool canThrow)
     {
-        foreach (var kind in new[] { TerminalKind.Count, TerminalKind.ToList })
-        {
-            var terminals = TerminalMethods(Render(EmitterPlans.Build("WS", kind)), kind);
+        var terminals = TerminalMethods(Render(EmitterPlans.Build("WS", kind)), kind);
 
-            Assert.Contains(
-                terminals.SelectMany(Calls),
-                call => call.Contains("Enumerable", StringComparison.Ordinal));
-        }
+        Assert.NotEmpty(terminals);
+        Assert.Equal(
+            canThrow,
+            terminals.SelectMany(Calls).Any(call => call.Contains("Enumerable", StringComparison.Ordinal)));
     }
 
     [Theory]

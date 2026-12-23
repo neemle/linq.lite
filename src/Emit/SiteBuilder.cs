@@ -128,8 +128,10 @@ internal static class SiteBuilder
 
         var link = Cs.Id(TerminalBuilder.Link);
         return method.Body(
+        [
             CarrierGiven(shape.Carrier, TerminalBuilder.Link, TerminalCall(shape, site, link)),
-            Cs.Return(EmptyArray.Absent(shape))).End();
+            .. EmptyArray.Absent(shape),
+        ]).End();
     }
 
     private static CsStatement CarrierGiven(CsType carrier, string name, CsExpression call)

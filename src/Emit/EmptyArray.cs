@@ -30,21 +30,32 @@ internal static class EmptyArray
 
     public static IEnumerable<CsStatement> PassedOn(ChainShape shape, int stage, string argument)
     {
-        yield return Cs.If(
-            Cs.Binary(CsOperator.Equal, Cs.Id(argument), Cs.Literal(null)),
-            Cs.Body(ArgumentChecks.Throw(argument)));
+        yield return Rejected(argument);
         yield return Cs.Return(shape.Plan.Stages[stage].Operator == OperatorKind.Where
             ? Cs.Id(Source)
             : Result(shape, stage));
     }
 
     public static CsStatement Terminal(ChainShape shape, CsExpression carrier) =>
-        Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body(Cs.Return(Absent(shape))));
+        Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body([.. Absent(shape)]));
 
-    public static CsExpression Absent(ChainShape shape) =>
-        TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Array
-            ? Result(shape, shape.TerminalIndex - 1)
-            : Classic(shape);
+    public static IEnumerable<CsStatement> Absent(ChainShape shape) =>
+        TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Element
+            ? [Cs.Return(Classic(shape))]
+            : [.. shape.CheckedArguments.Select(argument => Rejected(argument.Name)), Cs.Return(Answer(shape))];
+
+    private static CsStatement Rejected(string argument) => Cs.If(
+        Cs.Binary(CsOperator.Equal, Cs.Id(argument), Cs.Literal(null)),
+        Cs.Body(ArgumentChecks.Throw(argument)));
+
+    private static CsExpression Answer(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) switch
+    {
+        ResultForm.Array => Result(shape, shape.TerminalIndex - 1),
+        ResultForm.List => NodeFactory.New(TypeText.Parse(shape.Plan.Terminal.ResultType)),
+        ResultForm.Bool => Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate),
+        ResultForm.ElementOrDefault => NodeFactory.NullForgiving(NodeFactory.Default()),
+        _ => Cs.Literal(0),
+    };
 
     private static CsExpression Classic(ChainShape shape)
     {
