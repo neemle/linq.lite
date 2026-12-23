@@ -78,6 +78,10 @@ public sealed class ExpressionTreeProviderTests
         { "join keys", "from a in source join b in source on a.Where(x => x > 1).Count() "
             + "equals b.Where(x => x > 1).Count() select a.Length + b.Length", 2 },
         { "into", "from r in source select r.Where(x => x > 1).Count() into n where n > 0 select n", 1 },
+        { "select of a second from", "from r in source from n in new[] { 1, 2 } "
+            + "select r.Where(x => x > n).Count()", 1 },
+        { "select of a join", "from a in source join b in source on a.Length equals b.Length "
+            + "select a.Where(x => x > 1).Count() + b.Where(x => x > 2).Count()", 2 },
     };
 
     [Theory]

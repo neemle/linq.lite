@@ -47,6 +47,28 @@ public static class Harness
     public static GeneratedRun Compiled(IReadOnlyList<string> sources) =>
         new(Compile(sources, ParseOptions(Properties(null))), [], [], []);
 
+    public static ImmutableArray<Diagnostic> Build(string source, bool generatorsOn)
+    {
+        var properties = Properties(null);
+        var parseOptions = generatorsOn
+            ? ParseOptions(properties)
+            : CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
+        Compilation compilation = Compile([source], parseOptions);
+        ImmutableArray<Diagnostic> driverDiagnostics = [];
+        if (generatorsOn)
+        {
+            Driver(properties, parseOptions, withReport: true)
+                .RunGeneratorsAndUpdateCompilation(compilation, out compilation, out driverDiagnostics);
+        }
+
+        using var image = new MemoryStream();
+        return
+        [
+            .. driverDiagnostics.Concat(compilation.Emit(image).Diagnostics)
+                .Where(d => d.Severity == DiagnosticSeverity.Error),
+        ];
+    }
+
     public static ImmutableArray<CallSite> CallSites(string source)
     {
         var compilation = Compile([source], ParseOptions(Properties(null)));
