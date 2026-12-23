@@ -5,8 +5,6 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class SmallStackBuildTests
 {
-    // The inputs on which the generators of main 60f3ebc ended the process on a 1 MB stack while the compiler
-    // alone built the same source on it.
     private const int ChainLinks = 500;
 
     private const int NeighbourDepth = 600;
