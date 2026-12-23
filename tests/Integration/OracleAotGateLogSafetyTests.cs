@@ -18,7 +18,7 @@ public sealed class OracleAotGateLogSafetyTests : IDisposable
 
         Assert.Null(failure);
         Assert.DoesNotContain("\n::", published, StringComparison.Ordinal);
-        GateAssert.Names(published, "extra\\n:\\:add-mask");
+        GateAssert.Raw(published, "extra\\n\\:\\:add\\-mask");
     }
 
     [Fact]
@@ -92,7 +92,29 @@ public sealed class OracleAotGateLogSafetyTests : IDisposable
         var (published, failure) = artifacts.Attempt();
 
         Assert.Null(failure);
-        GateAssert.Names(published, "a\\|b\\`c\\<img src=x\\>\\[l\\](u).cs");
+        GateAssert.Raw(published, "a\\|b\\`c\\<img src\\=x\\>\\[l\\]\\(u\\)\\.cs");
+    }
+
+    [Fact]
+    public void ANeedsJobNameThatLooksLikeACommandIsEscapedInTheFailureMessage()
+    {
+        var needs = "{\"oracle\":{\"result\":\"success\"},\"oracle-aot-leg\":{\"result\":\"success\"},"
+            + "\"x\\n::add-mask::y\":{\"result\":\"failure\"}}";
+
+        var (_, failure) = artifacts.Attempt(needs);
+
+        GateAssert.Names(failure, "not every needed job succeeded");
+        Assert.DoesNotContain("\n::", failure!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFailedNeededJobOfTheKnownShapeIsPrintedAsItIs()
+    {
+        const string needs = """{"oracle":{"result":"failure"},"oracle-aot-leg":{"result":"success"}}""";
+
+        var (_, failure) = artifacts.Attempt(needs);
+
+        GateAssert.Raw(failure, "not every needed job succeeded: oracle: failure");
     }
 
     [Theory]
@@ -102,11 +124,13 @@ public sealed class OracleAotGateLogSafetyTests : IDisposable
     [InlineData("a\u0001b", "a\\u0001b")]
     [InlineData("a\u2028b", "a\\u2028b")]
     [InlineData("a\u202eb", "a\\u202eb")]
-    [InlineData("::x", ":\\:x")]
-    [InlineData(":::x", ":\\:\\:x")]
-    [InlineData("##[error]x", "##\\[error\\]x")]
+    [InlineData("::x", "\\:\\:x")]
+    [InlineData(":::x", "\\:\\:\\:x")]
+    [InlineData("##[error]x", "\\#\\#\\[error\\]x")]
+    [InlineData("**b** _i_ ~~s~~ !(l)", "\\*\\*b\\*\\* \\_i\\_ \\~\\~s\\~\\~ \\!\\(l\\)")]
+    [InlineData("https://e.co/a?b=c&d", "https\\:\\/\\/e\\.co\\/a\\?b\\=c\\&d")]
     [InlineData("a|`<>[]\\b", "a\\|\\`\\<\\>\\[\\]\\\\b")]
-    [InlineData("plain text 1.0.x", "plain text 1.0.x")]
+    [InlineData("plain text 1.0.x", "plain text 1\\.0\\.x")]
     public void LogTextEscapesWhatCouldForgeALineOrAMarkdownElement(string text, string expected)
     {
         Assert.True(text.Safe() == expected, "the escaped text");

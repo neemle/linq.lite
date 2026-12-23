@@ -22,9 +22,9 @@ internal static partial class OracleCounts
 
     public static long Lines(string path)
     {
-        var bytes = File.ReadAllBytes(path);
-        var terminated = bytes.LongCount(b => b == (byte)'\n');
-        return bytes.Length > 0 && bytes[^1] != (byte)'\n' ? terminated + 1 : terminated;
+        var text = File.ReadAllText(path);
+        var terminated = text.LongCount(c => c == '\n');
+        return text.Length > 0 && text[^1] != '\n' ? terminated + 1 : terminated;
     }
 
     [GeneratedRegex("^[0-9]{1,15}( [0-9]{1,15}){4}$")]

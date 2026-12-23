@@ -126,7 +126,7 @@ public sealed class OracleCommandsTests : IDisposable
     {
         using var work = new OraclePackWork().Prepared("off", withTree: false);
         Environment.SetEnvironmentVariable("GITHUB_SHA", "4444");
-        var written = new StringWriter();
+        using var written = new StringWriter();
         var console = Console.Out;
         Console.SetOut(written);
         try

@@ -3,10 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Neemle.LinqLite.Tools;
 
-internal static class OracleAotGate
+internal static partial class OracleAotGate
 {
     private static readonly string[] NeededJobs = ["oracle", "oracle-aot-leg"];
 
@@ -15,7 +16,7 @@ internal static class OracleAotGate
         var failed = NotSuccessful(needs).Concat(Unnamed(needs)).ToList();
         if (failed.Count > 0)
         {
-            throw new ToolFailure($"FAIL not every needed job succeeded: {string.Join("; ", failed).Safe()}");
+            throw new ToolFailure($"FAIL not every needed job succeeded: {Described(failed)}");
         }
 
         var (set, placement) = OracleArtifactSet.Place(LoadedArtifact.ReadAll(directory), channel, commit);
@@ -28,6 +29,16 @@ internal static class OracleAotGate
         Fail(OracleGateChecks.Il(set));
         publish(Summary(channel, set));
     }
+
+    private static string Described(IReadOnlyList<string> failed)
+    {
+        var plain = failed.All(f => KnownFailure().IsMatch(f));
+        var text = string.Join("; ", failed);
+        return plain ? text : text.Safe();
+    }
+
+    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_-]*: (failure|cancelled|skipped|no result|not in the needs results)$")]
+    private static partial Regex KnownFailure();
 
     private static IEnumerable<string> Unnamed(string? needs)
     {
