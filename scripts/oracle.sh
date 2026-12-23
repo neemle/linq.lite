@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Builds the generated oracle program from the packed Neemle.LinqLite with the generator off and on, runs both in JIT, fails on any difference between the records and unless the interception report of the on build lists every chain as intercepted or refused with the reason the generator expects.
+# Builds the generated oracle program from the packed Neemle.LinqLite with the generator off and on, runs both in JIT, fails on any difference between the records and unless the interception report of the on build lists every chain as intercepted or refused with the reason the generator expects; env ORACLE_OUT names a fresh folder that keeps the builds, the outputs, the report and gen.txt (the whole output of the generator).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+work=${ORACLE_OUT:-$(mktemp -d)}
+[ -n "${ORACLE_OUT-}" ] || trap 'rm -rf "$work"' EXIT
+mkdir -p "$work"
 gen=$(dotnet run --project tests/Oracle/Gen -c Release) || { printf '%s\n' "$gen" | grep -E '^(coverage|sampling)' >&2 || true; exit 1; }
+printf '%s\n' "$gen" > "$work/gen.txt"
 printf '%s\n' "$gen" | grep -E '^(coverage|sampling|mode)' || true
 read -r chains interceptors intercepted refused records <<< "$(printf '%s\n' "$gen" | tail -n 1)"
 [ "$chains" -gt 0 ] || { echo "the generator printed no chains" >&2; exit 1; }
