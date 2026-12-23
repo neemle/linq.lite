@@ -47,4 +47,17 @@ public sealed class ManifestFilesTests : IDisposable
     {
         return legs.SelectMany(l => l.Scenarios.Select(s => s.Name));
     }
+
+    // Review provenance: LINQ-292, FULL pass, round 1.
+    [Fact]
+    public void RootedManifestFilenameSelectsItsAbsoluteDestination()
+    {
+        Directory.CreateDirectory(directory);
+        var absolute = Path.GetFullPath(Path.Join(directory, "absolute.json"));
+
+        var written = ManifestFiles.Write(directory, absolute, new { Value = 1 });
+
+        Assert.Equal(absolute, written);
+        Assert.True(File.Exists(absolute));
+    }
 }
