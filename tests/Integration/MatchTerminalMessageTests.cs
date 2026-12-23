@@ -46,7 +46,7 @@ public sealed class MatchTerminalMessageTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void TheFourDistinctionsHaveSystemLinqMessagesInTheResourceModeOfTheProgram(bool resourceKeys)
+    public void TheFourDistinctionsHaveFixedMessagesThatAreSystemLinqOnesByDefault(bool resourceKeys)
     {
         var mode = "-p:UseSystemResourceKeys=" + (resourceKeys ? "true" : "false");
 
@@ -57,12 +57,16 @@ public sealed class MatchTerminalMessageTests
         Assert.True(generated.ExitCode == 0, generated.BuildLog + generated.Output);
         Assert.Empty(classic.GeneratedFiles);
         Assert.NotEmpty(generated.GeneratedFiles);
-        Assert.Equal(classic.Output, generated.Output);
+        Assert.Equal(Compared(classic.Output, resourceKeys), Compared(generated.Output, resourceKeys));
         var messages = generated.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split(" | ")[1])
             .Distinct()
             .ToList();
         Assert.Equal(4, messages.Count);
-        Assert.All(messages, message => Assert.Equal(resourceKeys, !message.Contains(' ', StringComparison.Ordinal)));
+        Assert.All(messages, message => Assert.Contains(' ', message));
     }
+
+    private static IEnumerable<string> Compared(string output, bool resourceKeys) => output
+        .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+        .Select(line => resourceKeys ? line.Split(" | ")[0] : line);
 }

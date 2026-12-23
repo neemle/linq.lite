@@ -11,6 +11,13 @@ internal static class Failures
 
     private const string Exception = "InvalidOperationException";
 
+    private const string OutOfRange = "ArgumentOutOfRangeException";
+
+    private const string IndexParameter = "index";
+
+    private const string OutsideTheArray =
+        "Index was out of range. Must be non-negative and less than the size of the collection.";
+
     private const string Read = "Read";
 
     private const string Switch = "System.Resources.UseSystemResourceKeys";
@@ -28,6 +35,9 @@ internal static class Failures
     private static readonly Dictionary<string, string> Texts = new()
     {
         ["NoElements"] = "Sequence contains no elements",
+        ["NoMatch"] = "Sequence contains no matching element",
+        ["MoreThanOneElement"] = "Sequence contains more than one element",
+        ["MoreThanOneMatch"] = "Sequence contains more than one matching element",
     };
 
     private static readonly Dictionary<string, (int Major, string Key, string Text)> SpanTexts = new()
@@ -39,7 +49,18 @@ internal static class Failures
 
     public static CsStatement Second(ChainShape shape) => Thrown(SecondName(shape));
 
-    public static CsStatement MissingOverEmptyArray(ChainShape shape) => Thrown(MissingName(shape) + OverEmptyArray);
+    public static CsStatement Outside() => Ranged(Cs.Literal(IndexParameter));
+
+    public static CsStatement OverAnEmptyArray(ChainShape shape)
+    {
+        var kind = shape.Plan.Terminal.Kind;
+        if (IsIndexed(kind))
+        {
+            return Ranged(Cs.Literal(IndexParameter), Cs.Literal(OutsideTheArray));
+        }
+
+        return TerminalForms.SpanRaise(kind) ? Thrown(MissingName(shape) + OverEmptyArray) : Missing(shape);
+    }
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
@@ -54,7 +75,7 @@ internal static class Failures
         var type = Cs.Document(Emitter.Version).Class(ClassName).Modifier("file").Static();
         if (missing)
         {
-            type = Factory(type, MissingName(shape), Reading(shape, Empty()));
+            type = Factory(type, shape, MissingName(shape));
         }
 
         if (missing && RaisesOverEmptyArray(shape))
@@ -64,7 +85,7 @@ internal static class Failures
 
         if (second)
         {
-            type = Factory(type, SecondName(shape), Reading(shape, Two()));
+            type = Factory(type, shape, SecondName(shape));
         }
 
         yield return type.End().Build().Types[0];
@@ -84,7 +105,16 @@ internal static class Failures
     private static bool RaisesOverEmptyArray(ChainShape shape) =>
         EmptyArray.Applies(shape) && TerminalForms.SpanRaise(shape.Plan.Terminal.Kind);
 
-    private static TypeBuilder<FileBuilder> Factory(
+    private static CsStatement Ranged(params CsExpression[] arguments) =>
+        Cs.Throw(NodeFactory.New(Cs.Type(OutOfRange), arguments));
+
+    private static TypeBuilder<FileBuilder> Factory(TypeBuilder<FileBuilder> type, ChainShape shape, string name) =>
+        TerminalForms.WrittenText(shape.Plan.Terminal.Kind)
+            ? Kept(type, name, Chosen(name))
+            : type.Method(Cs.Type(Exception), name).Public().Static()
+                .Body(Cs.Return(NodeFactory.New(Cs.Type(Exception), Cs.Literal(Texts[name])))).End();
+
+    private static TypeBuilder<FileBuilder> Kept(
         TypeBuilder<FileBuilder> type,
         string name,
         IEnumerable<CsStatement> reading)
@@ -101,9 +131,15 @@ internal static class Failures
     }
 
     private static TypeBuilder<FileBuilder> EmptyArrayFactory(TypeBuilder<FileBuilder> type, string name) =>
-        Factory(type, name + OverEmptyArray, Chosen(name));
+        Kept(type, name + OverEmptyArray, ChosenOverAnEmptyArray(name));
 
-    private static IEnumerable<CsStatement> Chosen(string name)
+    private static IEnumerable<CsStatement> Chosen(string name) =>
+    [
+        Cs.Local(Cs.Type("bool"), "keys", Cs.Literal(false)),
+        Cs.Return(Written(name, ResourceKeys())),
+    ];
+
+    private static IEnumerable<CsStatement> ChosenOverAnEmptyArray(string name)
     {
         var (first, key, text) = SpanTexts[name];
         var named = Cs.Id(Named);
@@ -150,32 +186,6 @@ internal static class Failures
             Cs.Binary(CsOperator.AndAlso, above, below));
     }
 
-    private static IEnumerable<CsStatement> Reading(ChainShape shape, CsExpression source)
-    {
-        var kind = shape.Plan.Terminal.Kind;
-        if (TerminalForms.WrittenText(kind))
-        {
-            return
-            [
-                Cs.Local(Cs.Type("bool"), "keys", Cs.Literal(false)),
-                Cs.Return(Written(MissingName(shape), ResourceKeys())),
-            ];
-        }
-
-        var method = NodeFactory.Generic("global::System.Linq.Enumerable", TerminalForms.Method(kind), Cs.Type("int"));
-        var always = Cs.Lambda(Cs.Literal(true), Cs.LambdaParameter("_", null, null)) with { IsStatic = true };
-        CsExpression[] arguments = TerminalForms.TakesPredicate(kind) ? [source, always] : [source];
-        var text = method.Call(arguments).Member("ToString").Call();
-        var raised = Cs.Id("raised").Member("Message");
-        return
-        [
-            Cs.Try(
-                Cs.Body(Cs.Return(text)),
-                new Values<CsCatch>([Cs.Catch(Cs.Type(Exception), Cs.Body(Cs.Return(raised)), "raised")]),
-                null),
-        ];
-    }
-
     private static CsExpression ResourceKeys()
     {
         var keys = Cs.Id("keys");
@@ -186,10 +196,4 @@ internal static class Failures
 
     private static CsExpression Written(string name, CsExpression named) =>
         NodeFactory.Conditional(named, Cs.Literal(name), Cs.Literal(Texts[name]));
-
-    private static CsExpression Empty() =>
-        NodeFactory.Generic("global::System.Array", "Empty", Cs.Type("int")).Call();
-
-    private static CsExpression Two() =>
-        NodeFactory.Generic("global::System.GC", "AllocateArray", Cs.Type("int")).Call(Cs.Literal(2));
 }

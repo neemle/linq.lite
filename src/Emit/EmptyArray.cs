@@ -9,7 +9,6 @@ namespace LinqLite.Emit;
 internal static class EmptyArray
 {
     private const string Source = "source";
-    private const string Enumerable = "global::System.Linq.Enumerable";
 
     public static bool Applies(ChainShape shape) => shape.Plan.Root == RootKind.Array;
 
@@ -45,12 +44,12 @@ internal static class EmptyArray
     private static IEnumerable<CsStatement> Answered(ChainShape shape)
     {
         var kind = shape.Plan.Terminal.Kind;
-        return TerminalForms.Result(kind) switch
-        {
-            ResultForm.Element => [Cs.Return(Classic(shape))],
-            _ when TerminalForms.SpanRaise(kind) => [Failures.MissingOverEmptyArray(shape)],
-            _ => [.. shape.CheckedArguments.Select(argument => Rejected(argument.Name)), Cs.Return(Answer(shape))],
-        };
+        var raises = TerminalForms.Result(kind) == ResultForm.Element || TerminalForms.SpanRaise(kind);
+        return
+        [
+            .. shape.CheckedArguments.Select(argument => Rejected(argument.Name)),
+            raises ? Failures.OverAnEmptyArray(shape) : Cs.Return(Answer(shape)),
+        ];
     }
 
     private static CsStatement Rejected(string argument) => Cs.If(
@@ -65,13 +64,4 @@ internal static class EmptyArray
         ResultForm.ElementOrDefault => NodeFactory.NullForgiving(NodeFactory.Default()),
         _ => Cs.Literal(0),
     };
-
-    private static CsExpression Classic(ChainShape shape)
-    {
-        var terminal = shape.Plan.Terminal;
-        var arguments = new[] { Cs.Id(Source) }.Concat(terminal.Arguments.Select(argument => Cs.Id(argument.Name)));
-        return NodeFactory.TypeReference(Cs.Type(Enumerable))
-            .Member(TerminalForms.Method(terminal.Kind))
-            .Call([.. arguments]);
-    }
 }

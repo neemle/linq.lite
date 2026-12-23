@@ -112,16 +112,22 @@ public sealed class ToArrayEmissionTests
     [InlineData(TerminalKind.Single, true)]
     [InlineData(TerminalKind.SinglePredicate, true)]
     [InlineData(TerminalKind.ElementAt, true)]
-    public void ATerminalThatGetsNoCarrierCallsSystemLinqOnlyWhenSystemLinqCanThrowForIt(
+    public void ATerminalThatGetsNoCarrierThrowsByItselfOnlyWhenSystemLinqCanThrowForIt(
         TerminalKind kind,
         bool canThrow)
     {
         var terminals = TerminalMethods(Render(EmitterPlans.Build("WS", kind)), kind);
 
         Assert.NotEmpty(terminals);
+        Assert.DoesNotContain(
+            terminals.SelectMany(Calls),
+            call => call.Contains("Enumerable", StringComparison.Ordinal));
+        var interceptors = terminals.Where(method => method.AttributeLists.Count > 0).ToList();
+        Assert.NotEmpty(interceptors);
         Assert.Equal(
             canThrow,
-            terminals.SelectMany(Calls).Any(call => call.Contains("Enumerable", StringComparison.Ordinal)));
+            interceptors.SelectMany(method => method.DescendantNodes().OfType<ThrowStatementSyntax>())
+                .Any(raise => !raise.ToString().Contains("ArgumentNullException", StringComparison.Ordinal)));
     }
 
     [Theory]
