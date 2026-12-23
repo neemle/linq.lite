@@ -19,6 +19,7 @@ internal static class ShardChecks
             .. Listing(shards),
             .. shards.SelectMany(Run),
             .. Sum(shards),
+            .. Names(shards),
         ];
     }
 
@@ -68,6 +69,27 @@ internal static class ShardChecks
         if (listed.Count == 1 && listed[0] != run)
         {
             yield return $"the shards ran {run} test cases and the listing holds {listed[0]}";
+        }
+    }
+
+    private static IEnumerable<string> Names(IReadOnlyList<ShardManifest> shards)
+    {
+        var listed = shards.Select(s => s.Listing.Names).Distinct().ToList();
+        if (listed.Count != 1)
+        {
+            yield return "the shards did not see the same test names (their name digests differ)";
+        }
+
+        var digests = shards.SelectMany(s => new[] { s.Listing.Names, s.Selection.Names });
+        if (!digests.All(NameDigest.IsValid))
+        {
+            yield return "a shard holds a name digest that is not 64 hexadecimal digits";
+            yield break;
+        }
+
+        if (listed.Count == 1 && NameDigest.Sum(shards.Select(s => s.Selection.Names)) != listed[0])
+        {
+            yield return "the names the shards selected do not add up to the names listed";
         }
     }
 }
