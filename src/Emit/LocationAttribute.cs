@@ -3,13 +3,13 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-internal static class LocationAttribute
+public static class LocationAttribute
 {
     public const string Namespace = "System.Runtime.CompilerServices";
 
-    private const string Name = "InterceptsLocationAttribute";
+    public const string Name = "InterceptsLocationAttribute";
 
-    public static CsTypeDeclaration Declaration() =>
+    internal static CsTypeDeclaration Declaration() =>
         Cs.Document(Emitter.Version).Class(Name)
             .Attribute(Cs.Attribute(Cs.Type("AttributeUsage"), Cs.Arg(Cs.Id("AttributeTargets").Member("Method"))))
             .Modifier("file")
@@ -19,6 +19,8 @@ internal static class LocationAttribute
             .End()
             .Build().Types[0];
 
-    public static CsAttribute Usage(Location location) =>
+    internal static CsUsing Alias() => new("global::" + Namespace + "." + Name, Name, false, false);
+
+    internal static CsAttribute Usage(Location location) =>
         Cs.Attribute(Cs.Type("InterceptsLocation"), Cs.Arg(Cs.Literal(location.Version)), Cs.Arg(Cs.Literal(location.Data)));
 }

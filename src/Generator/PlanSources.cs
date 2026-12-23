@@ -23,8 +23,9 @@ internal static class PlanSources
         {
             var sites = shape.Select(site => site.Plan).ToArray();
             var key = shape.First().Shared ?? sites[0].Terminal.Location.Data;
-            var text = Emitter.Emit(sites).Render();
-            context.AddSource(HintNames.For(key, taken), SourceText.From(text, Encoding.UTF8));
+            var hint = HintNames.For(key, taken);
+            var text = Emitter.Emit(sites, HintNames.Scope(hint)).Render();
+            context.AddSource(hint, SourceText.From(text, Encoding.UTF8));
         }
     }
 }

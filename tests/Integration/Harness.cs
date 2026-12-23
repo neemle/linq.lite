@@ -49,6 +49,24 @@ public static class Harness
     public static ReportRun Report(string source, IReadOnlyDictionary<string, string>? buildProperties = null) =>
         Execute([source], buildProperties, withReport: true);
 
+    public static GeneratedRun Generate(IReadOnlyList<string> sources, string root = "")
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties);
+        var compilation = Compile(sources, parseOptions, root);
+        var driver = Driver(properties, parseOptions)
+            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+        var trees = driver.GetRunResult().GeneratedTrees;
+        return new GeneratedRun(
+            output,
+            diagnostics,
+            [.. trees.Select(tree => tree.GetText().ToString())],
+            [.. trees.Select(tree => Path.GetFileName(tree.FilePath))]);
+    }
+
+    public static GeneratedRun Compiled(IReadOnlyList<string> sources) =>
+        new(Compile(sources, ParseOptions(Properties(null))), [], [], []);
+
     public static ImmutableArray<CallSite> CallSites(string source)
     {
         var compilation = Compile([source], ParseOptions(Properties(null)));
@@ -107,10 +125,12 @@ public static class Harness
         return enabled ? parseOptions.WithFeatures([new("InterceptorsNamespaces", Emitter.GeneratedNamespace)]) : parseOptions;
     }
 
-    private static CSharpCompilation Compile(IReadOnlyList<string> sources, CSharpParseOptions parseOptions) =>
+    private static CSharpCompilation Compile(
+        IReadOnlyList<string> sources, CSharpParseOptions options, string root = "") =>
         CSharpCompilation.Create(
             "HarnessProgram",
-            sources.Select((text, index) => CSharpSyntaxTree.ParseText(text, parseOptions, path: "File" + index + ".cs")),
+            sources.Select((text, index) =>
+                CSharpSyntaxTree.ParseText(text, options, Path.Join(root, "File" + index + ".cs"))),
             References.Value,
             new CSharpCompilationOptions(
                 OutputKind.ConsoleApplication,

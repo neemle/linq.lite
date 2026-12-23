@@ -164,7 +164,7 @@ internal sealed class TypeText
 
     private static bool IsNameStart(char c) => char.IsLetter(c) || c == '_';
 
-    private static bool IsNamePart(char c) => char.IsLetterOrDigit(c) || c == '_';
+    internal static bool IsNamePart(char c) => char.IsLetterOrDigit(c) || c == '_';
 
     private char Peek()
     {
