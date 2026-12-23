@@ -21,12 +21,44 @@ jobs:
         run: |
           sdks=$(scripts/channels.sh)
           echo "sdks=$sdks" | tee -a "$GITHUB_OUTPUT"
-  pack:
-    needs: [channels]
+  lint:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: scripts/lint.sh
+  style:
+    needs: lint
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.x
+      - run: scripts/use-sdk.sh 10.0.x
+      - run: scripts/style.sh
+  build:
+    needs: [style, channels]
     strategy:
       fail-fast: false
       matrix:
-        sdk: [10.0.x]
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet build LinqLite.slnx -warnaserror
+  pack:
+    needs: [build, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
@@ -43,19 +75,87 @@ jobs:
           path: artifacts/*.nupkg
           retention-days: 7
           if-no-files-found: error
-  test:
-    name: temporary-stub-not-a-test
-    needs: [channels]
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    steps:
-      - run: echo "Temporary LINQ-218 measurement commit, no test runs here"
-  demo-jit:
+  test-alloc:
     needs: [pack, channels]
     strategy:
       fail-fast: false
       matrix:
-        sdk: [10.0.x]
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        leg: ["0/2", "1/2"]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet build tests/Allocation -warnaserror
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard ${{ matrix.sdk }} tests/Allocation ${{ matrix.leg }} "$RUNNER_TEMP/shard"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: test-alloc-${{ matrix.sdk }}-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/shard/shard-*.json
+            ${{ runner.temp }}/shard/*.trx
+          retention-days: 7
+          if-no-files-found: error
+  test-shard:
+    needs: [pack, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        shard: ["0/6", "1/6", "2/6", "3/6", "4/6", "5/6"]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet build tests/Integration -warnaserror
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard ${{ matrix.sdk }} tests/Integration ${{ matrix.shard }} "$RUNNER_TEMP/shard"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: test-shard-${{ matrix.sdk }}-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/shard/shard-*.json
+            ${{ runner.temp }}/shard/*.trx
+          retention-days: 7
+          if-no-files-found: error
+  test:
+    needs: [test-alloc, test-shard, channels]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: test-*-${{ matrix.sdk }}-*
+          path: ${{ runner.temp }}/test-shards
+          merge-multiple: true
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-gate ${{ matrix.sdk }} "$RUNNER_TEMP/test-shards" Allocation Integration
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+  demo-jit:
+    needs: [test, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
@@ -80,12 +180,40 @@ jobs:
             ${{ runner.temp }}/demo-jit/*/manifest.json
           retention-days: 7
           if-no-files-found: error
-  demo-aot:
-    needs: [pack, channels]
+  oracle:
+    needs: [test, channels]
     strategy:
       fail-fast: false
       matrix:
-        sdk: [10.0.x]
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: scripts/oracle.sh
+        env:
+          ORACLE_OUT: ${{ runner.temp }}/oracle
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack oracle-jit on ${{ matrix.sdk }} "$RUNNER_TEMP/oracle" "$RUNNER_TEMP/oracle-art"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: oracle-${{ matrix.sdk }}
+          path: ${{ runner.temp }}/oracle-art/*
+          retention-days: 7
+          if-no-files-found: error
+  demo-aot:
+    needs: [test, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:
@@ -115,38 +243,8 @@ jobs:
             ${{ runner.temp }}/demo-aot/*/manifest.json
           retention-days: 7
           if-no-files-found: error
-  oracle:
-    if: false
-    needs: [channels]
-    strategy:
-      fail-fast: false
-      matrix:
-        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-26.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: nupkg-${{ matrix.sdk }}
-          path: artifacts
-      - run: scripts/oracle.sh
-        env:
-          ORACLE_OUT: ${{ runner.temp }}/oracle
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack oracle-jit on ${{ matrix.sdk }} "$RUNNER_TEMP/oracle" "$RUNNER_TEMP/oracle-art"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: oracle-${{ matrix.sdk }}
-          path: ${{ runner.temp }}/oracle-art/*
-          retention-days: 7
-          if-no-files-found: error
   oracle-aot-leg:
-    if: false
-    needs: [channels]
+    needs: [test, channels]
     strategy:
       fail-fast: false
       matrix:
@@ -175,20 +273,40 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   oracle-aot:
-    name: temporary-stub-not-oracle-aot
     needs: [oracle, oracle-aot-leg, channels]
     if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - run: echo "Temporary LINQ-218 measurement commit, no oracle runs here"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        continue-on-error: true
+        with:
+          pattern: oracle-${{ matrix.sdk }}
+          path: ${{ runner.temp }}/oracle-artifacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        continue-on-error: true
+        with:
+          pattern: oracle-aot-${{ matrix.sdk }}-*
+          path: ${{ runner.temp }}/oracle-artifacts
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-aot-gate ${{ matrix.sdk }} "$RUNNER_TEMP/oracle-artifacts"
+        env:
+          NEEDS: ${{ toJSON(needs) }}
   measure:
     needs: [test, demo-aot, demo-jit, channels]
     if: ${{ !cancelled() && needs.test.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
-        sdk: [10.0.x]
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -209,7 +327,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sdk: [10.0.x]
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         leg: ["0/6", "1/6", "2/6", "3/6", "4/6", "5/6"]
     runs-on: ubuntu-26.04
     timeout-minutes: 45
@@ -237,8 +355,62 @@ jobs:
           path: ${{ runner.temp }}/instr/leg-*.json
           retention-days: 7
           if-no-files-found: error
+  instr:
+    needs: [instr-leg, channels]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: instr-${{ matrix.sdk }}-*
+          path: ${{ runner.temp }}/instr-legs
+          merge-multiple: true
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-gate ${{ matrix.sdk }} "$RUNNER_TEMP/instr-legs"
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+  verdict:
+    needs: [measure, instr, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "Goal verdict ${{ matrix.sdk }}, generator on versus off, passed in JIT and in NativeAOT on allocation (measure) and on instructions (instr)." >> "$GITHUB_STEP_SUMMARY"
+  demo-aot-extra:
+    needs: [test, channels]
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        variant: [plain, arm64]
+    runs-on: ${{ matrix.variant == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-26.04' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: >-
+          docker build --progress=plain -f docker/demo-aot.Dockerfile
+          --build-arg CHANNEL=${{ matrix.sdk }} --target toolchain .
+      - run: scripts/demo-aot.sh ${{ matrix.sdk }} both demo-aot-${{ matrix.variant }}
+        env:
+          OPTIMIZATION: ${{ matrix.variant == 'arm64' && 'Size' || '' }}
   units-table:
-    if: false
     continue-on-error: true
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -246,8 +418,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: scripts/check-units-table.sh main release/10.0
   history:
-    if: false
-    needs: [channels, pack, test, demo-jit, demo-aot, oracle, oracle-aot-leg, oracle-aot, measure, instr-leg, units-table]
+    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, demo-jit, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, instr, instr-leg, verdict, demo-aot-extra, units-table]
+    if: always()
+    continue-on-error: true
+    permissions:
+      actions: write
+      contents: read
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     steps:
-      - run: 'true'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: scripts/prune-runs.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'pull_request' && '1' || '' }}
