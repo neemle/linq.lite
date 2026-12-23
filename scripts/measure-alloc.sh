@@ -4,9 +4,10 @@
 # demo-jit-<channel> of the producer jobs; the script builds nothing and first lets the tools project verify them
 # (demo-verify: channel, mode, commit, digests), which fails by name on any other artifact. Each demo reads one strict
 # window per scenario (the worst single call) with concurrent GC off (JIT: DOTNET_gcConcurrent=0 in
-# scripts/demo-jit.sh; NativeAOT: an emptied environment plus DOTNET_gcConcurrent=0, below, on the default binary);
-# the stage fails when a demo does not print that effective mode, and when the varying-capture info scenario, which
-# always allocates, reports no allocation in any of the four runs.
+# scripts/demo-jit.sh; NativeAOT: an emptied environment plus DOTNET_gcConcurrent=0, below, on the default binary). The
+# standard error of each of the four runs goes to a file of its own, and gcmode-check of the tools project fails the
+# stage unless each run printed that effective mode exactly once, naming every run that did not. The stage also fails
+# when the varying-capture info scenario, which always allocates, reports no allocation in any of the four runs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 channel=${1:?usage: measure-alloc.sh <channel> <dir>}
@@ -15,21 +16,21 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cut -d: -f1 samples/Demo/expected.txt > "$work/names"
 n=$(wc -l < "$work/names" | tr -d ' ')
-intended='gcmode concurrent=False server=False'
 dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-verify "$channel" "$dir" > "$work/verified"
 grep '^verified ' "$work/verified"
-DEMO_BIN="$dir/demo-jit-$channel" scripts/demo-jit.sh --measure > "$work/jit.out" 2> "$work/jit.err" || { cat "$work/jit.err" >&2; exit 1; }
+mkdir "$work/err"
+DEMO_ERR="$work/err" DEMO_BIN="$dir/demo-jit-$channel" scripts/demo-jit.sh --measure > "$work/jit.out" ||
+  { cat "$work"/err/jit-*.err >&2; exit 1; }
 for m in off on; do
-  env -i DOTNET_gcConcurrent=0 "$dir/demo-aot-$channel/$m/Demo" --measure >> "$work/aot.out" 2>> "$work/aot.err" || { cat "$work/aot.err" >&2; exit 1; }
+  env -i DOTNET_gcConcurrent=0 "$dir/demo-aot-$channel/$m/Demo" --measure \
+    >> "$work/aot.out" 2> "$work/err/aot-$m.err" ||
+    { cat "$work/err/aot-$m.err" >&2; echo "NativeAOT, generator $m: the demo run failed" >&2; exit 1; }
 done
+dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- gcmode-check "$work/err"
 for f in jit aot; do
+  cat "$work/err/$f-off.err" "$work/err/$f-on.err" > "$work/$f.err"
   grep -E '^(gcmode|context) ' "$work/$f.err" | sed "s/^/$f: /" >> "$work/context" || true
   grep -Ev '^(gcmode|context) ' "$work/$f.err" > "$work/$f.lines" || true
-  modes=$(grep '^gcmode ' "$work/$f.err" | paste -s -d'|' -)
-  [ "$modes" = "$intended|$intended" ] || {
-    echo "$f: expected the effective GC mode '$intended' once per demo run (off, on), got: $modes" >&2
-    exit 1
-  }
 done
 split() {
   [ "$(wc -l < "$work/$1.lines" | tr -d ' ')" -eq $((2 * n)) ] || { echo "$1: expected $((2 * n)) measure lines" >&2; exit 1; }

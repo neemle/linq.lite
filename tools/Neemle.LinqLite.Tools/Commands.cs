@@ -11,6 +11,7 @@ internal static class Commands
         new InstrLegCommand(),
         new DemoPackCommand(),
         new DemoVerifyCommand(),
+        new GcModeCheckCommand(),
         new InstrGateCommand(),
         new TestShardCommand(),
         new TestGateCommand(),
