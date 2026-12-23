@@ -81,4 +81,24 @@ public sealed class ConsumerReportTests
         process.WaitForExit();
         return text;
     }
+
+    // Review provenance: LINQ-349, FULL pass, round 1.
+    [Fact]
+    public void GlobalAnalyzerConfigEnablesTheReport()
+    {
+        const string program = """
+            using System;
+            using System.Linq;
+
+            Console.WriteLine(new[] { 1, 2, 3 }.Where(x => x > 1).Count());
+            """;
+
+        var result = ConsumerBuild.Run(program);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("\"ruleId\": \"LQL0001\"", result.ErrorLog,
+            StringComparison.Ordinal);
+        Assert.Contains("\"ruleId\": \"LQL0003\"", result.ErrorLog,
+            StringComparison.Ordinal);
+    }
 }
