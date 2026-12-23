@@ -16,7 +16,7 @@ public static class Emitter
 
     private const string ScopePrefix = "S";
 
-    private const string InterceptorClassName = "Interceptors";
+    internal const string InterceptorClassName = "Interceptors";
 
     internal const CsLanguageVersion Version = CsLanguageVersion.CSharp14;
 

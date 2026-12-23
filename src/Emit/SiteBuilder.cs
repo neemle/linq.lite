@@ -24,11 +24,16 @@ internal static class SiteBuilder
         ChainShape shape,
         IReadOnlyList<ChainPlan> sites)
     {
+        if (sites.Count > 0)
+        {
+            type = SlotStripes.Declare(type, shape.RootLevel.Carrier, shape.Parameters);
+        }
+
         for (var site = 0; site < sites.Count; site++)
         {
             if (!shape.IsGeneric)
             {
-                type = SlotStripes.AddTo(type, shape.RootLevel.Carrier, site.ToString());
+                type = SlotStripes.AddTo(type, shape.RootLevel.Carrier, site.ToString(), Wide(shape, site));
             }
 
             for (var stage = 0; stage < sites[site].Stages.Length; stage++)
@@ -53,8 +58,13 @@ internal static class SiteBuilder
             type = type.Generic(parameter);
         }
 
-        return SlotStripes.AddTo(type, shape.RootLevel.Carrier, string.Empty).End().Build().Types[0];
+        return SlotStripes.AddTo(type, shape.RootLevel.Carrier, string.Empty, Wide(shape, site))
+            .End().Build().Types[0];
     }
+
+    private static CsExpression Wide(ChainShape shape, int site) => NodeFactory.TypeReference(Cs.Generic(
+        shape.IsGeneric ? Emitter.InterceptorClassName + "." + SlotStripes.Wide : SlotStripes.Wide,
+        [.. shape.Parameters.Select(Cs.TypeParameter), Cs.Type(TagName + site)]));
 
     private static TypeBuilder<FileBuilder> AddStage(
         TypeBuilder<FileBuilder> type,
