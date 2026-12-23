@@ -26,17 +26,17 @@ internal static class ExpressionTreeContext
         SyntaxNode parent,
         SyntaxNode child,
         CancellationToken cancellationToken) => parent switch
-    {
-        AnonymousFunctionExpressionSyntax lambda =>
-            IsTree(model.GetTypeInfo(lambda, cancellationToken).ConvertedType),
-        JoinClauseSyntax join when child == join.InExpression => false,
-        FromClauseSyntax { Parent: QueryExpressionSyntax } => false,
-        OrderByClauseSyntax => false,
-        QueryClauseSyntax clause => MayTakeTree(Operator(model, clause, cancellationToken)),
-        SelectOrGroupClauseSyntax clause => MayTakeTree(Operator(model, clause, cancellationToken)),
-        OrderingSyntax ordering => MayTakeTree(model.GetSymbolInfo(ordering, cancellationToken).Symbol),
-        _ => false,
-    };
+        {
+            AnonymousFunctionExpressionSyntax lambda =>
+                IsTree(model.GetTypeInfo(lambda, cancellationToken).ConvertedType),
+            JoinClauseSyntax join when child == join.InExpression => false,
+            FromClauseSyntax { Parent: QueryExpressionSyntax } => false,
+            OrderByClauseSyntax => false,
+            QueryClauseSyntax clause => MayTakeTree(Operator(model, clause, cancellationToken)),
+            SelectOrGroupClauseSyntax clause => MayTakeTree(Operator(model, clause, cancellationToken)),
+            OrderingSyntax ordering => MayTakeTree(model.GetSymbolInfo(ordering, cancellationToken).Symbol),
+            _ => false,
+        };
 
     private static ISymbol? Operator(
         SemanticModel model,
