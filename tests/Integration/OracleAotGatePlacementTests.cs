@@ -26,6 +26,20 @@ public sealed class OracleAotGatePlacementTests : IDisposable
     }
 
     [Theory]
+    [InlineData("oracle")]
+    [InlineData("oracle-aot-leg")]
+    public void ANeedsObjectThatLacksANeededJobIsRefusedByName(string lacking)
+    {
+        var present = lacking == "oracle" ? "oracle-aot-leg" : "oracle";
+        var needs = $$$"""{"{{{present}}}":{"result":"success"},"channels":{"result":"success"}}""";
+
+        var (published, failure) = artifacts.Attempt(needs);
+
+        GateAssert.Names(failure, $"{lacking}: not in the needs results");
+        Assert.Empty(published);
+    }
+
+    [Theory]
     [InlineData(OracleArtifactFixture.JitOn)]
     [InlineData(OracleArtifactFixture.AotOff)]
     [InlineData(OracleArtifactFixture.AotOn)]

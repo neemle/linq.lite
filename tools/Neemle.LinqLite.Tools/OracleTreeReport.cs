@@ -11,7 +11,7 @@ internal static class OracleTreeReport
 {
     public static string Build(string channel, LoadedArtifact jit, LoadedArtifact aot)
     {
-        var title = $"generated tree, JIT on against NativeAOT on, channel {channel}";
+        var title = $"generated tree, JIT on against NativeAOT on, channel {channel.Safe()}";
         var left = Read(jit);
         var right = Read(aot);
         if (left.Index is null || right.Index is null)
@@ -40,9 +40,9 @@ internal static class OracleTreeReport
         var text = new StringBuilder($"{title}: {verdict}, {compared} files compared, ");
         text.Append($"{differing.Count} differ, {onlyJit.Count} only in JIT on, ");
         text.Append($"{onlyAot.Count} only in NativeAOT on\n");
-        differing.ForEach(p => text.Append($"  differs: {p}\n"));
-        onlyJit.ForEach(p => text.Append($"  only in JIT on: {p}\n"));
-        onlyAot.ForEach(p => text.Append($"  only in NativeAOT on: {p}\n"));
+        differing.ForEach(p => text.Append($"  differs: {p.Safe()}\n"));
+        onlyJit.ForEach(p => text.Append($"  only in JIT on: {p.Safe()}\n"));
+        onlyAot.ForEach(p => text.Append($"  only in NativeAOT on: {p.Safe()}\n"));
         return text.ToString();
     }
 
@@ -71,7 +71,7 @@ internal static class OracleTreeReport
         }
         catch (Exception failure) when (failure is JsonException or IOException or ToolFailure)
         {
-            return (null, $"the index is not readable ({failure.Message})");
+            return (null, $"the index is not readable ({failure.Message.Safe()})");
         }
     }
 }

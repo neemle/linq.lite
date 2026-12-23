@@ -135,6 +135,17 @@ public sealed class OraclePackFailureTests : IDisposable
     }
 
     [Fact]
+    public void AGeneratedFileThatCannotBeReadIsRefusedByName()
+    {
+        work.Prepared("on");
+        File.CreateSymbolicLink(Path.Join(work.Work, "on", "gen", "dangling.g.cs"), Path.Join(work.Root, "nowhere"));
+
+        var failure = Assert.Throws<ToolFailure>(() => work.Pack("oracle-jit", "on"));
+
+        GateAssert.Names(failure.Message, "the generated tree cannot be read");
+    }
+
+    [Fact]
     public void AMissingOracleProgramIsRefused()
     {
         work.Prepared("on");

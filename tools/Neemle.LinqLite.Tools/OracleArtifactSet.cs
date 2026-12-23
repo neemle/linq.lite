@@ -26,18 +26,19 @@ internal sealed record OracleArtifactSet(LoadedArtifact JitOn, LoadedArtifact Ao
     private static bool Accepted(LoadedArtifact artifact, string channel, string commit, List<string> problems)
     {
         var identity = artifact.Manifest.Identity;
-        var where = $"artifact {artifact.Name} ({artifact.Slot})";
+        var where = $"artifact {artifact.Name.Safe()} ({artifact.Slot.Safe()})";
         if (!OracleArtifacts.Slots.Contains(artifact.Slot))
         {
             problems.Add($"{where} is of an unknown kind and mode");
         }
         else if (identity.Channel != channel)
         {
-            problems.Add($"{where} is for channel {identity.Channel}, this gate is for channel {channel}");
+            var other = identity.Channel.Safe();
+            problems.Add($"{where} is for channel {other}, this gate is for channel {channel.Safe()}");
         }
         else if (identity.Commit != commit)
         {
-            problems.Add($"{where} is for commit {identity.Commit}, this gate is for commit {commit}");
+            problems.Add($"{where} is for commit {identity.Commit.Safe()}, this gate is for commit {commit.Safe()}");
         }
         else
         {
@@ -56,7 +57,7 @@ internal sealed record OracleArtifactSet(LoadedArtifact JitOn, LoadedArtifact Ao
         }
         else if (own.Count > 1)
         {
-            var names = string.Join(", ", own.Select(a => a.Name));
+            var names = string.Join(", ", own.Select(a => a.Name.Safe()));
             problems.Add($"the artifact of {slot} appears {own.Count} times ({names})");
         }
 

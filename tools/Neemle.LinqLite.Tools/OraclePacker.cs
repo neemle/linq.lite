@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -26,12 +27,12 @@ internal static partial class OraclePacker
         var modes = new[] { OracleArtifacts.Off, OracleArtifacts.On };
         if (!kinds.Contains(identity.Kind))
         {
-            throw new ToolFailure($"unknown kind {identity.Kind}, expected one of {string.Join(", ", kinds)}");
+            throw new ToolFailure($"unknown kind {identity.Kind.Safe()}, expected one of {string.Join(", ", kinds)}");
         }
 
         if (!modes.Contains(identity.Mode))
         {
-            throw new ToolFailure($"unknown mode {identity.Mode}, expected one of {string.Join(", ", modes)}");
+            throw new ToolFailure($"unknown mode {identity.Mode.Safe()}, expected one of {string.Join(", ", modes)}");
         }
 
         if (identity.Kind == OracleArtifacts.Jit && identity.Mode != OracleArtifacts.On)
@@ -49,7 +50,7 @@ internal static partial class OraclePacker
     {
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
         {
-            throw new ToolFailure($"the output folder {output} exists and is not empty, use a fresh folder");
+            throw new ToolFailure($"the output folder {output.Safe()} exists and is not empty, use a fresh folder");
         }
 
         Directory.CreateDirectory(output);
@@ -60,12 +61,12 @@ internal static partial class OraclePacker
         var source = SourcePath(identity, work, name);
         if (!File.Exists(source))
         {
-            throw new ToolFailure($"{name} is missing: expected at {source}");
+            throw new ToolFailure($"{name} is missing: expected at {source.Safe()}");
         }
 
         if (new FileInfo(source).Length == 0)
         {
-            throw new ToolFailure($"{name} is empty: {source}");
+            throw new ToolFailure($"{name} is empty: {source.Safe()}");
         }
 
         File.Copy(source, Path.Join(output, name));
@@ -82,7 +83,7 @@ internal static partial class OraclePacker
     {
         if (!File.Exists(program))
         {
-            throw new ToolFailure($"the oracle program is missing: {program}");
+            throw new ToolFailure($"the oracle program is missing: {program.Safe()}");
         }
 
         var gen = File.ReadAllText(Path.Join(work, OracleArtifacts.Gen));
@@ -115,7 +116,7 @@ internal static partial class OraclePacker
     private static List<ArtifactFile> Tree(string mode, string work, string output)
     {
         var directory = Path.Join(work, mode, "gen");
-        var index = Directory.Exists(directory) ? GeneratedTree.Index(directory) : [];
+        var index = Index(directory);
         if (index.Count == 0)
         {
             return [];
@@ -128,6 +129,18 @@ internal static partial class OraclePacker
             ArtifactDigest.Describe(output, OracleArtifacts.TreeZip),
             ArtifactDigest.Describe(output, OracleArtifacts.TreeIndex),
         ];
+    }
+
+    private static IReadOnlyList<ArtifactFile> Index(string directory)
+    {
+        try
+        {
+            return Directory.Exists(directory) ? GeneratedTree.Index(directory) : [];
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            throw new ToolFailure($"the generated tree cannot be read: {failure.Message.Safe()}");
+        }
     }
 
     [GeneratedRegex(@"^\S+ (off|on): .*IL2xxx_IL3xxx_warnings=([0-9]+)$")]

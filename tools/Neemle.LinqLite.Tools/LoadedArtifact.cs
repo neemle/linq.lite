@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -59,17 +60,19 @@ internal sealed record LoadedArtifact(string Folder, ArtifactManifest Manifest)
 
     private static LoadedArtifact Read(string folder)
     {
+        ArtifactManifest manifest;
         try
         {
-            var manifest = ManifestFiles.ReadAll<ArtifactManifest>(folder, OracleArtifacts.Manifest)[0];
-            var invalid = Invalid(manifest);
-            return invalid is null
-                ? new LoadedArtifact(folder, manifest)
-                : throw new ToolFailure($"the manifest in {folder} is not valid: {invalid}");
+            manifest = ManifestFiles.ReadAll<ArtifactManifest>(folder, OracleArtifacts.Manifest)[0];
         }
-        catch (JsonException failure)
+        catch (Exception failure) when (failure is JsonException or ToolFailure)
         {
-            throw new ToolFailure($"the manifest in {folder} is not readable: {failure.Message}");
+            throw new ToolFailure($"the manifest in {folder.Safe()} is not readable: {failure.Message.Safe()}");
         }
+
+        var invalid = Invalid(manifest);
+        return invalid is null
+            ? new LoadedArtifact(folder, manifest)
+            : throw new ToolFailure($"the manifest in {folder.Safe()} is not valid: {invalid}");
     }
 }

@@ -68,12 +68,12 @@ internal static class OracleGateChecks
 
     private static string Warnings(LoadedArtifact artifact)
     {
-        return artifact.Fact(OracleArtifacts.IlFact) ?? NotRecorded;
+        return (artifact.Fact(OracleArtifacts.IlFact) ?? NotRecorded).Safe();
     }
 
     private static string Listed(IEnumerable<(string Slot, string Value)> values)
     {
-        return string.Join("; ", values.Select(v => $"{v.Slot}: {v.Value}"));
+        return string.Join("; ", values.Select(v => $"{v.Slot.Safe()}: {v.Value.Safe()}"));
     }
 
     private static IEnumerable<string> Files(LoadedArtifact artifact)
@@ -95,21 +95,21 @@ internal static class OracleGateChecks
     {
         if (file.Path != Path.GetFileName(file.Path))
         {
-            return $"{file.Path} is not a plain file name";
+            return $"{file.Path.Safe()} is not a plain file name";
         }
 
         var path = artifact.PathOf(file.Path);
         if (!File.Exists(path))
         {
-            return $"{file.Path} is missing";
+            return $"{file.Path.Safe()} is missing";
         }
 
         if (new FileInfo(path).Length != file.Bytes || ArtifactDigest.Sha256(path) != file.Sha256)
         {
-            return $"{file.Path} was altered after it was packed (bytes or sha256 differ from the manifest)";
+            return $"{file.Path.Safe()} was altered after it was packed (bytes or sha256 differ from the manifest)";
         }
 
-        return file.Bytes == 0 ? $"{file.Path} is empty" : null;
+        return file.Bytes == 0 ? $"{file.Path.Safe()} is empty" : null;
     }
 
     private static IEnumerable<string> Compare(
@@ -130,15 +130,16 @@ internal static class OracleGateChecks
         var lb = File.ReadAllText(b).Split('\n');
         var size = Math.Max(la.Length, lb.Length);
         var at = Enumerable.Range(0, size).FirstOrDefault(i => Line(la, i) != Line(lb, i), -1);
-        var first = $"{title}: first differing record {Record(Line(la, at))}";
         yield return at < 0
             ? $"{title}: the bytes differ, the text does not"
-            : $"{first}\n  {leftName}: {Line(la, at)}\n  {rightName}: {Line(lb, at)}";
+            : Difference(title, (leftName, Line(la, at)), (rightName, Line(lb, at)));
     }
 
-    private static string Record(string line)
+    private static string Difference(string title, (string Name, string Text) left, (string Name, string Text) right)
     {
-        return line.Split('\t')[0];
+        var record = left.Text.Split('\t')[0].Safe();
+        var lines = $"\n  {left.Name}: {left.Text.Safe()}\n  {right.Name}: {right.Text.Safe()}";
+        return $"{title}: first differing record {record}{lines}";
     }
 
     private static string Line(string[] lines, int index)

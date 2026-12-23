@@ -23,7 +23,7 @@ internal sealed class OraclePackCommand(string? program = null) : ICommand
         var source = program ?? Path.Join(RepoRoot.Find(), "tests", "Oracle", "Out", "OracleProgram.cs");
         var identity = new ArtifactIdentity(args[0], args[2], args[1], commit);
         var manifest = OraclePacker.Pack(identity, args[3], args[4], source);
-        Console.WriteLine($"{identity.Slot} {identity.Channel}: {manifest.Files.Count} files packed");
+        Console.WriteLine($"{identity.Slot.Safe()} {identity.Channel.Safe()}: {manifest.Files.Count} files packed");
         foreach (var file in manifest.Files)
         {
             Console.WriteLine($"  {file.Path} {file.Bytes} bytes");

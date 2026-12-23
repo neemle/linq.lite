@@ -145,6 +145,20 @@ public sealed class OracleAotGateChecksTests : IDisposable
     }
 
     [Fact]
+    public void AFinalRecordWithoutANewlineCountsAsARecordOfTheGeneratorCount()
+    {
+        var unterminated = string.Join('\n', OracleArtifactFixture.Lines);
+        foreach (var slot in OracleArtifactFixture.Slots)
+        {
+            artifacts.Write(slot, "output.txt", unterminated);
+        }
+
+        var (_, failure) = artifacts.Attempt();
+
+        Assert.Null(failure);
+    }
+
+    [Fact]
     public void OneOutputWithFewerRecordsThanTheGeneratorPrintedIsNamed()
     {
         var shorter = string.Join('\n', OracleArtifactFixture.Lines.Take(OracleArtifactFixture.Lines.Count - 1)) + "\n";
@@ -164,8 +178,8 @@ public sealed class OracleAotGateChecksTests : IDisposable
         var (_, failure) = artifacts.Attempt();
 
         GateAssert.Names(failure, "NativeAOT on differs from JIT on: first differing record chain3");
-        GateAssert.Names(failure, "jit on: chain3\tresult3");
-        GateAssert.Names(failure, "aot on: chain3\tchanged");
+        GateAssert.Names(failure, "jit on: chain3\\tresult3");
+        GateAssert.Names(failure, "aot on: chain3\\tchanged");
         GateAssert.Names(failure, "NativeAOT on differs from NativeAOT off: first differing record chain3");
     }
 
@@ -177,7 +191,7 @@ public sealed class OracleAotGateChecksTests : IDisposable
         var (_, failure) = artifacts.Attempt();
 
         GateAssert.Names(failure, "NativeAOT on differs from NativeAOT off: first differing record chain2");
-        GateAssert.Names(failure, "aot off: chain2\tchanged");
+        GateAssert.Names(failure, "aot off: chain2\\tchanged");
         GateAssert.NamesNot(failure, "differs from JIT on");
     }
 

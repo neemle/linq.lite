@@ -83,6 +83,66 @@ public sealed class OracleCommandsTests : IDisposable
         GateAssert.Names(unset.Message, "GITHUB_SHA is not set");
     }
 
+    [Theory]
+    [InlineData("""{"oracle":{"result":"failure"},"oracle-aot-leg":{"result":"success"}}""", "oracle: failure")]
+    [InlineData("""{"oracle":{"result":"success"},"oracle-aot-leg":{"result":"skipped"}}""", "oracle-aot-leg: skipped")]
+    [InlineData("""{"oracle":{"result":"success"}}""", "oracle-aot-leg: not in the needs results")]
+    public void TheGateCommandHonoursTheNeedsEnvironmentVariable(string needs, string cause)
+    {
+        using var artifacts = new OracleArtifactFixture();
+        Environment.SetEnvironmentVariable("GITHUB_SHA", OracleArtifactFixture.Commit);
+        Environment.SetEnvironmentVariable("NEEDS", needs);
+        Environment.SetEnvironmentVariable("GITHUB_STEP_SUMMARY", null);
+
+        var failure = Assert.Throws<ToolFailure>(
+            () => new OracleAotGateCommand().Run([OracleArtifactFixture.Channel, artifacts.Root]));
+
+        GateAssert.Names(failure.Message, cause);
+    }
+
+    [Fact]
+    public void TheStepSummaryFileOfTheGateCommandCarriesNoInjectedCommand()
+    {
+        using var artifacts = new OracleArtifactFixture();
+        var summary = Path.Join(Directory.CreateTempSubdirectory("gate-summary-").FullName, "summary.md");
+        var tree = OracleArtifactFixture.TreeWith("x\n::add-mask::v.cs", "class C;");
+        artifacts.SetTree(OracleArtifactFixture.AotOn, tree);
+        Environment.SetEnvironmentVariable("GITHUB_SHA", OracleArtifactFixture.Commit);
+        Environment.SetEnvironmentVariable("NEEDS", OracleArtifactFixture.Healthy);
+        Environment.SetEnvironmentVariable("GITHUB_STEP_SUMMARY", summary);
+
+        var code = new OracleAotGateCommand().Run([OracleArtifactFixture.Channel, artifacts.Root]);
+
+        var text = File.ReadAllText(summary);
+        Assert.Equal(0, code);
+        var injected = text.Contains("\n::", StringComparison.Ordinal);
+        var reported = text.Contains("only in NativeAOT on", StringComparison.Ordinal);
+        Assert.False(injected, "an injected line in the step summary");
+        Assert.True(reported, "the report is in the summary");
+    }
+
+    [Fact]
+    public void TheChannelOfThePackLogLineCannotInjectACommand()
+    {
+        using var work = new OraclePackWork().Prepared("off", withTree: false);
+        Environment.SetEnvironmentVariable("GITHUB_SHA", "4444");
+        var written = new StringWriter();
+        var console = Console.Out;
+        Console.SetOut(written);
+        try
+        {
+            string[] args = ["oracle-aot", "off", "x\n::add-mask::v", work.Work, work.Out()];
+            new OraclePackCommand(work.ProgramPath).Run(args);
+        }
+        finally
+        {
+            Console.SetOut(console);
+        }
+
+        var injected = written.ToString().Contains("\n::", StringComparison.Ordinal);
+        Assert.False(injected, "an injected line in the pack log");
+    }
+
     public void Dispose()
     {
         foreach (var (name, value) in saved)
