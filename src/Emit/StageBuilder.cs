@@ -240,6 +240,8 @@ internal static class StageBuilder
         return Cs.Statement(Cs.Assign(target.Member(shape.Field(stage)), value));
     }
 
-    private static CsStatement NullCheck(string name) =>
-        Cs.Statement(Cs.Id("ArgumentNullException").Member("ThrowIfNull").Call(Cs.Id(name)));
+    // The throw is written out: ArgumentNullException.ThrowIfNull adds frames that System.Linq does not have.
+    private static CsStatement NullCheck(string name) => Cs.If(
+        Cs.Binary(CsOperator.Equal, Cs.Id(name), Cs.Literal(null)),
+        Cs.Body(ArgumentChecks.Throw(name)));
 }
