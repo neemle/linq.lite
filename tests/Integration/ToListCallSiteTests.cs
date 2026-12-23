@@ -33,14 +33,16 @@ public sealed class ToListCallSiteTests
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void RepeatedCallsOfOneCallSiteReturnIndependentListsThatKeepTheirContents(bool overList, int chain, int length)
+    public void RepeatedCallsOfOneCallSiteReturnIndependentListsThatKeepTheirContents(bool overList, int chain,
+        int length)
     {
         var source = ToListCallSitePrograms.Source(overList, length, string.Empty, Chains[chain], string.Empty);
 
         var classic = Harness.Classic(source);
         var generated = Parity.Intercepted(source);
 
-        var expected = string.Concat("distinct True", Environment.NewLine, "unchanged True", Environment.NewLine, "isolated True", Environment.NewLine);
+        var expected = string.Concat("distinct True", Environment.NewLine, "unchanged True", Environment.NewLine,
+            "isolated True", Environment.NewLine);
         Assert.Equal(expected, classic.Output);
         Assert.Equal(expected, generated.Output);
     }

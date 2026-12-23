@@ -64,9 +64,11 @@ public sealed class ToListTests
     [InlineData("a.Select(x => T.F(x)).ToList()")]
     public void ThrowingLambdaFailsTheSameWayAndAfterTheSameCalls(string chain)
     {
-        var source = ChainPrograms.Wrap(ChainPrograms.Array(5), "var l = " + chain.Replace("T.F(x)", "T.Boom(x)") + "; " + ToListPrograms.Print("l")).Replace(
+        var source = ChainPrograms.Wrap(ChainPrograms.Array(5),
+            "var l = " + chain.Replace("T.F(x)", "T.Boom(x)") + "; " + ToListPrograms.Print("l")).Replace(
             "public static int F(int x)",
-            "public static int Boom(int x) { Console.WriteLine(\"b\" + x); if (x == 3) throw new InvalidOperationException(\"boom\"); return x; }\n    public static int F(int x)");
+            "public static int Boom(int x) { Console.WriteLine(\"b\" + x); if (x == 3) throw new "
+                + "InvalidOperationException(\"boom\"); return x; }\n    public static int F(int x)");
 
         var result = Parity.Intercepted(source);
 
@@ -76,7 +78,9 @@ public sealed class ToListTests
     [Fact]
     public void SelectorThatRunsAnotherToListChainIsReentrant()
     {
-        var statement = "var l = a.Where(x => T.P(x)).Select(x => { var inner = a.Where(y => y <= x).Select(y => y * 2).ToList(); return inner.Count; }).ToList(); " + ToListPrograms.Print("l");
+        var statement =
+            "var l = a.Where(x => T.P(x)).Select(x => { var inner = a.Where(y => y <= x).Select(y => y * 2).ToList(); "
+                + "return inner.Count; }).ToList(); " + ToListPrograms.Print("l");
 
         var result = Parity.Intercepted(ChainPrograms.Wrap(ChainPrograms.Array(5), statement));
 
@@ -93,7 +97,9 @@ public sealed class ToListTests
         var generated = Harness.Run(source);
         var on = long.Parse(generated.Output.Trim());
 
-        TestContext.Current.TestOutputHelper?.WriteLine("a.Where(p).Select(f).ToList() over 100 elements, bytes per call: generator off " + off + ", generator on " + on);
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            "a.Where(p).Select(f).ToList() over 100 elements, bytes per call: generator off " + off + ", generator on "
+                + on);
         Assert.NotEmpty(generated.GeneratedSources);
         Assert.True(off > 0, "the measurement sees the result list");
         Assert.True(on <= off, "generator on allocates " + on + " bytes per call, generator off " + off);
@@ -102,7 +108,8 @@ public sealed class ToListTests
     [Fact]
     public void ToListDirectlyOnTheArrayStaysOnSystemLinqWithNoGeneratedSource()
     {
-        var result = Parity.Untouched(ChainPrograms.Wrap(ChainPrograms.Array(5), "var l = a.ToList(); " + ToListPrograms.Print("l")));
+        var result = Parity.Untouched(ChainPrograms.Wrap(ChainPrograms.Array(5),
+            "var l = a.ToList(); " + ToListPrograms.Print("l")));
 
         Assert.Null(result.Failure);
         Assert.Empty(result.GeneratedSources);

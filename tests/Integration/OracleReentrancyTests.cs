@@ -103,9 +103,11 @@ public sealed class OracleReentrancyTests
             + "Where0(5) Select1(5) Where0(0) Where0(7) Select1(7) Where0(-2) Where0(3) Select1(3)",
             OracleRecords.Off["Twice.Array.Where.Select.ToList.n5"]);
         var records = OracleRecords.Off.Where(pair => pair.Key.StartsWith("Recursive.", StringComparison.Ordinal)
-            && pair.Key.Contains("ToList", StringComparison.Ordinal) && pair.Key.EndsWith(".n5", StringComparison.Ordinal));
+            && pair.Key.Contains("ToList", StringComparison.Ordinal)
+            && pair.Key.EndsWith(".n5", StringComparison.Ordinal));
         Assert.All(records, pair => Assert.Equal(3, pair.Value.Split('\t')[1].Split('|').Length));
-        Assert.All(records, pair => Assert.Equal(pair.Value.Split('\t')[1].Split('|')[0], pair.Value.Split('\t')[1].Split('|')[2]));
+        Assert.All(records, pair => Assert.Equal(pair.Value.Split('\t')[1].Split('|')[0],
+            pair.Value.Split('\t')[1].Split('|')[2]));
     }
 
     [Fact]

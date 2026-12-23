@@ -192,55 +192,70 @@ public sealed class SegmentedToListTests
                 length,
                 kept);
             names.Add(name);
-            rows.Add(Row(index++, reference, list, generic, length, kept));
+            rows.Add(Row(index++, reference, (list, generic, length), kept));
         }
 
         return (SegmentedRowProcesses.Program(names, rows), index);
     }
 
-    private static string Row(int index, bool reference, bool list, bool generic, int length, string kept)
+    private static string Row(int index, bool reference, (bool List, bool Generic, int Length) shape, string kept)
     {
-        var limit = kept switch
-        {
-            "none" => 0,
-            "few" => Math.Min(3, length),
-            "half" => length / 2,
-            _ => length,
-        };
         var (g, l) = ("G" + index, "L" + index);
         var kind = reference ? "sealed class " : "struct ";
-        var root = (string type) => list ? "List<" + type + ">" : type + "[]";
-        var made = (string type) => list
-            ? "new List<" + type + ">(Make" + type + "(" + length + "))"
-            : "Make" + type + "(" + length + ")";
-        var maker = (string type) => "    static " + type + "[] Make" + type + "(int length) =>\n"
-            + "        Fill(new " + type + "[length], i => new " + type + " { V = i });\n";
-        var open = generic ? "<T>" : string.Empty;
-        var item = (string type) => generic ? "T" : type;
-        var call = (string name, string type) => name + (generic ? "<" + type + ">" : string.Empty);
-        var empty = (string type) => list ? "new List<" + type + ">()" : "new " + type + "[0]";
         return kind + g + " { public int V; }\n" + kind + l + " { public int V; }\n\n"
             + "static class Row" + index + "\n{\n"
-            + maker(g) + maker(l)
+            + Maker(g) + Maker(l)
             + "    static T[] Fill<T>(T[] items, Func<int, T> make)\n    {\n"
             + "        for (var i = 0; i < items.Length; i++) items[i] = make(i);\n"
             + "        return items;\n    }\n\n"
-            + "    static List<" + item(g) + "> Gen" + open + "(" + root(item(g)) + " items, Func<" + item(g)
-            + ", bool> p) => items.Where(p).ToList();\n"
-            + "    static List<" + item(l) + "> Lin" + open + "(" + root(item(l)) + " items, Func<" + item(l)
-            + ", bool> p) =>\n        Enumerable.ToList(Enumerable.Where(items, p));\n\n"
-            + "    public static void Run(string name, bool print)\n    {\n"
-            + "        var generated = " + made(g) + ";\n"
-            + "        var linq = " + made(l) + ";\n"
+            + Header("Gen", g, shape) + " items.Where(p).ToList();\n"
+            + Header("Lin", l, shape) + "\n        Enumerable.ToList(Enumerable.Where(items, p));\n\n"
+            + Measured(g, l, shape, Limit(kept, shape.Length))
+            + "}\n";
+    }
+
+    private static int Limit(string kept, int length) => kept switch
+    {
+        "none" => 0,
+        "few" => Math.Min(3, length),
+        "half" => length / 2,
+        _ => length,
+    };
+
+    private static string Maker(string type) => "    static " + type + "[] Make" + type + "(int length) =>\n"
+        + "        Fill(new " + type + "[length], i => new " + type + " { V = i });\n";
+
+    private static string Header(string method, string type, (bool List, bool Generic, int Length) shape)
+    {
+        var item = shape.Generic ? "T" : type;
+        var root = shape.List ? "List<" + item + ">" : item + "[]";
+        var open = shape.Generic ? "<T>" : string.Empty;
+        return "    static List<" + item + "> " + method + open + "(" + root + " items, Func<" + item
+            + ", bool> p) =>";
+    }
+
+    private static string Made(string type, (bool List, bool Generic, int Length) shape) => shape.List
+        ? "new List<" + type + ">(Make" + type + "(" + shape.Length + "))"
+        : "Make" + type + "(" + shape.Length + ")";
+
+    private static string Measured(string g, string l, (bool List, bool Generic, int Length) shape, int limit)
+    {
+        var gen = shape.Generic ? "Gen<" + g + ">" : "Gen";
+        var lin = shape.Generic ? "Lin<" + l + ">" : "Lin";
+        return "    public static void Run(string name, bool print)\n    {\n"
+            + "        var generated = " + Made(g, shape) + ";\n"
+            + "        var linq = " + Made(l, shape) + ";\n"
             + "        Func<" + g + ", bool> pg = x => x.V < " + limit + ";\n"
             + "        Func<" + l + ", bool> pl = x => x.V < " + limit + ";\n"
-            + "        _ = " + call("Gen", g) + "(" + empty(g) + ", pg);\n"
-            + "        _ = " + call("Lin", l) + "(" + empty(l) + ", pl);\n"
-            + "        var first = Cost.Of(() => _ = " + call("Gen", g) + "(generated, pg));\n"
-            + "        var firstLinq = Cost.Of(() => _ = " + call("Lin", l) + "(linq, pl));\n"
-            + "        var again = Cost.Of(() => _ = " + call("Gen", g) + "(generated, pg));\n"
-            + "        var againLinq = Cost.Of(() => _ = " + call("Lin", l) + "(linq, pl));\n"
+            + "        _ = " + gen + "(" + Empty(g, shape.List) + ", pg);\n"
+            + "        _ = " + lin + "(" + Empty(l, shape.List) + ", pl);\n"
+            + "        var first = Cost.Of(() => _ = " + gen + "(generated, pg));\n"
+            + "        var firstLinq = Cost.Of(() => _ = " + lin + "(linq, pl));\n"
+            + "        var again = Cost.Of(() => _ = " + gen + "(generated, pg));\n"
+            + "        var againLinq = Cost.Of(() => _ = " + lin + "(linq, pl));\n"
             + "        if (print) Console.WriteLine(string.Join('|', name, first, firstLinq, again, againLinq));\n"
-            + "    }\n}\n";
+            + "    }\n";
     }
+
+    private static string Empty(string type, bool list) => list ? "new List<" + type + ">()" : "new " + type + "[0]";
 }

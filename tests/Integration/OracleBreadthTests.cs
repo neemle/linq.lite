@@ -28,7 +28,8 @@ public sealed class OracleBreadthTests
         IEnumerable<string> sequences = [string.Empty];
         for (var position = 0; position < length; position++)
         {
-            sequences = sequences.SelectMany(prefix => new[] { "Where", "Select" }.Select(op => prefix.Length == 0 ? op : prefix + "." + op)).ToList();
+            sequences = sequences.SelectMany(prefix => new[] { "Where",
+                "Select" }.Select(op => prefix.Length == 0 ? op : prefix + "." + op)).ToList();
         }
 
         return sequences;
@@ -118,7 +119,8 @@ public sealed class OracleBreadthTests
             var chains = (listOnly ? 1 : 2) * Terminals.Count(other => Method(other) == Method(terminal));
             var line = "LinkOutsideUnitTable " + Method(terminal) + " " + Method(terminal) + " " + chains;
             Assert.Contains(line, Program.Refusals);
-            Assert.Equal(RefusalReason.LinkOutsideUnitTable, UnitTable.Fold(RootKind.List, [], Enum.Parse<TerminalKind>(terminal)).Refusal);
+            Assert.Equal(RefusalReason.LinkOutsideUnitTable,
+                UnitTable.Fold(RootKind.List, [], Enum.Parse<TerminalKind>(terminal)).Refusal);
         }
     }
 

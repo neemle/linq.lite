@@ -8,9 +8,11 @@ namespace LinqLite.Generator;
 
 internal static class LinkLocation
 {
-    public static EmitLocation? Of(SemanticModel model, InvocationExpressionSyntax call, CancellationToken cancellationToken)
+    public static EmitLocation? Of(SemanticModel model, InvocationExpressionSyntax call,
+        CancellationToken cancellationToken)
     {
         var location = model.GetInterceptableLocation(call, cancellationToken);
-        return location is null ? null : new EmitLocation(location.Version, location.Data, location.GetDisplayLocation());
+        return location is null ? null : new EmitLocation(location.Version, location.Data,
+            location.GetDisplayLocation());
     }
 }

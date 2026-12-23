@@ -56,22 +56,28 @@ internal static class OracleTreeReport
         try
         {
             var read = ManifestFiles.ReadAll<ArtifactFile[]>(artifact.Folder, OracleArtifacts.TreeIndex);
-            if (read.Count != 1)
-            {
-                return (null, "the index file is missing");
-            }
-
-            if (read[0].Any(f => f is null || f.Path is null || f.Sha256 is null))
-            {
-                return (null, "the index holds an entry without a path or without a digest");
-            }
-
-            var unique = read[0].Select(f => f.Path).Distinct().Count() == read[0].Length;
-            return unique ? (read[0], "") : (null, "the index lists a path twice");
+            var problem = Problem(read);
+            return problem is null ? (read[0], "") : (null, problem);
         }
         catch (Exception failure) when (failure is JsonException or IOException or ToolFailure)
         {
             return (null, $"the index is not readable ({failure.Message.Safe()})");
         }
+    }
+
+    private static string? Problem(IReadOnlyList<ArtifactFile[]> read)
+    {
+        if (read.Count != 1)
+        {
+            return "the index file is missing";
+        }
+
+        if (read[0].Any(f => f is null || f.Path is null || f.Sha256 is null))
+        {
+            return "the index holds an entry without a path or without a digest";
+        }
+
+        var unique = read[0].Select(f => f.Path).Distinct().Count() == read[0].Length;
+        return unique ? null : "the index lists a path twice";
     }
 }

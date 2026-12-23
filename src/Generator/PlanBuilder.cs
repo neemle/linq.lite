@@ -5,6 +5,7 @@ using System.Threading;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace LinqLite.Generator;
 
@@ -27,33 +28,12 @@ internal static class PlanBuilder
 
         var types = new List<ITypeSymbol> { root.Element };
         var stages = ImmutableArray.CreateBuilder<Stage>();
-        var element = TypeFormat.Text(root.Element);
         for (var index = 0; index < walk.Links.Length - 1; index++)
         {
-            var name = LinkName.Of(walk.Links[index]);
-            var call = LinqCall.Bind(model.GetSymbolInfo(walk.Links[index], cancellationToken).Symbol as IMethodSymbol);
-            if (call?.Operator is not { } op)
+            if (AddStage(model, walk.Links[index], types, stages, cancellationToken) is { } stopped)
             {
-                return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
+                return stopped;
             }
-
-            if (LinkLocation.Of(model, walk.Links[index], cancellationToken) is not { } location)
-            {
-                return PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
-            }
-
-            var input = call.Method.TypeArguments[0];
-            var result = call.Method.TypeArguments.Length == 1 ? input : call.Method.TypeArguments[1];
-            if (TypeFormat.Text(input) != element)
-            {
-                return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
-            }
-
-            types.Add(call.Method.Parameters[0].Type);
-            types.Add(result);
-            element = TypeFormat.Text(result);
-            var argument = TypeFormat.Text(call.Method.Parameters[0].Type);
-            stages.Add(new Stage(op, call.Argument, argument, element, location));
         }
 
         var terminal = Terminal(model, walk, types, cancellationToken, out var refusal);
@@ -75,19 +55,74 @@ internal static class PlanBuilder
         Terminal terminal,
         CancellationToken cancellationToken)
     {
-        var parameters = TypeParameterReader.Read(types);
-        if (parameters is null || !TypeSupport.CanBeWritten(types, !parameters.Value.IsEmpty, model.Compilation)
-            || !CanWriteClosedAccumulator(model, walk, terminal.Kind, stages, cancellationToken))
+        var plan = Plan(root, stages, terminal, types, model.Compilation);
+        return plan is not null && CanWriteClosedAccumulator(model, walk, terminal.Kind, stages, cancellationToken)
+            ? Checked(model, walk, plan, cancellationToken)
+            : PlanAttempt.Refuse(RefusalReason.TypeNotNameable, string.Empty);
+    }
+
+    private static PlanAttempt? AddStage(
+        SemanticModel model,
+        InvocationExpressionSyntax link,
+        List<ITypeSymbol> types,
+        ImmutableArray<Stage>.Builder stages,
+        CancellationToken cancellationToken)
+    {
+        var name = LinkName.Of(link);
+        var call = LinqCall.Bind(model.GetSymbolInfo(link, cancellationToken).Symbol as IMethodSymbol);
+        if (call?.Operator is not { } op)
         {
-            return PlanAttempt.Refuse(RefusalReason.TypeNotNameable, string.Empty);
+            return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
         }
 
-        var plan = new ChainPlan(
+        if (LinkLocation.Of(model, link, cancellationToken) is not { } location)
+        {
+            return PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
+        }
+
+        var input = call.Method.TypeArguments[0];
+        var result = call.Method.TypeArguments.Length == 1 ? input : call.Method.TypeArguments[1];
+        var element = stages.Count == 0 ? TypeFormat.Text(types[0]) : stages[stages.Count - 1].ResultElementType;
+        if (TypeFormat.Text(input) != element)
+        {
+            return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
+        }
+
+        var argument = call.Method.Parameters[0].Type;
+        types.Add(argument);
+        types.Add(result);
+        var written = TypeFormat.Text(argument);
+        stages.Add(new Stage(op, call.Argument, written, TypeFormat.Text(result), location));
+        return null;
+    }
+
+    private static ChainPlan? Plan(
+        PlanRoot root,
+        ImmutableArray<Stage> stages,
+        Terminal terminal,
+        List<ITypeSymbol> types,
+        Compilation compilation)
+    {
+        var parameters = TypeParameterReader.Read(types);
+        if (parameters is null || !TypeSupport.CanBeWritten(types, !parameters.Value.IsEmpty, compilation))
+        {
+            return null;
+        }
+
+        return new ChainPlan(
             root.Kind,
             TypeFormat.Text(root.Element),
             new EquatableArray<Stage>(stages),
             terminal,
             new EquatableArray<TypeParameter>(parameters.Value));
+    }
+
+    private static PlanAttempt Checked(
+        SemanticModel model,
+        ChainWalk walk,
+        ChainPlan plan,
+        CancellationToken cancellationToken)
+    {
         var check = Emitter.Check(plan);
         return check.Accepted
             ? OutsideTree(model, walk, plan, cancellationToken)
@@ -173,15 +208,24 @@ internal static class PlanBuilder
             return null;
         }
 
-        var source = bound is not null && TerminalForms.SpellsSource(kind) ? bound : null;
-        if (source is not null)
+        var source = SpelledSource(call.Method, kind, bound, types);
+        return new Terminal(kind, TypeFormat.Text(call.Method.ReturnType), location, Arguments(call.Method), source);
+    }
+
+    private static string? SpelledSource(
+        IMethodSymbol method,
+        TerminalKind kind,
+        ITypeSymbol? bound,
+        List<ITypeSymbol> types)
+    {
+        if (bound is null || !TerminalForms.SpellsSource(kind))
         {
-            types.Add(source);
-            types.AddRange(call.Method.TypeArguments.Skip(1));
+            return null;
         }
 
-        var written = source is null ? null : TypeFormat.Text(source);
-        return new Terminal(kind, TypeFormat.Text(call.Method.ReturnType), location, Arguments(call.Method), written);
+        types.Add(bound);
+        types.AddRange(method.TypeArguments.Skip(1));
+        return TypeFormat.Text(bound);
     }
 
     private static bool Fits(Compilation compilation, TerminalKind kind, ITypeSymbol? bound, ITypeSymbol last)

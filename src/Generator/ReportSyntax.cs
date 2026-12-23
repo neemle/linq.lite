@@ -8,8 +8,10 @@ internal static class ReportSyntax
 {
     public const string QueryName = "query";
 
-    public static bool IsEnumerableCall(SemanticModel model, InvocationExpressionSyntax call, CancellationToken cancellationToken) =>
-        model.GetSymbolInfo(call, cancellationToken).Symbol is IMethodSymbol method && LinqCall.IsEnumerable(method.ContainingType);
+    public static bool IsEnumerableCall(SemanticModel model, InvocationExpressionSyntax call,
+        CancellationToken cancellationToken) =>
+        model.GetSymbolInfo(call, cancellationToken).Symbol is IMethodSymbol method
+            && LinqCall.IsEnumerable(method.ContainingType);
 
     public static ExpressionSyntax Unparenthesized(ExpressionSyntax expression)
     {
@@ -21,7 +23,8 @@ internal static class ReportSyntax
         return expression;
     }
 
-    public static bool IsReceiverOfEnumerableCall(SemanticModel model, ExpressionSyntax expression, CancellationToken cancellationToken) =>
+    public static bool IsReceiverOfEnumerableCall(SemanticModel model, ExpressionSyntax expression,
+        CancellationToken cancellationToken) =>
         ChainWalk.ConsumerOf(expression) is { } consumer && IsEnumerableCall(model, consumer, cancellationToken);
 
     public static bool IsQuery(ExpressionSyntax expression) => Unparenthesized(expression) is QueryExpressionSyntax;

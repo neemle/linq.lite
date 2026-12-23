@@ -75,7 +75,8 @@ public sealed class EmptyArrayTerminalAnswerTests
         foreach (var element in new[] { "Ints", "Texts", "Pairs" })
         {
             calls.Append("Trace.Show(\"" + element + " " + label + "\", () => G.M" + index + "(" + element + ".Empty, "
-                + element + ".Same, " + element + ".Any, " + element + "." + predicate + ", " + element + ".Value));\n");
+                + element + ".Same, " + element + ".Any, " + element + "." + predicate + ", " + element
+                + ".Value));\n");
         }
     }
 

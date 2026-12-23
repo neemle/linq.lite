@@ -33,23 +33,19 @@ internal static class TypeSupport
     private static bool Is(AttributeData attribute, string name) =>
         attribute.AttributeClass?.ToDisplayString() == name;
 
-    private static bool CanBeNamed(ITypeSymbol type, Compilation compilation)
+    private static bool CanBeNamed(ITypeSymbol type, Compilation compilation) => type switch
     {
-        switch (type)
-        {
-            case IArrayTypeSymbol array:
-                return CanBeNamed(array.ElementType, compilation);
-            case ITypeParameterSymbol:
-                return true;
-            case INamedTypeSymbol named:
-                return !named.IsAnonymousType
-                    && !named.IsFileLocal
-                    && named.TypeKind is not (TypeKind.Error or TypeKind.Dynamic)
-                    && compilation.IsSymbolAccessibleWithin(named.OriginalDefinition, compilation.Assembly)
-                    && named.TypeArguments.All(argument => CanBeNamed(argument, compilation))
-                    && (named.ContainingType is null || CanBeNamed(named.ContainingType, compilation));
-            default:
-                return false;
-        }
-    }
+        IArrayTypeSymbol array => CanBeNamed(array.ElementType, compilation),
+        ITypeParameterSymbol => true,
+        INamedTypeSymbol named => CanNamedBeNamed(named, compilation),
+        _ => false,
+    };
+
+    private static bool CanNamedBeNamed(INamedTypeSymbol named, Compilation compilation) =>
+        !named.IsAnonymousType
+        && !named.IsFileLocal
+        && named.TypeKind is not (TypeKind.Error or TypeKind.Dynamic)
+        && compilation.IsSymbolAccessibleWithin(named.OriginalDefinition, compilation.Assembly)
+        && named.TypeArguments.All(argument => CanBeNamed(argument, compilation))
+        && (named.ContainingType is null || CanBeNamed(named.ContainingType, compilation));
 }

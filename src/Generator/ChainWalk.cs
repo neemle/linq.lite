@@ -61,7 +61,8 @@ internal sealed class ChainWalk
         SemanticModel model,
         InvocationExpressionSyntax call,
         CancellationToken cancellationToken) =>
-        call.Expression is MemberBindingExpressionSyntax or MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression }
+        call.Expression is MemberBindingExpressionSyntax
+            or MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression }
         && Operators.TryGetValue(LinkName.Of(call), out var argument)
         && (argument == ArgumentKind.Delegate || ReportSyntax.IsEnumerableCall(model, call, cancellationToken));
 

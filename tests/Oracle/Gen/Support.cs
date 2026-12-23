@@ -145,9 +145,11 @@ internal static class Support
                 + (Snapshot(source) == before ? string.Empty : "!source-changed");
 
             public static string Failure(Exception e) =>
-                "!" + e.GetType().FullName + (e is ArgumentException { ParamName: { } name } ? "(" + name + ")" : string.Empty);
+                "!" + e.GetType().FullName
+                    + (e is ArgumentException { ParamName: { } name } ? "(" + name + ")" : string.Empty);
 
-            public static string Record(string id, string outcome) => id + "\t" + outcome + "\t" + string.Join(" ", Calls);
+            public static string Record(string id, string outcome) =>
+                id + "\t" + outcome + "\t" + string.Join(" ", Calls);
 
         """;
 

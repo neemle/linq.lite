@@ -167,9 +167,7 @@ public sealed class EmissionRowsTests
 
     private static ChainPlan Break(ChainPlan plan, EmissionRequirement flag) => flag switch
     {
-        EmissionRequirement.PredicateArgument or EmissionRequirement.IndexArgument
-            or EmissionRequirement.ValueArgument or EmissionRequirement.FormArguments =>
-            plan with { Terminal = plan.Terminal with { Arguments = [] } },
+        _ when NeedsArguments(flag) => plan with { Terminal = plan.Terminal with { Arguments = [] } },
         EmissionRequirement.ClosedThroughInterface => plan with
         {
             TypeParameters = [new TypeParameter("TOpen")],
@@ -182,6 +180,10 @@ public sealed class EmissionRowsTests
             plan with { Terminal = plan.Terminal with { ResultType = "long" } },
         _ => throw new ArgumentOutOfRangeException(nameof(flag), flag, "no way to break this requirement"),
     };
+
+    private static bool NeedsArguments(EmissionRequirement flag) =>
+        flag is EmissionRequirement.PredicateArgument or EmissionRequirement.IndexArgument
+            or EmissionRequirement.ValueArgument or EmissionRequirement.FormArguments;
 
     private static ChainPlan WithLastElement(ChainPlan plan, string element)
     {

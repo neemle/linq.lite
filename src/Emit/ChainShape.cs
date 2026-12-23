@@ -163,10 +163,11 @@ internal sealed class ChainShape
 
     public string TerminalMethod => Plan.Terminal.Kind.ToString() + TerminalIndex;
 
-    public string Accumulator =>
-        char.ToLowerInvariant(Plan.Terminal.Kind.ToString()[0]) + Plan.Terminal.Kind.ToString()[1..];
+    public string Accumulator => char.ToLowerInvariant(Plan.Terminal.Kind.ToString()[0])
+        + Plan.Terminal.Kind.ToString()[1..];
 
-    public string ArgumentName(int stage) => Plan.Stages[stage].Operator == OperatorKind.Where ? "predicate" : "selector";
+    public string ArgumentName(int stage) => Plan.Stages[stage].Operator == OperatorKind.Where ? "predicate"
+        : "selector";
 
     private FormSignature TerminalSignature => FormSignatures.Of(TerminalForms.Argument(Plan.Terminal.Kind));
 

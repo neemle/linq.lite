@@ -38,7 +38,15 @@ internal static class ReachedBranches
         {
             branches.Add(Branches.NullSource(chain.Root, chain.Operators[0]));
         }
-        else if (Branches.Nulled(chain.Entry, chain.Terminal) is { } argument && chain.Fold.State is { } held)
+        else
+        {
+            AddTableNull(branches, chain);
+        }
+    }
+
+    private static void AddTableNull(HashSet<string> branches, ChainSpec chain)
+    {
+        if (Branches.Nulled(chain.Entry, chain.Terminal) is { } argument && chain.Fold.State is { } held)
         {
             branches.Add(Branches.TableNullTerminal(held, chain.Terminal, argument));
         }

@@ -14,7 +14,8 @@ public sealed class EmitSourceHygieneTests
     [InlineData("Microsoft.CodeAnalysis")]
     public void EmitSourcesNeverMention(string forbidden)
     {
-        Assert.DoesNotContain(EmitFiles(), path => File.ReadAllText(path).Contains(forbidden, StringComparison.Ordinal));
+        Assert.DoesNotContain(EmitFiles(), path => File.ReadAllText(path).Contains(forbidden,
+            StringComparison.Ordinal));
     }
 
     [Fact]
@@ -32,7 +33,8 @@ public sealed class EmitSourceHygieneTests
     {
         foreach (var path in EmitFiles())
         {
-            var comments = File.ReadAllLines(path).Where(line => line.TrimStart().StartsWith("//", StringComparison.Ordinal)).ToList();
+            var comments = File.ReadAllLines(path)
+                .Where(line => line.TrimStart().StartsWith("//", StringComparison.Ordinal)).ToList();
 
             Assert.True(comments.Count <= 1, path);
         }

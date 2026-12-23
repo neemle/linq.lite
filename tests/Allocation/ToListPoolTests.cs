@@ -91,7 +91,8 @@ public sealed class ToListPoolTests
         var generated = Harness.Run(ThrowingProgram);
         var on = long.Parse(generated.Output.Trim());
 
-        TestContext.Current.TestOutputHelper?.WriteLine("throwing a.Where(p).Select(f).ToList() over 1000 elements, bytes per call with the generator on: " + on);
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            "throwing a.Where(p).Select(f).ToList() over 1000 elements, bytes per call with the generator on: " + on);
         Assert.NotEmpty(generated.GeneratedSources);
         Assert.True(on <= 4096, "generator on allocates " + on + " bytes per throwing call");
     }

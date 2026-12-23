@@ -68,11 +68,15 @@ public sealed class OracleOutcomeTests
         "nullSource" => "!System.ArgumentNullException(source)",
         "nullPredicate" when row.Operators.Contains("Where") => "!System.ArgumentNullException(predicate)",
         "nullSelector" when row.Operators.Contains("Select") => "!System.ArgumentNullException(selector)",
-        "nullTerminal" when TakesPredicate(row) => "!System.ArgumentNullException(predicate)",
-        "nullTerminal" when Folds(row) => "!System.ArgumentNullException(func)",
+        "nullTerminal" => NullTerminal(row),
         "nullResult" when row.Terminal == "AggregateSelector" => "!System.ArgumentNullException(resultSelector)",
         _ => string.Empty,
     };
+
+    private static string NullTerminal(Row row) =>
+        TakesPredicate(row) ? "!System.ArgumentNullException(predicate)"
+        : Folds(row) ? "!System.ArgumentNullException(func)"
+        : string.Empty;
 
     private static bool TakesPredicate(Row row) => row.Terminal.EndsWith("Predicate", StringComparison.Ordinal);
 

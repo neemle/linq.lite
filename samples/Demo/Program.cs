@@ -21,27 +21,33 @@ Scenario[] scenarios =
 [
     new("where-select-count", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Count()),
     new("where-select-sum", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Sum()),
-    new("where-where-select-count", Gate.Zero, () => data.Where(x => x > 1).Where(x => x < 6).Select(x => x + 1).Count()),
+    new("where-where-select-count", Gate.Zero, () => data
+        .Where(x => x > 1).Where(x => x < 6).Select(x => x + 1).Count()),
     new("select-select-sum", Gate.Zero, () => data.Select(x => x + 1).Select(x => x * 3).Sum()),
     new("where-select-tolist", Gate.NoMore, Items: () => data.Where(x => x > 2).Select(x => x * 2).ToList()),
     new("closure-cached-where-select-sum", Gate.Info, () => data.Where(x => x > limit).Select(x => x - limit).Sum()),
-    new("varying-capture-where-select-sum", Gate.Info, () => { var bound = 2 + (step++ & 1); return data.Where(x => x > bound).Select(x => x - bound).Sum(); }),
+    new("varying-capture-where-select-sum", Gate.Info, () => { var bound = 2 + (step++ & 1); return data
+        .Where(x => x > bound).Select(x => x - bound).Sum(); }),
     new("empty-where-select-count", Gate.Zero, () => none.Where(x => x > 0).Select(x => x).Count()),
     new("empty-where-select-sum", Gate.Zero, () => none.Where(x => x > 0).Select(x => x).Sum()),
     new("empty-where-select-tolist", Gate.NoMore, Items: () => none.Where(x => x > 0).Select(x => x).ToList()),
     new("one-where-select-count", Gate.Zero, () => one.Where(x => x > 2).Select(x => x * 2).Count()),
     new("one-where-select-sum", Gate.Zero, () => one.Where(x => x > 2).Select(x => x * 2).Sum()),
-    new("one-where-select-tolist", Gate.NoMore, Items: () => one.Where(x => x > 2).Select(x => x * 2).ToList(), Capacity: false),
+    new("one-where-select-tolist", Gate.NoMore, Items: () => one.Where(x => x > 2).Select(x => x * 2).ToList(),
+        Capacity: false),
     new("hundred-where-select-count", Gate.Zero, () => hundred.Where(x => x > 2).Select(x => x * 2).Count()),
     new("hundred-where-select-sum", Gate.Zero, () => hundred.Where(x => x > 2).Select(x => x * 2).Sum()),
-    new("hundred-where-select-tolist", Gate.NoMore, Items: () => hundred.Where(x => x > 2).Select(x => x * 2).ToList(), Capacity: false),
+    new("hundred-where-select-tolist", Gate.NoMore, Items: () => hundred.Where(x => x > 2).Select(x => x * 2).ToList(),
+        Capacity: false),
     new("nothing-passes-count", Gate.Zero, () => data.Where(x => x > 100).Select(x => x).Count()),
     new("list-where-select-count", Gate.Zero, () => list.Where(x => x > 2).Select(x => x * 2).Count()),
     new("list-where-select-sum", Gate.Zero, () => list.Where(x => x > 2).Select(x => x * 2).Sum()),
-    new("list-where-where-select-count", Gate.Zero, () => list.Where(x => x > 1).Where(x => x < 6).Select(x => x + 1).Count()),
+    new("list-where-where-select-count", Gate.Zero, () => list
+        .Where(x => x > 1).Where(x => x < 6).Select(x => x + 1).Count()),
     new("list-select-select-sum", Gate.Zero, () => list.Select(x => x + 1).Select(x => x * 3).Sum()),
     new("list-select-count", Gate.Zero, () => list.Select(x => x * 2).Count()),
-    new("list-where-select-tolist", Gate.NoMore, Items: () => list.Where(x => x > 2).Select(x => x * 2).ToList(), Capacity: false),
+    new("list-where-select-tolist", Gate.NoMore, Items: () => list.Where(x => x > 2).Select(x => x * 2).ToList(),
+        Capacity: false),
     new("list-select-tolist", Gate.NoMore, Items: () => list.Select(x => x + 1).ToList(), Capacity: false),
     new("empty-list-where-select-sum", Gate.Zero, () => noneList.Where(x => x > 0).Select(x => x).Sum()),
     new("hundred-list-where-select-count", Gate.Zero, () => hundredList.Where(x => x > 2).Select(x => x * 2).Count()),
@@ -61,33 +67,47 @@ Scenario[] scenarios =
     new("list-sws-tolist", Items: () => list.Select(x => x * 2).Where(x => x > 6).Select(x => x + 1).ToList(),
         Gate: Gate.NoMore, Capacity: false),
     new("where-select-countp", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Count(x => x > 6)),
-    new("where-select-any", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Any(x => x > 17) ? 1 : 0),
-    new("where-select-all", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).All(x => x > 6) ? 1 : 0),
+    new("where-select-any", Gate.Zero, () => Flag(data.Where(x => x > 2).Select(x => x * 2).Any(x => x > 17))),
+    new("where-select-all", Gate.Zero, () => Flag(data.Where(x => x > 2).Select(x => x * 2).All(x => x > 6))),
     new("group-where-select-countp", Gate.Zero, () => data.Where(IsBig).Select(Twice).Count(Gt6)),
-    new("group-where-select-any", Gate.Zero, () => data.Where(IsBig).Select(Twice).Any(Gt6) ? 1 : 0),
-    new("group-where-select-all", Gate.Zero, () => data.Where(IsBig).Select(Twice).All(Gt1) ? 1 : 0),
+    new("group-where-select-any", Gate.Zero, () => Flag(data.Where(IsBig).Select(Twice).Any(Gt6))),
+    new("group-where-select-all", Gate.Zero, () => Flag(data.Where(IsBig).Select(Twice).All(Gt1))),
     new("list-where-select-countp", Gate.Zero, () => list.Where(x => x > 2).Select(x => x * 2).Count(x => x > 6)),
-    new("list-where-select-any", Gate.Zero, () => list.Where(x => x > 2).Select(x => x * 2).Any(x => x > 17) ? 1 : 0),
-    new("list-where-select-all", Gate.Zero, () => list.Where(x => x > 2).Select(x => x * 2).All(x => x > 6) ? 1 : 0),
+    new("list-where-select-any", Gate.Zero, () => Flag(list.Where(x => x > 2).Select(x => x * 2).Any(x => x > 17))),
+    new("list-where-select-all", Gate.Zero, () => Flag(list.Where(x => x > 2).Select(x => x * 2).All(x => x > 6))),
     new("list-group-where-select-countp", Gate.Zero, () => list.Where(IsBig).Select(Twice).Count(Gt6)),
-    new("list-group-where-select-any", Gate.Zero, () => list.Where(IsBig).Select(Twice).Any(Gt6) ? 1 : 0),
-    new("list-group-where-select-all", Gate.Zero, () => list.Where(IsBig).Select(Twice).All(Gt1) ? 1 : 0),
-    new("empty-where-select-any", Gate.Zero, () => none.Where(x => x > 0).Select(x => x).Any(x => x > 5) ? 1 : 0),
-    new("empty-where-select-all", Gate.Zero, () => none.Where(x => x > 0).Select(x => x).All(x => x > 5) ? 1 : 0),
-    new("empty-list-select-all", Gate.Zero, () => noneList.Select(x => x).All(x => x > 5) ? 1 : 0),
+    new("list-group-where-select-any", Gate.Zero, () => Flag(list.Where(IsBig).Select(Twice).Any(Gt6))),
+    new("list-group-where-select-all", Gate.Zero, () => Flag(list.Where(IsBig).Select(Twice).All(Gt1))),
+    new("empty-where-select-any", Gate.Zero, () => Flag(none.Where(x => x > 0).Select(x => x).Any(x => x > 5))),
+    new("empty-where-select-all", Gate.Zero, () => Flag(none.Where(x => x > 0).Select(x => x).All(x => x > 5))),
+    new("empty-list-select-all", Gate.Zero, () => Flag(noneList.Select(x => x).All(x => x > 5))),
     new("refused-where-select-sum-long", Gate.Info, () => data.Where(x => x > 2).Select(x => (long)x).Sum()),
-    new("generic-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f) => a.Select(f).Sum(); return S(data, twice); }),
-    new("generic-string-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f) => a.Select(f).Sum(); return S(words, len); }),
-    new("generic-where-select-count", Gate.Zero, () => { static int C<T>(T[] a, Func<T,bool> p, Func<T,T> f) => a.Where(p).Select(f).Count(); return C(data, big, twice); }),
-    new("generic-list-where-select-sum", Gate.Zero, () => { static int S<T>(List<T> a, Func<T,bool> p, Func<T,int> f) => a.Where(p).Select(f).Sum(); return S(list, big, twice); }),
-    new("generic-string-where-count", Gate.Zero, () => { static int C<T>(T[] a, Func<T,bool> p) => a.Where(p).Count(); return C(words, longer); }),
-    new("generic-select-tolist", Gate.NoMore, Items: () => { static List<U> M<T,U>(T[] a, Func<T,U> f) => a.Select(f).ToList(); return M(words, len); }, Capacity: false),
-    new("generic-where-select-tolist", Gate.NoMore, Items: () => { static List<U> M<T,U>(T[] a, Func<T,bool> p, Func<T,U> f) => a.Where(p).Select(f).ToList(); return M(words, longer, len); }, Capacity: false),
-    new("generic-closure-select-sum", Gate.Info, () => { static int S<T>(T[] a, Func<T,int> f) => a.Select(f).Sum(); return S(data, x => x + limit); }),
-    new("generic-select-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f, Func<int,int> g) => a.Select(f).Select(g).Sum(); return S(data, twice, twice); }),
-    new("generic-string-select-select-count", Gate.Zero, () => { static int C<T,U>(T[] a, Func<T,U> f, Func<U,int> g) => a.Select(f).Select(g).Count(); return C(words, w => w, len); }),
-    new("generic-list-select-select-count", Gate.Zero, () => { static int C<T>(List<T> a, Func<T,T> f, Func<T,T> g) => a.Select(f).Select(g).Count(); return C(list, twice, twice); }),
-    new("generic-where-select-select-tolist", Gate.NoMore, Items: () => { static List<V> M<T,U,V>(T[] a, Func<T,bool> p, Func<T,U> f, Func<U,V> g) => a.Where(p).Select(f).Select(g).ToList(); return M(words, longer, len, x => x * 10); }, Capacity: false),
+    new("generic-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f) => a
+        .Select(f).Sum(); return S(data, twice); }),
+    new("generic-string-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f) => a
+        .Select(f).Sum(); return S(words, len); }),
+    new("generic-where-select-count", Gate.Zero, () => { static int C<T>(T[] a, Func<T,bool> p, Func<T,T> f) => a
+        .Where(p).Select(f).Count(); return C(data, big, twice); }),
+    new("generic-list-where-select-sum", Gate.Zero, () => { static int S<T>(
+        List<T> a, Func<T,bool> p, Func<T,int> f) => a.Where(p).Select(f).Sum(); return S(list, big, twice); }),
+    new("generic-string-where-count", Gate.Zero, () => { static int C<T>(T[] a, Func<T,bool> p) => a
+        .Where(p).Count(); return C(words, longer); }),
+    new("generic-select-tolist", Gate.NoMore, Items: () => { static List<U> M<T,U>(T[] a, Func<T,U> f) => a
+        .Select(f).ToList(); return M(words, len); }, Capacity: false),
+    new("generic-where-select-tolist", Gate.NoMore, Items: () => { static List<U> M<T,U>(
+        T[] a, Func<T,bool> p, Func<T,U> f) => a.Where(p).Select(f).ToList(); return M(words, longer, len); },
+        Capacity: false),
+    new("generic-closure-select-sum", Gate.Info, () => { static int S<T>(T[] a, Func<T,int> f) => a
+        .Select(f).Sum(); return S(data, x => x + limit); }),
+    new("generic-select-select-sum", Gate.Zero, () => { static int S<T>(
+        T[] a, Func<T,int> f, Func<int,int> g) => a.Select(f).Select(g).Sum(); return S(data, twice, twice); }),
+    new("generic-string-select-select-count", Gate.Zero, () => { static int C<T,U>(
+        T[] a, Func<T,U> f, Func<U,int> g) => a.Select(f).Select(g).Count(); return C(words, w => w, len); }),
+    new("generic-list-select-select-count", Gate.Zero, () => { static int C<T>(
+        List<T> a, Func<T,T> f, Func<T,T> g) => a.Select(f).Select(g).Count(); return C(list, twice, twice); }),
+    new("generic-where-select-select-tolist", Gate.NoMore, Items: () => { static List<V> M<T,U,V>(
+        T[] a, Func<T,bool> p, Func<T,U> f, Func<U,V> g) => a.Where(p).Select(f).Select(g).ToList();
+        return M(words, longer, len, x => x * 10); }, Capacity: false),
     GenericType<int>.SelectSum(data, twice),
     GenericType<string>.WhereCount(words, longer),
     new GenericType<int>(list).WhereSelectSum(big, twice),
@@ -135,14 +155,14 @@ Scenario[] scenarios =
     GenericSelectChains.Eaod64One(one, Inc, x => x),
     GenericSpare.First(one, Inc, args),
     GenericSpare.Last(one, Inc, args),
-    new("any-where-select", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Any() ? 1 : 0),
-    new("group-any-where-select", Gate.Zero, () => data.Where(IsBig).Select(Twice).Any() ? 1 : 0),
-    new("any-select", Gate.Zero, () => data.Select(x => x * 2).Any() ? 1 : 0),
-    new("group-any-select", Gate.Zero, () => data.Select(Twice).Any() ? 1 : 0),
-    new("any-select-where", Gate.Zero, () => data.Select(x => x * 2).Where(x => x > 6).Any() ? 1 : 0),
-    new("empty-any-where", Gate.Zero, () => none.Where(x => x > 0).Any() ? 1 : 0),
-    new("empty-any-select", Gate.Zero, () => none.Select(x => x).Any() ? 1 : 0),
-    new("nothing-passes-any", Gate.Zero, () => data.Where(x => x > 100).Select(x => x).Any() ? 1 : 0),
+    new("any-where-select", Gate.Zero, () => Flag(data.Where(x => x > 2).Select(x => x * 2).Any())),
+    new("group-any-where-select", Gate.Zero, () => Flag(data.Where(IsBig).Select(Twice).Any())),
+    new("any-select", Gate.Zero, () => Flag(data.Select(x => x * 2).Any())),
+    new("group-any-select", Gate.Zero, () => Flag(data.Select(Twice).Any())),
+    new("any-select-where", Gate.Zero, () => Flag(data.Select(x => x * 2).Where(x => x > 6).Any())),
+    new("empty-any-where", Gate.Zero, () => Flag(none.Where(x => x > 0).Any())),
+    new("empty-any-select", Gate.Zero, () => Flag(none.Select(x => x).Any())),
+    new("nothing-passes-any", Gate.Zero, () => Flag(data.Where(x => x > 100).Select(x => x).Any())),
     new("first-where-select", Gate.Zero, () => data.Where(x => x > 3).Select(x => x * 2).First()),
     new("group-first-where-select", Gate.Zero, () => data.Where(IsBig).Select(Twice).First()),
     new("first-select", Gate.Zero, () => data.Select(x => x * 2).First()),
@@ -154,14 +174,14 @@ Scenario[] scenarios =
     new("group-fod-select", Gate.Zero, () => data.Select(Twice).FirstOrDefault()),
     new("empty-fod-where", Gate.Zero, () => none.Where(x => x > 0).FirstOrDefault()),
     new("nothing-passes-fod", Gate.Zero, () => data.Where(x => x > 100).Select(x => x).FirstOrDefault()),
-    new("list-any-where-select", Gate.Zero, () => list.Where(x => x > 2).Select(x => x * 2).Any() ? 1 : 0),
-    new("list-group-any-where-select", Gate.Zero, () => list.Where(IsBig).Select(Twice).Any() ? 1 : 0),
-    new("list-any-select", Gate.Zero, () => list.Select(x => x * 2).Any() ? 1 : 0),
-    new("list-group-any-select", Gate.Zero, () => list.Select(Twice).Any() ? 1 : 0),
-    new("list-any-select-where", Gate.Zero, () => list.Select(x => x * 2).Where(x => x > 6).Any() ? 1 : 0),
-    new("list-empty-any-where", Gate.Zero, () => noneList.Where(x => x > 0).Any() ? 1 : 0),
-    new("list-empty-any-select", Gate.Zero, () => noneList.Select(x => x).Any() ? 1 : 0),
-    new("list-nothing-passes-any", Gate.Zero, () => list.Where(x => x > 100).Select(x => x).Any() ? 1 : 0),
+    new("list-any-where-select", Gate.Zero, () => Flag(list.Where(x => x > 2).Select(x => x * 2).Any())),
+    new("list-group-any-where-select", Gate.Zero, () => Flag(list.Where(IsBig).Select(Twice).Any())),
+    new("list-any-select", Gate.Zero, () => Flag(list.Select(x => x * 2).Any())),
+    new("list-group-any-select", Gate.Zero, () => Flag(list.Select(Twice).Any())),
+    new("list-any-select-where", Gate.Zero, () => Flag(list.Select(x => x * 2).Where(x => x > 6).Any())),
+    new("list-empty-any-where", Gate.Zero, () => Flag(noneList.Where(x => x > 0).Any())),
+    new("list-empty-any-select", Gate.Zero, () => Flag(noneList.Select(x => x).Any())),
+    new("list-nothing-passes-any", Gate.Zero, () => Flag(list.Where(x => x > 100).Select(x => x).Any())),
     new("list-first-where-select", Gate.Zero, () => list.Where(x => x > 3).Select(x => x * 2).First()),
     new("list-group-first-where-select", Gate.Zero, () => list.Where(IsBig).Select(Twice).First()),
     new("list-first-select", Gate.Zero, () => list.Select(x => x * 2).First()),
@@ -287,14 +307,14 @@ Scenario[] scenarios =
     new("group-eaod-where-select", Gate.Zero, () => data.Where(IsBig).Select(Twice).ElementAtOrDefault(7)),
     new("eaod-select-where", Gate.Zero, () => data.Select(x => x * 2).Where(x => x > 6).ElementAtOrDefault(9)),
     new("group-eaod-select-where", Gate.Zero, () => data.Select(Twice).Where(Gt6).ElementAtOrDefault(9)),
-    new("contains-where", Gate.Zero, () => data.Where(x => x > 2).Contains(9) ? 1 : 0),
-    new("group-contains-where", Gate.Zero, () => data.Where(IsBig).Contains(9) ? 1 : 0),
-    new("contains-select", Gate.Zero, () => data.Select(x => x * 2).Contains(7) ? 1 : 0),
-    new("group-contains-select", Gate.Zero, () => data.Select(Twice).Contains(7) ? 1 : 0),
-    new("contains-where-select", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Contains(18) ? 1 : 0),
-    new("group-contains-where-select", Gate.Zero, () => data.Where(IsBig).Select(Twice).Contains(18) ? 1 : 0),
-    new("contains-select-where", Gate.Zero, () => data.Select(x => x * 2).Where(x => x > 6).Contains(6) ? 1 : 0),
-    new("group-contains-select-where", Gate.Zero, () => data.Select(Twice).Where(Gt6).Contains(6) ? 1 : 0),
+    new("contains-where", Gate.Zero, () => Flag(data.Where(x => x > 2).Contains(9))),
+    new("group-contains-where", Gate.Zero, () => Flag(data.Where(IsBig).Contains(9))),
+    new("contains-select", Gate.Zero, () => Flag(data.Select(x => x * 2).Contains(7))),
+    new("group-contains-select", Gate.Zero, () => Flag(data.Select(Twice).Contains(7))),
+    new("contains-where-select", Gate.Zero, () => Flag(data.Where(x => x > 2).Select(x => x * 2).Contains(18))),
+    new("group-contains-where-select", Gate.Zero, () => Flag(data.Where(IsBig).Select(Twice).Contains(18))),
+    new("contains-select-where", Gate.Zero, () => Flag(data.Select(x => x * 2).Where(x => x > 6).Contains(6))),
+    new("group-contains-select-where", Gate.Zero, () => Flag(data.Select(Twice).Where(Gt6).Contains(6))),
     new("list-elementat-where", Gate.Zero, () => list.Where(x => x > 2).ElementAt(3)),
     new("list-group-elementat-where", Gate.Zero, () => list.Where(IsBig).ElementAt(3)),
     new("list-elementat-select", Gate.Zero, () => list.Select(x => x * 2).ElementAt(4)),
@@ -311,14 +331,14 @@ Scenario[] scenarios =
     new("list-group-eaod-where-select", Gate.Zero, () => list.Where(IsBig).Select(Twice).ElementAtOrDefault(7)),
     new("list-eaod-select-where", Gate.Zero, () => list.Select(x => x * 2).Where(x => x > 6).ElementAtOrDefault(9)),
     new("list-group-eaod-select-where", Gate.Zero, () => list.Select(Twice).Where(Gt6).ElementAtOrDefault(9)),
-    new("list-contains-where", Gate.Zero, () => list.Where(x => x > 2).Contains(9) ? 1 : 0),
-    new("list-group-contains-where", Gate.Zero, () => list.Where(IsBig).Contains(9) ? 1 : 0),
-    new("list-contains-select", Gate.Zero, () => list.Select(x => x * 2).Contains(7) ? 1 : 0),
-    new("list-group-contains-select", Gate.Zero, () => list.Select(Twice).Contains(7) ? 1 : 0),
-    new("list-contains-where-select", Gate.Zero, () => list.Where(x => x > 2).Select(x => x * 2).Contains(18) ? 1 : 0),
-    new("list-group-contains-where-select", Gate.Zero, () => list.Where(IsBig).Select(Twice).Contains(18) ? 1 : 0),
-    new("list-contains-select-where", Gate.Zero, () => list.Select(x => x * 2).Where(x => x > 6).Contains(6) ? 1 : 0),
-    new("list-group-contains-select-where", Gate.Zero, () => list.Select(Twice).Where(Gt6).Contains(6) ? 1 : 0),
+    new("list-contains-where", Gate.Zero, () => Flag(list.Where(x => x > 2).Contains(9))),
+    new("list-group-contains-where", Gate.Zero, () => Flag(list.Where(IsBig).Contains(9))),
+    new("list-contains-select", Gate.Zero, () => Flag(list.Select(x => x * 2).Contains(7))),
+    new("list-group-contains-select", Gate.Zero, () => Flag(list.Select(Twice).Contains(7))),
+    new("list-contains-where-select", Gate.Zero, () => Flag(list.Where(x => x > 2).Select(x => x * 2).Contains(18))),
+    new("list-group-contains-where-select", Gate.Zero, () => Flag(list.Where(IsBig).Select(Twice).Contains(18))),
+    new("list-contains-select-where", Gate.Zero, () => Flag(list.Select(x => x * 2).Where(x => x > 6).Contains(6))),
+    new("list-group-contains-select-where", Gate.Zero, () => Flag(list.Select(Twice).Where(Gt6).Contains(6))),
     GenericElements.ElementAtWhere(data, big, 3),
     GenericElements.ElementAtSelect(data, twice, 4),
     GenericElements.ElementAtWhereSelect(data, big, twice, 2),
@@ -532,15 +552,22 @@ if (args.Length > 1 || (args.Length == 1 && args[0] != "--measure"))
     return 2;
 }
 
-foreach (var s in scenarios)
-{
-    if (s.Items is { } items) ReportList(s.Name, items(), s.Capacity);
-    else if (s.Elements is { } elements) ReportArray(s.Name, elements());
-    else Report(s.Name, s.Value!());
-}
+ReportAll(scenarios);
 
 if (args.Length == 1) Measure(scenarios);
 return 0;
+
+static void ReportAll(Scenario[] all)
+{
+    foreach (var s in all)
+    {
+        if (s.Items is { } items) ReportList(s.Name, items(), s.Capacity);
+        else if (s.Elements is { } elements) ReportArray(s.Name, elements());
+        else Report(s.Name, s.Value!());
+    }
+}
+
+static int Flag(bool value) => value ? 1 : 0;
 
 static bool IsBig(int x) => x > 2;
 
@@ -560,7 +587,8 @@ static int Fold(int t, int x) => t * 31 + x;
 
 static void Report(string name, long value) => Console.WriteLine($"{name}: {value}");
 
-static void ReportList(string name, List<int> values, bool capacity) => Console.WriteLine($"{name}: [{string.Join(",", values)}] count {values.Count}{(capacity ? $" capacity {values.Capacity}" : "")}");
+static void ReportList(string name, List<int> values, bool capacity) => Console.WriteLine(
+    $"{name}: [{string.Join(",", values)}] count {values.Count}{(capacity ? $" capacity {values.Capacity}" : "")}");
 
 static void ReportArray(string name, Array values)
 {

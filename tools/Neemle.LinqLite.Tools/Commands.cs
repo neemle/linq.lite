@@ -20,6 +20,8 @@ internal static class Commands
         new OraclePackCommand(),
         new OracleAotGateCommand(),
         new CodeScanSourcesCommand(),
+        new ComplexityCommand(),
+        new LayoutCommand(),
     ];
 
     public static int Run(string[] args)

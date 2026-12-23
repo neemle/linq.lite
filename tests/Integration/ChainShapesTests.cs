@@ -104,7 +104,8 @@ public sealed class ChainShapesTests
 
             static class Holder
             {
-                public static int Live<T>(T[] items) where T : class, IDisposable, new() => items.Where(i => i is Item { Alive: true }).Count();
+                public static int Live<T>(T[] items) where T : class, IDisposable, new() =>
+                    items.Where(i => i is Item { Alive: true }).Count();
             }
             """;
 
@@ -137,9 +138,14 @@ public sealed class ChainShapesTests
     [Fact]
     public void ChainsOfOneShapeInTwoFilesShareOneSourceWithADeterministicHintName()
     {
-        const string first = "using System;\nusing System.Linq;\n\nclass A { public static int Run(int[] a) => a.Where(x => x > 1).Count(); }\n";
-        const string second = "using System;\nusing System.Linq;\n\nclass B { public static int Run(int[] a) => a.Where(x => x > 1).Count(); }\n";
-        const string main = "using System;\n\nConsole.WriteLine(A.Run(new[] { 1, 2, 3 }) + B.Run(new[] { 1, 2, 3 }));\n";
+        const string first =
+            "using System;\nusing System.Linq;\n\nclass A { public static int Run(int[] a) => a.Where(x => x > "
+                + "1).Count(); }\n";
+        const string second =
+            "using System;\nusing System.Linq;\n\nclass B { public static int Run(int[] a) => a.Where(x => x > "
+                + "1).Count(); }\n";
+        const string main =
+            "using System;\n\nConsole.WriteLine(A.Run(new[] { 1, 2, 3 }) + B.Run(new[] { 1, 2, 3 }));\n";
 
         var one = Harness.Run([main, first, second]);
         var two = Harness.Run([main, first, second]);
@@ -185,7 +191,8 @@ public sealed class ChainShapesTests
     [Fact]
     public void MethodGroupArgumentsAreIntercepted()
     {
-        var result = Parity.Intercepted(ChainPrograms.Wrap(ChainPrograms.Array(5), "Console.WriteLine(a.Where(T.P).Select(T.F).Sum());"));
+        var result = Parity.Intercepted(ChainPrograms.Wrap(ChainPrograms.Array(5),
+            "Console.WriteLine(a.Where(T.P).Select(T.F).Sum());"));
 
         Assert.Equal(3, Parity.InterceptorCount(result));
     }

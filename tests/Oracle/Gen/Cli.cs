@@ -22,7 +22,8 @@ public static class Cli
     private static int Write(string[] args, TextWriter output, IReadOnlyCollection<string> droppedEntries)
     {
         var uncovered = Coverage.Uncovered(droppedEntries);
-        output.WriteLine("coverage: " + Coverage.Required().Count + " emitter branches, " + uncovered.Count + " uncovered");
+        output.WriteLine("coverage: " + Coverage.Required().Count + " emitter branches, " + uncovered.Count
+            + " uncovered");
         foreach (var branch in uncovered)
         {
             output.WriteLine("coverage: uncovered " + branch);
@@ -67,6 +68,7 @@ public static class Cli
             directory = directory.Parent;
         }
 
-        return Path.Combine(directory?.FullName ?? throw new DirectoryNotFoundException("LinqLite.slnx not found above the generator output"), "tests", "Oracle", "Out", "OracleProgram.cs");
+        return Path.Combine(directory?.FullName ?? throw new DirectoryNotFoundException(
+            "LinqLite.slnx not found above the generator output"), "tests", "Oracle", "Out", "OracleProgram.cs");
     }
 }

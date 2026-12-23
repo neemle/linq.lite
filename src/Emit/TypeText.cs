@@ -134,7 +134,8 @@ internal sealed class TypeText
     {
         var start = _position;
         ReadSegment();
-        if (_text.AsSpan(start).StartsWith("global::", StringComparison.Ordinal) && _position - start == "global".Length)
+        if (_text.AsSpan(start).StartsWith("global::", StringComparison.Ordinal)
+            && _position - start == "global".Length)
         {
             _position += 2;
             ReadSegment();

@@ -4,14 +4,6 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-internal sealed record ObjectSpec(
-    string ClassName,
-    IReadOnlyList<string> Parameters,
-    IReadOnlyList<string>? Signatures,
-    bool PerSite,
-    int Stages,
-    IReadOnlyList<string>? Implemented);
-
 // Up to three stages are one carrier; more are split into pairs, one object of at most 48 bytes per pair of stages.
 internal static class ObjectLayout
 {

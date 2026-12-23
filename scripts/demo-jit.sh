@@ -24,14 +24,17 @@ launch() {
 }
 demo() {
   local name=$1 enabled=$2; shift 2
-  [ -n "${DEMO_BIN-}" ] || scripts/consumer.sh samples/Demo Demo "$name" "$enabled" "$base/$name" -p:ErrorLog="$base/$name/report.sarif"
+  [ -n "${DEMO_BIN-}" ] ||
+    scripts/consumer.sh samples/Demo Demo "$name" "$enabled" "$base/$name" -p:ErrorLog="$base/$name/report.sarif"
   if [ -n "${DEMO_ERR-}" ]; then
     launch "$name" "$@" 2> "$DEMO_ERR/jit-$name.err" ||
       { echo "JIT, generator $name: the demo run failed" >&2; exit 1; }
   else
     launch "$name" "$@"
   fi
-  cmp "$work/$name.txt" samples/Demo/expected.txt || { echo "$name: output differs from expected.txt" >&2; diff "$work/$name.txt" samples/Demo/expected.txt >&2 || true; exit 1; }
+  cmp "$work/$name.txt" samples/Demo/expected.txt ||
+    { echo "$name: output differs from expected.txt" >&2
+      diff "$work/$name.txt" samples/Demo/expected.txt >&2 || true; exit 1; }
   echo "$name: output equals expected.txt"
 }
 demo off false "$@"

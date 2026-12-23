@@ -41,7 +41,8 @@ public sealed class ToListIdentityTests
         var classic = Harness.Classic(source);
         var generated = Parity.Intercepted(source);
 
-        var expected = string.Concat("same False", Environment.NewLine, "sourceKept True", Environment.NewLine, "resultKept True", Environment.NewLine);
+        var expected = string.Concat("same False", Environment.NewLine, "sourceKept True", Environment.NewLine,
+            "resultKept True", Environment.NewLine);
         Assert.Equal(expected, classic.Output);
         Assert.Equal(expected, generated.Output);
     }

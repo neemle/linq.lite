@@ -5,8 +5,6 @@ using Microsoft.CodeAnalysis;
 
 namespace LinqLite.Integration.Tests;
 
-internal sealed record ReportItem(string Id, string Outcome, string Reason, string Link, string Chain, int Start);
-
 internal static class ReportReader
 {
     public static ImmutableArray<ReportItem> Chains(ImmutableArray<Diagnostic> report) =>

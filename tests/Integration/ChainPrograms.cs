@@ -15,7 +15,8 @@ internal static class ChainPrograms
     public static string Source(string name, int length) => Wrap(Array(length), Statement(name));
 
     public static string Wrap(string arrayLiteral, string statement) =>
-        "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\nint[] a = " + arrayLiteral + ";\n" + statement + "\n\n" + Tracing;
+        "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\nint[] a = " + arrayLiteral + ";\n"
+            + statement + "\n\n" + Tracing;
 
     public static string Array(int length) => "{ " + string.Join(", ", Enumerable.Range(1, length)) + " }";
 

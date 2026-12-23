@@ -44,6 +44,8 @@ jobs:
           dotnet-version: 10.0.x
       - run: scripts/use-sdk.sh 10.0.x
       - run: scripts/style.sh
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- complexity
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- layout
   build:
     needs: [style, channels]
     strategy:

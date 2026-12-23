@@ -22,7 +22,8 @@ internal sealed class CodeScanSourcesCommand(ToolContext? context = null) : ICom
             : [];
         if (files.Length == 0)
         {
-            throw new ToolFailure($"no .cs file under {sources.Safe()}, so nothing shows that emitted code was scanned");
+            throw new ToolFailure(
+                $"no .cs file under {sources.Safe()}, so nothing shows that emitted code was scanned");
         }
 
         RequireAll(Path.Combine(database, "src.zip"), files);

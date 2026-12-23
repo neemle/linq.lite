@@ -64,7 +64,8 @@ public sealed class ListChainTests
     {
         var source = ListChainPrograms.Wrap(
             "List<int> a = new() { 1, 2, 3 };",
-            "for (var i = 0; i < 3; i++)\n{\n    Console.WriteLine(a.Where(x => T.P(x)).Select(x => T.F(x)).Sum());\n    a.Add(a.Count + 1);\n}");
+            "for (var i = 0; i < 3; i++)\n{\n    Console.WriteLine(a.Where(x => T.P(x)).Select(x => T.F(x)).Sum());\n "
+                + "   a.Add(a.Count + 1);\n}");
 
         var result = Parity.Intercepted(source);
 
@@ -76,7 +77,8 @@ public sealed class ListChainTests
     {
         var source = ListChainPrograms.Wrap(
             "List<int> a = new() { 1, 2, 3, 4, 5 };",
-            "Console.WriteLine(a.Where(x => a.Where(y => T.P(y) && y > x).Select(y => y).Sum() > 3).Select(x => x * 2).Sum());");
+            "Console.WriteLine(a.Where(x => a.Where(y => T.P(y) && y > x).Select(y => y).Sum() > 3).Select(x => x * "
+                + "2).Sum());");
 
         var result = Parity.Intercepted(source);
 
@@ -147,7 +149,8 @@ public sealed class ListChainTests
 
             static class Holder
             {
-                public static int Live<T>(List<T> items) where T : class, IDisposable, new() => items.Where(i => i is Item { Alive: true }).Count();
+                public static int Live<T>(List<T> items) where T : class, IDisposable, new() =>
+                    items.Where(i => i is Item { Alive: true }).Count();
             }
             """;
 
@@ -207,9 +210,11 @@ public sealed class ListChainTests
     [InlineData("a.Where(x => T.P(x)).Sum()", "int.MaxValue, 1", 2)]
     [InlineData("a.Where(x => T.P(x)).Select(x => x).Sum()", "int.MaxValue, 1", 3)]
     [InlineData("a.Select(x => { Console.WriteLine(\"f\" + x); return x * 2; }).Sum()", "1073741825, 1073741825", 2)]
-    public void SumOverAListThatOverflowsThrowsOverflowExceptionAfterTheSameLambdaCalls(string chain, string values, int links)
+    public void SumOverAListThatOverflowsThrowsOverflowExceptionAfterTheSameLambdaCalls(string chain, string values,
+        int links)
     {
-        var statement = "try { Console.WriteLine(" + chain + "); } catch (OverflowException e) { Console.WriteLine(\"overflow \" + e.GetType().FullName); }";
+        var statement = "try { Console.WriteLine(" + chain
+            + "); } catch (OverflowException e) { Console.WriteLine(\"overflow \" + e.GetType().FullName); }";
 
         var result = Parity.Intercepted(ListChainPrograms.Wrap("List<int> a = new() { " + values + " };", statement));
 
@@ -221,14 +226,17 @@ public sealed class ListChainTests
     [InlineData("(m[0]).Where(x => T.P(x)).Count()", "Intercepted", true)]
     [InlineData("(a).Where(x => T.P(x)).Select(x => T.F(x)).Sum()", "Intercepted", true)]
     [InlineData("(a.Where(x => T.P(x))).Count()", "RootTypeNotSupported NoTerminal", false)]
-    public void AParenthesisedListReceiverIsInterceptedAndAParenthesisedIntermediateChainIsNot(string chain, string reasons, bool intercepted)
+    public void AParenthesisedListReceiverIsInterceptedAndAParenthesisedIntermediateChainIsNot(string chain,
+        string reasons, bool intercepted)
     {
-        var source = ListChainPrograms.Wrap("List<int> a = new() { 1, 2, 3 }; var m = new[] { a };", "Console.WriteLine(" + chain + ");");
+        var source = ListChainPrograms.Wrap("List<int> a = new() { 1, 2, 3 }; var m = new[] { a };",
+            "Console.WriteLine(" + chain + ");");
 
         var result = intercepted ? Parity.Intercepted(source) : Parity.Untouched(source);
 
         var chains = ReportReader.Chains(Harness.Report(source).Report);
-        Assert.Equal(reasons, string.Join(" ", chains.Select(item => item.Reason.Length == 0 ? item.Outcome : item.Reason)));
+        Assert.Equal(reasons, string.Join(" ", chains.Select(item => item.Reason.Length == 0 ? item.Outcome
+            : item.Reason)));
         Assert.Equal(intercepted, result.GeneratedSources.Length > 0);
     }
 }

@@ -23,7 +23,9 @@ public sealed class EmitterSupportTests
         }
     }
 
-    public static TheoryData<string> RootElements => new(["(int, string)", "(int a, string b)", "global::System.Collections.Generic.List<(int, int)>", "int[,]", "string[,,]", "int[][,]"]);
+    public static TheoryData<string> RootElements =>
+        new(["(int, string)", "(int a, string b)", "global::System.Collections.Generic.List<(int, int)>", "int[,]",
+            "string[,,]", "int[][,]"]);
 
     [Theory]
     [MemberData(nameof(EmittedPlans))]
@@ -161,7 +163,12 @@ public sealed class EmitterSupportTests
     public void RootElementThatRenderCannotCarryIsRefusedAndNothingIsThrown(string element)
     {
         var plan = EmitterPlans.Build("W", TerminalKind.Count);
-        var odd = plan with { ElementType = element, Stages = [plan.Stages[0] with { ArgumentType = "global::System.Func<" + element + ", bool>", ResultElementType = element }] };
+        var odd = plan with
+        {
+            ElementType = element,
+            Stages = [plan.Stages[0] with { ArgumentType = "global::System.Func<" + element + ", bool>",
+                ResultElementType = element }]
+        };
 
         var result = Emitter.Check(odd);
 
@@ -179,7 +186,12 @@ public sealed class EmitterSupportTests
     public void OtherRootElementsAreNotRefusedForTheirShape(string element)
     {
         var plan = EmitterPlans.Build("W", TerminalKind.Count);
-        var other = plan with { ElementType = element, Stages = [plan.Stages[0] with { ArgumentType = "global::System.Func<" + element + ", bool>", ResultElementType = element }] };
+        var other = plan with
+        {
+            ElementType = element,
+            Stages = [plan.Stages[0] with { ArgumentType = "global::System.Func<" + element + ", bool>",
+                ResultElementType = element }]
+        };
 
         Assert.True(Emitter.Check(other).Accepted);
     }
@@ -201,7 +213,8 @@ public sealed class EmitterSupportTests
         {
             EmitterPlans.Build(string.Empty, TerminalKind.Count),
             EmitterPlans.Build("W", TerminalKind.Count) with { ElementType = "(int, int)" },
-            EmitterPlans.Build("WS", TerminalKind.Count) with { Terminal = new Terminal(TerminalKind.Sum, "long", EmitterPlans.At(2)) },
+            EmitterPlans.Build("WS", TerminalKind.Count) with { Terminal =
+                new Terminal(TerminalKind.Sum, "long", EmitterPlans.At(2)) },
         };
 
         foreach (var plan in plans)
@@ -213,7 +226,9 @@ public sealed class EmitterSupportTests
         }
     }
 
-    public static TheoryData<string> UnparsableTexts => new(["", "global::", "int<", "int[", "a b", "Outer<int>.Inner", "(int,", "int>", "<int>", "global::Outer<global::System.Int32>.Inner", "@class", "int??x", "Func<,>"]);
+    public static TheoryData<string> UnparsableTexts =>
+        new(["", "global::", "int<", "int[", "a b", "Outer<int>.Inner", "(int,", "int>", "<int>",
+            "global::Outer<global::System.Int32>.Inner", "@class", "int??x", "Func<,>"]);
 
     [Theory]
     [MemberData(nameof(UnparsableTexts))]
@@ -233,8 +248,16 @@ public sealed class EmitterSupportTests
     {
         var plan = EmitterPlans.Build("WW", TerminalKind.Count);
 
-        var argument = Emitter.Check(plan with { Stages = [plan.Stages[0], plan.Stages[1] with { ArgumentType = text }] });
-        var result = Emitter.Check(plan with { Stages = [plan.Stages[0] with { ResultElementType = text }, plan.Stages[1]] });
+        var argument = Emitter.Check(plan with
+        {
+            Stages = [plan.Stages[0],
+            plan.Stages[1] with { ArgumentType = text }]
+        });
+        var result = Emitter.Check(plan with
+        {
+            Stages = [plan.Stages[0] with { ResultElementType = text },
+            plan.Stages[1]]
+        });
 
         Assert.Equal(RefusalReason.TypeTextNotSupported, argument.Refusal);
         Assert.Equal(1, argument.FailingLink);

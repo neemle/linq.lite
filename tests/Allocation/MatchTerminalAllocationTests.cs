@@ -110,14 +110,6 @@ public sealed class MatchTerminalAllocationTests
     {
         var only = form.Method.StartsWith("Single", StringComparison.Ordinal) && !form.Takes;
         var values = only && layout == "select" ? "5" : "1, 2, 3, 4, 5, 6";
-        var call = chain + "." + form.Method + (form.Takes ? "(q)" : "()");
-        var type = generic ? "T" : "int";
-        var root = overList ? "List<" + type + ">" : type + "[]";
-        var parameters = root + " a, Func<" + type + ", bool> p, Func<" + type + ", " + type + "> f, Func<" + type
-            + ", bool> q";
-        var result = generic && form.Method.EndsWith("OrDefault", StringComparison.Ordinal) ? "T?" : type;
-        var member = "static " + result + " One" + (generic ? "<T>" : string.Empty) + "(" + parameters + ") => " + call
-            + ";";
 
         return Program
             .Replace("@ROOT@", overList ? "List<int>" : "int[]", StringComparison.Ordinal)
@@ -125,7 +117,18 @@ public sealed class MatchTerminalAllocationTests
             .Replace("@BIG@", only ? Only(layout) : "0", StringComparison.Ordinal)
             .Replace("@MATCH@", Matched(form.Method, layout), StringComparison.Ordinal)
             .Replace("@ROUND@", "One(Items, Big, Twice, Match)", StringComparison.Ordinal)
-            .Replace("@MEMBER@", member, StringComparison.Ordinal);
+            .Replace("@MEMBER@", Member(chain, form, overList, generic), StringComparison.Ordinal);
+    }
+
+    private static string Member(string chain, (string Method, bool Takes) form, bool overList, bool generic)
+    {
+        var call = chain + "." + form.Method + (form.Takes ? "(q)" : "()");
+        var type = generic ? "T" : "int";
+        var root = overList ? "List<" + type + ">" : type + "[]";
+        var parameters = root + " a, Func<" + type + ", bool> p, Func<" + type + ", " + type + "> f, Func<" + type
+            + ", bool> q";
+        var result = generic && form.Method.EndsWith("OrDefault", StringComparison.Ordinal) ? "T?" : type;
+        return "static " + result + " One" + (generic ? "<T>" : string.Empty) + "(" + parameters + ") => " + call + ";";
     }
 
     private static string Only(string layout) => layout == "select-where" ? "10" : "5";

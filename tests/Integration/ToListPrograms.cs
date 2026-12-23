@@ -2,11 +2,13 @@ namespace LinqLite.Integration.Tests;
 
 internal static class ToListPrograms
 {
-    public static readonly string[] Names = ["WhereToList", "SelectToList", "WhereSelectToList", "WhereWhereToList", "SelectSelectToList", "WhereSelectToText"];
+    public static readonly string[] Names = ["WhereToList", "SelectToList", "WhereSelectToList", "WhereWhereToList",
+        "SelectSelectToList", "WhereSelectToText"];
 
     public static readonly int[] Lengths = [0, 1, 5, 100];
 
-    public static string Source(string name, int length) => ChainPrograms.Wrap(ChainPrograms.Array(length), Statement(name));
+    public static string Source(string name, int length) =>
+        ChainPrograms.Wrap(ChainPrograms.Array(length), Statement(name));
 
     public static int Links(string name) => name switch
     {
@@ -16,7 +18,8 @@ internal static class ToListPrograms
     };
 
     public static string Print(string list) =>
-        "Console.WriteLine(" + list + ".Count + \" \" + " + list + ".Capacity + \" \" + string.Join(\",\", " + list + "));";
+        "Console.WriteLine(" + list + ".Count + \" \" + " + list + ".Capacity + \" \" + string.Join(\",\", " + list
+            + "));";
 
     private static string Statement(string name) => name switch
     {

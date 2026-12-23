@@ -29,7 +29,8 @@ internal static class ArgumentCheckPrograms
         }
 
         text.AppendLine("try { " + Print(check, Chain(check, nullRoot ? "none" : "a", check.NullLink)) + " }");
-        text.AppendLine("catch (ArgumentNullException e) { Console.WriteLine(\"ANE \" + e.GetType().FullName + \" \" + e.ParamName + \" \" + e.Message); }");
+        text.AppendLine("catch (ArgumentNullException e) { Console.WriteLine(\"ANE \" + e.GetType().FullName + \" \" + "
+            + "e.ParamName + \" \" + e.Message); }");
         text.AppendLine("Console.WriteLine(\"again\");");
         text.AppendLine(Again(check));
         text.AppendLine(check.Generic ? "}\n}\n" + GenericTracing : Tracing);
@@ -51,7 +52,8 @@ internal static class ArgumentCheckPrograms
         var text = new StringBuilder(root);
         for (var link = 0; link < check.Links; link++)
         {
-            text.Append('.').Append(check.Operators[link] == 'W' ? "Where" : "Select").Append('(').Append(Argument(check, link, nullLink)).Append(')');
+            text.Append('.').Append(check.Operators[link] == 'W' ? "Where" : "Select").Append('(')
+                .Append(Argument(check, link, nullLink)).Append(')');
         }
 
         text.Append('.').Append(check.Method).Append('(');
@@ -235,13 +237,15 @@ internal static class ArgumentCheckPrograms
     public const string Tracing = """
         static class T
         {
-            public static Func<int, bool> A(string name, Func<int, bool> f) { Console.WriteLine("arg " + name); return f; }
-            public static Func<int, int> A(string name, Func<int, int> f) { Console.WriteLine("arg " + name); return f; }
+            public static Func<int, bool> A(string name, Func<int, bool> f)
+                { Console.WriteLine("arg " + name); return f; }
+            public static Func<int, int> A(string name, Func<int, int> f)
+                { Console.WriteLine("arg " + name); return f; }
             public static Func<int, int, int> A(string name, Func<int, int, int> f)
-            { Console.WriteLine("arg " + name); return f; }
+                { Console.WriteLine("arg " + name); return f; }
             public static int G(int x, int y) => G(x, y, 0);
             public static int G(int x, int y, int bias)
-            { Console.WriteLine("g" + x + "," + y); return x * 7 + y + bias; }
+                { Console.WriteLine("g" + x + "," + y); return x * 7 + y + bias; }
             public static int R(int x) { Console.WriteLine("r" + x); return x - 1; }
             public static bool P(int x) { Console.WriteLine("p" + x); return x % 2 == 1; }
             public static int F(int x) { Console.WriteLine("f" + x); return x * 3; }

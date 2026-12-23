@@ -51,6 +51,12 @@ internal sealed record SdkStage(string Host, string Repository, string Tag, stri
             : throw new FormatException($"stage sdk-{stage.Channel} names the tag {stage.Tag} of another channel");
     }
 
+    public static bool IsDigestPin(string line)
+    {
+        var match = LineForm.Match(line);
+        return match.Success && match.Groups["digest"].Success;
+    }
+
     public string Render()
     {
         var pin = Digest is null ? string.Empty : "@" + Digest;

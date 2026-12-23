@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Compares the class names of the Where, Select and Iterator files of dotnet/runtime with the Reference class table of docs/units.md; usage: check-units-table.sh <branch>... ; env UPSTREAM_DIR (folder with one subfolder of .cs files per branch, nothing is fetched), UNITS_DOC, UPSTREAM_BASE.
+# Compares dotnet/runtime iterator class names with docs/units.md: check-units-table.sh <branch>...; env UPSTREAM_DIR.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 doc=${UNITS_DOC:-docs/units.md}
 base=${UPSTREAM_BASE:-https://raw.githubusercontent.com/dotnet/runtime}
 path=src/libraries/System.Linq/src/System/Linq
-files="Where.cs Where.SpeedOpt.cs Where.SizeOpt.cs Select.cs Select.SpeedOpt.cs Select.SizeOpt.cs Iterator.cs Iterator.SpeedOpt.cs"
+files="Where.cs Where.SpeedOpt.cs Where.SizeOpt.cs Select.cs Select.SpeedOpt.cs Select.SizeOpt.cs Iterator.cs \
+Iterator.SpeedOpt.cs"
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/units-table.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 dir=${UPSTREAM_DIR:-}
@@ -70,4 +71,5 @@ if [ "$fail" -ne 0 ]; then
   echo "units table check failed: update the Reference class table of $doc (or the branch list) and the unit table" >&2
   exit 1
 fi
-echo "units table: $(wc -l < "$scratch/classes" | tr -d ' ') upstream classes in $branches branch folders, each with one row, no row without a class"
+echo "units table: $(wc -l < "$scratch/classes" | tr -d ' ') upstream classes in $branches branch folders," \
+  "each with one row, no row without a class"

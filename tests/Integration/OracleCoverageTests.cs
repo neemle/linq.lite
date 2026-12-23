@@ -29,7 +29,8 @@ public sealed class OracleCoverageTests
         {
             foreach (var source in new[] { "Empty", "One", "Many" })
             {
-                Assert.Contains(required, branch => branch.Contains("." + terminal + " ", StringComparison.Ordinal) && branch.EndsWith(" over " + source, StringComparison.Ordinal));
+                Assert.Contains(required, branch => branch.Contains("." + terminal + " ", StringComparison.Ordinal)
+                    && branch.EndsWith(" over " + source, StringComparison.Ordinal));
             }
         }
     }
@@ -41,13 +42,19 @@ public sealed class OracleCoverageTests
     {
         var required = Coverage.Required();
 
-        Assert.Contains(required, branch => branch.StartsWith(root + "Where.Count fused over Many", StringComparison.Ordinal));
-        Assert.Contains(required, branch => branch.StartsWith(root + "Select.Sum fused over One", StringComparison.Ordinal));
-        Assert.Contains(required, branch => branch.StartsWith(root + "Select.ToList sized over Empty", StringComparison.Ordinal));
-        Assert.Contains(required, branch => branch.StartsWith(root + "WhereSelect.ToList buffered over Many", StringComparison.Ordinal));
+        Assert.Contains(required, branch => branch.StartsWith(root + "Where.Count fused over Many",
+            StringComparison.Ordinal));
+        Assert.Contains(required, branch => branch.StartsWith(root + "Select.Sum fused over One",
+            StringComparison.Ordinal));
+        Assert.Contains(required, branch => branch.StartsWith(root + "Select.ToList sized over Empty",
+            StringComparison.Ordinal));
+        Assert.Contains(required, branch => branch.StartsWith(root + "WhereSelect.ToList buffered over Many",
+            StringComparison.Ordinal));
         Assert.Contains(required, branch => branch == "null source before the first Select of the " + root + " root");
-        Assert.Contains(required, branch => branch == "null argument of Where at the first stage of the " + root + " root");
-        Assert.Contains(required, branch => branch == "null argument of Select at a later stage of the " + root + " root");
+        Assert.Contains(required, branch => branch
+            == "null argument of Where at the first stage of the " + root + " root");
+        Assert.Contains(required, branch => branch
+            == "null argument of Select at a later stage of the " + root + " root");
     }
 
     [Theory]
@@ -78,7 +85,9 @@ public sealed class OracleCoverageTests
     [Fact]
     public void BothEntriesOfManyElementsMustGoBeforeTheManyBranchesAreUncovered()
     {
-        Assert.DoesNotContain(Coverage.Uncovered(["n2"]), text => text.EndsWith(" over Many", StringComparison.Ordinal));
-        Assert.Contains(Coverage.Uncovered(["n2", "n5"]), text => text.EndsWith(" over Many", StringComparison.Ordinal));
+        Assert.DoesNotContain(Coverage.Uncovered(["n2"]),
+            text => text.EndsWith(" over Many", StringComparison.Ordinal));
+        Assert.Contains(Coverage.Uncovered(["n2", "n5"]),
+            text => text.EndsWith(" over Many", StringComparison.Ordinal));
     }
 }

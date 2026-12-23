@@ -25,11 +25,13 @@ static class SourceLengthRows
             new("array-int-select-sum-n0", Gate.Zero, () => none.Select(x => x * 2).Sum()),
             new("array-int-select-fod-n0", Gate.Zero, () => none.Select(x => x * 2).FirstOrDefault()),
             new("array-int-select-tolist-n0", Gate.NoMore, Items: () => none.Select(x => x * 2).ToList()),
-            new("array-int-where-select-fod-n0", Gate.Zero, () => none.Where(x => x > 2).Select(x => x * 2).FirstOrDefault()),
+            new("array-int-where-select-fod-n0", Gate.Zero, () => none.Where(x => x > 2).Select(x => x * 2)
+                .FirstOrDefault()),
             new("array-int-where-contains-n0", Gate.Zero, () => none.Where(x => x > 2).Contains(7) ? 1 : 0),
             new("array-int-where-eaod-n0", Gate.Zero, () => none.Where(x => x > 2).ElementAtOrDefault(0)),
             new("array-int-where-sod-n0", Gate.Zero, () => none.Where(x => x > 2).SingleOrDefault()),
-            new("array-int-where-select-lod-n0", Gate.Zero, () => none.Where(x => x > 2).Select(x => x * 2).LastOrDefault()),
+            new("array-int-where-select-lod-n0", Gate.Zero, () => none.Where(x => x > 2).Select(x => x * 2)
+                .LastOrDefault()),
         ];
     }
 
@@ -43,8 +45,10 @@ static class SourceLengthRows
             new("array-string-where-count-n1", Gate.Zero, () => one.Where(x => x.Length > 1).Count()),
             new("array-string-select-count-n0", Gate.Zero, () => none.Select(x => x.Length).Count()),
             new("array-string-select-count-n1", Gate.Zero, () => one.Select(x => x.Length).Count()),
-            new("array-string-where-select-count-n0", Gate.Zero, () => none.Where(x => x.Length > 1).Select(x => x.Length).Count()),
-            new("array-string-where-select-count-n1", Gate.Zero, () => one.Where(x => x.Length > 1).Select(x => x.Length).Count()),
+            new("array-string-where-select-count-n0", Gate.Zero, () => none.Where(x => x.Length > 1)
+                .Select(x => x.Length).Count()),
+            new("array-string-where-select-count-n1", Gate.Zero, () => one.Where(x => x.Length > 1)
+                .Select(x => x.Length).Count()),
             new("array-string-where-toarray-n0", Gate.NoMore, Elements: () => none.Where(x => x.Length > 1).ToArray()),
         ];
     }
@@ -64,7 +68,8 @@ static class SourceLengthRows
             new("list-int-where-contains-n0", Gate.Zero, () => none.Where(x => x > 2).Contains(7) ? 1 : 0),
             new("list-int-where-eaod-n0", Gate.Zero, () => none.Where(x => x > 2).ElementAtOrDefault(0)),
             new("list-int-where-sod-n0", Gate.Zero, () => none.Where(x => x > 2).SingleOrDefault()),
-            new("list-int-where-select-lod-n0", Gate.Zero, () => none.Where(x => x > 2).Select(x => x * 2).LastOrDefault()),
+            new("list-int-where-select-lod-n0", Gate.Zero, () => none.Where(x => x > 2).Select(x => x * 2)
+                .LastOrDefault()),
         ];
     }
 
@@ -78,8 +83,10 @@ static class SourceLengthRows
             new("list-string-where-count-n1", Gate.Zero, () => one.Where(x => x.Length > 1).Count()),
             new("list-string-select-count-n0", Gate.Zero, () => none.Select(x => x.Length).Count()),
             new("list-string-select-count-n1", Gate.Zero, () => one.Select(x => x.Length).Count()),
-            new("list-string-where-select-count-n0", Gate.Zero, () => none.Where(x => x.Length > 1).Select(x => x.Length).Count()),
-            new("list-string-where-select-count-n1", Gate.Zero, () => one.Where(x => x.Length > 1).Select(x => x.Length).Count()),
+            new("list-string-where-select-count-n0", Gate.Zero, () => none.Where(x => x.Length > 1)
+                .Select(x => x.Length).Count()),
+            new("list-string-where-select-count-n1", Gate.Zero, () => one.Where(x => x.Length > 1)
+                .Select(x => x.Length).Count()),
         ];
     }
 

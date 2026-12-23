@@ -72,9 +72,11 @@ public sealed class EmitterTests
     {
         var root = Parse(Render(EmitterPlans.Build("WS", TerminalKind.Sum)));
 
-        var declaration = Assert.Single(root.DescendantNodes().OfType<ClassDeclarationSyntax>(), c => c.Identifier.Text == "InterceptsLocationAttribute");
+        var declaration = Assert.Single(root.DescendantNodes().OfType<ClassDeclarationSyntax>(),
+            c => c.Identifier.Text == "InterceptsLocationAttribute");
         Assert.Contains(declaration.Modifiers, m => m.IsKind(SyntaxKind.FileKeyword));
-        Assert.Equal("System.Runtime.CompilerServices", Assert.IsType<NamespaceDeclarationSyntax>(declaration.Parent).Name.ToString());
+        Assert.Equal("System.Runtime.CompilerServices",
+            Assert.IsType<NamespaceDeclarationSyntax>(declaration.Parent).Name.ToString());
     }
 
     [Fact]
@@ -84,7 +86,8 @@ public sealed class EmitterTests
 
         foreach (var name in new[] { "Carrier", "Interceptors" })
         {
-            var declaration = Assert.Single(root.DescendantNodes().OfType<ClassDeclarationSyntax>(), c => c.Identifier.Text == name);
+            var declaration = Assert.Single(root.DescendantNodes().OfType<ClassDeclarationSyntax>(),
+                c => c.Identifier.Text == name);
             Assert.Contains(declaration.Modifiers, m => m.IsKind(SyntaxKind.FileKeyword));
             var scope = Assert.IsType<NamespaceDeclarationSyntax>(declaration.Parent).Name.ToString();
             Assert.StartsWith(Emitter.GeneratedNamespace + ".", scope, StringComparison.Ordinal);
@@ -114,7 +117,8 @@ public sealed class EmitterTests
     {
         var root = Parse(Render(EmitterPlans.Build("WS", TerminalKind.Count)));
 
-        var carrier = root.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c => c.Identifier.Text == "Carrier");
+        var carrier = root.DescendantNodes().OfType<ClassDeclarationSyntax>()
+            .Single(c => c.Identifier.Text == "Carrier");
         var bases = carrier.BaseList!.Types.Select(t => t.ToString()).ToArray();
 
         Assert.Equal(["IEnumerable<int>", "IEnumerable<string>"], bases);
@@ -125,7 +129,8 @@ public sealed class EmitterTests
     {
         var root = Parse(Render(EmitterPlans.Generic("WW")));
 
-        var carrier = root.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c => c.Identifier.Text == "Carrier");
+        var carrier = root.DescendantNodes().OfType<ClassDeclarationSyntax>()
+            .Single(c => c.Identifier.Text == "Carrier");
         Assert.Equal("T0", Assert.Single(carrier.TypeParameterList!.Parameters).Identifier.Text);
         Assert.Empty(carrier.ConstraintClauses);
         var interceptors = root.DescendantNodes().OfType<MethodDeclarationSyntax>()

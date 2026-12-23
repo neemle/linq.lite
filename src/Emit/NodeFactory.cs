@@ -68,7 +68,8 @@ internal static class NodeFactory
     public static CsExpression GenericName(string name, IEnumerable<CsType> arguments) =>
         Cs.Id(name) with { TypeArguments = new Values<CsType>(arguments.ToArray()) };
 
-    public static CsMethod ExplicitInterfaceMethod(CsType returnType, string name, CsType implemented, params CsStatement[] body) =>
+    public static CsMethod ExplicitInterfaceMethod(CsType returnType, string name, CsType implemented,
+        params CsStatement[] body) =>
         new(returnType, name) { ExplicitInterface = implemented, Body = Cs.Body(body) };
 
     public static CsDocument Document(CsLanguageVersion version, string header, params CsNamespace[] namespaces) =>

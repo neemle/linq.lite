@@ -30,10 +30,12 @@ public sealed class ConsumerReportTests
         Assert.Equal(2, Count(result.ErrorLog, ReportDescriptors.InterceptedId));
         Assert.Equal(5, Count(result.ErrorLog, ReportDescriptors.RefusedId));
         Assert.Equal(1, Count(result.ErrorLog, ReportDescriptors.SummaryId));
-        Assert.Equal(2, result.ErrorLog.Split('\n').Count(line => line.Contains("Refused [RootTypeNotSupported]", StringComparison.Ordinal)));
+        Assert.Equal(2, result.ErrorLog.Split('\n')
+            .Count(line => line.Contains("Refused [RootTypeNotSupported]", StringComparison.Ordinal)));
         foreach (var reason in new[] { "LinkOutsideUnitTable", "NoTerminal", "QuerySyntax" })
         {
-            Assert.Equal(1, result.ErrorLog.Split('\n').Count(line => line.Contains("Refused [" + reason + "]", StringComparison.Ordinal)));
+            Assert.Equal(1, result.ErrorLog.Split('\n')
+                .Count(line => line.Contains("Refused [" + reason + "]", StringComparison.Ordinal)));
         }
     }
 
@@ -62,9 +64,12 @@ public sealed class ConsumerReportTests
         var hidden = ConsumerBuild.Run(Program, "-p:ReportOn=false");
 
         Assert.True(hidden.ExitCode == 0, hidden.BuildLog);
-        Assert.Equal(0, Count(hidden.ErrorLog, ReportDescriptors.InterceptedId) + Count(hidden.ErrorLog, ReportDescriptors.RefusedId) + Count(hidden.ErrorLog, ReportDescriptors.SummaryId));
+        Assert.Equal(0, Count(hidden.ErrorLog, ReportDescriptors.InterceptedId)
+            + Count(hidden.ErrorLog, ReportDescriptors.RefusedId)
+            + Count(hidden.ErrorLog, ReportDescriptors.SummaryId));
         Assert.NotEmpty(shown.GeneratedFiles);
-        Assert.Equal(shown.GeneratedFiles.Order(StringComparer.Ordinal), hidden.GeneratedFiles.Order(StringComparer.Ordinal));
+        Assert.Equal(shown.GeneratedFiles.Order(StringComparer.Ordinal),
+            hidden.GeneratedFiles.Order(StringComparer.Ordinal));
         Assert.Equal(shown.Output, hidden.Output);
     }
 
