@@ -22,3 +22,13 @@ awk '/^  oracle-aot:$/{j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit} j&&/^    needs:
   echo "job oracle-aot is missing from $f or does not need oracle and oracle-aot-leg and run if not cancelled (it is the gate of the legs, a skipped leg must turn it red)" >&2
   exit 1
 }
+for job in measure instr-leg; do
+  awk -v job="$job" '$0 == "  " job ":" {j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit} j&&/^    needs: \[test, demo-aot, demo-jit, channels\]$/{n=1} j&&/^    if: \$\{\{ !cancelled\(\) && needs\.test\.result == .success. \}\}$/{c=1} END{exit !(n&&c)}' "$f" || {
+    echo "job $job is missing from $f or does not need test, demo-aot and demo-jit and run if test succeeded (a failed or skipped producer must fail the consumer by name, never skip it)" >&2
+    exit 1
+  }
+  if awk -v job="$job" '$0 == "  " job ":" {j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit} j&&/docker build|demo-aot\.sh|demo-jit\.sh|consumer\.sh/{f=1} END{exit !f}' "$f"; then
+    echo "job $job builds the Demo; only demo-aot and demo-jit build it, the consumers download and verify" >&2
+    exit 1
+  fi
+done

@@ -4,23 +4,26 @@
 # to the demo and a run with arguments is untiered and runs with concurrent GC off (measure; with it on, a
 # background collection voids the allocation contexts of the threads without correcting the allocated-bytes
 # counter, so the counter of the measuring thread can jump with no allocation: see The measurement in
-# docs/required-checks.md).
+# docs/required-checks.md). Producer form: DEMO_OUT (absolute dir) keeps the two build folders <mode>/bin, <mode>/gen
+# and so on, for demo-pack. Consumer form: DEMO_BIN (a dir that holds <mode>/bin of a verified demo-jit artifact) builds
+# nothing and checks no report, it only runs the given binaries.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+base=${DEMO_BIN:-${DEMO_OUT:-$work}}
 demo() {
   local name=$1 enabled=$2; shift 2
-  scripts/consumer.sh samples/Demo Demo "$name" "$enabled" "$work/$name" -p:ErrorLog="$work/$name/report.sarif"
+  [ -n "${DEMO_BIN-}" ] || scripts/consumer.sh samples/Demo Demo "$name" "$enabled" "$base/$name" -p:ErrorLog="$base/$name/report.sarif"
   if [ $# -gt 0 ]; then
     DOTNET_TieredPGO=0 DOTNET_TieredCompilation=0 DOTNET_gcConcurrent=0 \
-      dotnet "$work/$name/bin/Demo.dll" "$@" > "$work/$name/output.txt"
+      dotnet "$base/$name/bin/Demo.dll" "$@" > "$work/$name.txt"
   else
-    dotnet "$work/$name/bin/Demo.dll" > "$work/$name/output.txt"
+    dotnet "$base/$name/bin/Demo.dll" > "$work/$name.txt"
   fi
-  cmp "$work/$name/output.txt" samples/Demo/expected.txt || { echo "$name: output differs from expected.txt" >&2; diff "$work/$name/output.txt" samples/Demo/expected.txt >&2 || true; exit 1; }
+  cmp "$work/$name.txt" samples/Demo/expected.txt || { echo "$name: output differs from expected.txt" >&2; diff "$work/$name.txt" samples/Demo/expected.txt >&2 || true; exit 1; }
   echo "$name: output equals expected.txt"
 }
 demo off false "$@"
 demo on true "$@"
-scripts/demo-report.sh "$work/on/report.sarif" "$work/off/report.sarif"
+[ -n "${DEMO_BIN-}" ] || scripts/demo-report.sh "$base/on/report.sarif" "$base/off/report.sarif"
