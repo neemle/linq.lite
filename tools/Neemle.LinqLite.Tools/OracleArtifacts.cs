@@ -1,0 +1,32 @@
+using System.Collections.Generic;
+
+namespace Neemle.LinqLite.Tools;
+
+internal static class OracleArtifacts
+{
+    public const string Jit = "oracle-jit";
+    public const string Aot = "oracle-aot";
+    public const string Off = "off";
+    public const string On = "on";
+    public const string JitOn = "oracle-jit/on";
+    public const string AotOff = "oracle-aot/off";
+    public const string AotOn = "oracle-aot/on";
+    public const string Manifest = "manifest.json";
+    public const string Output = "output.txt";
+    public const string Gen = "gen.txt";
+    public const string Report = "report.sarif";
+    public const string Log = "aot.log";
+    public const string TreeZip = "gen.zip";
+    public const string TreeIndex = "gen-index.json";
+    public const string ProgramFact = "program_sha256";
+    public const string CountsFact = "counts";
+    public const string IlFact = "il_warnings";
+    public const string InfoFact = "info";
+
+    public static readonly IReadOnlyList<string> Slots = [JitOn, AotOff, AotOn];
+
+    public static IReadOnlyList<string> Required(string kind)
+    {
+        return kind == Jit ? [Output, Gen, Report] : [Output, Gen, Log];
+    }
+}

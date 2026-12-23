@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using System.IO;
+using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
@@ -18,38 +18,16 @@ internal static class InstrBinaries
         ["DOTNET_TieredPGO"] = "0",
     };
 
-    public static IReadOnlyList<InstrBinary> Build(string root, string sdk, string work)
+    public static IReadOnlyList<InstrBinary> FromArtifacts(string directory, string channel, string commit)
     {
-        var aot = Path.Combine(work, "aot");
-        Script(root, "demo-aot.sh", [sdk, "both", "instr"], new Dictionary<string, string> { ["DEMO_OUT"] = aot });
-        foreach (var mode in new[] { "off", "on" })
-        {
-            var enabled = mode == "on" ? "true" : "false";
-            var output = Path.Combine(work, $"jit-{mode}");
-            Script(root, "consumer.sh", ["samples/Demo", "Demo", $"jit-{mode}", enabled, output], null);
-        }
-
-        return
-        [
-            Jit("off", work),
-            Jit("on", work),
-            new InstrBinary(OffAot, [Path.Combine(aot, "off", "Demo")], null),
-            new InstrBinary(OnAot, [Path.Combine(aot, "on", "Demo")], null),
-        ];
+        var verified = DemoVerifier.Verify(directory, channel, commit);
+        return Labels.Select(label => Command(verified.First(v => v.Label == label))).ToList();
     }
 
-    private static InstrBinary Jit(string mode, string work)
+    private static InstrBinary Command(VerifiedBinary binary)
     {
-        var dll = Path.Combine(work, $"jit-{mode}", "bin", "Demo.dll");
-        return new InstrBinary($"{mode}-jit", ["dotnet", dll], Untiered);
-    }
-
-    private static void Script(string root, string name, string[] arguments, Dictionary<string, string>? variables)
-    {
-        var code = ProcessRunner.Inherit(Path.Combine(root, "scripts", name), arguments, variables);
-        if (code != 0)
-        {
-            throw new ToolFailure($"scripts/{name} exited {code}");
-        }
+        return binary.Kind == DemoArtifacts.Aot
+            ? new InstrBinary(binary.Label, [binary.Path], null)
+            : new InstrBinary(binary.Label, ["dotnet", binary.Path], Untiered);
     }
 }

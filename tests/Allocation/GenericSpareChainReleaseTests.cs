@@ -66,7 +66,7 @@ public sealed class GenericSpareChainReleaseTests
     [Fact]
     public void EveryLevelOfTheSpareChainIsClearAndReachableAfterAnswersThrowsAndNullArguments()
     {
-        var result = ConsumerBuild.Run(Program);
+        var result = AllocationConsumer.Run(Program);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         Assert.NotEmpty(result.GeneratedFiles);

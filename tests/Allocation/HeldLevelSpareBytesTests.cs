@@ -98,7 +98,7 @@ public sealed class HeldLevelSpareBytesTests
     public void ResultTypesAtOneLevelBelowAHeldWhereAllocateAtMostWhatSystemLinqDoesAndLetACollectibleTypeGo(
         params string[] properties)
     {
-        var result = ConsumerBuild.Run(Source(), properties);
+        var result = AllocationConsumer.Run(Source(), properties);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         TestContext.Current.TestOutputHelper?.WriteLine(result.Output);

@@ -15,16 +15,14 @@ internal static class SharedShapeAllocationPrograms
                 const BindingFlags fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
                 var occupied = 0;
                 var kept = 0;
-                foreach (var open in typeof(Slots).Assembly.GetTypes())
+                var types = typeof(Slots).Assembly.GetTypes();
+                var tags = new List<Type>();
+                foreach (var type in types)
+                    if (type.IsValueType && Plain(type).StartsWith("Tag")) tags.Add(type);
+                var closed = new List<Type>();
+                foreach (var open in types) Close(open, tags, closed);
+                foreach (var type in closed)
                 {
-                    var type = open;
-                    if (open.IsGenericTypeDefinition)
-                    {
-                        var arguments = new Type[open.GetGenericArguments().Length];
-                        Array.Fill(arguments, typeof(int));
-                        type = open.MakeGenericType(arguments);
-                    }
-
                     foreach (var slot in type.GetFields(statics))
                     {
                         if (!slot.Name.StartsWith("s_free")) continue;
@@ -38,6 +36,28 @@ internal static class SharedShapeAllocationPrograms
                 }
 
                 return occupied + " " + kept;
+            }
+
+            static string Plain(Type type) => type.Name[(type.Name.IndexOf("__") + 2)..];
+
+            static void Close(Type open, List<Type> tags, List<Type> closed)
+            {
+                var arity = open.GetGenericArguments().Length;
+                var own = arity - (open.DeclaringType?.GetGenericArguments().Length ?? 0);
+                var arguments = new Type[arity];
+                Array.Fill(arguments, typeof(int));
+                if (own == 0 || !open.Name.StartsWith("Wide"))
+                {
+                    closed.Add(arity == 0 ? open : open.MakeGenericType(arguments));
+                    return;
+                }
+
+                foreach (var tag in tags)
+                {
+                    if (tag.Namespace != open.Namespace) continue;
+                    arguments[arity - 1] = tag;
+                    closed.Add(open.MakeGenericType(arguments));
+                }
             }
         }
         """;

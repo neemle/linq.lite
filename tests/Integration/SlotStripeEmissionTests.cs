@@ -64,28 +64,64 @@ public sealed partial class SlotStripeEmissionTests
     [InlineData(15)]
     [InlineData(16)]
     [InlineData(20)]
-    public void EveryClosedSiteHoldsOneReferenceStaticAndItsStripesLieBehindANotInlinedMethod(int sites)
+    public void EveryClosedSiteHoldsOneReferenceStaticAndTheDocumentHoldsOneWideClassBehindANotInlinedMethod(int sites)
     {
         var plan = EmitterPlans.Build("WS", TerminalKind.Count);
 
         var text = Emitter.Emit([.. Enumerable.Repeat(plan, sites)]).Render();
 
-        var holder = Parse(text).DescendantNodes().OfType<ClassDeclarationSyntax>()
+        var root = Parse(text);
+        var holder = root.DescendantNodes().OfType<ClassDeclarationSyntax>()
             .Single(one => one.Identifier.Text == "Interceptors");
         for (var site = 0; site < sites; site++)
         {
-            AssertSlotClass(holder, "" + site);
+            AssertSlotStatics(holder, "" + site);
+            AssertAccessorsReach(holder, site, "<Tag" + site + ">");
         }
 
-        Assert.Equal(sites, holder.Members.OfType<ClassDeclarationSyntax>().Count());
+        var wide = Assert.Single(holder.Members.OfType<ClassDeclarationSyntax>());
+        Assert.Equal(SlotStripes.Wide, wide.Identifier.Text);
+        Assert.Single(wide.TypeParameterList!.Parameters);
+        AssertStripes(wide);
+        Assert.Single(
+            root.DescendantNodes().OfType<ClassDeclarationSyntax>(),
+            one => one.Identifier.Text == SlotStripes.Wide);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(20)]
+    public void EveryGenericSharedSiteReachesTheOneWideClassOfItsDocumentThroughItsOwnTag(int sites)
+    {
+        var plan = EmitterPlans.Generic("WW", TerminalKind.ToArray);
+
+        var root = Parse(Emitter.Emit([.. Enumerable.Repeat(plan, sites)]).Render());
+
+        var classes = root.DescendantNodes().OfType<ClassDeclarationSyntax>().ToList();
+        var holders = classes.Where(one => one.Identifier.Text.StartsWith("Site", StringComparison.Ordinal)).ToList();
+        Assert.Equal(sites, holders.Count);
+        for (var site = 0; site < sites; site++)
+        {
+            var holder = Assert.Single(holders, one => one.Identifier.Text == "Site" + site);
+            AssertSlotStatics(holder, string.Empty);
+            Assert.Empty(holder.Members.OfType<ClassDeclarationSyntax>());
+            AssertAccessorsReach(holder, site, "<T0, Tag" + site + ">");
+        }
+
+        var wide = Assert.Single(classes, one => one.Identifier.Text == SlotStripes.Wide);
+        Assert.Equal(2, wide.TypeParameterList!.Parameters.Count);
+        Assert.Equal("T0", wide.TypeParameterList.Parameters[0].Identifier.Text);
+        AssertStripes(wide);
     }
 
     [Theory]
     [InlineData("S")]
     [InlineData("WS")]
     [InlineData("SW")]
-    [InlineData("WW")]
-    public void EveryGenericSlotClassHoldsOneReferenceStaticAndItsStripesLieBehindANotInlinedMethod(string chain)
+    public void EveryLayeredGenericSlotClassHoldsOneReferenceStaticAndItsStripesLieBehindANotInlinedMethod(string chain)
     {
         var text = Emitter.Emit(EmitterPlans.Generic(chain, TerminalKind.ToArray)).Render();
 
@@ -94,10 +130,46 @@ public sealed partial class SlotStripeEmissionTests
                 .Any(nested => nested.Identifier.Text == SlotStripes.Wide))
             .ToList();
         Assert.NotEmpty(holders);
-        Assert.All(holders, holder => AssertSlotClass(holder, string.Empty));
+        foreach (var holder in holders)
+        {
+            AssertSlotStatics(holder, string.Empty);
+            var wide = Assert.Single(holder.Members.OfType<ClassDeclarationSyntax>());
+            Assert.Null(wide.TypeParameterList);
+            AssertStripes(wide);
+        }
     }
 
-    private static void AssertSlotClass(ClassDeclarationSyntax holder, string suffix)
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(3, false)]
+    [InlineData(15, false)]
+    [InlineData(16, false)]
+    [InlineData(20, false)]
+    [InlineData(1, true)]
+    [InlineData(3, true)]
+    [InlineData(15, true)]
+    [InlineData(16, true)]
+    [InlineData(20, true)]
+    public void OneMoreSiteAddsTheSameTextWhateverTheNumberOfSitesAndNoStripeOrPad(int sites, bool generic)
+    {
+        var plan = generic
+            ? EmitterPlans.Generic("WW", TerminalKind.ToArray)
+            : EmitterPlans.Build("WS", TerminalKind.Count);
+
+        var added = Normalized(Added(plan, sites));
+
+        Assert.Equal(Normalized(Added(plan, 1)), added);
+        Assert.DoesNotContain(added, member => member.Contains(SlotStripes.Pad, StringComparison.Ordinal));
+        Assert.DoesNotContain(added, member => member.Contains("StructLayout", StringComparison.Ordinal));
+        var suffix = generic ? string.Empty : "#";
+        foreach (var name in new[] { SlotStripes.Free, SlotStripes.Flag, SlotStripes.Owner })
+        {
+            Assert.Single(added, member => member.StartsWith("internal static ", StringComparison.Ordinal)
+                && member.EndsWith(" " + name + suffix + ";", StringComparison.Ordinal));
+        }
+    }
+
+    private static void AssertSlotStatics(ClassDeclarationSyntax holder, string suffix)
     {
         var statics = Statics(holder);
         var free = Assert.Single(statics, field => field.Name == SlotStripes.Free + suffix);
@@ -105,9 +177,10 @@ public sealed partial class SlotStripeEmissionTests
         Assert.Equal("bool", Assert.Single(statics, field => field.Name == SlotStripes.Flag + suffix).Type);
         Assert.Equal("int", Assert.Single(statics, field => field.Name == SlotStripes.Owner + suffix).Type);
         Assert.DoesNotContain(holder.Members, member => member is ConstructorDeclarationSyntax);
-        var wide = Assert.Single(
-            holder.Members.OfType<ClassDeclarationSyntax>(),
-            one => one.Identifier.Text == SlotStripes.Wide + suffix);
+    }
+
+    private static void AssertStripes(ClassDeclarationSyntax wide)
+    {
         Assert.DoesNotContain(wide.Members, member => member is ConstructorDeclarationSyntax);
         var names = Statics(wide).Select(field => field.Name).ToList();
         var stripes = names.Where(name => name.StartsWith(SlotStripes.Free, StringComparison.Ordinal)).ToList();
@@ -118,8 +191,54 @@ public sealed partial class SlotStripeEmissionTests
         }
 
         Assert.All(Statics(wide), field => Assert.False(field.Initialized, field.Name));
+        var pads = wide.Members.OfType<FieldDeclarationSyntax>().Where(field => field.Declaration.Variables
+            .Any(variable => variable.Identifier.Text.StartsWith(SlotStripes.Pad, StringComparison.Ordinal))).ToList();
+        Assert.Equal(SlotStripes.Count, pads.Count);
+        Assert.All(pads, pad => Assert.Equal(SlotStripes.Apart - 1, pad.Declaration.Variables.Count));
         var accessor = Assert.Single(wide.Members.OfType<MethodDeclarationSyntax>());
         Assert.Contains("NoInlining", accessor.AttributeLists.ToString());
+    }
+
+    private static void AssertAccessorsReach(ClassDeclarationSyntax holder, int site, string arguments)
+    {
+        foreach (var name in new[] { SlotStripes.Take, SlotStripes.Put })
+        {
+            var suffix = holder.Identifier.Text == "Interceptors" ? "" + site : string.Empty;
+            var accessor = Assert.Single(
+                holder.Members.OfType<MethodDeclarationSyntax>(),
+                one => one.Identifier.Text == name + suffix);
+            var reached = accessor.DescendantNodes().OfType<GenericNameSyntax>()
+                .Where(one => one.Identifier.Text == SlotStripes.Wide).ToList();
+            Assert.NotEmpty(reached);
+            Assert.All(reached, one => Assert.Equal(arguments, one.TypeArgumentList.ToString()));
+        }
+    }
+
+    private static List<string> Added(ChainPlan plan, int sites)
+    {
+        var added = Members(Emitter.Emit([.. Enumerable.Repeat(plan, sites + 1)]).Render());
+        foreach (var member in Members(Emitter.Emit([.. Enumerable.Repeat(plan, sites)]).Render()))
+        {
+            added.Remove(member);
+        }
+
+        return added;
+    }
+
+    private static List<string> Members(string text) =>
+    [
+        .. Parse(text).DescendantNodes().OfType<MemberDeclarationSyntax>()
+            .Where(member => member is BaseFieldDeclarationSyntax or BaseMethodDeclarationSyntax
+                or TypeDeclarationSyntax { Members.Count: 0 })
+            .Select(member => member.NormalizeWhitespace().ToFullString()),
+    ];
+
+    private static List<string> Normalized(List<string> members)
+    {
+        string[] slot = [SlotStripes.Take, SlotStripes.Put, SlotStripes.Free, SlotStripes.Flag, SlotStripes.Owner];
+        var names = string.Join('|', ["Tag", "Site", "_", .. slot]);
+        var site = new Regex("(?<=" + names + @")\d+");
+        return [.. members.Select(member => site.Replace(member, "#")).Order(StringComparer.Ordinal)];
     }
 
     private static List<(string Name, string Type, bool Initialized)> Statics(ClassDeclarationSyntax type) =>

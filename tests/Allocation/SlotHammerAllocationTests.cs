@@ -4,14 +4,13 @@ using Xunit;
 namespace LinqLite.Integration.Tests;
 
 // Threads of one process run the same call site in a loop, with and without work between the calls: a carrier slot
-// that bounced between threads would allocate a carrier at every call or answer wrongly. The bytes are asserted, the
-// nanoseconds per chain of both sides are printed for the reader of the run and are gated by the measure scripts.
+// that bounced between threads would allocate a carrier at every call or answer wrongly. The bytes are asserted; no
+// time is measured or printed (wall-clock figures prove nothing, speed is proved by the instruction count).
 public sealed class SlotHammerAllocationTests
 {
     private const string Program = """
         using System;
         using System.Collections.Generic;
-        using System.Diagnostics;
         using System.Globalization;
         using System.Linq;
         using System.Threading;
@@ -43,10 +42,8 @@ public sealed class SlotHammerAllocationTests
                     var gen = Best(() => Hammer(generated, expected, threads, filler, Iterations));
                     var lin = Best(() => Hammer(linq, expected, threads, filler, Iterations));
                     Console.WriteLine(string.Join('|', "row", name, threads, filler,
-                        gen.Ns.ToString("F1", CultureInfo.InvariantCulture),
-                        gen.Bytes.ToString("F2", CultureInfo.InvariantCulture),
-                        lin.Ns.ToString("F1", CultureInfo.InvariantCulture),
-                        lin.Bytes.ToString("F2", CultureInfo.InvariantCulture)));
+                        gen.ToString("F2", CultureInfo.InvariantCulture),
+                        lin.ToString("F2", CultureInfo.InvariantCulture)));
                 }
             }
 
@@ -62,14 +59,14 @@ public sealed class SlotHammerAllocationTests
             return sum;
         }
 
-        static (double Ns, double Bytes) Best(Func<(double Ns, double Bytes)> run)
+        static double Best(Func<double> run)
         {
-            var rounds = new List<(double Ns, double Bytes)>();
-            for (var round = 0; round < 3; round++) rounds.Add(run());
-            return (rounds.Select(r => r.Ns).Order().ElementAt(1), rounds.Select(r => r.Bytes).Max());
+            var most = 0.0;
+            for (var round = 0; round < 3; round++) most = Math.Max(most, run());
+            return most;
         }
 
-        static (double Ns, double Bytes) Hammer(Func<int> body, int expected, int threads, int filler, int iterations)
+        static double Hammer(Func<int> body, int expected, int threads, int filler, int iterations)
         {
             using var start = new Barrier(threads + 1);
             var bytes = new long[threads];
@@ -98,12 +95,10 @@ public sealed class SlotHammerAllocationTests
             }
 
             start.SignalAndWait();
-            var clock = Stopwatch.StartNew();
             start.SignalAndWait();
-            clock.Stop();
             foreach (var worker in workers) worker.Join();
             if (wrong != 0) throw new InvalidOperationException("wrong result " + wrong);
-            return (clock.Elapsed.TotalNanoseconds / iterations, bytes.Sum() / (double)(iterations * threads));
+            return bytes.Sum() / (double)(iterations * threads);
         }
 
         static (long First, long Later) Fresh(Func<int> body, int expected)
@@ -142,7 +137,7 @@ public sealed class SlotHammerAllocationTests
     public void ThreadsOnOneSiteAllocateNoMoreThanSystemLinqAtEveryCountAndAFreshThreadPaysNoTableGrowth(
         params string[] properties)
     {
-        var result = ConsumerBuild.Run(Program, properties);
+        var result = AllocationConsumer.Run(Program, properties);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         Assert.NotEmpty(result.GeneratedFiles);
@@ -152,7 +147,7 @@ public sealed class SlotHammerAllocationTests
         TestContext.Current.TestOutputHelper?.WriteLine(result.Output);
         var rows = lines.Where(parts => parts[0] == "row").ToArray();
         Assert.NotEmpty(rows);
-        var over = rows.Where(parts => Number(parts[5]) > Number(parts[7])).Select(parts => string.Join('|', parts));
+        var over = rows.Where(parts => Number(parts[4]) > Number(parts[5])).Select(parts => string.Join('|', parts));
         Assert.True(!over.Any(), string.Join(Environment.NewLine, over));
         var fresh = lines.Where(parts => parts[0] == "fresh").ToArray();
         Assert.NotEmpty(fresh);

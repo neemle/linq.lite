@@ -63,7 +63,7 @@ public sealed class SharedTerminalPathTests
     {
         var classic = Lines(Harness.Classic(Program).Output);
 
-        var result = ConsumerBuild.Run(Program, "-p:DynamicCodeSupport=" + (dynamicCode ? "true" : "false"));
+        var result = AllocationConsumer.Run(Program, "-p:DynamicCodeSupport=" + (dynamicCode ? "true" : "false"));
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         var run = Lines(result.Output);

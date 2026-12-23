@@ -22,9 +22,9 @@ internal static class InstrSummary
             text.Append(RawLines(row, calls));
         }
 
-        foreach (var row in rows.Where(JitOnAboveOff))
+        foreach (var row in rows.Where(r => r.Gated && JitInformational.Contains(r.Name)))
         {
-            text.Append($"\nInformational, JIT on above off: {row.Name}\n");
+            text.Append(JitNote(row));
         }
 
         return text.ToString();
@@ -66,9 +66,11 @@ internal static class InstrSummary
         return text.ToString();
     }
 
-    private static bool JitOnAboveOff(ScenarioMeasure row)
+    private static string JitNote(ScenarioMeasure row)
     {
-        return row.Gated && row.NetOf(InstrBinaries.OnJit) > row.NetOf(InstrBinaries.OffJit);
+        return JitRule.Worse(row)
+            ? $"\nInformational, JIT on above off, {JitInformational.Reason}: {row.Name}\n"
+            : $"\nJIT on not above off, the scenario can leave the JIT informational list: {row.Name}\n";
     }
 
     private static string Header(string sdk, IReadOnlyList<LegManifest> legs, long calls)
@@ -77,7 +79,8 @@ internal static class InstrSummary
         var valgrind = Distinct(legs, l => l.Valgrind);
         return $"### {sdk}: instructions per call, cachegrind Ir, net of the N=0 run, N={calls} calls\n\n"
             + $"Host CPU: {cpu}. Instrument: {valgrind}, --cache-sim=no, Ir from the I refs line. "
-            + "JIT untiered (DOTNET_TieredCompilation=0), informational. NativeAOT: the static musl binary of the "
+            + "JIT untiered (DOTNET_TieredCompilation=0), gated like NativeAOT except the scenarios of the JIT "
+            + "informational list. NativeAOT: the static musl binary of the "
             + "scratch image on the host; the off build uses the size-optimised System.Linq. "
             + "On versus off is compared only inside one leg of this run.\n\n"
             + "| scenario | gate | off JIT | on JIT | off NativeAOT | on NativeAOT | on/off NativeAOT |\n"

@@ -40,8 +40,8 @@ public sealed class ShardRunTests : IDisposable
         var ids = CheapIds();
         var run = ShardRun.Execute(new ShardRunPlan(OwnListing.Executable(), directory, "0", ids, 1000));
         var listing = OwnListing.Cases;
-        var digest = ListingDigest.Of(listing);
-        var shard = new ShardManifest(new ShardSpec(0, 1), listing.Count, digest, ids.Count, run.Totals);
+        var selected = listing.Where(c => ids.Contains(c.Id)).ToList();
+        var shard = ShardManifest.Of(ShardManifests.Own, new ShardSpec(0, 1), listing, selected, run.Totals);
 
         Assert.Empty(ShardChecks.Run(shard));
         Assert.NotEmpty(ShardChecks.Problems([shard]));

@@ -70,7 +70,7 @@ public sealed class GenericLevelThrowRowsAllocationTests
     {
         var (source, sites) = Source();
 
-        var result = ConsumerBuild.Run(source, properties);
+        var result = AllocationConsumer.Run(source, properties);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         var rows = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
