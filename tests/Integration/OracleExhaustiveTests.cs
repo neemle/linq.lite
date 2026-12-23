@@ -29,6 +29,8 @@ public sealed class OracleExhaustiveTests
         ChainFamily.Length3 => OracleSpaces.Length(3, table),
         ChainFamily.Length4 => OracleSpaces.Length(4, table),
         ChainFamily.Length5 => OracleSpaces.Length(5, table),
+        ChainFamily.Reach4 => OracleSpaces.Reach(4),
+        ChainFamily.Reach5 => OracleSpaces.Reach(5),
         ChainFamily.Typed => OracleSpaces.Typed(table),
         _ => OracleSpaces.Cycle(table),
     };

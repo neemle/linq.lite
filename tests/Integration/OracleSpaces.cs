@@ -7,6 +7,12 @@ internal static class OracleSpaces
 {
     private static readonly TerminalKind[] OverInt = [TerminalKind.Sum, TerminalKind.Min, TerminalKind.Max];
 
+    // Written out, not read from the unit table. Append, Prepend and Concat have no edge, so no family is over them;
+    // Skip and Take are in the sequences up to three links, and longer ones are over the two that take a delegate.
+    private static readonly OperatorKind[] Delegating = [OperatorKind.Where, OperatorKind.Select];
+
+    private static readonly OperatorKind[] Counted = [OperatorKind.Skip, OperatorKind.Take];
+
     public static IReadOnlySet<OperatorKind> Filtering { get; } =
         new HashSet<OperatorKind> { OperatorKind.Where };
 
@@ -16,9 +22,7 @@ internal static class OracleSpaces
     public static IReadOnlyList<string> Length(int length, IReadOnlyList<Shape> table)
     {
         var held = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
-        var operators = Enum.GetValues<OperatorKind>()
-            .Where(op => length <= 3 || op is OperatorKind.Where or OperatorKind.Select)
-            .ToList();
+        OperatorKind[] operators = length <= 3 ? [.. Delegating, .. Counted] : Delegating;
         IEnumerable<string> sequences = [string.Empty];
         for (var position = 0; position < length; position++)
         {
@@ -35,6 +39,18 @@ internal static class OracleSpaces
                select key,
         ];
     }
+
+    // Only the window over a root takes Skip and Take, and it takes nothing else. The first sequence, in operator
+    // order, of a length that reaches it is all Skip, so a Reach family is that prefix followed by each of the two,
+    // with every terminal.
+    public static IReadOnlyList<string> Reach(int length) =>
+    [
+        .. from root in Enum.GetValues<RootKind>()
+           from last in Counted
+           from terminal in Enum.GetValues<TerminalKind>()
+           let sequence = string.Join('.', Enumerable.Repeat(OperatorKind.Skip, length - 1).Append(last))
+           select root + ":" + sequence + "." + terminal,
+    ];
 
     public static IReadOnlyList<string> Typed(IReadOnlyList<Shape> table) =>
     [
