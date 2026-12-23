@@ -18,3 +18,7 @@ awk '/^  units-table:$/{j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit} j&&/^    conti
   echo "job units-table is missing from $f or lacks continue-on-error: true (it reads the network, so it never gates)" >&2
   exit 1
 }
+awk '/^  oracle-aot:$/{j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit} j&&/^    needs: \[oracle, oracle-aot-leg, channels\]$/{n=1} j&&/^    if: \$\{\{ !cancelled\(\) \}\}$/{c=1} END{exit !(n&&c)}' "$f" || {
+  echo "job oracle-aot is missing from $f or does not need oracle and oracle-aot-leg and run if not cancelled (it is the gate of the legs, a skipped leg must turn it red)" >&2
+  exit 1
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publishes a console project (default samples/Demo) as a static musl NativeAOT binary alone in a scratch image, per mode, and compares its run with the expected file; usage: demo-aot.sh <channel> [off|on|both] [name] [run args]; env OPTIMIZATION, MSBUILD_EXTRA, DEMO_OUT (absolute dir that receives <mode>/<binary> and <mode>/output.txt), AOT_PROJECT, AOT_BIN, AOT_EXPECT (empty skips the comparison).
+# Publishes a console project (default samples/Demo) as a static musl NativeAOT binary alone in a scratch image, per mode, and compares its run with the expected file; usage: demo-aot.sh <channel> [off|on|both] [name] [run args]; env OPTIMIZATION, MSBUILD_EXTRA, DEMO_OUT (absolute dir that receives <mode>/<binary> and <mode>/output.txt), DEMO_GEN (absolute dir that receives on/gen, the generated sources of the generator-on build), AOT_PROJECT, AOT_BIN, AOT_EXPECT (empty skips the comparison).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 channel=${1:?usage: demo-aot.sh <channel> [off|on|both] [name] [run args]}
@@ -21,6 +21,7 @@ aot() {
   img=$name-$m-${channel//./-}
   build --target app -t "$img"
   build --target info --output "type=local,dest=$work/$m"
+  if [ -n "${DEMO_GEN-}" ] && [ "$m" = on ]; then build --target gen --output "type=local,dest=$DEMO_GEN/$m/gen"; fi
   mkdir "$work/$m-image"
   docker save "$img" | tar -x -C "$work/$m-image"
   layer=$work/$m-image/$(jq -r '.[0].Layers | if length == 1 then .[0] else empty end' "$work/$m-image/manifest.json")
