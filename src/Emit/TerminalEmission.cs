@@ -32,4 +32,6 @@ public enum TerminalEmission
     ElementAtOrDefaultCounted,
     ContainsValue,
     FusedToArray,
+    FusedMin,
+    FusedMax,
 }

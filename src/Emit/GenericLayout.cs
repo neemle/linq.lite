@@ -19,7 +19,7 @@ internal static class GenericLayout
             var input = signatures[^1];
             var isSelect = stage.Operator == OperatorKind.Select;
             var output = isSelect ? Parameter(++selects) : input;
-            var counted = plan.Terminal.Kind == TerminalKind.Sum && lastSelect >= 0 && index >= lastSelect;
+            var counted = TerminalForms.OverInt(plan.Terminal.Kind) && lastSelect >= 0 && index >= lastSelect;
             var element = counted ? Int : output;
             signatures.Add(output);
             var argument = isSelect ? Func(input, element) : Func(counted ? Int : input, "bool");

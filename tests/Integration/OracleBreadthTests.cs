@@ -14,7 +14,7 @@ public sealed class OracleBreadthTests
             "Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate", "Any", "First",
             "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate", "LastPredicate",
             "LastOrDefaultPredicate", "Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate",
-            "ElementAt", "ElementAtOrDefault", "Contains", "ToArray",
+            "ElementAt", "ElementAtOrDefault", "Contains", "ToArray", "Min", "Max",
         ];
 
     private static string Method(string terminal) =>
@@ -47,6 +47,7 @@ public sealed class OracleBreadthTests
         "Select.Where.Select.SingleOrDefault", "Select.Where.Select.SinglePredicate",
         "Select.Where.Select.SingleOrDefaultPredicate", "Select.Where.Select.ElementAt",
         "Select.Where.Select.ElementAtOrDefault", "Select.Where.Select.Contains", "Select.Where.Select.ToArray",
+        "Select.Where.Select.Min", "Select.Where.Select.Max",
     ];
 
     private static IEnumerable<string> ShapesOf(string family) => Program.Source
@@ -64,7 +65,8 @@ public sealed class OracleBreadthTests
         var table = ChainWalk.TableShapes();
         var three = OracleSpaces.Length(3, table).Count;
         var four = OracleSpaces.Length(4, table).Count;
-        var bare = 2 * (Enum.GetValues<TerminalKind>().Length - 1) - 1;
+        var spanCalls = Enum.GetNames<TerminalKind>().Count(SpanCalls.TakesOverOnAnArray);
+        var bare = 2 * (Enum.GetValues<TerminalKind>().Length - 1) - 1 - spanCalls;
         Assert.Contains("mode: Length3 all " + three + " of " + three + " (exhaustive)", Program.Modes);
         Assert.Contains("mode: Length4 all " + four + " of " + four + " (exhaustive)", Program.Modes);
         Assert.Contains("mode: Bare all " + bare + " of " + bare + " (fixed set)", Program.Modes);
@@ -108,7 +110,8 @@ public sealed class OracleBreadthTests
     {
         foreach (var terminal in Terminals.Where(terminal => terminal != "Contains"))
         {
-            var chains = (terminal == "ToArray" ? 1 : 2) * Terminals.Count(other => Method(other) == Method(terminal));
+            var listOnly = terminal == "ToArray" || SpanCalls.TakesOverOnAnArray(terminal);
+            var chains = (listOnly ? 1 : 2) * Terminals.Count(other => Method(other) == Method(terminal));
             var line = "LinkOutsideUnitTable " + Method(terminal) + " " + Method(terminal) + " " + chains;
             Assert.Contains(line, Program.Refusals);
             Assert.Equal(RefusalReason.LinkOutsideUnitTable, UnitTable.Fold(RootKind.List, [], Enum.Parse<TerminalKind>(terminal)).Refusal);

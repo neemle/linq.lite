@@ -22,7 +22,7 @@ internal sealed record ArgumentCheckCase(
             "Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate", "Any", "First",
             "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate", "LastPredicate",
             "LastOrDefaultPredicate", "Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate",
-            "ElementAt", "ElementAtOrDefault", "Contains", "ToArray",
+            "ElementAt", "ElementAtOrDefault", "Contains", "ToArray", "Min", "Max",
         ];
 
     public int Links => Operators.Length;
@@ -76,7 +76,7 @@ internal sealed record ArgumentCheckCase(
     private static IEnumerable<ArgumentCheckCase> Over(bool overList, string shape, string[] lists, bool generic) =>
         from operators in lists
         from terminal in Terminals
-        where !generic || terminal != "Sum" || operators.Contains('S')
+        where !generic || !ReleaseShapes.OverInt(terminal) || operators.Contains('S')
         let takes = terminal.EndsWith("Predicate", StringComparison.Ordinal)
         from nullLink in Enumerable.Range(Root, operators.Length + (takes ? 2 : 1))
         from both in takes ? new[] { false, true } : [false]

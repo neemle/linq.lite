@@ -5,6 +5,8 @@ namespace LinqLite.Integration.Tests;
 
 internal static class OracleSpaces
 {
+    private static readonly TerminalKind[] OverInt = [TerminalKind.Sum, TerminalKind.Min, TerminalKind.Max];
+
     public static IReadOnlyList<string> Length(int length, IReadOnlyList<Shape> table)
     {
         var held = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
@@ -29,7 +31,7 @@ internal static class OracleSpaces
     [
         .. from domain in Domain.Others
            from shape in table.DistinctBy(shape => shape.Key)
-           where shape.Terminal != TerminalKind.Sum
+           where !OverInt.Contains(shape.Terminal)
            select shape.Root + ":" + shape.Text + " of "
                + string.Join(">", Enumerable.Repeat(domain.Name, shape.Operators.Count + 1)),
     ];
@@ -40,7 +42,7 @@ internal static class OracleSpaces
            from shape in table.DistinctBy(shape => shape.Key)
            where shape.Operators.Contains(OperatorKind.Select)
            let path = Path(start, shape)
-           where shape.Terminal != TerminalKind.Sum || path[^1] == Domain.Int
+           where !OverInt.Contains(shape.Terminal) || path[^1] == Domain.Int
            select shape.Root + ":" + shape.Text + " of " + string.Join(">", path.Select(domain => domain.Name)),
     ];
 

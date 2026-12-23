@@ -9,8 +9,10 @@ internal static class ReleaseShapes
             "Count", "Sum", "ToList", "CountPredicate", "AnyPredicate", "AllPredicate", "Any", "First",
             "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate", "FirstOrDefaultPredicate", "LastPredicate",
             "LastOrDefaultPredicate", "Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate",
-            "ElementAt", "ElementAtOrDefault", "Contains", "ToArray",
+            "ElementAt", "ElementAtOrDefault", "Contains", "ToArray", "Min", "Max",
         ];
+
+    public static bool OverInt(string terminal) => terminal is "Sum" or "Min" or "Max";
 
     public static IEnumerable<string> Sequences() =>
         from length in Enumerable.Range(1, LongestChain)
@@ -22,7 +24,7 @@ internal static class ReleaseShapes
         from overList in new[] { false, true }
         from terminal in Terminals
         from operators in Sequences()
-        where !generic || terminal != "Sum" || operators.Contains('S')
+        where !generic || !OverInt(terminal) || operators.Contains('S')
         select new ReleaseShape(operators, terminal, overList, generic);
 
     public static IEnumerable<string> Batches() => All().Select(shape => shape.Batch).Distinct();

@@ -25,4 +25,6 @@ public enum TerminalKind
     ElementAtOrDefault,
     Contains,
     ToArray,
+    Min,
+    Max,
 }

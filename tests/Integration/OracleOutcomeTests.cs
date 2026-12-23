@@ -23,6 +23,8 @@ public sealed class OracleOutcomeTests
     private static readonly string[] NoElementThrowers =
         ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate"];
 
+    private static readonly string[] MayFindNothing = [.. NoElementThrowers, "Min", "Max"];
+
     private static readonly string[] Singles =
         ["Single", "SingleOrDefault", "SinglePredicate", "SingleOrDefaultPredicate"];
 
@@ -93,11 +95,11 @@ public sealed class OracleOutcomeTests
 
     private static bool Fails(Row row, string segment) =>
         segment.StartsWith('!')
-        && !(segment == Invalid && (NoElementThrowers.Contains(row.Terminal) || MayFindTwo(row)))
+        && !(segment == Invalid && (MayFindNothing.Contains(row.Terminal) || MayFindTwo(row)))
         && !(segment == OutOfRange && row.Terminal == "ElementAt");
 
     private static bool MayFindNone(Row row) =>
-        row.Terminal != "First" && NoElementThrowers.Contains(row.Terminal);
+        row.Terminal != "First" && MayFindNothing.Contains(row.Terminal);
 
     private static bool MayFindTwo(Row row) => Singles.Contains(row.Terminal) && row.Entry is not ("n0" or "n1");
 
@@ -133,7 +135,9 @@ public sealed class OracleOutcomeTests
     private static bool Thrown(Row row, string operatorName, bool bare)
     {
         var first = row.Operators.Length > 0 && row.Operators[0] == operatorName;
-        return first == (row.Segments[0] == Invalid) || row.Inner.Contains(operatorName) || bare;
+        var threw = row.Segments[0] == Invalid;
+        var empty = row.Terminal is "Min" or "Max";
+        return (empty ? !first || threw : first == threw) || row.Inner.Contains(operatorName) || bare;
     }
 
     private static bool Held(Row row, string operatorName) => row.Operators.Concat(row.Inner).Contains(operatorName);
@@ -155,7 +159,7 @@ public sealed class OracleOutcomeTests
     }
 
     private static bool Plain(Row row) =>
-        !TakesPredicate(row) && !NoElementThrowers.Contains(row.Terminal) && !Singles.Contains(row.Terminal);
+        !TakesPredicate(row) && !MayFindNothing.Contains(row.Terminal) && !Singles.Contains(row.Terminal);
 
     [Fact]
     public void AnOverflowRowOverflowsOnlyInAShapeThatEndsInASum()
