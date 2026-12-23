@@ -11,10 +11,13 @@ internal static class StageBuilder
     private const string Chain = "chain";
     private const string Prefix = "prefix";
     private const string Level = "level";
+    private const string Up = "up";
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
-        var method = Signature(type, shape, stage, shape.Method(stage));
+        var method = EmptyArray.InInterceptor(shape)
+            ? Signature(type, shape, stage, shape.Method(stage), Input(shape, stage))
+            : Signature(type, shape, stage, shape.Method(stage));
         method = shape.PerSite
             ? method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
             : method.Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
@@ -25,18 +28,31 @@ internal static class StageBuilder
         TypeBuilder<FileBuilder> type,
         ChainShape shape,
         int stage,
-        string name)
+        string name,
+        (CsType Type, string Name)? input = null)
     {
-        var method = type
-            .Method(shape.SignatureSequence(stage + 1), name).Public().Static()
-            .Parameter(shape.SignatureSequence(stage), "source", "this")
-            .Parameter(shape.SignatureDelegate(stage), shape.ArgumentName(stage));
+        var method = type.Method(shape.SignatureSequence(stage + 1), name).Public().Static();
+        method = input is { } taken
+            ? method.Parameter(taken.Type, taken.Name)
+            : method.Parameter(shape.SignatureSequence(stage), "source", "this");
+        method = method.Parameter(shape.SignatureDelegate(stage), shape.ArgumentName(stage));
         foreach (var parameter in shape.StageParameters(stage))
         {
             method = method.Generic(parameter);
         }
 
         return method;
+    }
+
+    public static (CsType Type, string Name) Input(ChainShape shape, int stage)
+    {
+        if (stage == 0)
+        {
+            return (shape.Root, ChainShape.ItemsName);
+        }
+
+        var input = shape.ObjectOf(stage - 1);
+        return (input.Carrier, input == shape.ObjectOf(stage) ? Chain : Up);
     }
 
     private static IEnumerable<CsStatement> Statements(ChainShape shape, int stage, string argument)
@@ -75,18 +91,30 @@ internal static class StageBuilder
             : Successor(shape, input, target, stage, argument);
     }
 
-    private static IEnumerable<CsStatement> First(ChainShape shape, string argument)
+    public static IEnumerable<CsStatement> Checked(ChainShape shape, string argument)
     {
         yield return NullCheck("source");
         yield return NullCheck(argument);
-        var root = NodeFactory.Cast(shape.Root, Cs.Id("source"));
         if (EmptyArray.Applies(shape))
         {
-            yield return Cs.Local(shape.Root, ChainShape.ItemsName, root);
+            yield return Cs.Local(shape.Root, ChainShape.ItemsName, NodeFactory.Cast(shape.Root, Cs.Id("source")));
             yield return EmptyArray.Guard(shape, 0, Cs.Id(ChainShape.ItemsName));
-            root = Cs.Id(ChainShape.ItemsName);
+        }
+    }
+
+    private static IEnumerable<CsStatement> First(ChainShape shape, string argument)
+    {
+        if (!EmptyArray.InInterceptor(shape))
+        {
+            foreach (var statement in Checked(shape, argument))
+            {
+                yield return statement;
+            }
         }
 
+        var root = EmptyArray.Applies(shape)
+            ? Cs.Id(ChainShape.ItemsName)
+            : NodeFactory.Cast(shape.Root, Cs.Id("source"));
         foreach (var statement in Acquire(shape))
         {
             yield return statement;
@@ -118,9 +146,9 @@ internal static class StageBuilder
         int stage,
         string argument)
     {
-        var up = Cs.Id("up");
+        var up = Cs.Id(Up);
         var next = Cs.Id("next");
-        foreach (var statement in Taken(shape, input, stage, argument, "up"))
+        foreach (var statement in Taken(shape, input, stage, argument, Up))
         {
             yield return statement;
         }
@@ -180,6 +208,11 @@ internal static class StageBuilder
         string argument,
         string name)
     {
+        if (EmptyArray.InInterceptor(shape))
+        {
+            yield break;
+        }
+
         var source = Cs.Id("source");
         if (!EmptyArray.Applies(shape))
         {

@@ -521,6 +521,7 @@ Scenario[] scenarios =
     GenericAggregates.ListSeedSelect(list, twice, Fold),
     GenericAggregates.ListSelectorSelect(list, twice, Fold, Inc),
     GenericAggregates.Refused(data, twice, Fold, 100),
+    .. SourceLengthRows.All(),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);

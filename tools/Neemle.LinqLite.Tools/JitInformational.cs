@@ -10,15 +10,6 @@ internal static class JitInformational
 
     private static readonly string[] Listed =
     [
-        "empty-where-select-any",
-        "empty-any-select",
-        "empty-fod-where",
-        "empty-where-select-count",
-        "empty-where-select-sum",
-        "empty-where-select-all",
-        "empty-where-select-tolist",
-        "empty-lod-where",
-        "empty-any-where",
         "hundred-list-where-select-count",
         "hundred-where-select-count",
         "generic-comparable-where-count",

@@ -20,8 +20,8 @@ public sealed class SharedTerminalDispatchTests
         var returns = root.DescendantNodes().OfType<MethodDeclarationSyntax>()
             .Where(method => method.AttributeLists.SelectMany(list => list.Attributes)
                 .Any(attribute => attribute.Name.ToString() == "InterceptsLocation"))
-            .Select(method => method.Body?.Statements.SingleOrDefault() as ReturnStatementSyntax)
-            .Select(statement => statement?.Expression).ToArray();
+            .SelectMany(method => method.DescendantNodes().OfType<ReturnStatementSyntax>())
+            .Select(statement => statement.Expression).ToArray();
 
         var branches = returns.OfType<ConditionalExpressionSyntax>().ToArray();
         Assert.NotEmpty(branches);
