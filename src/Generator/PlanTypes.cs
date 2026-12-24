@@ -38,11 +38,14 @@ internal sealed class PlanTypes(Compilation compilation, ITypeSymbol root)
         return [.. open, .. carried];
     }
 
-    public bool AreBound() => TypeSupport.AreBound(_types, compilation);
+    public bool AreBound() => TypeSupport.AreBound(_types, compilation) && !HidesAParameter();
 
     // Whether the generated file names these types as they are, without one of its type parameters.
     public bool AreNamed(IReadOnlyList<ITypeSymbol> types) =>
         TypeParameterReader.Read(types).IsEmpty && types.All(type => ReferenceEquals(Written(type), type));
+
+    private bool HidesAParameter() =>
+        Parameters().GroupBy(parameter => parameter.Name).Any(sameName => sameName.Skip(1).Any());
 
     private ITypeSymbol Written(ITypeSymbol type)
     {
