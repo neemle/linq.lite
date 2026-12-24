@@ -22,7 +22,7 @@ internal static partial class OverrideTable
             .TakeWhile(line => line.StartsWith('|'))
             .Select(Cells)
             .ToArray();
-        if (table.Length < 3 || !table[1].All(cell => Rule().IsMatch(cell)))
+        if (table.Length < 3 || table[1].Length == 0 || !table[1].All(cell => Rule().IsMatch(cell)))
         {
             throw new ToolFailure($"no '{Header}' table with rows in {document}");
         }
@@ -67,7 +67,8 @@ internal static partial class OverrideTable
         if (rows.FirstOrDefault(row => row.Length != width) is { } odd)
         {
             var found = $"{odd.Length} cells where the header has {width}";
-            throw new ToolFailure($"the row of {ClassName(odd)} in {document} has {found}");
+            var named = odd.Length == 0 ? "no class" : ClassName(odd);
+            throw new ToolFailure($"the row of {named} in {document} has {found}");
         }
     }
 

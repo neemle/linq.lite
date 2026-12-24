@@ -107,6 +107,8 @@ public sealed class UnitsOverridesCommandTests : IDisposable
     [InlineData(Header + Alpha + Alpha, "more than one row for AlphaIterator")]
     [InlineData(Header + "| AlphaIterator | a |\n", "the row of AlphaIterator")]
     [InlineData(Header + "| AlphaIterator | a | b | c | - | more |\n", "has 6 cells where the header has 5")]
+    [InlineData(Header + Alpha + "|\n", "the row of no class")]
+    [InlineData("| Reference class | Overrides |\n|\n| AlphaIterator | - |\n", "table with rows")]
     [InlineData("| Reference class | Overrides |\n| AlphaIterator | - |\n| BetaIterator | - |\n", "table with rows")]
     [InlineData("| Reference class | Unit |\n| --- | --- |\n| A | a |\n", "has no Overrides column")]
     [InlineData("| State | Where |\n| --- | --- |\n| ArrayRoot | ArrayWhere |\n", "no '| Reference class |' table")]
