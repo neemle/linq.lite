@@ -1,6 +1,5 @@
 using System.Reflection;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Emit;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -122,9 +121,7 @@ public sealed class QueryRewriteSpikeTests
             ((Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions)output.Options).WithDeterministic(true)
                 .WithOptimizationLevel(OptimizationLevel.Release));
         using var image = new MemoryStream();
-        using var symbols = new MemoryStream();
-        var emitted = deterministic.Emit(
-            image, symbols, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
+        var emitted = deterministic.Emit(image);
         Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics));
         return image.ToArray();
     }
