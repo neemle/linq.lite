@@ -6,6 +6,7 @@ using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using EmitLocation = LinqLite.Emit.Location;
 
 namespace LinqLite.Generator;
 
@@ -54,7 +55,7 @@ internal static class PlanBuilder
     internal static PlanRoot? Root(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
     {
         var type = model.GetTypeInfo(walk.Root, cancellationToken).Type;
-        var first = model.GetSymbolInfo(walk.Links[0], cancellationToken).Symbol as IMethodSymbol;
+        var first = LinkSymbol.Of(model, walk.Links[0], cancellationToken);
         var root = OpenedRoot.Of(model, walk.Root, cancellationToken)
             ?? PlanRoot.At(walk.Root, type, LinqCall.Bind(first), model.Compilation);
         return root is null ? null : WiderArray.Read(model.Compilation, root, first?.TypeArguments.FirstOrDefault());
@@ -62,21 +63,21 @@ internal static class PlanBuilder
 
     internal static PlanAttempt? AddStage(
         SemanticModel model,
-        InvocationExpressionSyntax link,
+        SyntaxNode link,
         PlanTypes types,
         ImmutableArray<Stage>.Builder stages,
         CancellationToken cancellationToken)
     {
         var name = LinkName.Of(link);
-        var call = LinqCall.Bind(model.GetSymbolInfo(link, cancellationToken).Symbol as IMethodSymbol);
+        var call = Bound(model, link, cancellationToken);
         if (call?.Operator is not { } op)
         {
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
         }
 
-        if (LinkLocation.Of(model, link, cancellationToken) is not { } location)
+        if (Located(model, link, cancellationToken) is not { } location)
         {
-            return PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
+            return Unlocated(link, name);
         }
 
         var (made, consumed) = (types.Last, call.Method.TypeArguments[0]);
@@ -190,9 +191,23 @@ internal static class PlanBuilder
     private static ITypeSymbol? Yielded(IMethodSymbol method) =>
         method.ReturnType is INamedTypeSymbol { TypeArguments.Length: 1 } sequence ? sequence.TypeArguments[0] : null;
 
+    private static LinqCall? Bound(SemanticModel model, SyntaxNode link, CancellationToken cancellationToken) =>
+        QueryRecords.IsTaken(link) ? LinqCall.Bind(LinkSymbol.Of(model, link, cancellationToken)) : null;
+
+    private static EmitLocation? Located(
+        SemanticModel model,
+        SyntaxNode link,
+        CancellationToken cancellationToken) => link is InvocationExpressionSyntax call
+        ? LinkLocation.Of(model, call, cancellationToken)
+        : QueryRecords.Anchor(model, link, cancellationToken);
+
+    private static PlanAttempt Unlocated(SyntaxNode link, string name) => link is InvocationExpressionSyntax
+        ? PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name)
+        : PlanAttempt.Refuse(RefusalReason.QuerySyntax, string.Empty);
+
     private static (ITypeSymbol? Type, RootKind? OperandRoot)? LinkArgument(
         SemanticModel model,
-        InvocationExpressionSyntax link,
+        SyntaxNode link,
         LinqCall call,
         ITypeSymbol made,
         CancellationToken cancellationToken)
@@ -209,7 +224,8 @@ internal static class PlanBuilder
 
         if (call.Argument == ArgumentKind.Operand)
         {
-            var other = model.GetTypeInfo(LinkSource.Operand(link, call.Method), cancellationToken).Type;
+            var given = LinkSource.Operand((InvocationExpressionSyntax)link, call.Method);
+            var other = model.GetTypeInfo(given, cancellationToken).Type;
             return (call.Parameters[0].Type, PlanRoot.Of(other, model.Compilation)?.Kind);
         }
 
@@ -218,7 +234,8 @@ internal static class PlanBuilder
             return (call.Parameters[0].Type, null);
         }
 
-        var type = model.GetTypeInfo(LinkSource.Operand(link, call.Method), cancellationToken).Type;
+        var operandOf = (InvocationExpressionSyntax)link;
+        var type = model.GetTypeInfo(LinkSource.Operand(operandOf, call.Method), cancellationToken).Type;
         if (PlanRoot.Of(type, model.Compilation) is { } operand)
         {
             var read = WiderArray.Read(model.Compilation, operand, made);
@@ -343,9 +360,15 @@ internal static class PlanBuilder
         var last = walk.Links[^1];
         var reason = ExpressionTreeContext.Contains(model, last, cancellationToken)
             ? RefusalReason.ChainShapeNotSupported
-            : CompilationSupport.Refusal(model, last, cancellationToken);
-        return reason is { } refused ? PlanAttempt.Refuse(refused, string.Empty) : PlanAttempt.Accept(plan);
+            : CompilationSupport.Refusal(model, last, cancellationToken) ?? OpenQuery(walk, plan);
+        return reason is { } refused
+            ? PlanAttempt.Refuse(refused, string.Empty)
+            : PlanAttempt.Accept(QueryRecords.Filled(walk, plan, cancellationToken));
     }
+
+    // The patch step has no token for a generic method of one set of type arguments.
+    private static RefusalReason? OpenQuery(ChainWalk walk, ChainPlan plan) =>
+        walk.HasClauses && plan.TypeParameters.Length > 0 ? RefusalReason.QuerySyntax : null;
 
     private static string FailingLink(ChainWalk walk, int index) =>
         index >= 0 && index < walk.Links.Length ? LinkName.Of(walk.Links[index]) : string.Empty;
@@ -359,7 +382,7 @@ internal static class PlanBuilder
     {
         var last = walk.Links[^1];
         var name = LinkName.Of(last);
-        var call = LinqCall.Bind(model.GetSymbolInfo(last, cancellationToken).Symbol as IMethodSymbol);
+        var call = Bound(model, last, cancellationToken);
         refusal = null;
         if (call?.Terminal is not { } kind)
         {
@@ -369,7 +392,7 @@ internal static class PlanBuilder
             return null;
         }
 
-        if (LinkLocation.Of(model, last, cancellationToken) is not { } location)
+        if (LinkLocation.Of(model, (InvocationExpressionSyntax)last, cancellationToken) is not { } location)
         {
             refusal = PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
             return null;

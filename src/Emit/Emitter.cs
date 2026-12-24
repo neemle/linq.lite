@@ -152,6 +152,7 @@ public static class Emitter
         CsNamespace[] types = shape.Upstream is null
             ? [Scoped(scope, shape.Plan, shape.Plan.Stages.Length == 0 ? Bare(shape, sites) : Carried(shape, sites))]
             : [.. Linked(shape, scope)];
+        types = SiteAttribute.In(sites.Count == 0 ? [shape.Plan] : sites) ? Recording(types) : types;
         return shape.Plan.Language == LanguageForm.Current
             ? NodeFactory.Document(Version, Annotated, [Attribute(), .. types]) with
             {
@@ -161,6 +162,13 @@ public static class Emitter
                 NodeFactory.Document(Version, OlderHeader, types),
                 PointerElements.In(shape.Plan) ? CsLanguageVersion.CSharp9 : CsLanguageVersion.CSharp7_3);
     }
+
+    // The first namespace encloses every other one of the file, so one declaration serves them all.
+    private static CsNamespace[] Recording(CsNamespace[] types) =>
+    [
+        types[0] with { Items = new Values<CsNode>([.. types[0].Items, .. SiteAttribute.Declarations()]) },
+        .. types.Skip(1),
+    ];
 
     private static CsNamespace Scoped(string scope, ChainPlan plan, IEnumerable<CsTypeDeclaration> types)
     {

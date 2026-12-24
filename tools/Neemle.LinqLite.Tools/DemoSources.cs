@@ -48,9 +48,23 @@ internal sealed class DemoSources
 
         var continued = lines.Skip(chain + 1).TakeWhile(line => Regex.IsMatch(line, @"^ *\."));
         return continued.Prepend(lines[chain])
-            .SelectMany(line => Regex.Matches(line, @"\.([A-Za-z]*)\("))
-            .Select(match => match.Groups[1].Value)
+            .SelectMany(line => Clauses(line).Concat(Regex.Matches(line, @"\.([A-Za-z]*)\(")
+                .Select(match => match.Groups[1].Value)))
             .Where(call => call.Length > 0)
             .ToList();
+    }
+
+    // The calls of a query of one from, where clauses and a select, which the compiler elides after a where.
+    private static IEnumerable<string> Clauses(string line)
+    {
+        var query = Regex.Match(line, @"\bfrom (\w+) in ");
+        if (!query.Success)
+        {
+            return [];
+        }
+
+        var wheres = Regex.Matches(line, @"\bwhere ").Select(_ => "Where").ToList();
+        var elided = wheres.Count > 0 && Regex.IsMatch(line, @"\bselect " + query.Groups[1].Value + @" *\)");
+        return elided ? wheres : wheres.Append("Select");
     }
 }

@@ -5,11 +5,17 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace LinqLite.Generator;
 
-internal readonly record struct GeneratorSettings(bool Enabled, bool Embedded, string? UnsupportedTarget)
+internal readonly record struct GeneratorSettings(
+    bool Enabled,
+    bool Embedded,
+    string? UnsupportedTarget,
+    bool QueryRewrite = false)
 {
     public const string EnabledProperty = "build_property.LinqLiteEnabled";
 
     public const string EmbeddedProperty = "build_property.LinqLiteEmbedded";
+
+    public const string QueryRewriteProperty = "build_property.LinqLiteQueryRewrite";
 
     public const string TargetIdentifierProperty = "build_property.TargetFrameworkIdentifier";
 
@@ -29,10 +35,12 @@ internal readonly record struct GeneratorSettings(bool Enabled, bool Embedded, s
         provider.GlobalOptions.TryGetValue(EmbeddedProperty, out var embedded);
         provider.GlobalOptions.TryGetValue(TargetIdentifierProperty, out var identifier);
         provider.GlobalOptions.TryGetValue(TargetVersionProperty, out var version);
+        provider.GlobalOptions.TryGetValue(QueryRewriteProperty, out var rewrite);
         return new GeneratorSettings(
             enabled is null || IsTrue(enabled),
             embedded is not null && IsTrue(embedded),
-            Unsupported(identifier, version));
+            Unsupported(identifier, version),
+            rewrite is not null && IsTrue(rewrite));
     }
 
     private static bool IsTrue(string value) => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);

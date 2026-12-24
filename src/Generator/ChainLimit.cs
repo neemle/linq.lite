@@ -21,7 +21,7 @@ public static class ChainLimit
         CancellationToken cancellationToken)
     {
         var named = walk.Links
-            .Select(link => model.GetSymbolInfo(link, cancellationToken).Symbol)
+            .Select(link => LinkSymbol.Of(model, link, cancellationToken))
             .OfType<IMethodSymbol>()
             .SelectMany(method => method.TypeArguments)
             .ToList();

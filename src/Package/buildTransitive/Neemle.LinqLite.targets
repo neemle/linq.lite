@@ -2,4 +2,45 @@
   <PropertyGroup>
     <InterceptorsNamespaces Condition="'$(LinqLiteEnabled)' == 'true'">$(InterceptorsNamespaces);Neemle.LinqLite.Generated</InterceptorsNamespaces>
   </PropertyGroup>
+
+  <!-- A query is taken only where the step after the compiler can do its work: a portable PDB to find the clause
+       lambdas, a key file it can read (no .pfx) to sign a fully strong-named assembly again, and a real build. -->
+  <PropertyGroup Condition="'$(LinqLiteQueryRewrite)' == ''">
+    <LinqLiteQueryRewrite>false</LinqLiteQueryRewrite>
+    <LinqLiteQueryRewrite
+        Condition="'$(LinqLiteEnabled)' == 'true' And '$(DesignTimeBuild)' != 'true' And '$(DebugSymbols)' != 'false'
+                   And ('$(DebugType)' == 'portable' Or '$(DebugType)' == 'embedded')
+                   And ('$(SignAssembly)' != 'true' Or '$(PublicSign)' == 'true' Or '$(DelaySign)' == 'true'
+                        Or ('$(KeyContainerName)' == '' And '$(AssemblyOriginatorKeyFile)' != ''
+                            And Exists('$(AssemblyOriginatorKeyFile)')
+                            And '$([System.IO.Path]::GetExtension($(AssemblyOriginatorKeyFile)))' != '.pfx'
+                            And '$([System.IO.Path]::GetExtension($(AssemblyOriginatorKeyFile)))' != '.p12'))">true</LinqLiteQueryRewrite>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <LinqLiteQueryRewriteStrict Condition="'$(LinqLiteQueryRewriteStrict)' == ''">false</LinqLiteQueryRewriteStrict>
+    <LinqLiteBuildAssembly Condition="'$(LinqLiteBuildAssembly)' == ''">$(MSBuildThisFileDirectory)../tasks/netstandard2.0/Neemle.LinqLite.Build.dll</LinqLiteBuildAssembly>
+  </PropertyGroup>
+
+  <UsingTask TaskName="LinqLite.Build.QueryRewriteTask" AssemblyFile="$(LinqLiteBuildAssembly)" />
+
+  <!-- On the intermediate assembly, so the copy, the trimmer, ReadyToRun and NativeAOT all read the patched one. -->
+  <Target Name="LinqLiteRewriteQueries" AfterTargets="CoreCompile"
+          Condition="'$(LinqLiteEnabled)' == 'true' And '$(LinqLiteQueryRewrite)' == 'true' And '$(DesignTimeBuild)' != 'true'"
+          Inputs="@(IntermediateAssembly)" Outputs="$(IntermediateOutputPath)$(MSBuildProjectFile).LinqLiteQueries.stamp">
+    <PropertyGroup>
+      <LinqLiteKeyFile Condition="'$(SignAssembly)' == 'true' And '$(PublicSign)' != 'true' And '$(DelaySign)' != 'true'
+                                  And '$(AssemblyOriginatorKeyFile)' != ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AssemblyOriginatorKeyFile)'))</LinqLiteKeyFile>
+    </PropertyGroup>
+    <LinqLite.Build.QueryRewriteTask Condition="Exists('%(IntermediateAssembly.FullPath)')"
+        Assembly="@(IntermediateAssembly->'%(FullPath)')"
+        Symbols="@(_DebugSymbolsIntermediatePath->'%(FullPath)')"
+        KeyFile="$(LinqLiteKeyFile)"
+        ProjectDirectory="$(MSBuildProjectDirectory)"
+        Strict="$(LinqLiteQueryRewriteStrict)" />
+    <Touch Files="$(IntermediateOutputPath)$(MSBuildProjectFile).LinqLiteQueries.stamp" AlwaysCreate="true" />
+    <ItemGroup>
+      <FileWrites Include="$(IntermediateOutputPath)$(MSBuildProjectFile).LinqLiteQueries.stamp" />
+    </ItemGroup>
+  </Target>
 </Project>

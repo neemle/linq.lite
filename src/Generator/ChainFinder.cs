@@ -14,6 +14,17 @@ internal static class ChainFinder
         } call
         && TerminalNames.TryGet(LinkName.Of(call), out _);
 
+    public static bool IsQueryCandidate(SyntaxNode node, CancellationToken cancellationToken) =>
+        IsCandidate(node, cancellationToken) && QuerySyntaxBelow.Of((InvocationExpressionSyntax)node);
+
+    // The plan of a chain with its query walked as clause links, which only a build with the patch step uses.
+    public static ChainPlan? FindQuery(GeneratorSyntaxContext context, CancellationToken cancellationToken)
+    {
+        var end = (InvocationExpressionSyntax)context.Node;
+        var walk = ChainWalk.Of(context.SemanticModel, end, cancellationToken, queries: true);
+        return walk.HasClauses ? PlanBuilder.Build(context.SemanticModel, walk, cancellationToken) : null;
+    }
+
     public static ChainPlan? Find(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {
         var walk = ChainWalk.Of(context.SemanticModel, (InvocationExpressionSyntax)context.Node, cancellationToken);

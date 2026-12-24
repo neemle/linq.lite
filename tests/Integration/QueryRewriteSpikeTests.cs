@@ -1,6 +1,7 @@
+using System.Buffers.Binary;
 using System.Reflection;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Emit;
+using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -111,21 +112,20 @@ public sealed class QueryRewriteSpikeTests
         Assert.All(query.Zip(generated), pair => Assert.True(
             !pair.Second.Framework && pair.Second.Name.StartsWith(pair.First.Name, StringComparison.Ordinal),
             pair.Second.Name));
-        return CallTokens.Replaced(
-            image, query.Zip(generated, (from, to) => (from.Offset, to.Token)));
+        var copy = image.ToArray();
+        foreach (var (from, to) in query.Zip(generated))
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(copy.AsSpan(from.Offset), to.Token);
+        }
+
+        return copy;
     }
 
     private static byte[] Emitted()
     {
-        var output = Harness.Generate([Source]).Output;
-        var deterministic = output.WithOptions(
-            ((Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions)output.Options).WithDeterministic(true)
-                .WithOptimizationLevel(OptimizationLevel.Release));
-        using var image = new MemoryStream();
-        using var symbols = new MemoryStream();
-        var emitted = deterministic.Emit(
-            image, symbols, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
-        Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics));
-        return image.ToArray();
+        var output = (CSharpCompilation)Harness.Generate([Source]).Output;
+        var deterministic = QuerySites.Encoded(output).WithOptions(
+            output.Options.WithDeterministic(true).WithOptimizationLevel(OptimizationLevel.Release));
+        return QuerySites.Emitted(deterministic).Image;
     }
 }

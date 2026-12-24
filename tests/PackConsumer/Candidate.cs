@@ -182,7 +182,8 @@ public sealed class Candidate : IDisposable
         Id = metadata.Elements().Single(element => element.Name.LocalName == "id").Value;
         Version = metadata.Elements().Single(element => element.Name.LocalName == "version").Value;
         BuildAssemblies = archive.Entries
-            .Where(entry => entry.FullName.StartsWith("analyzers/", StringComparison.Ordinal)
+            .Where(entry => (entry.FullName.StartsWith("analyzers/", StringComparison.Ordinal)
+                    || entry.FullName.StartsWith("tasks/", StringComparison.Ordinal))
                 && entry.Name.EndsWith(".dll", StringComparison.Ordinal))
             .Select(entry => entry.Name)
             .ToList();

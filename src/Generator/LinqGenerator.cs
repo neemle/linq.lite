@@ -16,11 +16,21 @@ public sealed class LinqGenerator : IIncrementalGenerator
             .Collect()
             .Select(static (all, _) => new EquatableArray<ChainPlan>(all))
             .WithTrackingName(TrackingNames.Collected);
+        var queries = context.SyntaxProvider
+            .CreateSyntaxProvider(ChainFinder.IsQueryCandidate, ChainFinder.FindQuery)
+            .Where(static plan => plan is not null)
+            .Select(static (plan, _) => plan!)
+            .Collect()
+            .Select(static (all, _) => new EquatableArray<ChainPlan>(all))
+            .WithTrackingName(TrackingNames.Queries);
         var settings = context.AnalyzerConfigOptionsProvider.Select(GeneratorSettings.From)
             .WithTrackingName(TrackingNames.Settings);
         var active = plans
+            .Combine(queries)
             .Combine(settings)
-            .Select(static (pair, _) => pair.Right.Active ? pair.Left : default)
+            .Select(static (pair, _) => pair.Right.Active
+                ? QueryPlans.Merged(pair.Left.Left, pair.Left.Right, pair.Right.QueryRewrite)
+                : default)
             .WithTrackingName(TrackingNames.Active);
         var optimized = context.CompilationProvider
             .Select(static (compilation, _) => compilation.Options.OptimizationLevel == OptimizationLevel.Release)

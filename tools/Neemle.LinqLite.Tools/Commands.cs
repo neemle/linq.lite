@@ -62,6 +62,7 @@ internal static class Commands
         new OverlapCommand(),
         new StackCompareCommand(),
         new MeasureStackCommand(),
+        new BuildCostsCommand(),
     ];
 
     public static int Run(string[] args)

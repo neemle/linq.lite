@@ -41,6 +41,7 @@ internal static class SiteBuilder
                     name => Shared(shape, site, name));
             }
 
+            type = QueryGate.AddTo(type, sites[site], site);
             type = OpeningCall.AddTo(type, sites[site], site);
             for (var stage = 0; stage < sites[site].Stages.Length; stage++)
             {
@@ -96,15 +97,17 @@ internal static class SiteBuilder
                 shape.IsSequence(stage) ? NodeFactory.NullForgiving(Cs.Id(name)) : Cs.Id(name)),
         ];
         CsExpression Shared(CsExpression input) => Cs.Id(shared).Call([input, .. handed, slot]);
+        var location = plan.Stages[stage].Location;
+        var gate = QueryGate.Before(plan, location, site, StandDown.Returned(shape, stage));
         var method = StageBuilder.Signature(type, shape, stage, ThinName(shared, site), asCalled: true)
-            .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location))
+            .Attribute(LocationAttribute.Usage(location))
             .Attribute(Inlined());
         var body = StageBuilder.TakesInput(shape, stage)
             ? Deciding(shape, stage, argument, Shared)
             : Handed(shape, stage, argument, Shared);
         return method.Body(
             [
-                .. ImmutableSource.Opened(shape, stage), .. StandDown.Link(shape, stage),
+                .. ImmutableSource.Opened(shape, stage), .. gate, .. StandDown.Link(shape, stage),
                 .. FromEndLink.Statements(shape, stage), .. body,
             ])
             .End();
@@ -161,16 +164,20 @@ internal static class SiteBuilder
         int site)
     {
         var name = ThinName(shape.TerminalMethod, site);
+        IEnumerable<CsStatement> guard =
+        [
+            .. QueryGate.Before(plan, plan.Terminal.Location, site, StandDown.Returned(shape)),
+            .. Mode(shape, site),
+        ];
         if (shape.OwnFrame)
         {
             var own = shape.AtSite(SlotCall(shape, site, SlotStripes.Put));
-            return TerminalBuilder.AddSiteTo(type, own, name, plan.Terminal.Location, Mode(shape, site));
+            return TerminalBuilder.AddSiteTo(type, own, name, plan.Terminal.Location, guard);
         }
 
         var method = TerminalBuilder.Signature(type, shape, name)
             .Attribute(LocationAttribute.Usage(plan.Terminal.Location))
             .Attribute(Inlined());
-        var guard = Mode(shape, site);
         if (!TerminalBuilder.TakesCarrier(shape))
         {
             return method.Body([.. guard, .. TerminalCall(shape, site, Cs.Id("source"))]).End();

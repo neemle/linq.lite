@@ -16,6 +16,7 @@ internal sealed class CheckPackageCommand(TextWriter? output = null, TextWriter?
         (Analyzers + @"Neemle\.LinqLite\.Generator\.dll$", "generator assembly under analyzers/dotnet/cs"),
         (Analyzers + @"Neemle\.LinqLite\.Emit\.dll$", "Emit assembly under analyzers/dotnet/cs"),
         (Analyzers + @"Neemle\.CSharpComposer\.dll$", "Neemle.CSharpComposer.dll under analyzers/dotnet/cs"),
+        (@"^tasks/netstandard2\.0/Neemle\.LinqLite\.Build\.dll$", "build task assembly under tasks/netstandard2.0"),
     ];
 
     public string Name => "check-package";

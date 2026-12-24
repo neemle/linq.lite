@@ -16,6 +16,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Integration\Harness.cs" Link="Shared\Harness.cs" />
+    <Compile Include="..\Integration\QuerySites.cs" Link="Shared\QuerySites.cs" />
+    <Compile Include="..\Integration\StandIn.cs" Link="Shared\StandIn.cs" />
     <Compile Include="..\Integration\GeneratedRun.cs" Link="Shared\GeneratedRun.cs" />
     <Compile Include="..\Integration\ProgramRunner.cs" Link="Shared\ProgramRunner.cs" />
     <Compile Include="..\Integration\Measurement.cs" Link="Shared\Measurement.cs" />
