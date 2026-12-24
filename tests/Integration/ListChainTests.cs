@@ -202,8 +202,8 @@ public sealed class ListChainTests
         Assert.Equal(["Where.ToList", "Select.Count"], ReportReader.Chains(run.Report).Select(chain => chain.Chain));
         Assert.Equal(["Intercepted", "Intercepted"], ReportReader.Chains(run.Report).Select(chain => chain.Outcome));
         Assert.Equal(4, Parity.InterceptorCount(run.Result));
-        Parity.Intercepted(source);
-        ReportAgreementTests.AssertAgreement(source);
+        Parity.AssertIntercepted(Harness.Classic(source), run.Result);
+        ReportAgreementTests.AssertAgreement(source, run);
     }
 
     [Theory]
