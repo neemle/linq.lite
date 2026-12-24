@@ -25,6 +25,7 @@ internal static class Commands
         new LayoutCommand(),
         new DockerBuildCommand(),
         new PackageRecordCommand(),
+        new ChannelsCommand(),
     ];
 
     public static int Run(string[] args)

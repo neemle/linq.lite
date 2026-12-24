@@ -5,7 +5,7 @@ namespace Neemle.LinqLite.Tools;
 
 internal static class ProcessRunner
 {
-    private static readonly Dictionary<string, string> NoVariables = [];
+    public static readonly Dictionary<string, string> NoVariables = [];
 
     public static ProcessResult Capture(
         string file,
