@@ -84,11 +84,19 @@ internal static class BareTerminal
 
     private static IEnumerable<CsStatement> Body(ChainShape shape) =>
     [
-        ArgumentChecks.Rejected(Source),
+        Sourced(shape),
         .. Leaving(shape),
         .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
         RunTimeRoot.Held(shape, shape.FromSource(Cs.Id(Source))),
         .. Handback.Bare(shape),
-        .. RunTimeRoot.Choosing(shape, OwnTerminal.Statements),
+        .. RunTimeRoot.Choosing(
+            shape, StoredTerminal.Answers(shape.Plan) ? StoredTerminal.Statements : OwnTerminal.Statements),
     ];
+
+    // SequenceEqual names its first sequence in the exception, whatever the generated method calls it.
+    private static CsStatement Sourced(ChainShape shape) => shape.Plan.Terminal.Kind == TerminalKind.SequenceEqual
+        ? Cs.If(
+            Cs.Binary(CsOperator.Equal, Cs.Id(Source), Cs.Literal(null)),
+            Cs.Body(Cs.Throw(NodeFactory.New(Cs.Type("ArgumentNullException"), Cs.Literal("first")))))
+        : ArgumentChecks.Rejected(Source);
 }

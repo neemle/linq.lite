@@ -96,7 +96,9 @@ internal static class PlanSupport
     {
         if (plan.Collection is not { } collection)
         {
-            return Folded(plan, plan.Root);
+            return StoredTerminal.Answers(plan)
+                ? FoldResult.Accept(UnitTable.Start(plan.Root))
+                : Folded(plan, plan.Root);
         }
 
         if (!collection.IsUnderstood(plan.ElementType))
@@ -144,10 +146,10 @@ internal static class PlanSupport
         return null;
     }
 
-    private static bool IsEmitted(UnitState state, ChainPlan plan) =>
-        state.Answer(plan.Terminal.Kind) is { } emission && EmissionRequirements.Met(emission, plan)
-        && !(state.IsWrapper && plan.TypeParameters.Length > 0
-            && plan.Terminal.Kind is not (TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList));
+    private static bool IsEmitted(UnitState state, ChainPlan plan) => StoredTerminal.Answers(plan)
+        || (state.Answer(plan.Terminal.Kind) is { } emission && EmissionRequirements.Met(emission, plan)
+            && !(state.IsWrapper && plan.TypeParameters.Length > 0
+                && plan.Terminal.Kind is not (TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList)));
 
     private static bool ArgumentsUnderstood(ChainPlan plan) =>
         plan.Terminal.Arguments.All(argument => TypeText.IsUnderstood(argument.TypeText));

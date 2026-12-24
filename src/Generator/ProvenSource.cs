@@ -56,7 +56,7 @@ internal static class ProvenSource
             _ => null,
         };
 
-    private static ExpressionSyntax? Passed(
+    public static ExpressionSyntax? Passed(
         SemanticModel model,
         InvocationExpressionSyntax call,
         CancellationToken cancellationToken)

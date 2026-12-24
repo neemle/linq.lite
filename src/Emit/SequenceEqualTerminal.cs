@@ -37,7 +37,7 @@ internal static class SequenceEqualTerminal
     }
 
     // A null comparer becomes the default one where System.Linq makes it so: behind the counts and both enumerators.
-    private static IEnumerable<CsStatement> Defaulted(ChainShape shape, CsType element) =>
+    public static IEnumerable<CsStatement> Defaulted(ChainShape shape, CsType element) =>
         TerminalForms.Comparer(shape.Plan.Terminal) is { } given
             ? [Cs.Var(Equality, Cs.Binary(CsOperator.Coalesce, Cs.Id(given.Name), Default(element)))]
             : [];
@@ -65,7 +65,7 @@ internal static class SequenceEqualTerminal
     }
 
     // The second enumerator is made before the chain is walked and disposed where one was given.
-    private static IEnumerable<CsStatement> Pulled(ChainShape shape, CsType element, string name, CsStatement[] body)
+    public static IEnumerable<CsStatement> Pulled(ChainShape shape, CsType element, string name, CsStatement[] body)
     {
         var others = Cs.Id(name);
         var type = Cs.Generic(Generics + "IEnumerator", element);
@@ -135,11 +135,11 @@ internal static class SequenceEqualTerminal
             : Cs.Id(Equality);
 
     // The element as the call binds it: the chain's own, or the nullable spelling the second sequence gave it.
-    private static CsType Compared(ChainShape shape) => shape.Signature.SourceElement is { } bound
+    public static CsType Compared(ChainShape shape) => shape.Signature.SourceElement is { } bound
         ? TypeText.Parse(bound)
         : shape.Element(shape.TerminalIndex);
 
-    private static CsExpression Default(CsType element) => NodeFactory
+    public static CsExpression Default(CsType element) => NodeFactory
         .TypeReference(Cs.Generic(Generics + "EqualityComparer", element))
         .Member("Default");
 }

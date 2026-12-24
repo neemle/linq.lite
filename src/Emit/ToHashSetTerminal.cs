@@ -52,7 +52,7 @@ internal static class ToHashSetTerminal
     public static CsExpression[] Comparers(ChainShape shape) =>
         TerminalForms.Comparer(shape.Plan.Terminal) is { } given ? [Cs.Id(given.Name)] : [];
 
-    private static CsStatement Trimmed(CsExpression set)
+    public static CsStatement Trimmed(CsExpression set)
     {
         var count = set.Member("Count");
         var held = set.Member("EnsureCapacity").Call(Cs.Literal(0));

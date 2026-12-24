@@ -48,7 +48,8 @@ internal sealed class ChainWalk
                 return new ChainWalk(current.Expression, links.ToImmutable(), false);
             }
 
-            if (source is InvocationExpressionSyntax next && IsOperatorCall(model, next, cancellationToken))
+            if (Through(model, source, cancellationToken) is InvocationExpressionSyntax next
+                && IsOperatorCall(model, next, cancellationToken))
             {
                 links.Add(next);
                 current = next;
@@ -58,6 +59,25 @@ internal sealed class ChainWalk
             links.Reverse();
             return new ChainWalk(source, links.ToImmutable(), true);
         }
+    }
+
+    // AsEnumerable over the element it is given hands on its argument: a chain runs through it.
+    private static ExpressionSyntax Through(
+        SemanticModel model,
+        ExpressionSyntax source,
+        CancellationToken cancellationToken)
+    {
+        var current = source;
+        while (current is InvocationExpressionSyntax call
+            && ProvenSource.Passed(model, call, cancellationToken) is { } passed
+            && SymbolEqualityComparer.Default.Equals(
+                model.GetTypeInfo(call, cancellationToken).Type,
+                model.GetTypeInfo(passed, cancellationToken).Type))
+        {
+            current = ReportSyntax.Unparenthesized(passed);
+        }
+
+        return current;
     }
 
     public static bool IsOperatorCall(

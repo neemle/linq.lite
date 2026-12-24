@@ -85,7 +85,7 @@ internal static class ToDictionaryTerminal
     }
 
     // The key selector runs before the element selector, as Add's arguments are read.
-    private static CsStatement Added(ChainShape shape, CsExpression map, string current)
+    public static CsStatement Added(ChainShape shape, CsExpression map, string current)
     {
         if (TerminalForms.TakesPairs(shape.Plan.Terminal))
         {
