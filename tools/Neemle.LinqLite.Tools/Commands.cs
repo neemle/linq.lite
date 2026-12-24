@@ -30,6 +30,7 @@ internal static class Commands
         new CheckPackageCommand(),
         new DemoVersionCommand(),
         new CheckAotSizeCommand(),
+        new UnitsTableCommand(),
     ];
 
     public static int Run(string[] args)

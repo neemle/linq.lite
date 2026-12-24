@@ -1,16 +1,17 @@
-using System.Diagnostics;
+using System.Net;
+using Neemle.LinqLite.Tools;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-public sealed class UnitsTableScriptTests : IDisposable
+public sealed class UnitsTableCommandTests : IDisposable
 {
     private const string Header =
         "| Reference class | Unit | Disposition | Reason | Overrides |\n| --- | --- | --- | --- | --- |\n";
     private const string Alpha = "| AlphaIterator | Alpha | mirrored | - | GetCount |\n";
     private const string Beta = "| BetaIterator | not mirrored | not mirrored | because | none |\n";
 
-    private readonly string root = Path.Join(Path.GetTempPath(), "units-table-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = Directory.CreateTempSubdirectory("units-table").FullName;
 
     [Fact]
     public void ATableWithOneRowPerUpstreamClassPasses()
@@ -21,7 +22,10 @@ public sealed class UnitsTableScriptTests : IDisposable
         var (exit, text) = Run(Header + Alpha + Beta);
 
         Assert.Equal(0, exit);
-        Assert.Contains("2 upstream classes in 2 branch folders", text, StringComparison.Ordinal);
+        Assert.Equal(
+            "units table: 2 upstream classes in 2 branch folders, each with one row, no row without a class"
+            + Environment.NewLine,
+            text);
     }
 
     [Fact]
@@ -35,6 +39,7 @@ public sealed class UnitsTableScriptTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Contains("upstream class GammaIterator (main) has no row", text, StringComparison.Ordinal);
         Assert.DoesNotContain("AlphaIterator", text, StringComparison.Ordinal);
+        Assert.Contains("units table check failed", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -109,6 +114,54 @@ public sealed class UnitsTableScriptTests : IDisposable
         Assert.Contains("no '| Reference class |' table", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void FilesWithoutAClassExitTwo()
+    {
+        WriteUpstream("main");
+
+        var (exit, text) = Run(Header + Alpha);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("no class declaration found", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheBranchesAreFetchedFromTheUpstreamAndChecked()
+    {
+        var stub = new StubHttp((url, _) => (HttpStatusCode.OK,
+            url.EndsWith("/Where.cs", StringComparison.Ordinal) ? "class AlphaIterator\n" : ""));
+
+        var (exit, text) = Fetch(stub, Header + Alpha, "main", "release/10.0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("1 upstream classes in 2 branch folders", text, StringComparison.Ordinal);
+        Assert.Equal(16, stub.Asked.Count);
+        Assert.Equal(
+            "https://upstream.test/release/10.0/src/libraries/System.Linq/src/System/Linq/Iterator.SpeedOpt.cs",
+            stub.Asked[^1]);
+    }
+
+    [Fact]
+    public void AFileThatCannotBeFetchedIsTriedTwiceAndExitsTwo()
+    {
+        var stub = new StubHttp((_, _) => (HttpStatusCode.NotFound, ""));
+
+        var (exit, text) = Fetch(stub, Header + Alpha, "main");
+
+        Assert.Equal(2, exit);
+        Assert.Equal(2, stub.Asked.Count);
+        Assert.Contains("cannot fetch https://upstream.test/main/", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WithoutABranchAndAFolderTheUsageIsPrinted()
+    {
+        var (exit, text) = Fetch(new StubHttp((_, _) => (HttpStatusCode.OK, "")), Header + Alpha);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("usage: check-units-table", text, StringComparison.Ordinal);
+    }
+
     public void Dispose() => Directory.Delete(root, recursive: true);
 
     private void WriteUpstream(string branch, params string[] classes)
@@ -123,20 +176,28 @@ public sealed class UnitsTableScriptTests : IDisposable
 
     private (int Exit, string Text) Run(string document)
     {
+        return Execute(document, Path.Join(root, "upstream"), null, []);
+    }
+
+    private (int Exit, string Text) Fetch(StubHttp stub, string document, params string[] branches)
+    {
+        return Execute(document, null, stub, branches);
+    }
+
+    private (int Exit, string Text) Execute(string document, string? folder, StubHttp? stub, string[] branches)
+    {
         var doc = Path.Join(root, "units.md");
         File.WriteAllText(doc, document);
-        var start = new ProcessStartInfo("bash")
+        using var text = new StringWriter();
+        var variables = new Dictionary<string, string?>
         {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
+            ["UNITS_DOC"] = doc,
+            ["UPSTREAM_DIR"] = folder,
+            ["UPSTREAM_BASE"] = "https://upstream.test",
         };
-        start.ArgumentList.Add(Path.Join(RepoRoot.Find(), "scripts", "check-units-table.sh"));
-        start.Environment["UPSTREAM_DIR"] = Path.Join(root, "upstream");
-        start.Environment["UNITS_DOC"] = doc;
-        using var process = Process.Start(start)!;
-        var error = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        return (process.ExitCode, output + error.Result);
+        var context = new ToolContext(text, name => variables.GetValueOrDefault(name));
+        Func<HttpClient>? client = stub is null ? null : () => new HttpClient(stub);
+        var code = new UnitsTableCommand(client, context, text, TimeSpan.Zero).Run(branches);
+        return (code, text.ToString());
     }
 }

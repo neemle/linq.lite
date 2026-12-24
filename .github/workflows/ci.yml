@@ -538,7 +538,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: scripts/check-units-table.sh main release/10.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- check-units-table main release/10.0
   history-plan:
     if: github.event_name == 'pull_request'
     continue-on-error: true
