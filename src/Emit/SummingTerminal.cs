@@ -10,6 +10,8 @@ internal static class SummingTerminal
 
     private const string Tally = "tally";
 
+    private const string Quotient = "quotient";
+
     public static TerminalParts Sum(ChainShape shape, TerminalExit exit)
     {
         var (core, nullable) = Reductions.Number(ReducingTerminal.ReadText(shape));
@@ -54,7 +56,9 @@ internal static class SummingTerminal
         var empty = Cs.If(Cs.Binary(CsOperator.Equal, tally, Cs.Literal(0)), Cs.Body(none));
         var dividend = whole ? NodeFactory.Cast(Cs.Type("double"), total) : total;
         CsExpression quotient = Cs.Binary(CsOperator.Divide, dividend, tally);
-        var answer = core == "float" ? NodeFactory.Cast(Cs.Type(core), quotient) : quotient;
+        CsStatement[] answered = core == "float"
+            ? [Cs.Var(Quotient, quotient), .. exit.Answer(NodeFactory.Cast(Cs.Type(core), Cs.Id(Quotient)))]
+            : [.. exit.Answer(quotient)];
         return ReducingTerminal.Over(
             shape,
             [
@@ -62,7 +66,7 @@ internal static class SummingTerminal
                 Cs.Local(Cs.Type("long"), Tally, Cs.Literal(0)),
             ],
             candidate => nullable ? [Present(candidate, Add(Value(candidate)))] : Add(candidate),
-            [empty, .. exit.Answer(answer)]);
+            [empty, .. answered]);
     }
 
     private static CsStatement Present(CsExpression candidate, params CsStatement[] body) =>
