@@ -18,12 +18,15 @@ internal static class StageBuilder
         var method = EmptyArray.InInterceptor(shape)
             ? Signature(type, shape, stage, shape.Method(stage), Input(shape, stage))
             : Signature(type, shape, stage, shape.Method(stage));
+        var body = Statements(shape, stage, shape.ArgumentName(stage));
         if (!shape.PerSite)
         {
             method = method.Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
+            return method.Body([.. body]).End();
         }
 
-        return method.Body([.. Statements(shape, stage, shape.ArgumentName(stage))]).End();
+        method = method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location));
+        return method.Body([StandDown.Link(shape, stage), .. body]).End();
     }
 
     public static MethodBuilder<TypeBuilder<FileBuilder>> Signature(

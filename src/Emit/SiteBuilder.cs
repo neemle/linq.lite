@@ -45,37 +45,7 @@ internal static class SiteBuilder
             type = AddTerminal(type, shape, sites[site], site);
         }
 
-        return shape.PerSite ? AddWrappers(type, shape) : type;
-    }
-
-    // A shape of one site has its bodies in the interceptor class itself; a wrapper takes each call of the site.
-    private static TypeBuilder<FileBuilder> AddWrappers(TypeBuilder<FileBuilder> type, ChainShape shape)
-    {
-        for (var stage = 0; stage < shape.Plan.Stages.Length; stage++)
-        {
-            var name = shape.Method(stage);
-            var method = StageBuilder.Signature(type, shape, stage, ThinName(name, 0))
-                .Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
-                .Attribute(Inlined());
-            CsExpression[] passed = [Cs.Id(shape.SourceName(stage)), Cs.Id(shape.ArgumentName(stage))];
-            var body = Body(name, shape.StageParameters(stage), passed);
-            type = method.Body(StandDown.Link(shape, stage), body).End();
-        }
-
-        var terminal = shape.Plan.Terminal;
-        var arguments = terminal.Arguments.Select(argument => Cs.Id(argument.Name));
-        var call = Body(shape.TerminalMethod, shape.TerminalParameters, [Cs.Id("source"), .. arguments]);
-        return TerminalBuilder.Signature(type, shape, ThinName(shape.TerminalMethod, 0))
-            .Attribute(LocationAttribute.Usage(terminal.Location))
-            .Attribute(Inlined())
-            .Body(StandDown.Terminal(shape), call)
-            .End();
-    }
-
-    private static CsStatement Body(string method, IEnumerable<string> types, CsExpression[] arguments)
-    {
-        var target = NodeFactory.GenericName(method, types.Select(TypeText.Parse));
-        return Cs.Return(target.Call(arguments));
+        return type;
     }
 
     private static CsTypeDeclaration Tag(int site) =>
