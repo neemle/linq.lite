@@ -25,6 +25,10 @@ internal static class RootAnswers
         { TerminalKind.Aggregate, Looped(TerminalEmission.FusedAggregate) },
         { TerminalKind.AggregateSeed, Looped(TerminalEmission.FusedAggregateSeed) },
         { TerminalKind.AggregateSelector, Looped(TerminalEmission.FusedAggregateSelector) },
+        { TerminalKind.ToHashSet, Looped(TerminalEmission.FusedToHashSet) },
+        { TerminalKind.ToDictionary, Looped(TerminalEmission.FusedToDictionary) },
+        { TerminalKind.ToDictionaryElements, Looped(TerminalEmission.FusedToDictionary) },
+        { TerminalKind.SequenceEqual, Looped(TerminalEmission.FusedSequenceEqual) },
     };
 
     private static readonly Dictionary<TerminalKind, UnitAnswer> OfBare = new(Shared)

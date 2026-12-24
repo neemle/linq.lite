@@ -5,7 +5,8 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// SequenceEqual: the chain pushes, the second sequence is pulled; a window is a list and is compared by index.
+// SequenceEqual: the chain pushes, the second sequence is pulled; a window and a bare Range or Repeat are lists and
+// are compared by index.
 internal static class SequenceEqualTerminal
 {
     private const string Others = "others";
@@ -22,7 +23,7 @@ internal static class SequenceEqualTerminal
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
         var element = Compared(shape);
-        if (shape.State is { Kind: UnitKind.IListSkipTake })
+        if (shape.State is { IsCollection: true })
         {
             yield return Indexed(shape, element, exit);
         }
@@ -90,7 +91,7 @@ internal static class SequenceEqualTerminal
         var held = Cs.Id(Held);
         var listed = Cs.Id(Listed);
         var position = Cs.Id(Position);
-        var item = WindowTerminal.Element(WindowTerminal.Offset(position));
+        var item = WindowTerminal.Element(shape.IsWindow ? WindowTerminal.Offset(position) : position);
         var differs = Cs.Unary(
             CsOperator.Not,
             Comparer(shape).Member("Equals").Call(item, NodeFactory.Index(listed, position)));
@@ -102,8 +103,8 @@ internal static class SequenceEqualTerminal
         var more = Cs.Binary(CsOperator.LessThan, position, size);
         var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
         var isList = NodeFactory.Is(held, Cs.DeclarationPattern(Cs.Generic(Generics + "IList", element), Listed));
-        var counted = Cs.Block([.. WindowTerminal.Counting(shape),
-            Cs.Statement(Cs.Assign(size, Cs.Id(WindowTerminal.Count)))]);
+        var (counting, whole) = CheapCount.Of(shape);
+        var counted = Cs.Block([.. counting, Cs.Statement(Cs.Assign(size, whole))]);
         CsStatement[] again = shape.Plan.Root is RootKind.List or RootKind.Listed ? [counted] : [];
         return Cs.If(
             Holds(shape, element, Held),
