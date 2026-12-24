@@ -115,6 +115,30 @@ public sealed class FrameworkNameTests
         Assert.Single(Harness.Report(source).Report, d => d.Id == ReportDescriptors.InterceptedId);
     }
 
+    [Theory]
+    [InlineData("Neemle.LinqLite.Generated.Own", "EqualityComparer<T>")]
+    [InlineData("Neemle.LinqLite.Generated.Own.P0", "ArgumentNullException")]
+    public void AConsumerTypeThatWouldHideAnImportOfAGeneratedDocumentIsReserved(string space, string type)
+    {
+        var source = Source(space, type, "values.Where(x => x > 0).Contains(1)");
+
+        var refused = Assert.Single(Harness.Report(source).Report, d => d.Id == ReportDescriptors.RefusedId);
+
+        Assert.Equal("ReservedNameTaken", refused.Properties[ReportDescriptors.ReasonProperty]);
+    }
+
+    [Fact]
+    public void AConsumerThatSeesSystemLinqThroughAnAliasOnlyKeepsItsChainsOnSystemLinq()
+    {
+        const string source = "extern alias linq;\nusing linq::System.Linq;\n\nint[] values = { 1, 2 };\n"
+            + "System.Console.WriteLine(values.Where(x => x > 0).Count());\n";
+
+        var refused = Assert.Single(
+            Harness.ReportedBehind("linq", "System.Linq", source), d => d.Id == ReportDescriptors.RefusedId);
+
+        Assert.Equal("ReservedNameTaken", refused.Properties[ReportDescriptors.ReasonProperty]);
+    }
+
     [Fact]
     public void AConsumerAttributeNamedAsTheShortFormOfInlineArrayDoesNotBreakTheBuild()
     {

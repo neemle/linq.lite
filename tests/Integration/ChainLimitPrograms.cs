@@ -21,6 +21,8 @@ internal static class ChainLimitPrograms
 
     public const string Foreign = "/*foreign*/";
 
+    public const string ForeignRoot = "/*foreign root*/";
+
     private const string Marker = "/*chain ";
 
     private const string Support = """
@@ -70,6 +72,11 @@ internal static class ChainLimitPrograms
             public Own Where(Func<int, bool> predicate) => this;
 
             public int Count() => 7;
+        }
+
+        static class OwnLinks
+        {
+            public static int[] Where(this int[] items, int least) => items;
         }
 
         sealed class Grown : List<int>
@@ -170,8 +177,10 @@ internal static class ChainLimitPrograms
             + "T.Run(\"query root\", () => (from x in data select x)" + wheres + ".Count()); " + Query + "\n"
             + "T.Run(\"own fluent\", () => new Own()" + plain + ".Count()); " + Unlisted + "\n"
             + "T.Run(\"queryable\", () => data.AsQueryable()" + plain + ".Count()); " + Unlisted + "\n"
-            + "T.Run(\"queryable list\", () => data.AsQueryable()" + plain + ".ToList().Count); " + Foreign + "\n"
-            + "T.Run(\"own list\", () => new Grown { 1 }" + own + ".ToList().Count); " + Foreign + "\n"
-            + "T.Run(\"own first\", () => new Grown { 1 }.Where(1)" + plain + ".Count()); " + Foreign + "\n\n";
+            + "T.Run(\"queryable list\", () => data.AsQueryable()" + plain + ".ToList().Count); " + ForeignRoot + "\n"
+            + "T.Run(\"own list\", () => new Grown { 1 }" + own + ".ToList().Count); " + ForeignRoot + "\n"
+            + "T.Run(\"own first\", () => new Grown { 1 }.Where(1)" + plain + ".Count()); " + ForeignRoot + "\n"
+            + "T.Run(\"set\", () => new HashSet<int> { 1 }" + wheres + ".Count()); " + ForeignRoot + "\n"
+            + "T.Run(\"own links\", () => data" + own + ".ToList().Count); " + Foreign + "\n\n";
     }
 }

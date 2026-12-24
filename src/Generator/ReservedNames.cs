@@ -25,7 +25,12 @@ internal static class ReservedNames
         Scopes(compilation).Any(scope => scope.GetTypeMembers(Var, 0).Length > 0)
         || Scopes(compilation).Zip(Parts).Any(pair => pair.First.GetTypeMembers(pair.Second, 0).Length > 0)
         || compilation.SyntaxTrees.Any(tree => HidesARootName(compilation, tree, cancellationToken))
+        || Scopes(compilation).Skip(Parts.Length).Any(scope => HidesAnImport(compilation, scope))
         || FrameworkNameGuard.Taken(compilation);
+
+    private static bool HidesAnImport(Compilation compilation, INamespaceSymbol scope) =>
+        scope.GetNamespaceMembers().Any(inner =>
+            FrameworkNameGuard.HidesAnImport(compilation, inner) || HidesAnImport(compilation, inner));
 
     private static bool HidesARootName(
         Compilation compilation,

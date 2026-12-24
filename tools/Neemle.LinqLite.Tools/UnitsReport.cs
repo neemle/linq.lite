@@ -29,7 +29,8 @@ internal static class UnitsReport
     private static void RequireUsable(string name, string[] args)
     {
         var folder = args.Length == 3 && args[1] == "--from";
-        if (args.Length < 2 || (!folder && args.Any(arg => arg.StartsWith('-'))))
+        var blank = args.Any(string.IsNullOrWhiteSpace);
+        if (args.Length < 2 || blank || (!folder && args.Any(arg => arg.StartsWith('-'))))
         {
             throw new ToolFailure($"usage: {name} <document> <branch>... | {name} <document> --from <folder>");
         }

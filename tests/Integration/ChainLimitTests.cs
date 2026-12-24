@@ -129,6 +129,8 @@ public sealed class ChainLimitTests
             RefusalReason.QuerySyntax);
         Assert.All(ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Foreign),
             line => AssertEntry(log, line, RefusalReason.LinkOutsideUnitTable));
+        Assert.All(ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.ForeignRoot),
+            line => AssertEntry(log, line, RefusalReason.RootTypeNotSupported));
         Assert.DoesNotContain(log, d => ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Unlisted)
             .Contains(d.Line) && d.Id.StartsWith("LQL", StringComparison.Ordinal));
     }

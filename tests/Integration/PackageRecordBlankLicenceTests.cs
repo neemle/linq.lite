@@ -14,6 +14,7 @@ public sealed class PackageRecordBlankLicenceTests : IDisposable
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("\n\t")]
+    [InlineData("&#x200B;")]
     public void ABlankLicenceExpressionFailsBeforeARecordIsWritten(string expression)
     {
         var package = Package(expression);

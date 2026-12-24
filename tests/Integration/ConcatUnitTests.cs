@@ -277,12 +277,12 @@ public sealed class ConcatUnitTests
         {
             Cases.Objects("array array count", (a, b) => a.Concat(b).Count());
             Cases.Objects("array array list", (a, b) => a.Concat(b).ToList().Count);
-            Cases.Objects("array list count", (a, b) => a.Concat(new List<object>(b)).Count());
-            Cases.Objects("list array list", (a, b) => new List<object>(a).Concat(b).ToList().Count);
+            Cases.ArrayList("array list count", (a, b) => a.Concat(b).Count());
+            Cases.ListArray("list array list", (a, b) => a.Concat(b).ToList().Count);
             Cases.Lists("list list count", (a, b) => a.Concat(b).Count());
             Cases.Lists("list list list", (a, b) => a.Concat(b).ToList().Count);
             Cases.Ints("sum", (a, b) => a.Concat(b).Sum());
-            Cases.Ints("overflow", (a, b) => new[] { int.MaxValue }.Concat(b).Sum());
+            Cases.Ints("overflow", (a, b) => { a[0] = int.MaxValue; return a.Concat(b).Sum(); });
         }
 
         static class Cases
@@ -302,6 +302,12 @@ public sealed class ConcatUnitTests
 
             public static void Objects(string name, Func<object[], object[], int> run) =>
                 Report(name, Run(() => new[] { new object() }, () => new[] { new object() }, run));
+
+            public static void ArrayList(string name, Func<object[], List<object>, int> run) =>
+                Report(name, Run(() => new[] { new object() }, () => new List<object> { 2 }, run));
+
+            public static void ListArray(string name, Func<List<object>, object[], int> run) =>
+                Report(name, Run(() => new List<object> { 1 }, () => new[] { new object() }, run));
 
             public static void Lists(string name, Func<List<object>, List<object>, int> run) =>
                 Report(name, Run(() => new List<object> { 1 }, () => new List<object> { 2 }, run));

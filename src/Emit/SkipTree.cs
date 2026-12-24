@@ -5,6 +5,8 @@ namespace LinqLite.Emit;
 
 internal sealed class SkipTree
 {
+    private const int Margin = 2;
+
     private SkipTree(IReadOnlyList<int> run, SkipTree? dead, SkipTree? live)
     {
         Run = run;
@@ -32,7 +34,18 @@ internal sealed class SkipTree
     public static SkipTree Of(UnitState start, IReadOnlyList<OperatorKind> operators) =>
         new Growth(operators).From(start, 0);
 
-    public int? FirstLinkPast(int bound)
+    // Every dead Skip below a Where doubles the tree, so a chain far past the bound is judged by its beginning.
+    public static int? FirstLinkPast(RootKind root, IReadOnlyList<OperatorKind> operators, int bound)
+    {
+        var far = Enumerable.Range(1, operators.Count)
+            .Where(length => operators[length - 1] == OperatorKind.Skip)
+            .Skip(bound + Margin)
+            .Select(length => Of(root, [.. operators.Take(length)]))
+            .FirstOrDefault(tree => tree.FirstLinkPast(bound + Margin) is not null);
+        return (far ?? Of(root, operators)).FirstLinkPast(bound);
+    }
+
+    private int? FirstLinkPast(int bound)
     {
         IEnumerable<SkipTree> level = [this];
         for (var depth = 0; depth < bound; depth++)

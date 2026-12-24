@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -31,7 +32,13 @@ internal sealed class OrderedDrain<TItem, TResult>(IReadOnlyList<TItem> items, F
     {
         Task.WaitAll(workers.Select(w => w.ContinueWith(t => t.Exception is null, TaskScheduler.Default)).ToArray());
         var first = Array.FindIndex(failures, f => f is not null);
-        return first < 0 ? results : throw failures[first]!;
+        if (first >= 0)
+        {
+            ExceptionDispatchInfo.Throw(failures[first]!);
+        }
+
+        Task.WaitAll(workers);
+        return results;
     }
 
     private void Try(int index)

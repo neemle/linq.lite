@@ -18,9 +18,9 @@ internal static class ChainClassifier
         }
 
         var attempt = PlanBuilder.Attempt(model, walk, cancellationToken);
-        if (attempt.Reason == RefusalReason.ChainTooLong && ForeignLink(model, walk, cancellationToken) is { } foreign)
+        if (attempt.Reason == RefusalReason.ChainTooLong)
         {
-            return Refused(RefusalReason.LinkOutsideUnitTable, LinkName.Of(foreign), text, place);
+            attempt = AtAnyLength(model, walk, cancellationToken) ?? attempt;
         }
 
         return attempt.Plan is not null
@@ -31,6 +31,18 @@ internal static class ChainClassifier
     public static ChainReportEntry Query(QueryExpressionSyntax query) =>
         new(ChainOutcome.Refused, RefusalReason.QuerySyntax, string.Empty, ReportSyntax.QueryName,
             SourcePlace.Of(query));
+
+    private static PlanAttempt? AtAnyLength(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
+    {
+        if (PlanRoot.Of(model.GetTypeInfo(walk.Root, cancellationToken).Type, model.Compilation) is null)
+        {
+            return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
+        }
+
+        return ForeignLink(model, walk, cancellationToken) is { } foreign
+            ? PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, LinkName.Of(foreign))
+            : null;
+    }
 
     private static InvocationExpressionSyntax? ForeignLink(
         SemanticModel model,
