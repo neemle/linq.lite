@@ -9,6 +9,9 @@ namespace LinqLite.Emit;
 internal static class SequenceEqualTerminal
 {
     private const string Others = "others";
+    // The guard of an empty array stands before the body in one method, so its locals carry names of their own.
+    private const string Remaining = "remaining";
+    private const string Only = "only";
     private const string Equality = "equality";
     private const string Held = "collection";
     private const string Listed = "listed";
@@ -32,7 +35,7 @@ internal static class SequenceEqualTerminal
 
         var walked = SegmentWalk.Over(shape, shape.Stages, false, current => [Matched(shape, current, exit)]);
         var last = Cs.Unary(CsOperator.Not, Cs.Id(Others).Member("MoveNext").Call());
-        foreach (var statement in Pulled(shape, element, [.. walked, .. exit.Answer(last)]))
+        foreach (var statement in Pulled(shape, element, Others, [.. walked, .. exit.Answer(last)]))
         {
             yield return statement;
         }
@@ -42,30 +45,30 @@ internal static class SequenceEqualTerminal
     public static IEnumerable<CsStatement> Absent(ChainShape shape)
     {
         var element = shape.Element(shape.TerminalIndex);
-        var held = Cs.Id(Held);
-        var list = NodeFactory.As(Cs.Generic(Generics + "IList", element), held);
+        var only = Cs.Id(Only);
+        var list = NodeFactory.As(Cs.Generic(Generics + "IList", element), only);
         yield return Cs.If(
-            Holds(shape, element),
+            Holds(shape, element, Only),
             Cs.Body(
                 Cs.If(
-                    Cs.Binary(CsOperator.NotEqual, held.Member("Count"), Cs.Literal(0)),
+                    Cs.Binary(CsOperator.NotEqual, only.Member("Count"), Cs.Literal(0)),
                     Cs.Body(Cs.Return(Cs.Literal(false)))),
                 Cs.If(
                     Cs.Binary(CsOperator.NotEqual, list, Cs.Literal(null)),
                     Cs.Body(Cs.Return(Cs.Literal(true))))));
-        var last = Cs.Unary(CsOperator.Not, Cs.Id(Others).Member("MoveNext").Call());
-        foreach (var statement in Pulled(shape, element, [Cs.Return(last)]))
+        var last = Cs.Unary(CsOperator.Not, Cs.Id(Remaining).Member("MoveNext").Call());
+        foreach (var statement in Pulled(shape, element, Remaining, [Cs.Return(last)]))
         {
             yield return statement;
         }
     }
 
     // The second enumerator is made before the chain is walked and disposed where one was given.
-    private static IEnumerable<CsStatement> Pulled(ChainShape shape, CsType element, CsStatement[] body)
+    private static IEnumerable<CsStatement> Pulled(ChainShape shape, CsType element, string name, CsStatement[] body)
     {
-        var others = Cs.Id(Others);
+        var others = Cs.Id(name);
         var type = Cs.Generic(Generics + "IEnumerator", element);
-        yield return Cs.Local(type, Others, Second(shape).Member("GetEnumerator").Call());
+        yield return Cs.Local(type, name, Second(shape).Member("GetEnumerator").Call());
         var given = Cs.Binary(CsOperator.NotEqual, others, Cs.Literal(null));
         var disposed = Cs.If(given, Cs.Body(Cs.Statement(others.Member("Dispose").Call())));
         yield return Cs.Try(Cs.Body(body), null, Cs.Body(disposed));
@@ -99,7 +102,7 @@ internal static class SequenceEqualTerminal
         var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
         var isList = NodeFactory.Is(held, Cs.DeclarationPattern(Cs.Generic(Generics + "IList", element), Listed));
         return Cs.If(
-            Holds(shape, element),
+            Holds(shape, element, Held),
             Cs.Body(
                 Cs.Var(Size, Cs.Literal(0)),
                 Cs.Block([.. WindowTerminal.Counting(shape),
@@ -116,8 +119,8 @@ internal static class SequenceEqualTerminal
                     ]))));
     }
 
-    private static CsExpression Holds(ChainShape shape, CsType element) =>
-        NodeFactory.Is(Second(shape), Cs.DeclarationPattern(Cs.Generic(Generics + "ICollection", element), Held));
+    private static CsExpression Holds(ChainShape shape, CsType element, string name) =>
+        NodeFactory.Is(Second(shape), Cs.DeclarationPattern(Cs.Generic(Generics + "ICollection", element), name));
 
     private static CsExpression Second(ChainShape shape) => Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
 
