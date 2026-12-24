@@ -379,7 +379,7 @@ internal static class StageBuilder
     {
         var value = !shape.IsDelegate(stage) && shape.NeedsCast(stage) ? Retyped(shape, stage, argument)
             : shape.IsSequence(stage) ? NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument))
-            : shape.NeedsCast(stage) ? Reread(shape.Delegate(stage), Cs.Id(argument))
+            : shape.NeedsCast(stage) ? Reinterpreted(shape.Delegate(stage), Cs.Id(argument))
             : Cs.Id(argument);
         return Cs.Statement(Cs.Assign(target.Member(shape.Field(stage)), value));
     }
@@ -388,6 +388,7 @@ internal static class StageBuilder
         ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
         : InterfaceCall.Reinterpreted(argument, shape.SignatureText(stage), shape.Plan.Stages[stage].ArgumentType);
 
-    private static CsExpression Reread(CsType type, CsExpression argument) => NodeFactory
-        .Generic("global::System.Runtime.CompilerServices.Unsafe", "As", type).Call(argument);
+    // For a reference the carrier holds under another type that is the same one at run time.
+    public static CsExpression Reinterpreted(CsType type, CsExpression value) =>
+        NodeFactory.Generic("global::System.Runtime.CompilerServices.Unsafe", "As", type).Call(value);
 }
