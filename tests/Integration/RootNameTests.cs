@@ -76,6 +76,14 @@ public sealed class RootNameTests
             static class Inner { public static void Run() => Neemle.WriteLine(1); }
         }
         """)]
+    [InlineData("""
+        using Generic;
+        static class Other { public static void Run() => Neemle<int>.WriteLine(1); }
+        namespace Generic
+        {
+            static class Neemle<T> { public static void WriteLine(T value) => System.Console.WriteLine(value); }
+        }
+        """)]
     [InlineData("static class Other { public static void Run() => Elsewhere.Neemle.WriteLine(1); }\n")]
     [InlineData("static class Other { public static void Run() { var Neemle = 1; Console.WriteLine(Neemle); } }\n")]
     public void ANameThatTheGeneratedNamespaceDoesNotHideLeavesTheChainIntercepted(string other)

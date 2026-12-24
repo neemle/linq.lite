@@ -36,10 +36,13 @@ internal static class ReservedNames
             .LookupSymbols(tree.GetRoot(cancellationToken).FullSpan.End, name: Parts[0])
             .Any(IsImported);
 
-    private static bool IsImported(ISymbol symbol) =>
-        symbol is IAliasSymbol or ITypeSymbol
-        || (symbol is { IsStatic: true, ContainingType: not null }
-            && symbol is not IMethodSymbol { MethodKind: MethodKind.LocalFunction });
+    private static bool IsImported(ISymbol symbol) => symbol switch
+    {
+        IAliasSymbol => true,
+        INamedTypeSymbol type => type.Arity == 0,
+        IMethodSymbol { MethodKind: MethodKind.LocalFunction } => false,
+        _ => symbol is { IsStatic: true, ContainingType: not null },
+    };
 
     private static bool Mentions(SyntaxTree tree, CancellationToken cancellationToken) =>
         Mentioning.GetValue(tree, key => new StrongBox<bool>(
