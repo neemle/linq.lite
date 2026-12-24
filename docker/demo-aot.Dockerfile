@@ -17,6 +17,7 @@ WORKDIR /src
 COPY Directory.Build.props Directory.Build.targets Directory.Packages.props global.json ./
 COPY artifacts artifacts
 COPY samples/Demo samples/Demo
+COPY samples/Stack samples/Stack
 COPY tests/Oracle tests/Oracle
 ENV AOT_PROPERTIES="-p:LinqLitePackageVersion=$LINQLITE_VERSION -p:LinqLiteEnabled=$LINQLITE_ENABLED \
 -p:PublishAot=true -p:StaticExecutable=true -p:InvariantGlobalization=true \

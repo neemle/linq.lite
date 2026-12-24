@@ -40,7 +40,7 @@ awk '$0 == "  measure:" {j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit}
   echo "job measure of $f does not fail unless every measure-leg succeeded" >&2
   exit 1
 }
-for job in demo-aot measure-leg instr-leg; do
+for job in demo-aot measure-leg instr-leg stack; do
   awk -v job="$job" '$0 == "  " job ":" {j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit}
     j&&/^        arch: \[x64, arm64\]$/{a=1} END{exit !a}' "$f" || {
     echo "job $job is missing from $f or does not run on both x64 and arm64" >&2
