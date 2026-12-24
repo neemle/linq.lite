@@ -63,6 +63,9 @@ public sealed class OfTypeArrayTests
     [InlineData("new int[] { 1, 2 }.OfType<object>().Count()")]
     [InlineData("new object[] { 1, 2 }.OfType<int?>().Count()")]
     [InlineData("new object[] { 1, 2 }.Cast<int>().Count()")]
+    [InlineData("new int?[] { 1, null }.OfType<int>().Count()")]
+    [InlineData("new int?[] { 1, null }.OfType<int?>().Count()")]
+    [InlineData("new int?[] { 1, null }.OfType<object>().Count()")]
     public void TheFormsOverAOneDimensionalArrayThatAreNotTestedStayOnSystemLinq(string call)
     {
         Parity.Untouched("using System;\nusing System.Linq;\nConsole.WriteLine(" + call + ");\n");

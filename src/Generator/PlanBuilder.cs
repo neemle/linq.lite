@@ -268,15 +268,14 @@ internal static class PlanBuilder
         var expression = LinkSource.Operand((InvocationExpressionSyntax)link, call.Method);
         var type = model.GetTypeInfo(expression, cancellationToken).Type;
         var consumed = call.Method.TypeArguments[0];
-        var exact = ElementSpelling.IsSame(model.Compilation, consumed, made)
-            || (call.Operator is { } op && OperatorTraits.Later(op));
+        var exact = ElementSpelling.IsSame(model.Compilation, consumed, made);
         return GeneratedArgument(model, expression, type, call, made, cancellationToken)
             ?? (exact
                 ? SequenceArgument(model.Compilation, type, call, made)
                 : Widened(model.Compilation, type, consumed));
     }
 
-    // A generated operand behind a wider read or a later operator is walked as any sequence: its call is not taken.
+    // A generated operand behind a wider read is walked as any sequence: its call is not taken.
     private static (ITypeSymbol? Type, RootKind? OperandRoot, EmitLocation? OperandLocation, OperandShape Shape)?
         GeneratedArgument(
         SemanticModel model,
@@ -285,8 +284,7 @@ internal static class PlanBuilder
         LinqCall call,
         ITypeSymbol made,
         CancellationToken cancellationToken) =>
-        call.Operator is { } op && !OperatorTraits.Later(op)
-        && PlanRoot.Generated(model, expression, cancellationToken) is { Location: { } at } generated
+        PlanRoot.Generated(model, expression, cancellationToken) is { Location: { } at } generated
         && ElementSpelling.IsSame(model.Compilation, generated.Element, made)
         && ElementSpelling.IsSame(model.Compilation, call.Method.TypeArguments[0], made)
             ? (type!.WithNullableAnnotation(NullableAnnotation.None), generated.Kind, at, OperandShape.Open)

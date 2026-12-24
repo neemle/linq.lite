@@ -17,7 +17,7 @@ internal static class OpenedRoot
             || Opening(model, call, cancellationToken) is not { } method
             || Grid(model, call, cancellationToken) is not { } grid
             || Read(method, grid.ElementType, (CSharpCompilation)model.Compilation) is not { } read
-            || (grid.IsSZArray && !read.Filters)
+            || IsLeftAsArray(grid, method.TypeArguments[0], read.Filters)
             || LinkLocation.Of(model, call, cancellationToken) is not { } location)
         {
             return null;
@@ -45,6 +45,10 @@ internal static class OpenedRoot
         ITypeSymbol[] written = [element, grid.ElementType];
         return new PlanRoot(RootKind.Collection, element, root, written, written, opening);
     }
+
+    // A one-dimensional array is opened only where its cells are references tested for a non-nullable element.
+    private static bool IsLeftAsArray(IArrayTypeSymbol grid, ITypeSymbol element, bool filters) =>
+        grid.IsSZArray && !(filters && grid.ElementType.IsReferenceType && !IsNullable(element));
 
     private static bool Shared(ITypeSymbol cell) => cell.TypeKind switch
     {
