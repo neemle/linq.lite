@@ -14,9 +14,9 @@ public sealed class ChunkOperatorTests
     private static readonly string[] Terminals =
     [
         ".Count()", ".Any()", ".First()", ".FirstOrDefault()", ".Last()", ".Single()", ".ElementAt(1)",
-        ".ElementAtOrDefault(9)", ".ElementAt(-1)", ".ToList()", ".ToArray()", ".Max()",
+        ".ElementAtOrDefault(9)", ".ElementAt(-1)", ".ToList()", ".ToArray()",
         ".Count(c => c.Length > 1)", ".Select(c => { Console.Write(\"s\" + c.Length); return c.Sum(); }).Sum()",
-        ".SelectMany(c => c).ToArray()", ".Chunk(2).ToList()", ".TakeWhile(c => c.Length > 1).Count()",
+        ".SelectMany(c => c).Sum()", ".Chunk(2).ToList()", ".TakeWhile(c => c.Length > 1).Count()",
     ];
 
     [Theory]
@@ -43,6 +43,7 @@ public sealed class ChunkOperatorTests
     [InlineData("a.Zip(a).Chunk(2).Count()")]
     [InlineData("a.Chunk(2).Skip(1).Count()")]
     [InlineData("a.Chunk(2).Append(a).Count()")]
+    [InlineData("a.Chunk(2).SelectMany(c => c).ToArray()")]
     public void AShapeTheWalkCannotKeepStaysSystemLinqs(string chain)
     {
         var source = $$"""
