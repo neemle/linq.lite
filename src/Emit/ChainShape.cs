@@ -119,6 +119,10 @@ internal sealed class ChainShape
     public bool LeavesIndexedLists => Plan.Root == RootKind.List
         && Plan.Stages.Take(1).Any(stage => OperatorTraits.Indexed(stage.Operator));
 
+    public bool LeavesForeignArrays => Plan.Opening is { Reinterpretable: true };
+
+    public bool LeavesLater => LeavesIndexedLists || LeavesForeignArrays;
+
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
     public int Cut => Array.FindLastIndex(

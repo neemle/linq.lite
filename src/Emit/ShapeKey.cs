@@ -16,7 +16,8 @@ internal static class ShapeKey
 
         if (plan.Opening is { } opening)
         {
-            Line(key, opening.Method + "|" + Canonical(opening.Cell) + "|" + opening.Filters);
+            Line(key, opening.Method + "|" + Canonical(opening.Cell) + "|" + opening.Filters + "|"
+                + opening.Reinterpretable);
         }
 
         Line(key, plan.TypeParameters.Length.ToString());

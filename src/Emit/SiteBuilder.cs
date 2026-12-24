@@ -131,7 +131,7 @@ internal static class SiteBuilder
     // No carrier is the empty array of a collapsed link; over a LeavesIndexedLists shape it may also be what
     // System.Linq returned for a List<T> subclass, so System.Linq answers both.
     private static IEnumerable<CsStatement> Uncarried(ChainShape shape, int stage, string argument) =>
-        shape.LeavesIndexedLists
+        shape.LeavesLater
             ? [StandDown.Returned(shape, stage)]
             : EmptyArray.PassedOn(shape, stage, argument);
 
@@ -167,7 +167,7 @@ internal static class SiteBuilder
     }
 
     private static IEnumerable<CsStatement> NoCarrier(ChainShape shape) =>
-        shape.LeavesIndexedLists ? [StandDown.Returned(shape)]
+        shape.LeavesLater ? [StandDown.Returned(shape)]
         : shape.LeavesAtTheLink ? [Cs.Return(ForeignList.Terminal(shape, Cs.Id("source")))]
         : EmptyArray.Absent(shape);
 

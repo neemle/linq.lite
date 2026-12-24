@@ -271,6 +271,33 @@ public sealed class CollectionRootTests
     }
 
     [Fact]
+    public void AnArrayOfAnotherElementTypeInAnArrayVariableIsAnsweredAsItsBoxesConvert()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            foreach (var a in new[] { new int[,] { { 1, 2 }, { 3, 4 } }, (int[,])(object)new uint[,] { { 1, 2 } } })
+            {
+                Write(() => a.Cast<int>().Count(x => x > 1));
+                Write(() => string.Join(",", a.Cast<int>().Where(x => x > 1).Select(x => x + 1).ToArray()));
+                Write(() => a.OfType<int>().Sum());
+                Write(() => a.OfType<int>().Where(x => x > 1).Count());
+                Write(() => a.Cast<int>().Skip(1).Take(2).Sum());
+            }
+
+            static void Write<R>(Func<R> go)
+            {
+                try { Console.WriteLine(go()); }
+                catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(2 + 4 + 2 + 3 + 4, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
     public void TheCastBeforeAChainIsNoReportEntryOfItsOwn()
     {
         var chains = ReportReader.Chains(Harness.Report("""

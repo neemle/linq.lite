@@ -30,7 +30,8 @@ internal static class OpenedRoot
             "Length",
             true,
             false);
-        var opening = new SourceCall(method.Name, location, TypeFormat.Text(grid.ElementType), filters);
+        var cell = TypeFormat.Text(grid.ElementType);
+        var opening = new SourceCall(method.Name, location, cell, filters, grid.ElementType.IsValueType);
         ITypeSymbol[] written = [element, grid.ElementType];
         return new PlanRoot(RootKind.Collection, element, root, written, written, opening);
     }

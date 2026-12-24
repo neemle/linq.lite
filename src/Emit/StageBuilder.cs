@@ -112,6 +112,11 @@ internal static class StageBuilder
         {
             yield return ForeignList.IndexedFirst(shape);
         }
+
+        if (shape.LeavesForeignArrays)
+        {
+            yield return ForeignArray.First(shape);
+        }
     }
 
     private static IEnumerable<CsStatement> Checked(ChainShape shape, string argument)
@@ -273,7 +278,7 @@ internal static class StageBuilder
         }
 
         var source = Cs.Id("source");
-        if (shape.LeavesIndexedLists)
+        if (shape.LeavesLater)
         {
             foreach (var statement in ForeignList.Carried(owner.Carrier, name, StandDown.Returned(shape, stage)))
             {

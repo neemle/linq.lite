@@ -16,7 +16,7 @@ internal static class InterfaceCall
     public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression source)
     {
         var type = TerminalInterface.Type(shape);
-        if (shape.LeavesIndexedLists)
+        if (shape.LeavesLater)
         {
             var carried = ForeignList.Carried(type, Fused, StandDown.Returned(shape));
             return [.. carried, .. Answered(shape, Cs.Id(Fused))];

@@ -3,7 +3,12 @@ using System.Collections.Generic;
 namespace LinqLite.Emit;
 
 // Cast<T> or OfType<T> over a multi-dimensional array: a call that hands the array itself on to the chain.
-public sealed record SourceCall(string Method, Location Location, string Cell, bool Filters)
+public sealed record SourceCall(
+    string Method,
+    Location Location,
+    string Cell,
+    bool Filters,
+    bool Reinterpretable = false)
 {
     private bool KnowsCount => Method == "Cast";
 

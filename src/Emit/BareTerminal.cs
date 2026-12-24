@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -68,6 +69,7 @@ internal static class BareTerminal
     [
         ArgumentChecks.Rejected(Source),
         .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
+        .. shape.LeavesForeignArrays ? [ForeignArray.Terminal(shape)] : Array.Empty<CsStatement>(),
         RunTimeRoot.Held(shape, shape.FromSource(Cs.Id(Source))),
         .. RunTimeRoot.Choosing(shape, OwnTerminal.Statements),
     ];

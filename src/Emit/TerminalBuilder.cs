@@ -125,7 +125,7 @@ internal static class TerminalBuilder
             return Statements(shape, link, slot);
         }
 
-        if (shape.LeavesIndexedLists || shape.LeavesAtTheLink)
+        if (shape.LeavesLater || shape.LeavesAtTheLink)
         {
             var carried = ForeignList.Carried(shape.Carrier, Link, StandDown.Returned(shape));
             return [.. carried, .. Statements(shape, link, slot)];
