@@ -25,7 +25,7 @@ internal static class RangePrograms
     public static readonly string[] Uncounted =
     [
         "WR", "WSR", "WKR", "WSKR", "WKSR", "WRW", "WRS", "WRSK", "WKRT", "WRR", "WRWR", "RR", "RK", "RSK", "RKR",
-        "RWR",
+        "RWR", "XR", "YR", "YSKR", "XKRT",
     ];
 
     private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n"
