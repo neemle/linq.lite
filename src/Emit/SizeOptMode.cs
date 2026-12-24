@@ -9,7 +9,6 @@ internal sealed class SizeOptMode
 {
     private static readonly SizeOptMode Left = new(false, false, null, []);
 
-    // The iterators of Append, Prepend and Concat are the same classes in both libraries, and their links leave alike.
     private static readonly SizeOptMode Wrapped = new(true, false, null, []);
 
     private SizeOptMode(bool mirrored, bool guarded, ChainShape? terminal, IReadOnlyCollection<int> open)
@@ -20,16 +19,12 @@ internal sealed class SizeOptMode
         Open = open;
     }
 
-    // False: every intercepted call is System.Linq's own call.
     public bool Mirrored { get; }
 
-    // Whether a List<T> subclass leaves for System.Linq, which reads it through its enumerator.
     public bool Guarded { get; }
 
-    // The shape of the second terminal body; null where the first one answers in both modes.
     public ChainShape? Terminal { get; }
 
-    // The Skips that leave an empty array while the switch is off and a sequence with elements to run while it is on.
     public IReadOnlyCollection<int> Open { get; }
 
     public bool AsksForTypes => Terminal is { Choices: { } choices } shape && choices.AsksForTypes(shape.Plan);
@@ -65,12 +60,10 @@ internal sealed class SizeOptMode
         return new SizeOptMode(true, guarded, shape.Under(tree, open), open);
     }
 
-    // One item or operand on the root, answered without a test of the source's class.
     private static bool WrapsARoot(ChainPlan plan) => plan.Stages.Length == 1
         && plan.Stages[0].OperandRoot != RootKind.Collection
         && plan.Terminal.Kind is TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList;
 
-    // Another collection, a range, and a count behind an index link: SizeOptObject has no class for them.
     private static bool Unread(ChainPlan plan)
     {
         var indexed = Array.FindIndex(plan.Stages.ToArray(), stage => OperatorTraits.Indexed(stage.Operator));
@@ -79,7 +72,6 @@ internal sealed class SizeOptMode
             || (indexed >= 0 && plan.Stages.Skip(indexed).Any(stage => stage.ArgumentKind == ArgumentKind.Count));
     }
 
-    // Where the two libraries bound a Skip by other counts, only the terminal knows whether elements are left.
     private static bool Opens(ChainShape shape, SizeOptTree tree, int stage)
     {
         if (shape.Plan.Stages[stage].Operator != OperatorKind.Skip || !shape.MayCollapse(stage))

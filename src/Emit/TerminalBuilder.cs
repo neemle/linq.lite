@@ -190,7 +190,6 @@ internal static class TerminalBuilder
         ];
     }
 
-    // The interceptor has tested the source and hands on the carrier it is.
     public static bool TakesCarrier(ChainShape shape) =>
         EmptyArray.InInterceptor(shape) || shape.LeavesAtTheLink;
 

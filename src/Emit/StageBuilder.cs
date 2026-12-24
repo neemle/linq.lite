@@ -108,7 +108,6 @@ internal static class StageBuilder
             : Successor(shape, input, target, stage, argument);
     }
 
-    // What stage 0 does before a carrier: the checks, then behind an index link the List<T> type test (LINQ-445).
     public static IEnumerable<CsStatement> Entered(ChainShape shape, string argument)
     {
         foreach (var statement in Checked(shape, argument))
