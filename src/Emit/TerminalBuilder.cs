@@ -126,11 +126,12 @@ internal static class TerminalBuilder
     }
 
     // The interceptor calls the carrier itself, unless the accumulator has to be read as another type on the way.
-    private static bool Asked(ChainShape shape) => shape is { Compact: true, PerSite: true, Declared: null };
+    private static bool Asked(ChainShape shape) =>
+        shape is { Compact: true, PerSite: true, Declared: null, ThroughInterface: true };
 
     private static IEnumerable<CsStatement> OfSite(ChainShape shape) => StandDown.Terminal(
         shape,
-        TerminalInterface.Type(shape),
+        shape.ThroughInterface ? TerminalInterface.Type(shape) : shape.Carrier,
         (compact, carrier) =>
         {
             var arguments = compact.Signature.Arguments.Select(argument => Cs.Id(argument.Name));
