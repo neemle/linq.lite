@@ -1,4 +1,6 @@
 using LinqLite.Emit;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -231,7 +233,7 @@ public sealed class WrapperToArrayTests
     [InlineData("KCA", 10, false)]
     [InlineData("KLC", 10, false)]
     [InlineData("WKA", 10, false)]
-    public void OnlyACopyOfABareWindowUnderSystemLinqTenFailsPastTheEnd(string links, int major, bool fails)
+    public void OnlyACopyOfABareWindowUnderSystemLinqTenIsMadeUnguarded(string links, int major, bool unguarded)
     {
         foreach (var root in new[] { RootKind.Array, RootKind.List })
         {
@@ -240,7 +242,13 @@ public sealed class WrapperToArrayTests
 
             var text = Emitter.Emit(plan).Render();
 
-            Assert.Equal(fails, text.Contains("throw new ArgumentOutOfRangeException()", StringComparison.Ordinal));
+            var slices = CSharpSyntaxTree.ParseText(text, cancellationToken: TestContext.Current.CancellationToken)
+                .GetRoot(TestContext.Current.CancellationToken).DescendantNodes()
+                .OfType<VariableDeclaratorSyntax>()
+                .Where(variable => variable.Identifier.ValueText == "slice");
+
+            Assert.Equal(unguarded, slices.Any(slice => !slice.Ancestors().OfType<IfStatementSyntax>()
+                .Any(test => test.Condition.ToString() == "count != 0")));
         }
     }
 

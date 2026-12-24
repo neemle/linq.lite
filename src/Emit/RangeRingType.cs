@@ -83,8 +83,11 @@ internal static class RangeRingType
         .Parameter(Cs.Type("int"), Limit)
         .Body(
         [
+            Cs.If(Room(), Cs.Body(
+                Set(Seen, Plus(This(Seen), 1)),
+                Cs.Statement(Cs.Id(Append).Call(Cs.Id(Item), Cs.Id(Limit))),
+                Cs.Return())),
             Set(Seen, NodeFactory.Checked(Cs.Binary(CsOperator.Add, This(Seen), Cs.Literal(1)))),
-            Cs.If(Room(), Cs.Body(Cs.Statement(Cs.Id(Append).Call(Cs.Id(Item), Cs.Id(Limit))), Cs.Return())),
             .. Replacing(),
         ])
         .End();

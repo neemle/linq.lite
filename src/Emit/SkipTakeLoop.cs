@@ -70,6 +70,31 @@ internal static class SkipTakeLoop
             ? ByIndex(shape, left, body)
             : FusedLoop.ByEnumerator(shape, left, body);
 
+    public static PartitionGroup? Delivering(ChainShape shape) => !shape.Stepped
+        && shape.RangeLinks.Count == 0
+        && Segment.Of(shape.Plan).Count == 1
+        && shape.SkipTakeGroups.LastOrDefault() is { } last
+        && Holds(shape, last, OperatorKind.Take)
+        && shape.Places(last).Count == 1
+        && last.Position < shape.Stages
+        && !Enumerable.Range(last.Position, shape.Stages - last.Position)
+            .Any(stage => OperatorTraits.Filters(shape.Plan.Stages[stage].Operator))
+            ? last
+            : null;
+
+    public static CsExpression Delivered(PartitionGroup group) =>
+        Arithmetic.Difference(Whole(group), Cs.Id(group.Named(Remaining)));
+
+    public static CsExpression Any(PartitionGroup group) =>
+        Cs.Binary(CsOperator.NotEqual, Cs.Id(group.Named(Remaining)), Whole(group));
+
+    private static CsExpression Whole(PartitionGroup group)
+    {
+        var upper = Cs.Id(group.Named(SkipTakeBounds.Upper));
+        var width = Arithmetic.Difference(upper, Cs.Id(group.Named(SkipTakeBounds.Lower)));
+        return Clamped(Arithmetic.Sum(width, Cs.Literal(1)));
+    }
+
     private static IEnumerable<CsStatement> CountedDown(ChainShape shape, PartitionGroup group, CsExpression? here)
     {
         var (lower, upper) = CountState.Held(shape, group);
@@ -122,9 +147,7 @@ internal static class SkipTakeLoop
 
         if (Holds(shape, group, OperatorKind.Take))
         {
-            var width = Arithmetic.Difference(Cs.Id(group.Named(SkipTakeBounds.Upper)), lower);
-            var held = Clamped(Arithmetic.Sum(width, Cs.Literal(1)));
-            yield return Cs.Var(group.Named(Remaining) + suffix, Chosen(held, int.MaxValue));
+            yield return Cs.Var(group.Named(Remaining) + suffix, Chosen(Whole(group), int.MaxValue));
         }
     }
 

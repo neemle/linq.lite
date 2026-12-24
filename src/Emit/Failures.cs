@@ -24,8 +24,6 @@ internal static class Failures
 
     private const string OverEmptyArray = "OverEmptyArray";
 
-    private const string Named = "named";
-
     private const string Description = "description";
 
     private const string Major = "major";
@@ -80,7 +78,7 @@ internal static class Failures
 
         if (missing && RaisesOverEmptyArray(shape))
         {
-            type = EmptyArrayFactory(type, MissingName(shape));
+            type = EmptyArrayFactory(type, shape, MissingName(shape));
         }
 
         if (second)
@@ -133,8 +131,10 @@ internal static class Failures
             .Body([.. reading]).End();
     }
 
-    private static TypeBuilder<FileBuilder> EmptyArrayFactory(TypeBuilder<FileBuilder> type, string name) =>
-        Kept(type, name + OverEmptyArray, ChosenOverAnEmptyArray(name));
+    private static TypeBuilder<FileBuilder> EmptyArrayFactory(
+        TypeBuilder<FileBuilder> type,
+        ChainShape shape,
+        string name) => Kept(type, name + OverEmptyArray, ChosenOverAnEmptyArray(name, shape.Plan.Terminal.LinqMajor));
 
     private static IEnumerable<CsStatement> Chosen(string name) =>
     [
@@ -142,20 +142,19 @@ internal static class Failures
         Cs.Return(Written(name, ResourceKeys())),
     ];
 
-    private static IEnumerable<CsStatement> ChosenOverAnEmptyArray(string name)
+    private static IEnumerable<CsStatement> ChosenOverAnEmptyArray(string name, int compiled)
     {
         var (first, key, text) = SpanTexts[name];
-        var named = Cs.Id(Named);
         yield return Cs.Local(Cs.Type("bool"), "keys", Cs.Literal(false));
-        yield return Cs.Local(Cs.Type("bool"), Named, ResourceKeys());
+        var resource = Cs.Literal(compiled >= first ? key : name);
+        yield return Cs.If(ResourceKeys(), Cs.Body(Cs.Return(resource)));
         foreach (var statement in MajorOfTheRuntime())
         {
             yield return statement;
         }
 
         var reached = Cs.Binary(CsOperator.GreaterThanOrEqual, Cs.Id(Major), Cs.Literal(first));
-        var span = NodeFactory.Conditional(named, Cs.Literal(key), Cs.Literal(text));
-        yield return Cs.Return(NodeFactory.Conditional(reached, span, Written(name, named)));
+        yield return Cs.Return(NodeFactory.Conditional(reached, Cs.Literal(text), Cs.Literal(Texts[name])));
     }
 
     private static IEnumerable<CsStatement> MajorOfTheRuntime()

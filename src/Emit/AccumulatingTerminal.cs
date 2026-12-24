@@ -6,10 +6,28 @@ namespace LinqLite.Emit;
 
 internal static class AccumulatingTerminal
 {
-    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
-        Counts(shape) && shape.OnlyMaps
-            ? Mapped(shape, exit)
-            : Parts(shape, exit).Fused(shape, Counts(shape), link => Whole(shape, link));
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
+    {
+        if (Counts(shape) && shape.OnlyMaps)
+        {
+            return Mapped(shape, exit);
+        }
+
+        var taken = Counts(shape) && shape.Plan.Terminal.Arguments.Length == 0 ? SkipTakeLoop.Delivering(shape) : null;
+        var parts = taken is null ? Parts(shape, exit) : Counted(shape, Parts(shape, exit), taken);
+        return parts.Fused(shape, Counts(shape), link => Whole(shape, link));
+    }
+
+    // The Take counter has counted what was delivered, so no element is counted again.
+    private static TerminalParts Counted(ChainShape shape, TerminalParts parts, PartitionGroup taken) => parts with
+    {
+        Element = _ => [],
+        After =
+        [
+            Cs.Statement(Cs.Assign(Cs.Id(shape.Accumulator), SkipTakeLoop.Delivered(taken))),
+            .. parts.After,
+        ],
+    };
 
     // System.Linq calls the selectors and answers the length it read before the first one.
     private static IEnumerable<CsStatement> Mapped(ChainShape shape, TerminalExit exit)
