@@ -209,6 +209,9 @@ public sealed class AggregateFirstCallAllocationTests
                 : text.ToString();
         }
 
+        private string Accumulator(string element, string type) =>
+            Form == "func" ? element : Open ? "TAcc" : "Sum" + type;
+
         private string Element(string type) => Layout.Contains('S') ? "int" : type;
 
         private string Result(string element, string type) => Form switch
@@ -241,7 +244,7 @@ public sealed class AggregateFirstCallAllocationTests
             }
 
             var element = seen ? "int" : root;
-            var accumulator = Form == "func" ? element : Open ? "TAcc" : "Sum" + type;
+            var accumulator = Accumulator(element, type);
             text.Append(", Func<" + accumulator + ", " + element + ", " + accumulator + "> f");
             text.Append(Selects ? ", Func<" + accumulator + ", int> r" : string.Empty);
             text.Append(Open ? ", TAcc seed" : string.Empty);
