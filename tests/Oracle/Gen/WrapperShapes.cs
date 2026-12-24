@@ -69,7 +69,6 @@ internal static class WrapperShapes
         .. Cut().Where(shape => !shape.Fold.Accepted),
     ];
 
-    // Skip and Take stand nowhere after a wrapper, also not behind a lambda link that follows one.
     private static IEnumerable<Shape> Cut() =>
         from root in CorpusRoots.All
         from wrapper in Wrappers

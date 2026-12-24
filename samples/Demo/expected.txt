@@ -51,7 +51,7 @@ list-group-where-select-all: 1
 empty-where-select-any: 0
 empty-where-select-all: 1
 empty-list-select-all: 1
-refused-where-select-sum-long: 40
+where-select-sum-long: 40
 generic-select-sum: 88
 generic-string-select-sum: 9
 generic-where-select-count: 8

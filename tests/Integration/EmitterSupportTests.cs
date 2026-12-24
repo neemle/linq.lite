@@ -259,10 +259,15 @@ public sealed class EmitterSupportTests
         Assert.Equal(TypeText.Parse(text), TypeText.Parse(" " + text + " "));
         Assert.True(Emitter.Check(plan).Accepted);
         var document = Emitter.Emit(plan).Render();
-        Assert.Contains("global::System.Func<" + text + ", bool>? _where0;", document, StringComparison.Ordinal);
-        Assert.Contains("IEnumerable<" + text + "> source", document, StringComparison.Ordinal);
-        Assert.Equal(text.Contains('*'), document.Contains(" unsafe class Carrier", StringComparison.Ordinal));
+        // A long type argument list is written over several lines.
+        var written = Unspaced(document);
+        Assert.Contains(Unspaced("global::System.Func<" + text + ", bool>? _where0;"), written, StringComparison.Ordinal);
+        Assert.Contains(Unspaced("IEnumerable<" + text + "> source"), written, StringComparison.Ordinal);
+        var carrier = Assert.Single(document.Split('\n'), line => line.Contains("class Carrier", StringComparison.Ordinal));
+        Assert.Equal(text.Contains('*'), carrier.Contains("unsafe ", StringComparison.Ordinal));
     }
+
+    private static string Unspaced(string text) => string.Concat(text.Where(letter => !char.IsWhiteSpace(letter)));
 
     [Fact]
     public void TypesThatDifferOnlyInWhatIsNewlyReadHaveKeysOfTheirOwn()
