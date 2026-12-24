@@ -31,6 +31,29 @@ internal static class SkipTakeLoop
             ? ByIndex(shape, left, body)
             : FusedLoop.ByEnumerator(shape, left, body);
 
+    public static PartitionGroup? Delivering(ChainShape shape) => shape.RangeLinks.Count == 0
+        && Segment.Of(shape.Plan).Count == 1
+        && shape.SkipTakeGroups.LastOrDefault() is { } last
+        && Holds(shape, last, OperatorKind.Take)
+        && last.Position < shape.Stages
+        && !Enumerable.Range(last.Position, shape.Stages - last.Position)
+            .Any(stage => OperatorTraits.Filters(shape.Plan.Stages[stage].Operator))
+            ? last
+            : null;
+
+    public static CsExpression Delivered(PartitionGroup group) =>
+        Cs.Binary(CsOperator.Subtract, Whole(group), Cs.Id(group.Named(Remaining)));
+
+    public static CsExpression Any(PartitionGroup group) =>
+        Cs.Binary(CsOperator.NotEqual, Cs.Id(group.Named(Remaining)), Whole(group));
+
+    private static CsExpression Whole(PartitionGroup group)
+    {
+        var upper = Cs.Id(group.Named(SkipTakeBounds.Upper));
+        var width = Cs.Binary(CsOperator.Subtract, upper, Cs.Id(group.Named(SkipTakeBounds.Lower)));
+        return Clamped(Cs.Binary(CsOperator.Add, width, Cs.Literal(1)));
+    }
+
     private static IEnumerable<CsStatement> Counting(ChainShape shape, PartitionGroup group)
     {
         if (Holds(shape, group, OperatorKind.Skip))
@@ -57,8 +80,7 @@ internal static class SkipTakeLoop
 
         if (Holds(shape, group, OperatorKind.Take))
         {
-            var width = Cs.Binary(CsOperator.Subtract, Cs.Id(group.Named(SkipTakeBounds.Upper)), lower);
-            yield return Cs.Var(group.Named(Remaining), Clamped(Cs.Binary(CsOperator.Add, width, Cs.Literal(1))));
+            yield return Cs.Var(group.Named(Remaining), Whole(group));
         }
     }
 

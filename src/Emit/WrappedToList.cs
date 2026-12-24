@@ -61,13 +61,21 @@ internal static class WrappedToList
             .Concat(exit.Answer(list));
     }
 
-    public static List<CsStatement> Placed(ChainShape shape, int run, string current)
+    public static List<CsStatement> Placed(ChainShape shape, int run, string current) =>
+        [.. Stored(shape, run, current), Cs.Statement(Cs.PostIncrement(Cs.Id(At)))];
+
+    private static List<CsStatement> Stored(ChainShape shape, int run, string current)
     {
         var place = NodeFactory.Index(Cs.Id(Span), Cs.Id(At));
+        if (shape.Stages == run + 1 && shape.IsDelegate(run)
+            && !OperatorTraits.Indexed(shape.Plan.Stages[run].Operator))
+        {
+            return [Cs.Statement(Cs.Assign(place, Cs.Id(shape.Local(run)).Call(Cs.Id(current))))];
+        }
+
         var body = new List<CsStatement> { Cs.Statement(Cs.Assign(Cs.Id("_"), place)) };
         var value = FusedLoop.Between(shape, run..shape.Stages, current, false, body);
         body.Add(Cs.Statement(Cs.Assign(place, Cs.Id(value))));
-        body.Add(Cs.Statement(Cs.PostIncrement(Cs.Id(At))));
         return body;
     }
 
