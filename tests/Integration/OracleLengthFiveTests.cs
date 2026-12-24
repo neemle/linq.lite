@@ -17,11 +17,12 @@ public sealed class OracleLengthFiveTests
     {
         var shapes = OracleSpaces.Length(5, ChainWalk.TableShapes()).Count;
 
-        Assert.Contains("mode: Length5 all " + shapes + " of " + shapes + " (exhaustive)", Program.Modes);
+        Assert.Single(Program.Modes, line => line.StartsWith("mode: Length5 covering ", StringComparison.Ordinal)
+            && line.EndsWith(" of " + shapes + " (every sequence of links)", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void TheExhaustiveLengthFiveFamilyHoldsEverySequenceOfFiveOperatorsWithEachTerminalOverBothRoots()
+    public void TheLengthFiveFamilyHoldsEverySequenceOfFiveOperatorsOverBothRoots()
     {
         var ids = OracleRowIds.In(Program.Source)
             .Where(id => id.StartsWith("Length5.", StringComparison.Ordinal))
@@ -29,7 +30,8 @@ public sealed class OracleLengthFiveTests
             .Distinct()
             .ToList();
 
-        Assert.Equal(2 * 1024 * Enum.GetValues<TerminalKind>().Length, ids.Count);
+        var sequences = ids.Select(id => id[..id.LastIndexOf('.')]).Distinct().Count();
+        Assert.Equal(2 * (int)Math.Pow(4, 5), sequences);
         Assert.All(ids, id => Assert.Equal(6, id.Split('.').Length - 1));
         Assert.Contains("Array.Where.Where.Where.Where.Where.Count", ids);
         Assert.Contains("List.Select.Select.Select.Select.Select.ToList", ids);

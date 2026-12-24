@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 
@@ -7,6 +8,8 @@ namespace Neemle.LinqLite.Tools;
 internal static class TestListing
 {
     public const string FixtureTrait = "SharedFixture";
+
+    public const string TurnTrait = "ShardTurn";
 
     private static readonly string[] Arguments = ["-list", "full/json", "-preEnumerateTheories", "-noColor"];
 
@@ -40,12 +43,26 @@ internal static class TestListing
     {
         var id = Text(element, "ID");
         var name = Text(element, "DisplayName");
-        return new TestCase(id, name) { Fixture = Fixture(element, name) };
+        var fixture = Trait(element, name, FixtureTrait, "shared fixture");
+        return new TestCase(id, name) { Fixture = fixture, Turn = Turn(element, name) };
     }
 
-    private static string? Fixture(JsonElement element, string test)
+    private static int? Turn(JsonElement element, string test)
     {
-        if (!element.TryGetProperty("Traits", out var traits) || !traits.TryGetProperty(FixtureTrait, out var values))
+        var text = Trait(element, test, TurnTrait, "turn");
+        if (text is null)
+        {
+            return null;
+        }
+
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var turn)
+            ? turn
+            : throw new ToolFailure($"{test.Safe()} of the test listing names a turn that is no number");
+    }
+
+    private static string? Trait(JsonElement element, string test, string trait, string what)
+    {
+        if (!element.TryGetProperty("Traits", out var traits) || !traits.TryGetProperty(trait, out var values))
         {
             return null;
         }
@@ -53,7 +70,7 @@ internal static class TestListing
         var names = values.EnumerateArray().Select(v => v.GetString()).Distinct().ToList();
         return names is [{ Length: > 0 } only]
             ? only
-            : throw new ToolFailure($"{test.Safe()} of the test listing does not name exactly one shared fixture");
+            : throw new ToolFailure($"{test.Safe()} of the test listing does not name exactly one {what}");
     }
 
     private static string Text(JsonElement element, string name)

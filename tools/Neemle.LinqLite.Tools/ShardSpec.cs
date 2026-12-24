@@ -27,17 +27,21 @@ internal sealed record ShardSpec(int Index, int Count)
         return Fnv1a64.Bucket(name, Count) == Index;
     }
 
-    // When there are several shards, the first one takes the cases that run apart and nothing else, so they have the
-    // whole time limit of a job; the other shards share the rest by the hash of the key.
+    // Among several shards the first ones take a lane each; the others deal cases with a turn and hash the rest.
     public IReadOnlyList<TestCase> Select(IReadOnlyList<TestCase> listing)
     {
-        if (Count == 1 || !listing.Any(ShardApart.Owns))
-        {
-            return listing.Where(c => Owns(c.ShardKey)).ToList();
-        }
+        var lanes = ShardApart.Lanes.Where(lane => listing.Any(lane)).Take(Count - 1).ToList();
+        var rest = new ShardSpec(Index - lanes.Count, Count - lanes.Count);
+        return listing
+            .Where(c => lanes.FindIndex(lane => lane(c)) is var at && at >= 0
+                ? at == Index
+                : rest.Index >= 0 && rest.Takes(c))
+            .ToList();
+    }
 
-        var rest = new ShardSpec(Index - 1, Count - 1);
-        return listing.Where(c => ShardApart.Owns(c) ? Index == 0 : Index > 0 && rest.Owns(c.ShardKey)).ToList();
+    private bool Takes(TestCase test)
+    {
+        return test.Turn is { } turn ? turn % Count == Index : Owns(test.ShardKey);
     }
 
     private static bool Number(string text, out int value)

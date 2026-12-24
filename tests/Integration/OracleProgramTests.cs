@@ -1,5 +1,7 @@
+using System.Globalization;
 using LinqLite.Emit;
 using LinqLite.Oracle;
+using Neemle.LinqLite.Tools;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -119,9 +121,10 @@ public sealed class OracleProgramTests
         Assert.All(records, record => Assert.Equal(3, record.Split('\t').Length));
     }
 
-    public static TheoryData<int> Parts => [.. OracleParts.Indexes];
+    public static TheoryData<int> Parts => [.. OracleParts.Indexes.Select(index => new TheoryDataRow<int>(index)
+        .WithTrait(TestListing.TurnTrait, index.ToString(CultureInfo.InvariantCulture)))];
 
-    // One case per part: the shards of the test run take cases, and one case that builds every part outgrows a shard.
+    // One case per part, dealt to the shards of the test run in turn: one case that builds every part outgrows a shard.
     [Theory]
     [MemberData(nameof(Parts))]
     public void TheProgramBuiltAsAProjectWithTheGeneratorOffRunsToExitCodeZeroWithOneRecordPerChain(int index)

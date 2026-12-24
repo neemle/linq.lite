@@ -59,9 +59,9 @@ internal static class FamilySelections
         var distinct = table.DistinctBy(shape => shape.Key).ToList();
         return
         [
-            Derived(ChainFamily.Length3, Space(3, table)),
-            Derived(ChainFamily.Length4, Space(4, table)),
-            Derived(ChainFamily.Length5, Space(5, table)),
+            Covering(ChainFamily.Length3, Space(3, table)),
+            Covering(ChainFamily.Length4, Space(4, table)),
+            Covering(ChainFamily.Length5, Space(5, table)),
             Derived(ChainFamily.Reach4, Reach(4)),
             Derived(ChainFamily.Reach5, Reach(5)),
             Fixed(ChainFamily.Bare, Bare(table)),
@@ -86,6 +86,12 @@ internal static class FamilySelections
         }
 
         return new FamilySelection(family, space.Count, written, true);
+    }
+
+    private static FamilySelection Covering(ChainFamily family, IReadOnlyList<Shape> space)
+    {
+        var whole = Derived(family, space);
+        return whole with { Shapes = [.. whole.Shapes.Where(LinkCover.Writes)] };
     }
 
     private static IReadOnlyList<Shape> Written(IReadOnlyList<Shape> space) =>
@@ -173,11 +179,8 @@ internal static class FamilySelections
         return shapes;
     }
 
-    // Up to three links, every operator with an edge; beyond, Where and Select, and Reach takes Skip and Take.
-    private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length) => Sequences(length, [
-        .. Enum.GetValues<OperatorKind>()
-            .Where(op => UnitTable.States.Any(state => state.Next(op) is not null))
-            .Where(op => length <= 3 || !ArgumentSlots.Holds(op))]);
+    private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length) =>
+        Sequences(length, [.. LinkCover.Operators(length)]);
 
     private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length, OperatorKind[] operators)
     {

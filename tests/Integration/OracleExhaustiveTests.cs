@@ -10,6 +10,8 @@ public sealed class OracleExhaustiveTests
     private static readonly string[] Derived =
         ["Length3", "Length4", "Length5", "Reach4", "Reach5", "Typed", "Cycle"];
 
+    private static readonly string[] Covering = ["Length3", "Length4", "Length5"];
+
     private static readonly string[] Fixed =
         [
             "Bare", "Distinct", "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals",
@@ -47,9 +49,15 @@ public sealed class OracleExhaustiveTests
     [Fact]
     public void EveryDerivedFamilyPrintsAllNOfNExhaustiveAndEveryFixedSetPrintsItsOwnLine()
     {
-        foreach (var family in Derived)
+        foreach (var family in Derived.Except(Covering))
         {
             Assert.Matches("^mode: " + family + " all ([0-9]+) of \\1 \\(exhaustive\\)$", ModeOf(family));
+        }
+
+        foreach (var family in Covering)
+        {
+            Assert.Matches("^mode: " + family + " covering [0-9]+ of [0-9]+ \\(every sequence of links\\)$",
+                ModeOf(family));
         }
 
         foreach (var family in Fixed)
@@ -61,7 +69,7 @@ public sealed class OracleExhaustiveTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void EveryDerivedFamilyHoldsExactlyItsSpaceOverTheCurrentTableAndOverALargerOne(bool grown)
+    public void EveryDerivedFamilyCountsItsSpaceAndHoldsOnlyItOverTheCurrentTableAndOverALargerOne(bool grown)
     {
         var table = grown ? Grown(ChainWalk.TableShapes()) : ChainWalk.TableShapes();
         var families = FamilySelections.All(table);
@@ -75,8 +83,10 @@ public sealed class OracleExhaustiveTests
             Assert.NotEmpty(space);
             Assert.Equal(space.Count, space.Distinct().Count());
             Assert.Equal(space.Count, selection.Total);
-            var keys = selection.Shapes.Select(shape => shape.Key);
-            Assert.Equal(space.Order(StringComparer.Ordinal), keys.Order(StringComparer.Ordinal));
+            var keys = selection.Shapes.Select(shape => shape.Key).ToHashSet();
+            var left = space.Except(keys).Any();
+            Assert.Subset(space.ToHashSet(), keys);
+            Assert.Equal(Covering.Contains(family.ToString()), left);
         }
     }
 
