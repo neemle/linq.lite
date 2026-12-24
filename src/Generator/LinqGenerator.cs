@@ -1,31 +1,48 @@
+using System;
+using System.Threading;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace LinqLite.Generator;
 
 [Generator]
 public sealed class LinqGenerator : IIncrementalGenerator
 {
+    private readonly Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> _planner;
+
+    public LinqGenerator()
+        : this(ChainFinder.Find)
+    {
+    }
+
+    internal LinqGenerator(Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner) =>
+        _planner = planner;
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
+        var active = context.AnalyzerConfigOptionsProvider.Select(GeneratorSettings.From)
+            .WithTrackingName(TrackingNames.Settings)
+            .Select(static (settings, _) => settings.Active)
+            .WithTrackingName(TrackingNames.Active);
         var plans = context.SyntaxProvider
-            .CreateSyntaxProvider(ChainFinder.IsCandidate, ChainFinder.Find)
+            .CreateSyntaxProvider(ChainFinder.IsCandidate,
+                static (candidate, _) => (InvocationExpressionSyntax)candidate.Node)
+            .Combine(active)
+            .Where(static pair => pair.Right)
+            .Select(static (pair, _) => pair.Left)
+            .Collect()
+            .Combine(context.CompilationProvider)
+            .SelectMany((pair, cancellationToken) =>
+                ChainFinder.FindAll(pair.Right, pair.Left, _planner, cancellationToken))
             .WithTrackingName(TrackingNames.Plans)
-            .Where(static plan => plan is not null)
-            .Select(static (plan, _) => plan!)
             .Collect()
             .Select(static (all, _) => new EquatableArray<ChainPlan>(all))
             .WithTrackingName(TrackingNames.Collected);
-        var settings = context.AnalyzerConfigOptionsProvider.Select(GeneratorSettings.From)
-            .WithTrackingName(TrackingNames.Settings);
-        var active = plans
-            .Combine(settings)
-            .Select(static (pair, _) => pair.Right.Active ? pair.Left : default)
-            .WithTrackingName(TrackingNames.Active);
         var optimized = context.CompilationProvider
             .Select(static (compilation, _) => compilation.Options.OptimizationLevel == OptimizationLevel.Release)
             .WithTrackingName(TrackingNames.Optimized);
-        var configured = active
+        var configured = plans
             .Combine(optimized)
             .Select(static (pair, _) => PlanSources.Configured(pair.Left, pair.Right))
             .WithTrackingName(TrackingNames.Configured);
@@ -34,7 +51,8 @@ public sealed class LinqGenerator : IIncrementalGenerator
         var sources = configured.SelectMany(renderer.Render).WithTrackingName(TrackingNames.Sources);
         context.RegisterSourceOutput(sources, PlanSources.Add);
         var doubled = context.CompilationProvider
-            .Select(static (compilation, _) => FrameworkNameGuard.Doubled(compilation))
+            .Combine(active)
+            .Select(static (pair, _) => pair.Right && FrameworkNameGuard.Doubled(pair.Left))
             .WithTrackingName(TrackingNames.Doubled);
         context.RegisterSourceOutput(doubled, PlanSources.Renew);
     }

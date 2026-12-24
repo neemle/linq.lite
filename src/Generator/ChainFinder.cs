@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
@@ -14,9 +18,29 @@ internal static class ChainFinder
         } call
         && TerminalNames.TryGet(LinkName.Of(call), out _);
 
-    public static ChainPlan? Find(GeneratorSyntaxContext context, CancellationToken cancellationToken)
+    public static IEnumerable<ChainPlan> FindAll(
+        Compilation compilation,
+        ImmutableArray<InvocationExpressionSyntax> candidates,
+        Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner,
+        CancellationToken cancellationToken)
     {
-        var walk = ChainWalk.Of(context.SemanticModel, (InvocationExpressionSyntax)context.Node, cancellationToken);
-        return PlanBuilder.Build(context.SemanticModel, walk, cancellationToken);
+        foreach (var tree in candidates.GroupBy(candidate => candidate.SyntaxTree))
+        {
+            var model = compilation.GetSemanticModel(tree.Key);
+            foreach (var plan in tree.Select(candidate => planner(model, candidate, cancellationToken))
+                .OfType<ChainPlan>())
+            {
+                yield return plan;
+            }
+        }
+    }
+
+    public static ChainPlan? Find(
+        SemanticModel model,
+        InvocationExpressionSyntax end,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return PlanBuilder.Build(model, ChainWalk.Of(model, end, cancellationToken), cancellationToken);
     }
 }
