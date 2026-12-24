@@ -87,8 +87,9 @@ public sealed class OracleBreadthTests
         .. Terminals.Select(terminal => "Skip.Where.Select." + terminal),
         .. Terminals.Select(terminal => "Select.Skip.Where." + terminal),
         "Where.Skip.Skip.ToList", "Where.Skip.Take.ToList", "Where.Take.Skip.ToList", "Where.Take.Take.ToList",
-        "Where.Take.Where.ToList",
+        "Where.Take.Where.ToList", "Where.Take.Select.ToList",
         .. Terminals.Select(terminal => "Where.Skip.Where." + terminal),
+        .. Terminals.Select(terminal => "Where.Skip.Select." + terminal),
         .. Terminals.Select(terminal => "Where.Select.Skip." + terminal),
         .. Terminals.Select(terminal => "Where.Select.Take." + terminal),
     ];

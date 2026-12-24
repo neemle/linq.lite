@@ -159,7 +159,7 @@ internal static class ListWalkPrograms
         "SZWK", "SZWT", "SNWSK", "WZWK", "WKWZ", "WTWKW",
 
         // A Select over a skip-take walks the list as the skip-take enumerates, never as it counts.
-        "WKS", "WTS", "WSKS", "WKSK", "WKST", "WKSZ", "WZSK", "WKSW", "WKSWK", "SWKS", "KWKS", "SZWKS",
+        "WKS", "WTS", "WSKS", "WKSK", "WKST", "WKSZ", "WZSK", "WKSW", "WKSWK", "WKSWS", "SWKS", "KWKS", "SZWKS",
     ];
 
     // One Append (A) or Prepend (P) over the list. Its item is taken at the link, after the source is read, and changes

@@ -255,9 +255,6 @@ public sealed class IteratorSelectTests
         """ + Runner;
 
     [Fact]
-    public void ALaterSkipAboveOrBelowASelectLandsWhereSystemLinqPutsIt() => Parity.Intercepted(Skips);
-
-    [Fact]
     public void ASkipOfZeroOrLessBeforeTheSelectRunsItOnlyWhereSystemLinqDoes()
     {
         var result = Parity.Intercepted(Skips);

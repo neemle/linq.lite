@@ -52,6 +52,10 @@ static class SkipTakeWhere
             .Select(x => x * 2).Take(3).ToArray()),
         new("list-where-dead-skip-select-skip-first", Gate.Zero, () => list.Where(x => x > 2).Skip(0)
             .Select(x => x * 2).Skip(3).First()),
+        new("where-page-select-tolist", Gate.NoMore, Items: () => data.Where(x => x > 2).Skip(1).Take(3)
+            .Select(x => x * 2).ToList(), Capacity: false),
+        new("hundred-where-page-select-tolist", Gate.NoMore, Items: () => hundred.Where(x => x % 2 == 0).Skip(10)
+            .Take(20).Select(x => x * 2).ToList(), Capacity: false),
         GenericCount(data),
     ];
 

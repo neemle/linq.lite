@@ -686,6 +686,8 @@ list-where-page-select-lastordefault: 18
 list-where-skip-select-count: 7
 where-skip-select-take-toarray: [8,10,18] Int32[] length 3
 list-where-dead-skip-select-skip-first: 18
+where-page-select-tolist: [8,10,18] count 3
+hundred-where-page-select-tolist: [40,44,48,52,56,60,64,68,72,76,80,84,88,92,96,100,104,108,112,116] count 20
 generic-where-skip-take-count: 3
 append-count: 12
 append-sum: 52
