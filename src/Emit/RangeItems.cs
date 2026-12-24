@@ -1,3 +1,4 @@
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -16,7 +17,7 @@ internal static class RangeItems
     private const string Current = "_current";
     private const string Value = "value";
 
-    public static CsTypeDeclaration Declaration(TerminalEmission? emission)
+    public static CsTypeDeclaration Declaration(ChainShape shape)
     {
         var start = Cs.Id(Start);
         var length = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, Cs.Id(End), start));
@@ -26,12 +27,16 @@ internal static class RangeItems
             .Add(RootItems.Getter(Cs.Int, RootItems.Length, length))
             .Add(RootItems.Indexer(Cs.Int, element))
             .Add(RootItems.Enumerated(Cs.Type(RootItems.Walk), start, Cs.Id(End)));
-        type = emission switch
+        type = shape.Emission switch
         {
             TerminalEmission.RangeContains => type.Add(Searched()),
             TerminalEmission.RangeToArray or TerminalEmission.RangeToList => type.Add(RangeFill.Method()),
             _ => type,
         };
+        var count = Cs.Id("count");
+        var moved = NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, start, count));
+        type = RootNarrowing.Members(shape, Cs.Type(Name), [moved, Cs.Id(End)], [start, moved])
+            .Aggregate(type, (built, member) => built.Add(member));
         return Walk(type).End().Build().Types[0];
     }
 

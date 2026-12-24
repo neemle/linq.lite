@@ -87,6 +87,9 @@ internal sealed class ChainShape
 
     public bool Enters(int stage) => stage == 0 && !OverGenerated;
 
+    public bool Narrows(int stage) => OverGenerated && Counted(stage)
+        && !Plan.Stages.Take(stage).Any(earlier => OperatorTraits.Filters(earlier.Operator));
+
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
     public int Cut => Array.FindLastIndex(
@@ -101,12 +104,12 @@ internal sealed class ChainShape
     public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 
     // Count answers from the root's length alone, so its item is evaluated at the call and kept nowhere.
-    public bool Holds(int stage) => Plan.Stages[stage].ArgumentKind != ArgumentKind.Item
-        || Emission != TerminalEmission.WrappedCount;
+    public bool Holds(int stage) => !Narrows(stage)
+        && (Plan.Stages[stage].ArgumentKind != ArgumentKind.Item || Emission != TerminalEmission.WrappedCount);
 
     public IEnumerable<int> LoadedStages =>
-        Enumerable.Range(0, Stages).Where(stage => Counted(stage) || IsSequence(stage)
-            || !(CheapLength || Emission == TerminalEmission.WrappedCount));
+        Enumerable.Range(0, Stages).Where(stage => !Narrows(stage) && (Counted(stage) || IsSequence(stage)
+            || !(CheapLength || Emission == TerminalEmission.WrappedCount)));
 
     public string ClassName { get; init; } = CarrierName;
 

@@ -14,7 +14,8 @@ public sealed class FrameworkNameTests
         "T", "ST", "KT", "WK", "WT", "SWK", "SWT", "WWK", "WWT", "WWSK", "WWST", "KWK", "KWT",
     ];
 
-    private static readonly string[] Generated = ["R", "RS", "RW", "RSW", "E", "ES", "EW", "ESW"];
+    private static readonly string[] Generated = ["R", "RS", "RW", "RSW", "E", "ES", "EW", "ESW",
+        "RK", "RT", "RSKT", "RWKT", "EK", "ET", "ESKT", "EKSTWK"];
 
     // The lists the front end guards are checked against what the emitter writes for every shape of a table plan.
     [Fact]

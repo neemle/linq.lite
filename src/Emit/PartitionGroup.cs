@@ -14,6 +14,7 @@ internal sealed record PartitionGroup(int Number, IReadOnlyList<int> Links, bool
         .. Enumerable.Range(0, plan.Stages.Length)
             .Where(link => plan.Stages[link].ArgumentKind == ArgumentKind.Count)
             .GroupBy(link => plan.Stages.Take(link).Count(stage => OperatorTraits.Filters(stage.Operator)))
+            .Where(links => links.Key > 0 || !RootTraits.Generated(plan.Root))
             .Select((links, number) => new PartitionGroup(number, [.. links], number == 0 && links.Key == 0)),
     ];
 }

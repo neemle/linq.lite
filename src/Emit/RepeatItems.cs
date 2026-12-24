@@ -1,3 +1,4 @@
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -18,7 +19,7 @@ internal static class RepeatItems
 
     private static CsType Held => Cs.TypeParameter(Item);
 
-    public static CsTypeDeclaration Declaration(TerminalEmission? emission)
+    public static CsTypeDeclaration Declaration(ChainShape shape)
     {
         var element = Cs.Id(Element);
         var type = Cs.Document(Emitter.Version).Struct(Name).Modifier("file").ReadOnly().Generic(Item);
@@ -26,7 +27,11 @@ internal static class RepeatItems
             .Add(RootItems.Getter(Cs.Int, RootItems.Length, Cs.Id(Count)))
             .Add(RootItems.Indexer(Held, element))
             .Add(RootItems.Enumerated(Cs.Type(RootItems.Walk), element, Cs.Id(Count)));
-        type = emission == TerminalEmission.RepeatToArray ? type.Add(Copied()) : type;
+        type = shape.Emission == TerminalEmission.RepeatToArray ? type.Add(Copied()) : type;
+        var count = Cs.Id("count");
+        var left = Cs.Binary(CsOperator.Subtract, Cs.Id(Count), count);
+        type = RootNarrowing.Members(shape, Cs.Generic(Name, Held), [element, left], [element, count])
+            .Aggregate(type, (built, member) => built.Add(member));
         return Walk(type).End().Build().Types[0];
     }
 

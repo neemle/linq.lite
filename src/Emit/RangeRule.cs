@@ -10,6 +10,7 @@ internal sealed class RangeRule : IUnitRule
     {
         OperatorKind.Select => new UnitEdge(UnitTable.RangeSelect),
         OperatorKind.Where => new UnitEdge(UnitTable.WhereOver(state)),
+        OperatorKind.Skip or OperatorKind.Take => new UnitEdge(state, true),
         _ => null,
     };
 

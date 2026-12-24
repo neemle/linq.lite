@@ -9,6 +9,7 @@ internal sealed class RepeatRule : IUnitRule
     {
         OperatorKind.Select => new UnitEdge(UnitTable.IteratorSelectOver(state)),
         OperatorKind.Where => new UnitEdge(UnitTable.WhereOver(state)),
+        OperatorKind.Skip or OperatorKind.Take => new UnitEdge(state, true),
         _ => null,
     };
 

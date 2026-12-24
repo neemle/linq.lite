@@ -9,9 +9,12 @@ internal static class RootShapes
 
     private static readonly Domain[] Elements = [Domain.Text, Domain.Tracked];
 
+    private static readonly OperatorKind[][] Narrowings =
+        [[OperatorKind.Skip], [OperatorKind.Take], [OperatorKind.Skip, OperatorKind.Take]];
+
     public static IReadOnlyList<Shape> All() =>
     [
-        .. RootTraits.Generators.SelectMany(Over)
+        .. RootTraits.Generators.SelectMany(Over).Concat(RootTraits.Generators.SelectMany(Narrowed))
             .Concat(Over(RootKind.Repeat).Where(shape => shape.Operators.Count <= Nested).SelectMany(Typed))
             .DistinctBy(shape => shape.Key),
     ];
@@ -32,6 +35,14 @@ internal static class RootShapes
             }
         }
     }
+
+    private static IEnumerable<Shape> Narrowed(RootKind root) =>
+        from path in StatePaths.From(UnitTable.Start(root))
+        where path.Key.Next(OperatorKind.Skip) == path.Key
+        from links in Narrowings
+        from terminal in Enum.GetValues<TerminalKind>()
+        where path.Key.Answer(terminal) is not null && StatePaths.Depth(path.Key) <= Nested
+        select new Shape(root, [.. path.Value, .. links], terminal);
 
     private static IEnumerable<Shape> Typed(Shape shape) => TerminalForms.OverInt(shape.Terminal)
         ? []

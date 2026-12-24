@@ -816,6 +816,12 @@ range-aggregate: 75
 repeat-toarray: 7
 repeat-max: 7
 repeat-select-aggregate: 41
+range-skip-sum: 57
+range-take-last: 6
+range-select-skip-take-count: 3
+range-skip-past-count: 0
+repeat-skip-tolist: [7,7] count 2 capacity 2
+repeat-select-take-sum: 16
 repeat-count: 5
 repeat-sum: 35
 repeat-tolist: [7,7,7,7,7] count 5 capacity 5

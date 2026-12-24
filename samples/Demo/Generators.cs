@@ -37,6 +37,13 @@ static class Generators
         new("repeat-max", Gate.Zero, () => Enumerable.Repeat(7, 5).Max()),
         new("repeat-select-aggregate", Gate.Zero, () => Enumerable.Repeat(7, 5).Select(x => x + 1)
             .Aggregate(1, (sum, x) => sum + x)),
+        new("range-skip-sum", Gate.Zero, () => Enumerable.Range(3, 10).Skip(4).Sum()),
+        new("range-take-last", Gate.Zero, () => Enumerable.Range(3, 10).Take(4).Last()),
+        new("range-select-skip-take-count", Gate.Zero, () => Enumerable.Range(3, 10).Select(x => x * 2)
+            .Skip(2).Take(3).Count()),
+        new("range-skip-past-count", Gate.Zero, () => Enumerable.Range(3, 10).Skip(10).Count()),
+        new("repeat-skip-tolist", Gate.NoMore, Items: () => Enumerable.Repeat(7, 5).Skip(3).ToList()),
+        new("repeat-select-take-sum", Gate.Zero, () => Enumerable.Repeat(7, 5).Select(x => x + 1).Take(2).Sum()),
         new("repeat-count", Gate.Zero, () => Enumerable.Repeat(7, 5).Count()),
         new("repeat-sum", Gate.Zero, () => Enumerable.Repeat(7, 5).Sum()),
         new("repeat-tolist", Gate.NoMore, Items: () => Enumerable.Repeat(7, 5).ToList()),
