@@ -23,12 +23,7 @@ internal static class SizedToArray
 
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         yield return Cs.Local(type, shape.Accumulator, NodeFactory.NewArray(element, length));
-        foreach (var statement in SpanFill.Whole(shape, array))
-        {
-            yield return statement;
-        }
-
-        foreach (var statement in exit.Answer(array))
+        foreach (var statement in SizedFill.Statements(shape, array, exit.Answer(array)))
         {
             yield return statement;
         }
