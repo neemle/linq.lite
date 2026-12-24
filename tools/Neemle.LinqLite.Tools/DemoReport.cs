@@ -20,23 +20,10 @@ internal sealed class DemoReport(string root, TextWriter error)
 
         var operators = UnitOperators.Read(File.ReadAllText(Path.Join(root, "src", "Emit", "UnitRows.cs")));
         var sources = new DemoSources(Path.Join(root, "samples", "Demo"));
-        var expected = File.ReadAllLines(Path.Join(root, "samples", "Demo", "expected.txt"));
-        var scenarios = sources.Scenarios;
-        if (scenarios.Count != expected.Count(line => line.Length > 0))
-        {
-            Fail("demo report: the sources of samples/Demo and expected.txt list different scenarios");
-        }
-
         var seen = SarifLines.Sites(on);
-        var (total, expect) = (0, 0);
-        foreach (var name in expected.Select(line => line.Split(':')[0]))
-        {
-            var (parts, calls) = Scenario(sources.Find(name), name, operators, seen);
-            (total, expect) = (total + parts, expect + calls);
-        }
-
+        var (total, expect) = Listed(sources, operators, seen);
         var made = Totals(on, seen.Count, total, expect);
-        foreach (var name in operators.Uncovered(string.Join('\n', scenarios)))
+        foreach (var name in operators.Uncovered(string.Join('\n', sources.Scenarios)))
         {
             Fail($"demo report: {name} of the unit table occurs in no scenario");
         }
@@ -50,6 +37,24 @@ internal sealed class DemoReport(string root, TextWriter error)
             $"demo report: {total} chains, each reported as expected; {made} interceptors generated; "
             + "every operator and terminal of the unit table has a scenario");
         return 0;
+    }
+
+    private (int Parts, int Calls) Listed(DemoSources sources, UnitOperators operators, IReadOnlyList<string> seen)
+    {
+        var expected = File.ReadAllLines(Path.Join(root, "samples", "Demo", "expected.txt"));
+        if (sources.Scenarios.Count != expected.Count(line => line.Length > 0))
+        {
+            Fail("demo report: the sources of samples/Demo and expected.txt list different scenarios");
+        }
+
+        var (total, expect) = (0, 0);
+        foreach (var name in expected.Select(line => line.Split(':')[0]))
+        {
+            var (parts, calls) = Scenario(sources.Find(name), name, operators, seen);
+            (total, expect) = (total + parts, expect + calls);
+        }
+
+        return (total, expect);
     }
 
     private (int Parts, int Calls) Scenario(

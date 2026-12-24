@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -10,7 +11,7 @@ internal static class AllocTable
     public static string Markdown(
         string channel, IReadOnlyList<AllocRow> rows, IEnumerable<VerifiedBinary> binaries, List<string> context)
     {
-        var bytes = binaries.Where(b => b.Label.EndsWith("-aot", System.StringComparison.Ordinal)).Select(b => b.Bytes);
+        var bytes = binaries.Where(b => b.Label.EndsWith("-aot", StringComparison.Ordinal)).Select(b => b.Bytes);
         List<string> lines =
         [
             $"### {channel}: bytes per call (JIT untiered, static NativeAOT size-optimised, concurrent GC off)",
@@ -35,27 +36,43 @@ internal static class AllocTable
 
     public static IEnumerable<string> Failures(IReadOnlyList<AllocRow> rows)
     {
-        foreach (var row in rows)
+        var missing = rows.All(row => row.Name != Control)
+            ? ["FAIL positive control: the varying-capture scenario was not measured"]
+            : Array.Empty<string>();
+        return rows.SelectMany(Broken).Concat(missing);
+    }
+
+    private static IEnumerable<string> Broken(AllocRow row)
+    {
+        if (Allocates(row))
         {
-            if (row.Gate == "zero" && (row.OnJit > 0 || row.OnAot > 0))
-            {
-                yield return $"FAIL zero-allocation scenario allocates: {row}";
-            }
-
-            if (row.Gate == "nomore" && (row.OnJit > row.OffJit || row.OnAot > row.OffAot))
-            {
-                yield return $"FAIL more bytes with the generator on than off: {row}";
-            }
-
-            if (row.Name == Control && (row.OffJit <= 0 || row.OnJit <= 0 || row.OffAot <= 0 || row.OnAot <= 0))
-            {
-                yield return $"FAIL positive control: the varying-capture scenario reported no allocation in a run: {row}";
-            }
+            yield return $"FAIL zero-allocation scenario allocates: {row}";
         }
 
-        if (rows.All(row => row.Name != Control))
+        if (Grows(row))
         {
-            yield return "FAIL positive control: the varying-capture scenario was not measured";
+            yield return $"FAIL more bytes with the generator on than off: {row}";
         }
+
+        if (row.Name == Control && Silent(row))
+        {
+            yield return "FAIL positive control: the varying-capture scenario reported no allocation in a run: "
+                + row;
+        }
+    }
+
+    private static bool Allocates(AllocRow row)
+    {
+        return row.Gate == "zero" && (row.OnJit > 0 || row.OnAot > 0);
+    }
+
+    private static bool Grows(AllocRow row)
+    {
+        return row.Gate == "nomore" && (row.OnJit > row.OffJit || row.OnAot > row.OffAot);
+    }
+
+    private static bool Silent(AllocRow row)
+    {
+        return new[] { row.OffJit, row.OnJit, row.OffAot, row.OnAot }.Any(bytes => bytes <= 0);
     }
 }
