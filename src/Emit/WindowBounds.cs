@@ -60,9 +60,22 @@ internal static class WindowBounds
 
         foreach (var link in links)
         {
-            yield return Cs.Statement(Narrow(shape, link, held(link), length));
+            var narrowed = Narrow(shape, link, held(link), length);
+            yield return shape.Tests(link)
+                ? Emptied(narrowed, Cs.Id(Min), Cs.Id(Max), Cs.Literal(int.MaxValue), Cs.Literal(int.MaxValue))
+                : Cs.Statement(narrowed);
         }
     }
+
+    // A Skip past the last element: bounds no element is within.
+    public static CsStatement Emptied(
+        CsExpression narrowed,
+        CsExpression lower,
+        CsExpression upper,
+        CsExpression first,
+        CsExpression last) => Cs.If(
+        Cs.Unary(CsOperator.Not, narrowed),
+        Cs.Body(Cs.Statement(Cs.Assign(lower, first)), Cs.Statement(Cs.Assign(upper, last))));
 
     public static CsStatement EmptyTake(ChainShape shape, int stage, string argument) => Cs.If(
         Cs.Binary(CsOperator.LessThanOrEqual, Cs.Id(argument), Cs.Literal(0)),
@@ -107,7 +120,12 @@ internal static class WindowBounds
         var held = group.Window
             ? Narrow(shape, stage, Cs.Id(argument), length)
             : SkipTakeBounds.Kept(shape, group, stage, argument);
-        yield return Cs.If(Cs.Unary(CsOperator.Not, held), Cs.Body(released));
+        var empty = Cs.Unary(CsOperator.Not, held);
+        yield return Cs.If(
+            shape.SizeOptimised.Open.Contains(stage)
+                ? Cs.Binary(CsOperator.AndAlso, empty, Cs.Unary(CsOperator.Not, StandDown.On))
+                : empty,
+            Cs.Body(released));
     }
 
     private static CsExpression Narrow(ChainShape shape, int stage, CsExpression count, CsExpression length)

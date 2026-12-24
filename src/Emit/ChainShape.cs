@@ -17,6 +17,7 @@ internal sealed class ChainShape
     private CsExpression? _siteSlot;
     private SizeOptForm? _form;
     private SizeOptMode? _sizeOptimised;
+    private IReadOnlyCollection<int> _open = [];
 
     public ChainShape(ChainPlan plan)
     {
@@ -69,12 +70,16 @@ internal sealed class ChainShape
 
     internal SkipTree DeadSkips => SkipTree.Of(Plan.Root, [.. Plan.Stages.Select(stage => stage.Operator)]);
 
-    public ChainShape Under(SizeOptTree tree)
+    public ChainShape Under(SizeOptTree tree, IReadOnlyCollection<int> open)
     {
         var copy = In(tree.Forms.First());
         copy.Choices = tree;
+        copy._open = open;
         return copy;
     }
+
+    // A Skip this shape has to test for elements left: its link handed the chain on without a test.
+    public bool Tests(int stage) => _open.Contains(stage);
 
     public ChainShape In(SizeOptForm form)
     {

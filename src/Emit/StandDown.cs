@@ -22,7 +22,7 @@ internal static class StandDown
 
     private const string Given = "compact";
 
-    private static CsExpression On => Cs.Id(TypeName).Member(PropertyName);
+    public static CsExpression On => Cs.Id(TypeName).Member(PropertyName);
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {

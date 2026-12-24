@@ -19,7 +19,8 @@ internal static class SkipTakeBounds
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        var operators = shape.SkipTakeGroups
+        var compact = shape.SizeOptimised.Terminal?.Choices!.Forms.SelectMany(form => form.Groups) ?? [];
+        var operators = shape.SkipTakeGroups.Concat(compact.Where(group => !group.Window))
             .SelectMany(group => group.Links)
             .Select(link => shape.Plan.Stages[link].Operator)
             .ToList();
@@ -52,7 +53,15 @@ internal static class SkipTakeBounds
         yield return Cs.Var(group.Named(Upper), Cs.Literal(long.MaxValue));
         foreach (var link in links)
         {
-            yield return Cs.Statement(Narrow(shape, group, link, held(link)));
+            var narrowed = Narrow(shape, group, link, held(link));
+            yield return shape.Tests(link)
+                ? WindowBounds.Emptied(
+                    narrowed,
+                    Cs.Id(group.Named(Lower)),
+                    Cs.Id(group.Named(Upper)),
+                    Cs.Literal(1L),
+                    Cs.Literal(0L))
+                : Cs.Statement(narrowed);
         }
     }
 

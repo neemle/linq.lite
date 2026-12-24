@@ -40,6 +40,55 @@ public sealed class SizeOptFormTests
         Assert.Empty(form.Groups);
     }
 
+    // K is a Skip, T a Take. A window is cut by the root's index, a count by what passes the links before it.
+    [Theory]
+    [InlineData("KT", "IListSkipTakeIterator", "window 0,1")]
+    [InlineData("vT", "IListSkipTakeSelectIterator", "window 1")]
+    [InlineData("KvT", "IListSkipTakeSelectIterator", "window 0,2")]
+    [InlineData("KsT", "IListSkipTakeSelectIterator", "window 0,2")]
+    [InlineData("KvvT", "IEnumerableSkipTakeIterator", "window 0;count 3")]
+    [InlineData("KssT", "IListSkipTakeSelectIterator", "window 0,3")]
+    [InlineData("ssT", "IEnumerableSkipTakeIterator", "count 2")]
+    [InlineData("WTT", "IEnumerableSkipTakeIterator", "count 1,2")]
+    [InlineData("WTvT", "IEnumerableSkipTakeIterator", "count 1;count 3")]
+    [InlineData("WTvW", "IEnumerableWhereIterator", "count 1")]
+    public void ACountIsPartOfTheObjectTheCompactLibraryBoundsWithIt(string chain, string built, string groups)
+    {
+        var form = Assert.Single(new SizeOptGrowth(Plan(chain, TerminalKind.Count)).Grown()!.Forms);
+
+        Assert.Equal(built, form.Built.ReferenceClass);
+        Assert.Equal(groups, string.Join(";", form.Groups.Select(
+            group => (group.Window ? "window " : "count ") + string.Join(",", group.Links))));
+    }
+
+    // A Skip of nothing hands its source on, and only Last, ElementAt and a list that changes can tell.
+    [Theory]
+    [InlineData("WK", TerminalKind.Sum, RootKind.List, 1)]
+    [InlineData("vK", TerminalKind.Sum, RootKind.Array, 1)]
+    [InlineData("vK", TerminalKind.Sum, RootKind.List, 2)]
+    [InlineData("vK", TerminalKind.Last, RootKind.Array, 2)]
+    [InlineData("vsK", TerminalKind.Last, RootKind.Array, 2)]
+    [InlineData("vsK", TerminalKind.ElementAt, RootKind.Array, 1)]
+    [InlineData("vKsK", TerminalKind.Sum, RootKind.Array, 2)]
+    public void ASkipThatMaySkipNothingAsksOnlyWhereTheAnswerDiffers(
+        string chain,
+        TerminalKind terminal,
+        RootKind root,
+        int forms)
+    {
+        Assert.Equal(forms, new SizeOptGrowth(Plan(chain, terminal) with { Root = root }).Grown()!.Forms.Count());
+    }
+
+    [Fact]
+    public void ASkipBoundedByATakeBeforeASelectIsTestedByTheTerminalWhileTheSwitchIsOn()
+    {
+        var text = Emitter.Emit(Plan("WTvK", TerminalKind.Count)).Render();
+
+        Assert.Contains("!Mode.IsSizeOptimized", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("!Mode.IsSizeOptimized", Emitter.Emit(Plan("WTKv", TerminalKind.Count)).Render(),
+            StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("u", 1)]
     [InlineData("uu", 1)]
@@ -150,6 +199,13 @@ public sealed class SizeOptFormTests
         var element = "int";
         foreach (var letter in chain)
         {
+            if (letter is 'K' or 'T')
+            {
+                var count = letter == 'K' ? OperatorKind.Skip : OperatorKind.Take;
+                stages.Add(new Stage(count, ArgumentKind.Count, "int", element, EmitterPlans.At(stages.Count)));
+                continue;
+            }
+
             var result = letter switch { 'v' => "int", 's' => "string", 'u' => "global::Unknown", _ => element };
             var op = letter == 'W' ? OperatorKind.Where : OperatorKind.Select;
             var function = "global::System.Func<" + element + ", " + (letter == 'W' ? "bool" : result) + ">";

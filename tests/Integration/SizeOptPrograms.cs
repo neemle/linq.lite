@@ -16,6 +16,17 @@ internal static class SizeOptPrograms
     public static readonly string[] Deferred =
         ["Last()", "LastOrDefault()", "ElementAt(n)", "ElementAtOrDefault(n)", "Count()", "First()"];
 
+    // What stands before and behind a Skip or a Take: each class it can read, and each link that can follow it.
+    private static readonly string[] Before = ["", "W", "v", "s", "Ws", "vs", "vW", "vWs", "K", "T"];
+
+    private static readonly string[] Behind = ["", "W", "v", "s", "K", "T"];
+
+    private static readonly string[] Turning =
+    [
+        "Count()", "First()", "Any()", "ToArray()", "ToList()", "Contains(@v)", "FirstOrDefault()", "Single()",
+        "Count(@p)", "Last(@p)", "Aggregate(0L, @g)",
+    ];
+
     private static readonly string[] OfInt = ["Sum()", "Min()", "Max()"];
 
     private static readonly string[] Whole =
@@ -157,6 +168,21 @@ internal static class SizeOptPrograms
         .. Pairs.SelectMany(chain => Ends(chain).Select(end => (chain, end))),
         .. Deferring.SelectMany(chain => Deferred.Select(end => (chain, end))),
     ]);
+
+    // Every head has Last and ElementAt, which tell the forms apart, and two more terminals in turn.
+    public static string Counted()
+    {
+        var heads =
+            from before in Before
+            from count in new[] { "K", "T" }
+            from behind in Behind
+            select before + count + behind;
+        return Source([.. heads.SelectMany((chain, at) => new[]
+        {
+            (chain, "Last()"), (chain, "ElementAt(n)"), (chain, Turning[2 * at % Turning.Length]),
+            (chain, Turning[((2 * at) + 1) % Turning.Length]),
+        })]);
+    }
 
     public static IEnumerable<string> Ends(string chain) =>
         IsNumber(chain, chain.Length) ? Whole.Concat(OfInt) : Whole;

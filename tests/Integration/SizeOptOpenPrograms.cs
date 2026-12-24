@@ -6,6 +6,9 @@ internal static class SizeOptOpenPrograms
     // o is a Select to the other open type, W a Where, K a Skip, T a Take.
     public static readonly string[] Chains = ["o", "oo", "ooo", "oooo", "Wo", "Woo", "oW", "oWo", "oWoo", "WW"];
 
+    public static readonly string[] Counted =
+        ["Ko", "Koo", "oK", "oKo", "ooK", "oT", "oTo", "KoT", "oToK", "WoKo", "WToK", "KoW", "oTWo"];
+
     private static readonly string[] Ends =
     [
         "Count()", "Any()", "First()", "Last()", "LastOrDefault()", "ElementAt(n)", "ElementAtOrDefault(n)", "ToList()",

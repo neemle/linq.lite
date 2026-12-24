@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 
 namespace LinqLite.Emit;
@@ -5,11 +6,14 @@ namespace LinqLite.Emit;
 // What the generated code of a chain does while the size-optimised System.Linq is on.
 internal sealed class SizeOptMode
 {
-    private SizeOptMode(bool mirrored, bool guarded, ChainShape? terminal)
+    private static readonly SizeOptMode Left = new(false, false, null, []);
+
+    private SizeOptMode(bool mirrored, bool guarded, ChainShape? terminal, IReadOnlyCollection<int> open)
     {
         Mirrored = mirrored;
         Guarded = guarded;
         Terminal = terminal;
+        Open = open;
     }
 
     // False: every intercepted call is System.Linq's own call.
@@ -21,26 +25,44 @@ internal sealed class SizeOptMode
     // The shape of the second terminal body; null where the first one answers in both modes.
     public ChainShape? Terminal { get; }
 
+    // The Skips that leave an empty array while the switch is off and a sequence with elements to run while it is on.
+    public IReadOnlyCollection<int> Open { get; }
+
     public bool AsksForTypes => Terminal is { Choices.AsksForTypes: true };
 
     public bool ReadsTheSwitch => !Mirrored || Guarded || Terminal is not null;
 
     public static SizeOptMode Of(ChainShape shape)
     {
-        if (shape.Wraps || shape.HasCounts)
+        if (shape.Wraps || new SizeOptGrowth(shape.Plan).Grown() is not { } tree)
         {
-            return new SizeOptMode(false, false, null);
-        }
-
-        if (new SizeOptGrowth(shape.Plan).Grown() is not { } tree)
-        {
-            return new SizeOptMode(false, false, null);
+            return Left;
         }
 
         var guarded = shape.Plan.Root == RootKind.List && !shape.LeavesIndexedLists;
-        return Same(shape, tree) ? new SizeOptMode(true, guarded, null)
-            : Writable(shape, tree) ? new SizeOptMode(true, guarded, shape.Under(tree))
-            : new SizeOptMode(false, false, null);
+        if (Same(shape, tree))
+        {
+            return new SizeOptMode(true, guarded, null, []);
+        }
+
+        int[] open = [.. Enumerable.Range(0, shape.Plan.Stages.Length).Where(stage => Opens(shape, tree, stage))];
+        return Writable(shape, tree) ? new SizeOptMode(true, guarded, shape.Under(tree, open), open) : Left;
+    }
+
+    // Where the two libraries bound a Skip by other counts, only the terminal knows whether elements are left.
+    private static bool Opens(ChainShape shape, SizeOptTree tree, int stage)
+    {
+        if (shape.Plan.Stages[stage].Operator != OperatorKind.Skip || !shape.MayCollapse(stage))
+        {
+            return false;
+        }
+
+        var group = shape.GroupOf(stage);
+        return tree.Forms
+            .Select(form => form.Groups.FirstOrDefault(one => one.Links.Contains(stage)))
+            .Any(own => own is { Window: false } && (group.Window || !Earlier(own).SequenceEqual(Earlier(group))));
+
+        IEnumerable<int> Earlier(PartitionGroup counts) => counts.Links.Where(link => link < stage);
     }
 
     // The growing buffer of ToArray is an inline array, which a consumer below C# 12 cannot compile.
