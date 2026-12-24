@@ -10,6 +10,9 @@ public sealed class OracleProgramTests
 {
     private const string NoteOnlyRowLiteralRulesOff = "-p:NoWarn=CA1825%3BCA1861";
 
+    // The largest compilations of the suite end with their process, their memory is not kept by a compiler server.
+    private const string CompilerOfItsOwn = "-p:UseSharedCompilation=false";
+
     private static int Selected(OracleProgram program, string family) =>
         int.Parse(program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal))
             .Split(' ')[3], System.Globalization.CultureInfo.InvariantCulture);
@@ -136,7 +139,8 @@ public sealed class OracleProgramTests
         ConsumerResult result;
         lock (OracleParts.Gate)
         {
-            result = ConsumerBuild.Run(part.Source, "-p:LinqLiteEnabled=false", NoteOnlyRowLiteralRulesOff);
+            result = ConsumerBuild.Run(part.Source, "-p:LinqLiteEnabled=false", NoteOnlyRowLiteralRulesOff,
+                CompilerOfItsOwn);
         }
 
         Assert.True(result.ExitCode == 0, result.BuildLog);
