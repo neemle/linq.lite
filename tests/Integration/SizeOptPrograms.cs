@@ -224,6 +224,7 @@ internal static class SizeOptPrograms
         "Concat(Enumerable.Range(5, n < 0 ? 0 : 2))", "Concat(Enumerable.Repeat(4, k < 0 ? 0 : 2))",
         "Where(x => Note.Of(\"w\", x) % 4 != 0).Append(9).Where(x => Note.Of(\"v\", x) > 0)",
         "Append(9).Concat(source).Prepend(0)", "Skip(k).Concat(source)",
+        "Where(x => Note.Of(\"w\", x) % 4 != 0).Concat(new List<int> { 7 })",
     ];
 
     private static readonly string[] Sequential =

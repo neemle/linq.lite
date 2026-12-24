@@ -44,7 +44,7 @@ internal sealed class SizeOptMode
     // The mode a chain has without a walk of the compact classes; null where the walk decides it.
     private static SizeOptMode? Decided(ChainShape shape)
     {
-        if (shape.Wraps && OneClass(shape))
+        if (shape.Wraps && OneClass(shape) && !GrowsOverAHandedArray(shape))
         {
             if (Enumerated(shape))
             {
@@ -130,6 +130,13 @@ internal sealed class SizeOptMode
             || (link.Operator == OperatorKind.Select && shape.Plan.Root == RootKind.Range
                 && stage < shape.FirstWrapper && ValueTypes.Known(link.ResultElementType) == false);
     }
+
+    // Over a root of count 0 a Where or a Select of the chain hands on its empty array, where the library has made an
+    // iterator: Concat would then be the operand itself, and ToList would not grow.
+    private static bool GrowsOverAHandedArray(ChainShape shape) => shape.OverGenerated
+        && shape.Plan.Terminal.Kind == TerminalKind.ToList
+        && Enumerable.Range(0, shape.Plan.Stages.Length).SkipWhile(stage => !shape.IsDelegate(stage))
+            .Any(shape.IsSequence);
 
     // Under the switch these terminals enumerate a wrapper. A Concat of an empty array may hand on an ICollection,
     // whose ToList has its exact Capacity; the call goes back for that array where the chain has a lambda.
