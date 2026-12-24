@@ -99,8 +99,7 @@ internal static class StageBuilder
             : Successor(shape, input, target, stage, argument);
     }
 
-    // What stage 0 does before a carrier: the checks, then behind an index link the List<T> type test (LINQ-445).
-    // It stands where the call's source is a parameter: the interceptor when the stage-0 method takes the items.
+    // Stage 0 checks, then behind an index link the List<T> type test, where the source is a parameter (LINQ-445).
     public static IEnumerable<CsStatement> Entered(ChainShape shape, string argument)
     {
         foreach (var statement in Checked(shape, argument))
@@ -264,7 +263,6 @@ internal static class StageBuilder
             ? WindowBounds.Collapsing(shape, owner, stage, argument, chain)
         : [];
 
-    // The carrier a later link takes from its source; over an empty array the source is no carrier (EmptyArray).
     private static IEnumerable<CsStatement> Taken(
         ChainShape shape,
         ChainShape owner,
