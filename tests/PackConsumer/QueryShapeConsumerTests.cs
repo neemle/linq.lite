@@ -1,0 +1,178 @@
+// The patch step in the build shapes a consumer has, each strict and each against the generator-off build (LINQ-514).
+using System.Runtime.InteropServices;
+using LinqLite.Integration.Tests;
+using Xunit;
+
+namespace LinqLite.PackConsumer.Tests;
+
+public sealed class QueryShapeConsumerTests(Candidate candidate)
+{
+    private const string Keep = """
+        <Target Name="KeepUnpatched" AfterTargets="CoreCompile" BeforeTargets="LinqLiteRewriteQueries">
+          <Copy SourceFiles="@(IntermediateAssembly)" DestinationFiles="$(MSBuildProjectDirectory)/unpatched.bin" />
+        </Target>
+        """;
+
+    private const string Versions = """
+        <Project>
+          <PropertyGroup>
+            <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+          </PropertyGroup>
+          <ItemGroup>
+            <PackageVersion Include="{ID}" Version="[{VERSION}]" />
+          </ItemGroup>
+        </Project>
+        """;
+
+    private const string Other = """
+        using System.Linq;
+
+        public static class Queries
+        {
+            public static int Count(int[] a) => (from x in a where x > 3 select x).Count();
+
+            public static int Sum(int[] a) => (from x in a where x > 1 select x * 5).Sum();
+
+            public static int CountTwin(int[] a) => a.Where(x => x > 3).Count();
+
+            public static int SumTwin(int[] a) => a.Where(x => x > 1).Select(x => x * 5).Sum();
+        }
+        """;
+
+    [Fact]
+    public void ASecondBuildThroughTheCompilerServerPatchesTheNewImage()
+    {
+        using var consumer = new Consumer(candidate);
+        QueryProgram.Write(consumer, QueryProgram.Strict);
+        consumer.Compile("build", Consumer.App);
+        var before = consumer.Run(Consumer.App);
+
+        consumer.Write("app/Queries.cs", Other);
+        consumer.Compile("build", Consumer.App);
+        var after = consumer.Run(Consumer.App);
+
+        Assert.NotEqual(QueryProgram.Answers(before), QueryProgram.Answers(after));
+        Assert.Equal("zero True True", QueryProgram.Zero(after));
+    }
+
+    [Fact]
+    public void TwoCleanBuildsGiveOneImageThatDiffersFromTheUnpatchedOneInItsCallOperandsOnly()
+    {
+        var first = Image();
+        var second = Image();
+
+        Assert.Equal(first.Patched, second.Patched);
+        Assert.Equal(first.Unpatched.Length, first.Patched.Length);
+        var operands = CallTokens.All(first.Patched).SelectMany(call => Enumerable.Range(call.Offset, 4)).ToHashSet();
+        Assert.All(
+            Enumerable.Range(0, first.Patched.Length).Where(at => first.Patched[at] != first.Unpatched[at]),
+            at => Assert.Contains(at, operands));
+        Assert.NotEqual(first.Unpatched, first.Patched);
+    }
+
+    [Theory]
+    [InlineData("-p:DebugType=embedded")]
+    [InlineData("-p:Configuration=Release")]
+    [InlineData("-p:Deterministic=false")]
+    public void TheQueriesAreTakenUnderThisBuildProperty(string property)
+    {
+        using var consumer = new Consumer(candidate);
+        QueryProgram.Write(consumer, QueryProgram.Strict);
+
+        consumer.Build(Consumer.App, property);
+
+        Assert.Equal("zero True True", QueryProgram.Zero(consumer.Run(Consumer.App)));
+    }
+
+    [Theory]
+    [InlineData("-p:PublishReadyToRun=true")]
+    [InlineData("-p:PublishSingleFile=true")]
+    [InlineData("-p:PublishTrimmed=true")]
+    [InlineData("-p:PublishTrimmed=true", "-p:UseSizeOptimizedLinq=true")]
+    public void APublishedProgramAnswersAsWithTheGeneratorOffAndAllocatesNothing(params string[] properties)
+    {
+        var off = Published([.. properties, OffAndOn.Off]);
+        var on = Published(properties);
+
+        Assert.Equal(QueryProgram.Answers(off), QueryProgram.Answers(on));
+        Assert.Equal("zero True True", QueryProgram.Zero(on));
+    }
+
+    [Fact]
+    public void ALibraryWithAQueryIsPatchedUnderItsApplication()
+    {
+        using var consumer = new Consumer(candidate);
+        QueryProgram.Write(consumer, QueryProgram.Strict);
+        File.Delete(Path.Join(consumer.Root, "app", "Queries.cs"));
+        consumer.WriteProject(Consumer.Library, QueryProgram.Strict, consumer.Reference);
+        consumer.Write("lib/Queries.cs", QueryProgram.Queries);
+        consumer.WriteProject(Consumer.App, "<OutputType>Exe</OutputType>",
+            "<ProjectReference Include=\"../lib/Lib.csproj\" />");
+
+        consumer.Build(Consumer.App);
+
+        Assert.Equal("zero True True", QueryProgram.Zero(consumer.Run(Consumer.App)));
+    }
+
+    [Fact]
+    public void ACentrallyManagedConsumerTakesItsQueries()
+    {
+        using var consumer = new Consumer(candidate);
+        QueryProgram.Write(consumer, QueryProgram.Strict);
+        consumer.Write("Directory.Packages.props",
+            Versions.Replace("{ID}", candidate.Id).Replace("{VERSION}", candidate.Version));
+        var project = Path.Join(consumer.Root, Consumer.App);
+        File.WriteAllText(project, File.ReadAllText(project)
+            .Replace(consumer.Reference, "<PackageReference Include=\"" + candidate.Id + "\" />"));
+
+        consumer.Build(Consumer.App);
+
+        Assert.Equal("zero True True", QueryProgram.Zero(consumer.Run(Consumer.App)));
+    }
+
+    [Fact]
+    public void ADesignTimeBuildRunsNoStep()
+    {
+        using var consumer = new Consumer(candidate);
+        QueryProgram.Write(consumer, QueryProgram.Strict);
+        consumer.Dotnet("restore", Consumer.App);
+
+        consumer.Dotnet("build", Consumer.App, "--no-restore", "-nodeReuse:false", "-p:DesignTimeBuild=true",
+            "-p:UseSharedCompilation=false");
+
+        Assert.Empty(Directory.GetFiles(consumer.Folder(Consumer.App, "obj"), "*.LinqLiteQueries.stamp",
+            SearchOption.AllDirectories));
+    }
+
+    private (byte[] Patched, byte[] Unpatched) Image()
+    {
+        using var consumer = new Consumer(candidate);
+        QueryProgram.Write(consumer,
+            QueryProgram.Strict + "<PathMap>$(MSBuildProjectDirectory)=/source</PathMap>");
+        var project = Path.Join(consumer.Root, Consumer.App);
+        File.WriteAllText(project, File.ReadAllText(project).Replace("</Project>", Keep + "\n</Project>"));
+        consumer.Build(Consumer.App);
+        var patched = Directory
+            .EnumerateFiles(consumer.Folder(Consumer.App, "bin"), "App.dll", SearchOption.AllDirectories).Single();
+        return (File.ReadAllBytes(patched),
+            File.ReadAllBytes(Path.Join(consumer.Root, "app", "unpatched.bin")));
+    }
+
+    private string Published(string[] properties)
+    {
+        using var consumer = new Consumer(candidate);
+        QueryProgram.Write(consumer, QueryProgram.Strict);
+        var output = Path.Join(consumer.Root, "published");
+        consumer.Compile("publish", Consumer.App,
+        [
+            "-r", RuntimeInformation.RuntimeIdentifier, "--self-contained", "-o", output,
+            "-p:UseSharedCompilation=false", .. properties,
+        ]);
+        var program = Path.Join(output, OperatingSystem.IsWindows() ? "App.exe" : "App");
+        var result = ChildProcess.Run(
+            new System.Diagnostics.ProcessStartInfo(program) { WorkingDirectory = output }, TimeSpan.FromMinutes(1));
+
+        Assert.True(result.ExitCode == 0, result.Text);
+        return result.Output;
+    }
+}
