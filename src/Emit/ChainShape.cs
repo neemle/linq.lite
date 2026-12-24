@@ -70,6 +70,10 @@ internal sealed class ChainShape
 
     public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 
+    // Count answers from the root's length alone, so its item is evaluated at the call and kept nowhere.
+    public bool Holds(int stage) => Plan.Stages[stage].ArgumentKind != ArgumentKind.Item
+        || Emission != TerminalEmission.WrappedCount;
+
     // The answers that read no delegate and no item.
     public IEnumerable<int> LoadedStages =>
         Enumerable.Range(0, Stages).Where(stage => Counted(stage)

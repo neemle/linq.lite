@@ -72,7 +72,7 @@ internal static class CarrierRelease
         // A count is an int that keeps nothing alive; it is written again before it is read.
         for (var stage = shape.FirstStage; stage < shape.Stages; stage++)
         {
-            if (!shape.Counted(stage))
+            if (!shape.Counted(stage) && shape.Holds(stage))
             {
                 var none = shape.IsDelegate(stage)
                     ? Cs.Literal(null)

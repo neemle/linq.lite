@@ -135,7 +135,11 @@ internal static class StageBuilder
 
         var chain = Cs.Id(Chain);
         yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), root));
-        yield return Store(shape, chain, 0, argument);
+        if (shape.Holds(0))
+        {
+            yield return Store(shape, chain, 0, argument);
+        }
+
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
 
