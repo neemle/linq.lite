@@ -41,6 +41,20 @@ public sealed class PartitionAnswerTests
             TerminalEmission.IteratorSelectFirstOrDefault,
             TerminalEmission.FirstOrDefaultFound,
             AsksTheSource: true),
+        new(
+            TerminalKind.Last,
+            (TerminalEmission.LastAtEnd, WalkForm.Index),
+            (TerminalEmission.LastAtEnd, WalkForm.Index),
+            TerminalEmission.SkipTakeLast,
+            TerminalEmission.IteratorSelectLast,
+            TerminalEmission.LastFullScan),
+        new(
+            TerminalKind.LastOrDefault,
+            (TerminalEmission.LastOrDefaultAtEnd, WalkForm.Index),
+            (TerminalEmission.LastOrDefaultAtEnd, WalkForm.Index),
+            TerminalEmission.SkipTakeLastOrDefault,
+            TerminalEmission.IteratorSelectLastOrDefault,
+            TerminalEmission.LastOrDefaultFullScan),
     ];
 
     private static readonly UnitKind[] Kinds =

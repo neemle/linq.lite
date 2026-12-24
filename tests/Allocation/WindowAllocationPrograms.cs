@@ -109,8 +109,9 @@ internal static class WindowAllocationPrograms
     public static readonly (string Method, string Arguments, bool Collects)[] Terminals =
     [
         ("Count", "", false), ("Any", "", false), ("First", "", false), ("FirstOrDefault", "", false),
-        ("Last", "", false), ("ElementAt", "1", false), ("ElementAtOrDefault", "90", false), ("Single", "", false),
-        ("Contains", "4", false), ("Sum", "", false), ("Min", "", false), ("Max", "", false),
+        ("Last", "", false), ("LastOrDefault", "", false), ("ElementAt", "1", false),
+        ("ElementAtOrDefault", "90", false), ("Single", "", false), ("Contains", "4", false),
+        ("Sum", "", false), ("Min", "", false), ("Max", "", false),
         ("Count", "x => x > 2", false), ("Any", "x => x > 2", false), ("All", "x => x > 0", false),
         ("First", "x => x > 2", false), ("Last", "x => x > 2", false), ("Single", "x => x == 4", false),
         ("Aggregate", "(t, x) => t + x", false), ("ToList", "", true), ("ToArray", "", true),

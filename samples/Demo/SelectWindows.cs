@@ -8,6 +8,7 @@ static class SelectWindows
         new("select-window-take-first", Gate.Zero, () => data.Select(x => x + 1).Take(5).First()),
         new("window-select-any", Gate.Zero, () => data.Skip(2).Select(x => x + 1).Any() ? 1 : 0),
         new("window-select-last", Gate.Zero, () => data.Skip(2).Take(5).Select(x => x + 1).Last()),
+        new("window-select-last-or-default", Gate.Zero, () => data.Skip(20).Select(x => x + 1).LastOrDefault()),
         new("select-window-elementat", Gate.Zero, () => data.Select(x => x + 1).Skip(2).ElementAt(2)),
         new("select-window-sum", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5).Sum()),
         new("select-window-contains", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Contains(10) ? 1 : 0),

@@ -10,6 +10,10 @@ static class SkipTakeWhere
         new("where-skip-take-first-or-default", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3)
             .FirstOrDefault()),
         new("where-skip-take-last", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3).Last()),
+        new("where-skip-take-last-or-default", Gate.Zero, () => data.Where(x => x > 2).Skip(20).Take(3)
+            .LastOrDefault()),
+        new("where-dead-skip-last", Gate.Zero, () => data.Where(x => x > 2).Skip(0).Last()),
+        new("where-skip-last", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Last()),
         new("where-skip-take-elementat", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3)
             .ElementAtOrDefault(1)),
         new("where-skip-take-sum", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3).Sum()),

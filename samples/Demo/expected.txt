@@ -611,6 +611,7 @@ select-window-skip-count: 9
 select-window-take-first: 4
 window-select-any: 1
 window-select-last: 3
+window-select-last-or-default: 0
 select-window-elementat: 6
 select-window-sum: 26
 select-window-contains: 1
@@ -662,6 +663,9 @@ where-take-count: 3
 where-skip-take-first: 4
 where-skip-take-first-or-default: 4
 where-skip-take-last: 9
+where-skip-take-last-or-default: 0
+where-dead-skip-last: 5
+where-skip-last: 5
 where-skip-take-elementat: 5
 where-skip-take-sum: 18
 where-skip-take-where-count: 3
