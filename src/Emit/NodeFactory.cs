@@ -74,6 +74,10 @@ internal static class NodeFactory
     public static CsExpression TypeReference(CsType type) =>
         new(ExpressionKind.TypeReference, string.Empty, new Values<CsExpression>([])) { Type = type };
 
+    public static CsExpression DynamicCode() =>
+        TypeReference(Cs.Type("global::System.Runtime.CompilerServices.RuntimeFeature"))
+            .Member("IsDynamicCodeSupported");
+
     public static CsExpression Generic(string type, string method, CsType argument) =>
         TypeReference(Cs.Type(type)).Member(method) with { TypeArguments = new Values<CsType>([argument]) };
 

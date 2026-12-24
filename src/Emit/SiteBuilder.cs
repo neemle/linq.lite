@@ -83,7 +83,7 @@ internal static class SiteBuilder
         int site)
     {
         var shared = shape.Method(stage);
-        var slot = Slot(shape, site, stage == 0 ? SlotStripes.Take : SlotStripes.Put);
+        var slot = Slot(shape, site, stage == 0 ? SlotStripes.Take : SlotStripes.Later);
         var argument = shape.ArgumentName(stage);
         var handed = shape.IsSequence(stage) ? NodeFactory.NullForgiving(Cs.Id(argument)) : Cs.Id(argument);
         CsExpression Shared(CsExpression input) => Cs.Id(shared).Call(input, handed, slot);
@@ -185,9 +185,7 @@ internal static class SiteBuilder
             return first;
         }
 
-        var jit = NodeFactory.TypeReference(Cs.Type(CompilerServices + "RuntimeFeature"))
-            .Member("IsDynamicCodeSupported");
-        return NodeFactory.Conditional(jit, Tagged(shape, site).Call(passed), first);
+        return NodeFactory.Conditional(NodeFactory.DynamicCode(), Tagged(shape, site).Call(passed), first);
     }
 
     private static CsExpression Tagged(ChainShape shape, int site) => NodeFactory.GenericName(
@@ -196,9 +194,11 @@ internal static class SiteBuilder
 
     public static CsAttribute Inlined() => Impl("AggressiveInlining");
 
-    public static CsAttribute Impl(string option) => Cs.Attribute(
+    public static CsAttribute Impl(params string[] options) => Cs.Attribute(
         Cs.Type(CompilerServices + "MethodImplAttribute"),
-        Cs.Arg(NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option)));
+        Cs.Arg(options
+            .Select(option => NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option))
+            .Aggregate((all, one) => Cs.Binary(CsOperator.BitwiseOr, all, one))));
 
     private static CsExpression Slot(ChainShape shape, int site, string accessor) =>
         NodeFactory.Ref(SlotCall(shape, site, accessor));
