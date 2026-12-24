@@ -62,7 +62,8 @@ internal static class RootBuilder
         var chain = Cs.Id(TerminalBuilder.Chain);
         var carrier = Carrier(shape);
         var items = shape.IsGeneric && shape.Plan.Root == RootKind.Range ? RangeItems.Type(Cs.Int) : shape.Root;
-        var held = NodeFactory.New(items, Cs.Id(First(shape)), Bound(shape));
+        var first = Cs.Id(First(shape));
+        var held = NodeFactory.New(items, first, Bound(shape.Plan.Root, first));
         var rented = Cs.Binary(CsOperator.Coalesce, SlotStripes.Exchange(slot), NodeFactory.New(carrier));
         return
         [
@@ -75,7 +76,7 @@ internal static class RootBuilder
     private static CsStatement[] Checked(ChainShape shape) =>
     [
         StandDown.Root(shape, [Cs.Id(First(shape)), Cs.Id(Count)]),
-        Rejected(shape),
+        Rejected(shape.Plan.Root, Cs.Id(First(shape))),
         Cs.If(
             Cs.Binary(CsOperator.Equal, Cs.Id(Count), Cs.Literal(0)),
             Cs.Body(Cs.Return(EmptyArray.Of(Element(shape))))),
@@ -83,8 +84,9 @@ internal static class RootBuilder
 
     private static string First(ChainShape shape) => shape.Plan.Root == RootKind.Range ? "start" : "element";
 
-    private static CsExpression Bound(ChainShape shape) => shape.Plan.Root == RootKind.Range
-        ? NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, Cs.Id(First(shape)), Cs.Id(Count)))
+    // The second field of the items: the end of a Range, which may wrap, or the count of a Repeat.
+    public static CsExpression Bound(RootKind kind, CsExpression first) => kind == RootKind.Range
+        ? NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, first, Cs.Id(Count)))
         : Cs.Id(Count);
 
     private static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
@@ -99,11 +101,11 @@ internal static class RootBuilder
         return shape.IsGeneric && shape.Plan.Root == RootKind.Repeat ? method.Generic(shape.SignatureText(0)) : method;
     }
 
-    private static CsStatement Rejected(ChainShape shape)
+    public static CsStatement Rejected(RootKind kind, CsExpression first)
     {
         var negative = Cs.Binary(CsOperator.LessThan, Cs.Id(Count), Cs.Literal(0));
-        var outside = shape.Plan.Root == RootKind.Range
-            ? Cs.Binary(CsOperator.OrElse, negative, PastTheLast(Cs.Id(First(shape))))
+        var outside = kind == RootKind.Range
+            ? Cs.Binary(CsOperator.OrElse, negative, PastTheLast(first))
             : negative;
         var thrown = NodeFactory.New(Cs.Type("ArgumentOutOfRangeException"), Cs.Literal(Count));
         return Cs.If(outside, Cs.Body(Cs.Throw(thrown)));

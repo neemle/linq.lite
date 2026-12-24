@@ -6,4 +6,5 @@ public sealed record Stage(
     string ArgumentType,
     string ResultElementType,
     Location Location,
-    RootKind? OperandRoot = null);
+    RootKind? OperandRoot = null,
+    Location? OperandLocation = null);

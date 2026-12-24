@@ -28,8 +28,11 @@ internal static class SlotValues
 
     public static readonly IReadOnlyList<int> Items = [0, AbsentItem, 2];
 
+    // A generated operand takes its count, one of them rejected; an array or a list takes a place in its arrays.
     public static IReadOnlyList<int> Operands(RootKind root, RootKind operand) =>
-        root == operand ? [0, 1, SeveralOperand, 3, 4] : [0, 1, SeveralOperand, 3];
+        RootTraits.Generated(operand) ? [-1, 0, 1, 3]
+        : root == operand ? [0, 1, SeveralOperand, 3, 4]
+        : [0, 1, SeveralOperand, 3];
 
     // A range is one number: a hundred times its start plus its end, fifty more for an index from the end.
     public static IReadOnlyList<int> Ranges(int length) =>
@@ -53,8 +56,12 @@ internal static class SlotValues
     public static string Item(Shape shape, int link, string index) =>
         Name(ItemName, shape, shape.At(link)) + "[" + index + "]";
 
-    public static string Operand(Shape shape, int link, string index) =>
-        Name(Stem(shape.OperandAt(link)), shape, shape.At(link)) + "[" + index + "]!";
+    public static string Operand(Shape shape, int link, string index) => shape.OperandAt(link) switch
+    {
+        RootKind.Range => "Enumerable.Range(7, " + index + ")",
+        RootKind.Repeat => "Enumerable.Repeat(" + shape.At(link).Make("7") + ", " + index + ")",
+        var operand => Name(Stem(operand), shape, shape.At(link)) + "[" + index + "]!",
+    };
 
     // A Select before a link changes the element, so each element type has its own arrays of values.
     public static string Declarations(Shape shape)
@@ -66,6 +73,7 @@ internal static class SlotValues
             .Select(domain => Held(shape, domain));
         var operands = links.Where(link => link.Op == OperatorKind.Concat)
             .Select(link => (shape.OperandAt(link.Link), link.Domain))
+            .Where(pair => !RootTraits.Generated(pair.Item1))
             .Distinct()
             .Select(pair => Sequences(shape, pair.Item1, pair.Domain));
         return string.Concat(items.Concat(operands));

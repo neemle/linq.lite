@@ -6,6 +6,7 @@ using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using EmitLocation = LinqLite.Emit.Location;
 
 namespace LinqLite.Generator;
 
@@ -94,11 +95,12 @@ internal static class PlanBuilder
         types.Add(argument.Type);
         types.Add(result);
         var text = types.Text(argument.Type);
-        stages.Add(new Stage(op, call.Argument, text, types.Text(result), location, argument.OperandRoot));
+        stages.Add(new Stage(
+            op, call.Argument, text, types.Text(result), location, argument.OperandRoot, argument.OperandLocation));
         return null;
     }
 
-    private static (ITypeSymbol Type, RootKind? OperandRoot)? LinkArgument(
+    private static (ITypeSymbol Type, RootKind? OperandRoot, EmitLocation? OperandLocation)? LinkArgument(
         SemanticModel model,
         InvocationExpressionSyntax link,
         (LinqCall Call, string Element) read,
@@ -113,13 +115,32 @@ internal static class PlanBuilder
 
         if (call.Argument != ArgumentKind.Sequence)
         {
-            return (call.Method.Parameters[0].Type, null);
+            return (call.Method.Parameters[0].Type, null, null);
         }
 
-        var type = model.GetTypeInfo(link.ArgumentList.Arguments[0].Expression, cancellationToken).Type;
-        return PlanRoot.Of(type, model.Compilation) is { } operand && types.Text(operand.Element) == element
-            ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind)
-            : null;
+        var expression = link.ArgumentList.Arguments[0].Expression;
+        var type = model.GetTypeInfo(expression, cancellationToken).Type;
+        return Operand(model, expression, type, cancellationToken) is { } operand
+            && types.Text(operand.Element) == element
+                ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind, operand.Location)
+                : null;
+    }
+
+    // A Range or Repeat call written as the operand is intercepted itself; an operand of another form is by its type.
+    private static PlanRoot? Operand(
+        SemanticModel model,
+        ExpressionSyntax expression,
+        ITypeSymbol? type,
+        CancellationToken cancellationToken)
+    {
+        var written = ReportSyntax.Unparenthesized(expression);
+        if (written is not InvocationExpressionSyntax call || !PlanRoot.IsCall(model, call, cancellationToken))
+        {
+            return PlanRoot.Of(type, model.Compilation);
+        }
+
+        var generated = PlanRoot.At(model, call, cancellationToken);
+        return generated?.Location is null ? null : generated;
     }
 
     private static PlanAttempt Planned(

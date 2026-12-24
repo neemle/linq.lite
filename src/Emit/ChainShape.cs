@@ -229,6 +229,16 @@ internal sealed class ChainShape
 
     public bool IsItem(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Item;
 
+    public bool IsGeneratedOperand(int stage) => Plan.Stages[stage].OperandRoot is { } operand
+        && RootTraits.Generated(operand);
+
+    public bool HasGeneratedOperands => Enumerable.Range(0, Plan.Stages.Length).Any(IsGeneratedOperand);
+
+    // What the carrier holds for the argument of a link: a generated operand is held as its bounds.
+    public CsType HeldType(int stage) => IsGeneratedOperand(stage)
+        ? RootItems.Type(Plan.Stages[stage].OperandRoot!.Value, ElementText(stage), IsGeneric)
+        : Delegate(stage);
+
     public int FirstWrapper => Array.FindIndex(
         Plan.Stages.ToArray(),
         stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);

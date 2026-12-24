@@ -102,9 +102,9 @@ internal static class CarrierBuilder
             return type;
         }
 
-        if (shape.Counted(stage))
+        if (shape.Counted(stage) || shape.IsGeneratedOperand(stage))
         {
-            return type.Field(shape.Delegate(stage), shape.Field(stage)).Internal().End();
+            return type.Field(shape.HeldType(stage), shape.Field(stage)).Internal().End();
         }
 
         return shape.IsDelegate(stage) || shape.IsSequence(stage)

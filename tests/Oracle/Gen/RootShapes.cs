@@ -25,6 +25,7 @@ internal static class RootShapes
             .Concat(FamilySelections.Cycle(Table(RootKind.Range), [Domain.Int]))
             .Concat(FamilySelections.Cycle(Table(RootKind.Repeat), Domain.Cycle))
             .Concat(RootTraits.Generators.SelectMany(Wrapped))
+            .Concat(Concatenated())
             .DistinctBy(shape => shape.Key),
     ];
 
@@ -49,6 +50,30 @@ internal static class RootShapes
         return after.Concat(paired).Concat(mapped)
             .SelectMany(shape => shape.OverOperands())
             .Where(shape => shape.Accepted);
+    }
+
+    // A Range or Repeat call as the operand: after every kind of root with every terminal, and beside each link that
+    // may stand next to it, an operand of each kind after it.
+    private static IEnumerable<Shape> Concatenated()
+    {
+        RootKind[] roots = [.. RootTraits.Collections, .. RootTraits.Generators];
+        OperatorKind[] beside = [OperatorKind.Where, OperatorKind.Select, OperatorKind.Append, OperatorKind.Prepend];
+        var alone = from root in roots
+                    from operand in RootTraits.Generators
+                    from terminal in Enum.GetValues<TerminalKind>()
+                    select new Shape(root, [OperatorKind.Concat], terminal, Operands: [operand]);
+        var paired = from root in roots
+                     from operand in RootTraits.Generators
+                     from link in beside
+                     from operators in new OperatorKind[][] { [link, OperatorKind.Concat], [OperatorKind.Concat, link] }
+                     from terminal in new[] { TerminalKind.Count, TerminalKind.ToList, TerminalKind.ElementAt }
+                     select new Shape(root, operators, terminal, Operands: [operand]);
+        var twice = from root in roots
+                    from first in RootTraits.Generators.Append(RootKind.Array)
+                    from second in RootTraits.Generators.Append(RootKind.List)
+                    from terminal in new[] { TerminalKind.Count, TerminalKind.ToArray, TerminalKind.Last }
+                    select new Shape(root, [OperatorKind.Concat, OperatorKind.Concat], terminal, Operands: [first, second]);
+        return alone.Concat(paired).Concat(twice).Where(shape => shape.Accepted);
     }
 
     private static IEnumerable<Shape> Sequences(RootKind root) =>

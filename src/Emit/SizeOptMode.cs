@@ -38,8 +38,8 @@ internal sealed class SizeOptMode
 
     public static SizeOptMode Of(ChainShape shape)
     {
-        // The call of a generated root leaves first, so no later call of its chain has a carrier to work on.
-        if (shape.OverGenerated)
+        // The call of a generated root or operand leaves for System.Linq, so the chain has no items to work on.
+        if (shape.OverGenerated || shape.HasGeneratedOperands)
         {
             return Left;
         }

@@ -43,6 +43,12 @@ internal static class SiteBuilder
                 type = RootBuilder.AddSiteTo(type, shape, site, sites[site].RootLocation!, taken);
             }
 
+            foreach (var operand in OperandBuilder.Stages(shape))
+            {
+                var made = sites[site].Stages[operand].OperandLocation!;
+                type = OperandBuilder.AddSiteTo(type, shape, site, operand, made);
+            }
+
             for (var stage = 0; stage < sites[site].Stages.Length; stage++)
             {
                 type = AddStage(type, shape, stage, sites[site], site);
@@ -129,6 +135,7 @@ internal static class SiteBuilder
         return
         [
             CarrierGiven(shape.SourceName(stage), type, name, shared(Cs.Id(name))),
+            .. OperandBuilder.Unwrapped(shape, stage, argument),
             .. Uncarried(shape, stage, argument),
         ];
     }

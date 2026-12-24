@@ -30,7 +30,8 @@ internal static class Handback
         }
 
         var type = shape.Delegate(stage);
-        var leaves = listed
+        var leaves = shape.IsGeneratedOperand(stage) ? OperandBuilder.Absent(shape, stage, second)
+            : listed
             ? Cs.Binary(CsOperator.NotEqual, second.Member("GetType").Call(), NodeFactory.TypeOf(type))
             : Cs.Binary(CsOperator.Equal, NodeFactory.Cast(type, second).Member("Length"), Cs.Literal(0));
         var prefix = Cs.Id(Prefix);
@@ -111,6 +112,9 @@ internal static class Handback
         ? first.Member(ChainShape.SourceFieldName).Member(RootItems.Rebuilt).Call()
         : NodeFactory.NullForgiving(first.Member(ChainShape.SourceFieldName));
 
-    private static CsExpression Held(ChainShape owner, int link, CsExpression holder) => NodeFactory.NullForgiving(
-        owner.Holds(link) ? holder.Member(owner.Field(link)) : NodeFactory.Default());
+    private static CsExpression Held(ChainShape owner, int link, CsExpression holder) =>
+        owner.IsGeneratedOperand(link)
+            ? holder.Member(owner.Field(link)).Member(RootItems.Rebuilt).Call()
+            : NodeFactory.NullForgiving(
+                owner.Holds(link) ? holder.Member(owner.Field(link)) : NodeFactory.Default());
 }

@@ -325,7 +325,8 @@ internal static class StageBuilder
 
     public static CsStatement Store(ChainShape shape, CsExpression target, int stage, string argument)
     {
-        var value = shape.IsSequence(stage) ? NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument))
+        var value = shape.IsGeneratedOperand(stage) ? OperandBuilder.Stored(shape, stage, argument)
+            : shape.IsSequence(stage) ? NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument))
             : shape.NeedsCast(stage)
                 ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
                 : Cs.Id(argument);

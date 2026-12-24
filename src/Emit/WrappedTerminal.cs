@@ -188,7 +188,8 @@ internal static class WrappedTerminal
             var taken = shape.Plan.Stages[link].OperandRoot == RootKind.List
                 ? ToListNames.Marshal("AsSpan").Call(operand)
                 : operand;
-            yield return Cs.Local(readOnly, Part + link, taken);
+            var held = shape.IsGeneratedOperand(link) ? shape.HeldType(link) : readOnly;
+            yield return Cs.Local(held, Part + link, taken);
         }
     }
 

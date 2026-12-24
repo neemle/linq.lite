@@ -347,7 +347,7 @@ internal static class TerminalBuilder
         {
             var held = Holder(shape, shape.HolderLevel(stage)).Member(shape.Field(stage));
             yield return Cs.Local(
-                shape.Delegate(stage),
+                shape.HeldType(stage),
                 shape.Local(stage),
                 shape.IsDelegate(stage) || shape.IsSequence(stage) ? NodeFactory.NullForgiving(held) : held);
         }

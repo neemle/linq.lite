@@ -48,6 +48,7 @@ public sealed class ChainPlanEqualityTests
         "Stage.Location.Data",
         "Stage.Location.Display",
         "Stage.OperandRoot",
+        "Stage.OperandLocation",
         "Terminal.Kind",
         "Terminal.ResultType",
         "Terminal.Location.Version",
@@ -92,6 +93,7 @@ public sealed class ChainPlanEqualityTests
         ["Stage.ArgumentType"] = plan => WithStage(plan, s => s with { ArgumentType = IntToInt }),
         ["Stage.ResultElementType"] = plan => WithStage(plan, stage => stage with { ResultElementType = "long" }),
         ["Stage.OperandRoot"] = plan => WithStage(plan, stage => stage with { OperandRoot = RootKind.List }),
+        ["Stage.OperandLocation"] = plan => WithStage(plan, s => s with { OperandLocation = s.Location }),
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> LocationVariations => new()
@@ -151,7 +153,7 @@ public sealed class ChainPlanEqualityTests
 
     [Theory]
     [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters,RootLocation,Optimized")]
-    [InlineData(typeof(Stage), "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot")]
+    [InlineData(typeof(Stage), "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot,OperandLocation")]
     [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display")]

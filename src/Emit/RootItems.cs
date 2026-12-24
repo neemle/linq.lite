@@ -16,17 +16,20 @@ internal static class RootItems
     public const string Rebuilt = "Rebuilt";
     public const string Destination = "destination";
 
+    // One struct per kind the document reads, as the root or as an operand.
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape) =>
-        shape.Plan.Root switch
-        {
-            RootKind.Range => [RangeItems.Declaration(shape)],
-            RootKind.Repeat => [RepeatItems.Declaration(shape)],
-            _ => [],
-        };
+        OperandBuilder.Stages(shape)
+            .Select(stage => shape.Plan.Stages[stage].OperandRoot!.Value)
+            .Prepend(shape.Plan.Root)
+            .Where(RootTraits.Generated)
+            .Distinct()
+            .Select(kind => kind == RootKind.Range ? RangeItems.Declaration(shape) : RepeatItems.Declaration(shape));
 
-    public static CsType Type(ChainPlan plan) => plan.Root == RootKind.Range
-        ? RangeItems.Type(plan.TypeParameters.Length > 0 ? TypeText.Parse(plan.ElementType) : null)
-        : Cs.Generic(RepeatItems.Name, TypeText.Parse(plan.ElementType));
+    public static CsType Type(ChainPlan plan) => Type(plan.Root, plan.ElementType, plan.TypeParameters.Length > 0);
+
+    public static CsType Type(RootKind kind, string element, bool generic) => kind == RootKind.Range
+        ? RangeItems.Type(generic ? TypeText.Parse(element) : null)
+        : Cs.Generic(RepeatItems.Name, TypeText.Parse(element));
 
     public static TypeBuilder<TParent> Held<TParent>(
         TypeBuilder<TParent> type,

@@ -81,7 +81,8 @@ internal static class WrappedToList
     }
 
     private static IEnumerable<CsStatement> Added(ChainShape shape, Segment segment, CsExpression list) =>
-        segment.Link is { } link && shape.IsSequence(link) && !SegmentWalk.Passes(shape, segment)
+        segment.Link is { } link && shape.IsSequence(link) && !shape.IsGeneratedOperand(link)
+            && !SegmentWalk.Passes(shape, segment)
             ? [Cs.Statement(list.Member("AddRange").Call(Cs.Id(shape.Local(link))))]
             : Walked(shape, segment, list);
 

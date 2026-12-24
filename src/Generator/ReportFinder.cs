@@ -49,7 +49,15 @@ internal static class ReportFinder
         ChainWalk.IsOperatorCall(model, call, cancellationToken)
             ? ReportSyntax.IsReceiverOfEnumerableCall(model, call, cancellationToken)
             : PlanRoot.IsCall(model, call, cancellationToken)
-                && ReportSyntax.IsReceiverOfEnumerableCall(model, ReportSyntax.Outermost(call), cancellationToken);
+                && (ReportSyntax.IsReceiverOfEnumerableCall(model, ReportSyntax.Outermost(call), cancellationToken)
+                    || IsConcatOperand(model, call, cancellationToken));
+
+    private static bool IsConcatOperand(SemanticModel model, InvocationExpressionSyntax call,
+        CancellationToken cancellationToken) =>
+        ReportSyntax.Outermost(call).Parent
+            is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax consumer } }
+        && ChainWalk.IsOperatorCall(model, consumer, cancellationToken)
+        && LinkName.Of(consumer) == nameof(Emit.OperatorKind.Concat);
 
     private static bool IsAbsorbedQuery(SemanticModel model, QueryExpressionSyntax query,
         CancellationToken cancellationToken) =>
