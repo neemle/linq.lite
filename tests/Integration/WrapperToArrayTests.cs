@@ -1,3 +1,4 @@
+using LinqLite.Emit;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -86,6 +87,59 @@ public sealed class WrapperToArrayTests
         }
         """;
 
+    private const string PastTheEnd = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        int[] array = { 3, -2 };
+        var list = new List<int> { 3, -2 };
+        object[] covariant = new string[] { "a", "b" };
+        List<int> derived = new Derived { 3, -2 };
+        foreach (var skip in new[] { -1, 0, 1, 2, 3, int.MaxValue })
+        {
+            Row(() => array.Skip(skip).Append(7).ToArray());
+            Row(() => array.Skip(skip).Prepend(7).ToArray());
+            Row(() => array.Skip(skip).Append(7).Prepend(8).Append(9).ToArray());
+            Row(() => array.Skip(skip).Concat(array).ToArray());
+            Row(() => array.Skip(skip).Concat(list).ToArray());
+            Row(() => array.Skip(skip).Take(1).Append(7).ToArray());
+            Row(() => array.Take(5).Skip(skip).Prepend(7).ToArray());
+            Row(() => array.Skip(1).Skip(skip).Append(7).ToArray());
+            Row(() => array.Skip(skip).Concat(array).Concat(list).ToArray());
+            Row(() => array.Skip(skip).Append(7).Concat(array).ToArray());
+            Row(() => array.Skip(skip).Concat(array).Append(7).ToArray());
+            Row(() => array.Skip(skip).Select(x => x + 1).Append(7).ToArray());
+            Row(() => array.Skip(skip).Append(7).Select(x => x + 1).ToArray());
+            Row(() => array.Skip(skip).Append(7).Where(x => x > 0).ToArray());
+            Row(() => array.Skip(skip).Append(7).ToList().ToArray());
+            Row(() => list.Skip(skip).Append(7).ToArray());
+            Row(() => list.Skip(skip).Prepend(7).ToArray());
+            Row(() => list.Skip(skip).Prepend(7).Prepend(8).ToArray());
+            Row(() => list.Skip(skip).Concat(list).ToArray());
+            Row(() => list.Skip(skip).Concat(array).ToArray());
+            Row(() => list.Skip(skip).Take(1).Append(7).ToArray());
+            Row(() => list.Take(5).Skip(skip).Append(7).ToArray());
+            Row(() => list.Skip(skip).Concat(list).Concat(array).ToArray());
+            Row(() => list.Skip(skip).Select(x => x + 1).Prepend(7).ToArray());
+            Row(() => list.Skip(skip).Append(7).ToList().ToArray());
+            Row(() => covariant.Skip(skip).Append("c").ToArray());
+            Row(() => covariant.Skip(skip).Concat(covariant).ToArray());
+            Row(() => derived.Skip(skip).Append(7).ToArray());
+            Row(() => derived.Skip(skip).Concat(list).ToArray());
+        }
+
+        static void Row<T>(Func<T[]> go)
+        {
+            try { Console.WriteLine(string.Join(",", go())); }
+            catch (ArgumentException e) { Console.WriteLine(e.GetType().Name + " " + (e.ParamName ?? "none")); }
+        }
+
+        sealed class Derived : List<int>
+        {
+        }
+        """;
+
     public static TheoryData<string> Chains => new(
     [
         "A,P,C,L,AA,PP,APA,CC,LCL",
@@ -108,6 +162,48 @@ public sealed class WrapperToArrayTests
 
         var entries = ReportReader.Chains(Harness.Report(source).Report);
         Assert.Equal(written.Length * 2, entries.Count(entry => entry.Reason.Length == 0));
+    }
+
+    [Fact]
+    public void ASkipPastTheEndUnderAnItemOrOneOperandFailsOrAnswersAsTheRunningLibraryDoes()
+    {
+        Parity.Intercepted(PastTheEnd);
+
+        var entries = ReportReader.Chains(Harness.Report(PastTheEnd).Report);
+        string[] copied = ["Skip.Append.ToArray", "Skip.Prepend.ToArray", "Skip.Concat.ToArray"];
+        Assert.All(copied, chain => Assert.Contains(entries, entry => entry.Chain == chain));
+        var taken = entries.Where(entry => copied.Contains(entry.Chain));
+        Assert.All(taken, entry => Assert.Equal(string.Empty, entry.Reason));
+    }
+
+    [Theory]
+    [InlineData("KA", 10, true)]
+    [InlineData("KP", 10, true)]
+    [InlineData("KPA", 10, true)]
+    [InlineData("TKA", 10, true)]
+    [InlineData("KC", 10, true)]
+    [InlineData("KL", 10, true)]
+    [InlineData("KA", 11, false)]
+    [InlineData("KPA", 11, false)]
+    [InlineData("KC", 11, false)]
+    [InlineData("A", 10, false)]
+    [InlineData("C", 10, false)]
+    [InlineData("KSA", 10, false)]
+    [InlineData("KAC", 10, false)]
+    [InlineData("KCA", 10, false)]
+    [InlineData("KLC", 10, false)]
+    [InlineData("WKA", 10, false)]
+    public void OnlyACopyOfABareWindowUnderSystemLinqTenFailsPastTheEnd(string links, int major, bool fails)
+    {
+        foreach (var root in new[] { RootKind.Array, RootKind.List })
+        {
+            var built = EmitterPlans.Build(links, TerminalKind.ToArray);
+            var plan = built with { Root = root, Terminal = built.Terminal with { LinqMajor = major } };
+
+            var text = Emitter.Emit(plan).Render();
+
+            Assert.Equal(fails, text.Contains("throw new ArgumentOutOfRangeException()", StringComparison.Ordinal));
+        }
     }
 
     [Theory]

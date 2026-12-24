@@ -117,6 +117,13 @@ internal static class WindowCopy
         return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body(body));
     }
 
+    public static CsStatement PastTheEnd(ChainShape shape)
+    {
+        var past = Cs.Binary(CsOperator.GreaterThan, Cs.Id(WindowBounds.Min), WindowTerminal.Length(shape));
+        var sliced = Cs.Binary(CsOperator.AndAlso, past, Exact(shape));
+        return Cs.If(sliced, Cs.Body(Cs.Throw(NodeFactory.New(Cs.Type("ArgumentOutOfRangeException")))));
+    }
+
     public static CsExpression Exact(ChainShape shape, CsOperator comparison = CsOperator.Equal) => Cs.Binary(
         comparison,
         Cs.Id(ChainShape.ItemsName).Member("GetType").Call(),

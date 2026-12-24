@@ -10,6 +10,7 @@ internal static class WrappedToArray
 {
     private const string Whole = "whole";
     private const string Rest = "rest";
+    private const int GuardedCopyMajor = 11;
 
     public static IEnumerable<CsStatement> Sized(ChainShape shape, TerminalExit exit)
     {
@@ -23,6 +24,7 @@ internal static class WrappedToArray
         CsStatement[] made =
         [
             .. counting,
+            .. PastTheEnd(shape),
             Cs.Var(Whole, whole),
             .. WrappedTerminal.Made(shape, Cs.Id(Whole), exit),
             Cs.Var(WrappedToList.At, Cs.Literal(0)),
@@ -56,6 +58,14 @@ internal static class WrappedToArray
                 ])
             .Prepend(Cs.Var(Rest, WrappedTerminal.OperandLength(shape, last)));
     }
+
+    private static CsStatement[] PastTheEnd(ChainShape shape) =>
+        !shape.Compact
+        && shape.Plan.Terminal.LinqMajor < GuardedCopyMajor
+        && shape.State is { Kind: UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2 } copied
+        && copied.Source!.Kind == UnitKind.IListSkipTake
+            ? [WindowCopy.PastTheEnd(shape)]
+            : [];
 
     public static bool CountsFirst(ChainShape shape) =>
         shape.Emission == TerminalEmission.WrappedToArrayBuffered && shape.State!.Kind == UnitKind.Concat2;
