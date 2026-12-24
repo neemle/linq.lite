@@ -246,7 +246,8 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-        shard: ["0/12", "1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12"]
+        shard: ["0/16", "1/16", "2/16", "3/16", "4/16", "5/16", "6/16", "7/16",
+          "8/16", "9/16", "10/16", "11/16", "12/16", "13/16", "14/16", "15/16"]
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
@@ -356,7 +357,8 @@ jobs:
         mode: ["off", "on"]
         # default: the System.Linq the package sets; compact: UseSizeOptimizedLinq=true, generated code stands down.
         linq: ["default", "compact"]
-        shard: ["0/12", "1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12"]
+        shard: ["0/16", "1/16", "2/16", "3/16", "4/16", "5/16", "6/16", "7/16",
+          "8/16", "9/16", "10/16", "11/16", "12/16", "13/16", "14/16", "15/16"]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:

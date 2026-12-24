@@ -76,7 +76,7 @@ public sealed class EarlyExitPositionTests
     private static bool HandsAnItemToALambda(Record record) => record.Id.Split('.')
         .SkipWhile(link => link is not ("Append" or "Prepend")
             && !link.StartsWith(Concat, StringComparison.Ordinal))
-        .Any(link => link is "Where" or "Select");
+        .Any(link => link is "Where" or "Select" or "WhereIndexed" or "SelectIndexed");
 
     private static string[] OverNothing(Record record)
     {

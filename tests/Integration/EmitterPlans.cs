@@ -27,16 +27,17 @@ internal static class EmitterPlans
                 continue;
             }
 
-            if (letter == 'W')
+            // X and Y are the index forms of W and S.
+            if (letter is 'W' or 'X')
             {
-                var kept = "global::System.Func<" + element + ", bool>";
-                stages.Add(new Stage(OperatorKind.Where, ArgumentKind.Delegate, kept, element, At(index)));
+                var filter = letter == 'X' ? OperatorKind.WhereIndexed : OperatorKind.Where;
+                stages.Add(LambdaStage(filter, element, "bool", element, index));
                 continue;
             }
 
+            var map = letter == 'Y' ? OperatorKind.SelectIndexed : OperatorKind.Select;
             var result = TerminalForms.OverInt(terminal) || element == "string" ? "int" : "string";
-            var mapped = "global::System.Func<" + element + ", " + result + ">";
-            stages.Add(new Stage(OperatorKind.Select, ArgumentKind.Delegate, mapped, result, At(index)));
+            stages.Add(LambdaStage(map, element, result, result, index));
             element = result;
         }
 
@@ -65,13 +66,13 @@ internal static class EmitterPlans
 
             if (letter == 'W')
             {
-                stages.Add(GenericStage(OperatorKind.Where, element, "bool", element, stages.Count));
+                stages.Add(LambdaStage(OperatorKind.Where, element, "bool", element, stages.Count));
                 continue;
             }
 
             used++;
             var result = counted ? "int" : names[used];
-            stages.Add(GenericStage(OperatorKind.Select, element, result, result, stages.Count));
+            stages.Add(LambdaStage(OperatorKind.Select, element, result, result, stages.Count));
         }
 
         var last = stages.Count == 0 ? names[0] : stages[^1].ResultElementType;
@@ -120,8 +121,12 @@ internal static class EmitterPlans
     private static Stage ItemStage(OperatorKind kind, string element, int index) =>
         new(kind, ArgumentKind.Item, element, element, At(index));
 
-    private static Stage GenericStage(OperatorKind kind, string element, string returned, string result, int index) =>
-        new(kind, ArgumentKind.Delegate, "global::System.Func<" + element + ", " + returned + ">", result, At(index));
+    private static Stage LambdaStage(OperatorKind kind, string element, string returned, string result, int index)
+    {
+        var taken = OperatorTraits.Indexed(kind) ? element + ", int" : element;
+        var function = "global::System.Func<" + taken + ", " + returned + ">";
+        return new Stage(kind, ArgumentKind.Delegate, function, result, At(index));
+    }
 
     public static Location At(int index) => new(1, "data-" + index, "Program.cs(5," + (10 + index) + ")");
 }
