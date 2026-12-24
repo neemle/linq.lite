@@ -31,6 +31,8 @@ public sealed class WrapperPlacesTests
             Row(() => list.Prepend(new Seen(7)).Contains(asked));
             Row(() => a.Append(new Seen(7)).Prepend(new Seen(8)).Append(new Seen(9)).Contains(asked));
             Row(() => a.Concat(list).Contains(asked));
+            Row(() => a.Append(new Seen(7)).Concat(new Seen[] { }).Prepend(new Seen(8)).Contains(asked));
+            Row(() => list.Concat(a).Concat(new Seen[] { }).Concat(list).Contains(asked));
             Row(() => a.Concat(list).Concat(a).Concat(list).Contains(asked));
             Row(() => a.Where(x => x.Number > 1).Append(new Seen(7)).Concat(list).Contains(asked));
             Row(() => a.Concat(list).Where(x => x.Number > 1).Prepend(new Seen(8)).Contains(asked));

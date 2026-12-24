@@ -123,6 +123,9 @@ internal sealed class ChainShape
 
     public bool Wraps => FirstWrapper >= 0;
 
+    // Code of the consumer that sees whether an empty operand is a part: its lambdas, and Equals under Contains.
+    public bool ShowsParts => RunsLambdas || Plan.Terminal.Kind == TerminalKind.Contains;
+
     public bool RunsLambdas => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Delegate);
 
     // From the first item or operand on, a source that is no carrier is System.Linq's own.
