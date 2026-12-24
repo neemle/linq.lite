@@ -71,7 +71,10 @@ public sealed class MatchPositionTests
         || state.Contains("IListSkipTakeSelect[", StringComparison.Ordinal)
         || state.Contains("IEnumerableSkipTake", StringComparison.Ordinal);
 
-    private static int Left(IReadOnlyList<OperatorKind> counted, IReadOnlyList<int> values, IReadOnlyList<int> counts) =>
+    private static int Left(
+        IReadOnlyList<OperatorKind> counted,
+        IReadOnlyList<int> values,
+        IReadOnlyList<int> counts) =>
         counted.Select((op, slot) => (op, slot)).Aggregate(
             (IEnumerable<int>)values,
             (left, link) => link.op == OperatorKind.Skip ? left.Skip(counts[link.slot]) : left.Take(counts[link.slot]))
