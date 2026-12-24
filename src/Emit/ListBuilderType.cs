@@ -47,14 +47,14 @@ internal static class ListBuilderType
         var kind = shape.Plan.Terminal.Kind;
         var behind = shape.AsksParts && (WrappedToArray.CountsFirst(shape) || WrappedToList.Tail(shape).Count > 0);
         // Over a wrapper the Skips of nothing leave a chain that may hold more behind the buffer, or may not.
-        // The second body of a wrapped chain collects every part, so it asks no room behind the buffer.
-        var collects = behind && shape.SizeOptimised.Terminal is { Wraps: true };
-        var finish = shape.SkipsAWrapper || collects ? Both(kind) : (behind ? WithRoom : Finishes)[kind];
-        yield return Builder(container, finish, shape.Segmented).End().Build().Types[0];
+        // A second body buffers the whole result, so it asks without room where the first one asks with it.
+        Func<Members, CsType, Members>[] finishes =
+            shape.SkipsAWrapper ? [Finishes[kind], WithRoom[kind]]
+            : !behind ? [Finishes[kind]]
+            : UsedCompact(shape) || !shape.Uniform ? [Finishes[kind], WithRoom[kind]]
+            : [WithRoom[kind]];
+        yield return Builder(container, finishes, shape.Segmented).End().Build().Types[0];
     }
-
-    private static Func<Members, CsType, Members> Both(TerminalKind kind) =>
-        (type, item) => WithRoom[kind](Finishes[kind](type, item), item);
 
     private static TypeBuilder<FileBuilder> InlineStruct(
         TypeBuilder<FileBuilder> container,
@@ -68,7 +68,7 @@ internal static class ListBuilderType
 
     private static TypeBuilder<FileBuilder> Builder(
         TypeBuilder<FileBuilder> container,
-        Func<Members, CsType, Members> finish,
+        Func<Members, CsType, Members>[] finishes,
         bool parted)
     {
         var item = ListBuilderNames.Item;
@@ -84,7 +84,7 @@ internal static class ListBuilderType
         type = ListBuilderMembers.Constructor(type, span);
         type = ListBuilderMembers.Add(type, item);
         type = ListBuilderMembers.Grow(type, item);
-        type = finish(type, item);
+        type = finishes.Aggregate(type, (members, finish) => finish(members, item));
         type = ListBuilderMembers.CopyTo(type, item, parted);
         type = parted ? ListBuilderMembers.Size(type) : type;
         return ListBuilderMembers.Dispose(type).End();

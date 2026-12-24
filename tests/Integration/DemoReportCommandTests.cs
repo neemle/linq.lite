@@ -38,6 +38,30 @@ public sealed class DemoReportCommandTests
     }
 
     [Fact]
+    public void AChainBehindItsArrowOrBehindTheScenariosOtherArgumentsIsRead()
+    {
+        const string Wrapped = """
+            class Scenarios
+            {
+                new("after-arrow", Gate.Zero, () =>
+                    values.Where(x => x > 1).Skip(1).Take(2).Append(3).Prepend(4).Concat(more).Count()),
+                new("after-gate", Gate.Zero,
+                    () => values.Where((x, i) => x > i).Sum(x => x)),
+                new("folded", () => values.Aggregate(0, (a, x) => a + x) + values.Count(x => x > 2)),
+            }
+            """;
+        (string, string, int)[] seen =
+        [
+            ("LQL0001", "Scenarios.cs", 4), ("LQL0001", "Scenarios.cs", 6), ("LQL0001", "Scenarios.cs", 7),
+            ("LQL0001", "Scenarios.cs", 7), ("CS0162", "LinqLite.g.cs", 398),
+        ];
+
+        var (code, _, error) = Run(Wrapped, "after-arrow: 1\nafter-gate: 2\nfolded: 3\n", seen, [], 10);
+
+        Assert.Equal((0, ""), (code, error));
+    }
+
+    [Fact]
     public void AnInterceptedChainOfTheGeneratorOffBuildFails()
     {
         var (code, output, error) = Run(Source, Expected, Seen, [("LQL0001", "Scenarios.cs", 3)], 12);

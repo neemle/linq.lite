@@ -690,8 +690,9 @@ internal sealed class ChainShape
         && !Wraps
         && !LeavesIndexedLists;
 
-    public IEnumerable<string> DistinctElementTexts =>
-        Enumerable.Range(1, TerminalIndex).Select(ElementText).DistinctBy(TypeText.RunTimeType);
+    public IEnumerable<string> DistinctElementTexts => Enumerable.Range(1, TerminalIndex).Select(ElementText)
+        .Concat(OverGenerated ? [Plan.ElementType] : [])
+        .DistinctBy(TypeText.RunTimeType);
 
     public string Method(int stage) => OperatorName(stage) + stage;
 

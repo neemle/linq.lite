@@ -12,7 +12,7 @@ internal static class WrappedTerminal
     private const string Part = "part";
     private const string Whole = "whole";
     private const string Span = "span";
-    private const string Root = "head";
+    private const string Root = "rooted";
     private const string Later = "later";
     private const string Rest = "rest";
 

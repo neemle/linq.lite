@@ -27,11 +27,15 @@ public sealed class WindowAllocationTests
         var expected = (2 * WindowAllocationPrograms.Chains.Length * WindowAllocationPrograms.Terminals.Length) + 7;
         Assert.Equal(expected, rows.Length);
         Assert.All(rows, row => Assert.Equal(row[4], row[3]));
-        AssertNone(rows.Where(row => Bytes(row[1]) > Bytes(row[2])));
+        var unsettled = configuration.EndsWith("Debug", StringComparison.Ordinal)
+            || tiering.EndsWith("true", StringComparison.Ordinal);
+        AssertNone(rows.Where(row => Bytes(row[1]) > Bytes(row[2]) + (unsettled && row[3] != "answered" ? 224 : 0)));
         AssertNone(rows.Where(row => row[0].EndsWith("answers", StringComparison.Ordinal) && row[3] == "answered"
             && Bytes(row[1]) != 0));
     }
 
+    // Until its caller is compiled optimised an interceptor is a frame of its own, so a raised exception may record a
+    // longer trace than System.Linq's: one growth step of 224 bytes.
     private static void AssertNone(IEnumerable<string[]> rows)
     {
         var over = rows.Select(row => string.Join('|', row)).ToList();

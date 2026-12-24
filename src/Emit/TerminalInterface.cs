@@ -26,7 +26,7 @@ internal static class TerminalInterface
 
         if (shape.Stepped && !shape.Pulled && !shape.Steps && shape.Upstream is null)
         {
-            yield return SteppedForm.EndDeclaration();
+            yield return SteppedForm.EndDeclaration(shape);
         }
     }
 

@@ -26,8 +26,7 @@ internal static class StandDown
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        // The method that stands for a generated operand reads the switch whatever the chain reads.
-        if (!shape.SizeOptimised.ReadsTheSwitch && !shape.HasGeneratedOperands)
+        if (!shape.SizeOptimised.ReadsTheSwitch)
         {
             return [];
         }
