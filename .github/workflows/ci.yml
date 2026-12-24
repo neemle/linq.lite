@@ -125,7 +125,7 @@ jobs:
         # Shard 0 runs the whole-program sharing test and nothing else; the other six share the rest.
         shard: ["0/7", "1/7", "2/7", "3/7", "4/7", "5/7", "6/7"]
     runs-on: ubuntu-26.04
-    timeout-minutes: 100
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
