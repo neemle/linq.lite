@@ -33,11 +33,19 @@ public static class Harness
     public static ReportRun ReportDiscardingOutput(string source) =>
         Execute([source], null, withReport: true, keepOutput: false);
 
-    public static GeneratedRun Generate(IReadOnlyList<string> sources, string root = "")
+    public static GeneratedRun Generate(IReadOnlyList<string> sources, string root = "") =>
+        Generate(Compile(sources, ParseOptions(Properties(null)), root));
+
+    // A tree the caller already holds, or has moved to another path, is not parsed again.
+    public static GeneratedRun Generate(SyntaxTree tree) => Generate(Compile([tree]));
+
+    public static SyntaxTree Parse(string source) =>
+        Compile([source], ParseOptions(Properties(null))).SyntaxTrees.Single();
+
+    private static GeneratedRun Generate(CSharpCompilation compilation)
     {
         var properties = Properties(null);
         var parseOptions = ParseOptions(properties);
-        var compilation = Compile(sources, parseOptions, root);
         var driver = Driver(properties, parseOptions)
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         var trees = driver.GetRunResult().GeneratedTrees;
@@ -99,11 +107,11 @@ public static class Harness
         return [.. diagnostics.Where(IsReport)];
     }
 
-    public static ImmutableArray<CallSite> CallSites(string source)
+    public static ImmutableArray<CallSite> CallSites(string source) => CallSites(Parse(source));
+
+    public static ImmutableArray<CallSite> CallSites(SyntaxTree tree)
     {
-        var compilation = Compile([source], ParseOptions(Properties(null)));
-        var tree = compilation.SyntaxTrees.Single();
-        var model = compilation.GetSemanticModel(tree);
+        var model = Compile([tree]).GetSemanticModel(tree);
         return
         [
             .. tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
@@ -216,10 +224,13 @@ public static class Harness
 
     private static CSharpCompilation Compile(
         IReadOnlyList<string> sources, CSharpParseOptions options, string root = "") =>
+        Compile(sources.Select((text, index) =>
+            CSharpSyntaxTree.ParseText(text, options, Path.Join(root, "File" + index + ".cs"))));
+
+    private static CSharpCompilation Compile(IEnumerable<SyntaxTree> trees) =>
         CSharpCompilation.Create(
             "HarnessProgram",
-            sources.Select((text, index) =>
-                CSharpSyntaxTree.ParseText(text, options, Path.Join(root, "File" + index + ".cs"))),
+            trees,
             References.Value,
             new CSharpCompilationOptions(
                 OutputKind.ConsoleApplication,
