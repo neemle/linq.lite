@@ -135,19 +135,22 @@ public sealed class OracleExceptionTests
     [Fact]
     public void EveryChainRunsOverEveryCorpusEntry()
     {
-        var suffixes = Records.Value.Keys.Select(id => id.Split('.').Last()).Distinct().ToList();
+        var records = Records.Value.Keys
+            .Where(id => !id.StartsWith(nameof(ChainFamily.Generated) + ".", StringComparison.Ordinal))
+            .ToList();
+        var suffixes = records.Select(id => id.Split('.').Last()).Distinct().ToList();
         var overflow = new[] { "overflow", "overflowSelect", "overflowTail", "overflowSelectTail" };
-        var typed = Records.Value.Keys.Count(id => id.StartsWith("Typed.", StringComparison.Ordinal)
+        var typed = records.Count(id => id.StartsWith("Typed.", StringComparison.Ordinal)
             || id.StartsWith("Cycle.", StringComparison.Ordinal));
 
         Assert.Equal(Corpus.EntryCount, suffixes.Count);
-        var others = (Records.Value.Count - typed) / Corpus.EntryCount;
+        var others = (records.Count - typed) / Corpus.EntryCount;
         var typedShapes = typed / (Corpus.EntryCount - overflow.Length);
 
-        Assert.Equal(Records.Value.Count, (others * Corpus.EntryCount) + typed);
+        Assert.Equal(records.Count, (others * Corpus.EntryCount) + typed);
         Assert.All(suffixes.Except(overflow), suffix => Assert.Equal(others + typedShapes,
-            Records.Value.Keys.Count(id => id.EndsWith("." + suffix, StringComparison.Ordinal))));
+            records.Count(id => id.EndsWith("." + suffix, StringComparison.Ordinal))));
         Assert.All(overflow, suffix => Assert.Equal(others,
-            Records.Value.Keys.Count(id => id.EndsWith("." + suffix, StringComparison.Ordinal))));
+            records.Count(id => id.EndsWith("." + suffix, StringComparison.Ordinal))));
     }
 }

@@ -36,13 +36,14 @@ public sealed class OracleProgramTests
             "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals",
         };
         var expected = ((TableStates.Cells + plain.Sum(family => Selected(program, family))) * perShape)
-            + ((Selected(program, "Typed") + Selected(program, "Cycle")) * withoutOverflow);
+            + ((Selected(program, "Typed") + Selected(program, "Cycle")) * withoutOverflow)
+            + OracleSet.Default.Chains().Count(chain => chain.Family == ChainFamily.Generated);
 
         Assert.Equal(expected, program.Records);
         var rowed = new[]
         {
             "Length3", "Length4", "Length5", "Reach4", "Reach5", "Bare", "Distinct", "Typed", "Cycle",
-            "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals",
+            "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals", "Generated",
         };
         var methods = (TableStates.Cells * perShape) + rowed.Sum(family => Selected(program, family));
         Assert.Equal(methods, program.Source.Split("private static string C").Length - 1);

@@ -1,0 +1,55 @@
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Builders;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+// What the emitters read of an array, over the two bounds of a Range; the end may wrap, so no bound is ordered.
+internal static class RangeItems
+{
+    public const string Name = "RangeItems";
+
+    private const string Start = "_start";
+    private const string End = "_end";
+    private const string Next = "_next";
+    private const string Current = "_current";
+
+    public static CsTypeDeclaration Declaration()
+    {
+        var start = Cs.Id(Start);
+        var length = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, Cs.Id(End), start));
+        var element = NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, start, Cs.Id(RootItems.Index)));
+        var type = Cs.Document(Emitter.Version).Struct(Name).Modifier("file").ReadOnly();
+        type = RootItems.Held(type, (Cs.Int, Start), (Cs.Int, End))
+            .Add(RootItems.Getter(Cs.Int, RootItems.Length, length))
+            .Add(RootItems.Indexer(Cs.Int, element))
+            .Add(RootItems.Enumerated(Cs.Type(RootItems.Walk), start, Cs.Id(End)));
+        return Walk(type).End().Build().Types[0];
+    }
+
+    private static TypeBuilder<FileBuilder> Walk(TypeBuilder<FileBuilder> type)
+    {
+        var next = Cs.Id(Next);
+        var current = Cs.Id(Current);
+        var step = NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, next, Cs.Literal(1)));
+        var walk = type.Struct(RootItems.Walk).Public()
+            .Field(Cs.Int, Next).Private().End()
+            .Field(Cs.Int, End).Private().ReadOnly().End()
+            .Field(Cs.Int, Current).Private().End();
+        return walk
+            .Constructor().Public()
+            .Parameter(Cs.Int, Next[1..])
+            .Parameter(Cs.Int, End[1..])
+            .Body(
+                Cs.Statement(Cs.Assign(next, Cs.Id(Next[1..]))),
+                Cs.Statement(Cs.Assign(Cs.Id(End), Cs.Id(End[1..]))),
+                Cs.Statement(Cs.Assign(current, Cs.Literal(0))))
+            .End()
+            .Add(RootItems.Getter(Cs.Int, "Current", current))
+            .Add(RootItems.MoveNext(
+                Cs.Binary(CsOperator.Equal, next, Cs.Id(End)),
+                Cs.Statement(Cs.Assign(current, next)),
+                Cs.Statement(Cs.Assign(next, step))))
+            .End();
+    }
+}

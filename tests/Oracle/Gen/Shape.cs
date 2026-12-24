@@ -34,7 +34,7 @@ internal sealed record Shape(
         IEnumerable<RootKind[]> choices = [[]];
         foreach (var _ in Operators.Where(op => op == OperatorKind.Concat))
         {
-            choices = choices.SelectMany(chosen => Enum.GetValues<RootKind>()
+            choices = choices.SelectMany(chosen => RootTraits.Collections
                 .Select<RootKind, RootKind[]>(kind => [.. chosen, kind])).ToList();
         }
 

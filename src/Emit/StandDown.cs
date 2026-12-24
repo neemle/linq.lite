@@ -36,6 +36,9 @@ internal static class StandDown
         return Return(OperatorTraits.Method(op), types, [.. passed.Select(name => Cs.Id(name))]);
     }
 
+    public static CsStatement Root(ChainShape shape, CsExpression[] arguments) =>
+        Standing(Return(RootBuilder.Name(shape), [], arguments));
+
     public static CsStatement Terminal(ChainShape shape) => Standing(Returned(shape));
 
     public static CsStatement Returned(ChainShape shape)

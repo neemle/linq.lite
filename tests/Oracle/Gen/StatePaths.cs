@@ -35,5 +35,5 @@ internal static class StatePaths
             .OrderBy(state => state.Kind),
     ];
 
-    private static int Depth(UnitState state) => state.Source is null ? 0 : 1 + Depth(state.Source);
+    public static int Depth(UnitState state) => state.Source is null ? 0 : 1 + Depth(state.Source);
 }

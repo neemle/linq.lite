@@ -83,6 +83,10 @@ internal sealed class ChainShape
     public bool LeavesIndexedLists => Plan.Root == RootKind.List
         && Plan.Stages.Take(1).Any(stage => OperatorTraits.Indexed(stage.Operator));
 
+    public bool OverGenerated => RootTraits.Generated(Plan.Root);
+
+    public bool Enters(int stage) => stage == 0 && !OverGenerated;
+
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
     public int Cut => Array.FindLastIndex(
@@ -221,8 +225,8 @@ internal sealed class ChainShape
 
     public bool ReadsByIndex => State?.Walk(Plan.Terminal.Kind) == WalkForm.Index;
 
-    public CsType Root => Plan.Root == RootKind.List
-        ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
+    public CsType Root => OverGenerated ? RootItems.Type(Plan)
+        : Plan.Root == RootKind.List ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
         : Cs.Array(Element(0));
 
     public CsType Items => WalksWindow && Plan.Root == RootKind.List

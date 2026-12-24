@@ -95,7 +95,11 @@ internal static class ReachedBranches
             return;
         }
 
-        if (Branches.Sources.Contains(chain.Entry.Situation))
+        if (chain.Entry.Situation == Situation.RootThrows)
+        {
+            branches.Add(Branches.RootThrows(chain.Family, chain.Shape));
+        }
+        else if (Branches.Sources.Contains(chain.Entry.Situation))
         {
             branches.Add(Branches.Intercepted(chain.Family, chain.Shape, chain.Entry.Situation));
         }

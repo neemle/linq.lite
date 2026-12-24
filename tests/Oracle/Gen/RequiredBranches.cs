@@ -7,7 +7,7 @@ internal static class RequiredBranches
     public static IReadOnlySet<string> All(OracleSet set)
     {
         var branches = new HashSet<string>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in RootTraits.Collections)
         {
             var start = UnitTable.Start(root);
             var paths = StatePaths.From(start);
@@ -41,7 +41,7 @@ internal static class RequiredBranches
 
     private static void AddOperands(HashSet<string> branches, RootKind root)
     {
-        foreach (var operand in Enum.GetValues<RootKind>())
+        foreach (var operand in RootTraits.Collections)
         {
             branches.Add(Branches.Operand(root, operand, Branches.EmptyFirst));
             branches.Add(Branches.Operand(root, operand, Branches.EmptySecond));
@@ -65,6 +65,11 @@ internal static class RequiredBranches
         if (shape.Terminal == TerminalKind.Sum && FamilySelection.RunsOverflow(family))
         {
             branches.Add(Branches.OverflowTail(family, shape));
+        }
+
+        if (RootTraits.Generated(shape.Root))
+        {
+            branches.Add(Branches.RootThrows(family, shape));
         }
 
         // The null entries null the last link that filters and the last one that maps.

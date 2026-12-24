@@ -23,7 +23,9 @@ internal static class SpanFill
         var body = new List<CsStatement> { read };
         var last = FusedLoop.Stages(shape, false, body);
         body.Add(Write(index, Cs.Id(last)));
-        var source = Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
+        var source = shape.OverGenerated
+            ? shape.Root
+            : Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
         var loop = Loop(Index, [Cs.PostIncrement(index)], body);
         var (call, function) = Called(shape, Name, (source, items), destination, loop, []);
         return [call, function];

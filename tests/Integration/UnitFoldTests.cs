@@ -127,7 +127,7 @@ public sealed class UnitFoldTests
     public static TheoryData<RootKind, int> EverySequence()
     {
         var data = new TheoryData<RootKind, int>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in RootTraits.Collections)
         {
             for (var length = 1; length <= 6; length++)
             {

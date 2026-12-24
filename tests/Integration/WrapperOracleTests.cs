@@ -55,7 +55,7 @@ public sealed class WrapperOracleTests
     {
         var keys = Chains().Select(chain => chain.Shape.Key).Distinct().ToList();
 
-        var expected = Enum.GetValues<RootKind>().SelectMany(Expected).Distinct();
+        var expected = RootTraits.Collections.SelectMany(Expected).Distinct();
 
         Assert.Equal(expected.Order(StringComparer.Ordinal), keys.Order(StringComparer.Ordinal));
     }

@@ -12,7 +12,7 @@ internal static class EmptyArray
 
     public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array && !shape.Wraps;
 
-    public static bool Applies(ChainShape shape) => OverArray(shape) || shape.HasCounts;
+    public static bool Applies(ChainShape shape) => OverArray(shape) || shape.HasCounts || shape.OverGenerated;
 
     public static bool InInterceptor(ChainShape shape) => !shape.PerSite && Applies(shape);
 

@@ -131,6 +131,8 @@ public static class EmissionRequirements
         { TerminalEmission.IteratorSelectLast, EmissionRequirement.LastElementResult },
         { TerminalEmission.IteratorSelectLastOrDefault, EmissionRequirement.NullableLastElementResult },
         { TerminalEmission.GrownToList, EmissionRequirement.None },
+        { TerminalEmission.RootCount, EmissionRequirement.IntResult },
+        { TerminalEmission.MappedCount, EmissionRequirement.IntResult },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =

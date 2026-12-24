@@ -4,4 +4,5 @@ public enum RootKind
 {
     Array,
     List,
+    Range,
 }

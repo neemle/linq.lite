@@ -7,7 +7,7 @@ internal static class ChainWalk
     public static IReadOnlyList<ChainSpec> All(OracleSet set)
     {
         var chains = new List<ChainSpec>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in RootTraits.Collections)
         {
             var paths = StatePaths.From(UnitTable.Start(root));
             foreach (var state in StatePaths.Rows(root))
@@ -23,7 +23,7 @@ internal static class ChainWalk
         {
             foreach (var shape in selection.Shapes)
             {
-                foreach (var entry in set.Corpus.Where(selection.Applies))
+                foreach (var entry in set.EntriesOf(selection, shape))
                 {
                     var id = FamilyId(selection.Family, shape, entry);
                     var group = selection.Family + shape.Root.ToString();
@@ -38,7 +38,7 @@ internal static class ChainWalk
     public static IReadOnlyList<Shape> TableShapes()
     {
         var shapes = new List<Shape>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in RootTraits.Collections)
         {
             var paths = StatePaths.From(UnitTable.Start(root));
             foreach (var state in StatePaths.Rows(root))

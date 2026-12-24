@@ -16,7 +16,7 @@ public sealed class RuntimeProbeAttackTests
 
         var chains = (List<OperatorKind[]>)method.Invoke(null, null)!;
 
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in RootTraits.Collections)
         {
             var observed = new HashSet<string>();
 

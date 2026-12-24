@@ -50,6 +50,8 @@ public static class UnitTable
 
     private static readonly ConcatRule Concat = new();
 
+    private static readonly RangeRule Range = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -79,10 +81,15 @@ public static class UnitTable
     internal static UnitState IteratorSelectOver(UnitState source) =>
         Interner.Intern(UnitKind.IteratorSelect, Glued, source);
 
+    internal static UnitState RangeRoot => Interner.Intern(UnitKind.RangeRoot, Range, null);
+
+    internal static UnitState RangeSelect => Interner.Intern(UnitKind.RangeSelect, Range, null);
+
     public static UnitState Start(RootKind root) => root switch
     {
         RootKind.Array => ArrayRoot,
         RootKind.List => ListRoot,
+        RootKind.Range => RangeRoot,
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 

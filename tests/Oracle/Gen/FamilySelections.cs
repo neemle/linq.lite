@@ -74,6 +74,7 @@ internal static class FamilySelections
             Fixed(ChainFamily.Configuring, Scenario(outer => outer.Operators.Length >= 2, false)),
             Fixed(ChainFamily.CountRefusals, CountShapes.Refused()),
             Fixed(ChainFamily.WrapperRefusals, WrapperShapes.Refused()),
+            Fixed(ChainFamily.Generated, RootShapes.All()),
         ];
     }
 
@@ -148,7 +149,7 @@ internal static class FamilySelections
         bool nested)
     {
         var shapes = new List<Shape>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in RootTraits.Collections)
         {
             var index = 0;
             foreach (var outer in Outer.Where(applies))
@@ -166,7 +167,7 @@ internal static class FamilySelections
     {
         var known = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
         var shapes = new List<Shape>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in RootTraits.Collections)
         {
             foreach (var operators in Sequences(length))
             {
@@ -198,7 +199,7 @@ internal static class FamilySelections
 
     private static List<Shape> Reach(int length) =>
     [
-        .. from root in Enum.GetValues<RootKind>()
+        .. from root in RootTraits.Collections
            from row in StatePaths.Rows(root)
            from op in Enum.GetValues<OperatorKind>()
            let next = row.Next(op)

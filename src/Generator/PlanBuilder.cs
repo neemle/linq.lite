@@ -26,9 +26,9 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.ChainTooLong, string.Empty);
         }
 
-        if (PlanRoot.Of(model.GetTypeInfo(walk.Root, cancellationToken).Type, model.Compilation) is not { } root)
+        if (Root(model, walk, cancellationToken, out var unrooted) is not { } root)
         {
-            return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
+            return unrooted!;
         }
 
         var types = new List<ITypeSymbol> { root.Element };
@@ -49,6 +49,20 @@ internal static class PlanBuilder
 
         return TableRefusal(walk, root.Kind, types, stages, terminal.Kind)
             ?? Planned(model, walk, root, types, stages.ToImmutable(), terminal, cancellationToken);
+    }
+
+    private static PlanRoot? Root(
+        SemanticModel model,
+        ChainWalk walk,
+        CancellationToken cancellationToken,
+        out PlanAttempt? refusal)
+    {
+        var root = PlanRoot.At(model, walk.Root, cancellationToken);
+        refusal = root is null ? PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty)
+            : RootTraits.Generated(root.Kind) && root.Location is null
+                ? PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, root.Kind.ToString())
+            : null;
+        return refusal is null ? root : null;
     }
 
     internal static PlanAttempt? AddStage(
@@ -140,7 +154,8 @@ internal static class PlanBuilder
             TypeFormat.Text(root.Element),
             new EquatableArray<Stage>(stages),
             terminal,
-            new EquatableArray<TypeParameter>(parameters.Value));
+            new EquatableArray<TypeParameter>(parameters.Value),
+            root.Location);
     }
 
     private static PlanAttempt Checked(

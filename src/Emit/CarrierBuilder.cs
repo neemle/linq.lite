@@ -77,7 +77,8 @@ internal static class CarrierBuilder
 
         if (shape.Level == 1)
         {
-            type = type.Field(Cs.Nullable(shape.Root), ChainShape.SourceFieldName).Internal().End();
+            var held = shape.OverGenerated ? shape.Root : Cs.Nullable(shape.Root);
+            type = type.Field(held, ChainShape.SourceFieldName).Internal().End();
         }
 
         type = shape.HoldsTheCursor ? SteppedCursor.Of(shape).Fields(type, shape) : type;

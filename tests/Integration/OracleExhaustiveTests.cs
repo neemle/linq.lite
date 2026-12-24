@@ -15,6 +15,7 @@ public sealed class OracleExhaustiveTests
     private static readonly string[] Fixed =
         [
             "Bare", "Distinct", "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals",
+            "Generated",
         ];
 
     private static IReadOnlyList<Shape> Grown(IReadOnlyList<Shape> table) =>
@@ -172,7 +173,7 @@ public sealed class OracleExhaustiveTests
         foreach (var family in new[] { ChainFamily.Length3, ChainFamily.Length4, ChainFamily.Length5 })
         {
             var shapes = families.Single(selection => selection.Family == family).Shapes;
-            foreach (var root in Enum.GetValues<RootKind>())
+            foreach (var root in RootTraits.Collections)
             {
                 Assert.Contains(shapes, shape => shape.Root == root && shape.Accepted);
             }
@@ -184,7 +185,7 @@ public sealed class OracleExhaustiveTests
     {
         var typed = FamilySelections.All(ChainWalk.TableShapes()).Single(other => other.Family == ChainFamily.Typed);
 
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in RootTraits.Collections)
         {
             foreach (var domain in Domain.Others)
             {

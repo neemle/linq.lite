@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -52,12 +53,12 @@ internal static class StageBuilder
 
     public static (CsType Type, string Name) Input(ChainShape shape, int stage)
     {
-        if (stage == 0)
+        if (shape.Enters(stage))
         {
             return (shape.Root, ChainShape.ItemsName);
         }
 
-        var input = shape.ObjectOf(stage - 1);
+        var input = shape.ObjectOf(Math.Max(stage - 1, 0));
         return (input.Carrier, input == shape.ObjectOf(stage) ? Chain : Up);
     }
 
@@ -86,12 +87,12 @@ internal static class StageBuilder
     private static IEnumerable<CsStatement> Linked(ChainShape shape, ChainShape chain, int stage, string argument)
     {
         var target = chain.ObjectOf(stage);
-        if (stage == 0)
+        if (shape.Enters(stage))
         {
             return First(target, argument);
         }
 
-        var input = chain.ObjectOf(stage - 1);
+        var input = chain.ObjectOf(Math.Max(stage - 1, 0));
         return input == target
             ? Later(shape, target, stage, argument)
             : Successor(shape, input, target, stage, argument);

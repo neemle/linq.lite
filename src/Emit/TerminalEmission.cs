@@ -68,4 +68,6 @@ public enum TerminalEmission
     IteratorSelectLast,
     IteratorSelectLastOrDefault,
     GrownToList,
+    RootCount,
+    MappedCount,
 }

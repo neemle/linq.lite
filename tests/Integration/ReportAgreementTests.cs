@@ -36,6 +36,9 @@ public sealed partial class ReportAgreementTests
         "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Count());",
         "Console.WriteLine(a.Select(x => (long)T.F(x)).Sum());",
         "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());",
+        "Console.WriteLine(Enumerable.Range(1, 4).Where(" + P + ").Count());",
+        "Console.WriteLine((Enumerable.Range(1, 4)).Sum());",
+        "Console.WriteLine(Enumerable.Range(1, 4).Distinct().Where(" + P + ").Count());",
     ];
 
     public static TheoryData<string> Statements => [.. Corpus];
@@ -89,7 +92,9 @@ public sealed partial class ReportAgreementTests
 
         var links = entries.Where(entry => entry.Id == ReportDescriptors.InterceptedId)
             .Sum(entry => entry.Properties[ReportDescriptors.ChainProperty]!.Split('.').Length);
-        Assert.Equal(links, interceptors.Count);
+        var roots = sites.Where(site => interceptors.Contains(site.Data))
+            .Count(site => RootPattern().IsMatch(source.Substring(site.Span.Start, site.Span.Length)));
+        Assert.Equal(links + roots, interceptors.Count);
     }
 
     private static ImmutableHashSet<string> Interceptors(ImmutableArray<string> generated) =>
@@ -97,4 +102,7 @@ public sealed partial class ReportAgreementTests
 
     [GeneratedRegex("InterceptsLocation\\(\\d+, \"([^\"]+)\"\\)")]
     private static partial Regex DataPattern();
+
+    [GeneratedRegex("^Enumerable\\.(Range|Repeat)\\([^()]*\\)$")]
+    private static partial Regex RootPattern();
 }

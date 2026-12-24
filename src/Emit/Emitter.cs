@@ -125,6 +125,11 @@ public static class Emitter
             yield return TerminalInterface.Declaration(shape);
         }
 
+        foreach (var declaration in RootItems.Declarations(shape))
+        {
+            yield return declaration;
+        }
+
         var carriers = shape.Objects;
         foreach (var declaration in StepClass.Declarations(carriers))
         {
@@ -168,7 +173,7 @@ public static class Emitter
     private static CsTypeDeclaration Interceptors(ChainShape shape, IReadOnlyList<ChainPlan> sites)
     {
         var type = Cs.Document(Version).Class(InterceptorClassName).Modifier("file").Static();
-        type = SiteBuilder.AddTo(type, shape, sites);
+        type = RootBuilder.AddTo(SiteBuilder.AddTo(type, shape, sites), shape);
         for (var stage = 0; stage < shape.Plan.Stages.Length; stage++)
         {
             type = StageBuilder.AddTo(type, shape, stage);

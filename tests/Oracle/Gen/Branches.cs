@@ -76,6 +76,8 @@ internal static class Branches
         { TerminalEmission.IteratorSelectLast, _ => "forward to the limit, selector on the last kept" },
         { TerminalEmission.IteratorSelectLastOrDefault, _ => "forward to the limit, selector on the last or default" },
         { TerminalEmission.GrownToList, _ => "grown by Add" },
+        { TerminalEmission.RootCount, _ => "count of the root call" },
+        { TerminalEmission.MappedCount, _ => "selectors over the root call" },
     };
 
     public static string Terminal(
@@ -123,6 +125,9 @@ internal static class Branches
 
     public static string NullAt(RootKind root, OperatorKind op, int link) =>
         "null argument of " + op + " at link " + link + " of a chain over the " + root + " root";
+
+    public static string RootThrows(ChainFamily family, Shape shape) =>
+        family + " chain " + shape.Label + " of a " + shape.Root + " root that throws";
 
     public static string TableOverflowTail(UnitState state) => state.Name + ".Sum overflows with elements after it";
 

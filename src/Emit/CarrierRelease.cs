@@ -75,7 +75,8 @@ internal static class CarrierRelease
     {
         if (shape.Level == 1)
         {
-            yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), Cs.Literal(null)));
+            var source = shape.OverGenerated ? NodeFactory.Default() : Cs.Literal(null);
+            yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), source));
         }
 
         foreach (var statement in shape.HoldsTheCursor ? SteppedCursor.Of(shape).Cleared(chain) : [])

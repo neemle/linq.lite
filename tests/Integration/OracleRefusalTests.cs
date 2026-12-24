@@ -31,7 +31,7 @@ public sealed class OracleRefusalTests
             Assert.Contains("mode: " + family + " all " + shapes + " of " + shapes + " (fixed set)", Program.Modes);
             Assert.All(Chains(family), chain => Assert.False(chain.Accepted));
             var roots = Chains(family).Select(chain => chain.Root).Distinct().Order();
-            Assert.Equal(Enum.GetValues<RootKind>().Order(), roots);
+            Assert.Equal(RootTraits.Collections.Order(), roots);
         }
     }
 
