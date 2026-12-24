@@ -48,6 +48,14 @@ internal static class Branches
         { TerminalEmission.WrappedCount, _ => "count of the root and the item" },
         { TerminalEmission.WrappedSum, _ => "sum of the segments" },
         { TerminalEmission.WrappedToList, _ => "copied root and item" },
+        { TerminalEmission.SkipTakeCount, _ => "count of the source less the skipped" },
+        { TerminalEmission.SkipTakeAny, _ => "first of the source at the skip" },
+        { TerminalEmission.SkipTakeFirst, _ => "element of the source at the skip" },
+        { TerminalEmission.SkipTakeFirstOrDefault, _ => "element of the source at the skip or default" },
+        { TerminalEmission.SkipTakeElementAt, _ => "element of the source at the index" },
+        { TerminalEmission.SkipTakeElementAtOrDefault, _ => "element of the source at the index or default" },
+        { TerminalEmission.SkipTakeLast, _ => "forward to the limit, last kept" },
+        { TerminalEmission.SkipTakeLastOrDefault, _ => "forward to the limit, last kept or default" },
     };
 
     public static string Terminal(

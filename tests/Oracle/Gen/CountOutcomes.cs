@@ -2,7 +2,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
-// Counts are swept inside one row, so it takes several outcomes; sweep lambdas keep the class, no count follows Where.
+// Counts are swept inside one row, so it takes several outcomes; the sweep lambdas keep the class of every link.
 internal static class CountOutcomes
 {
     public static IEnumerable<bool> Possible(UnitState start, IReadOnlyList<OperatorKind> path)

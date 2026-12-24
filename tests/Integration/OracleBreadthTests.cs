@@ -61,8 +61,11 @@ public sealed class OracleBreadthTests
         .TakeWhile(link => link != "Where")
         .Any(link => Counted.Contains(link) || Wrapping.Contains(link));
 
-    private static bool HasCountAfterWhere(string chain) =>
-        chain.Split('.').SkipWhile(link => link != "Where").Any(Counted.Contains);
+    // A count after a Where is held over the where classes only, so none when a count already stands under the Where.
+    private static bool HasCountAroundWhere(string chain) => chain.Split('.')
+        .SkipWhile(link => !Counted.Contains(link))
+        .SkipWhile(link => link != "Where")
+        .Any(Counted.Contains);
 
     private static readonly string[] HeldByTheTable =
     [
@@ -83,6 +86,11 @@ public sealed class OracleBreadthTests
         "Skip.Where.Where.ToList",
         .. Terminals.Select(terminal => "Skip.Where.Select." + terminal),
         .. Terminals.Select(terminal => "Select.Skip.Where." + terminal),
+        "Where.Skip.Skip.ToList", "Where.Skip.Take.ToList", "Where.Take.Skip.ToList", "Where.Take.Take.ToList",
+        "Where.Take.Where.ToList",
+        .. Terminals.Select(terminal => "Where.Skip.Where." + terminal),
+        .. Terminals.Select(terminal => "Where.Select.Skip." + terminal),
+        .. Terminals.Select(terminal => "Where.Select.Take." + terminal),
     ];
 
     private static IEnumerable<string> ShapesOf(string family) => OracleRowIds.In(Program.Source)
@@ -143,7 +151,7 @@ public sealed class OracleBreadthTests
         Assert.All(
             Program.Refusals.Select(line => line.Split(' ')).Where(parts => parts[2] == "Where"),
             parts => Assert.True(HasCountOrWrapperBeforeWhere(parts[1]), parts[1]));
-        Assert.All(Called(Mixed("Where")), chain => Assert.Equal(HasCountAfterWhere(chain), refused.Contains(chain)));
+        Assert.All(Called(Mixed("Where")), chain => Assert.Equal(HasCountAroundWhere(chain), refused.Contains(chain)));
         Assert.All(Called(Mixed("Select")), chain => Assert.DoesNotContain(chain, refused));
     }
 

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
@@ -29,17 +30,26 @@ internal static class ElementAtTerminal
         }
     }
 
-    private static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
+    // The scan to the element a counter names: the filters count it down and the maps run on the hit alone.
+    public static IEnumerable<CsStatement> Scan(
+        ChainShape shape,
+        CsExpression index,
+        Func<CsExpression, IEnumerable<CsStatement>> answer)
     {
-        var index = Cs.Id(IndexName(shape));
         var body = new List<CsStatement>();
         var current = FusedLoop.Between(shape, 0..shape.Cut, FusedLoop.Item, false, body);
         var hit = new List<CsStatement>();
         var value = FusedLoop.Between(shape, shape.Cut..shape.Stages, current, false, hit);
-        hit.AddRange(exit.Answer(Cs.Id(value)));
+        hit.AddRange(answer(Cs.Id(value)));
         body.Add(Cs.If(Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)), Cs.Body([.. hit])));
         body.Add(Cs.Statement(Cs.PostDecrement(index)));
-        var scan = FusedLoop.Over(shape, body);
+        return FusedLoop.Over(shape, body);
+    }
+
+    private static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
+    {
+        var index = Cs.Id(IndexName(shape));
+        var scan = Scan(shape, index, exit.Answer);
         var positive = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
         yield return Cs.If(positive, Cs.Body([.. scan]));
         foreach (var statement in exit.Missing)

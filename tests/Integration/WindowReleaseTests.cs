@@ -70,6 +70,33 @@ public sealed class WindowReleaseTests
                 ("generic where collapsed", a => Filtered(a, 9)),
                 ("generic select where", a => Sifted(a)),
                 ("generic select where throws", a => Broken(a)),
+                ("skip take result", a => a.Where(x => x > 1).Skip(1).Take(2).Sum()),
+                ("skip take count", a => a.Where(x => x > 1).Skip(1).Count()),
+                ("skip take first", a => a.Where(x => x > 1).Select(x => x + 1).Skip(1).First()),
+                ("skip take nothing at the second link", a => a.Where(x => x > 0).Take(0).Count()),
+                ("skip take nothing at the third link", a => a.Where(x => x > 0).Skip(1).Take(-1).Count()),
+                ("skip take past the end", a => a.Where(x => x > 0).Take(2).Skip(2).Sum()),
+                ("skip take past the end at the fourth link", a => a.Where(x => x > 0).Skip(1).Take(2).Skip(5)
+                    .Count()),
+                ("skip take count throws at the second link", a => a.Where(x => x > 0).Skip(Throw()).Count()),
+                ("skip take count throws at the third link", a => a.Where(x => x > 0).Take(2).Skip(Throw()).Count()),
+                ("skip take count throws at the fourth link", a => a.Where(x => x > 0).Skip(1).Take(2).Take(Throw())
+                    .Count()),
+                ("skip take dead skip", a => a.Where(x => x > 1).Skip(0).Last()),
+                ("skip take dead skips", a => a.Where(x => x > 1).Skip(-1).Skip(0).Sum()),
+                ("skip take predicate throws", a => a.Where(x => x > Throw()).Skip(1).First()),
+                ("skip take selector throws", a => a.Where(x => x > 0).Select(x => Throw()).Take(2).Sum()),
+                ("skip take raise", a => a.Where(x => x > 1).Skip(9).First()),
+                ("skip take raise at an index", a => a.Where(x => x > 1).Take(2).ElementAt(2)),
+                ("skip take null lambda", a => a.Where(x => x > 1).Take(2).Count((Func<int, bool>)null!)),
+                ("skip take null source", a => ((int[])null!).Where(x => x > 1).Skip(1).Count()),
+                ("skip take copied", a => string.Join(",", a.Where(x => x > 1).Skip(1).Take(2).ToArray())),
+                ("skip take where", a => a.Where(x => x > 1).Skip(1).Where(x => x > 2).Sum()),
+                ("skip take where nested", a => string.Join(",", a.Where(x => x > 0).Take(4).Where(x => x > 1)
+                    .Select(x => x + 1).Where(x => x > 2).ToList())),
+                ("generic skip take", a => Partitioned(a, 2)),
+                ("generic skip take collapsed", a => Partitioned(a, 0)),
+                ("generic skip take select", a => Shaped(a)),
             ];
 
             public static readonly (string, Func<List<int>, object>)[] Lists =
@@ -98,6 +125,13 @@ public sealed class WindowReleaseTests
                 ("select dead skip where throws", a => a.Select(x => x + 1).Skip(-1).Where(x => x > Throw()).Sum()),
                 ("generic where", a => Filtered(a, 1)),
                 ("generic select where", a => Sifted(a)),
+                ("skip take result", a => a.Where(x => x > 1).Skip(1).Take(2).Sum()),
+                ("skip take first", a => a.Where(x => x > 1).Skip(1).First()),
+                ("skip take dead skip", a => a.Where(x => x > 1).Skip(0).Sum()),
+                ("skip take collapsed", a => a.Where(x => x > 1).Take(2).Skip(3).ToList().Count),
+                ("skip take lambda throws", a => a.Where(x => x > Throw()).Take(2).Count()),
+                ("skip take where raise", a => a.Where(x => x > 1).Take(2).Where(x => x > 9).Last()),
+                ("generic skip take", a => Partitioned(a, 2)),
             ];
 
             [MethodImpl(MethodImplOptions.NoInlining)]
@@ -158,6 +192,15 @@ public sealed class WindowReleaseTests
                 .Count();
 
             private static int Sifted<T>(List<T> a) => a.Select(x => x).Skip(1).Where(x => x != null).Select(x => x)
+                .Count();
+
+            private static int Partitioned<T>(T[] a, int take) => a.Where(x => x != null).Skip(1).Take(take)
+                .Count();
+
+            private static int Partitioned<T>(List<T> a, int take) => a.Where(x => x != null).Skip(1).Take(take)
+                .Count();
+
+            private static int Shaped<T>(T[] a) => a.Where(x => x != null).Select(x => x).Skip(1).Where(x => x != null)
                 .Count();
 
             private static int Broken<T>(T[] a) => a.Select(x => x).Skip(1).Where(x => Throw() > 0).Select(x => x)

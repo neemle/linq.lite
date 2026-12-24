@@ -23,7 +23,9 @@ internal static class CountShapes
         var pairs = from first in operators
                     from second in operators
                     select new[] { first, second };
-        return single.Concat(pairs).Where(chain => chain.Any(ArgumentSlots.Holds)).Concat(AfterWhereOverAWindow());
+        return single.Concat(pairs).Where(chain => chain.Any(ArgumentSlots.Holds))
+            .Concat(AfterWhereOverAWindow())
+            .Concat(AfterWhereOverASkipTake());
     }
 
     // A count after a where, and after a where and a select, over a window: no state takes it yet.
@@ -36,6 +38,11 @@ internal static class CountShapes
             [first, OperatorKind.Where, OperatorKind.Select, last],
         }
         select chain;
+
+    private static IEnumerable<OperatorKind[]> AfterWhereOverASkipTake() =>
+        from first in Counts
+        from last in Counts
+        select new[] { OperatorKind.Where, first, OperatorKind.Where, last };
 
     private static TerminalKind[] Terminals(int links) =>
         links == 1 ? Enum.GetValues<TerminalKind>() : [TerminalKind.ToList];

@@ -53,14 +53,22 @@ public sealed class MatchPositionTests
         var entry = OracleSweeps.Entry(name);
         var values = entry.Values ?? [];
         return Window(state)
-            ? [.. ArgumentSlots.Counts(entry).Select(count => values.Skip(count).Count())]
+            ? [.. ArgumentSlots.Counts(entry).Select(count => Left(state, values, count))]
             : [values.Count];
     }
 
-    // A where state over a window runs once per count as the window does: its name holds the window below it.
+    // A where state over a window runs once per count as the window does: its name holds the window below it. A
+    // skip-take over a where class runs once per count too.
     private static bool Window(string state) =>
         state.Contains("IListSkipTake[", StringComparison.Ordinal)
-        || state.Contains("IListSkipTakeSelect[", StringComparison.Ordinal);
+        || state.Contains("IListSkipTakeSelect[", StringComparison.Ordinal)
+        || state.Contains("IEnumerableSkipTake", StringComparison.Ordinal);
+
+    // The table reaches a bounded skip-take by a Take, every other counted state by a Skip.
+    private static int Left(string state, IReadOnlyList<int> values, int count) =>
+        state.Contains("IEnumerableSkipTake(bounded=1)", StringComparison.Ordinal)
+            ? values.Take(count).Count()
+            : values.Skip(count).Count();
 
     // Only the window without a selector is an IList<T> in System.Linq.
     private static bool ListWindow(string state) => state.StartsWith("IListSkipTake[", StringComparison.Ordinal);

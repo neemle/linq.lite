@@ -42,6 +42,8 @@ public static class UnitTable
 
     private static readonly AppendPrepend1Rule Wrapper = new();
 
+    private static readonly SkipTakeRule SkipTake = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -62,6 +64,9 @@ public static class UnitTable
 
     internal static UnitState WrapperOver(UnitState root, bool appending) => Interner.Intern(
         UnitKind.AppendPrepend1, Wrapper, root, new UnitParameter("appending", appending ? 1 : 0));
+
+    internal static UnitState SkipTakeOver(UnitState source, bool bounded) =>
+        Interner.Intern(UnitKind.IEnumerableSkipTake, SkipTake, source, SkipTakeRule.Parameters(bounded));
 
     public static UnitState Start(RootKind root) => root switch
     {

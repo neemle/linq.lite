@@ -216,6 +216,12 @@ public sealed class CheckedConsumerTests
                 T.Run("generic" + of, () => G.Count(array, a, b));
                 T.Run("odd where" + of, () => odd.Skip(a).Take(b).Where(x => x > 1).Count());
                 T.Run("odd where at" + of, () => odd.Select(x => x + 1).Skip(a).Where(x => x > 1).ElementAt(b));
+                T.Run("where skip" + of, () => array.Where(x => x > 1).Skip(a).Skip(b).Count());
+                T.Run("where skip take" + of, () => string.Join(",", list.Where(x => x > 1).Skip(a).Take(b).ToList()));
+                T.Run("where skip at" + of, () => list.Where(x => x > 1).Skip(a).Skip(b).Take(3).ElementAtOrDefault(b));
+                T.Run("where take skip" + of, () => array.Where(x => x > 0).Take(a).Skip(b).LastOrDefault());
+                T.Run("where select take" + of, () => list.Where(x => x > 0).Select(x => x + 1).Skip(a).Take(b)
+                    .ElementAtOrDefault(a));
             }
         }
 

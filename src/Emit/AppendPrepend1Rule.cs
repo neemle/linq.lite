@@ -9,7 +9,8 @@ internal sealed class AppendPrepend1Rule : IUnitRule
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) => terminal switch
     {
-        TerminalKind.Count => EmissionWalks.Cell(TerminalEmission.WrappedCount, WalkForm.CountOnly),
+        TerminalKind.Count => EmissionWalks.Cell(TerminalEmission.WrappedCount,
+            Walk(state) == WalkForm.Array ? WalkForm.Array : WalkForm.CountOnly),
         TerminalKind.Sum => EmissionWalks.Cell(TerminalEmission.WrappedSum, Walk(state)),
         TerminalKind.ToList => EmissionWalks.Cell(TerminalEmission.WrappedToList, Walk(state)),
         _ => null,

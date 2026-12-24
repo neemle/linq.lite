@@ -52,6 +52,8 @@ internal static class TerminalBuilder
         { TerminalEmission.FusedAggregate, FoldTerminal.Statements },
         { TerminalEmission.FusedAggregateSeed, FoldTerminal.Statements },
         { TerminalEmission.FusedAggregateSelector, FoldTerminal.Statements },
+        { TerminalEmission.SkipTakeLast, FullScanTerminal.Matching },
+        { TerminalEmission.SkipTakeLastOrDefault, FullScanTerminal.Matching },
         { TerminalEmission.WrappedCount, WrappedTerminal.Count },
         { TerminalEmission.WrappedSum, AccumulatingTerminal.Statements },
         { TerminalEmission.WrappedToList, WrappedTerminal.ToList },
@@ -153,7 +155,7 @@ internal static class TerminalBuilder
         }
 
         var source = NodeFactory.NullForgiving(Holder(shape, 1).Member(ChainShape.SourceFieldName));
-        yield return WindowTerminal.Source(shape, source);
+        yield return DeadSkip.Source(shape, source);
         foreach (var stage in shape.LoadedStages)
         {
             var held = Holder(shape, shape.HolderLevel(stage)).Member(shape.Field(stage));
@@ -168,11 +170,16 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in shape.WalksWindow ? WindowTerminal.Statements(shape, Body) : Body(shape))
+        foreach (var statement in Answered(shape))
         {
             yield return statement;
         }
     }
+
+    private static IEnumerable<CsStatement> Answered(ChainShape shape) =>
+        shape.WalksWindow ? WindowTerminal.Statements(shape, Body)
+        : shape.WalksSkipTake ? SkipTakeTerminal.Statements(shape, Body)
+        : Body(shape);
 
     private static IEnumerable<CsStatement> Released(ChainShape shape, CsExpression chain) =>
         shape.Level > 1

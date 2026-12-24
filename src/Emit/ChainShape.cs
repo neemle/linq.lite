@@ -36,20 +36,27 @@ internal sealed class ChainShape
 
     public bool SelectsBeforeCounting => HasCounts && !Counted(0);
 
-    public bool MayDropEverySkip => WalksWindow && Plan.Root == RootKind.List && SelectsBeforeCounting
-        && Plan.Stages.All(stage => stage.Operator != OperatorKind.Take);
+    public bool WalksSkipTake => State?.SkipTake is not null;
+
+    public bool IsSkipTake => State?.Kind == UnitKind.IEnumerableSkipTake;
+
+    public int Partition => WalksSkipTake ? Array.FindIndex([.. Plan.Stages], IsCount) : -1;
+
+    public bool MayDropEverySkip => Plan.Stages.All(stage => stage.Operator != OperatorKind.Take)
+        && Array.FindIndex([.. Plan.Stages], IsCount) is var first and >= 0
+        && EdgeAt(first) is { SplitsAnswers: true };
 
     public ChainShape Unpartitioned()
     {
         var copy = (ChainShape)MemberwiseClone();
-        var kept = Plan.Stages.Select(stage => stage.Operator).Where(op => op != OperatorKind.Skip);
+        var kept = Plan.Stages.Where(stage => !IsCount(stage)).Select(stage => stage.Operator);
         copy.State = UnitTable.Fold(Plan.Root, kept, Plan.Terminal.Kind).State;
         return copy;
     }
 
     public bool HasCounts => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Count);
 
-    public bool Counted(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Count;
+    public bool Counted(int stage) => IsCount(Plan.Stages[stage]);
 
     public bool IsDelegate(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Delegate;
 
@@ -57,9 +64,7 @@ internal sealed class ChainShape
 
     public bool LeavesForeignLists => Wraps && Plan.Root == RootKind.List;
 
-    public bool MayCollapse(int stage) => UnitTable.Start(Plan.Root) is var root
-        && Plan.Stages.Take(stage).Aggregate(root, (state, link) => state.Next(link.Operator)!)
-            .Edge(Plan.Stages[stage].Operator) is { MayCollapse: true };
+    public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
     public int Cut => Array.FindLastIndex(Plan.Stages.ToArray(), stage => OperatorTraits.Filters(stage.Operator)) + 1;
 
@@ -214,6 +219,12 @@ internal sealed class ChainShape
         : !IsDelegate(stage) ? "element"
         : OperatorTraits.Filters(Plan.Stages[stage].Operator) ? "predicate"
         : "selector";
+
+    private static bool IsCount(Stage stage) => stage.ArgumentKind == ArgumentKind.Count;
+
+    private UnitEdge? EdgeAt(int stage) => Plan.Stages.Take(stage)
+        .Aggregate(UnitTable.Start(Plan.Root), (state, link) => state.Next(link.Operator)!)
+        .Edge(Plan.Stages[stage].Operator);
 
     private FormSignature TerminalSignature => FormSignatures.Of(TerminalForms.Argument(Plan.Terminal.Kind));
 
