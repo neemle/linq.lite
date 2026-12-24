@@ -110,7 +110,7 @@ internal static class FusedLoop
         var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
         var next = enumerator.Member("MoveNext").Call();
         var more = left is null ? next : Cs.Binary(CsOperator.AndAlso, left, next);
-        return Cs.While(more, Cs.Body(ReadOnce.Into(read, body)));
+        return Cs.While(more, Cs.Body(ReadOnce.Stepping(read, body, shape.SkipTakeGroups.Any())));
     }
 
     // foreach copies the span and puts a try around the List<T> enumerator, where a returned element is one more local.
