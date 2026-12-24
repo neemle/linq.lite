@@ -41,7 +41,7 @@ internal static class ListBuilderMembers
             .Body(
                 Cs.Local(ListBuilderNames.SpanOf(item), "current", ListBuilderNames.This(ListBuilderNames.Current)),
                 NodeFactory.Int("used", ListBuilderNames.This(ListBuilderNames.Used)),
-                Cs.If(Cs.Binary(CsOperator.LessThan, used, current.Member("Length")), store),
+                Cs.If(Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(used), Room(current)), store),
                 Cs.Statement(Cs.Id("Grow").Call(Cs.Id(Item))))
             .End();
     }
@@ -180,6 +180,8 @@ internal static class ListBuilderMembers
                 loop)
             .End();
     }
+
+    private static CsExpression Room(CsExpression current) => NodeFactory.Unsigned(current.Member("Length"));
 
     private static CsExpression Total() => Cs.Binary(
         CsOperator.Add,

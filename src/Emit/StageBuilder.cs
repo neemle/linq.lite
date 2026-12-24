@@ -327,9 +327,22 @@ internal static class StageBuilder
     public static CsStatement Store(ChainShape shape, CsExpression target, int stage, string argument)
     {
         var value = shape.IsSequence(stage) ? NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument))
-            : shape.NeedsCast(stage)
-                ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
-                : Cs.Id(argument);
+            : shape.NeedsCast(stage) ? Retyped(shape, stage, Cs.Id(argument))
+            : Cs.Id(argument);
         return Cs.Statement(Cs.Assign(target.Member(shape.Field(stage)), value));
+    }
+
+    // A delegate is of this type at every instantiation, so no cast is paid: a shared one would look the type up.
+    private static CsExpression Retyped(ChainShape shape, int stage, CsExpression argument)
+    {
+        var type = shape.Delegate(stage);
+        if (!shape.IsDelegate(stage))
+        {
+            return NodeFactory.Cast(type, NodeFactory.Cast(Cs.Type("object"), argument));
+        }
+
+        var unsafeType = Cs.Type("global::System.Runtime.CompilerServices.Unsafe");
+        var method = NodeFactory.TypeReference(unsafeType).Member("As");
+        return (method with { TypeArguments = new Values<CsType>([type]) }).Call(argument);
     }
 }
