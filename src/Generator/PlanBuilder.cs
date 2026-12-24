@@ -118,7 +118,7 @@ internal static class PlanBuilder
         CancellationToken cancellationToken)
     {
         var plan = Plan(root, stages, terminal, types);
-        return plan is not null && CanWriteClosedAccumulator(model, walk, terminal.Kind, stages, cancellationToken)
+        return plan is not null
             ? Checked(model, walk, plan, cancellationToken)
             : PlanAttempt.Refuse(RefusalReason.TypeNotNameable, string.Empty);
     }
@@ -129,7 +129,7 @@ internal static class PlanBuilder
         Terminal terminal,
         PlanTypes types)
     {
-        if (!types.CanBeWritten())
+        if (!types.AreBound())
         {
             return null;
         }
@@ -152,24 +152,6 @@ internal static class PlanBuilder
         return check.Accepted
             ? OutsideTree(model, walk, plan, cancellationToken)
             : PlanAttempt.Refuse(check.Refusal!.Value, FailingLink(walk, check.FailingLink));
-    }
-
-    private static bool CanWriteClosedAccumulator(
-        SemanticModel model,
-        ChainWalk walk,
-        TerminalKind kind,
-        IEnumerable<Stage> stages,
-        CancellationToken cancellationToken)
-    {
-        if (!TerminalForms.Folds(kind) || stages.All(stage => !OperatorTraits.Maps(stage.Operator)))
-        {
-            return true;
-        }
-
-        var symbol = (IMethodSymbol)model.GetSymbolInfo(walk.Links[^1], cancellationToken).Symbol!;
-        var written = symbol.TypeArguments.Skip(1).ToArray();
-        return !TypeParameterReader.Read(written).IsEmpty
-            || TypeSupport.CanBeWritten(written, false, model.Compilation);
     }
 
     private static PlanAttempt? TableRefusal(

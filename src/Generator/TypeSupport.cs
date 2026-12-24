@@ -14,22 +14,29 @@ internal static class TypeSupport
 
     private const string PlatformDeprecated = "Windows.Foundation.Metadata.DeprecatedAttribute";
 
-    public static bool CanBeWritten(IReadOnlyList<ITypeSymbol> types, bool generic, Compilation compilation) =>
-        types.All(IsBound) && (generic || !types.Any(type => NamesDiagnosed(type, compilation)));
+    public static bool AreBound(IEnumerable<ITypeSymbol> types) => types.All(IsBound);
 
     public static bool IsCarried(ITypeSymbol type, Compilation compilation) =>
+        IsLost(type, compilation) || IsDiagnosed(type, compilation);
+
+    // A type no name of the generated file reaches; a diagnosed one is reached, but the compiler reports the name.
+    public static bool IsLost(ITypeSymbol type, Compilation compilation) =>
         type is INamedTypeSymbol { TypeKind: not TypeKind.Error } named
         && (named.IsAnonymousType || !IsFound(named, compilation));
 
-    private static bool NamesDiagnosed(ITypeSymbol type, Compilation compilation) => type switch
-    {
-        IArrayTypeSymbol array => NamesDiagnosed(array.ElementType, compilation),
-        INamedTypeSymbol named => named.GetAttributes().Any(IsDiagnosing)
+    private static bool IsDiagnosed(ITypeSymbol type, Compilation compilation) =>
+        type is INamedTypeSymbol { TypeKind: not TypeKind.Error } named
+        && (named.GetAttributes().Any(IsDiagnosing)
             || FromExperimentalAssembly(named, compilation)
-            || named.TypeArguments.Any(argument => NamesDiagnosed(argument, compilation))
-            || (named.ContainingType is not null && NamesDiagnosed(named.ContainingType, compilation)),
-        _ => false,
-    };
+            || (named.ContainingType is not null && NamesDiagnosed(named.ContainingType, compilation)));
+
+    private static bool NamesDiagnosed(ITypeSymbol type, Compilation compilation) =>
+        IsDiagnosed(type, compilation) || type switch
+        {
+            IArrayTypeSymbol array => NamesDiagnosed(array.ElementType, compilation),
+            INamedTypeSymbol named => named.TypeArguments.Any(argument => NamesDiagnosed(argument, compilation)),
+            _ => false,
+        };
 
     private static bool FromExperimentalAssembly(INamedTypeSymbol type, Compilation compilation) =>
         !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly)
@@ -64,7 +71,7 @@ internal static class TypeSupport
             : IsSpelled(named.ContainingType, compilation));
 
     private static bool IsSpelled(ITypeSymbol type, Compilation compilation) =>
-        !IsCarried(type, compilation) && type switch
+        !IsLost(type, compilation) && type switch
         {
             IArrayTypeSymbol array => IsSpelled(array.ElementType, compilation),
             INamedTypeSymbol named => named.TypeArguments.All(argument => IsSpelled(argument, compilation)),

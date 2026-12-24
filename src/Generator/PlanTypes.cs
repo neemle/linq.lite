@@ -32,12 +32,13 @@ internal sealed class PlanTypes(Compilation compilation, ITypeSymbol root)
             Written(type);
         }
 
-        var carried = _carried.Select((_, index) => new TypeParameter(Prefix + index, Carried: true));
-        return [.. TypeParameterReader.Read(_types), .. carried];
+        var open = TypeParameterReader.Read(_types);
+        var carried = _carried.Select((one, index) => new TypeParameter(
+            Prefix + index, open.IsEmpty || TypeSupport.IsLost(one.Type, compilation)));
+        return [.. open, .. carried];
     }
 
-    public bool CanBeWritten() =>
-        TypeSupport.CanBeWritten(_types, !TypeParameterReader.Read(_types).IsEmpty, compilation);
+    public bool AreBound() => TypeSupport.AreBound(_types);
 
     private ITypeSymbol Written(ITypeSymbol type)
     {

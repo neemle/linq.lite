@@ -152,7 +152,7 @@ public sealed class AggregateRefusalTests
     }
 
     [Fact]
-    public void AnObsoleteAccumulatorThatTheCarrierWouldNameAtAGenericSiteStaysOnSystemLinq()
+    public void AnObsoleteAccumulatorAtAGenericSiteIsNotWrittenAndIsIntercepted()
     {
         var source = Header + """
             #pragma warning disable CS0618
@@ -174,9 +174,8 @@ public sealed class AggregateRefusalTests
 
         var chain = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
 
-        Assert.Equal(ReportDescriptors.RefusedId, chain.Id);
-        Assert.Equal("TypeNotNameable", chain.Reason);
-        Parity.Untouched(source);
+        Assert.Equal(ReportDescriptors.InterceptedId, chain.Id);
+        Assert.Equal(2, Parity.InterceptorCount(Parity.Intercepted(source)));
     }
 
     [Fact]
