@@ -656,6 +656,25 @@ list-select-dead-skip-where-tolist: [8,10,12,20,14,12,8,12] count 8 capacity 8
 hundred-list-window-where-tolist: [10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78,80,82,84,86,88] count 40
 generic-window-where-count: 5
 generic-list-window-where-first: 1
+where-skip-count: 7
+where-take-any: 1
+where-take-count: 3
+where-skip-take-first: 4
+where-skip-take-last: 9
+where-skip-take-elementat: 5
+where-skip-take-sum: 18
+where-skip-take-where-count: 3
+where-take-zero-count: 0
+where-skip-zero-sum: 40
+where-select-skip-take-toarray: [8,10,18] Int32[] length 3
+list-where-skip-take-sum: 18
+list-where-skip-first: 5
+list-where-take-count: 3
+list-where-skip-tolist: [5,9,6,5,3,5] count 6
+list-where-select-skip-take-first: 8
+hundred-where-skip-take-tolist: [20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58] count 20
+hundred-list-where-skip-take-toarray: [20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58] Int32[] length 20
+generic-where-skip-take-count: 3
 append-count: 12
 append-sum: 52
 append-tolist: [3,1,4,1,5,9,2,6,5,3,5,8] count 12

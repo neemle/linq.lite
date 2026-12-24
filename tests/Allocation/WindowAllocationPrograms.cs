@@ -50,6 +50,8 @@ internal static class WindowAllocationPrograms
         {
             public static readonly int[] Array = { 3, 1, 4, 1, 5, 9, 2, 6 };
             public static readonly List<int> List = new(Array);
+
+            public static bool Passes(int x) => x < 9 ? x > 2 : throw new InvalidCastException();
         }
 
         @SITES@
@@ -73,6 +75,15 @@ internal static class WindowAllocationPrograms
         ("select-page-where", ["Select:x => x + 1", "Skip:2", "Take:5", "Where:x => x > 2"]),
         ("select-dead-skip-where", ["Select:x => x + 1", "Skip:0", "Where:x => x > 2"]),
         ("collapsed-where", ["Take:0", "Where:x => x > 2"]),
+        ("where-skip", ["Where:x => x > 2", "Skip:1"]),
+        ("where-take", ["Where:x => x > 2", "Take:3"]),
+        ("where-page", ["Where:x => x > 2", "Skip:1", "Take:3"]),
+        ("where-select-page", ["Where:x => x > 2", "Select:x => x + 1", "Skip:1", "Take:3"]),
+        ("where-page-where", ["Where:x => x > 2", "Skip:1", "Take:3", "Where:x => x > 3"]),
+        ("where-dead-skip", ["Where:x => x > 2", "Skip:0"]),
+        ("where-collapsed", ["Where:x => x > 2", "Take:0"]),
+        ("where-past-end", ["Where:x => x > 2", "Skip:50"]),
+        ("where-raising-page", ["Where:x => Data.Passes(x)", "Skip:1", "Take:3"]),
     ];
 
     // The terminal, its arguments and whether it returns a new collection.
@@ -128,6 +139,12 @@ internal static class WindowAllocationPrograms
                 Cost.Row("generic page select first answers", () => { Mapped(Data.List); return null; },
                     () => { Enumerable.First(Enumerable.Select(Enumerable.Take(
                         Enumerable.Skip(Data.List, 2), 5), x => x)); return null; });
+                Cost.Row("generic where page count answers", () => { Filtered(Data.Array); return null; },
+                    () => { Enumerable.Count(Enumerable.Take(Enumerable.Skip(
+                        Enumerable.Where(Data.Array, x => x > 2), 1), 3)); return null; });
+                Cost.Row("generic where page first answers", () => { Passed(Data.List); return null; },
+                    () => { Enumerable.First(Enumerable.Skip(
+                        Enumerable.Where(Data.List, x => x > 2), 1)); return null; });
             }
 
             private static int Count<T>(T[] a) => a.Skip(2).Take(5).Count();
@@ -139,6 +156,12 @@ internal static class WindowAllocationPrograms
             private static int Selected<T>(T[] a) => a.Select(x => x).Skip(2).Take(5).Count();
 
             private static T Mapped<T>(List<T> a) => a.Skip(2).Take(5).Select(x => x).First();
+
+            private static int Filtered<T>(T[] a) where T : IComparable<int> =>
+                a.Where(x => x.CompareTo(2) > 0).Skip(1).Take(3).Count();
+
+            private static T Passed<T>(List<T> a) where T : IComparable<int> =>
+                a.Where(x => x.CompareTo(2) > 0).Skip(1).First();
         }
         """;
 

@@ -69,6 +69,33 @@ internal static class OracleSpaces
             .. from prefix in Filtered(length)
                from last in Delegating
                select (OperatorKind[])[.. prefix, last],
+            .. SkipTaking(length),
+        ];
+    }
+
+    // The where states take a count; the skip-take over them takes a count and a Where, and the states that Where
+    // opens take Where and Select. The where-select over a skip-take first stands at four links.
+    private static IEnumerable<OperatorKind[]> SkipTaking(int length)
+    {
+        var wheres = Enumerable.Repeat(OperatorKind.Where, length).ToArray();
+        OperatorKind[][] sources = [wheres, [.. wheres[..^1], OperatorKind.Select]];
+        OperatorKind[][] parts = [wheres[..^1], [.. wheres[..^2], OperatorKind.Select]];
+        OperatorKind[] filtered = [.. wheres[..^2], OperatorKind.Skip, OperatorKind.Where];
+        OperatorKind[][] after = length < 4
+            ? [filtered]
+            : [filtered, [.. wheres[..^3], OperatorKind.Skip, OperatorKind.Where, OperatorKind.Select]];
+        return
+        [
+            .. from source in sources
+               from count in Counted
+               select (OperatorKind[])[.. source, count],
+            .. from part in parts
+               from count in Counted
+               from last in (OperatorKind[])[.. Counted, OperatorKind.Where]
+               select (OperatorKind[])[.. part, count, last],
+            .. from prefix in after
+               from last in Delegating
+               select (OperatorKind[])[.. prefix, last],
         ];
     }
 

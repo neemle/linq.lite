@@ -151,6 +151,10 @@ internal static class ListWalkPrograms
         // Where (W) over a window walks the window; after a dead Skip over a list select it is the list where.
         "KW", "TW", "KTW", "KWS", "KWW", "KSW", "KWSW", "KWSWS", "SKW", "STWS", "SKWSW", "SZW", "SNW", "SZWS",
         "SNWSW",
+
+        // Skip and Take over a where and a where-select walk the list through the source class of their answer.
+        "WK", "WT", "WKK", "WKT", "WTK", "WSK", "WST", "WZ", "WN", "WZZ", "WSZ", "WZW", "WSNW",
+        "WKW", "WTW", "WKWS", "WSKWS",
     ];
 
     // One Append (A) or Prepend (P) over the list. Its item is taken at the link, after the source is read, and changes

@@ -11,9 +11,10 @@ internal static class WrappedTerminal
     private const string Span = "span";
     private const string Root = "root";
 
-    public static IEnumerable<CsStatement> Count(ChainShape shape) => [Cs.Return(OneMore(Length(shape)))];
+    public static IEnumerable<CsStatement> Count(ChainShape shape, TerminalExit exit) =>
+        exit.Answer(OneMore(Length(shape)));
 
-    public static IEnumerable<CsStatement> ToList(ChainShape shape)
+    public static IEnumerable<CsStatement> ToList(ChainShape shape, TerminalExit exit)
     {
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var list = Cs.Id(shape.Accumulator);
@@ -31,7 +32,10 @@ internal static class WrappedTerminal
             yield return statement;
         }
 
-        yield return Cs.Return(list);
+        foreach (var statement in exit.Answer(list))
+        {
+            yield return statement;
+        }
     }
 
     private static CsStatement[] Filled(ChainShape shape)

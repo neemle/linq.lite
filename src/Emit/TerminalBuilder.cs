@@ -14,7 +14,8 @@ internal static class TerminalBuilder
     private const string Chain = "chain";
     private const string LevelName = "level";
 
-    private static readonly Dictionary<TerminalEmission, Func<ChainShape, IEnumerable<CsStatement>>> Bodies = new()
+    private static readonly Dictionary<TerminalEmission, Func<ChainShape, TerminalExit, IEnumerable<CsStatement>>>
+        Bodies = new()
     {
         { TerminalEmission.FusedCount, AccumulatingTerminal.Statements },
         { TerminalEmission.FusedSum, AccumulatingTerminal.Statements },
@@ -36,10 +37,10 @@ internal static class TerminalBuilder
         { TerminalEmission.FirstOrDefaultMatch, EarlyExitTerminal.Statements },
         { TerminalEmission.LastMatch, FullScanTerminal.Matching },
         { TerminalEmission.LastOrDefaultMatch, FullScanTerminal.Matching },
-        { TerminalEmission.SingleElement, FullScanTerminal.Single },
-        { TerminalEmission.SingleOrDefaultElement, FullScanTerminal.Single },
-        { TerminalEmission.SingleMatch, FullScanTerminal.Single },
-        { TerminalEmission.SingleOrDefaultMatch, FullScanTerminal.Single },
+        { TerminalEmission.SingleElement, FullScanTerminal.Matching },
+        { TerminalEmission.SingleOrDefaultElement, FullScanTerminal.Matching },
+        { TerminalEmission.SingleMatch, FullScanTerminal.Matching },
+        { TerminalEmission.SingleOrDefaultMatch, FullScanTerminal.Matching },
         { TerminalEmission.ElementAtIndexed, ElementAtTerminal.Closed },
         { TerminalEmission.ElementAtOrDefaultIndexed, ElementAtTerminal.Closed },
         { TerminalEmission.ElementAtCounted, ElementAtTerminal.Closed },
@@ -51,6 +52,8 @@ internal static class TerminalBuilder
         { TerminalEmission.FusedAggregate, FoldTerminal.Statements },
         { TerminalEmission.FusedAggregateSeed, FoldTerminal.Statements },
         { TerminalEmission.FusedAggregateSelector, FoldTerminal.Statements },
+        { TerminalEmission.SkipTakeLast, FullScanTerminal.Matching },
+        { TerminalEmission.SkipTakeLastOrDefault, FullScanTerminal.Matching },
         { TerminalEmission.WrappedCount, WrappedTerminal.Count },
         { TerminalEmission.WrappedSum, AccumulatingTerminal.Statements },
         { TerminalEmission.WrappedToList, WrappedTerminal.ToList },
@@ -152,7 +155,7 @@ internal static class TerminalBuilder
         }
 
         var source = NodeFactory.NullForgiving(Holder(shape, 1).Member(ChainShape.SourceFieldName));
-        yield return WindowTerminal.Source(shape, source);
+        yield return DeadSkip.Source(shape, source);
         foreach (var stage in shape.LoadedStages)
         {
             var held = Holder(shape, shape.HolderLevel(stage)).Member(shape.Field(stage));
@@ -167,11 +170,16 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in shape.WalksWindow ? WindowTerminal.Statements(shape, Body) : Body(shape))
+        foreach (var statement in Answered(shape))
         {
             yield return statement;
         }
     }
+
+    private static IEnumerable<CsStatement> Answered(ChainShape shape) =>
+        shape.WalksWindow ? WindowTerminal.Statements(shape, Body)
+        : shape.WalksSkipTake ? SkipTakeTerminal.Statements(shape, Body)
+        : Body(shape);
 
     private static IEnumerable<CsStatement> Released(ChainShape shape, CsExpression chain) =>
         shape.Level > 1
@@ -181,8 +189,11 @@ internal static class TerminalBuilder
     private static CsExpression Holder(ChainShape shape, int level) =>
         CarrierRelease.Holder(shape, Cs.Id(Chain), level, LevelName);
 
-    private static IEnumerable<CsStatement> Body(ChainShape shape) =>
-        shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
-            ? body(shape)
-            : AccumulatingTerminal.Statements(shape);
+    private static IEnumerable<CsStatement> Body(ChainShape shape)
+    {
+        var exit = TerminalExit.Of(shape);
+        return shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
+            ? body(shape, exit)
+            : AccumulatingTerminal.Statements(shape, exit);
+    }
 }

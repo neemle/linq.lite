@@ -22,7 +22,7 @@ internal static class WindowBounds
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        if (!shape.HasCounts)
+        if (!shape.HasCounts || shape.WalksSkipTake)
         {
             yield break;
         }
@@ -94,12 +94,18 @@ internal static class WindowBounds
             .Member(owner.Field(prior));
         var source = CarrierRelease.Holder(owner, chain, 1, "level").Member(ChainShape.SourceFieldName);
         var length = NodeFactory.NullForgiving(source).Member("Length");
-        foreach (var statement in Fold(shape, stage, Held, length))
+        var skipTake = shape.WalksSkipTake;
+        var folded = skipTake
+            ? SkipTakeBounds.Fold(shape, stage, Held)
+            : Fold(shape, stage, Held, length);
+        foreach (var statement in folded)
         {
             yield return statement;
         }
 
-        var held = Narrow(shape, stage, Cs.Id(argument), length);
+        var held = skipTake
+            ? SkipTakeBounds.Kept(shape, stage, argument)
+            : Narrow(shape, stage, Cs.Id(argument), length);
         yield return Cs.If(Cs.Unary(CsOperator.Not, held), Cs.Body(released));
     }
 

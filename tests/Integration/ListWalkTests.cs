@@ -29,12 +29,12 @@ public sealed class ListWalkTests
             from kind in kinds
             let fold = UnitTable.Fold(RootKind.List, ListWalkPrograms.Operators(chain), kind)
             where fold.Accepted
-            select (fold.State!.Kind, fold.State.Source?.Kind, kind);
+            select (fold.State!.Row, kind);
         var answered =
             from state in StatePaths.From(UnitTable.ListRoot).Keys
             from kind in kinds
             where state.Answer(kind) is not null
-            select (state.Kind, state.Source?.Kind, kind);
+            select (state.Row, kind);
 
         Assert.Equal(answered.Distinct().Order(), reached.Distinct().Order());
     }

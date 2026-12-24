@@ -16,7 +16,8 @@ internal static class ReleaseShapes
     public static bool OverInt(string terminal) => terminal is "Sum" or "Min" or "Max";
 
     public static IEnumerable<string> Sequences() =>
-        Spelled(Enumerable.Range(1, LongestChain), 'W', 'S').Concat(Windows()).Concat(Selected()).Concat(Filtered());
+        Spelled(Enumerable.Range(1, LongestChain), 'W', 'S').Concat(Windows()).Concat(Selected()).Concat(Filtered())
+            .Concat(SkipTaking());
 
     // The where after a window: every sequence up to three links that holds a count and a Where after it, then for
     // each further edge of its states the first sequence of four or five links that ends with it.
@@ -34,6 +35,14 @@ internal static class ReleaseShapes
         "TSK", "TST", "KKS", "KTS", "TKS", "TTS",
         "KKKS", "SSSK", "SSST", "SSKS", "SSKK", "SSKT",
         "KKKKS", "SSSSK", "SSSST", "SSSKS", "SSSKK", "SSSKT",
+    ];
+
+    // Skip and Take over the where states: every such sequence up to three links, then for each further edge of
+    // their states the first sequence of four or five links that ends with it.
+    private static IEnumerable<string> SkipTaking() =>
+    [
+        "WK", "WT", "WKK", "WKT", "WKW", "WTK", "WTT", "WTW", "WSK", "WST", "WWK", "WWT",
+        "WSKK", "WSKT", "WSKW", "WSTK", "WSTT", "WSTW", "WKWW", "WKWS", "WKWSS", "WKWSW",
     ];
 
     // Every sequence of Skip (K) and Take (T) up to three links, then for each of their edges the first sequence of

@@ -20,6 +20,8 @@ public sealed class UnitState
 
     public UnitState? Window => Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect ? this : Source?.Window;
 
+    public UnitState? SkipTake => Kind is UnitKind.IEnumerableSkipTake ? this : Source?.SkipTake;
+
     public string Name => Head
         + (Source is null ? string.Empty : "[" + Source.Name + "]");
 

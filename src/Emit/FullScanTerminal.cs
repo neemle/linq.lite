@@ -9,16 +9,13 @@ internal static class FullScanTerminal
     private const string Found = "found";
     private const string Kept = "kept";
 
-    public static IEnumerable<CsStatement> Closed(ChainShape shape) =>
-        Statements(shape, shape.Cut, LastExit.Closed(shape));
+    public static IEnumerable<CsStatement> Closed(ChainShape shape, TerminalExit exit) =>
+        Statements(shape, shape.Cut, exit);
 
-    public static IEnumerable<CsStatement> Matching(ChainShape shape) =>
-        Statements(shape, shape.Stages, LastExit.Closed(shape));
+    public static IEnumerable<CsStatement> Matching(ChainShape shape, TerminalExit exit) =>
+        Statements(shape, shape.Stages, exit);
 
-    public static IEnumerable<CsStatement> Single(ChainShape shape) =>
-        Statements(shape, shape.Stages, LastExit.Only(shape));
-
-    public static IEnumerable<CsStatement> Statements(ChainShape shape, int cut, LastExit exit)
+    private static IEnumerable<CsStatement> Statements(ChainShape shape, int cut, TerminalExit exit)
     {
         yield return Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false));
         yield return Cs.Local(shape.Element(cut), Kept, NodeFactory.NullForgiving(NodeFactory.Default()));

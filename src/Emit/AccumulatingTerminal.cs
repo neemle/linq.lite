@@ -6,7 +6,7 @@ namespace LinqLite.Emit;
 
 internal static class AccumulatingTerminal
 {
-    public static IEnumerable<CsStatement> Statements(ChainShape shape)
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
         var accumulator = Cs.Id(shape.Accumulator);
         yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(0));
@@ -18,7 +18,10 @@ internal static class AccumulatingTerminal
             }
         }
 
-        yield return Cs.Return(accumulator);
+        foreach (var statement in exit.Answer(accumulator))
+        {
+            yield return statement;
+        }
     }
 
     private static IEnumerable<CsStatement> Walked(ChainShape shape)

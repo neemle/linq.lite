@@ -1,6 +1,6 @@
 namespace LinqLite.Emit;
 
-// Neither window class overrides Where: the reference's enumerable where iterators, which answer by enumeration.
+// No window or skip-take class overrides Where: the enumerable where iterators, which answer by enumeration.
 internal sealed class EnumerableWhereRule : IUnitRule
 {
     public string? ReferenceClass(UnitState state) => state.Kind == UnitKind.IEnumerableWhere
@@ -18,8 +18,6 @@ internal sealed class EnumerableWhereRule : IUnitRule
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) =>
         UnitRows.Enumerated.TryGetValue(terminal, out var emission)
-            ? EmissionWalks.Cell(
-                emission,
-                state.Window!.Source!.Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.LiveIndex)
+            ? EmissionWalks.Cell(emission, state.Source!.Walk(TerminalKind.Sum))
             : null;
 }

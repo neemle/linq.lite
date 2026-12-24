@@ -12,7 +12,7 @@ internal sealed class FlatRule : IUnitRule
     public UnitEdge? Next(UnitState state, OperatorKind op) =>
         Rows[state.Kind].Transitions.TryGetValue(op, out var next) ? new UnitEdge(UnitTable.Of(next))
         : state.ReferenceClass is null ? Structural(state, op)
-        : Selected(state.Kind, op);
+        : Partitioned(state.Kind, op);
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) =>
         Rows[state.Kind].Answers.TryGetValue(terminal, out var answer) ? answer : null;
@@ -27,11 +27,24 @@ internal sealed class FlatRule : IUnitRule
         _ => null,
     };
 
-    private static UnitEdge? Selected(UnitKind select, OperatorKind op) => (select, op) switch
+    private static UnitEdge? Partitioned(UnitKind source, OperatorKind op) => (source, op) switch
     {
         (UnitKind.ArraySelect, OperatorKind.Skip or OperatorKind.Take) => Window(UnitTable.ArrayRoot, true, true),
-        (UnitKind.ListSelect, OperatorKind.Skip) => Window(UnitTable.ListRoot, false, true),
+        (UnitKind.ListSelect, OperatorKind.Skip) => Window(UnitTable.ListRoot, false, true) with
+        {
+            SplitsAnswers = true,
+        },
         (UnitKind.ListSelect, OperatorKind.Take) => Window(UnitTable.ListRoot, true, false),
+        _ => Filtered(source) ? SkipTaken(UnitTable.Of(source), op) : null,
+    };
+
+    private static bool Filtered(UnitKind kind) => kind
+        is UnitKind.ArrayWhere or UnitKind.ListWhere or UnitKind.ArrayWhereSelect or UnitKind.ListWhereSelect;
+
+    private static UnitEdge? SkipTaken(UnitState source, OperatorKind op) => op switch
+    {
+        OperatorKind.Skip => new UnitEdge(UnitTable.SkipTakeOver(source, false), false, true, true),
+        OperatorKind.Take => new UnitEdge(UnitTable.SkipTakeOver(source, true), true),
         _ => null,
     };
 

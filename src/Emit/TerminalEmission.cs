@@ -52,4 +52,12 @@ public enum TerminalEmission
     WrappedCount,
     WrappedSum,
     WrappedToList,
+    SkipTakeCount,
+    SkipTakeAny,
+    SkipTakeFirst,
+    SkipTakeFirstOrDefault,
+    SkipTakeElementAt,
+    SkipTakeElementAtOrDefault,
+    SkipTakeLast,
+    SkipTakeLastOrDefault,
 }

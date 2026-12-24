@@ -2,8 +2,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// The states the Table space takes one row for: the flat states, the two windows over each bare root, one state for
-// each rule row of the where states over them, and the appending and the prepending wrapper over each root.
+// One state per row of the Table space: flat, windows, skip-takes, the where states over both, and the wrappers.
 internal static class TableStates
 {
     public static IReadOnlyList<UnitState> All { get; } =
@@ -19,6 +18,12 @@ internal static class TableStates
         .. Filtered(UnitTable.ListSelect.Next(OperatorKind.Skip)!),
         .. Nested(UnitTable.ArrayRoot.Next(OperatorKind.Skip)!),
         .. Nested(UnitTable.ListRoot.Next(OperatorKind.Skip)!),
+        .. SkipTakes(UnitTable.ArrayWhere),
+        .. SkipTakes(UnitTable.ListWhere),
+        .. SkipTakes(UnitTable.ArrayWhereSelect),
+        .. SkipTakes(UnitTable.ListWhereSelect),
+        .. Filtered(UnitTable.ArrayWhere.Next(OperatorKind.Skip)!),
+        .. Filtered(UnitTable.ListWhere.Next(OperatorKind.Skip)!),
         .. Wrappers(UnitTable.ArrayRoot),
         .. Wrappers(UnitTable.ListRoot),
     ];
@@ -30,13 +35,14 @@ internal static class TableStates
     private static UnitState[] Wrappers(UnitState root) =>
         [root.Next(OperatorKind.Append)!, root.Next(OperatorKind.Prepend)!];
 
-    // The where and the where-select over one window.
+    private static UnitState[] SkipTakes(UnitState source) =>
+        [source.Next(OperatorKind.Skip)!, source.Next(OperatorKind.Take)!];
+
     private static UnitState[] Filtered(UnitState window)
     {
         var where = window.Next(OperatorKind.Where)!;
         return [where, where.Next(OperatorKind.Select)!];
     }
 
-    // The where and the where-select over a where-select over a window: one row each per root, whatever the window.
     private static UnitState[] Nested(UnitState window) => Filtered(Filtered(window)[1]);
 }

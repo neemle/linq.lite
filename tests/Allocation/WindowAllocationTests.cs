@@ -24,7 +24,7 @@ public sealed class WindowAllocationTests
         var rows = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split('|'))
             .ToArray();
-        var expected = (2 * WindowAllocationPrograms.Chains.Length * WindowAllocationPrograms.Terminals.Length) + 5;
+        var expected = (2 * WindowAllocationPrograms.Chains.Length * WindowAllocationPrograms.Terminals.Length) + 7;
         Assert.Equal(expected, rows.Length);
         Assert.All(rows, row => Assert.Equal(row[4], row[3]));
         AssertNone(rows.Where(row => Bytes(row[1]) > Bytes(row[2])));

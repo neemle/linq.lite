@@ -103,6 +103,20 @@ public static class EmissionRequirements
         { TerminalEmission.WrappedCount, EmissionRequirement.IntResult },
         { TerminalEmission.WrappedSum, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
         { TerminalEmission.WrappedToList, EmissionRequirement.None },
+        { TerminalEmission.SkipTakeCount, EmissionRequirement.IntResult },
+        { TerminalEmission.SkipTakeAny, EmissionRequirement.BoolResult },
+        { TerminalEmission.SkipTakeFirst, EmissionRequirement.LastElementResult },
+        { TerminalEmission.SkipTakeFirstOrDefault, EmissionRequirement.NullableLastElementResult },
+        {
+            TerminalEmission.SkipTakeElementAt,
+            EmissionRequirement.IndexArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.SkipTakeElementAtOrDefault,
+            EmissionRequirement.IndexArgument | EmissionRequirement.NullableLastElementResult
+        },
+        { TerminalEmission.SkipTakeLast, EmissionRequirement.LastElementResult },
+        { TerminalEmission.SkipTakeLastOrDefault, EmissionRequirement.NullableLastElementResult },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =
