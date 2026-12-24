@@ -32,7 +32,7 @@ internal static class InterfaceCall
         var type = TerminalInterface.Called(shape);
         if (shape.TakesReturned)
         {
-            var carried = ForeignList.Carried(source, type, Fused, StandDown.Returned(shape));
+            var carried = ForeignList.Carried(source, type, Fused, EmptyArray.Uncarried(shape));
             return [.. carried, .. Answered(shape, Cs.Id(Fused))];
         }
 

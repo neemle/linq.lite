@@ -169,7 +169,7 @@ internal static class SteppedForm
         var stepped = Cs.Id(Stepped);
         if (shape.TakesReturned)
         {
-            foreach (var statement in ForeignList.Carried(source, type, Stepped, StandDown.Returned(shape)))
+            foreach (var statement in ForeignList.Carried(source, type, Stepped, EmptyArray.Uncarried(shape)))
             {
                 yield return statement;
             }
