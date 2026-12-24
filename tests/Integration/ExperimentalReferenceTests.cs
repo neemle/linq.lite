@@ -30,7 +30,7 @@ public sealed class ExperimentalReferenceTests
     [Theory]
     [InlineData("assembly")]
     [InlineData("module")]
-    public void AChainOverATypeOfAnExperimentalReferenceStaysOnSystemLinq(string target)
+    public void AChainOverATypeOfAnExperimentalReferenceIsIntercepted(string target)
     {
         var directory = Directory.CreateTempSubdirectory("linqlite-library-").FullName;
         try
@@ -49,7 +49,7 @@ public sealed class ExperimentalReferenceTests
             Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
             Assert.Equal(["1", "2"], result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
             var interceptors = result.GeneratedFiles.Sum(text => text.Split("[InterceptsLocation(").Length - 1);
-            Assert.Equal(2, interceptors);
+            Assert.Equal(4, interceptors);
         }
         finally
         {

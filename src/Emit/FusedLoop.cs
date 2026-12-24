@@ -110,7 +110,7 @@ internal static class FusedLoop
 
     // foreach puts a try around the List<T> enumerator, and then the runtime cannot jump into the result selector.
     private static bool EndsInTheSelector(ChainShape shape) =>
-        shape.OwnFrame
+        shape.IsTheSitesOwn
         && TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Selected
         && shape.Plan.Root == RootKind.List
         && !shape.IteratesSpan;

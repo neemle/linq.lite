@@ -44,6 +44,7 @@ internal sealed class SizeOptMode
         }
 
         if (shape.Plan.Root is not (RootKind.Array or RootKind.List)
+            || shape.NamesItsCarrier
             || Unread(shape.Plan)
             || new SizeOptGrowth(shape.Plan).Grown() is not { } tree)
         {

@@ -53,6 +53,7 @@ public sealed class AggregateRefusalTests
 
     [Theory]
     [InlineData("a.Select(x => x).Skip(1).Aggregate(seed, (t, x) => x)")]
+    [InlineData("a.Select(x => x).Skip(1).Aggregate(new { N = 0 }, (t, x) => new { N = t.N + 1 }).N")]
     [InlineData("a.Skip(1).Select(x => x).Aggregate(0, (n, x) => n + 1, n => default(T))")]
     [InlineData("l.Select(x => x).Take(2).Aggregate(new List<T>(), (all, x) => { all.Add(x); return all; }).Count")]
     public void ASeededFormOverAnAccumulatorOfATypeParameterBehindASelectAndAWindowStaysOnSystemLinq(
@@ -78,6 +79,9 @@ public sealed class AggregateRefusalTests
         + ".Count")]
     [InlineData("l.Select(x => x).Where(x => true).Aggregate((seed, 0), (t, x) => (x, t.Item2 + 1)).Item2")]
     [InlineData("a.Select(x => x).Aggregate((t, x) => x)")]
+    [InlineData("a.Select(x => x).Aggregate(new { N = 0 }, (t, x) => new { N = t.N + 1 }).N")]
+    [InlineData("l.Where(x => true).Select(x => x).Aggregate(0, (n, x) => n + 1, n => new { n }).n")]
+    [InlineData("l.Select(x => x).Aggregate(new { N = 0 }, (t, x) => new { N = t.N + 1 }, t => new { t }).t.N")]
     [InlineData("a.Select(x => x).Aggregate(\"\", (t, x) => t + x)")]
     [InlineData("l.Where(x => true).Aggregate(new List<T>(), (all, x) => { all.Add(x); return all; }).Count")]
     public void EveryOtherFormAtAGenericSiteIsInterceptedAndAnswersAsSystemLinq(string statement)
@@ -91,15 +95,6 @@ public sealed class AggregateRefusalTests
     }
 
     [Theory]
-    [InlineData("a.Where(x => x > 0).Aggregate(new { Sum = 0 }, (t, x) => new { Sum = t.Sum + x }).Sum",
-        "TypeNotNameable")]
-    [InlineData("a.Where(x => x > 0).Aggregate(0, (t, x) => t + x, t => new { t }).t", "TypeNotNameable")]
-    [InlineData("a.Skip(1).Aggregate(new { Sum = 0 }, (t, x) => new { Sum = t.Sum + x }).Sum", "TypeNotNameable")]
-    [InlineData("a.Select(x => x).Take(2).Aggregate(0, (t, x) => t + x, t => new { t }).t", "TypeNotNameable")]
-    [InlineData("a.Where(x => x > 0).Skip(1).Aggregate(new { Sum = 0 }, (t, x) => new { Sum = t.Sum + x }).Sum",
-        "TypeNotNameable")]
-    [InlineData("a.Where(x => x > 0).Skip(1).Select(x => x).Aggregate(0, (t, x) => t + x, t => new { t }).t",
-        "TypeNotNameable")]
     [InlineData("a.Aggregate((t, x) => t + x)", "LinkOutsideUnitTable")]
     [InlineData("a.Select(x => \"s\" + x).Aggregate<object>((t, x) => x)", "LinkOutsideUnitTable")]
     public void AFormOrTypeTheGeneratorCannotWriteStaysOnSystemLinqAndSaysWhy(string expression, string reason)
@@ -115,14 +110,27 @@ public sealed class AggregateRefusalTests
     }
 
     [Theory]
+    [InlineData("a.Where(x => x > 0).Aggregate(new { Sum = 0 }, (t, x) => new { Sum = t.Sum + x }).Sum")]
+    [InlineData("a.Where(x => x > 0).Aggregate(0, (t, x) => t + x, t => new { t }).t")]
+    [InlineData("a.Skip(1).Aggregate(new { Sum = 0 }, (t, x) => new { Sum = t.Sum + x }, t => new { t }).t.Sum")]
+    [InlineData("a.Where(x => x > 0).Aggregate<int, dynamic>(0, (t, x) => t)")]
+    public void AnAccumulatorOrResultTheFileCannotWriteIsInterceptedAndAnswersAsSystemLinq(string expression)
+    {
+        var source = Header + "var a = new[] { 1, 2, 3 };\nConsole.WriteLine(" + expression + ");\n";
+
+        var chain = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
+
+        Assert.Equal(ReportDescriptors.InterceptedId, chain.Id);
+        Parity.Intercepted(source);
+    }
+
+    [Theory]
     [InlineData("a.Where(x => x > 0).Aggregate(new Outer<int>.Inner(), (t, x) => t)", "TypeTextNotSupported", Nested)]
     [InlineData("a.Where(x => x > 0).Aggregate(new List<Outer<int>.Inner>(), (t, x) => t)", "TypeTextNotSupported",
         Nested)]
     [InlineData("a.Where(x => x > 0).Aggregate(Outer<int>.Kind.First, (t, x) => t)", "TypeTextNotSupported", Nested)]
     [InlineData("a.Where(x => x > 0).Aggregate(new @event(), (t, x) => t)", "TypeTextNotSupported", Keyword)]
     [InlineData("a.Where(x => x > 0).Aggregate((@class: 0, Other: 1), (t, x) => t)", "TypeTextNotSupported", "")]
-    [InlineData("Holder.Run(a)", "TypeNotNameable", Hidden)]
-    [InlineData("a.Where(x => x > 0).Aggregate<int, dynamic>(0, (t, x) => t)", "TypeNotNameable", "")]
     [InlineData("a.Select(x => \"s\").Aggregate(\"\", (Func<string, object, string>)((t, x) => t))",
         "LinkOutsideUnitTable", "")]
     public void AnAccumulatorOrSourceTypeThatCannotBeWrittenIsReportedWithItsReason(
@@ -140,7 +148,15 @@ public sealed class AggregateRefusalTests
     }
 
     [Fact]
-    public void AnObsoleteAccumulatorThatTheCarrierWouldNameAtAGenericSiteStaysOnSystemLinq()
+    public void AnAccumulatorOfAPrivateTypeIsInterceptedAndAnswersAsSystemLinq()
+    {
+        var source = Header + "Console.WriteLine(Holder.Run(new[] { 1, 2, 3 }));\n" + Hidden;
+
+        Assert.Equal(2, Parity.InterceptorCount(Parity.Intercepted(source)));
+    }
+
+    [Fact]
+    public void AnObsoleteAccumulatorAtAGenericSiteIsNotWrittenAndIsIntercepted()
     {
         var source = Header + """
             #pragma warning disable CS0618
@@ -162,9 +178,8 @@ public sealed class AggregateRefusalTests
 
         var chain = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
 
-        Assert.Equal(ReportDescriptors.RefusedId, chain.Id);
-        Assert.Equal("TypeNotNameable", chain.Reason);
-        Parity.Untouched(source);
+        Assert.Equal(ReportDescriptors.InterceptedId, chain.Id);
+        Assert.Equal(2, Parity.InterceptorCount(Parity.Intercepted(source)));
     }
 
     [Fact]

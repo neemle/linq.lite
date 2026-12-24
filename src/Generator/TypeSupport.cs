@@ -14,19 +14,29 @@ internal static class TypeSupport
 
     private const string PlatformDeprecated = "Windows.Foundation.Metadata.DeprecatedAttribute";
 
-    public static bool CanBeWritten(IReadOnlyList<ITypeSymbol> types, bool generic, Compilation compilation) =>
-        types.All(type => CanBeNamed(type, compilation))
-        && (generic || !types.Any(type => NamesDiagnosed(type, compilation)));
+    public static bool AreBound(IEnumerable<ITypeSymbol> types) => types.All(IsBound);
 
-    private static bool NamesDiagnosed(ITypeSymbol type, Compilation compilation) => type switch
-    {
-        IArrayTypeSymbol array => NamesDiagnosed(array.ElementType, compilation),
-        INamedTypeSymbol named => named.GetAttributes().Any(IsDiagnosing)
+    public static bool IsCarried(ITypeSymbol type, Compilation compilation) =>
+        IsLost(type, compilation) || IsDiagnosed(type, compilation);
+
+    // A type no name of the generated file reaches; a diagnosed one is reached, but the compiler reports the name.
+    public static bool IsLost(ITypeSymbol type, Compilation compilation) =>
+        type is IDynamicTypeSymbol || (type is INamedTypeSymbol { TypeKind: not TypeKind.Error } named
+            && (named.IsAnonymousType || !IsFound(named, compilation)));
+
+    private static bool IsDiagnosed(ITypeSymbol type, Compilation compilation) =>
+        type is INamedTypeSymbol { TypeKind: not TypeKind.Error } named
+        && (named.GetAttributes().Any(IsDiagnosing)
             || FromExperimentalAssembly(named, compilation)
-            || named.TypeArguments.Any(argument => NamesDiagnosed(argument, compilation))
-            || (named.ContainingType is not null && NamesDiagnosed(named.ContainingType, compilation)),
-        _ => false,
-    };
+            || (named.ContainingType is not null && NamesDiagnosed(named.ContainingType, compilation)));
+
+    private static bool NamesDiagnosed(ITypeSymbol type, Compilation compilation) =>
+        IsDiagnosed(type, compilation) || type switch
+        {
+            IArrayTypeSymbol array => NamesDiagnosed(array.ElementType, compilation),
+            INamedTypeSymbol named => named.TypeArguments.Any(argument => NamesDiagnosed(argument, compilation)),
+            _ => false,
+        };
 
     private static bool FromExperimentalAssembly(INamedTypeSymbol type, Compilation compilation) =>
         !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly)
@@ -41,23 +51,32 @@ internal static class TypeSupport
     private static bool Is(AttributeData attribute, string name) =>
         attribute.AttributeClass?.ToDisplayString() == name;
 
-    private static bool CanBeNamed(ITypeSymbol type, Compilation compilation) => type switch
+    private static bool IsBound(ITypeSymbol type) => type switch
     {
-        IArrayTypeSymbol array => CanBeNamed(array.ElementType, compilation),
-        ITypeParameterSymbol => true,
-        INamedTypeSymbol named => CanNamedBeNamed(named, compilation),
+        IArrayTypeSymbol array => IsBound(array.ElementType),
+        ITypeParameterSymbol or IDynamicTypeSymbol => true,
+        INamedTypeSymbol { IsAnonymousType: true } anonymous =>
+            anonymous.GetMembers().OfType<IPropertySymbol>().All(property => IsBound(property.Type)),
+        INamedTypeSymbol named => named.TypeKind != TypeKind.Error
+            && named.TypeArguments.All(IsBound)
+            && (named.ContainingType is null || IsBound(named.ContainingType)),
         _ => false,
     };
 
-    private static bool CanNamedBeNamed(INamedTypeSymbol named, Compilation compilation) =>
-        !named.IsAnonymousType
-        && !named.IsFileLocal
-        && named.TypeKind is not (TypeKind.Error or TypeKind.Dynamic)
+    private static bool IsFound(INamedTypeSymbol named, Compilation compilation) =>
+        !named.IsFileLocal
         && compilation.IsSymbolAccessibleWithin(named.OriginalDefinition, compilation.Assembly)
-        && named.TypeArguments.All(argument => CanBeNamed(argument, compilation))
         && (named.ContainingType is null
             ? IsFoundByFullName(named, compilation)
-            : CanBeNamed(named.ContainingType, compilation));
+            : IsSpelled(named.ContainingType, compilation));
+
+    private static bool IsSpelled(ITypeSymbol type, Compilation compilation) =>
+        !IsLost(type, compilation) && type switch
+        {
+            IArrayTypeSymbol array => IsSpelled(array.ElementType, compilation),
+            INamedTypeSymbol named => named.TypeArguments.All(argument => IsSpelled(argument, compilation)),
+            _ => true,
+        };
 
     private static bool IsFoundByFullName(INamedTypeSymbol named, Compilation compilation) =>
         TypeFormat.IsKeyword(named)

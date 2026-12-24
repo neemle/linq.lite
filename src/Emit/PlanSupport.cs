@@ -30,6 +30,11 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.TypeTextNotSupported, text.Value);
         }
 
+        if (GenericLayout.HidesACarriedType(plan))
+        {
+            return FoldResult.Refuse(RefusalReason.TypeNotNameable, Root);
+        }
+
         if (!IsEmitted(fold.State!, plan))
         {
             return FoldResult.Refuse(RefusalReason.TerminalNotEmitted, plan.Stages.Length);
@@ -58,7 +63,9 @@ internal static class PlanSupport
     }
 
     private static bool IsEmitted(UnitState state, ChainPlan plan) =>
-        state.Answer(plan.Terminal.Kind) is { } emission && EmissionRequirements.Met(emission, plan);
+        state.Answer(plan.Terminal.Kind) is { } emission && EmissionRequirements.Met(emission, plan)
+        && !(state.IsWrapper && plan.TypeParameters.Length > 0
+            && plan.Terminal.Kind is not (TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList));
 
     private static bool ArgumentsUnderstood(ChainPlan plan) =>
         plan.Terminal.Arguments.All(argument => TypeText.IsUnderstood(argument.TypeText));

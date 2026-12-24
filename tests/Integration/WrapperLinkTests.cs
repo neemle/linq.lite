@@ -193,7 +193,7 @@ public sealed class WrapperLinkTests
         AssertRefused(chain, text, link);
 
     [Fact]
-    public void AGenericSiteIsRefusedAtTheNewLink()
+    public void AGenericSiteIsRefusedAtTheLinkBehindTheNewOne()
     {
         const string Generic = "\nstatic class G\n{\n"
             + "    public static int Run<T>(T[] items, T item) => items.Append(item).Concat(items).Count();\n}\n";
@@ -201,7 +201,7 @@ public sealed class WrapperLinkTests
 
         var entry = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
 
-        Assert.Equal(("LinkOutsideUnitTable", "Append"), (entry.Reason, entry.Link));
+        Assert.Equal(("LinkOutsideUnitTable", "Concat"), (entry.Reason, entry.Link));
         Parity.Untouched(source);
     }
 
@@ -329,7 +329,7 @@ public sealed class WrapperLinkTests
             .First(call => call.ToString().StartsWith(chain, StringComparison.Ordinal));
         var walk = ChainWalk.Of(model, end, cancellation);
         var root = PlanRoot.Of(model.GetTypeInfo(walk.Root, cancellation).Type, compilation)!;
-        var types = new List<ITypeSymbol> { root.Element };
+        var types = new PlanTypes(compilation, root.Element);
         var stages = ImmutableArray.CreateBuilder<Stage>();
         PlanAttempt? stopped = null;
         for (var index = 0; stopped is null && index < walk.Links.Length - 1; index++)

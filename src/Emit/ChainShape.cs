@@ -34,6 +34,8 @@ internal sealed class ChainShape
     private int[] _dropped = [];
     private bool _keepsRoot;
 
+    private ChainShape? _terminal;
+
     public ChainShape(ChainPlan plan)
     {
         Plan = plan;
@@ -192,6 +194,23 @@ internal sealed class ChainShape
         return copy;
     }
 
+    public ChainShape NamedAtTheTerminal(ChainPlan plan, IReadOnlyList<string> arguments)
+    {
+        var named = new List<ChainShape>();
+        foreach (var carrier in Objects)
+        {
+            var copy = (ChainShape)carrier.MemberwiseClone();
+            copy.Plan = plan;
+            copy.Arguments = [.. arguments.Take(carrier.Parameters.Count)];
+            copy.Carriers = named;
+            named.Add(copy);
+        }
+
+        var shape = (ChainShape)MemberwiseClone();
+        shape._terminal = named[^1];
+        return shape;
+    }
+
     public ChainShape Source() => Without(Groups[^1].Links);
 
     internal PartitionGroup GroupOf(int stage) => Groups.First(group => group.Links.Contains(stage));
@@ -256,6 +275,12 @@ internal sealed class ChainShape
 
     public IReadOnlyList<string> Parameters { get; init; } = [];
 
+    public IReadOnlyList<string>? Arguments { get; private set; }
+
+    public ChainShape AtTheTerminal => _terminal ?? this;
+
+    public bool NamesItsCarrier => Arguments is not null || _terminal is not null;
+
     public IReadOnlyList<string>? Implemented { get; init; }
 
     public IReadOnlyList<string>? Signatures { get; init; }
@@ -289,7 +314,7 @@ internal sealed class ChainShape
 
     public ChainShape? Next { get; init; }
 
-    public IReadOnlyList<ChainShape> Carriers { get; init; } = [];
+    public IReadOnlyList<ChainShape> Carriers { get; set; } = [];
 
     public int FirstStage { get; init; }
 
@@ -350,7 +375,7 @@ internal sealed class ChainShape
     public CsType Delegate(int stage) => TypeText.Parse(Plan.Stages[stage].ArgumentType);
 
     public CsType SignatureDelegate(int stage) =>
-        Signatures is null || Counted(stage) ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
+        Signatures is null || !IsDelegate(stage) ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
 
     public CsType SignatureArgument(int stage) =>
         IsSequence(stage) ? SignatureSequence(stage) : SignatureDelegate(stage);
@@ -378,12 +403,10 @@ internal sealed class ChainShape
         ? Cs.Generic("global::System.Collections.Generic.IList", Element(0))
         : Root;
 
-    public CsType Carrier => IsGeneric
-        ? Cs.Generic(ClassName, [.. Parameters.Select(Cs.TypeParameter)])
-        : Cs.Type(ClassName);
+    public CsType Carrier => IsGeneric ? Cs.Generic(ClassName, [.. CarrierArguments]) : Cs.Type(ClassName);
 
     public CsExpression CarrierQualifier => IsGeneric
-        ? NodeFactory.GenericName(ClassName, Parameters.Select(Cs.TypeParameter))
+        ? NodeFactory.GenericName(ClassName, CarrierArguments)
         : Cs.Id(ClassName);
 
     public CsExpression TakeSlot => PerSite ? CarrierQualifier.Member(SlotStripes.Take).Call() : Cs.Id(SlotName);
@@ -402,6 +425,8 @@ internal sealed class ChainShape
     private bool FillsAWhole => Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
         && Cut == 0
         && !Wraps;
+
+    public bool IsTheSitesOwn => OwnFrame || Arguments is not null;
 
     public IEnumerable<string> DistinctElementTexts =>
         Enumerable.Range(1, TerminalIndex).Select(ElementText).DistinctBy(TypeText.RunTimeType);
@@ -434,6 +459,9 @@ internal sealed class ChainShape
 
     private UnitState? Folded() =>
         StateAt(Plan.Stages.Length) is { } state && state.Answer(Plan.Terminal.Kind) is not null ? state : null;
+
+    private IEnumerable<CsType> CarrierArguments =>
+        Arguments?.Select(TypeText.Parse) ?? Parameters.Select(Cs.TypeParameter);
 
     private FormSignature TerminalSignature => FormSignatures.Of(TerminalForms.Argument(Plan.Terminal.Kind));
 

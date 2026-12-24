@@ -308,12 +308,24 @@ public sealed class WrapperUnitTests
         Console.WriteLine(G.Open(new List<string> { "a" }, "b"));
         Console.WriteLine(G.Closed<string>(new[] { 1 }));
         Console.WriteLine(new G<int>().Run(new[] { 1 }, 2));
+        Console.WriteLine(G.Open(new Grown<string> { "a" }, "b"));
+        Console.WriteLine(string.Join(",", G.Listed(new Grown<int> { 1 }, 2)));
+        Console.WriteLine(string.Join(",", G.Listed(new List<int> { 1 }, 2)));
+        Console.WriteLine(string.Join(",", G.Listed<string?>(new[] { "a" }, null)));
+
+        class Grown<T> : List<T>
+        {
+        }
 
         static class G
         {
             public static int Open<T>(T[] items, T item) => items.Append(item).Count();
 
             public static int Open<T>(List<T> items, T item) => items.Prepend(item).ToList().Count;
+
+            public static List<T> Listed<T>(List<T> items, T item) => items.Append(item).ToList();
+
+            public static List<T> Listed<T>(T[] items, T item) => items.Append(item).ToList();
 
             public static int Closed<T>(int[] items) => items.Append(2).Sum();
         }
@@ -353,7 +365,7 @@ public sealed class WrapperUnitTests
     }
 
     [Fact]
-    public void AGenericSiteIsRefusedAtTheItemLinkAndAClosedChainInAGenericMethodIsIntercepted()
+    public void AGenericSiteAndAClosedChainInAGenericMethodAreIntercepted()
     {
         Parity.Intercepted(Generic);
 
@@ -362,10 +374,12 @@ public sealed class WrapperUnitTests
 
         Assert.Equal(
             [
-                "Append.Count:LinkOutsideUnitTable:Append",
+                "Append.Count::",
                 "Append.Sum::",
-                "Prepend.Count:LinkOutsideUnitTable:Prepend",
-                "Prepend.ToList:LinkOutsideUnitTable:Prepend",
+                "Append.ToList::",
+                "Append.ToList::",
+                "Prepend.Count::",
+                "Prepend.ToList::",
             ],
             chains.Order(StringComparer.Ordinal));
     }

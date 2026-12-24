@@ -177,8 +177,9 @@ public static class Emitter
             type = StageBuilder.AddTo(type, shape, stage);
         }
 
-        type = TerminalBuilder.AddTo(type, shape);
-        type = shape.SizeOptimised.Terminal is { } compact ? TerminalBuilder.AddTo(type, compact) : type;
+        var terminal = shape.AtTheTerminal;
+        type = TerminalBuilder.AddTo(type, terminal);
+        type = terminal.SizeOptimised.Terminal is { } compact ? TerminalBuilder.AddTo(type, compact) : type;
         return type.End().Build().Types[0];
     }
 }

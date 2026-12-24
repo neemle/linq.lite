@@ -37,10 +37,10 @@ public sealed class ElementNameShadowTests
     [InlineData(Encodings, "namespace System.Text.Encoding { public class Marker { } }")]
     [InlineData(Times, "namespace System { public struct DateTime { } }")]
     [InlineData(Times, "namespace System.DateTime { public class Marker { } }")]
-    public void AnElementTypeWhoseFullNameIsTakenStaysOnSystemLinq(string program, string declaration)
+    public void AnElementTypeWhoseFullNameIsTakenIsCarriedOrStaysOnSystemLinq(string program, string declaration)
     {
-        AssertRefused(program + declaration);
-        AssertRefused(program, Harness.Library(declaration));
+        AssertNeverWritten(program + declaration);
+        AssertNeverWritten(program, Harness.Library(declaration));
     }
 
     [Theory]
@@ -67,12 +67,14 @@ public sealed class ElementNameShadowTests
         Assert.Empty(Harness.Build(Encodings, generatorsOn: true, library));
     }
 
-    private static void AssertRefused(string source, params MetadataReference[] libraries)
+    private static void AssertNeverWritten(string source, params MetadataReference[] libraries)
     {
         var sites = Sites(source, libraries);
 
-        Assert.NotEmpty(sites);
-        Assert.All(sites, d => Assert.Equal("TypeNotNameable", d.Properties[ReportDescriptors.ReasonProperty]));
+        Assert.Contains(sites, d => d.Id == ReportDescriptors.InterceptedId);
+        Assert.All(
+            sites.Where(d => d.Id != ReportDescriptors.InterceptedId),
+            d => Assert.Equal("TypeNotNameable", d.Properties[ReportDescriptors.ReasonProperty]));
         Assert.Empty(Harness.Build(source, generatorsOn: false, libraries));
         Assert.Empty(Harness.Build(source, generatorsOn: true, libraries));
     }
