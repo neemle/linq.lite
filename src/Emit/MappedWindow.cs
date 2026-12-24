@@ -55,12 +55,15 @@ internal static class MappedWindow
         var list = Cs.Id(shape.Accumulator);
         var count = Cs.Id(Counted);
         yield return Cs.Local(type, shape.Accumulator, NodeFactory.New(type, count));
-        CsStatement[] filled =
-        [
-            Cs.Statement(ToListNames.Marshal("SetCount").Call(list, count)),
-            .. SpanFill.Window(shape, ToListNames.Marshal("AsSpan").Call(list)),
-        ];
-        yield return Cs.If(Cs.Binary(CsOperator.NotEqual, count, Cs.Literal(0)), Cs.Body(filled));
+        CsStatement[] filled = [.. SpanFill.Window(shape, ToListNames.Marshal("AsSpan").Call(list))];
+        yield return Cs.If(
+            Cs.Binary(CsOperator.NotEqual, count, Cs.Literal(0)),
+            Cs.Body(Cs.Statement(ToListNames.Marshal("SetCount").Call(list, count)), filled[0]));
+        foreach (var function in filled[1..])
+        {
+            yield return function;
+        }
+
         yield return Cs.Return(list);
     }
 

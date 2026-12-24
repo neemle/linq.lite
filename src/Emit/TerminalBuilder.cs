@@ -170,11 +170,20 @@ internal static class TerminalBuilder
 
     public static TypeBuilder<FileBuilder> AddInstanceTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        var body = Statements(shape, NodeFactory.This(), shape.RootPutSlot);
-        return Walks(shape)
-            ? Instance(StaticBody(type, shape), shape, [UnderJit(shape), .. body])
-            : Instance(type, shape, body);
+        List<CsStatement> body = [.. Statements(shape, NodeFactory.This(), shape.RootPutSlot)];
+        if (!Walks(shape))
+        {
+            return Instance(type, shape, body);
+        }
+
+        type = body.Where(IsHelper).Aggregate(type, (members, helper) => members.Add(Shared(helper.Function!)));
+        return Instance(StaticBody(type, shape), shape, [UnderJit(shape), .. body.Where(line => !IsHelper(line))]);
     }
+
+    private static bool IsHelper(CsStatement statement) => statement.Kind == StatementKind.LocalFunction;
+
+    private static CsMethod Shared(CsMethod helper) =>
+        helper with { Modifiers = new Values<string>(["internal", "static"]) };
 
     private static bool Walks(ChainShape shape) =>
         shape.Plan.Root != RootKind.List
@@ -192,7 +201,8 @@ internal static class TerminalBuilder
         }
 
         return method.Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref")
-            .Body([.. Statements(shape, Cs.Id(Link), Cs.Id(ChainShape.SlotName))]).End();
+            .Body([.. Statements(shape, Cs.Id(Link), Cs.Id(ChainShape.SlotName)).Where(line => !IsHelper(line))])
+            .End();
     }
 
     private static CsStatement UnderJit(ChainShape shape)

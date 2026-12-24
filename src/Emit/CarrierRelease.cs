@@ -11,17 +11,17 @@ internal static class CarrierRelease
     private const string Held = "held";
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression chain) =>
-        Statements(shape, chain, shape.RootPutSlot);
+        shape.Level > 1 && !shape.Steps
+            ? Flattened(shape, chain, shape.RootPutSlot)
+            : Direct(shape, chain, shape.RootPutSlot);
 
-    public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression chain, CsExpression slot)
-    {
-        if (shape.Level > 1 && !shape.Steps)
-        {
-            return [.. Walk(shape, chain, Held), .. Flatten(shape, level => Holder(shape, chain, level, Held), slot)];
-        }
+    public static IEnumerable<CsStatement> Whole(ChainShape shape, CsExpression chain, CsExpression slot) =>
+        shape.Level > 1 && shape.Upstream is null
+            ? Flattened(shape, chain, slot)
+            : Direct(shape, chain, slot);
 
-        return Direct(shape, chain, slot);
-    }
+    private static IEnumerable<CsStatement> Flattened(ChainShape shape, CsExpression chain, CsExpression slot) =>
+        [.. Walk(shape, chain, Held), .. Flatten(shape, level => Holder(shape, chain, level, Held), slot)];
 
     public static IEnumerable<CsStatement> Walk(ChainShape shape, CsExpression chain, string name)
     {
