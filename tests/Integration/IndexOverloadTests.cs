@@ -9,22 +9,6 @@ public sealed class IndexOverloadTests
     // The answers that do not walk the source forwards; no state behind an index link may hold one.
     private static readonly string[] NotForward = ["FromEnd", "AtEnd", "Indexed", "CheapLength", "Window", "Wrapped"];
 
-    private const string GenericSites = """
-        using System;
-        using System.Linq;
-
-        Console.WriteLine(G.Kept(new[] { "a", "bb", "c" }, (x, i) => i > 0));
-        Console.WriteLine(G.Mapped(new[] { "a", "bb", "c" }, x => x.Length > 0, (x, i) => x + i));
-
-        static class G
-        {
-            public static int Kept<T>(T[] a, Func<T, int, bool> p) => a.Where(p).Count();
-
-            public static int Mapped<T>(T[] a, Func<T, bool> p, Func<T, int, string> f) =>
-                a.Where(p).Select(f).Count();
-        }
-        """;
-
     [Fact]
     public void EveryChainWithAnIndexFormEqualsSystemLinqWithEveryFaultAtEveryLink()
     {
@@ -32,17 +16,6 @@ public sealed class IndexOverloadTests
 
         Assert.Null(result.Failure);
         Assert.Equal(IndexOverloadPrograms.Interceptors, Parity.InterceptorCount(result));
-    }
-
-    [Fact]
-    public void AGenericSiteWithAnIndexFormIsRefusedAtThatLinkAndStaysOnSystemLinq()
-    {
-        var chains = ReportReader.Chains(Harness.Report(GenericSites).Report);
-
-        Assert.Equal(
-            [("LinkOutsideUnitTable", "Where"), ("LinkOutsideUnitTable", "Select")],
-            chains.Select(chain => (chain.Reason, chain.Link)));
-        Parity.Untouched(GenericSites);
     }
 
     [Theory]

@@ -28,7 +28,7 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     public string Name => Batch + "." + Operators;
 
-    public string Element(int link) => Generic && !Operators[..link].Contains('S') ? "E" : "int";
+    public string Element(int link) => Generic && !ReleaseShapes.Maps(Operators[..link]) ? "E" : "int";
 
     public string Declaration(int index) =>
         "static class S" + index + "\n{\n" + Run + Go + "}\n";

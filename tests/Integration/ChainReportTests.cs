@@ -186,7 +186,7 @@ public sealed class ChainReportTests
         var run = Harness.Report(ChainPrograms.Wrap(ChainPrograms.Array(3), statement + generics));
 
         Assert.Equal(
-            ["Intercepted", "Intercepted", "LinkOutsideUnitTable"],
+            ["Intercepted", "Intercepted", "Intercepted"],
             ReportReader.Chains(run.Report).Select(chain => chain.Reason.Length == 0 ? chain.Outcome : chain.Reason));
     }
 
