@@ -5,14 +5,15 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// An empty array takes no carrier (LINQ-235 D7 19, LINQ-244), but Zip and DefaultIfEmpty have no such shortcut.
+// An empty array takes no carrier (LINQ-235 D7 19, LINQ-244), unless a link of the chain has no such shortcut.
 internal static class EmptyArray
 {
     private const string Source = "source";
 
     private static readonly HashSet<OperatorKind> Unshortened =
     [
-        OperatorKind.Zip, OperatorKind.DefaultIfEmpty, OperatorKind.DefaultIfEmptyValue,
+        OperatorKind.Zip, OperatorKind.DefaultIfEmpty, OperatorKind.DefaultIfEmptyValue, OperatorKind.Except,
+        OperatorKind.Intersect, OperatorKind.ExceptBy, OperatorKind.IntersectBy,
     ];
 
     public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array && shape.FirstWrapper != 0

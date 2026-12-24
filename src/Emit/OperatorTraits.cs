@@ -45,6 +45,9 @@ public static class OperatorTraits
 
     public static bool Later(OperatorKind op) => op > OperatorKind.TakeRange;
 
+    public static bool ReadsASecond(OperatorKind op) => op
+        is OperatorKind.Except or OperatorKind.Intersect or OperatorKind.ExceptBy or OperatorKind.IntersectBy;
+
     // A link no count is moved across: every element it is given runs the maps in front of it.
     public static bool Bars(OperatorKind op) => Filters(op) || Indexed(op) || Later(op);
 

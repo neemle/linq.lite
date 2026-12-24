@@ -6,8 +6,17 @@ internal static class LaterEdges
     public static UnitEdge? Of(UnitState state, OperatorKind op) =>
         state.OverACollection || state.HasWrapper ? null : To(state, op);
 
+    private static UnitEdge Yielded(UnitState state) => new(state.Kind switch
+    {
+        UnitKind.ArrayRoot => UnitTable.Of(UnitKind.ArrayOpaqueSequence),
+        UnitKind.ListRoot => UnitTable.Of(UnitKind.ListOpaqueSequence),
+        _ => UnitTable.OpaqueOver(state),
+    });
+
     private static UnitEdge? To(UnitState state, OperatorKind op) => op switch
     {
+        OperatorKind.Except or OperatorKind.Intersect or OperatorKind.ExceptBy or OperatorKind.IntersectBy
+            or OperatorKind.DistinctBy => Yielded(state),
         _ => null,
     };
 }

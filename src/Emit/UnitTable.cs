@@ -170,6 +170,11 @@ public static class UnitTable
     {
         var added = links.FindIndex(Adds);
         var range = links.IndexOf(OperatorKind.TakeRange);
+        if (BesideASecond(links) is { } beside)
+        {
+            return beside;
+        }
+
         var later = links.FindIndex(OperatorTraits.Later);
         if (later >= 0 && range >= 0)
         {
@@ -183,6 +188,22 @@ public static class UnitTable
 
         return (state.HasWrapper || state.OverACollection) && SkipTree.Of(root, links) is null
             ? links.LastIndexOf(OperatorKind.Skip)
+            : null;
+    }
+
+    // A second sequence is read even where a Take before it hands on an empty array, and no part runs its own set.
+    private static int? BesideASecond(List<OperatorKind> links)
+    {
+        var reading = links.FindIndex(OperatorTraits.ReadsASecond);
+        if (reading < 0)
+        {
+            return null;
+        }
+
+        var taken = links.FindIndex(op => op is OperatorKind.Take or OperatorKind.TakeRange or OperatorKind.TakeLast);
+        var added = links.FindIndex(Adds);
+        return taken >= 0 && taken < reading ? reading
+            : added >= 0 ? Math.Max(added, reading)
             : null;
     }
 

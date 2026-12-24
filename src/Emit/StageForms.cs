@@ -22,6 +22,11 @@ internal static class StageForms
         { OperatorKind.Append, PassedForm.Instance },
         { OperatorKind.Prepend, PassedForm.Instance },
         { OperatorKind.Concat, PassedForm.Instance },
+        { OperatorKind.Except, SetForm.Excepting },
+        { OperatorKind.ExceptBy, SetForm.Excepting },
+        { OperatorKind.Intersect, SetForm.Intersecting },
+        { OperatorKind.IntersectBy, SetForm.Intersecting },
+        { OperatorKind.DistinctBy, DistinctByForm.Instance },
     };
 
     public static IStageForm Of(OperatorKind op) => Rows[op];
@@ -32,7 +37,10 @@ internal static class StageForms
     public static IEnumerable<CsStatement> Locals(ChainShape shape, int from)
     {
         var stages = Enumerable.Range(from, shape.Stages - from);
-        var locals = stages.SelectMany(stage => Of(shape.Plan.Stages[stage].Operator).Locals(shape, stage));
+        // A second sequence is read by the outermost link first, as its iterator starts first.
+        var locals = stages.Where(stage => !ReadsASecond(shape, stage))
+            .Concat(stages.Where(stage => ReadsASecond(shape, stage)).Reverse())
+            .SelectMany(stage => Of(shape.Plan.Stages[stage].Operator).Locals(shape, stage));
         return stages.Any(stage => FansOut(shape, stage))
             ? locals.Prepend(Cs.Local(Cs.Type("bool"), Left, Cs.Literal(false)))
             : locals;
@@ -45,6 +53,9 @@ internal static class StageForms
     ];
 
     public static CsStatement OutOfTheInnerLoop() => Cs.If(Cs.Id(Left), Cs.Body(Cs.Break()));
+
+    private static bool ReadsASecond(ChainShape shape, int stage) =>
+        Of(shape.Plan.Stages[stage].Operator).Kind == StageKind.SecondCursor;
 
     public static bool FansOut(ChainShape shape, int stage) => Enumerable.Range(0, stage)
         .Any(link => Of(shape.Plan.Stages[link].Operator).Kind == StageKind.FanOut);
