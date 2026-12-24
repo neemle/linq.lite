@@ -4,6 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
+// The seed is beaten or equalled by every int, so the first element always takes it and no loop tests the flag.
 internal static class ExtremeTerminal
 {
     private const string Found = "found";
@@ -14,16 +15,13 @@ internal static class ExtremeTerminal
         var extreme = Cs.Id(shape.Accumulator);
         var found = Cs.Id(Found);
         yield return Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false));
-        yield return Cs.Local(Cs.Type("int"), shape.Accumulator, Cs.Literal(0));
+        var seed = NodeFactory.TypeReference(Cs.Type("global::System.Int32")).Member(TerminalForms.Seed(kind));
+        yield return Cs.Local(Cs.Type("int"), shape.Accumulator, seed);
         var body = new List<CsStatement>();
         var current = Cs.Id(FusedLoop.Stages(shape, false, body));
-        var replaces = Cs.Binary(
-            CsOperator.OrElse,
-            Cs.Unary(CsOperator.Not, found),
-            Cs.Binary(TerminalForms.Replacing(kind), current, extreme));
         body.Add(
             Cs.If(
-                replaces,
+                Cs.Binary(TerminalForms.Replacing(kind), current, extreme),
                 Cs.Body(
                     Cs.Statement(Cs.Assign(extreme, current)),
                     Cs.Statement(Cs.Assign(found, Cs.Literal(true))))));
