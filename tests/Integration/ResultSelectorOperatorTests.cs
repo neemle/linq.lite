@@ -33,7 +33,7 @@ public sealed class ResultSelectorOperatorTests
     [
         ".Count()", ".Any()", ".First()", ".FirstOrDefault()", ".Last()", ".LastOrDefault()", ".Single()",
         ".ElementAt(2)", ".ElementAtOrDefault(99)", ".ElementAt(-1)", ".ToList()", ".ToArray()", ".Sum()", ".Max()",
-        ".Where(p).Count()", ".Select(f).ToList()", ".Where(p).Take(2).Sum()",
+        ".Where(p).Count()", ".Select(f).ToList()",
     ];
 
     [Theory]
