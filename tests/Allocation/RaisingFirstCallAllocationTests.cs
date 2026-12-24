@@ -13,9 +13,40 @@ public sealed class RaisingFirstCallAllocationTests
 
     private const string Primed = "primed";
 
+    private const string Counted = "counted";
+
     private static readonly string[] Kinds = ["closed value", "closed reference", "generic value", "generic reference"];
 
     private static readonly string[] EveryElementLayouts = ["S", "SW"];
+
+    // An index link, and a Select over one: each at a closed and a generic site, over an array and a list.
+    private static readonly (string Kind, bool List, string Layout)[] IndexSites =
+    [
+        ("closed value", false, "X"),
+        ("closed value", true, "XS"),
+        ("generic reference", false, "XS"),
+        ("generic reference", true, "X"),
+    ];
+
+    private const string Raised = """
+        static class Raised
+        {
+            private static int s_count;
+
+            public static int By(Action go)
+            {
+                s_count = 0;
+                AppDomain.CurrentDomain.FirstChanceException += Add;
+                go();
+                AppDomain.CurrentDomain.FirstChanceException -= Add;
+                return s_count;
+            }
+
+            private static void Add(
+                object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs raised) => s_count++;
+        }
+
+        """;
 
     [Theory]
     [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
@@ -48,6 +79,9 @@ public sealed class RaisingFirstCallAllocationTests
 
         Assert.True(over.Count == 0, over.Count + " over:" + Environment.NewLine
             + string.Join(Environment.NewLine, over.Take(60)));
+        var counted = rows.Where(row => row.Key.EndsWith(Counted, StringComparison.Ordinal)).ToArray();
+        Assert.NotEmpty(counted);
+        Assert.All(counted, row => Assert.Equal((row.Key, 1L, 1L), (row.Key, row.Value[0], row.Value[1])));
     }
 
     private static void Compare(List<string> over, string label, long generated, long linq)
@@ -94,12 +128,21 @@ public sealed class RaisingFirstCallAllocationTests
                 || row.shape.Layout == "SW" && row.kind is "closed value" or "generic reference"));
     }
 
+    private static IEnumerable<(string Kind, RaisingShape Shape)> IndexShapes() =>
+        from site in IndexSites
+        from outcome in RaisingShape.Outcomes
+        from terminal in RaisingShape.Terminals
+        let shape = new RaisingShape(
+            terminal.Terminal, terminal.Takes, outcome, site.List, site.Layout, site.Kind.StartsWith('g'), site.Kind)
+        where shape.Raises
+        select (site.Kind, shape);
+
     private static (string Source, List<string> Names) Source()
     {
         var names = new List<string>();
-        var rows = new List<string>();
+        var rows = new List<string> { Raised };
         var shapes =
-            from row in Shapes()
+            from row in Shapes().Concat(IndexShapes())
             from start in new[] { Primed, Fresh }
             where start == Primed || row.Shape is { Outcome: RaisingShape.Empty, List: false }
             from order in new[] { GeneratedFirst, LinqFirst }
@@ -108,20 +151,39 @@ public sealed class RaisingFirstCallAllocationTests
         foreach (var (kind, shape, start, order) in shapes.OrderByDescending(row => row.start)
             .ThenBy(row => row.order).ThenBy(row => row.Kind))
         {
-            rows.Add(Row(names.Count, kind, shape, start == Fresh, order == GeneratedFirst));
+            rows.Add(Row(names.Count, kind, shape, start == Fresh, Costs(names.Count, shape, order == GeneratedFirst)));
             names.Add(shape.Name + " " + start + " " + order);
+        }
+
+        foreach (var (kind, shape) in IndexShapes())
+        {
+            rows.Add(Row(names.Count, kind, shape, true, Counts(names.Count, shape)));
+            names.Add(shape.Name + " " + Counted);
         }
 
         return (SegmentedRowProcesses.Program(names, rows), names);
     }
 
-    private static string Row(int index, string kind, RaisingShape shape, bool fresh, bool generatedFirst)
+    private static string Costs(int index, RaisingShape shape, bool generatedFirst)
+    {
+        var (g, l) = ("G" + index, "L" + index);
+        return Measured("first", shape, g, l, true, generatedFirst)
+            + Measured("next", shape, g, l, false, generatedFirst)
+            + Measured("again", shape, g, l, true, generatedFirst)
+            + "        if (print) Console.WriteLine(string.Join('|', name, first, firstLinq, next, nextLinq, again, "
+            + "againLinq));\n";
+    }
+
+    // System.Linq raises first in the process, then the generated call: the exceptions of each, not its bytes.
+    private static string Counts(int index, RaisingShape shape) =>
+        "        var linq = Raised.By(Caught(" + shape.Call("Linq", "L" + index, "l", true) + "));\n"
+        + "        var generated = Raised.By(Caught(" + shape.Call("Fused", "G" + index, "g", true) + "));\n"
+        + "        Console.WriteLine(string.Join('|', name, generated, linq));\n";
+
+    private static string Row(int index, string kind, RaisingShape shape, bool fresh, string measured)
     {
         var (g, l) = ("G" + index, "L" + index);
         var declared = kind.EndsWith("reference", StringComparison.Ordinal) ? "sealed class " : "struct ";
-        var measured = Measured("first", shape, g, l, true, generatedFirst)
-            + Measured("next", shape, g, l, false, generatedFirst)
-            + Measured("again", shape, g, l, true, generatedFirst);
         return declared + g + " { }\n" + declared + l + " { }\n\n"
             + "static class Row" + index + "\n{\n" + shape.Methods(g, l)
             + "    static Action Caught(Action go) => () =>\n    {\n        try { go(); }\n"
@@ -134,9 +196,7 @@ public sealed class RaisingFirstCallAllocationTests
             + shape.Inputs(g, "g", "new " + g + "()", Three(g))
             + shape.Inputs(l, "l", "new " + l + "()", Three(l))
             + shape.Lambdas(g, "g") + shape.Lambdas(l, "l")
-            + measured
-            + "        if (print) Console.WriteLine(string.Join('|', name, first, firstLinq, next, nextLinq, again, "
-            + "againLinq));\n    }\n}\n";
+            + measured + "    }\n}\n";
     }
 
     private static string Three(string type) => "new " + type + "(), new " + type + "(), new " + type + "()";
