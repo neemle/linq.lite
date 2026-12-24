@@ -553,9 +553,11 @@ Scenario[] scenarios =
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
 
+if (args is ["--time"]) return Timing.Serve(scenarios);
+
 if (args.Length > 1 || (args.Length == 1 && args[0] != "--measure"))
 {
-    Console.Error.WriteLine("usage: Demo [--measure | --repeat <scenario> <count>]");
+    Console.Error.WriteLine("usage: Demo [--measure | --time | --repeat <scenario> <count>]");
     return 2;
 }
 

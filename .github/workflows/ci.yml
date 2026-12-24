@@ -606,6 +606,56 @@ jobs:
       - run: scripts/demo-aot.sh ${{ matrix.sdk }} both demo-aot-${{ matrix.variant }}
         env:
           OPTIMIZATION: ${{ matrix.variant == 'arm64' && 'Size' || '' }}
+  # Run time, generator on against off, both built and sampled on this worker. It reports and gates nothing.
+  run-time:
+    needs: [pack, test, channels]
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-26.04' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      # Both sides run the speed-optimised System.Linq, under NativeAOT too.
+      - run: |
+          set -euo pipefail
+          for mode in off:false on:true; do
+            scripts/consumer.sh samples/Demo Demo "${mode%:*}" "${mode#*:}" "$RUNNER_TEMP/time-jit/${mode%:*}" \
+              -p:UseSizeOptimizedLinq=false
+          done
+      - run: scripts/demo-aot.sh ${{ matrix.sdk }} both run-time-aot
+        env:
+          DEMO_OUT: ${{ runner.temp }}/time-aot
+          OPTIMIZATION: ""
+          MSBUILD_EXTRA: -p:UseSizeOptimizedLinq=false
+      - run: >-
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- time-compare
+          jit-${{ matrix.arch }}-${{ matrix.sdk }}
+          "$RUNNER_TEMP/time-jit/off/bin/Demo.dll" "$RUNNER_TEMP/time-jit/on/bin/Demo.dll" "$RUNNER_TEMP/time"
+      - run: >-
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- time-compare
+          aot-${{ matrix.arch }}-${{ matrix.sdk }}
+          "$RUNNER_TEMP/time-aot/off/Demo" "$RUNNER_TEMP/time-aot/on/Demo" "$RUNNER_TEMP/time"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: run-time-${{ matrix.sdk }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/time/*.tsv
+          retention-days: 7
+          if-no-files-found: error
   units-table:
     continue-on-error: true
     runs-on: ubuntu-26.04
@@ -632,7 +682,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: "1"
   history:
-    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, measure-leg, instr, instr-leg, demo-compact, verdict, demo-aot-extra, units-table, history-plan]
+    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, measure-leg, instr, instr-leg, demo-compact, verdict, demo-aot-extra, run-time, units-table, history-plan]
     if: always() && github.event_name != 'pull_request'
     continue-on-error: true
     permissions:
