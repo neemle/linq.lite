@@ -121,7 +121,11 @@ public static class Emitter
         }
 
         CsTypeDeclaration[] shared =
-            [.. StandDown.Declarations(shape), SteppedForm.EndDeclaration(), SteppedForm.Declaration(parts.Peek())];
+            [
+                .. StandDown.Declarations(shape),
+                SteppedForm.EndDeclaration(parts.Peek()),
+                SteppedForm.Declaration(parts.Peek()),
+            ];
         return parts.Select((part, number) => Scoped(scope + ".P" + number, part.Plan, Declared(part, [])))
             .Prepend(Scoped(scope, shape.Plan, shared));
     }

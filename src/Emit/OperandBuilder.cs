@@ -18,6 +18,7 @@ internal static class OperandBuilder
     private const string Held = "held";
     private const string Passed = "handed";
     private const string Count = "count";
+    private const string Grown = "grown";
 
     // The method that stands for the call; it shares no name with the carrier class it fills.
     private const string Call = "Sourced";
@@ -62,6 +63,26 @@ internal static class OperandBuilder
         Is(shape, stage, argument, Held),
         Cs.Id(Held).Member(Taken).Call(),
         NodeFactory.Default());
+
+    // The whole operand behind a list, grown as AddRange grows it for the collection the operand call stands for.
+    public static CsStatement Appended(ChainShape shape, int link, CsExpression list)
+    {
+        var operand = Cs.Id(shape.Local(link));
+        if (!shape.IsGeneratedOperand(link))
+        {
+            return Cs.Statement(list.Member("AddRange").Call(operand));
+        }
+
+        var at = Cs.Id(Grown + link);
+        var count = NodeFactory.Checked(Cs.Binary(CsOperator.Add, at, operand.Member(RootItems.Length)));
+        var tail = ToListNames.Marshal("AsSpan").Call(list).Member("Slice").Call(at);
+        return Cs.Block(
+        [
+            Cs.Var(Grown + link, list.Member("Count")),
+            Cs.Statement(ToListNames.Marshal("SetCount").Call(list, count)),
+            Cs.Statement(operand.Member(RootItems.CopyTo).Call(tail)),
+        ]);
+    }
 
     // Before a call of System.Linq: the operand it gets is the sequence the operand call would have given it.
     public static IEnumerable<CsStatement> Unwrapped(ChainShape shape, int stage, string argument) =>
@@ -124,9 +145,14 @@ internal static class OperandBuilder
         var qualifier = Generic(shape, stage)
             ? NodeFactory.GenericName(Name(stage), [TypeText.Parse(element)])
             : Cs.Id(Name(stage));
-        yield return Cs.If(
-            StandDown.On,
-            Cs.Body(Cs.Return(ForeignList.Linq(kind.ToString()).Call(first, count))));
+        // A mirrored chain keeps its operand under the switch: its links would lose a sequence they do not know.
+        if (!shape.SizeOptimised.Mirrored)
+        {
+            yield return Cs.If(
+                StandDown.On,
+                Cs.Body(Cs.Return(ForeignList.Linq(kind.ToString()).Call(first, count))));
+        }
+
         yield return RootBuilder.Rejected(kind, first);
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)),

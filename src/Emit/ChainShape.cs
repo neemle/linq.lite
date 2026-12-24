@@ -563,10 +563,7 @@ internal sealed class ChainShape
 
     public bool IsGeneric => Parameters.Count > 0;
 
-    // Over a generated root the carrier is what the opening call returns, also when no link yields its element type.
-    public IEnumerable<string> ImplementedTexts => Implemented ?? (RootTraits.Generated(Plan.Root)
-        ? DistinctElementTexts.Append(Plan.ElementType).DistinctBy(TypeText.RunTimeType)
-        : DistinctElementTexts);
+    public IEnumerable<string> ImplementedTexts => Implemented ?? DistinctElementTexts;
 
     public ChainShape AtSite(CsExpression slot)
     {
@@ -677,8 +674,9 @@ internal sealed class ChainShape
         && !Wraps
         && !LeavesIndexedLists;
 
-    public IEnumerable<string> DistinctElementTexts =>
-        Enumerable.Range(1, TerminalIndex).Select(ElementText).DistinctBy(TypeText.RunTimeType);
+    public IEnumerable<string> DistinctElementTexts => Enumerable.Range(1, TerminalIndex).Select(ElementText)
+        .Concat(OverGenerated ? [Plan.ElementType] : [])
+        .DistinctBy(TypeText.RunTimeType);
 
     public string Method(int stage) => OperatorName(stage) + stage;
 
