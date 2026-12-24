@@ -230,34 +230,37 @@ internal static class UnitRows
         new(
             UnitKind.ArrayOpaqueSequence,
             null,
-            AfterAnIndex(UnitKind.ArrayIEnumerableWhere, UnitKind.ArrayOpaqueSequence),
+            OverArrayRoot(UnitKind.ArrayIEnumerableWhere, UnitKind.ArrayIEnumerableSelect),
             Cells(Opaque, OverArray)),
         new(
             UnitKind.ListOpaqueSequence,
             null,
-            AfterAnIndex(UnitKind.ListIEnumerableWhere, UnitKind.ListOpaqueSequence),
+            OverListRoot(UnitKind.ListIEnumerableWhere, UnitKind.ListIEnumerableSelect),
             Cells(Opaque, kind => EnumeratedWalks[kind])),
+        new(
+            UnitKind.ArrayIEnumerableSelect,
+            "IEnumerableSelectIterator",
+            OverArrayRoot(UnitKind.ArrayIEnumerableWhere, UnitKind.ArrayIEnumerableSelect),
+            Cells(Fused, OverArray)),
+        new(
+            UnitKind.ListIEnumerableSelect,
+            "IEnumerableSelectIterator",
+            OverListRoot(UnitKind.ListIEnumerableWhere, UnitKind.ListIEnumerableSelect),
+            Cells(Fused, kind => EnumeratedWalks[kind])),
     ];
 
     // An index overload is a compiler iterator over whatever it follows: from every flat state of a root it leads to
     // the one opaque state of that root.
     private static Dictionary<OperatorKind, UnitKind> OverArrayRoot(UnitKind where, UnitKind select) =>
-        WithSelect(AfterAnIndex(where, UnitKind.ArrayOpaqueSequence), select);
+        Links(where, select, UnitKind.ArrayOpaqueSequence);
 
     private static Dictionary<OperatorKind, UnitKind> OverListRoot(UnitKind where, UnitKind select) =>
-        WithSelect(AfterAnIndex(where, UnitKind.ListOpaqueSequence), select);
+        Links(where, select, UnitKind.ListOpaqueSequence);
 
-    private static Dictionary<OperatorKind, UnitKind> WithSelect(
-        Dictionary<OperatorKind, UnitKind> links,
-        UnitKind select)
-    {
-        links.Add(OperatorKind.Select, select);
-        return links;
-    }
-
-    private static Dictionary<OperatorKind, UnitKind> AfterAnIndex(UnitKind where, UnitKind opaque) => new()
+    private static Dictionary<OperatorKind, UnitKind> Links(UnitKind where, UnitKind select, UnitKind opaque) => new()
     {
         { OperatorKind.Where, where },
+        { OperatorKind.Select, select },
         { OperatorKind.WhereIndexed, opaque },
         { OperatorKind.SelectIndexed, opaque },
     };

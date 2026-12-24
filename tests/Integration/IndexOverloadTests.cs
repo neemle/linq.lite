@@ -46,7 +46,7 @@ public sealed class IndexOverloadTests
     }
 
     [Theory]
-    [InlineData("a.Select((x, i) => x).Select(x => x).Count()", "Select")]
+    [InlineData("a.Select((x, i) => x).Select(x => x).Take(1).Count()", "Take")]
     [InlineData("a.Skip(1).Where((x, i) => i > 0).Count()", "Where")]
     [InlineData("a.Select(x => x).Take(1).Select((x, i) => x).Sum()", "Select")]
     [InlineData("a.Append(1).Select((x, i) => x).Sum()", "Select")]
@@ -71,12 +71,17 @@ public sealed class IndexOverloadTests
         var opaque = UnitTable.Start(root).Next(OperatorKind.WhereIndexed)!;
 
         Assert.Same(opaque, UnitTable.Start(root).Next(OperatorKind.SelectIndexed));
+        var selected = opaque.Next(OperatorKind.Select)!;
+        Assert.Equal("IEnumerableSelectIterator", selected.ReferenceClass);
+        Assert.Same(selected, selected.Next(OperatorKind.Select));
+        Assert.Same(opaque, selected.Next(OperatorKind.WhereIndexed));
+        Assert.Same(opaque, selected.Next(OperatorKind.SelectIndexed));
         OperatorKind[] refused =
         [
-            OperatorKind.Select, OperatorKind.Skip, OperatorKind.Take, OperatorKind.Append, OperatorKind.Prepend,
-            OperatorKind.Concat,
+            OperatorKind.Skip, OperatorKind.Take, OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat,
         ];
         Assert.All(refused, op => Assert.Null(opaque.Next(op)));
+        Assert.All(refused, op => Assert.Null(selected.Next(op)));
         var emissions = StatePaths.From(opaque).Keys
             .SelectMany(state => Enum.GetValues<TerminalKind>().Select(terminal => state.Answer(terminal)))
             .Select(emission => emission!.Value.ToString())

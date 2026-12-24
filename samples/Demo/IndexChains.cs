@@ -1,7 +1,8 @@
 // The index overloads of Where and Select: each indexed link counts the elements that reach it.
 static class IndexChains
 {
-    public static Scenario[] All(int[] data, List<int> list, int[] hundred, List<int> hundredList) =>
+    public static Scenario[] All(
+        int[] data, List<int> list, int[] hundred, List<int> hundredList, List<int> noneList) =>
     [
         new("indexed-where-count", Gate.Zero, () => data.Where((x, i) => x > i).Count()),
         new("indexed-select-sum", Gate.Zero, () => data.Select((x, i) => x * i).Sum()),
@@ -22,5 +23,49 @@ static class IndexChains
         new("hundred-indexed-where-tolist", Gate.NoMore, Items: () => hundred.Where((x, i) => i % 10 == 0).ToList()),
         new("hundred-list-indexed-select-toarray", Gate.NoMore, Elements: () => hundredList.Select((x, i) => x + i)
             .Where(x => x < 10).ToArray()),
+        .. SelectAfter(data, list, noneList),
+    ];
+
+    // Select after an index link, one row for each answer form and for each link that can follow it.
+    private static Scenario[] SelectAfter(int[] data, List<int> list, List<int> noneList) =>
+    [
+        new("indexed-select-then-select-count", Gate.Zero, () => data.Select((x, i) => x + i).Select(x => x * 2)
+            .Count()),
+        new("indexed-select-then-select-select-sum", Gate.Zero, () => data.Select((x, i) => x + i)
+            .Select(x => x * 2).Select(x => x + 1).Sum()),
+        new("indexed-select-then-select-any", Gate.Zero, () => data.Select((x, i) => x + i).Select(x => x * 2)
+            .Any() ? 1 : 0),
+        new("indexed-select-then-select-first", Gate.Zero, () => data.Select((x, i) => x + i).Select(x => x * 2)
+            .First()),
+        new("indexed-select-then-select-last", Gate.Zero, () => data.Select((x, i) => x + i).Select(x => x * 2)
+            .Last()),
+        new("indexed-select-then-select-elementat", Gate.Zero, () => data.Select((x, i) => x + i)
+            .Select(x => x * 2).ElementAt(3)),
+        new("indexed-select-then-select-tolist", Gate.NoMore, Items: () => data.Select((x, i) => x + i)
+            .Select(x => x * 2).ToList()),
+        new("indexed-select-then-select-toarray", Gate.NoMore, Elements: () => data.Select((x, i) => x + i)
+            .Select(x => x * 2).ToArray()),
+        new("indexed-select-then-select-where-sum", Gate.Zero, () => data.Select((x, i) => x + i)
+            .Select(x => x * 2).Where(x => x > 10).Sum()),
+        new("indexed-select-then-select-indexed-select-last", Gate.Zero, () => data.Select((x, i) => x + i)
+            .Select(x => x * 2).Select((x, i) => x - i).Last()),
+        new("list-indexed-where-select-count", Gate.Zero, () => list.Where((x, i) => x > i).Select(x => x * 2)
+            .Count()),
+        new("list-indexed-where-select-first", Gate.Zero, () => list.Where((x, i) => x > i).Select(x => x * 2)
+            .First()),
+        new("list-indexed-where-select-last", Gate.Zero, () => list.Where((x, i) => x > i).Select(x => x * 2)
+            .Last()),
+        new("list-indexed-where-select-elementat", Gate.Zero, () => list.Where((x, i) => x > i).Select(x => x * 2)
+            .ElementAt(2)),
+        new("list-indexed-where-select-tolist", Gate.NoMore, Items: () => list.Where((x, i) => x > i)
+            .Select(x => x * 2).ToList()),
+        new("list-indexed-where-select-toarray", Gate.NoMore, Elements: () => list.Where((x, i) => x > i)
+            .Select(x => x * 2).ToArray()),
+        new("list-empty-indexed-where-select-count", Gate.Zero, () => noneList.Where((x, i) => x > i)
+            .Select(x => x * 2).Count()),
+        new("list-empty-indexed-where-select-fod", Gate.Zero, () => noneList.Where((x, i) => x > i)
+            .Select(x => x * 2).FirstOrDefault()),
+        new("list-empty-indexed-where-select-tolist", Gate.NoMore, Items: () => noneList.Where((x, i) => x > i)
+            .Select(x => x * 2).ToList()),
     ];
 }

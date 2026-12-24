@@ -8,7 +8,10 @@ namespace LinqLite.Integration.Tests;
 internal static class IndexOverloadPrograms
 {
     public static readonly string[] Chains =
-        ["X", "Y", "XX", "YY", "XY", "WX", "XW", "SY", "YWS", "XWY", "SXW", "WYW", "XWK", "YWT"];
+        [
+            "X", "Y", "XX", "YY", "XY", "WX", "XW", "SY", "YWS", "XWY", "SXW", "WYW", "XWK", "YWT", "XS", "YSS",
+            "WYS", "YSW", "XSY",
+        ];
 
     // A terminal and the slots of the delegates it takes.
     private static readonly (string Call, string Slots)[] Terminals =

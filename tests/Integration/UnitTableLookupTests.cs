@@ -327,12 +327,9 @@ public sealed class UnitTableLookupTests
     [Fact]
     public void EveryNextStateIsTheStateOfItsKindInTheTable()
     {
+        OperatorKind[] held = [.. Held, OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
         foreach (var state in UnitTable.States)
         {
-            var opaque = state.Kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence;
-            OperatorKind[] held = opaque
-                ? [OperatorKind.Where, OperatorKind.WhereIndexed, OperatorKind.SelectIndexed]
-                : [.. Held, OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
             foreach (var next in held.Select(op => state.Next(op)))
             {
                 Assert.NotNull(next);

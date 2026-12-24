@@ -166,6 +166,9 @@ internal static class ListWalkPrograms
     // the list there as a lambda does. Only the terminals with a unit are intercepted, never at a generic call site.
     private static readonly string[] Wrappers = ["A", "P"];
 
+    // Where((x, i)) (X) and a Select behind it walk the list through an enumerator. Never at a generic call site.
+    private static readonly string[] Indexes = ["X", "XS"];
+
     private static readonly Dictionary<char, string> Counts = new()
     {
         { 'K', ".Skip(1)" }, { 'T', ".Take(3)" }, { 'Z', ".Skip(0)" }, { 'N', ".Skip(-1)" },
@@ -176,7 +179,8 @@ internal static class ListWalkPrograms
          from bits in Enumerable.Range(0, 1 << length)
          select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? 'W' : 'S')))
         .Concat(Windows)
-        .Concat(Wrappers);
+        .Concat(Wrappers)
+        .Concat(Indexes);
 
     public static OperatorKind[] Operators(string chain) => [.. chain.Select(Operator)];
 
@@ -184,6 +188,7 @@ internal static class ListWalkPrograms
     {
         'W' => OperatorKind.Where,
         'S' => OperatorKind.Select,
+        'X' => OperatorKind.WhereIndexed,
         'A' => OperatorKind.Append,
         'P' => OperatorKind.Prepend,
         'K' or 'Z' or 'N' => OperatorKind.Skip,
@@ -194,7 +199,7 @@ internal static class ListWalkPrograms
     [
         .. from generic in new[] { false, true }
            from chain in Chains()
-           where Wrappers.Contains(chain)
+           where Wrappers.Contains(chain) || Indexes.Contains(chain)
                ? !generic && UnitTable.Fold(RootKind.List, Operators(chain), kind).Accepted
                : !generic || !TerminalForms.OverInt(kind) || chain.Contains('S')
            select (chain, generic),
@@ -262,6 +267,12 @@ internal static class ListWalkPrograms
             if (chain[link] == 'W')
             {
                 expression.Append(".Where(x => H.W(" + link + ", x))");
+                continue;
+            }
+
+            if (chain[link] == 'X')
+            {
+                expression.Append(".Where((x, i) => H.W(" + link + ", x))");
                 continue;
             }
 

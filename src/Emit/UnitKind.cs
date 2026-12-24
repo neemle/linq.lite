@@ -24,4 +24,6 @@ public enum UnitKind
     ArrayOpaqueSequence,
     ListOpaqueSequence,
     Concat2,
+    ArrayIEnumerableSelect,
+    ListIEnumerableSelect,
 }
