@@ -20,6 +20,8 @@ internal sealed class SkipTree
 
     public bool Splits => Run.Count > 0;
 
+    public int Leaves => Splits ? Dead!.Leaves + Live!.Leaves : 1;
+
     public static SkipTree Of(RootKind root, IReadOnlyList<OperatorKind> operators) =>
         Of(root, [.. operators.Select(op => new LinkStep(op))]);
 

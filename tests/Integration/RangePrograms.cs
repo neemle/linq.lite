@@ -3,7 +3,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// Chains with one Take(Range) (R) over an array and a list, run for every pair of indexes from either end that a
+// Chains with a Take(Range) (R) over an array and a list, run for every pair of indexes from either end that a
 // corpus of values gives; K and T are a Skip and a Take of a second count. Every lambda writes its call to the trace.
 internal static class RangePrograms
 {
@@ -11,6 +11,12 @@ internal static class RangePrograms
 
     public static readonly string[] Followed =
         ["RW", "RS", "RWS", "RSW", "RSS", "SRS", "SRW", "KRW", "RWK", "RWT", "RSWK", "RWKS", "RWKWK", "KSRWSW"];
+
+    public static readonly string[] Uncounted =
+    [
+        "WR", "WSR", "WKR", "WSKR", "WKSR", "WRW", "WRS", "WRSK", "WKRT", "WRR", "WRWR", "RR", "RK", "RSK", "RKR",
+        "RWR",
+    ];
 
     private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n"
         + "using System.Text;\n\n";

@@ -778,6 +778,24 @@ list-range-end-where-count: 5
 list-range-end-tolist: [6,5,3,5] count 4 capacity 4
 list-select-range-end-first: 7
 hundred-list-range-end-sum: 3960
+where-range-end-sum: 13
+where-range-but-last-sum: 27
+where-range-middle-count: 6
+where-range-end-last: 3
+where-range-end-toarray: [5,3,5] Int32[] length 3
+range-end-range-end-sum: 14
+range-end-skip-sum: 31
+list-where-range-end-sum: 13
+list-where-range-but-last-sum: 27
+list-where-range-middle-count: 6
+list-where-range-end-last: 3
+list-where-range-end-toarray: [5,3,5] Int32[] length 3
+list-range-end-range-end-sum: 14
+list-range-end-skip-sum: 31
+hundred-where-range-end-sum: 890
+hundred-where-range-but-last-sum: 1560
+hundred-list-where-range-end-sum: 890
+hundred-list-where-range-but-last-sum: 1560
 concat-count: 13
 concat-sum: 61
 concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9] count 13

@@ -40,9 +40,10 @@ public sealed class ChainRefusalTests
         { "a third Skip that a count can drop over a list behind a Select",
             "Console.WriteLine(new List<int>(a).Select(" + F + ").Skip(1).Where(" + P + ").Skip(1).Where(" + P
             + ").Skip(1).Sum());" },
-        { "Take over a range after a Where", "Console.WriteLine(a.Where(" + P + ").Take(1..3).Count());" },
-        { "Take over a range after a Take over a range", "Console.WriteLine(a.Take(1..^1).Take(^2..).Count());" },
-        { "Skip after a Take over a range", "Console.WriteLine(a.Take(1..^1).Skip(1).Count());" },
+        { "Take over a range after an indexed Where",
+            "Console.WriteLine(a.Where((x, i) => x > i).Take(1..3).Count());" },
+        { "indexed Select after a Take over a range",
+            "Console.WriteLine(a.Take(1..^1).Select((x, i) => x + i).Count());" },
     };
 
     public static TheoryData<string, string> NotWholeChains => new()

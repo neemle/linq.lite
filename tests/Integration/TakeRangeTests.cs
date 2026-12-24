@@ -38,6 +38,11 @@ public sealed class TakeRangeTests
     public void ALinkAfterARangeRunsItsLambdasAsSystemLinqDoesForEveryPairOfIndexes(TerminalKind kind) =>
         AssertSameForEveryRange(kind, RangePrograms.Followed);
 
+    [Theory]
+    [MemberData(nameof(Terminals))]
+    public void ARangeOverASourceWithoutACountReadsItAsSystemLinqDoesForEveryPairOfIndexes(TerminalKind kind) =>
+        AssertSameForEveryRange(kind, RangePrograms.Uncounted);
+
     private static void AssertSameForEveryRange(TerminalKind kind, string[] chains)
     {
         var result = Parity.Intercepted(RangePrograms.Source(kind, chains));
@@ -119,6 +124,105 @@ public sealed class TakeRangeTests
     }
 
     [Fact]
+    public void AListThatALambdaChangesFailsWhereSystemLinqFailsUnderARangeOverAWhere()
+    {
+        const string Program = """
+            foreach (var range in new[] { 1..3, ^3.., 1..^1, ..^0, ..^2, ^9..^1 })
+            {
+                T.Run("before " + range, () => { var list = L(); return list
+                    .Where(x => { list.Add(x); return true; }).Take(range).Count(); });
+                T.Run("before, at the last " + range, () => { var list = L(); return list
+                    .Where(x => { if (x == 2) list.Clear(); return true; }).Take(range).Sum(); });
+                T.Run("after " + range, () => { var list = L(); return list.Where(x => x > 0).Take(range)
+                    .Select(x => { list.Add(x); return x; }).ToList(); });
+                T.Run("in the terminal " + range, () => { var list = L(); return list.Where(x => x > 0).Take(range)
+                    .Aggregate((total, x) => { list.Clear(); return total * 10 + x; }); });
+            }
+
+            static List<int> L() => [3, 1, 4, 1, 5, 2];
+            """;
+
+        Parity.Intercepted(Header + Program + Runtime);
+    }
+
+    [Fact]
+    public void ACallInsideALambdaOfItsOwnRangeAndALargeOneBetweenSmallOnesGiveWhatSystemLinqGives()
+    {
+        const string Program = """
+            var large = new int[5000];
+            for (var at = 0; at < large.Length; at++) large[at] = at % 97;
+            foreach (var kept in new[] { 3, 4000, 5, 1024, 1025, 2 })
+            {
+                T.Run("last " + kept, () => large.Where(x => x > 1).Take(^kept..).Sum());
+                T.Run("but last " + kept, () => large.Where(x => x > 1).Take(..^kept).Sum());
+            }
+
+            T.Run("nested", () => Nested([3, 1, 4, 1, 5, 9, 2, 6], 3));
+
+            static int Nested(int[] a, int depth) => depth == 0
+                ? 1
+                : a.Where(x => x + Nested(a, depth - 1) % 2 > 1).Take(^3..^1)
+                    .Select(x => x + Nested(a, depth - 1)).Sum();
+            """;
+
+        Parity.Intercepted(Header + Program + Runtime);
+    }
+
+    [Fact]
+    public void NoElementStaysAliveAfterAResultARaiseOrALambdaThatThrows()
+    {
+        const string Program = """
+            for (var round = 0; round < 3; round++)
+            {
+                foreach (var (name, run) in Kept.Cases) Kept.Report(name, Kept.Run(run));
+            }
+
+            sealed record Box(int Number);
+
+            static class Kept
+            {
+                public static readonly (string, Func<Box[], object>)[] Cases =
+                [
+                    ("last", a => a.Where(x => x.Number > 0).Take(^2..).Last().Number),
+                    ("first of the last", a => a.Where(x => x.Number > 0).Take(^3..).First().Number),
+                    ("but last", a => a.Where(x => x.Number > 0).Take(..^2).Count()),
+                    ("first but last", a => a.Where(x => x.Number > 0).Take(1..^1).First().Number),
+                    ("raise", a => a.Where(x => x.Number > 0).Take(9..^1).First().Number),
+                    ("source throws", a => a.Where(x => x.Number < 5 || Throw()).Take(^3..).Count()),
+                    ("source throws while held", a => a.Where(x => x.Number < 5 || Throw()).Take(..^3).Count()),
+                    ("terminal throws", a => a.Where(x => x.Number > 0).Take(^3..).Count(x => Throw())),
+                    ("terminal throws while held", a => a.Where(x => x.Number > 0).Take(..^3).Any(x => Throw())),
+                    ("two", a => a.Where(x => x.Number > 0).Take(..^1).Take(^2..).Count()),
+                    ("collected", a => a.Where(x => x.Number > 0).Take(1..^1).ToArray().Length),
+                ];
+
+                [MethodImpl(MethodImplOptions.NoInlining)]
+                public static WeakReference[] Run(Func<Box[], object> run)
+                {
+                    Box[] source = [new(1), new(2), new(3), new(4), new(5), new(6)];
+                    try { Console.WriteLine(run(source)); }
+                    catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+                    return Array.ConvertAll(source, box => new WeakReference(box));
+                }
+
+                public static void Report(string name, WeakReference[] boxes)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    Console.WriteLine(name + " kept " + Array.Exists(boxes, box => box.IsAlive));
+                }
+
+                private static bool Throw() => throw new NotSupportedException("lambda");
+            }
+            """;
+
+        var result = Parity.Intercepted("using System.Runtime.CompilerServices;\n" + Header + Program);
+
+        Assert.DoesNotContain("kept True", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AListSubclassIsCountedWhereSystemLinqCountsIt()
     {
         const string Program = """
@@ -193,19 +297,38 @@ public sealed class TakeRangeTests
     [Theory]
     [InlineData(RootKind.Array)]
     [InlineData(RootKind.List)]
-    public void ARangeWithoutACountBeforeItAndALinkThatOneOfTheTwoFormsLacksAreRefusedWhereTheyStand(RootKind root)
+    public void ARangeFromTheEndOfASourceWithoutACountStandsOverTheSourceItself(RootKind root)
+    {
+        var ending = new LinkStep(OperatorKind.TakeRange, true);
+        var where = UnitTable.Start(root).Next(OperatorKind.Where)!;
+        var opaque = where.Edge(ending)!.Value.Next;
+        var selected = opaque.Next(OperatorKind.Select)!;
+        foreach (var source in new[] { where, where.Next(OperatorKind.Skip)!, opaque, selected })
+        {
+            var ended = source.Edge(ending)!.Value.Next;
+            var skipped = ended.Edge(OperatorKind.Skip)!.Value;
+
+            Assert.Equal((UnitKind.OpaqueSequence, source), (ended.Kind, ended.Source));
+            Assert.Same(source.Next(OperatorKind.Take)!.Next(OperatorKind.Skip), source.Next(OperatorKind.TakeRange));
+            Assert.Equal((UnitKind.IEnumerableSkipTake, ended), (skipped.Next.Kind, skipped.Next.Source));
+            Assert.Equal((false, false, false), (skipped.MayCollapse, skipped.MayKeepSource, skipped.SplitsAnswers));
+        }
+    }
+
+    [Theory]
+    [InlineData(RootKind.Array)]
+    [InlineData(RootKind.List)]
+    public void ARangeAfterALinkThatTakesNoCountAndALinkThatOneOfItsFormsLacksAreRefusedWhereTheyStand(RootKind root)
     {
         const OperatorKind Ranged = OperatorKind.TakeRange;
         (OperatorKind[] Chain, int Link)[] refused =
         [
-            ([OperatorKind.Where, Ranged], 1),
             ([OperatorKind.WhereIndexed, Ranged], 1),
+            ([OperatorKind.SelectIndexed, Ranged], 1),
             ([OperatorKind.Append, Ranged], 1),
-            ([Ranged, Ranged], 1),
-            ([Ranged, OperatorKind.Where, Ranged], 2),
-            ([Ranged, OperatorKind.Skip], 1),
-            ([Ranged, OperatorKind.Select, OperatorKind.Take], 2),
             ([Ranged, OperatorKind.Prepend], 1),
+            ([Ranged, OperatorKind.SelectIndexed], 1),
+            ([OperatorKind.Where, Ranged, OperatorKind.WhereIndexed], 2),
         ];
 
         foreach (var (chain, link) in refused)
@@ -214,6 +337,19 @@ public sealed class TakeRangeTests
 
             Assert.Equal((RefusalReason.LinkOutsideUnitTable, link), (fold.Refusal, fold.FailingLink));
         }
+    }
+
+    [Theory]
+    [InlineData(RootKind.Array)]
+    [InlineData(RootKind.List)]
+    public void TheRangeThatTakesTheBodiesPastTheirBoundIsTheOneRefused(RootKind root)
+    {
+        OperatorKind[] held = [OperatorKind.Where, .. Enumerable.Repeat(OperatorKind.TakeRange, 4)];
+
+        var past = UnitTable.Fold(root, [.. held, OperatorKind.TakeRange], TerminalKind.Sum);
+
+        Assert.True(UnitTable.Fold(root, held, TerminalKind.Sum).Accepted);
+        Assert.Equal((RefusalReason.CodeSize, held.Length), (past.Refusal, past.FailingLink));
     }
 
     [Fact]

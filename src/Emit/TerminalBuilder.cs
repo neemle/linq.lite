@@ -260,10 +260,13 @@ internal static class TerminalBuilder
     {
         CsExpression Held(int stage) => Cs.Id(shape.Local(stage));
         var length = DeadSkip.Length(shape);
-        return shape.Groups.Where(group => !group.Window || shape.FromEnd is null).SelectMany(group => group.Window
+        return shape.Groups.Where(group => !Pulled(shape, group)).SelectMany(group => group.Window
             ? WindowBounds.Fold(shape, group.Links, Held, length)
             : SkipTakeBounds.Fold(shape, group, group.Links, Held));
     }
+
+    private static bool Pulled(ChainShape shape, PartitionGroup group) =>
+        group.Links.Any(link => shape.Form(link) == RangeForm.Counted);
 
     private static IEnumerable<CsStatement> Answer(ChainShape shape) =>
         shape.IsWindow ? WindowTerminal.Statements(shape, Body)

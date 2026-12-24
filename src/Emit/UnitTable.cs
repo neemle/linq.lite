@@ -8,6 +8,8 @@ public static class UnitTable
 {
     public const int DeadSkipBound = 2;
 
+    public const int BodyBound = 81;
+
     public static UnitState ArrayRoot => Of(UnitKind.ArrayRoot);
 
     public static UnitState ArrayWhere => Of(UnitKind.ArrayWhere);
@@ -175,18 +177,43 @@ public static class UnitTable
     internal static UnitState? Follow(RootKind root, IEnumerable<LinkStep> steps) =>
         steps.Aggregate((UnitState?)Start(root), (state, step) => state?.Edge(step)?.Next);
 
-    internal static IEnumerable<IReadOnlyList<LinkStep>> Plans(IReadOnlyList<OperatorKind> operators) =>
-        operators.Aggregate(
-            (IEnumerable<IReadOnlyList<LinkStep>>)[[]],
-            (plans, op) => op == OperatorKind.TakeRange
-                ? plans.SelectMany(plan => new LinkStep[][] { [.. plan, new(op)], [.. plan, new(op, true)] })
-                : plans.Select(plan => (LinkStep[])[.. plan, new(op)]));
-
     private static IEnumerable<UnitState?> Continued(UnitState state, OperatorKind op) =>
         op == OperatorKind.TakeRange
             ? [state.Next(op), state.Edge(new LinkStep(op, true))?.Next]
             : [state.Next(op)];
 
-    private static int? FirstLinkPast(RootKind root, IReadOnlyList<OperatorKind> operators) =>
-        Plans(operators).Select(plan => SkipTree.Of(root, plan).FirstLinkPast(DeadSkipBound)).Min();
+    private static int? FirstLinkPast(RootKind root, IReadOnlyList<OperatorKind> operators)
+    {
+        List<(IReadOnlyList<LinkStep> Steps, UnitState State, int Bodies)> plans = [([], Start(root), 1)];
+        for (var link = 0; link < operators.Count; link++)
+        {
+            var op = operators[link];
+            plans = [.. plans.SelectMany(plan => Planned(plan.Steps, plan.State, plan.Bodies, op))];
+            if (plans.Sum(plan => plan.Bodies) > BodyBound)
+            {
+                return link;
+            }
+        }
+
+        var trees = plans.Select(plan => (Tree: SkipTree.Of(root, plan.Steps), plan.Bodies)).ToList();
+        return trees.Select(plan => plan.Tree.FirstLinkPast(DeadSkipBound)).Min()
+            ?? (trees.Sum(plan => plan.Tree.Leaves * plan.Bodies) > BodyBound
+                ? operators.ToList().LastIndexOf(OperatorKind.TakeRange)
+                : (int?)null);
+    }
+
+    private static IEnumerable<(IReadOnlyList<LinkStep> Steps, UnitState State, int Bodies)> Planned(
+        IReadOnlyList<LinkStep> steps,
+        UnitState state,
+        int bodies,
+        OperatorKind op)
+    {
+        yield return ([.. steps, new LinkStep(op)], state.Next(op)!, bodies);
+        if (op == OperatorKind.TakeRange)
+        {
+            var step = new LinkStep(op, true);
+            var forms = state.CheaplyCounted ? 1 : 2;
+            yield return ([.. steps, step], state.Edge(step)!.Value.Next, bodies * forms);
+        }
+    }
 }

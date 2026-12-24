@@ -115,6 +115,17 @@ internal static class WindowAllocationPrograms
         ("range-select", ["Take:..^1", "Select:x => x + 1"]),
         ("range-where-skip", ["Take:1..^1", "Where:x => x > 1", "Skip:1"]),
         ("range-raising", ["Take:..^1", "Where:x => Data.Passes(x)"]),
+        ("range-range", ["Take:1..^1", "Take:^3.."]),
+        ("range-skip", ["Take:1..^1", "Skip:1"]),
+        ("where-range", ["Where:x => x > 1", "Take:1..4"]),
+        ("where-range-last", ["Where:x => x > 1", "Take:^3.."]),
+        ("where-range-but-last", ["Where:x => x > 1", "Take:..^2"]),
+        ("where-range-middle", ["Where:x => x > 1", "Take:1..^1"]),
+        ("where-range-to-end", ["Where:x => x > 1", "Take:1..^0"]),
+        ("where-range-twice", ["Where:x => x > 1", "Take:..^1", "Take:^3.."]),
+        ("where-range-skip", ["Where:x => x > 1", "Take:^4..", "Skip:1"]),
+        ("where-range-raising", ["Where:x => Data.Passes(x)", "Take:^3.."]),
+        ("where-range-held-raising", ["Where:x => Data.Passes(x)", "Take:..^2"]),
         ("where-raising-select", ["Where:x => x > 2", "Skip:1", "Select:x => Data.Passes(x).GetHashCode()"]),
     ];
 

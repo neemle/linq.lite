@@ -16,11 +16,13 @@ internal sealed class ChainShape
 
     private CsExpression? _siteSlot;
 
+    private int[] _dropped = [];
+
     public ChainShape(ChainPlan plan)
     {
         Plan = plan;
         Groups = PartitionGroup.Of(plan);
-        State = Folded(Enumerable.Range(0, plan.Stages.Length));
+        State = Folded();
     }
 
     public ChainPlan Plan { get; }
@@ -50,20 +52,55 @@ internal sealed class ChainShape
     internal SkipTree DeadSkips =>
         SkipTree.Of(Plan.Root, [.. Enumerable.Range(0, Plan.Stages.Length).Select(StepOf)]);
 
-    public int? FromEnd { get; private set; }
+    internal IReadOnlyDictionary<int, RangeForm> Forms { get; private set; } = new Dictionary<int, RangeForm>();
 
-    public IEnumerable<ChainShape> Plans => RangeLink is { } range && FromEnd is null ? [this, Ending(range)] : [this];
+    public IReadOnlyList<int> RangeLinks => [.. Enumerable.Range(0, Plan.Stages.Length).Where(IsRange)];
 
-    public int? RangeLink => Enumerable.Range(0, Plan.Stages.Length).Where(IsRange).Select(link => (int?)link)
-        .FirstOrDefault();
+    internal IReadOnlyList<ChainShape> Plans => RangeLinks.Aggregate(
+        (IReadOnlyList<ChainShape>)[this],
+        (plans, link) => [.. plans.SelectMany(plan => plan.At(link))]);
 
-    public ChainShape Ending(int range)
+    internal int? Fed => Enumerable.Range(0, Stages).Where(link => Form(link) == RangeForm.KeepsLast)
+        .Select(link => (int?)link).LastOrDefault();
+
+    internal IReadOnlyList<int> Rings =>
+        [.. Enumerable.Range(0, Stages).Where(link => link > (Fed ?? -1) && Form(link) == RangeForm.HoldsBack)];
+
+    internal RangeForm Form(int link) => Forms.GetValueOrDefault(link);
+
+    internal bool CountedAt(int link) => StateAt(link) is { CheaplyCounted: true };
+
+    internal ChainShape With(int link, RangeForm form)
     {
         var copy = (ChainShape)MemberwiseClone();
-        copy.FromEnd = range;
-        copy.State = copy.Folded(Enumerable.Range(0, Plan.Stages.Length));
+        copy.Forms = new Dictionary<int, RangeForm>(Forms) { [link] = form };
+        copy.Groups = PartitionGroup.Of(Plan, copy.Forms);
+        copy.State = copy.Folded();
         return copy;
     }
+
+    internal ChainShape Before(int fed)
+    {
+        var copy = (ChainShape)MemberwiseClone();
+        copy.StageCount = fed;
+        copy.Groups = [.. Groups.Where(group => group.Position < fed)];
+        copy.State = UnitTable.OpaqueOver(StateAt(fed)!);
+        return copy;
+    }
+
+    internal ChainShape After(int fed)
+    {
+        var copy = (ChainShape)MemberwiseClone();
+        copy.Groups = [.. Groups.Where(group => group.Position > fed)];
+        return copy;
+    }
+
+    private IEnumerable<ChainShape> At(int link) => CountedAt(link)
+        ? [this, With(link, RangeForm.Counted)]
+        : [this, With(link, RangeForm.KeepsLast), With(link, RangeForm.HoldsBack)];
+
+    private UnitState? StateAt(int link) =>
+        UnitTable.Follow(Plan.Root, Enumerable.Range(0, link).Except(_dropped).Select(StepOf));
 
     public ChainShape Without(IEnumerable<int> stages)
     {
@@ -73,8 +110,8 @@ internal sealed class ChainShape
             .. Groups.Select(group => group with { Links = [.. group.Links.Except(stages)] })
                 .Where(group => group.Links.Count > 0),
         ];
-        copy.State = copy.Folded(Enumerable.Range(0, Plan.Stages.Length)
-            .Where(stage => !Counted(stage) || copy.Groups.Any(group => group.Links.Contains(stage))));
+        copy._dropped = [.. _dropped, .. stages];
+        copy.State = copy.Folded();
         return copy;
     }
 
@@ -104,7 +141,7 @@ internal sealed class ChainShape
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
-    public int Cut => Math.Max(FromEnd + 1 ?? 0, Array.FindLastIndex(
+    public int Cut => Math.Max(Forms.Keys.DefaultIfEmpty(-1).Max() + 1, Array.FindLastIndex(
         Plan.Stages.ToArray(),
         stage => OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator)) + 1);
 
@@ -121,7 +158,7 @@ internal sealed class ChainShape
 
     public IEnumerable<int> LoadedStages =>
         Enumerable.Range(0, Stages).Where(stage => Counted(stage) || IsSequence(stage)
-            || RangeLink is not null || !(CheapLength || Emission == TerminalEmission.WrappedCount));
+            || RangeLinks.Count > 0 || !(CheapLength || Emission == TerminalEmission.WrappedCount));
 
     public string ClassName { get; init; } = CarrierName;
 
@@ -180,7 +217,7 @@ internal sealed class ChainShape
         ? prefix.ObjectOf(stage)
         : Objects.Last(carrier => carrier.FirstStage <= stage);
 
-    public int StageCount { get; init; } = -1;
+    public int StageCount { get; set; } = -1;
 
     public int Stages => StageCount < 0 ? Plan.Stages.Length : StageCount;
 
@@ -288,16 +325,12 @@ internal sealed class ChainShape
         : OperatorTraits.Filters(Plan.Stages[stage].Operator) ? "predicate"
         : "selector";
 
-    private UnitEdge? EdgeAt(int stage) => Plan.Stages.Take(stage)
-        .Aggregate(UnitTable.Start(Plan.Root), (state, link) => state.Next(link.Operator)!)
-        .Edge(Plan.Stages[stage].Operator);
+    private UnitEdge? EdgeAt(int stage) => StateAt(stage)!.Edge(StepOf(stage));
 
-    private LinkStep StepOf(int stage) => new(Plan.Stages[stage].Operator, stage == FromEnd);
+    private LinkStep StepOf(int stage) => new(Plan.Stages[stage].Operator, Form(stage) != RangeForm.FromStart);
 
-    private UnitState? Folded(IEnumerable<int> stages) =>
-        UnitTable.Follow(Plan.Root, stages.Select(StepOf)) is { } state && state.Answer(Plan.Terminal.Kind) is not null
-            ? state
-            : null;
+    private UnitState? Folded() =>
+        StateAt(Plan.Stages.Length) is { } state && state.Answer(Plan.Terminal.Kind) is not null ? state : null;
 
     private FormSignature TerminalSignature => FormSignatures.Of(TerminalForms.Argument(Plan.Terminal.Kind));
 

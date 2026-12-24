@@ -7,7 +7,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Take(Range): the tests at the link, the choice between the two effective plans, the window counted at the first pull.
+// Take(Range): the tests at the link, the choice between the effective plans, the window counted at the first pull.
 internal static class RangeBounds
 {
     private const string ClassName = "RangeBounds";
@@ -27,7 +27,7 @@ internal static class RangeBounds
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        if (shape.RangeLink is null)
+        if (shape.RangeLinks.Count == 0)
         {
             yield break;
         }
@@ -55,19 +55,61 @@ internal static class RangeBounds
 
     public static IEnumerable<CsStatement> Choosing(
         ChainShape shape,
-        Func<ChainShape, IEnumerable<CsStatement>> answered) => shape.RangeLink is { } link
-        ?
-        [
-            Cs.If(
-                Called(EndsFromEnd, Cs.Id(shape.Local(link))),
-                Cs.Body([.. answered(shape.Ending(link))]),
-                Cs.Block([.. answered(shape)])),
-        ]
-        : answered(shape);
+        Func<ChainShape, IEnumerable<CsStatement>> answered) => Choosing(shape, shape.RangeLinks, answered);
+
+    private static IEnumerable<CsStatement> Choosing(
+        ChainShape shape,
+        IReadOnlyList<int> links,
+        Func<ChainShape, IEnumerable<CsStatement>> answered)
+    {
+        if (links.Count == 0)
+        {
+            return answered(shape);
+        }
+
+        CsStatement[] Answered(ChainShape plan) => [.. Choosing(plan, [.. links.Skip(1)], answered)];
+        var link = links[0];
+        var range = Cs.Id(shape.Local(link));
+        var started = Cs.Block(Answered(shape));
+        if (shape.CountedAt(link))
+        {
+            var counted = Cs.Body(Answered(shape.With(link, RangeForm.Counted)));
+            return [Cs.If(Called(EndsFromEnd, range), counted, started)];
+        }
+
+        var held = Cs.If(
+            range.Member("End").Member("IsFromEnd"),
+            Cs.Body(Answered(shape.With(link, RangeForm.HoldsBack))),
+            started);
+        var kept = Cs.Body(Answered(shape.With(link, RangeForm.KeepsLast)));
+        return [Cs.If(range.Member("Start").Member("IsFromEnd"), kept, Cs.Block(held))];
+    }
+
+    public static CsStatement[] Tested(
+        ChainShape plan,
+        int stage,
+        int from,
+        Func<int, CsExpression> held,
+        Func<ChainShape, IEnumerable<CsStatement>> tested)
+    {
+        var ranges = plan.GroupOf(stage).Links.Where(link => link >= from && link < stage && plan.IsRange(link));
+        if (ranges.Select(link => (int?)link).FirstOrDefault() is not { } range)
+        {
+            return [.. tested(plan)];
+        }
+
+        var started = Tested(plan, stage, range + 1, held, tested);
+        var ended = Tested(plan.With(range, RangeForm.KeepsLast), stage, range + 1, held, tested);
+        var fromEnd = Called(EndsFromEnd, held(range));
+        return ended.Length == 0
+            ? started.Length == 0 ? [] : [Cs.If(Cs.Unary(CsOperator.Not, fromEnd), Cs.Body(started))]
+            : [Cs.If(fromEnd, Cs.Body(ended), Cs.Block(started))];
+    }
 
     public static IEnumerable<CsStatement> AtThePull(ChainShape shape)
     {
-        if (shape.FromEnd is not { } link)
+        if (shape.Forms.Where(form => form.Value == RangeForm.Counted).Select(form => (int?)form.Key)
+            .FirstOrDefault() is not { } link)
         {
             return [];
         }
@@ -78,16 +120,16 @@ internal static class RangeBounds
         var resolved = Called(
             Resolve,
             Cs.Id(shape.Local(link)),
-            Counted(shape, earlier),
+            Counted(shape, link, earlier),
             NodeFactory.Ref(Cs.Id(Lower)),
             NodeFactory.Ref(Cs.Id(Upper)));
         return bounds.Append(Cs.Statement(resolved));
     }
 
-    private static CsExpression Counted(ChainShape shape, IReadOnlyList<int> earlier)
+    private static CsExpression Counted(ChainShape shape, int range, IReadOnlyList<int> earlier)
     {
         var whole = WindowTerminal.Length(shape);
-        var before = earlier.Count == 0 ? shape.FromEnd!.Value : earlier[0];
+        var before = earlier.Count == 0 ? range : earlier[0];
         var mapped = Enumerable.Range(0, before).Any(stage => OperatorTraits.Maps(shape.Plan.Stages[stage].Operator));
         if (shape.Plan.Root == RootKind.Array || !mapped
             || earlier.Any(link => shape.Cuts(link, OperatorKind.Take)))

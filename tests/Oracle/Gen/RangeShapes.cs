@@ -2,28 +2,33 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
-// Every terminal right after a Take(Range) over a root and after each link that follows one, and the refused pairs.
+// Every chain of one or two links that holds a Take(Range), with every terminal, but for those of the unit table.
 internal static class RangeShapes
 {
     private const OperatorKind Ranged = OperatorKind.TakeRange;
 
-    private static readonly OperatorKind[][] Answered =
-        [[Ranged], [Ranged, OperatorKind.Where], [Ranged, OperatorKind.Select]];
+    public static List<Shape> All()
+    {
+        var known = ChainWalk.TableShapes().Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
+        return
+        [
+            .. from root in Enum.GetValues<RootKind>()
+               from operators in Sequences()
+               from terminal in Enum.GetValues<TerminalKind>()
+               from shape in new Shape(root, operators, terminal).OverOperands()
+               where !known.Contains(shape.Key)
+               select shape,
+        ];
+    }
 
-    private static readonly OperatorKind[][] Refused =
-    [
-        [OperatorKind.Where, Ranged], [Ranged, Ranged], [Ranged, OperatorKind.Skip], [Ranged, OperatorKind.Take],
-    ];
-
-    public static List<Shape> All() =>
-    [
-        .. from root in Enum.GetValues<RootKind>()
-           from operators in Answered
-           from terminal in Enum.GetValues<TerminalKind>()
-           where operators.Length > 1 || terminal != TerminalKind.ToList
-           select new Shape(root, operators, terminal),
-        .. from root in Enum.GetValues<RootKind>()
-           from operators in Refused
-           select new Shape(root, operators, TerminalKind.ToList),
-    ];
+    private static IEnumerable<OperatorKind[]> Sequences()
+    {
+        yield return [Ranged];
+        yield return [Ranged, Ranged];
+        foreach (var op in Enum.GetValues<OperatorKind>().Where(op => op != Ranged))
+        {
+            yield return [op, Ranged];
+            yield return [Ranged, op];
+        }
+    }
 }

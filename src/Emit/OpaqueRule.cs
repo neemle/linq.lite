@@ -1,6 +1,6 @@
 namespace LinqLite.Emit;
 
-// A compiler iterator over a partition state, and the enumerable select over it: every answer enumerates.
+// A compiler iterator over another state, and the enumerable select over it: every answer enumerates.
 internal sealed class OpaqueRule : IUnitRule
 {
     public string? ReferenceClass(UnitState state) =>
@@ -11,6 +11,9 @@ internal sealed class OpaqueRule : IUnitRule
         OperatorKind.Where => new UnitEdge(UnitTable.WhereOver(state)),
         OperatorKind.Select => new UnitEdge(
             state.Kind == UnitKind.IEnumerableSelect ? state : UnitTable.SelectOver(state)),
+        _ when state.Kind == UnitKind.IEnumerableSelect => SkipTakeRule.Over(state, op),
+        OperatorKind.Skip => new UnitEdge(UnitTable.SkipTakeOver(state, false)),
+        OperatorKind.Take => new UnitEdge(UnitTable.SkipTakeOver(state, true), true),
         _ => null,
     };
 

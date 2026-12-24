@@ -35,7 +35,7 @@ public sealed class UnitState
 
     public bool MayCollapse(OperatorKind op) => Edge(op) is { MayCollapse: true };
 
-    private bool CheaplyCounted => Kind
+    internal bool CheaplyCounted => Kind
         is UnitKind.ArrayRoot or UnitKind.ListRoot or UnitKind.ArraySelect or UnitKind.ListSelect
         or UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
 
@@ -46,11 +46,11 @@ public sealed class UnitState
         op == OperatorKind.TakeRange ? FromTheStart() : _rule.Next(this, op);
 
     internal UnitEdge? Edge(LinkStep step) => !step.FromEnd ? Edge(step.Operator)
-        : FromTheStart() is { } window ? new UnitEdge(UnitTable.OpaqueOver(window.Next))
+        : FromTheStart() is { } window ? new UnitEdge(UnitTable.OpaqueOver(CheaplyCounted ? window.Next : this))
         : null;
 
     private UnitEdge? FromTheStart() =>
-        CheaplyCounted && _rule.Next(this, OperatorKind.Take) is { } taken
+        _rule.Next(this, OperatorKind.Take) is { } taken
             && taken.Next.Edge(OperatorKind.Skip) is { } cut
             ? new UnitEdge(cut.Next, true, taken.MayKeepSource)
             : null;

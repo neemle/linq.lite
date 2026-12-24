@@ -19,7 +19,7 @@ internal static class SkipTakeBounds
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        var links = shape.SkipTakeGroups.SelectMany(group => group.Links).ToList();
+        var links = shape.Plans.SelectMany(plan => plan.SkipTakeGroups).SelectMany(group => group.Links).ToList();
         if (links.Count == 0)
         {
             yield break;

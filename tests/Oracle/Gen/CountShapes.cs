@@ -17,7 +17,7 @@ internal static class CountShapes
     private static IEnumerable<OperatorKind[]> Chains()
     {
         var operators = Enum.GetValues<OperatorKind>()
-            .Where(op => !WrapperShapes.Adds(op) && !OperatorTraits.Indexed(op) && op != OperatorKind.TakeRange)
+            .Where(op => !WrapperShapes.Adds(op) && !OperatorTraits.Indexed(op))
             .ToList();
         var single = operators.Select(op => new[] { op });
         var pairs = from first in operators
