@@ -13,6 +13,7 @@ internal static class Program
         List<int> list = [1, 2, 3, 4, 5];
 
         Answers.Run(array, list);
+        Modes.Run(array, list);
         Raising.Run(array, list);
         Generics.Run(array, list);
         Generics.Run<string>(["a", "b", "c"], ["a", "b", "c"]);
