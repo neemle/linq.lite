@@ -11,6 +11,7 @@ internal static class ForeignOperand
     private const string Size = "size";
     private const string More = "more";
     private const string None = "none";
+    private const string Rooted = "rooted";
 
     public static int? Link(ChainShape shape) => Enumerable.Range(0, shape.Plan.Stages.Length)
         .Where(stage => shape.Plan.Stages[stage].OperandRoot == RootKind.Collection)
@@ -50,11 +51,15 @@ internal static class ForeignOperand
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var list = Cs.Id(shape.Accumulator);
         var created = NodeFactory.Conditional(Known(operand), NodeFactory.New(type, Total()), NodeFactory.New(type));
+        var items = Cs.Id(ChainShape.ItemsName);
+        var first = shape.OverGenerated
+            ? OperandBuilder.Copied(items, Rooted, list)
+            : Cs.Statement(list.Member("AddRange").Call(items));
         return
         [
             Cs.Var(Size, Length(shape)),
             Cs.Local(type, shape.Accumulator, created),
-            Cs.Statement(list.Member("AddRange").Call(Cs.Id(ChainShape.ItemsName))),
+            first,
             Cs.Statement(list.Member("AddRange").Call(operand)),
             .. exit.Answer(list),
         ];
