@@ -11,8 +11,9 @@ internal static class TerminalBuilder
 {
     public const string Link = "link";
 
-    private const string Chain = "chain";
-    private const string LevelName = "level";
+    public const string Chain = "chain";
+
+    public const string LevelName = "level";
 
     private static readonly Dictionary<TerminalEmission, Func<ChainShape, IEnumerable<CsStatement>>> Bodies = new()
     {
@@ -68,9 +69,11 @@ internal static class TerminalBuilder
             ? Signature(type, shape, shape.TerminalMethod, shape.Carrier)
             : Signature(type, shape, shape.TerminalMethod);
         method = shape.PerSite
-            ? method.Attribute(LocationAttribute.Usage(terminal.Location)).Attribute(SiteBuilder.Inlined())
+            ? method.Attribute(LocationAttribute.Usage(terminal.Location))
             : method.Generic(ChainShape.SiteTag)
                 .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
+        // A stepped interceptor holds the loop: no hint on it, so that it keeps tiering.
+        method = shape.PerSite && !shape.Stepped ? method.Attribute(SiteBuilder.Inlined()) : method;
         return method.Body([.. Interception(shape, TakesCarrier(shape))]).End();
     }
 
@@ -90,7 +93,9 @@ internal static class TerminalBuilder
         var arrays = EmptyArray.Applies(shape);
         if (shape.ThroughInterface)
         {
-            return InterfaceCall.Statements(shape, source);
+            return shape.Stepped
+                ? SteppedForm.Statements(shape, source)
+                : InterfaceCall.Statements(shape, source);
         }
 
         var link = Cs.Id(Link);
@@ -168,13 +173,9 @@ internal static class TerminalBuilder
 
         var source = NodeFactory.NullForgiving(Holder(shape, 1).Member(ChainShape.SourceFieldName));
         yield return WindowTerminal.Source(shape, source);
-        foreach (var stage in shape.LoadedStages)
+        foreach (var statement in Loaded(shape))
         {
-            var held = Holder(shape, shape.HolderLevel(stage)).Member(shape.Field(stage));
-            yield return Cs.Local(
-                shape.Delegate(stage),
-                shape.Local(stage),
-                shape.IsDelegate(stage) ? NodeFactory.NullForgiving(held) : held);
+            yield return statement;
         }
 
         foreach (var statement in Released(shape, chain))
@@ -188,12 +189,25 @@ internal static class TerminalBuilder
         }
     }
 
+    // The stages' delegates as locals, read from the carriers that hold them; the last carrier is the local "chain".
+    public static IEnumerable<CsStatement> Loaded(ChainShape shape)
+    {
+        foreach (var stage in shape.LoadedStages)
+        {
+            var held = Holder(shape, shape.HolderLevel(stage)).Member(shape.Field(stage));
+            yield return Cs.Local(
+                shape.Delegate(stage),
+                shape.Local(stage),
+                shape.IsDelegate(stage) ? NodeFactory.NullForgiving(held) : held);
+        }
+    }
+
     private static IEnumerable<CsStatement> Released(ChainShape shape, CsExpression chain) =>
         shape.Level > 1
             ? CarrierRelease.Flatten(shape, level => Holder(shape, level))
             : CarrierRelease.Statements(shape, chain);
 
-    private static CsExpression Holder(ChainShape shape, int level) =>
+    public static CsExpression Holder(ChainShape shape, int level) =>
         CarrierRelease.Holder(shape, Cs.Id(Chain), level, LevelName);
 
     private static IEnumerable<CsStatement> Body(ChainShape shape) =>

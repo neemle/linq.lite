@@ -9,12 +9,17 @@ internal static class TerminalInterface
 
     public static string Method(ChainShape shape) => shape.Plan.Terminal.Kind.ToString();
 
-    public static CsType Type(ChainShape shape) => IsGeneric(shape)
-        ? Cs.Generic(Name(shape), TypeText.Parse(shape.SignatureText(shape.TerminalIndex)))
+    public static CsType Type(ChainShape shape) => shape.Stepped ? SteppedForm.Type(shape)
+        : IsGeneric(shape) ? Cs.Generic(Name(shape), TypeText.Parse(shape.SignatureText(shape.TerminalIndex)))
         : Cs.Type(Name(shape));
 
     public static CsTypeDeclaration Declaration(ChainShape shape)
     {
+        if (shape.Stepped)
+        {
+            return SteppedForm.Declaration(shape);
+        }
+
         var type = Cs.Document(Emitter.Version).Interface(Name(shape)).Modifier("file");
         if (IsGeneric(shape))
         {

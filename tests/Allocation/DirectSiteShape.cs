@@ -2,8 +2,8 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// One direct call site and one way an exception leaves it, as a row of ThrowComparison. A generic site is generic in
-// its element and has no Select.
+// One call site and one way an exception leaves it, as a row of ThrowComparison: the direct sites, and the generic
+// sites behind a Select whose terminal is stepped. A generic site is generic in its element.
 internal sealed record DirectSiteShape(
     TerminalKind Kind,
     DirectSiteOutcome Outcome,
@@ -42,11 +42,16 @@ internal sealed record DirectSiteShape(
         from list in new[] { false, true }
         from layout in DirectSiteLayouts.Of(list ? RootKind.List : RootKind.Array)
         from generic in new[] { false, true }
-        where !generic || !layout.Contains('S')
+        where !generic || !layout.Contains('S') || Stepped(kind, layout)
         from element in DirectSiteLayouts.IsLong(layout) ? new[] { "int" } : ["int", "string"]
         select new DirectSiteShape(kind, outcome, list, layout, generic, element) into shape
         where shape.Fits
         select shape;
+
+    // Behind a Select the accumulator of a seeded form names the element's type parameter; a Skip makes a window,
+    // which has no stepped form.
+    private static bool Stepped(TerminalKind kind, string layout) =>
+        FormSignatures.Of(TerminalForms.Argument(kind)).TypeParameters.Count > 0 && !layout.Contains('K');
 
     private IEnumerable<(string Type, string Name)> Parameters()
     {
