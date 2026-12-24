@@ -5,11 +5,13 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A bare collection that is no ICollection<T>: the reference enumerates it even to copy it, its own members do not.
+// A bare collection that answers from its own members, which the reference reaches later or enumerates it instead.
 internal static class OwnTerminal
 {
     private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> OfExact = new()
     {
+        { TerminalKind.Count, shape => [Cs.Return(Size(shape))] },
+        { TerminalKind.Any, Closed(CheapLengthTerminal.Statements) },
         { TerminalKind.ToArray, _ => Own("ToArray") },
         { TerminalKind.ToList, Closed(GrownToListTerminal.Statements) },
         { TerminalKind.Contains, TerminalBuilder.Answered },
@@ -46,11 +48,12 @@ internal static class OwnTerminal
 
     private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> None = [];
 
-    public static bool Answers(ChainPlan plan) => Table(plan).ContainsKey(plan.Terminal.Kind);
+    public static bool Answers(ChainPlan plan) =>
+        CountedTerminal.Answered(plan) || Table(plan).ContainsKey(plan.Terminal.Kind);
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape) =>
-        Table(shape.Plan).TryGetValue(shape.Plan.Terminal.Kind, out var answer)
-            ? answer(shape)
+        CountedTerminal.Answered(shape.Plan) ? CountedTerminal.Statements(shape)
+            : Table(shape.Plan).TryGetValue(shape.Plan.Terminal.Kind, out var answer) ? answer(shape)
             : TerminalBuilder.Answered(shape);
 
     private static Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> Table(ChainPlan plan) =>

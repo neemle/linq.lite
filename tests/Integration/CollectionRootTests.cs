@@ -84,8 +84,12 @@ public sealed class CollectionRootTests
     [InlineData("new HashSet<int>(v).Single()", true)]
     [InlineData("(new HashSet<int>(v)).SingleOrDefault()", true)]
     [InlineData("a.Single()", false)]
-    [InlineData("a.ToList()", false)]
-    [InlineData("a.Count()", false)]
+    [InlineData("a.ToList()", true)]
+    [InlineData("a.Count()", true)]
+    [InlineData("new Queue<int>(v).Count()", true)]
+    [InlineData("new Queue<int>(v).Any()", true)]
+    [InlineData("new Stack<int>(v).Count()", true)]
+    [InlineData("new Stack<int>(v).Any()", true)]
     [InlineData("((IEnumerable<int>)a).Count(x => x > 1)", false)]
     public void ATerminalAloneIsInterceptedWhereTheRunTimeTypeOfTheRootAllowsIt(string call, bool intercepted)
     {
