@@ -17,10 +17,7 @@ public sealed class OracleSharingTests
 
             Assert.Empty(run.Result.Diagnostics);
             Assert.Null(run.Result.Failure);
-            var shared = run.Result.GeneratedSources
-                .Where(text => !GeneratedShapes.KeepsItsSlotInTheType(text))
-                .Select(GeneratedShapes.SharedPart)
-                .ToList();
+            var shared = GeneratedShapes.SharedParts(run.Result.GeneratedSources).ToList();
             Assert.NotEmpty(shared);
             Assert.Equal(shared.Count, shared.Distinct(StringComparer.Ordinal).Count());
             var reported = GeneratedShapes.ReportedLocations(source, run);
