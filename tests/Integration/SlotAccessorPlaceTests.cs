@@ -70,6 +70,24 @@ public sealed class SlotAccessorPlaceTests
     }
 
     [Theory]
+    [InlineData("WS", 2)]
+    [InlineData("S", 3)]
+    public void EverySiteOfASumHoldsItsOwnLoop(string chain, int sites)
+    {
+        var plan = EmitterPlans.Build(chain, TerminalKind.Sum);
+        var thin = Methods(Parse(Emitter.Emit([.. Enumerable.Repeat(plan, sites)]).Render()))
+            .Where(method => method.AttributeLists.ToString()
+                .Contains("InterceptsLocation", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(sites * (chain.Length + 1), thin.Count);
+        Assert.All(
+            thin.Where((_, place) => place % (chain.Length + 1) == chain.Length),
+            terminal => Assert.Contains(terminal.DescendantNodes(), node =>
+                node is ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax));
+    }
+
+    [Theory]
     [MemberData(nameof(Variants))]
     public void EveryPutAccessorIsReadByOnePutOrHandedToOneBody(RootKind root, bool generic)
     {

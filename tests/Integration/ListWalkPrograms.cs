@@ -64,6 +64,12 @@ internal static class ListWalkPrograms
                 return (TOut)(object)(value + 10);
             }
 
+            public static List<int> O(int lambda)
+            {
+                Enter(lambda, 7);
+                return (List<int>)list;
+            }
+
             public static T F<T, TIn>(int lambda, T total, TIn x)
             {
                 var value = (int)(object)x!;
@@ -162,9 +168,9 @@ internal static class ListWalkPrograms
     ];
 
     // Append (A), Prepend (P) and Concat (C) over the list or behind an index link (X). The item is taken at the link,
-    // after the source is read, and changes the list there as a lambda does. Only the terminals with a unit are
-    // intercepted, never at a generic call site.
-    private static readonly string[] Wrappers = ["A", "P", "C", "XA", "XP", "XC", "KXA", "KXP", "KXC"];
+    // after the source is read, and changes the list there as a lambda does. O is a Concat of the walked list itself.
+    // Only the terminals with a unit are intercepted, never at a generic call site.
+    private static readonly string[] Wrappers = ["A", "P", "C", "O", "XA", "XP", "XC", "KXA", "KXP", "KXC"];
 
     private static readonly string[] Indexes =
         ["X", "XS", "KX", "KXS", "KXW", "KXWS", "SKX", "WKX", "WKSX", "AX", "CX"];
@@ -191,7 +197,7 @@ internal static class ListWalkPrograms
         'X' => OperatorKind.WhereIndexed,
         'A' => OperatorKind.Append,
         'P' => OperatorKind.Prepend,
-        'C' => OperatorKind.Concat,
+        'C' or 'O' => OperatorKind.Concat,
         'K' or 'Z' or 'N' => OperatorKind.Skip,
         _ => OperatorKind.Take,
     };
@@ -251,6 +257,7 @@ internal static class ListWalkPrograms
         {
             'A' or 'P' => "." + Operator(link) + "(" + item + ")",
             'C' => ".Concat(new[] { " + item + " })",
+            'O' => ".Concat(H.O(" + at + "))",
             'W' => ".Where(x => H.W(" + at + ", x))",
             'X' => ".Where((x, i) => H.W(" + at + ", x))",
             _ => Counts.GetValueOrDefault(link),

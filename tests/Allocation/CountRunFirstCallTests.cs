@@ -71,6 +71,7 @@ public sealed class CountRunFirstCallTests
         var result = AllocationConsumer.Run(Program, "-p:Configuration=Release", "-p:TieredCompilation=false");
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
+        Assert.Equal(18, result.GeneratedFiles.Sum(text => text.Split("[InterceptsLocation(").Length - 1));
         var rows = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split('|')).ToArray();
         Assert.Equal(4, rows.Length);

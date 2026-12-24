@@ -1,4 +1,5 @@
 using LinqLite.Emit;
+using LinqLite.Generator;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -6,6 +7,8 @@ namespace LinqLite.Integration.Tests;
 // A terminal body computes nothing that no later statement of the chain reads.
 public sealed class UnreadWorkTests
 {
+    private const int Chains = 18;
+
     private const string Program = """
         using System;
         using System.Collections.Generic;
@@ -52,7 +55,11 @@ public sealed class UnreadWorkTests
     [Fact]
     public void ChainsWithoutTheUnreadWorkAnswerAsSystemLinq()
     {
-        Assert.NotEqual(0, Parity.InterceptorCount(Parity.Intercepted(Program)));
+        var run = Harness.Report(Program);
+
+        Parity.AssertIntercepted(Harness.Classic(Program), run.Result);
+        Assert.Equal(Chains, run.Report.Count(entry => entry.Id == ReportDescriptors.InterceptedId));
+        Assert.DoesNotContain(run.Report, entry => entry.Id == ReportDescriptors.RefusedId);
     }
 
     [Theory]

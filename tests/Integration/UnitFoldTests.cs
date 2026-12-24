@@ -241,6 +241,7 @@ public sealed class UnitFoldTests
     {
         Assert.Equal(2, UnitTable.DeadSkipBound);
         Assert.NotNull(SkipTree.Of(root, Operators(chain)));
+        Assert.True(UnitTable.Fold(root, Operators(chain), TerminalKind.Count).Accepted);
     }
 
     private static OperatorKind[] Operators(string chain) =>

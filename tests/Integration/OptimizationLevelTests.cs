@@ -99,6 +99,16 @@ public sealed class OptimizationLevelTests
     }
 
     [Theory]
+    [InlineData("a.Select(f).Aggregate(g)!")]
+    [InlineData("a.Select(f).First(p)!")]
+    [InlineData("a.Where(p).Select(f).ElementAt(1)!")]
+    public void ATerminalThatRaisesHasNoStaticBodyAtEitherLevel(string chain)
+    {
+        Assert.All(All, level => Assert.DoesNotContain(
+            "RuntimeFeature.IsDynamicCodeSupported", Text("T", chain, level), StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("T", "a.Select(f).Count(p)")]
     [InlineData("T", "a.Select(f).Aggregate(1L, (t, x) => t + 1)")]
     [InlineData("int", "a.Where(p).Count(p)")]

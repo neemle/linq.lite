@@ -1,3 +1,4 @@
+using LinqLite.Generator;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -5,6 +6,8 @@ namespace LinqLite.Integration.Tests;
 // ToList of a window over a bare root has System.Linq's Capacity: four for one to three elements.
 public sealed class WindowListCapacityTests
 {
+    private const int Windows = 6;
+
     private const string Program = """
         using System;
         using System.Collections.Generic;
@@ -30,5 +33,11 @@ public sealed class WindowListCapacityTests
         """;
 
     [Fact]
-    public void AToListOfEveryBareWindowHasTheCapacityOfSystemLinq() => Parity.Intercepted(Program);
+    public void AToListOfEveryBareWindowHasTheCapacityOfSystemLinq()
+    {
+        var run = Harness.Report(Program);
+
+        Parity.AssertIntercepted(Harness.Classic(Program), run.Result);
+        Assert.Equal(Windows, run.Report.Count(entry => entry.Id == ReportDescriptors.InterceptedId));
+    }
 }
