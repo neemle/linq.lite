@@ -18,6 +18,7 @@ COPY Directory.Build.props Directory.Build.targets Directory.Packages.props glob
 COPY artifacts artifacts
 COPY samples/Demo samples/Demo
 COPY tests/Oracle tests/Oracle
+COPY tests/Startup tests/Startup
 ENV AOT_PROPERTIES="-p:LinqLitePackageVersion=$LINQLITE_VERSION -p:LinqLiteEnabled=$LINQLITE_ENABLED \
 -p:PublishAot=true -p:StaticExecutable=true -p:InvariantGlobalization=true \
 ${OPTIMIZATION:+-p:OptimizationPreference=$OPTIMIZATION} -p:EmitCompilerGeneratedFiles=true \

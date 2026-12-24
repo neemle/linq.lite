@@ -1,6 +1,7 @@
 using System.Diagnostics;
 
-int[] data = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5];
+var startup = GC.GetTotalAllocatedBytes(true);
+int[] data= [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5];
 int[] none = [];
 int[] one = [7];
 int[] hundred = new int[100];
@@ -564,7 +565,7 @@ if (args.Length > 1 || (args.Length == 1 && args[0] != "--measure"))
 
 ReportAll(scenarios);
 
-if (args.Length == 1) Measure(scenarios);
+if (args.Length == 1) Measure(scenarios, startup);
 return 0;
 
 static void ReportAll(Scenario[] all)
@@ -625,13 +626,14 @@ static int Repeat(Scenario[] scenarios, string name, string count)
     return 0;
 }
 
-static void Measure(Scenario[] scenarios)
+static void Measure(Scenario[] scenarios, long startup)
 {
     long sink = 0;
     var concurrent = GC.GetConfigurationVariables().GetValueOrDefault("ConcurrentGC", "unknown");
     Console.Error.WriteLine($"gcmode concurrent={concurrent} server={System.Runtime.GCSettings.IsServerGC}");
     var compact = AppContext.TryGetSwitch("System.Linq.Enumerable.IsSizeOptimized", out var on) && on;
     Console.Error.WriteLine($"context System.Linq.Enumerable.IsSizeOptimized={compact}");
+    Console.Error.WriteLine($"context startup-allocated={startup}");
     foreach (var s in scenarios)
     {
         for (var i = 0; i < 200; i++) sink += Call(s);
