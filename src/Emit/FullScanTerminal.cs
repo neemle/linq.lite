@@ -14,8 +14,9 @@ internal static class FullScanTerminal
     private const string Value = "value";
     private const string Place = "place";
 
-    public static IEnumerable<CsStatement> Closed(ChainShape shape, TerminalExit exit) =>
-        Statements(shape, shape.Cut, exit);
+    public static IEnumerable<CsStatement> Closed(ChainShape shape, TerminalExit exit) => OpenCut.Applies(shape)
+        ? OpenCut.Tests(shape).Concat(OpenCut.Declared(shape)).Concat(Statements(shape, shape.Cut, exit))
+        : Statements(shape, shape.Cut, exit);
 
     public static IEnumerable<CsStatement> Matching(ChainShape shape, TerminalExit exit) =>
         Statements(shape, shape.Stages, exit);
@@ -27,18 +28,21 @@ internal static class FullScanTerminal
     {
         yield return Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false));
         yield return Declared(shape, Kept, cut);
+        var open = OpenCut.Applies(shape) && cut == shape.Cut;
         foreach (var statement in SegmentWalk.Over(
             shape,
             cut,
             false,
-            current => [.. TerminalTest.Refused(shape, current), .. Keeping(current, exit)],
-            current => TerminalTest.Guarded(shape, current, Keeping(current, exit))))
+            current => [.. TerminalTest.Refused(shape, current), .. Keeping(shape, current, open, exit)],
+            current => TerminalTest.Guarded(shape, current, Keeping(shape, current, open, exit))))
         {
             yield return statement;
         }
 
         var after = new List<CsStatement>();
-        var last = Selected(shape, cut..shape.Stages, Kept, Value, after);
+        var last = open
+            ? OpenCut.OnTheAnswer(shape, Kept, after)
+            : Selected(shape, cut..shape.Stages, Kept, Value, after);
         after.AddRange(exit.Answer(Cs.Id(last)));
         yield return Cs.If(Cs.Id(Found), Cs.Body([.. after]));
         foreach (var statement in exit.Missing)
@@ -135,10 +139,11 @@ internal static class FullScanTerminal
     private static CsExpression Placed(int cut) =>
         Cs.Binary(CsOperator.LessThanOrEqual, Cs.Id(Place), Cs.Literal(cut));
 
-    private static CsStatement[] Keeping(string current, TerminalExit exit) =>
+    private static CsStatement[] Keeping(ChainShape shape, string current, bool open, TerminalExit exit) =>
     [
         .. exit.Second.Count > 0 ? new[] { Cs.If(Cs.Id(Found), Cs.Body([.. exit.Second])) } : [],
         Cs.Statement(Cs.Assign(Cs.Id(Kept), Cs.Id(current))),
+        .. open ? OpenCut.InTheScan(shape, Kept) : [],
         Cs.Statement(Cs.Assign(Cs.Id(Found), Cs.Literal(true))),
     ];
 }

@@ -25,7 +25,8 @@ internal static class DeadSkip
         ? Cs.Id(Root).Member(shape.Plan.Root == RootKind.List ? "Count" : "Length")
         : WrappedTerminal.Length(shape);
 
-    private static bool HoldsRoot(ChainShape shape) => shape.AsWritten || shape.DeadSkips is not { Splits: false };
+    private static bool HoldsRoot(ChainShape shape) =>
+        !shape.Compact && (shape.AsWritten || shape.DeadSkips is not { Splits: false });
 
     public static IEnumerable<CsStatement> Choosing(
         ChainShape shape,

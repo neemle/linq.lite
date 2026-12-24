@@ -20,8 +20,9 @@ internal static class SkipTakeBounds
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
+        var compact = shape.SizeOptimised.Terminal?.Choices!.Forms.SelectMany(form => form.Groups) ?? [];
         var groups = shape.Uniform ? shape.Groups : shape.Plans.SelectMany(plan => plan.SkipTakeGroups);
-        var links = groups.SelectMany(group => group.Links)
+        var links = groups.Concat(compact.Where(group => !group.Window)).SelectMany(group => group.Links)
             .Where(link => shape.AsWritten || CountState.Narrows(shape, link)).ToList();
         if (links.Count == 0)
         {
@@ -68,15 +69,28 @@ internal static class SkipTakeBounds
             yield return Cs.Var(Near, Cs.Literal(0L));
         }
 
-        foreach (var (op, count) in links.SelectMany(link => RangeBounds.Steps(shape, link, held(link))))
+        foreach (var link in links)
         {
-            yield return Cs.Statement(Narrow(group, op, count));
-            if (nested && op == OperatorKind.Skip)
+            foreach (var (op, count) in RangeBounds.Steps(shape, link, held(link)))
             {
-                yield return Nearest(group);
+                yield return Narrowed(shape, group, link, Narrow(group, op, count));
+                if (nested && op == OperatorKind.Skip)
+                {
+                    yield return Nearest(group);
+                }
             }
         }
     }
+
+    private static CsStatement Narrowed(ChainShape shape, PartitionGroup group, int link, CsExpression narrowed) =>
+        shape.Tests(link)
+            ? WindowBounds.Emptied(
+                narrowed,
+                Cs.Id(group.Named(Lower)),
+                Cs.Id(group.Named(Upper)),
+                Cs.Literal(1L),
+                Cs.Literal(0L))
+            : Cs.Statement(narrowed);
 
     private static CsStatement Nearest(PartitionGroup group)
     {

@@ -93,6 +93,8 @@ public sealed class UnitState
             ? new UnitEdge(cut.Next, true, taken.MayKeepSource)
             : null;
 
+    internal UnitAnswer? Cell(TerminalKind terminal) => _rule.Answer(this, terminal);
+
     public TerminalEmission? Answer(TerminalKind terminal) => _rule.Answer(this, terminal)?.Emission;
 
     public WalkForm Walk(TerminalKind terminal) => _rule.Answer(this, terminal)?.Walk ?? OpaqueRule.Walk(this);

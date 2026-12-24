@@ -89,7 +89,7 @@ internal static class TerminalBuilder
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        if (shape.OwnFrame)
+        if (shape.OwnFrame || Asked(shape))
         {
             return SizedFill.AddTo(type, shape);
         }
@@ -97,27 +97,57 @@ internal static class TerminalBuilder
         var method = TakesCarrier(shape)
             ? Signature(type, shape, shape.TerminalMethod, shape.Carrier)
             : Signature(type, shape, shape.TerminalMethod);
-        method = shape.PerSite
-            ? method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location))
-            : method.Generic(ChainShape.SiteTag)
-                .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
-        method = shape.PerSite && shape.ThroughInterface && !shape.Stepped
+        var body = Interception(shape, TakesCarrier(shape));
+        if (!shape.PerSite)
+        {
+            return SizedFill.AddTo(Shared(method, shape).Body([.. body]).End(), shape);
+        }
+
+        var own = SiteOwn(method, shape).Body([.. shape.Compact ? [] : OfSite(shape), .. body]).End();
+        return SizedFill.InTheInterceptors(shape) ? SizedFill.AddTo(own, shape) : own;
+    }
+
+    private static MethodBuilder<TypeBuilder<FileBuilder>> Shared(
+        MethodBuilder<TypeBuilder<FileBuilder>> method,
+        ChainShape shape) => method.Generic(ChainShape.SiteTag)
+        .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
+
+    private static MethodBuilder<TypeBuilder<FileBuilder>> SiteOwn(
+        MethodBuilder<TypeBuilder<FileBuilder>> method,
+        ChainShape shape)
+    {
+        method = shape.Compact ? method : method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location));
+        return shape.ThroughInterface && !shape.Stepped
             ? method.Attribute(InterfaceCall.Compiled(shape))
             : method;
-        var body = Interception(shape, TakesCarrier(shape));
-        type = method.Body([.. shape.PerSite ? body.Prepend(StandDown.Terminal(shape)) : body]).End();
-        return shape.PerSite && !SizedFill.InTheInterceptors(shape) ? type : SizedFill.AddTo(type, shape);
     }
+
+    // The interceptor calls the carrier itself, unless the accumulator has to be read as another type on the way.
+    private static bool Asked(ChainShape shape) => shape is { Compact: true, PerSite: true, Declared: null };
+
+    private static IEnumerable<CsStatement> OfSite(ChainShape shape) => StandDown.Terminal(
+        shape,
+        TerminalInterface.Type(shape),
+        (compact, carrier) =>
+        {
+            var arguments = compact.Signature.Arguments.Select(argument => Cs.Id(argument.Name));
+            return Asked(compact)
+                ? carrier.Member(TerminalInterface.Method(compact)).Call([.. arguments])
+                : NodeFactory
+                    .GenericName(compact.TerminalMethod, compact.TerminalParameters.Select(Cs.TypeParameter))
+                    .Call([Cs.Id("source"), .. arguments]);
+        });
 
     public static TypeBuilder<FileBuilder> AddSiteTo(
         TypeBuilder<FileBuilder> type,
         ChainShape shape,
         string name,
-        Location location)
+        Location location,
+        IEnumerable<CsStatement> mode)
     {
         var method = Signature(type, shape, name).Attribute(LocationAttribute.Usage(location));
         method = shape.FillsAWindow ? method.Attribute(SiteBuilder.Inlined()) : method;
-        return method.Body([StandDown.Terminal(shape), .. Interception(shape, false)]).End();
+        return method.Body([.. mode, .. Interception(shape, false)]).End();
     }
 
     private static IEnumerable<CsStatement> Interception(ChainShape shape, bool linkGiven)
@@ -303,8 +333,9 @@ internal static class TerminalBuilder
         }
     }
 
-    private static IEnumerable<CsStatement> Answered(ChainShape shape) => shape.Uniform
-        ? StagedRange.Choosing(shape, Planned(shape), Whole)
+    private static IEnumerable<CsStatement> Answered(ChainShape shape) =>
+        shape.Choices is { } choices ? choices.Answered(shape, form => Bounds(form).Concat(Whole(form)))
+        : shape.Uniform ? StagedRange.Choosing(shape, Planned(shape), Whole)
         : RangeBounds.Choosing(shape, Planned);
 
     private static IEnumerable<CsStatement> Planned(ChainShape plan) =>

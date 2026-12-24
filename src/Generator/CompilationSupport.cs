@@ -8,15 +8,9 @@ namespace LinqLite.Generator;
 
 internal static class CompilationSupport
 {
-    public static RefusalReason? Refusal(
-        SemanticModel model,
-        SyntaxNode site,
-        ChainPlan plan,
-        CancellationToken cancellationToken)
+    public static RefusalReason? Refusal(SemanticModel model, SyntaxNode site, CancellationToken cancellationToken)
     {
-        var version = ((CSharpCompilation)model.Compilation).LanguageVersion;
-        if (version < LanguageVersion.CSharp11
-            || (version < LanguageVersion.CSharp12 && Emitter.NeedsInlineArrays(plan)))
+        if (((CSharpCompilation)model.Compilation).LanguageVersion < LanguageVersion.CSharp11)
         {
             return RefusalReason.LanguageVersionNotSupported;
         }

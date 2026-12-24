@@ -26,8 +26,6 @@ public static class Emitter
 
     public static FoldResult Check(ChainPlan plan) => PlanSupport.Evaluate(plan);
 
-    public static bool NeedsInlineArrays(ChainPlan plan) => ListBuilderType.Uses(ShapeOf(plan));
-
     public static CsDocument Emit(ChainPlan plan) => Emit([plan]);
 
     public static CsDocument Emit(IReadOnlyList<ChainPlan> sites)
@@ -105,7 +103,7 @@ public static class Emitter
             [
                 NodeFactory.Namespace(LocationAttribute.Namespace, LocationAttribute.Declaration()),
                 .. shape.Upstream is null
-                    ? [Scoped(scope, [StandDown.Declaration(), .. Declared(shape, sites)])]
+                    ? [Scoped(scope, [.. StandDown.Declarations(shape), .. Declared(shape, sites)])]
                     : Linked(shape, scope),
             ]);
 
@@ -118,7 +116,7 @@ public static class Emitter
         }
 
         CsTypeDeclaration[] shared =
-            [StandDown.Declaration(), SteppedForm.EndDeclaration(), SteppedForm.Declaration(parts.Peek())];
+            [.. StandDown.Declarations(shape), SteppedForm.EndDeclaration(), SteppedForm.Declaration(parts.Peek())];
         return parts.Select((part, number) => Scoped(scope + ".P" + number, Declared(part, [])))
             .Prepend(Scoped(scope, shared));
     }
@@ -188,6 +186,14 @@ public static class Emitter
             type = StageBuilder.AddTo(type, shape, stage);
         }
 
-        return (shape.Pulled ? type : TerminalBuilder.AddTo(type, shape.AtTheTerminal)).End().Build().Types[0];
+        if (shape.Pulled)
+        {
+            return type.End().Build().Types[0];
+        }
+
+        var terminal = shape.AtTheTerminal;
+        type = TerminalBuilder.AddTo(type, terminal);
+        type = terminal.SizeOptimised.Terminal is { } compact ? TerminalBuilder.AddTo(type, compact) : type;
+        return type.End().Build().Types[0];
     }
 }

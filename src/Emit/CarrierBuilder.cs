@@ -19,6 +19,9 @@ internal static class CarrierBuilder
         if (shape.ThroughInterface)
         {
             type = shape.Stepped ? SteppedForm.AddTo(type, shape) : TerminalBuilder.AddInstanceTo(type, shape);
+            type = shape.SizeOptimised.Terminal is { } compact
+                ? TerminalBuilder.AddInstanceTo(type, compact)
+                : type;
         }
 
         if (shape.Steps)

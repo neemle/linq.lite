@@ -53,11 +53,25 @@ internal static class WindowBounds
     {
         yield return Cs.Var(Min, Cs.Literal(0));
         yield return Cs.Var(Max, Cs.Literal(int.MaxValue));
-        foreach (var (op, count) in links.SelectMany(link => RangeBounds.Steps(shape, link, held(link))))
+        foreach (var (tested, op, count) in links.SelectMany(link => RangeBounds.Steps(shape, link, held(link))
+            .Select(step => (shape.Tests(link), step.Operator, step.Count))))
         {
-            yield return Cs.Statement(Narrow(shape, op, (Cs.Id(Min), Cs.Id(Max), count), length));
+            var narrowed = Narrow(shape, op, (Cs.Id(Min), Cs.Id(Max), count), length);
+            yield return tested
+                ? Emptied(narrowed, Cs.Id(Min), Cs.Id(Max), Cs.Literal(int.MaxValue), Cs.Literal(int.MaxValue))
+                : Cs.Statement(narrowed);
         }
     }
+
+    // A Skip past the last element: bounds no element is within.
+    public static CsStatement Emptied(
+        CsExpression narrowed,
+        CsExpression lower,
+        CsExpression upper,
+        CsExpression first,
+        CsExpression last) => Cs.If(
+        Cs.Unary(CsOperator.Not, narrowed),
+        Cs.Body(Cs.Statement(Cs.Assign(lower, first)), Cs.Statement(Cs.Assign(upper, last))));
 
     public static CsStatement EmptyTake(ChainShape shape, int stage, string argument) => Cs.If(
         Nothing(argument),
@@ -138,7 +152,12 @@ internal static class WindowBounds
             yield return Cs.Statement(Narrowed(step));
         }
 
-        yield return Cs.If(Cs.Unary(CsOperator.Not, Narrowed(steps[^1])), Cs.Body(released));
+        var empty = Cs.Unary(CsOperator.Not, Narrowed(steps[^1]));
+        yield return Cs.If(
+            shape.SizeOptimised.Open.Contains(stage)
+                ? Cs.Binary(CsOperator.AndAlso, empty, Cs.Unary(CsOperator.Not, StandDown.On))
+                : empty,
+            Cs.Body(released));
     }
 
     public static CsExpression Narrow(

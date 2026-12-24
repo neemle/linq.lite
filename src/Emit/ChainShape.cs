@@ -27,6 +27,11 @@ internal sealed class ChainShape
     ];
 
     private CsExpression? _siteSlot;
+    private SizeOptForm? _form;
+    private SizeOptMode? _sizeOptimised;
+    private bool _deciding;
+    private bool? _asWritten;
+    private IReadOnlyCollection<int> _open = [];
 
     private ChainShape? _terminal;
 
@@ -58,7 +63,7 @@ internal sealed class ChainShape
 
     internal ChainShape StagedAs(UnitState state)
     {
-        var copy = (ChainShape)MemberwiseClone();
+        var copy = Copy();
         copy.IsStaged = true;
         copy.State = state;
         copy.Groups = [];
@@ -74,27 +79,53 @@ internal sealed class ChainShape
 
     public UnitState? State { get; private set; }
 
-    public TerminalEmission? Emission => IsOpenedWrapper
-        ? UnitRows.Sequenced[Plan.Terminal.Kind]
-        : State?.Answer(Plan.Terminal.Kind);
+    // The forms this shape writes under the size-optimised System.Linq; null for the shape of the default one.
+    public SizeOptTree? Choices { get; private set; }
 
-    private bool IsOpenedWrapper => Opened && State is { IsWrapper: true };
+    public bool Compact => _form is not null;
 
-    private WalkForm? Walk => IsOpenedWrapper ? OpaqueRule.Walk(State!) : State?.Walk(Plan.Terminal.Kind);
+    public SizeOptMode SizeOptimised
+    {
+        get
+        {
+            if (_sizeOptimised is null)
+            {
+                _deciding = true;
+                _sizeOptimised = SizeOptMode.Of(this);
+                _deciding = false;
+            }
+
+            return _sizeOptimised;
+        }
+    }
+
+    private UnitAnswer? Answer => _form is { } form ? form.Answer(Plan.Root, Plan.Terminal.Kind)
+        : Opened && State is { IsWrapper: true }
+            ? new UnitAnswer(UnitRows.Sequenced[Plan.Terminal.Kind], OpaqueRule.Walk(State))
+        : State?.Cell(Plan.Terminal.Kind);
+
+    public TerminalEmission? Emission => Answer?.Emission;
+
+    public WalkForm? Walk => Answer?.Walk ?? State?.Walk(Plan.Terminal.Kind);
 
     public bool KeepsRoot => _keepsRoot || (Emission is { } emission && Parted.Contains(emission));
 
     public bool CheapLength => Emission == TerminalEmission.AnyCheapLength;
 
-    public bool IsWindow => State?.Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
+    public bool IsWindow => _form?.Built.IsWindow
+        ?? State?.Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
 
-    public bool IsSelectWindow => State?.Kind == UnitKind.IListSkipTakeSelect;
+    public bool IsSelectWindow => _form is { } form
+        ? form.Built.Kind == SizeOptKind.IListSkipTakeSelect
+        : State?.Kind == UnitKind.IListSkipTakeSelect;
 
-    public bool WalksWindow => State?.Window is not null;
+    public bool WalksWindow => _form?.Built.OverWindow ?? State?.Window is not null;
 
-    public bool IsSkipTake => State?.Kind == UnitKind.IEnumerableSkipTake;
+    public bool IsSkipTake => _form is { } form
+        ? form.Built.Kind == SizeOptKind.IEnumerableSkipTake
+        : State?.Kind == UnitKind.IEnumerableSkipTake;
 
-    public bool IsIteratorSelect => State?.Kind == UnitKind.IteratorSelect;
+    public bool IsIteratorSelect => !Compact && State?.Kind == UnitKind.IteratorSelect;
 
     internal IReadOnlyList<PartitionGroup> Groups { get; private set; }
 
@@ -112,7 +143,19 @@ internal sealed class ChainShape
     public bool Ranged => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range);
 
     // The counts stay in their fields and are folded in the terminal.
-    public bool AsWritten => Ranged || (AsksParts && HasCounts) || SkipTakeTerminal.MayNest(this);
+    public bool AsWritten => _asWritten ??= Compact || Ranged || SkipTakeTerminal.MayNest(this)
+        || (HasCounts && !Stepped && (AsksParts || SizeOptimised.Terminal is not null));
+
+    // Every copy keeps its counts where the shape it is made of does.
+    private ChainShape Copy()
+    {
+        if (!_deciding)
+        {
+            _ = AsWritten;
+        }
+
+        return (ChainShape)MemberwiseClone();
+    }
 
     internal IReadOnlyList<ChainShape> Plans => Uniform ? [this] : RangeLinks.Aggregate(
         (IReadOnlyList<ChainShape>)[this],
@@ -130,7 +173,7 @@ internal sealed class ChainShape
 
     internal ChainShape With(int link, RangeForm form)
     {
-        var copy = (ChainShape)MemberwiseClone();
+        var copy = Copy();
         copy.Forms = new Dictionary<int, RangeForm>(Forms) { [link] = form };
         copy.Groups = PartitionGroup.Of(Plan, copy.Forms);
         copy.State = copy.Folded();
@@ -140,7 +183,7 @@ internal sealed class ChainShape
 
     internal ChainShape Before(int fed)
     {
-        var copy = (ChainShape)MemberwiseClone();
+        var copy = Copy();
         copy.StageCount = fed;
         copy.Groups = [.. Groups.Where(group => group.Position < fed)];
         copy.State = UnitTable.RangedOver(StateAt(fed)!);
@@ -149,7 +192,7 @@ internal sealed class ChainShape
 
     internal ChainShape After(int fed)
     {
-        var copy = (ChainShape)MemberwiseClone();
+        var copy = Copy();
         copy.Groups = [.. Groups.Where(group => group.Position > fed)];
         return copy;
     }
@@ -165,9 +208,33 @@ internal sealed class ChainShape
 
     internal HashSet<int> UppersRead => _uppersRead ??= CountState.UppersRead(this);
 
+    public ChainShape Under(SizeOptTree tree, IReadOnlyCollection<int> open)
+    {
+        var copy = In(tree.Forms.First());
+        copy.Choices = tree;
+        copy._open = open;
+        return copy;
+    }
+
+    // A Skip this shape has to test for elements left: its link handed the chain on without a test.
+    public bool Tests(int stage) => _open.Contains(stage);
+
+    public ChainShape In(SizeOptForm form)
+    {
+        var copy = Copy();
+        copy._form = form;
+        copy.Groups = form.Groups;
+        return copy;
+    }
+
     public ChainShape Without(IEnumerable<int> stages)
     {
-        var copy = (ChainShape)MemberwiseClone();
+        if (_form is { } form)
+        {
+            return In(form.Without(Plan, stages));
+        }
+
+        var copy = Copy();
         copy.Groups =
         [
             .. Groups.Select(group => group with { Links = [.. group.Links.Except(stages)] })
@@ -183,21 +250,23 @@ internal sealed class ChainShape
         var named = new List<ChainShape>();
         foreach (var carrier in Objects)
         {
-            var copy = (ChainShape)carrier.MemberwiseClone();
+            var copy = carrier.Copy();
             copy.Plan = plan;
             copy.Arguments = [.. arguments.Take(carrier.Parameters.Count)];
             copy.Carriers = named;
+            copy._sizeOptimised = null;
             named.Add(copy);
         }
 
-        var shape = (ChainShape)MemberwiseClone();
+        var shape = Copy();
         shape._terminal = named[^1];
+        shape._sizeOptimised = null;
         return shape;
     }
 
     public ChainShape Before(int end, TerminalKind terminal, params TerminalArgument[] arguments)
     {
-        var copy = (ChainShape)MemberwiseClone();
+        var copy = Copy();
         var result = TerminalForms.ResultType(terminal, ElementText(end));
         copy.Plan = Plan with
         {
@@ -215,7 +284,7 @@ internal sealed class ChainShape
 
     internal ChainShape Sharing(UnitState state, bool cuts, IReadOnlyCollection<int>? places)
     {
-        var copy = (ChainShape)MemberwiseClone();
+        var copy = Copy();
         copy._shares = true;
         copy._places = places;
         copy.State = state;
@@ -287,7 +356,10 @@ internal sealed class ChainShape
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
-    public int Cut => IsStaged ? Stages : Math.Max(Forms.Keys.DefaultIfEmpty(-1).Max(), LastBar) + 1;
+    public int Cut => _form?.Cut
+        ?? (IsStaged ? Stages : Math.Max(Forms.Keys.DefaultIfEmpty(-1).Max(), LastBar) + 1);
+
+    public IReadOnlyList<int> Undecided => _form?.Undecided ?? [];
 
     public int TrailingCut => _places is null ? CutFrom(Groups[^1].Position) : TrailingCuts[0];
 
@@ -313,7 +385,7 @@ internal sealed class ChainShape
         || Plan.Stages.Skip(stage).Any(later => later.ArgumentKind == ArgumentKind.Delegate);
 
     public IEnumerable<int> LoadedStages =>
-        Enumerable.Range(0, Stages).Where(stage => IsSequence(stage)
+        Enumerable.Range(0, Stages).Where(stage => Compact || IsSequence(stage)
             || (Counted(stage) ? AsWritten : Ranged || (!CheapLength && Holds(stage))));
 
     public string ClassName { get; init; } = CarrierName;
@@ -388,7 +460,7 @@ internal sealed class ChainShape
 
     public ChainShape AtSite(CsExpression slot)
     {
-        var shape = (ChainShape)MemberwiseClone();
+        var shape = Copy();
         shape._siteSlot = slot;
         return shape;
     }
@@ -442,7 +514,8 @@ internal sealed class ChainShape
         : Plan.Root == RootKind.List ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
         : Cs.Array(Element(0));
 
-    public CsType Items => WalksWindow && Plan.Root == RootKind.List
+    // A List<T> subclass never reaches a compact shape, so its reads need no interface.
+    public CsType Items => WalksWindow && Plan.Root == RootKind.List && !Compact
         ? Cs.Generic("global::System.Collections.Generic.IList", Element(0))
         : Root;
 
@@ -459,8 +532,8 @@ internal sealed class ChainShape
 
     public CsExpression RootPutSlot => _siteSlot ?? RootLevel.PutSlot;
 
-    public bool OwnFrame =>
-        !PerSite && (TerminalForms.ThrowsFromItsLoop(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole);
+    public bool OwnFrame => !PerSite && !Compact
+        && (TerminalForms.ThrowsFromItsLoop(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole);
 
     public bool FillsAWindow =>
         Emission is TerminalEmission.MappedWindowToArray or TerminalEmission.MappedWindowToList;
@@ -480,7 +553,9 @@ internal sealed class ChainShape
 
     public string Field(int stage) => "_" + Local(stage);
 
-    public string TerminalMethod => Plan.Terminal.Kind.ToString() + TerminalIndex;
+    public string TerminalMethod => Plan.Terminal.Kind.ToString() + TerminalIndex + Suffix;
+
+    public string Suffix => Compact ? nameof(Compact) : string.Empty;
 
     public string Accumulator => char.ToLowerInvariant(Plan.Terminal.Kind.ToString()[0])
         + Plan.Terminal.Kind.ToString()[1..];
