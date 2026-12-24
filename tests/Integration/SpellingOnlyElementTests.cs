@@ -95,6 +95,7 @@ public sealed class SpellingOnlyElementTests
     [InlineData("maybe.Select(s => s ?? \"d\").Where<string?>(s => s != null).Count()",
         "Where", "Select.Where.Count")]
     [InlineData("maybe.Select(s => s ?? \"d\").First<string?>()", "First", "Select.First")]
+    [InlineData("maybe.Select(s => s ?? \"d\").FirstOrDefault<string?>()", "FirstOrDefault", "Select.FirstOrDefault")]
     [InlineData("numbers.Select(x => (a: x, b: x)).Where<(int c, int d)>(p => p.c > 0).Count()",
         "Where", "Select.Where.Count")]
     public void LinkWithAnExplicitTypeArgumentSpelledDifferentlyStaysRefused(
