@@ -1,20 +1,14 @@
-// The calls of one compiled method and the place of their tokens in the image, for the spike of LINQ-414.
-using System.Buffers.Binary;
+// The calls of one compiled method, named; the walk over the body is the one of the patch step.
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using LinqLite.Build;
 
 namespace LinqLite.Integration.Tests;
 
 internal static class CallTokens
 {
-    private const int TwoByte = 0xFE;
-
-    private static readonly Dictionary<int, OpCode> Codes = typeof(OpCodes).GetFields()
-        .Select(field => field.GetValue(null)).OfType<OpCode>()
-        .ToDictionary(code => (int)(ushort)code.Value);
-
     public static IReadOnlyList<(string Name, bool Framework, int Token, int Offset)> Of(
         byte[] image,
         string type,
@@ -25,54 +19,26 @@ internal static class CallTokens
         var definition = reader.MethodDefinitions.Select(reader.GetMethodDefinition).Single(candidate =>
             reader.GetString(candidate.Name) == method
             && reader.GetString(reader.GetTypeDefinition(candidate.GetDeclaringType()).Name) == type);
-        var section = file.PEHeaders.SectionHeaders[
-            file.PEHeaders.GetContainingSectionIndex(definition.RelativeVirtualAddress)];
-        var start = section.PointerToRawData + definition.RelativeVirtualAddress - section.VirtualAddress;
-        start += (image[start] & 3) == 2 ? 1 : 12;
-        var code = file.GetMethodBody(definition.RelativeVirtualAddress).GetILBytes()!;
-        return
-        [
-            .. Operands(code).Select(at =>
-                Named(reader, BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(at)), start + at)),
-        ];
+        return Calls(image, file.PEHeaders, reader, definition);
     }
 
-    public static byte[] Replaced(byte[] image, IEnumerable<(int Offset, int Token)> changes)
+    // Every call of every body of the module.
+    public static IReadOnlyList<(string Name, bool Framework, int Token, int Offset)> All(byte[] image)
     {
-        var copy = image.ToArray();
-        foreach (var (offset, token) in changes)
-        {
-            BinaryPrimitives.WriteInt32LittleEndian(copy.AsSpan(offset), token);
-        }
-
-        return copy;
+        using var file = new PEReader(new MemoryStream(image));
+        var reader = file.GetMetadataReader();
+        return [.. reader.MethodDefinitions.Select(reader.GetMethodDefinition)
+            .SelectMany(method => Calls(image, file.PEHeaders, reader, method))];
     }
 
-    private static IEnumerable<int> Operands(byte[] code)
-    {
-        for (var at = 0; at < code.Length;)
-        {
-            var wide = code[at] == TwoByte;
-            var one = Codes[wide ? (TwoByte << 8) | code[at + 1] : code[at]];
-            at += wide ? 2 : 1;
-            if (one == OpCodes.Call)
-            {
-                yield return at;
-            }
-
-            at += Size(one.OperandType, code, at);
-        }
-    }
-
-    private static int Size(OperandType operand, byte[] code, int at) => operand switch
-    {
-        OperandType.InlineNone => 0,
-        OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
-        OperandType.InlineVar => 2,
-        OperandType.InlineI8 or OperandType.InlineR => 8,
-        OperandType.InlineSwitch => 4 + (4 * BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(at))),
-        _ => 4,
-    };
+    private static List<(string Name, bool Framework, int Token, int Offset)> Calls(
+        byte[] image,
+        PEHeaders headers,
+        MetadataReader reader,
+        MethodDefinition method) =>
+        [.. MethodCode.Of(image, headers, method)
+            .Where(instruction => instruction.Code == OpCodes.Call.Value)
+            .Select(instruction => Named(reader, MethodCode.Int32(image, instruction.Operand), instruction.Operand))];
 
     private static (string Name, bool Framework, int Token, int Offset) Named(MetadataReader reader, int token, int at)
     {

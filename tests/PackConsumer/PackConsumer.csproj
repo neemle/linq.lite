@@ -12,6 +12,10 @@
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Build\Build.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Integration\CallTokens.cs" />
     <Compile Include="..\Integration\ChildProcess.cs" />
     <Compile Include="..\Integration\ListChainPrograms.cs" />
     <Compile Include="..\Integration\PackedPackage.cs" />
