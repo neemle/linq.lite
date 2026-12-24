@@ -10,14 +10,17 @@ internal static class CarrierRelease
 {
     private const string Held = "held";
 
-    public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression chain)
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression chain) =>
+        Statements(shape, chain, shape.RootLevel.PutSlot);
+
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression chain, CsExpression slot)
     {
         if (shape.Level > 1 && !shape.Steps)
         {
-            return [.. Walk(shape, chain, Held), .. Flatten(shape, level => Holder(shape, chain, level, Held))];
+            return [.. Walk(shape, chain, Held), .. Flatten(shape, level => Holder(shape, chain, level, Held), slot)];
         }
 
-        return Direct(shape, chain);
+        return Direct(shape, chain, slot);
     }
 
     public static IEnumerable<CsStatement> Walk(ChainShape shape, CsExpression chain, string name)
@@ -32,7 +35,13 @@ internal static class CarrierRelease
     public static CsExpression Holder(ChainShape shape, CsExpression chain, int level, string name) =>
         level == shape.Level ? chain : Cs.Id(name + level);
 
-    public static IEnumerable<CsStatement> Flatten(ChainShape shape, Func<int, CsExpression> holder)
+    public static IEnumerable<CsStatement> Flatten(ChainShape shape, Func<int, CsExpression> holder) =>
+        Flatten(shape, holder, shape.RootLevel.PutSlot);
+
+    public static IEnumerable<CsStatement> Flatten(
+        ChainShape shape,
+        Func<int, CsExpression> holder,
+        CsExpression slot)
     {
         foreach (var carrier in shape.Objects.Take(shape.Level).Reverse())
         {
@@ -42,10 +51,10 @@ internal static class CarrierRelease
             }
         }
 
-        yield return SlotStripes.Release(shape.RootLevel.PutSlot, holder(1));
+        yield return SlotStripes.Release(slot, holder(1));
     }
 
-    private static IEnumerable<CsStatement> Direct(ChainShape shape, CsExpression chain)
+    private static IEnumerable<CsStatement> Direct(ChainShape shape, CsExpression chain, CsExpression slot)
     {
         foreach (var statement in Fields(shape, chain))
         {
@@ -54,7 +63,7 @@ internal static class CarrierRelease
 
         if (shape.Level == 1)
         {
-            yield return SlotStripes.Release(shape.PutSlot, chain);
+            yield return SlotStripes.Release(slot, chain);
             yield break;
         }
 
