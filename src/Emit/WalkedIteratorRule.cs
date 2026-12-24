@@ -43,7 +43,6 @@ internal sealed class WalkedIteratorRule : IUnitRule
             ? EmissionWalks.Cell(emission, OpaqueRule.Walk(state.Source!))
             : null;
 
-    // Contains of a Distinct is its source's: SelectMany asks each inner sequence, which no walk does.
     private static bool AsksInnerSequences(UnitState state, TerminalKind terminal) =>
         terminal == TerminalKind.Contains && state.Kind == UnitKind.DistinctSequence
         && (state.Source!.Kind == UnitKind.SelectManySequence || AsksInnerSequences(state.Source, terminal));

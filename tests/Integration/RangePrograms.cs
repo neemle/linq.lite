@@ -71,9 +71,8 @@ internal static class RangePrograms
             {
                 foreach (var length in new[] { 0, 1, 4 })
                 {
-                    var source = Enumerable.Range(0, length).Select(x => (x * 2 + 3) % 7).ToArray();
-                    var values = new[] { 0, 1, 2, length, length + 1, int.MaxValue }.Distinct();
-                    var ends = values.SelectMany(value => new[] { new Index(value), new Index(value, true) }).ToArray();
+                    var source = Made(length, 2, 3, 7);
+                    var ends = Ends(Unique(0, 1, 2, length, length + 1, int.MaxValue));
                     foreach (var start in ends)
                         foreach (var end in ends)
                             foreach (var count in counts)
@@ -85,15 +84,39 @@ internal static class RangePrograms
 
             private static void Long(int[] counts, Action<string, int[], Range, int> run)
             {
-                Range[] ranges = [1..4, 2..^1, 3..^5, ^6.., ^8..^2, ..7, ..^3, 5.., ^12..9, 6..6, ^3..^7, 1..30];
+                Range[] ranges = [1..4, 2..^1, 3..^5, ^6.., ^8..^2, (..7), (..^3), 5.., ^12..9, 6..6, ^3..^7, 1..30];
                 var inside = counts.Length == 1 ? counts : new[] { 1, 3, 7 };
                 foreach (var length in new[] { 2, 5, 9, 17, 40 })
                 {
-                    var source = Enumerable.Range(0, length).Select(x => x * 7 % 41).ToArray();
+                    var source = Made(length, 7, 0, 41);
                     foreach (var range in ranges)
                         foreach (var count in inside)
                             run("long " + length + " " + range + " " + count, source, range, count);
                 }
+            }
+
+            // No LINQ: only the chains of the sites are intercepted.
+            private static int[] Made(int length, int step, int add, int modulus)
+            {
+                var made = new int[length];
+                for (var x = 0; x < length; x++) made[x] = (x * step + add) % modulus;
+                return made;
+            }
+
+            private static int[] Unique(params int[] values)
+            {
+                var kept = new List<int>();
+                foreach (var value in values)
+                    if (!kept.Contains(value)) kept.Add(value);
+                return kept.ToArray();
+            }
+
+            private static Index[] Ends(int[] values)
+            {
+                var ends = new Index[2 * values.Length];
+                for (var at = 0; at < values.Length; at++)
+                    (ends[2 * at], ends[(2 * at) + 1]) = (new Index(values[at]), new Index(values[at], true));
+                return ends;
             }
 
             public static void Write(string label, Func<object?> go)

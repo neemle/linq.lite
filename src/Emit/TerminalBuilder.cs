@@ -7,6 +7,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
+// The interceptor calls the carrier itself, unless the accumulator has to be read as another type on the way.
 internal static class TerminalBuilder
 {
     public const string Link = "link";
@@ -144,7 +145,6 @@ internal static class TerminalBuilder
             : method;
     }
 
-    // The interceptor calls the carrier itself, unless the accumulator has to be read as another type on the way.
     private static bool Asked(ChainShape shape) =>
         shape is { Compact: true, PerSite: true, Declared: null, ThroughInterface: true };
 
@@ -160,7 +160,6 @@ internal static class TerminalBuilder
             return [Cs.Return(answer)];
         });
 
-    // A named carrier over a terminal on int has no type arguments to write.
     private static CsExpression Named(ChainShape shape) => shape.TerminalParameters.Any()
         ? NodeFactory.GenericName(shape.TerminalMethod, shape.TerminalParameters.Select(Cs.TypeParameter))
         : Cs.Id(shape.TerminalMethod);
@@ -197,7 +196,7 @@ internal static class TerminalBuilder
 
         if (shape.TakesReturned)
         {
-            var carried = ForeignList.Carried(source, shape.Carrier, Link, StandDown.Returned(shape));
+            var carried = ForeignList.Carried(source, shape.Carrier, Link, EmptyArray.Uncarried(shape));
             return [.. carried, .. Statements(shape, link, slot)];
         }
 
@@ -275,7 +274,10 @@ internal static class TerminalBuilder
         && shape.Upstream is null
         && !Failures.Throws(shape.Plan.Terminal.Kind)
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
-        && !(shape.Cut == 0 && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
+        && !(shape.Cut == 0 && AnswersAtTheFirstElement(shape.Plan.Terminal.Kind));
+
+    private static bool AnswersAtTheFirstElement(TerminalKind kind) =>
+        kind is TerminalKind.Any or TerminalKind.First or TerminalKind.FirstOrDefault;
 
     private static TypeBuilder<FileBuilder> StaticBody(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
@@ -331,7 +333,9 @@ internal static class TerminalBuilder
         Cs.Local(shape.Carrier, Chain, carrier);
 
     private static IEnumerable<CsStatement> Tested(ChainShape shape, CsExpression chain, CsExpression slot) =>
-        shape.CheckedArguments.Select(argument => ArgumentChecks.Releasing(shape, chain, argument.Name, slot));
+        shape.CheckedArguments.Select(argument => shape.Compact
+            ? ArgumentChecks.Chained(shape, chain, argument.Name, slot)
+            : ArgumentChecks.Releasing(shape, chain, argument.Name, slot));
 
     private static IEnumerable<CsStatement> Walked(ChainShape shape, CsExpression chain, CsExpression slot)
     {
@@ -405,6 +409,7 @@ internal static class TerminalBuilder
     private static IEnumerable<CsStatement> Positioned(ChainShape shape, TerminalExit exit) =>
         ComposedTerminal.Source(shape) is { } source ? ComposedTerminal.Statements(shape, source, exit, Answer)
         : shape.IsWindow ? WindowTerminal.Statements(shape, exit, Body)
+        : GridPosition.Applies(shape) ? GridPosition.Statements(shape, exit)
         : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, exit, Body)
         : Body(shape, exit);
 

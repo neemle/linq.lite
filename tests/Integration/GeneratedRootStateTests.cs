@@ -78,6 +78,8 @@ public sealed class GeneratedRootStateTests
         OperatorKind.Append => source.Append(1),
         OperatorKind.Prepend => source.Prepend(1),
         OperatorKind.Concat => source.Concat(new[] { 1 }),
+        OperatorKind.WhereIndexed => source.Where((x, at) => x > at),
+        OperatorKind.SelectIndexed => source.Select((x, at) => x + at),
         _ => throw new ArgumentOutOfRangeException(nameof(op), op, "the test cannot build this link"),
     };
 }

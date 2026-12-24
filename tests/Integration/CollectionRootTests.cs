@@ -745,6 +745,86 @@ public sealed class CollectionRootTests
     }
 
     [Fact]
+    public void AMappedGridIsBuiltOnceWithTheSelectorRunForEachCellInOrder()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            var full = new[,] { { 1, 2 }, { 3, 4 } };
+            var none = new int[0, 2];
+            var seen = new List<object>();
+
+            foreach (var cells in new[] { full, none })
+            {
+                var array = cells.Cast<object>().Select(x => { seen.Add(x); return (int)x + 1; }).ToArray();
+                var list = cells.Cast<object>().Select(x => x).Select(x => x.ToString()).ToList();
+                Console.WriteLine(string.Join(",", array) + "#" + (array.Length == 0 && array == Array.Empty<int>()));
+                Console.WriteLine(string.Join(",", list) + "#" + list.Capacity);
+            }
+
+            try
+            {
+                full.Cast<int>().Select(x => { seen.Add(x); return 1 / (x - 3); }).ToArray();
+            }
+            catch (DivideByZeroException)
+            {
+                Console.WriteLine(string.Join(",", seen));
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Contains("2,3,4,5#False", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APositionInAGridBehindCastIsAnsweredAsSystemLinqAnswersIt()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            var full = new[,] { { 1, 2 }, { 3, 4 } };
+            var none = new int[0, 2];
+
+            foreach (var cells in new[] { full, none })
+            {
+                foreach (var n in new[] { -1, 0, 1, 2, 4, 5 })
+                {
+                    T.Write(() => cells.Cast<object>().Take(n).Last());
+                    T.Write(() => cells.Cast<object>().Take(n).LastOrDefault());
+                    T.Write(() => cells.Cast<object>().Skip(n).First());
+                    T.Write(() => cells.Cast<object>().Skip(n).FirstOrDefault());
+                    T.Write(() => cells.Cast<object>().Skip(1).Take(n).Last());
+                    T.Write(() => cells.Cast<object>().ElementAt(n));
+                    T.Write(() => cells.Cast<object>().ElementAtOrDefault(n));
+                    T.Write(() => cells.Cast<object>().Skip(1).ElementAt(n));
+                    T.Write(() => cells.Cast<object>()
+                        .Select(x => { Console.Write("s" + x); return x; }).Take(n).Last());
+                }
+
+                T.Write(() => cells.Cast<object>().First());
+                T.Write(() => cells.Cast<object>().Last());
+                T.Write(() => cells.Cast<object>().ElementAt(^1));
+            }
+
+            static class T
+            {
+                public static void Write<R>(Func<R> go)
+                {
+                    try { Console.WriteLine(go()); }
+                    catch (ArgumentException e) { Console.WriteLine(e.GetType().Name + e.ParamName); }
+                    catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+                }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Contains("ArgumentOutOfRangeExceptionindex", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AGridOfCellsThatAreNotSharedIsAlsoAskedForItsLength()
     {
         var result = Parity.Intercepted("""

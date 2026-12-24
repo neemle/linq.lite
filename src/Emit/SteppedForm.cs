@@ -45,11 +45,9 @@ internal static class SteppedForm
         && !(AccumulatorTypes.AreClosed(plan) && plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range))
         && Rows.Contains((layered, AccumulatorTypes.AreClosed(plan), plan.Optimized));
 
-    // Delegate links over an array or a list: what a reducing terminal is stepped over.
     public static bool Plain(ChainPlan plan) => Delegates(plan)
         && plan.Stages.All(stage => !OperatorTraits.Indexed(stage.Operator));
 
-    // What a key is stepped over: an index link too, as no chain with one has a count the carrier would say.
     public static bool Delegates(ChainPlan plan) => plan.Collection is null
         && plan.Root is RootKind.Array or RootKind.List
         && plan.Stages.All(stage => stage.ArgumentKind == ArgumentKind.Delegate);
@@ -148,7 +146,6 @@ internal static class SteppedForm
         return type.Method(Element(shape), Next).Public().Body([.. Stepping(shape)]).End();
     }
 
-    // A dictionary of a chain with a cheap count is made of that count, which the carrier reads from its source.
     private static bool Measured(ChainShape shape) =>
         TerminalForms.Keys(shape.Plan.Terminal.Kind) && CheapCount.Known(shape);
 
@@ -172,7 +169,7 @@ internal static class SteppedForm
         var stepped = Cs.Id(Stepped);
         if (shape.TakesReturned)
         {
-            foreach (var statement in ForeignList.Carried(source, type, Stepped, StandDown.Returned(shape)))
+            foreach (var statement in ForeignList.Carried(source, type, Stepped, EmptyArray.Uncarried(shape)))
             {
                 yield return statement;
             }

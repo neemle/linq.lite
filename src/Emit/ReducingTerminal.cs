@@ -12,7 +12,6 @@ internal static class ReducingTerminal
 
     private const string Candidate = "candidate";
 
-    // With a comparer the reference chooses the default one once, before its loop: two walks where it has two.
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
         var parts = Parts(shape, exit);

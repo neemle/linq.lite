@@ -105,7 +105,7 @@ public sealed class OracleShardSplitTests
     {
         var program = OracleProgram.Build(OracleSet.Default, new ShardSpec(1, 8));
 
-        var result = Harness.Run(program.Source, GeneratorOff);
+        var result = Harness.Run(string.Concat(program.Source), GeneratorOff);
 
         Assert.Empty(result.Diagnostics);
         Assert.Null(result.Failure);

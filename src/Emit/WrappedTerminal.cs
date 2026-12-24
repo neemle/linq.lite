@@ -6,6 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
+// Over a list that is no ICollection of the element, the reference's AppendPrepend1Iterator grows by Add.
 internal static class WrappedTerminal
 {
     private const string Size = "size";
@@ -85,7 +86,6 @@ internal static class WrappedTerminal
             : shape.Plan.JoinsAWiderList && !shape.IsSequence(0) ? Added(shape, exit)
             : Copied(shape, exit);
 
-    // Over a list that is no ICollection of the element, the reference's AppendPrepend1Iterator grows by Add.
     private static IEnumerable<CsStatement> Added(ChainShape shape, TerminalExit exit)
     {
         var list = Cs.Id(shape.Accumulator);
@@ -227,7 +227,6 @@ internal static class WrappedTerminal
         }
     }
 
-    // A span of a derived element is cast up to one of the element read; one of that element is taken as it is.
     private static CsExpression CastUp(ChainShape shape, string element, CsExpression span)
     {
         var wider = shape.ElementText(shape.TerminalIndex);

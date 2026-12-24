@@ -32,7 +32,6 @@ internal static class IndexValueTerminal
             ];
     }
 
-    // The count System.Linq reads without enumerating, less the distance from the end.
     private static IEnumerable<CsStatement> Counted(ChainShape shape)
     {
         var (counting, whole) = CheapCount.Of(shape);
@@ -62,7 +61,6 @@ internal static class IndexValueTerminal
             : walked;
     }
 
-    // The queue is made for the first element, and holds no more than the distance from the end.
     private static CsStatement[] Kept(CsType type, string current)
     {
         var queue = Cs.Id(Queue);

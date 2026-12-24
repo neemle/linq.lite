@@ -4,6 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
+// Count over maps alone: System.Linq calls the selectors and answers the length it read before the first one.
 internal static class AccumulatingTerminal
 {
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
@@ -18,7 +19,6 @@ internal static class AccumulatingTerminal
         return parts.Fused(shape, Counts(shape), link => Whole(shape, link));
     }
 
-    // The Take counter has counted what was delivered, so no element is counted again.
     private static TerminalParts Counted(ChainShape shape, TerminalParts parts, PartitionGroup taken) => parts with
     {
         Element = _ => [],
@@ -29,7 +29,6 @@ internal static class AccumulatingTerminal
         ],
     };
 
-    // System.Linq calls the selectors and answers the length it read before the first one; over a sequence it counts.
     private static IEnumerable<CsStatement> Mapped(ChainShape shape, TerminalExit exit)
     {
         var body = new List<CsStatement>();

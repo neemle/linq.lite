@@ -20,7 +20,6 @@ internal static class OperandBuilder
     private const string Count = "count";
     private const string Grown = "grown";
 
-    // The method that stands for the call; it shares no name with the carrier class it fills.
     private const string Call = "Sourced";
 
     public static IEnumerable<int> Stages(ChainShape shape) =>
@@ -58,13 +57,11 @@ internal static class OperandBuilder
         return type;
     }
 
-    // What a link stores: the bounds, the carrier back in its slot; the empty array leaves the items empty.
     public static CsExpression Stored(ChainShape shape, int stage, string argument) => NodeFactory.Conditional(
         Is(shape, stage, argument, Held),
         Cs.Id(Held).Member(Taken).Call(),
         NodeFactory.Default());
 
-    // The whole operand behind a list, grown as AddRange grows it for the collection the operand call stands for.
     public static CsStatement Appended(ChainShape shape, int link, CsExpression list)
     {
         var operand = Cs.Id(shape.Local(link));
@@ -73,7 +70,6 @@ internal static class OperandBuilder
             : Cs.Statement(list.Member("AddRange").Call(operand));
     }
 
-    // The items of a generated source are no collection: the list takes them by their length and their own copy.
     public static CsStatement Copied(CsExpression items, string before, CsExpression list)
     {
         var at = Cs.Id(before);
@@ -87,7 +83,6 @@ internal static class OperandBuilder
         ]);
     }
 
-    // Before a call of System.Linq: the operand it gets is the sequence the operand call would have given it.
     public static IEnumerable<CsStatement> Unwrapped(ChainShape shape, int stage, string argument) =>
         shape.IsGeneratedOperand(stage)
             ?
@@ -148,7 +143,6 @@ internal static class OperandBuilder
         var qualifier = Generic(shape, stage)
             ? NodeFactory.GenericName(Name(stage), [TypeText.Parse(element)])
             : Cs.Id(Name(stage));
-        // A mirrored chain keeps its operand under the switch: its links would lose a sequence they do not know.
         if (!shape.SizeOptimised.Mirrored)
         {
             yield return Cs.If(

@@ -60,7 +60,6 @@ internal static class StageForms
     public static IEnumerable<CsStatement> Locals(ChainShape shape, int from)
     {
         var stages = Enumerable.Range(from, shape.Stages - from);
-        // A second sequence is read by the outermost link first, as its iterator starts first.
         var locals = stages.Where(stage => !ReadsASecond(shape, stage))
             .Concat(stages.Where(stage => ReadsASecond(shape, stage)).Reverse())
             .SelectMany(stage => Of(shape.Plan.Stages[stage].Operator).Locals(shape, stage));
@@ -74,7 +73,6 @@ internal static class StageForms
     private static bool ReadsASecond(ChainShape shape, int stage) =>
         Of(shape.Plan.Stages[stage].Operator).Kind == StageKind.SecondCursor;
 
-    // Only a link behind an inner loop that ends the walk needs the flag.
     public static bool Flagged(ChainShape shape) => Enumerable.Range(0, shape.Stages)
         .Any(stage => Leaves(shape.Plan.Stages[stage].Operator) && FansOut(shape, stage));
 

@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 
 namespace LinqLite.Generator;
 
+// A report id an .editorconfig turned on is on by default at that severity, or its treeless report is dropped.
 public static class ReportDescriptors
 {
     public const string InterceptedId = "LQL0001";
@@ -52,8 +53,6 @@ public static class ReportDescriptors
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
-    // A report id an .editorconfig section turned on: on by default at that severity, so that the diagnostic, which
-    // has no tree, is not dropped. The compilation options still apply on top of it.
     public static DiagnosticDescriptor At(DiagnosticDescriptor report, ReportDiagnostic severity) =>
         severity == ReportDiagnostic.Default
             ? report

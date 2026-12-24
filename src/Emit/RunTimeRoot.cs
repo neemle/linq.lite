@@ -5,8 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A subclass of the collection may be an IList<T>, which the reference reads by its count and indexer: a second answer.
-// Behind an interface the object may be an array or a list too, each read by its own loop.
+// A subclass or an interface may hide an array, a list or an IList<T>, each read as the reference reads it.
 internal static class RunTimeRoot
 {
     private const string Origin = "origin";
@@ -17,7 +16,6 @@ internal static class RunTimeRoot
     public static bool Sorts(ChainPlan plan) => plan is { Collection.IsOpen: true, Stages.Length: > 0 }
         && plan.Stages[0].Operator == OperatorKind.Select;
 
-    // An empty array answers with the empty array, and a private iterator selects for itself: both are System.Linq's.
     public static CsStatement Declined(ChainShape shape)
     {
         var source = Cs.Id(shape.SourceName(0));
@@ -44,12 +42,10 @@ internal static class RunTimeRoot
         return shape.Relisted is { } relisted ? [Asked(shape, relisted, answered)] : answered(shape);
     }
 
-    // Choosing ends the terminal and every answer returns, so the three bodies follow one another.
     private static IEnumerable<CsStatement> Sorted(
         ChainShape shape,
         Func<ChainShape, IEnumerable<CsStatement>> answered)
     {
-        // Without its annotation: `is string?[] name` reads back as a conditional.
         var element = TypeText.RunTimeType(shape.ElementText(0));
         var list = Cs.Generic("global::System.Collections.Generic.List", element);
         yield return Found(shape.Sorted(RootKind.Array), TypeSpelling.ArrayOf(element), AsArray, answered);

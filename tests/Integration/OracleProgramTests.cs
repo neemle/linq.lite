@@ -51,7 +51,7 @@ public sealed class OracleProgramTests
             "WrapperOrders", "Generated",
         };
         var methods = (TableStates.Cells * perShape) + rowed.Sum(family => Selected(program, family));
-        Assert.Equal(methods, program.Source.Split("private static string C").Length - 1);
+        Assert.Equal(methods, program.Source.Sum(chunk => chunk.Split("private static string C").Length - 1));
     }
 
     [Fact]
@@ -69,15 +69,18 @@ public sealed class OracleProgramTests
     [Fact]
     public void TheProgramHoldsOneClassOfChainsForEveryStateOfBothRoots()
     {
-        var source = OracleProgram.Build().Source;
+        var source = DefaultOracle.Program.Source;
 
         Assert.Contains(UnitTable.States, state => state.Kind == UnitKind.ListWhereSelect);
-        Assert.All(TableStates.All, state => Assert.Contains("internal static class "
-            + Identifier(state.Name) + "Chains\n", source, StringComparison.Ordinal));
-        Assert.Contains("List<int> source = new List<int> { 3, -2, 7, 0, 5 };", source, StringComparison.Ordinal);
-        Assert.Contains("List<int> source = Trace.NullList()!;", source, StringComparison.Ordinal);
-        Assert.Contains("int[] source = Trace.NullArray()!;", source, StringComparison.Ordinal);
+        Assert.All(TableStates.All, state => Holds(source, "internal static class "
+            + Identifier(state.Name) + "Chains\n"));
+        Holds(source, "List<int> source = new List<int> { 3, -2, 7, 0, 5 };");
+        Holds(source, "List<int> source = Trace.NullList()!;");
+        Holds(source, "int[] source = Trace.NullArray()!;");
     }
+
+    private static void Holds(IEnumerable<string> source, string text) =>
+        Assert.Contains(source, chunk => chunk.Contains(text, StringComparison.Ordinal));
 
     [Fact]
     public void TwoBuildsGiveTheSameSource()
@@ -140,8 +143,8 @@ public sealed class OracleProgramTests
         ConsumerResult result;
         lock (OracleParts.Gate)
         {
-            result = ConsumerBuild.Run(part.Source, "-p:LinqLiteEnabled=false", NoteOnlyRowLiteralRulesOff,
-                CompilerOfItsOwn);
+            result = ConsumerBuild.Run(string.Concat(part.Source), "-p:LinqLiteEnabled=false",
+                NoteOnlyRowLiteralRulesOff, CompilerOfItsOwn);
         }
 
         Assert.True(result.ExitCode == 0, result.BuildLog);

@@ -5,6 +5,7 @@ using Microsoft.CodeAnalysis;
 
 namespace LinqLite.Generator;
 
+// Which call of Enumerable is a link or a terminal, the overloads with a default value or a comparer included.
 internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, TerminalKind? Terminal)
 {
     public ArgumentKind Argument => Parameters.Length == 0 ? ArgumentKind.None
@@ -142,7 +143,6 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
             : null;
     }
 
-    // ToDictionary of a key selector, an element selector and a comparer, or of pair elements and a comparer.
     private static TerminalKind? AsKeyedTerminal(IMethodSymbol method)
     {
         var definition = Declared(method);
@@ -167,7 +167,6 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
         return TerminalForms.TryForm(form, method.Name, out var kind) ? kind : null;
     }
 
-    // The KeyValuePair and the tuple overloads of ToDictionary: TKey and TValue are the parts of the element.
     public static bool TakesPairs(IMethodSymbol method)
     {
         var definition = Declared(method);
@@ -200,7 +199,6 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
         _ => AsTrailingTerminal(method) ?? AsFoldTerminal(method),
     };
 
-    // An overload with a default value or a comparer behind what the terminal takes without one.
     private static TerminalKind? AsTrailingTerminal(IMethodSymbol method)
     {
         var definition = Declared(method);

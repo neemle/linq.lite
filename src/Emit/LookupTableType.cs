@@ -100,7 +100,6 @@ internal static class LookupTableType
         ])
         .End();
 
-    // From the newest group of the bucket; Equals only where the stored hash is the same, the stored key first.
     private static CsStatement[] Searched()
     {
         var group = Cs.Id("group");

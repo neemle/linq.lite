@@ -12,7 +12,6 @@ internal sealed class UnionForm : IStageForm
 
     private const int FirstCapacity = 7;
 
-    // UnionIterator fills a set of no capacity for these answers; its walk makes one of seven at the first element.
     private static readonly HashSet<TerminalKind> Collecting =
         [TerminalKind.Count, TerminalKind.ToArray, TerminalKind.ToList];
 
@@ -34,7 +33,6 @@ internal sealed class UnionForm : IStageForm
             return [Cs.Local(Cs.Nullable(set), Name(stage), Cs.Literal(null))];
         }
 
-        // A lone null would not tell the comparer from a sequence to copy.
         CsExpression[] given = shape.Plan.Stages[stage].Rest.Length == 0 ? [] : [Comparer(shape, stage)];
         return [Cs.Local(set, Name(stage), NodeFactory.New(set, given))];
     }

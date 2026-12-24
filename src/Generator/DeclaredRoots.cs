@@ -36,7 +36,6 @@ internal static class DeclaredRoots
     private static bool Wraps(LinqCall? first) =>
         first?.Operator is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
 
-    // Select sorts the object by its run-time type, so the generated code does the same (RunTimeRoot).
     private static bool Maps(LinqCall? first) => first?.Operator is OperatorKind.Select;
 
     private static bool Asks(LinqCall? first, bool listed) => first is { Operator: null } && first.Terminal switch

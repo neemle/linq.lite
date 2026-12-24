@@ -89,6 +89,32 @@ public sealed class CollectionRootAllocationTests
         Assert.True(allowed["full.Sum()"] > 0);
     }
 
+    [Fact]
+    public void ACastOverAGridAllocatesNoMoreThanSystemLinqForASizedResultOrAPosition()
+    {
+        var text = new StringBuilder(Usings);
+        text.Append("var full = new int[64, 64];\nvar none = new int[0, 2];\n");
+        string[] sized = ["Select(x => 1).ToArray()", "Select(x => 1).ToList()"];
+        string[] placed =
+        [
+            "Take(100).Last()", "Select(x => 1).Take(100).Last()", "Skip(100).First()", "ElementAt(100)",
+            "Skip(10).Take(100).ElementAtOrDefault(50)", "Take(100).LastOrDefault()",
+        ];
+        foreach (var call in sized.Concat(placed))
+        {
+            text.Append("M.Measure(\"full." + call + "\", () => full.Cast<object>()." + call + ");\n");
+        }
+
+        foreach (var call in sized)
+        {
+            text.Append("M.Measure(\"none." + call + "\", () => none.Cast<object>()." + call + ");\n");
+        }
+
+        var (allowed, taken) = Measured(text.Append('\n').Append(Measuring).ToString());
+
+        Assert.True(taken["full.Take(100).Last()"] < allowed["full.Take(100).Last()"]);
+    }
+
     private static (Dictionary<string, long> Allowed, Dictionary<string, long> Taken) Measured(string program)
     {
         var classic = Harness.Classic(program);

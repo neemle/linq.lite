@@ -5,8 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A Dictionary of the cheap count where there is one, empty and unwalked at zero; then one Add per element.
-// Over KeyValuePair elements it is new Dictionary(source, comparer): only a window says a count, zero is walked.
+// A Dictionary of the cheap count, unwalked at zero; over pairs only an ICollection<T> says a count, and 0 is walked.
 internal static class ToDictionaryTerminal
 {
     private const string Capacity = "capacity";
@@ -20,7 +19,7 @@ internal static class ToDictionaryTerminal
         var comparer = ToHashSetTerminal.Comparers(shape);
         var copied = TerminalForms.TakesKeyValuePairs(shape.Plan.Terminal);
         var probed = !copied && MayBeListed(shape);
-        var counted = probed || (copied ? shape.State is { Kind: UnitKind.IListSkipTake } : CheapCount.Known(shape));
+        var counted = probed || (copied ? shape.State is { IsCollection: true } : CheapCount.Known(shape));
         CsExpression[] arguments = counted ? [Cs.Id(Capacity), .. comparer] : comparer;
         if (probed)
         {
@@ -51,7 +50,6 @@ internal static class ToDictionaryTerminal
         }
     }
 
-    // Behind a Select at a generic site: the carrier hands the elements on, and says the count where it has one.
     public static TerminalParts Parts(ChainShape shape, TerminalExit exit)
     {
         var map = Cs.Id(shape.Accumulator);
@@ -66,7 +64,6 @@ internal static class ToDictionaryTerminal
             [.. exit.Answer(map)]);
     }
 
-    // A collection of a derived type may be an IList<T>, and the Select of the reference then has its count.
     private static bool MayBeListed(ChainShape shape) =>
         shape.State is { Kind: UnitKind.CollectionSelect } && shape.Plan.Collection is { IsExact: false };
 
@@ -84,7 +81,6 @@ internal static class ToDictionaryTerminal
                 Cs.If(none, Cs.Body([.. exit.Answer(empty)]))));
     }
 
-    // The key selector runs before the element selector, as Add's arguments are read.
     public static CsStatement Added(ChainShape shape, CsExpression map, string current)
     {
         if (TerminalForms.TakesPairs(shape.Plan.Terminal))

@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// new HashSet<T>(source, comparer): an Add per element; a window is counted first and trimmed past a third filled.
+// new HashSet<T>(source, comparer): an Add each; an ICollection<T> is counted first and trimmed past a third filled.
 internal static class ToHashSetTerminal
 {
     private const string Capacity = "capacity";
@@ -17,16 +17,12 @@ internal static class ToHashSetTerminal
         var set = Cs.Id(shape.Accumulator);
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var comparer = Comparers(shape);
-        // Only the window is an ICollection<T>: every other source grows the set from nothing.
-        var counted = shape.State is { Kind: UnitKind.IListSkipTake };
+        var counted = shape.State is { IsCollection: true };
         if (counted)
         {
+            var (counting, whole) = CheapCount.Of(shape);
             yield return Cs.Var(Capacity, Cs.Literal(0));
-            yield return Cs.Block(
-            [
-                .. WindowTerminal.Counting(shape),
-                Cs.Statement(Cs.Assign(Cs.Id(Capacity), Cs.Id(WindowTerminal.Count))),
-            ]);
+            yield return Cs.Block([.. counting, Cs.Statement(Cs.Assign(Cs.Id(Capacity), whole))]);
         }
 
         CsExpression[] arguments = counted ? [Cs.Id(Capacity), .. comparer] : comparer;

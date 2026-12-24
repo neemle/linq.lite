@@ -43,13 +43,10 @@ internal static class SkippedWrapper
         TerminalEmission.IteratorSelectLastOrDefault,
     ];
 
-    // The terminals that ask the wrapper itself, which reads its root and not the items of a walk.
     public static bool Asks(ChainShape shape) => shape.SkipsAWrapper && shape.Emission is { } emission
         && (emission == TerminalEmission.SkipTakeCount
             || Firsts.Contains(emission) || Places.Contains(emission) || Lasts.Contains(emission));
 
-    // Counters stand at the first Skip or Take; a Select written right behind the last Append, Prepend or Concat is
-    // taken outside the skip-take, as IteratorSelect.Skip of the reference takes it.
     public static int CountedFrom(ChainShape shape, PartitionGroup group)
     {
         if (!shape.SkipsAWrapper)
@@ -67,7 +64,6 @@ internal static class SkippedWrapper
         return behind > 0 && (shape.IsItem(behind - 1) || shape.IsSequence(behind - 1)) ? behind : group.Position;
     }
 
-    // Skips of nothing at the end of a chain over a wrapper: the reference hands on the wrapper itself.
     public static ChainShape Trimmed(ChainShape leaf)
     {
         var end = leaf.Plan.Stages.Length;
@@ -94,7 +90,6 @@ internal static class SkippedWrapper
             : looped(shape, exit);
     }
 
-    // With no Take the reference counts the wrapper and subtracts what is skipped.
     private static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {
         var (_, position) = Wrapped(shape);
@@ -157,7 +152,6 @@ internal static class SkippedWrapper
         }
     }
 
-    // With a cheap count the wrapper answers its own last element or the element at the last index, else a walk.
     private static IEnumerable<CsStatement> Last(ChainShape shape, TerminalExit exit)
     {
         var (bare, position) = Wrapped(shape);
@@ -167,7 +161,6 @@ internal static class SkippedWrapper
             yield return Cs.Block([.. Asked(shape, bare, position, exit)]);
         }
 
-        // Since .NET 11 a cheap count of no more than what is skipped is the answer; before it the wrapper is walked.
         if (cheap && shape.Plan.Terminal.LinqMajor >= StopsAtACheapCountMajor)
         {
             foreach (var statement in exit.Missing)
@@ -199,7 +192,6 @@ internal static class SkippedWrapper
         var target = Cs.Var(Target, NodeFactory.Cast(Cs.Type("int"), upper));
         var at = Finished(PartPlaces.At(bare, position, Cs.Id(Target), Answered), exit);
         var all = Cs.Binary(CsOperator.LessThanOrEqual, total, upper);
-        // The count declares its own locals, which the parts asked below declare again: it stands in a block.
         CsStatement[] sized = [.. counting];
         CsStatement[] counted = sized.Length == 0
             ? [Cs.Var(Total, whole)]
@@ -238,7 +230,6 @@ internal static class SkippedWrapper
         }
     }
 
-    // The maps a skip-take stands behind run on the answer alone.
     private static IEnumerable<CsStatement> Mapped(
         ChainShape bare,
         int position,

@@ -9,6 +9,7 @@ using Neemle.CSharpComposer.Rendering;
 
 namespace LinqLite.Emit;
 
+// A Range or Repeat call with a terminal keeps the struct of its source, so it is no bare terminal.
 public static class Emitter
 {
     public const string GeneratedNamespace = "Neemle.LinqLite.Generated";
@@ -151,7 +152,6 @@ public static class Emitter
         Interceptors(shape, sites),
     ];
 
-    // A Range or Repeat call with a terminal keeps the struct of its source, so it is no bare terminal.
     private static bool IsBare(ChainShape shape) => shape.Plan.Stages.Length == 0 && !shape.OverGenerated;
 
     private static CsDocument Document(ChainShape shape, IReadOnlyList<ChainPlan> sites, string scope)
@@ -170,7 +170,6 @@ public static class Emitter
                 PointerElements.In(shape.Plan) ? CsLanguageVersion.CSharp9 : CsLanguageVersion.CSharp7_3);
     }
 
-    // The first namespace encloses every other one of the file, so one declaration serves them all.
     private static CsNamespace[] Recording(CsNamespace[] types) =>
     [
         types[0] with { Items = new Values<CsNode>([.. types[0].Items, .. SiteAttribute.Declarations()]) },

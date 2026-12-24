@@ -45,7 +45,6 @@ internal sealed class PlanFold
     public static UnitState? Read(UnitState? state, Terminal terminal)
     {
         var read = state is not null && terminal.Viewed ? UnitTable.Viewed(state) : state;
-        // A bare array or list is its own state: what it answers is written without a cell of the table.
         return read?.Kind is UnitKind.ArrayRoot or UnitKind.ListRoot || read?.Answer(terminal.Kind) is not null
             ? read
             : null;

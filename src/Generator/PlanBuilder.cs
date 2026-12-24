@@ -10,6 +10,7 @@ using EmitLocation = LinqLite.Emit.Location;
 
 namespace LinqLite.Generator;
 
+// A walked chain becomes a plan, or the refusal of the first link that no plan can hold.
 internal static class PlanBuilder
 {
     public static ChainPlan? Build(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken) =>
@@ -129,7 +130,6 @@ internal static class PlanBuilder
         return null;
     }
 
-    // Null where the link cannot be generated.
     private static ITypeSymbol? Produced(OperatorKind op, IMethodSymbol method) =>
         HasNullableKeys(op, method) ? null
         : OperatorTraits.Later(op) ? Yielded(method)
@@ -176,7 +176,6 @@ internal static class PlanBuilder
         return null;
     }
 
-    // A join skips the inner elements whose key is null, which ToLookup keeps: the key has to be never null.
     private static bool HasNullableKeys(OperatorKind op, IMethodSymbol method) =>
         op is OperatorKind.Join or OperatorKind.LeftJoin or OperatorKind.GroupJoin
         && (!method.TypeArguments[2].IsValueType
@@ -275,7 +274,6 @@ internal static class PlanBuilder
                 : Widened(model.Compilation, type, consumed));
     }
 
-    // A generated operand behind a wider read is walked as any sequence: its call is not taken.
     private static (ITypeSymbol? Type, RootKind? OperandRoot, EmitLocation? OperandLocation, OperandShape Shape)?
         GeneratedArgument(
         SemanticModel model,
@@ -320,7 +318,6 @@ internal static class PlanBuilder
         _ => OperandShape.Open,
     };
 
-    // The operand of a join read wider: an array is one of the element read, a List<T> keeps its own type.
     private static (ITypeSymbol? Type, RootKind? OperandRoot, EmitLocation? OperandLocation, OperandShape Shape)?
         Widened(
         Compilation compilation,
@@ -350,7 +347,6 @@ internal static class PlanBuilder
     private static bool IsRead(Compilation compilation, ITypeSymbol read, ITypeSymbol made) =>
         ElementSpelling.IsSame(compilation, read, made) || WiderArray.Widens(compilation, made, read);
 
-    // A chain over another collection type walks every operand as any sequence: the call of a generated one stays.
     private static ImmutableArray<Stage> Sequenced(PlanRoot root, ImmutableArray<Stage> stages) =>
         root.Collection is null
             ? stages
@@ -436,7 +432,6 @@ internal static class PlanBuilder
                 : PlanAttempt.Refuse(fold.Refusal!.Value, FailingLink(walk, fold.FailingLink)));
     }
 
-    // A link that only a generic call site refuses comes before whatever a later link is refused for.
     private static PlanAttempt Earliest(
         ChainWalk walk,
         RootKind root,
@@ -471,7 +466,6 @@ internal static class PlanBuilder
             : PlanAttempt.Accept(QueryRecords.Filled(walk, plan, cancellationToken));
     }
 
-    // The patch step has no token for a generic method of one set of type arguments.
     private static RefusalReason? OpenQuery(ChainWalk walk, ChainPlan plan) =>
         walk.HasClauses && plan.TypeParameters.Length > 0 ? RefusalReason.QuerySyntax : null;
 
@@ -518,7 +512,6 @@ internal static class PlanBuilder
         return new Terminal(kind, result, location, Arguments(call, types), source, linq, viewed);
     }
 
-    // The element the terminal's method is bound over: of a pair overload the receiver's, else its first type argument.
     private static ITypeSymbol? Bound(IMethodSymbol method, TerminalKind kind) =>
         TakesPairs(method, kind) ? Paired(method)
         : method.IsGenericMethod ? method.TypeArguments[0]
@@ -533,7 +526,6 @@ internal static class PlanBuilder
     private static bool TakesPairs(IMethodSymbol method, TerminalKind kind) =>
         TerminalForms.Keys(kind) && LinqCall.TakesPairs(method);
 
-    // Whether the generated signature spells the bound element; null where the terminal does not fit the chain.
     private static bool? Spelled(
         Compilation compilation,
         TerminalKind kind,
@@ -552,7 +544,6 @@ internal static class PlanBuilder
         return (annotated || TakesPairs(call.Method, kind)) && !Closed(bound!, types) ? null : spelled;
     }
 
-    // Only an argument says the element another way: a second sequence, or a default value behind the form's own.
     private static bool Annotates(TerminalKind kind, LinqCall call)
     {
         var form = TerminalForms.Argument(kind);
@@ -561,7 +552,6 @@ internal static class PlanBuilder
                 && call.Parameters.Length > FormSignatures.Of(form).Arguments.Count);
     }
 
-    // A default value or a second sequence may say the element is nullable: the same type, spelled as the call has it.
     private static bool Annotated(ITypeSymbol? bound, PlanTypes types) =>
         bound is not null
         && types.Text(bound) != types.Text(types.Last)
@@ -583,14 +573,12 @@ internal static class PlanBuilder
         return types.Text(bound);
     }
 
-    // At a generic site the key of a pair element has no name in the generated method: it stays on System.Linq.
     private static bool Closed(ITypeSymbol element, PlanTypes types)
     {
         types.Add(element);
         return types.Parameters().IsEmpty;
     }
 
-    // A terminal that builds, reduces or takes a default value reads the element exactly; the others also wider.
     private static bool Fits(
         Compilation compilation,
         LinqCall call,

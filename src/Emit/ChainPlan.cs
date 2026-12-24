@@ -2,6 +2,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
+// A list the site cannot name is walked as the sequence its first link reads; a collection of that one leaves.
 public sealed record ChainPlan(
     RootKind Root,
     string ElementType,
@@ -18,10 +19,8 @@ public sealed record ChainPlan(
 
     public bool Views => Terminal.Viewed || Stages.Any(stage => stage.Viewed);
 
-    // A list the site cannot name, walked as the sequence its first link reads; a collection of that one leaves.
     public bool ThroughSequence { get; init; }
 
-    // The one join over a List<T> of a derived element: the reference sees no ICollection of the element read.
     public bool JoinsAWiderList => Root == RootKind.List && Stages.Length == 1 && Stages[0].Viewed
         && OperatorTraits.Joins(Stages[0].Operator);
 }

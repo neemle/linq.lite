@@ -10,6 +10,8 @@ internal static class EmptyArray
 {
     private const string Source = "source";
 
+    private const string Emptied = "emptied";
+
     private static readonly HashSet<OperatorKind> Unshortened =
     [
         OperatorKind.Zip, OperatorKind.ZipSelector, OperatorKind.Zip3, OperatorKind.DefaultIfEmpty,
@@ -63,6 +65,23 @@ internal static class EmptyArray
 
     public static CsStatement Terminal(ChainShape shape, CsExpression carrier) =>
         Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body([.. Absent(shape)]));
+
+    public static CsStatement[] Uncarried(ChainShape shape) => RaisesHere(shape)
+        ? [.. Raised(shape), StandDown.Returned(shape)]
+        : [StandDown.Returned(shape)];
+
+    private static bool RaisesHere(ChainShape shape) => Applies(shape)
+        && Failures.Throws(shape.Plan.Terminal.Kind)
+        && Enumerable.Range(0, shape.Stages).Any(shape.MayCollapse);
+
+    private static IEnumerable<CsStatement> Raised(ChainShape shape)
+    {
+        var emptied = Cs.Id(Emptied);
+        yield return Cs.Var(Emptied, NodeFactory.As(Cs.Type("global::System.Array"), Cs.Id(Source)));
+        var found = Cs.Binary(CsOperator.NotEqual, emptied, Cs.Literal(null));
+        var none = Cs.Binary(CsOperator.Equal, emptied.Member("Length"), Cs.Literal(0));
+        yield return Cs.If(Cs.Binary(CsOperator.AndAlso, found, none), Cs.Body([.. Absent(shape)]));
+    }
 
     public static IEnumerable<CsStatement> Absent(ChainShape shape) =>
         TerminalForms.Folds(shape.Plan.Terminal.Kind) ? FoldTerminal.Absent(shape)

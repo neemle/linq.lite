@@ -171,8 +171,19 @@ public sealed class WrapperOverIteratorTests
         foreach (var state in wrapped)
         {
             var one = state.Next(OperatorKind.Append)!;
-            var many = one.Next(OperatorKind.Prepend)!;
             var pair = state.Next(OperatorKind.Concat)!;
+            if (one.IsOpen)
+            {
+                // Over an index form a second item or operand opens a part of its own: the table holds no wrapper.
+                Assert.Equal((null, null), (one.Next(OperatorKind.Prepend), pair.Next(OperatorKind.Concat)));
+                Assert.Equal((UnitKind.AppendPrepend1, state), (one.Kind, one.Source));
+                Assert.Equal((UnitKind.Concat2, state), (pair.Kind, pair.Source));
+                Assert.All([TerminalKind.Count, TerminalKind.Sum, TerminalKind.ToList], terminal =>
+                    Assert.NotNull(one.Answer(terminal)));
+                continue;
+            }
+
+            var many = one.Next(OperatorKind.Prepend)!;
             var row = pair.Next(OperatorKind.Concat)!;
 
             Assert.Equal((UnitKind.Concat2, state), (pair.Kind, pair.Source));

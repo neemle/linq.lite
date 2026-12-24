@@ -37,7 +37,6 @@ internal static class LaterEdges
         _ when Yielding.Contains(op) => Yielded(state),
         OperatorKind.SelectMany or OperatorKind.SelectManyIndexed => new UnitEdge(UnitTable.SelectManyOver(state)),
         OperatorKind.Distinct or OperatorKind.DistinctComparer => new UnitEdge(UnitTable.DistinctOver(state)),
-        // Its ToList has the capacity of its count, which the answers of an enumerable iterator give.
         OperatorKind.Union => new UnitEdge(UnitTable.EnumerableSelectOver(state)),
         _ => Filtered.Contains(state.Kind) ? Composed(state, op) : null,
     };

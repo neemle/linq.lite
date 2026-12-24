@@ -41,7 +41,6 @@ internal static class RootNarrowing
         var moved = Cs.Statement(Cs.Assign(source, source.Member(op.ToString()).Call(count)));
         var positive = Cs.Binary(CsOperator.GreaterThan, count, Cs.Literal(0));
         var inside = Cs.Binary(CsOperator.LessThan, count, length);
-        // A kept count moves no bound under the switch: the size-optimised body reads it.
         CsExpression? off = shape.Keeps(stage) ? Cs.Unary(CsOperator.Not, StandDown.On) : null;
         CsExpression While(CsExpression test) => off is null ? test : Cs.Binary(CsOperator.AndAlso, off, test);
         CsStatement[] narrowed = op == OperatorKind.Skip
@@ -59,7 +58,6 @@ internal static class RootNarrowing
         return CarrierRelease.Walk(owner, chain, Level).Concat(narrowed);
     }
 
-    // The counts a form of the size-optimised body takes from the bounds: the same narrowing, on its own copy.
     public static IEnumerable<CsStatement> Applied(ChainShape shape)
     {
         var items = DeadSkip.Held(shape);

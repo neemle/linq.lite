@@ -211,7 +211,7 @@ internal static class SiteBuilder
     }
 
     private static IEnumerable<CsStatement> NoCarrier(ChainShape shape) =>
-        shape.TakesReturned ? [StandDown.Returned(shape)]
+        shape.TakesReturned ? EmptyArray.Uncarried(shape)
         : shape.LeavesAtTheLink ? ForeignList.Terminal(shape, Cs.Id("source"))
         : EmptyArray.Absent(shape);
 

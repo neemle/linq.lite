@@ -29,7 +29,6 @@ internal static class SizeOptRange
     private static bool Read(Stage stage) =>
         PartitionGroup.Partitions(stage) || stage.Operator is OperatorKind.Where or OperatorKind.Select;
 
-    // A Select over a window is another class there: only a loop over every element agrees, and no count behind it.
     private static bool Folds(ChainPlan plan, Stage[] stages)
     {
         var mapped = Array.FindIndex(stages, stage => stage.Operator == OperatorKind.Select);
@@ -37,7 +36,6 @@ internal static class SizeOptRange
             && (plan.Terminal.Kind != TerminalKind.Count || !Filtered(stages));
     }
 
-    // Behind a Where the list grows one Add at a time there, and Count reads a list by its enumerator.
     private static bool Walks(ChainPlan plan, Stage[] stages) => !Filtered(stages)
         || (plan.Terminal.Kind != TerminalKind.ToList
             && (plan.Terminal.Kind != TerminalKind.Count || plan.Root == RootKind.Array));

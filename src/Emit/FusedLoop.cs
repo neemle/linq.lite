@@ -6,6 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
+// A walk over the parts of a wrapper declares the counters itself, ahead of its first part.
 internal static class FusedLoop
 {
     public const string Item = "item";
@@ -46,7 +47,6 @@ internal static class FusedLoop
         .Any(stage => shape.IsDelegate(stage) || shape.Form(stage) == RangeForm.HoldsBack
             || OperatorTraits.Later(shape.Plan.Stages[stage].Operator));
 
-    // The lambda of one link over the value the links before it left.
     public static string Linked(ChainShape shape, int stage, string current, bool discard, List<CsStatement> body)
     {
         if (!shape.IsDelegate(stage))
@@ -92,7 +92,6 @@ internal static class FusedLoop
     {
         var (loop, after) = LoopScopes.Closed(body);
         CsStatement[] walk = [.. OverRoot(shape, loop, ending), .. after];
-        // A walk over the parts of a wrapper declares the counters itself, ahead of its first part.
         var declared = !(shape.SkipsAWrapper && shape.AsksParts);
         var locals = declared ? StageForms.Locals(shape, (shape.Fed ?? -1) + 1).ToList() : [];
         var counters = declared ? SkipTakeLoop.Counters(shape) : [];

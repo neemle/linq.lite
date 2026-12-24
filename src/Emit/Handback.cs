@@ -87,7 +87,6 @@ internal static class Handback
         ? [Unwalked(shape, opening, [Cs.Return(StandDown.Called(shape, Opened(shape, opening)))])]
         : [];
 
-    // A grid of more cells than an int counts has no span; a shared one may be viewed as another element type.
     private static CsStatement Unwalked(ChainShape shape, SourceCall opening, CsStatement[] handed)
     {
         var grid = DeadSkip.Held(shape);
@@ -147,7 +146,6 @@ internal static class Handback
                 Held(owner, link, holder(owner.HolderLevel(link))),
                 Rest(owner, link, holder(owner.HolderLevel(link)))));
 
-    // What a later link was given behind its first argument, out of the carrier.
     private static CsExpression[] Rest(ChainShape owner, int link, CsExpression holder) =>
     [
         .. Enumerable.Range(0, owner.Plan.Stages[link].Rest.Length)

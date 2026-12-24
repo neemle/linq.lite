@@ -4,6 +4,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
+// Count and ToList of the one join over a list of a derived element read an array of one as the wider array.
 public static class UnitTable
 {
     public const int DeadSkipBound = 2;
@@ -136,7 +137,6 @@ public static class UnitTable
         _ => source,
     };
 
-    // What a range from the end gives: the same compiler iterator, which Skip and Take may follow.
     internal static UnitState RangedOver(UnitState source) =>
         Interner.Intern(UnitKind.OpaqueSequence, Opaque, source, new UnitParameter("ranged", 1));
 
@@ -207,7 +207,6 @@ public static class UnitTable
             : Fold(root, links.Select(stage => stage.Operator), terminal.Kind);
     }
 
-    // Count and ToList of the one join over a list of a derived element; an array of one is read as the wider array.
     private static bool IsWiderJoin(RootKind root, List<Stage> links, Terminal terminal) =>
         root == RootKind.List
         && links.Count == 1
@@ -244,7 +243,6 @@ public static class UnitTable
             : FoldResult.Accept(read);
     }
 
-    // A terminal straight on the root reads a wider element of a list only, and not at a position from the end.
     private static bool Unread(RootKind root, List<Stage> links, Terminal terminal) =>
         links.Count == 0 && (root != RootKind.List || TerminalForms.CountsFromEnd(terminal));
 

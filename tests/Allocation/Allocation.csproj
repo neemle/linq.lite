@@ -15,6 +15,7 @@
     <PackageReference Include="Neemle.CSharpComposer" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\Integration\ClassicCalls.cs" Link="Shared\ClassicCalls.cs" />
     <Compile Include="..\Integration\Harness.cs" Link="Shared\Harness.cs" />
     <Compile Include="..\Integration\QuerySites.cs" Link="Shared\QuerySites.cs" />
     <Compile Include="..\Integration\StandIn.cs" Link="Shared\StandIn.cs" />

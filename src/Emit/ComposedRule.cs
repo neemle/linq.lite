@@ -25,7 +25,6 @@ internal sealed class ComposedRule : IUnitRule
         { TerminalKind.LastOrDefault, TerminalKind.FirstOrDefault },
     };
 
-    // The source's terminal that answers this one, or none where the walk itself answers or nothing does.
     public static TerminalKind? Asked(UnitState state, TerminalKind terminal)
     {
         if (state.Kind == UnitKind.DefaultedSequence)
@@ -33,7 +32,6 @@ internal sealed class ComposedRule : IUnitRule
             return Defaulted.Contains(terminal) ? terminal : null;
         }
 
-        // A select's length is cheap, so Any over it reverses nothing and runs nothing.
         if (terminal == TerminalKind.Any && state.Source!.CheapCount)
         {
             return TerminalKind.Any;
@@ -54,7 +52,6 @@ internal sealed class ComposedRule : IUnitRule
             return state.Source!.Cell(asked);
         }
 
-        // A Reverse that no terminal of the source answers would have to copy the source: left to System.Linq.
         return state.Kind == UnitKind.DefaultedSequence && terminal != TerminalKind.Contains
             && UnitRows.Enumerated.TryGetValue(terminal, out var emission)
             ? EmissionWalks.Cell(emission, state.Source!.Walk(TerminalKind.Sum))

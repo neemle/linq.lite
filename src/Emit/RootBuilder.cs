@@ -75,7 +75,6 @@ internal static class RootBuilder
 
     private static CsStatement[] Checked(ChainShape shape) =>
     [
-        // A mirrored chain answers in both modes itself, so its root does not leave for System.Linq.
         .. shape.SizeOptimised.Mirrored
             ? []
             : new[] { StandDown.Root(shape, [Cs.Id(First(shape)), Cs.Id(Count)]) },
@@ -87,7 +86,6 @@ internal static class RootBuilder
 
     private static string First(ChainShape shape) => shape.Plan.Root == RootKind.Range ? "start" : "element";
 
-    // The second field of the items: the end of a Range, which may wrap, or the count of a Repeat.
     public static CsExpression Bound(RootKind kind, CsExpression first) => kind == RootKind.Range
         ? Arithmetic.Sum(first, Cs.Id(Count))
         : Cs.Id(Count);

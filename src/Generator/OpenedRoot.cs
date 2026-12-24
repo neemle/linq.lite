@@ -46,7 +46,6 @@ internal static class OpenedRoot
         return new PlanRoot(RootKind.Collection, element, root, written, written, opening);
     }
 
-    // A one-dimensional array is opened only where its cells are references tested for a non-nullable element.
     private static bool IsLeftAsArray(IArrayTypeSymbol grid, ITypeSymbol element, bool filters) =>
         grid.IsSZArray && !(filters && grid.ElementType.IsReferenceType && !IsNullable(element));
 

@@ -5,6 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
+// A list is made for what is buffered and for `more` elements; a Concat part is sized before the array is made.
 internal static class ListBuilderMembers
 {
     private const string Item = "item";
@@ -92,7 +93,6 @@ internal static class ListBuilderMembers
             .End();
     }
 
-    // The list is made for what is buffered and for `more` elements, which the caller stores behind it.
     public static TypeBuilder<TypeBuilder<FileBuilder>> ToListWithRoom(
         TypeBuilder<TypeBuilder<FileBuilder>> type,
         CsType item)
@@ -143,7 +143,6 @@ internal static class ListBuilderMembers
             .End();
     }
 
-    // A part of a Concat is copied into its place from outside, and its size asked before the array is made.
     public static TypeBuilder<TypeBuilder<FileBuilder>> Size(TypeBuilder<TypeBuilder<FileBuilder>> type) =>
         type.Method(Cs.Type("int"), "Size").Public().Body(Cs.Return(Total())).End();
 

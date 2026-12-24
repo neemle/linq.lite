@@ -50,7 +50,6 @@ internal sealed class ChainWalk
         return Walked(model, links, source, end.Expression, queries, cancellationToken);
     }
 
-    // The walk of a chain that ends with a query no call consumes.
     public static ChainWalk Of(
         SemanticModel model,
         QueryExpressionSyntax end,
@@ -61,7 +60,6 @@ internal sealed class ChainWalk
         return Walked(model, links, end.FromClause.Expression, end, true, cancellationToken);
     }
 
-    // AsEnumerable over the element it is given hands on its argument: a chain runs through it.
     private static ExpressionSyntax Through(
         SemanticModel model,
         ExpressionSyntax source,
@@ -98,7 +96,6 @@ internal sealed class ChainWalk
         LinqCall.Bind(model.GetSymbolInfo(call, cancellationToken).Symbol as IMethodSymbol) is { Operator: { } op }
         && OperatorTraits.Later(op);
 
-    // The links arrive from the end of the chain toward its source.
     private static ChainWalk Walked(
         SemanticModel model,
         List<SyntaxNode> links,

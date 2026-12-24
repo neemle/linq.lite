@@ -48,7 +48,9 @@ internal sealed class ClassicCalls : CSharpSyntaxRewriter
             return visited;
         }
 
-        var target = Owner(node) is null ? Held(method) : Pointer(method);
+        var target = method.TypeArguments.Any(Unnamed) ? Open(method.OriginalDefinition)
+            : Owner(node) is null ? Held(method, string.Empty)
+            : Pointer(method);
         return visited.WithExpression(SyntaxFactory.ParseExpression(target).WithTriviaFrom(visited.Expression));
     }
 
@@ -90,14 +92,21 @@ internal sealed class ClassicCalls : CSharpSyntaxRewriter
             + TypeArguments(method) + ")";
     }
 
+    // An anonymous type has no name to write: the call goes through a method generic as the library's own.
+    private string Open(IMethodSymbol definition) => Held(definition, TypeArguments(definition));
+
+    private static bool Unnamed(ITypeSymbol type) => type.IsAnonymousType
+        || (type is IArrayTypeSymbol array && Unnamed(array.ElementType))
+        || (type is INamedTypeSymbol named && named.TypeArguments.Any(Unnamed));
+
     // A statement of the program itself is in no declaration that can be unsafe: its call goes through a method.
-    private string Held(IMethodSymbol method)
+    private string Held(IMethodSymbol method, string generics)
     {
         var name = "M" + _held.Count;
         var parameters = method.Parameters.Select(parameter => Text(parameter.Type) + " " + parameter.Name);
         var arguments = method.Parameters.Select(parameter => parameter.Name);
-        _held.Add("    internal static " + Text(method.ReturnType) + " " + name + "(" + string.Join(", ", parameters)
-            + ") => " + Pointer(method) + "(" + string.Join(", ", arguments) + ");");
+        _held.Add("    internal static " + Text(method.ReturnType) + " " + name + generics + "("
+            + string.Join(", ", parameters) + ") => " + Pointer(method) + "(" + string.Join(", ", arguments) + ");");
         return Holder + "." + name;
     }
 

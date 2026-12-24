@@ -56,7 +56,8 @@ public sealed class DemoReportCommandTests
             ("LQL0001", "Scenarios.cs", 7), ("CS0162", "LinqLite.g.cs", 398),
         ];
 
-        var (code, _, error) = Run(Wrapped, "after-arrow: 1\nafter-gate: 2\nfolded: 3\n", seen, [], 10);
+        // Seven calls behind the arrow, two behind the gate and one in each of the two chains of the last scenario.
+        var (code, _, error) = Run(Wrapped, "after-arrow: 1\nafter-gate: 2\nfolded: 3\n", seen, [], 11);
 
         Assert.Equal((0, ""), (code, error));
     }

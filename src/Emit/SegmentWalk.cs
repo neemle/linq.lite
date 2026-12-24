@@ -35,7 +35,6 @@ internal static class SegmentWalk
         return Counted(shape).Concat(walked);
     }
 
-    // The counters of a skip-take over a wrapper stand ahead of its first part; a walk of single parts declares them.
     public static IEnumerable<CsStatement> Counted(ChainShape shape) =>
         shape.SkipsAWrapper ? FusedLoop.Counted(shape) : [];
 
@@ -104,7 +103,6 @@ internal static class SegmentWalk
         return body;
     }
 
-    // An item behind a skip-take stands in a loop of one turn, which a skipped element leaves by continue.
     private static CsStatement Once(ChainShape shape, int link, List<CsStatement> body)
     {
         var name = OnceName + link;
@@ -114,7 +112,6 @@ internal static class SegmentWalk
         return Cs.For(Cs.ForVar(name, Cs.Literal(true)), more, step, Cs.Body([.. body]));
     }
 
-    // A part behind a Take is read while elements are left to take: none is read past the last one taken.
     private static CsStatement Limited(ChainShape shape, int link, CsExpression left, List<CsStatement> body)
     {
         var operand = Cs.Id(shape.Local(link));

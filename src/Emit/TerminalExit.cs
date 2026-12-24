@@ -17,7 +17,6 @@ internal sealed record TerminalExit(
 
     private static TerminalExit Closed(ChainShape shape) => new(value => [Cs.Return(value)], MissingAnswer(shape), []);
 
-    // What an OrDefault terminal answers when it finds nothing.
     public static CsExpression Defaulted(ChainShape shape) => TerminalForms.Fallback(shape.Plan.Terminal) is { } given
         ? Cs.Id(given.Name)
         : NodeFactory.NullForgiving(NodeFactory.Default());

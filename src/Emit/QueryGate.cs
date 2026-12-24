@@ -12,7 +12,6 @@ internal static class QueryGate
 {
     private const string Method = "Patched";
 
-    // False as compiled; the patch step makes it true together with the calls of the clauses.
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainPlan plan, int site) =>
         Chain(plan) is not { } chain
             ? type
@@ -30,7 +29,6 @@ internal static class QueryGate
             ]
             : [];
 
-    // The first field of the record of a clause names its chain.
     private static string? Chain(ChainPlan plan) => plan.Stages
         .Where(stage => stage.Location.Kind == SiteKind.QueryClause)
         .Select(stage => stage.Location.Data.Split(';')[0])

@@ -6,7 +6,6 @@ namespace LinqLite.Emit;
 // The link from which a chain the state walk accepts stays System.Linq's: the walk cannot keep its effects there.
 internal static class RefusedLinks
 {
-    // A link that holds an enumerator, a set or a table, none of which a part runs.
     private static readonly HashSet<OperatorKind> Holding =
     [
         OperatorKind.Zip, OperatorKind.ZipSelector, OperatorKind.Zip3, OperatorKind.Chunk, OperatorKind.SelectMany,
@@ -15,7 +14,6 @@ internal static class RefusedLinks
         OperatorKind.LeftJoin, OperatorKind.GroupJoin,
     ];
 
-    // Union answers these by asking each sequence on its own.
     private static readonly HashSet<TerminalKind> Asked =
     [
         TerminalKind.Contains, TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.Any,
@@ -34,7 +32,6 @@ internal static class RefusedLinks
     private static bool Counts(OperatorKind op) => op is OperatorKind.Skip or OperatorKind.SkipLast
         or OperatorKind.Take or OperatorKind.TakeLast or OperatorKind.TakeRange;
 
-    // DefaultIfEmpty and Reverse are read only where the terminal follows them.
     private static int? Trailing(List<OperatorKind> links)
     {
         var composed = links.FindIndex(op => op is OperatorKind.DefaultIfEmpty
@@ -42,7 +39,6 @@ internal static class RefusedLinks
         return composed >= 0 && composed < links.Count - 1 ? composed + 1 : null;
     }
 
-    // Zip disposes its cursors before Chunk gives its last, short chunk; the walk would dispose them after it.
     private static int? Flushed(List<OperatorKind> links)
     {
         var chunk = links.LastIndexOf(OperatorKind.Chunk);
@@ -50,14 +46,12 @@ internal static class RefusedLinks
         return zip >= 0 && chunk > zip ? chunk : null;
     }
 
-    // Links that read a second sequence, or whose Contains only a run-time test could answer.
     private static int? Unshared(RootKind root, List<OperatorKind> links, TerminalKind terminal) =>
         BesideAUnion(root, links, terminal)
         ?? Compared(links, terminal)
         ?? BesideAZip(root, links)
         ?? BesideASecond(links);
 
-    // Counts, additions and second cursors in an order the walk cannot keep.
     private static int? Uncut(RootKind root, List<OperatorKind> links, UnitState state) =>
         RangedBehindLater(links)
         ?? CountedBehindFanned(links)
@@ -66,7 +60,6 @@ internal static class RefusedLinks
         ?? RangedAndAdded(links)
         ?? Unskipped(root, links, state);
 
-    // With a comparer only a run-time test tells whether Contains is the source's answer or a walk of the set.
     private static int? Compared(List<OperatorKind> links, TerminalKind terminal)
     {
         var compared = links.LastIndexOf(OperatorKind.DistinctComparer);
@@ -125,8 +118,6 @@ internal static class RefusedLinks
             ? links.LastIndexOf(OperatorKind.Skip)
             : null;
 
-    // The second sequence is walked behind the walk of an array or a list, so no count stands in front of it and only
-    // Where and Select behind UnionBy.
     private static int? BesideAUnion(RootKind root, List<OperatorKind> links, TerminalKind terminal)
     {
         var at = links.FindIndex(op => op is OperatorKind.Union or OperatorKind.UnionBy);
@@ -151,8 +142,6 @@ internal static class RefusedLinks
         return !own && !ahead && root is RootKind.Array or RootKind.List;
     }
 
-    // Only over an array or a list do the enumerators of a Zip open, read and close in ZipIterator's order, and no
-    // further so behind SelectMany, whose inner enumerator the walk closes first.
     private static int? BesideAZip(RootKind root, List<OperatorKind> links)
     {
         var at = links.FindIndex(Zips);
@@ -166,8 +155,6 @@ internal static class RefusedLinks
         return ahead || root is not (RootKind.Array or RootKind.List) ? at : null;
     }
 
-    // A second sequence is read even where a count before it hands on an empty array, and no part runs its own set
-    // or cursor.
     private static int? BesideASecond(List<OperatorKind> links)
     {
         var last = links.FindLastIndex(op => OperatorTraits.ReadsASecond(op) || Zips(op));
@@ -182,7 +169,6 @@ internal static class RefusedLinks
             : null;
     }
 
-    // A first Skip hands on an iterator over an array; a later one, and every Take, may hand on the empty array.
     private static bool MayHandOnAnEmptyArray(OperatorKind op, int at) =>
         op is OperatorKind.Take or OperatorKind.TakeRange or OperatorKind.TakeLast
         || (at > 0 && op is OperatorKind.Skip or OperatorKind.SkipLast);

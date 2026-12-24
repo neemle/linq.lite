@@ -93,7 +93,6 @@ internal static class ComposedTerminal
         ]),
     };
 
-    // The scan counts the index down, and an empty source makes no empty array first.
     private static IEnumerable<CsStatement> Prelude(ChainShape shape)
     {
         var kind = shape.Plan.Terminal.Kind;

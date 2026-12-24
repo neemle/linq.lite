@@ -25,7 +25,6 @@ internal sealed class SkipTakeRule : IUnitRule
 
     public static bool Bounded(UnitState state) => state.Parameters.Length > 0;
 
-    // A wrapper over another collection type is walked by its calls alone: no skip-take stands over it.
     public static UnitEdge? Over(UnitState source, OperatorKind op) => op switch
     {
         _ when source.HasWrapper && source.OverACollection => null,
@@ -63,7 +62,6 @@ internal sealed class SkipTakeRule : IUnitRule
         return found ? EmissionWalks.Cell(emission, Walked(state, TerminalKind.Sum)) : null;
     }
 
-    // A wrapper is walked part by part: its root by index or by enumerator, whatever its own terminals do.
     private static WalkForm Walked(UnitState state, TerminalKind named) => !state.Source!.HasWrapper
         ? state.Source.Walk(named)
         : state.Root.Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.Enumerator;

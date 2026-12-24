@@ -10,7 +10,6 @@ internal static class CollectionLinks
     private static readonly OperatorKind[] Adding =
         [OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat];
 
-    // Another collection type takes one Append, Prepend or Concat, first and alone.
     public static bool Leaves(UnitState start, UnitState state, OperatorKind op) =>
         start.OverACollection && (state.IsWrapper || op == OperatorKind.TakeRange
             || (Adding.Contains(op) ? state != start : LeavesFrom(state, op)));

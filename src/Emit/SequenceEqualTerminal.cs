@@ -5,11 +5,10 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// SequenceEqual: the chain pushes, the second sequence is pulled; a window is a list and is compared by index.
+// SequenceEqual: the chain pushes, the second is pulled; a null comparer is defaulted only behind both enumerators.
 internal static class SequenceEqualTerminal
 {
     private const string Others = "others";
-    // The guard of an empty array stands before the body in one method, so its locals carry names of their own.
     private const string Remaining = "remaining";
     private const string Only = "only";
     private const string Equality = "equality";
@@ -22,7 +21,7 @@ internal static class SequenceEqualTerminal
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
         var element = Compared(shape);
-        if (shape.State is { Kind: UnitKind.IListSkipTake })
+        if (shape.State is { IsCollection: true })
         {
             yield return Indexed(shape, element, exit);
         }
@@ -36,13 +35,11 @@ internal static class SequenceEqualTerminal
         }
     }
 
-    // A null comparer becomes the default one where System.Linq makes it so: behind the counts and both enumerators.
     public static IEnumerable<CsStatement> Defaulted(ChainShape shape, CsType element) =>
         TerminalForms.Comparer(shape.Plan.Terminal) is { } given
             ? [Cs.Var(Equality, Cs.Binary(CsOperator.Coalesce, Cs.Id(given.Name), Default(element)))]
             : [];
 
-    // Over an empty array: a collection answers by its count, a list of none without an enumerator.
     public static IEnumerable<CsStatement> Absent(ChainShape shape)
     {
         var element = Compared(shape);
@@ -64,7 +61,6 @@ internal static class SequenceEqualTerminal
         }
     }
 
-    // The second enumerator is made before the chain is walked and disposed where one was given.
     public static IEnumerable<CsStatement> Pulled(ChainShape shape, CsType element, string name, CsStatement[] body)
     {
         var others = Cs.Id(name);
@@ -83,14 +79,13 @@ internal static class SequenceEqualTerminal
         return Cs.If(Cs.Unary(CsOperator.Not, same), Cs.Body([.. exit.Answer(Cs.Literal(false))]));
     }
 
-    // Two collections: unequal counts answer at once; two lists are read by index, a list's count read again first.
     private static CsStatement Indexed(ChainShape shape, CsType element, TerminalExit exit)
     {
         var size = Cs.Id(Size);
         var held = Cs.Id(Held);
         var listed = Cs.Id(Listed);
         var position = Cs.Id(Position);
-        var item = WindowTerminal.Element(WindowTerminal.Offset(position));
+        var item = WindowTerminal.Element(shape.IsWindow ? WindowTerminal.Offset(position) : position);
         var differs = Cs.Unary(
             CsOperator.Not,
             Comparer(shape).Member("Equals").Call(item, NodeFactory.Index(listed, position)));
@@ -102,8 +97,8 @@ internal static class SequenceEqualTerminal
         var more = Cs.Binary(CsOperator.LessThan, position, size);
         var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
         var isList = NodeFactory.Is(held, Cs.DeclarationPattern(Cs.Generic(Generics + "IList", element), Listed));
-        var counted = Cs.Block([.. WindowTerminal.Counting(shape),
-            Cs.Statement(Cs.Assign(size, Cs.Id(WindowTerminal.Count)))]);
+        var (counting, whole) = CheapCount.Of(shape);
+        var counted = Cs.Block([.. counting, Cs.Statement(Cs.Assign(size, whole))]);
         CsStatement[] again = shape.Plan.Root is RootKind.List or RootKind.Listed ? [counted] : [];
         return Cs.If(
             Holds(shape, element, Held),
@@ -134,7 +129,6 @@ internal static class SequenceEqualTerminal
             ? Default(Compared(shape))
             : Cs.Id(Equality);
 
-    // The element as the call binds it: the chain's own, or the nullable spelling the second sequence gave it.
     public static CsType Compared(ChainShape shape) => shape.Signature.SourceElement is { } bound
         ? TypeText.Parse(bound)
         : shape.Element(shape.TerminalIndex);

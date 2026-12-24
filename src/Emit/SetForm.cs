@@ -37,7 +37,6 @@ internal sealed class SetForm(bool removing) : IStageForm
 
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
-    // The argument of that kind behind the second sequence; a comparer nobody gave is null.
     private static CsExpression Given(ChainShape shape, int stage, ArgumentKind kind)
     {
         var rest = shape.Plan.Stages[stage].Rest.ToList();

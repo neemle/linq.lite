@@ -17,7 +17,6 @@ internal sealed class ZipForm : IStageForm
 
     private static readonly ConditionalWeakTable<CsStatement, CsStatement> Disposals = new();
 
-    // The moves an array's element is read behind: ZipIterator reads it after the other cursors moved.
     private static readonly ConditionalWeakTable<CsStatement, object> Early = new();
 
     public StageKind Kind => StageKind.SecondCursor;
@@ -25,13 +24,11 @@ internal sealed class ZipForm : IStageForm
     public IEnumerable<CsStatement> Locals(ChainShape shape, int stage) => Operands(shape, stage).Select(
         (operand, at) => Held(shape, stage, operand, at));
 
-    // A bare list gives its enumerator before the further sequences give theirs.
     public static bool LeadsList(ChainShape shape) => shape.Plan.Root == RootKind.List && Leads(shape);
 
     public static bool HoldsCursors(IReadOnlyList<CsStatement> locals) =>
         locals.Any(local => Disposals.TryGetValue(local, out _));
 
-    // What throws behind a cursor, another cursor or a set of the second sequence, still disposes it.
     public static List<CsStatement> Disposed(IReadOnlyList<CsStatement> locals, List<CsStatement> walk)
     {
         for (var at = locals.Count - 1; at >= 0; at--)

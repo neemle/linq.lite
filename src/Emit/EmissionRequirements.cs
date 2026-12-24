@@ -4,6 +4,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
+// A key at a generic site behind a Select is a type no interface names: only a stepped carrier hands it on.
 public static class EmissionRequirements
 {
     private static readonly Dictionary<TerminalEmission, EmissionRequirement> Rows = new()
@@ -205,14 +206,12 @@ public static class EmissionRequirements
         (EmissionRequirement.IndexArgument, plan => IsIndex(plan.Terminal.Arguments)),
         (EmissionRequirement.ValueArgument, plan => IsValue(plan.Terminal.Arguments, LastElement(plan))),
         (EmissionRequirement.FormArguments, HasFormArguments),
-        // Behind a Select at a generic site an open accumulator is stepped: over delegate links only.
         (EmissionRequirement.ClosedOverWindow, plan => !GenericLayout.ThroughInterface(plan)
             || AccumulatorTypes.AreClosed(plan)
             || SteppedForm.Plain(plan)
             || (RootTraits.Generated(plan.Root) && Enumerable.Range(0, plan.Stages.Length).All(stage =>
                 RootTraits.Narrows(plan, stage) || (plan.Stages[stage].ArgumentKind != ArgumentKind.Count
                     && !OperatorTraits.Indexed(plan.Stages[stage].Operator))))),
-        // A key at a generic site behind a Select is a type no interface names: only a stepped carrier hands it on.
         (EmissionRequirement.SteppedSelects, plan =>
             !GenericLayout.ThroughInterface(plan) || SteppedForm.Delegates(plan)),
     ];

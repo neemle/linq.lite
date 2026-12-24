@@ -24,7 +24,6 @@ internal static class QueryLinks
         return links.Count > 0 && links.All(link => IsEnumerable(model, link, cancellationToken)) ? links : null;
     }
 
-    // Whether the call gives its sequence to the first link of a query that is walked.
     public static bool Takes(
         SemanticModel model,
         InvocationExpressionSyntax call,

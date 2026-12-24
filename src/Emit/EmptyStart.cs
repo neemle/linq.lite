@@ -12,15 +12,12 @@ internal static class EmptyStart
 
     private const string Started = "started";
 
-    // A chain with a Concat is left out: going back to System.Linq calls the links before the start again.
     public static bool Applies(ChainShape shape, int stage) => stage == shape.FirstWrapper
         && shape.IsItem(stage)
         && EmptyArray.OverArray(shape)
         && !shape.Layered
         && !shape.Plan.Stages.Any(one => one.ArgumentKind is ArgumentKind.Sequence or ArgumentKind.Range);
 
-    // Any of selected items: over the empty array System.Linq counts the items and calls no selector, behind a
-    // filter with elements it selects the first one. The carrier holds the empty array only when it started here.
     public static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {
         var first = shape.FirstWrapper;
@@ -34,8 +31,6 @@ internal static class EmptyStart
         return [Cs.If(none, Cs.Body([.. exit.Answer(Cs.Literal(true))]))];
     }
 
-    // Items and Selects only from the start on, so that the count of the items is the count of the whole; a Skip of
-    // nothing hands on its source, so the arm of a dead-skip tree that dropped it is such a chain too.
     private static bool Selects(ChainShape shape, int first)
     {
         var after = Enumerable.Range(first, shape.Plan.Stages.Length - first)
@@ -65,7 +60,6 @@ internal static class EmptyStart
 
     private static string Named(int level) => level == 1 ? Started : Started + level;
 
-    // A long chain is one object per level: the levels up to the one the link is handed are linked as a link does.
     private static IEnumerable<CsStatement> Starting(ChainShape shape, int stage, CsExpression slot)
     {
         var started = Cs.Id(Started);
@@ -82,7 +76,6 @@ internal static class EmptyStart
             }
         }
 
-        // A count stays in the carrier after a release, and no earlier link writes it on this way.
         foreach (var link in Enumerable.Range(0, stage).Where(shape.Counted))
         {
             var holder = Cs.Id(Named(shape.HolderLevel(link)));

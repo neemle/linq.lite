@@ -9,6 +9,7 @@ using Members = Neemle.CSharpComposer.Builders.TypeBuilder<
 
 namespace LinqLite.Emit;
 
+// Over a wrapper the Skips of nothing may leave more behind the buffer; a second body buffers the whole result.
 internal static class ListBuilderType
 {
     private static readonly Dictionary<TerminalKind, Func<Members, CsType, Members>> Finishes = new()
@@ -17,7 +18,6 @@ internal static class ListBuilderType
         { TerminalKind.ToArray, ListBuilderMembers.ToArray },
     };
 
-    // For a result that holds more behind what is buffered.
     private static readonly Dictionary<TerminalKind, Func<Members, CsType, Members>> WithRoom = new()
     {
         { TerminalKind.ToList, ListBuilderMembers.ToListWithRoom },
@@ -51,8 +51,6 @@ internal static class ListBuilderType
         container = InlineStruct(container, ListBuilderNames.Segments, ListBuilderNames.SegmentsLength, segment);
         var kind = shape.Plan.Terminal.Kind;
         var behind = shape.AsksParts && (WrappedToArray.CountsFirst(shape) || WrappedToList.Tail(shape).Count > 0);
-        // Over a wrapper the Skips of nothing leave a chain that may hold more behind the buffer, or may not.
-        // A second body buffers the whole result, so it asks without room where the first one asks with it.
         Func<Members, CsType, Members>[] finishes =
             shape.SkipsAWrapper ? [Finishes[kind], WithRoom[kind]]
             : !behind ? [Finishes[kind]]

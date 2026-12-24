@@ -16,7 +16,6 @@ internal static class RootItems
     public const string Rebuilt = "Rebuilt";
     public const string Destination = "destination";
 
-    // One struct per kind the document reads, as the root or as an operand.
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape) =>
         OperandBuilder.Stages(shape)
             .Select(stage => shape.Plan.Stages[stage].OperandRoot!.Value)

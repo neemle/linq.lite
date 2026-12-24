@@ -32,7 +32,13 @@ internal static class ChainFinder
         return walk.HasClauses ? PlanBuilder.Build(model, walk, cancellationToken) : null;
     }
 
-    public static IEnumerable<ChainPlan> FindAll(
+    public static ImmutableArray<ChainPlan> FindAll(
+        Compilation compilation,
+        ImmutableArray<InvocationExpressionSyntax> candidates,
+        Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner,
+        CancellationToken cancellationToken) => [.. Plans(compilation, candidates, planner, cancellationToken)];
+
+    private static IEnumerable<ChainPlan> Plans(
         Compilation compilation,
         ImmutableArray<InvocationExpressionSyntax> candidates,
         Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner,

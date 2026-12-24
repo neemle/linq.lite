@@ -70,7 +70,6 @@ internal sealed class JoinForm : IStageForm
         return Cs.If(Cs.Binary(CsOperator.Equal, table, Cs.Literal(null)), Cs.Body([.. body]));
     }
 
-    // ToLookup answers an empty array with a lookup that hashes nothing; a join's own table hashes each key asked.
     private static CsStatement Hashed(ChainShape shape, int stage, CsExpression table, CsExpression key)
     {
         var link = shape.Plan.Stages[stage];
@@ -92,7 +91,6 @@ internal sealed class JoinForm : IStageForm
         return Cs.If(empty, Cs.Body(Cs.Var(hashing, comparer), hashed));
     }
 
-    // One pass per match; a left join passes once with the default where the key has none.
     private static void Fanned(
         ChainShape shape,
         int stage,

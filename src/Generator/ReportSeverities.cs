@@ -16,7 +16,6 @@ internal static class ReportSeverities
         || compilation.SyntaxTrees.Any(tree =>
             Ids.Any(id => Turns(InTree(compilation, tree, id, cancellationToken))));
 
-    // Default when no section of the tree names the id: the compilation options then decide alone.
     public static ReportDiagnostic InTree(Compilation compilation, SyntaxTree tree, string id,
         CancellationToken cancellationToken) =>
         compilation.Options.SyntaxTreeOptionsProvider is { } provider
@@ -24,7 +23,6 @@ internal static class ReportSeverities
             ? severity
             : ReportDiagnostic.Default;
 
-    // For a diagnostic of the whole compilation: the strongest section wins, and it is off where every tree says off.
     public static ReportDiagnostic OfAll(IReadOnlyCollection<ReportDiagnostic> sections)
     {
         var on = sections.Where(Turns).ToList();

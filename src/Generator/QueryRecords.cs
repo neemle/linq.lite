@@ -18,7 +18,6 @@ internal static class QueryRecords
     public static bool IsTaken(SyntaxNode link) =>
         link is InvocationExpressionSyntax or WhereClauseSyntax or SelectClauseSyntax;
 
-    // Null when a PDB cannot name the lambda: two trees of one text, a hidden line, or a line of another file.
     public static EmitLocation? Anchor(SemanticModel model, SyntaxNode clause, CancellationToken cancellationToken)
     {
         var body = clause is WhereClauseSyntax where ? where.Condition : ((SelectClauseSyntax)clause).Expression;
@@ -34,7 +33,6 @@ internal static class QueryRecords
             return null;
         }
 
-        // A PDB states the position #line gives, in the document of the tree while no other file is named.
         var start = mapped.StartLinePosition;
         return new EmitLocation(
             Version,
@@ -43,7 +41,6 @@ internal static class QueryRecords
             SiteKind.QueryClause);
     }
 
-    // The data of version 1: chain;link;links;method;algorithm;checksum;line;column.
     public static ChainPlan Filled(ChainWalk walk, ChainPlan plan, CancellationToken cancellationToken)
     {
         var links = plan.Stages.Count(stage => stage.Location.Kind == SiteKind.QueryClause);

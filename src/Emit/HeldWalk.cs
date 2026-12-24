@@ -29,7 +29,6 @@ internal static class HeldWalk
         ];
     }
 
-    // The walk itself: the outer finally has the enumerator until it is exhausted, then it is disposed where it ran.
     public static IEnumerable<CsStatement> Walked(CsExpression enumerator, IEnumerable<CsStatement> walk) =>
     [
         Cs.Statement(Cs.Assign(Cs.Id(Walking), enumerator)),

@@ -69,9 +69,9 @@ public sealed class OracleRefusalTests
     {
         var source = Program.Source;
 
-        Assert.Contains(".Order().Count()", source, StringComparison.Ordinal);
-        Assert.Contains(".Order().Select(", source, StringComparison.Ordinal);
-        Assert.Contains(".Select(", source, StringComparison.Ordinal);
+        Assert.Contains(source, chunk => chunk.Contains(".Order().Count()", StringComparison.Ordinal));
+        Assert.Contains(source, chunk => chunk.Contains(".Order().Select(", StringComparison.Ordinal));
+        Assert.Contains(source, chunk => chunk.Contains(".Select(", StringComparison.Ordinal));
         var ids = OracleRowIds.In(source).ToHashSet();
         Assert.Contains("Distinct.List.Select.Order.ToList.n5", ids);
         Assert.Contains("Distinct.Array.int-string.Select.Order.ToList.n5", ids);

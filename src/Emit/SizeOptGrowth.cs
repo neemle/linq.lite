@@ -24,7 +24,6 @@ internal sealed class SizeOptGrowth(ChainPlan plan)
             .Select(stage => (Stage: stage, Value: ValueTypes.Known(plan.Stages[stage].ResultElementType)))
             .Where(pair => pair.Value is not null)
             .ToImmutableDictionary(pair => pair.Stage, pair => pair.Value == true);
-        // A Skip or a Take that moves the bounds of a generated root does so at its call, the same in both libraries.
         var moved = Enumerable.Range(0, plan.Stages.Length)
             .TakeWhile(stage => RootTraits.Narrows(plan, stage))
             .ToImmutableArray();
@@ -41,7 +40,7 @@ internal sealed class SizeOptGrowth(ChainPlan plan)
         for (var link = start; link < plan.Stages.Length && _grown <= GrowthBound; link++)
         {
             var op = plan.Stages[link].Operator;
-            if (op == OperatorKind.Skip && built.KeptBySkip)
+            if (op == OperatorKind.Skip && built.KeptBySkip && !Rejoins(link, built))
             {
                 return Skipped(link, built, idle, toValue);
             }
@@ -62,11 +61,17 @@ internal sealed class SizeOptGrowth(ChainPlan plan)
         return new SizeOptTree(SizeOptForm.Of(plan, idle, toValue));
     }
 
-    private SizeOptTree Skipped(
-        int link,
-        SizeOptObject built,
-        ImmutableArray<int> idle,
-        ImmutableDictionary<int, bool> toValue)
+    private bool Rejoins(int link, SizeOptObject built)
+    {
+        var end = RunEnd(link);
+        var skipped = built.Next(OperatorKind.Skip, false);
+        var taken = built.Next(OperatorKind.Take, false);
+        return end < plan.Stages.Length && plan.Stages[end].Operator == OperatorKind.Take
+            && taken == skipped.Next(OperatorKind.Take, false)
+            && skipped.Narrows && (built.Narrows || skipped.IsWindow == taken.IsWindow);
+    }
+
+    private int RunEnd(int link)
     {
         var end = link;
         while (end < plan.Stages.Length && plan.Stages[end].Operator == OperatorKind.Skip)
@@ -74,6 +79,16 @@ internal sealed class SizeOptGrowth(ChainPlan plan)
             end++;
         }
 
+        return end;
+    }
+
+    private SizeOptTree Skipped(
+        int link,
+        SizeOptObject built,
+        ImmutableArray<int> idle,
+        ImmutableDictionary<int, bool> toValue)
+    {
+        var end = RunEnd(link);
         int[] run = [.. Enumerable.Range(link, end - link)];
         return Joined(
             new SizeOptTest([.. run]),

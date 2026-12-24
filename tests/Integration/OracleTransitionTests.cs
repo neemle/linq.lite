@@ -7,8 +7,8 @@ namespace LinqLite.Integration.Tests;
 [SharedFixture(nameof(OracleRecords))]
 public sealed class OracleTransitionTests
 {
-    private static IEnumerable<(string Id, string Method)> Methods(string source) =>
-        source.Split("private static string C").Skip(1)
+    private static IEnumerable<(string Id, string Method)> Methods(IEnumerable<string> source) =>
+        OracleText.Split(source, "private static string C").Skip(1)
             .Where(part => part.Contains("Trace.Record(\"", StringComparison.Ordinal))
             .Select(part => (part.Split("Trace.Record(\"")[1].Split('"')[0], part));
 

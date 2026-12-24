@@ -61,11 +61,9 @@ internal static class WindowPrograms
             {
                 foreach (var length in new[] { 0, 1, 2, 5 })
                 {
-                    var source = Enumerable.Range(0, length).Select(x => (x * 2 + 3) % 7).ToArray();
-                    var counts = new[]
-                    {
-                        int.MinValue, -1, 0, 1, 2, length - 1, length, length + 1, int.MaxValue - 1, int.MaxValue,
-                    }.Distinct().ToArray();
+                    var source = Made(length, 2, 3, 7);
+                    var counts = Unique(
+                        int.MinValue, -1, 0, 1, 2, length - 1, length, length + 1, int.MaxValue - 1, int.MaxValue);
                     foreach (var first in counts)
                         foreach (var second in counts)
                             run(length + " " + first + " " + second, source, first, second);
@@ -78,12 +76,28 @@ internal static class WindowPrograms
             {
                 foreach (var length in new[] { 9, 17, 40 })
                 {
-                    var source = Enumerable.Range(0, length).Select(x => x * 7 % 41).ToArray();
-                    var counts = new[] { 1, 3, 5, 8, length - 2 }.Distinct().ToArray();
+                    var source = Made(length, 7, 0, 41);
+                    var counts = Unique(1, 3, 5, 8, length - 2);
                     foreach (var first in counts)
                         foreach (var second in counts)
                             run("long " + length + " " + first + " " + second, source, first, second);
                 }
+            }
+
+            // No LINQ: only the chains of the sites are intercepted.
+            private static int[] Made(int length, int step, int add, int modulus)
+            {
+                var made = new int[length];
+                for (var x = 0; x < length; x++) made[x] = (x * step + add) % modulus;
+                return made;
+            }
+
+            private static int[] Unique(params int[] values)
+            {
+                var kept = new List<int>();
+                foreach (var value in values)
+                    if (!kept.Contains(value)) kept.Add(value);
+                return kept.ToArray();
             }
 
             public static void Write(string label, Func<object?> go)

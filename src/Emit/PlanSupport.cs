@@ -2,6 +2,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
+// Chosen at run time, the chain over an array and over a list has to be emitted as well.
 internal static class PlanSupport
 {
     private const int Root = -1;
@@ -53,7 +54,6 @@ internal static class PlanSupport
         return Chosen(plan, fold);
     }
 
-    // An element the generator cannot write, or a generated root whose call cannot be taken.
     private static FoldResult? RootRefusal(ChainPlan plan)
     {
         if (!TypeText.IsUnderstood(plan.ElementType))
@@ -66,7 +66,6 @@ internal static class PlanSupport
             : null;
     }
 
-    // Chosen at run time, the chain over an array and over a list has to be emitted as well.
     private static FoldResult Chosen(ChainPlan plan, FoldResult fold) =>
         RunTimeRoot.Sorts(plan) && !HasSortedBodies(plan)
             ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, 0)
@@ -77,7 +76,6 @@ internal static class PlanSupport
         && Evaluate(plan with { Root = RootKind.Array, Collection = null }).Accepted
         && Evaluate(plan with { Root = RootKind.List, Collection = null }).Accepted;
 
-    // The link a generic site refuses, or an operand of another collection type behind a link.
     private static int? OpenLink(ChainPlan plan) => plan.TypeParameters.Length == 0
         ? CollectionLinks.OpenOperand(plan)
         : UnitTable.OpenLink(plan.Root, plan.Stages) ?? CollectionLinks.OpenOperand(plan)
@@ -196,13 +194,11 @@ internal static class PlanSupport
             && !NamesAGenericPart(state, plan)
             && !SearchesAnIterator(state, plan));
 
-    // Behind a later operator no System.Index position and no generated root or operand is read.
     private static bool UnreadBehindLater(ChainPlan plan) =>
         plan.Stages.Any(stage => OperatorTraits.Later(stage.Operator))
         && (TerminalForms.CountsFromEnd(plan.Terminal) || RootTraits.Generated(plan.Root)
             || plan.Stages.Any(stage => stage.OperandRoot is { } operand && RootTraits.Generated(operand)));
 
-    // Any over a reversed where asks the source's Last, whose result is not the bool of Any.
     private static bool Reversing(UnitState state, TerminalKind terminal) =>
         state.Kind == UnitKind.ReversedSequence && terminal == TerminalKind.Any;
 
@@ -212,7 +208,6 @@ internal static class PlanSupport
 
     private static bool IsOwn(ChainPlan plan) => plan.Stages.Length == 0 && OwnTerminal.Answers(plan);
 
-    // Last and Any search the operand before the answer is known, and an operand that is an iterator searches itself.
     private static bool SearchesAnIterator(UnitState state, ChainPlan plan) =>
         state is { Kind: UnitKind.Concat2, OverACollection: true }
         && plan.Terminal.Kind is TerminalKind.Any or TerminalKind.Last or TerminalKind.LastOrDefault

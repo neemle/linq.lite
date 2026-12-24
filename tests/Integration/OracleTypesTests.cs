@@ -37,9 +37,9 @@ public sealed class OracleTypesTests
     {
         var program = DefaultOracle.Program.Source;
 
-        Assert.Contains("Row<" + type + ">[] R", program, StringComparison.Ordinal);
-        Assert.Contains(type + " source = row.Source;", program, StringComparison.Ordinal);
-        Assert.Contains("\", " + source, program, StringComparison.Ordinal);
+        Assert.Contains(program, chunk => chunk.Contains("Row<" + type + ">[] R", StringComparison.Ordinal));
+        Assert.Contains(program, chunk => chunk.Contains(type + " source = row.Source;", StringComparison.Ordinal));
+        Assert.Contains(program, chunk => chunk.Contains("\", " + source, StringComparison.Ordinal));
     }
 
     [Fact]

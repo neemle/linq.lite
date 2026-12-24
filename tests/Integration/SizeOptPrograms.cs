@@ -1,7 +1,7 @@
 namespace LinqLite.Integration.Tests;
 
-// A consumer that runs each chain twice, as the fluent chain the generator takes and as static calls it does not, over
-// every source and mishap, and prints the runs whose result, exception or lambda trace differ.
+// A consumer that runs each chain twice, as the fluent chain the generator takes and as static calls, which the test
+// turns into calls through function pointers, over every source and mishap, and prints the runs that differ.
 internal static class SizeOptPrograms
 {
     public const string Switched = "size-optimised True";

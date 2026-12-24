@@ -28,7 +28,6 @@ internal static class OrderedExtreme
     public static TerminalParts ByKey(ChainShape shape, TerminalExit exit) => Key(
         shape, exit, shape.Plan.Terminal.Kind is TerminalKind.MinByComparer or TerminalKind.MaxByComparer);
 
-    // The walk that compares through Comparer<T>.Default itself, and the test that chooses it.
     public static (CsExpression Test, TerminalParts Parts)? Defaulted(ChainShape shape, TerminalExit exit)
     {
         var (walk, compared) = shape.Plan.Terminal.Kind switch

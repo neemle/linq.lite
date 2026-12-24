@@ -7,9 +7,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace LinqLite.Generator;
 
+// Materialised here: Roslyn guards the call of a step, not the enumeration of a sequence the step returns.
 internal static class ReportFinder
 {
-    // Materialised here: Roslyn guards the call of a step, not the enumeration of a sequence the step returns.
     public static ImmutableArray<ChainReportEntry> FindAll(
         Compilation compilation,
         bool queries,
@@ -66,7 +66,6 @@ internal static class ReportFinder
             _ => null,
         };
 
-    // With the patch step a query no call consumes is the end of its own chain, and one of another provider is none.
     private static ChainReportEntry? Walked(
         SemanticModel model,
         QueryExpressionSyntax query,

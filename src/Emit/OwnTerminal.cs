@@ -58,7 +58,6 @@ internal static class OwnTerminal
         { TerminalKind.ElementAtOrDefault, Closed(GridLoop.At) },
     };
 
-    // Over a list of a derived element only the non-generic ICollection is left to say a count.
     private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> OfViewed = new()
     {
         { TerminalKind.Count, shape => [Cs.Return(Cs.Id(ChainShape.ItemsName).Member("Count"))] },

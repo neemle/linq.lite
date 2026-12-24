@@ -84,7 +84,6 @@ internal sealed class ChunkForm : IStageForm
 
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
-    // As the array iterator: one block copy of the live array per chunk, made when the walk reaches it.
     public static CsStatement[] OverArray(ChainShape shape, List<CsStatement> body)
     {
         var items = Cs.Id(ChainShape.ItemsName);
@@ -110,7 +109,6 @@ internal sealed class ChunkForm : IStageForm
         ];
     }
 
-    // The list's own cursor, and each chunk at its final length; after a short chunk the cursor is not moved again.
     public static CsStatement[] OverList(ChainShape shape, List<CsStatement> body)
     {
         var items = Cs.Id(ChainShape.ItemsName);

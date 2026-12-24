@@ -22,7 +22,6 @@ internal static class BareTerminal
 
     private static readonly HashSet<TerminalKind> Exact = [TerminalKind.Single, TerminalKind.SingleOrDefault];
 
-    // What the reference builds, compares or reads from the end over a bare collection stays its own call.
     public static bool Answers(ChainPlan plan) => plan.Collection is { } root
         && !TerminalForms.Builds(plan.Terminal.Kind)
         && !TerminalForms.CountsFromEnd(plan.Terminal)
@@ -93,7 +92,6 @@ internal static class BareTerminal
             shape, StoredTerminal.Answers(shape.Plan) ? StoredTerminal.Statements : OwnTerminal.Statements),
     ];
 
-    // SequenceEqual names its first sequence in the exception, whatever the generated method calls it.
     private static CsStatement Sourced(ChainShape shape) => shape.Plan.Terminal.Kind == TerminalKind.SequenceEqual
         ? Cs.If(
             Cs.Binary(CsOperator.Equal, Cs.Id(Source), Cs.Literal(null)),

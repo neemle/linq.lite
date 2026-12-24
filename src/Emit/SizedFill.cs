@@ -17,7 +17,6 @@ internal static class SizedFill
             .DistinctBy(sized => (Name(sized), sized.Plan.Root == RootKind.Listed))
             .Aggregate(type, Added);
 
-    // An array and a list are both read as a span, so one kernel serves the two.
     private static IEnumerable<ChainShape> Bodies(ChainShape shape)
     {
         var answering = ComposedTerminal.Source(shape) ?? shape.Relisted ?? shape;
@@ -88,7 +87,6 @@ internal static class SizedFill
         return SpanFill.Loop(Index, [Arithmetic.Next(index)], ReadOnce.Into(item, body));
     }
 
-    // One kernel a name: the bodies of one chain that end at the same link fill alike.
     private static IEnumerable<ChainShape> Sized(ChainShape shape) => EmptyOperand.Arms(shape)
         .SelectMany(DeadSkip.Leaves)
         .SelectMany(Emitted)
@@ -96,10 +94,8 @@ internal static class SizedFill
         .OfType<ChainShape>()
         .DistinctBy(Name);
 
-    // A leaf over a wrapper that ends in Skips of nothing is emitted as the wrapper itself.
     private static ChainShape[] Emitted(ChainShape leaf) => [leaf, SkippedWrapper.Trimmed(leaf)];
 
-    // The source of a wrapper whose last operand is an empty array answers by its own kernel.
     private static ChainShape? Beside(ChainShape shape) =>
         shape.Emission is TerminalEmission.WrappedToArrayBuffered or TerminalEmission.WrappedToListCounted
             ? EmptyOperand.Alone(shape)
@@ -107,10 +103,8 @@ internal static class SizedFill
 
     private static bool Filled(ChainShape shape) =>
         shape.Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
-        && !BufferedCollection.Needed(shape);
+        && !shape.SizedByCells && !BufferedCollection.Needed(shape);
 
-    // A generated root is a struct with an indexer, passed as it is; an IList<T> is read by its own indexer too,
-    // and its count was asked once for the result.
     private static CsType Source(ChainShape shape) => shape.OverGenerated || shape.Plan.Root == RootKind.Listed
         ? shape.Root
         : Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));

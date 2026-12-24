@@ -59,7 +59,6 @@ internal static class RangeItems
             Cs.Return(Cs.Binary(CsOperator.LessThan, past, length)));
     }
 
-    // What the parts around a Range ask of it: the fill of its segment, its values and the call that made it.
     private static TypeBuilder<FileBuilder> Wrapped(TypeBuilder<FileBuilder> type, ChainShape shape, CsType read)
     {
         var start = Cs.Id(Start);

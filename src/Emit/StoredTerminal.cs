@@ -56,7 +56,6 @@ internal static class StoredTerminal
         }
     }
 
-    // The set's own constructor over a collection: room for every element, one Add each, then the trim of a sparse set.
     private static IEnumerable<CsStatement> Set(ChainShape shape)
     {
         var set = Cs.Id(shape.Accumulator);
@@ -69,7 +68,6 @@ internal static class StoredTerminal
         yield return Cs.Return(set);
     }
 
-    // The reference walks the span of a list here, so a selector that changes the list is not reported.
     private static IEnumerable<CsStatement> Map(ChainShape shape)
     {
         var map = Cs.Id(shape.Accumulator);
@@ -89,7 +87,6 @@ internal static class StoredTerminal
         yield return Cs.Return(map);
     }
 
-    // Two arrays or lists are compared as spans; else counts, then indexers, then the two enumerators.
     private static IEnumerable<CsStatement> Compared(ChainShape shape)
     {
         var element = SequenceEqualTerminal.Compared(shape);
@@ -110,7 +107,6 @@ internal static class StoredTerminal
         }
     }
 
-    // An array viewed as another element type, or of a derived one, gives the reference no span.
     private static IEnumerable<CsStatement> Spans(ChainShape shape, CsType element, CsExpression second)
     {
         CsStatement[] both =
@@ -176,7 +172,6 @@ internal static class StoredTerminal
             ]));
     }
 
-    // An array's element is read behind the second MoveNext, as its enumerator's Current reads it.
     private static CsStatement Walked(ChainShape shape, CsType element)
     {
         var others = Cs.Id(Others);

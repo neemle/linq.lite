@@ -6,6 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
+// Beside the source and two lambdas, two int counts fit 48 bytes of carrier and bounds in long do not.
 internal sealed class ChainShape
 {
     public const string CarrierName = "Carrier";
@@ -83,7 +84,6 @@ internal sealed class ChainShape
         Uniform = fold.Uniform;
     }
 
-    // More bodies than the bound: the terminal keeps one for every mix that has a range from the end.
     public bool Uniform { get; }
 
     public bool IsStaged { get; private set; }
@@ -160,7 +160,6 @@ internal sealed class ChainShape
 
     internal bool DropsLinks => _dropped.Length > 0;
 
-    // The chain without these Skips and Takes, its root held as this shape holds it.
     internal ChainShape Unskipped(IEnumerable<int> links)
     {
         var copy = Without(links);
@@ -183,7 +182,12 @@ internal sealed class ChainShape
     public bool Ranged => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range);
 
     public bool AsWritten => _asWritten ??= Compact || Ranged || OverGenerated || SkipTakeTerminal.MayNest(this)
-        || (HasCounts && CountsApart);
+        || (HasCounts && CountsApart) || CountsAreSmaller;
+
+    private bool CountsAreSmaller => !Stepped && Upstream is null && Plan.Stages.Length == 4
+        && Plan.Stages.Count(stage => stage.Operator is OperatorKind.Where or OperatorKind.Select) == 2
+        && Plan.Stages.Count(PartitionGroup.Partitions) == 2
+        && PartitionGroup.Of(Plan).Any(group => !group.Window);
 
     private bool CountsApart => Plan.Collection is not null
         || (!Stepped && (AsksParts || SizeOptimised.Terminal is not null));
@@ -259,14 +263,11 @@ internal sealed class ChainShape
         return copy;
     }
 
-    // A count the size-optimised body reads, though the default one only moves the bounds of the root by it.
     public bool Keeps(int stage) => (_kept ?? SizeOptimised.Kept).Contains(stage);
 
-    // A kept count this form does not cut a group by: its terminal moves the bounds before it walks.
     public bool Moves(int stage) => _form is { } form && Keeps(stage) && !form.Idle.Contains(stage)
         && !form.Groups.Any(group => group.Links.Contains(stage));
 
-    // A Skip this shape has to test for elements left: its link handed the chain on without a test.
     public bool Tests(int stage) => _open.Contains(stage);
 
     public ChainShape In(SizeOptForm form)
@@ -295,7 +296,6 @@ internal sealed class ChainShape
         return copy;
     }
 
-    // The chain without one link that hands its source on; the locals and fields keep the names they have here.
     internal ChainShape Excluding(int link)
     {
         var copy = Copy();
@@ -338,7 +338,6 @@ internal sealed class ChainShape
         return shape;
     }
 
-    // The closed spelling of the terminal decides for every shape of a named carrier: they must not differ.
     private void DecidesBy(ChainShape? terminal)
     {
         _decides = terminal;
@@ -423,7 +422,6 @@ internal sealed class ChainShape
 
     public bool SortsAtRunTime => Upstream is null && RunTimeRoot.Sorts(Plan);
 
-    // The body for the object found to be an array or a list: the chain over that root.
     public ChainShape Sorted(RootKind root)
     {
         var copy = Rooted(Plan with { Root = root, Collection = null });
@@ -443,6 +441,9 @@ internal sealed class ChainShape
     }
 
     public bool WalksItsRoot => Upstream is null && Plan.Root != RootKind.Collection;
+
+    public bool SizedByCells => Upstream is null && Plan.Opening is { Method: "Cast" }
+        && Plan.Stages.All(stage => stage.Operator == OperatorKind.Select);
 
     public bool WalksCollection => Upstream is null
         && Plan.Root is RootKind.Collection or RootKind.Listed && !WalksWindow && !ReadsByIndex;
@@ -480,7 +481,6 @@ internal sealed class ChainShape
 
     public bool HasGeneratedOperands => Enumerable.Range(0, Plan.Stages.Length).Any(IsGeneratedOperand);
 
-    // What the carrier holds for the argument of a link: a generated operand is held as its bounds.
     public CsType HeldType(int stage) => IsGeneratedOperand(stage)
         ? RootItems.Type(Plan.Stages[stage].OperandRoot!.Value, ElementText(stage), IsGeneric)
         : Delegate(stage);
@@ -495,7 +495,6 @@ internal sealed class ChainShape
 
     public bool AsksParts => Wraps && !Opened && !Segmented;
 
-    // Over another collection type the one wrapper is walked, or answered by the calls its iterator makes.
     public bool Segmented => Upstream is null && Plan.Root is RootKind.Collection or RootKind.Listed
         && Plan.Stages.Any(stage => OperatorTraits.Joins(stage.Operator));
 
@@ -566,7 +565,6 @@ internal sealed class ChainShape
         : Plan.Root == RootKind.Array || OverGenerated || IteratesSpan ? "Length"
         : "Count";
 
-    // Count answers from the root's length alone, so its item is evaluated at the call and kept nowhere.
     public bool Holds(int stage) => HasArgument(stage) && (!Narrows(stage) || Keeps(stage))
         && (!IsItem(stage) || Opened
             || Plan.Terminal.Kind != TerminalKind.Count
@@ -633,7 +631,6 @@ internal sealed class ChainShape
 
     public IReadOnlyList<ChainShape> Objects => Carriers.Count > 0 ? Carriers : [this];
 
-    // The last carrier that starts at or before the stage: a count takes no carrier, so the levels are not even.
     public int HolderLevel(int stage)
     {
         var (low, high) = (0, Carriers.Count - 1);
