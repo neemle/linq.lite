@@ -289,6 +289,43 @@ public sealed class CollectionRootTests
     }
 
     [Fact]
+    public void AGridHandedBackBeforeADroppedSkipSplitsOrARangeIsTakenIsNamedByWhatHoldsIt()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            var own = new[,] { { 1, 2, 3 }, { 4, 5, 6 } };
+            var unsigned = (int[,])(object)new uint[,] { { 1, 2, 3 } };
+            foreach (var cells in new[] { own, unsigned })
+            {
+                T.Write(() => cells.Cast<int>().Where(x => x > 1).Skip(1).Count());
+                T.Write(() => cells.OfType<int>().Where(x => x > 1).Skip(0).First());
+                T.Write(() => cells.Cast<int>().Where(x => x > 1).Select(x => x + 1).Skip(1).Sum());
+                T.Write(() => cells.Cast<int>().Where(x => x > 1).Skip(1).Take(2).ToList().Count);
+                T.Write(() => cells.Cast<int>().Take(1..).Sum());
+            }
+
+            var cube = new[,,] { { { 1, 2 }, { 3, 4 } } };
+            T.Write(() => cube.Cast<int>().Where(x => x > 1).Skip(1).Last());
+            var days = new[,] { { DayOfWeek.Monday, DayOfWeek.Friday } };
+            T.Write(() => days.Cast<DayOfWeek>().Where(x => x > 0).Skip(1).Single());
+
+            static class T
+            {
+                public static void Write<R>(Func<R> go)
+                {
+                    try { Console.WriteLine(go()); }
+                    catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+                }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Contains("InvalidCastException", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheCastBeforeAChainIsNoReportEntryOfItsOwn()
     {
         var chains = ReportReader.Chains(Harness.Report("""

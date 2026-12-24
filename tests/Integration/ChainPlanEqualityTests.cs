@@ -63,6 +63,7 @@ public sealed class ChainPlanEqualityTests
         "Terminal.Arguments.Count",
         "Terminal.SourceElement",
         "Terminal.LinqMajor",
+        "Terminal.Viewed",
         "Terminal.Argument.Name",
         "Terminal.Argument.TypeText",
         "TypeParameters.Count",

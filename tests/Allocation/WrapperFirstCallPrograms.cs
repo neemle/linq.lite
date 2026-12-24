@@ -52,7 +52,7 @@ internal static class WrapperFirstCallPrograms
             names.Add(string.Join(' ', root, unit, terminal, item, order));
         }
 
-        return (names, SegmentedRowProcesses.Program(names, rows));
+        return (names, SegmentedRowProcesses.Program(names, rows, block: names.Count / 2));
     }
 
     private static string Row(int index, string root, string unit, string terminal, string item, bool generatedFirst)

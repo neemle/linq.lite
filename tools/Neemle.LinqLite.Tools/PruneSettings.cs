@@ -28,7 +28,10 @@ internal sealed record PruneSettings(long Keep, long Window, DateTime Now, strin
     public static bool TryInstant(string text, out DateTime instant)
     {
         const DateTimeStyles Styles = DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal;
-        return DateTime.TryParseExact(text, Stamp, CultureInfo.InvariantCulture, Styles, out instant);
+        // .NET 11 reads hour 24 as the next midnight.
+        instant = default;
+        return !text.Contains("T24", StringComparison.Ordinal)
+            && DateTime.TryParseExact(text, Stamp, CultureInfo.InvariantCulture, Styles, out instant);
     }
 
     private static string? Set(ToolContext context, string name)

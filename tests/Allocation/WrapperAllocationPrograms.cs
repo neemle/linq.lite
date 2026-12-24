@@ -128,9 +128,7 @@ internal static class WrapperAllocationPrograms
         var (empty, words, large, missing) = root == "Array"
             ? ("Empty", "Words", "Large", "Missing")
             : ("EmptyList", "WordList", "LargeList", "MissingList");
-        var links = unit.Split('+');
-        // Over an empty array Concat hands on its operand and a lambda link the array: what follows leaves.
-        var leaves = root == "Array" && links.Length > 1 && (Carried(unit) || links[0] == "Concat");
+        var leaves = Leaves(unit, root);
         foreach (var row in Collected(unit, root, " answers")
             .Concat(Collected(unit, empty, leaves ? string.Empty : " answers")))
         {
@@ -150,7 +148,7 @@ internal static class WrapperAllocationPrograms
             yield return row;
         }
 
-        if (!leaves)
+        if (!leaves && !Grows(unit))
         {
             yield return (empty + " " + unit + " ToList exact", empty, "7", "ToList", List("int", Added(unit, 8)));
         }
@@ -178,9 +176,12 @@ internal static class WrapperAllocationPrograms
     {
         var whole = 8 + Added(unit, 8);
         var text = List("string", 2 + Added(unit, 2));
-        yield return (root + " " + unit + " ToList exact", root, "7", "ToList", List("int", whole));
         yield return (root + " " + unit + " ToArray exact", root, "7", "ToArray", "new int[" + whole + "]");
-        yield return (words + " " + unit + " ToList exact", words, "\"z\"", "ToList", text);
+        if (!Grows(unit))
+        {
+            yield return (root + " " + unit + " ToList exact", root, "7", "ToList", List("int", whole));
+            yield return (words + " " + unit + " ToList exact", words, "\"z\"", "ToList", text);
+        }
     }
 
     private static IEnumerable<(string Name, string Root, string Item, string Terminal, string? Expected)> Subclassed(
@@ -205,6 +206,18 @@ internal static class WrapperAllocationPrograms
     }
 
     private static bool Carried(string unit) => unit.Split('+')[0] is "Where" or "Select";
+
+    // Over an empty array Concat hands on its operand and a lambda link the array: what follows leaves.
+    private static bool Leaves(string unit, string root)
+    {
+        var links = unit.Split('+');
+        return root == "Array" && links.Length > 1 && (Carried(unit) || links[0] == "Concat");
+    }
+
+    // A wrapper behind a Where has no cheap count: its list grows as System.Linq grows it, to more than it holds.
+    private static bool Grows(string unit) => unit.Split('+')
+        .SkipWhile(link => link != "Where")
+        .Any(link => link is "Append" or "Prepend" or "Concat");
 
     // What the links of a unit add to a source: one element per item, the length of the operand per Concat.
     private static int Added(string unit, int operand) => unit.Split('+').Sum(link => link switch

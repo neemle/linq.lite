@@ -53,7 +53,7 @@ internal static class GrownList
         return Stored(shape, before, list, Cs.Literal(before.Count), order => Cs.Literal(order))
             .Concat(source)
             .Concat(Stored(shape, after, list, longer, order =>
-                Cs.Binary(CsOperator.Subtract, count, Cs.Literal(after.Count - order))));
+                Arithmetic.Difference(count, Cs.Literal(after.Count - order))));
     }
 
     private static IEnumerable<CsStatement> Stored(

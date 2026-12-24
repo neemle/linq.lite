@@ -195,7 +195,7 @@ public sealed class SegmentedToListTests
             rows.Add(Row(index++, reference, (list, generic, length), kept));
         }
 
-        return (SegmentedRowProcesses.Program(names, rows), index);
+        return (SegmentedRowProcesses.Program(names, rows, pooled: true), index);
     }
 
     private static string Row(int index, bool reference, (bool List, bool Generic, int Length) shape, string kept)

@@ -88,13 +88,13 @@ internal static class Handback
 
     private static CsStatement OfAnotherType(ChainShape shape, CsStatement[] handed)
     {
-        var type = Cs.Id(ChainShape.ItemsName).Member("GetType").Call();
+        var type = DeadSkip.Held(shape).Member("GetType").Call();
         var other = Cs.Binary(CsOperator.NotEqual, type, NodeFactory.TypeOf(shape.Root));
         return Cs.If(other, Cs.Body(handed));
     }
 
     private static CsExpression Opened(ChainShape shape, SourceCall opening) =>
-        StandDown.Opened(opening.Method, shape.SignatureText(0), Cs.Id(ChainShape.ItemsName));
+        StandDown.Opened(opening.Method, shape.SignatureText(0), DeadSkip.Held(shape));
 
     private static bool MayPassTheRange(ChainShape shape)
     {

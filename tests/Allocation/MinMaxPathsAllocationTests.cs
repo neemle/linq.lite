@@ -161,10 +161,14 @@ public sealed class MinMaxPathsAllocationTests
             {
                 var typed = !Generic || Layout.Contains('S');
                 var rejects = !Path.Rejects || Layout.Contains('W');
-                var changes = Path.Changes < 0 || OverList;
+                var changes = Path.Changes < 0 || OverList && !GrowsForEver;
                 return typed && rejects && changes;
             }
         }
+
+        // Behind a Select, a Skip reads the list by its live count: a lambda that adds to it never ends, in
+        // System.Linq too.
+        private bool GrowsForEver => Layout == "SK";
 
         private bool ReachesOnlyItsOwnLinks =>
             Math.Max(Path.Missing, Math.Max(Path.Throws, Path.Changes)) is var link && link < Layout.Length
