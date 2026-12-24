@@ -187,6 +187,12 @@ public static class UnitTable
     private static bool Counts(OperatorKind op) => op is OperatorKind.Skip or OperatorKind.SkipLast
         or OperatorKind.Take or OperatorKind.TakeLast or OperatorKind.TakeRange;
 
+    // A link that holds an enumerator, a set or a table, none of which a part runs.
+    private static bool Holding(OperatorKind op) => Zips(op) || op is OperatorKind.SelectMany
+        or OperatorKind.SelectManyIndexed or OperatorKind.SelectManyResult or OperatorKind.SelectManyResultIndexed
+        or OperatorKind.Distinct or OperatorKind.DistinctComparer or OperatorKind.DistinctBy or OperatorKind.Join
+        or OperatorKind.LeftJoin or OperatorKind.GroupJoin;
+
     private static int? Unjoined(RootKind root, List<OperatorKind> links, UnitState state, TerminalKind terminal)
     {
         if (BesideAUnion(root, links, terminal) is { } united)
@@ -195,9 +201,11 @@ public static class UnitTable
         }
 
         // With a comparer only a run-time test tells whether Contains is the source's answer or a walk of the set.
-        if (terminal == TerminalKind.Contains && links.Count > 0 && links[^1] == OperatorKind.DistinctComparer)
+        var compared = links.LastIndexOf(OperatorKind.DistinctComparer);
+        if (terminal == TerminalKind.Contains && compared >= 0
+            && links.Skip(compared + 1).All(op => op == OperatorKind.Distinct))
         {
-            return links.Count - 1;
+            return compared;
         }
 
         var added = links.FindIndex(Adds);
@@ -225,6 +233,12 @@ public static class UnitTable
             && counted >= 0)
         {
             return counted;
+        }
+
+        var held = links.FindIndex(Holding);
+        if (held >= 0 && links.FindIndex(held, Adds) is var joined && joined >= 0)
+        {
+            return joined;
         }
 
         var zipped = links.FindLastIndex(Zips);

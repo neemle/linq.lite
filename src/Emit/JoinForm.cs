@@ -118,7 +118,7 @@ internal sealed class JoinForm : IStageForm
 
         var passes = left ? NodeFactory.Conditional(none, Cs.Literal(1), count) : (CsExpression)count;
         var made = Cs.Id(shape.RestLocal(stage, 2)).Call(Cs.Id(current), read);
-        var flagged = StageForms.FansOut(shape, shape.Stages);
+        var flagged = StageForms.Flagged(shape);
         LoopScopes.Open(body, rest =>
         {
             CsStatement[] walked = [Cs.Local(shape.Element(stage + 1), "value" + stage, made), .. rest];

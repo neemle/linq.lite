@@ -93,9 +93,21 @@ internal static class StandDown
         return Call(OperatorTraits.Method(link.Operator), link.TypeArguments, arguments);
     }
 
-    public static CsExpression Called(ChainShape shape, int stage, CsExpression source, CsExpression argument)
+    public static CsExpression Called(
+        ChainShape shape,
+        int stage,
+        CsExpression source,
+        CsExpression argument,
+        params CsExpression[] rest)
     {
-        var op = shape.Plan.Stages[stage].Operator;
+        var link = shape.Plan.Stages[stage];
+        var op = link.Operator;
+        if (OperatorTraits.Later(op))
+        {
+            CsExpression[] taken = shape.HasArgument(stage) ? [source, argument, .. rest] : [source];
+            return Call(OperatorTraits.Method(op), link.TypeArguments, taken);
+        }
+
         var input = shape.ConsumedText(stage);
         string[] types = OperatorTraits.Maps(op) ? [input, shape.SignatureText(stage + 1)] : [input];
         return Call(OperatorTraits.Method(op), types, [source, argument]);

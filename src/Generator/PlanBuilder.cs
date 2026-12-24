@@ -100,7 +100,6 @@ internal static class PlanBuilder
 
         types.Add(consumed);
         types.Add(argument.Type ?? result);
-        types.Add(result);
         var stage = new Stage(
             op,
             call.Argument,
@@ -111,6 +110,7 @@ internal static class PlanBuilder
             ElementSpelling.Respelled(types, consumed, made),
             !ElementSpelling.IsSame(model.Compilation, consumed, made));
         stages.Add(OperatorTraits.Later(op) ? Quieted(Named(stage, call, types), consumed, model) : stage);
+        types.Add(result);
         return null;
     }
 

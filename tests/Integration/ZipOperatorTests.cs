@@ -155,6 +155,24 @@ public sealed class ZipOperatorTests
         Parity.Untouched(source);
     }
 
+    [Theory]
+    [InlineData("a.Take(0).Zip(a).Count()")]
+    [InlineData("a.Skip(1).Zip(a).ToList()")]
+    [InlineData("a.SelectMany(x => new[] { x }).Zip(a).Count()")]
+    [InlineData("a.Zip(a).Append((1, 2)).Count()")]
+    public void ALinkThatWouldChangeTheOrderOfTheCursorsStaysSystemLinqs(string chain)
+    {
+        var source = $$"""
+            using System;
+            using System.Linq;
+
+            int[] a = { 1, 2, 3 };
+            Console.WriteLine({{chain}});
+            """;
+
+        Parity.Untouched(source);
+    }
+
     [Fact]
     public void TheEnumeratorsOpenReadAndCloseAsZipIteratorHasThem()
     {

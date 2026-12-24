@@ -60,7 +60,7 @@ internal static class StageForms
         var locals = stages.Where(stage => !ReadsASecond(shape, stage))
             .Concat(stages.Where(stage => ReadsASecond(shape, stage)).Reverse())
             .SelectMany(stage => Of(shape.Plan.Stages[stage].Operator).Locals(shape, stage));
-        return stages.Any(stage => FansOut(shape, stage))
+        return Flagged(shape)
             ? locals.Prepend(Cs.Local(Cs.Type("bool"), Left, Cs.Literal(false)))
             : locals;
     }
@@ -69,6 +69,14 @@ internal static class StageForms
 
     private static bool ReadsASecond(ChainShape shape, int stage) =>
         Of(shape.Plan.Stages[stage].Operator).Kind == StageKind.SecondCursor;
+
+    // Only a link behind an inner loop that ends the walk needs the flag.
+    public static bool Flagged(ChainShape shape) => Enumerable.Range(0, shape.Stages)
+        .Any(stage => Leaves(shape.Plan.Stages[stage].Operator) && FansOut(shape, stage));
+
+    private static bool Leaves(OperatorKind op) =>
+        op is OperatorKind.TakeWhile or OperatorKind.TakeWhileIndexed
+        or OperatorKind.Zip or OperatorKind.ZipSelector or OperatorKind.Zip3 or OperatorKind.Join;
 
     public static bool FansOut(ChainShape shape, int stage) => Enumerable.Range(0, stage)
         .Any(link => Of(shape.Plan.Stages[link].Operator).Kind == StageKind.FanOut);

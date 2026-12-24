@@ -60,17 +60,21 @@ internal sealed class DistinctForm : IStageForm
 
         CsExpression[] given = [Cs.Literal(FirstCapacity), .. Compared(shape, stage)];
         var made = NodeFactory.New(Held(shape, stage), given);
-        body.Add(Cs.If(Cs.Binary(CsOperator.Equal, set, Cs.Literal(null)), Cs.Body(Cs.Statement(Cs.Assign(set, made)))));
+        var first = Cs.Binary(CsOperator.Equal, set, Cs.Literal(null));
+        body.Add(Cs.If(first, Cs.Body(Cs.Statement(Cs.Assign(set, made)))));
         body.Add(repeated);
         return current;
     }
 
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
+    // First passes a Select or a further Distinct by; Contains passes only further Distincts.
     private static bool Passes(ChainShape shape, int stage) =>
         (Passing.Contains(shape.Plan.Terminal.Kind)
-            && shape.Plan.Stages.Skip(stage + 1).All(link => link.Operator == OperatorKind.Select))
-        || (shape.Plan.Terminal.Kind == TerminalKind.Contains && stage == shape.Plan.Stages.Length - 1);
+            && shape.Plan.Stages.Skip(stage + 1).All(link =>
+                link.Operator is OperatorKind.Select or OperatorKind.Distinct or OperatorKind.DistinctComparer))
+        || (shape.Plan.Terminal.Kind == TerminalKind.Contains
+            && shape.Plan.Stages.Skip(stage + 1).All(link => link.Operator == OperatorKind.Distinct));
 
     private static bool Collects(ChainShape shape, int stage) =>
         stage == shape.Plan.Stages.Length - 1 && Collecting.Contains(shape.Plan.Terminal.Kind);

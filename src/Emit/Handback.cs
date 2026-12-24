@@ -134,7 +134,15 @@ internal static class Handback
                 owner,
                 link,
                 source,
-                Held(owner, link, holder(owner.HolderLevel(link)))));
+                Held(owner, link, holder(owner.HolderLevel(link))),
+                Rest(owner, link, holder(owner.HolderLevel(link)))));
+
+    // What a later link was given behind its first argument, out of the carrier.
+    private static CsExpression[] Rest(ChainShape owner, int link, CsExpression holder) =>
+    [
+        .. Enumerable.Range(0, owner.Plan.Stages[link].Rest.Length)
+            .Select(at => NodeFactory.NullForgiving(holder.Member(owner.RestField(link, at)))),
+    ];
 
     private static CsExpression Held(ChainShape owner, int link, CsExpression holder) => NodeFactory.NullForgiving(
         owner.Holds(link) ? holder.Member(owner.Field(link)) : NodeFactory.Default());

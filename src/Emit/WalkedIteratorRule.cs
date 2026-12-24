@@ -38,7 +38,13 @@ internal sealed class WalkedIteratorRule : IUnitRule
     };
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) =>
-        !Left[state.Kind].Contains(terminal) && UnitRows.Enumerated.TryGetValue(terminal, out var emission)
+        !Left[state.Kind].Contains(terminal) && !AsksInnerSequences(state, terminal)
+            && UnitRows.Enumerated.TryGetValue(terminal, out var emission)
             ? EmissionWalks.Cell(emission, OpaqueRule.Walk(state.Source!))
             : null;
+
+    // Contains of a Distinct is its source's: SelectMany asks each inner sequence, which no walk does.
+    private static bool AsksInnerSequences(UnitState state, TerminalKind terminal) =>
+        terminal == TerminalKind.Contains && state.Kind == UnitKind.DistinctSequence
+        && (state.Source!.Kind == UnitKind.SelectManySequence || AsksInnerSequences(state.Source, terminal));
 }

@@ -41,7 +41,7 @@ internal sealed class SelectManyForm : IStageForm
         var paired = link.Operator is OperatorKind.SelectManyResult or OperatorKind.SelectManyResultIndexed;
         var type = Cs.Generic(Enumerator, paired ? TypeText.Parse(link.TypeArguments[1]) : element);
         body.Add(Cs.Local(type, cursor, made.Member("GetEnumerator").Call()));
-        var flagged = StageForms.FansOut(shape, shape.Stages);
+        var flagged = StageForms.Flagged(shape);
         LoopScopes.Open(body, rest =>
         {
             var held = Cs.Id(cursor);
