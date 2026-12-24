@@ -110,14 +110,6 @@ public sealed class ConsumerShapeTests
         </Project>
         """;
 
-    private const string Lowered = """
-        int[] a = new[] { 1, 2, 3, 4 };
-        System.Console.WriteLine(a.Where(x => x > 1).Count());
-        System.Console.WriteLine(a.Select(x => x * 2).Where(x => x > 2).Sum());
-        System.Console.WriteLine(a.Where(x => x > 1).ToArray().Length);
-        System.Console.WriteLine(a.Select(x => x + 1).Where(x => x > 2).ToList().Count);
-        """;
-
     private static readonly string Intercepted = "\"ruleId\": \"" + ReportDescriptors.InterceptedId + "\"";
 
     [Fact]
@@ -152,16 +144,5 @@ public sealed class ConsumerShapeTests
 
         Assert.Equal(2, OffAndOn.Lines(result, "Refused [LocationNotInterceptable]"));
         Assert.Equal(1, OffAndOn.Lines(result, Intercepted));
-    }
-
-    [Theory]
-    [InlineData("11", 2)]
-    [InlineData("10", 0)]
-    public void AnOlderLanguageVersionKeepsOnSystemLinqWhatItCannotCompile(string version, int intercepted)
-    {
-        var result = OffAndOn.Run(Lowered, "-p:LangVersion=" + version);
-
-        Assert.Equal(intercepted, OffAndOn.Lines(result, Intercepted));
-        Assert.Equal(4 - intercepted, OffAndOn.Lines(result, "Refused [LanguageVersionNotSupported]"));
     }
 }

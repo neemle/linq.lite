@@ -166,11 +166,11 @@ public sealed class FrameworkNameTests
     }
 
     // Two sites of one shape where the shape is shared, so the code that only a later site has is written too.
-    private static IEnumerable<string> Documents() =>
+    internal static IEnumerable<string> Documents(LanguageForm language = LanguageForm.Current) =>
         from root in Enum.GetValues<RootKind>()
         from terminal in Enum.GetValues<TerminalKind>()
         from chain in Chains
-        from plan in Plans(chain, terminal).Select(plan => plan with { Root = root })
+        from plan in Plans(chain, terminal).Select(plan => plan with { Root = root, Language = language })
         where Emitter.Check(plan).Accepted
         select Emitter.ShareKey(plan) is null
             ? Emitter.Emit([plan]).Render()

@@ -20,6 +20,9 @@ internal static class ListBuilderNames
 
     private const string CompilerServices = "global::System.Runtime.CompilerServices.";
 
+    public const int ScratchLength = 8;
+    public const int SegmentsLength = 27;
+
     public static CsType Item => Cs.TypeParameter(Element);
 
     public static CsType SpanOf(CsType element) => Cs.Generic("global::System.Span", element);
@@ -27,6 +30,17 @@ internal static class ListBuilderNames
     public static CsType BuilderOf(CsType element) => Cs.Generic(Container + "." + Builder, element);
 
     public static CsType ScratchOf(CsType element) => Cs.Generic(Container + "." + Scratch, element);
+
+    // What the compiler writes for the span of an inline array, which C# 11 and older have no conversion for.
+    public static CsExpression Viewed(CsType buffer, CsType element, CsExpression held, int length)
+    {
+        var read = NodeFactory.TypeReference(Cs.Type(CompilerServices + "Unsafe")).Member("As") with
+        {
+            TypeArguments = new Values<CsType>([buffer, element]),
+        };
+        return NodeFactory.TypeReference(Cs.Type("global::System.Runtime.InteropServices.MemoryMarshal"))
+            .Member("CreateSpan").Call(NodeFactory.Ref(read.Call(NodeFactory.Ref(held))), Cs.Literal(length));
+    }
 
     public static CsExpression This(string field) => NodeFactory.This().Member(field);
 

@@ -25,7 +25,8 @@ public static class FrameworkNames
         "System.Runtime.CompilerServices.MethodImplAttribute", "System.Runtime.CompilerServices.MethodImplOptions",
         "System.Runtime.CompilerServices.RuntimeFeature", "System.Runtime.CompilerServices.Unsafe",
         "System.Runtime.InteropServices.CollectionsMarshal", "System.Runtime.InteropServices.LayoutKind",
-        "System.Runtime.InteropServices.RuntimeInformation", "System.Runtime.InteropServices.StructLayoutAttribute",
+        "System.Runtime.InteropServices.MemoryMarshal", "System.Runtime.InteropServices.RuntimeInformation",
+        "System.Runtime.InteropServices.StructLayoutAttribute",
         "System.Span`1", "System.Threading.Interlocked", "System.Threading.Volatile", "System.Type",
         "System.ValueTuple`1", "System.ValueTuple`2", "System.ValueTuple`3", "System.ValueTuple`4",
         "System.ValueTuple`5", "System.ValueTuple`6", "System.ValueTuple`7", "System.ValueTuple`8",
@@ -33,8 +34,6 @@ public static class FrameworkNames
 
     public static IReadOnlyList<string> Compiled { get; } =
     [
-        "System.Runtime.InteropServices.MemoryMarshal",
-
         "System.Runtime.CompilerServices.IsByRefLikeAttribute", "System.Runtime.CompilerServices.NullableAttribute",
         "System.Runtime.CompilerServices.NullableContextAttribute",
         "System.Runtime.CompilerServices.TupleElementNamesAttribute",

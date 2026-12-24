@@ -10,16 +10,15 @@ internal static class CompilationSupport
 {
     private static readonly string[] Parts = Emitter.GeneratedNamespace.Split('.');
 
-    public static RefusalReason? Refusal(SemanticModel model, SyntaxNode site, ChainPlan plan)
+    public static RefusalReason? Refusal(SemanticModel model, SyntaxNode site)
     {
-        var version = ((CSharpCompilation)model.Compilation).LanguageVersion;
-        if (version < LanguageVersion.CSharp11
-            || (version < LanguageVersion.CSharp12 && Emitter.NeedsInlineArrays(plan)))
+        if (((CSharpCompilation)model.Compilation).LanguageVersion < LanguageVersion.CSharp7_3)
         {
             return RefusalReason.LanguageVersionNotSupported;
         }
 
         return TakesNamespace(model, site.SpanStart) || FrameworkNameGuard.Taken(model.Compilation)
+            || LanguageForms.TakesAttribute(model.Compilation)
             ? RefusalReason.ReservedNameTaken
             : null;
     }

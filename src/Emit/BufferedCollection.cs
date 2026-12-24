@@ -12,13 +12,19 @@ internal static class BufferedCollection
 
     public static bool Needed(ChainShape shape) => shape.Cut > 0;
 
+    private static CsExpression Whole(CsType element) => ListBuilderNames.Viewed(
+        ListBuilderNames.ScratchOf(element),
+        element,
+        Cs.Id(Scratch),
+        ListBuilderNames.ScratchLength);
+
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
         var element = shape.Element(shape.TerminalIndex);
         var builder = Cs.Id(Builder);
         yield return Cs.Local(ListBuilderNames.ScratchOf(element), Scratch, NodeFactory.Default());
         var create = NodeFactory.TypeReference(ListBuilderNames.BuilderOf(element)).Member("Create");
-        yield return Cs.Local(ListBuilderNames.BuilderOf(element), Builder, create.Call(Cs.Id(Scratch)));
+        yield return Cs.Local(ListBuilderNames.BuilderOf(element), Builder, create.Call(Whole(element)));
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
         body.Add(Cs.Statement(builder.Member("Add").Call(Cs.Id(last))));

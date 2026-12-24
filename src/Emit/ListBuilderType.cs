@@ -28,8 +28,16 @@ internal static class ListBuilderType
         }
 
         var container = Cs.Document(Emitter.Version).Class(ListBuilderNames.Container).Modifier("file").Static();
-        container = InlineStruct(container, ListBuilderNames.Scratch, 8, ListBuilderNames.Item);
-        container = InlineStruct(container, ListBuilderNames.Segments, 27, Cs.Array(ListBuilderNames.Item, 1));
+        container = InlineStruct(
+            container,
+            ListBuilderNames.Scratch,
+            ListBuilderNames.ScratchLength,
+            ListBuilderNames.Item);
+        container = InlineStruct(
+            container,
+            ListBuilderNames.Segments,
+            ListBuilderNames.SegmentsLength,
+            Cs.Array(ListBuilderNames.Item, 1));
         yield return Builder(container, Finishes[shape.Plan.Terminal.Kind]).End().Build().Types[0];
     }
 

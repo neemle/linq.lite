@@ -16,6 +16,8 @@ public static class Emitter
 
     private const string Respelled = Header + ", nullable";
 
+    private const string OlderHeader = Header + ", CS0436";
+
     private const string ScopePrefix = "S";
 
     internal const string InterceptorClassName = "Interceptors";
@@ -27,7 +29,9 @@ public static class Emitter
 
     public static FoldResult Check(ChainPlan plan) => PlanSupport.Evaluate(plan);
 
-    public static bool NeedsInlineArrays(ChainPlan plan) => ListBuilderType.Uses(ShapeOf(plan));
+    // Before C# 11 no type is local to a file, so the documents of a compilation share one attribute.
+    public static CsDocument SharedAttribute() => OlderSyntax.Of(
+        NodeFactory.Document(Version, OlderHeader, Attribute()));
 
     public static CsDocument Emit(ChainPlan plan) => Emit([plan]);
 
@@ -99,21 +103,29 @@ public static class Emitter
         plan,
         new ObjectSpec(ChainShape.CarrierName, [], null, false, plan.Stages.Length, null));
 
-    private static CsDocument Document(ChainShape shape, IReadOnlyList<ChainPlan> sites, string scope) =>
-        NodeFactory.Document(
-            Version,
-            RespelledElements.In(shape.Plan) ? Respelled : Header,
-            NodeFactory.Namespace(LocationAttribute.Namespace, LocationAttribute.Declaration()),
-            Scoped(
-                scope,
-                shape.Plan,
-                [
-                    StandDown.Declaration(),
-                    .. Types(shape),
-                    .. SiteBuilder.Holders(shape, sites.Count),
-                    .. SiteBuilder.Tags(sites.Count),
-                    Interceptors(shape, sites),
-                ]));
+    private static CsNamespace Attribute() =>
+        NodeFactory.Namespace(LocationAttribute.Namespace, LocationAttribute.Declaration());
+
+    private static CsDocument Document(ChainShape shape, IReadOnlyList<ChainPlan> sites, string scope)
+    {
+        var types = Types(shape, sites, scope);
+        return shape.Plan.Language == LanguageForm.Current
+            ? NodeFactory.Document(
+                Version, RespelledElements.In(shape.Plan) ? Respelled : Header, Attribute(), types)
+            : OlderSyntax.Of(NodeFactory.Document(Version, OlderHeader, types));
+    }
+
+    private static CsNamespace Types(ChainShape shape, IReadOnlyList<ChainPlan> sites, string scope) =>
+        Scoped(
+            scope,
+            shape.Plan,
+            [
+                StandDown.Declaration(),
+                .. Types(shape),
+                .. SiteBuilder.Holders(shape, sites.Count),
+                .. SiteBuilder.Tags(sites.Count),
+                Interceptors(shape, sites),
+            ]);
 
     private static CsNamespace Scoped(string scope, ChainPlan plan, IEnumerable<CsTypeDeclaration> types)
     {

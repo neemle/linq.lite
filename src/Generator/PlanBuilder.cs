@@ -162,7 +162,10 @@ internal static class PlanBuilder
             TypeFormat.Text(root.Element),
             new EquatableArray<Stage>(stages),
             terminal,
-            new EquatableArray<TypeParameter>(parameters.Value));
+            new EquatableArray<TypeParameter>(parameters.Value))
+        {
+            Language = LanguageForms.Of(compilation),
+        };
     }
 
     private static PlanAttempt Checked(
@@ -243,7 +246,7 @@ internal static class PlanBuilder
         var last = walk.Links[^1];
         var reason = ExpressionTreeContext.Contains(model, last, cancellationToken)
             ? RefusalReason.ChainShapeNotSupported
-            : CompilationSupport.Refusal(model, last, plan);
+            : CompilationSupport.Refusal(model, last);
         return reason is { } refused ? PlanAttempt.Refuse(refused, string.Empty) : PlanAttempt.Accept(plan);
     }
 
