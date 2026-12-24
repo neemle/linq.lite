@@ -12,19 +12,16 @@ internal static class Reductions
         : text.EndsWith('?') ? (text[..^1], true)
         : (text, false);
 
-    // A value type written by its keyword or as a tuple; any other text may name a type whose default is null.
     public static bool NeverNull(string text) => !text.StartsWith(Wrapper, StringComparison.Ordinal)
         && !text.EndsWith('?')
         && ValueTypes.Known(text) == true;
 
-    // The one type of the terminal that its source does not name: what its function returns, or the fold's seed.
     public static string Accumulated(Terminal terminal) => TerminalForms.Argument(terminal.Kind) is
         TerminalArgumentForm.Selector or TerminalArgumentForm.Key or TerminalArgumentForm.KeyOrdered
         or TerminalArgumentForm.Projection
         ? Returned(terminal.Arguments[0].TypeText)
         : terminal.Arguments[0].TypeText;
 
-    // The last type argument of a Func text.
     private static string Returned(string function)
     {
         var closing = function.LastIndexOf('>');

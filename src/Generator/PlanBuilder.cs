@@ -280,7 +280,6 @@ internal static class PlanBuilder
         ITypeSymbol? bound,
         PlanTypes types)
     {
-        // A terminal with no type argument names its one element type: int, or another number.
         if (bound is null)
         {
             var sequence = (INamedTypeSymbol)method.ReducedFrom!.Parameters[0].Type;

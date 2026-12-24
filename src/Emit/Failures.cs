@@ -101,7 +101,6 @@ internal static class Failures
     public static CsExpression IsNull(CsType type, CsExpression value) =>
         NodeFactory.Generic(ClassName, NullName, type).Call(value);
 
-    // As `value is null` in the reference; compiled optimised so that no level boxes a value type for it.
     private static TypeBuilder<FileBuilder> NullTest(TypeBuilder<FileBuilder> type) =>
         type.Method(Cs.Type("bool"), NullName).Public().Static().Generic("TValue")
             .Attribute(SiteBuilder.Impl("AggressiveInlining", "AggressiveOptimization"))

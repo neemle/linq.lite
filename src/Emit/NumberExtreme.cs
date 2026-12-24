@@ -42,7 +42,6 @@ internal static class NumberExtreme
                 return [Cs.If(Cs.Binary(CsOperator.OrElse, none, Beats(candidate)), Cs.Body(Keep(candidate)))];
             }
 
-            // Max steps over every NaN it holds; Min answers the first NaN it meets and enumerates no further.
             if (!least)
             {
                 var weak = Cs.Binary(CsOperator.OrElse, none, IsNaN(core, extreme));

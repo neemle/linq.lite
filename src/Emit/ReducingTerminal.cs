@@ -43,7 +43,6 @@ internal static class ReducingTerminal
     public static TerminalParts Parts(ChainShape shape, TerminalExit exit) =>
         Loops[shape.Plan.Terminal.Kind](shape, exit);
 
-    // An empty array never takes a carrier: the answer over no element, after the argument checks.
     public static IEnumerable<CsStatement> Absent(ChainShape shape)
     {
         foreach (var argument in shape.CheckedArguments)
@@ -57,7 +56,6 @@ internal static class ReducingTerminal
         }
     }
 
-    // Each element: what the terminal reads of it, in a block of its own where a selector computes it.
     public static TerminalParts Over(
         ChainShape shape,
         CsStatement[] before,
@@ -95,7 +93,6 @@ internal static class ReducingTerminal
         return [Cs.Var(Candidate, selector.Call(Cs.Id(current))), .. use(Cs.Id(Candidate))];
     }
 
-    // Zero and false where the reference adds or searches; its extremes answer null where the type has one.
     private static IEnumerable<CsStatement> OverNothing(ChainShape shape)
     {
         var loop = Loops[shape.Plan.Terminal.Kind];
@@ -131,7 +128,6 @@ internal static class ReducingTerminal
             [.. exit.Answer(tally)]);
     }
 
-    // The reference branches on a null comparer, so that the default equality of a value type is not boxed.
     private static TerminalParts Containing(ChainShape shape, TerminalExit exit)
     {
         var value = shape.Plan.Terminal.Arguments[0];

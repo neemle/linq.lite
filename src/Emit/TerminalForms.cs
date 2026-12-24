@@ -135,7 +135,6 @@ public static class TerminalForms
     public static IEnumerable<string> Methods =>
         Rows.Values.Select(row => row.Method).Distinct(StringComparer.Ordinal);
 
-    // The terminals the unit table has rows for; a reducing one answers wherever Aggregate does.
     public static TerminalKind[] Tabled => [.. Enum.GetValues<TerminalKind>().Where(kind => !Reduces(kind))];
 
     public static TerminalArgumentForm Argument(TerminalKind kind) => Row(kind).Argument;
@@ -168,11 +167,9 @@ public static class TerminalForms
 
     public static bool Reduces(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.Reduces);
 
-    // The reference enumerates a T[] or List<T> for these; for the others it may read the span, with vector code.
     internal static bool EnumeratesRoot(TerminalKind kind) => kind == TerminalKind.LongCount
         || (Reduces(kind) && Argument(kind) is not (None or Comparer or Equated));
 
-    // The call has no type argument: its source is a sequence of one number type.
     internal static bool OverNumber(TerminalKind kind) => OverInt(kind) || ReadsNumbers(kind);
 
     internal static bool ReadsNumbers(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.NumberSource);

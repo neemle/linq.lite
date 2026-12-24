@@ -34,8 +34,6 @@ internal static class SummingTerminal
         var wide = whole ? "long" : core == "float" ? "double" : core;
         var total = Cs.Id(Total);
         var tally = Cs.Id(Tally);
-
-        // Negative zero is the one start that adding the first element to leaves as that element, bit for bit.
         var start = wide == "double"
             ? NodeFactory.TypeReference(Cs.Type("double")).Member("NegativeZero")
             : Cs.Literal(0);

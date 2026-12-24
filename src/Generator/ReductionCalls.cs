@@ -8,8 +8,6 @@ namespace LinqLite.Generator;
 // The overloads of LongCount, Sum, Average, Min, Max, MinBy, MaxBy and Contains that reduce a chain.
 internal static class ReductionCalls
 {
-    // By method, parameter count behind the source, and what decides between the overloads: the source's element
-    // without a parameter, else the last one. Sum, Min and Max of int without a parameter keep the terminals they had.
     private static readonly Dictionary<(string, int, ReductionType), TerminalKind> Overloads = new()
     {
         { ("LongCount", 0, ReductionType.Open), TerminalKind.LongCount },
@@ -54,7 +52,6 @@ internal static class ReductionCalls
         return Overloads.TryGetValue((definition.Name, count, Read(decides)), out var kind) ? kind : null;
     }
 
-    // What a function returns; a comparer is read as itself.
     private static ITypeSymbol Returned(ITypeSymbol type) =>
         type is INamedTypeSymbol { Name: "Func", TypeArguments.Length: 2 } function
         && function.ContainingNamespace is { Name: "System", ContainingNamespace.IsGlobalNamespace: true }

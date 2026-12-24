@@ -33,7 +33,6 @@ public static class FormSignatures
                 ],
                 [Accumulated, Selected])
         },
-        // A number selector keeps its number type where an open one takes a type parameter.
         { TerminalArgumentForm.Selector, Plain(Selecting) },
         {
             TerminalArgumentForm.Comparer,

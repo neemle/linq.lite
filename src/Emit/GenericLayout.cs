@@ -130,8 +130,6 @@ internal static class GenericLayout
         ResultType = TerminalForms.Result(bound.Kind) switch
         {
             ResultForm.Selected => bound.Arguments[0].TypeText,
-
-            // MinBy and MaxBy answer an element, which the interface is generic over.
             ResultForm.ElementOrDefault => positional.ResultType,
             _ => bound.ResultType,
         },

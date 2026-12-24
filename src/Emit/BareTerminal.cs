@@ -64,11 +64,9 @@ internal static class BareTerminal
             .End();
     }
 
-    // A T[] or List<T> is enumerated by both System.Linq libraries alike, so only a collection root stands down.
     private static IEnumerable<CsStatement> Standing(ChainShape shape) =>
         shape.Plan.Collection is null ? [] : [StandDown.Terminal(shape)];
 
-    // A List<T> subclass may answer its enumeration itself, which System.Linq then calls.
     private static IEnumerable<CsStatement> Leaving(ChainShape shape) => shape.Plan.Root == RootKind.List
         ?
         [

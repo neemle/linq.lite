@@ -93,7 +93,6 @@ internal static class OrderedExtreme
         ];
     }
 
-    // All keys null: the first element. A null key is replaced by the first key that is none and never replaces one.
     private static IEnumerable<CsStatement> Keyed(ChainShape shape, string keyText, bool given, CsExpression current)
     {
         var type = TypeText.Parse(keyText);
@@ -131,7 +130,6 @@ internal static class OrderedExtreme
         return [Cs.If(raises, Cs.Body(Failures.Missing(shape))), .. exit.Answer(held)];
     }
 
-    // The comparer of the call, or the default one, taken before the enumeration as the reference takes it.
     private static CsStatement[] Held(ChainShape shape, CsType type, int? argument) => argument is { } index
         ?
         [
