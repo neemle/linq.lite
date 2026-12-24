@@ -313,6 +313,23 @@ public sealed class WindowWhereTests
 
         """ + Runner;
 
+    // The capacity of the default System.Linq; the size-optimised one of NativeAOT grows its list instead.
+    private const string Sized = Header + """
+        int[] array = Enumerable.Range(0, 100).ToArray();
+        List<int> list = new(array);
+
+        foreach (var (skip, take) in new[] { (-1, 200), (0, 5), (2, 5), (10, 80), (95, 9), (200, 1) })
+        {
+            Console.WriteLine(array.Skip(skip).Take(take).Where(x => x % 2 == 0).ToList().Capacity);
+            Console.WriteLine(list.Skip(skip).Take(take).Where(x => x % 2 == 0).ToList().Capacity);
+            Console.WriteLine(array.Select(x => x + 1).Skip(skip).Take(take).Where(x => x > 3).ToList().Capacity);
+            Console.WriteLine(list.Select(x => x + 1).Skip(skip).Where(x => x > 3).ToList().Capacity);
+        }
+        """;
+
+    [Fact]
+    public void AToListOfAWhereOverAWindowHasTheCapacityOfSystemLinq() => Parity.Intercepted(Sized);
+
     [Fact]
     public void NoLambdaRunsOutsideTheWindowOfItsChain()
     {
