@@ -55,9 +55,14 @@ internal sealed record CarriedRow(RootKind Root, string Chain)
     public static IEnumerable<CarriedRow> Over(params OperatorKind[] links) =>
         from root in Enum.GetValues<RootKind>()
         from path in Paths(links)
+        where !path.Zip(path.Skip(1), AddsAnIndexedSelect).Any(added => added)
         from terminal in path.Length == 1 ? Every : Covering
         where UnitTable.Fold(root, path, terminal).Accepted
         select new CarriedRow(root, Text(path, terminal));
+
+    private static bool AddsAnIndexedSelect(OperatorKind before, OperatorKind link) =>
+        OperatorTraits.Maps(link) && OperatorTraits.Maps(before)
+        && (OperatorTraits.Indexed(link) || OperatorTraits.Indexed(before));
 
     private static IEnumerable<OperatorKind[]> Paths(OperatorKind[] links) =>
         links.Select(link => new[] { link }).Concat(links.SelectMany(_ => links, (one, two) => new[] { one, two }));

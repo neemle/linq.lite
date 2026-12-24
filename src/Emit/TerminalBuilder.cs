@@ -88,7 +88,9 @@ internal static class TerminalBuilder
             ? method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location))
             : method.Generic(ChainShape.SiteTag)
                 .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
-        method = shape.PerSite && !shape.Stepped ? method.Attribute(SiteBuilder.Inlined()) : method;
+        method = shape.PerSite && shape.ThroughInterface && !shape.Stepped
+            ? method.Attribute(SiteBuilder.Inlined())
+            : method;
         var body = Interception(shape, TakesCarrier(shape));
         return method.Body([.. shape.PerSite ? body.Prepend(StandDown.Terminal(shape)) : body]).End();
     }

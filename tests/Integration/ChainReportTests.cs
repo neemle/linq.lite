@@ -49,7 +49,8 @@ public sealed class ChainReportTests
             "" },
         { "conditional access", "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Count());",
             "ChainShapeNotSupported", "" },
-        { "anonymous type", "Console.WriteLine(a.Select(x => new { V = x }).Count());", "TypeNotNameable", "" },
+        { "hidden anonymous type", "Console.WriteLine(a.Select(x => new { V = x }).Select(y => y.V).Count());",
+            "TypeNotNameable", "" },
         { "tuple element", "(int, string)[] t = { (1, \"a\") }; Console.WriteLine(t.Where(e => e.Item1 > 0).Count());",
             "RootElementNotSupported", "" },
         { "a third Skip that a count can drop", "Console.WriteLine(a.Where(" + P + ").Skip(1).Where(" + P

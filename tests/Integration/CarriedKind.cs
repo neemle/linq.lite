@@ -20,6 +20,15 @@ internal sealed record CarriedKind(
         Parameters: ", T seed",
         Arguments: [", \"seed\"", ", 7L"]);
 
+    public static readonly CarriedKind AnonymousOfOneProperty = new(
+        "anonymous of one property", "new[] { " + Five("new { V = @ }") + " }");
+
+    public static readonly CarriedKind Class = new(
+        "class", "new[] { " + Five("new Row(@)") + " }", "sealed record Row(int V);");
+
+    public static readonly CarriedKind Struct = new(
+        "struct", "new[] { " + Five("new Row(@)") + " }", "readonly record struct Row(int V, long W = 9);");
+
     public IEnumerable<string> Calls =>
         (Arguments.Length == 0 ? [string.Empty] : Arguments).Select(argument => "Rows.Over(n" + argument + ");");
 

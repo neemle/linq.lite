@@ -174,6 +174,6 @@ public static class Emitter
             type = StageBuilder.AddTo(type, shape, stage);
         }
 
-        return TerminalBuilder.AddTo(type, shape).End().Build().Types[0];
+        return TerminalBuilder.AddTo(type, shape.AtTheTerminal).End().Build().Types[0];
     }
 }

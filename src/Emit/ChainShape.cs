@@ -16,6 +16,8 @@ internal sealed class ChainShape
 
     private CsExpression? _siteSlot;
 
+    private ChainShape? _terminal;
+
     public ChainShape(ChainPlan plan)
     {
         Plan = plan;
@@ -23,7 +25,7 @@ internal sealed class ChainShape
         State = Folded(plan.Stages.Select(stage => stage.Operator));
     }
 
-    public ChainPlan Plan { get; }
+    public ChainPlan Plan { get; private set; }
 
     public UnitState? State { get; private set; }
 
@@ -61,6 +63,23 @@ internal sealed class ChainShape
             .Where(stage => !Counted(stage) || copy.Groups.Any(group => group.Links.Contains(stage)))
             .Select(stage => Plan.Stages[stage].Operator));
         return copy;
+    }
+
+    public ChainShape NamedAtTheTerminal(ChainPlan plan, IReadOnlyList<string> arguments)
+    {
+        var named = new List<ChainShape>();
+        foreach (var carrier in Objects)
+        {
+            var copy = (ChainShape)carrier.MemberwiseClone();
+            copy.Plan = plan;
+            copy.Arguments = [.. arguments.Take(carrier.Parameters.Count)];
+            copy.Carriers = named;
+            named.Add(copy);
+        }
+
+        var shape = (ChainShape)MemberwiseClone();
+        shape._terminal = named[^1];
+        return shape;
     }
 
     public ChainShape Source() => Without(Groups[^1].Links);
@@ -108,6 +127,10 @@ internal sealed class ChainShape
 
     public IReadOnlyList<string> Parameters { get; init; } = [];
 
+    public IReadOnlyList<string>? Arguments { get; private set; }
+
+    public ChainShape AtTheTerminal => _terminal ?? this;
+
     public IReadOnlyList<string>? Implemented { get; init; }
 
     public IReadOnlyList<string>? Signatures { get; init; }
@@ -141,7 +164,7 @@ internal sealed class ChainShape
 
     public ChainShape? Next { get; init; }
 
-    public IReadOnlyList<ChainShape> Carriers { get; init; } = [];
+    public IReadOnlyList<ChainShape> Carriers { get; set; } = [];
 
     public int FirstStage { get; init; }
 
@@ -229,12 +252,10 @@ internal sealed class ChainShape
         ? Cs.Generic("global::System.Collections.Generic.IList", Element(0))
         : Root;
 
-    public CsType Carrier => IsGeneric
-        ? Cs.Generic(ClassName, [.. Parameters.Select(Cs.TypeParameter)])
-        : Cs.Type(ClassName);
+    public CsType Carrier => IsGeneric ? Cs.Generic(ClassName, [.. CarrierArguments]) : Cs.Type(ClassName);
 
     public CsExpression CarrierQualifier => IsGeneric
-        ? NodeFactory.GenericName(ClassName, Parameters.Select(Cs.TypeParameter))
+        ? NodeFactory.GenericName(ClassName, CarrierArguments)
         : Cs.Id(ClassName);
 
     public CsExpression TakeSlot => PerSite ? CarrierQualifier.Member(SlotStripes.Take).Call() : Cs.Id(SlotName);
@@ -245,6 +266,8 @@ internal sealed class ChainShape
     public CsExpression RootPutSlot => _siteSlot ?? RootLevel.PutSlot;
 
     public bool OwnFrame => !PerSite && TerminalForms.OwnFrame(Plan.Terminal.Kind);
+
+    public bool IsTheSitesOwn => OwnFrame || Arguments is not null;
 
     public IEnumerable<string> DistinctElementTexts =>
         Enumerable.Range(0, TerminalIndex + 1).Select(ElementText).DistinctBy(TypeText.RunTimeType);
@@ -276,6 +299,9 @@ internal sealed class ChainShape
 
     private UnitState? Folded(IEnumerable<OperatorKind> operators) =>
         UnitTable.Walk(Plan.Root, operators, Plan.Terminal.Kind).State;
+
+    private IEnumerable<CsType> CarrierArguments =>
+        Arguments?.Select(TypeText.Parse) ?? Parameters.Select(Cs.TypeParameter);
 
     private FormSignature TerminalSignature => FormSignatures.Of(TerminalForms.Argument(Plan.Terminal.Kind));
 

@@ -31,21 +31,7 @@ internal static class CarriedPrograms
 
             public static List<T> Listed<T>(T[] items) => new(items);
 
-            public static void Run<T>(string label, Func<T> go)
-            {
-                s_hits = 0;
-                string text;
-                try
-                {
-                    text = Shown(go());
-                }
-                catch (Exception e)
-                {
-                    text = e.GetType().FullName + " " + (e as ArgumentException)?.ParamName;
-                }
-
-                Console.WriteLine(label + " = " + text + " #" + s_hits);
-            }
+        @RUN@
 
             private static string Shown(object? value)
             {
@@ -80,7 +66,60 @@ internal static class CarriedPrograms
         @DECLARATIONS@
         """;
 
-    public static string Of(CarriedKind kind, IEnumerable<CarriedRow> rows) => Program
+    private const string Answering = """
+            public static void Run<T>(string label, Func<T> go)
+            {
+                s_hits = 0;
+                string text;
+                try
+                {
+                    text = Shown(go());
+                }
+                catch (Exception e)
+                {
+                    text = e.GetType().FullName + " " + (e as ArgumentException)?.ParamName;
+                }
+
+                Console.WriteLine(label + " = " + text + " #" + s_hits);
+            }
+        """;
+
+    private const string Measuring = """
+            public static void Run<T>(string label, Func<T> go)
+            {
+                try
+                {
+                    var first = Bytes(go);
+                    for (var call = 0; call < 200; call++)
+                    {
+                        go();
+                    }
+
+                    Console.WriteLine(label + "|" + first + "|" + Math.Min(Bytes(go), Bytes(go)));
+                }
+                catch (InvalidOperationException)
+                {
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                }
+            }
+
+            private static long Bytes<T>(Func<T> go)
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                go();
+                return GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+        """;
+
+    public static string Of(CarriedKind kind, IEnumerable<CarriedRow> rows) => Written(kind, rows, Answering);
+
+    // Each row that answers prints the bytes of its first call and of a call after two hundred others.
+    public static string Measured(CarriedKind kind, IEnumerable<CarriedRow> rows) => Written(kind, rows, Measuring);
+
+    private static string Written(CarriedKind kind, IEnumerable<CarriedRow> rows, string run) => Program
+        .Replace("@RUN@", run, StringComparison.Ordinal)
         .Replace("@HEADER@", kind.Header, StringComparison.Ordinal)
         .Replace("@CALLS@", string.Join("\n", kind.Calls), StringComparison.Ordinal)
         .Replace("@TYPES@", kind.TypeParameters, StringComparison.Ordinal)

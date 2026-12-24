@@ -14,19 +14,14 @@ public sealed class CarriedTypeTests
     private static readonly OperatorKind[] Straight =
         [OperatorKind.Where, OperatorKind.WhereIndexed, OperatorKind.Skip, OperatorKind.Take];
 
-    public static TheoryData<string> Names
-    {
-        get
-        {
-            var data = new TheoryData<string>();
-            foreach (var kind in Kinds)
-            {
-                data.Add(kind.Name);
-            }
+    private static readonly CarriedKind[] Named =
+        [CarriedKind.Class, CarriedKind.Struct, CarriedKind.AnonymousOfOneProperty];
 
-            return data;
-        }
-    }
+    private static readonly OperatorKind[] Mapping = [OperatorKind.Select, OperatorKind.SelectIndexed];
+
+    public static TheoryData<string> Names => NamesOf(Kinds);
+
+    public static TheoryData<string> NamedRoots => NamesOf(Named);
 
     private static IEnumerable<CarriedRow> Failing =>
         from root in Enum.GetValues<RootKind>()
@@ -37,6 +32,25 @@ public sealed class CarriedTypeTests
     [MemberData(nameof(Names))]
     public void EveryChainWithoutASelectIsInterceptedAndAnswersAsSystemLinq(string name) =>
         AssertIntercepted(Kind(name), [.. CarriedRow.Over(Straight), .. Failing]);
+
+    [Theory]
+    [MemberData(nameof(NamedRoots))]
+    public void ASelectToAnAnonymousTypeIsInterceptedAndAnswersAsSystemLinq(string name) => AssertIntercepted(
+        Named.Single(kind => kind.Name == name),
+        [.. CarriedRow.Over([.. Mapping, .. Straight]).Where(row => row.Chain.Contains("Select(")), .. Mapped]);
+
+    [Fact]
+    public void ACarrierTheTerminalNamesNeedsNoInterface()
+    {
+        var source = CarriedPrograms.Of(
+            CarriedKind.Class,
+            [new CarriedRow(RootKind.List, "Where(x => x.V > 1).Select(x => new { x.V }).ToList()")]);
+
+        var generated = Assert.Single(Parity.Intercepted(source).GeneratedSources);
+
+        Assert.DoesNotContain("interface", generated, StringComparison.Ordinal);
+        Assert.Contains("Carrier<global::Row, T1>", generated, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void AProgramWhoseOnlyChainIsOverAnAnonymousTypeCompilesAndNamesNoTypeOfTheConsumer()
@@ -49,6 +63,29 @@ public sealed class CarriedTypeTests
         Assert.Null(result.Failure);
         Assert.Equal(2, Parity.InterceptorCount(result));
         Assert.DoesNotContain("nonymous", Assert.Single(result.GeneratedSources), StringComparison.Ordinal);
+    }
+
+    private static IEnumerable<CarriedRow> Mapped =>
+        from root in Enum.GetValues<RootKind>()
+        from chain in new[]
+        {
+            "Select(x => x.V).Select(x => \"t\" + x).Select(x => new { V = x.Length }).ToArray()",
+            "Where(x => x.V > 1).Where(x => x.V > 2).Select(x => new { V = (x.V, 2) }).Last()",
+            "Select(x => (x.V, 2)).Where(x => x.V > 2).Select(x => new { V = x.V }).Skip(1).Take(1).ToList()",
+            "Select(x => x.V > 2 ? throw new InvalidOperationException() : new { x.V }).ToList()",
+            "Select(x => new { x.V }).Aggregate(1, (t, x) => t + x.V, t => t > 0 ? throw new FormatException() : t)",
+        }
+        select new CarriedRow(root, chain);
+
+    private static TheoryData<string> NamesOf(IEnumerable<CarriedKind> kinds)
+    {
+        var data = new TheoryData<string>();
+        foreach (var kind in kinds)
+        {
+            data.Add(kind.Name);
+        }
+
+        return data;
     }
 
     private static CarriedKind Kind(string name) => Kinds.Single(kind => kind.Name == name);
