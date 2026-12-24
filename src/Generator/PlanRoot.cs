@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
@@ -37,11 +38,33 @@ internal sealed record PlanRoot(
             return plain;
         }
 
-        return type is not INamedTypeSymbol named ? null
-            : ListOf(named, compilation) is { } list ? DerivedList.Of(list.TypeArguments[0], first)
-            : CollectionRoots.Of(named, ExactRoot.Is(model, expression, cancellationToken), compilation)
-                ?.Through(first);
+        if (type is not INamedTypeSymbol named)
+        {
+            return null;
+        }
+
+        if (named.TypeKind == TypeKind.Interface)
+        {
+            return DeclaredRoots.Of(named, first);
+        }
+
+        var bound = first?.Method.TypeArguments.FirstOrDefault();
+        if (ListOf(named, compilation) is { } list && !IsOtherSequence(named, list.TypeArguments[0], bound))
+        {
+            var own = (named.IsSealed || ExactRoot.Is(model, expression, cancellationToken))
+                && DerivedList.EnumeratesAsAList(named, list);
+            return DerivedList.Of(list.TypeArguments[0], first, own);
+        }
+
+        var held = ExactRoot.Is(model, expression, cancellationToken);
+        return CollectionRoots.Of(named, held, bound, compilation)?.Through(first);
     }
+
+    private static bool IsOtherSequence(INamedTypeSymbol type, ITypeSymbol listed, ITypeSymbol? bound) =>
+        bound is not null
+        && !SymbolEqualityComparer.Default.Equals(bound, listed)
+        && type.AllInterfaces.Count(implemented => implemented.OriginalDefinition.SpecialType
+            == SpecialType.System_Collections_Generic_IEnumerable_T) > 1;
 
     private static INamedTypeSymbol? ListOf(INamedTypeSymbol type, Compilation compilation)
     {
@@ -69,7 +92,8 @@ internal sealed record PlanRoot(
             return true;
         }
 
-        return Collection.NamesElement && TypeParameterReader.Read(Others!) is { IsEmpty: true };
+        return (Collection.NamesElement || Collection.Walk == CollectionWalk.Index)
+            && TypeParameterReader.Read(Others!) is { IsEmpty: true };
     }
 
     private static bool IsList(INamedTypeSymbol type, Compilation compilation) =>

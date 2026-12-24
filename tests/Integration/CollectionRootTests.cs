@@ -330,6 +330,144 @@ public sealed class CollectionRootTests
     }
 
     [Fact]
+    public void TheSmallestAndTheGreatestCharOfAStringAreFoundByItsCodeUnits()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            foreach (var text in new[] { "hello", "a", "\uffff\u0001Z", "", null })
+            {
+                Write(() => text!.Min());
+                Write(() => text!.Max());
+            }
+
+            static void Write(Func<char> go)
+            {
+                try { Console.WriteLine((int)go()); }
+                catch (Exception e) { Console.WriteLine(e.GetType().Name + (e as ArgumentException)?.ParamName); }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(2, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
+    public void AStringAtAGenericSiteHandsItsCharsOnAsTheMethodsOwnTypeParameter()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            foreach (var text in new[] { "abcde", "" })
+            {
+                G.Run(text, c => c + "!");
+                G.Run(text, c => (int)c);
+                G.Run(text, c => (c, c));
+            }
+
+            static class G
+            {
+                public static void Run<T>(string text, Func<char, T> map)
+                {
+                    Console.WriteLine(string.Join(",", text.Where(c => c > 'a').Select(map).ToArray()));
+                    Console.WriteLine(text.Select(map).Count(x => x!.GetHashCode() != 0));
+                    Console.WriteLine(text.Select(map).FirstOrDefault());
+                }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(3 + 2 + 2, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
+    public void ATypeOfTwoSequencesIsWalkedAsTheOneTheCallBinds()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            var a = new Two();
+            Console.WriteLine(a.Count<int>(x => x > 1));
+            Console.WriteLine(string.Join(",", a.Where((string x) => x != "b").ToArray()));
+            Console.WriteLine(a.Select((int x) => x + 1).Last());
+            var l = new Both { 7, 8 };
+            Console.WriteLine(l.Where((string x) => x.Length > 0).Count());
+            Console.WriteLine(l.Where((int x) => x > 7).Count());
+
+            class Two : IEnumerable<string>, IEnumerable<int>
+            {
+                IEnumerator<int> IEnumerable<int>.GetEnumerator() => ((IEnumerable<int>)new[] { 1, 2 }).GetEnumerator();
+                public IEnumerator<string> GetEnumerator() => ((IEnumerable<string>)["a", "b"]).GetEnumerator();
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+
+            class Both : List<int>, IEnumerable<string>
+            {
+                IEnumerator<string> IEnumerable<string>.GetEnumerator() => ((IEnumerable<string>)["x"]).GetEnumerator();
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(1 + 2 + 2 + 2 + 2, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
+    public void ACollectionInterfaceIsAskedWhatSystemLinqAsksOfAnyObjectBehindIt()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            IList<int> a = new Logged();
+            ICollection<int> c = new Logged();
+            IReadOnlyList<int> r = new Logged();
+            IList<int> one = new[] { 7 };
+            Console.WriteLine(a.Count());
+            Console.WriteLine(a.Any());
+            Console.WriteLine(a.ElementAt(1));
+            Console.WriteLine(a.ElementAtOrDefault(9));
+            Console.WriteLine(one.Single());
+            Console.WriteLine(c.Count());
+            Console.WriteLine(a.Append(4).Count());
+            Console.WriteLine(string.Join(",", r.Prepend(0).ToList()));
+            Console.WriteLine(r.Concat(new[] { 5 }).ToArray().Length);
+            Console.WriteLine(c.Concat(a).Sum());
+
+            class Logged : IList<int>, IReadOnlyList<int>
+            {
+                private readonly List<int> list = [1, 2, 3];
+                public int Count { get { Console.WriteLine("count"); return list.Count; } }
+                public bool IsReadOnly => false;
+                public int this[int index]
+                {
+                    get { Console.WriteLine("at " + index); return list[index]; }
+                    set => list[index] = value;
+                }
+                public IEnumerator<int> GetEnumerator() { Console.WriteLine("walk"); return list.GetEnumerator(); }
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+                public void CopyTo(int[] array, int index) { Console.WriteLine("copy"); list.CopyTo(array, index); }
+                public bool Contains(int item) => list.Contains(item);
+                public void Add(int item) => list.Add(item);
+                public void Clear() => list.Clear();
+                public bool Remove(int item) => list.Remove(item);
+                public int IndexOf(int item) => list.IndexOf(item);
+                public void Insert(int index, int item) => list.Insert(index, item);
+                public void RemoveAt(int index) => list.RemoveAt(index);
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(6 + (4 * 2), Parity.InterceptorCount(result));
+    }
+
+    [Fact]
     public void TheCastBeforeAChainIsNoReportEntryOfItsOwn()
     {
         var chains = ReportReader.Chains(Harness.Report("""
@@ -348,7 +486,6 @@ public sealed class CollectionRootTests
     [Theory]
     [InlineData("IEnumerable<int> a = new[] { 1, 2, 3 };", "RootTypeNotSupported")]
     [InlineData("IList<int> a = new[] { 1, 2, 3 };", "RootTypeNotSupported")]
-    [InlineData("var a = new Two();", "RootTypeNotSupported")]
     public void AnInterfaceOrATypeOfTwoSequencesStaysOnSystemLinq(string root, string reason)
     {
         var source = "using System;\nusing System.Collections;\nusing System.Collections.Generic;\n"

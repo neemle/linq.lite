@@ -30,10 +30,20 @@ internal static class OwnTerminal
         { TerminalKind.LastOrDefault, Closed(AtEndTerminal.Closed) },
         { TerminalKind.ElementAt, Closed(ElementAtTerminal.Indexed) },
         { TerminalKind.ElementAtOrDefault, Closed(ElementAtTerminal.Indexed) },
+        { TerminalKind.Min, Closed(CodeUnitTerminal.Statements) },
+        { TerminalKind.Max, Closed(CodeUnitTerminal.Statements) },
     };
 
     private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> OfView = new()
     {
+        { TerminalKind.Single, Closed(ListedTerminal.Single) },
+        { TerminalKind.SingleOrDefault, Closed(ListedTerminal.Single) },
+    };
+
+    private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> OfDeclared = new()
+    {
+        { TerminalKind.ElementAt, Closed(ListedTerminal.At) },
+        { TerminalKind.ElementAtOrDefault, Closed(ElementAtTerminal.Indexed) },
         { TerminalKind.Single, Closed(ListedTerminal.Single) },
         { TerminalKind.SingleOrDefault, Closed(ListedTerminal.Single) },
     };
@@ -77,6 +87,7 @@ internal static class OwnTerminal
         plan switch
         {
             { Root: RootKind.Listed, Collection.IsExact: true } => OfView,
+            { Root: RootKind.Listed, Collection.IsOpen: true } => OfDeclared,
             { Collection.Walk: CollectionWalk.Index } => OfText,
             { Opening: { Method: "Cast" } } => OfCells,
             { Collection: { Walk: CollectionWalk.Enumerator, IsExact: true, HoldsCount: false } } => OfExact,

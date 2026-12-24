@@ -34,6 +34,11 @@ internal static class WrappedWalk
             return Each(shape, items, body);
         }
 
+        if (plan.Collection is { Walk: CollectionWalk.OwnList })
+        {
+            return Each(shape, CollectionLoop.AsList(shape), body);
+        }
+
         if (!Direct(plan))
         {
             return Each(shape, Wrapping.Root(shape), body);
@@ -67,6 +72,7 @@ internal static class WrappedWalk
     private static bool Replaces(ChainShape shape) =>
         shape.Plan.Root != RootKind.Array
         && !Direct(shape.Plan)
+        && shape.Plan.Collection is not { Walk: CollectionWalk.OwnList }
         && !Wrapping.OperandCollected(shape.Plan)
         && !Wrapping.IsText(shape.Plan);
 

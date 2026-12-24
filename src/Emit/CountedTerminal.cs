@@ -20,7 +20,8 @@ internal static class CountedTerminal
     };
 
     public static bool Answered(ChainPlan plan) => plan is { Stages.Length: 0, Collection.HoldsCount: true }
-        && (plan.Terminal.Kind == TerminalKind.ToList || Answers.ContainsKey(plan.Terminal.Kind));
+        && (plan.Terminal.Kind == TerminalKind.ToList || Answers.ContainsKey(plan.Terminal.Kind))
+        && !(plan.Collection.IsOpen && plan.Terminal.Kind is TerminalKind.ToList or TerminalKind.ToArray);
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape)
     {

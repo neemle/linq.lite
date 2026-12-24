@@ -34,25 +34,25 @@ internal static class CollectionRoots
         { "System.Collections.Generic.Dictionary`2+ValueCollection", ("Count", true) },
     };
 
-    public static PlanRoot? Of(INamedTypeSymbol type, bool held, Compilation compilation)
+    public static PlanRoot? Of(INamedTypeSymbol type, bool held, ITypeSymbol? bound, Compilation compilation)
     {
         var definition = type.OriginalDefinition;
         var name = MetadataName(definition);
-        if (type.TypeKind is not (TypeKind.Class or TypeKind.Struct) || Element(type) is not { } element)
+        if (type.TypeKind is not (TypeKind.Class or TypeKind.Struct) || Element(type, bound) is not { } element)
         {
             return null;
         }
 
-        var listed = Implements(type, SpecialType.System_Collections_Generic_IList_T);
+        var listed = Implements(type, SpecialType.System_Collections_Generic_IList_T, element);
         var kind = listed ? RootKind.Listed : RootKind.Collection;
         if (Row(name) is not { } row || !IsFramework(definition, name, compilation))
         {
             var closed = listed || type.IsSealed || type.IsValueType || held;
-            return new PlanRoot(kind, element, Enumerated(type, closed), [element], []);
+            return new PlanRoot(kind, element, Enumerated(type, element, closed), [element], []);
         }
 
         var owner = type.TypeArguments.Length > 0 ? type : type.ContainingType ?? type;
-        var parameter = Element(definition) as ITypeParameterSymbol;
+        var parameter = Element(definition, null) as ITypeParameterSymbol;
         var open = parameter is null ? null : owner.TypeArguments[parameter.Ordinal] as ITypeParameterSymbol;
         var root = new CollectionRoot(
             Written(owner, parameter, open),
@@ -67,16 +67,17 @@ internal static class CollectionRoots
         return new PlanRoot(kind, element, root, [type, .. owner.TypeArguments], others);
     }
 
-    private static CollectionRoot Enumerated(INamedTypeSymbol type, bool closed) => new(
+    private static CollectionRoot Enumerated(INamedTypeSymbol type, ITypeSymbol element, bool closed) => new(
         "global::System.Collections.Generic.IEnumerable<" + CollectionRoot.ElementMark + ">",
         string.Empty,
         CollectionWalk.Interface,
         string.Empty,
         closed,
-        Implements(type, SpecialType.System_Collections_Generic_ICollection_T));
+        Implements(type, SpecialType.System_Collections_Generic_ICollection_T, element));
 
-    private static bool Implements(INamedTypeSymbol type, SpecialType kind) =>
-        type.AllInterfaces.Any(implemented => implemented.OriginalDefinition.SpecialType == kind);
+    private static bool Implements(INamedTypeSymbol type, SpecialType kind, ITypeSymbol element) =>
+        type.AllInterfaces.Any(implemented => implemented.OriginalDefinition.SpecialType == kind
+            && SymbolEqualityComparer.Default.Equals(implemented.TypeArguments[0], element));
 
     private static (CollectionWalk Walk, string Size, bool HoldsCount)? Row(string name) =>
         name == Text ? (CollectionWalk.Index, "Length", false)
@@ -89,14 +90,16 @@ internal static class CollectionRoots
         !definition.Locations.Any(location => location.IsInSource)
         && SymbolEqualityComparer.Default.Equals(definition, compilation.GetTypeByMetadataName(name));
 
-    private static ITypeSymbol? Element(INamedTypeSymbol type)
+    private static ITypeSymbol? Element(INamedTypeSymbol type, ITypeSymbol? bound)
     {
         var sequences = type.AllInterfaces
             .Where(implemented => implemented.OriginalDefinition.SpecialType
                 == SpecialType.System_Collections_Generic_IEnumerable_T)
             .Take(2)
             .ToList();
-        return sequences.Count == 1 ? sequences[0].TypeArguments[0] : null;
+        return sequences.Count == 1 ? sequences[0].TypeArguments[0]
+            : sequences.Count == 2 ? bound
+            : null;
     }
 
     private static bool IsOver(ITypeSymbol argument, ITypeParameterSymbol? open) =>

@@ -22,11 +22,16 @@ public sealed record CollectionRoot(
         true,
         true);
 
+    public static CollectionRoot OwnList { get; } = DerivedList with { Walk = CollectionWalk.OwnList };
+
+    public bool IsOpen { get; init; }
+
     public bool NamesElement => Owner.Contains(ElementMark, StringComparison.Ordinal);
 
     public bool IsUnderstood(string element) => TypeText.IsUnderstood(OwnerText(element));
 
-    public string Key(string element) => string.Join("|", OwnerText(element), Nested, Walk, Size, IsExact, HoldsCount);
+    public string Key(string element) =>
+        string.Join("|", OwnerText(element), Nested, Walk, Size, IsExact, HoldsCount, IsOpen);
 
     internal CsType Type(string element)
     {
