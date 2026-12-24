@@ -68,7 +68,7 @@ internal static class CollectionRoots
     {
         var owner = type.TypeArguments.Length > 0 ? type : type.ContainingType ?? type;
         var parameter = Element(type.OriginalDefinition, null) as ITypeParameterSymbol;
-        var open = parameter is null ? null : owner.TypeArguments[parameter.Ordinal] as ITypeParameterSymbol;
+        var open = parameter is null ? null : Unannotated(owner.TypeArguments[parameter.Ordinal]);
         var root = new CollectionRoot(
             Written(owner, parameter, open),
             SymbolEqualityComparer.Default.Equals(owner, type) ? string.Empty : type.Name,
@@ -116,6 +116,11 @@ internal static class CollectionRoots
             : sequences.Count == 2 ? bound
             : null;
     }
+
+    private static ITypeParameterSymbol? Unannotated(ITypeSymbol argument) =>
+        argument is ITypeParameterSymbol { NullableAnnotation: not NullableAnnotation.Annotated } parameter
+            ? parameter
+            : null;
 
     private static bool IsOver(ITypeSymbol argument, ITypeParameterSymbol? open) =>
         open is not null

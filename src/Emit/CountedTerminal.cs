@@ -52,7 +52,8 @@ internal static class CountedTerminal
         ];
     }
 
-    private static CsExpression Sought(ChainShape shape) => Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
+    private static CsExpression Sought(ChainShape shape) =>
+        NodeFactory.NullForgiving(Cs.Id(shape.Plan.Terminal.Arguments[0].Name));
 
     private static CsExpression Compared(CsOperator comparison, CsExpression size) =>
         Cs.Binary(comparison, size, Cs.Literal(0));

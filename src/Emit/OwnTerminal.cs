@@ -72,7 +72,7 @@ internal static class OwnTerminal
     private static bool IsLongSize(ChainPlan plan) =>
         plan.Terminal.Kind == TerminalKind.LongCount
         && plan.Collection is { } root
-        && (plan.Opening is { } opening ? opening.Method == "Cast" : IsFramework(root));
+        && (plan.Opening is { } opening ? opening is { Method: "Cast", Converts: false } : IsFramework(root));
 
     private static bool IsFramework(CollectionRoot root) =>
         root.Walk is CollectionWalk.Immutable or CollectionWalk.Segment or CollectionWalk.Index

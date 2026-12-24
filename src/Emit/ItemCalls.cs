@@ -65,7 +65,7 @@ internal static class ItemCalls
         var argument = shape.Plan.Terminal.Arguments[0];
         var sought = Cs.Id(argument.Name);
         var item = TerminalTest.Comparison(argument, Wrapping.Other(shape), sought);
-        var rest = Wrapping.Linq(shape, "Contains", Wrapping.Root(shape), sought);
+        var rest = Wrapping.Linq(shape, "Contains", Wrapping.Root(shape), NodeFactory.NullForgiving(sought));
         return [Cs.Return(Cs.Binary(CsOperator.OrElse, item, rest))];
     }
 

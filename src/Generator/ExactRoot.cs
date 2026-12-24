@@ -66,15 +66,14 @@ internal static class ExactRoot
             .OfType<IdentifierNameSyntax>()
             .Where(name => name.Identifier.ValueText == symbol.Name)
             .Where(name => SymbolEqualityComparer.Default.Equals(
-                model.GetSymbolInfo(name, cancellationToken).Symbol, symbol))
+                model.GetSymbolInfo(name, cancellationToken).Symbol?.OriginalDefinition, symbol.OriginalDefinition))
             .Any(IsTarget);
 
     private static bool IsTarget(ExpressionSyntax value)
     {
-        while (value.Parent is ParenthesizedExpressionSyntax
-            || (value.Parent is MemberAccessExpressionSyntax member && member.Name == value))
+        while (value.Parent is { } outer && IsSameStore(outer, value))
         {
-            value = (ExpressionSyntax)value.Parent!;
+            value = (ExpressionSyntax)outer;
         }
 
         return value.Parent switch
@@ -83,10 +82,15 @@ internal static class ExactRoot
             ArgumentSyntax argument => IsPassedToBeStored(argument),
             RefExpressionSyntax => true,
             PrefixUnaryExpressionSyntax unary => !unary.IsKind(SyntaxKind.LogicalNotExpression),
-            PostfixUnaryExpressionSyntax unary => !unary.IsKind(SyntaxKind.SuppressNullableWarningExpression),
+            PostfixUnaryExpressionSyntax => true,
             _ => false,
         };
     }
+
+    private static bool IsSameStore(SyntaxNode outer, ExpressionSyntax value) =>
+        outer is ParenthesizedExpressionSyntax
+        || outer.IsKind(SyntaxKind.SuppressNullableWarningExpression)
+        || (outer is MemberAccessExpressionSyntax member && member.Name == value);
 
     private static bool IsPassedToBeStored(ArgumentSyntax argument) =>
         argument.RefKindKeyword.IsKind(SyntaxKind.RefKeyword)

@@ -123,6 +123,7 @@ public sealed class CollectionRootTests
     [InlineData("var a = new HashSet<int> { 4 }; a = new Own();", false)]
     [InlineData("var a = new HashSet<int> { 4 }; void Set() => a = new Own(); Set();", false)]
     [InlineData("var a = new HashSet<int> { 4 }; H.Give(out a);", false)]
+    [InlineData("var a = new HashSet<int> { 4 }; H.Give(out a!);", false)]
     [InlineData("var a = new HashSet<int> { 4 }; (a, var b) = (new Own(), 1);", false)]
     [InlineData("var a = new HashSet<int> { 4 }; ref var r = ref a; r = new Own();", false)]
     [InlineData("HashSet<int> a = new Own();", false)]
@@ -260,6 +261,7 @@ public sealed class CollectionRootTests
     [InlineData("new int[,] { { 1, 2 } }.Cast<int>().Select(x => x + 1).Skip(1).First()")]
     [InlineData("new int[,] { { 1, 2 } }.Cast<int>().Select(x => x + 1).Any()")]
     [InlineData("new int[,] { { 1, 2 } }.OfType<long>().Count()")]
+    [InlineData("new object[,] { { \"a\", 1 } }.Cast<int>().Skip(1).First()")]
     public void ACastThatMayThrowOrAnAnswerItsIteratorKnowsStaysOnSystemLinq(string call)
     {
         var source = "using System;\nusing System.Linq;\n"
@@ -280,6 +282,7 @@ public sealed class CollectionRootTests
             var longs = new long?[,] { { 1, null } };
             var ints = new int[,] { { 1, 2 } };
             Write(() => mixed.Cast<int>().Count());
+            Write(() => mixed.Cast<int>().LongCount());
             Write(() => mixed.Cast<int>().ElementAt(1));
             Write(() => mixed.Cast<int>().First());
             Write(() => mixed.Cast<string>().Where(x => x is not null).Count());
@@ -365,6 +368,7 @@ public sealed class CollectionRootTests
                 G.Run(text, c => c + "!");
                 G.Run(text, c => (int)c);
                 G.Run(text, c => (c, c));
+                Console.WriteLine(G.Fold(text, "", (sum, c) => sum + c));
             }
 
             static class G
@@ -375,11 +379,32 @@ public sealed class CollectionRootTests
                     Console.WriteLine(text.Select(map).Count(x => x!.GetHashCode() != 0));
                     Console.WriteLine(text.Select(map).FirstOrDefault());
                 }
+
+                public static TSum Fold<TSum>(string text, TSum seed, Func<TSum, char, TSum> add) =>
+                    text.Select(c => c).Aggregate(seed, add);
             }
             """);
 
         Assert.Null(result.Failure);
-        Assert.Equal(3 + 2 + 2, Parity.InterceptorCount(result));
+        Assert.Equal(3 + 2 + 2 + 2, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
+    public void ANullableValueIsSoughtInAWrappedRootWithoutADiagnostic()
+    {
+        var result = Parity.Intercepted("""
+            #nullable enable
+            using System;
+            using System.Linq;
+
+            string[] a = ["a", "b"];
+            string? sought = args.Length > 0 ? args[0] : null;
+            Console.WriteLine(a.Append("x").Contains(sought));
+            Console.WriteLine(a.Concat(new[] { "c" }).Contains(sought));
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(2 + 2, Parity.InterceptorCount(result));
     }
 
     [Fact]

@@ -32,7 +32,7 @@ public sealed record SourceCall(
             }
 
             var maps = OperatorTraits.Maps(op);
-            if (!maps && mapped && !counted)
+            if (Misplaced(maps, mapped, counted))
             {
                 return index;
             }
@@ -43,6 +43,8 @@ public sealed record SourceCall(
 
         return Refused(links, terminal, mapped) ? links.Count : null;
     }
+
+    private bool Misplaced(bool maps, bool mapped, bool counted) => !maps && (Converts || (mapped && !counted));
 
     private static bool Wraps(OperatorKind op) =>
         op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;

@@ -40,12 +40,15 @@ internal sealed record SteppedCursor(
         var position = Cs.Id(TerminalBuilder.Chain).Member(Position);
         var more = Cs.Binary(
             CsOperator.LessThan, NodeFactory.Unsigned(position), NodeFactory.Unsigned(items.Member("Length")));
-        var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, Cs.PostIncrement(position)));
+        var element = NodeFactory.Index(items, Cs.PostIncrement(position));
+        CsStatement[] read = shape.Plan.Collection is { Walk: CollectionWalk.Index }
+            ? [.. CollectionLoop.Read(shape, element)]
+            : [Cs.Local(shape.Element(0), FusedLoop.Item, element)];
         var source = NodeFactory.NullForgiving(first.Member(ChainShape.SourceFieldName));
         return
         [
             Cs.Local(shape.Root, ChainShape.ItemsName, source),
-            Cs.While(more, Cs.Body([read, .. body])),
+            Cs.While(more, Cs.Body([.. read, .. body])),
         ];
     }
 

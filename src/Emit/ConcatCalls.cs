@@ -138,7 +138,7 @@ internal static class ConcatCalls
 
     private static IEnumerable<CsStatement> Contained(ChainShape shape)
     {
-        var sought = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
+        var sought = NodeFactory.NullForgiving(Cs.Id(shape.Plan.Terminal.Arguments[0].Name));
         var first = Wrapping.Linq(shape, "Contains", Wrapping.Root(shape), sought);
         var second = Wrapping.Linq(shape, "Contains", Wrapping.Operand(shape), sought);
         return [Cs.Return(Cs.Binary(CsOperator.OrElse, first, second))];

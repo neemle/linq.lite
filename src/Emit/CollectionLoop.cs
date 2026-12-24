@@ -109,7 +109,7 @@ internal static class CollectionLoop
         return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([.. read, .. body]));
     }
 
-    private static IEnumerable<CsStatement> Read(ChainShape shape, CsExpression element)
+    public static IEnumerable<CsStatement> Read(ChainShape shape, CsExpression element)
     {
         if (shape.ElementText(0) == "char")
         {
