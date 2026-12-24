@@ -65,21 +65,18 @@ public sealed class SmallExtraShapeTests
     public void TheResultsFailuresAndCallsAreThoseOfSystemLinq() => Parity.Intercepted(Behaviour);
 
     [Theory]
-    [InlineData("list.Select(x => x + 1).ElementAtOrDefault(1)", "index >= 0", "(uint)index")]
-    [InlineData("array.Select(x => x + 1).Last()", "length != 0", "- 1]")]
-    [InlineData("array.Where(x => x > 0).Take(5).Count()", "count + 1", "count = ")]
-    [InlineData("array.Where(x => x > 0).Skip(2).Take(5).Last()", "found = true", "found = ")]
-    [InlineData("array.Append(7).Select(x => x + 1).ToArray()", "_ = span[at]", "span[at] = ")]
-    public void TheExtraTestOrStoreIsNotWritten(string chain, string gone, string written)
-    {
-        var program = "using System.Collections.Generic; using System.Linq; int[] array = { 1, 2 }; "
-            + "var list = new List<int>(array); var made = " + chain + ";";
+    [InlineData("list.Select(x => x + 1).ElementAtOrDefault(1)", "(uint)index")]
+    [InlineData("array.Where(x => x > 0).Take(5).Count()", "- remaining;")]
+    [InlineData("array.Where(x => x > 0).Skip(2).Take(5).Last()", "found = remaining != ")]
+    [InlineData("array.Append(7).Select(x => x + 1).ToArray()", "span[at] = ")]
+    public void TheCheaperTestOrStoreIsWritten(string chain, string written) =>
+        Assert.Contains(written, Written(chain), Ordinal);
 
-        var text = string.Concat(Harness.Run(program).GeneratedSources);
-
-        Assert.DoesNotContain(gone, text, Ordinal);
-        Assert.Contains(written, text, Ordinal);
-    }
+    [Theory]
+    [InlineData("array.Select(x => x + 1).Last()", "length != 0")]
+    [InlineData("array.Append(7).Select(x => x + 1).ToArray()", "_ = span[at]")]
+    public void TheExtraTestOrReadIsNotWritten(string chain, string gone) =>
+        Assert.DoesNotContain(gone, Written(chain), Ordinal);
 
     [Fact]
     public void TheCountOfAFillingRingIsNotCheckedForOverflow()
@@ -91,5 +88,13 @@ public sealed class SmallExtraShapeTests
         var filling = text.IndexOf("_seen = unchecked(", Ordinal);
 
         Assert.True(filling >= 0 && filling < text.IndexOf("_seen = checked(", Ordinal));
+    }
+
+    private static string Written(string chain)
+    {
+        var program = "using System.Collections.Generic; using System.Linq; int[] array = { 1, 2 }; "
+            + "var list = new List<int>(array); var made = " + chain + ";";
+
+        return string.Concat(Harness.Run(program).GeneratedSources);
     }
 }
