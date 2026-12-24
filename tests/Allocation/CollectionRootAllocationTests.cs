@@ -74,7 +74,8 @@ public sealed class CollectionRootAllocationTests
     public void AChainOverAMultiDimensionalArrayBoxesNothing(string opening)
     {
         var text = new StringBuilder(Usings);
-        text.Append("var full = new[,] { { 1, 2, 3 }, { 4, 5, 6 } };\nvar cube = new[,,] { { { 1, 2 }, { 3, 4 } } };\n");
+        text.Append("var full = new[,] { { 1, 2, 3 }, { 4, 5, 6 } };\n");
+        text.Append("var cube = new[,,] { { { 1, 2 }, { 3, 4 } } };\n");
         text.Append("var none = new int[0, 2];\n");
         foreach (var source in new[] { "full", "cube", "none" })
         {
