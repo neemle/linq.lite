@@ -14,6 +14,17 @@ internal static class ReportDiagnostics
         || IsOn(ReportDescriptors.Refused, options)
         || IsOn(ReportDescriptors.Summary, options);
 
+    public static bool TargetEnabled(CompilationOptions options) =>
+        IsOn(ReportDescriptors.TargetNotSupported, options);
+
+    public static Diagnostic ForTarget(string target) => Diagnostic.Create(
+        ReportDescriptors.TargetNotSupported,
+        CodeLocation.None,
+        null,
+        ImmutableDictionary<string, string?>.Empty.Add(ReportDescriptors.TargetProperty, target),
+        "Nothing is intercepted: the target framework " + target
+            + " is not supported, interception needs .NET 10 or later");
+
     public static Diagnostic ForChain(ChainReportEntry entry)
     {
         var properties = ImmutableDictionary.CreateBuilder<string, string?>();

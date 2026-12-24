@@ -26,6 +26,7 @@ public sealed class ChainReportGenerator : IIncrementalGenerator
             .Select(static (all, _) => new EquatableArray<ChainReportEntry>(all))
             .WithTrackingName(ReportTrackingNames.Collected);
         context.RegisterSourceOutput(entries, Report);
+        TargetStandDown.Register(context, settings);
         ChainLimitWarning.Register(context);
     }
 

@@ -113,10 +113,10 @@ internal sealed class Consumer : IDisposable
     }
 
     // The source files the package's generator wrote for this project.
-    public int Generated(string project)
+    public int Generated(string project, string output = "generated")
     {
         var folders = candidate.BuildAssemblies
-            .Select(name => Path.Join(Folder(project, "obj"), "generated", Path.GetFileNameWithoutExtension(name)))
+            .Select(name => Path.Join(Folder(project, "obj"), output, Path.GetFileNameWithoutExtension(name)))
             .Where(Directory.Exists);
         return folders.Sum(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories).Count());
     }

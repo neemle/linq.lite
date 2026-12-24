@@ -10,9 +10,13 @@ public static class ReportDescriptors
 
     public const string SummaryId = "LQL0003";
 
+    public const string TargetNotSupportedId = "LQL0004";
+
     public const string ChainTooLongId = "LQL0100";
 
     public const string OutcomeProperty = "Outcome";
+
+    public const string TargetProperty = "Target";
 
     public const string ReasonProperty = "Reason";
 
@@ -35,6 +39,9 @@ public static class ReportDescriptors
     public static DiagnosticDescriptor Refused { get; } = Create(RefusedId, "Chain refused");
 
     public static DiagnosticDescriptor Summary { get; } = Create(SummaryId, "Interception report summary");
+
+    public static DiagnosticDescriptor TargetNotSupported { get; } =
+        Create(TargetNotSupportedId, "Target framework not supported");
 
     public static DiagnosticDescriptor ChainTooLong { get; } = new(
         ChainTooLongId,
