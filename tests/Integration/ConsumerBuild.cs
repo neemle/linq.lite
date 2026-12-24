@@ -27,8 +27,8 @@ internal static class ConsumerBuild
             <GlobalAnalyzerConfigFiles Include="report.globalconfig" />
           </ItemGroup>
           <ItemGroup>
-            <Analyzer Include="{BIN}Generator.dll" />
-            <Analyzer Include="{BIN}Emit.dll" />
+            <Analyzer Include="{BIN}Neemle.LinqLite.Generator.dll" />
+            <Analyzer Include="{BIN}Neemle.LinqLite.Emit.dll" />
             <Analyzer Include="{BIN}Neemle.CSharpComposer.dll" />
           </ItemGroup>
           <Import Project="{TARGETS}" />

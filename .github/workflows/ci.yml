@@ -81,10 +81,11 @@ jobs:
       - run: scripts/use-sdk.sh ${{ matrix.sdk }}
       - run: dotnet pack src/Package -c Release -warnaserror -o artifacts
       - run: scripts/check-package.sh artifacts/*.nupkg
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- package-record artifacts/*.nupkg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: nupkg-${{ matrix.sdk }}
-          path: artifacts/*.nupkg
+          path: artifacts/*
           retention-days: 7
           if-no-files-found: error
   test-alloc:
@@ -200,6 +201,31 @@ jobs:
             ${{ runner.temp }}/demo-jit/*/manifest.json
           retention-days: 7
           if-no-files-found: error
+  consumer:
+    needs: [pack, test, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-10.0.x
+          path: artifacts
+      - run: dotnet run --project tests/PackConsumer -c Release
+        env:
+          LINQLITE_CANDIDATE: ${{ github.workspace }}/artifacts
   oracle-leg:
     needs: [test, channels]
     strategy:
@@ -515,7 +541,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: "1"
   history:
-    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, instr, instr-leg, verdict, demo-aot-extra, units-table, history-plan]
+    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, instr, instr-leg, verdict, demo-aot-extra, units-table, history-plan]
     if: always() && github.event_name != 'pull_request'
     continue-on-error: true
     permissions:
