@@ -131,7 +131,7 @@ public sealed class UnitRuntimeClassTests
         private IEnumerable<int> Link(IEnumerable<int> source, OperatorKind op) => op switch
         {
             OperatorKind.Where => source.Where(x => x > 0),
-            OperatorKind.Select => source.Select(x => x),
+            OperatorKind.Select => source.Select(x => x + 1),
             OperatorKind.Skip => source.Skip(counts.Skip),
             OperatorKind.Take => source.Take(counts.Take),
             OperatorKind.Append => source.Append(1),

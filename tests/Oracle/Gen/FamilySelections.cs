@@ -184,14 +184,14 @@ internal static class FamilySelections
         IEnumerable<IReadOnlyList<OperatorKind>> sequences = [[]];
         for (var position = 0; position < length; position++)
         {
-            sequences = sequences
-                .SelectMany(prefix =>
-                    operators.Select<OperatorKind, IReadOnlyList<OperatorKind>>(op => [.. prefix, op]))
-                .ToList();
+            sequences = sequences.SelectMany(prefix => operators.Select(op => Followed(prefix, op))).ToList();
         }
 
         return sequences;
     }
+
+    private static IReadOnlyList<OperatorKind> Followed(IReadOnlyList<OperatorKind> prefix, OperatorKind op) =>
+        [.. prefix, op];
 
     private static List<Shape> Reach(int length) =>
     [
@@ -202,15 +202,16 @@ internal static class FamilySelections
            where next is not null
            let prefix = First(root, row, length - 1)
            where prefix is not null
-           let operators = (IReadOnlyList<OperatorKind>)[.. prefix, op]
+           let operators = Followed(prefix, op)
            where operators.Any(ArgumentSlots.Holds)
            from terminal in Enum.GetValues<TerminalKind>()
-           where next.Answer(terminal) is not null
+           where next?.Answer(terminal) is not null
            select new Shape(root, operators, terminal),
     ];
 
     private static IReadOnlyList<OperatorKind>? First(RootKind root, UnitState row, int length) =>
         Sequences(length, Enum.GetValues<OperatorKind>()).FirstOrDefault(sequence =>
-            sequence.Aggregate((UnitState?)UnitTable.Start(root), (state, op) => state?.Next(op)) is { } reached
+            sequence.Aggregate<OperatorKind, UnitState?>(UnitTable.Start(root), (state, op) => state?.Next(op))
+                is { } reached
             && (reached.Kind, reached.Source?.Kind) == (row.Kind, row.Source?.Kind));
 }

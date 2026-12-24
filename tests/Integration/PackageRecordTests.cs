@@ -79,7 +79,7 @@ public sealed class PackageRecordTests(PackedPackage package) : IDisposable
 
     private static (int Exit, string Error) Record(string nupkg)
     {
-        var error = new StringWriter();
+        using var error = new StringWriter();
         return (Commands.Run(["package-record", nupkg], error), error.ToString());
     }
 

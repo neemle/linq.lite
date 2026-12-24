@@ -13,7 +13,7 @@ public sealed class PackageRecordNoticeAttackTests
         var dir = Directory.CreateTempSubdirectory("record-notice-").FullName;
         try
         {
-            var package = Path.Combine(dir, "test.nupkg");
+            var package = Path.Join(dir, "test.nupkg");
             using (var zip = ZipFile.Open(package, ZipArchiveMode.Create))
             {
                 Write(zip, "test.nuspec", """
@@ -31,7 +31,7 @@ public sealed class PackageRecordNoticeAttackTests
                 Write(zip, "analyzers/Ghost.dll", "placeholder");
             }
 
-            var error = new StringWriter();
+            using var error = new StringWriter();
             var exit = Commands.Run(["package-record", package], error);
 
             Assert.Equal(1, exit);

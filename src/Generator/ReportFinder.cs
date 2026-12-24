@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -12,12 +13,12 @@ internal static class ReportFinder
         foreach (var tree in compilation.SyntaxTrees)
         {
             var model = compilation.GetSemanticModel(tree);
-            foreach (var node in tree.GetRoot(cancellationToken).DescendantNodesAndSelf())
+            foreach (var entry in tree.GetRoot(cancellationToken).DescendantNodesAndSelf()
+                .Where(IsCandidate)
+                .Select(node => Find(model, node, cancellationToken))
+                .OfType<ChainReportEntry>())
             {
-                if (IsCandidate(node) && Find(model, node, cancellationToken) is { } entry)
-                {
-                    yield return entry;
-                }
+                yield return entry;
             }
         }
     }

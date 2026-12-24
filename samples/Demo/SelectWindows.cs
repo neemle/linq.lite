@@ -39,8 +39,9 @@ static class SelectWindows
     ];
 
     private static Scenario GenericSkipAfterSelect<T>(T[] a) =>
-        new("generic-select-window-count", Gate.Zero, () => a.Select(x => x).Skip(2).Take(5).Count());
+        new("generic-select-window-count", Gate.Zero, () => a.Select(x => (x, x)).Skip(2).Take(5).Count());
 
     private static Scenario GenericSelectAfterSkip<T>(List<T> a) =>
-        new("generic-list-window-select-first", Gate.Zero, () => a.Skip(2).Select(x => x).First() is null ? 0 : 1);
+        new("generic-list-window-select-first", Gate.Zero, () => a.Skip(2).Select(x => (x, x)).First().Item1 is null
+            ? 0 : 1);
 }
