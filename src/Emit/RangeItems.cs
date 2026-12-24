@@ -24,8 +24,8 @@ internal static class RangeItems
     public static CsTypeDeclaration Declaration(ChainShape shape)
     {
         var start = Cs.Id(Start);
-        var length = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, Cs.Id(End), start));
-        var element = NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, start, Cs.Id(RootItems.Index)));
+        var length = Arithmetic.Difference(Cs.Id(End), start);
+        var element = Arithmetic.Sum(start, Cs.Id(RootItems.Index));
         var type = Cs.Document(Emitter.Version).Struct(Name).Modifier("file").ReadOnly();
         type = shape.IsGeneric ? type.Generic(Item).Add(Converted()) : type;
         var read = shape.IsGeneric ? Cs.TypeParameter(Item) : Cs.Int;
@@ -41,7 +41,7 @@ internal static class RangeItems
         };
         type = shape.Wraps ? Wrapped(type, shape, read) : type;
         var count = Cs.Id("count");
-        var moved = NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, start, count));
+        var moved = Arithmetic.Sum(start, count);
         type = RootNarrowing.Members(shape, Type(shape.IsGeneric ? read : null), [moved, Cs.Id(End)], [start, moved])
             .Aggregate(type, (built, member) => built.Add(member));
         return Walk(type, shape, read).End().Build().Types[0];
@@ -119,7 +119,7 @@ internal static class RangeItems
     {
         var next = Cs.Id(Next);
         var current = Cs.Id(Current);
-        var step = NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, next, Cs.Literal(1)));
+        var step = Arithmetic.Sum(next, Cs.Literal(1));
         var walk = type.Struct(RootItems.Walk).Public()
             .Field(Cs.Int, Next).Private().End()
             .Field(Cs.Int, End).Private().ReadOnly().End()

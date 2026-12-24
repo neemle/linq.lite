@@ -56,7 +56,7 @@ internal sealed record CarriedRow(RootKind Root, string Chain)
 
     // Every terminal behind each single link, and three terminals behind each adjacent pair the table accepts.
     public static IEnumerable<CarriedRow> Over(params OperatorKind[] links) =>
-        from root in RootTraits.Collections
+        from root in new[] { RootKind.Array, RootKind.List }
         from path in Paths(links)
         where !path.Zip(path.Skip(1), AddsAnIndexedSelect).Any(added => added)
         from terminal in path.Length == 1 ? Every : Covering

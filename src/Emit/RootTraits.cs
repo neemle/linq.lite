@@ -5,8 +5,6 @@ namespace LinqLite.Emit;
 
 public static class RootTraits
 {
-    public static IReadOnlyList<RootKind> Collections { get; } = [RootKind.Array, RootKind.List];
-
     public static IReadOnlyList<RootKind> Generators { get; } = [RootKind.Range, RootKind.Repeat];
 
     internal static bool Narrows(ChainPlan plan, int stage) => Generated(plan.Root)

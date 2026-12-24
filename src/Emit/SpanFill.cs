@@ -37,7 +37,7 @@ internal static class SpanFill
         var position = Cs.Id(Position);
         var at = Cs.Id(At);
         var body = WindowTerminal.Mapped(shape, at, false, value => [Write(position, value)]);
-        var loop = Loop(Position, [Cs.PostIncrement(position), Cs.PostIncrement(at)], body);
+        var loop = Loop(Position, [Arithmetic.Next(position), Arithmetic.Next(at)], body);
         var first = (new CsParameter(Cs.Type("int"), At), Cs.Id(WindowBounds.Min));
         return Called(shape, name, source, destination, loop, [first]);
     }
@@ -86,6 +86,6 @@ internal static class SpanFill
     {
         var more = Cs.Binary(CsOperator.LessThan, Cs.Id(counter), Cs.Id(Span).Member("Length"));
         return Cs.For(
-            Cs.ForVar(counter, Cs.Literal(0)), more, new Values<CsExpression>(steps), Cs.Body([.. body]));
+            NodeFactory.Counter(counter, Cs.Literal(0)), more, new Values<CsExpression>(steps), Cs.Body([.. body]));
     }
 }

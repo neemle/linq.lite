@@ -214,7 +214,7 @@ internal static class StepClass
                 Cs.Statement(Cs.Assign(chain, NodeFactory.As(type, link))),
                 Cs.If(Cs.Binary(CsOperator.NotEqual, chain, Cs.Literal(null)), Cs.Body(Cs.Break())),
                 Cs.Statement(Cs.Assign(link, link.Member(Sibling))),
-                Cs.Statement(Cs.PostIncrement(hops))));
+                Cs.Statement(Arithmetic.Next(hops))));
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, chain, Cs.Literal(null)),
             Cs.Body(

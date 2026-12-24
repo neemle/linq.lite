@@ -21,7 +21,12 @@ internal sealed record SteppedCursor(
         { WalkForm.Enumerator, new SteppedCursor(Enumerated, Dropped, ByEnumerator) },
     };
 
-    public static SteppedCursor Of(ChainShape shape) => Rows[shape.State!.Walk(shape.Plan.Terminal.Kind)];
+    private static readonly SteppedCursor OverCollection = new(Held, Disposed, Walked);
+
+    public static SteppedCursor Of(ChainShape shape) =>
+        !shape.WalksCollection ? Rows[shape.State!.Walk(shape.Plan.Terminal.Kind)]
+        : shape.Plan.Collection!.Walk == CollectionWalk.Index ? Rows[WalkForm.Array]
+        : OverCollection;
 
     private static TypeBuilder<FileBuilder> Indexed(TypeBuilder<FileBuilder> type, ChainShape shape) =>
         type.Field(Cs.Type("int"), Position).Internal().End();
@@ -35,7 +40,7 @@ internal sealed record SteppedCursor(
         var position = Cs.Id(TerminalBuilder.Chain).Member(Position);
         var more = Cs.Binary(
             CsOperator.LessThan, NodeFactory.Unsigned(position), NodeFactory.Unsigned(items.Member("Length")));
-        var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, Cs.PostIncrement(position)));
+        var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, Arithmetic.Taken(position)));
         var source = NodeFactory.NullForgiving(first.Member(ChainShape.SourceFieldName));
         return
         [
@@ -57,6 +62,35 @@ internal sealed record SteppedCursor(
         Cs.Statement(Cs.Assign(first.Member(Position), NodeFactory.Default())),
         Cs.Statement(Cs.Assign(first.Member(Walking), Cs.Literal(false))),
     ];
+
+    private static TypeBuilder<FileBuilder> Held(TypeBuilder<FileBuilder> type, ChainShape shape) =>
+        type.Field(Cs.Nullable(CollectionLoop.EnumeratorOf(shape)), Position).Internal().End();
+
+    private static CsStatement[] Disposed(CsExpression first)
+    {
+        var position = first.Member(Position);
+        return
+        [
+            Cs.If(
+                Cs.Binary(CsOperator.NotEqual, position, Cs.Literal(null)),
+                Cs.Body(Cs.Statement(position.Member("Dispose").Call()))),
+            Cs.Statement(Cs.Assign(position, Cs.Literal(null))),
+        ];
+    }
+
+    private static CsStatement[] Walked(ChainShape shape, CsExpression first, List<CsStatement> body)
+    {
+        var position = Cs.Id(TerminalBuilder.Chain).Member(Position);
+        var source = NodeFactory.NullForgiving(first.Member(ChainShape.SourceFieldName));
+        var read = Cs.Local(shape.Element(0), FusedLoop.Item, position.Member("Current"));
+        return
+        [
+            Cs.If(
+                Cs.Binary(CsOperator.Equal, position, Cs.Literal(null)),
+                Cs.Body(Cs.Statement(Cs.Assign(position, CollectionLoop.Walked(shape, source))))),
+            Cs.While(position.Member("MoveNext").Call(), Cs.Body([read, .. body])),
+        ];
+    }
 
     private static CsStatement[] ByEnumerator(ChainShape shape, CsExpression first, List<CsStatement> body)
     {

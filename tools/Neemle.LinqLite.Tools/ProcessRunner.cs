@@ -10,7 +10,7 @@ internal static class ProcessRunner
 {
     public const int LimitExitCode = 124;
 
-    private static readonly Dictionary<string, string> NoVariables = [];
+    public static readonly Dictionary<string, string> NoVariables = [];
 
     private static readonly TimeSpan Drain = TimeSpan.FromSeconds(30);
 

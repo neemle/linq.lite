@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using LinqLite.Emit;
+using LinqLite.Oracle;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
@@ -21,7 +22,7 @@ public sealed class SelectFillFrameTests
     [InlineData("SKSK", true)]
     public void TheInterceptorOfTheSiteHoldsTheBodyAndAWindowIsInlinedIntoItsCaller(string chain, bool window)
     {
-        foreach (var root in RootTraits.Collections)
+        foreach (var root in CorpusRoots.All)
         {
             foreach (var kind in new[] { TerminalKind.ToArray, TerminalKind.ToList })
             {

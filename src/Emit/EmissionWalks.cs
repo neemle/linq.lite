@@ -134,6 +134,9 @@ internal static class EmissionWalks
         { TerminalEmission.RepeatToArray, Indexed },
         { TerminalEmission.RootMin, Indexed },
         { TerminalEmission.RootMax, Indexed },
+        { TerminalEmission.ListedElementAt, Endpoint },
+        { TerminalEmission.ListedLastMatch, Endpoint },
+        { TerminalEmission.ListedLastOrDefaultMatch, Endpoint },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>

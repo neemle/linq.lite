@@ -19,7 +19,9 @@ internal static class WrappedTerminal
     public const int ItemsThatAlwaysFit = int.MaxValue - 0x7FFFFFC7;
 
     public static IEnumerable<CsStatement> Count(ChainShape shape, TerminalExit exit) =>
-        exit.Answer(Total(shape, Length(shape), link => OperandLength(shape, link)));
+        ForeignOperand.Link(shape) is { } foreign
+            ? ForeignOperand.Count(shape, foreign, exit)
+            : exit.Answer(Total(shape, Length(shape), link => OperandLength(shape, link)));
 
     public static IEnumerable<CsStatement> CountOver(ChainShape shape, TerminalExit exit) =>
         Counted(shape, shape.TerminalIndex, exit);
@@ -77,22 +79,27 @@ internal static class WrappedTerminal
     private static CsExpression Sum(IEnumerable<CsExpression> parts) =>
         parts.Aggregate((sum, part) => Cs.Binary(CsOperator.Add, sum, part));
 
-    public static IEnumerable<CsStatement> ToList(ChainShape shape, TerminalExit exit)
+    public static IEnumerable<CsStatement> ToList(ChainShape shape, TerminalExit exit) =>
+        ForeignOperand.Link(shape) is { } foreign
+            ? ForeignOperand.ToList(shape, foreign, exit)
+            : Copied(shape, exit);
+
+    private static IEnumerable<CsStatement> Copied(ChainShape shape, TerminalExit exit)
     {
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var list = Cs.Id(shape.Accumulator);
         var whole = Cs.Id(Whole);
         var segments = Segment.Of(shape.Plan);
-        yield return Cs.Var(Size, Length(shape));
+        yield return NodeFactory.Int(Size, Length(shape));
         foreach (var link in Operands(shape, segments))
         {
-            yield return Cs.Var(Size + link, OperandLength(shape, link));
+            yield return NodeFactory.Int(Size + link, OperandLength(shape, link));
         }
 
-        yield return Cs.Var(Whole, Total(shape, Cs.Id(Size), link => Cs.Id(Size + link)));
+        yield return NodeFactory.Int(Whole, Total(shape, Cs.Id(Size), link => Cs.Id(Size + link)));
         yield return Cs.Local(type, shape.Accumulator, NodeFactory.New(type, whole));
         yield return Cs.Statement(ToListNames.Marshal("SetCount").Call(list, whole));
-        yield return Cs.Var(Span, ToListNames.Marshal("AsSpan").Call(list));
+        yield return Cs.Local(ToListNames.SpanOver(type), Span, ToListNames.Marshal("AsSpan").Call(list));
         foreach (var statement in Sources(shape, segments).Concat(Filled(shape, segments)))
         {
             yield return statement;
@@ -167,9 +174,9 @@ internal static class WrappedTerminal
     private static CsExpression Behind(ChainShape shape, CsExpression result, CsExpression rest) =>
         shape.Plan.Terminal.Kind == TerminalKind.ToArray
             ? NodeFactory.New(
-                SpanOf(shape), result, Cs.Binary(CsOperator.Subtract, result.Member("Length"), rest), rest)
+                SpanOf(shape), result, Arithmetic.Difference(result.Member("Length"), rest), rest)
             : ToListNames.Marshal("AsSpan").Call(result).Member("Slice")
-                .Call(Cs.Binary(CsOperator.Subtract, result.Member("Count"), rest));
+                .Call(Arithmetic.Difference(result.Member("Count"), rest));
 
     private static CsType SpanOf(ChainShape shape) =>
         Cs.Generic("global::System.Span", shape.Element(shape.TerminalIndex));
@@ -213,14 +220,14 @@ internal static class WrappedTerminal
             var target = position is null ? span : span.Member("Slice").Call(position);
             yield return Cs.Statement(source.Member("CopyTo").Call(target));
             var length = Cs.Id(segment.Link is { } operand ? Size + operand : Size);
-            lengths = lengths is null ? length : Cs.Binary(CsOperator.Add, lengths, length);
+            lengths = lengths is null ? length : Arithmetic.Sum(lengths, length);
         }
     }
 
     private static CsExpression? At(CsExpression? lengths, int items) =>
         items == 0 ? lengths
         : lengths is null ? Cs.Literal(items)
-        : Cs.Binary(CsOperator.Add, lengths, Cs.Literal(items));
+        : Arithmetic.Sum(lengths, Cs.Literal(items));
 
     public static CsExpression Total(ChainShape shape, CsExpression root, Func<int, CsExpression> operand)
     {

@@ -62,8 +62,8 @@ internal static class FamilySelections
             Covering(ChainFamily.Length3, Space(3, table)),
             Covering(ChainFamily.Length4, Space(4, table)),
             Covering(ChainFamily.Length5, Space(5, table)),
-            Derived(ChainFamily.Reach4, Reach(4, RootTraits.Collections)),
-            Derived(ChainFamily.Reach5, Reach(5, RootTraits.Collections)),
+            Derived(ChainFamily.Reach4, Reach(4, CorpusRoots.All)),
+            Derived(ChainFamily.Reach5, Reach(5, CorpusRoots.All)),
             Fixed(ChainFamily.Bare, Bare(table)),
             Derived(ChainFamily.Typed, Typed(distinct)),
             Derived(ChainFamily.Cycle, Cycle(distinct, Domain.Cycle)),
@@ -152,7 +152,7 @@ internal static class FamilySelections
         bool nested)
     {
         var shapes = new List<Shape>();
-        foreach (var root in RootTraits.Collections)
+        foreach (var root in CorpusRoots.All)
         {
             var index = 0;
             foreach (var outer in Outer.Where(applies))
@@ -170,7 +170,7 @@ internal static class FamilySelections
     {
         var known = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
         var shapes = new List<Shape>();
-        foreach (var root in RootTraits.Collections)
+        foreach (var root in CorpusRoots.All)
         {
             foreach (var operators in Sequences(length))
             {

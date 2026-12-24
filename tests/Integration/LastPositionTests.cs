@@ -18,7 +18,7 @@ public sealed class LastPositionTests
     // The partition states that enumerate their source; a window is one read and scans in no direction.
     private static readonly string[] Partitioned =
     [
-        .. RootTraits.Collections.SelectMany(StatePaths.Rows)
+        .. CorpusRoots.All.SelectMany(StatePaths.Rows)
             .Where(state => state.Kind is UnitKind.IEnumerableSkipTake or UnitKind.IteratorSelect
                 or UnitKind.IEnumerableWhere or UnitKind.IEnumerableWhereSelect)
             .Select(state => state.Name),

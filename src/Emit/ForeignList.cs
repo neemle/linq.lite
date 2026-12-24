@@ -74,6 +74,10 @@ internal static class ForeignList
         {
             yield return Empty(second, shape.Delegate(stage));
         }
+        else if (shape.Plan.Stages[stage].OperandRoot == RootKind.Collection)
+        {
+            yield return ForeignOperand.Empty(shape, second);
+        }
 
         // A generated operand that is no carrier is the empty array its call returned.
         if (shape.IsGeneratedOperand(stage))

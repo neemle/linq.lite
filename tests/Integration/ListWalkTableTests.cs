@@ -6,7 +6,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ListWalkTableTests
 {
-    public static TheoryData<RootKind> Roots => [.. RootTraits.Collections];
+    public static TheoryData<RootKind> Roots => [.. CorpusRoots.All];
 
     [Theory]
     [MemberData(nameof(Roots))]

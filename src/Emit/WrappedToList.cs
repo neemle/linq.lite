@@ -67,7 +67,7 @@ internal static class WrappedToList
         var body = new List<CsStatement> { Cs.Statement(Cs.Assign(Cs.Id("_"), place)) };
         var value = FusedLoop.Between(shape, run..shape.Stages, current, false, body);
         body.Add(Cs.Statement(Cs.Assign(place, Cs.Id(value))));
-        body.Add(Cs.Statement(Cs.PostIncrement(Cs.Id(At))));
+        body.Add(Cs.Statement(Arithmetic.Next(Cs.Id(At))));
         return body;
     }
 

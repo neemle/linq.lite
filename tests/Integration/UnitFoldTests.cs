@@ -133,7 +133,7 @@ public sealed class UnitFoldTests
     public static TheoryData<RootKind, int> EverySequence()
     {
         var data = new TheoryData<RootKind, int>();
-        foreach (var root in RootTraits.Collections)
+        foreach (var root in CorpusRoots.All)
         {
             for (var length = 1; length <= 6; length++)
             {

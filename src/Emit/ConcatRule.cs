@@ -1,6 +1,6 @@
 namespace LinqLite.Emit;
 
-// A source followed by a T[] or List<T>: one is the reference's Concat2Iterator, more are its ConcatNIterator.
+// A source followed by any sequence: one is the reference's Concat2Iterator, more are its ConcatNIterator.
 internal sealed class ConcatRule : IUnitRule
 {
     public string? ReferenceClass(UnitState state) => state.Kind == UnitKind.Concat2

@@ -112,7 +112,7 @@ internal static class SkipTakeBounds
             .Body(
             [
                 Cs.If(none, Cs.Body(Cs.Return(Cs.Literal(true)))),
-                Cs.Var(First, Cs.Binary(CsOperator.Add, lower, count)),
+                Cs.Var(First, Arithmetic.Sum(lower, count)),
                 Cs.If(past, Cs.Body(Cs.Return(Cs.Literal(false)))),
                 Cs.Statement(Cs.Assign(lower, first)),
                 Cs.Return(Cs.Literal(true)),
@@ -124,7 +124,7 @@ internal static class SkipTakeBounds
     {
         var upper = Cs.Id(Upper);
         var last = Cs.Id(Last);
-        var sum = Cs.Binary(CsOperator.Add, Cs.Id(Lower), Cs.Id(Count));
+        var sum = Arithmetic.Sum(Cs.Id(Lower), Cs.Id(Count));
         return type.Method(Cs.Type("void"), nameof(OperatorKind.Take)).Public().Static()
             .Attribute(SiteBuilder.Inlined())
             .Parameter(Cs.Type("long"), Lower)
@@ -132,7 +132,7 @@ internal static class SkipTakeBounds
             .Parameter(Cs.Type("int"), Count)
             .Body(
             [
-                Cs.Var(Last, Cs.Binary(CsOperator.Subtract, sum, Cs.Literal(1))),
+                Cs.Var(Last, Arithmetic.Difference(sum, Cs.Literal(1))),
                 Cs.If(Cs.Binary(CsOperator.LessThan, last, upper), Cs.Body(Cs.Statement(Cs.Assign(upper, last)))),
             ])
             .End();

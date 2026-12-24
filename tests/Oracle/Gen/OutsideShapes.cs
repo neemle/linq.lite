@@ -19,7 +19,7 @@ internal static class OutsideShapes
 
     public static List<Shape> Distinct() =>
     [
-        .. RootTraits.Collections.SelectMany(root => BeforeDistinct
+        .. CorpusRoots.All.SelectMany(root => BeforeDistinct
             .SelectMany(before => Tails.Select(tail => Cut(root, before, tail)))
             .Concat(Typed(root))),
     ];

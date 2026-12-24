@@ -160,7 +160,7 @@ public sealed class ListChainTests
     }
 
     [Fact]
-    public void ARootThatDerivesFromListStaysOnSystemLinqAndIsReportedAsARootTypeRefusal()
+    public void ARootThatDerivesFromListIsAListToALinkAndAWrapperOverItIsARootTypeRefusal()
     {
         var source = """
             using System;
@@ -169,14 +169,16 @@ public sealed class ListChainTests
 
             var a = new Mine { 1, 2, 3, 4 };
             Console.WriteLine(a.Where(x => x > 1).Count());
+            Console.WriteLine(a.Append(5).Count());
 
             sealed class Mine : List<int>
             {
             }
             """;
 
-        Parity.Untouched(source);
-        var refused = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
+        Assert.Equal(2, Parity.InterceptorCount(Parity.Intercepted(source)));
+        var refused = Assert.Single(
+            ReportReader.Chains(Harness.Report(source).Report), chain => chain.Chain == "Append.Count");
 
         Assert.Equal("RootTypeNotSupported", refused.Reason);
     }

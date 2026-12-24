@@ -12,7 +12,7 @@ internal static class RangeShapes
         var known = ChainWalk.TableShapes().Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
         return
         [
-            .. from root in RootTraits.Collections
+            .. from root in CorpusRoots.All
                from operators in Sequences()
                from terminal in Enum.GetValues<TerminalKind>()
                from shape in new Shape(root, operators, terminal).OverOperands()

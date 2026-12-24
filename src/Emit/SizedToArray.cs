@@ -13,7 +13,7 @@ internal static class SizedToArray
         var element = shape.Element(shape.TerminalIndex);
         var array = Cs.Id(shape.Accumulator);
         var length = Cs.Id(Length);
-        yield return Cs.Var(Length, Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember));
+        yield return NodeFactory.Int(Length, Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember));
         if (!EmptyArray.OverArray(shape) && !shape.OverGenerated)
         {
             yield return Cs.If(

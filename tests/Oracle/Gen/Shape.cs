@@ -34,7 +34,7 @@ internal sealed record Shape(
         IEnumerable<RootKind[]> choices = [[]];
         foreach (var _ in Operators.Where(op => op == OperatorKind.Concat))
         {
-            choices = choices.SelectMany(chosen => RootTraits.Collections
+            choices = choices.SelectMany(chosen => CorpusRoots.All
                 .Select<RootKind, RootKind[]>(kind => [.. chosen, kind])).ToList();
         }
 
@@ -44,7 +44,7 @@ internal sealed record Shape(
     public IEnumerable<Shape> Alternating()
     {
         var operands = Operators.Count(op => op == OperatorKind.Concat);
-        var kinds = RootTraits.Collections;
+        var kinds = CorpusRoots.All;
         return operands == 0
             ? [this]
             : kinds.Select((_, first) => this with

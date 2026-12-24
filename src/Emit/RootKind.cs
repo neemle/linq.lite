@@ -6,4 +6,6 @@ public enum RootKind
     List,
     Range,
     Repeat,
+    Collection,
+    Listed,
 }

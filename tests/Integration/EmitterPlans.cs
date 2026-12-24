@@ -58,7 +58,7 @@ internal static class EmitterPlans
         var resultType = Result(terminal, element, list, "long", "string");
         var arguments = Arguments(terminal, element, "long", "string");
         var closed = new Terminal(terminal, resultType, At(stages.Count), arguments);
-        return new ChainPlan(kind, root, [.. stages], closed, [], Call(kind));
+        return new ChainPlan(kind, root, [.. stages], closed, [], RootLocation: Call(kind));
     }
 
     // The location of the call that makes a generated root.

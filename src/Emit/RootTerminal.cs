@@ -45,13 +45,13 @@ internal static class RootTerminal
         var index = Cs.Id(Index);
         var item = Cs.Id(FusedLoop.Item);
         var accepted = Cs.Id(shape.Plan.Terminal.Arguments[0].Name).Call(item);
-        var start = Cs.Binary(CsOperator.Subtract, Length(shape), Cs.Literal(1));
+        var start = Arithmetic.Difference(Length(shape), Cs.Literal(1));
         var more = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
-        var step = new Values<CsExpression>([Cs.PostDecrement(index)]);
+        var step = new Values<CsExpression>([Arithmetic.Previous(index)]);
         var body = Cs.Body(
-            Cs.Var(FusedLoop.Item, Element(index)),
+            Cs.Local(shape.Element(0), FusedLoop.Item, Element(index)),
             Cs.If(accepted, Cs.Body([.. exit.Answer(item)])));
-        return [Cs.For(Cs.ForVar(Index, start), more, step, body), .. exit.Missing];
+        return [Cs.For(NodeFactory.Counter(Index, start), more, step, body), .. exit.Missing];
     }
 
     public static IEnumerable<CsStatement> RangeToArray(ChainShape shape, TerminalExit exit)
@@ -85,7 +85,7 @@ internal static class RootTerminal
     public static IEnumerable<CsStatement> Extreme(ChainShape shape, TerminalExit exit) => exit.Answer(Element(
         shape.Plan.Terminal.Kind == TerminalKind.Min
             ? Cs.Literal(0)
-            : Cs.Binary(CsOperator.Subtract, Length(shape), Cs.Literal(1))));
+            : Arithmetic.Difference(Length(shape), Cs.Literal(1))));
 
     public static IEnumerable<CsStatement> RangeContains(ChainShape shape, TerminalExit exit) => exit.Answer(
         Cs.Id(ChainShape.ItemsName).Member(RangeItems.Contains).Call(Cs.Id(shape.Plan.Terminal.Arguments[0].Name)));

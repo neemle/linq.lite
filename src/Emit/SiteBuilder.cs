@@ -49,6 +49,7 @@ internal static class SiteBuilder
                 type = OperandBuilder.AddSiteTo(type, shape, site, operand, made);
             }
 
+            type = OpeningCall.AddTo(type, sites[site], site);
             for (var stage = 0; stage < sites[site].Stages.Length; stage++)
             {
                 type = AddStage(type, shape, stage, sites[site], site);
@@ -105,7 +106,8 @@ internal static class SiteBuilder
         var body = StageBuilder.TakesInput(shape, stage)
             ? Deciding(shape, stage, argument, Shared)
             : Handed(shape, stage, argument, Shared);
-        return method.Body([.. StandDown.Link(shape, stage), .. body]).End();
+        return method.Body([.. ImmutableSource.Opened(shape, stage), .. StandDown.Link(shape, stage), .. body])
+            .End();
     }
 
     private static IEnumerable<CsStatement> Handed(
@@ -118,7 +120,11 @@ internal static class SiteBuilder
             .. ForeignList.Link(shape, stage, argument),
             Cs.Return(shared(NodeFactory.NullForgiving(Cs.Id(shape.SourceName(stage))))),
         ]
-        : [Cs.Return(shared(Cs.Id(shape.SourceName(stage))))];
+        : [Cs.Return(shared(Source(shape, stage)))];
+
+    private static CsExpression Source(ChainShape shape, int stage) => StandDown.TestsTheSource(shape, stage)
+        ? NodeFactory.NullForgiving(Cs.Id(shape.SourceName(stage)))
+        : Cs.Id(shape.SourceName(stage));
 
     private static IEnumerable<CsStatement> Deciding(
         ChainShape shape,
@@ -230,5 +236,5 @@ internal static class SiteBuilder
             .Member(accessor).Call()
         : Cs.Id(accessor + site).Call();
 
-    private static string ThinName(string shared, int site) => shared + "_" + site;
+    public static string ThinName(string shared, int site) => shared + "_" + site;
 }

@@ -6,7 +6,7 @@ internal static class CountShapes
 {
     public static List<Shape> Refused() =>
     [
-        .. from root in RootTraits.Collections
+        .. from root in CorpusRoots.All
            from operators in Chains()
            from terminal in Terminals(operators.Length)
            let shape = new Shape(root, operators, terminal)

@@ -30,7 +30,7 @@ internal static class RepeatItems
         type = shape.Emission == TerminalEmission.RepeatToArray ? type.Add(Copied()) : type;
         type = shape.Wraps ? Wrapped(type) : type;
         var count = Cs.Id("count");
-        var left = Cs.Binary(CsOperator.Subtract, Cs.Id(Count), count);
+        var left = Arithmetic.Difference(Cs.Id(Count), count);
         type = RootNarrowing.Members(shape, Cs.Generic(Name, Held), [element, left], [element, count])
             .Aggregate(type, (built, member) => built.Add(member));
         return Walk(type).End().Build().Types[0];
@@ -63,7 +63,7 @@ internal static class RepeatItems
             Cs.Array(Held),
             ToArray,
             [],
-            Cs.Var(Array, NodeFactory.NewArray(Held, Cs.Id(Count))),
+            Cs.Local(Cs.Array(Held), Array, NodeFactory.NewArray(Held, Cs.Id(Count))),
             Cs.If(
                 Cs.Binary(CsOperator.NotEqual, element, Cs.Literal(null)),
                 Cs.Body(Cs.Statement(fill.Call(Cs.Id(Array), element)))),
@@ -86,7 +86,7 @@ internal static class RepeatItems
             .Add(RootItems.Getter(Held, "Current", Cs.Id(Element)))
             .Add(RootItems.MoveNext(
                 Cs.Binary(CsOperator.Equal, left, Cs.Literal(0)),
-                Cs.Statement(Cs.PostDecrement(left))))
+                Cs.Statement(Arithmetic.Previous(left))))
             .End();
     }
 }

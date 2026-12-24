@@ -1,4 +1,5 @@
 using LinqLite.Emit;
+using LinqLite.Oracle;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -364,7 +365,7 @@ public sealed class TakeRangeTests
             tails = [.. tails.SelectMany(tail => letters.Select<OperatorKind, OperatorKind[]>(op => [.. tail, op]))];
         }
 
-        foreach (var root in RootTraits.Collections)
+        foreach (var root in CorpusRoots.All)
         {
             foreach (var tail in tails)
             {

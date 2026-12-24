@@ -89,7 +89,7 @@ internal static class RootBuilder
 
     // The second field of the items: the end of a Range, which may wrap, or the count of a Repeat.
     public static CsExpression Bound(RootKind kind, CsExpression first) => kind == RootKind.Range
-        ? NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, first, Cs.Id(Count)))
+        ? Arithmetic.Sum(first, Cs.Id(Count))
         : Cs.Id(Count);
 
     private static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
@@ -116,8 +116,8 @@ internal static class RootBuilder
 
     private static CsExpression PastTheLast(CsExpression start)
     {
-        var end = Cs.Binary(CsOperator.Add, NodeFactory.Cast(Cs.Type("long"), start), Cs.Id(Count));
-        var last = Cs.Binary(CsOperator.Subtract, end, Cs.Literal(1));
+        var end = Arithmetic.Sum(NodeFactory.Cast(Cs.Type("long"), start), Cs.Id(Count));
+        var last = Arithmetic.Difference(end, Cs.Literal(1));
         return Cs.Binary(CsOperator.GreaterThan, last, Cs.Literal(int.MaxValue));
     }
 }

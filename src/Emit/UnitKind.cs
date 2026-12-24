@@ -33,4 +33,8 @@ public enum UnitKind
     RangeRoot,
     RangeSelect,
     RepeatRoot,
+    CollectionRoot,
+    CollectionSelect,
+    IndexedRoot,
+    IndexedSelect,
 }

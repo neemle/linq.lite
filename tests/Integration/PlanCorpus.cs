@@ -49,6 +49,7 @@ internal static partial class PlanCorpus
         {
             ArgumentType = Rename(stage.ArgumentType, names),
             ResultElementType = Rename(stage.ResultElementType, names),
+            Consumed = stage.Consumed is { } consumed ? Rename(consumed, names) : null,
         })],
         Terminal = plan.Terminal with
         {

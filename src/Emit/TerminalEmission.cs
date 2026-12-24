@@ -97,4 +97,7 @@ public enum TerminalEmission
     RepeatToArray,
     RootMin,
     RootMax,
+    ListedElementAt,
+    ListedLastMatch,
+    ListedLastOrDefaultMatch,
 }

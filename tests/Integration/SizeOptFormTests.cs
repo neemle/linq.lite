@@ -218,6 +218,32 @@ public sealed class SizeOptFormTests
         Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("HashSet", RootKind.Collection, TerminalKind.Count)]
+    [InlineData("HashSet", RootKind.Collection, TerminalKind.First)]
+    [InlineData("IList", RootKind.Listed, TerminalKind.ToList)]
+    public void AChainOverAnyOtherCollectionIsSystemLinqsOwnCallWhileTheSwitchIsOn(
+        string type,
+        RootKind root,
+        TerminalKind terminal)
+    {
+        var held = new CollectionRoot(
+            "global::System.Collections.Generic." + type + "<" + CollectionRoot.ElementMark + ">",
+            string.Empty,
+            root == RootKind.Listed ? CollectionWalk.Interface : CollectionWalk.Enumerator,
+            "Count",
+            root == RootKind.Listed,
+            true);
+
+        var text = Emitter.Emit(Plan("W", terminal) with { Root = root, Collection = held }).Render();
+
+        Assert.Empty(Named(text, terminal + "1Compact"));
+        Assert.Contains("Mode.IsSizeOptimized", text, StringComparison.Ordinal);
+        Assert.Contains("return global::System.Linq.Enumerable.Where<", text, StringComparison.Ordinal);
+        Assert.Contains(
+            "return global::System.Linq.Enumerable." + TerminalForms.Method(terminal), text, StringComparison.Ordinal);
+    }
+
     private static IEnumerable<MethodDeclarationSyntax> Named(string text, string name) =>
         CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot().DescendantNodes()
             .OfType<MethodDeclarationSyntax>().Where(method => method.Identifier.Text == name);

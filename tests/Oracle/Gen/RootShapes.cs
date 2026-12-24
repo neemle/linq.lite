@@ -56,7 +56,7 @@ internal static class RootShapes
     // may stand next to it, an operand of each kind after it.
     private static IEnumerable<Shape> Concatenated()
     {
-        RootKind[] roots = [.. RootTraits.Collections, .. RootTraits.Generators];
+        RootKind[] roots = [.. CorpusRoots.All, .. RootTraits.Generators];
         OperatorKind[] beside = [OperatorKind.Where, OperatorKind.Select, OperatorKind.Append, OperatorKind.Prepend];
         var alone = from root in roots
                     from operand in RootTraits.Generators

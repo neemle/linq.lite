@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 
 namespace LinqLite.Emit;
@@ -13,10 +12,11 @@ internal static class ObjectLayout
 
     public static ChainShape Of(ChainPlan plan, ObjectSpec spec)
     {
-        var size = GroupSize(plan, spec.Stages);
+        var fold = new PlanFold(plan);
+        var size = GroupSize(new ChainShape(plan, fold), spec.Stages);
         if (spec.Stages <= (size == PairSize ? SingleLimit : size))
         {
-            return new ChainShape(plan)
+            return new ChainShape(plan, fold)
             {
                 ClassName = spec.ClassName,
                 Parameters = spec.Parameters,
@@ -27,13 +27,13 @@ internal static class ObjectLayout
             };
         }
 
-        var objects = new List<ChainShape>();
+        var objects = new ChainShape[(spec.Stages + size - 1) / size];
         ChainShape? next = null;
-        for (var level = (spec.Stages + size - 1) / size; level >= 1; level--)
+        for (var level = objects.Length; level >= 1; level--)
         {
             var first = size * (level - 1);
             var end = Math.Min(first + size, spec.Stages);
-            next = new ChainShape(plan)
+            next = new ChainShape(plan, fold)
             {
                 ClassName = level == 1 ? spec.ClassName : spec.ClassName + level,
                 Parameters = spec.Parameters,
@@ -46,18 +46,17 @@ internal static class ObjectLayout
                 Next = next,
                 Carriers = objects,
             };
-            objects.Insert(0, next);
+            objects[level - 1] = next;
         }
 
         return objects[^1];
     }
 
-    private static int GroupSize(ChainPlan plan, int stages)
+    private static int GroupSize(ChainShape shape, int stages)
     {
-        var shape = new ChainShape(plan);
         var held = Enumerable.Range(0, stages).Where(shape.Holds).ToList();
         return held.Count == 0 ? stages
-            : held.Any(stage => IsWide(plan.Stages[stage])) ? 1
+            : held.Any(stage => IsWide(shape.Plan.Stages[stage])) ? 1
             : PairSize;
     }
 

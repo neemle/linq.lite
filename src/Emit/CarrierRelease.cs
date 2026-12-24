@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
@@ -13,18 +14,38 @@ internal static class CarrierRelease
     public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression chain) =>
         Statements(shape, chain, shape.RootPutSlot);
 
-    public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression chain, CsExpression slot) =>
-        shape.Level > 1 && !shape.Steps ? Whole(shape, chain, slot) : Direct(shape, chain, slot);
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression chain, CsExpression slot)
+    {
+        if (shape.Level > 1 && !shape.Steps)
+        {
+            return [Cs.Statement(chain.Member(StepClass.Release).Call(NodeFactory.Ref(slot)))];
+        }
+
+        return Direct(shape, chain, slot);
+    }
 
     public static IEnumerable<CsStatement> Whole(ChainShape shape, CsExpression chain, CsExpression slot) =>
         [.. Walk(shape, chain, Held), .. Flatten(shape, level => Holder(shape, chain, level, Held), slot)];
+
+    public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
+    {
+        var self = NodeFactory.This();
+        var slot = Cs.Id(ChainShape.SlotName);
+        var last = shape.Level == 1
+            ? SlotStripes.Release(slot, self)
+            : Cs.Statement(NodeFactory.NullForgiving(self.Member(StepClass.Previous))
+                .Member(StepClass.Release).Call(NodeFactory.Ref(slot)));
+        return type.Method(Cs.Type("void"), StepClass.Release).Internal()
+            .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref")
+            .Body([.. Fields(shape, self), last]).End();
+    }
 
     public static IEnumerable<CsStatement> Walk(ChainShape shape, CsExpression chain, string name)
     {
         for (var level = shape.Level - 1; level >= 1; level--)
         {
             var previous = NodeFactory.NullForgiving(Holder(shape, chain, level + 1, name).Member(StepClass.Previous));
-            yield return Cs.Var(name + level, previous);
+            yield return Cs.Local(shape.Objects[level - 1].Carrier, name + level, previous);
         }
     }
 

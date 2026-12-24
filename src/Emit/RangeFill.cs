@@ -52,12 +52,12 @@ internal static class RangeFill
         var current = Cs.Id(Current);
         var indices = NodeFactory.TypeReference(Vector).Member("Indices");
         var store = NodeFactory.TypeReference(Cs.Type(Vectors)).Member("StoreUnsafe");
-        var next = Cs.Binary(CsOperator.Add, current, Cs.Id(Step));
+        var next = Arithmetic.Sum(current, Cs.Id(Step));
         var past = Unsafe("IsAddressGreaterThan").Call(To(At), To(Last));
         return
         [
-            Cs.Var(Current, Cs.Binary(CsOperator.Add, NodeFactory.New(Vector, Cs.Id(Value)), indices)),
-            Cs.Var(Step, NodeFactory.New(Vector, Width)),
+            Cs.Local(Vector, Current, Arithmetic.Sum(NodeFactory.New(Vector, Cs.Id(Value)), indices)),
+            Cs.Local(Vector, Step, NodeFactory.New(Vector, Width)),
             Reference(Last, Unsafe("Subtract").Call(To(End), Width)),
             Cs.DoWhile(
                 Cs.Body(
@@ -72,7 +72,7 @@ internal static class RangeFill
     private static CsStatement[] OneByOne()
     {
         var value = Cs.Id(Value);
-        var next = NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, value, Cs.Literal(1)));
+        var next = Arithmetic.Sum(value, Cs.Literal(1));
         return
         [
             Cs.Statement(Cs.Assign(Cs.Id(At), value)),

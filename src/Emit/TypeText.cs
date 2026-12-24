@@ -1,18 +1,27 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-internal sealed class TypeText
+internal sealed partial class TypeText
 {
     private static readonly HashSet<string> Small =
         ["bool", "byte", "sbyte", "char", "short", "ushort", "int", "uint", "float"];
 
     private static readonly HashSet<string> Whole =
         ["long", "ulong", "double", "nint", "nuint", "string", "object", "string?", "object?"];
+
+    private static readonly HashSet<UnicodeCategory> Joining =
+    [
+        UnicodeCategory.LetterNumber,
+        UnicodeCategory.ConnectorPunctuation,
+        UnicodeCategory.NonSpacingMark,
+        UnicodeCategory.SpacingCombiningMark,
+    ];
 
     private readonly string _text;
     private readonly bool _runTime;
@@ -56,13 +65,17 @@ internal sealed class TypeText
 
     private CsType ReadType()
     {
-        var type = Peek() == '(' ? ReadTuple() : ReadNamed();
+        var type = Peek() == '(' ? ReadTuple() : Follows(FunctionPointer) ? ReadFunctionPointer() : ReadNamed();
         while (true)
         {
             SkipSpaces();
             if (Accept('?'))
             {
                 type = _runTime ? type : Cs.Nullable(type);
+            }
+            else if (Accept('*'))
+            {
+                type = type.Pointer();
             }
             else if (Peek() == '[')
             {
@@ -105,8 +118,7 @@ internal sealed class TypeText
         do
         {
             var type = ReadType();
-            SkipSpaces();
-            var name = IsNameStart(Peek()) ? ReadIdentifier() : null;
+            var name = AtName(SkippedTo()) ? ReadIdentifier() : null;
             elements.Add(new TupleElement(type, _runTime ? null : name));
         }
         while (Accept(','));
@@ -123,11 +135,22 @@ internal sealed class TypeText
             return Cs.Type("_");
         }
 
-        _names.Add(name);
-        SkipSpaces();
+        _names.Add(name.Replace("@", string.Empty));
+        var type = ReadArguments(Cs.Type(name));
+        while (Peek() == '.' && AtName(_position + 1))
+        {
+            _position++;
+            type = ReadArguments(new CsType(ReadIdentifier()) { Form = TypeForm.Nested, Element = type });
+        }
+
+        return type;
+    }
+
+    private CsType ReadArguments(CsType open)
+    {
         if (!Accept('<'))
         {
-            return Cs.Type(name);
+            return open;
         }
 
         var arguments = new List<CsType>();
@@ -137,7 +160,7 @@ internal sealed class TypeText
         }
         while (Accept(','));
         Expect('>');
-        return Cs.Generic(name, [.. arguments]);
+        return open.Generic([.. arguments]);
     }
 
     private string ReadQualifiedName()
@@ -151,7 +174,7 @@ internal sealed class TypeText
             ReadSegment();
         }
 
-        while (!_failed && _position + 1 < _text.Length && _text[_position] == '.' && IsNameStart(_text[_position + 1]))
+        while (!_failed && _position < _text.Length && _text[_position] == '.' && AtName(_position + 1))
         {
             _position++;
             ReadSegment();
@@ -162,7 +185,7 @@ internal sealed class TypeText
 
     private void ReadSegment()
     {
-        if (_position >= _text.Length || !IsNameStart(_text[_position]))
+        if (!AtName(_position))
         {
             _failed = true;
             return;
@@ -174,6 +197,7 @@ internal sealed class TypeText
     private string ReadIdentifier()
     {
         var start = _position;
+        _position += _position < _text.Length && _text[_position] == '@' ? 1 : 0;
         while (_position < _text.Length && IsNamePart(_text[_position]))
         {
             _position++;
@@ -182,9 +206,16 @@ internal sealed class TypeText
         return _text[start.._position];
     }
 
-    private static bool IsNameStart(char c) => char.IsLetter(c) || c == '_';
+    private bool AtName(int at)
+    {
+        var start = at < _text.Length && _text[at] == '@' ? at + 1 : at;
+        return start < _text.Length && IsNameStart(_text[start]);
+    }
 
-    internal static bool IsNamePart(char c) => char.IsLetterOrDigit(c) || c == '_';
+    private static bool IsNameStart(char c) =>
+        char.IsLetter(c) || c == '_' || char.GetUnicodeCategory(c) == UnicodeCategory.LetterNumber;
+
+    internal static bool IsNamePart(char c) => char.IsLetterOrDigit(c) || Joining.Contains(char.GetUnicodeCategory(c));
 
     private char Peek()
     {

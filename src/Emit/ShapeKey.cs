@@ -9,6 +9,16 @@ internal static class ShapeKey
         var key = new StringBuilder();
         Line(key, plan.Root.ToString());
         Line(key, Canonical(plan.ElementType));
+        if (plan.Collection is { } collection)
+        {
+            Line(key, Canonical(collection.Key(plan.ElementType)));
+        }
+
+        if (plan.Opening is { } opening)
+        {
+            Line(key, opening.Method + "|" + Canonical(opening.Cell) + "|" + opening.Filters);
+        }
+
         Line(key, plan.TypeParameters.Length.ToString());
         foreach (var parameter in plan.TypeParameters)
         {
@@ -25,6 +35,8 @@ internal static class ShapeKey
             {
                 Line(key, operand.ToString());
             }
+
+            Reads(key, stage.Consumed);
         }
 
         Line(key, plan.Terminal.Kind.ToString());
@@ -36,7 +48,16 @@ internal static class ShapeKey
             Line(key, Canonical(argument.TypeText));
         }
 
+        Reads(key, TerminalForms.SpellsSource(plan.Terminal.Kind) ? null : plan.Terminal.SourceElement);
         return key.ToString();
+    }
+
+    private static void Reads(StringBuilder key, string? consumed)
+    {
+        if (consumed is not null)
+        {
+            Line(key, "reads " + Canonical(consumed));
+        }
     }
 
     private static string Canonical(string type)

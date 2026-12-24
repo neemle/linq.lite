@@ -39,6 +39,10 @@ public sealed class WrapperForeignThrowAllocationAttackTests
 
             static class Probe
             {
+                static readonly Func<List<int>, int, IEnumerable<int>> Linked = Enumerable.{{operation}};
+
+                static readonly Func<IEnumerable<int>, int> Counted = Enumerable.Count;
+
                 [MethodImpl(MethodImplOptions.NoInlining)]
                 static int Call(List<int> values, int depth, bool fluent)
                 {
@@ -49,8 +53,7 @@ public sealed class WrapperForeignThrowAllocationAttackTests
 
                     return fluent
                         ? values.{{operation}}(3).Count()
-                        : Enumerable.Count(
-                            Enumerable.{{operation}}(values, 3));
+                        : Counted(Linked(values, 3));
                 }
 
                 [MethodImpl(MethodImplOptions.NoInlining)]

@@ -156,7 +156,7 @@ internal static class OperandBuilder
                 held,
                 Taken,
                 [],
-                Cs.Var(Kept, items),
+                Cs.Local(held, Kept, items),
                 Cs.Statement(Cs.Assign(items, NodeFactory.Default())),
                 SlotStripes.Release(Cs.Id(SlotStripes.Put).Call(), NodeFactory.This()),
                 Cs.Return(Cs.Id(Kept))))

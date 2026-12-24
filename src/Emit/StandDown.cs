@@ -62,13 +62,21 @@ internal static class StandDown
             : [];
     }
 
+    public static CsStatement Opening(string method, string element) =>
+        Cs.If(On, Cs.Body(Cs.Return(Call(method, [element], [Cs.Id("source")]))));
+
+    public static CsStatement Terminal(ChainShape shape) => Cs.If(On, Cs.Body(Returned(shape)));
+
+    public static bool TestsTheSource(ChainShape shape, int stage) =>
+        stage == 0 && shape.SizeOptimised is { Mirrored: true, Guarded: true };
+
     public static CsStatement Returned(ChainShape shape, int stage) => Cs.Return(
         Called(shape, stage, Cs.Id(shape.SourceName(stage)), Cs.Id(shape.ArgumentName(stage))));
 
     public static CsExpression Called(ChainShape shape, int stage, CsExpression source, CsExpression argument)
     {
         var op = shape.Plan.Stages[stage].Operator;
-        var input = shape.SignatureText(stage);
+        var input = shape.ConsumedText(stage);
         string[] types = OperatorTraits.Maps(op) ? [input, shape.SignatureText(stage + 1)] : [input];
         return Call(OperatorTraits.Method(op), types, [source, argument]);
     }

@@ -52,7 +52,7 @@ internal static class LinkCover
     private static List<(OperatorKind Op, RootKind? Operand)> Letters(int length) =>
     [
         .. Operators(length).SelectMany(op => op == OperatorKind.Concat
-            ? RootTraits.Collections.Select(kind => (op, (RootKind?)kind))
+            ? CorpusRoots.All.Select(kind => (op, (RootKind?)kind))
             : [(op, null)]),
     ];
 }
