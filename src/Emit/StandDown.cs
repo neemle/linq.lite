@@ -67,6 +67,9 @@ internal static class StandDown
 
     public static CsStatement Terminal(ChainShape shape) => Cs.If(On, Cs.Body(Returned(shape)));
 
+    public static bool TestsTheSource(ChainShape shape, int stage) =>
+        stage == 0 && shape.SizeOptimised is { Mirrored: true, Guarded: true };
+
     public static CsStatement Returned(ChainShape shape, int stage) => Cs.Return(
         Called(shape, stage, Cs.Id(shape.SourceName(stage)), Cs.Id(shape.ArgumentName(stage))));
 

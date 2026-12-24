@@ -101,9 +101,13 @@ internal static class TerminalBuilder
             ? Signature(type, shape, shape.TerminalMethod, shape.Carrier)
             : Signature(type, shape, shape.TerminalMethod);
         var body = Interception(shape, TakesCarrier(shape));
-        return shape.PerSite
-            ? SiteOwn(method, shape).Body([.. shape.Compact ? [] : OfSite(shape), .. body]).End()
-            : SizedFill.AddTo(Shared(method, shape).Body([.. body]).End(), shape);
+        if (!shape.PerSite)
+        {
+            return SizedFill.AddTo(Shared(method, shape).Body([.. body]).End(), shape);
+        }
+
+        var own = SiteOwn(method, shape).Body([.. shape.Compact ? [] : OfSite(shape), .. body]).End();
+        return SizedFill.InTheInterceptors(shape) ? SizedFill.AddTo(own, shape) : own;
     }
 
     private static MethodBuilder<TypeBuilder<FileBuilder>> Shared(
