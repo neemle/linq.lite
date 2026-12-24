@@ -26,6 +26,7 @@ internal static class Commands
         new LayoutCommand(),
         new DockerBuildCommand(),
         new PackageRecordCommand(),
+        new TimeCompareCommand(),
     ];
 
     public static int Run(string[] args)
