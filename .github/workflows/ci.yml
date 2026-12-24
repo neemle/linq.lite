@@ -43,7 +43,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: 10.0.x
-      - run: scripts/use-sdk.sh 10.0.x
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk 10.0.x
       - run: scripts/style.sh
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- complexity
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- layout
@@ -62,7 +62,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - run: dotnet build LinqLite.slnx -warnaserror
   pack:
     needs: [build, channels]
@@ -79,7 +79,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - run: dotnet pack src/Package -c Release -warnaserror -o artifacts
       - run: scripts/check-package.sh artifacts/*.nupkg
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- package-record artifacts/*.nupkg
@@ -105,7 +105,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - run: dotnet build tests/Allocation -warnaserror
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard ${{ matrix.sdk }} tests/Allocation ${{ matrix.leg }} "$RUNNER_TEMP/shard"
       - if: ${{ !cancelled() }}
@@ -133,7 +133,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       # One compilation of the whole oracle program takes nearly all of the runner's 16 GB; swap is the headroom.
       - run: |
           set -euo pipefail
@@ -175,7 +175,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: test-*-${{ matrix.sdk }}-*
@@ -199,7 +199,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
@@ -233,7 +233,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-10.0.x
@@ -257,7 +257,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
@@ -288,7 +288,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
         with:
@@ -325,7 +325,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
@@ -361,7 +361,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
@@ -392,7 +392,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
         with:
@@ -427,7 +427,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
         with:
@@ -451,7 +451,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
         with:
@@ -486,7 +486,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: instr-${{ matrix.sdk }}-*
@@ -522,7 +522,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}

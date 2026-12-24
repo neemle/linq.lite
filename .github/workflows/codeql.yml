@@ -39,7 +39,7 @@ jobs:
       - if: matrix.language == 'csharp'
         name: Emit the interceptor code of this commit into emitted/
         run: |
-          scripts/use-sdk.sh 10.0.x
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk 10.0.x
           dotnet pack src/Package -c Release -warnaserror -o artifacts
           git clean -q -X -d -f src
           scripts/consumer.sh samples/Demo Demo on true "$RUNNER_TEMP/emit"
