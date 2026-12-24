@@ -65,7 +65,7 @@ internal static class InterfaceCall
             ? Cs.Id(declared.Name)
             : Reinterpreted(declared.Name, declared.TypeText, taken.TypeText);
 
-    private static CsExpression Reinterpreted(string name, string from, string to)
+    public static CsExpression Reinterpreted(string name, string from, string to)
     {
         var method = NodeFactory.TypeReference(Cs.Type(Unsafe)).Member("As");
         var typed = method with { TypeArguments = new Values<CsType>([TypeText.Parse(from), TypeText.Parse(to)]) };

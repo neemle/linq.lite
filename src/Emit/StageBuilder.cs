@@ -136,6 +136,11 @@ internal static class StageBuilder
 
     private static IEnumerable<CsStatement> First(ChainShape shape, string argument)
     {
+        if (shape.PerSite && shape.LeavesAtTheLink)
+        {
+            yield return ForeignList.Link(shape, 0, argument);
+        }
+
         if (!EmptyArray.InInterceptor(shape))
         {
             foreach (var statement in Entered(shape, argument))
@@ -331,10 +336,15 @@ internal static class StageBuilder
 
     public static CsStatement Store(ChainShape shape, CsExpression target, int stage, string argument)
     {
-        var value = shape.IsSequence(stage) ? NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument))
+        var value = !shape.IsDelegate(stage) && shape.NeedsCast(stage) ? Retyped(shape, stage, argument)
+            : shape.IsSequence(stage) ? NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument))
             : shape.NeedsCast(stage)
                 ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
                 : Cs.Id(argument);
         return Cs.Statement(Cs.Assign(target.Member(shape.Field(stage)), value));
     }
+
+    private static CsExpression Retyped(ChainShape shape, int stage, string argument) => shape.IsSequence(stage)
+        ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
+        : InterfaceCall.Reinterpreted(argument, shape.SignatureText(stage), shape.Plan.Stages[stage].ArgumentType);
 }

@@ -371,7 +371,7 @@ public sealed class ConcatUnitTests
     }
 
     [Fact]
-    public void AGenericSiteAndASubclassOperandAreRefusedAtTheConcatLink()
+    public void ASubclassOperandIsRefusedAtTheConcatLinkAndAGenericSiteIsIntercepted()
     {
         Parity.Intercepted(Sites);
 
@@ -380,10 +380,10 @@ public sealed class ConcatUnitTests
 
         Assert.Equal(
             [
-                "Concat.Count:LinkOutsideUnitTable:Concat",
+                "Concat.Count::",
                 "Concat.Count:LinkOutsideUnitTable:Concat",
                 "Concat.Sum::",
-                "Concat.ToList:LinkOutsideUnitTable:Concat",
+                "Concat.ToList::",
             ],
             chains.Order(StringComparer.Ordinal));
     }

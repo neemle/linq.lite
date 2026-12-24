@@ -191,7 +191,7 @@ public sealed class WrapperLinkTests
         AssertRefused(chain, text, link);
 
     [Fact]
-    public void AGenericSiteIsRefusedAtTheNewLink()
+    public void AGenericSiteIsRefusedAtTheLinkBehindTheNewOne()
     {
         const string Generic = "\nstatic class G\n{\n"
             + "    public static int Run<T>(T[] items, T item) => items.Append(item).Concat(items).Count();\n}\n";
@@ -199,7 +199,7 @@ public sealed class WrapperLinkTests
 
         var entry = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
 
-        Assert.Equal(("LinkOutsideUnitTable", "Append"), (entry.Reason, entry.Link));
+        Assert.Equal(("LinkOutsideUnitTable", "Concat"), (entry.Reason, entry.Link));
         Parity.Untouched(source);
     }
 

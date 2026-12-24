@@ -108,8 +108,9 @@ internal static class SkipForms
         private SkipForm Leaf(SkipPath path)
         {
             var state = path.State;
-            var answer = new UnitAnswer(state.Answer(Terminal)!.Value, state.Walk(Terminal));
-            var trailing = answer.Emission
+            var emission = state.Answer(Terminal) ?? TerminalEmission.FusedAggregateSeed;
+            var answer = new UnitAnswer(emission, state.Walk(Terminal));
+            var trailing = emission
                 is TerminalEmission.IteratorSelectLast or TerminalEmission.IteratorSelectLastOrDefault;
             var window = state.Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
             var place = trailing ? path.Place : -1;

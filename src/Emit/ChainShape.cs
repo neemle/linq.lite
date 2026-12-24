@@ -112,7 +112,8 @@ internal sealed class ChainShape
 
     public bool LeavesAtTheLink => WrapsTheRoot && (Plan.Root == RootKind.List || IsSequence(0));
 
-    public bool TakesReturned => LeavesIndexedLists || (Wraps && Plan.Stages.Length > 1);
+    public bool TakesReturned => LeavesIndexedLists || (Wraps && Plan.Stages.Length > 1)
+        || Upstream is { TakesReturned: true };
 
     public bool LeavesIndexedLists => Upstream?.LeavesIndexedLists ?? (Plan.Root == RootKind.List
         && Plan.Stages.Take(1).Any(stage => OperatorTraits.Indexed(stage.Operator)));
@@ -238,7 +239,9 @@ internal sealed class ChainShape
     public CsType Delegate(int stage) => TypeText.Parse(Plan.Stages[stage].ArgumentType);
 
     public CsType SignatureDelegate(int stage) =>
-        Signatures is null || Counted(stage) ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
+        Signatures is null || Counted(stage) ? Delegate(stage)
+        : IsDelegate(stage) ? TypeText.Parse(SignatureDelegateText(stage))
+        : TypeText.Parse(SignatureText(stage));
 
     public CsType SignatureArgument(int stage) =>
         IsSequence(stage) ? SignatureSequence(stage) : SignatureDelegate(stage);
@@ -313,7 +316,7 @@ internal sealed class ChainShape
         .Edge(Plan.Stages[stage].Operator);
 
     private UnitState? Folded(IEnumerable<OperatorKind> operators) =>
-        UnitTable.Walk(Start, operators, Plan.Terminal.Kind).State;
+        operators.Aggregate((UnitState?)Start, (state, op) => state?.Next(op));
 
     internal UnitState Start => Upstream is null
         ? UnitTable.Start(Plan.Root)

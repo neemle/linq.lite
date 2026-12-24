@@ -40,13 +40,14 @@ internal static class SteppedForm
             type = type.Field(Cs.Type("int"), Index + stage).Internal().Initialize(Cs.Literal(-1)).End();
         }
 
-        return type;
+        return SteppedParts.Fields(type, shape);
     }
 
     public static IEnumerable<CsStatement> Cleared(ChainShape shape, CsExpression chain) =>
     [
         .. SteppedCursor.All(shape).SelectMany(cursor => cursor.Cleared(chain)),
         .. Counted(shape).Select(stage => Cs.Statement(Cs.Assign(chain.Member(Index + stage), Cs.Literal(-1)))),
+        .. SteppedParts.Cleared(shape, chain),
     ];
 
     private static IEnumerable<int> Counted(ChainShape shape) => Enumerable.Range(0, shape.Plan.Stages.Length)
@@ -144,10 +145,13 @@ internal static class SteppedForm
     {
         var body = new List<CsStatement>();
         var current = FusedLoop.Stages(shape, false, body);
-        body.Add(Cs.Statement(Cs.Assign(Cs.Id(Value), Cs.Id(current))));
-        body.Add(Cs.Return(Cs.Literal(true)));
-        return SteppedCursor.Of(shape).Loop(shape, SkipTakeLoop.Left(shape), body);
+        body.AddRange(Handed(current));
+        var root = SteppedCursor.Of(shape).Loop(shape, SkipTakeLoop.Left(shape), body);
+        return shape.Wraps ? SteppedParts.Over(shape, root) : root;
     }
+
+    public static CsStatement[] Handed(string value) =>
+        [Cs.Statement(Cs.Assign(Cs.Id(Value), Cs.Id(value))), Cs.Return(Cs.Literal(true))];
 
     private static CsType Element(ChainShape shape) => TypeText.Parse(shape.SignatureText(shape.TerminalIndex));
 }

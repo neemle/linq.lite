@@ -42,5 +42,5 @@ public sealed class UnitState
 
     public TerminalEmission? Answer(TerminalKind terminal) => _rule.Answer(this, terminal)?.Emission;
 
-    public WalkForm Walk(TerminalKind terminal) => _rule.Answer(this, terminal)!.Value.Walk;
+    public WalkForm Walk(TerminalKind terminal) => _rule.Answer(this, terminal)?.Walk ?? OpaqueRule.Walk(this);
 }
