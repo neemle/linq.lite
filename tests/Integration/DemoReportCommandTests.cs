@@ -1,0 +1,119 @@
+using Neemle.LinqLite.Tools;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class DemoReportCommandTests
+{
+    private const string Source = """
+        class Scenarios
+        {
+            new("plain", () => values.Where(x => x > 1).Skip(1).Take(2).Append(3).Prepend(4).Count()),
+            new("counted", () => values.Count(x => x > 2) + Run(
+                values.Where(x => x > 1).Count(x => x > 2))),
+            new("summed", () => values.Sum(x => x)),
+            new("refused-distinct", () => values.Distinct().Count()),
+            new("folded", () => values.Aggregate(0, (a, x) => a + x)),
+        }
+        """;
+
+    private const string Expected = "plain: 1\ncounted: 1\nsummed: 6\nrefused-distinct: 2\nfolded: 3\n";
+
+    private static readonly (string Rule, string File, int Line)[] Seen =
+    [
+        ("LQL0001", "Scenarios.cs", 3), ("LQL0001", "Scenarios.cs", 5), ("LQL0001", "Scenarios.cs", 6),
+        ("LQL0002", "Scenarios.cs", 7), ("LQL0002", "Scenarios.cs", 7), ("LQL0001", "Scenarios.cs", 8),
+    ];
+
+    [Fact]
+    public void AReportThatAgreesWithTheScenariosPasses()
+    {
+        var (code, output, error) = Run(Source, Expected, Seen, [], 10);
+
+        Assert.Equal((0, ""), (code, error));
+        Assert.Equal(
+            "demo report: 6 chains, each reported as expected; 10 interceptors generated; "
+            + "every operator and terminal of the unit table has a scenario" + Environment.NewLine,
+            output);
+    }
+
+    [Fact]
+    public void AnInterceptedChainOfTheGeneratorOffBuildFails()
+    {
+        var (code, output, error) = Run(Source, Expected, Seen, [("LQL0001", "Scenarios.cs", 3)], 10);
+
+        Assert.Equal((1, ""), (code, output));
+        Assert.Contains("the generator-off build reports intercepted chains", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AChainThatIsNotReportedFailsAndNamesTheScenario()
+    {
+        var (code, _, error) = Run(Source, Expected, [.. Seen.Skip(1)], [], 10);
+
+        Assert.Equal(1, code);
+        Assert.Contains("plain (Scenarios.cs:3): 0 intercepted, 0 refused, expected 1 and 0", error);
+        Assert.Contains("5 chains reported, the scenarios have 6", error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(9)]
+    [InlineData(11)]
+    public void AnotherNumberOfInterceptorsFails(int made)
+    {
+        var (code, _, error) = Run(Source, Expected, Seen, [], made);
+
+        Assert.Equal(1, code);
+        Assert.Contains($"{made} InterceptsLocation attributes", error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(".Prepend(4)", ".Reverse()", "scenario line Scenarios.cs:3 has an unexpected call Reverse")]
+    [InlineData("\"refused-distinct\"", "\"distinct\"", "scenario distinct has a Distinct")]
+    [InlineData("new(\"folded\",", "new(\"renamed\",", "scenario folded is not in a source of samples/Demo")]
+    [InlineData(".Skip(1)", "", "Skip of the unit table occurs in no scenario")]
+    [InlineData(".Count(x => x > 2)", ".Count()", "CountPredicate of the unit table occurs in no scenario")]
+    [InlineData("new(\"folded\",", "also(\"folded\",", "list different scenarios")]
+    public void AScenarioThatBreaksARuleFails(string from, string to, string problem)
+    {
+        var source = Source.Replace(from, to, StringComparison.Ordinal);
+        var expected = from == "\"refused-distinct\""
+            ? Expected.Replace("refused-distinct", "distinct", StringComparison.Ordinal)
+            : Expected;
+
+        var (code, _, error) = Run(source, expected, Seen, [], 10);
+
+        Assert.Equal(1, code);
+        Assert.Contains(problem, error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMissingReportFailsAndOneArgumentIsAUsageError()
+    {
+        using var error = new StringWriter();
+        var command = new DemoReportCommand(TextWriter.Null, error);
+
+        Assert.Equal(2, command.Execute(["a"], ""));
+        Assert.Contains("usage: demo-report", error.ToString(), StringComparison.Ordinal);
+        Assert.Throws<ToolFailure>(() => command.Execute(["absent.sarif", "absent.sarif"], ""));
+    }
+
+    private static (int Code, string Output, string Error) Run(
+        string source,
+        string expected,
+        (string Rule, string File, int Line)[] on,
+        (string Rule, string File, int Line)[] off,
+        int interceptors)
+    {
+        var root = DemoReportFixture.Root(source, expected);
+        DemoReportFixture.Write(root, "on/report.sarif", DemoReportFixture.Sarif(on));
+        DemoReportFixture.Write(root, "off/report.sarif", DemoReportFixture.Sarif(off));
+        DemoReportFixture.Write(
+            root, "on/gen/g/a.cs", string.Concat(Enumerable.Repeat("[InterceptsLocation(1)]", interceptors)));
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var code = new DemoReportCommand(output, error).Execute(
+            [Path.Join(root, "on", "report.sarif"), Path.Join(root, "off", "report.sarif")], root);
+        return (code, output.ToString(), error.ToString());
+    }
+}

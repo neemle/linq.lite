@@ -36,6 +36,7 @@ internal static class Commands
         new StyleCommand(),
         new LintCommand(),
         new ConsumerCommand(),
+        new DemoReportCommand(),
     ];
 
     public static int Run(string[] args)
