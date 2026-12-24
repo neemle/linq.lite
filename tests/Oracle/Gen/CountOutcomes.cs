@@ -2,7 +2,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
-// The counts of a chain are swept inside one row, so one row takes several outcomes.
+// Counts are swept inside one row, so it takes several outcomes; sweep lambdas keep the class, no count follows Where.
 internal static class CountOutcomes
 {
     public static IEnumerable<bool> Possible(UnitState start, IReadOnlyList<OperatorKind> path)
@@ -43,8 +43,6 @@ internal static class CountOutcomes
         var slot = 0;
         foreach (var op in chain.Operators)
         {
-            // A lambda of the sweep changes values, not the class or the length that a later count is tested on; no
-            // chain the table accepts has a count after a Where.
             current = op == OperatorKind.Select ? current.Select(value => value)
                 : op == OperatorKind.Where ? current.Where(_ => true)
                 : op == OperatorKind.Skip ? current.Skip(counts[slot++])

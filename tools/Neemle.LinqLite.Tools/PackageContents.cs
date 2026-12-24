@@ -92,8 +92,9 @@ internal static class PackageContents
         var line = notice.Skip(at + 1)
             .SkipWhile(text => text.StartsWith(ProjectPrefix, StringComparison.Ordinal))
             .FirstOrDefault();
-        return line is not null && line.StartsWith(LicencePrefix, StringComparison.Ordinal)
+        var value = line?.StartsWith(LicencePrefix, StringComparison.Ordinal) == true
             ? line[LicencePrefix.Length..]
             : null;
+        return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 }
