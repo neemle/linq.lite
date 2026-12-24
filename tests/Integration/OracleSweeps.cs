@@ -8,6 +8,8 @@ internal static class OracleSweeps
 {
     private const string Concat = nameof(OperatorKind.Concat);
 
+    private const int NullOperand = 3;
+
     public static IReadOnlyList<OracleSweep> Of(string record)
     {
         var fields = record.Split('\t');
@@ -29,7 +31,7 @@ internal static class OracleSweeps
     }
 
     // For each run of a counted row, the elements that its Skip, Take, Append, Prepend and Concat leave; Select keeps
-    // their number. A null operand leaves none.
+    // their number. A null operand raises at its Concat, so it leaves none to that link and to every later one.
     public static IReadOnlyList<int> Left(string id, int runs)
     {
         var counted = Links(id.Split('.')).Where(ArgumentSlots.Holds).ToList();
@@ -79,7 +81,6 @@ internal static class OracleSweeps
 
     private static IEnumerable<int> Joined(IEnumerable<int> elements, int length, int operand) => operand switch
     {
-        3 => [],
         4 => elements.Concat(Enumerable.Repeat(0, length)),
         _ => elements.Concat(Enumerable.Repeat(0, operand == 2 ? 3 : operand)),
     };
@@ -91,6 +92,12 @@ internal static class OracleSweeps
         List<int> sizes = [length];
         for (var link = 0; link < counted.Count; link++)
         {
+            if (counted[link] == OperatorKind.Concat && counts[link] == NullOperand)
+            {
+                sizes.AddRange(Enumerable.Repeat(0, counted.Count - link));
+                break;
+            }
+
             elements = counted[link] switch
             {
                 OperatorKind.Skip => elements.Skip(counts[link]),

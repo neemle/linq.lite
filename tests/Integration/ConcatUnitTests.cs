@@ -152,6 +152,24 @@ public sealed class ConcatUnitTests
         T.Write(() => swing.Concat(back).Sum());
         T.Write(() => swing.Concat(high).Sum());
 
+        // Over an empty array System.Linq sums the other operand by vectors, which overflows on other inputs.
+        var sumsByVectors = new int[32];
+        sumsByVectors[1] = int.MaxValue;
+        sumsByVectors[2] = 1;
+        sumsByVectors[8] = -5;
+        var sumsOneByOne = new int[32];
+        sumsOneByOne[0] = int.MaxValue;
+        sumsOneByOne[1] = -5;
+        sumsOneByOne[8] = 1;
+        foreach (var big in new[] { sumsByVectors, sumsOneByOne })
+        {
+            var bigList = new List<int>(big);
+            T.Write(() => Array.Empty<int>().Concat(big).Sum());
+            T.Write(() => big.Concat(Array.Empty<int>()).Sum());
+            T.Write(() => Array.Empty<int>().Concat(bigList).Sum());
+            T.Write(() => bigList.Concat(Array.Empty<int>()).Sum());
+        }
+
         sealed class Box(int number)
         {
             public override string ToString() => "Box" + number;
@@ -414,6 +432,9 @@ public sealed class ConcatUnitTests
         Assert.Equal(tests, intercepted.Body!.ToString().Split("GetType()").Length - 1);
         var first = body.FindIndex(text => text.Contains("\"first\"", StringComparison.Ordinal));
         var second = body.FindIndex(text => text.Contains("\"second\"", StringComparison.Ordinal));
+        Assert.Equal(
+            new[] { root, operand }.Count(kind => kind == RootKind.Array),
+            intercepted.Body!.ToString().Split(".Length == 0").Length - 1);
         var taken = body.FindIndex(text => text.Contains("chain =", StringComparison.Ordinal));
         Assert.True(first >= 0 && first < second && second < taken, shared.Body.ToString());
         var stored = Assert.Single(shared.Body.DescendantNodes().OfType<AssignmentExpressionSyntax>(),

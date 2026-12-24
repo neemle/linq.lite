@@ -77,8 +77,8 @@ internal sealed class ChainShape
 
     public bool Wraps => Plan.Stages.Any(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
 
-    public bool LeavesForeignLists =>
-        Wraps && (Plan.Root == RootKind.List || Plan.Stages.Any(stage => stage.OperandRoot == RootKind.List));
+    public bool LeavesAtTheLink => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Sequence)
+        || (Wraps && Plan.Root == RootKind.List);
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 

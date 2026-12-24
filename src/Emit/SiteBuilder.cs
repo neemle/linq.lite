@@ -100,7 +100,7 @@ internal static class SiteBuilder
         ChainShape shape,
         int stage,
         string argument,
-        Func<CsExpression, CsExpression> shared) => shape.LeavesForeignLists
+        Func<CsExpression, CsExpression> shared) => shape.LeavesAtTheLink
         ?
         [
             ForeignList.Link(shape, stage, argument),
@@ -158,7 +158,7 @@ internal static class SiteBuilder
         ]).End();
     }
 
-    private static IEnumerable<CsStatement> NoCarrier(ChainShape shape) => shape.LeavesForeignLists
+    private static IEnumerable<CsStatement> NoCarrier(ChainShape shape) => shape.LeavesAtTheLink
         ? [Cs.Return(ForeignList.Terminal(shape, Cs.Id("source")))]
         : EmptyArray.Absent(shape);
 

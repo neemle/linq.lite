@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A List<T> subclass may re-implement what System.Linq reads: Count asks its ICollection<T>, others stay on Linq.
+// System.Linq reads a List<T> subclass or an empty array operand of Concat otherwise: such a chain leaves here.
 internal static class ForeignList
 {
     private const string Enumerable = "global::System.Linq.Enumerable";
@@ -27,12 +27,34 @@ internal static class ForeignList
             tests.Add(Foreign(other, shape.Delegate(stage)));
         }
 
+        if (shape.IsSequence(stage))
+        {
+            tests.AddRange(EmptyOperands(shape, stage, source, other));
+        }
+
         var passed = shape.IsSequence(stage)
             ? [NodeFactory.NullForgiving(source), NodeFactory.NullForgiving(other)]
             : new CsExpression[] { source, other };
         var handed = Counts(shape) ? source : Linq(shape.Plan.Stages[stage].Operator.ToString()).Call(passed);
         var foreign = tests.Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one));
         return Cs.If(foreign, Cs.Body(Cs.Return(handed)));
+    }
+
+    private static IEnumerable<CsExpression> EmptyOperands(
+        ChainShape shape,
+        int stage,
+        CsExpression first,
+        CsExpression second)
+    {
+        if (shape.Plan.Root == RootKind.Array)
+        {
+            yield return Empty(first, shape.Root);
+        }
+
+        if (shape.Plan.Stages[stage].OperandRoot == RootKind.Array)
+        {
+            yield return Empty(second, shape.Delegate(stage));
+        }
     }
 
     public static CsExpression Terminal(ChainShape shape, CsExpression source)
@@ -52,6 +74,11 @@ internal static class ForeignList
 
     public static CsExpression Linq(string method) =>
         NodeFactory.TypeReference(Cs.Type(Enumerable)).Member(method);
+
+    private static CsExpression Empty(CsExpression value, CsType array) => Cs.Binary(
+        CsOperator.AndAlso,
+        Cs.Binary(CsOperator.NotEqual, value, Cs.Literal(null)),
+        Cs.Binary(CsOperator.Equal, NodeFactory.Cast(array, value).Member("Length"), Cs.Literal(0)));
 
     private static CsExpression Foreign(CsExpression value, CsType exact) => Cs.Binary(
         CsOperator.AndAlso,
