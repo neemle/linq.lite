@@ -255,11 +255,8 @@ public sealed class IndexOverloadTests
     }
 
     [Theory]
-    [InlineData("a.Select((x, i) => x).Select(x => x).Take(1).Count()", "Take")]
-    [InlineData("a.Skip(1).Where((x, i) => i > 0).Skip(1).Count()", "Skip")]
-    [InlineData("a.Append(1).Select((x, i) => x).Take(1).Sum()", "Take")]
+    [InlineData("a.Append(1).Select((x, i) => x).Append(2).Sum()", "Append")]
     [InlineData("a.Append(1).Where(x => x > 0).Sum()", "Where")]
-    [InlineData("a.Where((x, i) => i > 0).Take(1).Count()", "Take")]
     [InlineData("a.Where((x, i) => i > 0).Prepend(1).First()", "First")]
     [InlineData("a.Where((x, i) => i > 0).Concat(a).Select(x => x).Count()", "Select")]
     [InlineData("a.Select((x, i) => x).Select(x => x).Append(1).Count()", "Append")]

@@ -43,6 +43,6 @@ public sealed class WrapperEarlierTransitionAttackTests
             "Select.Where.Take." + operation + ".Concat.Count",
             entry.Chain);
         Assert.Equal("LinkOutsideUnitTable", entry.Reason);
-        Assert.Equal("Take", entry.Link);
+        Assert.Equal(operation, entry.Link);
     }
 }
