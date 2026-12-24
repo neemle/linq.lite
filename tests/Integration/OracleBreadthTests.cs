@@ -63,6 +63,15 @@ public sealed class OracleBreadthTests
         .TakeWhile(link => link != "Where")
         .Any(link => Counted.Contains(link) || Wrapping.Contains(link));
 
+    // A branch names a link by its method, so an index form reads there as Where or Select and the text of a branch
+    // cannot say which form it is about: each refusal at a Where link is judged on the shape that makes it. A chain
+    // without an index form has its count or wrapper before its first Where, one with it before the refused link.
+    private static bool IsRefusedForACountOrWrapper(Shape shape, Site site) =>
+        shape.Operators.Any(OperatorTraits.Indexed)
+            ? shape.Operators.Take(shape.Fold.FailingLink)
+                .Any(op => Counted.Contains(op.ToString()) || Wrapping.Contains(op.ToString()))
+            : HasCountOrWrapperBeforeWhere(site.Text);
+
     // A count after a Where is held over the where classes only, so none when a count already stands under the Where.
     private static bool HasCountAroundWhere(string chain) => chain.Split('.')
         .SkipWhile(link => !Counted.Contains(link))
@@ -211,11 +220,16 @@ public sealed class OracleBreadthTests
     public void TheRequiredBranchesNameTheRefusalOfEveryBareTerminalAndNoneOfAnyChainOfWhereAndSelect()
     {
         var required = Coverage.Required();
+        var atWhere = OracleSet.Default.Families.SelectMany(selection => selection.Shapes)
+            .SelectMany(shape => shape.Sites.Where(site => site.Link == "Where").Select(site => (shape, site)))
+            .ToList();
 
-        Assert.All(
+        Assert.NotEmpty(atWhere);
+        Assert.All(atWhere, pair => Assert.True(IsRefusedForACountOrWrapper(pair.shape, pair.site), pair.shape.Key));
+        Assert.Equal(
+            atWhere.Select(pair => Branches.Refused(pair.site)).Distinct().Order(StringComparer.Ordinal),
             required.Where(branch => branch.StartsWith("refused chain ", StringComparison.Ordinal)
-                && branch.EndsWith("at link Where", StringComparison.Ordinal)),
-            branch => Assert.True(HasCountOrWrapperBeforeWhere(branch.Split(' ')[2]), branch));
+                && branch.EndsWith("at link Where", StringComparison.Ordinal)));
         Assert.Contains("refused chain Sum of the Array root: LinkOutsideUnitTable at link Sum", required);
         Assert.Contains("null argument of Select at link 3 of a chain over the List root", required);
     }

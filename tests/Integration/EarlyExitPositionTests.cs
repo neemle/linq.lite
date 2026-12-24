@@ -65,10 +65,10 @@ public sealed class EarlyExitPositionTests
         .Where(WrapperShapes.Adds)
         .Any(op => record.Id.Split('.')[2..^2].Any(link => link.StartsWith(op.ToString(), StringComparison.Ordinal)));
 
-    // An item before a Where or a Select is an element the lambda sees over an empty source too.
+    // An item before a Where or a Select, in either form, is an element the lambda sees over an empty source too.
     private static bool HandsAnItemToALambda(Record record) => record.Id.Split('.')
         .SkipWhile(link => link is not ("Append" or "Prepend"))
-        .Any(link => link is "Where" or "Select");
+        .Any(link => link is "Where" or "Select" or "WhereIndexed" or "SelectIndexed");
 
     private static string[] OverNothing(Record record)
     {
