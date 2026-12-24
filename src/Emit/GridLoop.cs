@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
@@ -28,12 +29,19 @@ internal static class GridLoop
     {
         var array = Cs.Id(shape.Accumulator);
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
-        var stored = Cs.Assign(NodeFactory.Index(array, Arithmetic.Taken(Cs.Id(Next))), Cs.Id(FusedLoop.Item));
+        var slot = NodeFactory.Index(array, Arithmetic.Taken(Cs.Id(Next)));
+        // System.Linq answers a mapped grid without cells with the shared empty array, a bare one with a new array.
+        CsStatement[] none = shape.Stages == 0
+            ? []
+            : [Cs.If(
+                Cs.Binary(CsOperator.Equal, Length(), Cs.Literal(0)),
+                Cs.Body([.. exit.Answer(EmptyArray.Of(shape.ReadElement))]))];
         return
         [
-            Cs.Local(type, shape.Accumulator, NodeFactory.NewArray(shape.Element(0), Length())),
+            .. none,
+            Cs.Local(type, shape.Accumulator, NodeFactory.NewArray(shape.ReadElement, Length())),
             Cs.Var(Next, Cs.Literal(0)),
-            .. FusedLoop.Over(shape, [Cs.Statement(stored)]),
+            .. Filled(shape, value => Cs.Assign(slot, value)),
             .. exit.Answer(array),
         ];
     }
@@ -45,9 +53,17 @@ internal static class GridLoop
         return
         [
             Cs.Local(type, shape.Accumulator, NodeFactory.New(type, Length())),
-            .. FusedLoop.Over(shape, [Cs.Statement(list.Member("Add").Call(Cs.Id(FusedLoop.Item)))]),
+            .. Filled(shape, value => list.Member("Add").Call(value)),
             .. exit.Answer(list),
         ];
+    }
+
+    private static IEnumerable<CsStatement> Filled(ChainShape shape, Func<CsExpression, CsExpression> store)
+    {
+        var body = new List<CsStatement>();
+        var last = FusedLoop.Stages(shape, false, body);
+        body.Add(Cs.Statement(store(Cs.Id(last))));
+        return FusedLoop.Over(shape, body);
     }
 
     private static CsExpression Length() => Cs.Id(ChainShape.ItemsName).Member("Length");
@@ -65,7 +81,7 @@ internal static class GridLoop
         return [Cs.If(found, Cs.Body([.. body]))];
     }
 
-    private static CsExpression Span(SourceCall opening)
+    public static CsExpression Span(SourceCall opening)
     {
         var marshal = NodeFactory.TypeReference(Cs.Type("global::System.Runtime.InteropServices.MemoryMarshal"));
         var data = marshal.Member("GetArrayDataReference").Call(Cs.Id(ChainShape.ItemsName));
