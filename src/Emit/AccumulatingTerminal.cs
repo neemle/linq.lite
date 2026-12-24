@@ -7,11 +7,11 @@ namespace LinqLite.Emit;
 internal static class AccumulatingTerminal
 {
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
-        shape.Plan.Terminal.Kind == TerminalKind.Count && shape.OnlyMaps
+        shape.Plan.Terminal.Kind == TerminalKind.Count && shape.OnlyMaps && shape.Plan.Root != RootKind.Collection
             ? Mapped(shape, exit)
             : Parts(shape, exit).Fused(shape, Counts(shape), link => Whole(shape, link));
 
-    // System.Linq calls the selectors and answers the length it read before the first one.
+    // System.Linq calls the selectors and answers the length it read before the first one; over a sequence it counts.
     private static IEnumerable<CsStatement> Mapped(ChainShape shape, TerminalExit exit)
     {
         var body = new List<CsStatement>();
