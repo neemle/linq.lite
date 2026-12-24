@@ -33,6 +33,8 @@ internal static class Commands
         new UnitsTableCommand(),
         new PruneRunsCommand(),
         new CheckWorkflowCommand(),
+        new StyleCommand(),
+        new LintCommand(),
     ];
 
     public static int Run(string[] args)
