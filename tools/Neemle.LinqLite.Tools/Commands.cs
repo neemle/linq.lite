@@ -38,6 +38,7 @@ internal static class Commands
         new ConsumerCommand(),
         new DemoReportCommand(),
         new DemoJitCommand(),
+        new OracleCommand(),
     ];
 
     public static int Run(string[] args)

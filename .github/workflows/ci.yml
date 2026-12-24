@@ -265,7 +265,7 @@ jobs:
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: scripts/oracle.sh ${{ matrix.shard }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle ${{ matrix.shard }}
         env:
           ORACLE_OUT: ${{ runner.temp }}/oracle
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack oracle-jit on ${{ matrix.sdk }} "$RUNNER_TEMP/oracle" "$RUNNER_TEMP/oracle-art"
