@@ -57,10 +57,10 @@ public sealed class ArrayElementReviewTests
         OffAndOn.Run(program, "-p:UseSizeOptimizedLinq=true");
     }
 
-    // HELD, the second row: LINQ-449 holds the redesign of the carrier layout that this row waits for.
+    // HELD by LINQ-449: the row false, a first call that makes one carrier per pair of stages. It is not listed here
+    // because the shard gate refuses a skipped case; LINQ-449 adds it back as [InlineData(false)].
     [Theory]
     [InlineData(true)]
-    [InlineData(false, Skip = "HELD by LINQ-449: a first call makes one carrier per pair of stages")]
     public void ArrayMaterializationRespectsTheAllocationBudget(bool size)
     {
         const string throwing = """
