@@ -4,10 +4,13 @@ namespace LinqLite.Emit;
 
 internal static class AccumulatorTypes
 {
-    public static bool AreClosed(ChainPlan plan) => plan.Terminal.Arguments
+    public static bool AreClosed(ChainPlan plan) => !AreFree(plan.Terminal.Kind) || plan.Terminal.Arguments
         .Take(1)
         .Select(argument => argument.TypeText)
         .Append(plan.Terminal.ResultType)
         .SelectMany(TypeText.Names)
         .All(name => plan.TypeParameters.All(parameter => parameter.Name != name));
+
+    private static bool AreFree(TerminalKind kind) =>
+        FormSignatures.Of(TerminalForms.Argument(kind)).TypeParameters.Count > 0;
 }

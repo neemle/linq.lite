@@ -195,9 +195,11 @@ internal static class SiteBuilder
 
     public static CsAttribute Inlined() => Impl("AggressiveInlining");
 
-    public static CsAttribute Impl(string option) => Cs.Attribute(
+    public static CsAttribute Impl(params string[] options) => Cs.Attribute(
         Cs.Type(CompilerServices + "MethodImplAttribute"),
-        Cs.Arg(NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option)));
+        Cs.Arg(options
+            .Select(option => NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option))
+            .Aggregate((all, one) => Cs.Binary(CsOperator.BitwiseOr, all, one))));
 
     private static CsExpression Slot(ChainShape shape, int site, string accessor) =>
         NodeFactory.Ref(SlotCall(shape, site, accessor));

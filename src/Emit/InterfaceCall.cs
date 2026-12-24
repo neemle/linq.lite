@@ -13,6 +13,12 @@ internal static class InterfaceCall
 
     private const string Unsafe = "global::System.Runtime.CompilerServices.Unsafe";
 
+    // Compiled optimised from its first call, an interceptor that ends in the carrier's call jumps there.
+    public static CsAttribute Compiled(ChainShape shape) =>
+        shape.Plan.Optimized && shape.Declared is null && TerminalForms.OwnFrame(shape.Plan.Terminal.Kind)
+            ? SiteBuilder.Impl("AggressiveInlining", "AggressiveOptimization")
+            : SiteBuilder.Inlined();
+
     public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression source)
     {
         var type = TerminalInterface.Type(shape);

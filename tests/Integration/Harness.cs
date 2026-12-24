@@ -23,6 +23,9 @@ public static class Harness
     public static HarnessResult Run(string source, IReadOnlyDictionary<string, string>? buildProperties = null) =>
         Run([source], buildProperties);
 
+    public static HarnessResult Run(string source, OptimizationLevel level) =>
+        Execute([source], null, withReport: false, level: level).Result;
+
     public static HarnessResult Run(IReadOnlyList<string> sources,
         IReadOnlyDictionary<string, string>? buildProperties = null) =>
         Execute(sources, buildProperties, withReport: false).Result;
@@ -35,6 +38,25 @@ public static class Harness
 
     public static GeneratedRun Generate(IReadOnlyList<string> sources, string root = "") =>
         Generate(Compile(sources, ParseOptions(Properties(null)), root));
+
+    public static GeneratedRun Generate(string source, OptimizationLevel level) =>
+        Generate(At(Compile([source], ParseOptions(Properties(null))), level));
+
+    public static ImmutableArray<GeneratorRunResult> Levels(string source, params OptimizationLevel[] levels)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties);
+        var compilation = Compile([source], parseOptions);
+        GeneratorDriver driver = Driver(properties, parseOptions, trackSteps: true);
+        var results = ImmutableArray.CreateBuilder<GeneratorRunResult>();
+        foreach (var level in levels)
+        {
+            driver = driver.RunGenerators(At(compilation, level));
+            results.Add(driver.GetRunResult().Results[0]);
+        }
+
+        return results.ToImmutable();
+    }
 
     public static GeneratedRun Generate(SyntaxTree tree) => Generate(Compile([tree]));
 
@@ -176,10 +198,11 @@ public static class Harness
     }
 
     private static ReportRun Execute(IReadOnlyList<string> sources,
-        IReadOnlyDictionary<string, string>? buildProperties, bool withReport, bool keepOutput = true)
+        IReadOnlyDictionary<string, string>? buildProperties, bool withReport, bool keepOutput = true,
+        OptimizationLevel level = OptimizationLevel.Debug)
     {
         using var image = new MemoryStream();
-        var (emitted, report) = EmitGenerated(sources, buildProperties, withReport, image);
+        var (emitted, report) = EmitGenerated(sources, buildProperties, withReport, image, level);
         return new ReportRun(Ran(emitted, image, keepOutput), report);
     }
 
@@ -188,11 +211,11 @@ public static class Harness
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static ((bool Success, HarnessResult Result), ImmutableArray<Diagnostic>) EmitGenerated(
         IReadOnlyList<string> sources, IReadOnlyDictionary<string, string>? buildProperties, bool withReport,
-        MemoryStream image)
+        MemoryStream image, OptimizationLevel level)
     {
         var properties = Properties(buildProperties);
         var parseOptions = ParseOptions(properties);
-        var compilation = Compile(sources, parseOptions);
+        var compilation = At(Compile(sources, parseOptions), level);
         var driver = Driver(properties, parseOptions, withReport).RunGeneratorsAndUpdateCompilation(compilation,
             out var output, out var driverDiagnostics);
         var report = driverDiagnostics.Where(IsReport).ToImmutableArray();
@@ -220,6 +243,9 @@ public static class Harness
         return enabled ? parseOptions.WithFeatures([new("InterceptorsNamespaces", Emitter.GeneratedNamespace)])
             : parseOptions;
     }
+
+    private static CSharpCompilation At(CSharpCompilation compilation, OptimizationLevel level) =>
+        compilation.WithOptions(compilation.Options.WithOptimizationLevel(level));
 
     private static CSharpCompilation Compile(
         IReadOnlyList<string> sources, CSharpParseOptions options, string root = "") =>

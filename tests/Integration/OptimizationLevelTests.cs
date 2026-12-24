@@ -1,0 +1,119 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class OptimizationLevelTests
+{
+    private const string Both =
+        "global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining"
+        + " | global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization";
+
+    private static readonly OptimizationLevel[] All = [OptimizationLevel.Debug, OptimizationLevel.Release];
+
+    [Theory]
+    [InlineData("T", "a.Select(f).Count(p)")]
+    [InlineData("T", "a.Where(p).Select(f).Any(p)")]
+    [InlineData("T", "a.Select(f).Where(p).All(p)")]
+    [InlineData("T", "a.Select(f).Aggregate(g)!")]
+    public void AnInterceptorThatEndsInTheCarriersCallIsCompiledOptimizedAndHoldsNoLoop(string open, string chain)
+    {
+        var terminal = Terminal(Text(open, chain, OptimizationLevel.Release));
+        var last = Assert.IsType<ReturnStatementSyntax>(terminal.Body!.Statements[^1]);
+
+        Assert.Contains(Both, terminal.AttributeLists.ToString(), StringComparison.Ordinal);
+        Assert.IsType<InvocationExpressionSyntax>(last.Expression);
+        Assert.DoesNotContain(terminal.DescendantNodes(), Loops);
+        var stepped = Terminal(Text(open, chain, OptimizationLevel.Debug));
+        Assert.DoesNotContain("AggressiveOptimization", stepped.AttributeLists.ToString(), StringComparison.Ordinal);
+        Assert.Contains(stepped.DescendantNodes(), Loops);
+    }
+
+    [Theory]
+    [InlineData("T", "a.Select(f).Aggregate(1L, (t, x) => t + 1)")]
+    [InlineData("T", "a.Select(f).Aggregate(1L, (t, x) => t + 1, t => t)")]
+    public void AClosedAccumulatorIsSteppedOnlyWithoutOptimization(string open, string chain)
+    {
+        var stepped = Text(open, chain, OptimizationLevel.Debug);
+        var fused = Text(open, chain, OptimizationLevel.Release);
+
+        Assert.Contains("IStepped<", stepped, StringComparison.Ordinal);
+        Assert.Contains("IFused", fused, StringComparison.Ordinal);
+        Assert.DoesNotContain("AggressiveOptimization", fused, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("int", "a.Where(p).Count(p)")]
+    [InlineData("int", "a.Select(f).Aggregate(g)")]
+    [InlineData("T", "a.Where(p).Count(p)")]
+    [InlineData("T", "a.Select(f).Count()")]
+    [InlineData("T", "a.Select(f).First(p)!")]
+    [InlineData("T", "a.Select(f).ToArray().Length")]
+    [InlineData("T", "a.Select(f).Aggregate(a[0], (t, x) => t)!")]
+    public void EveryOtherSiteHasOneTextAtBothLevels(string open, string chain)
+    {
+        Assert.Equal(Text(open, chain, OptimizationLevel.Debug), Text(open, chain, OptimizationLevel.Release));
+    }
+
+    [Theory]
+    [InlineData("T", "a.Select(f).Count(p)")]
+    [InlineData("T", "a.Select(f).Aggregate(1L, (t, x) => t + 1)")]
+    [InlineData("int", "a.Where(p).Count(p)")]
+    public void OneLevelGivesOneTextEveryTime(string open, string chain)
+    {
+        Assert.All(All, level => Assert.Equal(Text(open, chain, level), Text(open, chain, level)));
+    }
+
+    [Fact]
+    public void AnotherLevelWritesTheDocumentAgainAndTheFirstLevelGivesTheFirstTextBack()
+    {
+        var runs = Harness.Levels(
+            Program("T", "a.Select(f).Count(p)"),
+            OptimizationLevel.Debug,
+            OptimizationLevel.Release,
+            OptimizationLevel.Debug);
+
+        var texts = runs.Select(run => Assert.Single(run.GeneratedSources).SourceText.ToString()).ToArray();
+        Assert.NotEqual(texts[0], texts[1]);
+        Assert.Equal(texts[0], texts[2]);
+        Assert.Single(runs.Select(run => run.GeneratedSources[0].HintName).Distinct());
+    }
+
+    private static string Text(string open, string chain, OptimizationLevel level)
+    {
+        var run = Harness.Generate(Program(open, chain), level);
+
+        Assert.DoesNotContain(
+            run.Output.GetDiagnostics(TestContext.Current.CancellationToken),
+            one => one.Severity == DiagnosticSeverity.Error);
+        return Assert.Single(run.Sources);
+    }
+
+    private static string Program(string open, string chain) => $$"""
+        using System;
+        using System.Linq;
+
+        Console.WriteLine(G.Run(new[] { 1, 2, 3 }, x => x, x => x > 1, (t, x) => t + x));
+
+        static class G
+        {
+            public static object Run{{(open == "T" ? "<T>" : string.Empty)}}(
+                {{open}}[] a,
+                Func<{{open}}, {{open}}> f,
+                Func<{{open}}, bool> p,
+                Func<{{open}}, {{open}}, {{open}}> g) =>
+                {{chain}};
+        }
+        """;
+
+    private static MethodDeclarationSyntax Terminal(string text) =>
+        CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot()
+            .DescendantNodes().OfType<MethodDeclarationSyntax>()
+            .Last(method => method.AttributeLists.ToString()
+                .Contains("InterceptsLocation(", StringComparison.Ordinal));
+
+    private static bool Loops(SyntaxNode node) =>
+        node is ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax;
+}
