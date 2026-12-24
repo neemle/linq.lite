@@ -127,9 +127,14 @@ internal static class GenericLayout
 
     private static Terminal Closed(Terminal positional, Terminal bound, string last) => positional with
     {
-        ResultType = TerminalForms.Result(bound.Kind) == ResultForm.Selected
-            ? bound.Arguments[0].TypeText
-            : bound.ResultType,
+        ResultType = TerminalForms.Result(bound.Kind) switch
+        {
+            ResultForm.Selected => bound.Arguments[0].TypeText,
+
+            // MinBy and MaxBy answer an element, which the interface is generic over.
+            ResultForm.ElementOrDefault => positional.ResultType,
+            _ => bound.ResultType,
+        },
         Arguments = Arguments(positional, last, Reductions.Accumulated(bound), bound.ResultType),
     };
 

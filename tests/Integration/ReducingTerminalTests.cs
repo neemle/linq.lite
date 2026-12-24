@@ -27,7 +27,6 @@ public sealed class ReducingTerminalTests
             using System.Linq;
 
             var v = new[] { 3, 1, 2 };
-            var names = v.Select(x => new { Name = "n" + x, Size = x });
             Console.WriteLine(v.Select(x => new { x }).LongCount());
             Console.WriteLine(v.Select(x => new { x }).Sum(y => (long)y.x));
             Console.WriteLine(v.Select(x => new { x }).Average(y => y.x));
