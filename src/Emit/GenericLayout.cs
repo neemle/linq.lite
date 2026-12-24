@@ -46,13 +46,19 @@ internal static class GenericLayout
             TypeParameters = [.. signatures.Distinct().Select(name => new TypeParameter(name))],
         };
         var first = stages.FindIndex(stage => OperatorTraits.Maps(stage.Operator));
-        if (first < 0)
+        return Formed(plan, new PartSpec(positional, signatures, first, upstream, pulled));
+    }
+
+    private static ChainShape Formed(ChainPlan plan, PartSpec part)
+    {
+        if (part.First < 0)
         {
-            return WhereOnly(positional, signatures);
+            return WhereOnly(part.Plan, part.Signatures);
         }
 
-        var part = new PartSpec(positional, signatures, first, upstream, pulled);
-        return upstream is null && !pulled && NamesTheCarrier(plan) ? Named(plan, part) : Selected(part, plan);
+        return part.Upstream is null && !part.Pulled && NamesTheCarrier(plan)
+            ? Named(plan, part)
+            : Selected(part, plan);
     }
 
     private static bool Carries(ChainPlan plan) => plan.TypeParameters.Any(parameter => parameter.Carried);
@@ -127,7 +133,7 @@ internal static class GenericLayout
         Arguments = Arguments(positional, last, bound.Arguments[0].TypeText, bound.ResultType),
     };
 
-    private static ChainShape WhereOnly(ChainPlan plan, List<string> signatures) => ObjectLayout.Of(
+    private static ChainShape WhereOnly(ChainPlan plan, IReadOnlyList<string> signatures) => ObjectLayout.Of(
         plan,
         new ObjectSpec("Carrier", [Parameter(0)], signatures, false, plan.Stages.Length, [Parameter(0)]));
 
