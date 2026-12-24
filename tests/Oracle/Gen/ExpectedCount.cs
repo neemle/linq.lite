@@ -4,7 +4,11 @@ namespace LinqLite.Oracle;
 
 internal static class ExpectedCount
 {
-    private static int Table => Enum.GetValues<RootKind>().Sum(root => StatePaths.Rows(root).Sum(Cells));
+    private static int Table => Enum.GetValues<RootKind>().Sum(root =>
+    {
+        var paths = StatePaths.From(UnitTable.Start(root));
+        return StatePaths.Rows(root).Sum(state => Cells(state, paths[state]));
+    });
 
     public static int From(OracleSet set) =>
         (Table * set.Corpus.Count)
@@ -17,10 +21,13 @@ internal static class ExpectedCount
     private static int Rows(OracleSet set, FamilySelection selection) =>
         ChainGroups.Rowed(selection.Family) ? 1 : set.Corpus.Count(selection.Applies);
 
-    // A Concat link runs once per root kind of its operand, as does every terminal over the state it leads to.
-    private static int Cells(UnitState state) =>
-        Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null)
-            .Sum(op => op == OperatorKind.Concat ? Enum.GetValues<RootKind>().Length : 1)
-        + (Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null)
-            * (state.Kind == UnitKind.Concat2 ? Enum.GetValues<RootKind>().Length : 1));
+    // A chain with a Concat link runs once per root kind of its first operand.
+    private static int Cells(UnitState state, IReadOnlyList<OperatorKind> path)
+    {
+        var kinds = Enum.GetValues<RootKind>().Length;
+        var chains = path.Contains(OperatorKind.Concat) ? kinds : 1;
+        return Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null)
+                .Sum(op => op == OperatorKind.Concat ? kinds : chains)
+            + (Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null) * chains);
+    }
 }

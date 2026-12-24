@@ -343,8 +343,6 @@ public sealed class ConcatUnitTests
         }
         """;
 
-    private static readonly TerminalKind[] Answered = [TerminalKind.Count, TerminalKind.Sum, TerminalKind.ToList];
-
     [Theory]
     [InlineData(Values)]
     [InlineData(Subclass)]
@@ -391,27 +389,36 @@ public sealed class ConcatUnitTests
     [Theory]
     [InlineData(RootKind.Array)]
     [InlineData(RootKind.List)]
-    public void OnlyCountSumAndToListAnswerAndNoLinkStandsBeforeOrAfter(RootKind root)
+    public void EveryTerminalIsAnsweredAndNoCountLinkStandsAfter(RootKind root)
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
             var fold = UnitTable.Fold(root, [OperatorKind.Concat], terminal);
 
-            Assert.Equal(Answered.Contains(terminal), fold.Accepted);
-            Assert.Equal(fold.Accepted ? -1 : 1, fold.FailingLink);
+            Assert.Equal((true, -1), (fold.Accepted, fold.FailingLink));
         }
 
-        foreach (var other in Enum.GetValues<OperatorKind>())
+        OperatorKind[] refused =
+            [OperatorKind.Skip, OperatorKind.Take, OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
+        foreach (var other in refused)
         {
             Assert.Equal(1, UnitTable.Fold(root, [OperatorKind.Concat, other], TerminalKind.Count).FailingLink);
         }
 
-        foreach (var first in Enum.GetValues<OperatorKind>().Where(op => op != OperatorKind.Concat))
+        foreach (var first in Enum.GetValues<OperatorKind>())
         {
-            Assert.Equal(1, UnitTable.Fold(root, [first, OperatorKind.Concat], TerminalKind.Count).FailingLink);
+            Assert.True(UnitTable.Fold(root, [first, OperatorKind.Concat], TerminalKind.Count).Accepted);
         }
 
-        Assert.Equal("Concat2[" + root + "Root]", UnitTable.Start(root).Next(OperatorKind.Concat)!.Name);
+        var one = UnitTable.Start(root).Next(OperatorKind.Concat)!;
+        var many = one.Next(OperatorKind.Concat)!;
+        Assert.Equal(("Concat2[" + root + "Root]", "ConcatN[" + root + "Root]"), (one.Name, many.Name));
+        Assert.Same(many, many.Next(OperatorKind.Concat));
+        Assert.Equal("AppendPrepend1(appending=1)[" + many.Name + "]", many.Next(OperatorKind.Append)!.Name);
+        Assert.Equal("AppendPrepend1(appending=0)[" + one.Name + "]", one.Next(OperatorKind.Prepend)!.Name);
+        Assert.All(
+            Enum.GetValues<TerminalKind>(),
+            terminal => Assert.NotNull(many.Answer(terminal)));
     }
 
     [Theory]

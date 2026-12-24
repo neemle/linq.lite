@@ -122,7 +122,7 @@ public sealed class UnitRuntimeClassTests
             var held = TableStates.All.Any(other => other.ReferenceClass == Class(built));
 
             var later = Counting(op) || op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat
-                || state.Kind is UnitKind.AppendPrepend1 or UnitKind.Concat2
+                || state.IsWrapper
                 || (op == OperatorKind.Select && state.Kind == UnitKind.IEnumerableSkipTake);
 
             Assert.True(later || !held, Text(link) + "the table refuses this link, built " + Class(built));

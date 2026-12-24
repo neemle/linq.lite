@@ -4,14 +4,17 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-// Up to three stages are one carrier; more are split into pairs, one object of at most 48 bytes per pair of stages.
+// Up to three stages are one object, more are pairs of at most 48 bytes; an item wider than 8 bytes stands alone.
 internal static class ObjectLayout
 {
     public const int SingleLimit = 3;
 
+    private const int PairSize = 2;
+
     public static ChainShape Of(ChainPlan plan, ObjectSpec spec)
     {
-        if (spec.Stages <= SingleLimit)
+        var size = GroupSize(plan, spec.Stages);
+        if (spec.Stages <= (size == PairSize ? SingleLimit : size))
         {
             return new ChainShape(plan)
             {
@@ -26,10 +29,10 @@ internal static class ObjectLayout
 
         var objects = new List<ChainShape>();
         ChainShape? next = null;
-        for (var level = (spec.Stages + 1) / 2; level >= 1; level--)
+        for (var level = (spec.Stages + size - 1) / size; level >= 1; level--)
         {
-            var first = 2 * (level - 1);
-            var end = Math.Min(first + 2, spec.Stages);
+            var first = size * (level - 1);
+            var end = Math.Min(first + size, spec.Stages);
             next = new ChainShape(plan)
             {
                 ClassName = level == 1 ? spec.ClassName : spec.ClassName + level,
@@ -48,6 +51,18 @@ internal static class ObjectLayout
 
         return objects[^1];
     }
+
+    private static int GroupSize(ChainPlan plan, int stages)
+    {
+        var shape = new ChainShape(plan);
+        var held = Enumerable.Range(0, stages).Where(shape.Holds).ToList();
+        return held.Count == 0 ? stages
+            : held.Any(stage => IsWide(plan.Stages[stage])) ? 1
+            : PairSize;
+    }
+
+    private static bool IsWide(Stage stage) =>
+        stage.ArgumentKind == ArgumentKind.Item && !TypeText.FitsEightBytes(stage.ArgumentType);
 
     private static string[] Outputs(ChainPlan plan, int first, int end) => Enumerable.Range(first + 1, end - first)
         .Select(position => plan.Stages[position - 1].ResultElementType)

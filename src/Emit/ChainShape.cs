@@ -14,9 +14,22 @@ internal sealed class ChainShape
     public const string SourceFieldName = "_source";
     public const string ItemsName = "items";
 
+    private static readonly HashSet<TerminalEmission> Parted =
+    [
+        TerminalEmission.WrappedAny,
+        TerminalEmission.WrappedFirst,
+        TerminalEmission.WrappedFirstOrDefault,
+        TerminalEmission.WrappedLast,
+        TerminalEmission.WrappedLastOrDefault,
+        TerminalEmission.WrappedElementAt,
+        TerminalEmission.WrappedElementAtOrDefault,
+        TerminalEmission.WrappedContains,
+    ];
+
     private CsExpression? _siteSlot;
 
     private int[] _dropped = [];
+    private bool _keepsRoot;
 
     public ChainShape(ChainPlan plan)
     {
@@ -25,11 +38,13 @@ internal sealed class ChainShape
         State = Folded();
     }
 
-    public ChainPlan Plan { get; }
+    public ChainPlan Plan { get; private set; }
 
     public UnitState? State { get; private set; }
 
     public TerminalEmission? Emission => State?.Answer(Plan.Terminal.Kind);
+
+    public bool KeepsRoot => _keepsRoot || (Emission is { } emission && Parted.Contains(emission));
 
     public bool CheapLength => Emission == TerminalEmission.AnyCheapLength;
 
@@ -99,7 +114,7 @@ internal sealed class ChainShape
         ? [this, With(link, RangeForm.Counted)]
         : [this, With(link, RangeForm.KeepsLast), With(link, RangeForm.HoldsBack)];
 
-    private UnitState? StateAt(int link) =>
+    internal UnitState? StateAt(int link) =>
         UnitTable.Follow(Plan.Root, Enumerable.Range(0, link).Except(_dropped).Select(StepOf));
 
     public ChainShape Without(IEnumerable<int> stages)
@@ -111,6 +126,23 @@ internal sealed class ChainShape
                 .Where(group => group.Links.Count > 0),
         ];
         copy._dropped = [.. _dropped, .. stages];
+        copy.State = copy.Folded();
+        return copy;
+    }
+
+    public ChainShape Before(int end, TerminalKind terminal, params TerminalArgument[] arguments)
+    {
+        var copy = (ChainShape)MemberwiseClone();
+        var result = TerminalForms.ResultType(terminal, ElementText(end));
+        copy.Plan = Plan with
+        {
+            Stages = [.. Plan.Stages.Take(end)],
+            Terminal = Plan.Terminal.Kind == terminal && arguments.Length == 0
+                ? Plan.Terminal
+                : Plan.Terminal with { Kind = terminal, ResultType = result, Arguments = [.. arguments] },
+        };
+        copy._keepsRoot = KeepsRoot;
+        copy.StageCount = -1;
         copy.State = copy.Folded();
         return copy;
     }
@@ -131,10 +163,23 @@ internal sealed class ChainShape
 
     public bool IsSequence(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Sequence;
 
-    public bool Wraps => Plan.Stages.Any(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
+    public bool IsItem(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Item;
 
-    public bool LeavesAtTheLink => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Sequence)
-        || (Wraps && Plan.Root == RootKind.List);
+    public int FirstWrapper => Array.FindIndex(
+        Plan.Stages.ToArray(),
+        stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
+
+    public bool Wraps => FirstWrapper >= 0;
+
+    public bool ShowsParts => RunsLambdas || Plan.Terminal.Kind == TerminalKind.Contains;
+
+    public bool RunsLambdas => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Delegate);
+
+    public bool LeavesAtTheLink => Wraps
+        && (Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Sequence)
+            || (Plan.Root == RootKind.List && FirstWrapper == 0)
+            || LeavesIndexedLists
+            || EmptyArray.Applies(this));
 
     public bool LeavesIndexedLists => Plan.Root == RootKind.List
         && Plan.Stages.Take(1).Any(stage => OperatorTraits.Indexed(stage.Operator));
@@ -152,13 +197,13 @@ internal sealed class ChainShape
 
     public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 
-    // Count answers from the root's length alone, so its item is evaluated at the call and kept nowhere.
-    public bool Holds(int stage) => Plan.Stages[stage].ArgumentKind != ArgumentKind.Item
-        || Emission != TerminalEmission.WrappedCount;
+    public bool Holds(int stage) => !IsItem(stage)
+        || Plan.Terminal.Kind != TerminalKind.Count
+        || Plan.Stages.Skip(stage).Any(later => later.ArgumentKind == ArgumentKind.Delegate);
 
     public IEnumerable<int> LoadedStages =>
         Enumerable.Range(0, Stages).Where(stage => Counted(stage) || IsSequence(stage)
-            || RangeLinks.Count > 0 || !(CheapLength || Emission == TerminalEmission.WrappedCount));
+            || RangeLinks.Count > 0 || (!CheapLength && Holds(stage)));
 
     public string ClassName { get; init; } = CarrierName;
 
@@ -217,7 +262,7 @@ internal sealed class ChainShape
         ? prefix.ObjectOf(stage)
         : Objects.Last(carrier => carrier.FirstStage <= stage);
 
-    public int StageCount { get; set; } = -1;
+    public int StageCount { get; internal set; } = -1;
 
     public int Stages => StageCount < 0 ? Plan.Stages.Length : StageCount;
 

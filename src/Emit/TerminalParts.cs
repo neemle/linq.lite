@@ -9,13 +9,9 @@ namespace LinqLite.Emit;
 internal sealed record TerminalParts(
     CsStatement[] Before,
     Func<string, CsStatement[]> Element,
-    CsStatement[] After)
+    CsStatement[] After,
+    Func<string, CsStatement[]>? Straight = null)
 {
-    public IEnumerable<CsStatement> Fused(ChainShape shape)
-    {
-        var body = new List<CsStatement>();
-        var current = FusedLoop.Stages(shape, false, body);
-        body.AddRange(Element(current));
-        return Before.Concat(FusedLoop.Over(shape, body)).Concat(After);
-    }
+    public IEnumerable<CsStatement> Fused(ChainShape shape) =>
+        Before.Concat(SegmentWalk.Over(shape, shape.Stages, false, Element, Straight)).Concat(After);
 }

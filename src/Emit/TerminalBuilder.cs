@@ -68,8 +68,23 @@ internal static class TerminalBuilder
         { TerminalEmission.IteratorSelectLast, FullScanTerminal.Trailing },
         { TerminalEmission.IteratorSelectLastOrDefault, FullScanTerminal.Trailing },
         { TerminalEmission.WrappedCount, WrappedTerminal.Count },
+        { TerminalEmission.WrappedCountOver, WrappedTerminal.CountOver },
         { TerminalEmission.WrappedSum, AccumulatingTerminal.Statements },
         { TerminalEmission.WrappedToList, WrappedTerminal.ToList },
+        { TerminalEmission.WrappedToListCounted, WrappedToList.Counted },
+        { TerminalEmission.WrappedToListBuffered, WrappedToList.Buffered },
+        { TerminalEmission.WrappedToListFilled, WrappedToList.Filled },
+        { TerminalEmission.WrappedAnyCounted, PartTerminal.AnyCounted },
+        { TerminalEmission.WrappedAny, PartTerminal.Any },
+        { TerminalEmission.WrappedFirst, PartTerminal.First },
+        { TerminalEmission.WrappedFirstOrDefault, PartTerminal.First },
+        { TerminalEmission.WrappedLast, PartTerminal.Last },
+        { TerminalEmission.WrappedLastOrDefault, PartTerminal.Last },
+        { TerminalEmission.WrappedElementAt, PartTerminal.At },
+        { TerminalEmission.WrappedElementAtOrDefault, PartTerminal.At },
+        { TerminalEmission.WrappedContains, PartTerminal.Contains },
+        { TerminalEmission.WrappedToArray, WrappedToArray.Sized },
+        { TerminalEmission.WrappedToArrayBuffered, WrappedToArray.Buffered },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
@@ -121,7 +136,7 @@ internal static class TerminalBuilder
             return Statements(shape, link, slot);
         }
 
-        if (shape.LeavesIndexedLists)
+        if (shape.LeavesIndexedLists || shape.LeavesAtTheLink)
         {
             var carried = ForeignList.Carried(shape.Carrier, Link, StandDown.Returned(shape));
             return [.. carried, .. Statements(shape, link, slot)];
@@ -243,7 +258,8 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in Released(shape, chain, slot))
+        var released = Released(shape, chain, slot).ToList();
+        foreach (var statement in Handback.Terminal(shape, level => Holder(shape, level), released).Concat(released))
         {
             yield return statement;
         }
@@ -255,7 +271,8 @@ internal static class TerminalBuilder
     }
 
     private static IEnumerable<CsStatement> Answered(ChainShape shape) =>
-        RangeBounds.Choosing(shape, plan => Bounds(plan).Concat(DeadSkip.Choosing(plan, Answer)));
+        RangeBounds.Choosing(shape, plan => Bounds(plan)
+            .Concat(DeadSkip.Choosing(plan, leaf => Answer(leaf, TerminalExit.Of(leaf)))));
 
     private static IEnumerable<CsStatement> Bounds(ChainShape shape)
     {
@@ -270,10 +287,10 @@ internal static class TerminalBuilder
     private static bool Pulled(ChainShape shape, PartitionGroup group) =>
         group.Links.Any(link => shape.Form(link) == RangeForm.Counted);
 
-    private static IEnumerable<CsStatement> Answer(ChainShape shape) =>
-        shape.IsWindow ? WindowTerminal.Statements(shape, Body)
-        : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, Body)
-        : Body(shape);
+    public static IEnumerable<CsStatement> Answer(ChainShape shape, TerminalExit exit) =>
+        shape.IsWindow ? WindowTerminal.Statements(shape, exit, Body)
+        : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, exit, Body)
+        : Body(shape, exit);
 
     public static IEnumerable<CsStatement> Loaded(ChainShape shape)
     {
@@ -295,11 +312,8 @@ internal static class TerminalBuilder
     public static CsExpression Holder(ChainShape shape, int level) =>
         CarrierRelease.Holder(shape, Cs.Id(Chain), level, LevelName);
 
-    private static IEnumerable<CsStatement> Body(ChainShape shape)
-    {
-        var exit = TerminalExit.Of(shape);
-        return shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
+    private static IEnumerable<CsStatement> Body(ChainShape shape, TerminalExit exit) =>
+        shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
             ? body(shape, exit)
             : AccumulatingTerminal.Statements(shape, exit);
-    }
 }

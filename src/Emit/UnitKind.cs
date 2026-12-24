@@ -28,4 +28,6 @@ public enum UnitKind
     ListIEnumerableSelect,
     OpaqueSequence,
     IEnumerableSelect,
+    AppendPrependN,
+    ConcatN,
 }

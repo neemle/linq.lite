@@ -10,14 +10,28 @@ internal static class EmissionWalks
         [WalkForm.Array, WalkForm.Span, WalkForm.Index, WalkForm.Enumerator, WalkForm.LiveIndex];
     private static readonly WalkForm[] Stopped =
         [WalkForm.Array, WalkForm.Span, WalkForm.Enumerator, WalkForm.LiveIndex];
+    private static readonly WalkForm[] Asked = [.. Looped, WalkForm.CountOnly];
     private static readonly WalkForm[] Counting = [WalkForm.Array, WalkForm.CountOnly];
     private static readonly WalkForm[] Sliced = [WalkForm.Array, WalkForm.Span];
     private static readonly WalkForm[] Backward = [WalkForm.Array, WalkForm.Span];
     private static readonly WalkForm[] Endpoint = [WalkForm.Array, WalkForm.Index];
     private static readonly WalkForm[] Sized = [WalkForm.Array, WalkForm.CountOnly];
     private static readonly WalkForm[] Matched = [WalkForm.Array, WalkForm.Enumerator, WalkForm.LiveIndex];
+    private static readonly WalkForm[] Kept = [WalkForm.Array, WalkForm.Enumerator];
     private static readonly WalkForm[] Grown =
         [WalkForm.Array, WalkForm.Enumerator, WalkForm.LiveIndex];
+
+    private static readonly Dictionary<TerminalKind, TerminalEmission> ByPart = new()
+    {
+        { TerminalKind.Any, TerminalEmission.WrappedAny },
+        { TerminalKind.First, TerminalEmission.WrappedFirst },
+        { TerminalKind.FirstOrDefault, TerminalEmission.WrappedFirstOrDefault },
+        { TerminalKind.Last, TerminalEmission.WrappedLast },
+        { TerminalKind.LastOrDefault, TerminalEmission.WrappedLastOrDefault },
+        { TerminalKind.ElementAt, TerminalEmission.WrappedElementAt },
+        { TerminalKind.ElementAtOrDefault, TerminalEmission.WrappedElementAtOrDefault },
+        { TerminalKind.Contains, TerminalEmission.WrappedContains },
+    };
 
     private static readonly Dictionary<TerminalEmission, WalkForm[]> Supported = new()
     {
@@ -69,8 +83,23 @@ internal static class EmissionWalks
         { TerminalEmission.MappedWindowToArray, Endpoint },
         { TerminalEmission.MappedWindowContains, Endpoint },
         { TerminalEmission.WrappedCount, Counting },
-        { TerminalEmission.WrappedSum, Sliced },
+        { TerminalEmission.WrappedCountOver, Asked },
+        { TerminalEmission.WrappedSum, Looped },
         { TerminalEmission.WrappedToList, Sliced },
+        { TerminalEmission.WrappedToListCounted, Looped },
+        { TerminalEmission.WrappedToListBuffered, Looped },
+        { TerminalEmission.WrappedToListFilled, Looped },
+        { TerminalEmission.WrappedAnyCounted, Counting },
+        { TerminalEmission.WrappedAny, Kept },
+        { TerminalEmission.WrappedFirst, Kept },
+        { TerminalEmission.WrappedFirstOrDefault, Kept },
+        { TerminalEmission.WrappedLast, Kept },
+        { TerminalEmission.WrappedLastOrDefault, Kept },
+        { TerminalEmission.WrappedElementAt, Kept },
+        { TerminalEmission.WrappedElementAtOrDefault, Kept },
+        { TerminalEmission.WrappedContains, Kept },
+        { TerminalEmission.WrappedToArray, Looped },
+        { TerminalEmission.WrappedToArrayBuffered, Looped },
         { TerminalEmission.SkipTakeCount, Stopped },
         { TerminalEmission.SkipTakeAny, Stopped },
         { TerminalEmission.SkipTakeFirst, Stopped },
@@ -94,17 +123,82 @@ internal static class EmissionWalks
             ? new UnitAnswer(emission, walk)
             : throw new InvalidOperationException("The emission " + emission + " has no " + walk + " walk.");
 
-    // Count, Sum and ToList over a bare root with more behind or before it.
+    private static UnitAnswer? Parted(UnitState state, TerminalKind terminal)
+    {
+        var array = state.Root.Kind == UnitKind.ArrayRoot;
+        if (terminal == TerminalKind.Any && state.CheapCount)
+        {
+            return Cell(TerminalEmission.WrappedAnyCounted, array ? WalkForm.Array : WalkForm.CountOnly);
+        }
+
+        return ByPart.TryGetValue(terminal, out var emission)
+            ? Cell(emission, array ? WalkForm.Array : WalkForm.Enumerator)
+            : Enumerated(state, terminal);
+    }
+
     public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal)
     {
-        var array = state.Source!.Kind == UnitKind.ArrayRoot;
+        if (!state.HoldsOnlyCollections)
+        {
+            return Over(state, terminal);
+        }
+
+        var array = state.Root.Kind == UnitKind.ArrayRoot;
         var walk = array ? WalkForm.Array : WalkForm.Span;
         return terminal switch
         {
             TerminalKind.Count => Cell(TerminalEmission.WrappedCount, array ? WalkForm.Array : WalkForm.CountOnly),
             TerminalKind.Sum => Cell(TerminalEmission.WrappedSum, walk),
             TerminalKind.ToList => Cell(TerminalEmission.WrappedToList, walk),
-            _ => null,
+            TerminalKind.ToArray => Cell(TerminalEmission.WrappedToArray, walk),
+            _ => Parted(state, terminal),
         };
     }
+
+    private static UnitAnswer? Enumerated(UnitState state, TerminalKind terminal)
+    {
+        var bare = state.Root.Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.Enumerator;
+        var walk = state.HoldsOnlyCollections ? bare : EnumerationOf(state.Source!, bare);
+        return UnitRows.Enumerated.TryGetValue(terminal, out var emission) ? Cell(emission, walk) : null;
+    }
+
+    private static WalkForm EnumerationOf(UnitState source, WalkForm bare) =>
+        source.HoldsOnlyCollections ? bare : source.Walk(TerminalKind.Sum);
+
+    private static bool SizesArray(UnitState state) => state.Kind is UnitKind.Concat2 or UnitKind.ConcatN
+        ? state.Source!.IsCollection
+        : state.CheapCount;
+
+    public static UnitAnswer? Past(UnitState state, TerminalKind terminal)
+    {
+        var bare = state.Root.Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.Enumerator;
+        var walk = EnumerationOf(state.Source!, bare);
+        var counted = state.CheapCount;
+        return Collected(terminal, counted, counted, TerminalEmission.WrappedToListFilled) is { } found
+            ? Cell(found, walk)
+            : Parted(state, terminal);
+    }
+
+    private static UnitAnswer? Over(UnitState state, TerminalKind terminal)
+    {
+        var asked = terminal == TerminalKind.Count ? TerminalKind.Count : TerminalKind.Sum;
+        var sized = SizesArray(state);
+        return Collected(terminal, state.CheapCount, sized, TerminalEmission.WrappedToListCounted) is { } found
+            ? Cell(found, state.Source!.Walk(asked))
+            : Parted(state, terminal);
+    }
+
+    private static TerminalEmission? Collected(
+        TerminalKind terminal,
+        bool counted,
+        bool sized,
+        TerminalEmission list) =>
+        terminal switch
+        {
+            TerminalKind.Count => TerminalEmission.WrappedCountOver,
+            TerminalKind.Sum => TerminalEmission.WrappedSum,
+            TerminalKind.ToList => counted ? list : TerminalEmission.WrappedToListBuffered,
+            TerminalKind.ToArray => sized ? TerminalEmission.WrappedToArray : TerminalEmission.WrappedToArrayBuffered,
+            _ => null,
+        };
 }

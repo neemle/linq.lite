@@ -13,7 +13,9 @@ internal static class SkipTakeTerminal
 
     private const int SummedInOneNesting = 2;
 
-    private static readonly Dictionary<TerminalEmission, Func<ChainShape, IEnumerable<CsStatement>>> Answers = new()
+    private static readonly Dictionary<
+        TerminalEmission,
+        Func<ChainShape, TerminalExit, IEnumerable<CsStatement>>> Answers = new()
     {
         { TerminalEmission.SkipTakeCount, Counted },
         { TerminalEmission.SkipTakeAny, First },
@@ -30,8 +32,9 @@ internal static class SkipTakeTerminal
 
     public static IEnumerable<CsStatement> Statements(
         ChainShape shape,
-        Func<ChainShape, IEnumerable<CsStatement>> looped) =>
-        Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape) : looped(shape);
+        TerminalExit exit,
+        Func<ChainShape, TerminalExit, IEnumerable<CsStatement>> looped) =>
+        Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape, exit) : looped(shape, exit);
 
     public static bool Nests(ChainShape shape) => OverSequence(shape)
         && shape.Emission != TerminalEmission.SkipTakeCount
@@ -42,34 +45,31 @@ internal static class SkipTakeTerminal
     private static bool OverSequence(ChainShape shape) =>
         shape.State?.SkipTake?.Source?.Kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence;
 
-    private static IEnumerable<CsStatement> Counted(ChainShape shape)
+    private static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {
         var math = NodeFactory.TypeReference(Cs.Type("global::System.Math"));
-        var exit = TerminalExit.Of(shape) with
+        var skipped = exit with
         {
             Answer = count =>
             {
                 var past = Cs.Binary(CsOperator.Subtract, count, Lower(shape));
                 var left = math.Member("Max").Call(past, Cs.Literal(0L));
-                return [Cs.Return(NodeFactory.Cast(Cs.Type("int"), left))];
+                return exit.Answer(NodeFactory.Cast(Cs.Type("int"), left));
             },
         };
-        return AccumulatingTerminal.Statements(shape.Source(), exit);
+        return AccumulatingTerminal.Statements(shape.Source(), skipped);
     }
 
-    private static IEnumerable<CsStatement> First(ChainShape shape)
+    private static IEnumerable<CsStatement> First(ChainShape shape, TerminalExit exit)
     {
-        var exit = TerminalExit.Of(shape);
-        if (shape.Plan.Terminal.Kind == TerminalKind.Any)
-        {
-            exit = exit with { Answer = _ => [Cs.Return(Cs.Literal(true))] };
-        }
-
+        var found = shape.Plan.Terminal.Kind == TerminalKind.Any
+            ? exit with { Answer = _ => exit.Answer(Cs.Literal(true)) }
+            : exit;
         var lower = Lower(shape);
-        return Guarded(shape, Reachable(shape, lower), lower, exit);
+        return Guarded(shape, Reachable(shape, lower), lower, found);
     }
 
-    private static IEnumerable<CsStatement> At(ChainShape shape)
+    private static IEnumerable<CsStatement> At(ChainShape shape, TerminalExit exit)
     {
         var index = Cs.Id(ElementAtTerminal.IndexName(shape));
         var lower = Lower(shape);
@@ -83,7 +83,7 @@ internal static class SkipTakeTerminal
         var guard = Reachable(shape, at) is { } reachable
             ? Cs.Binary(CsOperator.AndAlso, inside, reachable)
             : inside;
-        return Guarded(shape, guard, at, TerminalExit.Of(shape));
+        return Guarded(shape, guard, at, exit);
     }
 
     private static CsExpression? Reachable(ChainShape shape, CsExpression at)

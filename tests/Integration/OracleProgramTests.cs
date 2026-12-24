@@ -34,6 +34,7 @@ public sealed class OracleProgramTests
         {
             "Length3", "Length4", "Length5", "Reach4", "Reach5", "Bare", "Distinct",
             "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals", "Ranges",
+            "WrapperOrders",
         };
         var expected = ((TableStates.Cells + plain.Sum(family => Selected(program, family))) * perShape)
             + ((Selected(program, "Typed") + Selected(program, "Cycle")) * withoutOverflow);
@@ -43,6 +44,7 @@ public sealed class OracleProgramTests
         {
             "Length3", "Length4", "Length5", "Reach4", "Reach5", "Bare", "Distinct", "Typed", "Cycle",
             "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals", "Ranges",
+            "WrapperOrders",
         };
         var methods = (TableStates.Cells * perShape) + rowed.Sum(family => Selected(program, family));
         Assert.Equal(methods, program.Source.Split("private static string C").Length - 1);

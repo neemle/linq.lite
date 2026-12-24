@@ -90,7 +90,7 @@ internal static class SiteBuilder
         var method = StageBuilder.Signature(type, shape, stage, ThinName(shared, site))
             .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location))
             .Attribute(Inlined());
-        var body = EmptyArray.InInterceptor(shape)
+        var body = StageBuilder.TakesInput(shape, stage)
             ? Deciding(shape, stage, argument, Shared)
             : Handed(shape, stage, argument, Shared);
         return method.Body([StandDown.Link(shape, stage), .. body]).End();
@@ -100,10 +100,10 @@ internal static class SiteBuilder
         ChainShape shape,
         int stage,
         string argument,
-        Func<CsExpression, CsExpression> shared) => shape.LeavesAtTheLink
+        Func<CsExpression, CsExpression> shared) => shape.LeavesAtTheLink && shape.FirstWrapper == 0
         ?
         [
-            ForeignList.Link(shape, stage, argument),
+            .. ForeignList.Link(shape, stage, argument),
             Cs.Return(shared(NodeFactory.NullForgiving(Cs.Id(shape.SourceName(stage))))),
         ]
         : [Cs.Return(shared(Cs.Id(shape.SourceName(stage))))];
@@ -122,16 +122,17 @@ internal static class SiteBuilder
 
         return
         [
-            CarrierGiven(type, name, shared(Cs.Id(name))),
+            CarrierGiven(shape.SourceName(stage), type, name, shared(Cs.Id(name))),
             .. Uncarried(shape, stage, argument),
         ];
     }
 
     // No carrier is the empty array of a collapsed link or a sequence System.Linq returned, which System.Linq answers.
     private static IEnumerable<CsStatement> Uncarried(ChainShape shape, int stage, string argument) =>
-        shape.LeavesIndexedLists
-            ? [StandDown.Returned(shape, stage)]
-            : EmptyArray.PassedOn(shape, stage, argument);
+        shape.LeavesIndexedLists ? [StandDown.Returned(shape, stage)]
+        : shape.LeavesAtTheLink && (stage >= shape.FirstWrapper || !EmptyArray.Applies(shape))
+            ? [ForeignList.Later(shape, stage)]
+        : EmptyArray.PassedOn(shape, stage, argument);
 
     private static TypeBuilder<FileBuilder> AddTerminal(
         TypeBuilder<FileBuilder> type,
@@ -159,7 +160,7 @@ internal static class SiteBuilder
         return method.Body(
         [
             guard,
-            CarrierGiven(shape.Carrier, TerminalBuilder.Link, TerminalCall(shape, site, link)),
+            CarrierGiven("source", shape.Carrier, TerminalBuilder.Link, TerminalCall(shape, site, link)),
             .. NoCarrier(shape),
         ]).End();
     }
@@ -169,9 +170,9 @@ internal static class SiteBuilder
         : shape.LeavesAtTheLink ? [Cs.Return(ForeignList.Terminal(shape, Cs.Id("source")))]
         : EmptyArray.Absent(shape);
 
-    private static CsStatement CarrierGiven(CsType carrier, string name, CsExpression call)
+    private static CsStatement CarrierGiven(string source, CsType carrier, string name, CsExpression call)
     {
-        var test = NodeFactory.Is(Cs.Id("source"), Cs.DeclarationPattern(carrier, name));
+        var test = NodeFactory.Is(Cs.Id(source), Cs.DeclarationPattern(carrier, name));
         return Cs.If(test, Cs.Body(Cs.Return(call)));
     }
 
