@@ -17,18 +17,20 @@ public sealed class PackageContentTests(PackedPackage package)
         "analyzers/dotnet/cs/Neemle.LinqLite.Generator.dll",
     ];
 
+    private const string Task = "tasks/netstandard2.0/Neemle.LinqLite.Build.dll";
+
     [Fact]
     public void TheNuspecDeclaresNoPackageDependency() =>
         Assert.DoesNotContain(package.Nuspec.Descendants(), element => element.Name.LocalName == "dependency");
 
     [Fact]
-    public void TheOnlyAssembliesAreTheTwoOwnAndComposerUnderTheAnalyzerFolder()
+    public void TheOnlyAssembliesAreTheAnalyzersAndTheBuildTask()
     {
         var analyzers = package.Names.Where(name => name.StartsWith("analyzers/", StringComparison.Ordinal));
         var assemblies = package.Names.Where(name => name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
 
         Assert.Equal(Assemblies, analyzers.Order(StringComparer.Ordinal));
-        Assert.Equal(Assemblies, assemblies.Order(StringComparer.Ordinal));
+        Assert.Equal(Assemblies.Append(Task), assemblies.Order(StringComparer.Ordinal));
     }
 
     [Fact]

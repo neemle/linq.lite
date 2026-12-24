@@ -14,6 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Neemle.CSharpComposer" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all" />
+    <ProjectReference Include="..\Build\Build.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Generator\Generator.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Emit\Emit.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
@@ -21,6 +22,7 @@
     <None Include="..\Generator\bin\$(Configuration)\$(TargetFramework)\Neemle.LinqLite.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="..\Emit\bin\$(Configuration)\$(TargetFramework)\Neemle.LinqLite.Emit.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="$(PkgNeemle_CSharpComposer)\lib\$(TargetFramework)\Neemle.CSharpComposer.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Build\bin\$(Configuration)\netstandard2.0\Neemle.LinqLite.Build.dll" Pack="true" PackagePath="tasks/netstandard2.0" Visible="false" />
     <None Include="buildTransitive\Neemle.LinqLite.props" Pack="true" PackagePath="buildTransitive" />
     <None Include="buildTransitive\Neemle.LinqLite.targets" Pack="true" PackagePath="buildTransitive" />
     <None Include="README.md" Pack="true" PackagePath="" />

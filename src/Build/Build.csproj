@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Compile only: the MSBuild that loads the task has its own copy. -->
+    <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="System.Reflection.Metadata" ExcludeAssets="runtime" PrivateAssets="all" />
   </ItemGroup>
 </Project>

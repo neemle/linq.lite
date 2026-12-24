@@ -10,7 +10,8 @@ internal sealed class ConsumerBuilder(string root, Func<ProcessCall, ProcessResu
 {
     private static readonly string[] BuildTime =
     [
-        "Neemle.CSharpComposer.dll", "Neemle.LinqLite.Emit.dll", "Neemle.LinqLite.Generator.dll",
+        "Neemle.CSharpComposer.dll", "Neemle.LinqLite.Build.dll", "Neemle.LinqLite.Emit.dll",
+        "Neemle.LinqLite.Generator.dll",
     ];
 
     public int Build(ConsumerRequest request)

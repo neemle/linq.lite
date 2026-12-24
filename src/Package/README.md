@@ -6,6 +6,12 @@ Properties, readable by the compiler: LinqLiteEnabled (default true) turns the g
 
 Requirement: the generator targets net10.0 because Composer does (the RS1041 analyzer rule is suppressed for this reason). It therefore loads only in compiler hosts of .NET 10 or later, that is SDK 10 and later. Older SDKs and compilers hosted on .NET Framework cannot load it. This is intended by the goal of .NET 10 and later; no netstandard2.0 build exists.
 
+## Query syntax
+
+A query of one from, where clauses and a select is planned like its method form. The compiler offers no way to intercept a clause, so a step of the package (tasks/netstandard2.0, run after CoreCompile and before the copy, trimming, ReadyToRun and NativeAOT) gives each clause call of the compiled assembly the token of its generated method. Only those four-byte operands change.
+
+LinqLiteQueryRewrite is true by default where the step can work: the generator is on, the build writes a portable or embedded PDB, the assembly is not fully strong-name signed, and the build is not a design-time build. Set it to false to switch the step and the query code off. LinqLiteQueryRewriteStrict=true turns a chain the step leaves on System.Linq into the error LQL0101; without it such a chain is a low-importance message and runs on System.Linq.
+
 ## The System.Linq your application runs
 
 The package turns the speed-optimised System.Linq on by default, also under NativeAOT, where .NET uses the size-optimised one by itself. It does so through the MSBuild property UseSizeOptimizedLinq, which the package sets to false only when you set no value. The setting is application-wide: all System.Linq use in the application is affected, also with LinqLiteEnabled=false, and a NativeAOT or trimmed binary grows.

@@ -1,0 +1,100 @@
+// A consumer of the packed package whose queries the step after the compiler patches (LINQ-513).
+using LinqLite.Integration.Tests;
+using Xunit;
+
+namespace LinqLite.PackConsumer.Tests;
+
+public sealed class QueryConsumerTests(Candidate candidate)
+{
+    private const string Lose = """
+        <Target Name="LoseSymbols" AfterTargets="CoreCompile" BeforeTargets="LinqLiteRewriteQueries">
+          <Delete Files="@(_DebugSymbolsIntermediatePath)" />
+        </Target>
+        """;
+
+    [Fact]
+    public void AStrictBuildTakesTheQueriesAndTheProgramAnswersAsWithTheGeneratorOff()
+    {
+        using var on = new Consumer(candidate);
+        QueryProgram.Write(on, QueryProgram.Strict);
+        on.Build(Consumer.App);
+        var written = on.Run(Consumer.App);
+        var off = OffAndOn.Once(
+            candidate, consumer => QueryProgram.Write(consumer, QueryProgram.Strict), Consumer.App, OffAndOn.Off);
+
+        Assert.Equal(QueryProgram.Answers(off.Output), QueryProgram.Answers(written));
+        Assert.Equal("zero True True", QueryProgram.Zero(written));
+        var image = File.ReadAllBytes(Directory
+            .EnumerateFiles(on.Folder(Consumer.App, "obj"), "App.dll", SearchOption.AllDirectories)
+            .First(file => !file.Contains(Path.DirectorySeparatorChar + "ref", StringComparison.Ordinal)));
+        Assert.DoesNotContain(CallTokens.Of(image, "Queries", "Count"), call => call.Framework);
+        Assert.DoesNotContain(CallTokens.Of(image, "Queries", "Sum"), call => call.Framework);
+    }
+
+    [Fact]
+    public void TheStepRunsAfterACompileAndIsSkippedByAnImmediateSecondBuild()
+    {
+        using var consumer = new Consumer(candidate);
+        QueryProgram.Write(consumer, QueryProgram.Strict);
+        consumer.Build(Consumer.App);
+        var stamp = Stamps(consumer);
+
+        var second = consumer.Build(Consumer.App, "-v:detailed");
+
+        Assert.Single(stamp);
+        Assert.Contains("Skipping target \"LinqLiteRewriteQueries\"", second, StringComparison.Ordinal);
+        consumer.Dotnet("clean", Consumer.App, "-nodeReuse:false");
+        Assert.Empty(Stamps(consumer));
+    }
+
+    [Theory]
+    [InlineData("-p:LinqLiteQueryRewrite=false")]
+    [InlineData("-p:LinqLiteEnabled=false")]
+    [InlineData("-p:DebugType=none")]
+    public void WhereTheStepCannotWorkNothingIsGeneratedForAQueryAndTheStepDoesNotRun(string property)
+    {
+        using var consumer = new Consumer(candidate);
+        QueryProgram.Write(consumer, QueryProgram.Strict);
+
+        consumer.Build(Consumer.App, property);
+        var written = consumer.Run(Consumer.App);
+
+        Assert.Empty(Stamps(consumer));
+        Assert.DoesNotContain(
+            Directory.EnumerateFiles(consumer.Folder(Consumer.App, "obj"), "*.cs", SearchOption.AllDirectories),
+            file => File.ReadAllText(file).Contains("[QuerySiteAttribute(", StringComparison.Ordinal));
+        var off = OffAndOn.Once(
+            candidate, other => QueryProgram.Write(other, QueryProgram.Strict), Consumer.App, OffAndOn.Off);
+        Assert.Equal(QueryProgram.Answers(off.Output), QueryProgram.Answers(written));
+    }
+
+    [Fact]
+    public void AChainTheStepLeavesIsAMessageAndAnErrorUnderStrict()
+    {
+        using var lenient = new Consumer(candidate);
+        LeftAlone(lenient, string.Empty);
+        lenient.Build(Consumer.App);
+        Assert.Equal("zero False False", QueryProgram.Zero(lenient.Run(Consumer.App)));
+
+        using var strict = new Consumer(candidate);
+        LeftAlone(strict, QueryProgram.Strict);
+        var start = ChildProcess.Dotnet(strict.Root, ["build", Consumer.App, "-nodeReuse:false",
+            "-p:UseSharedCompilation=false"]);
+        start.Environment["NUGET_PACKAGES"] = candidate.Packages;
+        var result = ChildProcess.Run(start, TimeSpan.FromMinutes(10));
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("LQL0101", result.Text, StringComparison.Ordinal);
+    }
+
+    private static string[] Stamps(Consumer consumer) =>
+        Directory.GetFiles(consumer.Folder(Consumer.App, "obj"), "*.LinqLiteQueries.stamp",
+            SearchOption.AllDirectories);
+
+    private static void LeftAlone(Consumer consumer, string properties)
+    {
+        QueryProgram.Write(consumer, properties);
+        var project = Path.Join(consumer.Root, Consumer.App);
+        File.WriteAllText(project, File.ReadAllText(project).Replace("</Project>", Lose + "\n</Project>"));
+    }
+}
