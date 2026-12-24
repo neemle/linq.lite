@@ -17,12 +17,14 @@ internal static class LaterEdges
     {
         OperatorKind.SelectMany or OperatorKind.SelectManyIndexed => new UnitEdge(UnitTable.SelectManyOver(state)),
         OperatorKind.Distinct => new UnitEdge(UnitTable.DistinctOver(state)),
+        // Its ToList has the capacity of its count, which the answers of an enumerable iterator give.
+        OperatorKind.Union => new UnitEdge(UnitTable.EnumerableSelectOver(state)),
         OperatorKind.TakeWhile or OperatorKind.TakeWhileIndexed or OperatorKind.SkipWhile
             or OperatorKind.SkipWhileIndexed or OperatorKind.Index or OperatorKind.Zip or OperatorKind.ZipSelector
             or OperatorKind.Zip3 or OperatorKind.SelectManyResult or OperatorKind.SelectManyResultIndexed
             or OperatorKind.Except or OperatorKind.Intersect or OperatorKind.ExceptBy or OperatorKind.IntersectBy
             or OperatorKind.DistinctBy or OperatorKind.Join or OperatorKind.LeftJoin
-            or OperatorKind.GroupJoin => Yielded(state),
+            or OperatorKind.GroupJoin or OperatorKind.UnionBy => Yielded(state),
         _ => null,
     };
 }

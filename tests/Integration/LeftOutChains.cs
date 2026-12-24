@@ -45,8 +45,6 @@ internal static class LeftOutChains
         ("ToHashSet", "ToHashSet().Count"),
         ("ToLookup", "ToLookup(x => x % 2).Count"),
         ("TryGetNonEnumeratedCount", "TryGetNonEnumeratedCount(out _)"),
-        ("Union", "Union(" + Inner + ").Count()"),
-        ("UnionBy", "UnionBy(" + Inner + ", x => x % 2).Count()"),
     ];
 
     private static readonly (string Name, string Method, string Call)[] Overloads =

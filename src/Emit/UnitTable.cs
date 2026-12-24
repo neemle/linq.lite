@@ -184,8 +184,13 @@ public static class UnitTable
     private static bool Zips(OperatorKind op) =>
         op is OperatorKind.Zip or OperatorKind.ZipSelector or OperatorKind.Zip3;
 
-    private static int? Unjoined(RootKind root, List<OperatorKind> links, UnitState state)
+    private static int? Unjoined(RootKind root, List<OperatorKind> links, UnitState state, TerminalKind terminal)
     {
+        if (BesideAUnion(root, links, terminal) is { } united)
+        {
+            return united;
+        }
+
         var added = links.FindIndex(Adds);
         var range = links.IndexOf(OperatorKind.TakeRange);
         if (BesideASecond(links) is { } beside)
@@ -221,6 +226,27 @@ public static class UnitTable
 
         return (state.HasWrapper || state.OverACollection) && SkipTree.Of(root, links) is null
             ? links.LastIndexOf(OperatorKind.Skip)
+            : null;
+    }
+
+    // The second sequence is walked behind the walk of an array or a list, so no count stands in front of it and only
+    // Where and Select behind UnionBy. Union asks each sequence on its own for a first or a contained element.
+    private static int? BesideAUnion(RootKind root, List<OperatorKind> links, TerminalKind terminal)
+    {
+        var at = links.FindIndex(op => op is OperatorKind.Union or OperatorKind.UnionBy);
+        if (at < 0)
+        {
+            return null;
+        }
+
+        var keyed = links[at] == OperatorKind.UnionBy;
+        var behind = links.FindIndex(at + 1, op => !keyed || op is not (OperatorKind.Where or OperatorKind.Select));
+        var own = !keyed && terminal is TerminalKind.Contains or TerminalKind.First or TerminalKind.FirstOrDefault
+            or TerminalKind.Any or TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault;
+        var ahead = links.Take(at).Any(op => Zips(op) || op is OperatorKind.Skip or OperatorKind.SkipLast
+            or OperatorKind.Take or OperatorKind.TakeLast or OperatorKind.TakeRange);
+        return behind >= 0 ? behind
+            : own || ahead || root is not (RootKind.Array or RootKind.List) ? at
             : null;
     }
 
@@ -288,7 +314,7 @@ public static class UnitTable
     {
         var links = operators.ToList();
         var walked = Walk(Start(root), links, terminal);
-        return walked.Accepted && Unjoined(root, links, walked.State!) is { } link
+        return walked.Accepted && Unjoined(root, links, walked.State!, terminal) is { } link
             ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, link)
             : walked;
     }

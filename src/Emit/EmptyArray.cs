@@ -13,7 +13,8 @@ internal static class EmptyArray
     private static readonly HashSet<OperatorKind> Unshortened =
     [
         OperatorKind.Zip, OperatorKind.ZipSelector, OperatorKind.Zip3, OperatorKind.DefaultIfEmpty,
-        OperatorKind.DefaultIfEmptyValue, OperatorKind.Except, OperatorKind.Intersect, OperatorKind.ExceptBy, OperatorKind.IntersectBy,
+        OperatorKind.DefaultIfEmptyValue, OperatorKind.Except, OperatorKind.Intersect, OperatorKind.ExceptBy,
+        OperatorKind.IntersectBy, OperatorKind.Union, OperatorKind.UnionBy,
     ];
 
     public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array && shape.FirstWrapper != 0
