@@ -9,8 +9,13 @@ internal static class Parity
     public static HarnessResult Intercepted(string source, IReadOnlyDictionary<string, string>? properties = null)
     {
         var classic = Harness.Classic(source);
-        var generated = Harness.Run(source, properties);
+        return AssertIntercepted(classic, Harness.Run(source, properties));
+    }
 
+    // The generated side may be the result of a report run of the same source: the report generator adds no source,
+    // which ChainReportTests asserts byte for byte, so a caller that reads the report needs no second compilation.
+    public static HarnessResult AssertIntercepted(HarnessResult classic, HarnessResult generated)
+    {
         Assert.Empty(classic.Diagnostics);
         Assert.Empty(generated.Diagnostics);
         Assert.NotEmpty(generated.GeneratedSources);
