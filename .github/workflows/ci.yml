@@ -81,10 +81,11 @@ jobs:
       - run: scripts/use-sdk.sh ${{ matrix.sdk }}
       - run: dotnet pack src/Package -c Release -warnaserror -o artifacts
       - run: scripts/check-package.sh artifacts/*.nupkg
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- package-record artifacts/*.nupkg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: nupkg-${{ matrix.sdk }}
-          path: artifacts/*.nupkg
+          path: artifacts/*
           retention-days: 7
           if-no-files-found: error
   test-alloc:

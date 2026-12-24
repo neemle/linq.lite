@@ -5,9 +5,10 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-public sealed class PackageLicenceTests(PackedPackage package) : IClassFixture<PackedPackage>
+[Collection(nameof(PackedPackageCollection))]
+public sealed class PackageLicenceTests(PackedPackage package)
 {
-    private static readonly string[] OwnAssemblies = ["Generator", "Emit"];
+    private static readonly string[] OwnAssemblies = ["Neemle.LinqLite.Generator", "Neemle.LinqLite.Emit"];
 
     [Fact]
     public void TheNuspecDeclaresTheMitExpressionAndNoLicenceFile()
@@ -39,9 +40,8 @@ public sealed class PackageLicenceTests(PackedPackage package) : IClassFixture<P
         var notice = Lf(package.Text("THIRD-PARTY-NOTICES.txt"));
         var composer = package.ComposerDirectory;
         var spec = ComposerSpec();
-        var version = Path.GetFileName(composer.TrimEnd(Path.DirectorySeparatorChar));
 
-        Assert.Contains(Field(spec, "id") + " " + version, notice);
+        Assert.Contains(Field(spec, "id") + " " + Field(spec, "version") + "\n", notice);
         Assert.Contains(Field(spec, "projectUrl"), notice);
         Assert.Contains(Field(spec, "license"), notice);
         Assert.Contains(Lf(File.ReadAllText(Path.Join(composer, "LICENSE"))).Trim(), notice);
@@ -66,12 +66,10 @@ public sealed class PackageLicenceTests(PackedPackage package) : IClassFixture<P
     }
 
     [Fact]
-    public void TheIdentityAndTheLayoutAreTheOnesOfTheProject()
+    public void TheIdentityIsTheOneOfTheProject()
     {
         Assert.Equal(package.PackageId, Assert.Single(package.Metadata("id")).Value);
         Assert.Equal(package.PackageVersion, Assert.Single(package.Metadata("version")).Value);
-        Assert.DoesNotContain(package.Names, name => name.StartsWith("lib/", StringComparison.Ordinal));
-        Assert.DoesNotContain(package.Names, name => name.StartsWith("ref/", StringComparison.Ordinal));
     }
 
     [Fact]

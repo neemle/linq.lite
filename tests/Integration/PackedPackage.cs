@@ -35,6 +35,8 @@ public sealed class PackedPackage : IDisposable
         }
     }
 
+    public string FileName => nupkg;
+
     public IReadOnlyList<string> Names { get; }
 
     public XDocument Nuspec { get; }
