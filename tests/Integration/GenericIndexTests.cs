@@ -4,7 +4,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class GenericIndexTests
 {
-    private const string Refused = """
+    private const string Parts = """
         using System;
         using System.Collections.Generic;
         using System.Linq;
@@ -40,27 +40,6 @@ public sealed class GenericIndexTests
         }
         """;
 
-    private const string Stepless = """
-        using System;
-        using System.Linq;
-
-        Func<string, int, bool> p = (x, i) => i > 0;
-        Func<string, string> s = x => x + x;
-        Func<string, string, string> f = (total, x) => total + x;
-        var a = new[] { "a", "bb", "c" };
-        Console.WriteLine(G.Seeded(a, p, s, ">", f));
-        Console.WriteLine(G.Selected(a, p, s, ">", f));
-
-        static class G
-        {
-            public static T Seeded<T>(T[] a, Func<T, int, bool> p, Func<T, T> s, T seed, Func<T, T, T> f) =>
-                a.Where(p).Select(s).Aggregate(seed, f);
-
-            public static T Selected<T>(T[] a, Func<T, int, bool> p, Func<T, T> s, T seed, Func<T, T, T> f) =>
-                a.Where(p).Select(s).Aggregate(seed, f, total => total);
-        }
-        """;
-
     [Fact]
     public void EveryGenericChainWithAnIndexFormEqualsSystemLinqWithEveryFaultAtEveryLink()
     {
@@ -70,26 +49,17 @@ public sealed class GenericIndexTests
         Assert.Equal(GenericIndexPrograms.Interceptors, Parity.InterceptorCount(result));
     }
 
+    // System.Linq composes no Select there, so a generic virtual method would cost bytes it does not take.
     [Fact]
-    public void AGenericSelectThatLinqDoesNotComposeIsRefusedAtThatLinkAndStaysOnSystemLinq()
+    public void AGenericSelectThatLinqDoesNotComposeIsInterceptedWithoutAGenericVirtualMethod()
     {
-        var chains = ReportReader.Chains(Harness.Report(Refused).Report);
+        var result = Parity.Intercepted(Parts);
 
-        Assert.Equal(
-            Enumerable.Repeat(("LinkOutsideUnitTable", "Select"), 6),
-            chains.Select(chain => (chain.Reason, chain.Link)));
-        Parity.Untouched(Refused);
-    }
-
-    // A stepped accumulator has no local for the counter of an index link, so such a fold is not intercepted.
-    [Fact]
-    public void AGenericFoldOfTheElementTypeOverAnIndexFormStaysOnSystemLinq()
-    {
-        var chains = ReportReader.Chains(Harness.Report(Stepless).Report);
-
-        Assert.Equal(
-            Enumerable.Repeat(("TerminalNotEmitted", "Aggregate"), 2),
-            chains.Select(chain => (chain.Reason, chain.Link)));
-        Parity.Untouched(Stepless);
+        Assert.Null(result.Failure);
+        Assert.Equal(21, Parity.InterceptorCount(result));
+        var documents = result.GeneratedSources.Where(text => text.Contains("IFusedCount", StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(6, documents.Count);
+        Assert.All(documents, text => Assert.DoesNotContain("Next<U>", text, StringComparison.Ordinal));
     }
 }

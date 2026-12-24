@@ -12,6 +12,8 @@ internal static class StepClass
     public const string Spare = "_spare";
     public const string Previous = "_prev";
 
+    public const string Up = "up";
+
     private const string Name = "Step";
     private const string LinkName = "StepLink";
     private const string Sibling = "Sibling";
@@ -64,7 +66,7 @@ internal static class StepClass
 
     public static IEnumerable<CsStatement> Link(ChainShape shape, int stage, string argument)
     {
-        var up = Cs.Id("up");
+        var up = Cs.Id(Up);
         var type = Of(shape.SignatureText(stage));
         foreach (var statement in Taken(shape, stage, argument, type))
         {
@@ -73,7 +75,7 @@ internal static class StepClass
 
         if (shape.IsDelegate(stage))
         {
-            yield return NullCheck(up, argument);
+            yield return NullCheck(argument);
         }
 
         var op = shape.Plan.Stages[stage].Operator;
@@ -81,24 +83,24 @@ internal static class StepClass
         yield return Cs.Return(up.Member(method).Call(Cs.Id(argument)));
     }
 
-    private static IEnumerable<CsStatement> Taken(ChainShape shape, int stage, string argument, CsType type)
+    public static IEnumerable<CsStatement> Taken(ChainShape shape, int stage, string argument, CsType type)
     {
         var source = Cs.Id("source");
         if (shape.LeavesIndexedLists)
         {
-            foreach (var statement in ForeignList.Carried(type, "up", StandDown.Returned(shape, stage)))
+            foreach (var statement in ForeignList.Carried(type, Up, StandDown.Returned(shape, stage)))
             {
                 yield return statement;
             }
         }
         else if (!EmptyArray.Applies(shape))
         {
-            yield return Cs.Local(type, "up", NodeFactory.Cast(type, source));
+            yield return Cs.Local(type, Up, NodeFactory.Cast(type, source));
         }
         else
         {
-            yield return Cs.Local(Cs.Nullable(type), "up", NodeFactory.As(type, source));
-            yield return EmptyArray.Passed(shape, stage, argument, Cs.Id("up"));
+            yield return Cs.Local(Cs.Nullable(type), Up, NodeFactory.As(type, source));
+            yield return EmptyArray.Passed(shape, stage, argument, Cs.Id(Up));
         }
     }
 
@@ -169,9 +171,9 @@ internal static class StepClass
         yield return Cs.Return(chain);
     }
 
-    private static CsStatement NullCheck(CsExpression up, string argument) => Cs.If(
+    public static CsStatement NullCheck(string argument) => Cs.If(
         Cs.Binary(CsOperator.Equal, Cs.Id(argument), Cs.Literal(null)),
-        Cs.Body(Cs.Statement(up.Member(Release).Call()), ArgumentChecks.Throw(argument)));
+        Cs.Body(Cs.Statement(Cs.Id(Up).Member(Release).Call()), ArgumentChecks.Throw(argument)));
 
     private static TypeBuilder<FileBuilder> AddLast(TypeBuilder<FileBuilder> type, ChainShape shape)
     {

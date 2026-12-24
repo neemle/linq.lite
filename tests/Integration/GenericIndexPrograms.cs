@@ -6,16 +6,20 @@ namespace LinqLite.Integration.Tests;
 internal static class GenericIndexPrograms
 {
     private static readonly string[] Chains =
-        ["X", "XX", "XW", "XWS", "XWXW", "SX", "SXW", "SXWS", "SXWSX", "WY", "Y", "YW", "YWS", "XY", "XWY"];
+        [
+            "X", "XX", "XW", "XWS", "XWXW", "SX", "SXW", "SXWS", "SXWSX", "WY", "Y", "YW", "YWS", "XY", "XWY",
+            "SY", "YY", "YS", "SXS", "SXY", "SYW", "YWY", "SYWS", "YSXS", "WSYWYS",
+        ];
 
-    private static readonly string[] IntChains = ["y", "yw", "yx", "Xy", "SXWs", "XWsx"];
+    private static readonly string[] IntChains = ["y", "yw", "yx", "Xy", "SXWs", "XWsx", "Sy", "Yyw", "SXs"];
 
     private static readonly (string Call, string Slots)[] Terminals =
     [
         ("Count()", ""), ("Count(@P)", "6"), ("Any()", ""), ("Any(@P)", "6"), ("All(@P)", "6"), ("First()", ""),
         ("First(@P)", "6"), ("FirstOrDefault()", ""), ("Last()", ""), ("LastOrDefault(@P)", "6"), ("Single()", ""),
         ("Single(@P)", "6"), ("ElementAt(2)", ""), ("ElementAtOrDefault(9)", ""), ("Contains(v)", ""),
-        ("ToList()", ""), ("ToArray()", ""), ("Aggregate(@F)", "7"), ("Aggregate(100, @G)", "8"),
+        ("ToList()", ""), ("ToArray()", ""), ("Aggregate(@F)", "7"), ("Aggregate(v, @F)", "7"),
+        ("Aggregate(100, @G)", "8"),
         ("Aggregate(100, @G, @R)", "89"),
     ];
 

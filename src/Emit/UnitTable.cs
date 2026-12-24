@@ -86,11 +86,11 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    // Where a generic chain fails, or before: an item, an operand, or a Next<U> System.Linq does not make.
+    // Where a generic chain fails, or before: a link that takes an item or an operand.
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
-        var open = FirstOpen(links);
+        var open = links.FindIndex(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
         if (open < 0)
         {
             return null;
@@ -110,41 +110,18 @@ public static class UnitTable
         return open;
     }
 
-    private static int FirstOpen(List<Stage> links)
-    {
-        var item = links.FindIndex(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
-        var mapped = links.FindIndex(stage => OperatorTraits.Maps(stage.Operator));
-        var behind = mapped < 0 ? -1 : FirstBehind(links, mapped);
-        return item < 0 || (behind >= 0 && behind < item) ? behind : item;
-    }
-
-    private static int FirstBehind(List<Stage> links, int mapped)
-    {
-        for (var link = mapped + 1; link < links.Count; link++)
-        {
-            var op = links[link].Operator;
-            if (OperatorTraits.Maps(op)
-                && (OperatorTraits.Indexed(op) || OperatorTraits.Indexed(links[link - 1].Operator)))
-            {
-                return link;
-            }
-        }
-
-        return -1;
-    }
-
     public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {
         var links = operators.ToList();
-        var walked = Walk(root, links, terminal);
+        var walked = Walk(Start(root), links, terminal);
         return walked.Accepted && SkipTree.Of(root, links).FirstLinkPast(DeadSkipBound) is { } link
             ? FoldResult.Refuse(RefusalReason.CodeSize, link)
             : walked;
     }
 
-    internal static FoldResult Walk(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
+    internal static FoldResult Walk(UnitState start, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {
-        var state = Start(root);
+        var state = start;
         var index = 0;
         foreach (var op in operators)
         {

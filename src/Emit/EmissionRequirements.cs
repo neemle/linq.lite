@@ -144,11 +144,10 @@ public static class EmissionRequirements
         (EmissionRequirement.IndexArgument, plan => IsIndex(plan.Terminal.Arguments)),
         (EmissionRequirement.ValueArgument, plan => IsValue(plan.Terminal.Arguments, LastElement(plan))),
         (EmissionRequirement.FormArguments, HasFormArguments),
-        // Behind a Select at a generic site an open accumulator is stepped: not yet over Skip, Take or an index link.
+        // Behind a Select at a generic site an open accumulator is stepped: not yet over Skip or Take.
         (EmissionRequirement.ClosedOverWindow, plan => !GenericLayout.ThroughInterface(plan)
             || AccumulatorTypes.AreClosed(plan)
-            || plan.Stages.All(stage => stage.ArgumentKind != ArgumentKind.Count
-                && !OperatorTraits.Indexed(stage.Operator))),
+            || plan.Stages.All(stage => stage.ArgumentKind != ArgumentKind.Count)),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>

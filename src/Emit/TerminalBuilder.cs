@@ -178,6 +178,7 @@ internal static class TerminalBuilder
 
     private static bool Walks(ChainShape shape) =>
         shape.Plan.Root != RootKind.List
+        && shape.Upstream is null
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
         && !(shape.IsWindow && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
 
@@ -242,12 +243,12 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in Released(shape, chain, slot))
+        foreach (var statement in CarrierRelease.Flatten(shape, level => Holder(shape, level), slot))
         {
             yield return statement;
         }
 
-        foreach (var statement in Answered(shape))
+        foreach (var statement in shape.Upstream is null ? Answered(shape) : [Pulling(shape)])
         {
             yield return statement;
         }
@@ -282,10 +283,10 @@ internal static class TerminalBuilder
         }
     }
 
-    private static IEnumerable<CsStatement> Released(ChainShape shape, CsExpression chain, CsExpression slot) =>
-        shape.Level > 1
-            ? CarrierRelease.Flatten(shape, level => Holder(shape, level), slot)
-            : CarrierRelease.Statements(shape, chain, slot);
+    private static CsStatement Pulling(ChainShape shape) => Cs.Try(
+        Cs.Body([.. Answered(shape)]),
+        null,
+        Cs.Body(Cs.Statement(DeadSkip.Held(shape).Member(StepClass.Release).Call())));
 
     public static CsExpression Holder(ChainShape shape, int level) =>
         CarrierRelease.Holder(shape, Cs.Id(Chain), level, LevelName);

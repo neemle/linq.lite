@@ -10,7 +10,7 @@ internal static class BufferedCollection
     private const string Scratch = "scratch";
     private const string Builder = "builder";
 
-    public static bool Needed(ChainShape shape) => shape.Cut > 0;
+    public static bool Needed(ChainShape shape) => shape.Cut > 0 || shape.Upstream is not null;
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {

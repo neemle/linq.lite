@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -10,10 +11,10 @@ namespace LinqLite.Emit;
 internal static class SteppedForm
 {
     private const string Interface = "IStepped";
-    private const string Next = "Next";
+    public const string Next = "Next";
     private const string Value = "value";
     private const string Stepped = "stepped";
-    private const string Done = "done";
+    private const string Index = "_index";
 
     private static readonly HashSet<(bool Layered, bool Closed)> Rows = [(true, false)];
 
@@ -25,7 +26,31 @@ internal static class SteppedForm
 
     public static bool Chosen(bool layered, bool closed) => Rows.Contains((layered, closed));
 
-    public static CsType Type(ChainShape shape) => Cs.Generic(Interface, Element(shape));
+    public static CsType Of(CsType element) => Cs.Generic(Interface, element);
+
+    public static CsType Type(ChainShape shape) => Of(Element(shape));
+
+    public static CsExpression Counter(int stage) => Cs.Id(TerminalBuilder.Chain).Member(Index + stage);
+
+    public static TypeBuilder<FileBuilder> Fields(TypeBuilder<FileBuilder> type, ChainShape shape)
+    {
+        type = SteppedCursor.Of(shape).Fields(type, shape);
+        foreach (var stage in Counted(shape))
+        {
+            type = type.Field(Cs.Type("int"), Index + stage).Internal().Initialize(Cs.Literal(-1)).End();
+        }
+
+        return type;
+    }
+
+    public static IEnumerable<CsStatement> Cleared(ChainShape shape, CsExpression chain) =>
+    [
+        .. SteppedCursor.Of(shape).Cleared(chain),
+        .. Counted(shape).Select(stage => Cs.Statement(Cs.Assign(chain.Member(Index + stage), Cs.Literal(-1)))),
+    ];
+
+    private static IEnumerable<int> Counted(ChainShape shape) => Enumerable.Range(0, shape.Plan.Stages.Length)
+        .Where(stage => OperatorTraits.Indexed(shape.Plan.Stages[stage].Operator));
 
     public static CsTypeDeclaration Declaration(ChainShape shape) =>
         Cs.Document(Emitter.Version).Interface(Interface).Modifier("file")
@@ -51,7 +76,14 @@ internal static class SteppedForm
     {
         var type = Type(shape);
         var stepped = Cs.Id(Stepped);
-        if (EmptyArray.Applies(shape))
+        if (shape.LeavesIndexedLists)
+        {
+            foreach (var statement in ForeignList.Carried(type, Stepped, StandDown.Returned(shape)))
+            {
+                yield return statement;
+            }
+        }
+        else if (EmptyArray.Applies(shape))
         {
             yield return Cs.Local(Cs.Nullable(type), Stepped, NodeFactory.As(type, source));
             yield return EmptyArray.Terminal(shape, stepped);
@@ -77,19 +109,9 @@ internal static class SteppedForm
     private static CsStatement[] Looped(ChainShape shape, CsExpression stepped, CsStatement release)
     {
         var parts = Terminals[shape.Emission!.Value](shape);
-        var done = Cs.Id(Done);
-        var more = stepped.Member(Next).Call(NodeFactory.Out(Cs.Id(Value)));
-        var loop = Cs.While(more, Cs.Body(parts.Element(Value)));
-        var ended = Cs.Statement(Cs.Assign(done, Cs.Literal(true)));
-        var left = Cs.If(Cs.Unary(CsOperator.Not, done), Cs.Body(release));
-        return
-        [
-            .. parts.Before,
-            Cs.Local(Cs.Type("bool"), Done, Cs.Literal(false)),
-            Cs.Local(Element(shape), Value, NodeFactory.NullForgiving(NodeFactory.Default())),
-            Cs.Try(Cs.Body(loop, ended), null, Cs.Body(left)),
-            parts.After,
-        ];
+        var value = NodeFactory.Out(NodeFactory.Declaration(Element(shape), Value));
+        var loop = Cs.While(stepped.Member(Next).Call(value), Cs.Body(parts.Element(Value)));
+        return [.. parts.Before, Cs.Try(Cs.Body(loop), null, Cs.Body(release)), parts.After];
     }
 
     private static IEnumerable<CsStatement> Stepping(ChainShape shape)
@@ -115,7 +137,6 @@ internal static class SteppedForm
             yield return statement;
         }
 
-        yield return Cs.Statement(Cs.Id(StepClass.Release).Call());
         yield return Cs.Statement(Cs.Assign(Cs.Id(Value), NodeFactory.NullForgiving(NodeFactory.Default())));
         yield return Cs.Return(Cs.Literal(false));
     }

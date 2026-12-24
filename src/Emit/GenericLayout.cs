@@ -9,6 +9,18 @@ internal static class GenericLayout
 
     public static ChainShape Of(ChainPlan plan)
     {
+        ChainPlan[] parts = [.. ChainParts.Of(plan)];
+        ChainShape? upstream = null;
+        foreach (var part in parts[..^1])
+        {
+            upstream = Laid(part, upstream, true);
+        }
+
+        return Laid(parts[^1], upstream, false);
+    }
+
+    private static ChainShape Laid(ChainPlan plan, ChainShape? upstream, bool pulled)
+    {
         var signatures = new List<string> { Parameter(0) };
         var stages = new List<Stage>();
         var selects = 0;
@@ -44,7 +56,7 @@ internal static class GenericLayout
         var first = stages.FindIndex(stage => OperatorTraits.Maps(stage.Operator));
         return first < 0
             ? WhereOnly(positional, signatures)
-            : Selected(positional, plan.Terminal, signatures, first, AccumulatorTypes.AreClosed(plan));
+            : Selected(new PartSpec(positional, signatures, first, upstream, pulled), plan);
     }
 
     public static bool ThroughInterface(ChainPlan plan) =>
@@ -77,38 +89,32 @@ internal static class GenericLayout
         plan,
         new ObjectSpec("Carrier", [Parameter(0)], signatures, false, plan.Stages.Length, [Parameter(0)]));
 
-    private static ChainShape Selected(
-        ChainPlan plan,
-        Terminal bound,
-        List<string> signatures,
-        int first,
-        bool closedAccumulator)
+    private static ChainShape Selected(PartSpec part, ChainPlan bound)
     {
-        ChainShape? prefix = first > 0
-            ? ObjectLayout.Of(plan, new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)]))
-            : null;
-        if (FormSignatures.Of(TerminalForms.Argument(bound.Kind)).TypeParameters.Count == 0)
+        var (plan, signatures, first) = (part.Plan, part.Signatures, part.First);
+        if (first > 0)
         {
-            return Carried(plan, null, signatures, prefix, first, false);
+            var before = new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)]);
+            part = part with { Prefix = ObjectLayout.Of(plan, before) };
         }
 
-        if (SteppedForm.Chosen(true, closedAccumulator))
+        if (FormSignatures.Of(TerminalForms.Argument(bound.Terminal.Kind)).TypeParameters.Count == 0)
         {
-            return Carried(plan, plan.Terminal, signatures, prefix, first, true);
+            return Carried(part, null, false);
         }
 
-        var closed = plan with { Terminal = Closed(plan.Terminal, bound, signatures[^1]) };
-        return Carried(closed, plan.Terminal, signatures, prefix, first, false);
+        if (SteppedForm.Chosen(true, !part.Pulled && AccumulatorTypes.AreClosed(bound)))
+        {
+            return Carried(part, plan.Terminal, true);
+        }
+
+        var closed = plan with { Terminal = Closed(plan.Terminal, bound.Terminal, signatures[^1]) };
+        return Carried(part with { Plan = closed }, plan.Terminal, false);
     }
 
-    private static ChainShape Carried(
-        ChainPlan plan,
-        Terminal? declared,
-        List<string> signatures,
-        ChainShape? prefix,
-        int first,
-        bool stepped)
+    private static ChainShape Carried(PartSpec part, Terminal? declared, bool stepped)
     {
+        var (plan, first) = (part.Plan, part.First);
         var count = plan.Stages.Length - first;
         var carriers = new List<ChainShape>();
         for (var level = count; level >= 1; level--)
@@ -117,13 +123,14 @@ internal static class GenericLayout
             var isSelect = OperatorTraits.Maps(plan.Stages[stage].Operator);
             var selects = plan.Stages.Take(stage + 1).Count(item => OperatorTraits.Maps(item.Operator));
             var last = level == count;
-            carriers.Insert(0, new ChainShape(plan)
+            carriers.Insert(0, new ChainShape(plan, part.Upstream)
             {
                 ClassName = isSelect ? "Carrier" : "Held" + stage,
                 Parameters = [.. Enumerable.Range(0, selects + 1).Select(Parameter)],
                 Implemented = [Parameter(selects)],
-                Signatures = signatures,
-                Prefix = prefix,
+                Signatures = part.Signatures,
+                Prefix = part.Prefix,
+                Pulled = part.Pulled,
                 ThroughInterface = last,
                 Declared = declared,
                 Stepped = stepped,

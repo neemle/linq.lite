@@ -21,7 +21,16 @@ internal sealed record SteppedCursor(
         { WalkForm.Enumerator, new SteppedCursor(Enumerated, Dropped, ByEnumerator) },
     };
 
-    public static SteppedCursor Of(ChainShape shape) => Rows[shape.State!.Walk(shape.Plan.Terminal.Kind)];
+    private static readonly SteppedCursor Pulled = new((type, _) => type, _ => [], ByPart);
+
+    public static SteppedCursor Of(ChainShape shape) =>
+        shape.Upstream is null ? Rows[shape.State!.Walk(shape.Plan.Terminal.Kind)] : Pulled;
+
+    private static CsStatement[] ByPart(ChainShape shape, CsExpression first, List<CsStatement> body) =>
+    [
+        FusedLoop.Pulling(
+            shape, NodeFactory.NullForgiving(first.Member(ChainShape.SourceFieldName)), null, body),
+    ];
 
     private static TypeBuilder<FileBuilder> Indexed(TypeBuilder<FileBuilder> type, ChainShape shape) =>
         type.Field(Cs.Type("int"), Position).Internal().End();

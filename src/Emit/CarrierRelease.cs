@@ -56,6 +56,14 @@ internal static class CarrierRelease
 
     private static IEnumerable<CsStatement> Direct(ChainShape shape, CsExpression chain, CsExpression slot)
     {
+        if (shape is { Level: 1, Upstream: not null })
+        {
+            var part = chain.Member(ChainShape.SourceFieldName);
+            yield return Cs.If(
+                Cs.Binary(CsOperator.NotEqual, part, Cs.Literal(null)),
+                Cs.Body(Cs.Statement(part.Member(StepClass.Release).Call())));
+        }
+
         foreach (var statement in Fields(shape, chain))
         {
             yield return statement;
@@ -78,7 +86,7 @@ internal static class CarrierRelease
             yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), Cs.Literal(null)));
         }
 
-        foreach (var statement in shape.HoldsTheCursor ? SteppedCursor.Of(shape).Cleared(chain) : [])
+        foreach (var statement in shape.HoldsTheCursor ? SteppedForm.Cleared(shape, chain) : [])
         {
             yield return statement;
         }

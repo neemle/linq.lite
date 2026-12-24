@@ -11,7 +11,7 @@ internal static class StageBuilder
     private const string Chain = "chain";
     private const string Prefix = "prefix";
     private const string Level = "level";
-    private const string Up = "up";
+    private const string Up = StepClass.Up;
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
@@ -79,7 +79,7 @@ internal static class StageBuilder
         }
 
         return stage == 0
-            ? First(shape.RootLevel, argument)
+            ? shape.Upstream is null ? First(shape.RootLevel, argument) : Continued(shape.RootLevel, argument)
             : Conversion(shape, shape.RootLevel, stage, argument);
     }
 
@@ -162,6 +162,20 @@ internal static class StageBuilder
         }
 
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
+    }
+
+    private static IEnumerable<CsStatement> Continued(ChainShape shape, string argument)
+    {
+        var chain = Cs.Id(Chain);
+        return
+        [
+            .. StepClass.Taken(shape, 0, argument, shape.Root),
+            StepClass.NullCheck(argument),
+            .. Acquire(shape),
+            Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), Cs.Id(Up))),
+            Store(shape, chain, 0, argument),
+            Cs.Return(chain),
+        ];
     }
 
     private static IEnumerable<CsStatement> Later(ChainShape shape, ChainShape owner, int stage, string argument)

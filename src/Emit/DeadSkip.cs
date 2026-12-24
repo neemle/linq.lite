@@ -13,8 +13,10 @@ internal static class DeadSkip
     public static CsStatement Source(ChainShape shape, CsExpression source) =>
         shape.DeadSkips.Splits ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
 
-    public static CsExpression Length(ChainShape shape) =>
-        Cs.Id(shape.DeadSkips.Splits ? Root : ChainShape.ItemsName).Member("Length");
+    public static CsExpression Length(ChainShape shape) => Held(shape).Member("Length");
+
+    public static CsExpression Held(ChainShape shape) =>
+        Cs.Id(shape.DeadSkips.Splits ? Root : ChainShape.ItemsName);
 
     public static IEnumerable<CsStatement> Choosing(
         ChainShape shape,

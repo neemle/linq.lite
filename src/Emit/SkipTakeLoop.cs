@@ -27,7 +27,7 @@ internal static class SkipTakeLoop
             all is null ? one : Cs.Binary(CsOperator.AndAlso, all, one));
 
     public static CsStatement[] Over(ChainShape shape, CsExpression left, List<CsStatement> body) =>
-        shape.Plan.Root == RootKind.Array
+        shape.Plan.Root == RootKind.Array && shape.Upstream is null
             ? ByIndex(shape, left, body)
             : FusedLoop.ByEnumerator(shape, left, body);
 
