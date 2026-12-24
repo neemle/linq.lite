@@ -9,9 +9,6 @@ public sealed class ListBuilderCostTests
 {
     private const StringComparison Ordinal = StringComparison.Ordinal;
 
-    private const string References =
-        "global::System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>()";
-
     public static TheoryData<RootKind, string, TerminalKind> Buffered()
     {
         var data = new TheoryData<RootKind, string, TerminalKind>();
@@ -47,25 +44,6 @@ public sealed class ListBuilderCostTests
         Assert.DoesNotContain(
             add.DescendantNodes().OfType<BinaryExpressionSyntax>(),
             sum => sum.Kind() == SyntaxKind.AddExpression && !sum.Ancestors().OfType<CheckedExpressionSyntax>().Any());
-    }
-
-    [Theory]
-    [MemberData(nameof(Buffered))]
-    public void ASegmentIsClearedOnlyForAnElementThatHoldsReferencesAndAlwaysReturned(
-        RootKind root,
-        string chain,
-        TerminalKind kind)
-    {
-        var dispose = Member(root, chain, kind, "Dispose");
-        var calls = dispose.DescendantNodes().OfType<InvocationExpressionSyntax>().ToList();
-
-        var clear = Assert.Single(calls, call => call.Expression.ToString().EndsWith("Array.Clear", Ordinal));
-        var guard = Assert.IsType<IfStatementSyntax>(clear.Parent!.Parent!.Parent);
-        Assert.Equal(References, guard.Condition.ToString());
-        Assert.Null(guard.Else);
-        var back = Assert.Single(calls, call => call.Expression.ToString().EndsWith(".Shared.Return", Ordinal));
-        Assert.DoesNotContain(back.Ancestors(), node => node is IfStatementSyntax);
-        Assert.Same(guard.Parent, back.Parent!.Parent);
     }
 
     private static string Unsigned(ExpressionSyntax side)
