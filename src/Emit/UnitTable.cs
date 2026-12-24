@@ -198,8 +198,15 @@ public static class UnitTable
             return counted;
         }
 
+        var held = links.FindIndex(op => op is OperatorKind.SelectMany or OperatorKind.SelectManyIndexed
+            or OperatorKind.Zip or OperatorKind.Distinct);
+        if (held >= 0 && links.FindIndex(held, Adds) is var joined && joined >= 0)
+        {
+            return joined;
+        }
+
         var zipped = links.LastIndexOf(OperatorKind.Zip);
-        if (zipped > links.IndexOf(OperatorKind.Zip))
+        if (zipped > links.IndexOf(OperatorKind.Zip) || Unzippable(links, zipped))
         {
             return zipped;
         }
@@ -213,6 +220,10 @@ public static class UnitTable
             ? links.LastIndexOf(OperatorKind.Skip)
             : null;
     }
+
+    // A count that collapses skips the second GetEnumerator; an inner loop would be disposed before the second cursor.
+    private static bool Unzippable(List<OperatorKind> links, int zipped) => links.Take(zipped).Any(op => op is
+        OperatorKind.Skip or OperatorKind.Take or OperatorKind.SelectMany or OperatorKind.SelectManyIndexed);
 
     public static FoldResult Fold(RootKind root, IEnumerable<Stage> stages, Terminal terminal)
     {
