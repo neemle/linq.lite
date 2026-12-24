@@ -40,6 +40,8 @@ public sealed class StoredTerminalTests
 
         Assert.Null(result.Failure);
         Assert.Equal(sites.Length, Parity.InterceptorCount(result));
+        Assert.DoesNotContain(
+            result.GeneratedSources, text => text.Contains("IsSizeOptimized", StringComparison.Ordinal));
     }
 
     [Theory]

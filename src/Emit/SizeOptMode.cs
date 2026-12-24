@@ -49,7 +49,8 @@ internal sealed class SizeOptMode
     // The mode a chain has without a walk of the compact classes; null where the walk decides it.
     private static SizeOptMode? Decided(ChainShape shape)
     {
-        if (IsBareCollection(shape.Plan))
+        // A bare array or list reads the same way in both libraries, and so do the four terminals over it.
+        if (IsBareCollection(shape.Plan) || StoredTerminal.Answers(shape.Plan))
         {
             return Wrapped;
         }
