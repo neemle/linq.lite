@@ -81,7 +81,7 @@ public sealed class CountLinkTests
         var statement = "int[] none = null!;\ntry { Console.WriteLine(none." + name + "(C.N(1)).Count()); }\n"
             + "catch (ArgumentNullException e) { Console.WriteLine(\"ANE \" + e.ParamName); }";
 
-        var result = Parity.Untouched(Program(statement));
+        var result = Parity.Intercepted(Program(statement));
 
         Assert.Equal(Lines("count 1", "ANE source"), result.Output);
     }
@@ -132,7 +132,7 @@ public sealed class CountLinkTests
     }
 
     [Fact]
-    public void AGenericSiteWithACountLinkIsRefusedAtThatLinkAndBehavesAsSystemLinq()
+    public void AGenericSiteWithACountLinkIsInterceptedAndBehavesAsSystemLinq()
     {
         const string Generic = "\nstatic class G\n{\n"
             + "    public static int Run<T>(T[] items) => items.Skip(1).Count();\n}\n";
@@ -141,14 +141,14 @@ public sealed class CountLinkTests
         var run = Harness.Report(source);
         var entry = Assert.Single(ReportReader.Chains(run.Report));
 
-        Assert.Equal(("LinkOutsideUnitTable", "Skip"), (entry.Reason, entry.Link));
-        Parity.Untouched(source);
+        Assert.Equal(ReportDescriptors.InterceptedId, entry.Id);
+        Parity.Intercepted(source);
     }
 
     [Theory]
     [InlineData(OperatorKind.Skip)]
     [InlineData(OperatorKind.Take)]
-    public void TheCheckRefusesAPlanWithACountLinkAtThatLinkWhereverItStands(OperatorKind operation)
+    public void TheCheckRefusesACountAfterAWhereAtThatLinkAndAcceptsAWhereAfterACount(OperatorKind operation)
     {
         foreach (var chain in EmitterPlans.Chains)
         {
@@ -161,7 +161,9 @@ public sealed class CountLinkTests
 
                 var result = Emitter.Check(held);
 
-                Assert.Equal((RefusalReason.LinkOutsideUnitTable, at), (result.Refusal, result.FailingLink));
+                var failing = chain[..at].Contains('W') ? at : -1;
+                var refusal = failing < 0 ? (RefusalReason?)null : RefusalReason.LinkOutsideUnitTable;
+                Assert.Equal((refusal, failing), (result.Refusal, result.FailingLink));
             }
         }
     }

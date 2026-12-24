@@ -22,17 +22,56 @@ internal sealed class ChainShape
 
     public ChainPlan Plan { get; }
 
-    public UnitState? State { get; }
+    public UnitState? State { get; private set; }
 
     public TerminalEmission? Emission => State?.Answer(Plan.Terminal.Kind);
 
     public bool CheapLength => Emission == TerminalEmission.AnyCheapLength;
 
+    public bool IsWindow => State?.Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
+
+    public bool IsSelectWindow => State?.Kind == UnitKind.IListSkipTakeSelect;
+
+    public bool WalksWindow => State?.Window is not null;
+
+    public bool SelectsBeforeCounting => HasCounts && !Counted(0);
+
+    public bool MayDropEverySkip => WalksWindow && Plan.Root == RootKind.List && SelectsBeforeCounting
+        && Plan.Stages.All(stage => stage.Operator != OperatorKind.Take);
+
+    public ChainShape Unpartitioned()
+    {
+        var copy = (ChainShape)MemberwiseClone();
+        var kept = Plan.Stages.Select(stage => stage.Operator).Where(op => op != OperatorKind.Skip);
+        copy.State = UnitTable.Fold(Plan.Root, kept, Plan.Terminal.Kind).State;
+        return copy;
+    }
+
+    public bool HasCounts => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Count);
+
+    public bool Counted(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Count;
+
+    public bool IsDelegate(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Delegate;
+
+    public bool Wraps => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Item);
+
+    public bool LeavesForeignLists => Wraps && Plan.Root == RootKind.List;
+
+    public bool MayCollapse(int stage) => UnitTable.Start(Plan.Root) is var root
+        && Plan.Stages.Take(stage).Aggregate(root, (state, link) => state.Next(link.Operator)!)
+            .Edge(Plan.Stages[stage].Operator) is { MayCollapse: true };
+
     public int Cut => Array.FindLastIndex(Plan.Stages.ToArray(), stage => OperatorTraits.Filters(stage.Operator)) + 1;
 
     public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 
-    public IEnumerable<int> LoadedStages => Enumerable.Range(0, CheapLength ? 0 : Stages);
+    // Count answers from the root's length alone, so its item is evaluated at the call and kept nowhere.
+    public bool Holds(int stage) => Plan.Stages[stage].ArgumentKind != ArgumentKind.Item
+        || Emission != TerminalEmission.WrappedCount;
+
+    public IEnumerable<int> LoadedStages =>
+        Enumerable.Range(0, Stages).Where(stage => Counted(stage)
+            || !(CheapLength || Emission == TerminalEmission.WrappedCount));
 
     public string ClassName { get; init; } = CarrierName;
 
@@ -121,9 +160,10 @@ internal sealed class ChainShape
     public CsType Delegate(int stage) => TypeText.Parse(Plan.Stages[stage].ArgumentType);
 
     public CsType SignatureDelegate(int stage) =>
-        Signatures is null ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
+        Signatures is null || Counted(stage) ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
 
-    public bool NeedsCast(int stage) => Signatures is not null && ElementText(stage + 1) != SignatureText(stage + 1);
+    public bool NeedsCast(int stage) =>
+        Signatures is not null && !Counted(stage) && ElementText(stage + 1) != SignatureText(stage + 1);
 
     public IEnumerable<string> StageParameters(int stage) =>
         IsGeneric ? new[] { SignatureText(stage), SignatureText(stage + 1) }.Distinct() : [];
@@ -139,6 +179,10 @@ internal sealed class ChainShape
     public CsType Root => Plan.Root == RootKind.List
         ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
         : Cs.Array(Element(0));
+
+    public CsType Items => WalksWindow && Plan.Root == RootKind.List
+        ? Cs.Generic("global::System.Collections.Generic.IList", Element(0))
+        : Root;
 
     public CsType Carrier => IsGeneric
         ? Cs.Generic(ClassName, [.. Parameters.Select(Cs.TypeParameter)])
@@ -166,8 +210,10 @@ internal sealed class ChainShape
     public string Accumulator => char.ToLowerInvariant(Plan.Terminal.Kind.ToString()[0])
         + Plan.Terminal.Kind.ToString()[1..];
 
-    public string ArgumentName(int stage) =>
-        OperatorTraits.Filters(Plan.Stages[stage].Operator) ? "predicate" : "selector";
+    public string ArgumentName(int stage) => Counted(stage) ? "count"
+        : !IsDelegate(stage) ? "element"
+        : OperatorTraits.Filters(Plan.Stages[stage].Operator) ? "predicate"
+        : "selector";
 
     private FormSignature TerminalSignature => FormSignatures.Of(TerminalForms.Argument(Plan.Terminal.Kind));
 

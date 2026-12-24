@@ -84,10 +84,10 @@ public sealed class EmitterTests
     {
         var root = Parse(Render(EmitterPlans.Build("WS", TerminalKind.Count)));
 
-        foreach (var name in new[] { "Carrier", "Interceptors" })
+        var declarations = new[] { "Carrier", "Interceptors" }.Select(name => Assert.Single(
+            root.DescendantNodes().OfType<ClassDeclarationSyntax>(), c => c.Identifier.Text == name));
+        foreach (var declaration in declarations)
         {
-            var declaration = Assert.Single(root.DescendantNodes().OfType<ClassDeclarationSyntax>(),
-                c => c.Identifier.Text == name);
             Assert.Contains(declaration.Modifiers, m => m.IsKind(SyntaxKind.FileKeyword));
             var scope = Assert.IsType<NamespaceDeclarationSyntax>(declaration.Parent).Name.ToString();
             Assert.StartsWith(Emitter.GeneratedNamespace + ".", scope, StringComparison.Ordinal);

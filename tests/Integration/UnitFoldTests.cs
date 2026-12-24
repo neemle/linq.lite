@@ -1,4 +1,5 @@
 using LinqLite.Emit;
+using LinqLite.Oracle;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -9,6 +10,10 @@ public sealed class UnitFoldTests
 
     private const OperatorKind S = OperatorKind.Select;
 
+    private const OperatorKind K = OperatorKind.Skip;
+
+    private const OperatorKind T = OperatorKind.Take;
+
     public static TheoryData<RootKind, OperatorKind[], UnitKind> AcceptedChains
     {
         get
@@ -16,6 +21,8 @@ public sealed class UnitFoldTests
             var data = new TheoryData<RootKind, OperatorKind[], UnitKind>();
             AddArrayChains(data);
             AddListChains(data);
+            AddWindowChains(data, RootKind.Array);
+            AddWindowChains(data, RootKind.List);
             return data;
         }
     }
@@ -72,6 +79,17 @@ public sealed class UnitFoldTests
         data.Add(RootKind.List, [S, W, S, W], UnitKind.ListIEnumerableWhere);
     }
 
+    private static void AddWindowChains(TheoryData<RootKind, OperatorKind[], UnitKind> data, RootKind root)
+    {
+        data.Add(root, [K, W], UnitKind.IEnumerableWhere);
+        data.Add(root, [S, T, W], UnitKind.IEnumerableWhere);
+        data.Add(root, [K, S, T, W, W], UnitKind.IEnumerableWhere);
+        data.Add(root, [K, W, S], UnitKind.IEnumerableWhereSelect);
+        data.Add(root, [S, K, W, S, S], UnitKind.IEnumerableWhereSelect);
+        data.Add(root, [T, W, S, W], UnitKind.IEnumerableWhere);
+        data.Add(root, [T, W, S, W, S, W, S], UnitKind.IEnumerableWhereSelect);
+    }
+
     public static TheoryData<RootKind, int> EverySequence()
     {
         var data = new TheoryData<RootKind, int>();
@@ -90,10 +108,9 @@ public sealed class UnitFoldTests
     [MemberData(nameof(AcceptedChains))]
     public void FoldGivesTheStateTheReferenceGives(RootKind root, OperatorKind[] operators, UnitKind expected)
     {
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        var folds = Enum.GetValues<TerminalKind>().Select(terminal => UnitTable.Fold(root, operators, terminal));
+        foreach (var result in folds)
         {
-            var result = UnitTable.Fold(root, operators, terminal);
-
             Assert.True(result.Accepted);
             Assert.Equal(expected, result.State?.Kind);
             Assert.Null(result.Refusal);
@@ -110,10 +127,9 @@ public sealed class UnitFoldTests
             var operators = Enumerable.Range(0, length).Select(i => (bits >> i & 1) == 0 ? W : S).ToArray();
             var built = operators.Aggregate("root", (current, op) => Upstream[(current, op)]);
             var expected = built.StartsWith("IEnumerable", StringComparison.Ordinal) ? built : prefix + built;
-            foreach (var terminal in Enum.GetValues<TerminalKind>())
+            var folds = Enum.GetValues<TerminalKind>().Select(terminal => UnitTable.Fold(root, operators, terminal));
+            foreach (var result in folds)
             {
-                var result = UnitTable.Fold(root, operators, terminal);
-
                 Assert.True(result.Accepted, string.Concat(operators.Select(op => op.ToString()[0])));
                 Assert.Equal(expected, result.State!.ReferenceClass);
             }
@@ -175,42 +191,34 @@ public sealed class UnitFoldTests
     [Fact]
     public void NoStateOfOneRootLeadsIntoTheOther()
     {
-        foreach (var state in UnitTable.States)
+        foreach (var state in TableStates.All)
         {
-            var family = state.Name[..4];
-            foreach (var op in Enum.GetValues<OperatorKind>())
+            foreach (var next in Enum.GetValues<OperatorKind>().Select(op => state.Next(op)).OfType<UnitState>())
             {
-                if (state.Next(op) is { } next)
-                {
-                    Assert.Equal(family, next.Name[..4]);
-                }
+                Assert.Same(Root(state), Root(next));
             }
         }
     }
+
+    private static UnitState Root(UnitState state) => state.Source is not null ? Root(state.Source)
+        : state.Name.StartsWith("Array", StringComparison.Ordinal) ? UnitTable.ArrayRoot
+        : UnitTable.ListRoot;
 
     [Theory]
     [InlineData(RootKind.Array, "Arra")]
     [InlineData(RootKind.List, "List")]
     public void EachRootReachesTheStatesOfItsOwnFamilyAndNoOther(RootKind root, string family)
     {
-        var reached = new HashSet<UnitState> { UnitTable.Start(root) };
-        var queue = new Queue<UnitState>(reached);
-        while (queue.Count > 0)
-        {
-            foreach (var op in Enum.GetValues<OperatorKind>())
-            {
-                if (queue.Peek().Next(op) is { } next && reached.Add(next))
-                {
-                    queue.Enqueue(next);
-                }
-            }
+        var reached = StatePaths.From(UnitTable.Start(root)).Keys;
 
-            queue.Dequeue();
-        }
-
-        var own = UnitTable.States.Where(state => state.Name.StartsWith(family, StringComparison.Ordinal));
-        Assert.Equal(own, reached.OrderBy(state => state.Kind));
+        var start = UnitTable.Start(root);
+        var own = UnitTable.States.Where(state => state.Name.StartsWith(family, StringComparison.Ordinal))
+            .Concat(TableStates.All.Where(state => state.Source is not null && Root(state) == start));
+        Assert.All(reached, state => Assert.Same(start, Root(state)));
+        Assert.Equal(own.Select(Row).Order(), reached.Select(Row).Distinct().Order());
     }
+
+    private static string Row(UnitState state) => state.Row;
 
     [Fact]
     public void EachTerminalHasItsOwnEmission()

@@ -81,10 +81,11 @@ jobs:
       - run: scripts/use-sdk.sh ${{ matrix.sdk }}
       - run: dotnet pack src/Package -c Release -warnaserror -o artifacts
       - run: scripts/check-package.sh artifacts/*.nupkg
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- package-record artifacts/*.nupkg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: nupkg-${{ matrix.sdk }}
-          path: artifacts/*.nupkg
+          path: artifacts/*
           retention-days: 7
           if-no-files-found: error
   test-alloc:
@@ -123,7 +124,7 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         shard: ["0/6", "1/6", "2/6", "3/6", "4/6", "5/6"]
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -132,6 +133,20 @@ jobs:
         with:
           dotnet-version: ${{ matrix.sdk }}
       - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      # One compilation of the whole oracle program takes nearly all of the runner's 16 GB; swap is the headroom.
+      - run: |
+          set -euo pipefail
+          free=$(df --output=avail -B1G / | tail -n 1 | tr -dc '0-9')
+          echo "free disk on /: ${free} GB"
+          if [ "$free" -lt 16 ]; then
+            echo "::warning::${free} GB free on /, the 8 GB swap file is left out"
+          else
+            sudo fallocate -l 8G /swap-tests
+            sudo chmod 600 /swap-tests
+            sudo mkswap /swap-tests
+            sudo swapon /swap-tests
+          fi
+          free -h
       - run: dotnet build tests/Integration -warnaserror
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard ${{ matrix.sdk }} tests/Integration ${{ matrix.shard }} "$RUNNER_TEMP/shard"
       - if: ${{ !cancelled() }}
@@ -200,12 +215,38 @@ jobs:
             ${{ runner.temp }}/demo-jit/*/manifest.json
           retention-days: 7
           if-no-files-found: error
-  oracle:
+  consumer:
+    needs: [pack, test, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-10.0.x
+          path: artifacts
+      - run: dotnet run --project tests/PackConsumer -c Release
+        env:
+          LINQLITE_CANDIDATE: ${{ github.workspace }}/artifacts
+  oracle-leg:
     needs: [test, channels]
     strategy:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        shard: ["0/5", "1/5", "2/5", "3/5", "4/5"]
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
@@ -220,14 +261,52 @@ jobs:
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: scripts/oracle.sh
+      - run: scripts/oracle.sh ${{ matrix.shard }}
         env:
           ORACLE_OUT: ${{ runner.temp }}/oracle
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack oracle-jit on ${{ matrix.sdk }} "$RUNNER_TEMP/oracle" "$RUNNER_TEMP/oracle-art"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: oracle-${{ matrix.sdk }}
+          name: oracle-jit-${{ matrix.sdk }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/oracle-art/*
+          retention-days: 7
+          if-no-files-found: error
+  oracle:
+    needs: [oracle-leg, channels]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        continue-on-error: true
+        with:
+          pattern: oracle-jit-${{ matrix.sdk }}-*
+          path: ${{ runner.temp }}/oracle-artifacts
+      - run: |
+          whole="$RUNNER_TEMP/oracle-whole"
+          mkdir -p "$whole"
+          dotnet run --project tests/Oracle/Gen -c Release -- "$whole/OracleProgram.cs" --ids "$whole/ids.txt" > "$whole/gen.txt" ||
+            { cat "$whole/gen.txt" >&2; exit 1; }
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-gate ${{ matrix.sdk }} "$RUNNER_TEMP/oracle-artifacts" "$RUNNER_TEMP/oracle-whole/gen.txt" "$RUNNER_TEMP/oracle-whole/ids.txt"
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: oracle-whole-${{ matrix.sdk }}
+          path: |
+            ${{ runner.temp }}/oracle-whole/gen.txt
+            ${{ runner.temp }}/oracle-whole/ids.txt
           retention-days: 7
           if-no-files-found: error
   demo-aot:
@@ -271,6 +350,7 @@ jobs:
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         mode: ["off", "on"]
+        shard: ["0/5", "1/5", "2/5", "3/5", "4/5"]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
@@ -285,13 +365,13 @@ jobs:
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: scripts/oracle-aot.sh ${{ matrix.sdk }} ${{ matrix.mode }}
+      - run: scripts/oracle-aot.sh ${{ matrix.sdk }} ${{ matrix.mode }} ${{ matrix.shard }}
         env:
           ORACLE_AOT_OUT: ${{ runner.temp }}/oracle-aot
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack oracle-aot ${{ matrix.mode }} ${{ matrix.sdk }} "$RUNNER_TEMP/oracle-aot" "$RUNNER_TEMP/oracle-aot-art"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: oracle-aot-${{ matrix.sdk }}-${{ matrix.mode }}
+          name: oracle-aot-${{ matrix.sdk }}-${{ matrix.mode }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/oracle-aot-art/*
           retention-days: 7
           if-no-files-found: error
@@ -315,14 +395,19 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
         with:
-          pattern: oracle-${{ matrix.sdk }}
+          pattern: oracle-jit-${{ matrix.sdk }}-*
           path: ${{ runner.temp }}/oracle-artifacts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
         with:
           pattern: oracle-aot-${{ matrix.sdk }}-*
           path: ${{ runner.temp }}/oracle-artifacts
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-aot-gate ${{ matrix.sdk }} "$RUNNER_TEMP/oracle-artifacts"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        continue-on-error: true
+        with:
+          name: oracle-whole-${{ matrix.sdk }}
+          path: ${{ runner.temp }}/oracle-whole
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-aot-gate ${{ matrix.sdk }} "$RUNNER_TEMP/oracle-artifacts" "$RUNNER_TEMP/oracle-whole/gen.txt" "$RUNNER_TEMP/oracle-whole/ids.txt"
         env:
           NEEDS: ${{ toJSON(needs) }}
   measure:
@@ -470,7 +555,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: "1"
   history:
-    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, demo-jit, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, instr, instr-leg, verdict, demo-aot-extra, units-table, history-plan]
+    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, instr, instr-leg, verdict, demo-aot-extra, units-table, history-plan]
     if: always() && github.event_name != 'pull_request'
     continue-on-error: true
     permissions:

@@ -1,0 +1,15 @@
+using System;
+
+namespace Neemle.LinqLite.Tools;
+
+// A test class whose memory needs a whole runner runs in a process of its own, after the rest of its shard: the
+// sharing test holds the whole oracle program in one compilation.
+internal static class ShardApart
+{
+    private const string Sharing = "LinqLite.Integration.Tests.OracleSharingTests.";
+
+    public static bool Owns(TestCase test)
+    {
+        return test.DisplayName.StartsWith(Sharing, StringComparison.Ordinal);
+    }
+}

@@ -51,12 +51,15 @@ internal static class TerminalBuilder
         { TerminalEmission.FusedAggregate, FoldTerminal.Statements },
         { TerminalEmission.FusedAggregateSeed, FoldTerminal.Statements },
         { TerminalEmission.FusedAggregateSelector, FoldTerminal.Statements },
+        { TerminalEmission.WrappedCount, WrappedTerminal.Count },
+        { TerminalEmission.WrappedSum, AccumulatingTerminal.Statements },
+        { TerminalEmission.WrappedToList, WrappedTerminal.ToList },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
         var terminal = shape.Plan.Terminal;
-        var method = EmptyArray.InInterceptor(shape)
+        var method = TakesCarrier(shape)
             ? Signature(type, shape, shape.TerminalMethod, shape.Carrier)
             : Signature(type, shape, shape.TerminalMethod);
         method = shape.PerSite
@@ -75,15 +78,15 @@ internal static class TerminalBuilder
             return InterfaceCall.Statements(shape, source);
         }
 
+        var link = Cs.Id(Link);
+        if (TakesCarrier(shape))
+        {
+            return Statements(shape, link);
+        }
+
         if (!arrays)
         {
             return Statements(shape, NodeFactory.Cast(shape.Carrier, NodeFactory.NullForgiving(source)));
-        }
-
-        var link = Cs.Id(Link);
-        if (EmptyArray.InInterceptor(shape))
-        {
-            return Statements(shape, link);
         }
 
         return
@@ -93,6 +96,10 @@ internal static class TerminalBuilder
             .. Statements(shape, link),
         ];
     }
+
+    // The interceptor has tested the source and hands on the carrier it is.
+    public static bool TakesCarrier(ChainShape shape) =>
+        EmptyArray.InInterceptor(shape) || shape.LeavesForeignLists;
 
     public static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
         TypeBuilder<FileBuilder> type,
@@ -145,16 +152,14 @@ internal static class TerminalBuilder
         }
 
         var source = NodeFactory.NullForgiving(Holder(shape, 1).Member(ChainShape.SourceFieldName));
-        yield return shape.IteratesSpan
-            ? Cs.Var(ChainShape.ItemsName, ToListNames.Marshal("AsSpan").Call(source))
-            : Cs.Local(shape.Root, ChainShape.ItemsName, source);
+        yield return WindowTerminal.Source(shape, source);
         foreach (var stage in shape.LoadedStages)
         {
-            var holder = Holder(shape, shape.HolderLevel(stage));
+            var held = Holder(shape, shape.HolderLevel(stage)).Member(shape.Field(stage));
             yield return Cs.Local(
                 shape.Delegate(stage),
                 shape.Local(stage),
-                NodeFactory.NullForgiving(holder.Member(shape.Field(stage))));
+                shape.IsDelegate(stage) ? NodeFactory.NullForgiving(held) : held);
         }
 
         foreach (var statement in Released(shape, chain))
@@ -162,7 +167,7 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in Body(shape))
+        foreach (var statement in shape.WalksWindow ? WindowTerminal.Statements(shape, Body) : Body(shape))
         {
             yield return statement;
         }

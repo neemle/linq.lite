@@ -13,10 +13,12 @@ internal static class ShardRun
         Directory.CreateDirectory(plan.Directory);
         var exit = 0;
         var totals = RunTotals.None;
-        var batches = ArgumentBatches.Split(plan.Ids, plan.Budget);
+        var batches = ArgumentBatches.Split(plan.Ids, plan.Budget)
+            .Concat(plan.Apart.Select<string, IReadOnlyList<string>>(id => [id]))
+            .ToList();
         for (var number = 0; number < batches.Count; number++)
         {
-            var stem = Path.Combine(plan.Directory, $"result-{plan.Label}-{number}");
+            var stem = Path.Join(plan.Directory, $"result-{plan.Label}-{number}");
             if (ProcessRunner.Inherit(plan.Executable, Arguments(stem, batches[number])) != 0)
             {
                 exit = 1;

@@ -11,7 +11,8 @@ public sealed record OracleProgram(
     int Refused,
     IReadOnlyList<string> Modes,
     IReadOnlyList<string> Refusals,
-    int Records)
+    int Records,
+    IReadOnlyList<string> Ids)
 {
     public static OracleProgram Build() => Build(OracleSet.Default);
 
@@ -36,7 +37,8 @@ public sealed record OracleProgram(
             sites.Count - accepted.Count,
             ModeLines(set),
             RefusalLines(sites),
-            chains.Count);
+            chains.Count,
+            chains.Select(chain => chain.Id).ToList());
     }
 
     private static void CheckChains(OracleSet set, IReadOnlyList<ChainSpec> chains)

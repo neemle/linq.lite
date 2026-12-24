@@ -10,7 +10,7 @@ internal static class ChainWalk
         foreach (var root in Enum.GetValues<RootKind>())
         {
             var paths = StatePaths.From(UnitTable.Start(root));
-            foreach (var state in UnitTable.States.Where(paths.ContainsKey))
+            foreach (var state in StatePaths.Rows(root))
             {
                 foreach (var entry in set.Corpus)
                 {
@@ -41,7 +41,7 @@ internal static class ChainWalk
         foreach (var root in Enum.GetValues<RootKind>())
         {
             var paths = StatePaths.From(UnitTable.Start(root));
-            foreach (var state in UnitTable.States.Where(paths.ContainsKey))
+            foreach (var state in StatePaths.Rows(root))
             {
                 shapes.AddRange(Chains(root, state, paths, Corpus.Entries[0]).Select(chain => chain.Shape));
             }
@@ -66,13 +66,10 @@ internal static class ChainWalk
             }
         }
 
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in Enum.GetValues<TerminalKind>().Where(kind => state.Answer(kind) is not null))
         {
-            if (state.Answer(terminal) is not null)
-            {
-                var shape = new Shape(root, paths[state], terminal);
-                yield return new ChainSpec(Id(state, terminal, entry), state.Name, ChainFamily.Table, shape, entry);
-            }
+            var shape = new Shape(root, paths[state], terminal);
+            yield return new ChainSpec(Id(state, terminal, entry), state.Name, ChainFamily.Table, shape, entry);
         }
     }
 

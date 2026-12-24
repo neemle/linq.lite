@@ -7,7 +7,7 @@ public sealed class ShardRunTests : IDisposable
 {
     private static readonly string Prefix = typeof(Fnv1a64Tests).FullName + ".";
 
-    private readonly string directory = Path.Combine(Path.GetTempPath(), "shard-run-" + Guid.NewGuid().ToString("N"));
+    private readonly string directory = Path.Join(Path.GetTempPath(), "shard-run-" + Guid.NewGuid().ToString("N"));
 
     [Theory]
     [InlineData(ShardRun.DefaultBudget)]
@@ -23,6 +23,30 @@ public sealed class ShardRunTests : IDisposable
         Assert.True(run.Totals.Clean);
         Assert.Equal(ArgumentBatches.Split(ids, budget).Count, Directory.GetFiles(directory, "*.xml").Length);
         Assert.Equal(ArgumentBatches.Split(ids, budget).Count, Directory.GetFiles(directory, "*.trx").Length);
+    }
+
+    [Fact]
+    public void ACaseSetApartRunsOnceInARunOfItsOwnAfterTheOthers()
+    {
+        var ids = CheapIds();
+        var plan = new ShardRunPlan(OwnListing.Executable(), directory, "0", ids[1..], ShardRun.DefaultBudget)
+        {
+            Apart = ids[..1],
+        };
+
+        var run = ShardRun.Execute(plan);
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Equal(ids.Count, run.Totals.Total);
+        Assert.Equal(1, RunTotals.Read(Path.Join(directory, "result-0-1.xml")).Total);
+    }
+
+    [Fact]
+    public void TheCasesThatRunApartAreTestsOfThisProject()
+    {
+        Assert.Contains(OwnListing.Cases, ShardApart.Owns);
+        Assert.DoesNotContain(OwnListing.Cases.Where(c => c.DisplayName.StartsWith(Prefix, StringComparison.Ordinal)),
+            ShardApart.Owns);
     }
 
     [Fact]
