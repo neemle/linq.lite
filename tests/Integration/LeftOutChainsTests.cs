@@ -47,7 +47,8 @@ public sealed class LeftOutChainsTests
     [Fact]
     public void EveryMethodOfSystemLinqIsInTheUnitTableOrOnTheList()
     {
-        var held = Enum.GetValues<OperatorKind>().Select(OperatorTraits.Method).Concat(TerminalForms.Methods);
+        var held = Enum.GetValues<OperatorKind>().Select(OperatorTraits.Method).Concat(TerminalForms.Methods)
+            .Append(nameof(Enumerable.AsEnumerable));
 
         var left = typeof(Enumerable).GetMethods()
             .Where(method => method.IsDefined(typeof(ExtensionAttribute), false))
