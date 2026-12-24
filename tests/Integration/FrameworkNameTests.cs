@@ -54,6 +54,27 @@ public sealed class FrameworkNameTests
         Assert.Single(Harness.Report(source).Report, d => d.Id == ReportDescriptors.InterceptedId);
     }
 
+    [Fact]
+    public void AConsumerAttributeNamedAsTheShortFormOfInlineArrayDoesNotBreakTheBuild()
+    {
+        const string source = """
+            using System.Linq;
+
+            int[] values = { 1, 2 };
+            System.Console.WriteLine(values.Where(x => x > 0).ToList().Count);
+
+            namespace System.Runtime.CompilerServices
+            {
+                internal sealed class InlineArray : global::System.Attribute
+                {
+                    public InlineArray(object value) { }
+                }
+            }
+            """;
+
+        Assert.Empty(Harness.Build(source, generatorsOn: true));
+    }
+
     private static string Source(string space, string type, string chain) =>
         "using System.Linq;\n\nint[] values = { 1, 2 };\nglobal::System.Console.WriteLine(" + chain + ");\n\n"
         + "namespace " + space + "\n{\n    internal static class " + type + " { }\n}\n";

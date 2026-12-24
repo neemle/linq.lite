@@ -173,7 +173,7 @@ internal static class SiteBuilder
     public static CsAttribute Inlined() => Impl("AggressiveInlining");
 
     public static CsAttribute Impl(string option) => Cs.Attribute(
-        Cs.Type(CompilerServices + "MethodImpl"),
+        Cs.Type(CompilerServices + "MethodImplAttribute"),
         Cs.Arg(NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option)));
 
     private static CsExpression Slot(ChainShape shape, int site, string accessor) => NodeFactory.Ref(shape.IsGeneric
