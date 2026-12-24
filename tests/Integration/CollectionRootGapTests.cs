@@ -109,4 +109,28 @@ public sealed class CollectionRootGapTests
 
         Assert.Null(result.Failure);
     }
+
+    [Fact]
+    public void OfTypeToANullableValueOrToAnArrayOfThemTestsEachCellAsItsBoxConverts()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            var mixed = new object?[,] { { 1, null, "x" }, { new int?[] { 1, null }, 2L, (1, 2) } };
+            var maybes = new int?[,] { { 1, null }, { 3, 4 } };
+            Console.WriteLine(mixed.OfType<int?>().Count());
+            Console.WriteLine(mixed.OfType<int?[]>().Count());
+            Console.WriteLine(mixed.OfType<string?[]>().Count());
+            Console.WriteLine(mixed.OfType<string?[][]>().ToArray().Length);
+            Console.WriteLine(mixed.OfType<(int, int)?>().ToArray().Length);
+            Console.WriteLine(mixed.OfType<long?>().ToList().Count);
+            Console.WriteLine(mixed.OfType<string?>().Last());
+            Console.WriteLine(string.Join(",", maybes.OfType<int?>().ToArray()));
+            Console.WriteLine(maybes.OfType<int?>().Where(x => x > 1).Count());
+            Console.WriteLine(maybes.OfType<int>().Sum());
+            """);
+
+        Assert.Null(result.Failure);
+    }
 }

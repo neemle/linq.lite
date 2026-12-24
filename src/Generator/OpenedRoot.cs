@@ -81,9 +81,18 @@ internal static class OpenedRoot
                 : null;
         }
 
-        var tested = kept || conversion.IsReference || conversion.IsUnboxing;
-        return tested && cell.IsReferenceType ? (true, false) : null;
+        return cell.IsReferenceType && IsTested(conversion, kept, element) ? (true, false) : null;
     }
+
+    private static bool IsTested(Conversion conversion, bool kept, ITypeSymbol element) =>
+        (kept || conversion.IsReference || conversion.IsUnboxing) && IsWritableInATest(element);
+
+    private static bool IsWritableInATest(ITypeSymbol type) =>
+        type is not IArrayTypeSymbol { ElementType: var inner }
+        || (IsPlainlyNamed(inner) && IsWritableInATest(inner));
+
+    private static bool IsPlainlyNamed(ITypeSymbol inner) =>
+        inner.IsValueType || inner.NullableAnnotation != NullableAnnotation.Annotated;
 
     private static bool IsWrapped(ITypeSymbol nullable, ITypeSymbol value) =>
         nullable is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } named

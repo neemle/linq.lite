@@ -95,7 +95,7 @@ internal static class GridLoop
 
     private static string Underlying(string element) =>
         element.EndsWith('?') ? element[..^1]
-        : element.StartsWith(Wrapped, StringComparison.Ordinal) ? element[Wrapped.Length..^1]
+        : element.StartsWith(Wrapped, StringComparison.Ordinal) && element.EndsWith('>') ? element[Wrapped.Length..^1]
         : element;
 
     private static CsExpression Value(ChainShape shape, CsExpression cell)
