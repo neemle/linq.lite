@@ -15,7 +15,7 @@ public sealed class StandDownTests
     private static readonly string[] ClosedHeads =
     [
         "a.Where(p)", "list.Select(s)", "a.Where(p).Select(s)", "a.Skip(1)", "list.Take(2)", "a.Where(p).Skip(1)",
-        "list.Append(4)", "a.Prepend(0)",
+        "list.Append(4)", "a.Prepend(0)", "a.Where(q)", "list.Select(t)", "a.Where(q).Select(s)", "a.Concat(list)",
     ];
 
     private static readonly string[] OpenHeads =
@@ -59,6 +59,8 @@ public sealed class StandDownTests
         Assert.Empty(Expected().Except(reached));
         Assert.Equal(GeneratedShapes.Locations(run.Sources).Length, Intercepted(run).Count());
         Assert.Contains(interceptors, method => method.IsGenericMethod && method.Name.StartsWith("Select"));
+        Assert.Contains(interceptors, method => method.Name.StartsWith("Where") && Indexed(method));
+        Assert.Contains(interceptors, method => method.Name.StartsWith("Select") && Indexed(method));
     }
 
     [Fact]
@@ -122,7 +124,7 @@ public sealed class StandDownTests
             static class Calls
             {
                 static void Closed(int[] a, List<int> list, Func<int, bool> p, Func<int, int> s,
-                    Func<int, int, int> f, int v)
+                    Func<int, int, int> f, int v, Func<int, int, bool> q, Func<int, int, int> t)
                 {
                     CLOSED
                 }
@@ -139,7 +141,7 @@ public sealed class StandDownTests
     }
 
     private static IEnumerable<(string, int)> Expected() =>
-        new[] { "Where", "Select", "Skip", "Take", "Append", "Prepend" }.Select(name => (name, 2))
+        new[] { "Where", "Select", "Skip", "Take", "Append", "Prepend", "Concat" }.Select(name => (name, 2))
             .Concat(Enum.GetValues<TerminalKind>().Select(kind => (TerminalForms.Method(kind),
                 1 + FormSignatures.Of(TerminalForms.Argument(kind)).Arguments.Count)));
 
@@ -158,6 +160,9 @@ public sealed class StandDownTests
             }
         }
     }
+
+    private static bool Indexed(IMethodSymbol method) => method.Parameters.Length == 2
+        && method.Parameters[1].Type is INamedTypeSymbol { Name: "Func", Arity: 3 };
 
     // The call of the first statement; its arguments are the interceptor's parameters, in their order.
     private static IMethodSymbol Target(GeneratedRun run, IMethodSymbol interceptor)
