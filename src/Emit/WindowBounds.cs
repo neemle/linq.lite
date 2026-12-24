@@ -83,13 +83,13 @@ internal static class WindowBounds
             return [Cs.If(none, Cs.Body(released))];
         }
 
-        CsExpression Held(int prior) => CarrierRelease
-            .Holder(owner, chain, owner.HolderLevel(prior), "level")
-            .Member(owner.Field(prior));
+        CsExpression Held(int link) => link == stage
+            ? Cs.Id(argument)
+            : CarrierRelease.Holder(owner, chain, owner.HolderLevel(link), "level").Member(owner.Field(link));
         var source = CarrierRelease.Holder(owner, chain, 1, "level").Member(ChainShape.SourceFieldName);
         var length = NodeFactory.NullForgiving(source).Member("Length");
         var tested = RangeBounds.Tested(shape, stage, 0, Held, plan => Decides(plan, stage)
-            ? Folding(plan, stage, argument, Held, length, released)
+            ? Folding(plan, stage, Held, length, released)
             : []);
         CsStatement[] folded = tested.Length == 0
             ? []
@@ -109,7 +109,6 @@ internal static class WindowBounds
     private static IEnumerable<CsStatement> Folding(
         ChainShape shape,
         int stage,
-        string argument,
         Func<int, CsExpression> held,
         CsExpression length,
         CsStatement[] released)
@@ -127,7 +126,7 @@ internal static class WindowBounds
         CsExpression Narrowed((OperatorKind Operator, CsExpression Count) step) => group.Window
             ? Narrow(shape, step.Operator, step.Count, length)
             : SkipTakeBounds.Narrow(group, step.Operator, step.Count);
-        var steps = RangeBounds.Steps(shape, stage, Cs.Id(argument)).ToList();
+        var steps = RangeBounds.Steps(shape, stage, held(stage)).ToList();
         foreach (var step in steps.SkipLast(1))
         {
             yield return Cs.Statement(Narrowed(step));
