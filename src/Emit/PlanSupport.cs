@@ -60,6 +60,11 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.TypeTextNotSupported, Root);
         }
 
+        if (TerminalForms.Builds(plan.Terminal.Kind) || TerminalForms.CountsFromEnd(plan.Terminal))
+        {
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, plan.Stages.Length);
+        }
+
         if (plan.Stages.Length == 0 && !BareTerminal.Answers(plan))
         {
             return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, 0);

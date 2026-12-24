@@ -13,8 +13,9 @@ internal static class SteppedForm
     private const string ClassName = "Stepped";
     private const string Next = "Next";
     private const string Value = "value";
-    private const string Stepped = "stepped";
+    internal const string Stepped = "stepped";
     private const string Ended = "Ended";
+    internal const string Sized = "Sized";
 
     private static readonly HashSet<(bool Layered, bool Closed, bool Optimized)> Rows =
         [(true, false, true), (true, false, false), (true, true, false)];
@@ -29,10 +30,11 @@ internal static class SteppedForm
         { TerminalEmission.FusedAggregateSeed, FoldTerminal.Parts },
         { TerminalEmission.FusedAggregateSelector, FoldTerminal.Parts },
         { TerminalEmission.FusedReduce, ReducingTerminal.Parts },
+        { TerminalEmission.FusedToDictionary, ToDictionaryTerminal.Parts },
     };
 
     public static bool Chosen(bool layered, ChainPlan plan) =>
-        TerminalForms.OwnFrame(plan.Terminal.Kind)
+        (TerminalForms.OwnFrame(plan.Terminal.Kind) || TerminalForms.Keys(plan.Terminal.Kind))
         && TerminalForms.Argument(plan.Terminal.Kind) != TerminalArgumentForm.Equated
         && Walks(plan)
         && Rows.Contains((layered, AccumulatorTypes.AreClosed(plan), plan.Optimized));
@@ -49,6 +51,7 @@ internal static class SteppedForm
         type = shape.Steps
             ? type.Base(StepClass.Type(shape))
             : type.Method(Cs.Type("void"), StepClass.Release).Public().Abstract().End();
+        type = Measured(shape) ? type.Method(Cs.Type("int"), Sized).Public().Abstract().End() : type;
         return type.Field(Cs.Type("bool"), Ended).Internal().End()
             .Method(Element(shape), Next).Public().Abstract().End()
             .End().Build().Types[0];
@@ -68,8 +71,29 @@ internal static class SteppedForm
                 .Body([.. CarrierRelease.Statements(shape, NodeFactory.This())]).End();
         }
 
+        type = Measured(shape)
+            ? type.Method(Cs.Type("int"), Sized).Public().Override().Body([.. Measuring(shape)]).End()
+            : type;
         return type.Method(Element(shape), Next).Public().Override()
             .Body([.. Stepping(shape)]).End();
+    }
+
+    // A dictionary of a chain with a cheap count is made of that count, which the carrier reads from its source.
+    private static bool Measured(ChainShape shape) =>
+        TerminalForms.Keys(shape.Plan.Terminal.Kind) && shape.State is { CheapCount: true };
+
+    private static IEnumerable<CsStatement> Measuring(ChainShape shape)
+    {
+        var chain = Cs.Id(TerminalBuilder.Chain);
+        yield return Cs.Local(shape.Carrier, TerminalBuilder.Chain, NodeFactory.This());
+        foreach (var statement in CarrierRelease.Walk(shape, chain, TerminalBuilder.LevelName))
+        {
+            yield return statement;
+        }
+
+        var source = TerminalBuilder.Holder(shape, 1).Member(ChainShape.SourceFieldName);
+        var length = shape.Plan.Root == RootKind.List ? "Count" : "Length";
+        yield return Cs.Return(NodeFactory.NullForgiving(source).Member(length));
     }
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression source)

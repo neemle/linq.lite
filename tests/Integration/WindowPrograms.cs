@@ -103,6 +103,9 @@ internal static class WindowPrograms
         { TerminalArgumentForm.Fold, ["H.F"] },
         { TerminalArgumentForm.SeededFold, ["100, H.F"] },
         { TerminalArgumentForm.SelectedFold, ["100, H.F, H.R"] },
+        { TerminalArgumentForm.KeySelector, ["x => x"] },
+        { TerminalArgumentForm.ElementSelectors, ["x => x, x => x"] },
+        { TerminalArgumentForm.Second, ["new[] { 3, 5 }", "a", "new System.Collections.Generic.HashSet<int>(a)"] },
     };
 
     public static int Calls(TerminalKind kind) => Arguments[TerminalForms.Argument(kind)].Length;

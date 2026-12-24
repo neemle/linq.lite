@@ -4,16 +4,23 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Min and Max of a number type: the reference's order, its NaN rule and the element where it stops enumerating.
+// Min and Max of a number type, with the NaN rule; an integer seed is reached by every int, so no flag is tested.
 internal static class NumberExtreme
 {
     private const string Found = "found";
 
     private const string Extreme = "extreme";
 
+    private const string Bound = "bound";
+
     public static TerminalParts Parts(ChainShape shape, TerminalExit exit)
     {
         var (core, nullable) = Reductions.Number(ReducingTerminal.ReadText(shape));
+        if (core is "int" or "long")
+        {
+            return nullable ? OverNullableIntegers(shape, exit, core) : OverIntegers(shape, exit, core);
+        }
+
         return nullable ? OverNullable(shape, exit, core) : OverValue(shape, exit, core);
     }
 
@@ -21,6 +28,65 @@ internal static class NumberExtreme
         shape.Plan.Terminal.Kind is TerminalKind.MinNumber or TerminalKind.MinSelector;
 
     private static bool Floating(string core) => core is "float" or "double";
+
+    private static TerminalParts OverIntegers(ChainShape shape, TerminalExit exit, string core)
+    {
+        var found = Cs.Id(Found);
+        var extreme = Cs.Id(Extreme);
+        CsStatement[] Use(CsExpression candidate) =>
+        [
+            Cs.If(
+                Cs.Binary(Reaching(shape), candidate, extreme),
+                Cs.Body(
+                    ReducingTerminal.Set(extreme, candidate),
+                    ReducingTerminal.Set(found, Cs.Literal(true)))),
+        ];
+        var none = Cs.Unary(CsOperator.Not, found);
+        CsStatement[] after = [Cs.If(none, Cs.Body(Failures.Missing(shape))), .. exit.Answer(extreme)];
+        return ReducingTerminal.Over(
+            shape,
+            [
+                Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false)),
+                Cs.Local(Cs.Type(core), Extreme, Farthest(shape, core)),
+            ],
+            Use,
+            after);
+    }
+
+    private static TerminalParts OverNullableIntegers(ChainShape shape, TerminalExit exit, string core)
+    {
+        var extreme = Cs.Id(Extreme);
+        var bound = Cs.Id(Bound);
+        CsStatement[] Use(CsExpression candidate)
+        {
+            var value = candidate.Member("GetValueOrDefault").Call();
+            var reaches = Cs.Binary(
+                CsOperator.AndAlso,
+                candidate.Member("HasValue"),
+                Cs.Binary(Reaching(shape), value, bound));
+            return
+            [
+                Cs.If(reaches, Cs.Body(
+                    ReducingTerminal.Set(bound, value),
+                    ReducingTerminal.Set(extreme, candidate))),
+            ];
+        }
+
+        return ReducingTerminal.Over(
+            shape,
+            [
+                Cs.Local(Cs.Nullable(Cs.Type(core)), Extreme, Cs.Literal(null)),
+                Cs.Local(Cs.Type(core), Bound, Farthest(shape, core)),
+            ],
+            Use,
+            [.. exit.Answer(extreme)]);
+    }
+
+    private static CsOperator Reaching(ChainShape shape) =>
+        Least(shape) ? CsOperator.LessThanOrEqual : CsOperator.GreaterThanOrEqual;
+
+    private static CsExpression Farthest(ChainShape shape, string core) => NodeFactory
+        .TypeReference(Cs.Type(core)).Member(Least(shape) ? "MaxValue" : "MinValue");
 
     private static TerminalParts OverValue(ChainShape shape, TerminalExit exit, string core)
     {

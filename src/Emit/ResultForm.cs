@@ -12,4 +12,6 @@ internal enum ResultForm
     Selected,
     Declared,
     Projected,
+    Set,
+    Dictionary,
 }

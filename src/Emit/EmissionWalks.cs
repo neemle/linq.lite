@@ -120,6 +120,9 @@ internal static class EmissionWalks
         { TerminalEmission.ListedLastMatch, Endpoint },
         { TerminalEmission.ListedLastOrDefaultMatch, Endpoint },
         { TerminalEmission.FusedReduce, Matched },
+        { TerminalEmission.FusedToHashSet, Looped },
+        { TerminalEmission.FusedToDictionary, Looped },
+        { TerminalEmission.FusedSequenceEqual, Looped },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>

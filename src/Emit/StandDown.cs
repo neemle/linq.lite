@@ -114,7 +114,7 @@ internal static class StandDown
 
     private static IEnumerable<string> TypeArguments(ChainShape shape, TerminalKind kind)
     {
-        if (TerminalForms.OverNumber(kind))
+        if (TerminalForms.OverNumber(kind) || TerminalForms.Keys(kind))
         {
             return [];
         }

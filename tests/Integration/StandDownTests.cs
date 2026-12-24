@@ -33,7 +33,8 @@ public sealed class StandDownTests
         "FirstOrDefault()", "FirstOrDefault(p)", "Last()", "Last(p)", "LastOrDefault()", "LastOrDefault(p)",
         "Single()", "Single(p)", "SingleOrDefault()", "SingleOrDefault(p)", "ElementAt(1)", "ElementAtOrDefault(1)",
         "Contains(v)", "Aggregate(f)", "Aggregate(0L, (n, _) => n + 1)",
-        "Aggregate(0L, (n, _) => n + 1, n => n.ToString())",
+        "Aggregate(0L, (n, _) => n + 1, n => n.ToString())", "ToHashSet()", "ToDictionary(x => x)",
+        "ToDictionary(x => x, x => x)", "SequenceEqual(a)",
     ];
 
     private static readonly string[] IntElement = [.. AnyElement, "Sum()", "Min()", "Max()"];

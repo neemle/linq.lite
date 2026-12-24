@@ -87,4 +87,7 @@ public enum TerminalEmission
     ListedLastMatch,
     ListedLastOrDefaultMatch,
     FusedReduce,
+    FusedToHashSet,
+    FusedToDictionary,
+    FusedSequenceEqual,
 }

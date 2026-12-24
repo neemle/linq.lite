@@ -56,31 +56,16 @@ internal static class LeftOutChains
         ("Reverse", "Reverse().First()"),
         ("RightJoin", "RightJoin(" + Inner + ", " + Keys + ", (x, y) => y).Count()"),
         ("SelectMany", "SelectMany(x => new[] { x, x }).Count()"),
-        ("SequenceEqual", "SequenceEqual(" + Inner + ")"),
         ("Shuffle", "Shuffle().Count()"),
         ("SkipLast", "SkipLast(1).Count()"),
         ("SkipWhile", "SkipWhile(x => x < 3).Count()"),
         ("TakeLast", "TakeLast(1).Count()"),
         ("TakeWhile", "TakeWhile(x => x < 3).Count()"),
-        ("ToDictionary", "ToDictionary(x => x).Count"),
-        ("ToHashSet", "ToHashSet().Count"),
         ("ToLookup", "ToLookup(x => x % 2).Count"),
         ("TryGetNonEnumeratedCount", "TryGetNonEnumeratedCount(out _)"),
         ("Union", "Union(" + Inner + ").Count()"),
         ("UnionBy", "UnionBy(" + Inner + ", x => x % 2).Count()"),
         ("Zip", "Zip(" + Inner + ").Count()"),
-    ];
-
-    private static readonly (string Name, string Method, string Call)[] Overloads =
-    [
-        ("ElementAt from the end", "ElementAt", "ElementAt(^1)"),
-        ("ElementAtOrDefault from the end", "ElementAtOrDefault", "ElementAtOrDefault(^1)"),
-        ("FirstOrDefault with a default", "FirstOrDefault", "FirstOrDefault(-1)"),
-        ("FirstOrDefault with a predicate and a default", "FirstOrDefault", "FirstOrDefault(x => x > 9, -1)"),
-        ("LastOrDefault with a default", "LastOrDefault", "LastOrDefault(-1)"),
-        ("LastOrDefault with a predicate and a default", "LastOrDefault", "LastOrDefault(x => x > 9, -1)"),
-        ("SingleOrDefault with a default", "SingleOrDefault", "Where(x => x > 9).SingleOrDefault(-1)"),
-        ("SingleOrDefault with a predicate and a default", "SingleOrDefault", "SingleOrDefault(x => x > 9, -1)"),
     ];
 
     private static readonly LeftOutChain[] Forms =
@@ -182,7 +167,6 @@ internal static class LeftOutChains
             RefusalReason.LinkOutsideUnitTable, "OrderBy"),
         new("ThenByDescending", "Console.WriteLine(" + Kept + ".OrderBy(x => x % 2).ThenByDescending(" + F
             + ").First());", RefusalReason.LinkOutsideUnitTable, "OrderBy"),
-        .. Overloads.Select(row => Outside(row.Name, row.Method, row.Call)),
         .. Forms,
         .. CorpusRoots.All.SelectMany(CellChains),
     ];

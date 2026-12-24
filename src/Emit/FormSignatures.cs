@@ -15,6 +15,17 @@ public static class FormSignatures
     private static readonly Argument Accumulating =
         ("func", (last, accumulated, _) => Func(accumulated, last, accumulated), true);
 
+    private static readonly Argument Keying =
+        ("keySelector", (last, accumulated, _) => Func(last, accumulated), true);
+
+    private static readonly Argument Valuing = ("elementSelector", (last, _, selected) => Func(last, selected), true);
+
+    private static readonly Argument Selecting =
+        ("selector", (last, selected, _) => Func(last, selected), true);
+
+    private static readonly Argument Ordering =
+        ("comparer", (_, key, _) => Generic("IComparer", key) + "?", false);
+
     private static readonly Dictionary<TerminalArgumentForm, FormSignature> Rows = new()
     {
         { TerminalArgumentForm.None, Plain() },
@@ -47,17 +58,15 @@ public static class FormSignatures
                 ("value", (last, _, _) => last, false),
                 ("comparer", (last, _, _) => Generic("IEqualityComparer", last) + "?", false))
         },
+        { TerminalArgumentForm.KeySelector, new FormSignature([Keying], [Accumulated]) },
+        { TerminalArgumentForm.ElementSelectors, new FormSignature([Keying, Valuing], [Accumulated, Selected]) },
+        { TerminalArgumentForm.Second, Plain(("second", (last, _, _) => Enumerated(last), true)) },
     };
 
-    private static readonly Argument Selecting =
-        ("selector", (last, selected, _) => Func(last, selected), true);
-
-    private static readonly Argument Keying = ("keySelector", (last, key, _) => Func(last, key), true);
-
-    private static readonly Argument Ordering =
-        ("comparer", (_, key, _) => Generic("IComparer", key) + "?", false);
-
     public static FormSignature Of(TerminalArgumentForm form) => Rows[form];
+
+    private static string Enumerated(string element) =>
+        "global::System.Collections.Generic.IEnumerable<" + element + ">";
 
     internal static string Func(params string[] types) => "global::System.Func<" + string.Join(", ", types) + ">";
 

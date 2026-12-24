@@ -52,6 +52,15 @@ internal static class EmptyArray
     private static IEnumerable<CsStatement> Answered(ChainShape shape)
     {
         var kind = shape.Plan.Terminal.Kind;
+        if (kind == TerminalKind.SequenceEqual)
+        {
+            return
+            [
+                .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
+                .. SequenceEqualTerminal.Absent(shape),
+            ];
+        }
+
         var raises = TerminalForms.Result(kind) == ResultForm.Element || TerminalForms.SpanRaise(kind);
         return
         [
@@ -63,9 +72,11 @@ internal static class EmptyArray
     private static CsExpression Answer(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) switch
     {
         ResultForm.Array => Result(shape, shape.TerminalIndex - 1),
+        ResultForm.Set or ResultForm.Dictionary => NodeFactory.New(
+            TypeText.Parse(shape.Plan.Terminal.ResultType), ToHashSetTerminal.Comparers(shape)),
         ResultForm.List => NodeFactory.New(TypeText.Parse(shape.Plan.Terminal.ResultType)),
         ResultForm.Bool => Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate),
-        ResultForm.ElementOrDefault => NodeFactory.NullForgiving(NodeFactory.Default()),
+        ResultForm.ElementOrDefault => TerminalExit.Defaulted(shape),
         _ => Cs.Literal(0),
     };
 }

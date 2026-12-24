@@ -153,7 +153,9 @@ public sealed class PerSiteTerminalShapeTests
 
     private static string[] Accepted(RootKind root, TerminalKind kind)
     {
-        var accepted = Chains.Where(chain => Emitter.Check(Plan(root, chain, kind)).Accepted).ToArray();
+        // A dictionary behind a Select at a generic site is stepped: the carrier has no method of its name.
+        var accepted = Chains.Where(chain => !(TerminalForms.Keys(kind) && chain.Contains('S'))
+            && Emitter.Check(Plan(root, chain, kind)).Accepted).ToArray();
         Assert.NotEmpty(accepted);
         return accepted;
     }
@@ -185,7 +187,9 @@ public sealed class PerSiteTerminalShapeTests
     {
         var plan = EmitterPlans.Generic(chain, kind);
         var rooted = new ChainPlan(root, plan.ElementType, plan.Stages, plan.Terminal, plan.TypeParameters);
-        return kind is TerminalKind.AggregateSeed or TerminalKind.AggregateSelector ? Accumulating(rooted) : rooted;
+        return kind is TerminalKind.AggregateSeed or TerminalKind.AggregateSelector ? Accumulating(rooted)
+            : TerminalForms.Keys(kind) ? Keyed(rooted)
+            : rooted;
     }
 
     private static ChainPlan Accumulating(ChainPlan plan)
@@ -193,6 +197,21 @@ public sealed class PerSiteTerminalShapeTests
         var kind = plan.Terminal.Kind;
         var result = kind == TerminalKind.AggregateSeed ? "long" : "string";
         var arguments = EmitterPlans.Arguments(kind, plan.Stages[^1].ResultElementType, "long", "string");
+        string[] open = [FormSignatures.Accumulated, FormSignatures.Selected];
+        return plan with
+        {
+            Terminal = new Terminal(kind, result, plan.Terminal.Location, arguments),
+            TypeParameters = [.. plan.TypeParameters.Where(parameter => !open.Contains(parameter.Name))],
+        };
+    }
+
+    private static ChainPlan Keyed(ChainPlan plan)
+    {
+        var kind = plan.Terminal.Kind;
+        var last = plan.Stages[^1].ResultElementType;
+        var value = kind == TerminalKind.ToDictionary ? last : "string";
+        var result = "global::System.Collections.Generic.Dictionary<long, " + value + ">";
+        var arguments = EmitterPlans.Arguments(kind, last, "long", "string");
         string[] open = [FormSignatures.Accumulated, FormSignatures.Selected];
         return plan with
         {

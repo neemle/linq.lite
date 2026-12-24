@@ -244,8 +244,11 @@ internal static class PlanBuilder
             return null;
         }
 
-        var bound = call.Method.IsGenericMethod ? call.Method.TypeArguments[0] : null;
-        if (!Fits(model.Compilation, call.Method, kind, bound, types))
+        var pairs = TerminalForms.Keys(kind) && LinqCall.TakesPairs(call.Method);
+        var bound = pairs ? ((INamedTypeSymbol)call.Method.ReceiverType!).TypeArguments[0]
+            : call.Method.IsGenericMethod ? call.Method.TypeArguments[0]
+            : null;
+        if (!Fits(model.Compilation, call.Method, kind, bound, types) || (pairs && !Closed(bound!, types)))
         {
             refusal = PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
             return null;
@@ -271,6 +274,13 @@ internal static class PlanBuilder
         types.Add(bound);
         types.AddRange(method.TypeArguments.Skip(1));
         return types.Text(bound);
+    }
+
+    // At a generic site the key of a pair element has no name in the generated method: it stays on System.Linq.
+    private static bool Closed(ITypeSymbol element, PlanTypes types)
+    {
+        types.Add(element);
+        return types.Parameters().IsEmpty;
     }
 
     private static bool Fits(

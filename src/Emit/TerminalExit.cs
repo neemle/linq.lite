@@ -17,13 +17,18 @@ internal sealed record TerminalExit(
 
     private static TerminalExit Closed(ChainShape shape) => new(value => [Cs.Return(value)], MissingAnswer(shape), []);
 
+    // What an OrDefault terminal answers when it finds nothing.
+    public static CsExpression Defaulted(ChainShape shape) => TerminalForms.Fallback(shape.Plan.Terminal) is { } given
+        ? Cs.Id(given.Name)
+        : NodeFactory.NullForgiving(NodeFactory.Default());
+
     public static IReadOnlyList<CsStatement> MissingAnswer(ChainShape shape)
     {
         var kind = shape.Plan.Terminal.Kind;
         return TerminalForms.Result(kind) switch
         {
             ResultForm.Element => [Failures.IsIndexed(kind) ? Failures.Outside() : Failures.Missing(shape)],
-            ResultForm.ElementOrDefault => [Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default()))],
+            ResultForm.ElementOrDefault => [Cs.Return(Defaulted(shape))],
             ResultForm.Bool => [Cs.Return(Cs.Literal(kind == TerminalKind.AllPredicate))],
             _ => TerminalForms.Raises(kind) ? [Failures.Missing(shape)] : [],
         };

@@ -43,6 +43,9 @@ internal static class ReducingTerminalPrograms
         ["MinMaxLong"] = (
             "new long?[] { null, -3, null, 5, -3 }",
             ["Min()", "Max()", "Min(x => x)", "Max(x => (int?)x)", "Min(x => x ?? 0)", "Max(x => x ?? -9)"]),
+        ["MinMaxEnds"] = (
+            "new long[] { long.MaxValue, long.MinValue, long.MaxValue, long.MinValue }",
+            ["Min()", "Max()", "Min(x => (int)x)", "Max(x => (int?)x)", "Min(x => (long?)x)"]),
         ["MinMaxNaN"] = (
             "new[] { double.NaN, 2.0, double.NaN, -0.0, 0.0, 7.0 }",
             ["Min()", "Max()", "Min(x => (float)x)", "Max(x => (float)x)"]),

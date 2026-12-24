@@ -256,7 +256,8 @@ internal sealed class ChainShape
     public bool Wraps => FirstWrapper >= 0;
 
     public bool ShowsParts => RunsLambdas
-        || Plan.Terminal.Kind is TerminalKind.Contains or TerminalKind.ContainsComparer;
+        || Plan.Terminal.Kind is TerminalKind.Contains or TerminalKind.ContainsComparer
+        || TerminalForms.Builds(Plan.Terminal.Kind);
 
     public bool RunsLambdas => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Delegate);
 
@@ -383,7 +384,7 @@ internal sealed class ChainShape
 
     public CsType Sequence(int position) => Cs.Generic("IEnumerable", Element(position));
 
-    public IEnumerable<TerminalArgument> CheckedArguments => Plan.Terminal.Arguments
+    public IEnumerable<TerminalArgument> CheckedArguments => TerminalForms.Applied(Plan.Terminal)
         .Zip(TerminalSignature.Arguments, (argument, row) => (argument, row.Checked))
         .Where(pair => pair.Checked)
         .Select(pair => pair.argument);
