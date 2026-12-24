@@ -36,7 +36,7 @@ public static class Cli
         Save(arguments.Path ?? DefaultPath(), program.Source);
         if (arguments.Ids is { } ids)
         {
-            Save(ids, string.Concat(program.Ids.Select(id => id + "\n")));
+            Save(ids, program.Ids.Select(id => id + "\n"));
         }
 
         if (arguments.Shard is { } shard)
@@ -48,10 +48,14 @@ public static class Cli
         return 0;
     }
 
-    private static void Save(string path, string text)
+    internal static void Save(string path, IEnumerable<string> chunks)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        File.WriteAllText(path, text, new UTF8Encoding(false));
+        using var file = new StreamWriter(path, false, new UTF8Encoding(false));
+        foreach (var chunk in chunks)
+        {
+            file.Write(chunk);
+        }
     }
 
     private static bool Covered(TextWriter output, IReadOnlyCollection<string> droppedEntries)

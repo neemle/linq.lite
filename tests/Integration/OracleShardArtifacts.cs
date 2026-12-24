@@ -1,3 +1,4 @@
+using LinqLite.Oracle;
 using Neemle.LinqLite.Tools;
 
 namespace LinqLite.Integration.Tests;
@@ -37,7 +38,7 @@ internal sealed class OracleShardArtifacts : IDisposable
         var folder = Path.Join(work, Folder(slot, shard));
         Directory.CreateDirectory(Path.Join(folder, mode));
         var program = Path.Join(folder, "OracleProgram.cs");
-        File.WriteAllText(program, run.Source);
+        Cli.Save(program, run.Source);
         File.WriteAllText(Path.Join(folder, "gen.txt"), run.Printed);
         Directory.CreateDirectory(Path.Join(folder, "off"));
         File.WriteAllLines(Path.Join(folder, "off", "output.txt"), off ?? records);
