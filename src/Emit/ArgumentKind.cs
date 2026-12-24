@@ -6,4 +6,5 @@ public enum ArgumentKind
     Count,
     Item,
     Sequence,
+    Range,
 }

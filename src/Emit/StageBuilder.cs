@@ -123,6 +123,10 @@ internal static class StageBuilder
         {
             yield return WindowBounds.EmptyTake(shape, 0, argument);
         }
+        else if (shape.IsRange(0))
+        {
+            yield return RangeBounds.EmptyAtTheLink(argument, [Cs.Return(EmptyArray.Result(shape, 0))]);
+        }
 
         if (EmptyArray.Applies(shape))
         {

@@ -1,0 +1,146 @@
+using System.Text;
+using LinqLite.Emit;
+
+namespace LinqLite.Integration.Tests;
+
+// Chains with one Take(Range) (R) over an array and a list, run for every pair of indexes from either end that a
+// corpus of values gives; K and T are a Skip and a Take of a second count. Every lambda writes its call to the trace.
+internal static class RangePrograms
+{
+    public static readonly string[] Alone = ["R", "SR", "KR", "TR", "KTR", "SKR", "KSR", "STR", "TKSR"];
+
+    public static readonly string[] Followed =
+        ["RW", "RS", "RWS", "RSW", "RSS", "SRS", "SRW", "KRW", "RWK", "RWT", "RSWK", "RWKS", "RWKWK", "KSRWSW"];
+
+    private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n"
+        + "using System.Text;\n\n";
+
+    private const string Runtime = """
+        static class H
+        {
+            public static readonly StringBuilder Trace = new();
+
+            public static int M(int at, int x)
+            {
+                Trace.Append(" s").Append(at).Append(':').Append(x);
+                return x + 1;
+            }
+
+            public static bool P(int x)
+            {
+                Trace.Append(" p").Append(x);
+                return x % 3 == 0;
+            }
+
+            public static bool W(int at, int x)
+            {
+                Trace.Append(" w").Append(at).Append(':').Append(x);
+                return (x + at) % 3 != 0;
+            }
+
+            public static int F(int total, int x)
+            {
+                Trace.Append(" f").Append(total).Append(',').Append(x);
+                return unchecked(total * 3 + x) % 1009;
+            }
+
+            public static int R(int total)
+            {
+                Trace.Append(" r").Append(total);
+                return total + 1000;
+            }
+
+            public static void Every(int[] counts, Action<string, int[], Range, int> run)
+            {
+                foreach (var length in new[] { 0, 1, 4 })
+                {
+                    var source = Enumerable.Range(0, length).Select(x => (x * 2 + 3) % 7).ToArray();
+                    var values = new[] { 0, 1, 2, length, length + 1, int.MaxValue }.Distinct();
+                    var ends = values.SelectMany(value => new[] { new Index(value), new Index(value, true) }).ToArray();
+                    foreach (var start in ends)
+                        foreach (var end in ends)
+                            foreach (var count in counts)
+                                run(length + " " + start + ".." + end + " " + count, source, start..end, count);
+                }
+            }
+
+            public static void Write(string label, Func<object?> go)
+            {
+                Trace.Clear();
+                string outcome;
+                try { outcome = "= " + Show(go()); }
+                catch (Exception e)
+                {
+                    outcome = "! " + e.GetType().Name + " " + (e as ArgumentException)?.ParamName;
+                }
+
+                Console.WriteLine(label + " " + outcome + Trace);
+            }
+
+            private static string Show(object? value) => value switch
+            {
+                null => "null",
+                List<int> items => "[" + string.Join(",", items) + "] of " + items.Capacity,
+                IEnumerable<int> items => "[" + string.Join(",", items) + "]",
+                _ => value.ToString()!,
+            };
+        }
+        """;
+
+    private static readonly Dictionary<TerminalArgumentForm, string[]> Arguments = new()
+    {
+        { TerminalArgumentForm.None, [string.Empty] },
+        { TerminalArgumentForm.Predicate, ["H.P"] },
+        { TerminalArgumentForm.Index, ["-1", "0", "2"] },
+        { TerminalArgumentForm.Value, ["3"] },
+        { TerminalArgumentForm.Fold, ["H.F"] },
+        { TerminalArgumentForm.SeededFold, ["100, H.F"] },
+        { TerminalArgumentForm.SelectedFold, ["100, H.F, H.R"] },
+    };
+
+    public static int Interceptors(TerminalKind kind, string[] chains) =>
+        2 * Arguments[TerminalForms.Argument(kind)].Length * chains.Sum(chain => chain.Length + 1);
+
+    public static string Source(TerminalKind kind, string[] chains)
+    {
+        var sites = (from overList in new[] { false, true } from chain in chains select (chain, overList)).ToList();
+        var calls = new StringBuilder(Header);
+        var classes = new StringBuilder();
+        for (var index = 0; index < sites.Count; index++)
+        {
+            var (chain, overList) = sites[index];
+            var copy = overList ? "new List<int>(source)" : "source";
+            var counts = chain.Any(Counted) ? "0, 1, 3" : "0";
+            calls.Append("H.Every([" + counts + "], (label, source, range, count) => S" + index + ".Run(label, " + copy
+                + ", range, count));\n");
+            classes.Append(Declaration(index, kind, chain, overList));
+        }
+
+        return calls.Append('\n').Append(Runtime).Append('\n').Append(classes).ToString();
+    }
+
+    private static bool Counted(char letter) => letter is 'K' or 'T';
+
+    private static string Declaration(int index, TerminalKind kind, string chain, bool overList)
+    {
+        var links = string.Concat(chain.Select((letter, at) => Link(letter, at)));
+        var text = new StringBuilder("static class S" + index + "\n{\n    public static void Run(string label, "
+            + (overList ? "List<int>" : "int[]") + " a, Range range, int count)\n    {\n");
+        foreach (var argument in Arguments[TerminalForms.Argument(kind)])
+        {
+            text.Append("        H.Write(\"" + (overList ? "list." : "array.") + chain + " \" + label + \" "
+                + argument.Replace("H.", string.Empty) + "\", () => a" + links + "." + TerminalForms.Method(kind) + "("
+                + argument + "));\n");
+        }
+
+        return text.Append("    }\n}\n").ToString();
+    }
+
+    private static string Link(char letter, int at) => letter switch
+    {
+        'S' => ".Select(x => H.M(" + at + ", x))",
+        'W' => ".Where(x => H.W(" + at + ", x))",
+        'R' => ".Take(range)",
+        _ => (letter == 'K' ? ".Skip" : ".Take") + "(count)",
+    };
+}

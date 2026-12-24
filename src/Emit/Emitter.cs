@@ -151,6 +151,11 @@ public static class Emitter
             yield return declaration;
         }
 
+        foreach (var declaration in RangeBounds.Declarations(shape))
+        {
+            yield return declaration;
+        }
+
         foreach (var declaration in ListBuilderType.Declarations(shape))
         {
             yield return declaration;

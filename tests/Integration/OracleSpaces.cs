@@ -14,6 +14,8 @@ internal static class OracleSpaces
 
     private static readonly OperatorKind[] Counted = [OperatorKind.Skip, OperatorKind.Take];
 
+    private const string Ranged = nameof(OperatorKind.TakeRange);
+
     private static readonly string[] Wrapping = ["Append", "Prepend", "ConcatArray", "ConcatList"];
 
     public static IReadOnlySet<OperatorKind> Filtering { get; } =
@@ -27,7 +29,7 @@ internal static class OracleSpaces
         var held = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
         var delegating = Delegating.Concat(Indexing).Select(op => op.ToString());
         string[] operators = length <= 3
-            ? [.. delegating, .. Counted.Select(op => op.ToString()), .. Wrapping]
+            ? [.. delegating, .. Counted.Select(op => op.ToString()), Ranged, .. Wrapping]
             : [.. delegating];
         IEnumerable<string> sequences = [string.Empty];
         for (var position = 0; position < length; position++)
@@ -60,11 +62,12 @@ internal static class OracleSpaces
         var skips = Enumerable.Repeat(OperatorKind.Skip, length).ToArray();
         var selects = Enumerable.Repeat(OperatorKind.Select, length).ToArray();
         OperatorKind[] cut = [.. selects.Skip(1), OperatorKind.Skip];
-        OperatorKind[] windowed = [.. Counted, OperatorKind.Select, OperatorKind.Where];
+        OperatorKind[] cutting = [.. Counted, OperatorKind.TakeRange];
+        OperatorKind[] windowed = [.. cutting, OperatorKind.Select, OperatorKind.Where];
         return
         [
             .. windowed.Select(last => Followed(skips, last)),
-            .. Counted.Select(last => Followed(selects, last)),
+            .. cutting.Select(last => Followed(selects, last)),
             .. windowed.Select(last => Followed(cut, last)),
             .. from prefix in Filtered(length)
                from last in Delegating.Concat(Counted)

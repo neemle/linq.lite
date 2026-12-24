@@ -754,6 +754,30 @@ list-indexed-where-select-toarray: [6,8,10,18] Int32[] length 4
 list-empty-indexed-where-select-count: 0
 list-empty-indexed-where-select-fod: 0
 list-empty-indexed-where-select-tolist: [] count 0 capacity 0
+range-count: 5
+range-sum: 21
+range-last: 2
+range-toarray: [4,1,5,9,2] Int32[] length 5
+range-end-count: 9
+range-end-sum: 19
+range-end-first: 6
+range-end-last: 6
+range-end-where-count: 5
+range-end-select-sum: 23
+range-end-tolist: [6,5,3,5] count 4 capacity 4
+range-end-toarray: [6,5,3,5] Int32[] length 4
+range-end-empty-count: 0
+select-range-end-sum: 23
+window-range-end-sum: 32
+hundred-range-end-sum: 3960
+hundred-range-end-toarray: [95,96,97,98,99] Int32[] length 5
+list-range-sum: 21
+list-range-end-count: 9
+list-range-end-sum: 19
+list-range-end-where-count: 5
+list-range-end-tolist: [6,5,3,5] count 4 capacity 4
+list-select-range-end-first: 7
+hundred-list-range-end-sum: 3960
 concat-count: 13
 concat-sum: 61
 concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9] count 13

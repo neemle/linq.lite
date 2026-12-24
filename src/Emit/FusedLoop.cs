@@ -57,7 +57,7 @@ internal static class FusedLoop
     public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body)
     {
         var left = SkipTakeLoop.Left(shape);
-        return Indexes(shape).Concat(SkipTakeLoop.Counters(shape)).Concat(
+        return Indexes(shape).Concat(RangeBounds.AtThePull(shape)).Concat(SkipTakeLoop.Counters(shape)).Concat(
             shape.WalksWindow ? WindowLoop.Over(shape, left, body)
             : left is null ? Walked(shape, body)
             : SkipTakeLoop.Over(shape, left, body));

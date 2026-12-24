@@ -20,7 +20,7 @@ internal sealed class ChainShape
     {
         Plan = plan;
         Groups = PartitionGroup.Of(plan);
-        State = Folded(plan.Stages.Select(stage => stage.Operator));
+        State = Folded(Enumerable.Range(0, plan.Stages.Length));
     }
 
     public ChainPlan Plan { get; }
@@ -47,7 +47,23 @@ internal sealed class ChainShape
 
     internal IEnumerable<PartitionGroup> SkipTakeGroups => Groups.Where(group => !group.Window);
 
-    internal SkipTree DeadSkips => SkipTree.Of(Plan.Root, [.. Plan.Stages.Select(stage => stage.Operator)]);
+    internal SkipTree DeadSkips =>
+        SkipTree.Of(Plan.Root, [.. Enumerable.Range(0, Plan.Stages.Length).Select(StepOf)]);
+
+    public int? FromEnd { get; private set; }
+
+    public IEnumerable<ChainShape> Plans => RangeLink is { } range && FromEnd is null ? [this, Ending(range)] : [this];
+
+    public int? RangeLink => Enumerable.Range(0, Plan.Stages.Length).Where(IsRange).Select(link => (int?)link)
+        .FirstOrDefault();
+
+    public ChainShape Ending(int range)
+    {
+        var copy = (ChainShape)MemberwiseClone();
+        copy.FromEnd = range;
+        copy.State = copy.Folded(Enumerable.Range(0, Plan.Stages.Length));
+        return copy;
+    }
 
     public ChainShape Without(IEnumerable<int> stages)
     {
@@ -58,8 +74,7 @@ internal sealed class ChainShape
                 .Where(group => group.Links.Count > 0),
         ];
         copy.State = copy.Folded(Enumerable.Range(0, Plan.Stages.Length)
-            .Where(stage => !Counted(stage) || copy.Groups.Any(group => group.Links.Contains(stage)))
-            .Select(stage => Plan.Stages[stage].Operator));
+            .Where(stage => !Counted(stage) || copy.Groups.Any(group => group.Links.Contains(stage))));
         return copy;
     }
 
@@ -67,9 +82,13 @@ internal sealed class ChainShape
 
     internal PartitionGroup GroupOf(int stage) => Groups.First(group => group.Links.Contains(stage));
 
-    public bool HasCounts => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Count);
+    public bool HasCounts => Plan.Stages.Any(PartitionGroup.Partitions);
 
-    public bool Counted(int stage) => IsCount(Plan.Stages[stage]);
+    public bool Counted(int stage) => PartitionGroup.Partitions(Plan.Stages[stage]);
+
+    public bool IsRange(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Range;
+
+    public bool Cuts(int stage, OperatorKind count) => OperatorTraits.Cuts(Plan.Stages[stage].Operator, count);
 
     public bool IsDelegate(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Delegate;
 
@@ -85,9 +104,9 @@ internal sealed class ChainShape
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
-    public int Cut => Array.FindLastIndex(
+    public int Cut => Math.Max(FromEnd + 1 ?? 0, Array.FindLastIndex(
         Plan.Stages.ToArray(),
-        stage => OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator)) + 1;
+        stage => OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator)) + 1);
 
     public int TrailingCut => Enumerable.Range(Groups[^1].Position, Stages - Groups[^1].Position)
         .Where(stage => OperatorTraits.Maps(Plan.Stages[stage].Operator))
@@ -102,7 +121,7 @@ internal sealed class ChainShape
 
     public IEnumerable<int> LoadedStages =>
         Enumerable.Range(0, Stages).Where(stage => Counted(stage) || IsSequence(stage)
-            || !(CheapLength || Emission == TerminalEmission.WrappedCount));
+            || RangeLink is not null || !(CheapLength || Emission == TerminalEmission.WrappedCount));
 
     public string ClassName { get; init; } = CarrierName;
 
@@ -262,20 +281,23 @@ internal sealed class ChainShape
 
     public string SourceName(int stage) => IsSequence(stage) ? "first" : "source";
 
-    public string ArgumentName(int stage) => Counted(stage) ? "count"
+    public string ArgumentName(int stage) => IsRange(stage) ? "range"
+        : Counted(stage) ? "count"
         : IsSequence(stage) ? "second"
         : !IsDelegate(stage) ? "element"
         : OperatorTraits.Filters(Plan.Stages[stage].Operator) ? "predicate"
         : "selector";
 
-    private static bool IsCount(Stage stage) => stage.ArgumentKind == ArgumentKind.Count;
-
     private UnitEdge? EdgeAt(int stage) => Plan.Stages.Take(stage)
         .Aggregate(UnitTable.Start(Plan.Root), (state, link) => state.Next(link.Operator)!)
         .Edge(Plan.Stages[stage].Operator);
 
-    private UnitState? Folded(IEnumerable<OperatorKind> operators) =>
-        UnitTable.Walk(Plan.Root, operators, Plan.Terminal.Kind).State;
+    private LinkStep StepOf(int stage) => new(Plan.Stages[stage].Operator, stage == FromEnd);
+
+    private UnitState? Folded(IEnumerable<int> stages) =>
+        UnitTable.Follow(Plan.Root, stages.Select(StepOf)) is { } state && state.Answer(Plan.Terminal.Kind) is not null
+            ? state
+            : null;
 
     private FormSignature TerminalSignature => FormSignatures.Of(TerminalForms.Argument(Plan.Terminal.Kind));
 

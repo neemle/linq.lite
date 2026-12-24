@@ -135,6 +135,10 @@ internal static class Support
                 return key == selectorThrowsOn ? throw new InvalidOperationException() : answer;
             }
 
+            public static Range Cut(int code) => End(code / 100)..End(code % 100);
+
+            private static Index End(int part) => new(part % 50 == 49 ? int.MaxValue : part % 50, part >= 50);
+
             public static int Touch<T>(T value) => 0;
 
             public static T Pick<T>(bool condition, T value) => value;

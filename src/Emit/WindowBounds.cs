@@ -29,12 +29,12 @@ internal static class WindowBounds
 
         var type = Cs.Document(Emitter.Version).Class(ClassName).Modifier("file").Static();
         var measured = Measured(shape);
-        if (group.Links.Any(link => shape.Plan.Stages[link].Operator == OperatorKind.Skip))
+        if (group.Links.Any(link => shape.Cuts(link, OperatorKind.Skip)))
         {
             type = Skip(type, measured);
         }
 
-        if (group.Links.Any(link => shape.Plan.Stages[link].Operator == OperatorKind.Take))
+        if (group.Links.Any(link => shape.Cuts(link, OperatorKind.Take)))
         {
             type = Take(type, measured);
         }
@@ -58,9 +58,9 @@ internal static class WindowBounds
             yield return Cs.Var(Bare, Cs.Literal(true));
         }
 
-        foreach (var link in links)
+        foreach (var (op, count) in links.SelectMany(link => RangeBounds.Steps(shape, link, held(link))))
         {
-            yield return Cs.Statement(Narrow(shape, link, held(link), length));
+            yield return Cs.Statement(Narrow(shape, op, count, length));
         }
     }
 
@@ -77,13 +77,42 @@ internal static class WindowBounds
     {
         CsStatement[] released =
             [.. CarrierRelease.Statements(owner, chain), Cs.Return(EmptyArray.Result(shape, stage))];
-        if (shape.Plan.Stages[stage].Operator == OperatorKind.Take)
+        if (shape.IsRange(stage))
         {
-            var none = Cs.Binary(CsOperator.LessThanOrEqual, Cs.Id(argument), Cs.Literal(0));
-            yield return Cs.If(none, Cs.Body(released));
-            yield break;
+            return Ranged(shape, owner, stage, argument, chain, released);
         }
 
+        var none = Cs.Binary(CsOperator.LessThanOrEqual, Cs.Id(argument), Cs.Literal(0));
+        return shape.Plan.Stages[stage].Operator == OperatorKind.Take
+            ? [Cs.If(none, Cs.Body(released))]
+            : Folding(shape, owner, stage, argument, chain, released);
+    }
+
+    private static IEnumerable<CsStatement> Ranged(
+        ChainShape shape,
+        ChainShape owner,
+        int stage,
+        string argument,
+        CsExpression chain,
+        CsStatement[] released)
+    {
+        yield return RangeBounds.EmptyAtTheLink(argument, released);
+        var group = shape.GroupOf(stage);
+        if (group.Position < stage || (group.Window && Measured(shape)))
+        {
+            yield return RangeBounds.FromTheStart(
+                argument, Folding(shape, owner, stage, argument, chain, released));
+        }
+    }
+
+    private static IEnumerable<CsStatement> Folding(
+        ChainShape shape,
+        ChainShape owner,
+        int stage,
+        string argument,
+        CsExpression chain,
+        CsStatement[] released)
+    {
         foreach (var statement in CarrierRelease.Walk(owner, chain, "level"))
         {
             yield return statement;
@@ -104,15 +133,20 @@ internal static class WindowBounds
             yield return statement;
         }
 
-        var held = group.Window
-            ? Narrow(shape, stage, Cs.Id(argument), length)
-            : SkipTakeBounds.Kept(shape, group, stage, argument);
-        yield return Cs.If(Cs.Unary(CsOperator.Not, held), Cs.Body(released));
+        CsExpression Narrowed((OperatorKind Operator, CsExpression Count) step) => group.Window
+            ? Narrow(shape, step.Operator, step.Count, length)
+            : SkipTakeBounds.Narrow(group, step.Operator, step.Count);
+        var steps = RangeBounds.Steps(shape, stage, Cs.Id(argument)).ToList();
+        foreach (var step in steps.SkipLast(1))
+        {
+            yield return Cs.Statement(Narrowed(step));
+        }
+
+        yield return Cs.If(Cs.Unary(CsOperator.Not, Narrowed(steps[^1])), Cs.Body(released));
     }
 
-    private static CsExpression Narrow(ChainShape shape, int stage, CsExpression count, CsExpression length)
+    private static CsExpression Narrow(ChainShape shape, OperatorKind op, CsExpression count, CsExpression length)
     {
-        var op = shape.Plan.Stages[stage].Operator;
         var min = Cs.Id(Min);
         var max = Cs.Id(Max);
         CsExpression[] bounds = op == OperatorKind.Skip

@@ -254,13 +254,13 @@ internal static class TerminalBuilder
     }
 
     private static IEnumerable<CsStatement> Answered(ChainShape shape) =>
-        Bounds(shape).Concat(DeadSkip.Choosing(shape, Answer));
+        RangeBounds.Choosing(shape, plan => Bounds(plan).Concat(DeadSkip.Choosing(plan, Answer)));
 
     private static IEnumerable<CsStatement> Bounds(ChainShape shape)
     {
         CsExpression Held(int stage) => Cs.Id(shape.Local(stage));
         var length = DeadSkip.Length(shape);
-        return shape.Groups.SelectMany(group => group.Window
+        return shape.Groups.Where(group => !group.Window || shape.FromEnd is null).SelectMany(group => group.Window
             ? WindowBounds.Fold(shape, group.Links, Held, length)
             : SkipTakeBounds.Fold(shape, group, group.Links, Held));
     }

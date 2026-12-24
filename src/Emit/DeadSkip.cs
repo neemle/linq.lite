@@ -11,18 +11,24 @@ internal static class DeadSkip
     private const string Root = "root";
 
     public static CsStatement Source(ChainShape shape, CsExpression source) =>
-        shape.DeadSkips.Splits ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
+        HoldsRoot(shape) ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
 
-    public static CsExpression Length(ChainShape shape) =>
-        Cs.Id(shape.DeadSkips.Splits ? Root : ChainShape.ItemsName).Member("Length");
+    public static CsExpression Length(ChainShape shape) => Held(shape).Member("Length");
+
+    public static CsExpression Held(ChainShape shape) =>
+        Cs.Id(HoldsRoot(shape) ? Root : ChainShape.ItemsName);
 
     public static IEnumerable<CsStatement> Choosing(
         ChainShape shape,
         Func<ChainShape, IEnumerable<CsStatement>> answered)
     {
         var tree = shape.DeadSkips;
-        return tree.Splits ? [Chosen(shape, tree, [], answered)] : answered(shape);
+        return tree.Splits ? [Chosen(shape, tree, [], answered)]
+            : HoldsRoot(shape) ? [Items(shape, Cs.Id(Root)), .. answered(shape)]
+            : answered(shape);
     }
+
+    private static bool HoldsRoot(ChainShape shape) => shape.RangeLink is not null || shape.DeadSkips.Splits;
 
     private static CsStatement Chosen(
         ChainShape shape,

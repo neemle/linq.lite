@@ -21,6 +21,13 @@ internal static class EmitterPlans
                 continue;
             }
 
+            if (letter == 'R')
+            {
+                stages.Add(new Stage(
+                    OperatorKind.TakeRange, ArgumentKind.Range, "global::System.Range", element, At(index)));
+                continue;
+            }
+
             if (Wrapper(letter) is { } wrapper)
             {
                 stages.Add(ItemStage(wrapper, element, index));

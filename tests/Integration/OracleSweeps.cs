@@ -45,7 +45,7 @@ internal static class OracleSweeps
         var links = Links(id.Split('.'));
         var item = links.FindIndex(op => op is OperatorKind.Append or OperatorKind.Prepend);
         var before = links.Take(Math.Max(item, 0)).ToList();
-        if (item < 0 || before.Any(op => op is not (OperatorKind.Skip or OperatorKind.Take)))
+        if (item < 0 || !before.All(ArgumentSlots.Counts))
         {
             return new bool[runs];
         }
@@ -102,6 +102,7 @@ internal static class OracleSweeps
             {
                 OperatorKind.Skip => elements.Skip(counts[link]),
                 OperatorKind.Take => elements.Take(counts[link]),
+                OperatorKind.TakeRange => elements.Take(SlotValues.Cut(counts[link])),
                 OperatorKind.Append => elements.Append(0),
                 OperatorKind.Prepend => elements.Prepend(0),
                 OperatorKind.Concat => Joined(elements, length, counts[link]),
