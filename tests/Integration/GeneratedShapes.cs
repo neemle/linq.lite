@@ -74,7 +74,8 @@ internal static partial class GeneratedShapes
 
     private static bool KeepsItsSlotInTheType(SyntaxNode root) =>
         root.DescendantNodes().OfType<InterfaceDeclarationSyntax>()
-            .Any(type => type.Identifier.Text.StartsWith("IFused", StringComparison.Ordinal));
+            .Any(type => type.Identifier.Text.StartsWith("IFused", StringComparison.Ordinal)
+                || type.Identifier.Text.StartsWith("IStepped", StringComparison.Ordinal));
 
     private static string SharedPart(SyntaxNode root)
     {

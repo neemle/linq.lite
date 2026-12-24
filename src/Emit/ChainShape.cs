@@ -122,6 +122,8 @@ internal sealed class ChainShape
     public bool DefersSelector =>
         Declared is not null && TerminalForms.Result(Plan.Terminal.Kind) == ResultForm.Selected;
 
+    public bool HoldsTheCursor => Stepped && ThroughInterface;
+
     public bool PerSite { get; init; }
 
     public bool Steps { get; init; }

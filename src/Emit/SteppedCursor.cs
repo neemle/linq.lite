@@ -32,7 +32,7 @@ internal sealed record SteppedCursor(
     private static CsStatement[] ByIndex(ChainShape shape, CsExpression first, List<CsStatement> body)
     {
         var items = Cs.Id(ChainShape.ItemsName);
-        var position = first.Member(Position);
+        var position = Cs.Id(TerminalBuilder.Chain).Member(Position);
         var more = Cs.Binary(
             CsOperator.LessThan, NodeFactory.Unsigned(position), NodeFactory.Unsigned(items.Member("Length")));
         var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, Cs.PostIncrement(position)));
@@ -60,8 +60,9 @@ internal sealed record SteppedCursor(
 
     private static CsStatement[] ByEnumerator(ChainShape shape, CsExpression first, List<CsStatement> body)
     {
-        var position = first.Member(Position);
-        var walking = first.Member(Walking);
+        var chain = Cs.Id(TerminalBuilder.Chain);
+        var position = chain.Member(Position);
+        var walking = chain.Member(Walking);
         var source = NodeFactory.NullForgiving(first.Member(ChainShape.SourceFieldName));
         var taken = Cs.Body(
             Cs.Statement(Cs.Assign(position, source.Member("GetEnumerator").Call())),

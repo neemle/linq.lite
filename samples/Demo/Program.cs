@@ -540,7 +540,7 @@ Scenario[] scenarios =
     GenericAggregates.ListFoldSelect(list, twice, Fold),
     GenericAggregates.ListSeedSelect(list, twice, Fold),
     GenericAggregates.ListSelectorSelect(list, twice, Fold, Inc),
-    GenericAggregates.Refused(data, twice, Fold, 100),
+    GenericAggregates.OpenSelect(data, twice, Fold, 100),
     .. SourceLengthRows.All(),
     .. Windows.All(data, list, hundred, hundredList),
     .. SelectWindows.All(data, list, hundred, hundredList),
