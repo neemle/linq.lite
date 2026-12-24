@@ -307,7 +307,10 @@ internal static class TerminalBuilder
     private static IEnumerable<CsStatement> Answered(ChainShape shape) => shape.Choices is { } choices
         ? choices.Answered(shape, form => Bounds(form).Concat(Answer(form, TerminalExit.Of(form))))
         : RangeBounds.Choosing(shape, plan => Bounds(plan)
-            .Concat(DeadSkip.Choosing(plan, leaf => Answer(leaf, TerminalExit.Of(leaf)))));
+            .Concat(DeadSkip.Choosing(plan, leaf => Started(leaf, TerminalExit.Of(leaf)))));
+
+    private static IEnumerable<CsStatement> Started(ChainShape shape, TerminalExit exit) =>
+        EmptyStart.Counted(shape, exit).Concat(Answer(shape, exit));
 
     private static IEnumerable<CsStatement> Bounds(ChainShape shape)
     {

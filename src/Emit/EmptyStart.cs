@@ -12,15 +12,35 @@ internal static class EmptyStart
 
     private const string Started = "started";
 
-    // A chain with a Concat is left out: going back to System.Linq calls the links before the start again. Any of a
-    // selected item is left out too: behind an empty array System.Linq counts it, behind a filter it selects it.
+    // A chain with a Concat is left out: going back to System.Linq calls the links before the start again.
     public static bool Applies(ChainShape shape, int stage) => stage == shape.FirstWrapper
         && shape.IsItem(stage)
         && EmptyArray.OverArray(shape)
         && !shape.Layered
-        && !shape.Plan.Stages.Any(one => one.ArgumentKind is ArgumentKind.Sequence or ArgumentKind.Range)
-        && !(shape.Plan.Terminal.Kind == TerminalKind.Any
-            && shape.Plan.Stages.Skip(stage).Any(one => one.ArgumentKind == ArgumentKind.Delegate));
+        && !shape.Plan.Stages.Any(one => one.ArgumentKind is ArgumentKind.Sequence or ArgumentKind.Range);
+
+    // Any of selected items: over the empty array System.Linq counts the items and calls no selector, behind a
+    // filter with elements it selects the first one. The carrier holds the empty array only when it started here.
+    public static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
+    {
+        var first = shape.FirstWrapper;
+        if (shape.Plan.Terminal.Kind != TerminalKind.Any || first < 0 || !Applies(shape, first)
+            || shape.StateAt(first)!.CheapCount || !Selects(shape, first))
+        {
+            return [];
+        }
+
+        var none = Cs.Binary(CsOperator.Equal, DeadSkip.Length(shape), Cs.Literal(0));
+        return [Cs.If(none, Cs.Body([.. exit.Answer(Cs.Literal(true))]))];
+    }
+
+    // Items and Selects only from the start on, so that the count of the items is the count of the whole.
+    private static bool Selects(ChainShape shape, int first)
+    {
+        var after = shape.Plan.Stages.Skip(first).ToList();
+        return after.Any(one => OperatorTraits.Maps(one.Operator))
+            && after.All(one => one.ArgumentKind == ArgumentKind.Item || OperatorTraits.Maps(one.Operator));
+    }
 
     public static CsStatement Statement(
         ChainShape shape,
