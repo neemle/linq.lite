@@ -257,9 +257,139 @@ internal static class CollectionCases
         null,
         new SourceCall(method, new Location(1, string.Empty, string.Empty), type[..type.IndexOf('[')], filters));
 
+    public static CollectionCase Sorted { get; } = new(
+        "SortedSet",
+        "SortedSet<int>",
+        "int",
+        "3",
+        [
+            .. Makers("SortedSet", "a.Clear()"),
+            "() => new SortedSet<int>(new[] { 1, 2, 3, 4, 5, 6 }).GetViewBetween(2, 5)",
+        ],
+        ["a => a.Add(3)", "a => a.Remove(3)", "a => a.Clear()"],
+        Subclasses("SortedSet"),
+        Walked(false, true));
+
+    public static CollectionCase Linked { get; } = new(
+        "LinkedList",
+        "LinkedList<int>",
+        "int",
+        "3",
+        Makers("LinkedList", "a.Clear()"),
+        ["a => a.AddLast(100)", "a => a.RemoveFirst()", "a => a.Clear()"],
+        Subclasses("LinkedList"),
+        Walked(false, true));
+
+    private static CollectionCase Frozen(string name, CollectionWalk walk) => new(
+        "Immutable" + name,
+        "Immutable" + name + "<int>",
+        "int",
+        "3",
+        [
+            "() => Immutable" + name + ".Create(1, 2, 3, 4, 5, 6, 7)", "() => Immutable" + name + ".Create(3)",
+            "() => Immutable" + name + "<int>.Empty", "() => null!",
+        ],
+        [],
+        string.Empty,
+        new CollectionRoot(string.Empty, string.Empty, walk, "IsEmpty", true, true));
+
+    private static CollectionRoot Interface(bool exact, bool holdsCount) =>
+        new(string.Empty, string.Empty, CollectionWalk.Interface, string.Empty, exact, holdsCount);
+
+    public static CollectionCase Boxed { get; } = new(
+        "Collection",
+        "System.Collections.ObjectModel.Collection<int>",
+        "int",
+        "3",
+        ["() => new(new List<int> { 1, 2, 3, 4, 5 })", "() => new(new[] { 3 })", "() => new()", "() => null!"],
+        ["a => a.Add(100)", "a => a.RemoveAt(0)", "a => a.Clear()"],
+        string.Empty,
+        Interface(true, true));
+
+    private const string Users = """
+        class Open(params int[] values) : IEnumerable<int>
+        {
+            public virtual IEnumerator<int> GetEnumerator() => H.Walk("open", values);
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        sealed class Closed(params int[] values) : Open(values)
+        {
+            public override IEnumerator<int> GetEnumerator() => H.Walk("closed", [8, 3, 2, 5]);
+        }
+
+        readonly struct Value(int[] values) : IReadOnlyCollection<int>
+        {
+            public int Count => values.Length;
+
+            public IEnumerator<int> GetEnumerator() => H.Walk("value", values);
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        class Holding(params int[] values) : Open(values), IList<int>
+        {
+            private readonly List<int> list = [.. values, 9];
+
+            public int Count => list.Count;
+
+            public bool IsReadOnly => false;
+
+            public int this[int index] { get => list[index]; set => list[index] = value; }
+
+            public int IndexOf(int item) => list.IndexOf(item);
+
+            public void Insert(int index, int item) => list.Insert(index, item);
+
+            public void RemoveAt(int index) => list.RemoveAt(index);
+
+            public void Add(int item) => list.Add(item);
+
+            public void Clear() => list.Clear();
+
+            public bool Contains(int item) => list.Contains(item);
+
+            public void CopyTo(int[] array, int index) => list.CopyTo(array, index);
+
+            public bool Remove(int item) => list.Remove(item);
+        }
+        """;
+
+    public static CollectionCase Open { get; } = new(
+        "Open",
+        "Open",
+        "int",
+        "3",
+        [
+            "() => new Open(1, 2, 3, 4, 5)", "() => new Open()", "() => new Closed()", "() => new Holding(4, 5, 6)",
+            "() => new Holding()", "() => null!",
+        ],
+        [],
+        Users,
+        Interface(false, false));
+
+    public static CollectionCase Closed { get; } = Open with
+    {
+        Name = "Closed",
+        Type = "Closed",
+        Makers = ["() => new Closed()", "() => null!"],
+        Sample = Interface(true, false),
+    };
+
+    public static CollectionCase Value { get; } = Open with
+    {
+        Name = "Value",
+        Type = "Value",
+        Makers = ["() => new Value([1, 2, 3, 4])", "() => new Value([])"],
+        Sample = Interface(true, false),
+    };
+
     public static IReadOnlyList<CollectionCase> All { get; } =
     [
-        HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary, Text, Immutable, Segment, Derived,
+        HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary, Text, Immutable, Segment, Derived, Sorted,
+        Linked, Frozen("List", CollectionWalk.Disposed), Frozen("HashSet", CollectionWalk.Disposed), Boxed,
+        Open, Closed, Value,
         Grid("int[,]", "Cast", false, Planes, "a => a[a.GetLowerBound(0), a.GetUpperBound(1)] = 100"),
         Grid("int[,]", "OfType", false, Planes, "a => a[a.GetUpperBound(0), a.GetUpperBound(1)] = 100"),
         Grid("int[,,]", "Cast", false, Cubes, "a => a[1, 0, 1] = 100"),

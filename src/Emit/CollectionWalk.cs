@@ -7,5 +7,6 @@ public enum CollectionWalk
     Index,
     Immutable,
     Segment,
+    Disposed,
     Grid,
 }

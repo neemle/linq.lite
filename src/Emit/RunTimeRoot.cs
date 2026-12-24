@@ -30,10 +30,13 @@ internal static class RunTimeRoot
             origin.Member("GetType").Call(),
             NodeFactory.TypeOf(shape.Root));
         var listed = NodeFactory.Is(origin, Cs.DeclarationPattern(relisted.Root, Listed));
+        var asked = shape.Plan.Collection!.Walk == CollectionWalk.Interface
+            ? listed
+            : Cs.Binary(CsOperator.AndAlso, derived, listed);
         return
         [
             Cs.If(
-                Cs.Binary(CsOperator.AndAlso, derived, listed),
+                asked,
                 Cs.Body([DeadSkip.Source(relisted, Cs.Id(Listed)), .. answered(relisted)]),
                 Cs.Block([DeadSkip.Source(shape, origin), .. answered(shape)])),
         ];

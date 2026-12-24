@@ -4,10 +4,11 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A string by its index, else the struct enumerator of exactly that collection; a subclass as IEnumerable<T>.
+// A string by its index, else the struct enumerator of exactly that collection; any other as IEnumerable<T>.
 internal static class CollectionLoop
 {
     private const string Position = "position";
+    private const string View = "view";
 
     public static CsStatement[] Over(
         ChainShape shape,
@@ -23,6 +24,7 @@ internal static class CollectionLoop
             CollectionWalk.Interface => [ThroughInterface(shape, left, body, ending)],
             CollectionWalk.Enumerator when root.IsExact => [Direct(shape, left, body)],
             CollectionWalk.Enumerator => [ByType(shape, left, body, ending)],
+            CollectionWalk.Disposed => Disposing(shape, left, body),
             _ => BoxedLoop.Over(shape, left, body),
         };
     }
@@ -45,6 +47,11 @@ internal static class CollectionLoop
             return NodeFactory.Cast(Of("ICollection", shape), items).Member("Count");
         }
 
+        if (root.Walk == CollectionWalk.Interface)
+        {
+            return ForeignList.Linq("Count").Call(items);
+        }
+
         var size = items.Member(root.Size);
         return root.IsExact
             ? size
@@ -62,6 +69,22 @@ internal static class CollectionLoop
         return Cs.If(
             Cs.Binary(CsOperator.NotEqual, size, Cs.Literal(0)),
             Cs.Body(FusedLoop.ByEnumerator(shape, left, body)));
+    }
+
+    private static CsStatement[] Disposing(ChainShape shape, CsExpression? left, List<CsStatement> body)
+    {
+        var type = shape.Plan.Collection!.Type(shape.ElementText(0));
+        var view = Cs.Id(View);
+        CsStatement[] stop = left is null ? [] : [Cs.If(Cs.Unary(CsOperator.Not, left), Cs.Body(Cs.Break()))];
+        var walked = Cs.ForEach(shape.Element(0), FusedLoop.Item, view, Cs.Body([.. stop, .. body]));
+        var held = Cs.Unary(CsOperator.Not, view.Member(shape.Plan.Collection.Size));
+        return
+        [
+            Cs.Var(View, NodeFactory
+                .Generic("global::System.Runtime.CompilerServices.Unsafe", "As", type)
+                .Call(Cs.Id(ChainShape.ItemsName))),
+            Cs.If(held, Cs.Body(walked)),
+        ];
     }
 
     private static CsStatement ByIndex(ChainShape shape, CsExpression? left, List<CsStatement> body)

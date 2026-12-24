@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis;
 
 namespace LinqLite.Generator;
 
-// The framework collections whose struct enumerator gives what their IEnumerable<T> does once they are not empty.
+// The framework collections walked by their own enumerator; every other class or struct is walked as IEnumerable<T>.
 internal static class CollectionRoots
 {
     private const string Text = "System.String";
@@ -17,11 +17,18 @@ internal static class CollectionRoots
         { "System.ArraySegment`1", CollectionWalk.Segment },
     };
 
+    private static readonly HashSet<string> Disposed = new(StringComparer.Ordinal)
+    {
+        "System.Collections.Immutable.ImmutableHashSet`1", "System.Collections.Immutable.ImmutableList`1",
+    };
+
     private static readonly Dictionary<string, (string Size, bool HoldsCount)> Walked = new(StringComparer.Ordinal)
     {
         { "System.Collections.Generic.HashSet`1", ("Count", true) },
         { "System.Collections.Generic.Queue`1", ("Count", false) },
         { "System.Collections.Generic.Stack`1", ("Count", false) },
+        { "System.Collections.Generic.SortedSet`1", ("Count", true) },
+        { "System.Collections.Generic.LinkedList`1", ("Count", true) },
         { "System.Collections.Generic.Dictionary`2", ("Count", true) },
         { "System.Collections.Generic.Dictionary`2+KeyCollection", ("Count", true) },
         { "System.Collections.Generic.Dictionary`2+ValueCollection", ("Count", true) },
@@ -31,18 +38,20 @@ internal static class CollectionRoots
     {
         var definition = type.OriginalDefinition;
         var name = MetadataName(definition);
-        if (Row(name) is not { } row || !IsFramework(definition, name, compilation))
+        if (type.TypeKind is not (TypeKind.Class or TypeKind.Struct) || Element(type) is not { } element)
         {
             return null;
+        }
+
+        var listed = Implements(type, SpecialType.System_Collections_Generic_IList_T);
+        var kind = listed ? RootKind.Listed : RootKind.Collection;
+        if (Row(name) is not { } row || !IsFramework(definition, name, compilation))
+        {
+            var closed = listed || type.IsSealed || type.IsValueType || created;
+            return new PlanRoot(kind, element, Enumerated(type, closed), [element], []);
         }
 
         var owner = type.TypeArguments.Length > 0 ? type : type.ContainingType ?? type;
-        var element = Element(type);
-        if (element is null)
-        {
-            return null;
-        }
-
         var parameter = Element(definition) as ITypeParameterSymbol;
         var root = new CollectionRoot(
             Written(owner, parameter),
@@ -52,13 +61,24 @@ internal static class CollectionRoots
             created || type.IsSealed || type.IsValueType,
             row.HoldsCount);
         var others = owner.TypeArguments.Where((_, index) => index != parameter?.Ordinal).ToList();
-        var kind = Views.ContainsKey(name) ? RootKind.Listed : RootKind.Collection;
         return new PlanRoot(kind, element, root, [type, .. owner.TypeArguments], others);
     }
+
+    private static CollectionRoot Enumerated(INamedTypeSymbol type, bool closed) => new(
+        "global::System.Collections.Generic.IEnumerable<" + CollectionRoot.ElementMark + ">",
+        string.Empty,
+        CollectionWalk.Interface,
+        string.Empty,
+        closed,
+        Implements(type, SpecialType.System_Collections_Generic_ICollection_T));
+
+    private static bool Implements(INamedTypeSymbol type, SpecialType kind) =>
+        type.AllInterfaces.Any(implemented => implemented.OriginalDefinition.SpecialType == kind);
 
     private static (CollectionWalk Walk, string Size, bool HoldsCount)? Row(string name) =>
         name == Text ? (CollectionWalk.Index, "Length", false)
         : Views.TryGetValue(name, out var view) ? (view, "Count", true)
+        : Disposed.Contains(name) ? (CollectionWalk.Disposed, "IsEmpty", true)
         : Walked.TryGetValue(name, out var row) ? (CollectionWalk.Enumerator, row.Size, row.HoldsCount)
         : null;
 

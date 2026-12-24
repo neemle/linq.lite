@@ -204,8 +204,9 @@ internal static class CollectionPrograms
                 return false;
             }
 
-            return BareTerminal.Answers(new ChainPlan(RootKind.Collection, root.Element, [],
-                new Terminal(kind, string.Empty, new Location(1, string.Empty, string.Empty), []), [], root.Sample, root.Opening));
+            var terminal = new Terminal(kind, string.Empty, new Location(1, string.Empty, string.Empty), []);
+            return BareTerminal.Answers(
+                new ChainPlan(RootKind.Collection, root.Element, [], terminal, [], root.Sample, root.Opening));
         }
 
         return new[] { RootKind.Collection, RootKind.Listed, RootKind.Array, RootKind.List }

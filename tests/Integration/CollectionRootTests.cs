@@ -215,7 +215,8 @@ public sealed class CollectionRootTests
     public void ACastThatMayThrowOrAnAnswerItsIteratorKnowsStaysOnSystemLinq(string call)
     {
         var source = "using System;\nusing System.Linq;\n"
-            + "try { Console.WriteLine(" + call + "); } catch (InvalidCastException e) { Console.WriteLine(e.GetType()); }\n";
+            + "try { Console.WriteLine(" + call + "); }\n"
+            + "catch (InvalidCastException e) { Console.WriteLine(e.GetType()); }\n";
 
         Parity.Untouched(source);
     }
@@ -234,6 +235,23 @@ public sealed class CollectionRootTests
 
         Assert.Equal(["Where.Count", "Last"], chains.Select(chain => chain.Chain));
         Assert.All(chains, chain => Assert.Equal("Intercepted", chain.Outcome));
+    }
+
+    [Theory]
+    [InlineData("IEnumerable<int> a = new[] { 1, 2, 3 };", "RootTypeNotSupported")]
+    [InlineData("IList<int> a = new[] { 1, 2, 3 };", "RootTypeNotSupported")]
+    [InlineData("var a = new Two();", "RootTypeNotSupported")]
+    public void AnInterfaceOrATypeOfTwoSequencesStaysOnSystemLinq(string root, string reason)
+    {
+        var source = "using System;\nusing System.Collections;\nusing System.Collections.Generic;\n"
+            + "using System.Linq;\n" + root + "\nConsole.WriteLine(a.Where((int x) => x > 1).Count());\n"
+            + "class Two : IEnumerable<string>, IEnumerable<int>\n{\n    "
+            + "IEnumerator<int> IEnumerable<int>.GetEnumerator() => ((IEnumerable<int>)new[] { 1, 2 }).GetEnumerator();\n"
+            + "    public IEnumerator<string> GetEnumerator() => throw new NotSupportedException();\n"
+            + "    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();\n}\n";
+
+        Parity.Untouched(source);
+        Assert.Equal(reason, Assert.Single(ReportReader.Chains(Harness.Report(source).Report)).Reason);
     }
 
     [Fact]
