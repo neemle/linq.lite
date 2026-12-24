@@ -226,6 +226,16 @@ public sealed class UnitFoldTests
             (RefusalReason.CodeSize, link), (result.Refusal, result.FailingLink)));
     }
 
+    [Fact]
+    public void AVeryLongChainOfWhereAndSkipIsRefusedAtTheSameSkipWithoutGrowingEveryVariant()
+    {
+        var chain = string.Concat(Enumerable.Repeat("WK", 32));
+
+        var fold = UnitTable.Fold(RootKind.Array, Operators(chain), TerminalKind.Count);
+
+        Assert.Equal((RefusalReason.CodeSize, 5), (fold.Refusal, fold.FailingLink));
+    }
+
     [Theory]
     [InlineData(RootKind.Array, "SKWKWK")]
     [InlineData(RootKind.Array, "WKWKW")]

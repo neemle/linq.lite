@@ -75,6 +75,23 @@ public sealed class CompilerNameTests
         Assert.Empty(Harness.Build(Program, generatorsOn: true, library));
     }
 
+    public static TheoryData<string> Doubled() => new(FrameworkNames.Warned);
+
+    [Theory]
+    [MemberData(nameof(Doubled))]
+    public void ALibraryThatDeclaresACompilerTypeTooGivesTheConsumerNoWarningOfTheGenerator(string name)
+    {
+        var library = Harness.Library(Declared(name, "public class"));
+
+        var reported = Harness.Reported(Program, library).Where(d => d.Id != ReportDescriptors.SummaryId).ToList();
+
+        Assert.NotEmpty(reported);
+        Assert.All(reported, d => Assert.True(Reserved(d), d.ToString()));
+        Assert.Equal(
+            Messages(Harness.Build(Program, generatorsOn: false, library)),
+            Messages(Harness.Build(Program, generatorsOn: true, library)));
+    }
+
     [Fact]
     public void NoOtherTypeTheCompilerLooksUpByNameIsNeededForTheGeneratedCode()
     {

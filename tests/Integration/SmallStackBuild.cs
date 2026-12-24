@@ -8,6 +8,8 @@ internal static class SmallStackBuild
 
     private const int StackBytes = 1024 * 1024;
 
+    private static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
+
     public static (int ExitCode, string Log) Run(string program, bool generatorsOn)
     {
         var assembly = typeof(SmallStackBuild).Assembly.Location;
@@ -23,7 +25,12 @@ internal static class SmallStackBuild
         var error = child.StandardError.ReadToEndAsync();
         child.StandardInput.Write(program);
         child.StandardInput.Close();
-        child.WaitForExit();
+        if (!child.WaitForExit(Patience))
+        {
+            child.Kill(entireProcessTree: true);
+            throw new TimeoutException("the build did not end in " + Patience);
+        }
+
         var log = output.Result + error.Result;
         return (child.ExitCode, log[..Math.Min(log.Length, 4000)]);
     }

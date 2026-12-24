@@ -51,7 +51,7 @@ internal static class PlanBuilder
             ?? Planned(model, walk, root, types, stages.ToImmutable(), terminal, cancellationToken);
     }
 
-    private static PlanRoot? Root(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
+    internal static PlanRoot? Root(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
     {
         var type = model.GetTypeInfo(walk.Root, cancellationToken).Type;
         var first = model.GetSymbolInfo(walk.Links[0], cancellationToken).Symbol as IMethodSymbol;

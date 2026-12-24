@@ -10,8 +10,10 @@ public static class UnitTable
 
     public const int BodyBound = 81;
 
-    // Past this many links the tree of the whole chain is not grown: the trees up to each filter answer for it.
+    // Past this many links or Skips the tree of the whole chain is not grown: those up to each filter answer for it.
     private const int LongChain = 65;
+
+    private const int ManySkips = 8;
 
     public static UnitState ArrayRoot => Of(UnitKind.ArrayRoot);
 
@@ -249,7 +251,8 @@ public static class UnitTable
 
     private static int? FirstLinkPast(RootKind root, List<OperatorKind> operators)
     {
-        if (operators.Count > LongChain && !operators.Contains(OperatorKind.TakeRange))
+        var grows = operators.Count > LongChain || operators.Count(op => op == OperatorKind.Skip) > ManySkips;
+        if (grows && !operators.Contains(OperatorKind.TakeRange))
         {
             return SkipTree.FirstLinkPast(root, [.. operators.Select(op => new LinkStep(op))], DeadSkipBound);
         }

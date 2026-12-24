@@ -119,12 +119,23 @@ public static class Harness
     }
 
     // What the report says of a consumer that references libraries, without running its program.
-    public static ImmutableArray<Diagnostic> Reported(string source, params MetadataReference[] libraries)
+    public static ImmutableArray<Diagnostic> Reported(string source, params MetadataReference[] libraries) =>
+        Reported(Compile([source], ParseOptions(Properties(null))).AddReferences(libraries));
+
+    // The same for a consumer that sees one framework assembly through an alias only.
+    public static ImmutableArray<Diagnostic> ReportedBehind(string alias, string assembly, string source)
+    {
+        var compilation = Compile([source], ParseOptions(Properties(null)));
+        var reference = compilation.References
+            .Single(one => Path.GetFileNameWithoutExtension(one.Display) == assembly);
+        return Reported(compilation.ReplaceReference(reference, reference.WithAliases([alias])));
+    }
+
+    private static ImmutableArray<Diagnostic> Reported(Compilation compilation)
     {
         var properties = Properties(null);
-        var parseOptions = ParseOptions(properties);
-        Driver(properties, parseOptions, withReport: true).RunGeneratorsAndUpdateCompilation(
-            Compile([source], parseOptions).AddReferences(libraries), out _, out var diagnostics);
+        Driver(properties, ParseOptions(properties), withReport: true)
+            .RunGeneratorsAndUpdateCompilation(compilation, out _, out var diagnostics);
         return [.. diagnostics.Where(IsReport)];
     }
 
@@ -155,11 +166,19 @@ public static class Harness
         Rerun(before, after, withReport: true);
 
     public static ImmutableArray<GeneratorRunResult> TrackReport(IReadOnlyList<string> sources,
-        IReadOnlyDictionary<string, string>? buildProperties, params CSharpCompilationOptions[] runs)
+        IReadOnlyDictionary<string, string>? buildProperties, params CSharpCompilationOptions[] runs) =>
+        TrackReport(Compile(sources, ParseOptions(Properties(buildProperties))), buildProperties, runs);
+
+    public static GeneratorRunResult ReportBeside(MetadataReference library, string source,
+        IReadOnlyDictionary<string, string>? buildProperties, CSharpCompilationOptions run) =>
+        TrackReport(Compile([source], ParseOptions(Properties(buildProperties))).AddReferences(library),
+            buildProperties, [run])[0];
+
+    private static ImmutableArray<GeneratorRunResult> TrackReport(CSharpCompilation compilation,
+        IReadOnlyDictionary<string, string>? buildProperties, CSharpCompilationOptions[] runs)
     {
         var properties = Properties(buildProperties);
         var parseOptions = ParseOptions(properties);
-        var compilation = Compile(sources, parseOptions);
         GeneratorDriver driver = Driver(properties, parseOptions, withReport: true, trackSteps: true);
         var results = ImmutableArray.CreateBuilder<GeneratorRunResult>();
         foreach (var options in runs)

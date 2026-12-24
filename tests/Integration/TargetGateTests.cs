@@ -157,6 +157,20 @@ public sealed class TargetGateTests
         Assert.Empty(unsupported.Diagnostics); // Currently receives LQL0004.
     }
 
+    [Fact]
+    public void AnEnumerableMethodOfALibraryOtherThanTheFrameworksIsNotAChain()
+    {
+        var library = Harness.Library(
+            "namespace System.Linq { public static class Enumerable { public static void Hello() { } } }");
+        const string source = "extern alias own;\nown::System.Linq.Enumerable.Hello();\n";
+
+        var run = Harness.ReportBeside(library.WithAliases(["own"]), source, Properties(NetCore, "v9.0"),
+            On(ReportDescriptors.TargetNotSupportedId));
+
+        Assert.Null(run.Exception);
+        Assert.Empty(run.Diagnostics);
+    }
+
     private static Dictionary<string, string> Properties(string? identifier, string? version)
     {
         var properties = new Dictionary<string, string>
