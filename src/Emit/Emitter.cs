@@ -20,7 +20,7 @@ public static class Emitter
 
     internal const CsLanguageVersion Version = CsLanguageVersion.CSharp14;
 
-    private static readonly string[] Imports =
+    internal static readonly string[] Imports =
         ["System", "System.Collections", "System.Collections.Generic", "System.Runtime.CompilerServices"];
 
     public static FoldResult Check(ChainPlan plan) => PlanSupport.Evaluate(plan);

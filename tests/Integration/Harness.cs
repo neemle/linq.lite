@@ -51,13 +51,14 @@ public static class Harness
     public static GeneratedRun Compiled(IReadOnlyList<string> sources) =>
         new(Compile(sources, ParseOptions(Properties(null))), [], [], []);
 
-    public static ImmutableArray<Diagnostic> Build(string source, bool generatorsOn)
+    public static ImmutableArray<Diagnostic> Build(string source, bool generatorsOn,
+        params MetadataReference[] libraries)
     {
         var properties = Properties(null);
         var parseOptions = generatorsOn
             ? ParseOptions(properties)
             : CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
-        Compilation compilation = Compile([source], parseOptions);
+        Compilation compilation = Compile([source], parseOptions).AddReferences(libraries);
         ImmutableArray<Diagnostic> driverDiagnostics = [];
         if (generatorsOn)
         {
@@ -71,6 +72,31 @@ public static class Harness
             .. driverDiagnostics.Concat(compilation.Emit(image).Diagnostics)
                 .Where(d => d.Severity == DiagnosticSeverity.Error),
         ];
+    }
+
+    // A referenced library of the consumer, as metadata.
+    public static MetadataReference Library(string source)
+    {
+        var compilation = CSharpCompilation.Create(
+            "HarnessLibrary",
+            [CSharpSyntaxTree.ParseText(source)],
+            References.Value,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var image = new MemoryStream();
+        var emitted = compilation.Emit(image);
+        return emitted.Success
+            ? MetadataReference.CreateFromImage(image.ToArray())
+            : throw new InvalidOperationException(string.Join("\n", emitted.Diagnostics));
+    }
+
+    // What the report says of a consumer that references libraries, without running its program.
+    public static ImmutableArray<Diagnostic> Reported(string source, params MetadataReference[] libraries)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties);
+        Driver(properties, parseOptions, withReport: true).RunGeneratorsAndUpdateCompilation(
+            Compile([source], parseOptions).AddReferences(libraries), out _, out var diagnostics);
+        return [.. diagnostics.Where(IsReport)];
     }
 
     public static ImmutableArray<CallSite> CallSites(string source)
