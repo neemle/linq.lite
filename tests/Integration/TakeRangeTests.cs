@@ -327,8 +327,7 @@ public sealed class TakeRangeTests
             ([OperatorKind.SelectIndexed, Ranged], 1),
             ([OperatorKind.Append, Ranged], 1),
             ([Ranged, OperatorKind.Prepend], 1),
-            ([Ranged, OperatorKind.SelectIndexed], 1),
-            ([OperatorKind.Where, Ranged, OperatorKind.WhereIndexed], 2),
+            ([OperatorKind.Where, Ranged, OperatorKind.Concat], 2),
         ];
 
         foreach (var (chain, link) in refused)

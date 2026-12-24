@@ -46,7 +46,7 @@ public sealed class UnitState
         op == OperatorKind.TakeRange ? FromTheStart() : _rule.Next(this, op);
 
     internal UnitEdge? Edge(LinkStep step) => !step.FromEnd ? Edge(step.Operator)
-        : FromTheStart() is { } window ? new UnitEdge(UnitTable.OpaqueOver(CheaplyCounted ? window.Next : this))
+        : FromTheStart() is { } window ? new UnitEdge(UnitTable.RangedOver(CheaplyCounted ? window.Next : this))
         : null;
 
     private UnitEdge? FromTheStart() =>
