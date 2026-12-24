@@ -13,6 +13,7 @@ internal static class CollectionRoots
     {
         { "System.Collections.Generic.HashSet`1", ("Count", true) },
         { "System.Collections.Generic.Queue`1", ("Count", false) },
+        { "System.Collections.Generic.Stack`1", ("Count", false) },
     };
 
     public static PlanRoot? Of(INamedTypeSymbol type, bool created, Compilation compilation)

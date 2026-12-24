@@ -97,6 +97,7 @@ public sealed class CollectionRootTests
 
     [Theory]
     [InlineData("Queue")]
+    [InlineData("Stack")]
     public void AnInstanceMadeAtTheCallIsCopiedAndSearchedWithoutAnEnumerator(string type)
     {
         var source = $$"""

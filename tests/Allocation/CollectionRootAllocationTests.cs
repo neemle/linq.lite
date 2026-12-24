@@ -21,7 +21,7 @@ public sealed class CollectionRootAllocationTests
         "Aggregate(1, (t, x) => t + x)",
     ];
 
-    public static TheoryData<string> Roots => ["HashSet", "Queue"];
+    public static TheoryData<string> Roots => ["HashSet", "Queue", "Stack"];
 
     private const string Measuring = """
         static class M
