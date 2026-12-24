@@ -108,7 +108,11 @@ internal static class SiteBuilder
             .. ForeignList.Link(shape, stage, argument),
             Cs.Return(shared(NodeFactory.NullForgiving(Cs.Id(shape.SourceName(stage))))),
         ]
-        : [Cs.Return(shared(Cs.Id(shape.SourceName(stage))))];
+        : [Cs.Return(shared(Source(shape, stage)))];
+
+    private static CsExpression Source(ChainShape shape, int stage) => StandDown.TestsTheSource(shape, stage)
+        ? NodeFactory.NullForgiving(Cs.Id(shape.SourceName(stage)))
+        : Cs.Id(shape.SourceName(stage));
 
     private static IEnumerable<CsStatement> Deciding(
         ChainShape shape,

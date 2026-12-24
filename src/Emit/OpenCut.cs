@@ -13,7 +13,6 @@ internal static class OpenCut
 
     public static bool Applies(ChainShape shape) => shape.Undecided.Count > 0;
 
-    // One constant per instantiation for each place the deferred selectors can start at, the last one first.
     public static IEnumerable<CsStatement> Tests(ChainShape shape)
     {
         CsExpression? later = null;
@@ -31,7 +30,6 @@ internal static class OpenCut
 
     public static IEnumerable<CsStatement> InTheScan(ChainShape shape, string input) => Moved(shape, input, true);
 
-    // The selectors the scan left, down to the value a terminal answers.
     public static string OnTheAnswer(ChainShape shape, string input, List<CsStatement> body)
     {
         body.AddRange(Moved(shape, input, false));

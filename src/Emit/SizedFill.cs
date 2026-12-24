@@ -39,7 +39,7 @@ internal static class SizedFill
         IEnumerable<CsStatement> answer)
     {
         CsStatement[] answered = [.. answer];
-        var kernel = shape.PerSite || !shape.IsGeneric
+        var kernel = InItsCarrier(shape) || !shape.IsGeneric
             ? Cs.Id(Name(shape))
             : NodeFactory.GenericName(Name(shape), Generics(shape).Select(Cs.TypeParameter));
         CsExpression[] passed =
@@ -93,12 +93,16 @@ internal static class SizedFill
             : null;
     }
 
-    // An IList<T> is read by its own indexer, and its count was asked once for the result.
     private static CsType Source(ChainShape shape) => shape.Plan.Root == RootKind.Listed
         ? shape.Root
         : Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
 
-    private static IEnumerable<string> Generics(ChainShape shape) => shape.PerSite ? [] : shape.TerminalParameters;
+    private static IEnumerable<string> Generics(ChainShape shape) =>
+        InItsCarrier(shape) ? [] : shape.TerminalParameters;
+
+    private static bool InItsCarrier(ChainShape shape) => shape.PerSite && !InTheInterceptors(shape);
+
+    public static bool InTheInterceptors(ChainShape shape) => shape.NamesItsCarrier && !shape.ThroughInterface;
 
     private static string Name(ChainShape shape) => shape.TerminalMethod + Suffix;
 }

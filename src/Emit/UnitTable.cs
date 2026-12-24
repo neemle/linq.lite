@@ -132,7 +132,6 @@ public static class UnitTable
         return open;
     }
 
-    // An item or an operand on the root is taken, what follows it is open.
     private static int FirstOpen(List<Stage> links)
     {
         var item = links.FindIndex(stage => stage.ArgumentKind
