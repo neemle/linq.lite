@@ -11,7 +11,9 @@ internal static class StagedRange
 {
     public const string Place = "place";
 
-    private const string Asked = "asked";
+    private const string Final = "finalAt";
+    private const string Target = "target";
+    private const string Span = "span";
     private const string Barred = "barred";
     private const string Open = "open";
     private const string Direct = "direct";
@@ -81,10 +83,16 @@ internal static class StagedRange
         Func<ChainShape, IEnumerable<CsStatement>> answered) => shape.Plan.Terminal.Kind switch
         {
             TerminalKind.Last or TerminalKind.LastOrDefault => Last(shape),
-            TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault => ElementAt(shape),
-            TerminalKind.Any => Any(shape),
-            _ => answered(shape),
+            _ => Numbered(shape) ? Counted(shape) : answered(shape),
         };
+
+    // The terminals that ask for an element by its number: System.Linq runs the maps behind a count for that one alone.
+    private static bool Numbered(ChainShape shape) => shape.Plan.Terminal.Kind
+        is TerminalKind.Any or TerminalKind.First or TerminalKind.FirstOrDefault
+        or TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault;
+
+    private static bool Lasting(ChainShape shape) =>
+        shape.Plan.Terminal.Kind is TerminalKind.Last or TerminalKind.LastOrDefault;
 
     private static IEnumerable<int> Partitions(ChainShape shape) =>
         Enumerable.Range(0, shape.Stages).Where(shape.Counted);
@@ -117,7 +125,7 @@ internal static class StagedRange
             yield return Cs.Var(Left + link, Cs.Literal(int.MaxValue));
         }
 
-        foreach (var flag in new[] { Barred, Open, Direct, Asked }.Where(flag => Read(shape, flag)))
+        foreach (var flag in new[] { Barred, Open, Direct }.Where(flag => Read(shape, flag)))
         {
             yield return Flag(flag);
         }
@@ -126,6 +134,12 @@ internal static class StagedRange
         {
             yield return Cs.Var(Place, Cs.Literal(0));
         }
+
+        if (Numbered(shape))
+        {
+            yield return Cs.Var(Final, Cs.Literal(-1));
+        }
+
         if (Windowed(shape))
         {
             yield return Cs.Var(WindowBounds.Min, Cs.Literal(0));
@@ -149,17 +163,25 @@ internal static class StagedRange
         Barred => Windowed(shape),
         Direct => Partitions(shape).Any(link => !shape.IsRange(link)
             && shape.Plan.Stages[link].Operator == OperatorKind.Skip),
-        Asked => shape.Plan.Terminal.Kind == TerminalKind.Any,
-        Place => shape.Plan.Terminal.Kind is TerminalKind.Any or TerminalKind.Last or TerminalKind.LastOrDefault
-            or TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault,
+        Place => (Numbered(shape) || Lasting(shape)) && Cuts(shape).Count > 1,
         _ => true,
     };
 
     private static IEnumerable<CsStatement> Marked(ChainShape shape, params (string Flag, bool Value)[] marks) =>
         marks.Where(mark => Read(shape, mark.Flag)).Select(mark => Set(mark.Flag, mark.Value));
 
+    // A link that takes elements out or numbers them: the maps in front of it run for every element it is given.
     private static IEnumerable<CsStatement> Placed(ChainShape shape, int link) =>
-        Read(shape, Place) ? [Set(Place, link)] : [];
+        [
+            .. Read(shape, Place) ? [Set(Place, link)] : Array.Empty<CsStatement>(),
+            .. Numbered(shape) ? [Set(Final, -1)] : Array.Empty<CsStatement>(),
+        ];
+
+    // A count that stands behind it: an element asked by number passes it in one step, the last one by the walk.
+    private static IEnumerable<CsStatement> Stood(ChainShape shape, int link) =>
+        Numbered(shape) ? [Set(Final, link)]
+        : Read(shape, Place) ? [Set(Place, link)]
+        : [];
 
     // Forwards: the window of the root, the kind of each range and the link at which each later window stands.
     private static IEnumerable<CsStatement> Walked(ChainShape start, ChainShape shape, int stage)
@@ -169,7 +191,7 @@ internal static class StagedRange
             var index = OperatorTraits.Indexed(shape.Plan.Stages[stage].Operator);
             return
             [
-                .. Marked(shape, (Barred, true), (Open, true), (Direct, false), (Asked, false)),
+                .. Marked(shape, (Barred, true), (Open, true), (Direct, false)),
                 .. Placed(shape, index ? stage + 1 : stage),
             ];
         }
@@ -225,7 +247,7 @@ internal static class StagedRange
         CsStatement[] ended =
         [
             Cs.If(fromStart, Cs.Body(Set(Keeps + range, true)), Cs.Block(Set(Holds + range, true))),
-            .. Marked(shape, (Barred, true), (Open, true), (Direct, true), (Asked, false)),
+            .. Marked(shape, (Barred, true), (Open, true), (Direct, true)),
             .. Placed(shape, range),
         ];
         CsStatement[] started =
@@ -233,8 +255,8 @@ internal static class StagedRange
             Cs.If(Cs.Id(Open), Cs.Body(
             [
                 Set(Anchor + range, true),
-                .. Marked(shape, (Open, false), (Asked, true)),
-                .. Placed(shape, range),
+                .. Marked(shape, (Open, false)),
+                .. Stood(shape, range),
             ])),
         ];
         return Cs.If(Cs.Id(Tail + range), Cs.Body(ended), Cs.Block(started));
@@ -251,8 +273,8 @@ internal static class StagedRange
             Cs.If(live, Cs.Body(
             [
                 Set(Anchor + link, true),
-                .. Marked(shape, (Open, false), (Asked, true)),
-                .. Placed(shape, link),
+                .. Marked(shape, (Open, false)),
+                .. Stood(shape, link),
             ])),
         ];
     }
@@ -569,48 +591,61 @@ internal static class StagedRange
         ];
     }
 
-    // An element named by its number runs the maps behind the window alone once it is the one.
-    private static IEnumerable<CsStatement> ElementAt(ChainShape shape)
+    // The count behind the last barrier is added to the number, so the walk ends at the element and maps it alone.
+    private static IEnumerable<CsStatement> Counted(ChainShape shape)
     {
         var cuts = Cuts(shape);
-        var index = Cs.Id(ElementAtTerminal.IndexName(shape));
+        var indexed = shape.Plan.Terminal.Kind is TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault;
+        CsExpression index = indexed ? Cs.Id(ElementAtTerminal.IndexName(shape)) : Cs.Literal(0);
         var exit = TerminalExit.Of(shape);
-        CsStatement[] Counted(int cut, string current)
+        if (shape.Plan.Terminal.Kind == TerminalKind.Any)
+        {
+            exit = exit with { Answer = _ => [Cs.Return(Cs.Literal(true))] };
+        }
+
+        var target = Cs.Id(Target);
+        CsStatement[] Hit(int cut, string current)
         {
             var hit = new List<CsStatement>();
             var value = FullScanTerminal.Selected(shape, cut..shape.Stages, current, "hit", hit);
             hit.AddRange(exit.Answer(Cs.Id(value)));
             return
             [
-                Cs.If(Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)), Cs.Body([.. hit])),
-                Cs.Statement(Cs.PostDecrement(index)),
+                Cs.If(Cs.Binary(CsOperator.Equal, target, Cs.Literal(0L)), Cs.Body([.. hit])),
+                Cs.Statement(Cs.PostDecrement(target)),
                 Cs.Continue(),
             ];
         }
 
         var body = new List<CsStatement>();
         var last = Between(shape, FusedLoop.Item, false, body, (stage, current) =>
-            cuts.Contains(stage) ? Cs.If(Behind(stage), Cs.Body(Counted(stage, current))) : null);
-        body.AddRange(Counted(shape.Stages, last));
-        var positive = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
-        yield return Cs.If(positive, Cs.Body([.. Over(shape, body)]));
+            cuts.Contains(stage) ? Cs.If(Behind(stage), Cs.Body(Hit(stage, current))) : null);
+        body.AddRange(Hit(shape.Stages, last));
+        yield return Cs.Var(Target, NodeFactory.Cast(Cs.Type("long"), index));
+        yield return Cs.Var(Span, Cs.Literal(long.MaxValue));
+        foreach (var link in Partitions(shape))
+        {
+            var pending = Cs.Id(Pending + link);
+            yield return Cs.If(
+                Cs.Binary(CsOperator.Equal, Cs.Id(Final), Cs.Literal(link)),
+                Cs.Body(
+                    Cs.Statement(Cs.Assign(target, Cs.Binary(CsOperator.Add, target, pending))),
+                    Cs.Statement(Cs.Assign(pending, Cs.Literal(0))),
+                    Cs.Statement(Cs.Assign(Cs.Id(Span), Cs.Id(Left + link)))));
+        }
+
+        var inside = Cs.Binary(
+            CsOperator.AndAlso,
+            Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0)),
+            Cs.Binary(
+                CsOperator.AndAlso,
+                Cs.Binary(CsOperator.LessThan, target, Cs.Id(Span)),
+                Cs.Binary(CsOperator.LessThanOrEqual, target, Cs.Literal((long)int.MaxValue))));
+        yield return Cs.If(inside, Cs.Body([.. Over(shape, body)]));
         foreach (var statement in exit.Missing)
         {
             yield return statement;
         }
-    }
-
-    // Any behind a window asks no map behind it; without a window the maps run for the first element.
-    private static IEnumerable<CsStatement> Any(ChainShape shape)
-    {
-        var cuts = Cuts(shape);
-        var found = Cs.Return(Cs.Literal(true));
-        var body = new List<CsStatement>();
-        Between(shape, FusedLoop.Item, true, body, (stage, _) => cuts.Contains(stage)
-            ? Cs.If(Cs.Binary(CsOperator.AndAlso, Cs.Id(Asked), Behind(stage)), Cs.Body(found))
-            : null);
-        body.Add(found);
-        return Over(shape, body).Append(Cs.Return(Cs.Literal(false)));
     }
 
     private static CsExpression Behind(int cut) =>
