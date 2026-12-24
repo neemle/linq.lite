@@ -86,7 +86,7 @@ internal static class ForeignList
     public static CsExpression NotOf(CsType carrier, CsExpression source) =>
         Cs.Binary(CsOperator.Equal, NodeFactory.As(carrier, source), Cs.Literal(null));
 
-    public static CsStatement[] Carried(CsType carrier, string name, CsStatement otherwise) =>
+    public static CsStatement[] Carried(CsType carrier, string name, params CsStatement[] otherwise) =>
     [
         Cs.Local(Cs.Nullable(carrier), name, NodeFactory.As(carrier, Cs.Id("source"))),
         Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(name), Cs.Literal(null)), Cs.Body(otherwise)),
