@@ -39,7 +39,7 @@ internal sealed class SelectManyForm : IStageForm
         var element = shape.Element(stage + 1);
         var type = Cs.Generic(Enumerator, element);
         body.Add(Cs.Local(type, cursor, made.Member("GetEnumerator").Call()));
-        var flagged = StageForms.FansOut(shape, shape.Stages);
+        var flagged = StageForms.Flagged(shape);
         LoopScopes.Open(body, rest =>
         {
             var held = Cs.Id(cursor);
