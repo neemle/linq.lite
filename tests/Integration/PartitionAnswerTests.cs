@@ -134,6 +134,13 @@ public sealed class PartitionAnswerTests
             TerminalEmission.ContainsValue,
             TerminalEmission.ContainsValue,
             TerminalEmission.ContainsValue),
+        new(
+            TerminalKind.ToArray,
+            (TerminalEmission.WindowToArray, WalkForm.Span),
+            (TerminalEmission.MappedWindowToArray, WalkForm.Index),
+            TerminalEmission.FusedToArray,
+            TerminalEmission.FusedToArray,
+            TerminalEmission.FusedToArray),
     ];
 
     private static readonly UnitKind[] Kinds =
