@@ -379,6 +379,40 @@ public sealed class CollectionRootTests
     }
 
     [Fact]
+    public void AMappedGridIsBuiltOnceWithTheSelectorRunForEachCellInOrder()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            var full = new[,] { { 1, 2 }, { 3, 4 } };
+            var none = new int[0, 2];
+            var seen = new List<object>();
+
+            foreach (var cells in new[] { full, none })
+            {
+                var array = cells.Cast<object>().Select(x => { seen.Add(x); return (int)x + 1; }).ToArray();
+                var list = cells.Cast<object>().Select(x => x).Select(x => x.ToString()).ToList();
+                Console.WriteLine(string.Join(",", array) + "#" + (array.Length == 0 && array == Array.Empty<int>()));
+                Console.WriteLine(string.Join(",", list) + "#" + list.Capacity);
+            }
+
+            try
+            {
+                full.Cast<int>().Select(x => { seen.Add(x); return 1 / (x - 3); }).ToArray();
+            }
+            catch (DivideByZeroException)
+            {
+                Console.WriteLine(string.Join(",", seen));
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Contains("2,3,4,5#False", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AGridOfCellsThatAreNotSharedIsAlsoAskedForItsLength()
     {
         var result = Parity.Intercepted("""

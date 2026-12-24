@@ -16,7 +16,7 @@ internal static class BufferedCollection
     public static bool Needed(ChainShape shape) => shape.Compact || (shape.AsksParts
         ? shape.Emission is TerminalEmission.WrappedToListBuffered or TerminalEmission.WrappedToArrayBuffered
             && !GrownList.Applies(shape)
-        : shape.Cut > 0 || shape.LeavesIndexedLists || !shape.WalksItsRoot);
+        : shape.Cut > 0 || shape.LeavesIndexedLists || (!shape.WalksItsRoot && !shape.SizedByCells));
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
         Over(shape, builder => Walked(shape, builder), builder => exit.Answer(Collected(shape, builder)));

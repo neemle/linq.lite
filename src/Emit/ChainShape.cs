@@ -379,6 +379,10 @@ internal sealed class ChainShape
 
     public bool WalksItsRoot => Upstream is null && Plan.Root != RootKind.Collection;
 
+    // A grid behind Cast under Select alone: the reference's iterator counts it and builds its result once.
+    public bool SizedByCells => Upstream is null && Plan.Opening is { Method: "Cast" }
+        && Plan.Stages.All(stage => stage.Operator == OperatorKind.Select);
+
     public bool WalksCollection => Upstream is null
         && Plan.Root is RootKind.Collection or RootKind.Listed && !WalksWindow && !ReadsByIndex;
 
