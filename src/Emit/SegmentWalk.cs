@@ -26,8 +26,12 @@ internal static class SegmentWalk
             end,
             discardLast,
             segment.Link is { } link && shape.IsItem(link) ? straight ?? use : use));
-        return shape.SkipsAWrapper ? FusedLoop.Counted(shape).Concat(walked) : walked;
+        return Counted(shape).Concat(walked);
     }
+
+    // The counters of a skip-take over a wrapper stand ahead of its first part; a walk of single parts declares them.
+    public static IEnumerable<CsStatement> Counted(ChainShape shape) =>
+        shape.SkipsAWrapper ? FusedLoop.Counted(shape) : [];
 
     public static IEnumerable<CsStatement> Of(
         ChainShape shape,
