@@ -22,12 +22,8 @@ internal static class SkipTakeTerminal
 
     public static IEnumerable<CsStatement> Statements(
         ChainShape shape,
-        Func<ChainShape, IEnumerable<CsStatement>> looped)
-    {
-        var folded = SkipTakeBounds.Fold(shape, shape.Stages, stage => Cs.Id(shape.Local(stage)));
-        var answered = Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape) : looped(shape);
-        return DeadSkip.Choosing(shape, folded, answered, looped);
-    }
+        Func<ChainShape, IEnumerable<CsStatement>> looped) =>
+        Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape) : looped(shape);
 
     private static IEnumerable<CsStatement> Counted(ChainShape shape)
     {
@@ -36,12 +32,12 @@ internal static class SkipTakeTerminal
         {
             Answer = count =>
             {
-                var past = Cs.Binary(CsOperator.Subtract, count, Cs.Id(SkipTakeBounds.Lower));
+                var past = Cs.Binary(CsOperator.Subtract, count, Lower(shape));
                 var left = math.Member("Max").Call(past, Cs.Literal(0L));
                 return [Cs.Return(NodeFactory.Cast(Cs.Type("int"), left))];
             },
         };
-        return AccumulatingTerminal.Statements(shape.Unpartitioned(), exit);
+        return AccumulatingTerminal.Statements(shape.Source(), exit);
     }
 
     private static IEnumerable<CsStatement> First(ChainShape shape)
@@ -52,7 +48,7 @@ internal static class SkipTakeTerminal
             exit = exit with { Answer = _ => [Cs.Return(Cs.Literal(true))] };
         }
 
-        var lower = Cs.Id(SkipTakeBounds.Lower);
+        var lower = Lower(shape);
         var reachable = Cs.Binary(CsOperator.LessThanOrEqual, lower, Cs.Literal(int.MaxValue));
         return Guarded(shape, reachable, lower, exit);
     }
@@ -60,9 +56,10 @@ internal static class SkipTakeTerminal
     private static IEnumerable<CsStatement> At(ChainShape shape)
     {
         var index = Cs.Id(ElementAtTerminal.IndexName(shape));
-        var lower = Cs.Id(SkipTakeBounds.Lower);
+        var lower = Lower(shape);
         var at = Cs.Binary(CsOperator.Add, lower, index);
-        var width = Cs.Binary(CsOperator.Subtract, Cs.Id(SkipTakeBounds.Upper), lower);
+        var upper = Cs.Id(shape.Groups[^1].Named(SkipTakeBounds.Upper));
+        var width = Cs.Binary(CsOperator.Subtract, upper, lower);
         var inside = Cs.Binary(
             CsOperator.AndAlso,
             Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0)),
@@ -78,11 +75,13 @@ internal static class SkipTakeTerminal
         TerminalExit exit)
     {
         var target = Cs.Var(Target, NodeFactory.Cast(Cs.Type("int"), position));
-        var scan = ElementAtTerminal.Scan(shape.Unpartitioned(), Cs.Id(Target), exit.Answer);
+        var scan = ElementAtTerminal.Scan(shape.Source(), Cs.Id(Target), exit.Answer);
         yield return Cs.If(guard, Cs.Body([target, .. scan]));
         foreach (var statement in exit.Missing)
         {
             yield return statement;
         }
     }
+
+    private static CsExpression Lower(ChainShape shape) => Cs.Id(shape.Groups[^1].Named(SkipTakeBounds.Lower));
 }

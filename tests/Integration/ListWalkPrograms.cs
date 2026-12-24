@@ -155,6 +155,8 @@ internal static class ListWalkPrograms
         // Skip and Take over a where and a where-select walk the list through the source class of their answer.
         "WK", "WT", "WKK", "WKT", "WTK", "WSK", "WST", "WZ", "WN", "WZZ", "WSZ", "WZW", "WSNW",
         "WKW", "WTW", "WKWS", "WSKWS",
+        "SWK", "SWT", "SWSK", "SWST", "KWK", "KWT", "KWSK", "KWST", "SKWK", "SKWT", "WKWK", "WKWT",
+        "SZWK", "SZWT", "SNWSK", "WZWK", "WKWZ", "WTWKW",
     ];
 
     // One Append (A) or Prepend (P) over the list. Its item is taken at the link, after the source is read, and changes

@@ -16,7 +16,6 @@ internal static class EmissionWalks
     private static readonly WalkForm[] Endpoint = [WalkForm.Array, WalkForm.Index];
     private static readonly WalkForm[] Sized = [WalkForm.Array, WalkForm.CountOnly];
     private static readonly WalkForm[] Matched = [WalkForm.Array, WalkForm.Enumerator, WalkForm.LiveIndex];
-    private static readonly WalkForm[] Forward = [WalkForm.Array, WalkForm.Enumerator];
 
     private static readonly Dictionary<TerminalEmission, WalkForm[]> Supported = new()
     {
@@ -70,14 +69,14 @@ internal static class EmissionWalks
         { TerminalEmission.WrappedCount, Counting },
         { TerminalEmission.WrappedSum, Sliced },
         { TerminalEmission.WrappedToList, Sliced },
-        { TerminalEmission.SkipTakeCount, Sliced },
-        { TerminalEmission.SkipTakeAny, Sliced },
-        { TerminalEmission.SkipTakeFirst, Sliced },
-        { TerminalEmission.SkipTakeFirstOrDefault, Sliced },
-        { TerminalEmission.SkipTakeElementAt, Sliced },
-        { TerminalEmission.SkipTakeElementAtOrDefault, Sliced },
-        { TerminalEmission.SkipTakeLast, Forward },
-        { TerminalEmission.SkipTakeLastOrDefault, Forward },
+        { TerminalEmission.SkipTakeCount, Stopped },
+        { TerminalEmission.SkipTakeAny, Stopped },
+        { TerminalEmission.SkipTakeFirst, Stopped },
+        { TerminalEmission.SkipTakeFirstOrDefault, Stopped },
+        { TerminalEmission.SkipTakeElementAt, Stopped },
+        { TerminalEmission.SkipTakeElementAtOrDefault, Stopped },
+        { TerminalEmission.SkipTakeLast, Matched },
+        { TerminalEmission.SkipTakeLastOrDefault, Matched },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>

@@ -102,21 +102,20 @@ public sealed class CountSlotTests
     }
 
     [Fact]
-    public void ACountChainThatStaysRefusedHasACountAfterAWhereAndIsRefusedAtThatLink()
+    public void ACountChainThatStaysRefusedHasOneRunTimeChoiceTooManyAndIsRefusedAtItsSkip()
     {
         var chains = OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.CountRefusals).ToList();
 
         Assert.Equal(Enum.GetValues<RootKind>(), chains.Select(chain => chain.Root).Distinct().Order());
         foreach (var chain in chains)
         {
-            Assert.Contains(chain.Operators[^1], new[] { OperatorKind.Skip, OperatorKind.Take });
-            Assert.Contains(OperatorKind.Where, chain.Operators.SkipLast(1));
+            Assert.Equal(OperatorKind.Skip, chain.Operators[^1]);
             Assert.Equal(
-                (RefusalReason.LinkOutsideUnitTable, chain.Operators.Count - 1),
+                UnitTable.DeadSkipBound + 1,
+                chain.Operators.Count(operation => operation == OperatorKind.Skip));
+            Assert.Equal(
+                (RefusalReason.CodeSize, chain.Operators.Count - 1),
                 (chain.Fold.Refusal, chain.Fold.FailingLink));
         }
-
-        var stateful = chains.Where(chain => chain.Operators.Count > 2).Select(chain => chain.Operators.Count);
-        Assert.Equal([3, 4], stateful.Distinct().Order());
     }
 }

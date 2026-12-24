@@ -19,18 +19,22 @@ internal static class SkipTakeBounds
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        if (!shape.WalksSkipTake)
+        var operators = shape.SkipTakeGroups
+            .SelectMany(group => group.Links)
+            .Select(link => shape.Plan.Stages[link].Operator)
+            .ToList();
+        if (operators.Count == 0)
         {
             yield break;
         }
 
         var type = Cs.Document(Emitter.Version).Class(ClassName).Modifier("file").Static();
-        if (shape.Plan.Stages.Any(stage => stage.Operator == OperatorKind.Skip))
+        if (operators.Contains(OperatorKind.Skip))
         {
             type = Skip(type);
         }
 
-        if (shape.Plan.Stages.Any(stage => stage.Operator == OperatorKind.Take))
+        if (operators.Contains(OperatorKind.Take))
         {
             type = Take(type);
         }
@@ -38,24 +42,28 @@ internal static class SkipTakeBounds
         yield return type.End().Build().Types[0];
     }
 
-    public static IEnumerable<CsStatement> Fold(ChainShape shape, int stages, System.Func<int, CsExpression> held)
+    public static IEnumerable<CsStatement> Fold(
+        ChainShape shape,
+        PartitionGroup group,
+        IEnumerable<int> links,
+        System.Func<int, CsExpression> held)
     {
-        yield return Cs.Var(Lower, Cs.Literal(0L));
-        yield return Cs.Var(Upper, Cs.Literal(long.MaxValue));
-        foreach (var stage in Enumerable.Range(0, stages).Where(shape.Counted))
+        yield return Cs.Var(group.Named(Lower), Cs.Literal(0L));
+        yield return Cs.Var(group.Named(Upper), Cs.Literal(long.MaxValue));
+        foreach (var link in links)
         {
-            yield return Cs.Statement(Narrow(shape, stage, held(stage)));
+            yield return Cs.Statement(Narrow(shape, group, link, held(link)));
         }
     }
 
-    public static CsExpression Kept(ChainShape shape, int stage, string argument) =>
-        Narrow(shape, stage, Cs.Id(argument));
+    public static CsExpression Kept(ChainShape shape, PartitionGroup group, int stage, string argument) =>
+        Narrow(shape, group, stage, Cs.Id(argument));
 
-    private static CsExpression Narrow(ChainShape shape, int stage, CsExpression count)
+    private static CsExpression Narrow(ChainShape shape, PartitionGroup group, int stage, CsExpression count)
     {
         var op = shape.Plan.Stages[stage].Operator;
-        var lower = Cs.Id(Lower);
-        var upper = Cs.Id(Upper);
+        var lower = Cs.Id(group.Named(Lower));
+        var upper = Cs.Id(group.Named(Upper));
         CsExpression[] arguments = op == OperatorKind.Skip
             ? [NodeFactory.Ref(lower), upper, count]
             : [lower, NodeFactory.Ref(upper), count];

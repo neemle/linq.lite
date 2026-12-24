@@ -6,6 +6,8 @@ namespace LinqLite.Emit;
 
 public static class UnitTable
 {
+    public const int DeadSkipBound = 2;
+
     public static UnitState ArrayRoot => Of(UnitKind.ArrayRoot);
 
     public static UnitState ArrayWhere => Of(UnitKind.ArrayWhere);
@@ -100,6 +102,15 @@ public static class UnitTable
     }
 
     public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
+    {
+        var links = operators.ToList();
+        var walked = Walk(root, links, terminal);
+        return walked.Accepted && SkipTree.Of(root, links).FirstLinkPast(DeadSkipBound) is { } link
+            ? FoldResult.Refuse(RefusalReason.CodeSize, link)
+            : walked;
+    }
+
+    internal static FoldResult Walk(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {
         var state = Start(root);
         var index = 0;

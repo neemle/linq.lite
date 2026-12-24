@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
@@ -26,11 +27,7 @@ internal static class FusedLoop
         var end = stages.End.Value;
         for (var stage = stages.Start.Value; stage < end; stage++)
         {
-            if (stage == shape.Partition)
-            {
-                body.AddRange(SkipTakeLoop.Stage(shape));
-            }
-
+            body.AddRange(SkipTakeLoop.Stage(shape, stage));
             if (!shape.IsDelegate(stage))
             {
                 continue;
@@ -55,12 +52,18 @@ internal static class FusedLoop
         return current;
     }
 
-    public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body) =>
-        shape.WalksWindow ? WindowLoop.Over(shape, body)
-        : shape.WalksSkipTake ? SkipTakeLoop.Over(shape, body)
-        : shape.ReadsByIndex
-            ? ByIndex(shape, body)
-            : [Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];
+    public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body)
+    {
+        var left = SkipTakeLoop.Left(shape);
+        return SkipTakeLoop.Counters(shape).Concat(
+            shape.WalksWindow ? WindowLoop.Over(shape, left, body)
+            : left is null ? Walked(shape, body)
+            : SkipTakeLoop.Over(shape, left, body));
+    }
+
+    private static CsStatement[] Walked(ChainShape shape, List<CsStatement> body) => shape.ReadsByIndex
+        ? ByIndex(shape, body)
+        : [Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];
 
     private static CsStatement[] ByIndex(ChainShape shape, List<CsStatement> body)
     {

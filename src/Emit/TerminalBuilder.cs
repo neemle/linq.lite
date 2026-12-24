@@ -177,8 +177,20 @@ internal static class TerminalBuilder
     }
 
     private static IEnumerable<CsStatement> Answered(ChainShape shape) =>
-        shape.WalksWindow ? WindowTerminal.Statements(shape, Body)
-        : shape.WalksSkipTake ? SkipTakeTerminal.Statements(shape, Body)
+        Bounds(shape).Concat(DeadSkip.Choosing(shape, Answer));
+
+    private static IEnumerable<CsStatement> Bounds(ChainShape shape)
+    {
+        CsExpression Held(int stage) => Cs.Id(shape.Local(stage));
+        var length = DeadSkip.Length(shape);
+        return shape.Groups.SelectMany(group => group.Window
+            ? WindowBounds.Fold(shape, group.Links, Held, length)
+            : SkipTakeBounds.Fold(shape, group, group.Links, Held));
+    }
+
+    private static IEnumerable<CsStatement> Answer(ChainShape shape) =>
+        shape.IsWindow ? WindowTerminal.Statements(shape, Body)
+        : shape.IsSkipTake ? SkipTakeTerminal.Statements(shape, Body)
         : Body(shape);
 
     private static IEnumerable<CsStatement> Released(ChainShape shape, CsExpression chain) =>

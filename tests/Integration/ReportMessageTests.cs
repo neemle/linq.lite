@@ -61,6 +61,11 @@ public sealed class ReportMessageTests
             "Refused [TerminalNotEmitted] Select.Aggregate at link Aggregate"
         },
         {
+            "CodeSize",
+            "Console.WriteLine(a" + string.Concat(Enumerable.Repeat(".Where(x => T.P(x)).Skip(1)", 3)) + ".Count());",
+            "Refused [CodeSize] Where.Skip.Where.Skip.Where.Skip.Count at link Skip"
+        },
+        {
             "ChainTooLong",
             "Console.WriteLine(a" + string.Concat(Enumerable.Repeat(".Where(x => T.P(x))", OverTheLimit))
                 + ".Count());",

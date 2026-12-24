@@ -84,6 +84,10 @@ internal static class WindowAllocationPrograms
         ("where-collapsed", ["Where:x => x > 2", "Take:0"]),
         ("where-past-end", ["Where:x => x > 2", "Skip:50"]),
         ("where-raising-page", ["Where:x => Data.Passes(x)", "Skip:1", "Take:3"]),
+        ("two-page", ["Where:x => x > 1", "Skip:1", "Where:x => x > 2", "Take:3"]),
+        ("two-dead-skip", ["Where:x => x > 1", "Skip:0", "Where:x => x > 2", "Skip:1"]),
+        ("select-dead-skip-page", ["Select:x => x + 1", "Skip:0", "Where:x => x > 2", "Take:3"]),
+        ("two-raising-page", ["Where:x => Data.Passes(x)", "Skip:1", "Where:x => x > 2", "Take:3"]),
     ];
 
     // The terminal, its arguments and whether it returns a new collection.

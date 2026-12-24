@@ -4,8 +4,6 @@ namespace LinqLite.Oracle;
 
 internal static class CountShapes
 {
-    private static readonly OperatorKind[] Counts = [OperatorKind.Skip, OperatorKind.Take];
-
     public static List<Shape> Refused() =>
     [
         .. from root in Enum.GetValues<RootKind>()
@@ -24,25 +22,15 @@ internal static class CountShapes
                     from second in operators
                     select new[] { first, second };
         return single.Concat(pairs).Where(chain => chain.Any(ArgumentSlots.Holds))
-            .Concat(AfterWhereOverAWindow())
-            .Concat(AfterWhereOverASkipTake());
+            .Concat(PastTheBound());
     }
 
-    // A count after a where, and after a where and a select, over a window: no state takes it yet.
-    private static IEnumerable<OperatorKind[]> AfterWhereOverAWindow() =>
-        from first in Counts
-        from last in Counts
-        from chain in new OperatorKind[][]
-        {
-            [first, OperatorKind.Where, last],
-            [first, OperatorKind.Where, OperatorKind.Select, last],
-        }
-        select chain;
-
-    private static IEnumerable<OperatorKind[]> AfterWhereOverASkipTake() =>
-        from first in Counts
-        from last in Counts
-        select new[] { OperatorKind.Where, first, OperatorKind.Where, last };
+    private static IEnumerable<OperatorKind[]> PastTheBound()
+    {
+        OperatorKind[] twice = [OperatorKind.Where, OperatorKind.Skip, OperatorKind.Where, OperatorKind.Skip];
+        yield return [.. twice, OperatorKind.Where, OperatorKind.Skip];
+        yield return [OperatorKind.Select, OperatorKind.Skip, .. twice];
+    }
 
     private static TerminalKind[] Terminals(int links) =>
         links == 1 ? Enum.GetValues<TerminalKind>() : [TerminalKind.ToList];

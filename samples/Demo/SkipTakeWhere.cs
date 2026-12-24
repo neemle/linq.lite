@@ -28,6 +28,10 @@ static class SkipTakeWhere
             .Take(20).ToList(), Capacity: false),
         new("hundred-list-where-skip-take-toarray", Gate.NoMore, Elements: () => hundredList.Where(x => x % 2 == 0)
             .Skip(10).Take(20).ToArray()),
+        new("where-page-where-page-sum", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Where(x => x > 3)
+            .Take(3).Sum()),
+        new("list-select-dead-skip-where-page-sum", Gate.Zero, () => list.Select(x => x + 1).Skip(0)
+            .Where(x => x > 4).Take(3).Sum()),
         GenericCount(data),
     ];
 

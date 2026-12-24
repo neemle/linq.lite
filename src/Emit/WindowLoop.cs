@@ -10,10 +10,10 @@ internal static class WindowLoop
     private const string Position = "position";
     private const string Last = "end";
 
-    public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body) =>
-        shape.Plan.Root == RootKind.Array ? OverArray(shape, body) : OverList(shape, body);
+    public static IEnumerable<CsStatement> Over(ChainShape shape, CsExpression? limit, List<CsStatement> body) =>
+        shape.Plan.Root == RootKind.Array ? OverArray(shape, limit, body) : OverList(shape, limit, body);
 
-    private static CsStatement[] OverArray(ChainShape shape, List<CsStatement> body)
+    private static CsStatement[] OverArray(ChainShape shape, CsExpression? limit, List<CsStatement> body)
     {
         var items = Cs.Id(ChainShape.ItemsName);
         var position = Cs.Id(Position);
@@ -22,11 +22,11 @@ internal static class WindowLoop
         return
         [
             Cs.Var(Last, end),
-            Loop(Cs.Id(WindowBounds.Min), more, [Read(shape, position), .. body]),
+            Loop(Cs.Id(WindowBounds.Min), Limited(limit, more), [Read(shape, position), .. body]),
         ];
     }
 
-    private static CsStatement[] OverList(ChainShape shape, List<CsStatement> body)
+    private static CsStatement[] OverList(ChainShape shape, CsExpression? limit, List<CsStatement> body)
     {
         var items = Cs.Id(ChainShape.ItemsName);
         var position = Cs.Id(Position);
@@ -36,11 +36,15 @@ internal static class WindowLoop
         var left = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, items.Member("Count"), min));
         var held = Cs.Binary(CsOperator.LessThan, position, left);
         var at = Cs.Binary(CsOperator.Add, min, position);
+        var more = Limited(limit, Cs.Binary(CsOperator.AndAlso, inside, held));
         return
         [
-            Loop(Cs.Literal(0), Cs.Binary(CsOperator.AndAlso, inside, held), [Read(shape, at), .. body]),
+            Loop(Cs.Literal(0), more, [Read(shape, at), .. body]),
         ];
     }
+
+    private static CsExpression Limited(CsExpression? limit, CsExpression more) =>
+        limit is null ? more : Cs.Binary(CsOperator.AndAlso, limit, more);
 
     private static CsStatement Loop(CsExpression start, CsExpression more, CsStatement[] body)
     {

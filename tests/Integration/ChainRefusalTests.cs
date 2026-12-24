@@ -33,16 +33,11 @@ public sealed class ChainRefusalTests
         { "Sum over nullable int", "Console.WriteLine(a.Select(x => (int?)T.F(x)).Sum());" },
         { "static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());" },
         { "static terminal form", "Console.WriteLine(Enumerable.Count(a.Where(" + P + ")));" },
-        { "Skip after a Where over a window", "Console.WriteLine(a.Skip(2).Where(" + P + ").Skip(1).Count());" },
-        { "Take after a Where over a window over a Select",
-            "Console.WriteLine(a.Select(" + F + ").Take(2).Where(" + P + ").Take(1).Sum());" },
-        { "Skip after a Where over a skip-take",
-            "Console.WriteLine(a.Where(" + P + ").Skip(1).Where(" + P + ").Skip(1).Count());" },
         { "Take between Where and Select", "Console.WriteLine(a.Where(" + P + ").Take(2).Select(" + F + ").Sum());" },
-        { "Take after a Where and a Select over a window",
-            "Console.WriteLine(string.Join(\",\", a.Skip(1).Where(" + P + ").Select(" + F + ").Take(2).ToArray()));" },
-        { "Skip after a nested Where over a window over a list",
-            "Console.WriteLine(new List<int>(a).Skip(1).Where(" + P + ").Select(" + F + ").Where(" + P
+        { "a third Skip that a count can drop", "Console.WriteLine(a.Where(" + P + ").Skip(1).Where(" + P
+            + ").Skip(1).Where(" + P + ").Skip(1).Count());" },
+        { "a third Skip that a count can drop over a list behind a Select",
+            "Console.WriteLine(new List<int>(a).Select(" + F + ").Skip(1).Where(" + P + ").Skip(1).Where(" + P
             + ").Skip(1).Sum());" },
         { "Take over a range", "Console.WriteLine(a.Take(1..3).Count());" },
     };
