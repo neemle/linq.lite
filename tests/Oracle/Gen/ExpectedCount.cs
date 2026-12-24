@@ -4,12 +4,14 @@ namespace LinqLite.Oracle;
 
 internal static class ExpectedCount
 {
+    private static int Table => Enum.GetValues<RootKind>().Sum(root => StatePaths.Rows(root).Sum(Cells));
+
     public static int From(OracleSet set) =>
-        (UnitTable.States.Sum(Cells) * set.Corpus.Count)
+        (Table * set.Corpus.Count)
         + set.Families.Sum(selection => selection.Shapes.Count * set.Corpus.Count(selection.Applies));
 
     public static int Methods(OracleSet set) =>
-        (UnitTable.States.Sum(Cells) * set.Corpus.Count)
+        (Table * set.Corpus.Count)
         + set.Families.Sum(selection => selection.Shapes.Count * Rows(set, selection));
 
     private static int Rows(OracleSet set, FamilySelection selection) =>

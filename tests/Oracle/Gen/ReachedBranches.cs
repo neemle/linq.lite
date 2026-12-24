@@ -29,6 +29,8 @@ internal static class ReachedBranches
         if (found.State?.Answer(chain.Terminal) is { } emission && Branches.Sources.Contains(situation))
         {
             branches.Add(Branches.Terminal(found.State, chain.Terminal, emission, chain.Operators, situation));
+            branches.UnionWith(CountOutcomes.Reached(chain)
+                .Select(collapsed => Branches.Outcome(found.State, chain.Terminal, collapsed)));
         }
         else if (situation == Situation.OverflowTail && chain.Terminal == TerminalKind.Sum && found.State is { } state)
         {

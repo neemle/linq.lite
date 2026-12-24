@@ -19,7 +19,7 @@ public sealed class EmissionRowsTests
         {
             foreach (var terminal in Enum.GetValues<TerminalKind>())
             {
-                foreach (var chain in EmitterPlans.Chains)
+                foreach (var chain in EmitterPlans.Chains.Append("K").Append("SK").Append("A").Append("P"))
                 {
                     var fold = UnitTable.Fold(RootKind.Array, chain.Select(Operator), terminal);
                     if (fold.State?.Answer(terminal) == emission)
@@ -163,7 +163,14 @@ public sealed class EmissionRowsTests
             && Regex.IsMatch(method.Identifier.Text[name.Length..], @"^\d+(_\d+)?$")).ReturnType.ToString();
     }
 
-    private static OperatorKind Operator(char letter) => letter == 'W' ? OperatorKind.Where : OperatorKind.Select;
+    private static OperatorKind Operator(char letter) => letter switch
+    {
+        'W' => OperatorKind.Where,
+        'S' => OperatorKind.Select,
+        'A' => OperatorKind.Append,
+        'P' => OperatorKind.Prepend,
+        _ => OperatorKind.Skip,
+    };
 
     private static ChainPlan Break(ChainPlan plan, EmissionRequirement flag) => flag switch
     {

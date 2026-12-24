@@ -12,7 +12,8 @@ internal static class ReleaseIndex
 
     public static IReadOnlyList<string> CiChannels(HttpClient http)
     {
-        using var response = http.Send(new HttpRequestMessage(HttpMethod.Get, Url));
+        using var request = new HttpRequestMessage(HttpMethod.Get, Url);
+        using var response = http.Send(request);
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(response.Content.ReadAsStream());
         var released = document.RootElement.GetProperty("releases-index").EnumerateArray()

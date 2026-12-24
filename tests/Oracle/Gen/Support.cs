@@ -224,23 +224,48 @@ internal static class Support
                     counts);
 
             public static Row<TSource> Row<TSource>(
-                ReadOnlySpan<byte> id,
+                string shape,
+                string entry,
                 TSource source,
                 int? predicateThrowsOn = null,
                 int? selectorThrowsOn = null,
                 NullArg nulls = NullArg.None,
                 int? terminalThrowsAt = null,
                 int? terminalDecidesAt = null,
-                bool whereAccepts = false) =>
+                bool whereAccepts = false,
+                int[][]? counts = null) =>
                 Row(
-                    System.Text.Encoding.UTF8.GetString(id),
+                    shape + "." + entry,
                     source,
                     predicateThrowsOn,
                     selectorThrowsOn,
                     nulls,
                     terminalThrowsAt,
                     terminalDecidesAt,
-                    whereAccepts);
+                    whereAccepts,
+                    counts);
+
+            public static int[][] Product(params int[][] slots)
+            {
+                var total = 1;
+                foreach (var values in slots)
+                {
+                    total *= values.Length;
+                }
+
+                var tuples = new int[total][];
+                for (var row = 0; row < total; row++)
+                {
+                    var tuple = tuples[row] = new int[slots.Length];
+                    for (int slot = slots.Length - 1, rest = row; slot >= 0; slot--)
+                    {
+                        tuple[slot] = slots[slot][rest % slots[slot].Length];
+                        rest /= slots[slot].Length;
+                    }
+                }
+
+                return tuples;
+            }
 
             public static TDelegate Nulled<TDelegate>(bool isNull, TDelegate lambda)
                 where TDelegate : class => isNull ? null! : lambda;

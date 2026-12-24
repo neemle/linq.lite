@@ -139,6 +139,19 @@ internal static class WrapperArgumentPrograms
         _ => null,
     };
 
-    private static string Refused(string operators, IReadOnlyList<string> forms) =>
-        forms.Contains(Literal) ? "Concat" : Method(operators.First(letter => letter is 'A' or 'P' or 'C'));
+    // The first link the table has no edge for: an Append or a Prepend over the root has one, and nothing follows it.
+    private static string Refused(string operators, IReadOnlyList<string> forms)
+    {
+        if (forms.Contains(Literal))
+        {
+            return "Concat";
+        }
+
+        if (operators[0] is 'A' or 'P')
+        {
+            return operators.Length == 1 ? "ToArray" : Method(operators[1]);
+        }
+
+        return Method(operators.First(letter => letter is 'A' or 'P' or 'C'));
+    }
 }

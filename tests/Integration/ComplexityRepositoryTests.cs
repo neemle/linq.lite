@@ -52,8 +52,8 @@ public sealed class ComplexityRepositoryTests
     [Fact]
     public void ARootThatHoldsNoSourceFails()
     {
-        var output = new StringWriter();
-        var root = Path.Combine(RepoRoot.Find(), "src");
+        using var output = new StringWriter();
+        var root = Path.Join(RepoRoot.Find(), "src");
 
         Assert.Equal(2, ComplexityCommand.Execute(root, output));
         Assert.Contains("nothing to read under " + root, output.ToString(), StringComparison.Ordinal);
@@ -63,9 +63,9 @@ public sealed class ComplexityRepositoryTests
     {
         var root = Directory.CreateTempSubdirectory("complexity").FullName;
         Assert.Equal(0, ProcessRunner.Capture("git", ["-C", root, "init", "-q"]).ExitCode);
-        Directory.CreateDirectory(Path.Combine(root, "src"));
-        File.WriteAllText(Path.Combine(root, "src", "A.cs"), source);
-        var output = new StringWriter();
+        Directory.CreateDirectory(Path.Join(root, "src"));
+        File.WriteAllText(Path.Join(root, "src", "A.cs"), source);
+        using var output = new StringWriter();
         var code = ComplexityCommand.Execute(root, output);
         Directory.Delete(root, true);
         return (code, output.ToString());

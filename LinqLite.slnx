@@ -11,5 +11,6 @@
     <Project Path="tests/Allocation/Allocation.csproj" />
     <Project Path="tests/Integration/Integration.csproj" />
     <Project Path="tests/Oracle/Gen/Gen.csproj" />
+    <Project Path="tests/PackConsumer/PackConsumer.csproj" />
   </Folder>
 </Solution>

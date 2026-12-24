@@ -37,9 +37,9 @@ internal static class ListBuilderNames
         .Member("Shared");
 
     public static CsAttribute Inlining(string option) => Cs.Attribute(
-        Cs.Type(CompilerServices + "MethodImpl"),
+        Cs.Type(CompilerServices + "MethodImplAttribute"),
         Cs.Arg(NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option)));
 
     public static CsAttribute InlineArray(int length) =>
-        Cs.Attribute(Cs.Type(CompilerServices + "InlineArray"), Cs.Arg(Cs.Literal(length)));
+        Cs.Attribute(Cs.Type(CompilerServices + "InlineArrayAttribute"), Cs.Arg(Cs.Literal(length)));
 }

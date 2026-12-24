@@ -10,7 +10,7 @@ internal static class FloorCheck
 {
     public static Version Read(string root)
     {
-        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "global.json")));
+        using var document = JsonDocument.Parse(File.ReadAllText(Path.Join(root, "global.json")));
         var version = document.RootElement.GetProperty("sdk").GetProperty("version").GetString();
         return Version.Parse(version!);
     }
