@@ -57,7 +57,13 @@ public sealed class MatchPositionTests
             : [values.Count];
     }
 
-    private static bool Window(string state) => state.StartsWith("IListSkipTake[", StringComparison.Ordinal);
+    // A where state over a window runs once per count as the window does: its name holds the window below it.
+    private static bool Window(string state) =>
+        state.Contains("IListSkipTake[", StringComparison.Ordinal)
+        || state.Contains("IListSkipTakeSelect[", StringComparison.Ordinal);
+
+    // Only the window without a selector is an IList<T> in System.Linq.
+    private static bool ListWindow(string state) => state.StartsWith("IListSkipTake[", StringComparison.Ordinal);
 
     private static bool Reaching(Row row) => !row.State.Contains("IEnumerable", StringComparison.Ordinal);
 
@@ -105,20 +111,28 @@ public sealed class MatchPositionTests
     }
 
     // A window is a list in System.Linq, so its Last scans from the end and stops at its match there, as First does.
+    // A window under a selector is no list: its Last scans forwards, and meets the throw only with a second element.
     [Fact]
     public void AScanThatStopsAtItsMatchNeverReachesTheThrowAfterItWhileSingleAndAForwardLastDo()
     {
         var first = Over("throwTerminalLater", "First").Where(row => row.Elements > 0).ToList();
-        var backward = Over("throwTerminalLater", "Last").Where(row => Window(row.State) && row.Elements > 0).ToList();
-        var forward = Over("throwTerminalLater", "Last").Where(row => !Window(row.State)).ToList();
+        var last = Over("throwTerminalLater", "Last");
+        var backward = last.Where(row => ListWindow(row.State) && row.Elements > 0).ToList();
+        var forward = last.Where(row => !ListWindow(row.State)).ToList();
         var single = Over("throwTerminalLater", "Single").Where(row => row.Whole).ToList();
 
         Assert.NotEmpty(first);
         Assert.NotEmpty(backward);
         Assert.All(first.Concat(backward), row => Assert.True(!Failed(row) && row.Tested == 1, Name(row)));
-        Assert.NotEmpty(forward);
+        Assert.Contains(forward, row => Window(row.State) && row.Elements > 1);
+        Assert.Contains(forward, row => Window(row.State) && row.Elements == 1);
         Assert.NotEmpty(single);
-        Assert.All(forward.Concat(single), row => Assert.True(row.Outcome == Invalid && row.Tested == 2, Name(row)));
+        Assert.All(forward.Where(row => row.Elements > 1).Concat(single), row =>
+            Assert.True(row.Outcome == Invalid && row.Tested == 2, Name(row)));
+        Assert.All(forward.Where(row => row.Elements == 1), row =>
+            Assert.True(!Failed(row) && row.Tested == 1, Name(row)));
+        Assert.All(forward.Where(row => row.Elements == 0), row =>
+            Assert.True(NoneAccepted(row) && row.Tested == 0, Name(row)));
     }
 
     [Fact]
