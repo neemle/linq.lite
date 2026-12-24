@@ -74,8 +74,6 @@ internal static class TerminalBuilder
         return method.Body([.. Interception(shape, TakesCarrier(shape))]).End();
     }
 
-    // The body of a kind whose reference calls the caller's lambda itself: it is the site's interceptor, so no frame
-    // lies between the lambda and the caller. It holds the loop, so no compilation hint is put on it.
     public static TypeBuilder<FileBuilder> AddSiteTo(
         TypeBuilder<FileBuilder> type,
         ChainShape shape,

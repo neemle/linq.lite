@@ -57,9 +57,7 @@ internal static class FusedLoop
         : EndsInTheSelector(shape) ? ByEnumerator(shape, body)
         : [Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];
 
-    // A body that is its site's interceptor, walks a List<T> by its enumerator and returns the call of the caller's
-    // selector. The try and finally that foreach puts around that enumerator keep the runtime from turning the last
-    // call into a jump, and its Dispose does nothing, so the walk is written out.
+    // foreach puts a try around the List<T> enumerator, and then the runtime cannot jump into the result selector.
     private static bool EndsInTheSelector(ChainShape shape) =>
         shape.OwnFrame
         && TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Selected
