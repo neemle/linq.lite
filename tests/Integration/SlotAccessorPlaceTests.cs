@@ -113,8 +113,12 @@ public sealed class SlotAccessorPlaceTests
             .Any(parameter => parameter.Identifier.Text == ChainShape.SlotName)).ToList();
 
         Assert.NotEmpty(bodies);
+        // A carrier of several objects releases by handing the slot it was given on to its own Release.
+        var handed = "ref " + ChainShape.SlotName;
         Assert.All(bodies, body => Assert.DoesNotContain(
-            Calls(body), call => Name(call) == StepClass.Release || All.Contains(Name(call))));
+            Calls(body),
+            call => All.Contains(Name(call))
+                || (Name(call) == StepClass.Release && call.ArgumentList.Arguments.ToString() != handed)));
     }
 
     private static void AssertNamesOnce(MethodDeclarationSyntax thin, string expected)

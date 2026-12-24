@@ -180,10 +180,10 @@ internal static class PlanSupport
 
     private static bool IsEmitted(UnitState state, ChainPlan plan) => StoredTerminal.Answers(plan)
         || (state.Answer(plan.Terminal.Kind) is { } emission
-            && (EmissionRequirements.Met(emission, plan) || Reversing(state, plan.Terminal.Kind))
+            && (IsOwn(plan) || EmissionRequirements.Met(emission, plan) || Reversing(state, plan.Terminal.Kind))
             && !UnreadBehindLater(plan)
-            && !(state.IsWrapper && plan.TypeParameters.Length > 0
-                && plan.Terminal.Kind is not (TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList)));
+            && !NamesAGenericPart(state, plan)
+            && !SearchesAnIterator(state, plan));
 
     // Behind a later operator no System.Index position and no generated root or operand is read.
     private static bool UnreadBehindLater(ChainPlan plan) =>
@@ -194,6 +194,18 @@ internal static class PlanSupport
     // Any over a reversed where asks the source's Last, whose result is not the bool of Any.
     private static bool Reversing(UnitState state, TerminalKind terminal) =>
         state.Kind == UnitKind.ReversedSequence && terminal == TerminalKind.Any;
+
+    private static bool NamesAGenericPart(UnitState state, ChainPlan plan) =>
+        state.IsWrapper && !state.OverACollection && plan.TypeParameters.Length > 0
+        && !EmissionWalks.Answered(plan.Terminal.Kind);
+
+    private static bool IsOwn(ChainPlan plan) => plan.Stages.Length == 0 && OwnTerminal.Answers(plan);
+
+    // Last and Any search the operand before the answer is known, and an operand that is an iterator searches itself.
+    private static bool SearchesAnIterator(UnitState state, ChainPlan plan) =>
+        state is { Kind: UnitKind.Concat2, OverACollection: true }
+        && plan.Terminal.Kind is TerminalKind.Any or TerminalKind.Last or TerminalKind.LastOrDefault
+        && !Wrapping.OperandSearchable(plan);
 
     private static bool ArgumentsUnderstood(ChainPlan plan) =>
         plan.Terminal.Arguments.All(argument => TypeText.IsUnderstood(argument.TypeText));

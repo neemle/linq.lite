@@ -47,6 +47,7 @@ internal sealed class ChainShape
     private CsExpression? _siteSlot;
     private SizeOptForm? _form;
     private SizeOptMode? _sizeOptimised;
+    private ChainShape? _decides;
     private bool _deciding;
     private bool? _asWritten;
     private IReadOnlyCollection<int> _open = [];
@@ -115,7 +116,7 @@ internal sealed class ChainShape
             if (_sizeOptimised is null)
             {
                 _deciding = true;
-                _sizeOptimised = SizeOptMode.Of(this);
+                _sizeOptimised = _decides?.SizeOptimised ?? SizeOptMode.Of(this);
                 _deciding = false;
             }
 
@@ -132,7 +133,8 @@ internal sealed class ChainShape
 
     public WalkForm? Walk => Answer?.Walk ?? State?.Walk(Plan.Terminal.Kind);
 
-    public bool KeepsRoot => _keepsRoot || (Emission is { } emission && Parted.Contains(emission));
+    public bool KeepsRoot => _keepsRoot || (Emission is { } emission && Parted.Contains(emission))
+        || SkippedWrapper.Asks(this);
 
     public bool CheapLength => Emission == TerminalEmission.AnyCheapLength;
 
@@ -150,6 +152,18 @@ internal sealed class ChainShape
         : State?.Kind == UnitKind.IEnumerableSkipTake;
 
     public bool IsIteratorSelect => !Compact && State?.Kind == UnitKind.IteratorSelect;
+
+    public bool SkipsAWrapper => !Compact && State is { SkipsAWrapper: true };
+
+    internal bool Dropped(int stage) => _dropped.Contains(stage);
+
+    // The chain without these Skips and Takes, its root held as this shape holds it.
+    internal ChainShape Unskipped(IEnumerable<int> links)
+    {
+        var copy = Without(links);
+        copy._keepsRoot = KeepsRoot;
+        return copy;
+    }
 
     internal IReadOnlyList<PartitionGroup> Groups { get; private set; }
 
@@ -287,14 +301,26 @@ internal sealed class ChainShape
             copy.Plan = plan;
             copy.Arguments = [.. arguments.Take(carrier.Parameters.Count)];
             copy.Carriers = named;
-            copy._sizeOptimised = null;
+            copy.DecidesBy(null);
             named.Add(copy);
         }
 
         var shape = Copy();
         shape._terminal = named[^1];
-        shape._sizeOptimised = null;
+        foreach (var other in Objects.Append(shape))
+        {
+            other.DecidesBy(named[^1]);
+        }
+
         return shape;
+    }
+
+    // The closed spelling of the terminal decides for every shape of a named carrier: they must not differ.
+    private void DecidesBy(ChainShape? terminal)
+    {
+        _decides = terminal;
+        _sizeOptimised = null;
+        _asWritten = null;
     }
 
     public ChainShape ForLinks()
@@ -361,7 +387,7 @@ internal sealed class ChainShape
     {
         get
         {
-            if (Compact || Plan is not { Root: RootKind.Collection, Collection.IsExact: false }
+            if (Compact || Plan is not { Root: RootKind.Collection, Collection.IsExact: false } || Wraps
                 || CountedTerminal.Answered(Plan))
             {
                 return null;
@@ -428,7 +454,10 @@ internal sealed class ChainShape
 
     public bool Opened { get; }
 
-    public bool AsksParts => Wraps && !Opened;
+    public bool AsksParts => Wraps && !Opened && !Segmented;
+
+    // Over another collection type the one wrapper is walked, or answered by the calls its iterator makes.
+    public bool Segmented => Wraps && Upstream is null && Plan.Root is RootKind.Collection or RootKind.Listed;
 
     public bool ShowsParts => RunsLambdas || TerminalForms.Builds(Plan.Terminal.Kind)
         || AlwaysShown.Contains(Plan.Terminal.Kind)
@@ -448,9 +477,14 @@ internal sealed class ChainShape
     public bool TakesReturned => LeavesIndexedLists || Opened || Upstream is { TakesReturned: true }
         || Plan.Stages.Take(1).Any(stage => stage.Origin == OperatorKind.SkipLast);
 
-    public bool LeavesIndexedLists => Upstream?.LeavesIndexedLists ?? (Plan.Root == RootKind.List
-        && Plan.Stages.Take(1).Any(stage =>
-            stage.Viewed || OperatorTraits.Indexed(stage.Operator) || OperatorTraits.Later(stage.Operator)));
+    public bool LeavesIndexedLists => Upstream?.LeavesIndexedLists ?? (Plan.ThroughSequence
+        || (Plan.Root == RootKind.List && (Plan.Stages.Length == 0
+            ? Plan.Terminal.Viewed
+            : LeftByTheFirst(Plan.Stages[0]))));
+
+    private static bool LeftByTheFirst(Stage stage) =>
+        (stage.Viewed && !OperatorTraits.Joins(stage.Operator))
+        || OperatorTraits.Indexed(stage.Operator) || OperatorTraits.Later(stage.Operator);
 
     public bool OverGenerated => RootTraits.Generated(Plan.Root);
 
@@ -558,9 +592,18 @@ internal sealed class ChainShape
 
     public IReadOnlyList<ChainShape> Objects => Carriers.Count > 0 ? Carriers : [this];
 
-    public int HolderLevel(int stage) => Carriers.Count == 0
-        ? 1
-        : Math.Clamp(Steps ? stage - FirstSelect + 1 : (stage / Carriers[0].Stages) + 1, 1, Carriers.Count);
+    // The last carrier that starts at or before the stage: a count takes no carrier, so the levels are not even.
+    public int HolderLevel(int stage)
+    {
+        var (low, high) = (0, Carriers.Count - 1);
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            (low, high) = Carriers[middle].FirstStage <= stage ? (middle, high) : (low, middle - 1);
+        }
+
+        return low + 1;
+    }
 
     public ChainShape ObjectOf(int stage) => Prefix is { } prefix && stage < prefix.Stages
         ? prefix.ObjectOf(stage)

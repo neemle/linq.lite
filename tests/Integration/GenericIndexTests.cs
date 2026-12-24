@@ -111,6 +111,48 @@ public sealed class GenericIndexTests
         }
         """;
 
+    private const string Counted = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        Func<int, int> f = x => { Console.Write("f" + x + " "); return x * 10; };
+        for (var length = 0; length <= 6; length++)
+        {
+            int[] a = [.. Enumerable.Range(1, length)];
+            var list = new List<int>(a);
+            Write(() => G.Third(a, f));
+            Write(() => G.Count(list, f));
+        }
+
+        static void Write<R>(Func<R> go)
+        {
+            try { Console.WriteLine(go()); }
+            catch (Exception e) { Console.WriteLine(e.GetType().Name + " " + (e as ArgumentException)?.ParamName); }
+        }
+
+        static class G
+        {
+            public static T Third<T>(T[] s, Func<T, T> f) =>
+                s.Select((x, i) => x).Skip(1).Select(f).Skip(1).Skip(1).ElementAt(0);
+
+            public static int Count<T>(List<T> s, Func<T, T> f) =>
+                s.Select(f).Select((x, i) => x).Skip(1).Skip(1).Skip(1).Count();
+        }
+        """;
+
+    // A count is no carrier level of its own, so a link's level is not its number.
+    [Fact]
+    public void AGenericChainWithCountsBetweenItsSelectsIsInterceptedAndEqualsSystemLinq()
+    {
+        var result = Parity.Intercepted(Counted);
+
+        Assert.Null(result.Failure);
+        var chains = ReportReader.Chains(Harness.Report(Counted).Report);
+        Assert.Equal(2, chains.Length);
+        Assert.All(chains, chain => Assert.Equal(string.Empty, chain.Reason));
+    }
+
     [Fact]
     public void EveryGenericChainWithAnIndexFormEqualsSystemLinqWithEveryFaultAtEveryLink()
     {

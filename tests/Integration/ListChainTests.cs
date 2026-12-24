@@ -160,7 +160,7 @@ public sealed class ListChainTests
     }
 
     [Fact]
-    public void ARootThatDerivesFromListIsAListToALinkAndAWrapperOverItIsARootTypeRefusal()
+    public void ARootThatDerivesFromListIsAListToALinkAndAnIListToAWrapper()
     {
         var source = """
             using System;
@@ -176,11 +176,7 @@ public sealed class ListChainTests
             }
             """;
 
-        Assert.Equal(2, Parity.InterceptorCount(Parity.Intercepted(source)));
-        var refused = Assert.Single(
-            ReportReader.Chains(Harness.Report(source).Report), chain => chain.Chain == "Append.Count");
-
-        Assert.Equal("RootTypeNotSupported", refused.Reason);
+        Assert.Equal(4, Parity.InterceptorCount(Parity.Intercepted(source)));
     }
 
     [Theory]

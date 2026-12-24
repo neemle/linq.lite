@@ -8,7 +8,7 @@ internal static class AccumulatingTerminal
 {
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
-        if (Counts(shape) && shape.OnlyMaps)
+        if (Counts(shape) && shape.OnlyMaps && shape.Plan.Root != RootKind.Collection)
         {
             return Mapped(shape, exit);
         }
@@ -29,7 +29,7 @@ internal static class AccumulatingTerminal
         ],
     };
 
-    // System.Linq calls the selectors and answers the length it read before the first one.
+    // System.Linq calls the selectors and answers the length it read before the first one; over a sequence it counts.
     private static IEnumerable<CsStatement> Mapped(ChainShape shape, TerminalExit exit)
     {
         var body = new List<CsStatement>();

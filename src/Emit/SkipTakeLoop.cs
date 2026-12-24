@@ -55,7 +55,9 @@ internal static class SkipTakeLoop
         let places = shape.Places(counts)
         from at in Enumerable.Range(0, places.Count)
         let suffix = places.Count == 1 ? string.Empty : "At" + places[at].Stage
-        select (counts, places[at].Stage, suffix, Here(counts, places, at));
+        let place = places[at].Stage
+        let stage = place == counts.Position ? SkippedWrapper.CountedFrom(shape, counts) : place
+        select (counts, stage, suffix, Here(counts, places, at));
 
     private static CsExpression? Here(PartitionGroup group, IReadOnlyList<SkipPlace> places, int at)
     {

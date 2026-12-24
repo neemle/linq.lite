@@ -29,7 +29,7 @@ internal sealed class IteratorSelectRule : IUnitRule
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal)
     {
         var source = state.Source!;
-        if (state.HasWrapper)
+        if (state.HasWrapper && !state.SkipsAWrapper)
         {
             return EmissionWalks.Past(state, terminal);
         }
@@ -50,5 +50,5 @@ internal sealed class IteratorSelectRule : IUnitRule
     }
 
     private static UnitEdge Wrapped(UnitEdge edge) =>
-        new(UnitTable.IteratorSelectOver(edge.Next), edge.MayCollapse);
+        new(UnitTable.IteratorSelectOver(edge.Next), edge.MayCollapse, edge.MayKeepSource, edge.SplitsAnswers);
 }

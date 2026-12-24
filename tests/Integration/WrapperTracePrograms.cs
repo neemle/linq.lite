@@ -102,7 +102,7 @@ internal static class WrapperTracePrograms
     [
         .. from chain in Bounded
            from root in new[] { "a", "list" }
-           from kind in Enum.GetValues<TerminalKind>()
+           from kind in TerminalForms.Tabled
            where UnitTable.Fold(root == "a" ? RootKind.Array : RootKind.List, Operators(chain), kind).Accepted
            select (chain, root, kind),
     ];

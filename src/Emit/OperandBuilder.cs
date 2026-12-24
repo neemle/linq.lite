@@ -68,19 +68,22 @@ internal static class OperandBuilder
     public static CsStatement Appended(ChainShape shape, int link, CsExpression list)
     {
         var operand = Cs.Id(shape.Local(link));
-        if (!shape.IsGeneratedOperand(link))
-        {
-            return Cs.Statement(list.Member("AddRange").Call(operand));
-        }
+        return shape.IsGeneratedOperand(link)
+            ? Copied(operand, Grown + link, list)
+            : Cs.Statement(list.Member("AddRange").Call(operand));
+    }
 
-        var at = Cs.Id(Grown + link);
-        var count = NodeFactory.Checked(Cs.Binary(CsOperator.Add, at, operand.Member(RootItems.Length)));
+    // The items of a generated source are no collection: the list takes them by their length and their own copy.
+    public static CsStatement Copied(CsExpression items, string before, CsExpression list)
+    {
+        var at = Cs.Id(before);
+        var count = NodeFactory.Checked(Cs.Binary(CsOperator.Add, at, items.Member(RootItems.Length)));
         var tail = ToListNames.Marshal("AsSpan").Call(list).Member("Slice").Call(at);
         return Cs.Block(
         [
-            Cs.Var(Grown + link, list.Member("Count")),
+            Cs.Var(before, list.Member("Count")),
             Cs.Statement(ToListNames.Marshal("SetCount").Call(list, count)),
-            Cs.Statement(operand.Member(RootItems.CopyTo).Call(tail)),
+            Cs.Statement(items.Member(RootItems.CopyTo).Call(tail)),
         ]);
     }
 

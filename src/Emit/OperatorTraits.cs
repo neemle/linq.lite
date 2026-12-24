@@ -49,6 +49,9 @@ public static class OperatorTraits
         is OperatorKind.Except or OperatorKind.Intersect or OperatorKind.ExceptBy or OperatorKind.IntersectBy
         or OperatorKind.Union or OperatorKind.UnionBy;
 
+    public static bool Joins(OperatorKind op) =>
+        op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
+
     // A link no count is moved across: every element it is given runs the maps in front of it.
     public static bool Bars(OperatorKind op) => Filters(op) || Indexed(op) || Later(op);
 

@@ -32,7 +32,7 @@ public static class FrameworkNames
         "System.Runtime.CompilerServices.RuntimeFeature", "System.Runtime.CompilerServices.RuntimeHelpers",
         "System.Runtime.CompilerServices.Unsafe",
         "System.Runtime.InteropServices.CollectionsMarshal", "System.Runtime.InteropServices.GCHandle`1",
-        "System.Runtime.InteropServices.LayoutKind",
+        "System.Runtime.InteropServices.ImmutableCollectionsMarshal", "System.Runtime.InteropServices.LayoutKind",
         "System.Runtime.InteropServices.MemoryMarshal",
         "System.Runtime.InteropServices.RuntimeInformation", "System.Runtime.InteropServices.StructLayoutAttribute",
         "System.Span`1", "System.Threading.Interlocked", "System.Threading.Volatile", "System.Type",

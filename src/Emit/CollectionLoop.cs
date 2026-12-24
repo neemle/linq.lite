@@ -9,6 +9,7 @@ internal static class CollectionLoop
 {
     private const string Position = "position";
     private const string View = "view";
+    private const string Unit = "unit";
 
     public static CsStatement[] Over(
         ChainShape shape,
@@ -20,6 +21,7 @@ internal static class CollectionLoop
         return root.Walk switch
         {
             CollectionWalk.Index => [ByIndex(shape, left, body)],
+            CollectionWalk.OwnList => ByListEnumerator(shape, left, body),
             CollectionWalk.Grid => GridLoop.Over(shape, left, body),
             CollectionWalk.Interface => [ThroughInterface(shape, left, body, ending)],
             CollectionWalk.Enumerator when root.IsExact => [Direct(shape, left, body)],
@@ -71,6 +73,15 @@ internal static class CollectionLoop
             Cs.Body(FusedLoop.ByEnumerator(shape, left, body)));
     }
 
+    private static CsStatement[] ByListEnumerator(ChainShape shape, CsExpression? left, List<CsStatement> body) =>
+    [
+        Cs.Var(FusedLoop.Enumerator, AsList(shape).Member("GetEnumerator").Call()),
+        FusedLoop.Enumerated(shape, left, body),
+    ];
+
+    public static CsExpression AsList(ChainShape shape) =>
+        NodeFactory.Cast(Of("List", shape), Cs.Id(ChainShape.ItemsName));
+
     private static CsStatement[] Disposing(ChainShape shape, CsExpression? left, List<CsStatement> body)
     {
         var type = shape.Plan.Collection!.Type(shape.ElementText(0));
@@ -102,11 +113,28 @@ internal static class CollectionLoop
     {
         var items = Cs.Id(ChainShape.ItemsName);
         var position = Cs.Id(Position);
-        var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, position));
         var inside = Cs.Binary(CsOperator.LessThan, position, items.Member(shape.Plan.Collection!.Size));
         var more = left is null ? inside : Cs.Binary(CsOperator.AndAlso, left, inside);
         var step = new Values<CsExpression>([Arithmetic.Next(position)]);
-        return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body]));
+        CsStatement[] read = [.. Read(shape, NodeFactory.Index(items, position))];
+        return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([.. read, .. body]));
+    }
+
+    public static IEnumerable<CsStatement> Read(ChainShape shape, CsExpression element)
+    {
+        if (shape.ElementText(0) == "char")
+        {
+            yield return Cs.Local(shape.Element(0), FusedLoop.Item, element);
+            yield break;
+        }
+
+        yield return Cs.Var(Unit, element);
+        var unsafely = NodeFactory.TypeReference(Cs.Type("global::System.Runtime.CompilerServices.Unsafe"));
+        var typed = unsafely.Member("As") with
+        {
+            TypeArguments = new Values<CsType>([Cs.Type("char"), shape.Element(0)]),
+        };
+        yield return Cs.Local(shape.Element(0), FusedLoop.Item, typed.Call(NodeFactory.Ref(Cs.Id(Unit))));
     }
 
     private static CsStatement ThroughInterface(

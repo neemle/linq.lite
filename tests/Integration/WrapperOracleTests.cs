@@ -24,8 +24,9 @@ public sealed class WrapperOracleTests
         // A wrapper with any terminal is intercepted, so only a link that has no edge after one makes a refusal.
         var cut = from wrapper in Wrappers
                   from count in new[] { "Skip", "Take" }
+                  from after in new[] { "Append" }
                   from between in Plain.Select(link => "." + link).Prepend(string.Empty)
-                  select prefix + wrapper + between + "." + count + ".ToList";
+                  select prefix + wrapper + between + "." + count + "." + after + ".ToList";
         return cut;
     }
 
@@ -44,8 +45,8 @@ public sealed class WrapperOracleTests
     {
         foreach (var chain in Chains())
         {
-            // Every lambda and every wrapper stands after a wrapper; Skip and Take do not.
-            var refused = chain.Operators.ToList().FindIndex(op => op is OperatorKind.Skip or OperatorKind.Take);
+            // Every link stands after a wrapper and Skip and Take do; a further part behind them does not.
+            var refused = chain.Operators.Count - 1;
 
             Assert.Equal((RefusalReason.LinkOutsideUnitTable, refused), (chain.Fold.Refusal, chain.Fold.FailingLink));
         }
@@ -55,13 +56,13 @@ public sealed class WrapperOracleTests
     public void TheOperandKindIsInTheLabelAndNotInTheReportText()
     {
         var shapes = Chains().Select(chain => chain.Shape)
-            .Where(shape => shape.Root == RootKind.Array && shape.ReportText == "Concat.Skip.ToList")
+            .Where(shape => shape.Root == RootKind.Array && shape.ReportText == "Concat.Skip.Append.ToList")
             .Where(shape => shape.Path is null)
             .DistinctBy(shape => shape.Key)
             .ToList();
 
         var labels = shapes.Select(shape => shape.Label).Order();
-        Assert.Equal(["ConcatArray.Skip.ToList", "ConcatList.Skip.ToList"], labels);
+        Assert.Equal(["ConcatArray.Skip.Append.ToList", "ConcatList.Skip.Append.ToList"], labels);
     }
 
     [Fact]

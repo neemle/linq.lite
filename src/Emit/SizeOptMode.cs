@@ -66,16 +66,49 @@ internal sealed class SizeOptMode
             return Wrapped;
         }
 
-        return Walkable(shape) ? null : Left;
+        return OverOnePart(shape);
     }
 
-    private static bool Walkable(ChainShape shape) =>
-        shape.Upstream is null && !shape.Pulled && !shape.NamesItsCarrier && !Unread(shape.Plan);
+    // A source or terminal with no form and a wider read have no compact class; null leaves it to their walk.
+    private static SizeOptMode? OverOnePart(ChainShape shape)
+    {
+        if (shape.Upstream is not null || shape.Pulled || Unlisted(shape.Plan.Terminal)
+            || shape.Plan.Stages.Any(Unread))
+        {
+            return Left;
+        }
+
+        if (shape.Ranged)
+        {
+            return ReadRange(shape);
+        }
+
+        if (shape.Plan.Views)
+        {
+            return SizeOptStreaming.AlikeOverAWiderRead(shape.Plan) ? Wrapped : Left;
+        }
+
+        return Modelled(shape.Plan) ? null : Left;
+    }
+
+    private static SizeOptMode ReadRange(ChainShape shape)
+    {
+        if (!SizeOptRange.Alike(shape.Plan))
+        {
+            return Left;
+        }
+
+        return shape.Plan.Stages.All(PartitionGroup.Partitions)
+            ? Wrapped
+            : new SizeOptMode(true, GuardsAList(shape), null, []);
+    }
+
+    private static bool GuardsAList(ChainShape shape) =>
+        shape.Plan.Root == RootKind.List && !shape.LeavesIndexedLists;
 
     private static SizeOptMode? OverWrappers(ChainShape shape)
     {
-        // The call of a generated operand leaves for System.Linq, so the chain has no items to work on.
-        if (!shape.HasGeneratedOperands && !shape.OverGenerated && WrapsARoot(shape.Plan))
+        if (Untouched(shape))
         {
             return Wrapped;
         }
@@ -93,8 +126,16 @@ internal sealed class SizeOptMode
             }
         }
 
-        return Left;
+        return Looped(shape) ? new SizeOptMode(true, GuardsAList(shape), null, []) : Left;
     }
+
+    // The call of a generated operand leaves for System.Linq, so the chain has no items to work on.
+    private static bool Untouched(ChainShape shape) => !shape.HasGeneratedOperands && !shape.OverGenerated
+        && !shape.Segmented && WrapsARoot(shape.Plan);
+
+    // A loop over every element of a wrapped array or list calls the lambdas alike in both libraries.
+    private static bool Looped(ChainShape shape) => shape.Upstream is null && !shape.Pulled
+        && !shape.HasGeneratedOperands && SizeOptStreaming.Alike(shape.Plan);
 
     private static bool SameClasses(ChainShape shape) =>
         Joined(shape) && OneClass(shape) && !GrowsOverAHandedArray(shape);
@@ -124,7 +165,7 @@ internal sealed class SizeOptMode
 
         if (shape.Stepped)
         {
-            return Left;
+            return SizeOptStreaming.Alike(shape.Plan) ? new SizeOptMode(true, guarded, null, []) : Left;
         }
 
         int[] open = [.. Enumerable.Range(0, shape.Plan.Stages.Length).Where(stage => Opens(shape, tree, stage))];
@@ -182,14 +223,31 @@ internal sealed class SizeOptMode
     private static bool IsBareCollection(ChainPlan plan) =>
         plan is { Stages.Length: 0, Collection: not null, Opening: null };
 
-    // Append, Prepend and Concat of sources whose own iterator no terminal can tell from the generated body.
-    private static bool WrapsARoot(ChainPlan plan) => plan.Stages.All(Adds)
-        && plan.Terminal.Kind != TerminalKind.ToList
-        && (!Enumerating.Contains(plan.Terminal.Kind)
-            || (plan.Root is RootKind.Array or RootKind.List && plan.Stages.All(ReadsStorage)));
+    // A wrapper reads no switch; a Where over one is the same class too, and only ToList differs.
+    private static bool WrapsARoot(ChainPlan plan)
+    {
+        var kind = plan.Terminal.Kind;
+        if (!IsWrapper(plan.Stages[0]) || kind == TerminalKind.ToList
+            || plan.Stages.Any(stage => stage.OperandRoot == RootKind.Collection))
+        {
+            return false;
+        }
 
-    private static bool Adds(Stage stage) => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence
-        && stage.OperandRoot != RootKind.Collection;
+        // A skip-take over a wrapper asks the wrapper itself, which the compact library is not read for.
+        if (!plan.Stages.All(IsWrapper))
+        {
+            return !plan.Stages.Any(stage => PartitionGroup.Partitions(stage) || Unread(stage))
+                && SizeOptStreaming.AlikeBehindAWrapper(plan);
+        }
+
+        return !Enumerating.Contains(kind)
+            || (plan.Root is RootKind.Array or RootKind.List && plan.Stages.All(ReadsStorage));
+    }
+
+    // A later operator, a TakeLast and a SkipLast have no compact class that was read.
+    private static bool Unread(Stage stage) => OperatorTraits.Later(stage.Operator) || stage.Origin is not null;
+
+    private static bool IsWrapper(Stage stage) => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence;
 
     private static bool ReadsStorage(Stage stage) => stage.OperandRoot is null or RootKind.Array or RootKind.List;
 
@@ -202,20 +260,8 @@ internal sealed class SizeOptMode
     private static bool Unlisted(Terminal terminal) =>
         TerminalForms.CountsFromEnd(terminal) || TerminalForms.Builds(terminal.Kind);
 
-    // A source or terminal with no form, a wider read, a Take(Range), a count behind an index link: no class.
-    private static bool Unread(ChainPlan plan)
-    {
-        var indexed = Array.FindIndex(plan.Stages.ToArray(), stage => OperatorTraits.Indexed(stage.Operator));
-        return plan.Views
-            || !Modelled(plan)
-            || Unlisted(plan.Terminal)
-            || plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range
-                || OperatorTraits.Later(stage.Operator))
-            || (indexed >= 0 && plan.Stages.Skip(indexed).Any(stage => stage.ArgumentKind == ArgumentKind.Count));
-    }
-
     private static bool Modelled(ChainPlan plan) => plan.Root is not (RootKind.Collection or RootKind.Listed)
-        || plan is { Root: RootKind.Collection, Opening: null };
+        || plan.Opening is null;
 
     private static bool MayBeIndexed(ChainPlan plan) =>
         plan is { Root: RootKind.Collection, Collection.IsExact: false };

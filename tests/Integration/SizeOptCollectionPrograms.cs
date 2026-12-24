@@ -3,15 +3,15 @@ namespace LinqLite.Integration.Tests;
 // The same comparison over collections that are neither T[] nor List<T>, one of each with a subclass that is an IList.
 internal static class SizeOptCollectionPrograms
 {
-    // Each type with the factory of the source: the bare terminals run over all, the chains over the first four.
+    // Each type with the factory of the source: the bare terminals run over all, the chains over the first five.
     private static readonly (string Make, string Type)[] Roots =
     [
         ("Set", "HashSet<int>"), ("Held", "Bag"), ("Queued", "Queue<int>"),
-        ("Values", "Dictionary<int, int>.ValueCollection"),
+        ("Values", "Dictionary<int, int>.ValueCollection"), ("Ruled", "Ruler"),
         ("Stacked", "Stack<int>"), ("Sorted", "SortedSet<int>"), ("Linked", "LinkedList<int>"),
     ];
 
-    private const int Chained = 4;
+    private const int Chained = 5;
 
     // W is a Where, v a Select to int, s a Select to string, K a Skip, T a Take.
     private static readonly string[] Chains =
@@ -44,6 +44,12 @@ internal static class SizeOptCollectionPrograms
             public static (Bag, Action) Held(string state)
             {
                 Bag made = state == "subclass" ? new IndexedBag(Items(state)) : new Bag(Items(state));
+                return (made, () => made.Items.Add(99));
+            }
+
+            public static (Ruler, Action) Ruled(string state)
+            {
+                var made = new Ruler(Items(state));
                 return (made, () => made.Items.Add(99));
             }
 
@@ -112,6 +118,11 @@ internal static class SizeOptCollectionPrograms
             public void Insert(int index, int item) => throw new NotSupportedException();
             public bool Remove(int item) => throw new NotSupportedException();
             public void RemoveAt(int index) => throw new NotSupportedException();
+        }
+
+        class Ruler : IndexedBag
+        {
+            public Ruler(int[] items) : base(items) { }
         }
 
         class IndexedSet : HashSet<int>, IList<int>

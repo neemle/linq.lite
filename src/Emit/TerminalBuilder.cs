@@ -106,6 +106,7 @@ internal static class TerminalBuilder
         { TerminalEmission.RepeatToArray, RootTerminal.RepeatToArray },
         { TerminalEmission.RootMin, RootTerminal.Extreme },
         { TerminalEmission.RootMax, RootTerminal.Extreme },
+        { TerminalEmission.WrappedCall, Wrapping.Called },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
@@ -144,21 +145,25 @@ internal static class TerminalBuilder
     }
 
     // The interceptor calls the carrier itself, unless the accumulator has to be read as another type on the way.
-    private static bool Asked(ChainShape shape) => shape is { Compact: true, PerSite: true, Declared: null };
+    private static bool Asked(ChainShape shape) =>
+        shape is { Compact: true, PerSite: true, Declared: null, ThroughInterface: true };
 
     private static IEnumerable<CsStatement> OfSite(ChainShape shape) => StandDown.Terminal(
         shape,
-        TerminalInterface.Type(shape),
+        shape.ThroughInterface ? TerminalInterface.Type(shape) : shape.Carrier,
         (compact, carrier) =>
         {
             var arguments = compact.Signature.Arguments.Select(argument => Cs.Id(argument.Name));
             var answer = Asked(compact)
                 ? carrier.Member(TerminalInterface.Method(compact)).Call([.. arguments])
-                : NodeFactory
-                    .GenericName(compact.TerminalMethod, compact.TerminalParameters.Select(Cs.TypeParameter))
-                    .Call([Cs.Id("source"), .. arguments]);
+                : Named(compact).Call([Cs.Id("source"), .. arguments]);
             return [Cs.Return(answer)];
         });
+
+    // A named carrier over a terminal on int has no type arguments to write.
+    private static CsExpression Named(ChainShape shape) => shape.TerminalParameters.Any()
+        ? NodeFactory.GenericName(shape.TerminalMethod, shape.TerminalParameters.Select(Cs.TypeParameter))
+        : Cs.Id(shape.TerminalMethod);
 
     public static TypeBuilder<FileBuilder> AddSiteTo(
         TypeBuilder<FileBuilder> type,
@@ -362,7 +367,10 @@ internal static class TerminalBuilder
         : RangeBounds.Choosing(shape, Planned);
 
     private static IEnumerable<CsStatement> Planned(ChainShape plan) =>
-        Bounds(plan).Concat(DeadSkip.Choosing(plan, Whole));
+        Bounds(plan).Concat(DeadSkip.Choosing(plan, Started));
+
+    private static IEnumerable<CsStatement> Started(ChainShape leaf) =>
+        EmptyStart.Counted(leaf, TerminalExit.Of(leaf)).Concat(Whole(leaf));
 
     private static IEnumerable<CsStatement> Whole(ChainShape leaf) => Answer(leaf, TerminalExit.Of(leaf));
 

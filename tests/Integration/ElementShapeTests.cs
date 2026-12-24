@@ -12,7 +12,7 @@ public sealed class ElementShapeTests
         { "(int, int)?", "(1, 2)", "null" },
         { "(int, int, int, int, int, int, int, int, string)", "(1, 2, 3, 4, 5, 6, 7, 8, \"i\")",
             "(8, 7, 6, 5, 4, 3, 2, 1, \"j\")" },
-        { "(int, (string, int[,]) Rest)", "(1, (\"a\", new int[1, 1]))", "(2, (\"b\", new int[0, 2]))" },
+        { "(int, (string, int[,]) Other)", "(1, (\"a\", new int[1, 1]))", "(2, (\"b\", new int[0, 2]))" },
         { "(int, int)[]", "new[] { (1, 2) }", "Array.Empty<(int, int)>()" },
         { "(int a, int b)[,]", "new (int a, int b)[1, 1]", "new (int a, int b)[0, 1]" },
         { "int[,]", "new int[1, 2]", "new int[0, 3]" },

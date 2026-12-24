@@ -22,6 +22,8 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     public bool Windowed => Operators.Any(Counted);
 
+    public bool Adds => Operators.Any(letter => letter is 'A' or 'P' or 'C' or 'L');
+
     public string Batch => (Generic ? "generic." : "closed.") + (OverList ? "list." : "array.") + Terminal
         + (ReleaseShapes.HoldsAnIndex(Operators) ? "." + Operators[0] : string.Empty);
 

@@ -92,17 +92,20 @@ internal static class FusedLoop
     {
         var (loop, after) = LoopScopes.Closed(body);
         CsStatement[] walk = [.. OverRoot(shape, loop, ending), .. after];
-        var locals = StageForms.Locals(shape, (shape.Fed ?? -1) + 1).ToList();
+        // A walk over the parts of a wrapper declares the counters itself, ahead of its first part.
+        var declared = !(shape.SkipsAWrapper && shape.AsksParts);
+        var locals = declared ? StageForms.Locals(shape, (shape.Fed ?? -1) + 1).ToList() : [];
+        var counters = declared ? SkipTakeLoop.Counters(shape) : [];
         if (!ZipForm.HoldsCursors(locals))
         {
-            return [.. RangeBounds.AtThePull(shape), .. locals, .. SkipTakeLoop.Counters(shape), .. walk];
+            return [.. RangeBounds.AtThePull(shape), .. locals, .. counters, .. walk];
         }
 
         var first = ZipForm.LeadsList(shape) && walk[0].Text == Enumerator ? 1 : 0;
         return
         [
             .. RangeBounds.AtThePull(shape),
-            .. SkipTakeLoop.Counters(shape),
+            .. counters,
             .. walk.Take(first),
             .. ZipForm.Disposed(locals, [.. walk.Skip(first)]),
         ];
@@ -113,6 +116,11 @@ internal static class FusedLoop
         List<CsStatement> body,
         CsStatement? ending = null)
     {
+        if (shape.Segmented)
+        {
+            return WrappedWalk.Over(shape, body);
+        }
+
         var left = SkipTakeLoop.Left(shape);
         return ChunkForm.Drives(shape) && shape.Plan.Root == RootKind.Array ? ChunkForm.OverArray(shape, body)
             : ChunkForm.Drives(shape) ? ChunkForm.OverList(shape, body)
@@ -148,10 +156,18 @@ internal static class FusedLoop
     {
         var items = Cs.Id(ChainShape.ItemsName);
         var enumerator = Cs.Id(Enumerator);
-        var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
         var more = Limited(left, enumerator.Member("MoveNext").Call());
+        if (OnlySteps(shape))
+        {
+            return Cs.While(more, Cs.Body([.. body]));
+        }
+
+        var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
         return Cs.While(more, Cs.Body(ReadOnce.Stepping(read, body, shape.SkipTakeGroups.Any())));
     }
+
+    private static bool OnlySteps(ChainShape shape) =>
+        shape.Plan.Stages.Length == 0 && shape.Plan.Terminal.Kind is TerminalKind.Count or TerminalKind.LongCount;
 
     public static CsStatement Pulling(ChainShape shape, CsExpression part, CsExpression? left, List<CsStatement> body)
     {

@@ -1,4 +1,5 @@
 where-select-count: 8
+where-longcount: 8
 where-select-sum: 80
 where-where-select-count: 7
 select-select-sum: 165
@@ -59,7 +60,7 @@ list-group-where-select-all: 1
 empty-where-select-any: 0
 empty-where-select-all: 1
 empty-list-select-all: 1
-refused-where-select-sum-long: 40
+where-select-sum-long: 40
 generic-select-sum: 88
 generic-string-select-sum: 9
 generic-where-select-count: 8
@@ -1315,8 +1316,8 @@ concat-sequence-equal: 0
 list-append-sequence-equal: 0
 list-prepend-sequence-equal: 0
 list-concat-sequence-equal: 0
-range-count: 10
-range-sum: 75
+generated-range-count: 10
+generated-range-sum: 75
 range-select-count: 10
 range-select-sum: 150
 range-select-tolist: [6,8,10,12,14,16,18,20,22,24] count 10 capacity 10
@@ -1326,7 +1327,7 @@ range-select-where-tolist: [12,14,16,18,20,22,24] count 7 capacity 7
 range-empty-where-count: 0
 range-any: 1
 range-first: 3
-range-last: 12
+generated-range-last: 12
 range-lastp: 8
 range-one-single: 3
 range-elementat: 7
@@ -1336,7 +1337,7 @@ range-select-contains: 1
 repeat-contains: 1
 repeat-select-elementat: 8
 range-tolist: [3,4,5,6,7,8,9,10,11,12] count 10 capacity 10
-range-toarray: 1000
+generated-range-toarray: 1000
 range-thousand-tolist: 1002
 range-select-toarray: 24
 range-min: 3

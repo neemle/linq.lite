@@ -33,7 +33,7 @@ internal static class ForeignList
             tests.Add(Foreign(other, shape.Delegate(stage)));
         }
 
-        if (shape.IsSequence(stage))
+        if (shape.IsSequence(stage) && !EmptyOperand.Walked(shape, stage))
         {
             tests.AddRange(EmptyOperands(shape, stage, source, other));
         }
@@ -52,7 +52,8 @@ internal static class ForeignList
         var passed = shape.IsSequence(stage)
             ? [NodeFactory.NullForgiving(source), NodeFactory.NullForgiving(other)]
             : new CsExpression[] { source, other };
-        var handed = Counts(shape) ? source : Linq(shape.Plan.Stages[stage].Operator.ToString()).Call(passed);
+        var method = OperatorTraits.Method(shape.Plan.Stages[stage].Operator);
+        var handed = Counts(shape) ? source : Linq(method).Call(passed);
         var foreign = tests.Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one));
         yield return Cs.If(
             foreign,
@@ -72,6 +73,10 @@ internal static class ForeignList
         if (shape.Plan.Root == RootKind.Array)
         {
             yield return Empty(first, shape.Root);
+        }
+        else if (shape.Plan.Collection is { IsOpen: true })
+        {
+            yield return ForeignOperand.Empty(shape, first, "bare");
         }
 
         if (shape.Plan.Stages[stage].OperandRoot == RootKind.Array)
@@ -95,13 +100,18 @@ internal static class ForeignList
 
     public static CsStatement IndexedFirst(ChainShape shape)
     {
-        var type = Cs.Id(shape.SourceName(0)).Member("GetType").Call();
-        var foreign = Cs.Binary(CsOperator.NotEqual, type, NodeFactory.TypeOf(shape.Root));
+        var source = Cs.Id(shape.SourceName(0));
+        var foreign = shape.Plan.ThroughSequence
+            ? Cs.Binary(
+                CsOperator.NotEqual,
+                NodeFactory.As(Cs.Generic(Collection, shape.Element(0)), source),
+                Cs.Literal(null))
+            : Cs.Binary(CsOperator.NotEqual, source.Member("GetType").Call(), NodeFactory.TypeOf(shape.Root));
         return Cs.If(foreign, Cs.Body(StandDown.Returned(shape, 0)));
     }
 
     public static CsExpression Uncarried(ChainShape shape, int stage) =>
-        stage > 0 ? NotOf(StageBuilder.InputType(shape, stage), Cs.Id("source"))
+        stage > 0 ? NotOf(StageBuilder.InputType(shape, stage), Cs.Id(shape.SourceName(stage)))
         : shape.Plan.Root == RootKind.Collection ? Indexable(shape)
         : Foreign(Cs.Id(shape.SourceName(0)), shape.Root);
 
@@ -167,6 +177,7 @@ internal static class ForeignList
     public static bool ChecksItemCounts(ChainShape shape) => shape.Plan.Terminal.LinqMajor >= CheckedCountMajor;
 
     private static bool Counts(ChainShape shape) => shape.Emission == TerminalEmission.WrappedCount
+        && !shape.Plan.JoinsAWiderList
         && shape.Plan.Stages.All(stage => stage.ArgumentKind != ArgumentKind.Sequence);
 
     public static CsExpression Linq(string method) =>

@@ -12,7 +12,8 @@ internal sealed class UnitOperators
     private static readonly string[] Passing =
         ["Where", "Select", "Skip", "Take", "Append", "Prepend", "Concat", "Range", "Repeat"];
 
-    private static readonly string[] Unrowed = ["Skip", "Take", "Append", "Prepend", "Concat", "Range", "Repeat"];
+    private static readonly string[] Unrowed =
+        ["Skip", "Take", "Append", "Prepend", "Concat", "Range", "Repeat", "LongCount"];
 
     private readonly IReadOnlyList<string> names;
 
@@ -50,7 +51,7 @@ internal sealed class UnitOperators
             return $@"\.{name[..^Indexed.Length]}\(\([a-z]+, [a-z]+\)";
         }
 
-        foreach (var suffix in new[] { "Seed", "Selector" })
+        foreach (var suffix in new[] { "Seed", "Selector", "Elements" })
         {
             if (name.EndsWith(suffix, StringComparison.Ordinal))
             {

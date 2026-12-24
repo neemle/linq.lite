@@ -14,7 +14,7 @@ internal sealed class EnumerableWhereRule : IUnitRule
         (_, OperatorKind.Select) => new UnitEdge(state),
         (_, OperatorKind.Where) => new UnitEdge(UnitTable.WhereOver(state)),
         (_, OperatorKind.WhereIndexed or OperatorKind.SelectIndexed) => new UnitEdge(UnitTable.OpaqueOver(state)),
-        _ => state.HasWrapper ? null : SkipTakeRule.Over(state, op),
+        _ => SkipTakeRule.Over(state, op),
     };
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) =>

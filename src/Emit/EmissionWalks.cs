@@ -37,6 +37,22 @@ internal static class EmissionWalks
         { TerminalKind.Contains, TerminalEmission.WrappedContains },
     };
 
+    // What a wrapper over another collection type answers by the calls its iterator makes on the parts.
+    private static readonly HashSet<TerminalKind> ByCall =
+    [
+        TerminalKind.Count,
+        TerminalKind.ToList,
+        TerminalKind.Any,
+        TerminalKind.First,
+        TerminalKind.FirstOrDefault,
+        TerminalKind.Last,
+        TerminalKind.LastOrDefault,
+        TerminalKind.ElementAt,
+        TerminalKind.ElementAtOrDefault,
+        TerminalKind.Contains,
+        TerminalKind.ToArray,
+    ];
+
     private static readonly Dictionary<TerminalEmission, WalkForm[]> Supported = new()
     {
         { TerminalEmission.FusedCount, Looped },
@@ -104,6 +120,7 @@ internal static class EmissionWalks
         { TerminalEmission.WrappedContains, Kept },
         { TerminalEmission.WrappedToArray, Looped },
         { TerminalEmission.WrappedToArrayBuffered, Looped },
+        { TerminalEmission.WrappedCall, Kept },
         { TerminalEmission.SkipTakeCount, Stopped },
         { TerminalEmission.SkipTakeAny, Stopped },
         { TerminalEmission.SkipTakeFirst, Stopped },
@@ -165,9 +182,15 @@ internal static class EmissionWalks
         terminal is TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList;
 
     // Behind an index form over a structural state only Count, Sum and ToList are answered.
-    public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal) => !state.IsOpen
-        ? Closed(state, terminal)
+    public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal) =>
+        state.OverACollection ? Called(terminal)
+        : !state.IsOpen ? Closed(state, terminal)
         : Answered(terminal) ? Cell(UnitRows.Sequenced[terminal], OpaqueRule.Walk(state))
+        : null;
+
+    private static UnitAnswer? Called(TerminalKind terminal) =>
+        ByCall.Contains(terminal) ? Cell(TerminalEmission.WrappedCall, WalkForm.Enumerator)
+        : UnitRows.Enumerated.TryGetValue(terminal, out var emission) ? Cell(emission, WalkForm.Enumerator)
         : null;
 
     private static UnitAnswer? Closed(UnitState state, TerminalKind terminal)

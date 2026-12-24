@@ -26,7 +26,7 @@ internal static class PartWalk
     public static PartTry FirstOf(ChainShape shape, int end, Func<CsExpression, IEnumerable<CsStatement>> answer)
     {
         var walked = shape.Before(end, TerminalKind.Sum);
-        var body = new List<CsStatement> { Items(shape, end) };
+        List<CsStatement> body = [Items(shape, end), .. SegmentWalk.Counted(walked)];
         foreach (var segment in Segment.Of(shape.Plan, end))
         {
             body.AddRange(segment.Link is null && walked.WalksWindow && !Filters(shape, 0, end)

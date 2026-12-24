@@ -21,6 +21,7 @@ Func<string, bool> longer = s => s.Length > 1;
 Scenario[] scenarios =
 [
     new("where-select-count", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Count()),
+    new("where-longcount", Gate.Zero, () => data.Where(x => x > 2).LongCount()),
     new("where-select-sum", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Sum()),
     new("where-where-select-count", Gate.Zero, () => data
         .Where(x => x > 1).Where(x => x < 6).Select(x => x + 1).Count()),
@@ -90,7 +91,7 @@ Scenario[] scenarios =
     new("empty-where-select-any", Gate.Zero, () => Flag(none.Where(x => x > 0).Select(x => x).Any(x => x > 5))),
     new("empty-where-select-all", Gate.Zero, () => Flag(none.Where(x => x > 0).Select(x => x).All(x => x > 5))),
     new("empty-list-select-all", Gate.Zero, () => Flag(noneList.Select(x => x).All(x => x > 5))),
-    new("refused-where-select-sum-long", Gate.Info, () => data.Where(x => x > 2).Select(x => (long)x).Sum()),
+    new("where-select-sum-long", Gate.Zero, () => data.Where(x => x > 2).Select(x => (long)x).Sum()),
     new("generic-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f) => a
         .Select(f).Sum(); return S(data, twice); }),
     new("generic-string-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f) => a

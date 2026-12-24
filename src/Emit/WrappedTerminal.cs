@@ -24,7 +24,7 @@ internal static class WrappedTerminal
             : exit.Answer(Total(shape, Length(shape), link => OperandLength(shape, link)));
 
     public static IEnumerable<CsStatement> CountOver(ChainShape shape, TerminalExit exit) =>
-        Counted(shape, shape.TerminalIndex, exit);
+        EmptyOperand.Beside(shape, exit, Counted(shape, shape.TerminalIndex, exit));
 
     private static IEnumerable<CsStatement> Counted(ChainShape shape, int end, TerminalExit exit)
     {
@@ -82,7 +82,32 @@ internal static class WrappedTerminal
     public static IEnumerable<CsStatement> ToList(ChainShape shape, TerminalExit exit) =>
         ForeignOperand.Link(shape) is { } foreign
             ? ForeignOperand.ToList(shape, foreign, exit)
+            : shape.Plan.JoinsAWiderList && !shape.IsSequence(0) ? Added(shape, exit)
             : Copied(shape, exit);
+
+    // Over a list that is no ICollection of the element, the reference's AppendPrepend1Iterator grows by Add.
+    private static IEnumerable<CsStatement> Added(ChainShape shape, TerminalExit exit)
+    {
+        var list = Cs.Id(shape.Accumulator);
+        var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        yield return Cs.Local(type, shape.Accumulator, NodeFactory.New(type));
+        foreach (var segment in Segment.Of(shape.Plan))
+        {
+            if (segment.Link is { } item)
+            {
+                yield return Cs.Statement(list.Member("Add").Call(Cs.Id(shape.Local(item))));
+                continue;
+            }
+
+            var walked = Cs.Body(Cs.Statement(list.Member("Add").Call(Cs.Id(FusedLoop.Item))));
+            yield return TypeSpelling.ForEach(shape.Element(0), FusedLoop.Item, Cs.Id(ChainShape.ItemsName), walked);
+        }
+
+        foreach (var statement in exit.Answer(list))
+        {
+            yield return statement;
+        }
+    }
 
     private static IEnumerable<CsStatement> Copied(ChainShape shape, TerminalExit exit)
     {
@@ -186,18 +211,43 @@ internal static class WrappedTerminal
         var readOnly = Cs.Generic("global::System.ReadOnlySpan", shape.Element(shape.TerminalIndex));
         if (segments.Any(segment => segment.Link is null))
         {
-            yield return Cs.Local(shape.OverGenerated ? shape.Root : readOnly, Root, Cs.Id(ChainShape.ItemsName));
+            var items = Cs.Id(ChainShape.ItemsName);
+            yield return Cs.Local(shape.OverGenerated ? shape.Root : readOnly, Root,
+                shape.Plan.JoinsAWiderList ? CastUp(shape, shape.ElementText(0), items) : items);
         }
 
         foreach (var link in Operands(shape, segments))
         {
             var operand = Cs.Id(shape.Local(link));
-            var taken = shape.Plan.Stages[link].OperandRoot == RootKind.List
-                ? ToListNames.Marshal("AsSpan").Call(operand)
-                : operand;
+            var listed = shape.Plan.Stages[link].OperandRoot == RootKind.List;
+            var taken = listed ? ToListNames.Marshal("AsSpan").Call(operand) : operand;
             var held = shape.IsGeneratedOperand(link) ? shape.HeldType(link) : readOnly;
-            yield return Cs.Local(held, Part + link, taken);
+            yield return Cs.Local(held, Part + link,
+                listed && shape.Plan.JoinsAWiderList ? CastUp(shape, OperandElement(shape, link), taken) : taken);
         }
+    }
+
+    // A span of a derived element is cast up to one of the element read; one of that element is taken as it is.
+    private static CsExpression CastUp(ChainShape shape, string element, CsExpression span)
+    {
+        var wider = shape.ElementText(shape.TerminalIndex);
+        if (TypeText.RunTimeType(element).Equals(TypeText.RunTimeType(wider)))
+        {
+            return span;
+        }
+
+        var cast = NodeFactory.TypeReference(Cs.Generic("global::System.ReadOnlySpan", TypeText.Parse(wider)))
+            .Member("CastUp") with
+        {
+            TypeArguments = new Values<CsType>([TypeText.Parse(element)]),
+        };
+        return cast.Call(span);
+    }
+
+    private static string OperandElement(ChainShape shape, int link)
+    {
+        var list = shape.Plan.Stages[link].ArgumentType;
+        return list[(list.IndexOf('<') + 1)..list.LastIndexOf('>')];
     }
 
     private static IEnumerable<CsStatement> Filled(ChainShape shape, IReadOnlyList<Segment> segments)

@@ -220,13 +220,14 @@ public sealed class ChainShapesTests
     [InlineData("Console.WriteLine(a.Skip(1).Where<object>(o => o != null).Count());")]
     [InlineData("Console.WriteLine(a.Where(s => s != null).Take(1).Select<object, int>(o => 1).Sum());")]
     [InlineData("Console.WriteLine(a.Skip(1).Count<object>());")]
-    public void AWiderReadOverAWindowIsIntercepted(string statement) => Parity.Intercepted(Reading(statement));
+    [InlineData("Console.WriteLine(new List<string>(a).Count<object>());")]
+    public void AWiderReadOverAWindowOrOfABareListIsIntercepted(string statement) =>
+        Parity.Intercepted(Reading(statement));
 
     [Theory]
-    [InlineData("Console.WriteLine(new List<string>(a).Count<object>());")]
     [InlineData("Console.WriteLine(a.Append(\"z\").Where<object>(o => o != null).Count());")]
     [InlineData("Console.WriteLine(a.Skip(1).Where<object>(o => o != null).Skip(1).Count());")]
-    public void AWiderReadOfABareListBehindAnItemOrBeforeACountRefusesTheWholeChain(string statement) =>
+    public void AWiderReadBehindAnItemOrBeforeACountRefusesTheWholeChain(string statement) =>
         Parity.Untouched(Reading(statement));
 
     private static string Reading(string statement) =>

@@ -80,7 +80,10 @@ public sealed class ChainReportTests
         Assert.NotEmpty(name);
 
         var run = Harness.Report(ChainPrograms.Wrap(ChainPrograms.Array(3), statement));
-        var refused = Assert.Single(ReportReader.Chains(run.Report));
+        // The conditional call is read as a chain of its own, which has no terminal.
+        var refused = Assert.Single(
+            ReportReader.Chains(run.Report),
+            entry => !name.Contains("conditional", StringComparison.Ordinal) || entry.Reason != "NoTerminal");
 
         Assert.Equal(ReportDescriptors.RefusedId, refused.Id);
         Assert.Equal("Refused", refused.Outcome);

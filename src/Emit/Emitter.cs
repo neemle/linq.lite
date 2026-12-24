@@ -135,7 +135,7 @@ public static class Emitter
         .. StandDown.Declarations(shape),
         .. Failures.Declarations(shape),
         .. Nothing.Declarations(shape),
-        .. shape.Plan.Opening is { Method: "OfType" } ? ListBuilderType.Declarations(shape) : [],
+        .. shape.Plan.Opening is { Method: "OfType" } || shape.Plan.Views ? ListBuilderType.Declarations(shape) : [],
         BareTerminal.Interceptors(shape, sites),
     ];
 

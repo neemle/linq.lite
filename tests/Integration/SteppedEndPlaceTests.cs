@@ -34,6 +34,12 @@ public sealed class SteppedEndPlaceTests
         Assert.Contains("Unsafe.As<SteppedEnd>", text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("a.Select(f).Skip(1).Select(f).Count(p)")]
+    [InlineData("a.Select(f).Take(2).Select(f).Skip(1).Any(p)")]
+    public void ACountBetweenTheSelectsTakesNoCarrierAndTheChainStillCompiles(string chain) =>
+        Assert.Contains("class Carrier", Text(chain), StringComparison.Ordinal);
+
     private static IEnumerable<ClassDeclarationSyntax> Holders(string text) =>
         CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot()
             .DescendantNodes().OfType<ClassDeclarationSyntax>()
