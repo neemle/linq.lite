@@ -60,7 +60,8 @@ internal static class GridLoop
             return [Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.NullForgiving(cell)), .. body];
         }
 
-        var found = NodeFactory.Is(cell, Cs.DeclarationPattern(shape.Element(0), FusedLoop.Item));
+        var spelled = TypeSpelling.Leading(shape.Element(0));
+        var found = NodeFactory.Is(cell, Cs.DeclarationPattern(spelled, FusedLoop.Item));
         return [Cs.If(found, Cs.Body([.. body]))];
     }
 

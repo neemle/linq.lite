@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// C# writes ranks outermost first, int[][,] over int[,]; a foreach over a tuple type reads back as a deconstruction.
+// C# writes ranks outermost first, int[][,] over int[,]; in a foreach or a pattern a tuple reads as a deconstruction.
 internal static class TypeSpelling
 {
     private const string Each = "each";
@@ -27,7 +27,7 @@ internal static class TypeSpelling
             ? Cs.ForEach(Leading(type), Each, over, Cs.Body([Cs.Local(type, name, Cs.Id(Each)), .. body.Statements]))
             : Cs.ForEach(Leading(type), name, over, body);
 
-    private static CsType Leading(CsType type) => type switch
+    public static CsType Leading(CsType type) => type switch
     {
         { Form: TypeForm.Array, Element: { } element } => Cs.Array(Leading(element), type.Rank),
         { Form: TypeForm.Nullable, Element: { } element } => Cs.Nullable(Leading(element)),
