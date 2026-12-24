@@ -98,10 +98,10 @@ internal static class PlanBuilder
 
         if (call.Argument != ArgumentKind.Sequence)
         {
-            return (call.Method.Parameters[0].Type, null);
+            return (call.Parameters[0].Type, null);
         }
 
-        var type = model.GetTypeInfo(link.ArgumentList.Arguments[0].Expression, cancellationToken).Type;
+        var type = model.GetTypeInfo(LinkSource.Operand(link, call.Method), cancellationToken).Type;
         return PlanRoot.Of(type, model.Compilation) is { } operand && TypeFormat.Text(operand.Element) == element
             ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind)
             : null;
@@ -263,7 +263,7 @@ internal static class PlanBuilder
         var source = SpelledSource(call.Method, kind, bound, types);
         var result = TypeFormat.Text(call.Method.ReturnType);
         var linq = call.Method.ContainingAssembly.Identity.Version.Major;
-        return new Terminal(kind, result, location, Arguments(call.Method), source, linq);
+        return new Terminal(kind, result, location, Arguments(call), source, linq);
     }
 
     private static string? SpelledSource(
@@ -294,6 +294,6 @@ internal static class PlanBuilder
             : TypeFormat.Text(bound) == TypeFormat.Text(last);
     }
 
-    private static EquatableArray<TerminalArgument> Arguments(IMethodSymbol method) => EquatableArray.From(
-        method.Parameters.Select(parameter => new TerminalArgument(parameter.Name, TypeFormat.Text(parameter.Type))));
+    private static EquatableArray<TerminalArgument> Arguments(LinqCall call) => EquatableArray.From(
+        call.Parameters.Select(parameter => new TerminalArgument(parameter.Name, TypeFormat.Text(parameter.Type))));
 }

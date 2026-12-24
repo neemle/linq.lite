@@ -206,7 +206,7 @@ public sealed class WrapperLinkTests
     [Theory]
     [InlineData("foreach (var v in a.Append(1)) Console.WriteLine(v);", "Append:NoTerminal:")]
     [InlineData("Console.WriteLine(e.Append(1).Count());", "Append.Count:RootTypeNotSupported:")]
-    [InlineData("Console.WriteLine(Enumerable.Concat(a, b).Count());", "Concat.Count:RootTypeNotSupported:")]
+    [InlineData("Console.WriteLine(Enumerable.Concat(a, b).Count());", "Concat.Count::")]
     [InlineData(
         "Console.WriteLine(a.Concat(b).Distinct().Count());",
         "Concat.Distinct:LinkOutsideUnitTable:Distinct|Count:RootTypeNotSupported:")]

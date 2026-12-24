@@ -45,8 +45,6 @@ public sealed class ChainReportTests
             "LinkOutsideUnitTable", "FirstOrDefault" },
         { "predicate Count on the root", "Console.WriteLine(a.Count(" + Q + "));", "LinkOutsideUnitTable", "Count" },
         { "Sum over long", "Console.WriteLine(a.Select(x => (long)T.F(x)).Sum());", "LinkOutsideUnitTable", "Sum" },
-        { "static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());", "RootTypeNotSupported",
-            "" },
         { "conditional access", "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Count());",
             "ChainShapeNotSupported", "" },
         { "anonymous type", "Console.WriteLine(a.Select(x => new { V = x }).Count());", "TypeNotNameable", "" },

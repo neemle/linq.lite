@@ -8,8 +8,8 @@ namespace LinqLite.Generator;
 internal static class ChainFinder
 {
     public static bool IsCandidate(SyntaxNode node, CancellationToken cancellationToken) =>
-        node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax member }
-        && TerminalNames.TryGet(member.Name.Identifier.ValueText, out _);
+        node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax or SimpleNameSyntax } call
+        && TerminalNames.TryGet(LinkName.Of(call), out _);
 
     public static ChainPlan? Find(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {

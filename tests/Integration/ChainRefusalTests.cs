@@ -31,8 +31,6 @@ public sealed class ChainRefusalTests
         { "Sum with a selector", "Console.WriteLine(a.Where(" + P + ").Sum(" + F + "));" },
         { "Sum over long", "Console.WriteLine(a.Select(x => (long)T.F(x)).Sum());" },
         { "Sum over nullable int", "Console.WriteLine(a.Select(x => (int?)T.F(x)).Sum());" },
-        { "static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());" },
-        { "static terminal form", "Console.WriteLine(Enumerable.Count(a.Where(" + P + ")));" },
         { "indexed Select after a skip-take",
             "Console.WriteLine(a.Where(" + P + ").Take(2).Select((x, i) => T.F(x) + i).Sum());" },
         { "a third Skip that a count can drop", "Console.WriteLine(a.Where(" + P + ").Skip(1).Where(" + P
@@ -54,7 +52,6 @@ public sealed class ChainRefusalTests
         { "intermediate passed to a method", "Console.WriteLine(H.Keep(a.Where(" + P + ")).Count());" },
         { "intermediate passed to a method before a Select",
             "Console.WriteLine(H.Keep(a.Where(" + P + ")).Select(" + F + ").Sum());" },
-        { "intermediate passed as an argument", "Console.WriteLine(Enumerable.Count(a.Where(" + P + ")));" },
         { "conditional access", "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Count());" },
         { "conditional access before Select", "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Select(" + F
             + ").Sum());" },

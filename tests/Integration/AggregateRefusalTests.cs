@@ -162,20 +162,6 @@ public sealed class AggregateRefusalTests
     }
 
     [Fact]
-    public void TheStaticCallFormStaysOnSystemLinq()
-    {
-        var source = Header + """
-            var a = new[] { 1, 2, 3 };
-            Console.WriteLine(Enumerable.Aggregate(a.Where(x => x > 0), (t, x) => t + x));
-            """;
-
-        var run = Harness.Report(source);
-
-        Assert.All(ReportReader.Chains(run.Report), chain => Assert.Equal(ReportDescriptors.RefusedId, chain.Id));
-        Parity.Untouched(source);
-    }
-
-    [Fact]
     public void AUserExtensionNamedAggregateStaysTheUsersOwn()
     {
         var source = Header + """

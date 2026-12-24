@@ -40,7 +40,8 @@ internal static class ChainLimitWarning
     }
 
     private static InvocationExpressionSyntax? Previous(InvocationExpressionSyntax call) =>
-        (call.Expression as MemberAccessExpressionSyntax)?.Expression as InvocationExpressionSyntax;
+        LinkSource.Receiver(call) as InvocationExpressionSyntax
+        ?? LinkSource.Argument(call) as InvocationExpressionSyntax;
 
     private static IEnumerable<(SyntaxTree Tree, TextSpan Span, int Calls)> FindAll(
         Compilation compilation,
