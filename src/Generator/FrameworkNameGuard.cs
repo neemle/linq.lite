@@ -11,9 +11,14 @@ internal static class FrameworkNameGuard
 {
     public static bool Taken(Compilation compilation) =>
         !BindsLinq(compilation)
+        || Doubled(compilation)
         || FrameworkNames.Compiled.Any(name => compilation.Assembly.GetTypeByMetadataName(name) is not null)
         || FrameworkNames.All.Any(name => Held(compilation, name, framework: true))
         || FrameworkNames.Rivals.Any(name => Held(compilation, name, framework: false));
+
+    public static bool Doubled(Compilation compilation) => FrameworkNames.Warned.Any(name =>
+        compilation.GetTypesByMetadataName(name).Count(type => type.DeclaredAccessibility == Accessibility.Public
+            && !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly)) > 1);
 
     public static bool HidesAnImport(Compilation compilation, INamespaceSymbol scope) =>
         FrameworkNames.Unqualified.Any(name => Named(compilation, scope, name).Count > 0);

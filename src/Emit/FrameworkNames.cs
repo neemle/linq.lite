@@ -39,6 +39,13 @@ public static class FrameworkNames
         "System.Runtime.CompilerServices.TupleElementNamesAttribute",
     ];
 
+    public static IReadOnlyList<string> Warned { get; } =
+    [
+        "System.MarshalByRefObject", "System.Runtime.CompilerServices.CompilerGeneratedAttribute",
+        "System.Runtime.CompilerServices.RuntimeHelpers", "System.Security.Permissions.SecurityAttribute",
+        "System.Threading.Tasks.Task", "System.Threading.Tasks.Task`1",
+    ];
+
     public static IReadOnlyList<string> Unqualified { get; } =
     [
         "ArgumentNullException", "ArgumentOutOfRangeException", "EqualityComparer`1", "IEnumerable", "IEnumerable`1",

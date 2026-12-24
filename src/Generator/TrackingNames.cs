@@ -15,4 +15,6 @@ public static class TrackingNames
     public const string Configured = "Configured";
 
     public const string Sources = "Sources";
+
+    public const string Doubled = "Doubled";
 }

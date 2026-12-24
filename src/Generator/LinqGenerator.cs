@@ -33,5 +33,9 @@ public sealed class LinqGenerator : IIncrementalGenerator
         var renderer = new DocumentRenderer();
         var sources = configured.SelectMany(renderer.Render).WithTrackingName(TrackingNames.Sources);
         context.RegisterSourceOutput(sources, PlanSources.Add);
+        var doubled = context.CompilationProvider
+            .Select(static (compilation, _) => FrameworkNameGuard.Doubled(compilation))
+            .WithTrackingName(TrackingNames.Doubled);
+        context.RegisterSourceOutput(doubled, PlanSources.Renew);
     }
 }
