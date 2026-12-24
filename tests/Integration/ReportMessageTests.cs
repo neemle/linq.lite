@@ -51,8 +51,9 @@ public sealed class ReportMessageTests
             "Refused [RootElementNotSupported] Where.Count" },
         { "TypeTextNotSupported", "Console.WriteLine(a.Select(x => new Outer<int>.Inner()).Count());" + Nested,
             "Refused [TypeTextNotSupported] Select.Count at link Select" },
-        { "TypeNotNameable", "Console.WriteLine(a.Select(x => new { V = x }).Select(y => y.V).Count());",
-            "Refused [TypeNotNameable] Select.Select.Count" },
+        { "TypeNotNameable",
+            "unsafe { var p = new int*[1][]; Console.WriteLine(p.Where(x => x != null).Count()); }",
+            "Refused [TypeNotNameable] Where.Count" },
         { "ReservedNameTaken", "Console.WriteLine(a.Where(x => T.P(x)).Count());\nclass Neemle { }",
             "Refused [ReservedNameTaken] Where.Count" },
         {

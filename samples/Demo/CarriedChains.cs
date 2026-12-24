@@ -21,6 +21,9 @@ static class CarriedChains
             new("carried-seed-select-aggregate", Gate.NoMore, () => list
                 .Select(x => x + 1).Aggregate(seed, (t, x) => new { S = t.S + x }).S),
             new("carried-append-tolist-count", Gate.NoMore, () => marks.Append(new { V = 7 }).ToList().Count),
+            new("carried-hidden-select-select-sum", Gate.NoMore, () => data
+                .Select(x => new { V = x }).Select(m => m.V).Sum()),
+            new("carried-hidden-list-root-count", Gate.NoMore, () => rows.Select(m => m.V).Count(v => v > 2)),
             AppendCount(data, 7),
             ConcatToList(list, data),
         ];

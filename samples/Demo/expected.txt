@@ -794,5 +794,7 @@ carried-struct-select-where-count: 3
 carried-list-struct-select-select-last: 6
 carried-seed-select-aggregate: 55
 carried-append-tolist-count: 12
+carried-hidden-select-select-sum: 44
+carried-hidden-list-root-count: 8
 generic-append-count: 12
 generic-list-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,3,1,4,1,5,9,2,6,5,3,5] count 22

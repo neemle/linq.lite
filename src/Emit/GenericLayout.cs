@@ -44,11 +44,6 @@ internal static class GenericLayout
         && plan.Stages.Any(stage => OperatorTraits.Maps(stage.Operator))
         && !NamesTheCarrier(plan);
 
-    // An accumulator or a result never reaches the carrier, so one that is carried hides nothing.
-    public static bool HidesACarriedType(ChainPlan plan) => ThroughInterface(plan)
-        && Elements(plan).SelectMany(TypeText.Names)
-            .Any(name => plan.TypeParameters.Any(parameter => parameter.Carried && parameter.Name == name));
-
     private static bool Carries(ChainPlan plan) => plan.TypeParameters.Any(parameter => parameter.Carried);
 
     private static bool NamesTheCarrier(ChainPlan plan) => Carries(plan)

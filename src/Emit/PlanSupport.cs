@@ -30,11 +30,6 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.TypeTextNotSupported, text.Value);
         }
 
-        if (GenericLayout.HidesACarriedType(plan))
-        {
-            return FoldResult.Refuse(RefusalReason.TypeNotNameable, Root);
-        }
-
         if (!IsEmitted(fold.State!, plan))
         {
             return FoldResult.Refuse(RefusalReason.TerminalNotEmitted, plan.Stages.Length);

@@ -22,6 +22,14 @@ public sealed class CarriedAllocationTests
     public void ASelectToAnAnonymousTypeAllocatesNoMoreThanSystemLinq() => AssertNoMore(
         CarriedKind.Class, [.. CarriedRow.Over(OperatorKind.Select, OperatorKind.Where, OperatorKind.Skip)]);
 
+    [Fact]
+    public void ATypeHiddenByASelectAllocatesNoMoreThanSystemLinq() => AssertNoMore(
+        CarriedKind.Class,
+        [
+            .. CarriedRow.Behind("Select(x => x.V)."),
+            .. CarriedRow.Behind("Select(x => new { W = x }).Select(y => y.W.V)."),
+        ]);
+
     private static void AssertNoMore(CarriedKind kind, IReadOnlyCollection<CarriedRow> rows)
     {
         var source = CarriedPrograms.Measured(kind, rows);
