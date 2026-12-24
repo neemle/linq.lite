@@ -126,7 +126,7 @@ internal sealed class DemoAot(string root, Func<ProcessCall, ProcessResult> run,
             return;
         }
 
-        var expected = Path.Combine(root, request.Expected);
+        var expected = Path.IsPathRooted(request.Expected) ? request.Expected : Path.Join(root, request.Expected);
         if (File.ReadAllBytes(printed).SequenceEqual(File.ReadAllBytes(expected)))
         {
             return;
