@@ -207,14 +207,31 @@ internal static class SizeOptPrograms
     public static string Wrapping() =>
         Source([.. Wrappers.Keys.SelectMany(letter => Wrapped.Select(end => (letter.ToString(), end)))]);
 
+    // A generated root takes its count from the array of the run; Skip and Take move its bounds before any lambda.
+    public static string Generated(string root)
+    {
+        string[] moved = ["", "K", "T", "KW", "Tv"];
+        var rows =
+            from chain in Pairs.Concat(moved)
+            from end in Ends(chain)
+            select (chain, end);
+        return Source([.. rows], [("OverArray", "int[]")], root);
+    }
+
     public static IEnumerable<string> Ends(string chain) =>
         IsNumber(chain, chain.Length) ? Whole.Concat(OfInt) : Whole;
 
-    public static string Source(IReadOnlyList<(string Chain, string End)> rows)
+    public static string Source(IReadOnlyList<(string Chain, string End)> rows) =>
+        Source(rows, [("OverArray", "int[]"), ("OverList", "List<int>")], "source");
+
+    private static string Source(
+        IReadOnlyList<(string Chain, string End)> rows,
+        (string Root, string Type)[] roots,
+        string from)
     {
         var calls = new List<string>();
         var methods = new List<string>();
-        foreach (var (root, type) in new[] { ("OverArray", "int[]"), ("OverList", "List<int>") })
+        foreach (var (root, type) in roots)
         {
             foreach (var (chain, end) in rows)
             {
@@ -223,8 +240,10 @@ internal static class SizeOptPrograms
                 var counted = chain.Count(letter => letter is 'K' or 'T');
                 calls.Add("        Note." + root + "(\"" + chain + "." + end.Split('(')[0] + "\", " + counted + ", "
                     + name + "_fluent, " + name + "_static);");
-                methods.Add("    private static object? " + name + "_fluent" + parameters + Fluent(chain, end) + ";");
-                methods.Add("    private static object? " + name + "_static" + parameters + Static(chain, end) + ";");
+                methods.Add(
+                    "    private static object? " + name + "_fluent" + parameters + Fluent(from, chain, end) + ";");
+                methods.Add(
+                    "    private static object? " + name + "_static" + parameters + Static(from, chain, end) + ";");
             }
         }
 
@@ -240,12 +259,12 @@ internal static class SizeOptPrograms
         return "Enumerable." + call[..open] + "(" + source + (rest == ")" ? string.Empty : ", ") + rest;
     }
 
-    private static string Fluent(string chain, string end) =>
-        "source" + string.Concat(chain.Select((letter, at) => "." + Link(letter, chain, at))) + "." + End(chain, end);
+    private static string Fluent(string from, string chain, string end) =>
+        from + string.Concat(chain.Select((letter, at) => "." + Link(letter, chain, at))) + "." + End(chain, end);
 
-    private static string Static(string chain, string end)
+    private static string Static(string from, string chain, string end)
     {
-        var made = "source";
+        var made = from;
         for (var at = 0; at < chain.Length; at++)
         {
             made = Called(made, Link(chain[at], chain, at));

@@ -38,10 +38,16 @@ internal sealed class SizeOptMode
 
     public static SizeOptMode Of(ChainShape shape)
     {
-        // The call of a generated root or operand leaves for System.Linq, so the chain has no items to work on.
-        if (shape.OverGenerated || shape.HasGeneratedOperands)
+        // The call of a generated operand leaves for System.Linq, so the chain has no items to work on.
+        if (shape.HasGeneratedOperands || (shape.OverGenerated && !Compacted(shape)))
         {
             return Left;
+        }
+
+        // A bare Range or Repeat is one class in both libraries, and its terminals answer it alike.
+        if (shape.OverGenerated && Behind(shape).Count == 0)
+        {
+            return Wrapped;
         }
 
         if (shape.Wraps)
@@ -71,6 +77,14 @@ internal sealed class SizeOptMode
         return new SizeOptMode(true, guarded, shape.Under(tree, open), open);
     }
 
+    // What stands behind the Skips and Takes that move the bounds of a generated root.
+    private static List<int> Behind(ChainShape shape) =>
+        [.. Enumerable.Range(0, shape.Plan.Stages.Length).SkipWhile(shape.Narrows)];
+
+    // Where and Select over a closed generated root; every other chain over one is System.Linq's own call.
+    private static bool Compacted(ChainShape shape) => !shape.Wraps && shape.Plan.TypeParameters.Length == 0
+        && Behind(shape).All(stage => shape.Plan.Stages[stage].Operator is OperatorKind.Where or OperatorKind.Select);
+
     // One item or operand on the root, answered without a test of the source's class.
     private static bool WrapsARoot(ChainPlan plan) => plan.Stages.Length == 1
         && plan.Terminal.Kind is TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList;
@@ -86,7 +100,7 @@ internal sealed class SizeOptMode
     // Where the two libraries bound a Skip by other counts, only the terminal knows whether elements are left.
     private static bool Opens(ChainShape shape, SizeOptTree tree, int stage)
     {
-        if (shape.Plan.Stages[stage].Operator != OperatorKind.Skip || !shape.MayCollapse(stage))
+        if (shape.Narrows(stage) || shape.Plan.Stages[stage].Operator != OperatorKind.Skip || !shape.MayCollapse(stage))
         {
             return false;
         }

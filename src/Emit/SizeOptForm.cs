@@ -29,7 +29,7 @@ internal sealed record SizeOptForm(
 
     public static SizeOptForm Of(ChainPlan plan, IReadOnlyList<int> idle, IReadOnlyDictionary<int, bool> toValue)
     {
-        var built = SizeOptObject.Root;
+        var built = SizeOptObject.RootOf(plan.Root);
         var cut = 0;
         var groups = new List<PartitionGroup>();
         var undecided = new List<int>();

@@ -75,7 +75,10 @@ internal static class RootBuilder
 
     private static CsStatement[] Checked(ChainShape shape) =>
     [
-        StandDown.Root(shape, [Cs.Id(First(shape)), Cs.Id(Count)]),
+        // A mirrored chain answers in both modes itself, so its root does not leave for System.Linq.
+        .. shape.SizeOptimised.Mirrored
+            ? []
+            : new[] { StandDown.Root(shape, [Cs.Id(First(shape)), Cs.Id(Count)]) },
         Rejected(shape.Plan.Root, Cs.Id(First(shape))),
         Cs.If(
             Cs.Binary(CsOperator.Equal, Cs.Id(Count), Cs.Literal(0)),

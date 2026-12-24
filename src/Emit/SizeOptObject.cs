@@ -7,6 +7,13 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
 {
     public static SizeOptObject Root { get; } = new(SizeOptKind.Root, null);
 
+    // Range or Repeat: an IList that is an iterator too, so a link calls its own Where and Select first.
+    public static SizeOptObject Generated { get; } = new(SizeOptKind.Root, null) { Iterator = true };
+
+    public bool Iterator { get; init; }
+
+    public static SizeOptObject RootOf(RootKind root) => RootTraits.Generated(root) ? Generated : Root;
+
     public string? ReferenceClass =>
         Kind is SizeOptKind.Root or SizeOptKind.CompilerIterator ? null : Kind + "Iterator";
 
@@ -40,7 +47,7 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
 
     private SizeOptObject Filtered() => Kind switch
     {
-        SizeOptKind.Root => new(SizeOptKind.SizeOptIListWhere, this),
+        SizeOptKind.Root => new(Iterator ? SizeOptKind.IEnumerableWhere : SizeOptKind.SizeOptIListWhere, this),
         SizeOptKind.SizeOptIListWhere or SizeOptKind.IEnumerableWhere => this,
         _ => new(SizeOptKind.IEnumerableWhere, this),
     };
@@ -54,7 +61,7 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
 
     private SizeOptObject ToReference() => Kind switch
     {
-        SizeOptKind.Root => new(SizeOptKind.SizeOptIListSelect, this),
+        SizeOptKind.Root => new(Iterator ? SizeOptKind.IEnumerableSelect : SizeOptKind.SizeOptIListSelect, this),
         SizeOptKind.IListSkipTake => new(SizeOptKind.IListSkipTakeSelect, Source),
         SizeOptKind.IEnumerableWhere => new(SizeOptKind.IEnumerableWhereSelect, Source),
         SizeOptKind.IListSkipTakeSelect => this,
