@@ -6,12 +6,16 @@ namespace LinqLite.Emit;
 
 internal static class EmissionWalks
 {
-    private static readonly WalkForm[] Looped = [WalkForm.Array, WalkForm.Span, WalkForm.Index, WalkForm.Enumerator];
-    private static readonly WalkForm[] Stopped = [WalkForm.Array, WalkForm.Span, WalkForm.Enumerator];
+    private static readonly WalkForm[] Looped =
+        [WalkForm.Array, WalkForm.Span, WalkForm.Index, WalkForm.Enumerator, WalkForm.LiveIndex];
+    private static readonly WalkForm[] Stopped =
+        [WalkForm.Array, WalkForm.Span, WalkForm.Enumerator, WalkForm.LiveIndex];
+    private static readonly WalkForm[] Counting = [WalkForm.Array, WalkForm.CountOnly];
+    private static readonly WalkForm[] Sliced = [WalkForm.Array, WalkForm.Span];
     private static readonly WalkForm[] Backward = [WalkForm.Array, WalkForm.Span];
     private static readonly WalkForm[] Endpoint = [WalkForm.Array, WalkForm.Index];
     private static readonly WalkForm[] Sized = [WalkForm.Array, WalkForm.CountOnly];
-    private static readonly WalkForm[] Matched = [WalkForm.Array, WalkForm.Enumerator];
+    private static readonly WalkForm[] Matched = [WalkForm.Array, WalkForm.Enumerator, WalkForm.LiveIndex];
 
     private static readonly Dictionary<TerminalEmission, WalkForm[]> Supported = new()
     {
@@ -50,6 +54,21 @@ internal static class EmissionWalks
         { TerminalEmission.FusedAggregate, Matched },
         { TerminalEmission.FusedAggregateSeed, Matched },
         { TerminalEmission.FusedAggregateSelector, Matched },
+        { TerminalEmission.WindowCount, Counting },
+        { TerminalEmission.WindowSingle, Endpoint },
+        { TerminalEmission.WindowSingleOrDefault, Endpoint },
+        { TerminalEmission.WindowLastMatch, Endpoint },
+        { TerminalEmission.WindowLastOrDefaultMatch, Endpoint },
+        { TerminalEmission.WindowToList, Sliced },
+        { TerminalEmission.WindowToArray, Sliced },
+        { TerminalEmission.WindowContains, Sliced },
+        { TerminalEmission.MappedWindowCount, Endpoint },
+        { TerminalEmission.MappedWindowToList, Endpoint },
+        { TerminalEmission.MappedWindowToArray, Endpoint },
+        { TerminalEmission.MappedWindowContains, Endpoint },
+        { TerminalEmission.WrappedCount, Counting },
+        { TerminalEmission.WrappedSum, Sliced },
+        { TerminalEmission.WrappedToList, Sliced },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>

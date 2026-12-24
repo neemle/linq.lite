@@ -9,15 +9,20 @@ public static class LocationAttribute
 
     public const string Name = "InterceptsLocationAttribute";
 
+    private const string Framework = "global::System.";
+
     internal static CsTypeDeclaration Declaration() =>
         Cs.Document(Emitter.Version).Class(Name)
-            .Attribute(Cs.Attribute(Cs.Type("AttributeUsage"), Cs.Arg(Cs.Id("AttributeTargets").Member("Method"))))
+            .Attribute(Cs.Attribute(Cs.Type(Framework + "AttributeUsageAttribute"), Cs.Arg(Methods())))
             .Modifier("file")
             .Sealed()
-            .Base(Cs.Type("Attribute"))
+            .Base(Cs.Type(Framework + "Attribute"))
             .Constructor().Public().Parameter(Cs.Int, "version").Parameter(Cs.Type<string>(), "data").Body().End()
             .End()
             .Build().Types[0];
+
+    private static CsExpression Methods() =>
+        NodeFactory.TypeReference(Cs.Type(Framework + "AttributeTargets")).Member("Method");
 
     internal static CsUsing Alias() => new("global::" + Namespace + "." + Name, Name, false, false);
 

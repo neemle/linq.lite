@@ -23,8 +23,10 @@ internal sealed class TestShardCommand(ToolContext? context = null) : ICommand
         var where = $"{identity.Project.Safe()} shard {args[2]} of {args[0].Safe()}";
         tool.Output.WriteLine($"{where} selects {selected.Count} of {listing.Count} test cases");
         var label = ShardFiles.Label(identity.Project, shard.Index);
-        var ids = selected.Select(c => c.Id).ToList();
-        var run = ShardRun.Execute(new ShardRunPlan(executable, args[3], label, ids, ShardRun.DefaultBudget));
+        var apart = selected.Where(ShardApart.Owns).Select(c => c.Id).ToList();
+        var ids = selected.Select(c => c.Id).Except(apart).ToList();
+        var plan = new ShardRunPlan(executable, args[3], label, ids, ShardRun.DefaultBudget) { Apart = apart };
+        var run = ShardRun.Execute(plan);
         var manifest = ShardManifest.Of(identity, shard, listing, selected, run.Totals);
         var file = ShardFiles.Manifest(identity.Project, shard.Index);
         tool.Output.WriteLine($"wrote {ManifestFiles.Write(args[3], file, manifest).Safe()}");

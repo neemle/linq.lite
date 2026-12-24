@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -12,7 +13,12 @@ internal static class LinkLocation
         CancellationToken cancellationToken)
     {
         var location = model.GetInterceptableLocation(call, cancellationToken);
-        return location is null ? null : new EmitLocation(location.Version, location.Data,
-            location.GetDisplayLocation());
+        return location is null || IsDuplicated(model.Compilation, call.SyntaxTree, cancellationToken)
+            ? null
+            : new EmitLocation(location.Version, location.Data, location.GetDisplayLocation());
     }
+
+    private static bool IsDuplicated(Compilation compilation, SyntaxTree tree, CancellationToken cancellationToken) =>
+        compilation.SyntaxTrees.Any(other => other != tree && other.Length == tree.Length
+            && other.GetText(cancellationToken).ContentEquals(tree.GetText(cancellationToken)));
 }

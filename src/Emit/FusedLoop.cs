@@ -27,6 +27,11 @@ internal static class FusedLoop
         var end = stages.End.Value;
         for (var stage = stages.Start.Value; stage < end; stage++)
         {
+            if (!shape.IsDelegate(stage))
+            {
+                continue;
+            }
+
             var call = Cs.Id(shape.Local(stage)).Call(Cs.Id(current));
             if (OperatorTraits.Filters(shape.Plan.Stages[stage].Operator))
             {
@@ -46,17 +51,11 @@ internal static class FusedLoop
         return current;
     }
 
-    public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body)
-    {
-        if (shape.ReadsByIndex)
-        {
-            return ByIndex(shape, body);
-        }
-
-        return EndsInTheSelector(shape)
-            ? ByEnumerator(shape, body)
-            : [Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];
-    }
+    public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body) =>
+        shape.WalksWindow ? WindowLoop.Over(shape, body)
+        : shape.ReadsByIndex ? ByIndex(shape, body)
+        : EndsInTheSelector(shape) ? ByEnumerator(shape, body)
+        : [Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];
 
     // A body that is its site's interceptor, walks a List<T> by its enumerator and returns the call of the caller's
     // selector. The try and finally that foreach puts around that enumerator keep the runtime from turning the last

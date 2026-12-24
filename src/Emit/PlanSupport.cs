@@ -13,6 +13,11 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.RootElementNotSupported, Root);
         }
 
+        if (plan.TypeParameters.Length > 0 && UnitTable.OpenItemLink(plan.Root, plan.Stages) is { } item)
+        {
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, item);
+        }
+
         var fold = UnitTable.Fold(plan.Root, plan.Stages.Select(s => s.Operator), plan.Terminal.Kind);
         if (!fold.Accepted)
         {

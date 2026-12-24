@@ -7,8 +7,6 @@ namespace LinqLite.Emit;
 internal static class SizedToArray
 {
     private const string Length = "length";
-    private const string Span = "span";
-    private const string Index = "index";
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape)
     {
@@ -16,7 +14,7 @@ internal static class SizedToArray
         var array = Cs.Id(shape.Accumulator);
         var length = Cs.Id(Length);
         yield return Cs.Var(Length, Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember));
-        if (!EmptyArray.Applies(shape))
+        if (!EmptyArray.OverArray(shape))
         {
             yield return Cs.If(
                 Cs.Binary(CsOperator.Equal, length, Cs.Literal(0)),
@@ -24,13 +22,7 @@ internal static class SizedToArray
         }
 
         yield return Cs.Local(Cs.Array(element, 1), shape.Accumulator, NodeFactory.NewArray(element, length));
-        yield return Cs.Local(ListBuilderNames.SpanOf(element), Span, array);
-        yield return Cs.Var(Index, Cs.Literal(0));
-        var body = new List<CsStatement>();
-        var last = FusedLoop.Stages(shape, false, body);
-        body.Add(Cs.Statement(Cs.Assign(NodeFactory.Index(Cs.Id(Span), Cs.Id(Index)), Cs.Id(last))));
-        body.Add(Cs.Statement(Cs.PostIncrement(Cs.Id(Index))));
-        foreach (var statement in FusedLoop.Over(shape, body))
+        foreach (var statement in SpanFill.Whole(shape, array))
         {
             yield return statement;
         }

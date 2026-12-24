@@ -36,6 +36,8 @@ internal sealed class OraclePackWork : IDisposable
         File.WriteAllText(ProgramPath, Program);
         File.WriteAllText(Path.Join(Work, "gen.txt"), $"coverage: 1 branches\nmode: Table all 1 of 1\n{Counts}\n");
         File.WriteAllText(Path.Join(Work, mode, "output.txt"), "chain0\tresult0\nchain1\tresult1\n");
+        Directory.CreateDirectory(Path.Join(Work, "off"));
+        File.WriteAllText(Path.Join(Work, "off", "output.txt"), "chain0\tresult0\nchain1\tresult1\n");
         File.WriteAllText(Path.Join(Work, mode, "report.sarif"), "{\"version\":\"2.1.0\"}\n");
         if (withLog)
         {

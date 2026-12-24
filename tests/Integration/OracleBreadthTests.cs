@@ -7,7 +7,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleBreadthTests
 {
-    private static readonly OracleProgram Program = OracleProgram.Build();
+    private static readonly OracleProgram Program = DefaultOracle.Program;
 
     private static readonly string[] Terminals =
         [
@@ -23,24 +23,51 @@ public sealed class OracleBreadthTests
             ? "Aggregate"
             : terminal.Replace("Predicate", string.Empty, StringComparison.Ordinal);
 
-    private static IEnumerable<string> Sequences(int length)
+    private static readonly string[] Delegating = ["Where", "Select"];
+
+    private static readonly string[] Counted = ["Skip", "Take"];
+
+    private static readonly string[] Wrapping = ["Append", "Prepend"];
+
+    private static IEnumerable<string> Sequences(int length, string[] operators)
     {
         IEnumerable<string> sequences = [string.Empty];
         for (var position = 0; position < length; position++)
         {
-            sequences = sequences.SelectMany(prefix => new[] { "Where",
-                "Select" }.Select(op => prefix.Length == 0 ? op : prefix + "." + op)).ToList();
+            sequences = sequences.SelectMany(prefix =>
+                operators.Select(op => prefix.Length == 0 ? op : prefix + "." + op)).ToList();
         }
 
         return sequences;
     }
 
-    private static IEnumerable<string> Chains(int length) =>
-        Sequences(length).SelectMany(sequence => Terminals.Select(terminal => sequence + "." + terminal));
+    private static IEnumerable<string> Chains(int length) => Chains(length, Delegating);
+
+    private static IEnumerable<string> Chains(int length, string[] operators) =>
+        Sequences(length, operators)
+            .SelectMany(sequence => Terminals.Select(terminal => sequence + "." + terminal));
+
+    // The chains of three links that hold a count operator and, beside it, the named delegate operator.
+    private static IEnumerable<string> Mixed(string delegating) =>
+        Sequences(3, [delegating, .. Counted])
+            .Where(sequence => sequence.Split('.').Contains(delegating)
+                && sequence.Split('.').Any(Counted.Contains));
+
+    private static IEnumerable<string> Called(IEnumerable<string> sequences) =>
+        sequences.SelectMany(sequence => Terminals.Select(terminal => sequence + "." + Method(terminal)));
+
+    // A count and a wrapper have no Where edge yet.
+    private static bool HasCountOrWrapperBeforeWhere(string chain) => chain.Split('.')
+        .TakeWhile(link => link != "Where")
+        .Any(link => Counted.Contains(link) || Wrapping.Contains(link));
+
+    private static bool HasCountAfterWhere(string chain) =>
+        chain.Split('.').SkipWhile(link => link != "Where").Any(Counted.Contains);
 
     private static readonly string[] HeldByTheTable =
     [
         "Where.Select.Select.ToList", "Where.Select.Where.ToList", "Select.Where.Where.ToList",
+        "Select.Skip.Select.ToList", "Select.Skip.Skip.ToList", "Select.Skip.Take.ToList",
         "Select.Where.Select.ToList", "Select.Where.Select.Count", "Select.Where.Select.Sum",
         "Select.Where.Select.Select.ToList", "Select.Where.Select.Where.ToList", "Select.Where.Select.CountPredicate",
         "Select.Where.Select.AnyPredicate", "Select.Where.Select.AllPredicate", "Select.Where.Select.Any",
@@ -53,11 +80,12 @@ public sealed class OracleBreadthTests
         "Select.Where.Select.ElementAtOrDefault", "Select.Where.Select.Contains", "Select.Where.Select.ToArray",
         "Select.Where.Select.Min", "Select.Where.Select.Max", "Select.Where.Select.Aggregate",
         "Select.Where.Select.AggregateSeed", "Select.Where.Select.AggregateSelector",
+        "Skip.Where.Where.ToList",
+        .. Terminals.Select(terminal => "Skip.Where.Select." + terminal),
+        .. Terminals.Select(terminal => "Select.Skip.Where." + terminal),
     ];
 
-    private static IEnumerable<string> ShapesOf(string family) => Program.Source
-        .Split("Trace.Row(\"").Skip(1)
-        .Select(part => part.Split('"')[0])
+    private static IEnumerable<string> ShapesOf(string family) => OracleRowIds.In(Program.Source)
         .Where(id => id.StartsWith(family + ".", StringComparison.Ordinal))
         .Select(id => string.Join('.', id.Split('.').Skip(2).SkipLast(1)))
         .Distinct();
@@ -85,9 +113,14 @@ public sealed class OracleBreadthTests
         var shapes = ShapesOf("Length3").ToList();
 
         var held = HeldByTheTable.Where(chain => chain.Split('.').Length == 4).ToList();
-        Assert.Equal(Chains(3).Count() - held.Count, shapes.Count);
+        var chains = Chains(3, [.. Delegating, .. Counted, .. Wrapping]).ToList();
+        var table = ChainWalk.TableShapes()
+            .Select(shape => string.Join('.', shape.Operators) + "." + shape.Terminal)
+            .ToHashSet();
+        Assert.Equal(chains.Count - held.Count, shapes.Count);
+        Assert.All(held, chain => Assert.Contains(chain, table));
         Assert.All(held, chain => Assert.DoesNotContain(chain, shapes));
-        Assert.All(Chains(3).Where(chain => !held.Contains(chain)), chain => Assert.Contains(chain, shapes));
+        Assert.All(chains.Where(chain => !held.Contains(chain)), chain => Assert.Contains(chain, shapes));
     }
 
     [Fact]
@@ -107,7 +140,11 @@ public sealed class OracleBreadthTests
         var refused = Program.Refusals.Select(line => line.Split(' ')[1]).ToHashSet();
 
         Assert.All(Chains(3).Concat(Chains(4)).Concat(Chains(5)), chain => Assert.DoesNotContain(chain, refused));
-        Assert.DoesNotContain(Program.Refusals, line => line.Contains(" Where ", StringComparison.Ordinal));
+        Assert.All(
+            Program.Refusals.Select(line => line.Split(' ')).Where(parts => parts[2] == "Where"),
+            parts => Assert.True(HasCountOrWrapperBeforeWhere(parts[1]), parts[1]));
+        Assert.All(Called(Mixed("Where")), chain => Assert.Equal(HasCountAfterWhere(chain), refused.Contains(chain)));
+        Assert.All(Called(Mixed("Select")), chain => Assert.DoesNotContain(chain, refused));
     }
 
     [Fact]
@@ -150,19 +187,34 @@ public sealed class OracleBreadthTests
     {
         var required = Coverage.Required();
 
-        Assert.DoesNotContain(required, branch => branch.StartsWith("refused chain ", StringComparison.Ordinal)
-            && branch.Contains("at link Where", StringComparison.Ordinal));
+        Assert.All(
+            required.Where(branch => branch.StartsWith("refused chain ", StringComparison.Ordinal)
+                && branch.EndsWith("at link Where", StringComparison.Ordinal)),
+            branch => Assert.True(HasCountOrWrapperBeforeWhere(branch.Split(' ')[2]), branch));
         Assert.Contains("refused chain Sum of the Array root: LinkOutsideUnitTable at link Sum", required);
         Assert.Contains("null argument of Select at link 3 of a chain over the List root", required);
+    }
+
+    // Provenance: item LINQ-244, rule 803 pass FULL, round 2 (finding T3F4).
+    [Fact]
+    public void LengthThreeModeAgreesWithTheIndependentSpaceCount()
+    {
+        var expected = OracleSpaces.Length(3, ChainWalk.TableShapes()).Count;
+        var actual = Program.Modes.Single(line =>
+            line.StartsWith("mode: Length3 ", StringComparison.Ordinal));
+
+        Assert.Equal(
+            $"mode: Length3 all {expected} of {expected} (exhaustive)",
+            actual);
     }
 
     [Fact]
     public void TheGeneratorTurnsRedWhenNoCorpusEntryReachesTheManyElementShapesTheFamiliesAdded()
     {
-        var output = new StringWriter();
+        using var output = new StringWriter();
 
         var code = Cli.Run(
-            [Path.Combine(Path.GetTempPath(), "linqlite-never-written.cs")],
+            [Path.Join(Path.GetTempPath(), "linqlite-never-written.cs")],
             output,
             ["n2", "n5", "repeated"]);
 

@@ -16,10 +16,10 @@ internal static class RequiredBranches
                 branches.Add(Branches.NullSource(root, op));
             }
 
-            foreach (var state in UnitTable.States.Where(paths.ContainsKey))
+            foreach (var state in StatePaths.Rows(root))
             {
                 AddArguments(branches, root, state, state == start);
-                AddTerminals(branches, state, paths[state]);
+                AddTerminals(branches, start, state, paths[state]);
             }
         }
 
@@ -52,7 +52,7 @@ internal static class RequiredBranches
             branches.Add(Branches.OverflowTail(family, shape));
         }
 
-        foreach (var op in shape.Operators.Distinct())
+        foreach (var op in shape.Operators.Distinct().Where(op => !ArgumentSlots.Holds(op)))
         {
             branches.Add(Branches.NullAt(shape.Root, op, shape.Operators.ToList().LastIndexOf(op)));
         }
@@ -65,13 +65,18 @@ internal static class RequiredBranches
 
     private static void AddArguments(HashSet<string> branches, RootKind root, UnitState state, bool first)
     {
-        foreach (var op in Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null))
+        var delegates = Enum.GetValues<OperatorKind>().Where(op => !ArgumentSlots.Holds(op));
+        foreach (var op in delegates.Where(op => state.Next(op) is not null))
         {
             branches.Add(Branches.Argument(root, op, first));
         }
     }
 
-    private static void AddTerminals(HashSet<string> branches, UnitState state, IReadOnlyList<OperatorKind> path)
+    private static void AddTerminals(
+        HashSet<string> branches,
+        UnitState start,
+        UnitState state,
+        IReadOnlyList<OperatorKind> path)
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
@@ -82,6 +87,8 @@ internal static class RequiredBranches
 
             branches.UnionWith(
                 Branches.Sources.Select(source => Branches.Terminal(state, terminal, emission, path, source)));
+            branches.UnionWith(
+                CountOutcomes.Possible(start, path).Select(collapsed => Branches.Outcome(state, terminal, collapsed)));
             if (terminal == TerminalKind.Sum)
             {
                 branches.Add(Branches.TableOverflowTail(state));

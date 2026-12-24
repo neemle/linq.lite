@@ -21,6 +21,7 @@ if grep -Eq 'CS8032|AD0001' "$out/build.log"; then echo "$name: generator did no
 count=$( { find "$out/gen" -name '*.cs' 2>/dev/null || true; } | wc -l | tr -d " ")
 [ "$enabled" = true ] || [ "$count" -eq 0 ] || { echo "$name: generated sources with the generator off" >&2; exit 1; }
 [ -f "$out/bin/$assembly.dll" ] || { echo "$name: $assembly.dll missing" >&2; exit 1; }
-[ -z "$(find "$out/bin" \( -name 'Neemle.CSharpComposer.dll' -o -name 'Emit.dll' -o -name 'Generator.dll' \))" ] ||
+[ -z "$(find "$out/bin" \( -name 'Neemle.CSharpComposer.dll' -o -name 'Neemle.LinqLite.Emit.dll' \
+  -o -name 'Neemle.LinqLite.Generator.dll' \))" ] ||
   { echo "$name: build-time assembly in the output" >&2; exit 1; }
 echo "$name: $count generated sources"

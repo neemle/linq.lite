@@ -35,11 +35,11 @@ public sealed class ExperimentalReferenceTests
         var directory = Directory.CreateTempSubdirectory("linqlite-library-").FullName;
         try
         {
-            var library = Path.Combine(directory, "Lib.csproj");
-            var targets = Path.Combine(directory, "reference.targets");
+            var library = Path.Join(directory, "Lib.csproj");
+            var targets = Path.Join(directory, "reference.targets");
             File.WriteAllText(library, Library.Replace("{TFM}", "net" + Environment.Version.Major + ".0"));
             File.WriteAllText(
-                Path.Combine(directory, "Preview.cs"),
+                Path.Join(directory, "Preview.cs"),
                 "[" + target + ": System.Diagnostics.CodeAnalysis.Experimental(\"LIB001\")]\n\n"
                 + "namespace Lib;\n\npublic class Preview\n{\n}\n");
             File.WriteAllText(targets, Reference.Replace("{LIBRARY}", library));

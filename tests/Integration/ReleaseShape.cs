@@ -20,6 +20,8 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     public int Links => Operators.Length;
 
+    public bool Windowed => Operators.Any(Counted);
+
     public string Batch => (Generic ? "generic." : "closed.") + (OverList ? "list." : "array.") + Terminal;
 
     public string Name => Batch + "." + Operators;
@@ -92,7 +94,7 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
     private string Parameter(int link) => ", " + DelegateType(link, Element(link)) + " d" + link;
 
     private string Chain =>
-        string.Concat(Enumerable.Range(0, Links).Select(link => "." + OperatorName(link) + "(d" + link + ")"))
+        string.Concat(Enumerable.Range(0, Links).Select(Link))
         + "." + Method + "(" + (Takes ? "dT" : Folds ? Folding : Argument) + ")";
 
     private string Folding => (Seeds ? "100, " : string.Empty) + "dT" + (Selects ? ", dR" : string.Empty);
@@ -104,10 +106,28 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
         _ => string.Empty,
     };
 
-    private string OperatorName(int link) => Operators[link] == 'W' ? "Where" : "Select";
+    private static bool Counted(char letter) => letter is 'K' or 'T';
 
-    private string DelegateType(int link, string element) =>
-        "Func<" + element + ", " + (Operators[link] == 'W' ? "bool" : "int") + ">";
+    // A count and an item are int arguments, not delegates.
+    private static bool Valued(char letter) => Counted(letter) || letter is 'A' or 'P';
+
+    // A count or an item is written as a call, so that it is evaluated, and can throw, at its own link.
+    private string Link(int link) => "." + OperatorName(link) + "(d" + link + (Valued(Operators[link]) ? "()" : "")
+        + ")";
+
+    private string OperatorName(int link) => Operators[link] switch
+    {
+        'W' => "Where",
+        'S' => "Select",
+        'K' => "Skip",
+        'A' => "Append",
+        'P' => "Prepend",
+        _ => "Take",
+    };
+
+    private string DelegateType(int link, string element) => Valued(Operators[link])
+        ? "Func<int>"
+        : "Func<" + element + ", " + (Operators[link] == 'W' ? "bool" : "int") + ">";
 
     private static string Flag(bool value) => value ? "true" : "false";
 }

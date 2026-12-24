@@ -5,7 +5,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ManifestFilesTests : IDisposable
 {
-    private readonly string directory = Path.Combine(Path.GetTempPath(), "manifests-" + Guid.NewGuid().ToString("N"));
+    private readonly string directory = Path.Join(Path.GetTempPath(), "manifests-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
     public void LegManifestsWrittenAreReadBackEqualInTheOrderOfTheirIndexes()
@@ -30,7 +30,7 @@ public sealed class ManifestFilesTests : IDisposable
     public void AFileThatHoldsNoManifestIsRefused()
     {
         Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Combine(directory, "leg-0.json"), "null");
+        File.WriteAllText(Path.Join(directory, "leg-0.json"), "null");
 
         Assert.Throws<ToolFailure>(() => ManifestFiles.ReadAll(directory));
     }
@@ -46,5 +46,18 @@ public sealed class ManifestFilesTests : IDisposable
     private static IEnumerable<string> Names(IEnumerable<LegManifest> legs)
     {
         return legs.SelectMany(l => l.Scenarios.Select(s => s.Name));
+    }
+
+    // Review provenance: LINQ-292, FULL pass, round 1.
+    [Fact]
+    public void RootedManifestFilenameSelectsItsAbsoluteDestination()
+    {
+        Directory.CreateDirectory(directory);
+        var absolute = Path.GetFullPath(Path.Join(directory, "absolute.json"));
+
+        var written = ManifestFiles.Write(directory, absolute, new { Value = 1 });
+
+        Assert.Equal(absolute, written);
+        Assert.True(File.Exists(absolute));
     }
 }

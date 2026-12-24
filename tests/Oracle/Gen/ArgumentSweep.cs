@@ -37,11 +37,11 @@ internal static class ArgumentSweep
         : TerminalForms.Folds(shape.Terminal) ? FoldShapes.Accumulator(shape).Make(NoElement)
         : shape.At(shape.Operators.Count).Make("0");
 
-    public static string Statements(string id, ChainSpec chain, string expression)
+    public static string Statements(string id, ChainSpec chain, string expression, string counts)
     {
         var counted = ArgumentSlots.Of(chain.Shape).Count > 0;
         var text = new StringBuilder("            var outcomes = new List<string>();\n");
-        text.Append(Loops(chain, counted)).Append("            {\n");
+        text.Append(Loops(chain, counted, counts)).Append("            {\n");
         text.Append(counted ? "                Trace.Rearm();\n" : string.Empty);
         text.Append("                " + Boundary + "\n                try\n                {\n");
         text.Append("                    var result = " + expression + ";\n");
@@ -83,9 +83,9 @@ internal static class ArgumentSweep
         return current;
     }
 
-    private static string Loops(ChainSpec chain, bool counted)
+    private static string Loops(ChainSpec chain, bool counted, string rows)
     {
-        var counts = counted ? "            foreach (var counts in row.Counts!)\n" : string.Empty;
+        var counts = counted ? "            foreach (var counts in " + rows + ")\n" : string.Empty;
         if (!Applies(chain.Terminal))
         {
             return counts;
