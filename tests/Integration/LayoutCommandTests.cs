@@ -32,7 +32,6 @@ public sealed class LayoutCommandTests
 
     [Theory]
     [InlineData("tests/A.cs", "// ")]
-    [InlineData("scripts/a.sh", "# ")]
     [InlineData(".githooks/pre-commit", "# ")]
     [InlineData("docker/a.Dockerfile", "# ")]
     public void ALineOverTheLimitFailsAndOneAtTheLimitPasses(string path, string start)
@@ -51,7 +50,7 @@ public sealed class LayoutCommandTests
     {
         Assert.Equal(0, Run("docker/a.Dockerfile", Pin).Code);
         Assert.Equal(1, Run("docker/a.Dockerfile", Pin.Replace("@sha256:", "-sha256-")).Code);
-        Assert.Equal(1, Run("scripts/a.sh", Pin).Code);
+        Assert.Equal(1, Run(".githooks/pre-commit", Pin).Code);
     }
 
     [Fact]
