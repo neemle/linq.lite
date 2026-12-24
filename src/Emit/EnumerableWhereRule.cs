@@ -16,7 +16,6 @@ internal sealed class EnumerableWhereRule : IUnitRule
         _ => null,
     };
 
-    // The walk is the walk of the window below: a list window reads Count at every step and checks no version.
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) =>
         UnitRows.Enumerated.TryGetValue(terminal, out var emission)
             ? EmissionWalks.Cell(
