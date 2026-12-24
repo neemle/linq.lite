@@ -101,6 +101,7 @@ public sealed class OracleProgramTests
     }
 
     [Fact]
+    [SharedFixture(nameof(OracleRecords))]
     public void TheProgramBuiltInProcessWithTheGeneratorOffPrintsOneRecordPerChain()
     {
         var program = DefaultOracle.Program;

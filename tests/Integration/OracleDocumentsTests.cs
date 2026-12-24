@@ -2,6 +2,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture("OracleDocuments")]
 public sealed class OracleDocumentsTests
 {
     private static readonly Lazy<GeneratedRun> Here = new(() => Harness.Generate([DefaultOracle.Program.Source]));

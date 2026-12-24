@@ -6,6 +6,8 @@ namespace Neemle.LinqLite.Tools;
 
 internal static class TestListing
 {
+    public const string FixtureTrait = "SharedFixture";
+
     private static readonly string[] Arguments = ["-list", "full/json", "-preEnumerateTheories", "-noColor"];
 
     public static IReadOnlyList<TestCase> Read(string executable)
@@ -36,7 +38,22 @@ internal static class TestListing
 
     private static TestCase Case(JsonElement element)
     {
-        return new TestCase(Text(element, "ID"), Text(element, "DisplayName"));
+        var id = Text(element, "ID");
+        var name = Text(element, "DisplayName");
+        return new TestCase(id, name) { Fixture = Fixture(element, name) };
+    }
+
+    private static string? Fixture(JsonElement element, string test)
+    {
+        if (!element.TryGetProperty("Traits", out var traits) || !traits.TryGetProperty(FixtureTrait, out var values))
+        {
+            return null;
+        }
+
+        var names = values.EnumerateArray().Select(v => v.GetString()).Distinct().ToList();
+        return names is [{ Length: > 0 } only]
+            ? only
+            : throw new ToolFailure($"{test.Safe()} of the test listing does not name exactly one shared fixture");
     }
 
     private static string Text(JsonElement element, string name)
