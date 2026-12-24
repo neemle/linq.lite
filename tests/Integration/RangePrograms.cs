@@ -71,7 +71,7 @@ internal static class RangePrograms
             {
                 foreach (var length in new[] { 0, 1, 4 })
                 {
-                    var source = Enumerable.Range(0, length).Select(x => (x * 2 + 3) % 7).ToArray();
+                    var source = Made(length, 2, 3, 7);
                     var values = new[] { 0, 1, 2, length, length + 1, int.MaxValue }.Distinct();
                     var ends = values.SelectMany(value => new[] { new Index(value), new Index(value, true) }).ToArray();
                     foreach (var start in ends)
@@ -85,15 +85,23 @@ internal static class RangePrograms
 
             private static void Long(int[] counts, Action<string, int[], Range, int> run)
             {
-                Range[] ranges = [1..4, 2..^1, 3..^5, ^6.., ^8..^2, ..7, ..^3, 5.., ^12..9, 6..6, ^3..^7, 1..30];
+                Range[] ranges = [1..4, 2..^1, 3..^5, ^6.., ^8..^2, (..7), (..^3), 5.., ^12..9, 6..6, ^3..^7, 1..30];
                 var inside = counts.Length == 1 ? counts : new[] { 1, 3, 7 };
                 foreach (var length in new[] { 2, 5, 9, 17, 40 })
                 {
-                    var source = Enumerable.Range(0, length).Select(x => x * 7 % 41).ToArray();
+                    var source = Made(length, 7, 0, 41);
                     foreach (var range in ranges)
                         foreach (var count in inside)
                             run("long " + length + " " + range + " " + count, source, range, count);
                 }
+            }
+
+            // No LINQ: only the chains of the sites are intercepted.
+            private static int[] Made(int length, int step, int add, int modulus)
+            {
+                var made = new int[length];
+                for (var x = 0; x < length; x++) made[x] = (x * step + add) % modulus;
+                return made;
             }
 
             public static void Write(string label, Func<object?> go)
