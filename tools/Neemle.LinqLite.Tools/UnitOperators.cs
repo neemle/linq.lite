@@ -50,7 +50,7 @@ internal sealed class UnitOperators
             return $@"\.{name[..^Indexed.Length]}\(\([a-z]+, [a-z]+\)";
         }
 
-        foreach (var suffix in new[] { "Seed", "Selector" })
+        foreach (var suffix in new[] { "Seed", "Selector", "Elements" })
         {
             if (name.EndsWith(suffix, StringComparison.Ordinal))
             {

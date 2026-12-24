@@ -188,7 +188,7 @@ internal static class CollectionPrograms
     public static IReadOnlyList<(string Chain, TerminalKind Kind)> Windowed(CollectionCase root) =>
     [
         .. from chain in Windows
-           from kind in Enum.GetValues<TerminalKind>()
+           from kind in TerminalForms.Tabled
            where IsWritten(root, chain, kind)
            select (chain, kind),
     ];

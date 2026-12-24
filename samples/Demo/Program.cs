@@ -83,7 +83,7 @@ Scenario[] scenarios =
     new("empty-where-select-any", Gate.Zero, () => Flag(none.Where(x => x > 0).Select(x => x).Any(x => x > 5))),
     new("empty-where-select-all", Gate.Zero, () => Flag(none.Where(x => x > 0).Select(x => x).All(x => x > 5))),
     new("empty-list-select-all", Gate.Zero, () => Flag(noneList.Select(x => x).All(x => x > 5))),
-    new("refused-where-select-sum-long", Gate.Info, () => data.Where(x => x > 2).Select(x => (long)x).Sum()),
+    new("where-select-sum-long", Gate.Zero, () => data.Where(x => x > 2).Select(x => (long)x).Sum()),
     new("generic-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f) => a
         .Select(f).Sum(); return S(data, twice); }),
     new("generic-string-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f) => a

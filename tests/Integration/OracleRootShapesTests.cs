@@ -22,8 +22,8 @@ public sealed class OracleRootShapesTests
         var sequences = Enumerable.Range(0, 6).SelectMany(length => Sequences(length, length <= 3 ? Links : Lambdas))
             .ToList();
         var missing = from sequence in sequences
-                      from terminal in Enum.GetNames<TerminalKind>()
-                      let key = root + ":" + string.Join('.', sequence.Append(terminal))
+                      from terminal in TerminalForms.Tabled
+                      let key = root + ":" + string.Join('.', sequence.Append(terminal.ToString()))
                       where !Written.Contains(key)
                       select key;
 
