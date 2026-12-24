@@ -98,34 +98,41 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
     private static TerminalKind? AsTerminal(IMethodSymbol method) => method.Parameters.Length switch
     {
         0 => AsPlainTerminal(method),
-        1 => AsArgumentTerminal(method) ?? AsFallbackTerminal(method) ?? AsFoldTerminal(method),
-        _ => AsFallbackTerminal(method) ?? AsFoldTerminal(method),
+        1 => AsArgumentTerminal(method) ?? AsTrailingTerminal(method) ?? AsFoldTerminal(method),
+        _ => AsTrailingTerminal(method) ?? AsFoldTerminal(method),
     };
 
-    // FirstOrDefault, LastOrDefault and SingleOrDefault with a default value: bare or behind a predicate.
-    private static TerminalKind? AsFallbackTerminal(IMethodSymbol method)
+    // An overload with a default value or a comparer behind what the terminal takes without one.
+    private static TerminalKind? AsTrailingTerminal(IMethodSymbol method)
     {
         var definition = method.ReducedFrom!.OriginalDefinition;
-        if (definition.TypeParameters.Length != 1
-            || !SymbolEqualityComparer.Default.Equals(
-                definition.Parameters[definition.Parameters.Length - 1].Type,
-                definition.TypeParameters[0]))
+        if (definition.TypeParameters.Length != 1)
         {
             return null;
         }
 
+        var element = definition.TypeParameters[0];
+        var last = definition.Parameters[definition.Parameters.Length - 1].Type;
         TerminalArgumentForm? form = definition.Parameters.Length switch
         {
             2 => TerminalArgumentForm.None,
             3 when IsPredicate(definition.Parameters[1].Type) => TerminalArgumentForm.Predicate,
             _ => null,
         };
-        return form is { } named
-            && TerminalForms.TryForm(named, method.Name, out var kind)
-            && TerminalForms.TakesFallback(kind)
-            ? kind
-            : null;
+        if (form is not { } named || !TerminalForms.TryForm(named, method.Name, out var kind))
+        {
+            return null;
+        }
+
+        var taken = SymbolEqualityComparer.Default.Equals(last, element)
+            ? TerminalForms.TakesFallback(kind)
+            : IsComparerOf(last, element) && TerminalForms.TakesComparer(kind);
+        return taken ? kind : null;
     }
+
+    private static bool IsComparerOf(ITypeSymbol type, ITypeParameterSymbol element) =>
+        type is INamedTypeSymbol { Name: "IEqualityComparer", TypeArguments.Length: 1 } comparer
+        && SymbolEqualityComparer.Default.Equals(comparer.TypeArguments[0], element);
 
     private static TerminalKind? AsFoldTerminal(IMethodSymbol method) =>
         FoldForms.Of(method.ReducedFrom!.OriginalDefinition) is { } form

@@ -67,7 +67,6 @@ internal static class LeftOutChains
         ("TakeLast", "TakeLast(1).Count()"),
         ("TakeWhile", "TakeWhile(x => x < 3).Count()"),
         ("ToDictionary", "ToDictionary(x => x).Count"),
-        ("ToHashSet", "ToHashSet().Count"),
         ("ToLookup", "ToLookup(x => x % 2).Count"),
         ("TryGetNonEnumeratedCount", "TryGetNonEnumeratedCount(out _)"),
         ("Union", "Union(" + Inner + ").Count()"),

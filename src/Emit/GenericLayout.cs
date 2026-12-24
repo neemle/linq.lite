@@ -115,7 +115,9 @@ internal static class GenericLayout
             .Arguments.Zip(
                 FormSignatures.Of(TerminalForms.Argument(terminal.Kind)).Arguments,
                 (argument, row) => argument with { TypeText = row.Type(last, accumulated, selected) })
-            .Concat(TerminalForms.Fallback(terminal) is { } given ? [given with { TypeText = last }] : []));
+            .Concat(TerminalForms.Trailing(terminal) is { } given
+                ? [given with { TypeText = TerminalForms.TrailingType(terminal.Kind, last) }]
+                : []));
 
     private static Terminal Closed(Terminal positional, Terminal bound, string last) => positional with
     {

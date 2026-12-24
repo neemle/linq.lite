@@ -31,6 +31,27 @@ internal static class TracedSites
                 return x > 3;
             }
 
+            public static readonly IEqualityComparer<int> C = new Traced();
+
+            public static string Text(object? value) => value is IEnumerable<int> items
+                ? "[" + string.Join(",", items) + "]" + (value is HashSet<int> set ? " of " + set.EnsureCapacity(0) : "")
+                : value?.ToString() ?? "null";
+
+            private sealed class Traced : IEqualityComparer<int>
+            {
+                public bool Equals(int x, int y)
+                {
+                    trace.Append('e').Append(x).Append('=').Append(y);
+                    return x % 5 == y % 5;
+                }
+
+                public int GetHashCode(int x)
+                {
+                    trace.Append('h').Append(x);
+                    return x % 5;
+                }
+            }
+
             public static int D()
             {
                 trace.Append('d');
@@ -41,7 +62,7 @@ internal static class TracedSites
             {
                 trace.Clear();
                 string outcome;
-                try { outcome = "= " + (call() ?? "null"); }
+                try { outcome = "= " + Text(call()); }
                 catch (Exception e)
                 {
                     outcome = "! " + e.GetType().FullName + "|" + (e as ArgumentException)?.ParamName;
@@ -52,7 +73,7 @@ internal static class TracedSites
         }
         """;
 
-    private static readonly string[] Data = ["", "4", "3, 7", "5, 5, 5", "3, 1, 2, 9, 4", "1, 3, 7, 11, 0"];
+    private static readonly string[] Data = ["", "4", "3, 7", "5, 5, 5", "3, 1, 2, 9, 4", "1, 3, 7, 11, 0", "5, 5, 5, 5, 5, 5, 5, 5"];
 
     public static readonly string[] Chains =
     [

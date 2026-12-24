@@ -63,6 +63,7 @@ internal static class TerminalBuilder
         { TerminalEmission.FusedAggregate, FoldTerminal.Statements },
         { TerminalEmission.FusedAggregateSeed, FoldTerminal.Statements },
         { TerminalEmission.FusedAggregateSelector, FoldTerminal.Statements },
+        { TerminalEmission.FusedToHashSet, ToHashSetTerminal.Statements },
         { TerminalEmission.SkipTakeLast, FullScanTerminal.Matching },
         { TerminalEmission.SkipTakeLastOrDefault, FullScanTerminal.Matching },
         { TerminalEmission.IteratorSelectLast, FullScanTerminal.Trailing },

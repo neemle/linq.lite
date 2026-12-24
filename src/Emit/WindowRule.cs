@@ -35,6 +35,7 @@ internal sealed class WindowRule : IUnitRule
         { TerminalKind.Aggregate, Looped(TerminalEmission.FusedAggregate) },
         { TerminalKind.AggregateSeed, Looped(TerminalEmission.FusedAggregateSeed) },
         { TerminalKind.AggregateSelector, Looped(TerminalEmission.FusedAggregateSelector) },
+        { TerminalKind.ToHashSet, Looped(TerminalEmission.FusedToHashSet) },
     };
 
     public string? ReferenceClass(UnitState state) => "IListSkipTakeIterator";

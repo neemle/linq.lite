@@ -84,6 +84,7 @@ public static class TerminalForms
         { TerminalKind.Aggregate, ("Aggregate", Fold, ResultForm.Element, Unseeded) },
         { TerminalKind.AggregateSeed, ("Aggregate", SeededFold, ResultForm.Accumulator, Folding) },
         { TerminalKind.AggregateSelector, ("Aggregate", SelectedFold, ResultForm.Selected, Folding) },
+        { TerminalKind.ToHashSet, ("ToHashSet", None, ResultForm.Set, Plain) },
     };
 
     private static readonly Dictionary<TerminalArgumentForm, Dictionary<string, TerminalKind>> Maps =
@@ -102,20 +103,36 @@ public static class TerminalForms
 
     public static bool IsIndexValue(string type) => type is "global::System.Index" or "System.Index";
 
-    // An OrDefault overload that takes the default value: the same terminal with one argument more, the last one.
-    public static TerminalArgument? Fallback(Terminal terminal) =>
-        TakesFallback(terminal.Kind) && terminal.Arguments.Length > Declared(terminal.Kind)
+    // A default value or a comparer makes an overload the same terminal with one argument more, the last one.
+    public static TerminalArgument? Trailing(Terminal terminal) =>
+        (TakesFallback(terminal.Kind) || TakesComparer(terminal.Kind))
+        && terminal.Arguments.Length > Declared(terminal.Kind)
             ? terminal.Arguments[terminal.Arguments.Length - 1]
             : null;
 
+    public static TerminalArgument? Fallback(Terminal terminal) =>
+        TakesFallback(terminal.Kind) ? Trailing(terminal) : null;
+
+    public static TerminalArgument? Comparer(Terminal terminal) =>
+        TakesComparer(terminal.Kind) ? Trailing(terminal) : null;
+
     public static bool TakesFallback(TerminalKind kind) => Row(kind).Result == ResultForm.ElementOrDefault;
 
-    // The arguments a terminal calls or compares with, without a default value.
+    public static bool TakesComparer(TerminalKind kind) => Row(kind).Result == ResultForm.Set;
+
+    public static string TrailingType(TerminalKind kind, string last) => TakesFallback(kind)
+        ? last
+        : "global::System.Collections.Generic.IEqualityComparer<" + last + ">?";
+
+    // The terminals whose source System.Linq hands to a collection it builds or compares with.
+    public static bool Builds(TerminalKind kind) => Row(kind).Result == ResultForm.Set;
+
+    // The arguments a terminal calls or compares with, without a default value or a comparer.
     public static IEnumerable<TerminalArgument> Applied(Terminal terminal) =>
         terminal.Arguments.Take(Declared(terminal.Kind));
 
     // The terminal's own lambda sees every element, and it may change a list that is walked.
-    internal static bool CallsLambda(TerminalKind kind) => TakesPredicate(kind) || Folds(kind);
+    internal static bool CallsLambda(TerminalKind kind) => TakesPredicate(kind) || Folds(kind) || Builds(kind);
 
     public static bool TakesPredicate(TerminalKind kind) => Argument(kind) == Predicate;
 
@@ -157,13 +174,14 @@ public static class TerminalForms
         ResultForm.Bool => "bool",
         ResultForm.Element => last,
         ResultForm.ElementOrDefault => last + "?",
+        ResultForm.Set => "global::System.Collections.Generic.HashSet<" + last + ">",
         ResultForm.Accumulator => FormSignatures.Accumulated,
         ResultForm.Selected => FormSignatures.Selected,
         _ => "int",
     };
 
     internal static bool InterfaceNamesElement(TerminalKind kind) =>
-        Row(kind).Result is ResultForm.List or ResultForm.Array
+        Row(kind).Result is ResultForm.List or ResultForm.Array or ResultForm.Set
         || ReturnsElement(kind)
         || Folds(kind)
         || Argument(kind) is Predicate or Value;

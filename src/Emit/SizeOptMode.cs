@@ -70,11 +70,12 @@ internal sealed class SizeOptMode
     private static bool WrapsARoot(ChainPlan plan) => plan.Stages.Length == 1
         && plan.Terminal.Kind is TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList;
 
-    // A range, a count behind an index link and a position from the end: SizeOptObject has no form for them.
+    // A range, a count behind an index link, a position from the end and a built collection: no form of their own.
     private static bool Unread(ChainPlan plan)
     {
         var indexed = Array.FindIndex(plan.Stages.ToArray(), stage => OperatorTraits.Indexed(stage.Operator));
         return TerminalForms.CountsFromEnd(plan.Terminal)
+            || TerminalForms.Builds(plan.Terminal.Kind)
             || plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range)
             || (indexed >= 0 && plan.Stages.Skip(indexed).Any(stage => stage.ArgumentKind == ArgumentKind.Count));
     }
