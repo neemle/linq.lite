@@ -58,9 +58,12 @@ internal static class EmitterPlans
         var resultType = Result(terminal, element, list, "long", "string");
         var arguments = Arguments(terminal, element, "long", "string");
         var closed = new Terminal(terminal, resultType, At(stages.Count), arguments);
-        var call = RootTraits.Generated(kind) ? new Location(1, "data-root", "Program.cs(5,1)") : null;
-        return new ChainPlan(kind, root, [.. stages], closed, [], call);
+        return new ChainPlan(kind, root, [.. stages], closed, [], Call(kind));
     }
+
+    // The location of the call that makes a generated root.
+    private static Location? Call(RootKind kind) =>
+        RootTraits.Generated(kind) ? new Location(1, "data-root", "Program.cs(5,1)") : null;
 
     // X and Y are the index forms of W and S.
     private static Stage Delegated(char letter, string element, TerminalKind terminal, int index)

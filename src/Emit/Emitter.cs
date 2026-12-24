@@ -116,59 +116,21 @@ public static class Emitter
         return imports with { Items = new Values<CsNode>([.. imports.Items, LocationAttribute.Alias(), .. types]) };
     }
 
-    private static IEnumerable<CsTypeDeclaration> Types(ChainShape shape)
-    {
-        if (shape.ThroughInterface)
-        {
-            yield return TerminalInterface.Declaration(shape);
-        }
-
-        foreach (var declaration in RootItems.Declarations(shape))
-        {
-            yield return declaration;
-        }
-
-        foreach (var declaration in OperandBuilder.Declarations(shape))
-        {
-            yield return declaration;
-        }
-
-        var carriers = shape.Objects;
-        foreach (var declaration in StepClass.Declarations(carriers))
-        {
-            yield return declaration;
-        }
-
-        foreach (var prefix in shape.Prefix?.Objects ?? [])
-        {
-            yield return CarrierBuilder.Build(prefix);
-        }
-
-        foreach (var carrier in carriers)
-        {
-            yield return CarrierBuilder.Build(carrier);
-        }
-
-        foreach (var declaration in Failures.Declarations(shape))
-        {
-            yield return declaration;
-        }
-
-        foreach (var declaration in WindowBounds.Declarations(shape).Concat(SkipTakeBounds.Declarations(shape)))
-        {
-            yield return declaration;
-        }
-
-        foreach (var declaration in RangeBounds.Declarations(shape).Concat(RangeRingType.Declarations(shape)))
-        {
-            yield return declaration;
-        }
-
-        foreach (var declaration in ListBuilderType.Declarations(shape))
-        {
-            yield return declaration;
-        }
-    }
+    private static IEnumerable<CsTypeDeclaration> Types(ChainShape shape) =>
+    [
+        .. shape.ThroughInterface ? new[] { TerminalInterface.Declaration(shape) } : [],
+        .. RootItems.Declarations(shape),
+        .. OperandBuilder.Declarations(shape),
+        .. StepClass.Declarations(shape.Objects),
+        .. (shape.Prefix?.Objects ?? []).Select(CarrierBuilder.Build),
+        .. shape.Objects.Select(CarrierBuilder.Build),
+        .. Failures.Declarations(shape),
+        .. WindowBounds.Declarations(shape),
+        .. SkipTakeBounds.Declarations(shape),
+        .. RangeBounds.Declarations(shape),
+        .. RangeRingType.Declarations(shape),
+        .. ListBuilderType.Declarations(shape),
+    ];
 
     private static Exception Refusal(FoldResult support)
     {

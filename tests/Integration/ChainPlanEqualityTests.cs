@@ -153,7 +153,9 @@ public sealed class ChainPlanEqualityTests
 
     [Theory]
     [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters,RootLocation,Optimized")]
-    [InlineData(typeof(Stage), "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot,OperandLocation")]
+    [InlineData(
+        typeof(Stage),
+        "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot,OperandLocation")]
     [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display")]

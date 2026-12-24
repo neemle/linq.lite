@@ -85,11 +85,13 @@ internal static class CarrierRelease
         {
             if (!shape.Counted(stage) && shape.Holds(stage))
             {
-                var none = shape.IsGeneratedOperand(stage) ? NodeFactory.Default()
-                    : shape.IsDelegate(stage) || shape.IsSequence(stage) ? Cs.Literal(null)
-                    : NodeFactory.NullForgiving(NodeFactory.Default());
-                yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(stage)), none));
+                yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(stage)), Emptied(shape, stage)));
             }
         }
     }
+
+    private static CsExpression Emptied(ChainShape shape, int stage) => shape.IsGeneratedOperand(stage)
+        ? NodeFactory.Default()
+        : shape.IsDelegate(stage) || shape.IsSequence(stage) ? Cs.Literal(null)
+        : NodeFactory.NullForgiving(NodeFactory.Default());
 }

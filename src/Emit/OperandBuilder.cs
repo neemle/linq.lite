@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A Range or Repeat call as the operand of a Concat: its checks at that call, its bounds in a pooled carrier of its own.
+// A Range or Repeat call as the operand of a Concat: its checks at that call, its bounds in its own pooled carrier.
 internal static class OperandBuilder
 {
     private const string Prefix = "Operand";

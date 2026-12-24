@@ -36,7 +36,10 @@ internal sealed class SizeOptMode
 
     public bool ReadsTheSwitch => !Mirrored || Guarded || Terminal is not null;
 
-    public static SizeOptMode Of(ChainShape shape)
+    public static SizeOptMode Of(ChainShape shape) => Decided(shape) ?? Walked(shape);
+
+    // The mode a chain has without a walk of the compact classes; null where the walk decides it.
+    private static SizeOptMode? Decided(ChainShape shape)
     {
         // The call of a generated operand leaves for System.Linq, so the chain has no items to work on.
         if (shape.HasGeneratedOperands || (shape.OverGenerated && !Compacted(shape)))
@@ -55,9 +58,12 @@ internal sealed class SizeOptMode
             return WrapsARoot(shape.Plan) ? Wrapped : Left;
         }
 
-        if (shape.NamesItsCarrier
-            || Unread(shape.Plan)
-            || new SizeOptGrowth(shape.Plan).Grown() is not { } tree)
+        return shape.NamesItsCarrier || Unread(shape.Plan) ? Left : null;
+    }
+
+    private static SizeOptMode Walked(ChainShape shape)
+    {
+        if (new SizeOptGrowth(shape.Plan).Grown() is not { } tree)
         {
             return Left;
         }

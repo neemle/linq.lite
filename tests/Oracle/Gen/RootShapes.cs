@@ -72,7 +72,8 @@ internal static class RootShapes
                     from first in RootTraits.Generators.Append(RootKind.Array)
                     from second in RootTraits.Generators.Append(RootKind.List)
                     from terminal in new[] { TerminalKind.Count, TerminalKind.ToArray, TerminalKind.Last }
-                    select new Shape(root, [OperatorKind.Concat, OperatorKind.Concat], terminal, Operands: [first, second]);
+                    select new Shape(
+                        root, [OperatorKind.Concat, OperatorKind.Concat], terminal, Operands: [first, second]);
         return alone.Concat(paired).Concat(twice).Where(shape => shape.Accepted);
     }
 
