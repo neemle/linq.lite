@@ -165,7 +165,8 @@ internal static class ListWalkPrograms
     // the list there as a lambda does. Only the terminals with a unit are intercepted, never at a generic call site.
     private static readonly string[] Wrappers = ["A", "P"];
 
-    private static readonly string[] Indexes = ["X", "XS"];
+    private static readonly string[] Indexes =
+        ["X", "XS", "XK", "XT", "XZ", "XKT", "XSK", "XST", "XSZ", "XZSK", "XSZSK", "XKW", "XWK"];
 
     private static readonly Dictionary<char, string> Counts = new()
     {

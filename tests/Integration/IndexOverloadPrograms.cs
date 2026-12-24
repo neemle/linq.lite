@@ -8,7 +8,7 @@ internal static class IndexOverloadPrograms
     public static readonly string[] Chains =
         [
             "X", "Y", "XX", "YY", "XY", "WX", "XW", "SY", "YWS", "XWY", "SXW", "WYW", "XWK", "YWT", "XS", "YSS",
-            "WYS", "YSW", "XSY",
+            "WYS", "YSW", "XSY", "XK", "YT", "XSK", "YST", "XKS", "XKW", "YTK", "YKSK", "XSKSK", "XSTW", "WYK",
         ];
 
     private static readonly (string Call, string Slots)[] Terminals =

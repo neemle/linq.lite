@@ -6,7 +6,8 @@ namespace LinqLite.Integration.Tests;
 internal static class GenericIndexPrograms
 {
     private static readonly string[] Chains =
-        ["X", "XX", "XW", "XWS", "XWXW", "SX", "SXW", "SXWS", "SXWSX", "WY", "Y", "YW", "YWS", "XY", "XWY"];
+        ["X", "XX", "XW", "XWS", "XWXW", "SX", "SXW", "SXWS", "SXWSX", "WY", "Y", "YW", "YWS", "XY", "XWY",
+        "XK", "YT", "XSK", "XKS", "YKS", "YTW", "SXK"];
 
     private static readonly string[] IntChains = ["y", "yw", "yx", "Xy", "SXWs", "XWsx"];
 
@@ -60,6 +61,7 @@ internal static class GenericIndexPrograms
                             (x, i) => { Enter(at, key(x), i); return (key(x) + i) % 3 != 0; }),
                         'Y' => new Func<T, int, T>((x, i) => { Enter(at, key(x), i); return make(key(x) + 2 * i); }),
                         'y' => new Func<T, int, int>((x, i) => { Enter(at, key(x), i); return key(x) + 2 * i; }),
+                        'K' or 'T' => null,
                         'w' => new Func<int, bool>(x => { Enter(at, x, -1); return x > 3; }),
                         _ => new Func<int, int, bool>((x, i) => { Enter(at, x, i); return (x + i) % 3 != 0; }),
                     };
@@ -114,6 +116,7 @@ internal static class GenericIndexPrograms
                 var many = Sources[^1];
                 for (var link = 0; link < ops.Length; link++)
                 {
+                    if (ops[link] is 'K' or 'T') continue;
                     Once(" null" + link, source(many), link);
                     fails = link;
                     Once(" throw" + link, source(many), -1);
@@ -192,7 +195,10 @@ internal static class GenericIndexPrograms
             + terminal + ");\n}\n";
     }
 
-    private static string Link(char letter, int link)
+    private static string Link(char letter, int link) =>
+        letter == 'K' ? ".Skip(1)" : letter == 'T' ? ".Take(3)" : Delegated(letter, link);
+
+    private static string Delegated(char letter, int link)
     {
         var (method, types) = letter switch
         {

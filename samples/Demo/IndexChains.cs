@@ -24,6 +24,27 @@ static class IndexChains
         new("hundred-list-indexed-select-toarray", Gate.NoMore, Elements: () => hundredList.Select((x, i) => x + i)
             .Where(x => x < 10).ToArray()),
         .. SelectAfter(data, list, noneList),
+        .. CountAfter(data, list),
+    ];
+
+    private static Scenario[] CountAfter(int[] data, List<int> list) =>
+    [
+        new("indexed-where-page-sum", Gate.Zero, () => data.Where((x, i) => x > i).Skip(1).Take(2).Sum()),
+        new("indexed-select-skip-first", Gate.Zero, () => data.Select((x, i) => x + i).Skip(3).First()),
+        new("indexed-select-skip-count", Gate.Zero, () => data.Select((x, i) => x + i).Skip(3).Count()),
+        new("indexed-select-page-select-last", Gate.Zero, () => data.Select((x, i) => x + i).Skip(2).Take(4)
+            .Select(x => x * 2).Last()),
+        new("indexed-select-dead-skip-select-skip-elementat", Gate.Zero, () => data.Select((x, i) => x + i).Skip(0)
+            .Select(x => x * 2).Skip(2).ElementAt(1)),
+        new("indexed-select-select-page-tolist", Gate.NoMore, Items: () => data.Select((x, i) => x + i)
+            .Select(x => x * 2).Skip(1).Take(3).ToList()),
+        new("list-indexed-where-skip-any", Gate.Zero, () => list.Where((x, i) => x > i).Skip(3).Any() ? 1 : 0),
+        new("list-indexed-select-page-where-max", Gate.Zero, () => list.Select((x, i) => x + i).Skip(1).Take(5)
+            .Where(x => x % 2 == 0).Max()),
+        new("list-indexed-select-select-skip-first", Gate.Zero, () => list.Select((x, i) => x + i)
+            .Select(x => x * 2).Skip(5).First()),
+        new("list-indexed-where-take-toarray", Gate.NoMore, Elements: () => list.Where((x, i) => x > i).Take(2)
+            .ToArray()),
     ];
 
     private static Scenario[] SelectAfter(int[] data, List<int> list, List<int> noneList) =>

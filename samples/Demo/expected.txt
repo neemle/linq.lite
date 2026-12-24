@@ -786,6 +786,16 @@ list-indexed-where-select-toarray: [6,8,10,18] Int32[] length 4
 list-empty-indexed-where-select-count: 0
 list-empty-indexed-where-select-fod: 0
 list-empty-indexed-where-select-tolist: [] count 0 capacity 0
+indexed-where-page-sum: 9
+indexed-select-skip-first: 4
+indexed-select-skip-count: 8
+indexed-select-page-select-last: 28
+indexed-select-dead-skip-select-skip-elementat: 8
+indexed-select-select-page-tolist: [4,12,8] count 3 capacity 3
+list-indexed-where-skip-any: 1
+list-indexed-select-page-where-max: 14
+list-indexed-select-select-skip-first: 28
+list-indexed-where-take-toarray: [3,4] Int32[] length 2
 concat-count: 13
 concat-sum: 61
 concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9] count 13

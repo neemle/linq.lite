@@ -51,6 +51,10 @@ internal static class ArmedPrograms
 
             public static bool Q(int x) => Handed(" q", x) > 0;
 
+            public static bool X(int x, int i) => Handed(" x" + i + "@", x) != 2;
+
+            public static int Y(int x, int i) => Handed(" y" + i + "@", x);
+
             public static bool M(int x) => Handed(" m", x) == T.Only;
 
             public static bool D(int x) => Handed(" m", x) - T.Only is 0 or 1;
