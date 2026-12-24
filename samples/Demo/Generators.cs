@@ -3,8 +3,8 @@ static class Generators
 {
     public static Scenario[] All() =>
     [
-        new("range-count", Gate.Zero, () => Enumerable.Range(3, 10).Count()),
-        new("range-sum", Gate.Zero, () => Enumerable.Range(3, 10).Sum()),
+        new("generated-range-count", Gate.Zero, () => Enumerable.Range(3, 10).Count()),
+        new("generated-range-sum", Gate.Zero, () => Enumerable.Range(3, 10).Sum()),
         new("range-select-count", Gate.Zero, () => Enumerable.Range(3, 10).Select(x => x * 2).Count()),
         new("range-select-sum", Gate.Zero, () => Enumerable.Range(3, 10).Select(x => x * 2).Sum()),
         new("range-select-tolist", Gate.NoMore, Items: () => Enumerable.Range(3, 10).Select(x => x * 2).ToList()),
@@ -16,7 +16,7 @@ static class Generators
         new("range-empty-where-count", Gate.Zero, () => Enumerable.Range(3, 0).Where(x => x > 5).Count()),
         new("range-any", Gate.Zero, () => Enumerable.Range(3, 10).Any() ? 1 : 0),
         new("range-first", Gate.Zero, () => Enumerable.Range(3, 10).First()),
-        new("range-last", Gate.Zero, () => Enumerable.Range(3, 10).Last()),
+        new("generated-range-last", Gate.Zero, () => Enumerable.Range(3, 10).Last()),
         new("range-lastp", Gate.Zero, () => Enumerable.Range(3, 10).Last(x => x < 9)),
         new("range-one-single", Gate.Zero, () => Enumerable.Range(3, 1).Single()),
         new("range-elementat", Gate.Zero, () => Enumerable.Range(3, 10).ElementAt(4)),
@@ -26,7 +26,7 @@ static class Generators
         new("repeat-contains", Gate.Zero, () => Enumerable.Repeat(7, 5).Contains(7) ? 1 : 0),
         new("repeat-select-elementat", Gate.Zero, () => Enumerable.Repeat(7, 5).Select(x => x + 1).ElementAt(2)),
         new("range-tolist", Gate.NoMore, Items: () => Enumerable.Range(3, 10).ToList()),
-        new("range-toarray", Gate.NoMore, () => Enumerable.Range(3, 1000).ToArray().Length),
+        new("generated-range-toarray", Gate.NoMore, () => Enumerable.Range(3, 1000).ToArray().Length),
         new("range-thousand-tolist", Gate.NoMore, () => Enumerable.Range(3, 1000).ToList()[999]),
         new("range-select-toarray", Gate.NoMore, () => Enumerable.Range(3, 10).Select(x => x * 2).ToArray()[9]),
         new("range-min", Gate.Zero, () => Enumerable.Range(3, 10).Min()),
