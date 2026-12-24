@@ -22,4 +22,6 @@ public enum UnitKind
     IEnumerableSkipTake,
     ArrayOpaqueSequence,
     ListOpaqueSequence,
+    ArrayIEnumerableSelect,
+    ListIEnumerableSelect,
 }
