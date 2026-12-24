@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace LinqLite.Generator;
 
@@ -21,6 +22,9 @@ internal static class TypeSupport
     private static bool NamesDiagnosed(ITypeSymbol type, Compilation compilation) => type switch
     {
         IArrayTypeSymbol array => NamesDiagnosed(array.ElementType, compilation),
+        IPointerTypeSymbol pointer => NamesDiagnosed(pointer.PointedAtType, compilation),
+        IFunctionPointerTypeSymbol function =>
+            FunctionTypes.Of(function).Any(part => NamesDiagnosed(part, compilation)),
         INamedTypeSymbol named => named.GetAttributes().Any(IsDiagnosing)
             || FromExperimentalAssembly(named, compilation)
             || named.TypeArguments.Any(argument => NamesDiagnosed(argument, compilation))
@@ -44,10 +48,16 @@ internal static class TypeSupport
     private static bool CanBeNamed(ITypeSymbol type, Compilation compilation) => type switch
     {
         IArrayTypeSymbol array => CanBeNamed(array.ElementType, compilation),
+        IPointerTypeSymbol pointer => IsUnsafe(compilation) && CanBeNamed(pointer.PointedAtType, compilation),
+        IFunctionPointerTypeSymbol function =>
+            IsUnsafe(compilation) && FunctionTypes.Of(function).All(part => CanBeNamed(part, compilation)),
         ITypeParameterSymbol => true,
         INamedTypeSymbol named => CanNamedBeNamed(named, compilation),
         _ => false,
     };
+
+    private static bool IsUnsafe(Compilation compilation) =>
+        compilation.Options is CSharpCompilationOptions { AllowUnsafe: true };
 
     private static bool CanNamedBeNamed(INamedTypeSymbol named, Compilation compilation) =>
         !named.IsAnonymousType

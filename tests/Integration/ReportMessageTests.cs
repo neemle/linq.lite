@@ -6,16 +6,6 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ReportMessageTests
 {
-    private const string Nested = """
-
-        class Outer<T>
-        {
-            public class Inner
-            {
-            }
-        }
-        """;
-
     private const string Open = """
 
         static class Folds
@@ -28,6 +18,8 @@ public sealed class ReportMessageTests
 
     private static readonly string[] ProvenByConsumerBuilds =
         ["LanguageVersionNotSupported", "LocationNotInterceptable"];
+
+    private static readonly string[] OfNoNameableType = ["RootElementNotSupported", "TypeTextNotSupported"];
 
     public static TheoryData<string, string, string> Messages => new()
     {
@@ -50,11 +42,6 @@ public sealed class ReportMessageTests
             "Refused [NoTerminal] Where.Select" },
         { "RootTypeNotSupported", "IEnumerable<int> e = a; Console.WriteLine(e.Where(x => T.P(x)).Count());",
             "Refused [RootTypeNotSupported] Where.Count" },
-        { "RootElementNotSupported",
-            "Outer<int>.Inner[] t = { new() }; Console.WriteLine(t.Where(e => e != null).Count());" + Nested,
-            "Refused [RootElementNotSupported] Where.Count" },
-        { "TypeTextNotSupported", "Console.WriteLine(a.Select(x => new Outer<int>.Inner()).Count());" + Nested,
-            "Refused [TypeTextNotSupported] Select.Count at link Select" },
         { "TypeNotNameable", "Console.WriteLine(a.Select(x => new { V = x }).Count());",
             "Refused [TypeNotNameable] Select.Count" },
         { "ReservedNameTaken", "Console.WriteLine(a.Where(x => T.P(x)).Count());\nclass Neemle { }",
@@ -93,6 +80,8 @@ public sealed class ReportMessageTests
     {
         var tested = Messages.Select(row => row.Data.Item1).Distinct();
 
-        Assert.Equal(Enum.GetNames<RefusalReason>().Order(), tested.Concat(ProvenByConsumerBuilds).Order());
+        Assert.Equal(
+            Enum.GetNames<RefusalReason>().Order(),
+            tested.Concat(ProvenByConsumerBuilds).Concat(OfNoNameableType).Order());
     }
 }

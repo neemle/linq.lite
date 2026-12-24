@@ -17,28 +17,6 @@ public sealed class AggregateRefusalTests
         }
         """;
 
-    private const string Nested = """
-
-        class Outer<T>
-        {
-            public class Inner
-            {
-            }
-
-            public enum Kind
-            {
-                First,
-            }
-        }
-        """;
-
-    private const string Keyword = """
-
-        class @event
-        {
-        }
-        """;
-
     private const string Hidden = """
 
         static class Holder
@@ -109,12 +87,6 @@ public sealed class AggregateRefusalTests
     }
 
     [Theory]
-    [InlineData("a.Where(x => x > 0).Aggregate(new Outer<int>.Inner(), (t, x) => t)", "TypeTextNotSupported", Nested)]
-    [InlineData("a.Where(x => x > 0).Aggregate(new List<Outer<int>.Inner>(), (t, x) => t)", "TypeTextNotSupported",
-        Nested)]
-    [InlineData("a.Where(x => x > 0).Aggregate(Outer<int>.Kind.First, (t, x) => t)", "TypeTextNotSupported", Nested)]
-    [InlineData("a.Where(x => x > 0).Aggregate(new @event(), (t, x) => t)", "TypeTextNotSupported", Keyword)]
-    [InlineData("a.Where(x => x > 0).Aggregate((@class: 0, Other: 1), (t, x) => t)", "TypeTextNotSupported", "")]
     [InlineData("Holder.Run(a)", "TypeNotNameable", Hidden)]
     [InlineData("a.Where(x => x > 0).Aggregate<int, dynamic>(0, (t, x) => t)", "TypeNotNameable", "")]
     [InlineData("a.Select(x => \"s\").Aggregate(\"\", (Func<string, object, string>)((t, x) => t))",

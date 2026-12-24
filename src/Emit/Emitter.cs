@@ -106,6 +106,7 @@ public static class Emitter
             NodeFactory.Namespace(LocationAttribute.Namespace, LocationAttribute.Declaration()),
             Scoped(
                 scope,
+                shape.Plan,
                 [
                     StandDown.Declaration(),
                     .. Types(shape),
@@ -114,10 +115,11 @@ public static class Emitter
                     Interceptors(shape, sites),
                 ]));
 
-    private static CsNamespace Scoped(string scope, IEnumerable<CsTypeDeclaration> types)
+    private static CsNamespace Scoped(string scope, ChainPlan plan, IEnumerable<CsTypeDeclaration> types)
     {
         var imports = NodeFactory.Namespace(GeneratedNamespace + "." + scope, Imports);
-        return imports with { Items = new Values<CsNode>([.. imports.Items, LocationAttribute.Alias(), .. types]) };
+        var written = types.Select(type => PointerElements.Written(plan, type));
+        return imports with { Items = new Values<CsNode>([.. imports.Items, LocationAttribute.Alias(), .. written]) };
     }
 
     private static IEnumerable<CsTypeDeclaration> Types(ChainShape shape)

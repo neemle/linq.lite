@@ -45,13 +45,22 @@ internal static class TypeParameterReader
             case IArrayTypeSymbol array:
                 Collect(array.ElementType, found);
                 break;
-            case INamedTypeSymbol named:
-                foreach (var argument in named.TypeArguments)
+            default:
+                foreach (var part in Parts(type))
                 {
-                    Collect(argument, found);
+                    Collect(part, found);
                 }
 
                 break;
         }
     }
+
+    private static IEnumerable<ITypeSymbol> Parts(ITypeSymbol type) => type switch
+    {
+        IPointerTypeSymbol pointer => [pointer.PointedAtType],
+        IFunctionPointerTypeSymbol function => FunctionTypes.Of(function),
+        INamedTypeSymbol { ContainingType: { } outer } nested => [outer, .. nested.TypeArguments],
+        INamedTypeSymbol named => named.TypeArguments,
+        _ => [],
+    };
 }
