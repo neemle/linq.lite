@@ -60,6 +60,40 @@ internal static class RootAllocationPrograms
            select (Named(root, chain.Name, terminal), root, chain.Links, terminal.Method, terminal.Arguments),
     ];
 
+    public const int GenericRows = 12;
+
+    private const string Generic = """
+        static class G
+        {
+            public static void Run<T>(string name, T x, T y)
+            {
+                Cost.Row(name + " repeat count answers", () => { _ = Enumerable.Repeat(x, 6).Count(); return null; },
+                    () => { _ = Enumerable.Count(Enumerable.Repeat(x, 6)); return null; });
+                Cost.Row(name + " repeat select last answers",
+                    () => { _ = Enumerable.Repeat(x, 6).Select(v => v).Skip(2).Last(); return null; },
+                    () => { _ = Enumerable.Last(Enumerable.Skip(
+                        Enumerable.Select(Enumerable.Repeat(x, 6), v => v), 2)); return null; });
+                Cost.Row(name + " repeat toarray collects",
+                    () => { _ = Enumerable.Repeat(x, 6).ToArray(); return null; },
+                    () => { _ = Enumerable.ToArray(Enumerable.Repeat(x, 6)); return null; });
+                Cost.Row(name + " range select count answers",
+                    () => { _ = Enumerable.Range(1, 6).Select(i => Data.List[i]).Select(i => default(T))
+                        .Count(); return null; },
+                    () => { _ = Enumerable.Count(Enumerable.Select(Enumerable.Select(
+                        Enumerable.Range(1, 6), i => Data.List[i]), i => default(T))); return null; });
+                Cost.Row(name + " range where select tolist collects",
+                    () => { _ = Enumerable.Range(1, 6).Where(i => i > 2).Select(i => default(T))
+                        .ToList(); return null; },
+                    () => { _ = Enumerable.ToList(Enumerable.Select(Enumerable.Where(
+                        Enumerable.Range(1, 6), i => i > 2), i => default(T))); return null; });
+                Cost.Row(name + " range null selector answers",
+                    () => { _ = Enumerable.Range(1, 6).Select((Func<int, T>)null!).Count(); return null; },
+                    () => { _ = Enumerable.Count(Enumerable.Select(
+                        Enumerable.Range(1, 6), (Func<int, T>)null!)); return null; });
+            }
+        }
+        """;
+
     public static string Source()
     {
         var calls = new StringBuilder();
@@ -71,7 +105,8 @@ internal static class RootAllocationPrograms
             sites.Append(WindowAllocationPrograms.Site(index, root, links, method, arguments));
         }
 
-        return WindowAllocationPrograms.Fill(calls.ToString(), sites.ToString());
+        calls.Append("G.Run<int>(\"number\", 3, 4);\nG.Run<string>(\"text\", \"a\", \"b\");\n");
+        return WindowAllocationPrograms.Fill(calls.ToString(), sites + Generic);
     }
 
     private static string Named(string root, string chain, (string Method, string Arguments, bool Collects) terminal) =>

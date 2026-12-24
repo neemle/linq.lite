@@ -84,7 +84,7 @@ internal static class GenericLayout
         int first,
         bool closedAccumulator)
     {
-        ChainShape? prefix = first > 0
+        ChainShape? prefix = first > 0 || RootTraits.Generated(plan.Root)
             ? ObjectLayout.Of(plan, new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)]))
             : null;
         if (FormSignatures.Of(TerminalForms.Argument(bound.Kind)).TypeParameters.Count == 0)

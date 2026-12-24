@@ -20,7 +20,7 @@ public sealed class RootAllocationTests
         var rows = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split('|'))
             .ToArray();
-        Assert.Equal(RootAllocationPrograms.Rows.Length, rows.Length);
+        Assert.Equal(RootAllocationPrograms.Rows.Length + RootAllocationPrograms.GenericRows, rows.Length);
         Assert.All(rows, row => Assert.Equal(row[4], row[3]));
         AssertNone(rows.Where(row => Bytes(row[1]) > Bytes(row[2])));
         AssertNone(rows.Where(row => row[0].EndsWith("answers", StringComparison.Ordinal) && row[3] == "answered"

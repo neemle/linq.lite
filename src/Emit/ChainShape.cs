@@ -87,8 +87,7 @@ internal sealed class ChainShape
 
     public bool Enters(int stage) => stage == 0 && !OverGenerated;
 
-    public bool Narrows(int stage) => OverGenerated && Counted(stage)
-        && !Plan.Stages.Take(stage).Any(earlier => OperatorTraits.Filters(earlier.Operator));
+    public bool Narrows(int stage) => RootTraits.Narrows(Plan, stage);
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 

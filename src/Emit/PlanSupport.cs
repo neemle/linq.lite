@@ -13,9 +13,9 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.RootElementNotSupported, Root);
         }
 
-        if (RootTraits.Generated(plan.Root) && Unrooted(plan) is { } unrooted)
+        if (RootTraits.Generated(plan.Root) && plan.RootLocation is null)
         {
-            return FoldResult.Refuse(unrooted, Root);
+            return FoldResult.Refuse(RefusalReason.LocationNotInterceptable, Root);
         }
 
         if (plan.TypeParameters.Length > 0 && UnitTable.OpenLink(plan.Root, plan.Stages) is { } open)
@@ -42,11 +42,6 @@ internal static class PlanSupport
 
         return fold;
     }
-
-    private static RefusalReason? Unrooted(ChainPlan plan) =>
-        plan.TypeParameters.Length > 0 ? RefusalReason.RootTypeNotSupported
-        : plan.RootLocation is null ? RefusalReason.LocationNotInterceptable
-        : null;
 
     private static int? UnderstoodFailingLink(ChainPlan plan)
     {

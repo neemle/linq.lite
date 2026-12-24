@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -16,22 +17,12 @@ internal static class RootBuilder
         ChainShape shape,
         int site,
         Location location,
-        CsExpression slot)
-    {
-        var first = Cs.Id(First(shape));
-        var count = Cs.Id(Count);
-        return Signature(type, shape, Name(shape) + "_" + site)
+        CsExpression slot) =>
+        Signature(type, shape, Name(shape) + "_" + site)
             .Attribute(LocationAttribute.Usage(location))
             .Attribute(SiteBuilder.Inlined())
-            .Body(
-                StandDown.Root(shape, [first, count]),
-                Rejected(shape),
-                Cs.If(
-                    Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)),
-                    Cs.Body(Cs.Return(EmptyArray.Result(shape, -1)))),
-                Cs.Return(Cs.Id(Name(shape)).Call(first, count, slot)))
+            .Body([.. Checked(shape), Cs.Return(Cs.Id(Name(shape)).Call(Cs.Id(First(shape)), Cs.Id(Count), slot))])
             .End();
-    }
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
@@ -40,19 +31,55 @@ internal static class RootBuilder
             return type;
         }
 
-        var root = shape.RootLevel;
-        var chain = Cs.Id(TerminalBuilder.Chain);
-        var held = NodeFactory.New(shape.Root, Cs.Id(First(shape)), Bound(shape));
-        return Signature(type, shape, Name(shape))
-            .Parameter(Cs.Nullable(root.Carrier), ChainShape.SlotName, "ref")
-            .Body(
-            [
-                .. StageBuilder.Acquire(root),
-                Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), held)),
-                Cs.Return(chain),
-            ])
+        var method = Signature(type, shape, Name(shape));
+        if (!shape.PerSite)
+        {
+            return method.Parameter(Cs.Nullable(Carrier(shape)), ChainShape.SlotName, "ref")
+                .Body([.. Rented(shape, Cs.Id(ChainShape.SlotName))])
+                .End();
+        }
+
+        var slot = NodeFactory.GenericName(Holder(shape).ClassName, [Element(shape)]).Member(SlotStripes.Take).Call();
+        return method
+            .Attribute(LocationAttribute.Usage(shape.Plan.RootLocation!))
+            .Attribute(SiteBuilder.Inlined())
+            .Body([.. Checked(shape), .. Rented(shape, slot)])
             .End();
     }
+
+    public static CsType Element(ChainShape shape) => shape.Plan.Root == RootKind.Range
+        ? Cs.Int
+        : TypeText.Parse(shape.SignatureText(0));
+
+    private static ChainShape Holder(ChainShape shape) => (shape.Prefix ?? shape).RootLevel;
+
+    private static CsType Carrier(ChainShape shape) => shape.IsGeneric
+        ? Cs.Generic(Holder(shape).ClassName, Element(shape))
+        : Holder(shape).Carrier;
+
+    private static IEnumerable<CsStatement> Rented(ChainShape shape, CsExpression slot)
+    {
+        var chain = Cs.Id(TerminalBuilder.Chain);
+        var carrier = Carrier(shape);
+        var items = shape.IsGeneric && shape.Plan.Root == RootKind.Range ? RangeItems.Type(Cs.Int) : shape.Root;
+        var held = NodeFactory.New(items, Cs.Id(First(shape)), Bound(shape));
+        var rented = Cs.Binary(CsOperator.Coalesce, SlotStripes.Exchange(slot), NodeFactory.New(carrier));
+        return
+        [
+            Cs.Local(carrier, TerminalBuilder.Chain, rented),
+            Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), held)),
+            Cs.Return(chain),
+        ];
+    }
+
+    private static CsStatement[] Checked(ChainShape shape) =>
+    [
+        StandDown.Root(shape, [Cs.Id(First(shape)), Cs.Id(Count)]),
+        Rejected(shape),
+        Cs.If(
+            Cs.Binary(CsOperator.Equal, Cs.Id(Count), Cs.Literal(0)),
+            Cs.Body(Cs.Return(EmptyArray.Of(Element(shape))))),
+    ];
 
     private static string First(ChainShape shape) => shape.Plan.Root == RootKind.Range ? "start" : "element";
 
@@ -63,10 +90,14 @@ internal static class RootBuilder
     private static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
         TypeBuilder<FileBuilder> type,
         ChainShape shape,
-        string name) =>
-        type.Method(shape.SignatureSequence(0), name).Public().Static()
-            .Parameter(TypeText.Parse(shape.SignatureText(0)), First(shape))
+        string name)
+    {
+        var element = Element(shape);
+        var method = type.Method(Cs.Generic("IEnumerable", element), name).Public().Static()
+            .Parameter(element, First(shape))
             .Parameter(Cs.Int, Count);
+        return shape.IsGeneric && shape.Plan.Root == RootKind.Repeat ? method.Generic(shape.SignatureText(0)) : method;
+    }
 
     private static CsStatement Rejected(ChainShape shape)
     {

@@ -22,7 +22,7 @@ internal static class RootItems
         };
 
     public static CsType Type(ChainPlan plan) => plan.Root == RootKind.Range
-        ? Cs.Type(RangeItems.Name)
+        ? RangeItems.Type(plan.TypeParameters.Length > 0 ? TypeText.Parse(plan.ElementType) : null)
         : Cs.Generic(RepeatItems.Name, TypeText.Parse(plan.ElementType));
 
     public static TypeBuilder<TParent> Held<TParent>(

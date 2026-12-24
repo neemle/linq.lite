@@ -167,8 +167,9 @@ public static class EmissionRequirements
         // Behind a Select at a generic site an open accumulator is stepped: not yet over Skip, Take or an index link.
         (EmissionRequirement.ClosedOverWindow, plan => !GenericLayout.ThroughInterface(plan)
             || AccumulatorTypes.AreClosed(plan)
-            || plan.Stages.All(stage => stage.ArgumentKind != ArgumentKind.Count
-                && !OperatorTraits.Indexed(stage.Operator))),
+            || Enumerable.Range(0, plan.Stages.Length).All(stage => RootTraits.Narrows(plan, stage)
+                || (plan.Stages[stage].ArgumentKind != ArgumentKind.Count
+                    && !OperatorTraits.Indexed(plan.Stages[stage].Operator)))),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>

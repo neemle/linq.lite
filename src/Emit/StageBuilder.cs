@@ -79,7 +79,7 @@ internal static class StageBuilder
             return Linked(shape, shape.Prefix!, stage, argument);
         }
 
-        return stage == 0
+        return shape.Enters(stage)
             ? First(shape.RootLevel, argument)
             : Conversion(shape, shape.RootLevel, stage, argument);
     }
@@ -240,7 +240,7 @@ internal static class StageBuilder
         yield return Cs.Statement(Cs.Assign(
             chain.Member(ChainShape.SourceFieldName),
             Holder(1).Member(ChainShape.SourceFieldName)));
-        for (var copied = 0; copied < stage; copied++)
+        foreach (var copied in Enumerable.Range(0, stage).Where(prefix.Holds))
         {
             var field = Holder(prefix.HolderLevel(copied)).Member(prefix.Field(copied));
             yield return Cs.Statement(Cs.Assign(chain.Member(root.Field(copied)), field));
