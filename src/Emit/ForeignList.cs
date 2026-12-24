@@ -12,6 +12,8 @@ internal static class ForeignList
 
     private const string Collection = "global::System.Collections.Generic.ICollection";
 
+    private const int CheckedCountMajor = 11;
+
     public static CsStatement Link(ChainShape shape, int stage, string argument)
     {
         var source = Cs.Id(shape.SourceName(stage));
@@ -66,7 +68,8 @@ internal static class ForeignList
         }
 
         var element = TypeText.Parse(shape.SignatureText(shape.TerminalIndex));
-        return WrappedTerminal.OneMore(NodeFactory.Cast(Cs.Generic(Collection, element), held).Member("Count"));
+        var count = NodeFactory.Cast(Cs.Generic(Collection, element), held).Member("Count");
+        return WrappedTerminal.OneMore(count, shape.Plan.Terminal.LinqMajor >= CheckedCountMajor);
     }
 
     private static bool Counts(ChainShape shape) => shape.Emission == TerminalEmission.WrappedCount

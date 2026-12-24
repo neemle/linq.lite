@@ -192,7 +192,9 @@ public sealed class WrapperForeignCountTests
         var result = OffAndOn.Run(Program, configuration, setting);
 
         Assert.Contains(printed, result.Output, StringComparison.Ordinal);
-        Assert.Contains("own int append = -2147483648", result.Output, StringComparison.Ordinal);
+        // The consumer targets the runtime of this run: System.Linq 10 lets the sum wrap, 11 checks it.
+        var most = Environment.Version.Major < 11 ? "= -2147483648" : "! OverflowException";
+        Assert.Contains("own int append " + most, result.Output, StringComparison.Ordinal);
         Assert.Contains("own text prepend ! NotSupportedException  same True", result.Output, StringComparison.Ordinal);
         Assert.Contains("null int append ! ArgumentNullException source", result.Output, StringComparison.Ordinal);
         var released = result.Output.Split(Environment.NewLine).Where(line => line.Contains(" kept ")).ToList();

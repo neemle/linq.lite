@@ -261,7 +261,9 @@ internal static class PlanBuilder
         }
 
         var source = SpelledSource(call.Method, kind, bound, types);
-        return new Terminal(kind, TypeFormat.Text(call.Method.ReturnType), location, Arguments(call.Method), source);
+        var result = TypeFormat.Text(call.Method.ReturnType);
+        var linq = call.Method.ContainingAssembly.Identity.Version.Major;
+        return new Terminal(kind, result, location, Arguments(call.Method), source, linq);
     }
 
     private static string? SpelledSource(
