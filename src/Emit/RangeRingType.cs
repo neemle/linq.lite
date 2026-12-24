@@ -49,7 +49,8 @@ internal static class RangeRingType
         var slots = Cs.Document(Emitter.Version).Class(Slots).Modifier("file").Static();
         foreach (var link in links)
         {
-            slots = slots.Field(Cs.Nullable(Cs.Array(shape.Element(link))), Slot + link).Internal().Static().End();
+            var held = Cs.Nullable(TypeSpelling.ArrayOf(shape.Element(link)));
+            slots = slots.Field(held, Slot + link).Internal().Static().End();
         }
 
         yield return slots.End().Build().Types[0];

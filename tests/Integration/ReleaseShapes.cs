@@ -82,7 +82,7 @@ internal static class ReleaseShapes
         from bits in Enumerable.Range(0, 1 << length)
         select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? first : second));
 
-    public static IEnumerable<ReleaseShape> All() => Sequenced().Concat(Wrapped());
+    public static IEnumerable<ReleaseShape> All() => Sequenced().Concat(Wrapped()).Concat(Deep());
 
     private static IEnumerable<ReleaseShape> Sequenced() =>
         from generic in new[] { false, true }
@@ -90,6 +90,15 @@ internal static class ReleaseShapes
         from terminal in Terminals
         from operators in Sequences()
         where !generic || (!RefusedInGenericCode(operators) && (!OverInt(terminal) || Maps(operators)))
+        select new ReleaseShape(operators, terminal, overList, generic);
+
+    // Six links are three carriers: a release that passes through two of them, a Skip that reads counts below two.
+    private static IEnumerable<ReleaseShape> Deep() =>
+        from generic in new[] { false, true }
+        from overList in new[] { false, true }
+        from terminal in Terminals
+        from operators in new[] { "WSWSWS", "STSTSK", "TSKSTK", "WTSTSK", "WWWWWW" }
+        where !generic || !OverInt(terminal) || Maps(operators)
         select new ReleaseShape(operators, terminal, overList, generic);
 
     // Append (A) and Prepend (P) of int items over a closed root, with the terminals they answer: every order up to

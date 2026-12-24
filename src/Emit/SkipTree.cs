@@ -28,6 +28,31 @@ internal sealed class SkipTree
     public static SkipTree Of(RootKind root, IReadOnlyList<LinkStep> steps) =>
         new Growth(steps).From(UnitTable.Start(root), 0);
 
+    public static int? FirstLinkPast(RootKind root, IReadOnlyList<OperatorKind> operators, int bound) =>
+        FirstLinkPast(root, [.. operators.Select(op => new LinkStep(op))], bound);
+
+    // The first tree past the bound answers for the whole chain: a filter keeps the splits before it apart.
+    public static int? FirstLinkPast(RootKind root, IReadOnlyList<LinkStep> steps, int bound)
+    {
+        var runs = 0;
+        for (var end = 1; end <= steps.Count; end++)
+        {
+            var last = end == steps.Count;
+            var ended = Skips(steps[end - 1]) && (last || !Skips(steps[end]));
+            runs += ended ? 1 : 0;
+            if (runs > bound
+                && (last || OperatorTraits.Filters(steps[end].Operator))
+                && Of(root, [.. steps.Take(end)]).FirstLinkPast(bound) is { } link)
+            {
+                return link;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool Skips(LinkStep step) => step.Operator == OperatorKind.Skip;
+
     public int? FirstLinkPast(int bound)
     {
         IEnumerable<SkipTree> level = [this];

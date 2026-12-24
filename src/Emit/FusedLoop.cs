@@ -105,6 +105,7 @@ internal static class FusedLoop
 
     public static CsStatement Enumerated(ChainShape shape, CsExpression? left, List<CsStatement> body)
     {
+        var items = Cs.Id(ChainShape.ItemsName);
         var enumerator = Cs.Id(Enumerator);
         var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
         var next = enumerator.Member("MoveNext").Call();
@@ -115,7 +116,7 @@ internal static class FusedLoop
     private static CsStatement[] Walked(ChainShape shape, List<CsStatement> body) =>
         shape.ReadsByIndex ? ByIndex(shape, body)
         : EndsInTheSelector(shape) ? ByEnumerator(shape, null, body)
-        : [Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];
+        : [TypeSpelling.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];
 
     // foreach puts a try around the List<T> enumerator, and then the runtime cannot jump into the result selector.
     private static bool EndsInTheSelector(ChainShape shape) =>
@@ -133,8 +134,8 @@ internal static class FusedLoop
         var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         return
         [
-            Cs.Var(Size, items.Member(shape.LengthMember)),
-            Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body])),
+            NodeFactory.Int(Size, items.Member(shape.LengthMember)),
+            Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body])),
         ];
     }
 }

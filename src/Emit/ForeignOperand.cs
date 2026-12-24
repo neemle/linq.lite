@@ -19,7 +19,7 @@ internal static class ForeignOperand
 
     public static CsExpression Empty(ChainShape shape, CsExpression operand)
     {
-        var array = Cs.Array(TypeText.RunTimeType(shape.ElementText(0)));
+        var array = TypeSpelling.ArrayOf(TypeText.RunTimeType(shape.ElementText(0)));
         return Cs.Binary(
             CsOperator.AndAlso,
             NodeFactory.Is(operand, Cs.DeclarationPattern(array, None)),

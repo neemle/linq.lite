@@ -50,7 +50,7 @@ internal static class WindowCopy
         CsStatement[] filled =
         [
             Cs.Statement(ToListNames.Marshal("SetCount").Call(list, count)),
-            Cs.Var(Span, ToListNames.Marshal("AsSpan").Call(list)),
+            Cs.Local(ToListNames.SpanOver(type), Span, ToListNames.Marshal("AsSpan").Call(list)),
             .. Into(shape, Cs.Id(Span)),
         ];
         yield return Cs.If(Cs.Binary(CsOperator.NotEqual, count, Cs.Literal(0)), Cs.Body(filled));

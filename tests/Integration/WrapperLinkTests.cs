@@ -69,7 +69,7 @@ public sealed class WrapperLinkTests
         { "b.Length > 0 ? b : null!", "int[]", RootKind.Array },
     };
 
-    public static TheoryData<string> RefusedOperands => new(["words.Concat(holes)", "words.Concat(objects)"]);
+    public static TheoryData<string> RefusedOperands => new(["new List<string>(words).Concat(objects)"]);
 
     public static TheoryData<string> OtherOperands => new(
     [
@@ -164,8 +164,7 @@ public sealed class WrapperLinkTests
     }
 
     [Theory]
-    [InlineData("objects.Concat(words)", "object")]
-    [InlineData("holes.Concat(words)", "string?")]
+    [InlineData("objects.Concat(new List<string>(words))", "object")]
     public void AnOperandOfAnotherElementSpellingIsASequenceOfTheChainsElement(string chain, string element)
     {
         var (stages, stopped) = Read(chain + ".Count()");
@@ -187,6 +186,24 @@ public sealed class WrapperLinkTests
         var expected = new Stage(
             OperatorKind.Concat, ArgumentKind.Sequence, element + "[]", element, Nowhere, RootKind.Array);
         Assert.Equal(expected, Assert.Single(stages));
+    }
+
+    [Theory]
+    [InlineData("words.Concat(holes)", "string?[]", "string?", "string?")]
+    [InlineData("holes.Concat(words)", "string[]", "string?", null)]
+    [InlineData("words.Concat<string?>(words)", "string[]", "string?", "string?")]
+    public void AnOperandOrARootThatDiffersInAnnotationsIsAStageThatReadsTheElementOfTheLink(
+        string chain, string operand, string element, string? consumed)
+    {
+        var (stages, stopped) = Read(chain + ".Count()");
+
+        Assert.Null(stopped);
+        var expected = new Stage(
+            OperatorKind.Concat, ArgumentKind.Sequence, operand, element, Nowhere, RootKind.Array, consumed);
+        Assert.Equal(expected, Assert.Single(stages));
+        Parity.Intercepted(Program(
+            "foreach (var x in " + chain + ".ToList()) Console.WriteLine(x ?? \"null\");\n"
+            + "Console.WriteLine(" + chain + ".Count());"));
     }
 
     [Theory]
@@ -236,7 +253,7 @@ public sealed class WrapperLinkTests
     [Theory]
     [InlineData("foreach (var v in a.Append(1)) Console.WriteLine(v);", "Append:NoTerminal:")]
     [InlineData("Console.WriteLine(e.Append(1).Count());", "Append.Count:RootTypeNotSupported:")]
-    [InlineData("Console.WriteLine(Enumerable.Concat(a, b).Count());", "Concat.Count:RootTypeNotSupported:")]
+    [InlineData("Console.WriteLine(Enumerable.Concat(a, b).Count());", "Concat.Count::")]
     [InlineData(
         "Console.WriteLine(a.Concat(b).Distinct().Count());",
         "Concat.Distinct:LinkOutsideUnitTable:Distinct|Count:RootTypeNotSupported:")]

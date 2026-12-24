@@ -10,6 +10,9 @@ public static class UnitTable
 
     public const int BodyBound = 81;
 
+    // Past this many links the tree of the whole chain is not grown: the trees up to each filter answer for it.
+    private const int LongChain = 65;
+
     public static UnitState ArrayRoot => Of(UnitKind.ArrayRoot);
 
     public static UnitState ArrayWhere => Of(UnitKind.ArrayWhere);
@@ -33,6 +36,12 @@ public static class UnitTable
     public static UnitState ListIEnumerableWhere => Of(UnitKind.ListIEnumerableWhere);
 
     public static UnitState ListIEnumerableWhereSelect => Of(UnitKind.ListIEnumerableWhereSelect);
+
+    private static readonly HashSet<UnitKind> OverArrays =
+    [
+        UnitKind.ArrayWhere, UnitKind.ArraySelect, UnitKind.ArrayWhereSelect, UnitKind.ArrayIEnumerableWhere,
+        UnitKind.ArrayIEnumerableWhereSelect, UnitKind.ArrayIEnumerableSelect, UnitKind.ArrayOpaqueSequence,
+    ];
 
     private static readonly UnitInterner Interner = new();
 
@@ -107,7 +116,11 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    // Where a generic chain fails, or before: a range, a link behind an item, or a Next<U> System.Linq does not make.
+    internal static UnitState? Viewed(UnitState state) =>
+        state.Source is not null || state.Kind == UnitKind.ArrayRoot ? null
+        : Of(OverArrays.Contains(state.Kind) ? UnitKind.ArrayOpaqueSequence : UnitKind.ListOpaqueSequence);
+
+    // Where a generic chain fails, or before: a range, a wider read, or a Next<U> System.Linq does not make.
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
@@ -135,9 +148,8 @@ public static class UnitTable
     // An item or an operand on the root is taken, what follows it is open.
     private static int FirstOpen(List<Stage> links)
     {
-        var item = links.FindIndex(stage => stage.ArgumentKind
-            is ArgumentKind.Item or ArgumentKind.Sequence or ArgumentKind.Range);
-        if (item == 0 && links[0].ArgumentKind != ArgumentKind.Range)
+        var item = links.FindIndex(stage => IsClosed(stage) || IsAdded(stage));
+        if (item == 0 && !IsClosed(links[0]))
         {
             return links.Count > 1 ? 1 : -1;
         }
@@ -146,6 +158,10 @@ public static class UnitTable
         var behind = mapped < 0 ? -1 : FirstBehind(links, mapped);
         return item < 0 || (behind >= 0 && behind < item) ? behind : item;
     }
+
+    private static bool IsClosed(Stage stage) => stage.Viewed || stage.ArgumentKind == ArgumentKind.Range;
+
+    private static bool IsAdded(Stage stage) => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence;
 
     private static int FirstBehind(List<Stage> links, int mapped)
     {
@@ -160,6 +176,37 @@ public static class UnitTable
         }
 
         return -1;
+    }
+
+    public static FoldResult Fold(RootKind root, IEnumerable<Stage> stages, Terminal terminal)
+    {
+        var links = stages.ToList();
+        return terminal.Viewed || links.Exists(stage => stage.Viewed)
+            ? WiderRead(root, links, terminal)
+            : Fold(root, links.Select(stage => stage.Operator), terminal.Kind);
+    }
+
+    // From the link that reads a sequence as one of a wider element on, a chain holds Where and Select alone.
+    private static FoldResult WiderRead(RootKind root, List<Stage> links, Terminal terminal)
+    {
+        var state = Start(root);
+        var wider = false;
+        var plain = root is RootKind.Array or RootKind.List;
+        for (var index = 0; index < links.Count; index++)
+        {
+            wider |= links[index].Viewed;
+            var held = !wider || (plain && links[index].ArgumentKind == ArgumentKind.Delegate);
+            if (!held || state.Edge(LinkStep.Of(links[index])) is not { } edge)
+            {
+                return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index);
+            }
+
+            state = edge.Next;
+        }
+
+        return plain && links.Count > 0 && PlanFold.Read(state, terminal) is { } read
+            ? FoldResult.Accept(read)
+            : FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, links.Count);
     }
 
     public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
@@ -200,8 +247,13 @@ public static class UnitTable
             ? [state.Next(op), state.Edge(new LinkStep(op, true))?.Next]
             : [state.Next(op)];
 
-    private static int? FirstLinkPast(RootKind root, IReadOnlyList<OperatorKind> operators)
+    private static int? FirstLinkPast(RootKind root, List<OperatorKind> operators)
     {
+        if (operators.Count > LongChain && !operators.Contains(OperatorKind.TakeRange))
+        {
+            return SkipTree.FirstLinkPast(root, [.. operators.Select(op => new LinkStep(op))], DeadSkipBound);
+        }
+
         List<(IReadOnlyList<LinkStep> Steps, UnitState State, int Bodies)> plans = [([], Start(root), 1)];
         for (var link = 0; link < operators.Count; link++)
         {
@@ -216,7 +268,7 @@ public static class UnitTable
         var trees = plans.Select(plan => (Tree: SkipTree.Of(root, plan.Steps), plan.Bodies)).ToList();
         return trees.Select(plan => plan.Tree.FirstLinkPast(DeadSkipBound)).Min()
             ?? (trees.Sum(plan => plan.Tree.Leaves * plan.Bodies) > BodyBound
-                ? operators.ToList().LastIndexOf(OperatorKind.TakeRange)
+                ? operators.LastIndexOf(OperatorKind.TakeRange)
                 : (int?)null);
     }
 

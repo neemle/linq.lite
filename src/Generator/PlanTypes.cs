@@ -38,7 +38,7 @@ internal sealed class PlanTypes(Compilation compilation, ITypeSymbol root)
         return [.. open, .. carried];
     }
 
-    public bool AreBound() => TypeSupport.AreBound(_types);
+    public bool AreBound() => TypeSupport.AreBound(_types, compilation);
 
     // Whether the generated file names these types as they are, without one of its type parameters.
     public bool AreNamed(IReadOnlyList<ITypeSymbol> types) =>

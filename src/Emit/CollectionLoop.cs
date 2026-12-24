@@ -76,7 +76,7 @@ internal static class CollectionLoop
         var type = shape.Plan.Collection!.Type(shape.ElementText(0));
         var view = Cs.Id(View);
         CsStatement[] stop = left is null ? [] : [Cs.If(Cs.Unary(CsOperator.Not, left), Cs.Body(Cs.Break()))];
-        var walked = Cs.ForEach(shape.Element(0), FusedLoop.Item, view, Cs.Body([.. stop, .. body]));
+        var walked = TypeSpelling.ForEach(shape.Element(0), FusedLoop.Item, view, Cs.Body([.. stop, .. body]));
         var held = Cs.Unary(CsOperator.Not, view.Member(shape.Plan.Collection.Size));
         return
         [

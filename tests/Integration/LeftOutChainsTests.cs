@@ -14,6 +14,10 @@ public sealed class LeftOutChainsTests
         RefusalReason.LocationNotInterceptable,
     ];
 
+    // The front end writes no type text that the emitter cannot read, so no program is refused for one.
+    private static readonly RefusalReason[] OfAPlanAlone =
+        [RefusalReason.RootElementNotSupported, RefusalReason.TypeTextNotSupported];
+
     [Fact]
     public void EveryLeftOutChainIsReportedRefusedWithItsReasonAndBehavesAsSystemLinq()
     {
@@ -65,7 +69,7 @@ public sealed class LeftOutChainsTests
     {
         var reasons = LeftOutChains.All.Select(entry => entry.Reason);
 
-        Assert.Empty(Enum.GetValues<RefusalReason>().Except(OfTheProject).Except(reasons));
+        Assert.Empty(Enum.GetValues<RefusalReason>().Except(OfTheProject).Except(OfAPlanAlone).Except(reasons));
     }
 
     private static bool IsRefused(LeftOutChain entry, IEnumerable<ReportItem> chains) =>

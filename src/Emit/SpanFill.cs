@@ -86,6 +86,6 @@ internal static class SpanFill
     {
         var more = Cs.Binary(CsOperator.LessThan, Cs.Id(counter), Cs.Id(Span).Member("Length"));
         return Cs.For(
-            Cs.ForVar(counter, Cs.Literal(0)), more, new Values<CsExpression>(steps), Cs.Body([.. body]));
+            NodeFactory.Counter(counter, Cs.Literal(0)), more, new Values<CsExpression>(steps), Cs.Body([.. body]));
     }
 }

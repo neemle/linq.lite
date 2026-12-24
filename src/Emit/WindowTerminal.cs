@@ -55,7 +55,7 @@ internal static class WindowTerminal
             return [.. use(Element(index))];
         }
 
-        var body = new List<CsStatement> { Cs.Var(FusedLoop.Item, Element(index)) };
+        var body = new List<CsStatement> { Cs.Local(shape.Element(0), FusedLoop.Item, Element(index)) };
         var value = FusedLoop.Between(shape, 0..shape.Stages, FusedLoop.Item, discardLast, body);
         return [.. body, .. use(Cs.Id(value))];
     }
@@ -75,8 +75,8 @@ internal static class WindowTerminal
         var min = Cs.Id(WindowBounds.Min);
         var held = Arithmetic.Sum(Arithmetic.Difference(LastIndex(size), min), Cs.Literal(1));
         var none = Cs.Binary(CsOperator.LessThanOrEqual, size, min);
-        yield return Cs.Var(Size, Length(shape));
-        yield return Cs.Var(Count, NodeFactory.Conditional(none, Cs.Literal(0), held));
+        yield return NodeFactory.Int(Size, Length(shape));
+        yield return NodeFactory.Int(Count, NodeFactory.Conditional(none, Cs.Literal(0), held));
     }
 
     public static CsExpression Element(CsExpression index) => NodeFactory.Index(Cs.Id(ChainShape.ItemsName), index);
@@ -110,7 +110,7 @@ internal static class WindowTerminal
     private static IEnumerable<CsStatement> Last(ChainShape shape, TerminalExit exit)
     {
         var size = Cs.Id(Size);
-        yield return Cs.Var(Size, End(Length(shape)));
+        yield return NodeFactory.Int(Size, End(Length(shape)));
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThanOrEqual, size, Cs.Id(WindowBounds.Min)),
             Cs.Body(Mapped(shape, Smaller(size, Cs.Id(WindowBounds.Max)), false, exit.Answer)));
@@ -208,7 +208,7 @@ internal static class WindowTerminal
         var min = Cs.Id(WindowBounds.Min);
         var width = Arithmetic.Sum(Arithmetic.Difference(LastIndex(size), min), Cs.Literal(1));
         var none = Cs.Binary(CsOperator.LessThanOrEqual, size, min);
-        yield return Cs.Var("held", Length(shape));
+        yield return NodeFactory.Int("held", Length(shape));
         var within = Within(position, NodeFactory.Conditional(none, Cs.Literal(0), width));
         yield return Cs.If(Cs.Unary(CsOperator.Not, within), Cs.Body(OutOfRange()));
     }
