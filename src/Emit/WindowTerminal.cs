@@ -52,7 +52,7 @@ internal static class WindowTerminal
             return use(Element(index)) is { } direct ? [direct] : [];
         }
 
-        var body = new List<CsStatement> { Cs.Var(FusedLoop.Item, Element(index)) };
+        var body = new List<CsStatement> { Cs.Local(shape.Element(0), FusedLoop.Item, Element(index)) };
         var value = FusedLoop.Between(shape, 0..shape.Stages, FusedLoop.Item, discardLast, body);
         if (use(Cs.Id(value)) is { } used)
         {
@@ -74,8 +74,8 @@ internal static class WindowTerminal
         var held = Cs.Binary(
             CsOperator.Add, Cs.Binary(CsOperator.Subtract, LastIndex(size), min), Cs.Literal(1));
         var none = Cs.Binary(CsOperator.LessThanOrEqual, size, min);
-        yield return Cs.Var(Size, Length(shape));
-        yield return Cs.Var(Count, NodeFactory.Conditional(none, Cs.Literal(0), held));
+        yield return NodeFactory.Int(Size, Length(shape));
+        yield return NodeFactory.Int(Count, NodeFactory.Conditional(none, Cs.Literal(0), held));
     }
 
     public static CsExpression Element(CsExpression index) => NodeFactory.Index(Cs.Id(ChainShape.ItemsName), index);
@@ -110,7 +110,7 @@ internal static class WindowTerminal
     private static IEnumerable<CsStatement> Last(ChainShape shape)
     {
         var size = Cs.Id(Size);
-        yield return Cs.Var(Size, End(Length(shape)));
+        yield return NodeFactory.Int(Size, End(Length(shape)));
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThanOrEqual, size, Cs.Id(WindowBounds.Min)),
             Cs.Body(Mapped(shape, Smaller(size, Cs.Id(WindowBounds.Max)), false, Cs.Return)));
@@ -182,14 +182,14 @@ internal static class WindowTerminal
 
         var position = Cs.Id(Position);
         List<CsStatement> body = shape.Plan.Root == RootKind.List ? [.. Indexed(shape, position)] : [];
-        body.Add(Cs.Var(FusedLoop.Item, Element(Offset(position))));
+        body.Add(Cs.Local(shape.Element(0), FusedLoop.Item, Element(Offset(position))));
         var item = Cs.Id(FusedLoop.Item);
         var accepted = Cs.Id(shape.Plan.Terminal.Arguments[0].Name).Call(item);
         body.Add(Cs.If(accepted, Cs.Body(Cs.Return(item))));
         var start = Cs.Binary(CsOperator.Subtract, Cs.Id(Count), Cs.Literal(1));
         var more = Cs.Binary(CsOperator.GreaterThanOrEqual, position, Cs.Literal(0));
         var step = new Values<CsExpression>([Cs.PostDecrement(position)]);
-        yield return Cs.For(Cs.ForVar(Position, start), more, step, Cs.Body([.. body]));
+        yield return Cs.For(NodeFactory.Counter(Position, start), more, step, Cs.Body([.. body]));
         foreach (var statement in TerminalExit.MissingAnswer(shape))
         {
             yield return statement;
@@ -207,7 +207,7 @@ internal static class WindowTerminal
         var min = Cs.Id(WindowBounds.Min);
         var width = Cs.Binary(CsOperator.Add, Cs.Binary(CsOperator.Subtract, LastIndex(size), min), Cs.Literal(1));
         var none = Cs.Binary(CsOperator.LessThanOrEqual, size, min);
-        yield return Cs.Var("held", Length(shape));
+        yield return NodeFactory.Int("held", Length(shape));
         var within = Within(position, NodeFactory.Conditional(none, Cs.Literal(0), width));
         yield return Cs.If(Cs.Unary(CsOperator.Not, within), Cs.Body(OutOfRange()));
     }

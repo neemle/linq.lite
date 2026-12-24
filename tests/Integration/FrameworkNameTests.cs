@@ -10,6 +10,7 @@ public sealed class FrameworkNameTests
 {
     private static readonly string[] Chains =
     [
+        "STSTSK", "WWWWWW", "WTSTSK",
         .. EmitterPlans.Chains, "", "K", "SK", "KW", "KWS", "SKW", "SKWS", "KK", "A", "P",
         "T", "ST", "KT", "WK", "WT", "SWK", "SWT", "WWK", "WWT", "WWSK", "WWST", "KWK", "KWT",
     ];
@@ -37,6 +38,18 @@ public sealed class FrameworkNameTests
         Assert.True(open.Count == 0, "open to a consumer: " + string.Join("\n", open));
     }
 
+    [Fact]
+    public void NoGeneratedDocumentDeclaresAnImplicitlyTypedLocal()
+    {
+        var documents = Documents().Concat(TupleDocuments()).ToList();
+
+        Assert.NotEmpty(documents);
+        Assert.All(documents, document => Assert.DoesNotContain(Names(document), name => name.IsVar));
+    }
+
+    private static IEnumerable<IdentifierNameSyntax> Names(string document) =>
+        Harness.Parse(document).GetRoot().DescendantNodes().OfType<IdentifierNameSyntax>();
+
     // Every other way a name of the consumer's could be bound: an unqualified name, an attribute, a namespace on the
     // way to a type, and an extension method, which any namespace in scope could supply.
     private static IEnumerable<string> Open(SemanticModel model)
@@ -53,7 +66,8 @@ public sealed class FrameworkNameTests
         // An import is guarded when the names written without a namespace are looked for in it.
         var imports = nodes.OfType<UsingDirectiveSyntax>().Where(import => import.Alias is null)
             .Select(import => import.Name!.ToString().Replace("global::", string.Empty, StringComparison.Ordinal))
-            .Where(imported => !FrameworkNames.Rivals.Contains(imported + ".var"))
+            .Where(imported => !FrameworkNames.Rivals.Any(name =>
+                name.StartsWith(imported + ".", StringComparison.Ordinal)))
             .Select(imported => "import " + imported);
 
         return names.Concat(attributes).Concat(imports);
@@ -71,7 +85,7 @@ public sealed class FrameworkNameTests
         };
 
     private static bool Unlisted(SimpleNameSyntax name, INamedTypeSymbol type) =>
-        !Own(type) && Unqualified(name) && !name.IsVar && !FrameworkNames.Unqualified.Contains(type.MetadataName);
+        !Own(type) && Unqualified(name) && !FrameworkNames.Unqualified.Contains(type.MetadataName);
 
     private static bool Own(ISymbol symbol) => symbol.Locations.Any(location => location.IsInSource);
 

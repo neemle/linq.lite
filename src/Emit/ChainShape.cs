@@ -18,6 +18,8 @@ internal sealed class ChainShape
 
     private CsExpression? _siteSlot;
 
+    private bool? _walksSpan;
+
     public ChainShape(ChainPlan plan, PlanFold fold)
     {
         Plan = plan;
@@ -66,7 +68,16 @@ internal sealed class ChainShape
         return copy;
     }
 
-    public ChainShape Source() => Without(Groups[^1].Links);
+    public ChainShape Source()
+    {
+        var source = Without(Groups[^1].Links);
+        source._walksSpan = WalksSpan;
+        return source;
+    }
+
+    public bool WalksSpan => _walksSpan ?? (IteratesSpan && !WalksWindow);
+
+    public CsType Walked => WalksSpan ? ListBuilderNames.SpanOf(Element(0)) : Items;
 
     internal PartitionGroup GroupOf(int stage) => Groups.First(group => group.Links.Contains(stage));
 

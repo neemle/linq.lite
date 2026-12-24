@@ -111,8 +111,8 @@ public static class SlotStripes
             .Attribute(SiteBuilder.Impl("AggressiveInlining"))
             .Body(
                 Cs.If(flag, Cs.Body(Widened(wide))),
-                Cs.Var("id", ThreadId()),
-                Cs.Var("owner", owner),
+                NodeFactory.Int("id", ThreadId()),
+                NodeFactory.Int("owner", owner),
                 Cs.If(Cs.Binary(CsOperator.NotEqual, Cs.Id("owner"), Cs.Id("id")), other),
                 Cs.Return(NodeFactory.RefValue(free))).End();
     }

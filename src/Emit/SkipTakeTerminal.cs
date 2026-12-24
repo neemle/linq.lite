@@ -79,7 +79,7 @@ internal static class SkipTakeTerminal
         CsExpression position,
         TerminalExit exit)
     {
-        var target = Cs.Var(Target, NodeFactory.Cast(Cs.Type("int"), position));
+        var target = NodeFactory.Int(Target, NodeFactory.Cast(Cs.Type("int"), position));
         var scan = ElementAtTerminal.Scan(shape.Source(), Cs.Id(Target), exit.Answer);
         yield return Cs.If(guard, Cs.Body([target, .. scan]));
         foreach (var statement in exit.Missing)

@@ -84,6 +84,6 @@ internal static class MappedWindow
         var body = WindowTerminal.Mapped(shape, WindowTerminal.Offset(position), discardLast, use);
         var more = Cs.Binary(CsOperator.LessThan, position, Cs.Id(Counted));
         var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
-        return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body(body));
+        return Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, Cs.Body(body));
     }
 }

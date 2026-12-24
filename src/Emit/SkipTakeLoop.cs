@@ -52,13 +52,14 @@ internal static class SkipTakeLoop
         var lower = Cs.Id(group.Named(SkipTakeBounds.Lower));
         if (Holds(shape, group, OperatorKind.Skip))
         {
-            yield return Cs.Var(group.Named(Pending), Clamped(lower));
+            yield return NodeFactory.Int(group.Named(Pending), Clamped(lower));
         }
 
         if (Holds(shape, group, OperatorKind.Take))
         {
             var width = Cs.Binary(CsOperator.Subtract, Cs.Id(group.Named(SkipTakeBounds.Upper)), lower);
-            yield return Cs.Var(group.Named(Remaining), Clamped(Cs.Binary(CsOperator.Add, width, Cs.Literal(1))));
+            var taken = Cs.Binary(CsOperator.Add, width, Cs.Literal(1));
+            yield return NodeFactory.Int(group.Named(Remaining), Clamped(taken));
         }
     }
 
@@ -73,7 +74,7 @@ internal static class SkipTakeLoop
         var inside = Cs.Binary(CsOperator.LessThan, position, items.Member("Length"));
         var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
         var more = Cs.Binary(CsOperator.AndAlso, left, inside);
-        return [Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body]))];
+        return [Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body]))];
     }
 
     private static CsStatement Read(ChainShape shape, CsExpression element) =>

@@ -40,7 +40,7 @@ internal static class CarrierRelease
         for (var level = shape.Level - 1; level >= 1; level--)
         {
             var previous = NodeFactory.NullForgiving(Holder(shape, chain, level + 1, name).Member(StepClass.Previous));
-            yield return Cs.Var(name + level, previous);
+            yield return Cs.Local(shape.Objects[level - 1].Carrier, name + level, previous);
         }
     }
 

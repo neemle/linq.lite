@@ -52,11 +52,11 @@ internal static class WindowBounds
         Func<int, CsExpression> held,
         CsExpression length)
     {
-        yield return Cs.Var(Min, Cs.Literal(0));
-        yield return Cs.Var(Max, Cs.Literal(int.MaxValue));
+        yield return NodeFactory.Int(Min, Cs.Literal(0));
+        yield return NodeFactory.Int(Max, Cs.Literal(int.MaxValue));
         if (Measured(shape))
         {
-            yield return Cs.Var(Bare, Cs.Literal(true));
+            yield return Cs.Local(Cs.Type("bool"), Bare, Cs.Literal(true));
         }
 
         foreach (var link in links)
@@ -149,7 +149,7 @@ internal static class WindowBounds
             [
                 Cs.If(Nothing(), Cs.Body(Cs.Return(Cs.Literal(true)))),
                 .. Cutting(measured, false),
-                Cs.Var(First, NodeFactory.Unchecked(sum)),
+                NodeFactory.Int(First, NodeFactory.Unchecked(sum)),
                 Cs.If(past, Cs.Body(Cs.Return(Cs.Literal(false)))),
                 Cs.Statement(Cs.Assign(Cs.Id(Min), first)),
                 Cs.Return(Cs.Literal(true)),
@@ -200,7 +200,7 @@ internal static class WindowBounds
             [
                 Cs.If(Nothing(), Cs.Body(Cs.Return(Cs.Literal(false)))),
                 .. Cutting(measured, true),
-                Cs.Var(Last, NodeFactory.Unchecked(sum)),
+                NodeFactory.Int(Last, NodeFactory.Unchecked(sum)),
                 Cs.If(inside, Cs.Body(Cs.Statement(Cs.Assign(Cs.Id(Max), last)))),
                 Cs.Return(Cs.Literal(true)),
             ])

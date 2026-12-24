@@ -54,6 +54,14 @@ internal static class NodeFactory
     public static CsExpression TypeOf(CsType type) =>
         new(ExpressionKind.TypeOf, string.Empty, new Values<CsExpression>([])) { Type = type };
 
+    public static CsStatement Int(string name, CsExpression value) => Cs.Local(Cs.Type("int"), name, value);
+
+    public static CsForInitializer Counter(string name, CsExpression start) =>
+        Cs.ForDeclaration(Cs.Type("int"), Cs.Variable(name, start));
+
+    public static CsType Enumerator(CsType walked) =>
+        new("Enumerator") { Form = TypeForm.Nested, Element = walked };
+
     public static CsExpression Default() =>
         new(ExpressionKind.Default, string.Empty, new Values<CsExpression>([]));
 

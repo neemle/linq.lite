@@ -170,7 +170,7 @@ internal static class Failures
         var shifted = Cs.Binary(CsOperator.Multiply, major, Cs.Literal(10));
         var digit = Cs.Binary(CsOperator.Subtract, NodeFactory.Index(description, at), Cs.Literal('0'));
         var next = Cs.Body(Cs.Statement(Cs.Assign(major, Cs.Binary(CsOperator.Add, shifted, digit))));
-        yield return Cs.For(Cs.ForVar(At, start), OnADigit(description, at), step, next);
+        yield return Cs.For(NodeFactory.Counter(At, start), OnADigit(description, at), step, next);
     }
 
     private static CsExpression OnADigit(CsExpression description, CsExpression at)

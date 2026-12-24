@@ -45,7 +45,8 @@ internal static class InterfaceCall
             return [Cs.Return(call)];
         }
 
-        return [Cs.Var(Result, call), Cs.Return(Finished(shape, declared))];
+        var result = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        return [Cs.Local(result, Result, call), Cs.Return(Finished(shape, declared))];
     }
 
     private static CsExpression Finished(ChainShape shape, Terminal declared)

@@ -47,7 +47,7 @@ internal static class WindowCopy
         CsStatement[] filled =
         [
             Cs.Statement(ToListNames.Marshal("SetCount").Call(list, count)),
-            Cs.Var(Span, ToListNames.Marshal("AsSpan").Call(list)),
+            Cs.Local(ToListNames.SpanOver(type), Span, ToListNames.Marshal("AsSpan").Call(list)),
             .. Into(shape, Cs.Id(Span)),
         ];
         yield return Cs.If(Cs.Binary(CsOperator.NotEqual, count, Cs.Literal(0)), Cs.Body(filled));
@@ -96,7 +96,7 @@ internal static class WindowCopy
         var position = Cs.Id(Position);
         var more = Cs.Binary(CsOperator.LessThan, position, Cs.Id(Count));
         var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
-        return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body(body));
+        return Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, Cs.Body(body));
     }
 
     public static CsExpression Exact(ChainShape shape, CsOperator comparison = CsOperator.Equal) => Cs.Binary(

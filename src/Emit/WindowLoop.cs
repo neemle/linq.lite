@@ -21,7 +21,7 @@ internal static class WindowLoop
         var more = Cs.Binary(CsOperator.LessThanOrEqual, position, Cs.Id(Last));
         return
         [
-            Cs.Var(Last, end),
+            NodeFactory.Int(Last, end),
             Loop(Cs.Id(WindowBounds.Min), Limited(limit, more), [Read(shape, position), .. body]),
         ];
     }
@@ -49,7 +49,7 @@ internal static class WindowLoop
     private static CsStatement Loop(CsExpression start, CsExpression more, CsStatement[] body)
     {
         var step = new Values<CsExpression>([Cs.PostIncrement(Cs.Id(Position))]);
-        return Cs.For(Cs.ForVar(Position, start), more, step, Cs.Body(body));
+        return Cs.For(NodeFactory.Counter(Position, start), more, step, Cs.Body(body));
     }
 
     private static CsStatement Read(ChainShape shape, CsExpression index) =>

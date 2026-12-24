@@ -43,8 +43,8 @@ internal static class ListBuilderMembers
         return type.Method(Cs.Type("void"), "Add").Public().Attribute(ListBuilderNames.Inlining("AggressiveInlining"))
             .Parameter(item, Item, null, null)
             .Body(
-                Cs.Var("current", ListBuilderNames.This(ListBuilderNames.Current)),
-                Cs.Var("used", ListBuilderNames.This(ListBuilderNames.Used)),
+                Cs.Local(ListBuilderNames.SpanOf(item), "current", ListBuilderNames.This(ListBuilderNames.Current)),
+                NodeFactory.Int("used", ListBuilderNames.This(ListBuilderNames.Used)),
                 Cs.If(Cs.Binary(CsOperator.LessThan, used, current.Member("Length")), store),
                 Cs.Statement(Cs.Id("Grow").Call(Cs.Id(Item))))
             .End();
@@ -67,8 +67,8 @@ internal static class ListBuilderMembers
         return type.Method(Cs.Type("void"), "Grow").Private().Attribute(ListBuilderNames.Inlining("NoInlining"))
             .Parameter(item, Item, null, null)
             .Body(
-                Cs.Var("length", ListBuilderNames.This(ListBuilderNames.Current).Member("Length")),
-                Cs.Var(Segment, ListBuilderNames.Pool.Member("Rent").Call(size)),
+                NodeFactory.Int("length", ListBuilderNames.This(ListBuilderNames.Current).Member("Length")),
+                Cs.Local(Cs.Array(item, 1), Segment, ListBuilderNames.Pool.Member("Rent").Call(size)),
                 Cs.Statement(Cs.Assign(stored, segment)),
                 Cs.Statement(Cs.Assign(count, Cs.Binary(CsOperator.Add, count, Cs.Literal(1)))),
                 Cs.Statement(Cs.Assign(
@@ -86,8 +86,8 @@ internal static class ListBuilderMembers
         var list = Cs.Id("list");
         return type.Method(listType, "ToList").Public()
             .Body(
-                Cs.Var("count", Total()),
-                Cs.Var("list", NodeFactory.New(listType, Cs.Id("count"))),
+                NodeFactory.Int("count", Total()),
+                Cs.Local(listType, "list", NodeFactory.New(listType, Cs.Id("count"))),
                 Cs.Statement(ToListNames.Marshal("SetCount").Call(list, Cs.Id("count"))),
                 Cs.Statement(Cs.Id("CopyTo").Call(ToListNames.Marshal("AsSpan").Call(list))),
                 Cs.Return(list))
@@ -102,9 +102,9 @@ internal static class ListBuilderMembers
         var allocate = NodeFactory.Generic("global::System.GC", "AllocateUninitializedArray", item);
         return type.Method(Cs.Array(item, 1), "ToArray").Public()
             .Body(
-                Cs.Var("count", Total()),
+                NodeFactory.Int("count", Total()),
                 Cs.If(Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)), Cs.Body(Cs.Return(empty.Call()))),
-                Cs.Var("array", allocate.Call(count)),
+                Cs.Local(Cs.Array(item, 1), "array", allocate.Call(count)),
                 Cs.Statement(Cs.Id("CopyTo").Call(array)),
                 Cs.Return(array))
             .End();
@@ -137,17 +137,17 @@ internal static class ListBuilderMembers
             segment.Member("Length"),
             ListBuilderNames.This(ListBuilderNames.Used));
         var body = Cs.Body(
-            Cs.Var(Segment, NodeFactory.Index(Cs.Id(Segments), index)),
+            Cs.Local(Cs.Array(item, 1), Segment, NodeFactory.Index(Cs.Id(Segments), index)),
             Cs.Statement(ListBuilderNames.System("Array").Member("Clear").Call(segment, Cs.Literal(0), cleared)),
             Cs.Statement(ListBuilderNames.Pool.Member("Return").Call(segment, Cs.Literal(false))));
         var loop = Cs.For(
-            Cs.ForVar(Index, Cs.Literal(0)),
+            NodeFactory.Counter(Index, Cs.Literal(0)),
             Cs.Binary(CsOperator.LessThan, index, count),
             new Values<CsExpression>([Cs.PostIncrement(index)]),
             body);
         return type.Method(Cs.Type("void"), "Dispose").Public()
             .Body(
-                Cs.Var(Segments, NodeFactory.Cast(SegmentSpan(item), ListBuilderNames.This(ListBuilderNames.Held))),
+                Cs.Local(SegmentSpan(item), Segments, NodeFactory.Cast(SegmentSpan(item), ListBuilderNames.This(ListBuilderNames.Held))),
                 loop)
             .End();
     }
@@ -170,15 +170,16 @@ internal static class ListBuilderMembers
             Cs.Literal(1));
         yield return Cs.Statement(first.Member("CopyTo").Call(destination));
         yield return Cs.Statement(Cs.Assign(destination, destination.Member("Slice").Call(first.Member("Length"))));
-        yield return Cs.Var(
+        yield return Cs.Local(
+            SegmentSpan(item),
             Segments,
             NodeFactory.Cast(SegmentSpan(item), ListBuilderNames.This(ListBuilderNames.Held)));
         yield return Cs.For(
-            Cs.ForVar(Index, Cs.Literal(0)),
+            NodeFactory.Counter(Index, Cs.Literal(0)),
             Cs.Binary(CsOperator.LessThan, index, bound),
             new Values<CsExpression>([Cs.PostIncrement(index)]),
             Cs.Body(
-                Cs.Var(Segment, NodeFactory.Index(segments, index)),
+                Cs.Local(Cs.Array(item, 1), Segment, NodeFactory.Index(segments, index)),
                 Cs.Statement(Whole(item, segment).Member("CopyTo").Call(destination)),
                 Cs.Statement(Cs.Assign(destination, destination.Member("Slice").Call(segment.Member("Length"))))));
     }

@@ -25,7 +25,7 @@ internal static class CarrierBounds
     {
         if (Measures(owner, group))
         {
-            yield return Cs.Var(Length, Below(chain).Member(Measure).Call());
+            yield return NodeFactory.Int(Length, Below(chain).Member(Measure).Call());
         }
 
         foreach (var statement in Started(owner, group))

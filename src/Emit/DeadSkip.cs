@@ -63,7 +63,8 @@ internal static class DeadSkip
     }
 
     private static CsStatement Items(ChainShape shape, CsExpression source) =>
-        shape.IteratesSpan && !shape.WalksWindow
-            ? Cs.Var(ChainShape.ItemsName, ToListNames.Marshal("AsSpan").Call(source))
-            : Cs.Local(shape.Items, ChainShape.ItemsName, source);
+        Cs.Local(
+            shape.Walked,
+            ChainShape.ItemsName,
+            shape.WalksSpan ? ToListNames.Marshal("AsSpan").Call(source) : source);
 }

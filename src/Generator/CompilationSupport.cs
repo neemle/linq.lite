@@ -8,8 +8,6 @@ namespace LinqLite.Generator;
 
 internal static class CompilationSupport
 {
-    private const string Var = "var";
-
     private static readonly string[] Parts = Emitter.GeneratedNamespace.Split('.');
 
     public static RefusalReason? Refusal(SemanticModel model, SyntaxNode site, ChainPlan plan)
@@ -21,15 +19,10 @@ internal static class CompilationSupport
             return RefusalReason.LanguageVersionNotSupported;
         }
 
-        return TakesVar(model, site.SpanStart) || TakesNamespace(model, site.SpanStart)
-            || FrameworkNameGuard.Taken(model.Compilation)
+        return TakesNamespace(model, site.SpanStart) || FrameworkNameGuard.Taken(model.Compilation)
             ? RefusalReason.ReservedNameTaken
             : null;
     }
-
-    private static bool TakesVar(SemanticModel model, int position) =>
-        model.LookupNamespacesAndTypes(position, name: Var).Any(found => found is not INamedTypeSymbol { Arity: > 0 })
-        || Scopes(model.Compilation).Any(scope => scope.GetTypeMembers(Var, 0).Length > 0);
 
     private static bool TakesNamespace(SemanticModel model, int position) =>
         model.LookupNamespacesAndTypes(position, name: Parts[0]).OfType<IAliasSymbol>().Any()

@@ -83,13 +83,14 @@ internal static class FusedLoop
 
     public static CsStatement[] ByEnumerator(ChainShape shape, CsExpression? left, List<CsStatement> body)
     {
+        var items = Cs.Id(ChainShape.ItemsName);
         var enumerator = Cs.Id(Enumerator);
         var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
         var next = enumerator.Member("MoveNext").Call();
         var more = left is null ? next : Cs.Binary(CsOperator.AndAlso, left, next);
         return
         [
-            Cs.Var(Enumerator, Cs.Id(ChainShape.ItemsName).Member("GetEnumerator").Call()),
+            Cs.Local(NodeFactory.Enumerator(shape.Walked), Enumerator, items.Member("GetEnumerator").Call()),
             Cs.While(more, Cs.Body([read, .. body])),
         ];
     }
@@ -115,8 +116,8 @@ internal static class FusedLoop
         var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
         return
         [
-            Cs.Var(Size, items.Member(shape.LengthMember)),
-            Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body])),
+            NodeFactory.Int(Size, items.Member(shape.LengthMember)),
+            Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body])),
         ];
     }
 }

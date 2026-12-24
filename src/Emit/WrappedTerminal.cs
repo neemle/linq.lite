@@ -23,16 +23,16 @@ internal static class WrappedTerminal
         var list = Cs.Id(shape.Accumulator);
         var whole = Cs.Id(Whole);
         var segments = Segment.Of(shape.Plan);
-        yield return Cs.Var(Size, Length(shape));
+        yield return NodeFactory.Int(Size, Length(shape));
         foreach (var link in Operands(shape, segments))
         {
-            yield return Cs.Var(Size + link, OperandLength(shape, link));
+            yield return NodeFactory.Int(Size + link, OperandLength(shape, link));
         }
 
-        yield return Cs.Var(Whole, Total(shape, Cs.Id(Size), link => Cs.Id(Size + link)));
+        yield return NodeFactory.Int(Whole, Total(shape, Cs.Id(Size), link => Cs.Id(Size + link)));
         yield return Cs.Local(type, shape.Accumulator, NodeFactory.New(type, whole));
         yield return Cs.Statement(ToListNames.Marshal("SetCount").Call(list, whole));
-        yield return Cs.Var(Span, ToListNames.Marshal("AsSpan").Call(list));
+        yield return Cs.Local(ToListNames.SpanOver(type), Span, ToListNames.Marshal("AsSpan").Call(list));
         foreach (var statement in Sources(shape, segments).Concat(Filled(shape, segments)))
         {
             yield return statement;
