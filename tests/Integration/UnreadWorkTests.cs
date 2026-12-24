@@ -105,7 +105,8 @@ public sealed class UnreadWorkTests
         var select = "select" + chain.IndexOf('S');
 
         Assert.DoesNotContain("value" + chain.IndexOf('S') + " = ", text, StringComparison.Ordinal);
-        Assert.Contains(select + "(item);", text, StringComparison.Ordinal);
+        // The selector is a statement of its own; an element read once is read in its argument.
+        Assert.Matches(@"(?m)^\s*" + select + @"\([^=;]*\);", text);
     }
 
     [Theory]

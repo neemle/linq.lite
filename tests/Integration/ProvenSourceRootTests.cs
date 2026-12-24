@@ -10,7 +10,8 @@ public sealed class ProvenSourceRootTests
 
     private const string Data =
         "var a = new[] { 1, 2, 3 }; var l = new List<int> { 1, 2, 3 }; IEnumerable<int> e = a; IList<int> i = a;\n"
-        + "int[] noArray = null!; List<int> noList = null!; string[] texts = { \"a\" };\n";
+        + "int[] noArray = a.Length < 0 ? a : null!; List<int> noList = a.Length < 0 ? l : null!;\n"
+        + "string[] texts = { \"a\" };\n";
 
     public static TheoryData<string> Proven =>
     [

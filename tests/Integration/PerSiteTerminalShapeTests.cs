@@ -204,7 +204,7 @@ public sealed class PerSiteTerminalShapeTests
                     source{{chain}}.{{kind}}();
             }
             """;
-        var generated = Harness.Run(program);
+        var generated = Harness.Run(program, OptimizationLevel.Release);
 
         Assert.Empty(generated.Diagnostics);
         Assert.Null(generated.Failure);

@@ -166,7 +166,13 @@ internal sealed class ChainShape
     public bool Ranged => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range);
 
     public bool AsWritten => _asWritten ??= Compact || Ranged || OverGenerated || SkipTakeTerminal.MayNest(this)
-        || (HasCounts && CountsApart);
+        || (HasCounts && CountsApart) || CountsAreSmaller;
+
+    // Beside the source and two lambdas, two int counts fit 48 bytes of carrier and bounds in long do not.
+    private bool CountsAreSmaller => !Stepped && Upstream is null && Plan.Stages.Length == 4
+        && Plan.Stages.Count(stage => stage.Operator is OperatorKind.Where or OperatorKind.Select) == 2
+        && Plan.Stages.Count(PartitionGroup.Partitions) == 2
+        && PartitionGroup.Of(Plan).Any(group => !group.Window);
 
     private bool CountsApart => Plan.Collection is not null
         || (!Stepped && (AsksParts || SizeOptimised.Terminal is not null));

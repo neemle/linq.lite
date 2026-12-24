@@ -18,8 +18,9 @@ public sealed class FarStripeAllocationTests
 
         int[] items = [1, 2, 3, 4, 5, 6, 7, 8];
         Func<int, bool> p = static x => x % 3 != 0;
+        Func<Func<int, bool>, Func<int, bool>> go = static q => q;
         var right = true;
-        for (var n = 0; n < 200; n++) right &= Sites.Held(items, p) == 6;
+        for (var n = 0; n < 200; n++) right &= Sites.Held(items, p, go) == 6;
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         right &= Sites.Other(items, p) == 6;
@@ -29,18 +30,18 @@ public sealed class FarStripeAllocationTests
         using (var release = new ManualResetEventSlim())
         {
             var held = 0;
-            var holder = new Thread(() => held = Sites.Held(items, x =>
+            var holder = new Thread(() => held = Sites.Held(items, p, q =>
             {
                 inside.Set();
                 release.Wait();
-                return x % 3 != 0;
+                return q;
             }));
             holder.Start();
             inside.Wait();
-            right &= Sites.Held(items, p) == 6;
+            right &= Sites.Held(items, p, go) == 6;
             release.Set();
             holder.Join();
-            right &= held == 6 && Sites.Held(items, p) == 6;
+            right &= held == 6 && Sites.Held(items, p, go) == 6;
         }
 
         for (var n = 0; n < 16; n++)
@@ -52,7 +53,7 @@ public sealed class FarStripeAllocationTests
                 {
                     if (call == 3) GC.Collect(2, GCCollectionMode.Forced, true, true);
                     var start = GC.GetAllocatedBytesForCurrentThread();
-                    var got = Sites.Held(items, p);
+                    var got = Sites.Held(items, p, go);
                     bytes[call] = GC.GetAllocatedBytesForCurrentThread() - start;
                     right &= got == 6;
                 }
@@ -85,7 +86,9 @@ public sealed class FarStripeAllocationTests
 
         static class Sites
         {
-            public static int Held(int[] a, Func<int, bool> p) => a.Where(p).Count();
+            // The carrier is out from the first link to the terminal, and its argument is read in between.
+            public static int Held(int[] a, Func<int, bool> p, Func<Func<int, bool>, Func<int, bool>> hold) =>
+                a.Where(p).Count(hold(p));
 
             public static int Other(int[] a, Func<int, bool> p) => a.Where(p).Any() ? 6 : 0;
         }

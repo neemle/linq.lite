@@ -3,7 +3,7 @@ using System.Text;
 
 namespace LinqLite.Integration.Tests;
 
-// The consumer program of ThrowComparison: each row in fresh processes, at every catch depth.
+// The consumer program of ThrowComparison: each row in fresh processes, at every catch depth; the driver has no LINQ.
 internal static class ThrowProgram
 {
     public const int Depths = 33;
@@ -126,8 +126,14 @@ internal static class ThrowProgram
             private static string Row(int row)
             {
                 var text = Started(row, "sweep");
-                var linq = Enumerable.Range(0, LinqTakes).Select(_ => Started(row, "linq")).ToArray();
-                var bound = linq.Min(Bytes);
+                var linq = new string[LinqTakes];
+                var bound = long.MaxValue;
+                for (var at = 0; at < LinqTakes; at++)
+                {
+                    linq[at] = Started(row, "linq");
+                    bound = Math.Min(bound, Bytes(linq[at]));
+                }
+
                 var least = Bytes(text);
                 for (var taken = 1; taken < GeneratedTakes && least > bound; taken++)
                 {
