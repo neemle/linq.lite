@@ -111,6 +111,9 @@ public static class UnitTable
     internal static UnitState EnumerableSelectOver(UnitState source) =>
         Interner.Intern(UnitKind.IEnumerableSelect, Opaque, source);
 
+    internal static UnitState DistinctOver(UnitState source) =>
+        Interner.Intern(UnitKind.DistinctSequence, Walked, source);
+
     internal static UnitState SelectManyOver(UnitState source) =>
         Interner.Intern(UnitKind.SelectManySequence, Walked, source);
 
