@@ -292,8 +292,8 @@ public sealed class SizeOptFormTests
     // new List<T>(source) over the iterator grows by Add, and First reads the sequence, so each has its own body.
     [Theory]
     [InlineData("A", RootKind.List, TerminalKind.ToList)]
-    [InlineData("P", RootKind.Range, TerminalKind.ToArray)]
-    [InlineData("A", RootKind.Repeat, TerminalKind.Any)]
+    [InlineData("RP", RootKind.Range, TerminalKind.ToArray)]
+    [InlineData("EA", RootKind.Repeat, TerminalKind.Any)]
     public void AWrapperThatTheCompactLibraryEnumeratesHasASecondBodyAndNeverCallsSystemLinqUnderTheSwitch(
         string chain,
         RootKind root,

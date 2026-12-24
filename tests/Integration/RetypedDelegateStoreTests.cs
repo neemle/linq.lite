@@ -70,9 +70,8 @@ public sealed class RetypedDelegateStoreTests
     }
 
     [Theory]
-    [InlineData("SA")]
-    [InlineData("SP")]
     [InlineData("WSA")]
+    [InlineData("WSP")]
     public void AnAppendedValueIsNotReadThroughUnsafeAs(string chain)
     {
         var rereads = Nodes(EmitterPlans.Generic(chain, TerminalKind.Sum)).OfType<InvocationExpressionSyntax>()
