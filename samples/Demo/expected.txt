@@ -617,7 +617,7 @@ select-window-contains: 1
 select-window-single: 5
 select-window-lastp: 6
 select-window-toarray: [5,2,6,10,3] Int32[] length 5
-select-window-tolist: [5,2,6,10,3] count 5 capacity 5
+select-window-tolist: [5,2,6,10,3] count 5
 select-window-past-length: 0
 select-window-covering-take: 0
 list-select-window-skip-count: 9
@@ -627,9 +627,9 @@ list-select-window-sum: 26
 list-select-window-toarray: [5,2,6,10,3,7,6,4,6] Int32[] length 9
 list-select-window-past-end: 0
 list-select-dead-skip-sum: 55
-list-select-dead-skip-tolist: [4,2,5,2,6,10,3,7,6,4,6] count 11 capacity 11
+list-select-dead-skip-tolist: [4,2,5,2,6,10,3,7,6,4,6] count 11
 hundred-select-window-toarray: [11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90] Int32[] length 80
-hundred-list-select-window-tolist: [11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90] count 80 capacity 80
+hundred-list-select-window-tolist: [11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90] count 80
 hundred-list-select-window-sum: 4040
 generic-select-window-count: 5
 generic-list-window-select-first: 1
