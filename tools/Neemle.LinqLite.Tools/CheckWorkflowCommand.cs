@@ -29,7 +29,9 @@ internal sealed class CheckWorkflowCommand(TextWriter? error = null) : ICommand
             throw new ToolFailure($"check-workflow: no {Workflow} under {root}");
         }
 
-        var problems = WorkflowRules.Problems(Workflow, File.ReadAllLines(path)).ToList();
+        var scripts = SourceFiles.List(root, "*.sh")
+            .Select(script => $"{script}: a shell script; tooling is a command of tools/Neemle.LinqLite.Tools");
+        var problems = WorkflowRules.Problems(Workflow, File.ReadAllLines(path)).Concat(scripts).ToList();
         problems.ForEach((error ?? Console.Error).WriteLine);
         return problems.Count == 0 ? 0 : 1;
     }

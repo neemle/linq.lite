@@ -14,7 +14,7 @@ internal static class WorkflowRules
     private const string TestsPassed = "    if: ${{ !cancelled() && needs.test.result == 'success' }}";
 
     private const string Builds = @"docker\s+(buildx\s+)?build|dotnet\s+(build|publish|pack|msbuild)"
-        + @"|samples/Demo|demo-aot\.sh|demo-jit\.sh|consumer\.sh|--\s+(demo-aot|demo-jit|consumer)\b";
+        + @"|samples/Demo|--\s+(demo-aot|demo-jit|consumer)\b";
 
     public static IEnumerable<string> Problems(string file, string[] lines)
     {
@@ -26,7 +26,16 @@ internal static class WorkflowRules
             .Concat(Gate(file, jobs, "oracle-aot", ["oracle", "oracle-aot-leg"]))
             .Concat(Consumer(file, jobs, "measure"))
             .Concat(Consumer(file, jobs, "instr-leg"))
-            .Concat(Window(file, lines));
+            .Concat(Window(file, lines))
+            .Concat(Shell(file, lines));
+    }
+
+    private static IEnumerable<string> Shell(string file, string[] lines)
+    {
+        return lines
+            .Select((line, at) => (Text: line, Number: at + 1))
+            .Where(line => Regex.IsMatch(line.Text, @"\.sh\b"))
+            .Select(line => $"line {line.Number} of {file} calls a shell script; a step calls dotnet");
     }
 
     private static IEnumerable<string> History(string file, WorkflowJobs jobs)

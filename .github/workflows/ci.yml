@@ -436,7 +436,7 @@ jobs:
         with:
           pattern: demo-*-${{ matrix.sdk }}
           path: ${{ runner.temp }}/demo
-      - run: scripts/measure-alloc.sh ${{ matrix.sdk }} "$RUNNER_TEMP/demo"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- measure-alloc ${{ matrix.sdk }} "$RUNNER_TEMP/demo"
   instr-leg:
     needs: [test, demo-aot, demo-jit, channels]
     if: ${{ !cancelled() && needs.test.result == 'success' }}

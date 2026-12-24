@@ -67,7 +67,7 @@ public sealed class CheckWorkflowCommandTests
     [InlineData(Measured, "-- demo-jit", "job measure builds the Demo")]
     [InlineData(Measured, "-- consumer samples/X", "job measure builds the Demo")]
     [InlineData(Measured, "&& dotnet build x", "job measure builds the Demo")]
-    [InlineData(Measured, "&& scripts/demo-aot.sh 10", "job measure builds the Demo")]
+    [InlineData(Measured, "&& tools/demo-aot.sh 10", "of .github/workflows/ci.yml calls a shell script")]
     [InlineData(Measured, "&& docker build .", "job measure builds the Demo")]
     public void ABrokenRuleExitsOneAndIsNamed(string from, string to, string problem)
     {
@@ -80,6 +80,17 @@ public sealed class CheckWorkflowCommandTests
         Assert.Contains(problem, error, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("scripts/a.sh")]
+    [InlineData("a.sh")]
+    public void AShellScriptInTheRepositoryExitsOneAndIsNamed(string script)
+    {
+        var (code, error) = Check(Good, script);
+
+        Assert.Equal(1, code);
+        Assert.Contains(script + ": a shell script", error, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ARootWithoutTheWorkflowFails()
     {
@@ -88,11 +99,16 @@ public sealed class CheckWorkflowCommandTests
         Assert.Throws<ToolFailure>(() => Run(root));
     }
 
-    private static (int Code, string Error) Check(string workflow)
+    private static (int Code, string Error) Check(string workflow, string? script = null)
     {
         var root = Directory.CreateTempSubdirectory("workflow").FullName;
-        Directory.CreateDirectory(Path.Join(root, ".github", "workflows"));
-        File.WriteAllText(Path.Join(root, ".github", "workflows", "ci.yml"), workflow);
+        Assert.Equal(0, ProcessRunner.Capture("git", ["-C", root, "init", "-q"]).ExitCode);
+        DemoReportFixture.Write(root, ".github/workflows/ci.yml", workflow);
+        if (script is not null)
+        {
+            DemoReportFixture.Write(root, script, "true\n");
+        }
+
         return Run(root);
     }
 

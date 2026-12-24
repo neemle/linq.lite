@@ -10,8 +10,6 @@ internal sealed class LintCommand(
     TextWriter? output = null,
     TextWriter? error = null) : ICommand
 {
-    private static readonly string[] ShellFolders = ["scripts", ".githooks"];
-
     private static readonly string[] Conflicts =
     [
         "-nI", "-E", "^(" + new string('<', 7) + "|" + new string('=', 7) + "$|" + new string('>', 7) + ")",
@@ -40,16 +38,11 @@ internal sealed class LintCommand(
 
     public int Execute(string root)
     {
-        var shell = ShellFolders
-            .Select(folder => Path.Join(root, folder))
-            .Where(Directory.Exists)
-            .SelectMany(folder => Directory.GetFiles(folder).Order(StringComparer.Ordinal));
-        foreach (var file in shell)
+        var hooks = Path.Join(root, ".githooks");
+        var shell = Directory.Exists(hooks) ? Directory.GetFiles(hooks).Order(StringComparer.Ordinal) : null;
+        if (shell?.Any(file => !Passes("bash", ["-n", file]) || !Passes("shellcheck", [file])) == true)
         {
-            if (!Passes("bash", ["-n", file]) || !Passes("shellcheck", [file]))
-            {
-                return 1;
-            }
+            return 1;
         }
 
         if (new CheckWorkflowCommand(Errors).Execute(root) != 0)

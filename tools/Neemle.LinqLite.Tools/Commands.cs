@@ -41,6 +41,7 @@ internal static class Commands
         new OracleCommand(),
         new DemoAotCommand(),
         new OracleAotCommand(),
+        new MeasureAllocCommand(),
     ];
 
     public static int Run(string[] args)
