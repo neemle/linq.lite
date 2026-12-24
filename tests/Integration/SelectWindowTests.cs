@@ -259,6 +259,68 @@ public sealed class SelectWindowTests
         }
         """;
 
+    // ToArray and ToList fill by one loop: whole sources and windows, several selectors, generic and changed roots.
+    private const string Copies = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        int[] array = { 1, 2, 3, 4, 5 };
+        object[] covariant = new string[] { "a", "b", "c" };
+        List<int> list = new(array);
+
+        T.Write(() => array.Select(x => T.Trace("s", x)).Select(x => T.Trace("t", x * 2)).ToArray());
+        T.Write(() => array.Select(x => T.Trace("s", x)).Select(x => T.Trace("t", x * 2)).ToList());
+        T.Write(() => array.Select(x => T.Trace("s", x)).Skip(1).Select(x => T.Trace("t", x * 2)).Take(3).ToArray());
+        T.Write(() => list.Select(x => T.Trace("s", x)).Select(x => T.Trace("t", x * 2)).ToArray());
+        T.Write(() => list.Skip(1).Select(x => T.Trace("s", x)).Select(x => T.Trace("t", x * 2)).ToList());
+        T.Write(() => list.Select(x => T.Trace("s", x)).Skip(-1).ToList());
+        T.Write(() => covariant.Select(x => x + "!").ToArray());
+        T.Write(() => covariant.Skip(1).Select(x => x + "!").ToList());
+        T.Generic(array, x => "n" + x);
+        T.Generic(new[] { "p", "qq", "rrr" }, x => x.Length);
+
+        T.Write(() => array.Select(x => array[x % 5] = x + 10).ToArray());
+        T.Write(() => list.Select(x => list[x % 5] = x + 10).ToList());
+        T.Write(() => list.Select(x => list[x % 5] = x + 10).Skip(1).ToArray());
+        T.Write(() => list.Select(x => { list.RemoveAt(list.Count - 1); return x; }).ToList());
+        T.Write(() => list.Select(x => { list.Add(x); return x; }).Skip(1).ToList());
+        T.Write(() => list.Select(x => { list.RemoveAt(0); return x; }).Skip(1).ToList());
+
+        static class T
+        {
+            private static string trace = "";
+
+            public static int Trace(string at, int x)
+            {
+                trace += " " + at + x;
+                return x;
+            }
+
+            public static void Write<R>(Func<IEnumerable<R>> go)
+            {
+                trace = "";
+                string outcome;
+                try { outcome = "= " + string.Join(",", go()); }
+                catch (Exception e) { outcome = "! " + e.GetType().Name + " " + (e as ArgumentException)?.ParamName; }
+                Console.WriteLine(outcome + trace);
+            }
+
+            public static void Generic<S, R>(S[] source, Func<S, R> selector)
+            {
+                var held = new List<S>(source);
+                Write(() => source.Select(selector).ToArray());
+                Write(() => source.Select(selector).ToList());
+                Write(() => source.Select(selector).Skip(1).ToArray());
+                Write(() => held.Select(selector).Skip(1).Take(1).ToList());
+                Write(() => held.Select(selector).ToArray());
+            }
+        }
+        """;
+
+    [Fact]
+    public void ACopyOfASelectOrOfItsWindowGivesWhatSystemLinqGives() => Parity.Intercepted(Copies);
+
     [Fact]
     public void AToListOfEverySelectWindowHasTheCapacityOfSystemLinq() => Parity.Intercepted(Sized);
 
