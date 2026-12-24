@@ -42,7 +42,8 @@ internal sealed class SizeOptMode
             return Wrapped;
         }
 
-        if (new SizeOptGrowth(shape.Plan).Grown() is not { } tree)
+        if (shape.Plan.Root is not (RootKind.Array or RootKind.List)
+            || new SizeOptGrowth(shape.Plan).Grown() is not { } tree)
         {
             return Left;
         }
