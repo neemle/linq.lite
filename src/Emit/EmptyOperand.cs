@@ -116,8 +116,10 @@ internal static class EmptyOperand
     }
         && !shape.DropsLinks && !shape.HasGeneratedOperands && shape.ShowsParts;
 
-    // The first link leaves at the call, where System.Linq hands the source itself on.
-    private static bool Lone(ChainShape shape, int link) => link > 0 && IsArray(shape.Plan.Stages[link])
+    // At the first link System.Linq hands the source itself on and allocates nothing: a lambda behind it has to pay
+    // for the carrier.
+    private static bool Lone(ChainShape shape, int link) => (link > 0 || shape.RunsLambdas)
+        && IsArray(shape.Plan.Stages[link])
         && shape.Plan.Stages.Count(IsArray) == 1;
 
     private static bool IsArray(Stage stage) =>
@@ -131,6 +133,7 @@ internal static class EmptyOperand
     private static bool Answers(ChainShape shape, ChainShape without) => without.Emission is { } emission
         && EmissionRequirements.Met(emission, without.Plan)
         && (without.CheapLength || !shape.CheapLength)
+        && !without.LeavesIndexedLists
         && (!shape.SizeOptimised.Mirrored || (shape.SizeOptimised.Terminal is null
             && without.SizeOptimised is { Mirrored: true, Terminal: null }));
 

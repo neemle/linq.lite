@@ -49,6 +49,8 @@ public sealed class EmptyOperandChoiceTests
 
     [Theory]
     [InlineData("l.Append(5).Concat(none)")]
+    [InlineData("l.Concat(none).Select(x => T.F(x))")]
+    [InlineData("a.Concat(none).Skip(1).Where(x => T.P(x))")]
     [InlineData("l.Append(5).Concat(none).Select(x => T.F(x))")]
     [InlineData("a.Where(x => T.P(x)).Concat(none).Where(x => T.P(x))")]
     [InlineData("a.Select(x => T.F(x)).Concat(none).Append(7)")]
@@ -62,6 +64,7 @@ public sealed class EmptyOperandChoiceTests
 
     [Theory]
     [InlineData("l.Select(x => T.F(x)).Concat(none)")]
+    [InlineData("l.Concat(none).Select(x => T.F(x))")]
     [InlineData("l.Where(x => T.P(x)).Concat(none)")]
     [InlineData("l.Append(5).Concat(none).Select(x => T.F(x))")]
     [InlineData("a.Select(x => T.F(x)).Concat(none).Where(x => T.P(x))")]

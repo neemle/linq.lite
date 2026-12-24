@@ -81,7 +81,10 @@ internal static class ForeignList
 
         if (shape.Plan.Stages[stage].OperandRoot == RootKind.Array)
         {
-            yield return Empty(second, shape.Delegate(stage));
+            if (!EmptyOperand.Chooses(shape, stage))
+            {
+                yield return Empty(second, shape.Delegate(stage));
+            }
         }
         else if (shape.Plan.Stages[stage].OperandRoot == RootKind.Collection)
         {
