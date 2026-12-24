@@ -35,13 +35,15 @@ internal sealed class ChannelsCommand(
             Print(args.Length == 0 ? $"sdks={JsonSerializer.Serialize(sdks)}" : $"legs={Legs(sdks)}");
             return 0;
         }
-        catch (Exception failure) when (failure is HttpRequestException or FormatException or JsonException
-            or IOException or OperationCanceledException)
+        catch (Exception failure) when (IsOfTheDownload(failure))
         {
             (error ?? Console.Error).WriteLine($"channels: {failure.Message}");
             return 2;
         }
     }
+
+    private static bool IsOfTheDownload(Exception failure) => failure
+        is HttpRequestException or FormatException or JsonException or IOException or OperationCanceledException;
 
     private static string Legs(string[] sdks)
     {

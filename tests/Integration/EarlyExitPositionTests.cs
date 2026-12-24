@@ -41,7 +41,7 @@ public sealed class EarlyExitPositionTests
     private static IEnumerable<Record> ArmedRows() => Exiting().Where(record => Armed.Contains(record.Entry));
 
     // The Count row of the same chain. One item alone is accepted with Count, so that row is the table's row of the
-    // state, not the refused family's.
+    // state, not the refused family's. A chain that the covering families wrote with no Count has none.
     private static string CountOf(string id)
     {
         var parts = id.Split('.');
@@ -56,17 +56,26 @@ public sealed class EarlyExitPositionTests
         .Where(link => link.StartsWith(Concat, StringComparison.Ordinal))
         .Select(link => link[Concat.Length..] + "Operand."));
 
+    // The table writes one row per state, over the first links that reach it: every chain with an index link shares a
+    // state, so the state's row answers for this chain only where those links are this chain's.
     private static UnitState? Accepted(string[] parts)
     {
-        UnitState? state = UnitTable.Start(Enum.Parse<RootKind>(parts[1]));
+        var start = UnitTable.Start(Enum.Parse<RootKind>(parts[1]));
+        UnitState? state = start;
+        List<OperatorKind> links = [];
         foreach (var link in parts[2..^2])
         {
             var name = link.StartsWith(Concat, StringComparison.Ordinal) ? Concat : link;
-            state = Enum.TryParse<OperatorKind>(name, out var op) ? state?.Next(op) : null;
+            var known = Enum.TryParse<OperatorKind>(name, out var op);
+            state = known ? state?.Next(op) : null;
+            links.Add(op);
         }
 
-        return state?.Answer(TerminalKind.Count) is null ? null : state;
+        return state?.Answer(TerminalKind.Count) is not null && Written(start, state, links) ? state : null;
     }
+
+    private static bool Written(UnitState start, UnitState state, List<OperatorKind> links) =>
+        StatePaths.From(start).TryGetValue(state, out var path) && path.SequenceEqual(links);
 
     private static bool Adds(Record record) => Enum.GetValues<OperatorKind>()
         .Where(WrapperShapes.Adds)

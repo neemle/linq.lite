@@ -14,11 +14,14 @@ internal static class RangeRing
     private const string Feed = "feed";
     private const string At = "at";
 
-    public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body)
+    public static IEnumerable<CsStatement> Over(
+        ChainShape shape,
+        List<CsStatement> body,
+        CsStatement? ending = null)
     {
         if (shape.Fed is not { } fed)
         {
-            return Guarded(shape, shape.Rings, FusedLoop.Sourced(shape, body));
+            return Guarded(shape, shape.Rings, FusedLoop.Sourced(shape, body, ending));
         }
 
         var source = shape.Before(fed);

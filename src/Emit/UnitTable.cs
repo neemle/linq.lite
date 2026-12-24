@@ -57,7 +57,11 @@ public static class UnitTable
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
-    private static readonly Dictionary<UnitKind, UnitState> ByKind = States.ToDictionary(state => state.Kind);
+    public static IReadOnlyList<UnitState> CollectionStates { get; } =
+        [.. CollectionRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
+
+    private static readonly Dictionary<UnitKind, UnitState> ByKind =
+        States.Concat(CollectionStates).ToDictionary(state => state.Kind);
 
     internal static UnitState Of(UnitKind kind) => ByKind[kind];
 
@@ -98,6 +102,8 @@ public static class UnitTable
     {
         RootKind.Array => ArrayRoot,
         RootKind.List => ListRoot,
+        RootKind.Collection => Of(UnitKind.CollectionRoot),
+        RootKind.Listed => Of(UnitKind.IndexedRoot),
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
@@ -114,7 +120,8 @@ public static class UnitTable
         var state = Start(root);
         for (var index = 0; index < open; index++)
         {
-            if (state.Next(links[index].Operator) is not { } next)
+            var op = links[index].Operator;
+            if (CollectionLinks.Leaves(root, state, op) || state.Next(op) is not { } next)
             {
                 return index;
             }
@@ -171,7 +178,7 @@ public static class UnitTable
         foreach (var op in operators)
         {
             var next = states.SelectMany(state => Continued(state, op)).Distinct().ToList();
-            if (next.Contains(null))
+            if (next.Contains(null) || states.Exists(state => CollectionLinks.Leaves(root, state, op)))
             {
                 return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index);
             }
