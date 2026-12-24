@@ -8,9 +8,42 @@ namespace LinqLite.Emit;
 internal static class WindowCopy
 {
     private const string Count = "count";
+    private const string Part = "slice";
     private const string Position = "position";
     private const string Span = "span";
     private const string Value = "value";
+    private const int GuardedCopyMajor = 11;
+
+    public static bool Wrapped(ChainShape shape, Segment segment) =>
+        segment.Link is null && shape.State is { IsWrapper: true, Source.Kind: UnitKind.IListSkipTake };
+
+    public static IEnumerable<CsStatement> IntoArray(ChainShape shape, CsExpression array, CsExpression at)
+    {
+        var span = Cs.Generic("global::System.Span", shape.Element(shape.TerminalIndex));
+        CsStatement[] copied =
+        [
+            Cs.Var(Part, NodeFactory.New(span, array, at, Cs.Id(Count))),
+            .. Into(shape, Cs.Id(Part)),
+        ];
+        var skips = shape.State!.Kind == UnitKind.ConcatN || shape.Plan.Terminal.LinqMajor >= GuardedCopyMajor;
+        return skips ? [Some(copied)] : copied;
+    }
+
+    public static CsStatement IntoList(ChainShape shape, CsExpression list, int before)
+    {
+        var count = Cs.Id(Count);
+        var span = ToListNames.Marshal("AsSpan").Call(list);
+        var held = before == 0 ? count : Cs.Binary(CsOperator.Add, count, Cs.Literal(before));
+        return Some(
+        [
+            Cs.Statement(ToListNames.Marshal("SetCount").Call(list, held)),
+            Cs.Var(Part, before == 0 ? span : span.Member("Slice").Call(Cs.Literal(before))),
+            .. Into(shape, Cs.Id(Part)),
+        ]);
+    }
+
+    private static CsStatement Some(CsStatement[] body) =>
+        Cs.If(Cs.Binary(CsOperator.NotEqual, Cs.Id(Count), Cs.Literal(0)), Cs.Body(body));
 
     public static IEnumerable<CsStatement> ToArray(ChainShape shape, TerminalExit exit)
     {

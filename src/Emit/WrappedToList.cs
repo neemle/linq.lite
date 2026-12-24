@@ -80,10 +80,18 @@ internal static class WrappedToList
         return tail.Any(segment => shape.IsSequence(segment.Link!.Value)) ? tail : [];
     }
 
-    private static IEnumerable<CsStatement> Added(ChainShape shape, Segment segment, CsExpression list) =>
-        segment.Link is { } link && shape.IsSequence(link) && !SegmentWalk.Passes(shape, segment)
+    private static IEnumerable<CsStatement> Added(ChainShape shape, Segment segment, CsExpression list)
+    {
+        if (WindowCopy.Wrapped(shape, segment))
+        {
+            var before = Segment.Of(shape.Plan).TakeWhile(one => one.Link is not null).Count();
+            return [WindowCopy.IntoList(shape, list, before)];
+        }
+
+        return segment.Link is { } link && shape.IsSequence(link) && !SegmentWalk.Passes(shape, segment)
             ? [Cs.Statement(list.Member("AddRange").Call(Cs.Id(shape.Local(link))))]
             : Walked(shape, segment, list);
+    }
 
     public static IEnumerable<CsStatement> Walked(ChainShape shape, Segment segment, CsExpression target) =>
         SegmentWalk.Of(

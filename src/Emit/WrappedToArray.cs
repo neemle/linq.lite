@@ -89,6 +89,13 @@ internal static class WrappedToArray
             ];
         }
 
+        if (WindowCopy.Wrapped(shape, segment))
+        {
+            var past = Cs.Statement(Cs.Assign(at, Cs.Binary(CsOperator.Add, at, Cs.Id(WindowTerminal.Count))));
+            var followed = shape.State!.Kind is UnitKind.Concat2 or UnitKind.ConcatN;
+            return WindowCopy.IntoArray(shape, array, at).Concat(followed ? new[] { past } : []);
+        }
+
         return SegmentWalk.Of(shape, segment, shape.Stages, false, current =>
         [
             Cs.Statement(Cs.Assign(NodeFactory.Index(array, at), Cs.Id(current))),
