@@ -13,7 +13,9 @@ internal static class ShardRun
         Directory.CreateDirectory(plan.Directory);
         var exit = 0;
         var totals = RunTotals.None;
-        var batches = ArgumentBatches.Split(plan.Ids, plan.Budget);
+        var batches = ArgumentBatches.Split(plan.Ids, plan.Budget)
+            .Concat(plan.Apart.Select(id => (IReadOnlyList<string>)[id]))
+            .ToList();
         for (var number = 0; number < batches.Count; number++)
         {
             var stem = Path.Join(plan.Directory, $"result-{plan.Label}-{number}");
