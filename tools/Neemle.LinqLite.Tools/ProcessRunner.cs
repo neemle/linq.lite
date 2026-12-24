@@ -1,11 +1,18 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Neemle.LinqLite.Tools;
 
 internal static class ProcessRunner
 {
+    public const int LimitExitCode = 124;
+
     private static readonly Dictionary<string, string> NoVariables = [];
+
+    private static readonly TimeSpan Drain = TimeSpan.FromSeconds(30);
 
     public static ProcessResult Capture(
         string file,
@@ -18,6 +25,25 @@ internal static class ProcessRunner
         var result = new ProcessResult(0, output.Result, errors.Result);
         process.WaitForExit();
         return result with { ExitCode = process.ExitCode };
+    }
+
+    public static ProcessResult Capture(UpstreamStep step)
+    {
+        var info = Describe(step.File, step.Arguments, step.Variables);
+        info.WorkingDirectory = step.Directory;
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
+        using var process = Launch(info);
+        var output = process.StandardOutput.ReadToEndAsync();
+        var errors = process.StandardError.ReadToEndAsync();
+        var ended = process.WaitForExit(step.Limit ?? Timeout.InfiniteTimeSpan);
+        if (!ended)
+        {
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit(Drain);
+        }
+
+        return new ProcessResult(ended ? process.ExitCode : LimitExitCode, Drained(output), Drained(errors));
     }
 
     public static int Inherit(
@@ -39,6 +65,11 @@ internal static class ProcessRunner
         info.RedirectStandardInput = true;
         info.RedirectStandardOutput = true;
         return Launch(info);
+    }
+
+    private static string Drained(Task<string> text)
+    {
+        return text.Wait(Drain) ? text.Result : "";
     }
 
     private static Process Start(
