@@ -47,7 +47,6 @@ internal static class DeepSkipPrograms
                 Func<int, bool> q = x => { Enter("q", x); return x > 6; };
                 Func<int, int, int> g = (t, x) => { Enter("g", x); return t * 3 + x; };
                 int[] values = [-1, 0, 1, 2];
-                var hash = new HashCode();
                 for (var mix = 0; mix < Math.Pow(values.Length, Math.Min(skips, 4)); mix++)
                 {
                     var c = new int[skips];
