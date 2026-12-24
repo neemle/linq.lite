@@ -14,6 +14,14 @@ internal static class FrameworkNameGuard
         || FrameworkNames.All.Any(name => Held(compilation, name, framework: true))
         || FrameworkNames.Rivals.Any(name => Held(compilation, name, framework: false));
 
+    public static IEnumerable<INamedTypeSymbol> Visible(
+        Compilation compilation,
+        INamespaceSymbol scope,
+        string name,
+        int arity) =>
+        scope.GetTypeMembers(name, arity)
+            .Where(type => !type.IsFileLocal && compilation.IsSymbolAccessibleWithin(type, compilation.Assembly));
+
     private static bool Held(Compilation compilation, string name, bool framework)
     {
         var parts = name.Split('.');
@@ -46,12 +54,4 @@ internal static class FrameworkNameGuard
             || found.Any(type => SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly))
             || (arity == 0 && scope.GetMembers(last[0]).OfType<INamespaceSymbol>().Any());
     }
-
-    private static IEnumerable<INamedTypeSymbol> Visible(
-        Compilation compilation,
-        INamespaceSymbol scope,
-        string name,
-        int arity) =>
-        scope.GetTypeMembers(name, arity)
-            .Where(type => !type.IsFileLocal && compilation.IsSymbolAccessibleWithin(type, compilation.Assembly));
 }
