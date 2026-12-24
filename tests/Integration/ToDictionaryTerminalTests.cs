@@ -57,6 +57,9 @@ public sealed class ToDictionaryTerminalTests
                 Show(() => list.Select(select).Where(where).ToDictionary(x => x));
                 Show(() => source.Select(select).Select(select).ToDictionary(x => x.ToString()!, x => x));
                 Show(() => list.Where(where).Select(select).Select(select).ToDictionary(x => x, x => 1));
+                Show(() => source.Select((x, i) => i % 2 == 0 ? x : select(x)).ToDictionary(x => x, comparer));
+                Show(() => list.Where((x, i) => i > 0).Select(select).ToDictionary(x => x, x => 1));
+                Show(() => source.Select(select).Where((x, i) => i != 1).ToDictionary(x => x));
             }
 
             static void Show<TKey, TValue>(Func<Dictionary<TKey, TValue>> make) where TKey : notnull

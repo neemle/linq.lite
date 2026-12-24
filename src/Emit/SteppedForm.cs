@@ -45,11 +45,14 @@ internal static class SteppedForm
         && !(AccumulatorTypes.AreClosed(plan) && plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range))
         && Rows.Contains((layered, AccumulatorTypes.AreClosed(plan), plan.Optimized));
 
-    // Delegate links over an array or a list: what a reducing terminal or a key is stepped over.
-    public static bool Plain(ChainPlan plan) => plan.Collection is null
+    // Delegate links over an array or a list: what a reducing terminal is stepped over.
+    public static bool Plain(ChainPlan plan) => Delegates(plan)
+        && plan.Stages.All(stage => !OperatorTraits.Indexed(stage.Operator));
+
+    // What a key is stepped over: an index link too, as no chain with one has a count the carrier would say.
+    public static bool Delegates(ChainPlan plan) => plan.Collection is null
         && plan.Root is RootKind.Array or RootKind.List
-        && plan.Stages.All(stage =>
-            stage.ArgumentKind == ArgumentKind.Delegate && !OperatorTraits.Indexed(stage.Operator));
+        && plan.Stages.All(stage => stage.ArgumentKind == ArgumentKind.Delegate);
 
     private static bool Walks(ChainPlan plan) => plan.Collection is null
         ? !TerminalForms.OverInt(plan.Terminal.Kind)

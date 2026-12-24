@@ -212,7 +212,8 @@ public static class EmissionRequirements
                 RootTraits.Narrows(plan, stage) || (plan.Stages[stage].ArgumentKind != ArgumentKind.Count
                     && !OperatorTraits.Indexed(plan.Stages[stage].Operator))))),
         // A key at a generic site behind a Select is a type no interface names: only a stepped carrier hands it on.
-        (EmissionRequirement.SteppedSelects, plan => !GenericLayout.ThroughInterface(plan) || SteppedForm.Plain(plan)),
+        (EmissionRequirement.SteppedSelects, plan =>
+            !GenericLayout.ThroughInterface(plan) || SteppedForm.Delegates(plan)),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>
