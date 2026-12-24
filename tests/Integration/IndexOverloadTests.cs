@@ -36,10 +36,19 @@ public sealed class IndexOverloadTests
                 T.Write(() => G.Chained(made()!, p, s));
                 T.Write(() => G.Held(made()!, y, w, s));
                 T.Write(() => G.Converted(made()!, p, w, s));
+
+                // A count behind the index link: the call site enters stage 0 and hands the items on.
+                T.Write(() => made()!.Where(p).Where(w).Take(1).Count());
+                T.Write(() => made()!.Where(p).Where(w).Skip(1).Sum());
+                T.Write(() => string.Join(",", made()!.Select(y).Where(w).Select(s).Skip(1).ToList()));
+                T.Write(() => made()!.Where(p).Where(w).Take(0).Select(s).First());
+                T.Write(() => G.Taken(made()!, p, w));
+                T.Write(() => G.Windowed(made()!, y, w, s));
             }
 
             T.Write(() => new Own().Where((Func<int, int, bool>)null!).Count());
             T.Write(() => new Own().Select(y).Where((Func<int, bool>)null!).Count());
+            T.Write(() => new Own().Where(p).Where((Func<int, bool>)null!).Take(1).Count());
         }
 
         static class G
@@ -54,6 +63,12 @@ public sealed class IndexOverloadTests
 
             public static int Converted<T>(List<T> a, Func<T, int, bool> p, Func<T, bool> w, Func<T, T> s) =>
                 a.Where(p).Where(w).Select(s).Count();
+
+            public static int Taken<T>(List<T> a, Func<T, int, bool> p, Func<T, bool> w) =>
+                a.Where(p).Where(w).Take(1).Count();
+
+            public static int Windowed<T>(List<T> a, Func<T, int, T> y, Func<T, bool> w, Func<T, T> s) =>
+                a.Select(y).Where(w).Select(s).Take(1).Count();
         }
 
         static class T
