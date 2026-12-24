@@ -53,6 +53,7 @@ internal static class WrappedToArray
                 builder =>
                 [
                     Cs.Var(shape.Accumulator, builder.Member("ToArray").Call(rest)),
+                    .. Shrunk(shape, last, array, at),
                     Cs.Statement(operand.Member("CopyTo").Call(array, at)),
                     .. exit.Answer(array),
                 ])
@@ -66,6 +67,19 @@ internal static class WrappedToArray
         && copied.Source!.Kind == UnitKind.IListSkipTake
             ? [WindowCopy.PastTheEnd(shape)]
             : [];
+
+    private static IEnumerable<CsStatement> Shrunk(ChainShape shape, int link, CsExpression array, CsExpression at)
+    {
+        if (shape.Plan.Stages[link].OperandRoot != RootKind.List)
+        {
+            yield break;
+        }
+
+        var rest = Cs.Id(Rest);
+        var shorter = Cs.Binary(CsOperator.NotEqual, WrappedTerminal.OperandLength(shape, link), rest);
+        var cleared = ListBuilderNames.System("Array").Member("Clear").Call(array, at, rest);
+        yield return Cs.If(shorter, Cs.Body(Cs.Statement(cleared)));
+    }
 
     public static bool CountsFirst(ChainShape shape) =>
         shape.Emission == TerminalEmission.WrappedToArrayBuffered && shape.State!.Kind == UnitKind.Concat2;

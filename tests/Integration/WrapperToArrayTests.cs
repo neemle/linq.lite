@@ -140,6 +140,44 @@ public sealed class WrapperToArrayTests
         }
         """;
 
+    private const string Shrunk = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        foreach (var kept in new[] { 0, 1, 599, 600 })
+        {
+            var noise = new long[600];
+            Array.Fill(noise, -7L);
+            noise = null;
+            GC.Collect();
+            Show(kept, (a, b, go) => a.Where(x => go(x)).Concat(b).ToArray());
+            Show(kept, (a, b, go) => new List<long>(a).Where(x => go(x)).Concat(b).ToArray());
+            Show(kept, (a, b, go) => a.Select(x => go(x) ? x : 0L).Concat(b).ToArray());
+        }
+
+        static void Show(int kept, Func<long[], List<long>, Func<long, bool>, long[]> run)
+        {
+            var b = new List<long>();
+            for (var i = 1; i <= 600; i++) b.Add(i);
+            bool Go(long x)
+            {
+                if (b.Count > kept) b.RemoveRange(kept, b.Count - kept);
+                return true;
+            }
+
+            var made = run(new long[] { -1, -2 }, b, Go);
+            var (sum, zeros) = (0L, 0);
+            foreach (var item in made)
+            {
+                sum += item;
+                zeros += item == 0 ? 1 : 0;
+            }
+
+            Console.WriteLine(kept + " " + made.Length + " " + sum + " " + zeros);
+        }
+        """;
+
     public static TheoryData<string> Chains => new(
     [
         "A,P,C,L,AA,PP,APA,CC,LCL",
@@ -209,5 +247,6 @@ public sealed class WrapperToArrayTests
     [Theory]
     [InlineData(Changed)]
     [InlineData(Results)]
+    [InlineData(Shrunk)]
     public void AChangedListTheResultAndAnOverflowAreThoseOfSystemLinq(string program) => Parity.Intercepted(program);
 }
