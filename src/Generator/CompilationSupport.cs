@@ -22,14 +22,10 @@ internal static class CompilationSupport
         }
 
         return TakesVar(model, site.SpanStart) || TakesNamespace(model, site.SpanStart)
-            || TakesFrameworkName(model.Compilation)
+            || FrameworkNameGuard.Taken(model.Compilation)
             ? RefusalReason.ReservedNameTaken
             : null;
     }
-
-    // A source type wins over the framework type of the same full name, even behind 'global::'.
-    private static bool TakesFrameworkName(Compilation compilation) =>
-        FrameworkNames.All.Any(name => compilation.Assembly.GetTypeByMetadataName(name) is not null);
 
     private static bool TakesVar(SemanticModel model, int position) =>
         model.LookupNamespacesAndTypes(position, name: Var).Any(found => found is not INamedTypeSymbol { Arity: > 0 })

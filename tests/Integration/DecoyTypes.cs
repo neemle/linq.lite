@@ -13,7 +13,8 @@ internal static class DecoyTypes
         var output = Harness.Generate([program]).Output;
         var generated = output.SyntaxTrees.Where(tree => tree.FilePath.EndsWith(".g.cs", StringComparison.Ordinal))
             .ToList();
-        var types = generated.SelectMany(tree => Referred(output, tree).Concat(Declared(output, tree)))
+        var types = generated
+            .SelectMany(tree => Referred(output.GetSemanticModel(tree)).Concat(Declared(output, tree)))
             .SelectMany(Spellings)
             .GroupBy(type => (type.Name, type.Arity))
             .Select(group => Declaration(group.Key.Name, group.Key.Arity, group.Any(type => type.Attribute)))
@@ -21,17 +22,16 @@ internal static class DecoyTypes
         return string.Join("\n", types);
     }
 
-    internal static IEnumerable<INamedTypeSymbol> Referred(Compilation output, SyntaxTree tree)
+    internal static IEnumerable<INamedTypeSymbol> Referred(SemanticModel model)
     {
-        var model = output.GetSemanticModel(tree);
-        foreach (var name in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
+        foreach (var name in model.SyntaxTree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
         {
             var symbol = model.GetSymbolInfo(name).Symbol;
             var type = symbol is IMethodSymbol { MethodKind: MethodKind.Constructor } constructor
                 ? constructor.ContainingType
                 : symbol as INamedTypeSymbol;
             var framework = type is not null
-                && !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, output.Assembly);
+                && !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, model.Compilation.Assembly);
             if (framework && name is not IdentifierNameSyntax { IsVar: true })
             {
                 yield return type!;

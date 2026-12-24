@@ -1,6 +1,7 @@
 using LinqLite.Emit;
 using LinqLite.Generator;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -10,13 +11,15 @@ public sealed class FrameworkNameTests
     private static readonly string[] Chains =
         [.. EmitterPlans.Chains, "", "K", "SK", "KW", "KWS", "SKW", "SKWS", "KK", "A", "P"];
 
-    // The list the front end guards is checked against what the emitter writes for every shape of a table plan.
+    // The lists the front end guards are checked against what the emitter writes for every shape of a table plan.
     [Fact]
-    public void EveryFrameworkTypeTheGeneratedCodeNamesIsOneTheFrontEndGuards()
+    public void EveryNameTheGeneratedCodeCanBindIsOneTheFrontEndGuards()
     {
         var compilation = Harness.Compiled(Documents().ToList()).Output;
 
-        var named = compilation.SyntaxTrees.SelectMany(tree => DecoyTypes.Referred(compilation, tree))
+        // One model a tree for both questions, so that the tree is bound once.
+        var models = compilation.SyntaxTrees.Select(tree => compilation.GetSemanticModel(tree)).ToList();
+        var named = models.SelectMany(DecoyTypes.Referred)
             .Select(FullName)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
@@ -25,7 +28,60 @@ public sealed class FrameworkNameTests
         Assert.NotEmpty(named);
         var missing = named.Except(FrameworkNames.All).ToList();
         Assert.True(missing.Count == 0, "not guarded: " + string.Join(" ", missing));
+        var open = models.SelectMany(Open).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        Assert.True(open.Count == 0, "open to a consumer: " + string.Join("\n", open));
     }
+
+    // Every other way a name of the consumer's could be bound: an unqualified name, an attribute, a namespace on the
+    // way to a type, and an extension method, which any namespace in scope could supply.
+    private static IEnumerable<string> Open(SemanticModel model)
+    {
+        var nodes = model.SyntaxTree.GetRoot().DescendantNodes().ToList();
+        var names = nodes.OfType<SimpleNameSyntax>().Select(name => OpenName(model, name)).OfType<string>();
+
+        // The alias of the location attribute: FrameworkShadowTests shows that no consumer type competes with it.
+        var attributes = nodes.OfType<AttributeSyntax>().Select(attribute => attribute.Name.ToString())
+            .Where(written => written != "InterceptsLocation"
+                && !written.StartsWith("global::", StringComparison.Ordinal))
+            .Select(written => "attribute " + written);
+
+        // An import is guarded when the names written without a namespace are looked for in it.
+        var imports = nodes.OfType<UsingDirectiveSyntax>().Where(import => import.Alias is null)
+            .Select(import => import.Name!.ToString().Replace("global::", string.Empty, StringComparison.Ordinal))
+            .Where(imported => !FrameworkNames.Rivals.Contains(imported + ".var"))
+            .Select(imported => "import " + imported);
+
+        return names.Concat(attributes).Concat(imports);
+    }
+
+    private static string? OpenName(SemanticModel model, SimpleNameSyntax name) =>
+        model.GetSymbolInfo(name).Symbol switch
+        {
+            IMethodSymbol { ReducedFrom: { } extension } when !Own(extension) =>
+                "extension " + extension.ToDisplayString(),
+            INamespaceSymbol { IsGlobalNamespace: false } space when !Guarded(space.ToDisplayString()) =>
+                "namespace " + space.ToDisplayString(),
+            INamedTypeSymbol type when Unlisted(name, type) => "unqualified " + type.MetadataName,
+            _ => null,
+        };
+
+    private static bool Unlisted(SimpleNameSyntax name, INamedTypeSymbol type) =>
+        !Own(type) && Unqualified(name) && !name.IsVar && !FrameworkNames.Unqualified.Contains(type.MetadataName);
+
+    private static bool Own(ISymbol symbol) => symbol.Locations.Any(location => location.IsInSource);
+
+    private static bool Unqualified(SimpleNameSyntax name) => name.Parent switch
+    {
+        QualifiedNameSyntax qualified => qualified.Right != name,
+        MemberAccessExpressionSyntax access => access.Name != name,
+        AliasQualifiedNameSyntax aliased => aliased.Name != name,
+        MemberBindingExpressionSyntax => false,
+        _ => true,
+    };
+
+    private static bool Guarded(string space) =>
+        space.StartsWith(Emitter.GeneratedNamespace.Split('.')[0], StringComparison.Ordinal)
+        || FrameworkNames.All.Any(name => name.StartsWith(space + ".", StringComparison.Ordinal));
 
     [Theory]
     [InlineData("System.Runtime.InteropServices", "CollectionsMarshal",
