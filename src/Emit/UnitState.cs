@@ -20,6 +20,9 @@ public sealed class UnitState
 
     public UnitState Root => Source?.Root ?? this;
 
+    // DefaultIfEmpty and Reverse answer through their source's terminals, so no link is read behind them.
+    internal bool IsComposed => Kind is UnitKind.DefaultedSequence or UnitKind.ReversedSequence;
+
     public bool IsWrapper =>
         Kind is UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2 or UnitKind.ConcatN;
 

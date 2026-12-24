@@ -368,7 +368,8 @@ internal static class TerminalBuilder
         group.Links.Any(link => shape.Form(link) == RangeForm.Counted);
 
     public static IEnumerable<CsStatement> Answer(ChainShape shape, TerminalExit exit) =>
-        shape.IsWindow ? WindowTerminal.Statements(shape, exit, Body)
+        ComposedTerminal.Source(shape) is { } source ? ComposedTerminal.Statements(shape, source, exit, Answer)
+        : shape.IsWindow ? WindowTerminal.Statements(shape, exit, Body)
         : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, exit, Body)
         : Body(shape, exit);
 

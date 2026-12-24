@@ -155,9 +155,14 @@ internal static class PlanSupport
     }
 
     private static bool IsEmitted(UnitState state, ChainPlan plan) =>
-        state.Answer(plan.Terminal.Kind) is { } emission && EmissionRequirements.Met(emission, plan)
+        state.Answer(plan.Terminal.Kind) is { } emission
+        && (EmissionRequirements.Met(emission, plan) || Reversing(state, plan.Terminal.Kind))
         && !(state.IsWrapper && plan.TypeParameters.Length > 0
             && plan.Terminal.Kind is not (TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList));
+
+    // Any over a reversed where asks the source's Last, whose result is not the bool of Any.
+    private static bool Reversing(UnitState state, TerminalKind terminal) =>
+        state.Kind == UnitKind.ReversedSequence && terminal == TerminalKind.Any;
 
     private static bool ArgumentsUnderstood(ChainPlan plan) =>
         plan.Terminal.Arguments.All(argument => TypeText.IsUnderstood(argument.TypeText));

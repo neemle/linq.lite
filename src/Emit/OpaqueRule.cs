@@ -1,8 +1,16 @@
+using System.Collections.Generic;
+
 namespace LinqLite.Emit;
 
 // A compiler iterator over a structural state, after an index overload or a range from the end, and its Select.
 internal sealed class OpaqueRule : IUnitRule
 {
+    private static readonly HashSet<UnitKind> Passed =
+    [
+        UnitKind.AppendPrepend1, UnitKind.AppendPrependN, UnitKind.Concat2, UnitKind.ConcatN,
+        UnitKind.OpaqueSequence, UnitKind.IEnumerableSelect, UnitKind.DefaultedSequence, UnitKind.ReversedSequence,
+    ];
+
     public string? ReferenceClass(UnitState state) => Selects(state) ? "IEnumerableSelectIterator" : null;
 
     public UnitEdge? Next(UnitState state, OperatorKind op) => op switch
@@ -31,8 +39,7 @@ internal sealed class OpaqueRule : IUnitRule
     {
         UnitKind.ArrayRoot => WalkForm.Array,
         UnitKind.ListRoot => WalkForm.Enumerator,
-        UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2 or UnitKind.ConcatN
-            or UnitKind.OpaqueSequence or UnitKind.IEnumerableSelect => Walk(state.Source!),
+        _ when Passed.Contains(state.Kind) => Walk(state.Source!),
         _ => state.Walk(TerminalKind.Sum),
     };
 

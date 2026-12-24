@@ -117,10 +117,8 @@ public sealed class CountLinkTests
     }
 
     [Theory]
-    [InlineData("Chunk(1)", "Chunk")]
     [InlineData("Order()", "Order")]
     [InlineData("OrderBy(x => T.F(x))", "OrderBy")]
-    [InlineData("DefaultIfEmpty()", "DefaultIfEmpty")]
     public void AnOperatorOutsideTheTableIsNoLinkAndSplitsTheChain(string call, string name)
     {
         var run = Harness.Report(Program("Console.WriteLine(a." + call + ".Count());"));

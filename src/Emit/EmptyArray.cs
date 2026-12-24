@@ -49,6 +49,11 @@ internal static class EmptyArray
             yield return ArgumentChecks.Rejected(name);
         }
 
+        if (shape.IsSize(stage))
+        {
+            yield return ArgumentChecks.BelowOne(argument);
+        }
+
         yield return Cs.Return(OperatorTraits.Filters(shape.Plan.Stages[stage].Operator)
             ? Cs.Id(Source)
             : Result(shape, stage));

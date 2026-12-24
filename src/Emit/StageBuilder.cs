@@ -151,6 +151,10 @@ internal static class StageBuilder
         {
             yield return RangeBounds.EmptyAtTheLink(argument, [Cs.Return(EmptyArray.Result(shape, 0))]);
         }
+        else if (shape.IsSize(0))
+        {
+            yield return ArgumentChecks.BelowOne(argument);
+        }
 
         foreach (var name in shape.CheckedRest(0))
         {
@@ -341,6 +345,15 @@ internal static class StageBuilder
     }
 
     public static IEnumerable<CsStatement> Admitted(
+        ChainShape shape,
+        ChainShape owner,
+        int stage,
+        string argument,
+        CsExpression chain) => shape.IsSize(stage)
+        ? [ArgumentChecks.BelowOne(argument, [.. CarrierRelease.Statements(owner, chain)])]
+        : Narrowing(shape, owner, stage, argument, chain);
+
+    private static IEnumerable<CsStatement> Narrowing(
         ChainShape shape,
         ChainShape owner,
         int stage,

@@ -38,4 +38,6 @@ public enum UnitKind
     DistinctSelect,
     SelectManySequence,
     SelectManySelect,
+    DefaultedSequence,
+    ReversedSequence,
 }

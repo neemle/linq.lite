@@ -62,6 +62,8 @@ public static class UnitTable
 
     private static readonly WalkedIteratorRule Walked = new();
 
+    private static readonly ComposedRule Composed = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -116,6 +118,12 @@ public static class UnitTable
 
     internal static UnitState SelectManyOver(UnitState source) =>
         Interner.Intern(UnitKind.SelectManySequence, Walked, source);
+
+    internal static UnitState DefaultedOver(UnitState source) =>
+        Interner.Intern(UnitKind.DefaultedSequence, Composed, source);
+
+    internal static UnitState ReversedOver(UnitState source) =>
+        Interner.Intern(UnitKind.ReversedSequence, Composed, source);
 
     internal static UnitState SelectedOver(UnitState source) => source.Kind switch
     {
@@ -181,6 +189,22 @@ public static class UnitTable
     private static bool Adds(OperatorKind op) =>
         op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
 
+    // DefaultIfEmpty and Reverse are read only where the terminal follows them.
+    private static int? Trailing(List<OperatorKind> links)
+    {
+        var composed = links.FindIndex(op => op is OperatorKind.DefaultIfEmpty
+            or OperatorKind.DefaultIfEmptyValue or OperatorKind.Reverse);
+        return composed >= 0 && composed < links.Count - 1 ? composed + 1 : Flushed(links);
+    }
+
+    // Zip disposes its cursors before Chunk gives its last, short chunk; the walk would dispose them after it.
+    private static int? Flushed(List<OperatorKind> links)
+    {
+        var chunk = links.LastIndexOf(OperatorKind.Chunk);
+        var zip = links.FindIndex(Zips);
+        return zip >= 0 && chunk > zip ? chunk : null;
+    }
+
     private static bool Zips(OperatorKind op) =>
         op is OperatorKind.Zip or OperatorKind.ZipSelector or OperatorKind.Zip3;
 
@@ -188,7 +212,7 @@ public static class UnitTable
         or OperatorKind.Take or OperatorKind.TakeLast or OperatorKind.TakeRange;
 
     // A link that holds an enumerator, a set or a table, none of which a part runs.
-    private static bool Holding(OperatorKind op) => Zips(op) || op is OperatorKind.SelectMany
+    private static bool Holding(OperatorKind op) => Zips(op) || op is OperatorKind.SelectMany or OperatorKind.Chunk
         or OperatorKind.SelectManyIndexed or OperatorKind.SelectManyResult or OperatorKind.SelectManyResultIndexed
         or OperatorKind.Distinct or OperatorKind.DistinctComparer or OperatorKind.DistinctBy or OperatorKind.Join
         or OperatorKind.LeftJoin or OperatorKind.GroupJoin;
@@ -228,7 +252,7 @@ public static class UnitTable
 
         var fanned = links.FindIndex(op => op is OperatorKind.SelectMany or OperatorKind.SelectManyIndexed
             or OperatorKind.SelectManyResult or OperatorKind.SelectManyResultIndexed or OperatorKind.Join
-            or OperatorKind.LeftJoin);
+            or OperatorKind.LeftJoin or OperatorKind.Chunk);
         if (fanned >= 0 && links.FindIndex(fanned, op => op is OperatorKind.Skip or OperatorKind.Take) is var counted
             && counted >= 0)
         {
@@ -357,7 +381,7 @@ public static class UnitTable
     {
         var links = operators.ToList();
         var walked = Walk(Start(root), links, terminal);
-        return walked.Accepted && Unjoined(root, links, walked.State!, terminal) is { } link
+        return walked.Accepted && (Trailing(links) ?? Unjoined(root, links, walked.State!, terminal)) is { } link
             ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, link)
             : walked;
     }
