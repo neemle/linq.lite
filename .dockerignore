@@ -10,3 +10,4 @@
 **/bin
 **/obj
 tests/Oracle/Gen
+!tests/Startup

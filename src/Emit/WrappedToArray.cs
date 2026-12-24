@@ -44,7 +44,7 @@ internal static class WrappedToArray
         var rest = Cs.Id(Rest);
         var array = Cs.Id(shape.Accumulator);
         var segments = Segment.Of(shape.Plan).Where(segment => segment.Link != last);
-        var at = Cs.Binary(CsOperator.Subtract, array.Member("Length"), rest);
+        var at = Arithmetic.Difference(array.Member("Length"), rest);
         return BufferedCollection.Over(
                 shape,
                 builder => segments.SelectMany(segment => WrappedToList.Walked(shape, segment, builder)),
@@ -70,7 +70,7 @@ internal static class WrappedToArray
             .SelectMany(segment => Laid(shape, segment));
         return laid.Concat(ends.Select((link, order) =>
         {
-            var at = Cs.Binary(CsOperator.Subtract, array.Member("Length"), Cs.Literal(ends.Count - order));
+            var at = Arithmetic.Difference(array.Member("Length"), Cs.Literal(ends.Count - order));
             return Cs.Statement(Cs.Assign(NodeFactory.Index(array, at), Cs.Id(shape.Local(link))));
         }));
     }
@@ -85,14 +85,14 @@ internal static class WrappedToArray
             return
             [
                 Cs.Statement(Cs.Id(shape.Local(link)).Member("CopyTo").Call(array, at)),
-                Cs.Statement(Cs.Assign(at, Cs.Binary(CsOperator.Add, at, length))),
+                Cs.Statement(Cs.Assign(at, Arithmetic.Sum(at, length))),
             ];
         }
 
         return SegmentWalk.Of(shape, segment, shape.Stages, false, current =>
         [
             Cs.Statement(Cs.Assign(NodeFactory.Index(array, at), Cs.Id(current))),
-            Cs.Statement(Cs.PostIncrement(at)),
+            Cs.Statement(Arithmetic.Next(at)),
         ]);
     }
 

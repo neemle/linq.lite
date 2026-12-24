@@ -56,6 +56,9 @@ internal static class Commands
         new GoalVerdictCommand(),
         new PreCommitCommand(),
         new MeasureCompactCommand(),
+        new StartupSourcesCommand(),
+        new StartupCompareCommand(),
+        new StartupCommand(),
     ];
 
     public static int Run(string[] args)

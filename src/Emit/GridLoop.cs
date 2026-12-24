@@ -16,7 +16,7 @@ internal static class GridLoop
         var position = Cs.Id(Position);
         var inside = Cs.Binary(CsOperator.LessThan, position, Cs.Id(Cells).Member("Length"));
         var more = left is null ? inside : Cs.Binary(CsOperator.AndAlso, left, inside);
-        var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
+        var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         return
         [
             Cs.Var(Cells, Span(shape.Plan.Opening!)),
@@ -28,7 +28,7 @@ internal static class GridLoop
     {
         var array = Cs.Id(shape.Accumulator);
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
-        var stored = Cs.Assign(NodeFactory.Index(array, Cs.PostIncrement(Cs.Id(Next))), Cs.Id(FusedLoop.Item));
+        var stored = Cs.Assign(NodeFactory.Index(array, Arithmetic.Taken(Cs.Id(Next))), Cs.Id(FusedLoop.Item));
         return
         [
             Cs.Local(type, shape.Accumulator, NodeFactory.NewArray(shape.Element(0), Length())),

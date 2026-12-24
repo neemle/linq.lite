@@ -195,7 +195,7 @@ internal static class RangeBounds
             .Body(
             [
                 .. Ends(),
-                Cs.Var(Last, Bound("Min", NodeFactory.Unchecked(Minus(Cs.Id(Length), Cs.Literal(1))), upper)),
+                Cs.Var(Last, Bound("Min", Minus(Cs.Id(Length), Cs.Literal(1)), upper)),
                 Cs.Var(Count, NodeFactory.Conditional(
                     Cs.Binary(CsOperator.LessThanOrEqual, Cs.Id(Length), lower), Cs.Literal(0), held)),
                 Cs.Var(First, NodeFactory.Conditional(Reversed(Start), fromEnd, Value(Start))),
@@ -217,10 +217,10 @@ internal static class RangeBounds
 
     private static CsExpression Reversed(string end) => Cs.Id(end).Member("IsFromEnd");
 
-    private static CsExpression Plus(CsExpression left, CsExpression right) => Cs.Binary(CsOperator.Add, left, right);
+    private static CsExpression Plus(CsExpression left, CsExpression right) => Arithmetic.Sum(left, right);
 
     private static CsExpression Minus(CsExpression left, CsExpression right) =>
-        Cs.Binary(CsOperator.Subtract, left, right);
+        Arithmetic.Difference(left, right);
 
     private static CsExpression Bound(string method, CsExpression left, CsExpression right) =>
         NodeFactory.TypeReference(Cs.Type("global::System.Math")).Member(method).Call(left, right);

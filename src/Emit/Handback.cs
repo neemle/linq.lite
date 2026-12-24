@@ -59,7 +59,8 @@ internal static class Handback
         var stages = Enumerable.Range(0, shape.TerminalIndex).ToList();
         var parts = stages.Where(shape.IsSequence).Select(link => WrappedTerminal.OperandLength(shape, link))
             .Append(Cs.Literal(stages.Count(shape.IsItem)));
-        var most = parts.Aggregate(root, (sum, part) => Cs.Binary(CsOperator.Add, sum, part));
+        var most = NodeFactory.Unchecked(
+            parts.Aggregate(root, (sum, part) => Cs.Binary(CsOperator.Add, sum, part)));
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThan, most, Cs.Literal(int.MaxValue)),
             Cs.Body(

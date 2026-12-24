@@ -94,7 +94,7 @@ internal static class CollectionLoop
         var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, position));
         var inside = Cs.Binary(CsOperator.LessThan, position, items.Member(shape.Plan.Collection!.Size));
         var more = left is null ? inside : Cs.Binary(CsOperator.AndAlso, left, inside);
-        var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
+        var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body]));
     }
 
