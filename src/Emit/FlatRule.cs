@@ -27,7 +27,6 @@ internal sealed class FlatRule : IUnitRule
         _ => null,
     };
 
-    // Skip and Take after a select build a window with the selector.
     private static UnitEdge? Selected(UnitKind select, OperatorKind op) => (select, op) switch
     {
         (UnitKind.ArraySelect, OperatorKind.Skip or OperatorKind.Take) => Window(UnitTable.ArrayRoot, true, true),

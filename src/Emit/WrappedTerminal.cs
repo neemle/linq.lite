@@ -4,7 +4,6 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A root and one item: the count is known, and the list takes the root in one bulk copy, as the reference does.
 internal static class WrappedTerminal
 {
     private const string Size = "size";
@@ -55,7 +54,6 @@ internal static class WrappedTerminal
     private static CsExpression Length(ChainShape shape) =>
         Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
 
-    // No T[] or List<T> is long enough to overflow, and a consumer may check arithmetic.
     private static CsExpression OneMore(CsExpression length) =>
         NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, length, Cs.Literal(1)));
 }

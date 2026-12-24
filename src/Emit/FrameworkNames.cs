@@ -2,9 +2,7 @@ using System.Collections.Generic;
 
 namespace LinqLite.Emit;
 
-// The framework types that generated code names. A consumer's type of the same full name takes their place in the
-// consumer's compilation, so the front end intercepts nothing beside one; a test derives the names from emitted code.
-// Unsafe is written by the interface call of a generic fold, which no plan of a table shape reaches.
+// Framework types that generated code names: a consumer's type of the same full name would take their place.
 public static class FrameworkNames
 {
     public static IReadOnlyList<string> All { get; } =

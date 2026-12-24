@@ -49,13 +49,10 @@ internal sealed class ChainShape
 
     public bool HasCounts => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Count);
 
-    // A count stage holds an int in the carrier: it has no delegate and is no stage of the loop.
     public bool Counted(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Count;
 
-    // Only a delegate stage is null-checked and runs in the loop; an item stage holds an element.
     public bool IsDelegate(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Delegate;
 
-    // An Append or a Prepend: the sequence is more than the root.
     public bool Wraps => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Item);
 
     public bool LeavesForeignLists => Wraps && Plan.Root == RootKind.List;
@@ -72,7 +69,6 @@ internal sealed class ChainShape
     public bool Holds(int stage) => Plan.Stages[stage].ArgumentKind != ArgumentKind.Item
         || Emission != TerminalEmission.WrappedCount;
 
-    // The answers that read no delegate and no item.
     public IEnumerable<int> LoadedStages =>
         Enumerable.Range(0, Stages).Where(stage => Counted(stage)
             || !(CheapLength || Emission == TerminalEmission.WrappedCount));
