@@ -72,7 +72,7 @@ public sealed partial class ReportAgreementTests
 
     internal static void AssertAgreement(string source) => AssertAgreement(source, Harness.Report(source));
 
-    // For a caller that already holds the report run of this source: the source is not compiled a second time.
+    // For a caller that already holds the report run of this source: there is no second report run.
     internal static void AssertAgreement(string source, ReportRun run)
     {
         var interceptors = Interceptors(run.Result.GeneratedSources);

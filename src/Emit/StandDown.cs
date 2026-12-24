@@ -1,11 +1,13 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// With the size-optimised System.Linq on, an intercepted call is System.Linq's own call; no carrier is ever made.
+// With the size-optimised System.Linq on, a chain runs its compact body or is System.Linq's own call (SizeOptMode).
 internal static class StandDown
 {
     private const string TypeName = "Mode";
@@ -16,33 +18,93 @@ internal static class StandDown
 
     private const string Value = "on";
 
-    public static CsTypeDeclaration Declaration() =>
-        Cs.Document(Emitter.Version).Class(TypeName).Modifier("file").Static()
-            .Property(Cs.Type("bool"), PropertyName)
+    private const string ValueTest = "IsValue";
+
+    private const string Given = "compact";
+
+    public static CsExpression On => Cs.Id(TypeName).Member(PropertyName);
+
+    public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
+    {
+        if (!shape.SizeOptimised.ReadsTheSwitch)
+        {
+            return [];
+        }
+
+        var type = Switched(Cs.Document(Emitter.Version).Class(TypeName).Modifier("file").Static());
+        return [(shape.SizeOptimised.AsksForTypes ? Tested(type) : type).End().Build().Types[0]];
+    }
+
+    public static CsExpression IsValue(CsType type) =>
+        (Cs.Id(TypeName).Member(ValueTest) with { TypeArguments = new Values<CsType>([type]) }).Call();
+
+    private static TypeBuilder<FileBuilder> Tested(TypeBuilder<FileBuilder> type) =>
+        type.Method(Cs.Type("bool"), ValueTest).Internal().Static().Generic("T").Attribute(SiteBuilder.Inlined())
+            .Body(Cs.Return(NodeFactory.TypeOf(Cs.TypeParameter("T")).Member("IsValueType"))).End();
+
+    private static TypeBuilder<FileBuilder> Switched(TypeBuilder<FileBuilder> type) =>
+        type.Property(Cs.Type("bool"), PropertyName)
             .Attribute(Cs.Attribute(
                 Cs.Type("global::System.Diagnostics.CodeAnalysis.FeatureSwitchDefinitionAttribute"),
                 Cs.Arg(Cs.Literal(Switch))))
-            .Internal().Static().Get().Initialize(Read()).End()
-            .End().Build().Types[0];
+            .Internal().Static().Get().Initialize(Read()).End();
 
-    public static CsStatement Link(ChainShape shape, int stage) => Standing(Returned(shape, stage));
+    // What a link does first while the switch is on: nothing where it takes the source as it does while it is off.
+    public static IEnumerable<CsStatement> Link(ChainShape shape, int stage)
+    {
+        if (!shape.SizeOptimised.Mirrored)
+        {
+            return [Cs.If(On, Cs.Body(Returned(shape, stage)))];
+        }
 
-    public static CsStatement Returned(ChainShape shape, int stage)
+        return shape.SizeOptimised.Guarded
+            ? [When(ForeignList.Uncarried(shape, stage), Returned(shape, stage))]
+            : [];
+    }
+
+    public static CsStatement Returned(ChainShape shape, int stage) => Cs.Return(
+        Called(shape, stage, Cs.Id(shape.SourceName(stage)), Cs.Id(shape.ArgumentName(stage))));
+
+    public static CsExpression Called(ChainShape shape, int stage, CsExpression source, CsExpression argument)
     {
         var op = shape.Plan.Stages[stage].Operator;
         var input = shape.SignatureText(stage);
         string[] types = OperatorTraits.Maps(op) ? [input, shape.SignatureText(stage + 1)] : [input];
-        var passed = new[] { shape.SourceName(stage), shape.ArgumentName(stage) };
-        return Return(OperatorTraits.Method(op), types, [.. passed.Select(name => Cs.Id(name))]);
+        return Call(OperatorTraits.Method(op), types, [source, argument]);
     }
 
-    public static CsStatement Terminal(ChainShape shape) => Standing(Returned(shape));
+    // The same for a terminal; its call takes the compact shape and the carrier the source is.
+    public static IEnumerable<CsStatement> Terminal(
+        ChainShape shape,
+        CsType carrier,
+        Func<ChainShape, CsExpression, CsExpression> call)
+    {
+        var mode = shape.SizeOptimised;
+        if (!mode.Mirrored)
+        {
+            return [Cs.If(On, Cs.Body(Returned(shape)))];
+        }
 
-    public static CsStatement Returned(ChainShape shape)
+        var source = Cs.Id("source");
+        if (mode.Terminal is not { } compact)
+        {
+            return mode.Guarded ? [When(ForeignList.NotOf(carrier, source), Returned(shape))] : [];
+        }
+
+        var given = SiteBuilder.CarrierGiven("source", carrier, Given, call(compact, Cs.Id(Given)));
+        return [Cs.If(On, mode.Guarded ? Cs.Body(given, Returned(shape)) : Cs.Body(given))];
+    }
+
+    private static CsStatement When(CsExpression test, CsStatement returned) =>
+        Cs.If(Cs.Binary(CsOperator.AndAlso, On, test), Cs.Body(returned));
+
+    public static CsStatement Returned(ChainShape shape) => Cs.Return(Called(shape, Cs.Id("source")));
+
+    public static CsExpression Called(ChainShape shape, CsExpression source)
     {
         var kind = shape.Plan.Terminal.Kind;
         var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
-        return Return(TerminalForms.Method(kind), TypeArguments(shape, kind), [Cs.Id("source"), .. arguments]);
+        return Call(TerminalForms.Method(kind), TypeArguments(shape, kind), [source, .. arguments]);
     }
 
     private static IEnumerable<string> TypeArguments(ChainShape shape, TerminalKind kind)
@@ -62,16 +124,13 @@ internal static class StandDown
         };
     }
 
-    private static CsStatement Standing(CsStatement returned) =>
-        Cs.If(Cs.Id(TypeName).Member(PropertyName), Cs.Body(returned));
-
-    private static CsStatement Return(string method, IEnumerable<string> types, CsExpression[] arguments)
+    private static CsExpression Call(string method, IEnumerable<string> types, CsExpression[] arguments)
     {
         var target = ForeignList.Linq(method) with
         {
             TypeArguments = new Values<CsType>([.. types.Select(TypeText.Parse)]),
         };
-        return Cs.Return(target.Call(arguments));
+        return target.Call(arguments);
     }
 
     private static CsExpression Read()

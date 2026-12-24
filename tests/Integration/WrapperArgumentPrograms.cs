@@ -79,7 +79,7 @@ internal static class WrapperArgumentPrograms
     {
         var chain = string.Concat(operators.Select((letter, link) => Link(letter, link, forms[link])));
         var expected = Expected(operators, nullRoot, forms);
-        return new WrapperArgumentBlock(nullRoot, chain, expected, Refused(operators, forms));
+        return new WrapperArgumentBlock(nullRoot, chain, expected, Refused(forms));
     }
 
     private static string Link(char letter, int link, string form)
@@ -139,19 +139,6 @@ internal static class WrapperArgumentPrograms
         _ => null,
     };
 
-    // The first link the table has no edge for: a wrapper over the root has one, and nothing follows it.
-    private static string Refused(string operators, IReadOnlyList<string> forms)
-    {
-        if (forms.Contains(Literal))
-        {
-            return "Concat";
-        }
-
-        if (operators[0] is 'A' or 'P' or 'C')
-        {
-            return operators.Length == 1 ? "ToArray" : Method(operators[1]);
-        }
-
-        return Method(operators.First(letter => letter is 'A' or 'P' or 'C'));
-    }
+    // Every link has an edge; only a null of no type is no operand of the table.
+    private static string Refused(IReadOnlyList<string> forms) => forms.Contains(Literal) ? "Concat" : string.Empty;
 }

@@ -11,6 +11,7 @@ internal static class SkipTakeBounds
 {
     public const string Lower = "lower";
     public const string Upper = "upper";
+    public const string Near = "near";
 
     private const string ClassName = "SkipTakeBounds";
     private const string Count = "count";
@@ -19,22 +20,21 @@ internal static class SkipTakeBounds
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        var operators = shape.SkipTakeGroups
-            .SelectMany(group => group.Links)
-            .Select(link => shape.Plan.Stages[link].Operator)
-            .ToList();
-        if (operators.Count == 0)
+        var compact = shape.SizeOptimised.Terminal?.Choices!.Forms.SelectMany(form => form.Groups) ?? [];
+        var links = shape.Plans.SelectMany(plan => plan.SkipTakeGroups).Concat(compact.Where(group => !group.Window))
+            .SelectMany(group => group.Links).ToList();
+        if (links.Count == 0)
         {
             yield break;
         }
 
         var type = Cs.Document(Emitter.Version).Class(ClassName).Modifier("file").Static();
-        if (operators.Contains(OperatorKind.Skip))
+        if (links.Any(link => shape.Cuts(link, OperatorKind.Skip)))
         {
             type = Skip(type);
         }
 
-        if (operators.Contains(OperatorKind.Take))
+        if (links.Any(link => shape.Cuts(link, OperatorKind.Take)))
         {
             type = Take(type);
         }
@@ -46,22 +46,49 @@ internal static class SkipTakeBounds
         ChainShape shape,
         PartitionGroup group,
         IEnumerable<int> links,
-        System.Func<int, CsExpression> held)
+        System.Func<int, CsExpression> held,
+        bool nested = false)
     {
         yield return Cs.Var(group.Named(Lower), Cs.Literal(0L));
         yield return Cs.Var(group.Named(Upper), Cs.Literal(long.MaxValue));
+        if (nested)
+        {
+            yield return Cs.Var(Near, Cs.Literal(0L));
+        }
+
         foreach (var link in links)
         {
-            yield return Cs.Statement(Narrow(shape, group, link, held(link)));
+            foreach (var (op, count) in RangeBounds.Steps(shape, link, held(link)))
+            {
+                yield return Narrowed(shape, group, link, Narrow(group, op, count));
+                if (nested && op == OperatorKind.Skip)
+                {
+                    yield return Nearest(group);
+                }
+            }
         }
     }
 
-    public static CsExpression Kept(ChainShape shape, PartitionGroup group, int stage, string argument) =>
-        Narrow(shape, group, stage, Cs.Id(argument));
+    private static CsStatement Narrowed(ChainShape shape, PartitionGroup group, int link, CsExpression narrowed) =>
+        shape.Tests(link)
+            ? WindowBounds.Emptied(
+                narrowed,
+                Cs.Id(group.Named(Lower)),
+                Cs.Id(group.Named(Upper)),
+                Cs.Literal(1L),
+                Cs.Literal(0L))
+            : Cs.Statement(narrowed);
 
-    private static CsExpression Narrow(ChainShape shape, PartitionGroup group, int stage, CsExpression count)
+    private static CsStatement Nearest(PartitionGroup group)
     {
-        var op = shape.Plan.Stages[stage].Operator;
+        var lower = Cs.Id(group.Named(Lower));
+        return Cs.If(
+            Cs.Binary(CsOperator.LessThanOrEqual, lower, Cs.Literal(int.MaxValue)),
+            Cs.Body(Cs.Statement(Cs.Assign(Cs.Id(Near), lower))));
+    }
+
+    public static CsExpression Narrow(PartitionGroup group, OperatorKind op, CsExpression count)
+    {
         var lower = Cs.Id(group.Named(Lower));
         var upper = Cs.Id(group.Named(Upper));
         CsExpression[] arguments = op == OperatorKind.Skip

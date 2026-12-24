@@ -68,7 +68,7 @@ public sealed class OracleBreadthTests
         shape.Operators.Any(OperatorTraits.Indexed)
             ? shape.Operators.Take(shape.Fold.FailingLink)
                 .Any(op => Counted.Contains(op.ToString()) || Wrapping.Contains(op.ToString())
-                    || op == OperatorKind.Concat)
+                    || op is OperatorKind.Concat or OperatorKind.TakeRange)
             : HasCountOrWrapperBeforeWhere(site.Text);
 
     private static readonly string[] HeldByTheTable =
@@ -105,6 +105,11 @@ public sealed class OracleBreadthTests
         "Select.Where.Select.SelectIndexed.ToList", "WhereIndexed.Select.Where.ToList",
         "WhereIndexed.Select.Select.ToList", "WhereIndexed.Select.WhereIndexed.ToList",
         "WhereIndexed.Select.SelectIndexed.ToList",
+        "WhereIndexed.Skip.Where.ToList", "WhereIndexed.Skip.Select.ToList", "WhereIndexed.Skip.Skip.ToList",
+        "WhereIndexed.Skip.Take.ToList", "WhereIndexed.Take.Where.ToList", "WhereIndexed.Take.Select.ToList",
+        "WhereIndexed.Take.Skip.ToList", "WhereIndexed.Take.Take.ToList",
+        .. Terminals.Select(terminal => "WhereIndexed.Select.Skip." + terminal),
+        .. Terminals.Select(terminal => "WhereIndexed.Select.Take." + terminal),
     ];
 
     private static IEnumerable<string> ShapesOf(string family) => OracleRowIds.In(Program.Source)
@@ -161,7 +166,8 @@ public sealed class OracleBreadthTests
     private static List<Site> RefusedWithoutAnIndex() =>
     [
         .. OracleSet.Default.Chains().Select(chain => chain.Shape).DistinctBy(shape => shape.Key)
-            .Where(shape => !shape.Operators.Any(OperatorTraits.Indexed))
+            .Where(shape => !shape.Operators.Any(op =>
+                OperatorTraits.Indexed(op) || op == OperatorKind.TakeRange))
             .SelectMany(shape => shape.Sites)
             .Where(site => !site.Accepted),
     ];

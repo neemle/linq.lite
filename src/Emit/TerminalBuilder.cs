@@ -15,8 +15,6 @@ internal static class TerminalBuilder
 
     public const string LevelName = "level";
 
-    private const string RuntimeFeature = "global::System.Runtime.CompilerServices.RuntimeFeature";
-
     private static readonly HashSet<TerminalEmission> Unwalked =
     [
         TerminalEmission.AnyCheapLength,
@@ -70,38 +68,74 @@ internal static class TerminalBuilder
         { TerminalEmission.IteratorSelectLast, FullScanTerminal.Trailing },
         { TerminalEmission.IteratorSelectLastOrDefault, FullScanTerminal.Trailing },
         { TerminalEmission.WrappedCount, WrappedTerminal.Count },
+        { TerminalEmission.WrappedCountOver, WrappedTerminal.CountOver },
         { TerminalEmission.WrappedSum, AccumulatingTerminal.Statements },
         { TerminalEmission.WrappedToList, WrappedTerminal.ToList },
+        { TerminalEmission.WrappedToListCounted, WrappedToList.Counted },
+        { TerminalEmission.WrappedToListBuffered, WrappedToList.Buffered },
+        { TerminalEmission.WrappedToListFilled, WrappedToList.Filled },
+        { TerminalEmission.WrappedAnyCounted, PartTerminal.AnyCounted },
+        { TerminalEmission.WrappedAny, PartTerminal.Any },
+        { TerminalEmission.WrappedFirst, PartTerminal.First },
+        { TerminalEmission.WrappedFirstOrDefault, PartTerminal.First },
+        { TerminalEmission.WrappedLast, PartTerminal.Last },
+        { TerminalEmission.WrappedLastOrDefault, PartTerminal.Last },
+        { TerminalEmission.WrappedElementAt, PartTerminal.At },
+        { TerminalEmission.WrappedElementAtOrDefault, PartTerminal.At },
+        { TerminalEmission.WrappedContains, PartTerminal.Contains },
+        { TerminalEmission.WrappedToArray, WrappedToArray.Sized },
+        { TerminalEmission.WrappedToArrayBuffered, WrappedToArray.Buffered },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        if (shape.OwnFrame)
+        if (shape.OwnFrame || Asked(shape))
         {
-            return type;
+            return SizedFill.AddTo(type, shape);
         }
 
         var method = TakesCarrier(shape)
             ? Signature(type, shape, shape.TerminalMethod, shape.Carrier)
             : Signature(type, shape, shape.TerminalMethod);
         method = shape.PerSite
-            ? method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location))
+            ? shape.Compact ? method : method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location))
             : method.Generic(ChainShape.SiteTag)
                 .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
-        method = shape.PerSite && !shape.Stepped ? method.Attribute(SiteBuilder.Inlined()) : method;
+        method = shape.PerSite && shape.ThroughInterface && !shape.Stepped
+            ? method.Attribute(InterfaceCall.Compiled(shape))
+            : method;
         var body = Interception(shape, TakesCarrier(shape));
-        return method.Body([.. shape.PerSite ? body.Prepend(StandDown.Terminal(shape)) : body]).End();
+        type = method.Body([.. shape.PerSite && !shape.Compact ? OfSite(shape) : [], .. body]).End();
+        return shape.PerSite ? type : SizedFill.AddTo(type, shape);
     }
+
+    // The interceptor calls the carrier itself, unless the accumulator has to be read as another type on the way.
+    private static bool Asked(ChainShape shape) => shape is { Compact: true, PerSite: true, Declared: null };
+
+    private static IEnumerable<CsStatement> OfSite(ChainShape shape) => StandDown.Terminal(
+        shape,
+        TerminalInterface.Type(shape),
+        (compact, carrier) =>
+        {
+            var arguments = compact.Signature.Arguments.Select(argument => Cs.Id(argument.Name));
+            return Asked(compact)
+                ? carrier.Member(TerminalInterface.Method(compact)).Call([.. arguments])
+                : NodeFactory
+                    .GenericName(compact.TerminalMethod, compact.TerminalParameters.Select(Cs.TypeParameter))
+                    .Call([Cs.Id("source"), .. arguments]);
+        });
 
     public static TypeBuilder<FileBuilder> AddSiteTo(
         TypeBuilder<FileBuilder> type,
         ChainShape shape,
         string name,
-        Location location) =>
-        Signature(type, shape, name)
-            .Attribute(LocationAttribute.Usage(location))
-            .Body([StandDown.Terminal(shape), .. Interception(shape, false)])
-            .End();
+        Location location,
+        IEnumerable<CsStatement> mode)
+    {
+        var method = Signature(type, shape, name).Attribute(LocationAttribute.Usage(location));
+        method = shape.FillsAWindow ? method.Attribute(SiteBuilder.Inlined()) : method;
+        return method.Body([.. mode, .. Interception(shape, false)]).End();
+    }
 
     private static IEnumerable<CsStatement> Interception(ChainShape shape, bool linkGiven)
     {
@@ -121,7 +155,7 @@ internal static class TerminalBuilder
             return Statements(shape, link, slot);
         }
 
-        if (shape.LeavesIndexedLists)
+        if (shape.LeavesIndexedLists || shape.LeavesAtTheLink)
         {
             var carried = ForeignList.Carried(shape.Carrier, Link, StandDown.Returned(shape));
             return [.. carried, .. Statements(shape, link, slot)];
@@ -170,14 +204,22 @@ internal static class TerminalBuilder
 
     public static TypeBuilder<FileBuilder> AddInstanceTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        var body = Statements(shape, NodeFactory.This(), shape.RootPutSlot);
-        return Walks(shape)
-            ? Instance(StaticBody(type, shape), shape, [UnderJit(shape), .. body])
-            : Instance(type, shape, body);
+        type = SizedFill.AddTo(type, shape);
+        var self = NodeFactory.This();
+        var slot = shape.RootPutSlot;
+        if (!Walks(shape))
+        {
+            return Instance(type, shape, Statements(shape, self, slot));
+        }
+
+        IEnumerable<CsStatement> body =
+            [.. Tested(shape, self, slot), UnderJit(shape), .. Untested(shape, self, slot)];
+        return Instance(StaticBody(type, shape), shape, body);
     }
 
     private static bool Walks(ChainShape shape) =>
         shape.Plan.Root != RootKind.List
+        && !Failures.Throws(shape.Plan.Terminal.Kind)
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
         && !(shape.IsWindow && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
 
@@ -191,7 +233,7 @@ internal static class TerminalBuilder
         }
 
         return method.Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref")
-            .Body([.. Statements(shape, Cs.Id(Link), Cs.Id(ChainShape.SlotName))]).End();
+            .Body([.. Untested(shape, Cs.Id(Link), Cs.Id(ChainShape.SlotName))]).End();
     }
 
     private static CsStatement UnderJit(ChainShape shape)
@@ -202,8 +244,7 @@ internal static class TerminalBuilder
             .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name)),
             NodeFactory.Ref(shape.RootPutSlot),
         ];
-        var jit = NodeFactory.TypeReference(Cs.Type(RuntimeFeature)).Member("IsDynamicCodeSupported");
-        return Cs.If(jit, Cs.Body(Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))));
+        return Cs.If(NodeFactory.DynamicCode(), Cs.Body(Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))));
     }
 
     private static TypeBuilder<FileBuilder> Instance(
@@ -213,6 +254,7 @@ internal static class TerminalBuilder
     {
         var result = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var method = type.Method(result, TerminalInterface.Method(shape)).Public();
+        method = Walks(shape) ? InterfaceCall.Forwarding(method, shape) : method;
         foreach (var argument in shape.Plan.Terminal.Arguments)
         {
             method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);
@@ -224,12 +266,20 @@ internal static class TerminalBuilder
     private static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression carrier, CsExpression slot)
     {
         var chain = Cs.Id(Chain);
-        yield return Cs.Local(shape.Carrier, Chain, carrier);
-        foreach (var argument in shape.CheckedArguments)
-        {
-            yield return ArgumentChecks.Releasing(shape, chain, argument.Name, slot);
-        }
+        return [Held(shape, carrier), .. Tested(shape, chain, slot), .. Walked(shape, chain, slot)];
+    }
 
+    private static CsStatement[] Untested(ChainShape shape, CsExpression carrier, CsExpression slot) =>
+        [Held(shape, carrier), .. Walked(shape, Cs.Id(Chain), slot)];
+
+    private static CsStatement Held(ChainShape shape, CsExpression carrier) =>
+        Cs.Local(shape.Carrier, Chain, carrier);
+
+    private static IEnumerable<CsStatement> Tested(ChainShape shape, CsExpression chain, CsExpression slot) =>
+        shape.CheckedArguments.Select(argument => ArgumentChecks.Releasing(shape, chain, argument.Name, slot));
+
+    private static IEnumerable<CsStatement> Walked(ChainShape shape, CsExpression chain, CsExpression slot)
+    {
         foreach (var statement in CarrierRelease.Walk(shape, chain, LevelName))
         {
             yield return statement;
@@ -242,7 +292,8 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in Released(shape, chain, slot))
+        var released = Released(shape, chain, slot).ToList();
+        foreach (var statement in Handback.Terminal(shape, level => Holder(shape, level), released).Concat(released))
         {
             yield return statement;
         }
@@ -253,22 +304,28 @@ internal static class TerminalBuilder
         }
     }
 
-    private static IEnumerable<CsStatement> Answered(ChainShape shape) =>
-        Bounds(shape).Concat(DeadSkip.Choosing(shape, Answer));
+    private static IEnumerable<CsStatement> Answered(ChainShape shape) => shape.Choices is { } choices
+        ? choices.Answered(shape, form => Bounds(form).Concat(Answer(form, TerminalExit.Of(form))))
+        : RangeBounds.Choosing(shape, plan => Bounds(plan)
+            .Concat(DeadSkip.Choosing(plan, leaf => Answer(leaf, TerminalExit.Of(leaf)))));
 
     private static IEnumerable<CsStatement> Bounds(ChainShape shape)
     {
         CsExpression Held(int stage) => Cs.Id(shape.Local(stage));
         var length = DeadSkip.Length(shape);
-        return shape.Groups.SelectMany(group => group.Window
+        return shape.Groups.Where(group => !Pulled(shape, group)).SelectMany(group => group.Window
             ? WindowBounds.Fold(shape, group.Links, Held, length)
-            : SkipTakeBounds.Fold(shape, group, group.Links, Held));
+            : SkipTakeBounds.Fold(
+                shape, group, group.Links, Held, group == shape.Groups[^1] && SkipTakeTerminal.Nests(shape)));
     }
 
-    private static IEnumerable<CsStatement> Answer(ChainShape shape) =>
-        shape.IsWindow ? WindowTerminal.Statements(shape, Body)
-        : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, Body)
-        : Body(shape);
+    private static bool Pulled(ChainShape shape, PartitionGroup group) =>
+        group.Links.Any(link => shape.Form(link) == RangeForm.Counted);
+
+    public static IEnumerable<CsStatement> Answer(ChainShape shape, TerminalExit exit) =>
+        shape.IsWindow ? WindowTerminal.Statements(shape, exit, Body)
+        : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, exit, Body)
+        : Body(shape, exit);
 
     public static IEnumerable<CsStatement> Loaded(ChainShape shape)
     {
@@ -290,11 +347,8 @@ internal static class TerminalBuilder
     public static CsExpression Holder(ChainShape shape, int level) =>
         CarrierRelease.Holder(shape, Cs.Id(Chain), level, LevelName);
 
-    private static IEnumerable<CsStatement> Body(ChainShape shape)
-    {
-        var exit = TerminalExit.Of(shape);
-        return shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
+    private static IEnumerable<CsStatement> Body(ChainShape shape, TerminalExit exit) =>
+        shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
             ? body(shape, exit)
             : AccumulatingTerminal.Statements(shape, exit);
-    }
 }

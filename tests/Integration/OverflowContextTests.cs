@@ -43,6 +43,22 @@ public sealed class OverflowContextTests
                 s += a.Skip(n).Take(n).Count() + l.Where(p).Skip(n).Count() + a.Select(f).ToArray().Length;
                 return s + (a.Select(f).Where(p).Last() is null ? 0 : 1) + (l.Where(p).Contains(a[0]) ? 1 : 0);
             }
+
+            public static int Later(int[] a, List<int> l, int[] t, List<int> u, int n)
+            {
+                var s = a.Take(2..7).Count() + a.Take(1..^1).Count() + l.Take(^4..).Sum() + a.Take(..^3).Last();
+                s += a.Where(x => x > 2).Take(^3..).Sum() + l.Where(x => x > 2).Take(..^3).Sum();
+                s += a.Where(x => x > 2).Take(1..^1).Count() + l.Where(x => x > 2).Take(1..^1).Last();
+                s += a.Where(x => x > 2).Take(^3..).ToArray().Length + a.Take(1..^1).Take(^3..).Sum();
+                s += a.Select(x => x + 1).Take(^4..).Sum() + l.Take(1..^1).Skip(2).Sum();
+                s += a.Take(^4..).ToList().Count + a.Where(x => x > 2).Append(8).ToArray().Length;
+                s += l.Select(x => x + 1).Concat(t).ToArray().Length + a.Where(x => x > 2).Append(8).Count();
+                s += a.Select(x => x + 1).Prepend(8).ToList().Count + a.Where(x => x > 2).Append(8).ElementAt(n);
+                s += a.Concat(t).ElementAt(n) + l.Prepend(8).ElementAt(n) + a.Concat(u).Last();
+                s += a.Where(x => x > 2).Select(x => x + 1).Append(8).Prepend(7).Count();
+                s += a.Where(x => x > 2).Append(8).Contains(n) ? 1 : 0;
+                return s + a.Where(x => x > 2).Concat(u).First();
+            }
         }
         """;
 

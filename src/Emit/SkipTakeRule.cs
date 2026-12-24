@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace LinqLite.Emit;
 
-// Skip and Take over a where class: the reference's IEnumerableSkipTakeIterator, bounded once a Take is in it.
+// Skip and Take over a source with no length: the reference's IEnumerableSkipTakeIterator, bounded behind a Take.
 internal sealed class SkipTakeRule : IUnitRule
 {
     private static readonly Dictionary<TerminalKind, TerminalEmission> OverSource = new()
@@ -31,6 +31,10 @@ internal sealed class SkipTakeRule : IUnitRule
         OperatorKind.Take => new UnitEdge(UnitTable.SkipTakeOver(source, true), true),
         _ => null,
     };
+
+    public static UnitEdge? OverSequence(UnitState sequence, OperatorKind op) => op == OperatorKind.Skip
+        ? new UnitEdge(UnitTable.SkipTakeOver(sequence, false))
+        : Over(sequence, op);
 
     public string? ReferenceClass(UnitState state) => "IEnumerableSkipTakeIterator";
 

@@ -17,9 +17,10 @@ public sealed class ChainRefusalTests
         { "Distinct first", "Console.WriteLine(a.Distinct().Where(" + P + ").Count());" },
         { "no terminal", "var q = a.Where(" + P + ").Select(" + F + "); foreach (var v in q) Console.WriteLine(v);" },
         { "query syntax", "Console.WriteLine((from x in a where T.P(x) select T.F(x)).Count());" },
-        { "Take after a Select over an indexed Where", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0)"
-            + ".Select(" + F + ").Take(1).Sum());" },
-        { "Skip after an indexed Select", "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Skip(1).Sum());" },
+        { "Append after a Take behind an indexed Where", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0)"
+            + ".Select(" + F + ").Take(1).Append(2).Sum());" },
+        { "indexed Where after a Skip behind an indexed Select",
+            "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Skip(1).Where((x, i) => i > 0).Sum());" },
         { "indexed Select after Take", "Console.WriteLine(a.Take(2).Select((x, i) => T.F(x) + i).Count());" },
         { "Count on the root", "Console.WriteLine(a.Count());" },
         { "Sum on the root", "Console.WriteLine(a.Sum());" },
@@ -40,7 +41,10 @@ public sealed class ChainRefusalTests
         { "a third Skip that a count can drop over a list behind a Select",
             "Console.WriteLine(new List<int>(a).Select(" + F + ").Skip(1).Where(" + P + ").Skip(1).Where(" + P
             + ").Skip(1).Sum());" },
-        { "Take over a range", "Console.WriteLine(a.Take(1..3).Count());" },
+        { "Take over a range after an indexed Where",
+            "Console.WriteLine(a.Where((x, i) => x > i).Take(1..3).Count());" },
+        { "indexed Select after a Take over a range",
+            "Console.WriteLine(a.Take(1..^1).Select((x, i) => x + i).Count());" },
     };
 
     public static TheoryData<string, string> NotWholeChains => new()

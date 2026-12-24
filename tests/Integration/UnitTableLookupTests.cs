@@ -28,7 +28,8 @@ public sealed class UnitTableLookupTests
     [
         UnitKind.IListSkipTake, UnitKind.IListSkipTakeSelect, UnitKind.IEnumerableWhere,
         UnitKind.IEnumerableWhereSelect, UnitKind.AppendPrepend1, UnitKind.IEnumerableSkipTake,
-        UnitKind.IteratorSelect, UnitKind.Concat2,
+        UnitKind.IteratorSelect, UnitKind.Concat2, UnitKind.OpaqueSequence, UnitKind.IEnumerableSelect,
+        UnitKind.AppendPrependN, UnitKind.ConcatN,
     ];
 
     [Fact]
@@ -124,16 +125,26 @@ public sealed class UnitTableLookupTests
     }
 
     [Fact]
-    public void NoFlatStateButABareRootASelectOrAWhereTakesSkipOrTake()
-    {
-        var others = UnitTable.States.Where(state => state.ReferenceClass is not null)
-            .Except([UnitTable.ArraySelect, UnitTable.ListSelect])
-            .Except(FilteredStates());
+    public void EveryFlatStateTakesSkipAndTake() =>
+        Assert.All(UnitTable.States, state => Assert.All(Counting, op => Assert.NotNull(state.Next(op))));
 
-        foreach (var state in others)
-        {
-            Assert.All(Counting, op => Assert.Null(state.Next(op)));
-        }
+    [Theory]
+    [MemberData(nameof(Roots))]
+    public void ASkipBehindAnIndexLinkIsALinkForEveryCountAndBehindASelectOfItNotForZero(RootKind root)
+    {
+        var sequence = UnitTable.Start(root).Next(OperatorKind.WhereIndexed)!;
+        var skip = sequence.Edge(OperatorKind.Skip)!.Value;
+        var take = sequence.Edge(OperatorKind.Take)!.Value;
+
+        Assert.Equal((UnitKind.IEnumerableSkipTake, sequence), (skip.Next.Kind, skip.Next.Source));
+        Assert.Equal((false, false, false), (skip.MayCollapse, skip.MayKeepSource, skip.SplitsAnswers));
+        Assert.Equal((true, false, false), (take.MayCollapse, take.MayKeepSource, take.SplitsAnswers));
+        Assert.Same(take.Next, skip.Next.Next(OperatorKind.Take));
+        AssertASkipTakeStandsOver(sequence.Next(OperatorKind.Select)!);
+        var walk = root == RootKind.Array ? WalkForm.Array : WalkForm.Enumerator;
+        Assert.All(
+            Enum.GetValues<TerminalKind>(),
+            terminal => Assert.Equal((walk, walk), (skip.Next.Walk(terminal), take.Next.Walk(terminal))));
     }
 
     private static UnitState[] FilteredStates() =>
@@ -158,8 +169,7 @@ public sealed class UnitTableLookupTests
             Assert.Same(open, open.Next(OperatorKind.Skip));
             Assert.Same(bounded, open.Next(OperatorKind.Take));
             Assert.All(Counting, op => Assert.Same(bounded, bounded.Next(op)));
-            Assert.Null(open.Next(OperatorKind.Select));
-            Assert.Null(bounded.Next(OperatorKind.Select));
+            Assert.All([open, bounded], part => Assert.Same(part, part.Next(OperatorKind.Select)!.Source));
         }
     }
 

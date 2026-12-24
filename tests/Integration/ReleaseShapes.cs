@@ -17,7 +17,14 @@ internal static class ReleaseShapes
 
     public static IEnumerable<string> Sequences() =>
         Spelled(Enumerable.Range(1, LongestChain), 'W', 'S').Concat(Windows()).Concat(Selected()).Concat(Filtered())
-            .Concat(SkipTaking()).Concat(Indexed());
+            .Concat(SkipTaking()).Concat(Indexed()).Concat(Counted());
+
+    // Skip and Take behind an index link and behind a Select of one, then each edge of their states.
+    private static IEnumerable<string> Counted() =>
+    [
+        "XK", "XT", "YK", "YT", "XSK", "XST", "YSK", "XKK", "XKT", "XTK", "XKS", "XKW", "XWK", "XSKS", "XSKW", "XSTK",
+        "YKSK", "YSKSK",
+    ];
 
     public static bool HoldsAnIndex(string operators) => operators.Contains('X') || operators.Contains('Y');
 
@@ -85,11 +92,13 @@ internal static class ReleaseShapes
         where !generic || (!RefusedInGenericCode(operators) && (!OverInt(terminal) || Maps(operators)))
         select new ReleaseShape(operators, terminal, overList, generic);
 
-    // One Append (A) or Prepend (P) of an int item over a closed root, with the terminals it answers.
+    // Append (A) and Prepend (P) of int items over a closed root, with the terminals they answer: every order up to
+    // three links and a mix of five. Concat of an array (C) and of a list (L): every pair, a chain of four, then mixes.
     private static IEnumerable<ReleaseShape> Wrapped() =>
         from overList in new[] { false, true }
         from terminal in new[] { "Count", "Sum", "ToList" }
-        from operators in new[] { "A", "P" }
+        from operators in Spelled(Enumerable.Range(1, 3), 'A', 'P').Append("APAPP")
+            .Concat(Spelled(Enumerable.Range(1, 2), 'C', 'L')).Concat(["CLLC", "AC", "PL", "CA", "LP", "CALP", "PCAPL"])
         select new ReleaseShape(operators, terminal, overList, false);
 
     public static IEnumerable<string> Batches() => All().Select(shape => shape.Batch).Distinct();

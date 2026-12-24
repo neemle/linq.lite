@@ -18,4 +18,6 @@ internal enum ChainFamily
     Configuring,
     CountRefusals,
     WrapperRefusals,
+    Ranges,
+    WrapperOrders,
 }

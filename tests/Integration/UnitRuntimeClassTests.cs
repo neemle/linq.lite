@@ -34,7 +34,8 @@ public sealed class UnitRuntimeClassTests
         AssertCovered(reached, exercised);
     }
 
-    private static bool Counting(OperatorKind op) => op is OperatorKind.Skip or OperatorKind.Take;
+    private static bool Counting(OperatorKind op) =>
+        op is OperatorKind.Skip or OperatorKind.Take or OperatorKind.TakeRange;
 
     private static void AssertCovered(HashSet<UnitKind> reached, HashSet<(UnitKind, OperatorKind)> exercised)
     {
@@ -121,7 +122,7 @@ public sealed class UnitRuntimeClassTests
             var held = TableStates.All.Any(other => other.ReferenceClass == Class(built));
 
             var later = Counting(op) || op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat
-                || state.Kind is UnitKind.AppendPrepend1 or UnitKind.Concat2
+                || state.IsWrapper
                 || (op == OperatorKind.Select && state.Kind == UnitKind.IEnumerableSkipTake);
 
             Assert.True(later || !held, Text(link) + "the table refuses this link, built " + Class(built));
@@ -143,6 +144,7 @@ public sealed class UnitRuntimeClassTests
             OperatorKind.Select => source.Select(x => x + 1),
             OperatorKind.Skip => source.Skip(counts.Skip),
             OperatorKind.Take => source.Take(counts.Take),
+            OperatorKind.TakeRange => source.Take(Math.Max(counts.Skip, 0)..Math.Max(counts.Take, 0)),
             OperatorKind.Append => source.Append(1),
             OperatorKind.Prepend => source.Prepend(1),
             OperatorKind.Concat => source.Concat([1]),

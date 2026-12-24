@@ -1,5 +1,6 @@
 namespace LinqLite.Integration.Tests;
 
+// A layout spells its links: Where (W), Select (S) and their index overloads (X, Y).
 internal sealed record RaisingShape(
     string Terminal,
     bool Takes,
@@ -42,7 +43,7 @@ internal sealed record RaisingShape(
 
     private bool RaisesOverNothing => Terminal is "First" or "Last" or "Single" || Terminal == "ElementAt" && !List;
 
-    private bool Drops => Takes || Layout.Contains('W');
+    private bool Drops => Takes || Layout.Contains('W') || Layout.Contains('X');
 
     public int Links => Layout.Length + 1;
 
@@ -54,12 +55,13 @@ internal sealed record RaisingShape(
 
     public string Parameters(string element) =>
         "(" + Root(element) + " a, Func<" + element + ", bool> w, Func<" + element + ", " + element + "> s, Func<"
-        + element + ", bool> q, int i)";
+        + element + ", bool> q, int i, Func<" + element + ", int, bool> x, Func<" + element + ", int, " + element
+        + "> y)";
 
     public string Fluent
     {
-        get => "a" + string.Concat(Layout.Select(link => link == 'W' ? ".Where(w)" : ".Select(s)")) + "."
-            + Terminal + "(" + Argument + ")";
+        get => "a" + string.Concat(Layout.Select(link => "." + Method(link) + "(" + char.ToLowerInvariant(link) + ")"))
+            + "." + Terminal + "(" + Argument + ")";
     }
 
     public string Classic
@@ -68,11 +70,13 @@ internal sealed record RaisingShape(
         {
             var links = Layout.Aggregate(
                 "a",
-                (text, link) => "Enumerable." + (link == 'W' ? "Where(" + text + ", w)" : "Select(" + text + ", s)"));
+                (text, link) => "Enumerable." + Method(link) + "(" + text + ", " + char.ToLowerInvariant(link) + ")");
             return "Enumerable." + Terminal + "(" + links + (Argument.Length == 0 ? string.Empty : ", " + Argument)
                 + ")";
         }
     }
+
+    private static string Method(char link) => link is 'W' or 'X' ? "Where" : "Select";
 
     private string Argument => Terminal == "ElementAt" ? "i" : Takes ? "q" : string.Empty;
 
@@ -84,9 +88,11 @@ internal sealed record RaisingShape(
     }
 
     public string Lambdas(string element, string side) =>
-        "        Func<" + element + ", bool> w" + side + " = x => keep;\n"
-        + "        Func<" + element + ", " + element + "> s" + side + " = x => x;\n"
-        + "        Func<" + element + ", bool> q" + side + " = x => keep;\n";
+        "        Func<" + element + ", bool> w" + side + " = v => keep;\n"
+        + "        Func<" + element + ", " + element + "> s" + side + " = v => v;\n"
+        + "        Func<" + element + ", bool> q" + side + " = v => keep;\n"
+        + "        Func<" + element + ", int, bool> x" + side + " = (v, at) => keep;\n"
+        + "        Func<" + element + ", int, " + element + "> y" + side + " = (v, at) => v;\n";
 
     public string Call(string name, string element, string side, bool raises)
     {
@@ -94,7 +100,7 @@ internal sealed record RaisingShape(
         var index = raises && Outcome == PastTheEnd ? "9" : "0";
         var items = (raises ? "raising" : "one") + side;
         return "() => { keep = " + keep + "; " + name + (Generic ? "<" + element + ">" : string.Empty) + "(" + items
-            + ", w" + side + ", s" + side + ", q" + side + ", " + index + "); }";
+            + ", w" + side + ", s" + side + ", q" + side + ", " + index + ", x" + side + ", y" + side + "); }";
     }
 
     public string Inputs(string element, string side, string one, string three) =>

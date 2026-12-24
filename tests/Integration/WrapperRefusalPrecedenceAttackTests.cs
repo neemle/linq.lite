@@ -9,7 +9,7 @@ public sealed class WrapperRefusalPrecedenceAttackTests
     [Theory]
     [InlineData("Append")]
     [InlineData("Prepend")]
-    public void AnOpenItemFailsBeforeAnUnsupportedConcatOperand(
+    public void AnUnsupportedConcatOperandFailsBehindAnItemTheTableTakes(
         string operation)
     {
         var source = $$"""
@@ -37,13 +37,13 @@ public sealed class WrapperRefusalPrecedenceAttackTests
 
         Assert.Equal(operation + ".Concat.Count", entry.Chain);
         Assert.Equal("LinkOutsideUnitTable", entry.Reason);
-        Assert.Equal(operation, entry.Link);
+        Assert.Equal("Concat", entry.Link);
     }
 
     [Theory]
     [InlineData("AW")]
     [InlineData("PW")]
-    public void EmitterReportsTheOpenItemBeforeTheFollowingWhere(
+    public void EmitterReportsTheWhereBehindAnItemTheTableTakes(
         string chain)
     {
         var plan = EmitterPlans.Generic(chain, TerminalKind.Count);
@@ -54,6 +54,6 @@ public sealed class WrapperRefusalPrecedenceAttackTests
         Assert.Equal(
             RefusalReason.LinkOutsideUnitTable,
             result.Refusal);
-        Assert.Equal(0, result.FailingLink);
+        Assert.Equal(1, result.FailingLink);
     }
 }

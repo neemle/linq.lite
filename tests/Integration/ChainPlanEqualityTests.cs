@@ -60,6 +60,8 @@ public sealed class ChainPlanEqualityTests
         "Terminal.Argument.TypeText",
         "TypeParameters.Count",
         "TypeParameter.Name",
+        "Optimized",
+        "TypeParameter.Carried",
     ]);
 
     private static ChainPlan Vary(ChainPlan plan, string field) =>
@@ -74,8 +76,11 @@ public sealed class ChainPlanEqualityTests
     {
         ["Root"] = plan => plan with { Root = RootKind.List },
         ["ElementType"] = plan => plan with { ElementType = "long" },
+        ["Optimized"] = plan => plan with { Optimized = false },
         ["TypeParameters.Count"] = plan => plan with { TypeParameters = [plan.TypeParameters[0], new("U")] },
         ["TypeParameter.Name"] = plan => plan with { TypeParameters = [plan.TypeParameters[0] with { Name = "U" }] },
+        ["TypeParameter.Carried"] = plan =>
+            plan with { TypeParameters = [plan.TypeParameters[0] with { Carried = true }] },
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> StageVariations => new()
@@ -143,12 +148,12 @@ public sealed class ChainPlanEqualityTests
     }
 
     [Theory]
-    [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters")]
+    [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters,Optimized")]
     [InlineData(typeof(Stage), "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot")]
     [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display")]
-    [InlineData(typeof(TypeParameter), "Name")]
+    [InlineData(typeof(TypeParameter), "Name,Carried")]
     public void PlanTypesHaveExactlyTheFieldsTheVariationsCover(Type type, string fields)
     {
         var actual = type.GetProperties().Where(p => p.Name != "EqualityContract").Select(p => p.Name);

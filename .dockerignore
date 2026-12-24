@@ -5,8 +5,9 @@
 !global.json
 !samples/Demo
 !artifacts
+!tests/Oracle
+!tests/Startup
+!tools/Neemle.LinqLite.Tools
 **/bin
 **/obj
-!tests/Oracle
 tests/Oracle/Gen
-!tests/Startup

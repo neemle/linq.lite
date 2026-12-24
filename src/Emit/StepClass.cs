@@ -73,7 +73,7 @@ internal static class StepClass
 
         if (shape.IsDelegate(stage))
         {
-            yield return NullCheck(up, argument);
+            yield return ArgumentChecks.Rejected(argument, Cs.Statement(up.Member(Release).Call()));
         }
 
         var op = shape.Plan.Stages[stage].Operator;
@@ -168,10 +168,6 @@ internal static class StepClass
         yield return StageBuilder.Store(next, chain, stage, argument);
         yield return Cs.Return(chain);
     }
-
-    private static CsStatement NullCheck(CsExpression up, string argument) => Cs.If(
-        Cs.Binary(CsOperator.Equal, Cs.Id(argument), Cs.Literal(null)),
-        Cs.Body(Cs.Statement(up.Member(Release).Call()), ArgumentChecks.Throw(argument)));
 
     private static TypeBuilder<FileBuilder> AddLast(TypeBuilder<FileBuilder> type, ChainShape shape)
     {

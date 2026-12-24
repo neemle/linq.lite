@@ -23,7 +23,8 @@ internal static class LinkCover
     public static bool Writes(Shape shape) => TakesEveryTerminal(shape) || InTurn(shape) || CountsWhatItAdds(shape);
 
     private static bool TakesEveryTerminal(Shape shape) =>
-        !shape.Operators.Any(op => OperatorTraits.Indexed(op) || WrapperShapes.Adds(op));
+        shape.Operators.Contains(OperatorKind.TakeRange)
+        || !shape.Operators.Any(op => OperatorTraits.Indexed(op) || WrapperShapes.Adds(op));
 
     private static bool CountsWhatItAdds(Shape shape) =>
         shape.Terminal == TerminalKind.Count && shape.Operators.Any(WrapperShapes.Adds);

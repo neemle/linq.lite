@@ -17,14 +17,11 @@ internal sealed class FlatRule : IUnitRule
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) =>
         Rows[state.Kind].Answers.TryGetValue(terminal, out var answer) ? answer : null;
 
-    // Over a bare root: Skip and Take build a window (an empty array skipped is empty), the rest here a wrapper.
+    // Over a bare root: Skip and Take build a window (an empty array skipped is empty), Concat a wrapper.
     private static UnitEdge? Structural(UnitState root, OperatorKind op) => op switch
     {
         OperatorKind.Skip => new UnitEdge(UnitTable.WindowOver(root), root.Kind == UnitKind.ArrayRoot),
         OperatorKind.Take => new UnitEdge(UnitTable.WindowOver(root), true),
-        OperatorKind.Append => new UnitEdge(UnitTable.WrapperOver(root, true)),
-        OperatorKind.Prepend => new UnitEdge(UnitTable.WrapperOver(root, false)),
-        OperatorKind.Concat => new UnitEdge(UnitTable.ConcatOver(root)),
         _ => null,
     };
 
@@ -36,13 +33,10 @@ internal sealed class FlatRule : IUnitRule
             SplitsAnswers = true,
         },
         (UnitKind.ListSelect, OperatorKind.Take) => Window(UnitTable.ListRoot, true, false),
-        _ => Filtered(source) ? SkipTakeRule.Over(UnitTable.Of(source), op) : null,
+        (UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence, _) =>
+            SkipTakeRule.OverSequence(UnitTable.Of(source), op),
+        _ => SkipTakeRule.Over(UnitTable.Of(source), op),
     };
-
-    private static bool Filtered(UnitKind kind) => kind
-        is UnitKind.ArrayWhere or UnitKind.ListWhere or UnitKind.ArrayWhereSelect or UnitKind.ListWhereSelect
-        or UnitKind.ArrayIEnumerableWhere or UnitKind.ListIEnumerableWhere
-        or UnitKind.ArrayIEnumerableWhereSelect or UnitKind.ListIEnumerableWhereSelect;
 
     private static UnitEdge Window(UnitState root, bool mayCollapse, bool mayKeepSource) =>
         new(UnitTable.SelectWindowOver(root), mayCollapse, mayKeepSource);

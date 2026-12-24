@@ -5,10 +5,12 @@ namespace LinqLite.Emit;
 // One part of the sequence a chain answers about: the root, or the item or operand of an Append, Prepend or Concat.
 internal readonly record struct Segment(int? Link)
 {
-    public static IReadOnlyList<Segment> Of(ChainPlan plan)
+    public static IReadOnlyList<Segment> Of(ChainPlan plan) => Of(plan, plan.Stages.Length);
+
+    public static IReadOnlyList<Segment> Of(ChainPlan plan, int end)
     {
         var segments = new List<Segment> { new(null) };
-        for (var link = 0; link < plan.Stages.Length; link++)
+        for (var link = 0; link < end; link++)
         {
             var op = plan.Stages[link].Operator;
             if (op == OperatorKind.Prepend)

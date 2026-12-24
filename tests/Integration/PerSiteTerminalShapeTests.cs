@@ -10,7 +10,7 @@ public sealed class PerSiteTerminalShapeTests
 {
     private static readonly string[] Chains = ["S", "SS", "WS", "SW", "WSW", "SWS", "SSW"];
     private static readonly string[] SlotNames =
-        [SlotStripes.Put, SlotStripes.Take, SlotStripes.Free, SlotStripes.Flag, SlotStripes.Owner, SlotStripes.Wide];
+        [SlotStripes.Put, SlotStripes.Take, SlotStripes.Free, SlotStripes.Mark, SlotStripes.Wide, StepClass.Release];
 
     private const string JitTest = "global::System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported";
 
@@ -68,13 +68,15 @@ public sealed class PerSiteTerminalShapeTests
         {
             var terminal = InterfaceMethod(Parse(RootKind.Array, chain, kind), kind);
             var statements = terminal.Body!.Statements;
-            if (statements[0] is not IfStatementSyntax test || test.Condition.ToString() != JitTest)
+            var at = statements.IndexOf(Forwards);
+            if (at < 0)
             {
-                Assert.False(Loops(terminal));
+                Assert.True(Failures.Throws(kind) || !Loops(terminal));
                 Assert.DoesNotContain(JitTest, terminal.ToString(), StringComparison.Ordinal);
                 continue;
             }
 
+            var test = (IfStatementSyntax)statements[at];
             var call = Forwarded(test);
             var target = StaticBody(terminal, call);
             var home = call.ArgumentList.Arguments[^1].Expression.ToString();
@@ -82,25 +84,29 @@ public sealed class PerSiteTerminalShapeTests
             Assert.Null(test.Else);
             Assert.Single(Names(test), name => name == SlotStripes.Put);
             Assert.True(Loops(target));
+            Assert.All(statements.Take(at), statement => Assert.Single(Throws(statement)));
+            Assert.Empty(Throws(target));
             Assert.Empty(Names(target).Intersect(SlotNames));
             Assert.Equal(
                 Text(target.Body!.Statements)
                     .Replace("= link;", "= this;", StringComparison.Ordinal)
                     .Replace("ref slot", "ref " + home, StringComparison.Ordinal),
-                Text(statements.Skip(1)));
+                Text(statements.Skip(at + 1)));
         }
     }
 
     [Theory]
     [MemberData(nameof(Terminals))]
-    public void ATerminalOverAListHasNoStaticBody(TerminalKind kind)
+    public void ATerminalOverAListLeavesOnlyTheSizedFillToAStaticMethod(TerminalKind kind)
     {
         foreach (var chain in Accepted(RootKind.List, kind))
         {
             var terminal = InterfaceMethod(Parse(RootKind.List, chain, kind), kind);
+            var sized = kind is TerminalKind.ToArray or TerminalKind.ToList && !chain.Contains('W');
+            string[] fills = sized ? [kind.ToString() + chain.Length + "Fill"] : [];
 
-            Assert.DoesNotContain(JitTest, terminal.ToString(), StringComparison.Ordinal);
-            Assert.DoesNotContain(Siblings(terminal).Where(IsStatic), Loops);
+            Assert.Equal(sized, terminal.ToString().Contains(JitTest, StringComparison.Ordinal));
+            Assert.Equal(fills, Siblings(terminal).Where(IsStatic).Where(Loops).Select(one => one.Identifier.Text));
         }
     }
 
@@ -138,6 +144,12 @@ public sealed class PerSiteTerminalShapeTests
             Siblings(terminal).Where(IsStatic),
             method => method.Identifier.Text.StartsWith(kind.ToString(), StringComparison.Ordinal));
     }
+
+    private static bool Forwards(StatementSyntax statement) =>
+        statement is IfStatementSyntax test && test.Condition.ToString() == JitTest;
+
+    private static IEnumerable<ThrowStatementSyntax> Throws(SyntaxNode node) =>
+        node.DescendantNodes().OfType<ThrowStatementSyntax>();
 
     private static string[] Accepted(RootKind root, TerminalKind kind)
     {

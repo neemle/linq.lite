@@ -40,7 +40,7 @@ internal sealed class LayoutCommand : ICommand
     private static int Report(string root, TextWriter output)
     {
         var sources = SourceFiles.CSharp(root);
-        var others = SourceFiles.List(root, "scripts/*.sh", ".githooks", "docker/*.Dockerfile");
+        var others = SourceFiles.List(root, ".githooks", "docker/*.Dockerfile");
         SourceFiles.RequireSome(sources.Concat(others), root);
         var violations = sources.SelectMany(path => Declarations(root, path))
             .Concat(sources.Concat(others).SelectMany(path => Lengths(root, path)))

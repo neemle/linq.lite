@@ -73,9 +73,9 @@ internal static partial class GeneratedShapes
         CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot();
 
     private static bool KeepsItsSlotInTheType(SyntaxNode root) =>
-        root.DescendantNodes().OfType<InterfaceDeclarationSyntax>()
+        root.DescendantNodes().OfType<TypeDeclarationSyntax>()
             .Any(type => type.Identifier.Text.StartsWith("IFused", StringComparison.Ordinal)
-                || type.Identifier.Text.StartsWith("IStepped", StringComparison.Ordinal));
+                || type.Identifier.Text == "Stepped");
 
     private static string SharedPart(SyntaxNode root)
     {
@@ -114,7 +114,7 @@ internal static partial class GeneratedShapes
     [GeneratedRegex("^Tag\\d+$")]
     private static partial Regex TagName();
 
-    [GeneratedRegex("^(Slot|Home)\\d+$")]
+    [GeneratedRegex("^(Slot|Home|Pass|Missed|Returned)\\d+$")]
     private static partial Regex AccessorName();
 
     [GeneratedRegex("^Wide\\d*$")]

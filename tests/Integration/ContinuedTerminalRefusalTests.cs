@@ -30,7 +30,8 @@ public sealed class ContinuedTerminalRefusalTests
     {
         { "IEnumerable<int> e = a; Console.WriteLine(e.Where(x => T.P(x)).Count().ToString());",
             "RootTypeNotSupported", "", "Where.Count" },
-        { "Console.WriteLine(a.Select(x => new { V = x }).First().V);", "TypeNotNameable", "", "Select.First" },
+        { "Console.WriteLine(a.Select(x => new { V = x }).Select(y => y.V).First());", "TypeNotNameable", "",
+            "Select.Select.First" },
         { "(int, string)[] t = { (1, \"a\") }; Console.WriteLine(t.Where(e => e.Item1 > 0).Count().ToString());",
             "RootElementNotSupported", "", "Where.Count" },
         { "Console.WriteLine(a.Where(x => T.P(x)).FirstOrDefault(-1).ToString());",

@@ -31,6 +31,34 @@ internal static class Commands
         new TimeCompareCommand(),
         new StartupSourcesCommand(),
         new StartupCompareCommand(),
+        new StartupCommand(),
+        new UpstreamLinqCommand(),
+        new NeedsGateCommand(),
+        new ChannelsCommand(),
+        new UseSdkCommand(),
+        new CheckPackageCommand(),
+        new DemoVersionCommand(),
+        new CheckAotSizeCommand(),
+        new UnitsTableCommand(),
+        new PruneRunsCommand(),
+        new CheckWorkflowCommand(),
+        new StyleCommand(),
+        new LintCommand(),
+        new ConsumerCommand(),
+        new DemoReportCommand(),
+        new DemoJitCommand(),
+        new OracleCommand(),
+        new DemoAotCommand(),
+        new OracleAotCommand(),
+        new MeasureAllocCommand(),
+        new DemoImageCommand(),
+        new AddSwapCommand(),
+        new InstallValgrindCommand(),
+        new OracleWholeCommand(),
+        new EmitForScanCommand(),
+        new GoalVerdictCommand(),
+        new PreCommitCommand(),
+        new MeasureCompactCommand(),
     ];
 
     public static int Run(string[] args)
@@ -56,6 +84,11 @@ internal static class Commands
         {
             error.WriteLine(failure.Message);
             return 1;
+        }
+        catch (ToolUsage usage)
+        {
+            error.WriteLine(usage.Message);
+            return 2;
         }
     }
 }

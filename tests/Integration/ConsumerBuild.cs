@@ -7,6 +7,9 @@ namespace LinqLite.Integration.Tests;
 
 internal static class ConsumerBuild
 {
+    // CI sets it. Without it every build starts a compiler of its own and leaves no process behind.
+    private const string SharedCompilerVariable = "LINQLITE_SHARED_COMPILER";
+
     private const string Project = """
         <Project Sdk="Microsoft.NET.Sdk">
           <Import Project="{PROPS}" />
@@ -40,6 +43,9 @@ internal static class ConsumerBuild
         ["is_global = true", .. new[] { ReportDescriptors.InterceptedId, ReportDescriptors.RefusedId,
             ReportDescriptors.SummaryId }.Select(id => "dotnet_diagnostic." + id + ".severity = suggestion")]);
 
+    private static string SharedCompiler =>
+        Environment.GetEnvironmentVariable(SharedCompilerVariable) == "1" ? "true" : "false";
+
     public static ConsumerResult Run(string program, params string[] msbuildProperties) =>
         RunWith(program, string.Empty, string.Empty, msbuildProperties);
 
@@ -64,7 +70,7 @@ internal static class ConsumerBuild
             }
 
             var build = Dotnet(directory, ["build", "Consumer.csproj", "-nologo", "-nodeReuse:false",
-                "-p:UseSharedCompilation=false", .. msbuildProperties]);
+                "-p:UseSharedCompilation=" + SharedCompiler, .. msbuildProperties]);
             if (build.ExitCode != 0)
             {
                 return new ConsumerResult(build.ExitCode, build.Text, string.Empty, [], ReadErrorLog(directory));

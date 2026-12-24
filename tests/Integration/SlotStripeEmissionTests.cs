@@ -9,6 +9,9 @@ namespace LinqLite.Integration.Tests;
 
 public sealed partial class SlotStripeEmissionTests
 {
+    private static readonly string[] Accessors =
+        [SlotStripes.Take, SlotStripes.Put, SlotStripes.Later, SlotStripes.Miss, SlotStripes.Return];
+
     public static TheoryData<RootKind, bool> Variants()
     {
         var data = new TheoryData<RootKind, bool>();
@@ -162,7 +165,7 @@ public sealed partial class SlotStripeEmissionTests
         Assert.DoesNotContain(added, member => member.Contains(SlotStripes.Pad, StringComparison.Ordinal));
         Assert.DoesNotContain(added, member => member.Contains("StructLayout", StringComparison.Ordinal));
         var suffix = generic ? string.Empty : "#";
-        foreach (var name in new[] { SlotStripes.Free, SlotStripes.Flag, SlotStripes.Owner })
+        foreach (var name in new[] { SlotStripes.Free, SlotStripes.Mark })
         {
             Assert.Single(added, member => member.StartsWith("internal static ", StringComparison.Ordinal)
                 && member.EndsWith(" " + name + suffix + ";", StringComparison.Ordinal));
@@ -174,8 +177,7 @@ public sealed partial class SlotStripeEmissionTests
         var statics = Statics(holder);
         var free = Assert.Single(statics, field => field.Name == SlotStripes.Free + suffix);
         Assert.EndsWith("?", free.Type);
-        Assert.Equal("bool", Assert.Single(statics, field => field.Name == SlotStripes.Flag + suffix).Type);
-        Assert.Equal("int", Assert.Single(statics, field => field.Name == SlotStripes.Owner + suffix).Type);
+        Assert.Equal("int", Assert.Single(statics, field => field.Name == SlotStripes.Mark + suffix).Type);
         Assert.DoesNotContain(holder.Members, member => member is ConstructorDeclarationSyntax);
     }
 
@@ -201,7 +203,7 @@ public sealed partial class SlotStripeEmissionTests
 
     private static void AssertAccessorsReach(ClassDeclarationSyntax holder, int site, string arguments)
     {
-        foreach (var name in new[] { SlotStripes.Take, SlotStripes.Put })
+        foreach (var name in new[] { SlotStripes.Later, SlotStripes.Miss, SlotStripes.Return })
         {
             var suffix = holder.Identifier.Text == "Interceptors" ? "" + site : string.Empty;
             var accessor = Assert.Single(
@@ -235,8 +237,7 @@ public sealed partial class SlotStripeEmissionTests
 
     private static List<string> Normalized(List<string> members)
     {
-        string[] slot = [SlotStripes.Take, SlotStripes.Put, SlotStripes.Free, SlotStripes.Flag, SlotStripes.Owner];
-        var names = string.Join('|', ["Tag", "Site", "_", .. slot]);
+        var names = string.Join('|', ["Tag", "Site", "_", .. Accessors, SlotStripes.Free, SlotStripes.Mark]);
         var site = new Regex("(?<=" + names + @")\d+");
         return [.. members.Select(member => site.Replace(member, "#")).Order(StringComparer.Ordinal)];
     }

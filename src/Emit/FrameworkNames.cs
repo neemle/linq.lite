@@ -19,12 +19,15 @@ public static class FrameworkNames
         "System.Collections.IEnumerator",
         "System.Diagnostics.CodeAnalysis.FeatureSwitchDefinitionAttribute",
         "System.Environment", "System.Exception", "System.Func`2", "System.Func`3", "System.GC",
-        "System.InvalidOperationException", "System.Linq.Enumerable", "System.Math", "System.MemoryExtensions",
-        "System.NotSupportedException", "System.ReadOnlySpan`1",
+        "System.Index", "System.InvalidOperationException", "System.Linq.Enumerable", "System.Math",
+        "System.MemoryExtensions",
+        "System.NotSupportedException", "System.Range", "System.ReadOnlySpan`1",
         "System.Runtime.CompilerServices.ExtensionAttribute", "System.Runtime.CompilerServices.InlineArrayAttribute",
         "System.Runtime.CompilerServices.MethodImplAttribute", "System.Runtime.CompilerServices.MethodImplOptions",
-        "System.Runtime.CompilerServices.RuntimeFeature", "System.Runtime.CompilerServices.Unsafe",
+        "System.Runtime.CompilerServices.RuntimeFeature", "System.Runtime.CompilerServices.RuntimeHelpers",
+        "System.Runtime.CompilerServices.Unsafe",
         "System.Runtime.InteropServices.CollectionsMarshal", "System.Runtime.InteropServices.LayoutKind",
+        "System.Runtime.InteropServices.MemoryMarshal",
         "System.Runtime.InteropServices.RuntimeInformation", "System.Runtime.InteropServices.StructLayoutAttribute",
         "System.Span`1", "System.Threading.Interlocked", "System.Threading.Volatile", "System.Type",
         "System.ValueTuple`1", "System.ValueTuple`2", "System.ValueTuple`3", "System.ValueTuple`4",
@@ -33,8 +36,6 @@ public static class FrameworkNames
 
     public static IReadOnlyList<string> Compiled { get; } =
     [
-        "System.Runtime.InteropServices.MemoryMarshal",
-
         "System.Runtime.CompilerServices.IsByRefLikeAttribute", "System.Runtime.CompilerServices.NullableAttribute",
         "System.Runtime.CompilerServices.NullableContextAttribute",
         "System.Runtime.CompilerServices.TupleElementNamesAttribute",

@@ -15,7 +15,7 @@ internal static class StageBuilder
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
-        var method = EmptyArray.InInterceptor(shape)
+        var method = TakesInput(shape, stage)
             ? Signature(type, shape, stage, shape.Method(stage), Input(shape, stage))
             : Signature(type, shape, stage, shape.Method(stage));
         var body = Statements(shape, stage, shape.ArgumentName(stage));
@@ -27,7 +27,7 @@ internal static class StageBuilder
 
         method = method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
             .Attribute(SiteBuilder.Inlined());
-        return method.Body([StandDown.Link(shape, stage), .. body]).End();
+        return method.Body([.. StandDown.Link(shape, stage), .. body]).End();
     }
 
     public static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
@@ -50,6 +50,9 @@ internal static class StageBuilder
         return method;
     }
 
+    public static bool TakesInput(ChainShape shape, int stage) =>
+        EmptyArray.InInterceptor(shape) || (stage > 0 && shape.LeavesAtTheLink);
+
     public static (CsType Type, string Name) Input(ChainShape shape, int stage)
     {
         if (stage == 0)
@@ -60,6 +63,11 @@ internal static class StageBuilder
         var input = shape.ObjectOf(stage - 1);
         return (input.Carrier, input == shape.ObjectOf(stage) ? Chain : Up);
     }
+
+    // The type a later link finds its source to be when a generated link made it.
+    public static CsType InputType(ChainShape shape, int stage) => shape.Layered && stage > shape.FirstSelect
+        ? StepClass.Of(shape.SignatureText(stage))
+        : shape.ObjectOf(stage - 1).Carrier;
 
     private static IEnumerable<CsStatement> Statements(ChainShape shape, int stage, string argument)
     {
@@ -122,6 +130,10 @@ internal static class StageBuilder
         {
             yield return WindowBounds.EmptyTake(shape, 0, argument);
         }
+        else if (shape.IsRange(0))
+        {
+            yield return RangeBounds.EmptyAtTheLink(argument, [Cs.Return(EmptyArray.Result(shape, 0))]);
+        }
 
         if (EmptyArray.Applies(shape))
         {
@@ -176,7 +188,11 @@ internal static class StageBuilder
             yield return statement;
         }
 
-        yield return Store(owner, chain, stage, argument);
+        if (owner.Holds(stage))
+        {
+            yield return Store(owner, chain, stage, argument);
+        }
+
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
 
@@ -206,7 +222,11 @@ internal static class StageBuilder
                 Cs.Statement(Cs.Assign(next, NodeFactory.New(target.Carrier))),
                 Cs.Statement(Cs.Assign(next.Member(StepClass.Previous), up)),
                 Cs.Statement(Cs.Assign(up.Member(StepClass.Spare), next))));
-        yield return Store(target, next, stage, argument);
+        if (target.Holds(stage))
+        {
+            yield return Store(target, next, stage, argument);
+        }
+
         yield return Cs.Return(next);
     }
 
@@ -252,6 +272,12 @@ internal static class StageBuilder
         string argument,
         CsExpression chain) =>
         shape.IsDelegate(stage) ? [ArgumentChecks.Releasing(owner, chain, argument)]
+        : shape.IsSequence(stage)
+            ?
+            [
+                ArgumentChecks.Releasing(owner, chain, argument),
+                .. Handback.Link(shape, owner, stage, argument, chain),
+            ]
         : shape.Counted(stage) && shape.MayCollapse(stage)
             ? WindowBounds.Collapsing(shape, owner, stage, argument, chain)
         : [];
@@ -263,12 +289,12 @@ internal static class StageBuilder
         string argument,
         string name)
     {
-        if (EmptyArray.InInterceptor(shape))
+        if (TakesInput(shape, stage))
         {
             yield break;
         }
 
-        var source = Cs.Id("source");
+        var source = Cs.Id(shape.SourceName(stage));
         if (shape.LeavesIndexedLists)
         {
             foreach (var statement in ForeignList.Carried(owner.Carrier, name, StandDown.Returned(shape, stage)))

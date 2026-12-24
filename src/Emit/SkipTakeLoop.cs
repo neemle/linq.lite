@@ -63,7 +63,7 @@ internal static class SkipTakeLoop
     }
 
     private static bool Holds(ChainShape shape, PartitionGroup group, OperatorKind op) =>
-        group.Links.Any(link => shape.Plan.Stages[link].Operator == op);
+        group.Links.Any(link => shape.Cuts(link, op));
 
     private static CsStatement[] ByIndex(ChainShape shape, CsExpression left, List<CsStatement> body)
     {

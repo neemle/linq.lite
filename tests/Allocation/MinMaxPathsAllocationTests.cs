@@ -47,7 +47,7 @@ public sealed class MinMaxPathsAllocationTests
         @CHAINS@
         """;
 
-    private static readonly string[] Layouts = ["S", "WS", "SW", "SS", "WW", "SWS", "WSWS"];
+    private static readonly string[] Layouts = ["S", "WS", "SW", "SS", "WW", "SWS", "WSWS", "KT", "SK", "WK", "WKS"];
 
     private static readonly Path[] Paths =
     [
@@ -167,7 +167,8 @@ public sealed class MinMaxPathsAllocationTests
         }
 
         private bool ReachesOnlyItsOwnLinks =>
-            Math.Max(Path.Missing, Math.Max(Path.Throws, Path.Changes)) < Layout.Length;
+            Math.Max(Path.Missing, Math.Max(Path.Throws, Path.Changes)) is var link && link < Layout.Length
+            && (link < 0 || !LayoutLinks.Counts(Layout[link]));
 
         public string Name => string.Join(
             ' ', Method, Generic ? "generic" : "closed", OverList ? "list" : "array", Layout, Path.Name);
@@ -178,15 +179,9 @@ public sealed class MinMaxPathsAllocationTests
             ? "new List<int>(new int[" + Path.Elements + "])"
             : "new int[" + Path.Elements + "]";
 
-        public string Fluent => string.Concat(Layout.Select((link, at) =>
-            (link == 'W' ? ".Where(" : ".Select(") + "d" + at + ")"));
+        public string Fluent => LayoutLinks.Fluent(Layout);
 
-        public string Static
-        {
-            get => Enumerable.Range(0, Layout.Length).Aggregate(
-                "a",
-                (text, at) => "Enumerable." + (Layout[at] == 'W' ? "Where" : "Select") + "(" + text + ", d" + at + ")");
-        }
+        public string Static => LayoutLinks.Static(Layout, "a");
 
         public string Parameters
         {

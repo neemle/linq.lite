@@ -94,6 +94,9 @@ public static class TerminalForms
 
     public static TerminalArgumentForm Argument(TerminalKind kind) => Row(kind).Argument;
 
+    // The terminal's own lambda sees every element, and it may change a list that is walked.
+    internal static bool CallsLambda(TerminalKind kind) => TakesPredicate(kind) || Folds(kind);
+
     public static bool TakesPredicate(TerminalKind kind) => Argument(kind) == Predicate;
 
     public static bool ReturnsBool(TerminalKind kind) => Row(kind).Result == ResultForm.Bool;

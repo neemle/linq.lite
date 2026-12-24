@@ -164,6 +164,9 @@ internal static class UnitRows
     // The answers of an enumerable where iterator, flat or structural: every one enumerates its source.
     public static IReadOnlyDictionary<TerminalKind, TerminalEmission> Enumerated => Fused;
 
+    // The answers of a sequence that is only enumerated; its ToList is new List<T>(source), which grows by Add.
+    public static IReadOnlyDictionary<TerminalKind, TerminalEmission> Sequenced => Opaque;
+
     public static IReadOnlyList<UnitRow> All { get; } =
     [
         new(

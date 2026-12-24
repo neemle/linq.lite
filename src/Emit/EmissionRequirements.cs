@@ -101,8 +101,29 @@ public static class EmissionRequirements
             EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult
         },
         { TerminalEmission.WrappedCount, EmissionRequirement.IntResult },
+        { TerminalEmission.WrappedCountOver, EmissionRequirement.IntResult },
         { TerminalEmission.WrappedSum, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
         { TerminalEmission.WrappedToList, EmissionRequirement.None },
+        { TerminalEmission.WrappedToListCounted, EmissionRequirement.None },
+        { TerminalEmission.WrappedToListBuffered, EmissionRequirement.None },
+        { TerminalEmission.WrappedToListFilled, EmissionRequirement.None },
+        { TerminalEmission.WrappedAnyCounted, EmissionRequirement.BoolResult },
+        { TerminalEmission.WrappedAny, EmissionRequirement.BoolResult },
+        { TerminalEmission.WrappedFirst, EmissionRequirement.LastElementResult },
+        { TerminalEmission.WrappedFirstOrDefault, EmissionRequirement.NullableLastElementResult },
+        { TerminalEmission.WrappedLast, EmissionRequirement.LastElementResult },
+        { TerminalEmission.WrappedLastOrDefault, EmissionRequirement.NullableLastElementResult },
+        {
+            TerminalEmission.WrappedElementAt,
+            EmissionRequirement.IndexArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.WrappedElementAtOrDefault,
+            EmissionRequirement.IndexArgument | EmissionRequirement.NullableLastElementResult
+        },
+        { TerminalEmission.WrappedContains, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
+        { TerminalEmission.WrappedToArray, EmissionRequirement.None },
+        { TerminalEmission.WrappedToArrayBuffered, EmissionRequirement.None },
         { TerminalEmission.SkipTakeCount, EmissionRequirement.IntResult },
         { TerminalEmission.SkipTakeAny, EmissionRequirement.BoolResult },
         { TerminalEmission.SkipTakeFirst, EmissionRequirement.LastElementResult },
@@ -147,8 +168,7 @@ public static class EmissionRequirements
         // Behind a Select at a generic site an open accumulator is stepped: not yet over Skip, Take or an index link.
         (EmissionRequirement.ClosedOverWindow, plan => !GenericLayout.ThroughInterface(plan)
             || AccumulatorTypes.AreClosed(plan)
-            || plan.Stages.All(stage => stage.ArgumentKind != ArgumentKind.Count
-                && !OperatorTraits.Indexed(stage.Operator))),
+            || SteppedForm.Walks(plan)),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>

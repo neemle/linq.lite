@@ -1,7 +1,7 @@
 using System.Diagnostics;
 
 var startup = GC.GetTotalAllocatedBytes(true);
-int[] data= [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5];
+int[] data = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5];
 int[] none = [];
 int[] one = [7];
 int[] hundred = new int[100];
@@ -383,6 +383,7 @@ Scenario[] scenarios =
     new("one-toarray-where-select", Gate.NoMore, Elements: () => one.Where(x => x > 2).Select(x => x * 2).ToArray()),
     new("hundred-toarray-select", Gate.NoMore, Elements: () => hundred.Select(x => x * 2).ToArray()),
     new("hundred-toarray-ws", Gate.NoMore, Elements: () => hundred.Where(x => x > 2).Select(x => x * 2).ToArray()),
+    new("hundred-list-toarray-select", Gate.NoMore, Elements: () => hundredList.Select(x => x * 2).ToArray()),
     new("hundred-list-toarray", Gate.NoMore, Elements: () => hundredList.Where(IsBig).Select(Twice).ToArray()),
     new("nothing-passes-toarray", Gate.NoMore, Elements: () => data.Where(x => x > 100).Select(Same).ToArray()),
     GenericArrays.SelectToArray(data, twice),
@@ -549,8 +550,19 @@ Scenario[] scenarios =
     .. SkipTakeWhere.All(data, list, hundred, hundredList),
     .. Wrappers.All(data, list, hundred, hundredList, words),
     .. IndexChains.All(data, list, hundred, hundredList, noneList),
+    .. Ranges.All(data, list, hundred, hundredList),
     .. Concats.All(data, list, hundred, hundredList, words),
+    .. Mixes.All(data, list, [8, 9], [8, 9]),
+    .. WrappedIterators.All(data, list, big, twice),
+    .. StagesAfterWrappers.All(data, list, big, twice),
+    .. WrapperEnds.All(data, list, big, twice),
+    .. WrapperPlaces.All(data, list, big, twice),
+    .. WrapperArrays.All(data, list, big, twice),
+    .. WrapperScans.All(data, list, big, twice),
+    .. WrapperMatches.All(data, list, big, twice),
     .. GenericIndexChains.All(data, list, words),
+    .. EmptyIndexChains.All(none),
+    .. CarriedChains.All(data, list, words),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);

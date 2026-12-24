@@ -27,6 +27,9 @@ internal static class PlanSources
         }
     }
 
+    public static EquatableArray<ChainPlan> Configured(EquatableArray<ChainPlan> plans, bool optimized) =>
+        optimized ? plans : EquatableArray.From(plans.Select(plan => plan with { Optimized = false }));
+
     public static string Render(PlanDocument document) =>
         Emitter.Emit([.. document.Sites], HintNames.Scope(document.Hint)).Render();
 

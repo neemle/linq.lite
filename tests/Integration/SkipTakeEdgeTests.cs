@@ -57,6 +57,8 @@ public sealed class SkipTakeEdgeTests
         T.Write(() => array.Where(x => x > 0).Take(9).Where(W.Upto).Take(3).Sum());
         T.Write(() => list.Where(W.Upto).Take(3).Where(x => x > 1).Skip(1).Take(5).Last());
         T.Write(() => list.Where(x => x > 0).Take(9).Where(W.Upto).Take(3).Count());
+        T.Write(() => string.Join(",", array.Where(x => x > 0).Take(9).Where(W.Upto).Take(3).ToArray()));
+        T.Write(() => string.Join(",", list.Where(W.Upto).Take(3).Where(x => x > 0).Take(9).ToArray()));
         T.Write(() => array.Where(W.Upto).Take(3).Where(x => x > 0).Take(9).ElementAt(2));
         T.Write(() => list.Where(x => x > 0).Take(9).Where(W.Upto).Take(3).First());
         T.Write(() => array.Select(W.Shown).Where(x => x > 0).Take(3).Sum());

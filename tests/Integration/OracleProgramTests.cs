@@ -10,6 +10,9 @@ public sealed class OracleProgramTests
 {
     private const string NoteOnlyRowLiteralRulesOff = "-p:NoWarn=CA1825%3BCA1861";
 
+    // The largest compilations of the suite end with their process, their memory is not kept by a compiler server.
+    private const string CompilerOfItsOwn = "-p:UseSharedCompilation=false";
+
     private static int Selected(OracleProgram program, string family) =>
         int.Parse(program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal))
             .Split(' ')[3], System.Globalization.CultureInfo.InvariantCulture);
@@ -33,7 +36,8 @@ public sealed class OracleProgramTests
         var plain = new[]
         {
             "Length3", "Length4", "Length5", "Reach4", "Reach5", "Bare", "Distinct",
-            "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals",
+            "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals", "Ranges",
+            "WrapperOrders",
         };
         var expected = ((TableStates.Cells + plain.Sum(family => Selected(program, family))) * perShape)
             + ((Selected(program, "Typed") + Selected(program, "Cycle")) * withoutOverflow);
@@ -42,7 +46,8 @@ public sealed class OracleProgramTests
         var rowed = new[]
         {
             "Length3", "Length4", "Length5", "Reach4", "Reach5", "Bare", "Distinct", "Typed", "Cycle",
-            "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals",
+            "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals", "Ranges",
+            "WrapperOrders",
         };
         var methods = (TableStates.Cells * perShape) + rowed.Sum(family => Selected(program, family));
         Assert.Equal(methods, program.Source.Split("private static string C").Length - 1);
@@ -134,7 +139,8 @@ public sealed class OracleProgramTests
         ConsumerResult result;
         lock (OracleParts.Gate)
         {
-            result = ConsumerBuild.Run(part.Source, "-p:LinqLiteEnabled=false", NoteOnlyRowLiteralRulesOff);
+            result = ConsumerBuild.Run(part.Source, "-p:LinqLiteEnabled=false", NoteOnlyRowLiteralRulesOff,
+                CompilerOfItsOwn);
         }
 
         Assert.True(result.ExitCode == 0, result.BuildLog);

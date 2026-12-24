@@ -74,6 +74,8 @@ internal static class FamilySelections
             Fixed(ChainFamily.Configuring, Scenario(outer => outer.Operators.Length >= 2, false)),
             Fixed(ChainFamily.CountRefusals, CountShapes.Refused()),
             Fixed(ChainFamily.WrapperRefusals, WrapperShapes.Refused()),
+            Fixed(ChainFamily.Ranges, RangeShapes.All()),
+            Fixed(ChainFamily.WrapperOrders, WrapperShapes.Orders()),
         ];
     }
 
@@ -116,7 +118,7 @@ internal static class FamilySelections
     private static List<Shape> Typed(IReadOnlyList<Shape> table) =>
     [
         .. Domain.Others.SelectMany(domain => table
-            .Where(shape => !TerminalForms.OverInt(shape.Terminal))
+            .Where(shape => !TerminalForms.OverInt(shape.Terminal) && WrapperShapes.IsTyped(shape))
             .Select(shape => shape with { Path = [.. Enumerable.Repeat(domain, shape.Operators.Count + 1)] })),
     ];
 
@@ -125,7 +127,8 @@ internal static class FamilySelections
         var shapes = new List<Shape>();
         foreach (var start in Domain.Cycle)
         {
-            foreach (var shape in table.Where(shape => shape.Operators.Any(OperatorTraits.Maps)))
+            foreach (var shape in table.Where(shape =>
+                shape.Operators.Any(OperatorTraits.Maps) && WrapperShapes.IsCycled(shape, start)))
             {
                 var path = new List<Domain> { start };
                 foreach (var op in shape.Operators)
@@ -206,7 +209,7 @@ internal static class FamilySelections
            let prefix = First(root, row, length - 1)
            where prefix is not null
            let operators = Followed(prefix, op)
-           where operators.Any(ArgumentSlots.Holds)
+           where operators.Any(ArgumentSlots.Holds) && !operators.Any(WrapperShapes.Adds)
            from terminal in Enum.GetValues<TerminalKind>()
            where next?.Answer(terminal) is not null
            select new Shape(root, operators, terminal),

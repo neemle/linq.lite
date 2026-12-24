@@ -20,8 +20,13 @@ internal sealed class SkipTree
 
     public bool Splits => Run.Count > 0;
 
+    public int Leaves => Splits ? Dead!.Leaves + Live!.Leaves : 1;
+
     public static SkipTree Of(RootKind root, IReadOnlyList<OperatorKind> operators) =>
-        new Growth(operators).From(UnitTable.Start(root), 0);
+        Of(root, [.. operators.Select(op => new LinkStep(op))]);
+
+    public static SkipTree Of(RootKind root, IReadOnlyList<LinkStep> steps) =>
+        new Growth(steps).From(UnitTable.Start(root), 0);
 
     public int? FirstLinkPast(int bound)
     {
@@ -37,7 +42,7 @@ internal sealed class SkipTree
         return level.Where(node => node.Splits).Select(node => (int?)node.Run[0]).Min();
     }
 
-    private sealed class Growth(IReadOnlyList<OperatorKind> operators)
+    private sealed class Growth(IReadOnlyList<LinkStep> steps)
     {
         private readonly Dictionary<(UnitState State, int From), SkipTree> _grown = [];
         private readonly Dictionary<UnitState, SkipTree> _leaves = [];
@@ -53,26 +58,26 @@ internal sealed class SkipTree
             return tree;
         }
 
-        private static bool Splitting(UnitState state, OperatorKind op) =>
-            op == OperatorKind.Skip && state.Edge(op) is { SplitsAnswers: true };
+        private static bool Splitting(UnitState state, LinkStep step) =>
+            step.Operator == OperatorKind.Skip && state.Edge(step) is { SplitsAnswers: true };
 
         private SkipTree Grown(UnitState state, int from)
         {
             var link = from;
-            while (link < operators.Count && !Splitting(state, operators[link]))
+            while (link < steps.Count && !Splitting(state, steps[link]))
             {
-                state = state.Next(operators[link])!;
+                state = state.Edge(steps[link])!.Value.Next;
                 link++;
             }
 
-            if (link == operators.Count)
+            if (link == steps.Count)
             {
                 return Leaf(state);
             }
 
             var live = state;
             var end = link;
-            while (end < operators.Count && operators[end] == OperatorKind.Skip)
+            while (end < steps.Count && steps[end].Operator == OperatorKind.Skip)
             {
                 live = live.Next(OperatorKind.Skip)!;
                 end++;
