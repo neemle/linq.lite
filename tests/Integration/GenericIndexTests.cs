@@ -111,23 +111,6 @@ public sealed class GenericIndexTests
         }
         """;
 
-    private const string PulledCounts = """
-        using System;
-        using System.Linq;
-
-        Console.WriteLine(G.Window(new[] { "a", "bb", "c" }, x => x + x, (x, i) => x + i));
-        Console.WriteLine(G.Filtered(new[] { "a", "bb", "c" }, x => x + x, x => x.Length > 1, (x, i) => i > 0));
-
-        static class G
-        {
-            public static int Window<T>(T[] a, Func<T, T> s, Func<T, int, T> y) =>
-                a.Select(s).Skip(1).Select(y).Count();
-
-            public static int Filtered<T>(T[] a, Func<T, T> s, Func<T, bool> w, Func<T, int, bool> p) =>
-                a.Select(s).Where(w).Take(2).Where(p).Select(s).Count();
-        }
-        """;
-
     [Fact]
     public void EveryGenericChainWithAnIndexFormEqualsSystemLinqWithEveryFaultAtEveryLink()
     {
@@ -146,17 +129,6 @@ public sealed class GenericIndexTests
         Assert.All(
             ReportReader.Chains(Harness.Report(TwoTypes).Report),
             chain => Assert.Equal(string.Empty, chain.Reason));
-    }
-
-    [Fact]
-    public void AGenericSelectThatWouldPullOverACountIsRefusedAtThatLink()
-    {
-        var chains = ReportReader.Chains(Harness.Report(PulledCounts).Report);
-
-        Assert.Equal(
-            Enumerable.Repeat(("LinkOutsideUnitTable", "Select"), 2),
-            chains.Select(chain => (chain.Reason, chain.Link)));
-        Parity.Untouched(PulledCounts);
     }
 
     // System.Linq composes no Select there, so a generic virtual method would cost bytes it does not take.

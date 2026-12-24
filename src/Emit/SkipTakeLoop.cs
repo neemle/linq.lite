@@ -14,15 +14,16 @@ internal static class SkipTakeLoop
 
     public static IEnumerable<CsStatement> Stage(ChainShape shape, int stage) => shape.SkipTakeGroups
         .Where(group => group.Position == stage)
-        .SelectMany(group => Counting(shape, group));
+        .SelectMany(group => shape.Stepped ? CountedDown(shape, group) : Counting(shape, group));
 
     public static IEnumerable<CsStatement> Counters(ChainShape shape) =>
         shape.SkipTakeGroups.SelectMany(group => Declared(shape, group));
 
     public static CsExpression? Left(ChainShape shape, int behind = -1) => shape.SkipTakeGroups
         .Where(group => group.Position > behind && Holds(shape, group, OperatorKind.Take))
-        .Select(group => (CsExpression)Cs.Binary(
-            CsOperator.NotEqual, Cs.Id(group.Named(Remaining)), Cs.Literal(0)))
+        .Select(group => (CsExpression)(shape.Stepped
+            ? Cs.Binary(CsOperator.GreaterThanOrEqual, CountState.Held(shape, group).Upper, Cs.Literal(0))
+            : Cs.Binary(CsOperator.NotEqual, Cs.Id(group.Named(Remaining)), Cs.Literal(0))))
         .Aggregate((CsExpression?)null, (all, one) =>
             all is null ? one : Cs.Binary(CsOperator.AndAlso, all, one));
 
@@ -30,6 +31,23 @@ internal static class SkipTakeLoop
         shape.Plan.Root == RootKind.Array && shape.Upstream is null
             ? ByIndex(shape, left, body)
             : FusedLoop.ByEnumerator(shape, left, body);
+
+    private static IEnumerable<CsStatement> CountedDown(ChainShape shape, PartitionGroup group)
+    {
+        var (lower, upper) = CountState.Held(shape, group);
+        var taken = Cs.Statement(Cs.PostDecrement(upper));
+        if (Holds(shape, group, OperatorKind.Skip))
+        {
+            yield return Cs.If(
+                Cs.Binary(CsOperator.NotEqual, lower, Cs.Literal(0)),
+                Cs.Body(Cs.Statement(Cs.PostDecrement(lower)), taken, Cs.Continue()));
+        }
+
+        if (Holds(shape, group, OperatorKind.Take))
+        {
+            yield return taken;
+        }
+    }
 
     private static IEnumerable<CsStatement> Counting(ChainShape shape, PartitionGroup group)
     {

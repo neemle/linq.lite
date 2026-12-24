@@ -34,7 +34,7 @@ internal static class SteppedForm
 
     public static TypeBuilder<FileBuilder> Fields(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        type = SteppedCursor.Of(shape).Fields(type, shape);
+        type = SteppedCursor.All(shape).Aggregate(type, (fields, cursor) => cursor.Fields(fields, shape));
         foreach (var stage in Counted(shape))
         {
             type = type.Field(Cs.Type("int"), Index + stage).Internal().Initialize(Cs.Literal(-1)).End();
@@ -45,7 +45,7 @@ internal static class SteppedForm
 
     public static IEnumerable<CsStatement> Cleared(ChainShape shape, CsExpression chain) =>
     [
-        .. SteppedCursor.Of(shape).Cleared(chain),
+        .. SteppedCursor.All(shape).SelectMany(cursor => cursor.Cleared(chain)),
         .. Counted(shape).Select(stage => Cs.Statement(Cs.Assign(chain.Member(Index + stage), Cs.Literal(-1)))),
     ];
 
@@ -123,22 +123,30 @@ internal static class SteppedForm
             yield return statement;
         }
 
-        foreach (var statement in TerminalBuilder.Loaded(shape))
+        CsExpression Holder(int level) => TerminalBuilder.Holder(shape, level);
+        foreach (var statement in TerminalBuilder.Loaded(shape).Concat(CountState.Loaded(shape, Holder)))
         {
             yield return statement;
         }
 
-        var body = new List<CsStatement>();
-        var current = FusedLoop.Stages(shape, false, body);
-        body.Add(Cs.Statement(Cs.Assign(Cs.Id(Value), Cs.Id(current))));
-        body.Add(Cs.Return(Cs.Literal(true)));
-        foreach (var statement in SteppedCursor.Of(shape).Loop(shape, TerminalBuilder.Holder(shape, 1), body))
+        yield return DeadSkip.Source(
+            shape, NodeFactory.NullForgiving(Holder(1).Member(ChainShape.SourceFieldName)));
+        foreach (var statement in DeadSkip.Choosing(shape, Walked))
         {
             yield return statement;
         }
 
         yield return Cs.Statement(Cs.Assign(Cs.Id(Value), NodeFactory.NullForgiving(NodeFactory.Default())));
         yield return Cs.Return(Cs.Literal(false));
+    }
+
+    private static CsStatement[] Walked(ChainShape shape)
+    {
+        var body = new List<CsStatement>();
+        var current = FusedLoop.Stages(shape, false, body);
+        body.Add(Cs.Statement(Cs.Assign(Cs.Id(Value), Cs.Id(current))));
+        body.Add(Cs.Return(Cs.Literal(true)));
+        return SteppedCursor.Of(shape).Loop(shape, SkipTakeLoop.Left(shape), body);
     }
 
     private static CsType Element(ChainShape shape) => TypeText.Parse(shape.SignatureText(shape.TerminalIndex));

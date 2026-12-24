@@ -27,7 +27,7 @@ internal static class CountState
             holder(prefix.HolderLevel(value.Stage)).Member("_" + value.Name))));
 
     public static IEnumerable<CsStatement> Loaded(ChainShape shape, Func<int, CsExpression> holder) =>
-        Values(shape).Select(value => Cs.Local(
+        Values(shape).Where(value => !shape.Stepped || value.Name == Live).Select(value => Cs.Local(
             value.Type, value.Name, holder(shape.HolderLevel(value.Stage)).Member("_" + value.Name)));
 
     public static CsExpression Dead(ChainShape shape, IReadOnlyList<int> run)
@@ -71,6 +71,13 @@ internal static class CountState
         yield return stage > 0 && shape.MayCollapse(stage) && shape.Plan.Stages[stage].Operator == OperatorKind.Skip
             ? Cs.If(Cs.Unary(CsOperator.Not, kept), Collapsed(shape, owner, stage, chain))
             : Cs.Statement(kept);
+    }
+
+    public static (CsExpression Lower, CsExpression Upper) Held(ChainShape shape, PartitionGroup group)
+    {
+        var first = PartitionGroup.Of(shape.Plan).Single(whole => whole.Number == group.Number).Position;
+        var holder = TerminalBuilder.Holder(shape, shape.HolderLevel(first));
+        return (holder.Member("_" + group.Named(Lower)), holder.Member("_" + group.Named(Upper)));
     }
 
     public static CsBody Collapsed(ChainShape shape, ChainShape owner, int stage, CsExpression chain) =>
@@ -121,8 +128,9 @@ internal static class CountState
 
     private static bool Owns(ChainShape owner, int stage) => stage >= owner.FirstStage && stage < owner.Stages;
 
-    private static PartitionGroup? Whole(ChainShape shape, IReadOnlyList<int> run) =>
-        shape.Groups.FirstOrDefault(group => group.Links.SequenceEqual(run));
+    private static PartitionGroup? Whole(ChainShape shape, IReadOnlyList<int> run) => shape.Stepped
+        ? null
+        : shape.Groups.FirstOrDefault(group => group.Links.SequenceEqual(run));
 
     private static List<string> Runs(ChainShape shape) =>
         [.. shape.DeadSkips.Runs().Where(run => Whole(shape, run) is null).Select(Text).Distinct()];

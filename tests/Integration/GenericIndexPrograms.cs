@@ -7,9 +7,9 @@ internal static class GenericIndexPrograms
 {
     private static readonly string[] Chains =
         [
-            "X", "XX", "XW", "XWS", "XWXW", "SX", "SXW", "SXWS", "SXWSX", "WY", "Y", "YW", "YWS", "XY", "XWY",
-            "SY", "YY", "YS", "SXS", "SXY", "SYW", "YWY", "SYWS", "YSXS", "WSYWYS",
-            "KX", "TY", "SKX", "WTY", "SYWT",
+            .. IndexChains.Of("WSXYKT", 2),
+            "XWS", "XWXW", "SXW", "SXWS", "SXWSX", "YWS", "XWY", "SXS", "SXY", "SYW", "YWY", "SYWS", "YSXS", "WSYWYS",
+            "SKX", "WTY", "SYWT", "SKY", "STXS", "KSTY", "WKSY", "SWKTXS", "SKWTY", "YWKSY",
         ];
 
     private static readonly string[] IntChains = ["y", "yw", "yx", "Xy", "SXWs", "XWsx", "Sy", "Yyw", "SXs"];

@@ -92,20 +92,17 @@ internal static class GenericLayout
     private static ChainShape Selected(PartSpec part, ChainPlan bound)
     {
         var (plan, signatures, first) = (part.Plan, part.Signatures, part.First);
+        var plain = FormSignatures.Of(TerminalForms.Argument(bound.Terminal.Kind)).TypeParameters.Count == 0;
+        var stepped = !plain && SteppedForm.Chosen(true, !part.Pulled && AccumulatorTypes.AreClosed(bound));
         if (first > 0)
         {
-            var before = new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)]);
+            var before = new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)], stepped);
             part = part with { Prefix = ObjectLayout.Of(plan, before) };
         }
 
-        if (FormSignatures.Of(TerminalForms.Argument(bound.Terminal.Kind)).TypeParameters.Count == 0)
+        if (plain || stepped)
         {
-            return Carried(part, null, false);
-        }
-
-        if (SteppedForm.Chosen(true, !part.Pulled && AccumulatorTypes.AreClosed(bound)))
-        {
-            return Carried(part, plan.Terminal, true);
+            return Carried(part, plain ? null : plan.Terminal, stepped);
         }
 
         var closed = plan with { Terminal = Closed(plan.Terminal, bound.Terminal, signatures[^1]) };

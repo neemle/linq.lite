@@ -39,14 +39,14 @@ internal sealed record DirectSiteShape(
         from list in new[] { false, true }
         from layout in DirectSiteLayouts.Of(list ? RootKind.List : RootKind.Array)
         from generic in new[] { false, true }
-        where !generic || !layout.Contains('S') || Stepped(kind, layout)
+        where !generic || !layout.Contains('S') || Stepped(kind)
         from element in DirectSiteLayouts.IsLong(layout) ? new[] { "int" } : ["int", "string"]
         select new DirectSiteShape(kind, outcome, list, layout, generic, element) into shape
         where shape.Fits
         select shape;
 
-    private static bool Stepped(TerminalKind kind, string layout) =>
-        FormSignatures.Of(TerminalForms.Argument(kind)).TypeParameters.Count > 0 && !layout.Contains('K');
+    private static bool Stepped(TerminalKind kind) =>
+        FormSignatures.Of(TerminalForms.Argument(kind)).TypeParameters.Count > 0;
 
     private IEnumerable<(string Type, string Name)> Parameters()
     {

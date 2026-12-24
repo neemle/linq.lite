@@ -24,6 +24,13 @@ internal static class DeadSkip
         return tree.Splits ? [Chosen(shape, tree, [], answered)] : answered(shape);
     }
 
+    public static IEnumerable<ChainShape> Leaves(ChainShape shape) => Leaves(shape, shape.DeadSkips, []);
+
+    private static IEnumerable<ChainShape> Leaves(ChainShape shape, SkipTree tree, IReadOnlyList<int> dropped) =>
+        tree.Splits
+            ? Leaves(shape, tree.Dead!, [.. dropped, .. tree.Run]).Concat(Leaves(shape, tree.Live!, dropped))
+            : [dropped.Count == 0 ? shape : shape.Without(dropped)];
+
     private static CsStatement Chosen(
         ChainShape shape,
         SkipTree node,

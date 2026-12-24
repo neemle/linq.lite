@@ -99,13 +99,11 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    // Where a generic chain fails, or before: a link that takes an item or an operand, or one that pulls over a count.
+    // Where a generic chain fails, or before: a link that takes an item or an operand.
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
         var open = links.FindIndex(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
-        var pulled = ChainParts.PullOverACount(links);
-        open = open < 0 || (pulled >= 0 && pulled < open) ? pulled : open;
         if (open < 0)
         {
             return null;

@@ -51,7 +51,7 @@ public sealed class EmissionRowsTests
         var data = new TheoryData<TerminalEmission, TerminalKind, string, EmissionRequirement>();
         foreach (var (emission, terminal, chain) in Plans())
         {
-            foreach (var flag in Flags(emission).Where(flag => Breakable(flag, chain)))
+            foreach (var flag in Flags(emission))
             {
                 data.Add(emission, terminal, chain, flag);
             }
@@ -59,9 +59,6 @@ public sealed class EmissionRowsTests
 
         return data;
     }
-
-    private static bool Breakable(EmissionRequirement flag, string chain) =>
-        flag != EmissionRequirement.ClosedOverWindow || chain.Contains('S');
 
     [Fact]
     public void EveryEmissionHasARowAndAnEmissionOutsideTheEnumHasNone()
@@ -182,12 +179,6 @@ public sealed class EmissionRowsTests
     private static ChainPlan Break(ChainPlan plan, EmissionRequirement flag) => flag switch
     {
         _ when NeedsArguments(flag) => plan with { Terminal = plan.Terminal with { Arguments = [] } },
-        EmissionRequirement.ClosedOverWindow => plan with
-        {
-            Stages = [Skipped(plan), .. plan.Stages],
-            TypeParameters = [new TypeParameter("TOpen")],
-            Terminal = plan.Terminal with { ResultType = "TOpen" },
-        },
         EmissionRequirement.IntResult or EmissionRequirement.BoolResult =>
             plan with { Terminal = plan.Terminal with { ResultType = "string" } },
         EmissionRequirement.IntLastElement => WithLastElement(plan, "long"),
@@ -195,9 +186,6 @@ public sealed class EmissionRowsTests
             plan with { Terminal = plan.Terminal with { ResultType = "long" } },
         _ => throw new ArgumentOutOfRangeException(nameof(flag), flag, "no way to break this requirement"),
     };
-
-    private static Stage Skipped(ChainPlan plan) => new(
-        OperatorKind.Skip, ArgumentKind.Count, "int", plan.ElementType, plan.Terminal.Location);
 
     private static bool NeedsArguments(EmissionRequirement flag) =>
         flag is EmissionRequirement.PredicateArgument or EmissionRequirement.IndexArgument
