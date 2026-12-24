@@ -12,6 +12,7 @@ internal sealed class OpaqueRule : IUnitRule
         OperatorKind.Select => new UnitEdge(
             state.Kind == UnitKind.IEnumerableSelect ? state : UnitTable.SelectOver(state)),
         _ when state.Kind == UnitKind.IEnumerableSelect => SkipTakeRule.Over(state, op),
+        OperatorKind.WhereIndexed or OperatorKind.SelectIndexed => new UnitEdge(state),
         OperatorKind.Skip => new UnitEdge(UnitTable.SkipTakeOver(state, false)),
         OperatorKind.Take => new UnitEdge(UnitTable.SkipTakeOver(state, true), true),
         _ => null,
