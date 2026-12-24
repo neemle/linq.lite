@@ -27,6 +27,7 @@ internal static class Commands
         new PackageRecordCommand(),
         new ChannelsCommand(),
         new UseSdkCommand(),
+        new CheckPackageCommand(),
     ];
 
     public static int Run(string[] args)

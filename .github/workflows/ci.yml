@@ -81,7 +81,7 @@ jobs:
           dotnet-version: ${{ matrix.sdk }}
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       - run: dotnet pack src/Package -c Release -warnaserror -o artifacts
-      - run: scripts/check-package.sh artifacts/*.nupkg
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- check-package artifacts/*.nupkg
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- package-record artifacts/*.nupkg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
