@@ -53,6 +53,11 @@ public sealed class SkipTakeRootTests
         "Enumerable.Range(1, 9).Select(x => T.F(x)).Skip(2).Select(x => x + 1).Take(0).Where(x => T.P(x)).Count()"));
 
     [Fact]
+    public void ACountBehindAWrapperAndAnIndexLinkMovesNoBoundOfTheRoot() => Parity.Intercepted(RootPrograms.Running(
+        "Enumerable.Range(1, 3).Concat(Enumerable.Range(7, 2)).Select((x, i) => x * 10 + i).Skip(4).Last()",
+        "Enumerable.Repeat(3, 1).Append(7).Where((x, i) => i >= 0).Take(2).Sum()"));
+
+    [Fact]
     public void ACollapsedChainIsTheSharedEmptyArrayAndItsSiteWorksAgain() => Parity.Intercepted(RootPrograms.Of("""
         for (var round = 0; round < 4; round++)
         {
