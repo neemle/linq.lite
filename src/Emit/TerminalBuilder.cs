@@ -51,6 +51,9 @@ internal static class TerminalBuilder
         { TerminalEmission.FusedAggregate, FoldTerminal.Statements },
         { TerminalEmission.FusedAggregateSeed, FoldTerminal.Statements },
         { TerminalEmission.FusedAggregateSelector, FoldTerminal.Statements },
+        { TerminalEmission.WrappedCount, WrappedTerminal.Count },
+        { TerminalEmission.WrappedSum, AccumulatingTerminal.Statements },
+        { TerminalEmission.WrappedToList, WrappedTerminal.ToList },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
@@ -75,7 +78,7 @@ internal static class TerminalBuilder
             return InterfaceCall.Statements(shape, source);
         }
 
-        if (!arrays)
+        if (!arrays && !shape.LeavesForeignLists)
         {
             return Statements(shape, NodeFactory.Cast(shape.Carrier, NodeFactory.NullForgiving(source)));
         }
@@ -89,7 +92,7 @@ internal static class TerminalBuilder
         return
         [
             Cs.Local(Cs.Nullable(shape.Carrier), Link, NodeFactory.As(shape.Carrier, source)),
-            EmptyArray.Terminal(shape, link),
+            arrays ? EmptyArray.Terminal(shape, link) : ForeignList.Terminal(shape, link, source),
             .. Statements(shape, link),
         ];
     }
@@ -152,7 +155,7 @@ internal static class TerminalBuilder
             yield return Cs.Local(
                 shape.Delegate(stage),
                 shape.Local(stage),
-                shape.Counted(stage) ? held : NodeFactory.NullForgiving(held));
+                shape.IsDelegate(stage) ? NodeFactory.NullForgiving(held) : held);
         }
 
         foreach (var statement in Released(shape, chain))

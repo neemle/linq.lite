@@ -33,8 +33,8 @@ internal static class CountOutcomes
             : [];
 
     private static bool Counted(IReadOnlyList<OperatorKind> path) =>
-        path.Any(ArgumentSlots.Holds)
-        && path.All(op => ArgumentSlots.Holds(op) || OperatorTraits.Maps(op) || OperatorTraits.Filters(op));
+        path.Any(ArgumentSlots.Counts)
+        && path.All(op => ArgumentSlots.Counts(op) || OperatorTraits.Maps(op) || OperatorTraits.Filters(op));
 
     private static bool Collapses(ChainSpec chain, IReadOnlyList<int> counts)
     {

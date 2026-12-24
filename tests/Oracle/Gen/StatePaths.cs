@@ -30,7 +30,7 @@ internal static class StatePaths
     public static IReadOnlyList<UnitState> Rows(RootKind root) =>
     [
         .. From(UnitTable.Start(root)).Keys
-            .GroupBy(state => (state.Kind, state.Source?.Kind))
+            .GroupBy(state => state.Row)
             .Select(row => row.First())
             .OrderBy(state => state.Kind),
     ];

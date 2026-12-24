@@ -2,8 +2,8 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// The states the Table space takes one row for: the flat states, the two windows over each bare root, and one state
-// for each rule row of the where states over them.
+// The states the Table space takes one row for: the flat states, the two windows over each bare root, one state for
+// each rule row of the where states over them, and the appending and the prepending wrapper over each root.
 internal static class TableStates
 {
     public static IReadOnlyList<UnitState> All { get; } =
@@ -19,11 +19,16 @@ internal static class TableStates
         .. Filtered(UnitTable.ListSelect.Next(OperatorKind.Skip)!),
         .. Nested(UnitTable.ArrayRoot.Next(OperatorKind.Skip)!),
         .. Nested(UnitTable.ListRoot.Next(OperatorKind.Skip)!),
+        .. Wrappers(UnitTable.ArrayRoot),
+        .. Wrappers(UnitTable.ListRoot),
     ];
 
     public static int Cells => All.Sum(state =>
         Enum.GetValues<OperatorKind>().Count(op => state.Next(op) is not null)
         + Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null));
+
+    private static UnitState[] Wrappers(UnitState root) =>
+        [root.Next(OperatorKind.Append)!, root.Next(OperatorKind.Prepend)!];
 
     // The where and the where-select over one window.
     private static UnitState[] Filtered(UnitState window)

@@ -21,15 +21,21 @@ public sealed class UnitState
     // The window a chain in this state walks: the state itself or the nearest source that is one.
     public UnitState? Window => Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect ? this : Source?.Window;
 
-    public string Name => Kind
-        + (Parameters.Length == 0 ? string.Empty : "(" + string.Join(",", Parameters) + ")")
+    public string Name => Head
         + (Source is null ? string.Empty : "[" + Source.Name + "]");
+
+    // The rule row of the state: its kind and parameters over a class of source (LINQ-244 D5).
+    public string Row => Head
+        + (Source is null ? string.Empty : "[" + Source.Kind + "]");
 
     public string? ReferenceClass => _rule.ReferenceClass(this);
 
     public UnitState? Next(OperatorKind op) => Edge(op)?.Next;
 
     public bool MayCollapse(OperatorKind op) => Edge(op) is { MayCollapse: true };
+
+    private string Head => Kind
+        + (Parameters.Length == 0 ? string.Empty : "(" + string.Join(",", Parameters) + ")");
 
     internal UnitEdge? Edge(OperatorKind op) => _rule.Next(this, op);
 

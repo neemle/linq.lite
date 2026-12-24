@@ -100,6 +100,9 @@ public static class EmissionRequirements
             TerminalEmission.MappedWindowContains,
             EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult
         },
+        { TerminalEmission.WrappedCount, EmissionRequirement.IntResult },
+        { TerminalEmission.WrappedSum, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
+        { TerminalEmission.WrappedToList, EmissionRequirement.None },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =

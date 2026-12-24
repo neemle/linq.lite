@@ -74,7 +74,10 @@ internal static class CarrierRelease
         {
             if (!shape.Counted(stage))
             {
-                yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(stage)), Cs.Literal(null)));
+                var none = shape.IsDelegate(stage)
+                    ? Cs.Literal(null)
+                    : NodeFactory.NullForgiving(NodeFactory.Default());
+                yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(stage)), none));
             }
         }
     }

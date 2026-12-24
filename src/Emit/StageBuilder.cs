@@ -94,11 +94,11 @@ internal static class StageBuilder
     public static IEnumerable<CsStatement> Checked(ChainShape shape, string argument)
     {
         yield return NullCheck("source");
-        if (!shape.Counted(0))
+        if (shape.IsDelegate(0))
         {
             yield return NullCheck(argument);
         }
-        else if (shape.MayCollapse(0) && shape.Plan.Stages[0].Operator == OperatorKind.Take)
+        else if (shape.Counted(0) && shape.MayCollapse(0) && shape.Plan.Stages[0].Operator == OperatorKind.Take)
         {
             yield return WindowBounds.EmptyTake(shape, 0, argument);
         }
@@ -124,9 +124,15 @@ internal static class StageBuilder
             }
         }
 
-        var root = EmptyArray.Applies(shape)
+        var root = EmptyArray.Applies(shape) || shape.LeavesForeignLists
             ? Cs.Id(ChainShape.ItemsName)
             : NodeFactory.Cast(shape.Root, Cs.Id("source"));
+        if (shape.LeavesForeignLists)
+        {
+            yield return Cs.Local(shape.Root, ChainShape.ItemsName, NodeFactory.Cast(shape.Root, Cs.Id("source")));
+            yield return ForeignList.Link(shape, 0, argument);
+        }
+
         foreach (var statement in Acquire(shape))
         {
             yield return statement;
@@ -226,8 +232,9 @@ internal static class StageBuilder
         int stage,
         string argument,
         CsExpression chain) =>
-        !shape.Counted(stage) ? [ArgumentChecks.Releasing(owner, chain, argument)]
-        : shape.MayCollapse(stage) ? WindowBounds.Collapsing(shape, owner, stage, argument, chain)
+        shape.IsDelegate(stage) ? [ArgumentChecks.Releasing(owner, chain, argument)]
+        : shape.Counted(stage) && shape.MayCollapse(stage)
+            ? WindowBounds.Collapsing(shape, owner, stage, argument, chain)
         : [];
 
     // The carrier a later link takes from its source; over an empty array the source is no carrier (EmptyArray).

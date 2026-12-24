@@ -48,6 +48,11 @@ public sealed class EarlyExitPositionTests
         .Where(WrapperShapes.Adds)
         .Any(op => record.Id.Split('.')[2..^2].Any(link => link.StartsWith(op.ToString(), StringComparison.Ordinal)));
 
+    // An item before a Where or a Select is an element the lambda sees over an empty source too.
+    private static bool HandsAnItemToALambda(Record record) => record.Id.Split('.')
+        .SkipWhile(link => link is not ("Append" or "Prepend"))
+        .Any(link => link is "Where" or "Select");
+
     private static string[] OverNothing(Record record)
     {
         if (!Adds(record))
@@ -105,7 +110,7 @@ public sealed class EarlyExitPositionTests
     public void AnEmptySourceCallsNoLambdaAndFailsOnlyInFirst()
     {
         var empty = Exiting()
-            .Where(record => record.Entry == "n0")
+            .Where(record => record.Entry == "n0" && !HandsAnItemToALambda(record))
             .Select(record => (Record: record, Outcomes: OverNothing(record)))
             .Where(pair => pair.Outcomes.Length > 0)
             .ToList();

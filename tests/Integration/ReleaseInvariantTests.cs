@@ -152,7 +152,7 @@ public sealed class ReleaseInvariantTests
     private static string[] AtResult(ReleaseShape shape) =>
         shape.Selects ? ["Null@" + (shape.Links + 1), "Throw1@" + (shape.Links + 1)] : [];
 
-    private static string[] AtLink(char letter, int link) => letter is 'K' or 'T'
+    private static string[] AtLink(char letter, int link) => letter is 'K' or 'T' or 'A' or 'P'
         ? ["Throw1@" + link, "Cut@" + link, "Dead@" + link]
         : ["Null@" + link, "Throw1@" + link, "Throw2@" + link];
 }

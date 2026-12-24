@@ -173,7 +173,7 @@ public sealed class WrapperLinkTests
     }
 
     [Theory]
-    [InlineData("a.Append(9).Count()", "Append.Count", "Append")]
+    [InlineData("a.Append(9).Append(8).Count()", "Append.Append.Count", "Append")]
     [InlineData("a.Where(x => T.P(x)).Prepend(1).Select(x => T.F(x)).Sum()", "Where.Prepend.Select.Sum", "Prepend")]
     [InlineData("a.Select(x => T.F(x)).Concat(b).ToList().Count", "Select.Concat.ToList", "Concat")]
     [InlineData("a.Concat(b).Where(x => T.P(x)).Append(1).Count()", "Concat.Where.Append.Count", "Concat")]
@@ -183,7 +183,7 @@ public sealed class WrapperLinkTests
     [InlineData("a.Concat(e).Append(1).Count()", "Concat.Append.Count", "Concat")]
     [InlineData("holes.Where(x => x != null).Append(null).Count()", "Where.Append.Count", "Append")]
     [InlineData("a.Select(x => new { x }).Append(null!).Count()", "Select.Append.Count", "Append")]
-    [InlineData("a.Append(1).Contains(1)", "Append.Contains", "Append")]
+    [InlineData("a.Append(1).Contains(1)", "Append.Contains", "Contains")]
     public void AReportNamesEveryLinkOfTheChainAndTheFailingOne(string chain, string text, string link) =>
         AssertRefused(chain, text, link);
 
@@ -209,7 +209,7 @@ public sealed class WrapperLinkTests
         "Concat.Distinct:LinkOutsideUnitTable:Distinct|Count:RootTypeNotSupported:")]
     [InlineData(
         "Console.WriteLine(a.Append(1).ToArray().Where(x => x > 1).Count());",
-        "Append.ToArray:LinkOutsideUnitTable:Append|Where.Count::")]
+        "Append.ToArray:LinkOutsideUnitTable:ToArray|Where.Count::")]
     public void EntriesThatChangeWithTheNewLinksAreTheseAndNothingElse(string statement, string entries)
     {
         var chains = ReportReader.Chains(Harness.Report(Program(statement)).Report);

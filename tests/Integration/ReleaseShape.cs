@@ -108,8 +108,11 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     private static bool Counted(char letter) => letter is 'K' or 'T';
 
-    // A count is written as a call, so that it is evaluated, and can throw, at its own link.
-    private string Link(int link) => "." + OperatorName(link) + "(d" + link + (Counted(Operators[link]) ? "()" : "")
+    // A count and an item are int arguments, not delegates.
+    private static bool Valued(char letter) => Counted(letter) || letter is 'A' or 'P';
+
+    // A count or an item is written as a call, so that it is evaluated, and can throw, at its own link.
+    private string Link(int link) => "." + OperatorName(link) + "(d" + link + (Valued(Operators[link]) ? "()" : "")
         + ")";
 
     private string OperatorName(int link) => Operators[link] switch
@@ -117,10 +120,12 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
         'W' => "Where",
         'S' => "Select",
         'K' => "Skip",
+        'A' => "Append",
+        'P' => "Prepend",
         _ => "Take",
     };
 
-    private string DelegateType(int link, string element) => Counted(Operators[link])
+    private string DelegateType(int link, string element) => Valued(Operators[link])
         ? "Func<int>"
         : "Func<" + element + ", " + (Operators[link] == 'W' ? "bool" : "int") + ">";
 

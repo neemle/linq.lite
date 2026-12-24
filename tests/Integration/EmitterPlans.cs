@@ -20,6 +20,12 @@ internal static class EmitterPlans
                 continue;
             }
 
+            if (Wrapper(letter) is { } wrapper)
+            {
+                stages.Add(ItemStage(wrapper, element, index));
+                continue;
+            }
+
             if (letter == 'W')
             {
                 var kept = "global::System.Func<" + element + ", bool>";
@@ -50,6 +56,12 @@ internal static class EmitterPlans
         {
             var counted = TerminalForms.OverInt(terminal) && lastSelect >= 0 && stages.Count >= lastSelect;
             var element = counted && stages.Count > lastSelect ? "int" : names[used];
+            if (Wrapper(letter) is { } wrapper)
+            {
+                stages.Add(ItemStage(wrapper, element, stages.Count));
+                continue;
+            }
+
             if (letter == 'W')
             {
                 stages.Add(GenericStage(OperatorKind.Where, element, "bool", element, stages.Count));
@@ -96,6 +108,16 @@ internal static class EmitterPlans
         string accumulated,
         string selected) => EquatableArray.From(FormSignatures.Of(TerminalForms.Argument(terminal)).Arguments
             .Select(row => new TerminalArgument(row.Name, row.Type(element, accumulated, selected))));
+
+    private static OperatorKind? Wrapper(char letter) => letter switch
+    {
+        'A' => OperatorKind.Append,
+        'P' => OperatorKind.Prepend,
+        _ => null,
+    };
+
+    private static Stage ItemStage(OperatorKind kind, string element, int index) =>
+        new(kind, ArgumentKind.Item, element, element, At(index));
 
     private static Stage GenericStage(OperatorKind kind, string element, string returned, string result, int index) =>
         new(kind, ArgumentKind.Delegate, "global::System.Func<" + element + ", " + returned + ">", result, At(index));

@@ -212,5 +212,5 @@ internal static class FamilySelections
     private static IReadOnlyList<OperatorKind>? First(RootKind root, UnitState row, int length) =>
         Sequences(length, Enum.GetValues<OperatorKind>()).FirstOrDefault(sequence =>
             sequence.Aggregate((UnitState?)UnitTable.Start(root), (state, op) => state?.Next(op)) is { } reached
-            && (reached.Kind, reached.Source?.Kind) == (row.Kind, row.Source?.Kind));
+            && reached.Row == row.Row);
 }

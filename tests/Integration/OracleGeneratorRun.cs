@@ -40,6 +40,6 @@ internal sealed partial record OracleGeneratorRun(int Code, string Printed, stri
             .Where(known.Contains).Distinct().ToList();
     }
 
-    [GeneratedRegex("\"([A-Za-z0-9_.>\\[\\]-]+)\"")]
+    [GeneratedRegex("\"([A-Za-z0-9_.>\\[\\]()=,-]+)\"")]
     private static partial Regex Quoted();
 }

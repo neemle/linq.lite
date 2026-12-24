@@ -21,6 +21,7 @@ internal static class Scenarios
         return Head(name, chain) + "        try\n        {\n"
             + "            " + ChainText.RootType(chain) + " source = " + ChainText.Root(chain) + ";\n"
             + "            var before = Trace.Snapshot(source);\n"
+            + SlotValues.Declarations(chain.Shape)
             + Finish(chain, id)
             + Catch(id);
     }

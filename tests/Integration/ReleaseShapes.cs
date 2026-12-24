@@ -46,13 +46,22 @@ internal static class ReleaseShapes
         from bits in Enumerable.Range(0, 1 << length)
         select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? first : second));
 
-    public static IEnumerable<ReleaseShape> All() =>
+    public static IEnumerable<ReleaseShape> All() => Sequenced().Concat(Wrapped());
+
+    private static IEnumerable<ReleaseShape> Sequenced() =>
         from generic in new[] { false, true }
         from overList in new[] { false, true }
         from terminal in Terminals
         from operators in Sequences()
         where !generic || !OverInt(terminal) || operators.Contains('S')
         select new ReleaseShape(operators, terminal, overList, generic);
+
+    // One Append (A) or Prepend (P) of an int item over a closed root, with the terminals it answers.
+    private static IEnumerable<ReleaseShape> Wrapped() =>
+        from overList in new[] { false, true }
+        from terminal in new[] { "Count", "Sum", "ToList" }
+        from operators in new[] { "A", "P" }
+        select new ReleaseShape(operators, terminal, overList, false);
 
     public static IEnumerable<string> Batches() => All().Select(shape => shape.Batch).Distinct();
 
