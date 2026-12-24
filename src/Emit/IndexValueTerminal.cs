@@ -56,7 +56,10 @@ internal static class IndexValueTerminal
                 Cs.Body([.. exit.Answer(queue.Member("Dequeue").Call())])),
         ];
         var positive = Cs.Binary(CsOperator.GreaterThan, Cs.Id(Wanted), Cs.Literal(0));
-        return exit.Missing.Prepend(Cs.If(positive, Cs.Body(scan)));
+        var walked = exit.Missing.Prepend(Cs.If(positive, Cs.Body(scan)));
+        return SkippedWrapper.Asks(shape)
+            ? walked.Prepend(DeadSkip.Items(shape, Cs.Id(DeadSkip.Root)))
+            : walked;
     }
 
     // The queue is made for the first element, and holds no more than the distance from the end.
