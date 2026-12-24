@@ -58,7 +58,10 @@ public sealed class UnitState
         is UnitKind.ArrayRoot or UnitKind.ListRoot or UnitKind.ArraySelect or UnitKind.ListSelect
         or UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
 
-    private bool Wrappable => Kind != UnitKind.OpaqueSequence && Source?.Wrappable != false
+    private bool OverACollection => Source?.OverACollection ?? Kind
+        is UnitKind.CollectionRoot or UnitKind.CollectionSelect or UnitKind.IndexedRoot or UnitKind.IndexedSelect;
+
+    private bool Wrappable => !OverACollection && Kind != UnitKind.OpaqueSequence && Source?.Wrappable != false
         && !(Kind == UnitKind.IEnumerableSkipTake && Source!.BehindAnIndex);
 
     private bool BehindAnIndex => Source?.BehindAnIndex == true || Kind
@@ -85,7 +88,7 @@ public sealed class UnitState
         _ => null,
     };
 
-    private UnitEdge? FromTheStart() => !BehindAnIndex
+    private UnitEdge? FromTheStart() => !BehindAnIndex && !OverACollection
         && _rule.Next(this, OperatorKind.Take) is { } taken
             && taken.Next.Edge(OperatorKind.Skip) is { } cut
             ? new UnitEdge(cut.Next, true, taken.MayKeepSource)

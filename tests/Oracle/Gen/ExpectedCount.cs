@@ -4,7 +4,7 @@ namespace LinqLite.Oracle;
 
 internal static class ExpectedCount
 {
-    private static int Table => Enum.GetValues<RootKind>().Sum(root =>
+    private static int Table => CorpusRoots.All.Sum(root =>
     {
         var paths = StatePaths.From(UnitTable.Start(root));
         return StatePaths.Rows(root).Sum(state => Cells(state, paths[state]));
@@ -24,7 +24,7 @@ internal static class ExpectedCount
     // A chain with a Concat link runs once per root kind of its first operand.
     private static int Cells(UnitState state, IReadOnlyList<OperatorKind> path)
     {
-        var kinds = Enum.GetValues<RootKind>().Length;
+        var kinds = CorpusRoots.All.Count;
         var chains = path.Contains(OperatorKind.Concat) ? kinds : 1;
         return Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null)
                 .Sum(op => op == OperatorKind.Concat ? kinds : chains)

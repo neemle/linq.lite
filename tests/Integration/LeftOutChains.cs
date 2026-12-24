@@ -113,9 +113,13 @@ internal static class LeftOutChains
         new("a source typed as an interface",
             "IEnumerable<int> e = a; Console.WriteLine(e.Where(" + P + ").Count());",
             RefusalReason.RootTypeNotSupported, string.Empty),
-        new("a source of another collection type",
-            "Console.WriteLine(new HashSet<int>(a).Where(" + P + ").Count());",
-            RefusalReason.RootTypeNotSupported, string.Empty),
+        new("an Append to a source of another collection type",
+            "Console.WriteLine(new HashSet<int>(a).Append(1).Count());", RefusalReason.LinkOutsideUnitTable, "Append"),
+        new("a range of a source of another collection type",
+            "Console.WriteLine(new HashSet<int>(a).Take(1..3).Count());", RefusalReason.LinkOutsideUnitTable, "Take"),
+        new("a Concat with a source of another collection type behind a link",
+            "Console.WriteLine(" + Kept + ".Concat(new HashSet<int>(a)).Count());",
+            RefusalReason.LinkOutsideUnitTable, "Concat"),
         new("the static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());",
             RefusalReason.RootTypeNotSupported, string.Empty),
         new("a chain behind a conditional access",
@@ -180,7 +184,7 @@ internal static class LeftOutChains
             + ").First());", RefusalReason.LinkOutsideUnitTable, "OrderBy"),
         .. Overloads.Select(row => Outside(row.Name, row.Method, row.Call)),
         .. Forms,
-        .. Enum.GetValues<RootKind>().SelectMany(CellChains),
+        .. CorpusRoots.All.SelectMany(CellChains),
     ];
 
     public static string Source() => ChainPrograms.Wrap(

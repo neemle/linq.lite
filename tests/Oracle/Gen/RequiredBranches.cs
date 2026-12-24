@@ -7,7 +7,7 @@ internal static class RequiredBranches
     public static IReadOnlySet<string> All(OracleSet set)
     {
         var branches = new HashSet<string>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in CorpusRoots.All)
         {
             var start = UnitTable.Start(root);
             var paths = StatePaths.From(start);
@@ -41,7 +41,7 @@ internal static class RequiredBranches
 
     private static void AddOperands(HashSet<string> branches, RootKind root)
     {
-        foreach (var operand in Enum.GetValues<RootKind>())
+        foreach (var operand in CorpusRoots.All)
         {
             branches.Add(Branches.Operand(root, operand, Branches.EmptyFirst));
             branches.Add(Branches.Operand(root, operand, Branches.EmptySecond));

@@ -26,7 +26,10 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.ChainTooLong, string.Empty);
         }
 
-        if (PlanRoot.Of(model.GetTypeInfo(walk.Root, cancellationToken).Type, model.Compilation) is not { } root)
+        var rootType = model.GetTypeInfo(walk.Root, cancellationToken).Type;
+        var first = model.GetSymbolInfo(walk.Links[0], cancellationToken).Symbol as IMethodSymbol;
+        var opened = OpenedRoot.Of(model, walk.Root, cancellationToken);
+        if ((opened ?? PlanRoot.At(walk.Root, rootType, LinqCall.Bind(first), model.Compilation)) is not { } root)
         {
             return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
         }
@@ -105,7 +108,7 @@ internal static class PlanBuilder
         var type = model.GetTypeInfo(link.ArgumentList.Arguments[0].Expression, cancellationToken).Type;
         return PlanRoot.Of(type, model.Compilation) is { } operand && types.Text(operand.Element) == element
             ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind)
-            : null;
+            : (call.Method.Parameters[0].Type, RootKind.Collection);
     }
 
     private static PlanAttempt Planned(
@@ -117,6 +120,11 @@ internal static class PlanBuilder
         Terminal terminal,
         CancellationToken cancellationToken)
     {
+        if (!root.FitsGenericSites(types))
+        {
+            return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
+        }
+
         var plan = Plan(root, stages, terminal, types);
         return plan is not null
             ? Checked(model, walk, plan, cancellationToken)
@@ -129,7 +137,7 @@ internal static class PlanBuilder
         Terminal terminal,
         PlanTypes types)
     {
-        if (!types.AreBound())
+        if (!types.AreBound() || !TypeSupport.AreBound(root.Written ?? []))
         {
             return null;
         }
@@ -139,7 +147,9 @@ internal static class PlanBuilder
             types.Text(root.Element),
             new EquatableArray<Stage>(stages),
             terminal,
-            new EquatableArray<TypeParameter>(types.Parameters()));
+            new EquatableArray<TypeParameter>(types.Parameters()),
+            root.Collection,
+            root.Opening);
     }
 
     private static PlanAttempt Checked(

@@ -83,5 +83,8 @@ public enum TerminalEmission
     IteratorSelectLast,
     IteratorSelectLastOrDefault,
     GrownToList,
+    ListedElementAt,
+    ListedLastMatch,
+    ListedLastOrDefaultMatch,
     FusedReduce,
 }

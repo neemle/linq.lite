@@ -14,6 +14,11 @@ public sealed class EmissionRowsTests
     private static readonly string[] Structural =
         ["K", "SK", "WK", "SWK", "KWK", "WKS", "A", "P", "AP", "C", "CL", "AC", "LP", "X", "Y"];
 
+    private static readonly TerminalEmission[] Listed =
+    [
+        TerminalEmission.ListedElementAt, TerminalEmission.ListedLastMatch, TerminalEmission.ListedLastOrDefaultMatch,
+    ];
+
     private static IEnumerable<EmissionRequirement> Flags(TerminalEmission emission) =>
         Enum.GetValues<EmissionRequirement>().Where(flag => flag != EmissionRequirement.None
             && EmissionRequirements.Of(emission)!.Value.HasFlag(flag));
@@ -76,10 +81,14 @@ public sealed class EmissionRowsTests
     public void EveryEmissionIsTheAnswerOfSomeStateAndSomeChainOfTheHandBuiltPlans()
     {
         // The reducing terminals have no hand-built plan: ReducingTerminalTests compiles them from source.
-        foreach (var emission in Enum.GetValues<TerminalEmission>().Except([TerminalEmission.FusedReduce]))
+        foreach (var emission in Enum.GetValues<TerminalEmission>().Except(Listed).Except([TerminalEmission.FusedReduce]))
         {
             Assert.Contains(Plans(), plan => plan.Emission == emission);
         }
+
+        var listed = UnitTable.Start(RootKind.Listed);
+        Assert.Equal(Listed, Enum.GetValues<TerminalKind>().Select(kind => listed.Answer(kind)!.Value)
+            .Intersect(Listed).Order());
     }
 
     [Theory]
