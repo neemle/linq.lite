@@ -21,6 +21,7 @@ Func<string, bool> longer = s => s.Length > 1;
 Scenario[] scenarios =
 [
     new("where-select-count", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Count()),
+    new("where-longcount", Gate.Zero, () => data.Where(x => x > 2).LongCount()),
     new("where-select-sum", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Sum()),
     new("where-where-select-count", Gate.Zero, () => data
         .Where(x => x > 1).Where(x => x < 6).Select(x => x + 1).Count()),

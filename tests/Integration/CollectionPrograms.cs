@@ -10,6 +10,9 @@ internal static class CollectionPrograms
 
     private const string Links = "WSXYKTZ";
 
+    // Append, Prepend, a Concat of an array and a Concat of a sequence: each only over the bare root.
+    private const string Wrappers = "APCD";
+
     // A bare collection has these of its own; a type argument makes the call System.Linq's.
     private static readonly TerminalKind[] Instance = [TerminalKind.Contains, TerminalKind.ToArray];
 
@@ -55,6 +58,19 @@ internal static class CollectionPrograms
             public static string Show<T>(List<T> value) => "[" + string.Join(",", value) + "]#" + value.Capacity;
 
             public static string Show(object? value) => value?.ToString() ?? "null";
+
+            public static IEnumerable<T> Sequence<T>(params T[] values)
+            {
+                Write("other<", 0);
+                try
+                {
+                    foreach (var value in values) yield return value;
+                }
+                finally
+                {
+                    Write(">other", 0);
+                }
+            }
 
             public static T Write<T>(string text, T value)
             {
@@ -121,6 +137,7 @@ internal static class CollectionPrograms
     [
         .. Enumerable.Range(0, 4).SelectMany(length => Sequences(Links, length)),
         .. Enumerable.Range(4, 2).SelectMany(length => Sequences("WS", length)),
+        .. Sequences(Wrappers, 1),
     ];
 
     private static IEnumerable<string> Sequences(string links, int length) => Enumerable.Range(0, length)
@@ -143,12 +160,29 @@ internal static class CollectionPrograms
     // Skip(3) (J), Skip(8) (N), Take(7) (U) and Take(20) (M): bounds that fall inside a source of 9, 17 or 40.
     private static readonly string[] Windows = ["JU", "UJ", "NU", "MN", "JUK", "JUW", "WJU", "SJU", "JUS", "XJU"];
 
-    private static readonly Dictionary<char, string> Wide = new()
+    private static readonly Dictionary<char, string> Cuts = new()
     {
         ['J'] = ".Skip(3)",
+        ['K'] = ".Skip(1)",
         ['N'] = ".Skip(8)",
+        ['T'] = ".Take(2)",
         ['U'] = ".Take(7)",
         ['M'] = ".Take(20)",
+    };
+
+    private static readonly Dictionary<char, OperatorKind> LinkOperators = new()
+    {
+        ['W'] = OperatorKind.Where,
+        ['S'] = OperatorKind.Select,
+        ['X'] = OperatorKind.WhereIndexed,
+        ['Y'] = OperatorKind.SelectIndexed,
+        ['T'] = OperatorKind.Take,
+        ['U'] = OperatorKind.Take,
+        ['M'] = OperatorKind.Take,
+        ['A'] = OperatorKind.Append,
+        ['P'] = OperatorKind.Prepend,
+        ['C'] = OperatorKind.Concat,
+        ['D'] = OperatorKind.Concat,
     };
 
     public static IReadOnlyList<(string Chain, TerminalKind Kind)> Windowed(CollectionCase root) =>
@@ -183,7 +217,7 @@ internal static class CollectionPrograms
 
         for (var link = 0; link < chain.Length; link++)
         {
-            text.Append(Link(chain[link], link));
+            text.Append(Link(root, chain[link], link));
         }
 
         var argument = Argument(
@@ -192,20 +226,27 @@ internal static class CollectionPrograms
         return text + "." + TerminalForms.Method(kind) + bound + "(" + argument + ")";
     }
 
-    private static string Link(char letter, int link) => letter switch
+    private static string Link(CollectionCase root, char letter, int link) => letter switch
     {
         'W' => ".Where(x => H.W(" + link + ", x))",
         'S' => ".Select(x => H.S(" + link + ", x))",
         'X' => ".Where((x, i) => H.W(" + link + ", x))",
         'Y' => ".Select((x, i) => H.S(" + link + ", x))",
-        'K' => ".Skip(1)",
-        'T' => ".Take(2)",
-        _ => Wide.GetValueOrDefault(letter, ".Skip(0)"),
+        'A' or 'P' or 'C' or 'D' => Added(root, letter),
+        _ => Cuts.GetValueOrDefault(letter, ".Skip(0)"),
+    };
+
+    private static string Added(CollectionCase root, char letter) => letter switch
+    {
+        'A' => ".Append(" + root.Probe + ")",
+        'P' => ".Prepend(" + root.Probe + ")",
+        'C' => ".Concat(new " + root.Element + "[] { " + root.Probe + " })",
+        _ => ".Concat(H.Sequence(" + root.Probe + ", " + root.Probe + "))",
     };
 
     private static bool IsWritten(CollectionCase root, string chain, TerminalKind kind)
     {
-        if (root.Opening?.FailingLink(Operators(chain), kind) is not null)
+        if (root.Opening?.FailingLink(Operators(chain), kind) is not null || IsSearched(chain, kind))
         {
             return false;
         }
@@ -217,18 +258,27 @@ internal static class CollectionPrograms
 
         if (chain.Length == 0)
         {
-            if (root.Bare is { } bare && !bare.Contains(kind) || BindsToSpan(root, kind))
-            {
-                return false;
-            }
-
-            var terminal = new Terminal(kind, string.Empty, new Location(1, string.Empty, string.Empty), []);
-            return BareTerminal.Answers(
-                new ChainPlan(RootKind.Collection, root.Element, [], terminal, [], root.Sample, root.Opening));
+            return IsBare(root, kind);
         }
 
         return new[] { RootKind.Collection, RootKind.Listed, RootKind.Array, RootKind.List }
             .All(kindOfRoot => UnitTable.Fold(kindOfRoot, Operators(chain), kind).Accepted);
+    }
+
+    // Such an operand searches itself before Any and Last are answered: that chain stays System.Linq's.
+    private static bool IsSearched(string chain, TerminalKind kind) =>
+        chain == "D" && kind is TerminalKind.Any or TerminalKind.Last or TerminalKind.LastOrDefault;
+
+    private static bool IsBare(CollectionCase root, TerminalKind kind)
+    {
+        if ((root.Bare is { } bare && !bare.Contains(kind)) || BindsToSpan(root, kind))
+        {
+            return false;
+        }
+
+        var terminal = new Terminal(kind, string.Empty, new Location(1, string.Empty, string.Empty), []);
+        return BareTerminal.Answers(
+            new ChainPlan(RootKind.Collection, root.Element, [], terminal, [], root.Sample, root.Opening));
     }
 
     private static bool BindsToSpan(CollectionCase root, TerminalKind kind) =>
@@ -236,15 +286,8 @@ internal static class CollectionPrograms
 
     private static bool Mapped(string chain) => chain.Contains('S') || chain.Contains('Y');
 
-    private static OperatorKind[] Operators(string chain) => [.. chain.Select(link => link switch
-    {
-        'W' => OperatorKind.Where,
-        'S' => OperatorKind.Select,
-        'X' => OperatorKind.WhereIndexed,
-        'Y' => OperatorKind.SelectIndexed,
-        'T' or 'U' or 'M' => OperatorKind.Take,
-        _ => OperatorKind.Skip,
-    })];
+    private static OperatorKind[] Operators(string chain) =>
+        [.. chain.Select(link => LinkOperators.GetValueOrDefault(link, OperatorKind.Skip))];
 
     private static string Argument(TerminalKind kind, int lambda, string probe, string element) =>
         TerminalForms.Argument(kind) switch

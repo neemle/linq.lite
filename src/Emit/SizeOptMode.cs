@@ -74,7 +74,7 @@ internal sealed class SizeOptMode
     private static SizeOptMode? OverWrappers(ChainShape shape)
     {
         // The call of a generated operand leaves for System.Linq, so the chain has no items to work on.
-        if (!shape.HasGeneratedOperands && !shape.OverGenerated && WrapsARoot(shape.Plan))
+        if (!shape.HasGeneratedOperands && !shape.OverGenerated && !shape.Segmented && WrapsARoot(shape.Plan))
         {
             return Wrapped;
         }

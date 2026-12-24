@@ -10,4 +10,5 @@ public sealed record Stage(
     RootKind? OperandRoot = null,
     string? Consumed = null,
     bool Viewed = false,
-    Location? OperandLocation = null);
+    Location? OperandLocation = null,
+    OperandShape OperandShape = OperandShape.Open);

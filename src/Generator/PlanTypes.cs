@@ -21,6 +21,8 @@ internal sealed class PlanTypes(Compilation compilation, ITypeSymbol root)
 
     public void Add(ITypeSymbol type) => _types.Add(type);
 
+    public void Widen(ITypeSymbol root) => _types[0] = root;
+
     public void AddRange(IEnumerable<ITypeSymbol> types) => _types.AddRange(types);
 
     public string Text(ITypeSymbol type) => TypeFormat.Text(Written(type));

@@ -62,7 +62,7 @@ internal static class PlanBuilder
         var first = model.GetSymbolInfo(walk.Links[0], cancellationToken).Symbol as IMethodSymbol;
         var root = OpenedRoot.Of(model, walk.Root, cancellationToken)
             ?? PlanRoot.Generated(model, walk.Root, cancellationToken)
-            ?? PlanRoot.At(walk.Root, type, LinqCall.Bind(first), model.Compilation)
+            ?? PlanRoot.At(model, walk.Root, type, LinqCall.Bind(first), cancellationToken)
             ?? ProvenSource.Of(model, ReportSyntax.Unparenthesized(walk.Root), cancellationToken);
         refusal = root is null ? PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty)
             : RootTraits.Generated(root.Kind) && root.Location is null
@@ -92,6 +92,11 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
         }
 
+        if (stages.Count == 0 && IsWider(call, types.Root))
+        {
+            types.Widen(call.Method.TypeArguments[0]);
+        }
+
         var (made, consumed) = (types.Last, call.Method.TypeArguments[0]);
         if (LinkArgument(model, link, call, made, cancellationToken) is not { } argument)
         {
@@ -102,7 +107,7 @@ internal static class PlanBuilder
         types.Add(consumed);
         types.Add(argument.Type);
         types.Add(result);
-        stages.Add(new Stage(
+        var stage = new Stage(
             op,
             call.Argument,
             types.Text(argument.Type),
@@ -111,11 +116,18 @@ internal static class PlanBuilder
             argument.OperandRoot,
             ElementSpelling.Respelled(types, consumed, made),
             !ElementSpelling.IsSame(model.Compilation, consumed, made),
-            argument.OperandLocation));
+            argument.OperandLocation);
+        stages.Add(stage with { OperandShape = argument.Shape });
         return null;
     }
 
-    private static (ITypeSymbol Type, RootKind? OperandRoot, EmitLocation? OperandLocation)? LinkArgument(
+    private static bool IsWider(LinqCall call, ITypeSymbol root) =>
+        call.Argument is ArgumentKind.Item or ArgumentKind.Sequence
+        && SymbolEqualityComparer.Default.Equals(call.Method.TypeArguments[0], root)
+        && TypeFormat.Text(call.Method.TypeArguments[0]) != TypeFormat.Text(root);
+
+    private static (ITypeSymbol Type, RootKind? OperandRoot, EmitLocation? OperandLocation, OperandShape Shape)?
+        LinkArgument(
         SemanticModel model,
         InvocationExpressionSyntax link,
         LinqCall call,
@@ -129,7 +141,7 @@ internal static class PlanBuilder
 
         if (call.Argument != ArgumentKind.Sequence)
         {
-            return (call.Parameters[0].Type, null, null);
+            return (call.Parameters[0].Type, null, null, OperandShape.Open);
         }
 
         var expression = LinkSource.Operand(link, call.Method);
@@ -139,7 +151,7 @@ internal static class PlanBuilder
             && ElementSpelling.IsSame(model.Compilation, generated.Element, made)
             && ElementSpelling.IsSame(model.Compilation, call.Method.TypeArguments[0], made))
         {
-            return (type!.WithNullableAnnotation(NullableAnnotation.None), generated.Kind, at);
+            return (type!.WithNullableAnnotation(NullableAnnotation.None), generated.Kind, at, OperandShape.Open);
         }
 
         if (PlanRoot.Of(type, model.Compilation) is { } operand)
@@ -148,15 +160,22 @@ internal static class PlanBuilder
             if (ElementSpelling.IsSame(model.Compilation, read.Element, made))
             {
                 return read == operand
-                    ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind, null)
-                    : (model.Compilation.CreateArrayTypeSymbol(made), operand.Kind, null);
+                    ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind, null, OperandShape.Open)
+                    : (model.Compilation.CreateArrayTypeSymbol(made), operand.Kind, null, OperandShape.Open);
             }
         }
 
         return ElementSpelling.IsSame(model.Compilation, call.Method.TypeArguments[0], made)
-            ? (call.Parameters[0].Type, RootKind.Collection, null)
+            ? (call.Parameters[0].Type, RootKind.Collection, null, ShapeOf(type))
             : null;
     }
+
+    private static OperandShape ShapeOf(ITypeSymbol? operand) => operand switch
+    {
+        { SpecialType: SpecialType.System_String } => OperandShape.Text,
+        { TypeKind: TypeKind.Class or TypeKind.Struct or TypeKind.Array } => OperandShape.Closed,
+        _ => OperandShape.Open,
+    };
 
     private static bool IsRead(Compilation compilation, ITypeSymbol read, ITypeSymbol made) =>
         ElementSpelling.IsSame(compilation, read, made) || WiderArray.Widens(compilation, made, read);
@@ -195,7 +214,7 @@ internal static class PlanBuilder
 
         return new ChainPlan(
             root.Kind,
-            types.Text(root.Element),
+            types.Text(types.Root),
             new EquatableArray<Stage>(stages),
             terminal,
             new EquatableArray<TypeParameter>(types.Parameters()),

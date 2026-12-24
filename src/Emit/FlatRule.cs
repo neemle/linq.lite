@@ -15,18 +15,27 @@ internal sealed class FlatRule : IUnitRule
         : state.Kind switch
         {
             UnitKind.ArrayRoot or UnitKind.ListRoot => Structural(state, op),
-            UnitKind.CollectionRoot => Counted(state, op),
-            UnitKind.IndexedRoot => Windowed(state, op),
+            UnitKind.CollectionRoot => Wrapper(state, op) ?? Counted(state, op),
+            UnitKind.IndexedRoot => Wrapper(state, op) ?? Windowed(state, op),
             _ => Partitioned(state, op),
         };
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) =>
         Rows[state.Kind].Answers.TryGetValue(terminal, out var answer) ? answer : null;
 
-    // Over a bare root: Skip and Take build a window (an empty array skipped is empty), Concat a wrapper.
+    // Over a bare root: Skip and Take build a window (an empty array skipped is empty).
     private static UnitEdge? Structural(UnitState root, OperatorKind op) => op switch
     {
         _ => Windowed(root, op),
+    };
+
+    // Another collection type takes its one Append, Prepend or Concat as a row; an array or List<T> has parts.
+    private static UnitEdge? Wrapper(UnitState root, OperatorKind op) => op switch
+    {
+        OperatorKind.Append => new UnitEdge(UnitTable.WrapperOver(root, true)),
+        OperatorKind.Prepend => new UnitEdge(UnitTable.WrapperOver(root, false)),
+        OperatorKind.Concat => new UnitEdge(UnitTable.ConcatOver(root)),
+        _ => null,
     };
 
     private static UnitEdge? Windowed(UnitState root, OperatorKind op) => op switch

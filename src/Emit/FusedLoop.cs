@@ -96,6 +96,11 @@ internal static class FusedLoop
         List<CsStatement> body,
         CsStatement? ending = null)
     {
+        if (shape.Segmented)
+        {
+            return WrappedWalk.Over(shape, body);
+        }
+
         var left = SkipTakeLoop.Left(shape);
         return shape.WalksWindow ? WindowLoop.Over(shape, left, body)
             : shape.WalksCollection ? CollectionLoop.Over(shape, left, body, ending)
@@ -133,10 +138,18 @@ internal static class FusedLoop
     {
         var items = Cs.Id(ChainShape.ItemsName);
         var enumerator = Cs.Id(Enumerator);
-        var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
         var more = Limited(left, enumerator.Member("MoveNext").Call());
+        if (OnlySteps(shape))
+        {
+            return Cs.While(more, Cs.Body([.. body]));
+        }
+
+        var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
         return Cs.While(more, Cs.Body(ReadOnce.Stepping(read, body, shape.SkipTakeGroups.Any())));
     }
+
+    private static bool OnlySteps(ChainShape shape) =>
+        shape.Plan.Stages.Length == 0 && shape.Plan.Terminal.Kind is TerminalKind.Count or TerminalKind.LongCount;
 
     public static CsStatement Pulling(ChainShape shape, CsExpression part, CsExpression? left, List<CsStatement> body)
     {

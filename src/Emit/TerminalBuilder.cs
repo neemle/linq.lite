@@ -106,6 +106,7 @@ internal static class TerminalBuilder
         { TerminalEmission.RepeatToArray, RootTerminal.RepeatToArray },
         { TerminalEmission.RootMin, RootTerminal.Extreme },
         { TerminalEmission.RootMax, RootTerminal.Extreme },
+        { TerminalEmission.WrappedCall, Wrapping.Called },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)

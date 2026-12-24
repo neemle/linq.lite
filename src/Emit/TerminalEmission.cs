@@ -104,4 +104,5 @@ public enum TerminalEmission
     FusedToHashSet,
     FusedToDictionary,
     FusedSequenceEqual,
+    WrappedCall,
 }

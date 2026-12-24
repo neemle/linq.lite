@@ -9,4 +9,5 @@ public enum CollectionWalk
     Segment,
     Disposed,
     Grid,
+    OwnList,
 }

@@ -17,19 +17,25 @@ internal static class ForeignOperand
         .Select(stage => (int?)stage)
         .FirstOrDefault();
 
-    public static CsExpression Empty(ChainShape shape, CsExpression operand)
+    public static CsExpression Empty(ChainShape shape, CsExpression operand, string name = None)
     {
         var array = TypeSpelling.ArrayOf(TypeText.RunTimeType(shape.ElementText(0)));
         return Cs.Binary(
             CsOperator.AndAlso,
-            NodeFactory.Is(operand, Cs.DeclarationPattern(array, None)),
-            Cs.Binary(CsOperator.Equal, Cs.Id(None).Member("Length"), Cs.Literal(0)));
+            NodeFactory.Is(operand, Cs.DeclarationPattern(array, name)),
+            Cs.Binary(CsOperator.Equal, Cs.Id(name).Member("Length"), Cs.Literal(0)));
     }
 
     public static IEnumerable<CsStatement> Count(ChainShape shape, int link, TerminalExit exit)
     {
         var operand = Cs.Id(shape.Local(link));
         var counted = Cs.Assign(Cs.Id(More), ForeignList.Linq("Count").Call(operand));
+        if (shape.Plan.Stages[link].OperandShape == OperandShape.Text)
+        {
+            var text = NodeFactory.Cast(Cs.Type("string"), operand);
+            return [Cs.Var(Size, Length(shape)), Cs.Var(More, text.Member("Length")), .. exit.Answer(Total())];
+        }
+
         return
         [
             Cs.Var(Size, Length(shape)),

@@ -117,7 +117,7 @@ public sealed class CollectionRootTests
     [Theory]
     [InlineData("new HashSet<int>(v).Single()", true)]
     [InlineData("(new HashSet<int>(v)).SingleOrDefault()", true)]
-    [InlineData("a.Single()", false)]
+    [InlineData("a.Single()", true)]
     [InlineData("a.ToList()", true)]
     [InlineData("a.Count()", true)]
     [InlineData("new Queue<int>(v).Count()", true)]
@@ -131,6 +131,35 @@ public sealed class CollectionRootTests
             + "var v = new[] { 4 };\nvar a = new HashSet<int>(v);\nConsole.WriteLine(" + call + ");\n";
 
         _ = intercepted ? Parity.Intercepted(source) : Parity.Untouched(source);
+    }
+
+    [Theory]
+    [InlineData("var a = new HashSet<int> { 4 };", true)]
+    [InlineData("HashSet<int> a = new() { 4 };", true)]
+    [InlineData("var a = new HashSet<int> { 4 }; a.Remove(3); Console.WriteLine(a.Count);", true)]
+    [InlineData("var a = new HashSet<int> { 4 }; a = new Own();", false)]
+    [InlineData("var a = new HashSet<int> { 4 }; void Set() => a = new Own(); Set();", false)]
+    [InlineData("var a = new HashSet<int> { 4 }; H.Give(out a);", false)]
+    [InlineData("var a = new HashSet<int> { 4 }; H.Give(out a!);", false)]
+    [InlineData("var a = new HashSet<int> { 4 }; (a, var b) = (new Own(), 1);", false)]
+    [InlineData("var a = new HashSet<int> { 4 }; ref var r = ref a; r = new Own();", false)]
+    [InlineData("HashSet<int> a = new Own();", false)]
+    [InlineData("var a = H.Shared;", false)]
+    public void ALocalOrAPrivateReadonlyFieldThatIsNeverStoredIntoIsItsStaticType(string held, bool intercepted)
+    {
+        var root = held == "var a = H.Shared;" ? "H.Shared" : "a";
+        var source = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n"
+            + held + "\nConsole.WriteLine(H.Single() + " + root + ".SingleOrDefault());\n"
+            + "class Own : HashSet<int>;\n"
+            + "static class H\n{\n    private static readonly HashSet<int> kept = new() { 4 };\n"
+            + "    public static readonly HashSet<int> Shared = new() { 4 };\n"
+            + "    public static int Single() => kept.Single();\n"
+            + "    public static void Give(out HashSet<int> a) => a = new Own();\n}\n";
+
+        var result = Parity.Intercepted(source);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(intercepted ? 2 : 1, Parity.InterceptorCount(result));
     }
 
     [Theory]
@@ -190,7 +219,7 @@ public sealed class CollectionRootTests
             """);
 
         Assert.Null(result.Failure);
-        Assert.Equal(2 + 2 + 1, Parity.InterceptorCount(result));
+        Assert.Equal(2 + 2 + 1 + 2 + 2, Parity.InterceptorCount(result));
     }
 
     [Fact]
@@ -245,11 +274,11 @@ public sealed class CollectionRootTests
     }
 
     [Theory]
-    [InlineData("new int[,] { { 1, 2 } }.Cast<long>().Count()")]
-    [InlineData("new object[,] { { 1, 2 } }.Cast<int>().Where(x => x > 1).Count()")]
+    [InlineData("new int[,] { { 1, 2 } }.Cast<long>().Select(x => x + 1).ElementAt(0)")]
     [InlineData("new int[,] { { 1, 2 } }.Cast<int>().Select(x => x + 1).Skip(1).First()")]
     [InlineData("new int[,] { { 1, 2 } }.Cast<int>().Select(x => x + 1).Any()")]
-    [InlineData("new object?[,] { { 1, null } }.OfType<int?>().Count()")]
+    [InlineData("new int[,] { { 1, 2 } }.OfType<long>().Count()")]
+    [InlineData("new object[,] { { \"a\", 1 } }.Cast<int>().Skip(1).First()")]
     public void ACastThatMayThrowOrAnAnswerItsIteratorKnowsStaysOnSystemLinq(string call)
     {
         var source = "using System;\nusing System.Linq;\n"
@@ -303,6 +332,246 @@ public sealed class CollectionRootTests
 
         Assert.Null(result.Failure);
         Assert.Contains("InvalidCastException", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACastThatMayThrowConvertsEachCellAsTheWalkReachesIt()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            var mixed = new object?[,] { { "x", 1 }, { null, 2 } };
+            var longs = new long?[,] { { 1, null } };
+            var ints = new int[,] { { 1, 2 } };
+            Write(() => mixed.Cast<int>().Count());
+            Write(() => mixed.Cast<int>().LongCount());
+            Write(() => mixed.Cast<int>().ElementAt(1));
+            Write(() => mixed.Cast<int>().First());
+            Write(() => mixed.Cast<string>().Where(x => x is not null).Count());
+            Write(() => longs.Cast<long>().First());
+            Write(() => longs.Cast<long>().Sum(x => 1));
+            Write(() => ints.Cast<long>().ToList().Count);
+            Write(() => ints.OfType<int?>().Count(x => x > 1));
+            Write(() => mixed.OfType<int?>().Count());
+            Write(() => mixed.OfType<string?>().Last());
+            Write(() => longs.OfType<long>().ToArray().Length);
+            Write(() => longs.OfType<long?>().ToList().Count);
+
+            static void Write<R>(Func<R> go)
+            {
+                try { Console.WriteLine(go()); }
+                catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+    }
+
+    [Fact]
+    public void AnArrayOfAnotherElementTypeInAnArrayVariableIsAnsweredAsItsBoxesConvert()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            foreach (var a in new[] { new int[,] { { 1, 2 }, { 3, 4 } }, (int[,])(object)new uint[,] { { 1, 2 } } })
+            {
+                Write(() => a.Cast<int>().Count(x => x > 1));
+                Write(() => string.Join(",", a.Cast<int>().Where(x => x > 1).Select(x => x + 1).ToArray()));
+                Write(() => a.OfType<int>().Sum());
+                Write(() => a.OfType<int>().Where(x => x > 1).Count());
+                Write(() => a.Cast<int>().Skip(1).Take(2).Sum());
+            }
+
+            static void Write<R>(Func<R> go)
+            {
+                try { Console.WriteLine(go()); }
+                catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(2 + 4 + 2 + 3 + 4, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
+    public void TheSmallestAndTheGreatestCharOfAStringAreFoundByItsCodeUnits()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            foreach (var text in new[] { "hello", "a", "\uffff\u0001Z", "", null })
+            {
+                Write(() => text!.Min());
+                Write(() => text!.Max());
+            }
+
+            static void Write(Func<char> go)
+            {
+                try { Console.WriteLine((int)go()); }
+                catch (Exception e) { Console.WriteLine(e.GetType().Name + (e as ArgumentException)?.ParamName); }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(2, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
+    public void AStringAtAGenericSiteHandsItsCharsOnAsTheMethodsOwnTypeParameter()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            foreach (var text in new[] { "abcde", "" })
+            {
+                G.Run(text, c => c + "!");
+                G.Run(text, c => (int)c);
+                G.Run(text, c => (c, c));
+                Console.WriteLine(G.Fold(text, "", (sum, c) => sum + c));
+            }
+
+            static class G
+            {
+                public static void Run<T>(string text, Func<char, T> map)
+                {
+                    Console.WriteLine(string.Join(",", text.Where(c => c > 'a').Select(map).ToArray()));
+                    Console.WriteLine(text.Select(map).Count(x => x!.GetHashCode() != 0));
+                    Console.WriteLine(text.Select(map).FirstOrDefault());
+                }
+
+                public static TSum Fold<TSum>(string text, TSum seed, Func<TSum, char, TSum> add) =>
+                    text.Select(c => c).Aggregate(seed, add);
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(3 + 2 + 2 + 2, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
+    public void ANullableValueIsSoughtInAWrappedRootWithoutADiagnostic()
+    {
+        var result = Parity.Intercepted("""
+            #nullable enable
+            using System;
+            using System.Linq;
+
+            string[] a = ["a", "b"];
+            string? sought = args.Length > 0 ? args[0] : null;
+            Console.WriteLine(a.Append("x").Contains(sought));
+            Console.WriteLine(a.Concat(new[] { "c" }).Contains(sought));
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(2 + 2, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
+    public void ATypeOfTwoSequencesIsWalkedAsTheOneTheCallBinds()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            var a = new Two();
+            Console.WriteLine(a.Count<int>(x => x > 1));
+            Console.WriteLine(string.Join(",", a.Where((string x) => x != "b").ToArray()));
+            Console.WriteLine(a.Select((int x) => x + 1).Last());
+            var l = new Both { 7, 8 };
+            Console.WriteLine(l.Where((string x) => x.Length > 0).Count());
+            Console.WriteLine(l.Where((int x) => x > 7).Count());
+
+            class Two : IEnumerable<string>, IEnumerable<int>
+            {
+                IEnumerator<int> IEnumerable<int>.GetEnumerator() => ((IEnumerable<int>)new[] { 1, 2 }).GetEnumerator();
+                public IEnumerator<string> GetEnumerator() => ((IEnumerable<string>)["a", "b"]).GetEnumerator();
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+
+            class Both : List<int>, IEnumerable<string>
+            {
+                IEnumerator<string> IEnumerable<string>.GetEnumerator() => ((IEnumerable<string>)["x"]).GetEnumerator();
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(1 + 2 + 2 + 2 + 2, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
+    public void ACollectionInterfaceIsAskedWhatSystemLinqAsksOfAnyObjectBehindIt()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            IList<int> a = new Logged();
+            ICollection<int> c = new Logged();
+            IReadOnlyList<int> r = new Logged();
+            IList<int> one = new[] { 7 };
+            Console.WriteLine(a.Count());
+            Console.WriteLine(a.Any());
+            Console.WriteLine(a.ElementAt(1));
+            Console.WriteLine(a.ElementAtOrDefault(9));
+            Console.WriteLine(one.Single());
+            Console.WriteLine(c.Count());
+            Console.WriteLine(a.Append(4).Count());
+            Console.WriteLine(string.Join(",", r.Prepend(0).ToList()));
+            Console.WriteLine(r.Concat(new[] { 5 }).ToArray().Length);
+            Console.WriteLine(c.Concat(a).Sum());
+
+            class Logged : IList<int>, IReadOnlyList<int>
+            {
+                private readonly List<int> list = [1, 2, 3];
+                public int Count { get { Console.WriteLine("count"); return list.Count; } }
+                public bool IsReadOnly => false;
+                public int this[int index]
+                {
+                    get { Console.WriteLine("at " + index); return list[index]; }
+                    set => list[index] = value;
+                }
+                public IEnumerator<int> GetEnumerator() { Console.WriteLine("walk"); return list.GetEnumerator(); }
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+                public void CopyTo(int[] array, int index) { Console.WriteLine("copy"); list.CopyTo(array, index); }
+                public bool Contains(int item) => list.Contains(item);
+                public void Add(int item) => list.Add(item);
+                public void Clear() => list.Clear();
+                public bool Remove(int item) => list.Remove(item);
+                public int IndexOf(int item) => list.IndexOf(item);
+                public void Insert(int index, int item) => list.Insert(index, item);
+                public void RemoveAt(int index) => list.RemoveAt(index);
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(6 + (4 * 2), Parity.InterceptorCount(result));
+    }
+
+    [Fact]
+    public void ASkipOfNothingAfterAnIndexLinkStillGrowsItsOwnList()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            var a = new[] { 1, 2, 3, 4, 5, 6 };
+            var kept = a.Where((x, i) => i > 0).Skip(0).ToList();
+            Console.WriteLine(kept.Count + " " + kept.Capacity);
+            var mapped = new List<int>(a).Select((x, i) => x + i).Skip(-1).ToList();
+            Console.WriteLine(mapped.Count + " " + mapped.Capacity);
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(3 + 3, Parity.InterceptorCount(result));
     }
 
     [Fact]
@@ -412,7 +681,6 @@ public sealed class CollectionRootTests
     [Theory]
     [InlineData("IEnumerable<int> a = new[] { 1, 2, 3 };", "RootTypeNotSupported")]
     [InlineData("IList<int> a = new[] { 1, 2, 3 };", "RootTypeNotSupported")]
-    [InlineData("var a = new Two();", "RootTypeNotSupported")]
     public void AnInterfaceOrATypeOfTwoSequencesStaysOnSystemLinq(string root, string reason)
     {
         var source = "using System;\nusing System.Collections;\nusing System.Collections.Generic;\n"

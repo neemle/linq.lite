@@ -30,10 +30,20 @@ internal static class OwnTerminal
         { TerminalKind.LastOrDefault, Closed(AtEndTerminal.Closed) },
         { TerminalKind.ElementAt, Closed(ElementAtTerminal.Indexed) },
         { TerminalKind.ElementAtOrDefault, Closed(ElementAtTerminal.Indexed) },
+        { TerminalKind.Min, Closed(CodeUnitTerminal.Statements) },
+        { TerminalKind.Max, Closed(CodeUnitTerminal.Statements) },
     };
 
     private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> OfView = new()
     {
+        { TerminalKind.Single, Closed(ListedTerminal.Single) },
+        { TerminalKind.SingleOrDefault, Closed(ListedTerminal.Single) },
+    };
+
+    private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> OfDeclared = new()
+    {
+        { TerminalKind.ElementAt, Closed(ListedTerminal.At) },
+        { TerminalKind.ElementAtOrDefault, Closed(ElementAtTerminal.Indexed) },
         { TerminalKind.Single, Closed(ListedTerminal.Single) },
         { TerminalKind.SingleOrDefault, Closed(ListedTerminal.Single) },
     };
@@ -44,22 +54,40 @@ internal static class OwnTerminal
         { TerminalKind.Any, Closed(CheapLengthTerminal.Statements) },
         { TerminalKind.ToArray, Closed(GridLoop.ToArray) },
         { TerminalKind.ToList, Closed(GridLoop.ToList) },
+        { TerminalKind.ElementAt, Closed(GridLoop.At) },
+        { TerminalKind.ElementAtOrDefault, Closed(GridLoop.At) },
     };
 
     private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> None = [];
 
     public static bool Answers(ChainPlan plan) =>
-        CountedTerminal.Answered(plan) || Table(plan).ContainsKey(plan.Terminal.Kind);
+        CountedTerminal.Answered(plan) || Table(plan).ContainsKey(plan.Terminal.Kind) || IsLongSize(plan);
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape) =>
-        CountedTerminal.Answered(shape.Plan) ? CountedTerminal.Statements(shape)
+        IsLongSize(shape.Plan) ? LongSize(shape)
+            : CountedTerminal.Answered(shape.Plan) ? CountedTerminal.Statements(shape)
             : Table(shape.Plan).TryGetValue(shape.Plan.Terminal.Kind, out var answer) ? answer(shape)
             : TerminalBuilder.Answered(shape);
+
+    private static bool IsLongSize(ChainPlan plan) =>
+        plan.Terminal.Kind == TerminalKind.LongCount
+        && plan.Collection is { } root
+        && (plan.Opening is { } opening ? opening is { Method: "Cast", Converts: false } : IsFramework(root));
+
+    private static bool IsFramework(CollectionRoot root) =>
+        root.Walk is CollectionWalk.Immutable or CollectionWalk.Segment or CollectionWalk.Index
+        || root is { Walk: CollectionWalk.Enumerator, IsExact: true };
+
+    private static IEnumerable<CsStatement> LongSize(ChainShape shape) =>
+        shape.Plan.Collection!.Walk is CollectionWalk.Immutable or CollectionWalk.Segment
+            ? BoxedLoop.Length(shape)
+            : [Cs.Return(Size(shape))];
 
     private static Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> Table(ChainPlan plan) =>
         plan switch
         {
             { Root: RootKind.Listed, Collection.IsExact: true } => OfView,
+            { Root: RootKind.Listed, Collection.IsOpen: true } => OfDeclared,
             { Collection.Walk: CollectionWalk.Index } => OfText,
             { Opening: { Method: "Cast" } } => OfCells,
             { Collection: { Walk: CollectionWalk.Enumerator, IsExact: true, HoldsCount: false } } => OfExact,
