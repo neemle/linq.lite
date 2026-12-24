@@ -34,7 +34,6 @@ internal static class CountOutcomes
 
     private static bool Counted(IReadOnlyList<OperatorKind> path) => path.Count > 0 && path.All(ArgumentSlots.Holds);
 
-    // System.Linq answers, not the table: an empty array after a link is the collapse.
     private static bool Collapses(ChainSpec chain, IReadOnlyList<int> counts)
     {
         var values = chain.Entry.Values ?? [];

@@ -6,7 +6,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleReentrancyTests
 {
-    private static readonly OracleProgram Program = OracleProgram.Build();
+    private static readonly OracleProgram Program = DefaultOracle.Program;
 
     private static int Shapes(string family) => int.Parse(
         Program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal)).Split(' ')[3],

@@ -7,7 +7,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleRefusalTests
 {
-    private static readonly OracleProgram Program = OracleProgram.Build();
+    private static readonly OracleProgram Program = DefaultOracle.Program;
 
     private static int Count(string line) => int.Parse(line.Split(' ')[^1], CultureInfo.InvariantCulture);
 

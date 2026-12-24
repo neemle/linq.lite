@@ -173,8 +173,7 @@ internal static class FamilySelections
         return shapes;
     }
 
-    // Every sequence up to three links is over the operators with an edge; a longer one is over Where and Select, and
-    // the edges of Skip and Take are reached by Reach.
+    // Up to three links, every operator with an edge; beyond, Where and Select, and Reach takes Skip and Take.
     private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length) => Sequences(length, [
         .. Enum.GetValues<OperatorKind>()
             .Where(op => UnitTable.States.Any(state => state.Next(op) is not null))
@@ -194,9 +193,6 @@ internal static class FamilySelections
         return sequences;
     }
 
-    // For every rule row and operator with an edge: the first sequence, in operator order, of exactly this length that
-    // ends with that edge, with every terminal of the state it reaches. A sequence of Where and Select alone is in
-    // the Length family of its length already.
     private static List<Shape> Reach(int length) =>
     [
         .. from root in Enum.GetValues<RootKind>()

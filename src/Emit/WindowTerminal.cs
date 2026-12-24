@@ -59,7 +59,6 @@ internal static class WindowTerminal
     public static CsExpression Offset(CsExpression position) =>
         Cs.Binary(CsOperator.Add, Cs.Id(WindowBounds.Min), position);
 
-    // A List<T> subclass may answer any Count, and the reference's subtraction wraps.
     private static CsExpression End(CsExpression length) =>
         NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, length, Cs.Literal(1)));
 
@@ -154,8 +153,6 @@ internal static class WindowTerminal
         }
     }
 
-    // In these terminals the reference reads through the window's indexer, which asks the source's Count again. Only
-    // a source that is not exactly List<T> can tell, so a List<T> pays the type test and no second call.
     private static IEnumerable<CsStatement> Recounted(ChainShape shape, CsExpression position) =>
         shape.Plan.Root == RootKind.List
             ? [Cs.If(WindowCopy.Exact(shape, CsOperator.NotEqual), Cs.Body([.. Indexed(shape, position)]))]
