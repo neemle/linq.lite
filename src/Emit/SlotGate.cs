@@ -35,7 +35,7 @@ internal sealed record SlotGate(CsType Slot, string Suffix, CsExpression Wide)
         var mark = Cs.Id(Seen);
         var id = Cs.Id(Id);
         var away = Cs.Binary(CsOperator.Equal, SlotStripes.Read(Free), Cs.Literal(null));
-        var returned = Cs.Unary(CsOperator.Negate, id);
+        var returned = Arithmetic.Negated(id);
         return
         [
             Cs.Var(Seen, Mark),

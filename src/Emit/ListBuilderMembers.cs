@@ -81,7 +81,7 @@ internal static class ListBuilderMembers
         var list = Cs.Id("list");
         return type.Method(listType, "ToList").Public()
             .Body(
-                NodeFactory.Int("count", Total()),
+                NodeFactory.Int("count", NodeFactory.Unchecked(Total())),
                 Cs.Local(listType, "list", NodeFactory.New(listType, Cs.Id("count"))),
                 Cs.Statement(ToListNames.Marshal("SetCount").Call(list, Cs.Id("count"))),
                 Cs.Statement(Cs.Id("CopyTo").Call(ToListNames.Marshal("AsSpan").Call(list))),
@@ -111,7 +111,7 @@ internal static class ListBuilderMembers
     public static TypeBuilder<TypeBuilder<FileBuilder>> ToArray(
         TypeBuilder<TypeBuilder<FileBuilder>> type,
         CsType item) =>
-        Arrayed(type.Method(Cs.Array(item, 1), "ToArray").Public(), item, Total());
+        Arrayed(type.Method(Cs.Array(item, 1), "ToArray").Public(), item, NodeFactory.Unchecked(Total()));
 
     public static TypeBuilder<TypeBuilder<FileBuilder>> ToArrayWithRoom(
         TypeBuilder<TypeBuilder<FileBuilder>> type,
@@ -181,7 +181,8 @@ internal static class ListBuilderMembers
             .End();
     }
 
-    private static CsExpression Total() => Arithmetic.Sum(
+    private static CsExpression Total() => Cs.Binary(
+        CsOperator.Add,
         ListBuilderNames.This(ListBuilderNames.Full),
         ListBuilderNames.This(ListBuilderNames.Used));
 
