@@ -19,7 +19,7 @@ internal sealed class TestShardCommand(ToolContext? context = null) : ICommand
         var identity = new ShardIdentity(TestProject.NameOf(args[1]), args[0]);
         var executable = TestExecutable.Find(args[1]);
         var listing = TestListing.Read(executable);
-        var selected = listing.Where(c => shard.Owns(c.DisplayName)).ToList();
+        var selected = shard.Select(listing);
         var where = $"{identity.Project.Safe()} shard {args[2]} of {args[0].Safe()}";
         tool.Output.WriteLine($"{where} selects {selected.Count} of {listing.Count} test cases");
         var label = ShardFiles.Label(identity.Project, shard.Index);

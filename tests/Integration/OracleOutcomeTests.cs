@@ -3,6 +3,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
 public sealed class OracleOutcomeTests
 {
     private const string Invalid = "!System.InvalidOperationException";

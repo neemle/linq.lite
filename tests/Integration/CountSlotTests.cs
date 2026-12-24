@@ -4,6 +4,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
 public sealed class CountSlotTests
 {
     private static readonly string[] Plain = ["n0", "n1", "n2", "n5"];

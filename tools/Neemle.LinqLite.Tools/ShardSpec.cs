@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
@@ -23,6 +25,11 @@ internal sealed record ShardSpec(int Index, int Count)
     public bool Owns(string name)
     {
         return Fnv1a64.Bucket(name, Count) == Index;
+    }
+
+    public IReadOnlyList<TestCase> Select(IReadOnlyList<TestCase> listing)
+    {
+        return listing.Where(c => Owns(c.ShardKey)).ToList();
     }
 
     private static bool Number(string text, out int value)
