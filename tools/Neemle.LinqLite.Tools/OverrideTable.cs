@@ -13,27 +13,38 @@ internal static class OverrideTable
 {
     private const string Header = "| Reference class |";
 
-    public static IReadOnlySet<(string Class, string Name)> Read(string document)
+    // The cells of the header line, then those of each class row; a class has at most one row.
+    public static string[][] Rows(string document)
     {
         var table = File.ReadLines(document)
             .SkipWhile(line => !line.StartsWith(Header, StringComparison.Ordinal))
             .TakeWhile(line => line.StartsWith('|'))
             .Select(Cells)
-            .ToList();
-        if (table.Count < 3)
+            .ToArray();
+        if (table.Length < 3)
         {
             throw new ToolFailure($"no '{Header}' table with rows in {document}");
         }
 
+        RequireOneRowPerClass(table.Skip(2), document);
+        return [table[0], .. table[2..]];
+    }
+
+    public static string ClassName(string[] cells)
+    {
+        return cells[0].Trim('`');
+    }
+
+    public static IReadOnlySet<(string Class, string Name)> Read(string document)
+    {
+        var table = Rows(document);
         var column = Array.IndexOf(table[0], "Overrides");
         if (column < 0)
         {
             throw new ToolFailure($"the Reference class table of {document} has no Overrides column");
         }
 
-        var rows = table.Skip(2).ToList();
-        RequireOneRowPerClass(rows, document);
-        return rows.SelectMany(cells => Row(cells, column, document)).ToHashSet();
+        return table.Skip(1).SelectMany(cells => Row(cells, column, document)).ToHashSet();
     }
 
     private static string[] Cells(string line)
@@ -43,7 +54,7 @@ internal static class OverrideTable
 
     private static void RequireOneRowPerClass(IEnumerable<string[]> rows, string document)
     {
-        var repeated = rows.GroupBy(cells => cells[0].Trim('`')).FirstOrDefault(group => group.Count() > 1);
+        var repeated = rows.GroupBy(ClassName).FirstOrDefault(group => group.Count() > 1);
         if (repeated is not null)
         {
             throw new ToolFailure($"the Reference class table of {document} has more than one row for {repeated.Key}");
@@ -52,7 +63,7 @@ internal static class OverrideTable
 
     private static IEnumerable<(string Class, string Name)> Row(string[] cells, int column, string document)
     {
-        var name = cells[0].Trim('`');
+        var name = ClassName(cells);
         if (cells.Length <= column)
         {
             throw new ToolFailure($"the row of {name} in {document} has no Overrides cell");

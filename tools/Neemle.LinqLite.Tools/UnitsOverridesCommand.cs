@@ -9,22 +9,13 @@ namespace Neemle.LinqLite.Tools;
 // The Overrides column of the Reference class table against the override methods of the upstream files.
 internal sealed class UnitsOverridesCommand : ICommand
 {
-    private const string Usage =
-        "usage: units-overrides <document> <branch>... | units-overrides <document> --from <folder>";
+    private const string Command = "units-overrides";
 
-    public string Name => "units-overrides";
+    public string Name => Command;
 
     public static int Execute(string[] args, HttpClient http, TextWriter output, TimeSpan pause)
     {
-        try
-        {
-            return Report(args, http, output, pause);
-        }
-        catch (Exception failure) when (failure is ToolFailure or IOException or UnauthorizedAccessException)
-        {
-            output.WriteLine($"units-overrides: {failure.Message}");
-            return 2;
-        }
+        return UnitsReport.Execute(Command, args, output, () => Compare(args, http, pause));
     }
 
     public int Run(string[] args)
@@ -33,23 +24,11 @@ internal sealed class UnitsOverridesCommand : ICommand
         return Execute(args, http, Console.Out, TimeSpan.FromSeconds(3));
     }
 
-    private static int Report(string[] args, HttpClient http, TextWriter output, TimeSpan pause)
+    private static IEnumerable<string> Compare(string[] args, HttpClient http, TimeSpan pause)
     {
-        var folder = args.Length == 3 && args[1] == "--from" ? args[2] : null;
-        if (args.Length < 2 || (folder is null && args.Any(arg => arg.StartsWith('-'))))
-        {
-            throw new ToolFailure(Usage);
-        }
-
         var listed = OverrideTable.Read(args[0]);
-        var upstream = UpstreamOverrides.Read(folder is null
-            ? UpstreamSources.Fetch(http, args[1..], pause)
-            : UpstreamSources.FromFolder(folder));
-        var differences = Differences(listed, upstream).Order(StringComparer.Ordinal).ToList();
-        differences.ForEach(output.WriteLine);
-        var verdict = differences.Count == 0 ? "ok" : $"{differences.Count} difference(s) with {args[0]}";
-        output.WriteLine($"units-overrides: {verdict}");
-        return differences.Count == 0 ? 0 : 1;
+        var sources = UpstreamSources.Load(http, UpstreamSources.FilterFiles, args, pause);
+        return Differences(listed, UpstreamOverrides.Read(sources));
     }
 
     private static IEnumerable<string> Differences(

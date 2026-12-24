@@ -18,6 +18,7 @@ internal static class Commands
         new ShardPlanCommand(),
         new PinsCommand(),
         new UnitsOverridesCommand(),
+        new UnitsClassesCommand(),
         new OracleGateCommand(),
         new OraclePackCommand(),
         new OracleAotGateCommand(),
