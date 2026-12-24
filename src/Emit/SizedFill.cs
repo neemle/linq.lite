@@ -1,0 +1,97 @@
+using System.Collections.Generic;
+using System.Linq;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Builders;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+// Under JIT a sized select fills in a static kernel of System.Linq's Fill shape; NativeAOT keeps the loop in the body.
+internal static class SizedFill
+{
+    private const string Suffix = "Fill";
+    private const string Index = "index";
+
+    public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
+    {
+        if (Sized(shape) is not { } sized)
+        {
+            return type;
+        }
+
+        var method = type.Method(Cs.Type("void"), Name(sized)).Private().Static();
+        foreach (var parameter in Generics(sized))
+        {
+            method = method.Generic(parameter);
+        }
+
+        foreach (var (taken, name) in SpanFill.Inputs(sized, Source(sized)))
+        {
+            method = method.Parameter(taken, name);
+        }
+
+        return method.Body(Kernel(sized)).End();
+    }
+
+    public static IEnumerable<CsStatement> Statements(
+        ChainShape shape,
+        CsExpression destination,
+        IEnumerable<CsStatement> answer)
+    {
+        CsStatement[] answered = [.. answer];
+        var kernel = shape.PerSite || !shape.IsGeneric
+            ? Cs.Id(Name(shape))
+            : NodeFactory.GenericName(Name(shape), Generics(shape).Select(Cs.TypeParameter));
+        CsExpression[] passed =
+        [
+            Cs.Id(ChainShape.ItemsName),
+            destination,
+            .. SpanFill.Selectors(shape).Select(selector => Cs.Id(selector.Name)),
+        ];
+        var index = Cs.Id(Index);
+        var body = new List<CsStatement>();
+        var last = FusedLoop.Stages(shape, false, body);
+        body.Add(SpanFill.Write(index, Cs.Id(last)));
+        body.Add(Cs.Statement(Cs.PostIncrement(index)));
+        return
+        [
+            Cs.If(NodeFactory.DynamicCode(), Cs.Body([Cs.Statement(kernel.Call(passed)), .. answered])),
+            Cs.Local(ListBuilderNames.SpanOf(shape.Element(shape.TerminalIndex)), SpanFill.Span, destination),
+            Cs.Var(Index, Cs.Literal(0)),
+            .. FusedLoop.Over(shape, body),
+            .. answered,
+        ];
+    }
+
+    private static CsStatement Kernel(ChainShape shape)
+    {
+        var index = Cs.Id(Index);
+        var read = NodeFactory.Index(Cs.Id(ChainShape.ItemsName), index);
+        var body = new List<CsStatement> { Cs.Local(shape.Element(0), FusedLoop.Item, read) };
+        var last = FusedLoop.Stages(shape, false, body);
+        body.Add(SpanFill.Write(index, Cs.Id(last)));
+        return SpanFill.Loop(Index, [Cs.PostIncrement(index)], body);
+    }
+
+    private static ChainShape? Sized(ChainShape shape)
+    {
+        var dropped = new List<int>();
+        for (var tree = shape.DeadSkips; tree.Splits; tree = tree.Dead!)
+        {
+            dropped.AddRange(tree.Run);
+        }
+
+        var leaf = dropped.Count == 0 ? shape : shape.Without(dropped);
+        return leaf.Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
+            && !BufferedCollection.Needed(leaf)
+            ? leaf
+            : null;
+    }
+
+    private static CsType Source(ChainShape shape) =>
+        Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
+
+    private static IEnumerable<string> Generics(ChainShape shape) => shape.PerSite ? [] : shape.TerminalParameters;
+
+    private static string Name(ChainShape shape) => shape.TerminalMethod + Suffix;
+}

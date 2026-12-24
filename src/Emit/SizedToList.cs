@@ -13,12 +13,8 @@ internal static class SizedToList
         yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator,
             NodeFactory.New(TypeText.Parse(shape.Plan.Terminal.ResultType), length));
         yield return Cs.Statement(ToListNames.Marshal("SetCount").Call(list, length));
-        foreach (var statement in SpanFill.Whole(shape, ToListNames.Marshal("AsSpan").Call(list)))
-        {
-            yield return statement;
-        }
-
-        foreach (var statement in exit.Answer(list))
+        var span = ToListNames.Marshal("AsSpan").Call(list);
+        foreach (var statement in SizedFill.Statements(shape, span, exit.Answer(list)))
         {
             yield return statement;
         }

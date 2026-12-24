@@ -93,14 +93,16 @@ public sealed class PerSiteTerminalShapeTests
 
     [Theory]
     [MemberData(nameof(Terminals))]
-    public void ATerminalOverAListHasNoStaticBody(TerminalKind kind)
+    public void ATerminalOverAListLeavesOnlyTheSizedFillToAStaticMethod(TerminalKind kind)
     {
         foreach (var chain in Accepted(RootKind.List, kind))
         {
             var terminal = InterfaceMethod(Parse(RootKind.List, chain, kind), kind);
+            var sized = kind is TerminalKind.ToArray or TerminalKind.ToList && !chain.Contains('W');
+            string[] fills = sized ? [kind.ToString() + chain.Length + "Fill"] : [];
 
-            Assert.DoesNotContain(JitTest, terminal.ToString(), StringComparison.Ordinal);
-            Assert.DoesNotContain(Siblings(terminal).Where(IsStatic), Loops);
+            Assert.Equal(sized, terminal.ToString().Contains(JitTest, StringComparison.Ordinal));
+            Assert.Equal(fills, Siblings(terminal).Where(IsStatic).Where(Loops).Select(one => one.Identifier.Text));
         }
     }
 

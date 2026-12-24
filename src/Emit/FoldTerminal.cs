@@ -15,9 +15,7 @@ internal static class FoldTerminal
     {
         foreach (var argument in shape.CheckedArguments)
         {
-            yield return Cs.If(
-                Cs.Binary(CsOperator.Equal, Cs.Id(argument.Name), Cs.Literal(null)),
-                Cs.Body(ArgumentChecks.Throw(argument.Name)));
+            yield return ArgumentChecks.Rejected(argument.Name);
         }
 
         yield return TerminalForms.Raises(shape.Plan.Terminal.Kind)

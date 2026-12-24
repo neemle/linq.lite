@@ -10,24 +10,9 @@ internal static class SpanFill
 {
     private const string Name = "Fill";
     private const string Direct = "FillList";
-    private const string Span = "span";
-    private const string Index = "index";
+    public const string Span = "span";
     private const string Position = "position";
     private const string At = "at";
-
-    public static IEnumerable<CsStatement> Whole(ChainShape shape, CsExpression destination)
-    {
-        var index = Cs.Id(Index);
-        var items = Cs.Id(ChainShape.ItemsName);
-        var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, index));
-        var body = new List<CsStatement> { read };
-        var last = FusedLoop.Stages(shape, false, body);
-        body.Add(Write(index, Cs.Id(last)));
-        var source = Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
-        var loop = Loop(Index, [Cs.PostIncrement(index)], body);
-        var (call, function) = Called(shape, Name, (source, items), destination, loop, []);
-        return [call, function];
-    }
 
     public static IEnumerable<CsStatement> Window(ChainShape shape, CsExpression destination)
     {
@@ -65,37 +50,39 @@ internal static class SpanFill
         CsStatement loop,
         (CsParameter Parameter, CsExpression Argument)[] further)
     {
-        var target = Cs.Generic("global::System.Span", shape.Element(shape.TerminalIndex));
-        (CsParameter Parameter, CsExpression Argument)[] bound =
-        [
-            (new CsParameter(source.Type, ChainShape.ItemsName), source.Argument),
-            (new CsParameter(target, Span), destination),
-            .. Selectors(shape),
-            .. further,
-        ];
-        var call = Cs.Statement(Cs.Id(name).Call([.. bound.Select(pair => pair.Argument)]));
+        var selectors = Selectors(shape).Select(selector => Cs.Id(selector.Name));
+        var given = further.Select(pair => pair.Argument);
+        var call = Cs.Statement(Cs.Id(name).Call([source.Argument, destination, .. selectors, .. given]));
+        var taken = Inputs(shape, source.Type).Select(input => new CsParameter(input.Type, input.Name));
         var function = new CsStatement(StatementKind.LocalFunction, null!, string.Empty)
         {
             Function = new CsMethod(Cs.Type("void"), name)
             {
                 Modifiers = new Values<string>(["static"]),
                 Attributes = new Values<CsAttribute>([SiteBuilder.Impl("NoInlining")]),
-                Parameters = new Values<CsParameter>([.. bound.Select(pair => pair.Parameter)]),
+                Parameters = new Values<CsParameter>([.. taken, .. further.Select(pair => pair.Parameter)]),
                 Body = Cs.Body([loop]),
             },
         };
         return (call, function);
     }
 
-    private static IEnumerable<(CsParameter Parameter, CsExpression Argument)> Selectors(ChainShape shape) =>
+    public static IEnumerable<(CsType Type, string Name)> Inputs(ChainShape shape, CsType source) =>
+    [
+        (source, ChainShape.ItemsName),
+        (ListBuilderNames.SpanOf(shape.Element(shape.TerminalIndex)), Span),
+        .. Selectors(shape),
+    ];
+
+    public static IEnumerable<(CsType Type, string Name)> Selectors(ChainShape shape) =>
         Enumerable.Range(0, shape.Stages)
             .Where(stage => !shape.Counted(stage))
-            .Select(stage => (new CsParameter(shape.Delegate(stage), shape.Local(stage)), Cs.Id(shape.Local(stage))));
+            .Select(stage => (shape.Delegate(stage), shape.Local(stage)));
 
-    private static CsStatement Write(CsExpression index, CsExpression value) =>
+    public static CsStatement Write(CsExpression index, CsExpression value) =>
         Cs.Statement(Cs.Assign(NodeFactory.Index(Cs.Id(Span), index), value));
 
-    private static CsStatement Loop(string counter, CsExpression[] steps, IEnumerable<CsStatement> body)
+    public static CsStatement Loop(string counter, CsExpression[] steps, IEnumerable<CsStatement> body)
     {
         var more = Cs.Binary(CsOperator.LessThan, Cs.Id(counter), Cs.Id(Span).Member("Length"));
         return Cs.For(

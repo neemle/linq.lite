@@ -15,8 +15,6 @@ internal static class TerminalBuilder
 
     public const string LevelName = "level";
 
-    private const string RuntimeFeature = "global::System.Runtime.CompilerServices.RuntimeFeature";
-
     private static readonly HashSet<TerminalEmission> Unwalked =
     [
         TerminalEmission.AnyCheapLength,
@@ -90,7 +88,8 @@ internal static class TerminalBuilder
                 .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
         method = shape.PerSite && !shape.Stepped ? method.Attribute(SiteBuilder.Inlined()) : method;
         var body = Interception(shape, TakesCarrier(shape));
-        return method.Body([.. shape.PerSite ? body.Prepend(StandDown.Terminal(shape)) : body]).End();
+        type = method.Body([.. shape.PerSite ? body.Prepend(StandDown.Terminal(shape)) : body]).End();
+        return shape.PerSite ? type : SizedFill.AddTo(type, shape);
     }
 
     public static TypeBuilder<FileBuilder> AddSiteTo(
@@ -170,6 +169,7 @@ internal static class TerminalBuilder
 
     public static TypeBuilder<FileBuilder> AddInstanceTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
+        type = SizedFill.AddTo(type, shape);
         var body = Statements(shape, NodeFactory.This(), shape.RootPutSlot);
         return Walks(shape)
             ? Instance(StaticBody(type, shape), shape, [UnderJit(shape), .. body])
@@ -202,8 +202,7 @@ internal static class TerminalBuilder
             .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name)),
             NodeFactory.Ref(shape.RootPutSlot),
         ];
-        var jit = NodeFactory.TypeReference(Cs.Type(RuntimeFeature)).Member("IsDynamicCodeSupported");
-        return Cs.If(jit, Cs.Body(Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))));
+        return Cs.If(NodeFactory.DynamicCode(), Cs.Body(Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))));
     }
 
     private static TypeBuilder<FileBuilder> Instance(

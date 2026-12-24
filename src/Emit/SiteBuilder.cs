@@ -186,9 +186,7 @@ internal static class SiteBuilder
             return first;
         }
 
-        var jit = NodeFactory.TypeReference(Cs.Type(CompilerServices + "RuntimeFeature"))
-            .Member("IsDynamicCodeSupported");
-        return NodeFactory.Conditional(jit, Tagged(shape, site).Call(passed), first);
+        return NodeFactory.Conditional(NodeFactory.DynamicCode(), Tagged(shape, site).Call(passed), first);
     }
 
     private static CsExpression Tagged(ChainShape shape, int site) => NodeFactory.GenericName(
