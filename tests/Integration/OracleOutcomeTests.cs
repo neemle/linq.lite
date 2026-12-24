@@ -9,9 +9,13 @@ public sealed class OracleOutcomeTests
 
     private const string OutOfRange = "!System.ArgumentOutOfRangeException(index)";
 
+    private const string OutOfSlice = "!System.ArgumentOutOfRangeException";
+
     private static readonly string[] Reentrant = ["Recursive", "Configuring"];
 
     private static readonly string[] CountLinks = ["Skip", "Take"];
+
+    private static readonly string[] ItemLinks = ["Append", "Prepend"];
 
     private static readonly string[] EarlyExits =
     [
@@ -62,7 +66,7 @@ public sealed class OracleOutcomeTests
         var operators = outer.SkipLast(1).Where(part => part is "Where" or "Select").ToArray();
         var inner = parts.SkipWhile(part => part != "around").Where(part => part is "Where" or "Select").ToArray();
         var counted = outer.Any(CountLinks.Contains);
-        var swept = counted || SweptByArgument(parts[0], outer[^1]);
+        var swept = counted || outer.Any(ItemLinks.Contains) || SweptByArgument(parts[0], outer[^1]);
         var segments = fields[1].Split('|').Take(swept ? int.MaxValue : rounds).ToArray();
         var calls = swept ? string.Join(' ', fields[2].Split(' ').Where(call => call != "#")) : fields[2];
         return new Row(parts[0], parts[^1], outer[^1], operators, segments, calls, id, inner, swept, counted);
@@ -111,8 +115,16 @@ public sealed class OracleOutcomeTests
         var rows = Rows().Where(row => Expected(row, row.Entry).Length == 0
             && (plain.Contains(row.Entry) || row.Entry.StartsWith("null", StringComparison.Ordinal)));
 
-        Assert.All(rows, row => Assert.All(row.Segments, segment => Assert.False(Fails(row, segment))));
+        Assert.All(rows, row => Assert.All(
+            row.Segments.Select((segment, run) => (segment, run)),
+            pair => Assert.False(Fails(row, pair.segment) && !SlicesPastTheEnd(row, pair.segment, pair.run), row.Id)));
     }
+
+    // System.Linq's own failure, read in its record: ToArray of a chain with an item, after a Skip that passed the end
+    // of the source, as in new[] { 3 }.Skip(2).Append(11).ToArray().
+    private static bool SlicesPastTheEnd(Row row, string segment, int run) =>
+        segment == OutOfSlice && row.Terminal == "ToArray"
+        && OracleSweeps.SkipsPastTheEndBeforeAnItem(row.Id, row.Segments.Length)[run];
 
     private static bool Fails(Row row, string segment) =>
         segment.StartsWith('!')

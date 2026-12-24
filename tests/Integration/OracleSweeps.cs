@@ -3,7 +3,7 @@ using LinqLite.Oracle;
 
 namespace LinqLite.Integration.Tests;
 
-// Reads a record run by run, and derives the count tuples that its runs were made with.
+// Reads a record run by run, and derives the argument tuples that its runs were made with.
 internal static class OracleSweeps
 {
     public static IReadOnlyList<OracleSweep> Of(string record)
@@ -26,14 +26,39 @@ internal static class OracleSweeps
         return ArgumentSlots.Tuples(shape, Entry(parts[^1]));
     }
 
-    // For each run of a counted row, the elements that its Skip and Take leave; Select keeps their number.
+    // For each run of a counted row, the elements that its Skip, Take, Append and Prepend leave; Select keeps their
+    // number.
     public static IReadOnlyList<int> Left(string id, int runs)
     {
-        var parts = id.Split('.');
-        var counted = Links(parts).Where(ArgumentSlots.Holds).ToList();
-        var length = Entry(parts[^1]).Values?.Count ?? 0;
+        var counted = Links(id.Split('.')).Where(ArgumentSlots.Holds).ToList();
+        return [.. Arguments(id, runs).Select(counts => Sizes(Length(id), counted, counts)[^1])];
+    }
+
+    // For each run, whether a Skip passes the end of what is there ahead of the first Append or Prepend, with nothing
+    // but Skip and Take before that item.
+    public static IReadOnlyList<bool> SkipsPastTheEndBeforeAnItem(string id, int runs)
+    {
+        var links = Links(id.Split('.'));
+        var item = links.FindIndex(op => op is OperatorKind.Append or OperatorKind.Prepend);
+        var before = links.Take(Math.Max(item, 0)).ToList();
+        if (item < 0 || before.Any(op => op is not (OperatorKind.Skip or OperatorKind.Take)))
+        {
+            return new bool[runs];
+        }
+
+        return [.. Arguments(id, runs).Select(counts => Overruns(before, counts, Sizes(Length(id), before, counts)))];
+    }
+
+    private static bool Overruns(List<OperatorKind> links, IReadOnlyList<int> counts, List<int> sizes) =>
+        Enumerable.Range(0, links.Count)
+            .Any(link => links[link] == OperatorKind.Skip && counts[link] > sizes[link]);
+
+    private static int Length(string id) => Entry(id.Split('.')[^1]).Values?.Count ?? 0;
+
+    private static IEnumerable<IReadOnlyList<int>> Arguments(string id, int runs)
+    {
         var tuples = Tuples(id);
-        return [.. Enumerable.Range(0, runs).Select(run => Left(length, counted, tuples[run * tuples.Count / runs]))];
+        return Enumerable.Range(0, runs).Select(run => tuples[run * tuples.Count / runs]);
     }
 
     private static List<OperatorKind> Links(string[] parts) =>
@@ -43,16 +68,24 @@ internal static class OracleSweeps
             .Select(Enum.Parse<OperatorKind>),
     ];
 
-    private static int Left(int length, List<OperatorKind> counted, IReadOnlyList<int> counts)
+    // The number of elements ahead of each link with an argument, and after the last one.
+    private static List<int> Sizes(int length, List<OperatorKind> counted, IReadOnlyList<int> counts)
     {
         var elements = Enumerable.Range(0, length);
+        List<int> sizes = [length];
         for (var link = 0; link < counted.Count; link++)
         {
-            elements = counted[link] == OperatorKind.Skip
-                ? elements.Skip(counts[link])
-                : elements.Take(counts[link]);
+            elements = counted[link] switch
+            {
+                OperatorKind.Skip => elements.Skip(counts[link]),
+                OperatorKind.Take => elements.Take(counts[link]),
+                OperatorKind.Append => elements.Append(0),
+                OperatorKind.Prepend => elements.Prepend(0),
+                _ => throw new NotSupportedException("No size for " + counted[link]),
+            };
+            sizes.Add(elements.Count());
         }
 
-        return elements.Count();
+        return sizes;
     }
 }

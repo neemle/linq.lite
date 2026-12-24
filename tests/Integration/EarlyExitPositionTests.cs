@@ -37,11 +37,27 @@ public sealed class EarlyExitPositionTests
 
     private static IEnumerable<Record> ArmedRows() => Exiting().Where(record => Armed.Contains(record.Entry));
 
+    // The Count row of the same chain. One item alone is accepted with Count, so that row is the table's row of the
+    // state, not the refused family's.
     private static string CountOf(string id)
     {
         var parts = id.Split('.');
         parts[^2] = "Count";
-        return string.Join('.', parts);
+        var sibling = string.Join('.', parts);
+        return OracleRecords.Off.ContainsKey(sibling) || Accepted(parts) is not { } state
+            ? sibling
+            : state.Name + ".Count." + parts[^1];
+    }
+
+    private static UnitState? Accepted(string[] parts)
+    {
+        UnitState? state = UnitTable.Start(Enum.Parse<RootKind>(parts[1]));
+        foreach (var link in parts[2..^2])
+        {
+            state = Enum.TryParse<OperatorKind>(link, out var op) ? state?.Next(op) : null;
+        }
+
+        return state?.Answer(TerminalKind.Count) is null ? null : state;
     }
 
     private static bool Adds(Record record) => Enum.GetValues<OperatorKind>()
