@@ -20,7 +20,7 @@ internal static class RangePrograms
     [
         "RRRRR", "WRRRRR", "SRSERBRFR", "WFWRWBWERS", "RTREKSBRWRS", "KRWFTEKSBRS", "WKRSTRSERWKBR", "SFSESBSRSF",
         "WRSKSRSTRRR", "WERSKSBSKSRR", "WWRKRRRR", "WSRRRRR", "WWRTRRRR", "SSRKRRRRRR",
-        "RRRRRY", "WRRRRRX",
+        "RRRRRY", "WRRRRRX", "RFFFEKT", "WRFFFEKTS", "RFFFESKST",
     ];
 
     public static readonly string[] Uncounted =
