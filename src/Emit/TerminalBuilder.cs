@@ -13,6 +13,7 @@ internal static class TerminalBuilder
 
     private const string Chain = "chain";
     private const string LevelName = "level";
+    private const string RuntimeFeature = "global::System.Runtime.CompilerServices.RuntimeFeature";
 
     private static readonly HashSet<TerminalEmission> Unwalked =
     [
@@ -128,13 +129,18 @@ internal static class TerminalBuilder
         return method;
     }
 
-    public static TypeBuilder<FileBuilder> AddInstanceTo(TypeBuilder<FileBuilder> type, ChainShape shape) =>
-        Walks(shape)
-            ? Forwarder(StaticBody(type, shape), shape)
-            : Instance(type, shape, Statements(shape, NodeFactory.This(), shape.RootLevel.PutSlot));
+    public static TypeBuilder<FileBuilder> AddInstanceTo(TypeBuilder<FileBuilder> type, ChainShape shape)
+    {
+        var body = Statements(shape, NodeFactory.This(), shape.RootLevel.PutSlot);
+        return Walks(shape)
+            ? Instance(StaticBody(type, shape), shape, [UnderJit(shape), .. body])
+            : Instance(type, shape, body);
+    }
 
     private static bool Walks(ChainShape shape) =>
-        !(shape.Emission is { } emission && Unwalked.Contains(emission)) && !EarlyExitTerminal.ReadsFront(shape);
+        shape.Plan.Root != RootKind.List
+        && !(shape.Emission is { } emission && Unwalked.Contains(emission))
+        && !EarlyExitTerminal.ReadsFront(shape);
 
     private static TypeBuilder<FileBuilder> StaticBody(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
@@ -149,7 +155,8 @@ internal static class TerminalBuilder
             .Body([.. Statements(shape, Cs.Id(Link), Cs.Id(ChainShape.SlotName))]).End();
     }
 
-    private static TypeBuilder<FileBuilder> Forwarder(TypeBuilder<FileBuilder> type, ChainShape shape)
+    // NativeAOT reads the test as false and runs the statements that follow it: the extra call costs there.
+    private static CsStatement UnderJit(ChainShape shape)
     {
         CsExpression[] passed =
         [
@@ -157,7 +164,8 @@ internal static class TerminalBuilder
             .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name)),
             NodeFactory.Ref(shape.RootLevel.PutSlot),
         ];
-        return Instance(type, shape, [Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))]);
+        var jit = NodeFactory.TypeReference(Cs.Type(RuntimeFeature)).Member("IsDynamicCodeSupported");
+        return Cs.If(jit, Cs.Body(Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))));
     }
 
     private static TypeBuilder<FileBuilder> Instance(

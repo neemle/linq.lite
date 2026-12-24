@@ -10,7 +10,9 @@ public sealed class PerSiteTerminalShapeTests
 {
     private static readonly string[] Chains = ["S", "SS", "WS", "SW", "WSW", "SWS", "SSW"];
     private static readonly string[] SlotNames =
-        [SlotStripes.Put, SlotStripes.Take, SlotStripes.Free, SlotStripes.Wide];
+        [SlotStripes.Put, SlotStripes.Take, SlotStripes.Free, SlotStripes.Flag, SlotStripes.Owner, SlotStripes.Wide];
+
+    private const string JitTest = "global::System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported";
 
     private const string Contained = """
         using System;
@@ -56,58 +58,81 @@ public sealed class PerSiteTerminalShapeTests
         Assert.Equal(9, intercepted);
     }
 
-    public static TheoryData<RootKind, TerminalKind> Terminals()
-    {
-        var data = new TheoryData<RootKind, TerminalKind>();
-        foreach (var kind in Enum.GetValues<TerminalKind>())
-        {
-            data.Add(RootKind.Array, kind);
-            data.Add(RootKind.List, kind);
-        }
+    public static TheoryData<TerminalKind> Terminals() => new(Enum.GetValues<TerminalKind>());
 
-        return data;
+    [Theory]
+    [MemberData(nameof(Terminals))]
+    public void AWalkingTerminalOverAnArrayLeavesTheJitLoopInAStaticBodyThatNamesNoSlot(TerminalKind kind)
+    {
+        foreach (var chain in Accepted(RootKind.Array, kind))
+        {
+            var terminal = InterfaceMethod(Parse(RootKind.Array, chain, kind), kind);
+            var statements = terminal.Body!.Statements;
+            if (statements[0] is not IfStatementSyntax test || test.Condition.ToString() != JitTest)
+            {
+                Assert.False(Loops(terminal));
+                Assert.DoesNotContain(JitTest, terminal.ToString(), StringComparison.Ordinal);
+                continue;
+            }
+
+            var call = Forwarded(test);
+            var target = StaticBody(terminal, call);
+            var home = call.ArgumentList.Arguments[^1].Expression.ToString();
+
+            Assert.Null(test.Else);
+            Assert.Single(Names(test), name => name == SlotStripes.Put);
+            Assert.True(Loops(target));
+            Assert.Empty(Names(target).Intersect(SlotNames));
+            Assert.Equal(
+                Text(target.Body!.Statements)
+                    .Replace("= link;", "= this;", StringComparison.Ordinal)
+                    .Replace("ref slot", "ref " + home, StringComparison.Ordinal),
+                Text(statements.Skip(1)));
+        }
     }
 
     [Theory]
     [MemberData(nameof(Terminals))]
-    public void AWalkingPerSiteTerminalForwardsToAStaticBodyAndNoLoopSharesAMethodWithTheSlot(
-        RootKind root,
-        TerminalKind kind)
+    public void ATerminalOverAListHasNoStaticBody(TerminalKind kind)
     {
-        var audited = 0;
-        foreach (var chain in Chains.Where(chain => Emitter.Check(Plan(root, chain, kind)).Accepted))
+        foreach (var chain in Accepted(RootKind.List, kind))
         {
-            var document = Parse(root, chain, kind);
-            var terminal = InterfaceMethod(document, kind);
+            var terminal = InterfaceMethod(Parse(RootKind.List, chain, kind), kind);
 
-            Assert.DoesNotContain(Methods(document).Where(Loops), method => Names(method).Intersect(SlotNames).Any());
-            if (Target(terminal) is { } target)
-            {
-                Assert.Single(Names(terminal), name => name == SlotStripes.Put);
-                Assert.True(Loops(target));
-            }
-            else
-            {
-                Assert.False(Loops(terminal));
-            }
-
-            audited++;
+            Assert.DoesNotContain(JitTest, terminal.ToString(), StringComparison.Ordinal);
+            Assert.DoesNotContain(Siblings(terminal).Where(IsStatic), Loops);
         }
-
-        Assert.True(audited > 0);
     }
 
-    private static MethodDeclarationSyntax? Target(MethodDeclarationSyntax terminal)
+    private static string[] Accepted(RootKind root, TerminalKind kind)
     {
-        if (terminal.Body!.Statements is not [ReturnStatementSyntax { Expression: InvocationExpressionSyntax call }])
-        {
-            return null;
-        }
-
-        return ((ClassDeclarationSyntax)terminal.Parent!).Members.OfType<MethodDeclarationSyntax>()
-            .SingleOrDefault(method => method.Identifier.Text == call.Expression.ToString()
-                && method.Modifiers.Any(modifier => modifier.IsKind(SyntaxKind.StaticKeyword)));
+        var accepted = Chains.Where(chain => Emitter.Check(Plan(root, chain, kind)).Accepted).ToArray();
+        Assert.NotEmpty(accepted);
+        return accepted;
     }
+
+    private static InvocationExpressionSyntax Forwarded(IfStatementSyntax test)
+    {
+        var only = Assert.Single(Assert.IsType<BlockSyntax>(test.Statement).Statements);
+        var answer = Assert.IsType<ReturnStatementSyntax>(only);
+        return Assert.IsType<InvocationExpressionSyntax>(answer.Expression);
+    }
+
+    private static MethodDeclarationSyntax StaticBody(
+        MethodDeclarationSyntax terminal,
+        InvocationExpressionSyntax call) =>
+        Assert.Single(
+            Siblings(terminal).Where(IsStatic),
+            method => method.Identifier.Text == call.Expression.ToString());
+
+    private static IEnumerable<MethodDeclarationSyntax> Siblings(MethodDeclarationSyntax terminal) =>
+        ((ClassDeclarationSyntax)terminal.Parent!).Members.OfType<MethodDeclarationSyntax>();
+
+    private static bool IsStatic(MethodDeclarationSyntax method) =>
+        method.Modifiers.Any(modifier => modifier.IsKind(SyntaxKind.StaticKeyword));
+
+    private static string Text(IEnumerable<StatementSyntax> statements) =>
+        string.Join('\n', statements.Select(statement => statement.ToString()));
 
     private static ChainPlan Plan(RootKind root, string chain, TerminalKind kind)
     {
@@ -146,12 +171,9 @@ public sealed class PerSiteTerminalShapeTests
             method => method.Identifier.Text == kind.ToString());
     }
 
-    private static IEnumerable<MethodDeclarationSyntax> Methods(SyntaxNode document) =>
-        document.DescendantNodes().OfType<MethodDeclarationSyntax>();
-
     private static bool Loops(MethodDeclarationSyntax method) => method.DescendantNodes().Any(
         node => node is ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax);
 
-    private static IEnumerable<string> Names(MethodDeclarationSyntax method) =>
-        method.DescendantNodes().OfType<SimpleNameSyntax>().Select(name => name.Identifier.Text);
+    private static IEnumerable<string> Names(SyntaxNode node) =>
+        node.DescendantNodes().OfType<SimpleNameSyntax>().Select(name => name.Identifier.Text);
 }
