@@ -82,8 +82,8 @@ public sealed class UnitStateIdentityTests
             Assert.Equal(0, state.Parameters.Length);
             Assert.Equal(state.Kind.ToString(), state.Name);
             Assert.All(
-                new[] { OperatorKind.Where, OperatorKind.Select }.Select(state.Edge),
-                edge => Assert.Equal((false, false), (edge!.Value.MayCollapse, edge.Value.MayKeepSource)));
+                new[] { OperatorKind.Where, OperatorKind.Select }.Select(op => state.Edge(op)!.Value),
+                edge => Assert.Equal((false, false), (edge.MayCollapse, edge.MayKeepSource)));
         }
     }
 
