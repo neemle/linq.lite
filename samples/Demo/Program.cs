@@ -625,6 +625,8 @@ static void Measure(Scenario[] scenarios)
     long sink = 0;
     var concurrent = GC.GetConfigurationVariables().GetValueOrDefault("ConcurrentGC", "unknown");
     Console.Error.WriteLine($"gcmode concurrent={concurrent} server={System.Runtime.GCSettings.IsServerGC}");
+    var compact = AppContext.TryGetSwitch("System.Linq.Enumerable.IsSizeOptimized", out var on) && on;
+    Console.Error.WriteLine($"context System.Linq.Enumerable.IsSizeOptimized={compact}");
     foreach (var s in scenarios)
     {
         for (var i = 0; i < 200; i++) sink += Call(s);

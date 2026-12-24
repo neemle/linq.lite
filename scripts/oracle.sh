@@ -14,7 +14,10 @@ read -r chains interceptors intercepted refused records <<< "$(printf '%s\n' "$g
 oracle() {
   scripts/consumer.sh tests/Oracle/Run Run "$1" "$2" "$work/$1" -p:ErrorLog="$work/$1/report.sarif"
   echo "$1: built, ${SECONDS} s since start"
-  dotnet "$work/$1/bin/Run.dll" > "$work/$1/output.txt"
+  dotnet "$work/$1/bin/Run.dll" > "$work/$1/output.txt" 2> "$work/$1/switch.txt" ||
+    { cat "$work/$1/switch.txt" >&2; exit 1; }
+  grep -qx 'System.Linq.Enumerable.IsSizeOptimized=False' "$work/$1/switch.txt" ||
+    { cat "$work/$1/switch.txt" >&2; echo "$1: the run did not see the speed-optimised System.Linq" >&2; exit 1; }
   echo "$1: run ended, ${SECONDS} s since start"
   lines=$(wc -l < "$work/$1/output.txt" | tr -d ' ')
   echo "$1: $lines records, $records expected"

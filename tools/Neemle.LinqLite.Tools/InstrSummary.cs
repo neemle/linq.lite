@@ -81,7 +81,7 @@ internal static class InstrSummary
             + $"Host CPU: {cpu}. Instrument: {valgrind}, --cache-sim=no, Ir from the I refs line. "
             + "JIT untiered (DOTNET_TieredCompilation=0), gated like NativeAOT except the scenarios of the JIT "
             + "informational list. NativeAOT: the static musl binary of the "
-            + "scratch image on the host; the off build uses the size-optimised System.Linq. "
+            + "scratch image on the host; both builds use the speed-optimised System.Linq the package sets. "
             + "On versus off is compared only inside one leg of this run.\n\n"
             + "| scenario | gate | off JIT | on JIT | off NativeAOT | on NativeAOT | on/off NativeAOT |\n"
             + "|---|---|---|---|---|---|---|\n";

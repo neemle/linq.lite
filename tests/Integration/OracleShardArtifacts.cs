@@ -41,7 +41,11 @@ internal sealed class OracleShardArtifacts : IDisposable
         File.WriteAllText(Path.Join(folder, "gen.txt"), run.Printed);
         Directory.CreateDirectory(Path.Join(folder, "off"));
         File.WriteAllLines(Path.Join(folder, "off", "output.txt"), off ?? records);
-        File.WriteAllLines(Path.Join(folder, mode, "output.txt"), records);
+        var compact = kind == OracleArtifacts.AotCompact;
+        var own = compact ? records.Select(r => r + " compact").ToList() : records;
+        File.WriteAllLines(Path.Join(folder, mode, "output.txt"), own);
+        var seen = $"{OracleArtifacts.Switch}={compact}\n";
+        File.WriteAllText(Path.Join(folder, mode, OracleArtifacts.SwitchFile), seen);
         File.WriteAllText(Path.Join(folder, mode, "report.sarif"), "{}\n");
         var info = $"{Channel} {mode}: sdk=10.0.405 IL2xxx_IL3xxx_warnings=0\n";
         File.WriteAllText(Path.Join(folder, "aot.log"), info);

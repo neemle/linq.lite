@@ -148,10 +148,9 @@ public sealed class OracleAotGateChecksTests : IDisposable
     [Fact]
     public void AFinalRecordWithoutANewlineCountsAsARecordOfTheGeneratorCount()
     {
-        var unterminated = string.Join('\n', OracleArtifactFixture.Lines);
         foreach (var slot in OracleArtifactFixture.Slots)
         {
-            artifacts.Write(slot, "output.txt", unterminated);
+            artifacts.Write(slot, "output.txt", string.Join('\n', OracleArtifactFixture.Records(slot)));
         }
 
         var (_, failure) = artifacts.Attempt();
