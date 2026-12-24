@@ -2,50 +2,51 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
-// Over a generated root: every terminal and every link of each state that stands on the root or one source above it.
+// Over a generated root: every sequence of links the table holds with every terminal, and the states in every type.
 internal static class RootShapes
 {
-    private const int Nested = 1;
+    private const int Longest = 5;
 
-    private static readonly Domain[] Elements = [Domain.Text, Domain.Tracked];
+    private const int LongestCounted = 3;
 
-    private static readonly OperatorKind[][] Narrowings =
-        [[OperatorKind.Skip], [OperatorKind.Take], [OperatorKind.Skip, OperatorKind.Take]];
+    private static readonly IReadOnlyList<Shape> Whole = Written();
 
-    public static IReadOnlyList<Shape> All() =>
+    public static IReadOnlyList<Shape> All() => Whole;
+
+    private static IReadOnlyList<Shape> Written() =>
     [
-        .. RootTraits.Generators.SelectMany(Over).Concat(RootTraits.Generators.SelectMany(Narrowed))
-            .Concat(Over(RootKind.Repeat).Where(shape => shape.Operators.Count <= Nested).SelectMany(Typed))
+        .. RootTraits.Generators.SelectMany(Sequences)
+            .Concat(FamilySelections.Reach(LongestCounted + 1, RootTraits.Generators))
+            .Concat(FamilySelections.Reach(Longest, RootTraits.Generators))
+            .Concat(FamilySelections.Typed(Table(RootKind.Repeat)))
+            .Concat(FamilySelections.Cycle(Table(RootKind.Range), [Domain.Int]))
+            .Concat(FamilySelections.Cycle(Table(RootKind.Repeat), Domain.Cycle))
             .DistinctBy(shape => shape.Key),
     ];
 
-    private static IEnumerable<Shape> Over(RootKind root)
+    private static IEnumerable<Shape> Sequences(RootKind root) =>
+        from length in Enumerable.Range(0, Longest + 1)
+        from operators in FamilySelections.Sequences(length, Operators(length))
+        from terminal in Enum.GetValues<TerminalKind>()
+        let shape = new Shape(root, operators, terminal)
+        where shape.Accepted
+        select shape;
+
+    private static OperatorKind[] Operators(int length) =>
+        [.. Enum.GetValues<OperatorKind>().Where(op => length <= LongestCounted || !ArgumentSlots.Holds(op))];
+
+    private static List<Shape> Table(RootKind root)
     {
         var paths = StatePaths.From(UnitTable.Start(root));
-        foreach (var state in StatePaths.Rows(root).Where(state => StatePaths.Depth(state) <= Nested))
+        var shapes = new List<Shape>();
+        foreach (var state in StatePaths.Rows(root))
         {
-            foreach (var terminal in Enum.GetValues<TerminalKind>().Where(kind => state.Answer(kind) is not null))
-            {
-                yield return new Shape(root, paths[state], terminal);
-            }
-
-            foreach (var op in Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null))
-            {
-                yield return new Shape(root, [.. paths[state], op], TerminalKind.ToList);
-            }
+            shapes.AddRange(Enum.GetValues<TerminalKind>().Where(kind => state.Answer(kind) is not null)
+                .Select(kind => new Shape(root, paths[state], kind)));
+            shapes.AddRange(Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null)
+                .Select(op => new Shape(root, [.. paths[state], op], TerminalKind.ToList)));
         }
+
+        return [.. shapes.DistinctBy(shape => shape.Key)];
     }
-
-    private static IEnumerable<Shape> Narrowed(RootKind root) =>
-        from path in StatePaths.From(UnitTable.Start(root))
-        where path.Key.Next(OperatorKind.Skip) == path.Key
-        from links in Narrowings
-        from terminal in Enum.GetValues<TerminalKind>()
-        where path.Key.Answer(terminal) is not null && StatePaths.Depth(path.Key) <= Nested
-        select new Shape(root, [.. path.Value, .. links], terminal);
-
-    private static IEnumerable<Shape> Typed(Shape shape) => TerminalForms.OverInt(shape.Terminal)
-        ? []
-        : Elements.Select(domain =>
-            shape with { Path = [.. Enumerable.Repeat(domain, shape.Operators.Count + 1)] });
 }

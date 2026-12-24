@@ -62,11 +62,11 @@ internal static class FamilySelections
             Covering(ChainFamily.Length3, Space(3, table)),
             Covering(ChainFamily.Length4, Space(4, table)),
             Covering(ChainFamily.Length5, Space(5, table)),
-            Derived(ChainFamily.Reach4, Reach(4)),
-            Derived(ChainFamily.Reach5, Reach(5)),
+            Derived(ChainFamily.Reach4, Reach(4, RootTraits.Collections)),
+            Derived(ChainFamily.Reach5, Reach(5, RootTraits.Collections)),
             Fixed(ChainFamily.Bare, Bare(table)),
             Derived(ChainFamily.Typed, Typed(distinct)),
-            Derived(ChainFamily.Cycle, Cycle(distinct)),
+            Derived(ChainFamily.Cycle, Cycle(distinct, Domain.Cycle)),
             Fixed(ChainFamily.Distinct, OutsideShapes.Distinct()),
             Fixed(ChainFamily.Twice, Scenario(outer => true, false)),
             Fixed(ChainFamily.Nested, Scenario(outer => true, true)),
@@ -114,17 +114,17 @@ internal static class FamilySelections
         && shape.Terminal is TerminalKind.Min or TerminalKind.Max
         && typeof(MemoryExtensions).GetMethods().Any(method => method.Name == shape.Terminal.ToString());
 
-    private static List<Shape> Typed(IReadOnlyList<Shape> table) =>
+    internal static List<Shape> Typed(IReadOnlyList<Shape> table) =>
     [
         .. Domain.Others.SelectMany(domain => table
             .Where(shape => !TerminalForms.OverInt(shape.Terminal))
             .Select(shape => shape with { Path = [.. Enumerable.Repeat(domain, shape.Operators.Count + 1)] })),
     ];
 
-    private static List<Shape> Cycle(IReadOnlyList<Shape> table)
+    internal static List<Shape> Cycle(IReadOnlyList<Shape> table, IEnumerable<Domain> starts)
     {
         var shapes = new List<Shape>();
-        foreach (var start in Domain.Cycle)
+        foreach (var start in starts)
         {
             foreach (var shape in table.Where(shape => shape.Operators.Any(OperatorTraits.Maps)))
             {
@@ -183,7 +183,7 @@ internal static class FamilySelections
     private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length) =>
         Sequences(length, [.. LinkCover.Operators(length)]);
 
-    private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length, OperatorKind[] operators)
+    internal static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length, OperatorKind[] operators)
     {
         IEnumerable<IReadOnlyList<OperatorKind>> sequences = [[]];
         for (var position = 0; position < length; position++)
@@ -197,9 +197,9 @@ internal static class FamilySelections
     private static IReadOnlyList<OperatorKind> Followed(IReadOnlyList<OperatorKind> prefix, OperatorKind op) =>
         [.. prefix, op];
 
-    private static List<Shape> Reach(int length) =>
+    internal static List<Shape> Reach(int length, IReadOnlyList<RootKind> roots) =>
     [
-        .. from root in RootTraits.Collections
+        .. from root in roots
            from row in StatePaths.Rows(root)
            from op in Enum.GetValues<OperatorKind>()
            let next = row.Next(op)

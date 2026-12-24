@@ -33,8 +33,11 @@ report=$work/on/report.sarif
 listed=$(grep -c '"ruleId": "LQL0001"' "$report" || true) refusals=$(grep -c '"ruleId": "LQL0002"' "$report" || true)
 links=$( { grep -o '"message": "Intercepted [A-Za-z.]*' "$report" || true; } |
   awk '{ n += split($3, p, ".") } END { print n + 0 }')
-if [ "$listed" -ne "$intercepted" ] || [ "$refusals" -ne "$refused" ] || [ "$links" -ne "$interceptors" ]; then
-  echo "on: the report lists $listed intercepted chains with $links links and $refusals refused," \
+# The report names the links of a chain; the call that is its root (Range, Repeat) has an interceptor of its own.
+roots=$( { grep -rhoE ' (Range|Repeat)_[0-9]+\(' "$work/on/gen" || true; } | wc -l | tr -d ' ')
+if [ "$listed" -ne "$intercepted" ] || [ "$refusals" -ne "$refused" ] ||
+  [ $((links + roots)) -ne "$interceptors" ]; then
+  echo "on: the report lists $listed intercepted chains with $links links, $roots root calls and $refusals refused," \
     "the table expects $intercepted with $interceptors and $refused" >&2
   grep -o '"message": "Refused .*' "$report" | sort | uniq -c >&2 || true
   exit 1
