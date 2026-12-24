@@ -49,8 +49,13 @@ internal static class ArgumentSlots
         };
     }
 
-    public static string Literal(IEnumerable<IReadOnlyList<int>> tuples) =>
-        "new int[][] { " + string.Join(", ", tuples.Select(Items)) + " }";
+    public static string Source(Shape shape, CorpusEntry entry)
+    {
+        var slots = Of(shape);
+        return entry.IsValueEntry && slots.Count > 1
+            ? "Trace.Product(" + string.Join(", ", slots.Select(slot => Items(Values(shape, slot, entry)))) + ")"
+            : "new int[][] { " + string.Join(", ", Tuples(shape, entry).Select(Items)) + " }";
+    }
 
     private static IReadOnlyList<int> Values(Shape shape, ArgumentSlot slot, CorpusEntry entry) => slot.Kind switch
     {

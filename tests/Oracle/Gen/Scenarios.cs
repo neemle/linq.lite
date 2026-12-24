@@ -33,7 +33,7 @@ internal static class Scenarios
     // A chain of the table has no row, so the counts of its links stand in its method.
     private static string Counts(ChainSpec chain) =>
         ArgumentSlots.Of(chain.Shape).Count > 0
-            ? ArgumentSlots.Literal(ArgumentSlots.Tuples(chain.Shape, chain.Entry))
+            ? ArgumentSlots.Source(chain.Shape, chain.Entry)
             : string.Empty;
 
     public static string Twice(string name, ChainSpec chain)

@@ -26,8 +26,7 @@ internal static class StatePaths
         return paths;
     }
 
-    // One state per rule row, a row being a kind over a class of source (Decision on LINQ-244, D5): the flat states
-    // in the order of the table, then the structural ones.
+    // One state per rule row (a kind over a class of source; LINQ-244 D5): flat in table order, then structural.
     public static IReadOnlyList<UnitState> Rows(RootKind root) =>
     [
         .. From(UnitTable.Start(root)).Keys

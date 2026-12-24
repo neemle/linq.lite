@@ -36,7 +36,8 @@ internal sealed partial record OracleGeneratorRun(int Code, string Printed, stri
 
     public static IReadOnlyList<string> Ids(string source, IReadOnlySet<string> known)
     {
-        return Quoted().Matches(source).Select(m => m.Groups[1].Value).Where(known.Contains).Distinct().ToList();
+        return Quoted().Matches(source).Select(m => m.Groups[1].Value).Concat(OracleRowIds.In(source))
+            .Where(known.Contains).Distinct().ToList();
     }
 
     [GeneratedRegex("\"([A-Za-z0-9_.>\\[\\]-]+)\"")]

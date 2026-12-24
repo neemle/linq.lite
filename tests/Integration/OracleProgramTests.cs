@@ -6,9 +6,6 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleProgramTests
 {
-    private static readonly IReadOnlyDictionary<string, string> GeneratorOff =
-        new Dictionary<string, string> { ["LinqLiteEnabled"] = "false" };
-
     private static int Selected(OracleProgram program, string family) =>
         int.Parse(program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal))
             .Split(' ')[3], System.Globalization.CultureInfo.InvariantCulture);
@@ -102,15 +99,15 @@ public sealed class OracleProgramTests
     [Fact]
     public void TheProgramBuiltInProcessWithTheGeneratorOffPrintsOneRecordPerChain()
     {
-        var program = OracleProgram.Build();
+        var program = DefaultOracle.Program;
 
-        var result = Harness.Run(program.Source, GeneratorOff);
+        var parts = OracleRecords.Parts;
 
-        Assert.Empty(result.Diagnostics);
-        Assert.Empty(result.GeneratedSources);
-        Assert.Null(result.Failure);
-        var records = Records(result.Output);
-        Assert.Equal(program.Records, records.Length);
+        Assert.All(parts, part => Assert.Empty(part.Diagnostics));
+        Assert.All(parts, part => Assert.Empty(part.GeneratedSources));
+        Assert.All(parts, part => Assert.Null(part.Failure));
+        var records = OracleRecords.Lines;
+        Assert.Equal(program.Records, records.Count);
         Assert.Equal(program.Records, records.Select(record => record.Split('\t')[0]).Distinct().Count());
         Assert.All(records, record => Assert.Equal(3, record.Split('\t').Length));
     }
@@ -118,14 +115,23 @@ public sealed class OracleProgramTests
     [Fact]
     public void TheProgramBuiltAsAProjectWithTheGeneratorOffRunsToExitCodeZeroWithOneRecordPerChain()
     {
-        var program = OracleProgram.Build();
+        var records = 0;
+        foreach (var part in OracleParts.Programs)
+        {
+            ConsumerResult result;
+            lock (OracleParts.Gate)
+            {
+                result = ConsumerBuild.Run(part.Source, "-p:LinqLiteEnabled=false");
+            }
 
-        var result = ConsumerBuild.Run(program.Source, "-p:LinqLiteEnabled=false");
+            Assert.True(result.ExitCode == 0, result.BuildLog);
+            Assert.Contains("0 Warning(s)", result.BuildLog, StringComparison.Ordinal);
+            Assert.Empty(result.GeneratedFiles);
+            Assert.Equal(part.Records, Records(result.Output).Length);
+            records += part.Records;
+        }
 
-        Assert.True(result.ExitCode == 0, result.BuildLog);
-        Assert.Contains("0 Warning(s)", result.BuildLog, StringComparison.Ordinal);
-        Assert.Empty(result.GeneratedFiles);
-        Assert.Equal(program.Records, Records(result.Output).Length);
+        Assert.Equal(DefaultOracle.Program.Records, records);
     }
 
     [Fact]

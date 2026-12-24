@@ -7,7 +7,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleBreadthTests
 {
-    private static readonly OracleProgram Program = OracleProgram.Build();
+    private static readonly OracleProgram Program = DefaultOracle.Program;
 
     private static readonly string[] Terminals =
         [
@@ -75,9 +75,7 @@ public sealed class OracleBreadthTests
         "Select.Where.Select.AggregateSeed", "Select.Where.Select.AggregateSelector",
     ];
 
-    private static IEnumerable<string> ShapesOf(string family) => Program.Source
-        .Split("Trace.Row(\"").Skip(1)
-        .Select(part => part.Split('"')[0])
+    private static IEnumerable<string> ShapesOf(string family) => OracleRowIds.In(Program.Source)
         .Where(id => id.StartsWith(family + ".", StringComparison.Ordinal))
         .Select(id => string.Join('.', id.Split('.').Skip(2).SkipLast(1)))
         .Distinct();
