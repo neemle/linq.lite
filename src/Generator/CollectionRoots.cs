@@ -125,7 +125,8 @@ internal static class CollectionRoots
     private static bool IsOver(ITypeSymbol argument, ITypeParameterSymbol? open) =>
         open is not null
         && TypeParameterReader.Read([argument]) is { } read
-        && read.All(parameter => parameter.Name == open.Name);
+        && read.All(parameter => parameter.Name == open.Name)
+        && !ConstrainedUse.In(argument);
 
     private static string Written(
         INamedTypeSymbol owner,

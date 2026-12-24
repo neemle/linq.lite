@@ -3,6 +3,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
+// The Skip and Take links that fold into one window or one counter; behind an index link they count in the walk.
 internal sealed record PartitionGroup(int Number, IReadOnlyList<int> Links, bool Window)
 {
     public int Position => Links[0];
@@ -17,6 +18,9 @@ internal sealed record PartitionGroup(int Number, IReadOnlyList<int> Links, bool
             .Select((links, number) => new PartitionGroup(
                 number,
                 [.. links],
-                number == 0 && links.Key == 0 && plan.Root != RootKind.Collection)),
+                number == 0 && links.Key == 0 && plan.Root != RootKind.Collection && !FollowsAnIndex(plan, links))),
     ];
+
+    private static bool FollowsAnIndex(ChainPlan plan, IEnumerable<int> links) =>
+        plan.Stages.Take(links.First()).Any(stage => OperatorTraits.Indexed(stage.Operator));
 }

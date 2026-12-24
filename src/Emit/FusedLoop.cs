@@ -100,11 +100,14 @@ internal static class FusedLoop
     public static CsStatement Enumerated(ChainShape shape, CsExpression? left, List<CsStatement> body)
     {
         var enumerator = Cs.Id(Enumerator);
-        var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
+        CsStatement[] read = OnlySteps(shape) ? [] : [Cs.Local(shape.Element(0), Item, enumerator.Member("Current"))];
         var next = enumerator.Member("MoveNext").Call();
         var more = left is null ? next : Cs.Binary(CsOperator.AndAlso, left, next);
-        return Cs.While(more, Cs.Body([read, .. body]));
+        return Cs.While(more, Cs.Body([.. read, .. body]));
     }
+
+    private static bool OnlySteps(ChainShape shape) =>
+        shape.Plan.Stages.Length == 0 && shape.Plan.Terminal.Kind is TerminalKind.Count or TerminalKind.LongCount;
 
     private static CsStatement[] Walked(ChainShape shape, List<CsStatement> body) =>
         shape.ReadsByIndex ? ByIndex(shape, body)

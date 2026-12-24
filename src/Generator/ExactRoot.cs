@@ -80,7 +80,7 @@ internal static class ExactRoot
         {
             AssignmentExpressionSyntax assignment => assignment.Left == value,
             ArgumentSyntax argument => IsPassedToBeStored(argument),
-            RefExpressionSyntax => true,
+            RefExpressionSyntax or MakeRefExpressionSyntax => true,
             PrefixUnaryExpressionSyntax unary => !unary.IsKind(SyntaxKind.LogicalNotExpression),
             PostfixUnaryExpressionSyntax => true,
             _ => false,

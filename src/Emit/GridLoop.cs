@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
@@ -11,6 +12,7 @@ internal static class GridLoop
     private const string Position = "position";
     private const string Next = "next";
     private const string Matched = "matched";
+    private const string Wrapped = "global::System.Nullable<";
 
     public static CsStatement[] Over(ChainShape shape, CsExpression? left, List<CsStatement> body)
     {
@@ -79,16 +81,22 @@ internal static class GridLoop
         }
 
         var element = shape.ElementText(0);
-        if (!element.EndsWith('?'))
+        var underlying = Underlying(element);
+        if (underlying == element)
         {
             var found = NodeFactory.Is(cell, Cs.DeclarationPattern(shape.Element(0), FusedLoop.Item));
             return [Cs.If(found, Cs.Body([.. body]))];
         }
 
-        var tested = NodeFactory.Is(cell, Cs.DeclarationPattern(TypeText.Parse(element[..^1]), Matched));
+        var tested = NodeFactory.Is(cell, Cs.DeclarationPattern(TypeText.Parse(underlying), Matched));
         var widened = Cs.Local(shape.Element(0), FusedLoop.Item, Cs.Id(Matched));
         return [Cs.If(tested, Cs.Body([widened, .. body]))];
     }
+
+    private static string Underlying(string element) =>
+        element.EndsWith('?') ? element[..^1]
+        : element.StartsWith(Wrapped, StringComparison.Ordinal) ? element[Wrapped.Length..^1]
+        : element;
 
     private static CsExpression Value(ChainShape shape, CsExpression cell)
     {
