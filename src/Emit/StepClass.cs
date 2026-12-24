@@ -167,9 +167,7 @@ internal static class StepClass
             .Body(
             [
                 .. StageBuilder.Admitted(shape, shape, stage, Count, self),
-                .. shape.Ranged
-                    ? [StageBuilder.Store(shape, self, stage, Count)]
-                    : CountState.Narrowed(shape, shape, stage, Count, self),
+                .. StageBuilder.Stored(shape, shape, self, stage, Count),
                 Cs.Return(self),
             ])
             .End();

@@ -11,6 +11,9 @@ internal static class CountState
 {
     public const string Lower = "lower";
     public const string Upper = "upper";
+    public const string Below = "below";
+    public const string Above = "above";
+    public const string Ended = "ended";
 
     private const string Live = "live";
     private const int Word = 30;
@@ -28,7 +31,8 @@ internal static class CountState
             holder(prefix.HolderLevel(value.Stage)).Member("_" + value.Name))));
 
     public static IEnumerable<CsStatement> Loaded(ChainShape shape, Func<int, CsExpression> holder) =>
-        Values(shape).Where(value => !shape.Stepped || value.Name.StartsWith(Live, StringComparison.Ordinal))
+        Values(shape).Where(value => !shape.Ranged
+                && (!shape.Stepped || value.Name.StartsWith(Live, StringComparison.Ordinal)))
             .Select(value => Cs.Local(
                 value.Type, value.Name, holder(shape.HolderLevel(value.Stage)).Member("_" + value.Name)));
 
@@ -109,13 +113,13 @@ internal static class CountState
         }
     }
 
-    private static CsExpression Reached(ChainShape owner, CsExpression chain, int level) =>
+    public static CsExpression Reached(ChainShape owner, CsExpression chain, int level) =>
         Enumerable.Range(level, owner.Level - level).Aggregate(
             chain, (reached, _) => NodeFactory.NullForgiving(reached.Member(StepClass.Previous)));
 
     private static IEnumerable<(int Stage, CsType Type, string Name)> Values(ChainShape shape)
     {
-        if (shape.Ranged)
+        if (shape.Ranged && !shape.Uniform)
         {
             yield break;
         }
@@ -125,6 +129,17 @@ internal static class CountState
             var type = Cs.Type(group.Window ? "int" : "long");
             yield return (group.Position, type, group.Named(Lower));
             yield return (group.Position, type, group.Named(Upper));
+            if (shape.Uniform && group.Window)
+            {
+                yield return (group.Position, Cs.Type("long"), Below);
+                yield return (group.Position, Cs.Type("long"), Above);
+                yield return (group.Position, Cs.Type("bool"), Ended);
+            }
+        }
+
+        if (shape.Ranged)
+        {
+            yield break;
         }
 
         foreach (var (name, first, _) in Words(shape))

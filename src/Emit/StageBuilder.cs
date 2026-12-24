@@ -208,13 +208,15 @@ internal static class StageBuilder
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
 
-    private static IEnumerable<CsStatement> Stored(
+    public static IEnumerable<CsStatement> Stored(
         ChainShape shape,
         ChainShape owner,
         CsExpression chain,
         int stage,
         string argument) =>
         shape.Counted(stage) && !shape.Ranged ? CountState.Narrowed(shape, owner, stage, argument, chain)
+        : shape.Counted(stage) && shape.Uniform
+            ? RangeState.Narrowed(shape, owner, stage, argument, chain).Append(Store(owner, chain, stage, argument))
         : shape.Holds(stage) ? [Store(owner, chain, stage, argument)]
         : [];
 
