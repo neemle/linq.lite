@@ -134,6 +134,11 @@ internal static class StageBuilder
         {
             yield return ForeignList.IndexedFirst(shape);
         }
+
+        if (shape.SortsAtRunTime)
+        {
+            yield return RunTimeRoot.Declined(shape);
+        }
     }
 
     private static IEnumerable<CsStatement> Checked(ChainShape shape, string argument)

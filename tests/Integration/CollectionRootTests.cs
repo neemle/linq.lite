@@ -114,6 +114,103 @@ public sealed class CollectionRootTests
         Assert.Equal(2 + 2 + 2 + 2 + 2 + 4 + 2 + 3 + 1 + 1 + 1, Parity.InterceptorCount(result));
     }
 
+    [Fact]
+    public void ASelectBehindAnInterfaceIsSortedByTheRunTimeTypeAsSystemLinqSortsIt()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            IList<int>[] lists =
+            [
+                new[] { 1, 2, 3 }, Array.Empty<int>(), new List<int> { 1, 2, 3 }, new Own { 1, 2 },
+                new List<int>().AsReadOnly(), new Seen(),
+            ];
+            ICollection<int>[] held = [new[] { 1, 2 }, new HashSet<int> { 3, 1 }, new Seen(), new HashSet<int>()];
+            IReadOnlyCollection<int>[] read =
+            [
+                new[] { 2, 1 }, new Queue<int>([5, 6]), new Seen(),
+                Enumerable.Range(0, 3) as IReadOnlyCollection<int> ?? new[] { 0 },
+            ];
+            foreach (var values in lists)
+            {
+                Write(() => string.Join(",", values.Select(x => Shown(x)).ToArray()));
+                Write(() => values.Select(x => Shown(x)).Where(x => x > 1).ToList().Count);
+                Write(() => values.Select(x => Shown(x)).Count());
+                Write(() => values.Select(x => Shown(x)).First());
+                Write(() => values.Select(x => Shown(x)).ElementAt(1));
+                Write(() => values.Select(x => Shown(x)).Sum());
+                IEnumerable<int> passed = values.Select(x => x + 1);
+                Write(() => passed.Last());
+            }
+
+            foreach (var values in held)
+            {
+                Write(() => values.Select(x => Shown(x)).Count());
+                Write(() => values.Select(x => Shown(x)).Select(x => x * 2).LastOrDefault());
+                Write(() => values.Select(x => Shown(x)).Single());
+            }
+
+            foreach (var values in read)
+            {
+                Write(() => values.Select(x => Shown(x)).Contains(2));
+                Write(() => values.Select(x => Shown(x)).Aggregate((a, b) => a + b));
+                Write(() => string.Join(",", values.Select(x => Shown(x)).Where(x => x > 0).ToArray()));
+            }
+
+            IList<object> wider = new[] { "a" };
+            Write(() => wider.Select(x => x).ToList().Count);
+            IList<int> none = null!;
+            Write(() => none.Select(x => x).Count());
+
+            static int Shown(int x)
+            {
+                Console.Write(x + " ");
+                return x;
+            }
+
+            static void Write<R>(Func<R> go)
+            {
+                try { Console.WriteLine(go()); }
+                catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+            }
+
+            class Own : List<int>;
+
+            sealed class Seen : IList<int>, IReadOnlyCollection<int>
+            {
+                public int Count { get { Console.Write("count "); return 2; } }
+                public bool IsReadOnly => true;
+                public int this[int index]
+                {
+                    get { Console.Write("at" + index + " "); return index + 1; }
+                    set => throw new NotSupportedException();
+                }
+
+                public IEnumerator<int> GetEnumerator()
+                {
+                    Console.Write("open ");
+                    yield return 1;
+                    yield return 2;
+                }
+
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+                public void Add(int item) => throw new NotSupportedException();
+                public void Clear() => throw new NotSupportedException();
+                public bool Contains(int item) => throw new NotSupportedException();
+                public void CopyTo(int[] array, int arrayIndex) => throw new NotSupportedException();
+                public int IndexOf(int item) => throw new NotSupportedException();
+                public void Insert(int index, int item) => throw new NotSupportedException();
+                public bool Remove(int item) => throw new NotSupportedException();
+                public void RemoveAt(int index) => throw new NotSupportedException();
+            }
+            """);
+
+        Assert.Null(result.Failure);
+    }
+
     [Theory]
     [InlineData("new HashSet<int>(v).Single()", true)]
     [InlineData("(new HashSet<int>(v)).SingleOrDefault()", true)]
