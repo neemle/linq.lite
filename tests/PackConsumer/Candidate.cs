@@ -33,12 +33,14 @@ public sealed class Candidate : IDisposable
             }
             else
             {
-                var full = Allowed(Path.GetFullPath(path));
-                var source = Directory.Exists(full)
-                    ? Allowed(Directory.EnumerateFiles(full, "*.nupkg").Single())
-                    : full;
-                Allowed(source + ".sha256");
-                Take(source);
+                var full = Path.GetFullPath(path);
+                if (!Allowed(full))
+                {
+                    throw new InvalidOperationException(
+                        Variable + " must name a path in the repository or the temporary folder, not " + full);
+                }
+
+                Take(Directory.Exists(full) ? Directory.EnumerateFiles(full, "*.nupkg").Single() : full);
             }
         }
         catch
@@ -75,55 +77,14 @@ public sealed class Candidate : IDisposable
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
     // The path comes from the environment, so only the repository and the temporary folder are read.
-    private static string Allowed(string full)
-    {
-        var real = Real(full);
-        return new[] { RepoRoot.Find(), Path.GetTempPath() }.Any(root => Inside(Real(root), real))
-            ? full
-            : throw new InvalidOperationException(
-                Variable + " must name a path in the repository or the temporary folder, not " + full);
-    }
+    private static bool Allowed(string full) =>
+        new[] { RepoRoot.Find(), Path.GetTempPath() }.Any(root => Inside(root, full));
 
     private static bool Inside(string root, string full)
     {
         var relative = Path.GetRelativePath(root, full);
         return !Path.IsPathRooted(relative) && relative.Split(Path.DirectorySeparatorChar)[0] != "..";
     }
-
-    private static string Real(string path)
-    {
-        var real = Path.GetPathRoot(path)!;
-        var rest = new Stack<string>(Parts(path).Reverse());
-        var links = 0;
-        while (rest.TryPop(out var part))
-        {
-            var next = part == ".." ? Path.GetDirectoryName(real) ?? real : Path.Join(real, part);
-            var target = new FileInfo(next).LinkTarget;
-            if (target is null)
-            {
-                real = next;
-                continue;
-            }
-
-            if (++links > 40)
-            {
-                throw new InvalidOperationException(Variable + " leads through too many links: " + path);
-            }
-
-            real = Path.IsPathRooted(target) ? Path.GetPathRoot(target)! : real;
-            foreach (var step in Parts(target).Reverse())
-            {
-                rest.Push(step);
-            }
-        }
-
-        return real;
-    }
-
-    private static IEnumerable<string> Parts(string path) =>
-        path[Path.GetPathRoot(path)!.Length..]
-            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries)
-            .Where(part => part != ".");
 
     private void Take(string source)
     {
