@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace LinqLite.Generator;
 
-// A chain over Cast<T>() or OfType<T>() of a multi-dimensional array, where no element's conversion can throw.
+// Cast<T>() or OfType<T>() of a multi-dimensional array, or OfType<T>() of an array of references: none can throw.
 internal static class OpenedRoot
 {
     private const string Cast = "Cast";
@@ -17,6 +17,7 @@ internal static class OpenedRoot
             || Opening(model, call, cancellationToken) is not { } method
             || Grid(model, call, cancellationToken) is not { } grid
             || Filters(method, grid.ElementType, (CSharpCompilation)model.Compilation) is not { } filters
+            || (grid.IsSZArray && !filters)
             || LinkLocation.Of(model, call, cancellationToken) is not { } location)
         {
             return null;
@@ -31,7 +32,10 @@ internal static class OpenedRoot
             true,
             false);
         var opening = new SourceCall(
-            method.Name, location, TypeFormat.Text(grid.ElementType), filters, Shared(grid.ElementType));
+            method.Name, location, TypeFormat.Text(grid.ElementType), filters, Shared(grid.ElementType))
+        {
+            Vector = grid.IsSZArray,
+        };
         ITypeSymbol[] written = [element, grid.ElementType];
         return new PlanRoot(RootKind.Collection, element, root, written, written, opening);
     }
@@ -59,7 +63,7 @@ internal static class OpenedRoot
         InvocationExpressionSyntax call,
         CancellationToken cancellationToken) =>
         call.Expression is MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression } member
-        && model.GetTypeInfo(member.Expression, cancellationToken).Type is IArrayTypeSymbol { IsSZArray: false } grid
+        && model.GetTypeInfo(member.Expression, cancellationToken).Type is IArrayTypeSymbol grid
             ? grid
             : null;
 

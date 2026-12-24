@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A multi-dimensional array through a span over its cells: row by row and live, as its enumerator reads it.
+// An array through a span over its cells: in storage order and live, as its enumerator reads it.
 internal static class GridLoop
 {
     private const string Cells = "cells";
@@ -68,6 +68,11 @@ internal static class GridLoop
     {
         var marshal = NodeFactory.TypeReference(Cs.Type("global::System.Runtime.InteropServices.MemoryMarshal"));
         var data = marshal.Member("GetArrayDataReference").Call(Cs.Id(ChainShape.ItemsName));
+        if (opening.Vector)
+        {
+            return marshal.Member("CreateReadOnlySpan").Call(NodeFactory.Ref(data), Length());
+        }
+
         var unsafely = NodeFactory.TypeReference(Cs.Type("global::System.Runtime.CompilerServices.Unsafe"));
         var typed = unsafely.Member("As") with
         {
