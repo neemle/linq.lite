@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -20,6 +21,15 @@ internal static class SizeOptStreaming
 
     // Over an array only: a list would need the run-time test of its type on a source read as wider.
     public static bool AlikeOverAWiderRead(ChainPlan plan) => plan.Root == RootKind.Array && Loops(plan);
+
+    // A Select over a wrapper is not combined there: only a loop over all of it, uncounted, calls alike.
+    public static bool AlikeBehindAWrapper(ChainPlan plan)
+    {
+        var stages = plan.Stages.ToArray();
+        var mapped = Array.FindIndex(stages, stage => stage.Operator == OperatorKind.Select);
+        return mapped < 0
+            || (Looping.Contains(plan.Terminal.Kind) && !stages.Skip(mapped).Any(PartitionGroup.Partitions));
+    }
 
     private static bool Loops(ChainPlan plan) => Looping.Contains(plan.Terminal.Kind) && plan.Stages.All(Read);
 

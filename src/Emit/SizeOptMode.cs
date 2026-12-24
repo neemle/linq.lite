@@ -107,7 +107,7 @@ internal sealed class SizeOptMode
     private static bool IsBareCollection(ChainPlan plan) =>
         plan is { Stages.Length: 0, Collection: not null, Opening: null };
 
-    // A wrapper reads no switch, and a link over one is the same class in both modes; only ToList then differs.
+    // A wrapper reads no switch; a Where, a Skip or a Take over one is the same class too, and only ToList differs.
     private static bool WrapsARoot(ChainPlan plan)
     {
         var kind = plan.Terminal.Kind;
@@ -117,7 +117,12 @@ internal sealed class SizeOptMode
             return false;
         }
 
-        return !plan.Stages.All(IsWrapper) || !Enumerating.Contains(kind)
+        if (!plan.Stages.All(IsWrapper))
+        {
+            return SizeOptStreaming.AlikeBehindAWrapper(plan);
+        }
+
+        return !Enumerating.Contains(kind)
             || (plan.Root is RootKind.Array or RootKind.List && plan.Stages.All(ReadsStorage));
     }
 

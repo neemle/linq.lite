@@ -71,7 +71,7 @@ internal static class SizeOptPrograms
     private static readonly string[] Over =
     [
         "AW", "Pv", "cs", "AWv", "Pvs", "lWK", "cvT", "AK", "PT", "ePW", "oWv", "WA", "vP", "sc", "WvAW", "vvc",
-        "Wlv", "vePW",
+        "Wlv", "vePW", "Avv", "PvK",
     ];
 
     private static readonly string[] Whole =
