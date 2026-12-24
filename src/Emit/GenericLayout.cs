@@ -22,6 +22,12 @@ internal static class GenericLayout
             var counted = TerminalForms.OverInt(plan.Terminal.Kind) && lastSelect >= 0 && index >= lastSelect;
             var element = counted ? Int : output;
             signatures.Add(output);
+            if (stage.ArgumentKind == ArgumentKind.Count)
+            {
+                stages.Add(stage with { ResultElementType = element });
+                continue;
+            }
+
             var argument = isSelect
                 ? FormSignatures.Func(input, element)
                 : FormSignatures.Func(counted ? Int : input, "bool");

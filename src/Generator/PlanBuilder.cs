@@ -21,6 +21,11 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty);
         }
 
+        if (ChainLimit.IsExceededBy(walk))
+        {
+            return PlanAttempt.Refuse(RefusalReason.ChainTooLong, string.Empty);
+        }
+
         if (PlanRoot.Of(model.GetTypeInfo(walk.Root, cancellationToken).Type, model.Compilation) is not { } root)
         {
             return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
@@ -189,10 +194,14 @@ internal static class PlanBuilder
         SemanticModel model,
         ChainWalk walk,
         ChainPlan plan,
-        CancellationToken cancellationToken) =>
-        ExpressionTreeContext.Contains(model, walk.Links[^1], cancellationToken)
-            ? PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty)
-            : PlanAttempt.Accept(plan);
+        CancellationToken cancellationToken)
+    {
+        var last = walk.Links[^1];
+        var reason = ExpressionTreeContext.Contains(model, last, cancellationToken)
+            ? RefusalReason.ChainShapeNotSupported
+            : CompilationSupport.Refusal(model, last, plan);
+        return reason is { } refused ? PlanAttempt.Refuse(refused, string.Empty) : PlanAttempt.Accept(plan);
+    }
 
     private static string FailingLink(ChainWalk walk, int index) =>
         index >= 0 && index < walk.Links.Length ? LinkName.Of(walk.Links[index]) : string.Empty;

@@ -1,0 +1,139 @@
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+// After a result, a collapse, a count that throws or a raise, no carrier keeps the source alive, and the same site
+// works again as on its first call.
+public sealed class WindowReleaseTests
+{
+    private const string Program = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+        using System.Runtime.CompilerServices;
+
+        for (var round = 0; round < 3; round++)
+        {
+            foreach (var (name, run) in Cases.Arrays) Cases.Report(name, Cases.Array(run));
+            foreach (var (name, run) in Cases.Lists) Cases.Report(name, Cases.List(run));
+        }
+
+        static class Cases
+        {
+            public static readonly (string, Func<int[], object>)[] Arrays =
+            [
+                ("result", a => a.Skip(1).Take(2).Count()),
+                ("first link takes nothing", a => a.Take(0).Count()),
+                ("second link takes nothing", a => a.Skip(1).Take(0).Count()),
+                ("third link skips all", a => a.Take(2).Skip(1).Skip(5).Count()),
+                ("fourth link skips all", a => a.Take(3).Skip(1).Take(5).Skip(9).Count()),
+                ("fifth link takes nothing", a => a.Take(5).Take(5).Take(5).Take(5).Take(-1).Count()),
+                ("count throws at the second link", a => a.Skip(1).Take(Throw()).Count()),
+                ("count throws at the third link", a => a.Skip(1).Take(2).Skip(Throw()).Count()),
+                ("count throws at the fourth link", a => a.Skip(1).Take(3).Skip(1).Skip(Throw()).Count()),
+                ("raise past the end", a => a.Skip(9).First()),
+                ("raise at an index", a => a.Skip(1).ElementAt(10)),
+                ("raise on two", a => a.Skip(1).Single()),
+                ("raise on a collapsed chain", a => a.Take(2).Skip(5).Last()),
+                ("lambda throws", a => a.Skip(1).First(x => x > Throw())),
+                ("lambda throws from the end", a => a.Skip(1).Last(x => x > Throw())),
+                ("null lambda", a => a.Skip(1).Count((Func<int, bool>)null!)),
+                ("null lambda over four links", a => a.Skip(1).Take(3).Skip(1).Take(1).Any((Func<int, bool>)null!)),
+                ("copied", a => string.Join(",", a.Skip(1).Take(3).ToArray())),
+                ("generic", a => Generic(a)),
+                ("generic collapsed", a => Collapsed(a)),
+                ("select result", a => a.Select(x => x + 1).Skip(1).Take(2).Sum()),
+                ("select past the length", a => a.Select(x => x + 1).Skip(9).Count()),
+                ("select take nothing", a => a.Select(x => x + 1).Skip(1).Take(0).Count()),
+                ("select count throws", a => a.Select(x => x + 1).Skip(1).Take(Throw()).Count()),
+                ("select lambda throws", a => a.Select(x => x > 0 ? Throw() : x).Skip(1).First()),
+                ("select raise", a => a.Select(x => x + 1).Skip(9).Take(1).Last()),
+                ("window then select", a => string.Join(",", a.Skip(1).Select(x => x + 1).ToArray())),
+                ("generic select", a => Selected(a, 1)),
+                ("generic select past the length", a => Selected(a, 9)),
+                ("generic select take nothing", a => Nothing(a)),
+                ("generic select count throws", a => Thrown(a)),
+                ("generic window then select", a => Mapped(a)),
+            ];
+
+            public static readonly (string, Func<List<int>, object>)[] Lists =
+            [
+                ("result", a => a.Skip(1).Take(2).Sum()),
+                ("first link takes nothing", a => a.Take(0).Count()),
+                ("third link skips all", a => a.Take(2).Skip(1).Skip(5).Count()),
+                ("fourth link skips all", a => a.Take(3).Skip(1).Take(5).Skip(9).ToList().Count),
+                ("count throws at the second link", a => a.Skip(1).Take(Throw()).Count()),
+                ("count throws at the fourth link", a => a.Skip(1).Take(3).Skip(1).Skip(Throw()).Count()),
+                ("raise past the end", a => a.Skip(9).First()),
+                ("lambda throws", a => a.Skip(1).All(x => x > Throw())),
+                ("copied", a => string.Join(",", a.Skip(1).Take(3).ToList())),
+                ("generic", a => Generic(a)),
+                ("select dead skip", a => a.Select(x => x + 1).Skip(0).Sum()),
+                ("select skip", a => a.Select(x => x + 1).Skip(1).ToList().Count),
+                ("select take nothing", a => a.Select(x => x + 1).Take(0).Count()),
+                ("select count throws", a => a.Select(x => x + 1).Skip(1).Take(Throw()).Count()),
+                ("select lambda throws under a dead skip", a => a.Select(x => x > 0 ? Throw() : x).Skip(-1).Sum()),
+                ("generic select", a => Selected(a, 1)),
+                ("generic window then select", a => Mapped(a)),
+            ];
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static WeakReference Array(Func<int[], object> run)
+            {
+                var source = new[] { 1, 2, 3, 4, 5 };
+                Write(() => run(source));
+                return new WeakReference(source);
+            }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public static WeakReference List(Func<List<int>, object> run)
+            {
+                var source = new List<int> { 1, 2, 3, 4, 5 };
+                Write(() => run(source));
+                return new WeakReference(source);
+            }
+
+            public static void Report(string name, WeakReference source)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                Console.WriteLine(name + " kept " + source.IsAlive);
+            }
+
+            private static void Write(Func<object> run)
+            {
+                try { Console.WriteLine(run()); }
+                catch (Exception e) { Console.WriteLine(e.GetType().Name + " " + (e as ArgumentException)?.ParamName); }
+            }
+
+            private static int Throw() => throw new NotSupportedException("count");
+
+            private static int Generic<T>(T[] a) => a.Skip(1).Take(3).Count();
+
+            private static int Generic<T>(List<T> a) => a.Skip(1).Take(3).Count();
+
+            private static int Collapsed<T>(T[] a) => a.Take(2).Skip(3).Count();
+
+            private static int Selected<T>(T[] a, int skip) => a.Select(x => x).Skip(skip).Take(3).Count();
+
+            private static int Selected<T>(List<T> a, int skip) => a.Select(x => x).Skip(skip).Take(3).Count();
+
+            private static int Nothing<T>(T[] a) => a.Select(x => x).Take(2).Take(0).Count();
+
+            private static int Thrown<T>(T[] a) => a.Select(x => x).Skip(1).Take(Throw()).Count();
+
+            private static int Mapped<T>(T[] a) => a.Skip(1).Select(x => x).Take(3).Count();
+
+            private static int Mapped<T>(List<T> a) => a.Skip(1).Select(x => x).Take(3).Count();
+        }
+        """;
+
+    [Fact]
+    public void NoPathOfAWindowChainKeepsItsSourceAndEverySiteWorksAgain()
+    {
+        var result = Parity.Intercepted(Program);
+
+        Assert.DoesNotContain("kept True", result.Output, StringComparison.Ordinal);
+    }
+}

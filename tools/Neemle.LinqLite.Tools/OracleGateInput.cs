@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace Neemle.LinqLite.Tools;
 
 internal sealed record OracleGateInput(
@@ -5,7 +7,8 @@ internal sealed record OracleGateInput(
     string Directory,
     string Commit,
     string? Needs,
-    string? WholeGen = null)
+    string? WholeGen = null,
+    string? WholeIds = null)
 {
     public static OracleGateInput From(string[] args, ToolContext tool)
     {
@@ -15,6 +18,8 @@ internal sealed record OracleGateInput(
             throw new ToolFailure("GITHUB_SHA is not set");
         }
 
-        return new OracleGateInput(args[0], args[1], commit, tool.Variable("NEEDS"), args.Length > 2 ? args[2] : null);
+        var needs = tool.Variable("NEEDS");
+        var (gen, ids) = (args.ElementAtOrDefault(2), args.ElementAtOrDefault(3));
+        return new OracleGateInput(args[0], args[1], commit, needs, gen, ids);
     }
 }

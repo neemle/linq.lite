@@ -7,8 +7,9 @@ public sealed class UnitTableLookupTests
 {
     private static OperatorKind NoOperator => Enum.GetValues<OperatorKind>().Max() + 1;
 
-    private static IEnumerable<OperatorKind> Held =>
-        Enum.GetValues<OperatorKind>().Where(op => UnitTable.States.Any(state => state.Next(op) is not null));
+    private static readonly OperatorKind[] Held = [OperatorKind.Where, OperatorKind.Select];
+
+    private static readonly OperatorKind[] Counting = [OperatorKind.Skip, OperatorKind.Take];
 
     private static TerminalKind NoTerminal => Enum.GetValues<TerminalKind>().Max() + 1;
 
@@ -23,10 +24,89 @@ public sealed class UnitTableLookupTests
         return data;
     }
 
+    private static readonly UnitKind[] Windowed = [UnitKind.IListSkipTake, UnitKind.IListSkipTakeSelect];
+
     [Fact]
-    public void StatesAreTheUnitKindsInOrder()
+    public void TheFlatStatesAreEveryKindButTheTwoWindowsInOrder()
     {
-        Assert.Equal(Enum.GetValues<UnitKind>(), UnitTable.States.Select(state => state.Kind));
+        Assert.Equal(
+            Enum.GetValues<UnitKind>().Except(Windowed),
+            UnitTable.States.Select(state => state.Kind));
+    }
+
+    [Theory]
+    [MemberData(nameof(Roots))]
+    public void SkipAndTakeLeadFromABareRootToItsWindowAndStayThere(RootKind root)
+    {
+        var start = UnitTable.Start(root);
+
+        foreach (var op in Counting)
+        {
+            var window = start.Next(op)!;
+
+            Assert.Equal((UnitKind.IListSkipTake, start), (window.Kind, window.Source));
+            Assert.All(Counting, next => Assert.Same(window, window.Next(next)));
+            Assert.Null(window.Next(OperatorKind.Where));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Roots))]
+    public void ASelectAroundACountLeadsToOneSelectWindowOverTheRootAndStaysThere(RootKind root)
+    {
+        var start = UnitTable.Start(root);
+        var select = start.Next(OperatorKind.Select)!;
+        var window = select.Next(OperatorKind.Skip)!;
+
+        Assert.Equal((UnitKind.IListSkipTakeSelect, start), (window.Kind, window.Source));
+        Assert.Same(window, select.Next(OperatorKind.Take));
+        Assert.Same(window, start.Next(OperatorKind.Take)!.Next(OperatorKind.Select));
+        Assert.All(Counting.Append(OperatorKind.Select), next => Assert.Same(window, window.Next(next)));
+        Assert.Null(window.Next(OperatorKind.Where));
+    }
+
+    [Fact]
+    public void NoFlatStateButABareRootOrASelectTakesSkipOrTake()
+    {
+        var others = UnitTable.States.Where(state => state.ReferenceClass is not null)
+            .Except([UnitTable.ArraySelect, UnitTable.ListSelect]);
+
+        foreach (var state in others)
+        {
+            Assert.All(Counting, op => Assert.Null(state.Next(op)));
+        }
+    }
+
+    [Theory]
+    [InlineData(RootKind.Array, OperatorKind.Skip, true, true)]
+    [InlineData(RootKind.Array, OperatorKind.Take, true, true)]
+    [InlineData(RootKind.List, OperatorKind.Skip, false, true)]
+    [InlineData(RootKind.List, OperatorKind.Take, true, false)]
+    public void ACountOverASelectSaysWhetherItCanGiveTheEmptyArrayOrTheSelect(
+        RootKind root,
+        OperatorKind op,
+        bool collapses,
+        bool keeps)
+    {
+        var select = UnitTable.Start(root).Next(OperatorKind.Select)!;
+
+        var edge = select.Edge(op)!.Value;
+
+        Assert.Equal((collapses, keeps), (edge.MayCollapse, edge.MayKeepSource));
+        Assert.All(Counting, next => Assert.True(edge.Next.Edge(next)!.Value.MayCollapse));
+        Assert.False(edge.Next.Edge(OperatorKind.Select)!.Value.MayCollapse);
+    }
+
+    [Theory]
+    [MemberData(nameof(Roots))]
+    public void OnlyAnEdgeThatCanGiveTheEmptyArraySaysSo(RootKind root)
+    {
+        var start = UnitTable.Start(root);
+        var window = start.Next(OperatorKind.Skip)!;
+
+        Assert.Equal(root == RootKind.Array, start.Edge(OperatorKind.Skip)!.Value.MayCollapse);
+        Assert.True(start.Edge(OperatorKind.Take)!.Value.MayCollapse);
+        Assert.All(Counting, op => Assert.True(window.Edge(op)!.Value.MayCollapse));
     }
 
     [Fact]
@@ -34,10 +114,8 @@ public sealed class UnitTableLookupTests
     {
         foreach (var state in UnitTable.States)
         {
-            foreach (var op in Held)
+            foreach (var next in Held.Select(op => state.Next(op)))
             {
-                var next = state.Next(op);
-
                 Assert.NotNull(next);
                 Assert.Same(UnitTable.States.Single(candidate => candidate.Kind == next.Kind), next);
             }
@@ -96,5 +174,5 @@ public sealed class UnitTableLookupTests
     }
 
     private static IEnumerable<OperatorKind[]> Extended(OperatorKind[] prefix) =>
-        Held.Select(op => (OperatorKind[])[.. prefix, op]);
+        Held.Select<OperatorKind, OperatorKind[]>(op => [.. prefix, op]);
 }

@@ -556,3 +556,80 @@ list-generic-string-select-count-n0: 0
 list-generic-string-select-count-n1: 1
 list-generic-string-where-select-count-n0: 0
 list-generic-string-where-select-count-n1: 1
+window-skip-count: 9
+window-take-first: 3
+window-take-first-or-default: 0
+window-page-any: 1
+window-page-last: 2
+window-page-last-or-default: 0
+window-page-elementat: 5
+window-page-elementat-or-default: 0
+window-one-single: 4
+window-none-single-or-default: 0
+window-page-contains: 1
+window-page-sum: 21
+window-page-min: 1
+window-page-max: 9
+window-page-countp: 3
+window-page-anyp: 1
+window-page-all: 1
+window-page-firstp: 5
+window-page-firstp-or-default: 0
+window-page-lastp: 9
+window-page-lastp-or-default: 0
+window-page-singlep: 9
+window-page-singlep-or-default: 0
+window-page-aggregate: 3728961
+window-page-aggregate-seed: -1428323235
+window-page-aggregate-selector: -1428323234
+window-page-toarray: [4,1,5,9,2] Int32[] length 5
+window-page-tolist: [4,1,5,9,2] count 5 capacity 5
+window-collapsed-take-count: 0
+window-collapsed-skip-count: 0
+window-collapsed-toarray: [] Int32[] length 0
+hundred-window-toarray: [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89] Int32[] length 80
+hundred-window-tolist: [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89] count 80 capacity 80
+hundred-window-sum: 3960
+list-window-skip-count: 9
+list-window-take-first: 3
+list-window-page-last: 2
+list-window-page-elementat: 5
+list-window-one-single: 4
+list-window-page-contains: 1
+list-window-page-sum: 21
+list-window-page-countp: 3
+list-window-page-lastp: 9
+list-window-page-toarray: [4,1,5,9,2] Int32[] length 5
+list-window-page-tolist: [4,1,5,9,2] count 5 capacity 5
+list-window-collapsed-skip-count: 0
+hundred-list-window-toarray: [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89] Int32[] length 80
+hundred-list-window-tolist: [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89] count 80 capacity 80
+hundred-list-window-sum: 3960
+generic-window-count: 5
+generic-list-window-first: 1
+select-window-skip-count: 9
+select-window-take-first: 4
+window-select-any: 1
+window-select-last: 3
+select-window-elementat: 6
+select-window-sum: 26
+select-window-contains: 1
+select-window-single: 5
+select-window-lastp: 6
+select-window-toarray: [5,2,6,10,3] Int32[] length 5
+select-window-tolist: [5,2,6,10,3] count 5 capacity 5
+select-window-past-length: 0
+select-window-covering-take: 0
+list-select-window-skip-count: 9
+list-select-window-take-first: 4
+list-window-select-last: 3
+list-select-window-sum: 26
+list-select-window-toarray: [5,2,6,10,3,7,6,4,6] Int32[] length 9
+list-select-window-past-end: 0
+list-select-dead-skip-sum: 55
+list-select-dead-skip-tolist: [4,2,5,2,6,10,3,7,6,4,6] count 11 capacity 11
+hundred-select-window-toarray: [11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90] Int32[] length 80
+hundred-list-select-window-tolist: [11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90] count 80 capacity 80
+hundred-list-select-window-sum: 4040
+generic-select-window-count: 5
+generic-list-window-select-first: 1

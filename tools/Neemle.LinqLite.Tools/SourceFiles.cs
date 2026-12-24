@@ -32,7 +32,7 @@ internal static class SourceFiles
         }
 
         return result.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries)
-            .Where(path => File.Exists(Path.Combine(root, path)))
+            .Where(path => File.Exists(Path.Join(root, path)))
             .Order(StringComparer.Ordinal)
             .ToList();
     }

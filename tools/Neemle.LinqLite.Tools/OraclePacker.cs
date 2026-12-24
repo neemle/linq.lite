@@ -75,6 +75,11 @@ internal static partial class OraclePacker
 
     private static string SourcePath(ArtifactIdentity identity, string work, string name)
     {
+        if (name == OracleArtifacts.OffOutput)
+        {
+            return Path.Join(work, OracleArtifacts.Off, OracleArtifacts.Output);
+        }
+
         var perMode = name is OracleArtifacts.Output or OracleArtifacts.Report;
         return perMode ? Path.Join(work, identity.Mode, name) : Path.Join(work, name);
     }

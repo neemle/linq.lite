@@ -6,7 +6,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleLengthFiveTests
 {
-    private static readonly OracleProgram Program = OracleProgram.Build();
+    private static readonly OracleProgram Program = DefaultOracle.Program;
 
     private static IEnumerable<string> Branches(string root) => Coverage.Required()
         .Where(branch => branch.StartsWith("null argument of ", StringComparison.Ordinal)
@@ -23,7 +23,7 @@ public sealed class OracleLengthFiveTests
     [Fact]
     public void TheExhaustiveLengthFiveFamilyHoldsEverySequenceOfFiveOperatorsWithEachTerminalOverBothRoots()
     {
-        var ids = Program.Source.Split("Trace.Row(\"").Skip(1).Select(part => part.Split('"')[0])
+        var ids = OracleRowIds.In(Program.Source)
             .Where(id => id.StartsWith("Length5.", StringComparison.Ordinal))
             .Select(id => string.Join('.', id.Split('.').Skip(1).SkipLast(1)))
             .Distinct()
@@ -47,9 +47,9 @@ public sealed class OracleLengthFiveTests
     {
         var uncovered = Coverage.Uncovered(["nullPredicate", "nullSelector"]);
 
-        foreach (var root in new[] { "Array", "List" })
+        var roots = new[] { "Array", "List" };
+        foreach (var suffix in roots.Select(root => " at link 4 of a chain over the " + root + " root"))
         {
-            var suffix = " at link 4 of a chain over the " + root + " root";
             Assert.Contains(uncovered, branch => branch.EndsWith(suffix, StringComparison.Ordinal));
         }
     }

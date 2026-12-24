@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -6,16 +7,29 @@ namespace LinqLite.Generator;
 
 internal static class ReportFinder
 {
-    public static bool IsCandidate(SyntaxNode node, CancellationToken cancellationToken) =>
+    public static IEnumerable<ChainReportEntry> FindAll(Compilation compilation, CancellationToken cancellationToken)
+    {
+        foreach (var tree in compilation.SyntaxTrees)
+        {
+            var model = compilation.GetSemanticModel(tree);
+            foreach (var node in tree.GetRoot(cancellationToken).DescendantNodesAndSelf())
+            {
+                if (IsCandidate(node) && Find(model, node, cancellationToken) is { } entry)
+                {
+                    yield return entry;
+                }
+            }
+        }
+    }
+
+    private static bool IsCandidate(SyntaxNode node) =>
         node is QueryExpressionSyntax or InvocationExpressionSyntax
         {
             Expression: MemberAccessExpressionSyntax or MemberBindingExpressionSyntax
         };
 
-    public static ChainReportEntry? Find(GeneratorSyntaxContext context, CancellationToken cancellationToken)
-    {
-        var model = context.SemanticModel;
-        return context.Node switch
+    private static ChainReportEntry? Find(SemanticModel model, SyntaxNode node, CancellationToken cancellationToken) =>
+        node switch
         {
             QueryExpressionSyntax query => IsAbsorbedQuery(model, query, cancellationToken) ? null
                 : ChainClassifier.Query(query),
@@ -24,9 +38,8 @@ internal static class ReportFinder
                 : null,
             _ => null,
         };
-    }
 
-    private static bool IsChainEnd(SemanticModel model, InvocationExpressionSyntax call,
+    internal static bool IsChainEnd(SemanticModel model, InvocationExpressionSyntax call,
         CancellationToken cancellationToken) =>
         ReportSyntax.IsEnumerableCall(model, call, cancellationToken) && !IsAbsorbed(model, call, cancellationToken);
 

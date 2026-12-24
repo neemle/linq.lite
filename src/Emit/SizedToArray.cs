@@ -16,7 +16,7 @@ internal static class SizedToArray
         var array = Cs.Id(shape.Accumulator);
         var length = Cs.Id(Length);
         yield return Cs.Var(Length, Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember));
-        if (!EmptyArray.Applies(shape))
+        if (!EmptyArray.OverArray(shape))
         {
             yield return Cs.If(
                 Cs.Binary(CsOperator.Equal, length, Cs.Literal(0)),

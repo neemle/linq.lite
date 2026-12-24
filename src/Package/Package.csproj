@@ -21,6 +21,7 @@
     <None Include="..\Emit\bin\$(Configuration)\$(TargetFramework)\Emit.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="$(PkgNeemle_CSharpComposer)\lib\$(TargetFramework)\Neemle.CSharpComposer.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="buildTransitive\Neemle.LinqLite.props" Pack="true" PackagePath="buildTransitive" />
+    <None Include="buildTransitive\Neemle.LinqLite.targets" Pack="true" PackagePath="buildTransitive" />
     <None Include="README.md" Pack="true" PackagePath="" />
     <None Include="..\..\LICENSE" Pack="true" PackagePath="" Visible="false" />
   </ItemGroup>

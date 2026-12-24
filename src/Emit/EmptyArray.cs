@@ -5,12 +5,14 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// An empty array never takes a carrier (LINQ-235, Architecture Decision version 7, item 19).
+// An empty array never takes a carrier (LINQ-235 D7 item 19); a collapsed Skip or Take hands on that array (LINQ-244).
 internal static class EmptyArray
 {
     private const string Source = "source";
 
-    public static bool Applies(ChainShape shape) => shape.Plan.Root == RootKind.Array;
+    public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array;
+
+    public static bool Applies(ChainShape shape) => OverArray(shape) || shape.HasCounts;
 
     public static bool InInterceptor(ChainShape shape) => !shape.PerSite && Applies(shape);
 
@@ -29,7 +31,11 @@ internal static class EmptyArray
 
     public static IEnumerable<CsStatement> PassedOn(ChainShape shape, int stage, string argument)
     {
-        yield return Rejected(argument);
+        if (!shape.Counted(stage))
+        {
+            yield return Rejected(argument);
+        }
+
         yield return Cs.Return(OperatorTraits.Filters(shape.Plan.Stages[stage].Operator)
             ? Cs.Id(Source)
             : Result(shape, stage));

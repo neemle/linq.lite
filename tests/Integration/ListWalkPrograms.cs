@@ -139,13 +139,36 @@ internal static class ListWalkPrograms
         }
         """;
 
-    public static IEnumerable<string> Chains() =>
-        from length in Enumerable.Range(1, LongestChain)
-        from bits in Enumerable.Range(0, 1 << length)
-        select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? 'W' : 'S'));
+    // Windows of Skip (K) and Take (T): their terminal lambdas change the list under the window's own walk.
+    // The same around a Select (S), where the selector changes it too; Z is Skip(0) and N is Skip(-1), which over a
+    // list select leave that select and its enumerator with the version check.
+    private static readonly string[] Windows =
+    [
+        "K", "T", "KK", "KT", "TK", "TT",
+        "SK", "ST", "KS", "TS", "SKK", "STK", "SSKT", "SKSK",
+        "SZ", "SN", "SZZ", "SZS", "SSNZ", "SZK", "ZS",
+    ];
 
-    public static OperatorKind[] Operators(string chain) =>
-        [.. chain.Select(link => link == 'W' ? OperatorKind.Where : OperatorKind.Select)];
+    private static readonly Dictionary<char, string> Counts = new()
+    {
+        { 'K', ".Skip(1)" }, { 'T', ".Take(3)" }, { 'Z', ".Skip(0)" }, { 'N', ".Skip(-1)" },
+    };
+
+    public static IEnumerable<string> Chains() =>
+        (from length in Enumerable.Range(1, LongestChain)
+         from bits in Enumerable.Range(0, 1 << length)
+         select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? 'W' : 'S')))
+        .Concat(Windows);
+
+    public static OperatorKind[] Operators(string chain) => [.. chain.Select(Operator)];
+
+    private static OperatorKind Operator(char link) => link switch
+    {
+        'W' => OperatorKind.Where,
+        'S' => OperatorKind.Select,
+        'K' or 'Z' or 'N' => OperatorKind.Skip,
+        _ => OperatorKind.Take,
+    };
 
     public static (string Chain, bool Generic)[] Sites(TerminalKind kind) =>
     [
@@ -201,6 +224,12 @@ internal static class ListWalkPrograms
         var current = element;
         for (var link = 0; link < chain.Length; link++)
         {
+            if (Counts.TryGetValue(chain[link], out var count))
+            {
+                expression.Append(count);
+                continue;
+            }
+
             if (chain[link] == 'W')
             {
                 expression.Append(".Where(x => H.W(" + link + ", x))");

@@ -10,6 +10,8 @@ public static class ReportDescriptors
 
     public const string SummaryId = "LQL0003";
 
+    public const string ChainTooLongId = "LQL0100";
+
     public const string OutcomeProperty = "Outcome";
 
     public const string ReasonProperty = "Reason";
@@ -33,6 +35,14 @@ public static class ReportDescriptors
     public static DiagnosticDescriptor Refused { get; } = Create(RefusedId, "Chain refused");
 
     public static DiagnosticDescriptor Summary { get; } = Create(SummaryId, "Interception report summary");
+
+    public static DiagnosticDescriptor ChainTooLong { get; } = new(
+        ChainTooLongId,
+        "Chain too long",
+        "This chain makes {0} calls before its last call, over the limit of {1}, so it stays on System.Linq",
+        "LinqLite",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
 
     private static DiagnosticDescriptor Create(string id, string title) =>
         new(id, title, "{0}", Category, DiagnosticSeverity.Info, isEnabledByDefault: false);

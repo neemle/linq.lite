@@ -22,6 +22,7 @@ internal static class ConsumerBuild
             <CompilerGeneratedFilesOutputPath>generated</CompilerGeneratedFilesOutputPath>
             <ErrorLog>$(MSBuildProjectDirectory)/build.sarif</ErrorLog>
           </PropertyGroup>
+          <Import Project="Body.props" Condition="Exists('Body.props')" />
           <ItemGroup Condition="'$(ReportOn)' != 'false'">
             <GlobalAnalyzerConfigFiles Include="report.globalconfig" />
           </ItemGroup>
@@ -30,6 +31,7 @@ internal static class ConsumerBuild
             <Analyzer Include="{BIN}Emit.dll" />
             <Analyzer Include="{BIN}Neemle.CSharpComposer.dll" />
           </ItemGroup>
+          <Import Project="{TARGETS}" />
         </Project>
         """;
 
@@ -38,12 +40,29 @@ internal static class ConsumerBuild
         ["is_global = true", .. new[] { ReportDescriptors.InterceptedId, ReportDescriptors.RefusedId,
             ReportDescriptors.SummaryId }.Select(id => "dotnet_diagnostic." + id + ".severity = suggestion")]);
 
-    public static ConsumerResult Run(string program, params string[] msbuildProperties)
+    public static ConsumerResult Run(string program, params string[] msbuildProperties) =>
+        RunWith(program, string.Empty, string.Empty, msbuildProperties);
+
+    public static ConsumerResult RunWith(string program, string file, string text, params string[] msbuildProperties) =>
+        Build(new Dictionary<string, string> { ["Program.cs"] = program }, (file, text), msbuildProperties);
+
+    public static ConsumerResult Run(IReadOnlyDictionary<string, string> files, params string[] msbuildProperties) =>
+        Build(files, (string.Empty, string.Empty), msbuildProperties);
+
+    private static ConsumerResult Build(
+        IReadOnlyDictionary<string, string> files,
+        (string File, string Text) appended,
+        string[] msbuildProperties)
     {
         var directory = Directory.CreateTempSubdirectory("linqlite-consumer-").FullName;
         try
         {
-            Write(directory, program);
+            Write(directory, files);
+            if (appended.File.Length > 0)
+            {
+                File.AppendAllText(Path.Join(directory, appended.File), appended.Text);
+            }
+
             var build = Dotnet(directory, ["build", "Consumer.csproj", "-nologo", "-nodeReuse:false",
                 "-p:UseSharedCompilation=false", .. msbuildProperties]);
             if (build.ExitCode != 0)
@@ -51,11 +70,11 @@ internal static class ConsumerBuild
                 return new ConsumerResult(build.ExitCode, build.Text, string.Empty, [], ReadErrorLog(directory));
             }
 
-            var dll = Directory.EnumerateFiles(Path.Combine(directory, "bin"), "Consumer.dll",
+            var dll = Directory.EnumerateFiles(Path.Join(directory, "bin"), "Consumer.dll",
                 SearchOption.AllDirectories).Single();
             var run = Dotnet(directory, [dll]);
-            var generated = Directory.Exists(Path.Combine(directory, "generated"))
-                ? Directory.EnumerateFiles(Path.Combine(directory, "generated"), "*.cs",
+            var generated = Directory.Exists(Path.Join(directory, "generated"))
+                ? Directory.EnumerateFiles(Path.Join(directory, "generated"), "*.cs",
                     SearchOption.AllDirectories).Select(File.ReadAllText).ToList()
                 : [];
             return new ConsumerResult(run.ExitCode, build.Text, run.Text, generated, ReadErrorLog(directory));
@@ -66,21 +85,28 @@ internal static class ConsumerBuild
         }
     }
 
-    private static void Write(string directory, string program)
+    private static void Write(string directory, IReadOnlyDictionary<string, string> files)
     {
-        File.WriteAllText(Path.Combine(directory, "Consumer.csproj"), Project
-            .Replace("{PROPS}", Path.Combine(RepoRoot.Find(), "src", "Package", "buildTransitive",
-                "Neemle.LinqLite.props"))
+        var package = Path.Join(RepoRoot.Find(), "src", "Package", "buildTransitive", "Neemle.LinqLite");
+        File.WriteAllText(Path.Join(directory, "Consumer.csproj"), Project
+            .Replace("{PROPS}", package + ".props")
+            .Replace("{TARGETS}", package + ".targets")
             .Replace("{TFM}", "net" + Environment.Version.Major + ".0")
             .Replace("{BIN}", AppContext.BaseDirectory));
-        File.WriteAllText(Path.Combine(directory, "Program.cs"), program);
-        File.WriteAllText(Path.Combine(directory, "report.globalconfig"), ReportConfig);
-        File.Copy(Path.Combine(RepoRoot.Find(), "global.json"), Path.Combine(directory, "global.json"));
+        foreach (var (name, text) in files)
+        {
+            var path = Path.Join(directory, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
+
+        File.WriteAllText(Path.Join(directory, "report.globalconfig"), ReportConfig);
+        File.Copy(Path.Join(RepoRoot.Find(), "global.json"), Path.Join(directory, "global.json"));
     }
 
     private static string ReadErrorLog(string directory)
     {
-        var path = Path.Combine(directory, "build.sarif");
+        var path = Path.Join(directory, "build.sarif");
         return File.Exists(path) ? File.ReadAllText(path) : string.Empty;
     }
 

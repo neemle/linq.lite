@@ -7,6 +7,12 @@ internal static class OracleSpaces
 {
     private static readonly TerminalKind[] OverInt = [TerminalKind.Sum, TerminalKind.Min, TerminalKind.Max];
 
+    // Written out, not read from the unit table. Append, Prepend and Concat have no edge, so no family is over them;
+    // Skip and Take are in the sequences up to three links, and longer ones are over the two that take a delegate.
+    private static readonly OperatorKind[] Delegating = [OperatorKind.Where, OperatorKind.Select];
+
+    private static readonly OperatorKind[] Counted = [OperatorKind.Skip, OperatorKind.Take];
+
     public static IReadOnlySet<OperatorKind> Filtering { get; } =
         new HashSet<OperatorKind> { OperatorKind.Where };
 
@@ -16,10 +22,11 @@ internal static class OracleSpaces
     public static IReadOnlyList<string> Length(int length, IReadOnlyList<Shape> table)
     {
         var held = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
+        OperatorKind[] operators = length <= 3 ? [.. Delegating, .. Counted] : Delegating;
         IEnumerable<string> sequences = [string.Empty];
         for (var position = 0; position < length; position++)
         {
-            sequences = sequences.SelectMany(Extended).ToList();
+            sequences = sequences.SelectMany(prefix => Extended(prefix, operators)).ToList();
         }
 
         return
@@ -30,6 +37,32 @@ internal static class OracleSpaces
                let key = root + ":" + sequence + "." + terminal
                where !held.Contains(key)
                select key,
+        ];
+    }
+
+    // A count is taken by a window, by a select and by a window over a select; both windows also take a Select. A
+    // Reach family is, for each of the three, the first sequence in operator order of a length that stands on it,
+    // followed by each operator it takes that makes a chain with a count, with every terminal.
+    public static IReadOnlyList<string> Reach(int length) =>
+    [
+        .. from root in Enum.GetValues<RootKind>()
+           from operators in Standing(length - 1)
+           from terminal in Enum.GetValues<TerminalKind>()
+           select root + ":" + string.Join('.', operators) + "." + terminal,
+    ];
+
+    // The window stands after Skips, the select after Selects, the window over a select after Selects and a Skip.
+    private static IEnumerable<OperatorKind[]> Standing(int length)
+    {
+        var skips = Enumerable.Repeat(OperatorKind.Skip, length).ToArray();
+        var selects = Enumerable.Repeat(OperatorKind.Select, length).ToArray();
+        OperatorKind[] cut = [.. selects.Skip(1), OperatorKind.Skip];
+        OperatorKind[] windowed = [.. Counted, OperatorKind.Select];
+        return
+        [
+            .. windowed.Select(last => (OperatorKind[])[.. skips, last]),
+            .. Counted.Select(last => (OperatorKind[])[.. selects, last]),
+            .. windowed.Select(last => (OperatorKind[])[.. cut, last]),
         ];
     }
 
@@ -52,17 +85,14 @@ internal static class OracleSpaces
            select shape.Root + ":" + shape.Text + " of " + string.Join(">", path.Select(domain => domain.Name)),
     ];
 
-    private static IEnumerable<string> Extended(string prefix) => UnitTable.States
-        .SelectMany(state => Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null))
-        .Distinct()
-        .Select(op => prefix.Length == 0 ? op.ToString() : prefix + "." + op);
+    private static IEnumerable<string> Extended(string prefix, IEnumerable<OperatorKind> operators) =>
+        operators.Select(op => prefix.Length == 0 ? op.ToString() : prefix + "." + op);
 
     private static List<Domain> Path(Domain start, Shape shape)
     {
         var path = new List<Domain> { start };
-        foreach (var op in shape.Operators)
+        foreach (var step in shape.Operators.Select(op => Mapping.Contains(op) ? 1 : 0))
         {
-            var step = Mapping.Contains(op) ? 1 : 0;
             path.Add(Domain.Cycle[(Domain.Cycle.ToList().IndexOf(path[^1]) + step) % Domain.Cycle.Count]);
         }
 

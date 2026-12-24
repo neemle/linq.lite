@@ -43,7 +43,7 @@ public sealed class ConsumerReportTests
     public void ErrorLogOfTheConsumerBuildIsCountedByGrepOnOneFile()
     {
         var result = ConsumerBuild.Run(Program);
-        var path = Path.Combine(Path.GetTempPath(), "linqlite-report-" + Guid.NewGuid().ToString("N") + ".sarif");
+        var path = Path.Join(Path.GetTempPath(), "linqlite-report-" + Guid.NewGuid().ToString("N") + ".sarif");
         File.WriteAllText(path, result.ErrorLog);
         try
         {
@@ -80,5 +80,25 @@ public sealed class ConsumerReportTests
         var text = process.StandardOutput.ReadToEnd().Trim();
         process.WaitForExit();
         return text;
+    }
+
+    // Review provenance: LINQ-349, FULL pass, round 1.
+    [Fact]
+    public void GlobalAnalyzerConfigEnablesTheReport()
+    {
+        const string program = """
+            using System;
+            using System.Linq;
+
+            Console.WriteLine(new[] { 1, 2, 3 }.Where(x => x > 1).Count());
+            """;
+
+        var result = ConsumerBuild.Run(program);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("\"ruleId\": \"LQL0001\"", result.ErrorLog,
+            StringComparison.Ordinal);
+        Assert.Contains("\"ruleId\": \"LQL0003\"", result.ErrorLog,
+            StringComparison.Ordinal);
     }
 }
