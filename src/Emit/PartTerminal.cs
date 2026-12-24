@@ -8,7 +8,6 @@ namespace LinqLite.Emit;
 // A terminal over a wrapper: the outermost object of the reference tries to answer, then nothing was found.
 internal static class PartTerminal
 {
-    // An item is there whatever the source holds; without one the lengths decide.
     public static IEnumerable<CsStatement> AnyCounted(ChainShape shape, TerminalExit exit)
     {
         if (Enumerable.Range(0, shape.TerminalIndex).Any(shape.IsItem))

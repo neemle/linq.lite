@@ -20,6 +20,18 @@ internal static class EmissionWalks
     private static readonly WalkForm[] Kept = [WalkForm.Array, WalkForm.Enumerator];
     private static readonly WalkForm[] Grown = [WalkForm.Array, WalkForm.Enumerator];
 
+    private static readonly Dictionary<TerminalKind, TerminalEmission> ByPart = new()
+    {
+        { TerminalKind.Any, TerminalEmission.WrappedAny },
+        { TerminalKind.First, TerminalEmission.WrappedFirst },
+        { TerminalKind.FirstOrDefault, TerminalEmission.WrappedFirstOrDefault },
+        { TerminalKind.Last, TerminalEmission.WrappedLast },
+        { TerminalKind.LastOrDefault, TerminalEmission.WrappedLastOrDefault },
+        { TerminalKind.ElementAt, TerminalEmission.WrappedElementAt },
+        { TerminalKind.ElementAtOrDefault, TerminalEmission.WrappedElementAtOrDefault },
+        { TerminalKind.Contains, TerminalEmission.WrappedContains },
+    };
+
     private static readonly Dictionary<TerminalEmission, WalkForm[]> Supported = new()
     {
         { TerminalEmission.FusedCount, Looped },
@@ -110,29 +122,19 @@ internal static class EmissionWalks
             ? new UnitAnswer(emission, walk)
             : throw new InvalidOperationException("The emission " + emission + " has no " + walk + " walk.");
 
-    // Answers that each part of the chain gives its own way, so the cell only says how the root is held.
     private static UnitAnswer? Parted(UnitState state, TerminalKind terminal)
     {
         var array = state.Root.Kind == UnitKind.ArrayRoot;
-        TerminalEmission? emission = terminal switch
+        if (terminal == TerminalKind.Any && state.CheapCount)
         {
-            TerminalKind.Any => TerminalEmission.WrappedAny,
-            TerminalKind.First => TerminalEmission.WrappedFirst,
-            TerminalKind.FirstOrDefault => TerminalEmission.WrappedFirstOrDefault,
-            TerminalKind.Last => TerminalEmission.WrappedLast,
-            TerminalKind.LastOrDefault => TerminalEmission.WrappedLastOrDefault,
-            TerminalKind.ElementAt => TerminalEmission.WrappedElementAt,
-            TerminalKind.ElementAtOrDefault => TerminalEmission.WrappedElementAtOrDefault,
-            TerminalKind.Contains => TerminalEmission.WrappedContains,
-            _ => null,
-        };
-        return emission is not { } found ? Enumerated(state, terminal)
-            : terminal == TerminalKind.Any && state.CheapCount
-                ? Cell(TerminalEmission.WrappedAnyCounted, array ? WalkForm.Array : WalkForm.CountOnly)
-            : Cell(found, array ? WalkForm.Array : WalkForm.Enumerator);
+            return Cell(TerminalEmission.WrappedAnyCounted, array ? WalkForm.Array : WalkForm.CountOnly);
+        }
+
+        return ByPart.TryGetValue(terminal, out var emission)
+            ? Cell(emission, array ? WalkForm.Array : WalkForm.Enumerator)
+            : Enumerated(state, terminal);
     }
 
-    // Count, Sum and ToList of a source with more behind or before it: over an iterator, the walks are the source's.
     public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal)
     {
         if (!state.HoldsOnlyCollections)
@@ -152,7 +154,6 @@ internal static class EmissionWalks
         };
     }
 
-    // No class of a wrapper overrides these: each element arrives by MoveNext, a list by its enumerator.
     private static UnitAnswer? Enumerated(UnitState state, TerminalKind terminal)
     {
         var bare = state.Root.Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.Enumerator;
@@ -163,43 +164,40 @@ internal static class EmissionWalks
     private static WalkForm EnumerationOf(UnitState source, WalkForm bare) =>
         source.HoldsOnlyCollections ? bare : source.Walk(TerminalKind.Sum);
 
-    // Items size the array by the source's cheap count; a Concat only when its first source is a collection.
     private static bool SizesArray(UnitState state) => state.Kind is UnitKind.Concat2 or UnitKind.ConcatN
         ? state.Source!.IsCollection
         : state.CheapCount;
 
-    // A lambda after a wrapper sees every element, and a bare list by its enumerator, for the lambda may change it.
     public static UnitAnswer? Past(UnitState state, TerminalKind terminal)
     {
-        TerminalEmission? emission = terminal switch
-        {
-            TerminalKind.Count => TerminalEmission.WrappedCountOver,
-            TerminalKind.Sum => TerminalEmission.WrappedSum,
-            TerminalKind.ToList when state.CheapCount => TerminalEmission.WrappedToListFilled,
-            TerminalKind.ToList => TerminalEmission.WrappedToListBuffered,
-            TerminalKind.ToArray when state.CheapCount => TerminalEmission.WrappedToArray,
-            TerminalKind.ToArray => TerminalEmission.WrappedToArrayBuffered,
-            _ => null,
-        };
-        var source = state.Source!;
         var bare = state.Root.Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.Enumerator;
-        var walk = EnumerationOf(source, bare);
-        return emission is { } found ? Cell(found, walk) : Parted(state, terminal);
+        var walk = EnumerationOf(state.Source!, bare);
+        var counted = state.CheapCount;
+        return Collected(terminal, counted, counted, TerminalEmission.WrappedToListFilled) is { } found
+            ? Cell(found, walk)
+            : Parted(state, terminal);
     }
 
     private static UnitAnswer? Over(UnitState state, TerminalKind terminal)
     {
-        TerminalEmission? emission = terminal switch
+        var asked = terminal == TerminalKind.Count ? TerminalKind.Count : TerminalKind.Sum;
+        var sized = SizesArray(state);
+        return Collected(terminal, state.CheapCount, sized, TerminalEmission.WrappedToListCounted) is { } found
+            ? Cell(found, state.Source!.Walk(asked))
+            : Parted(state, terminal);
+    }
+
+    private static TerminalEmission? Collected(
+        TerminalKind terminal,
+        bool counted,
+        bool sized,
+        TerminalEmission list) =>
+        terminal switch
         {
             TerminalKind.Count => TerminalEmission.WrappedCountOver,
             TerminalKind.Sum => TerminalEmission.WrappedSum,
-            TerminalKind.ToList when state.CheapCount => TerminalEmission.WrappedToListCounted,
-            TerminalKind.ToList => TerminalEmission.WrappedToListBuffered,
-            TerminalKind.ToArray when SizesArray(state) => TerminalEmission.WrappedToArray,
-            TerminalKind.ToArray => TerminalEmission.WrappedToArrayBuffered,
+            TerminalKind.ToList => counted ? list : TerminalEmission.WrappedToListBuffered,
+            TerminalKind.ToArray => sized ? TerminalEmission.WrappedToArray : TerminalEmission.WrappedToArrayBuffered,
             _ => null,
         };
-        var asked = terminal == TerminalKind.Count ? TerminalKind.Count : TerminalKind.Sum;
-        return emission is { } found ? Cell(found, state.Source!.Walk(asked)) : Parted(state, terminal);
-    }
 }

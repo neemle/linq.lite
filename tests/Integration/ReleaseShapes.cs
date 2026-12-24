@@ -86,7 +86,7 @@ internal static class ReleaseShapes
         select new ReleaseShape(operators, terminal, overList, generic);
 
     // Append (A) and Prepend (P) of int items over a closed root, with the terminals they answer: every order up to
-    // three links and one mix of five. Concat of an array (C) and of a list (L): every pair and one chain of four, then mixes.
+    // three links and a mix of five. Concat of an array (C) and of a list (L): every pair, a chain of four, then mixes.
     private static IEnumerable<ReleaseShape> Wrapped() =>
         from overList in new[] { false, true }
         from terminal in new[] { "Count", "Sum", "ToList" }

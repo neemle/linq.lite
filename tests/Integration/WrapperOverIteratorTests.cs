@@ -3,8 +3,8 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// Append, Prepend and Concat after Where, Select, Skip and Take: the source's lambdas run as often and in the order they
-// do under System.Linq, and an item or an operand passes none of them.
+// Append, Prepend and Concat after Where, Select, Skip and Take: the source's lambdas run as often and in the order
+// they do under System.Linq, and an item or an operand passes none of them.
 public sealed class WrapperOverIteratorTests
 {
     private const string Lists = """

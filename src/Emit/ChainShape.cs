@@ -14,7 +14,6 @@ internal sealed class ChainShape
     public const string SourceFieldName = "_source";
     public const string ItemsName = "items";
 
-    // Answers put together from the answers of the parts: each part walks the root in its own way.
     private static readonly HashSet<TerminalEmission> Parted =
     [
         TerminalEmission.WrappedAny,
@@ -78,7 +77,6 @@ internal sealed class ChainShape
         return copy;
     }
 
-    // The first links as a chain of their own with the given terminal; indices and names stay as they are.
     public ChainShape Before(int end, TerminalKind terminal, params TerminalArgument[] arguments)
     {
         var copy = (ChainShape)MemberwiseClone();
@@ -123,12 +121,10 @@ internal sealed class ChainShape
 
     public bool Wraps => FirstWrapper >= 0;
 
-    // Code of the consumer that sees whether an empty operand is a part: its lambdas, and Equals under Contains.
     public bool ShowsParts => RunsLambdas || Plan.Terminal.Kind == TerminalKind.Contains;
 
     public bool RunsLambdas => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Delegate);
 
-    // From the first item or operand on, a source that is no carrier is System.Linq's own.
     public bool LeavesAtTheLink => Wraps
         && (Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Sequence)
             || (Plan.Root == RootKind.List && FirstWrapper == 0)
@@ -151,7 +147,6 @@ internal sealed class ChainShape
 
     public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 
-    // Count reads no item that no later lambda sees, so such an item is evaluated at the call and kept nowhere.
     public bool Holds(int stage) => !IsItem(stage)
         || Plan.Terminal.Kind != TerminalKind.Count
         || Plan.Stages.Skip(stage).Any(later => later.ArgumentKind == ArgumentKind.Delegate);

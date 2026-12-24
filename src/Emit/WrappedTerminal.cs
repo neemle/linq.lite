@@ -24,7 +24,6 @@ internal static class WrappedTerminal
     public static IEnumerable<CsStatement> CountOver(ChainShape shape, TerminalExit exit) =>
         Counted(shape, shape.TerminalIndex, exit);
 
-    // Each object of the reference asks the one below: items its whole count, operands its cheap count if it has one.
     private static IEnumerable<CsStatement> Counted(ChainShape shape, int end, TerminalExit exit)
     {
         var part = WrapperPart.Of(shape.Plan, end);
@@ -59,7 +58,6 @@ internal static class WrappedTerminal
         }));
     }
 
-    // What the class answers without a lambda: the length of its root or window, and the parts around it.
     public static (IEnumerable<CsStatement> Counting, CsExpression Whole) Cheap(ChainShape shape)
     {
         var held = shape.WalksWindow ? Cs.Id(WindowTerminal.Count) : Length(shape);
@@ -126,7 +124,6 @@ internal static class WrappedTerminal
         }
     }
 
-    // Only the reference's class of several operands, and a select over a counted source, hand out the empty array.
     public static IEnumerable<CsStatement> Made(ChainShape shape, CsExpression whole, TerminalExit exit)
     {
         var part = WrapperPart.Of(shape.Plan, shape.TerminalIndex);
@@ -141,7 +138,6 @@ internal static class WrappedTerminal
         yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, array);
     }
 
-    // The parts after the last lambda: read now, as the reference reads them, and copied behind what is buffered.
     public static IEnumerable<CsStatement> Finished(
         ChainShape shape,
         IReadOnlyList<Segment> segments,
@@ -178,7 +174,6 @@ internal static class WrappedTerminal
     private static CsType SpanOf(ChainShape shape) =>
         Cs.Generic("global::System.Span", shape.Element(shape.TerminalIndex));
 
-    // A read-only span takes a covariant array, which a span refuses.
     private static IEnumerable<CsStatement> Sources(ChainShape shape, IReadOnlyList<Segment> segments)
     {
         var readOnly = Cs.Generic("global::System.ReadOnlySpan", shape.Element(shape.TerminalIndex));

@@ -25,18 +25,13 @@ public sealed class UnitState
 
     public bool HasWrapper => IsWrapper || Source is { HasWrapper: true };
 
-    // A bare root, or items and operands around one: nothing here runs a lambda.
     public bool HoldsOnlyCollections => IsRoot || (IsWrapper && Source!.HoldsOnlyCollections);
 
-    // Does the reference's class answer GetCount(onlyIfCheap: true)?
-    public bool CheapCount => Kind switch
+    public bool CheapCount => IsCollection || Kind switch
     {
-        UnitKind.ArrayRoot or UnitKind.ListRoot or UnitKind.ArraySelect or UnitKind.ListSelect
-            or UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect => true,
-        UnitKind.IteratorSelect or UnitKind.AppendPrepend1 or UnitKind.AppendPrependN
-            or UnitKind.Concat2 => Source!.CheapCount,
+        UnitKind.ArraySelect or UnitKind.ListSelect or UnitKind.IListSkipTakeSelect => true,
         UnitKind.ConcatN => Source!.IsCollection,
-        _ => false,
+        _ => (IsWrapper || Kind == UnitKind.IteratorSelect) && Source!.CheapCount,
     };
 
     public bool IsCollection => IsRoot || Kind == UnitKind.IListSkipTake;
@@ -50,7 +45,6 @@ public sealed class UnitState
     public string Name => Head
         + (Source is null ? string.Empty : "[" + Source.Name + "]");
 
-    // The rule row of the state: its kind and parameters over a class of source (LINQ-244 D5).
     public string Row => Head
         + (Source is null ? string.Empty : "[" + Source.Kind + "]");
 
@@ -63,7 +57,6 @@ public sealed class UnitState
     private string Head => Kind
         + (Parameters.Length == 0 ? string.Empty : "(" + string.Join(",", Parameters) + ")");
 
-    // Enumerable.Append, Prepend and Concat wrap whatever class they get, unless it is their own.
     internal UnitEdge? Edge(OperatorKind op) => _rule.Next(this, op) ?? op switch
     {
         OperatorKind.Append => new UnitEdge(UnitTable.WrapperOver(this, true)),

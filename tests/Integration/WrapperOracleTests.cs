@@ -55,11 +55,13 @@ public sealed class WrapperOracleTests
     public void TheOperandKindIsInTheLabelAndNotInTheReportText()
     {
         var shapes = Chains().Select(chain => chain.Shape)
-            .Where(shape => shape.Root == RootKind.Array && shape.ReportText == "Concat.Skip.ToList" && shape.Path is null)
+            .Where(shape => shape.Root == RootKind.Array && shape.ReportText == "Concat.Skip.ToList")
+            .Where(shape => shape.Path is null)
             .DistinctBy(shape => shape.Key)
             .ToList();
 
-        Assert.Equal(["ConcatArray.Skip.ToList", "ConcatList.Skip.ToList"], shapes.Select(shape => shape.Label).Order());
+        var labels = shapes.Select(shape => shape.Label).Order();
+        Assert.Equal(["ConcatArray.Skip.ToList", "ConcatList.Skip.ToList"], labels);
     }
 
     [Fact]

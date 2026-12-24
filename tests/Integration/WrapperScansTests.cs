@@ -99,7 +99,8 @@ public sealed class WrapperScansTests
             try { Console.WriteLine(go()); }
             catch (Exception e)
             {
-                Console.WriteLine(e.GetType().Name + " " + (e is ArgumentException named ? named.ParamName : e.Message));
+                var text = e is ArgumentException named ? named.ParamName : e.Message;
+                Console.WriteLine(e.GetType().Name + " " + text);
             }
         }
         """;

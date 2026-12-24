@@ -5,8 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Contains of the reference's classes: own items first, the newest first, then the source; several operands from the
-// newest down to the third part, then the first two in order.
+// Contains of the reference: own items first, then the source; operands newest first down to the first two in order.
 internal static class PartSearch
 {
     public static PartTry Has(ChainShape shape, int end, TerminalExit exit)
@@ -49,7 +48,6 @@ internal static class PartSearch
         return Cs.If(equal, Cs.Body([.. exit.Answer(Cs.Literal(true))]));
     }
 
-    // The member the reference's call through ICollection ends in.
     private static PartTry Held(ChainShape shape, int link, TerminalExit exit)
     {
         var value = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);

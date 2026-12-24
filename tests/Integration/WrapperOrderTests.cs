@@ -128,7 +128,8 @@ public sealed class WrapperOrderTests
         var items = new[] { new object(), null, new object(), new object(), new object() };
         var held = new object();
         var roots = new List<object?> { held };
-        var all = roots.Append(items[0]).Prepend(items[1]).Append(items[2]).Prepend(items[3]).Prepend(items[4]).ToList();
+        var all = roots.Append(items[0]).Prepend(items[1]).Append(items[2])
+            .Prepend(items[3]).Prepend(items[4]).ToList();
         object?[] expected = { items[4], items[3], items[1], held, items[0], items[2] };
         Console.WriteLine(all.Count + " " + all.Zip(expected).All(pair => ReferenceEquals(pair.First, pair.Second)));
         """;

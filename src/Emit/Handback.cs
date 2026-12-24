@@ -29,7 +29,6 @@ internal static class Handback
             yield break;
         }
 
-        // An empty array operand is no part: Concat gives its first source back, which counts another way.
         var type = shape.Delegate(stage);
         var leaves = listed
             ? Cs.Binary(CsOperator.NotEqual, second.Member("GetType").Call(), NodeFactory.TypeOf(type))
@@ -88,7 +87,6 @@ internal static class Handback
                 || items > WrappedTerminal.ItemsThatAlwaysFit);
     }
 
-    // ElementAt counts a source only under a Concat, so an item over a Concat matters where another Concat follows.
     private static bool PlacesOverItems(ChainShape shape, List<int> stages)
     {
         if (!Failures.IsIndexed(shape.Plan.Terminal.Kind))

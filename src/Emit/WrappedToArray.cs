@@ -39,8 +39,6 @@ internal static class WrappedToArray
             return WrappedToList.Buffered(shape, exit);
         }
 
-        // One operand after a source that enumerates: counted before the first lambda, copied after the last one by its
-        // own member, which fails if a lambda made it longer.
         var last = shape.TerminalIndex - 1;
         var operand = Cs.Id(shape.Local(last));
         var rest = Cs.Id(Rest);
@@ -62,7 +60,6 @@ internal static class WrappedToArray
     public static bool CountsFirst(ChainShape shape) =>
         shape.Emission == TerminalEmission.WrappedToArrayBuffered && shape.State!.Kind == UnitKind.Concat2;
 
-    // The outermost items after the source are laid from the end, so a source that comes short leaves a gap before.
     private static IEnumerable<CsStatement> Laid(ChainShape shape, WrapperPart part)
     {
         var ends = Enumerable.Range(part.Start, part.End - part.Start)

@@ -23,7 +23,6 @@ internal static class WrappedToList
             .Concat(exit.Answer(list));
     }
 
-    // Also ToArray where no count is known: the builder is the same.
     public static IEnumerable<CsStatement> Buffered(ChainShape shape, TerminalExit exit)
     {
         var segments = Segment.Of(shape.Plan);
@@ -37,7 +36,6 @@ internal static class WrappedToList
                 : WrappedTerminal.Finished(shape, tail, builder, exit));
     }
 
-    // The reference's fill of a counted source: the place is asked for before the selector runs.
     public static IEnumerable<CsStatement> Filled(ChainShape shape, TerminalExit exit)
     {
         var list = Cs.Id(shape.Accumulator);
@@ -73,7 +71,6 @@ internal static class WrappedToList
         return body;
     }
 
-    // The parts no lambda runs after, if an operand is among them: these are copied, not added one by one.
     public static IReadOnlyList<Segment> Tail(ChainShape shape)
     {
         var tail = Segment.Of(shape.Plan).Reverse()

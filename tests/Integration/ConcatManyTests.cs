@@ -123,7 +123,8 @@ public sealed class ConcatManyTests
         {
             T.Write(() => other.Concat(T.Named("b", operand)).Concat(T.Named("c", other)).Count());
             T.Write(() => other.Concat(T.Named("b", other)).Concat(T.Named("c", operand)).Sum());
-            T.Write(() => T.Show(other.Concat(other).Concat(T.Named("c", operand)).Concat(T.Named("d", other)).ToList()));
+            T.Write(() => T.Show(
+                other.Concat(other).Concat(T.Named("c", operand)).Concat(T.Named("d", other)).ToList()));
             T.Write(() => none.Concat(T.Named("b", operand)).Concat(T.Named("c", operand)).Count());
         }
 

@@ -50,13 +50,16 @@ public sealed class WrapperToArrayTests
         object?[] none = { };
         Console.WriteLine(ReferenceEquals(array.Concat(new List<object?>()).ToArray(), array));
         Console.WriteLine(array.Append(one).ToArray().SequenceEqual(new[] { one, null, one }));
-        Console.WriteLine(list.Prepend(null).Concat(array).ToArray().SequenceEqual(new[] { null, one, null, one, null }));
+        Console.WriteLine(list.Prepend(null).Concat(array).ToArray()
+            .SequenceEqual(new[] { null, one, null, one, null }));
         Console.WriteLine(new List<int>().Concat(new List<int>()).ToArray().Length);
         Console.WriteLine(new List<int>().Concat(new List<int>()).Concat(new List<int>()).ToArray().Length);
         Console.WriteLine(new List<int>().Concat(new List<int>()).Select(x => "a").ToArray().Length);
-        Console.WriteLine(array.Append(null).ToArray().GetType() + " " + new string[] { "a" }.Append("b").ToArray().GetType());
+        Console.WriteLine(array.Append(null).ToArray().GetType());
+        Console.WriteLine(new string[] { "a" }.Append("b").ToArray().GetType());
         object[] covariant = new string[] { "a" };
-        Console.WriteLine(covariant.Append(1).ToArray().GetType() + " " + covariant.Concat(covariant).ToArray().GetType());
+        Console.WriteLine(covariant.Append(1).ToArray().GetType());
+        Console.WriteLine(covariant.Concat(covariant).ToArray().GetType());
         for (var round = 0; round < 2; round++)
         {
             var made = list.Append(round).ToArray();

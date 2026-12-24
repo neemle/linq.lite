@@ -6,8 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// TryGetFirst and TryGetLast of the reference's classes: AppendPrepend1 and the Concat classes ask their source, but
-// AppendPrependN has no override and enumerates.
+// TryGetFirst and TryGetLast of the reference: AppendPrependN has no override and enumerates, the others ask on.
 internal static class PartEnds
 {
     private const string Size = "held";
@@ -87,7 +86,6 @@ internal static class PartEnds
             ? Last(shape, part.Start, answer)
             : PartWalk.Enumerated(shape, part.Start, walked => FullScanTerminal.Matching(walked, Found(answer)));
 
-    // Several items enumerate even when the last one is known: the lambdas of the source run, for nothing else.
     private static PartTry Passed(ChainShape shape, WrapperPart part) =>
         IsOne(part) || !shape.Plan.Stages.Take(part.Start).Any(stage => stage.ArgumentKind == ArgumentKind.Delegate)
             ? new PartTry([])

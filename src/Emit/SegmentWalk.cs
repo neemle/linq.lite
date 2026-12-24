@@ -9,7 +9,6 @@ namespace LinqLite.Emit;
 // The only enumeration of a wrapped source: segment by segment, each through the stages after the link it entered at.
 internal static class SegmentWalk
 {
-    // An item is in no loop: where `use` continues one, `straight` is the same without it.
     public static IEnumerable<CsStatement> Over(
         ChainShape shape,
         int end,
@@ -48,7 +47,6 @@ internal static class SegmentWalk
         TerminalForms.CallsLambda(shape.Plan.Terminal.Kind)
         || Enumerable.Range(0, shape.Stages).Skip(segment.Link + 1 ?? 0).Any(shape.IsDelegate);
 
-    // An item is in no loop, so what follows a Where on it stands inside the test.
     private static List<CsStatement> Through(
         ChainShape shape,
         int from,
@@ -74,7 +72,6 @@ internal static class SegmentWalk
         return body;
     }
 
-    // A list operand is walked as a span, taken where its part starts, unless a lambda follows that may change it.
     private static CsStatement Operand(ChainShape shape, Segment segment, int link, List<CsStatement> body)
     {
         var operand = Cs.Id(shape.Local(link));

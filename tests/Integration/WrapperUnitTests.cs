@@ -388,7 +388,8 @@ public sealed class WrapperUnitTests
         {
             Assert.Equal(1, UnitTable.Fold(root, [wrapper, other], TerminalKind.Count).FailingLink);
             Assert.Equal(2, UnitTable.Fold(root, [wrapper, OperatorKind.Where, other], TerminalKind.Count).FailingLink);
-            Assert.Equal(2, UnitTable.Fold(root, [wrapper, OperatorKind.Select, other], TerminalKind.Count).FailingLink);
+            Assert.Equal(
+                2, UnitTable.Fold(root, [wrapper, OperatorKind.Select, other], TerminalKind.Count).FailingLink);
         }
 
         var many = UnitTable.Start(root).Next(wrapper)!.Next(OperatorKind.Append)!;
