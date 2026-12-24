@@ -15,6 +15,7 @@
     <PackageReference Include="Neemle.CSharpComposer" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\Integration\ClassicCalls.cs" Link="Shared\ClassicCalls.cs" />
     <Compile Include="..\Integration\Harness.cs" Link="Shared\Harness.cs" />
     <Compile Include="..\Integration\GeneratedRun.cs" Link="Shared\GeneratedRun.cs" />
     <Compile Include="..\Integration\ProgramRunner.cs" Link="Shared\ProgramRunner.cs" />

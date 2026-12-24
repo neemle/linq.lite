@@ -1,3 +1,4 @@
+using LinqLite.Generator;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -86,12 +87,29 @@ public sealed class SizeOptDifferentialTests
 
     private static void AssertSame(string program)
     {
-        var result = ConsumerBuild.Run(program, "-p:UseSizeOptimizedLinq=true");
+        var written = ClassicCalls.Of(program);
+        var result = ConsumerBuild.Run(written, "-p:UseSizeOptimizedLinq=true", "-p:AllowUnsafeBlocks=true");
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         Assert.NotEmpty(result.GeneratedFiles);
+        AssertTheLibrarySideIsNotIntercepted(written, result.ErrorLog);
         var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(SizeOptPrograms.Switched, lines[0].Trim());
         Assert.True(lines[^1].Trim() == "runs True, differences 0", result.Output);
+    }
+
+    // A static call is intercepted like the extension form (LINQ-409), and then generated code is compared with itself.
+    private static void AssertTheLibrarySideIsNotIntercepted(string written, string errorLog)
+    {
+        const string pointer = "(delegate*<";
+        var source = written.Split('\n');
+        Assert.Contains(source, line => line.Contains(pointer, StringComparison.Ordinal));
+        var intercepted = BuildDiagnostic.Read(errorLog)
+            .Where(found => found.Id == ReportDescriptors.InterceptedId)
+            .Select(found => source[found.Line - 1])
+            .ToList();
+        Assert.Contains(intercepted, line => line.Contains("_fluent(", StringComparison.Ordinal)
+            || line.Contains("Note.Compare(", StringComparison.Ordinal));
+        Assert.DoesNotContain(intercepted, line => line.Contains(pointer, StringComparison.Ordinal));
     }
 }

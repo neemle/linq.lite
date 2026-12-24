@@ -57,10 +57,9 @@ public sealed class ArrayElementReviewTests
         OffAndOn.Run(program, "-p:UseSizeOptimizedLinq=true");
     }
 
-    // HELD by LINQ-449: the row false, a first call that makes one carrier per pair of stages. It is not listed here
-    // because the shard gate refuses a skipped case; LINQ-449 adds it back as [InlineData(false)].
     [Theory]
     [InlineData(true)]
+    [InlineData(false)]
     public void ArrayMaterializationRespectsTheAllocationBudget(bool size)
     {
         const string throwing = """
@@ -102,12 +101,14 @@ public sealed class ArrayElementReviewTests
 
         long Bytes(bool enabled)
         {
-            var run = ConsumerBuild.Run(size ? throwing : cold,
+            var run = ConsumerBuild.Run(ClassicCalls.Of(size ? throwing : cold),
                 "-c", "Release",
+                "-p:AllowUnsafeBlocks=true",
                 $"-p:UseSizeOptimizedLinq={size}",
                 $"-p:LinqLiteEnabled={enabled}");
 
             Assert.True(run.ExitCode == 0, run.BuildLog + run.Output);
+            Assert.Equal(enabled, run.GeneratedFiles.Count > 0);
             return long.Parse(run.Output.Trim());
         }
 
