@@ -43,5 +43,6 @@ static class FilteredWindows
         new("generic-window-where-count", Gate.Zero, () => a.Skip(2).Take(5).Where(x => x != null).Count());
 
     private static Scenario GenericFirst<T>(List<T> a) =>
-        new("generic-list-window-where-first", Gate.Zero, () => a.Skip(2).Where(x => x != null).First() is null ? 0 : 1);
+        new("generic-list-window-where-first", Gate.Zero, () => a.Skip(2).Where(x => x != null).First() is null
+            ? 0 : 1);
 }

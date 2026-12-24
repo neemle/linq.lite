@@ -16,7 +16,15 @@ internal static class ReleaseShapes
     public static bool OverInt(string terminal) => terminal is "Sum" or "Min" or "Max";
 
     public static IEnumerable<string> Sequences() =>
-        Spelled(Enumerable.Range(1, LongestChain), 'W', 'S').Concat(Windows()).Concat(Selected());
+        Spelled(Enumerable.Range(1, LongestChain), 'W', 'S').Concat(Windows()).Concat(Selected()).Concat(Filtered());
+
+    // The where after a window: every sequence up to three links that holds a count and a Where after it, then for
+    // each further edge of its states the first sequence of four or five links that ends with it.
+    private static IEnumerable<string> Filtered() =>
+    [
+        "KW", "TW", "KKW", "KTW", "TKW", "TTW", "SKW", "STW", "KSW", "TSW", "KWW", "TWW", "KWS", "TWS",
+        "KWSS", "KWSW", "SKWW", "SKWS", "SKWSS", "SKWSW", "KWSWW", "KWSWS",
+    ];
 
     // The window over a select: every sequence up to three links that holds a Select and a count, then for each of
     // its edges the first sequence of four and of five links that ends with it.

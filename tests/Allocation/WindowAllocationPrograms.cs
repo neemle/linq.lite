@@ -68,6 +68,11 @@ internal static class WindowAllocationPrograms
         ("page-select", ["Skip:2", "Take:5", "Select:x => x + 1"]),
         ("select-past-length", ["Select:x => x + 1", "Skip:50"]),
         ("select-dead-skip", ["Select:x => x + 1", "Skip:0"]),
+        ("page-where", ["Skip:2", "Take:5", "Where:x => x > 2"]),
+        ("where-nested", ["Skip:1", "Where:x => x > 1", "Select:x => x + 1", "Where:x => x > 2"]),
+        ("select-page-where", ["Select:x => x + 1", "Skip:2", "Take:5", "Where:x => x > 2"]),
+        ("select-dead-skip-where", ["Select:x => x + 1", "Skip:0", "Where:x => x > 2"]),
+        ("collapsed-where", ["Take:0", "Where:x => x > 2"]),
     ];
 
     // The terminal, its arguments and whether it returns a new collection.
