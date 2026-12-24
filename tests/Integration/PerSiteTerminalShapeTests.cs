@@ -10,7 +10,7 @@ public sealed class PerSiteTerminalShapeTests
 {
     private static readonly string[] Chains = ["S", "SS", "WS", "SW", "WSW", "SWS", "SSW"];
     private static readonly string[] SlotNames =
-        [SlotStripes.Put, SlotStripes.Take, SlotStripes.Free, SlotStripes.Flag, SlotStripes.Owner, SlotStripes.Wide];
+        [SlotStripes.Put, SlotStripes.Take, SlotStripes.Free, SlotStripes.Mark, SlotStripes.Wide, StepClass.Release];
 
     private const string JitTest = "global::System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported";
 

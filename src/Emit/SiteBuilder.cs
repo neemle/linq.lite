@@ -83,7 +83,7 @@ internal static class SiteBuilder
         int site)
     {
         var shared = shape.Method(stage);
-        var slot = Slot(shape, site, stage == 0 ? SlotStripes.Take : SlotStripes.Put);
+        var slot = Slot(shape, site, stage == 0 ? SlotStripes.Take : SlotStripes.Later);
         var argument = shape.ArgumentName(stage);
         var handed = shape.IsSequence(stage) ? NodeFactory.NullForgiving(Cs.Id(argument)) : Cs.Id(argument);
         CsExpression Shared(CsExpression input) => Cs.Id(shared).Call(input, handed, slot);
