@@ -19,9 +19,18 @@ public sealed class CollectionRootAllocationTests
         "FirstOrDefault()",
         "Sum()",
         "Aggregate(1, (t, x) => t + x)",
+        "Count()",
+        "Any()",
+        "ToList()",
+        "ToArray<int>()",
+        "Contains<int>(3)",
     ];
 
-    public static TheoryData<string> Roots => ["HashSet", "Queue", "Stack"];
+    public static TheoryData<string> Roots =>
+        ["HashSet", "Queue", "Stack", "SortedSet", "LinkedList", "System.Collections.ObjectModel.Collection"];
+
+    private const string Usings = "using System;\nusing System.Collections;\nusing System.Collections.Generic;\n"
+        + "using System.Linq;\n\n";
 
     private const string Measuring = """
         static class M
@@ -54,7 +63,33 @@ public sealed class CollectionRootAllocationTests
     [MemberData(nameof(Roots))]
     public void NoAnswerAllocatesMoreThanSystemLinq(string type)
     {
-        var program = Program(type);
+        var (allowed, taken) = Measured(Program(type));
+
+        Assert.Contains(taken, cell => cell.Value < allowed[cell.Key]);
+    }
+
+    [Theory]
+    [InlineData("Cast")]
+    [InlineData("OfType")]
+    public void AChainOverAMultiDimensionalArrayBoxesNothing(string opening)
+    {
+        var text = new StringBuilder(Usings);
+        text.Append("var full = new[,] { { 1, 2, 3 }, { 4, 5, 6 } };\nvar cube = new[,,] { { { 1, 2 }, { 3, 4 } } };\n");
+        text.Append("var none = new int[0, 2];\n");
+        foreach (var source in new[] { "full", "cube", "none" })
+        {
+            Append(text, source, opening + "<int>().");
+        }
+
+        var (allowed, taken) = Measured(text.Append('\n').Append(Measuring).ToString());
+
+        Assert.Equal(0, taken["full.Where(x => x > 2).Count()"]);
+        Assert.Equal(0, taken["cube.Sum()"]);
+        Assert.True(allowed["full.Sum()"] > 0);
+    }
+
+    private static (Dictionary<string, long> Allowed, Dictionary<string, long> Taken) Measured(string program)
+    {
         var classic = Harness.Classic(program);
         var generated = Harness.Run(program);
 
@@ -65,26 +100,30 @@ public sealed class CollectionRootAllocationTests
         Assert.Equal(allowed.Keys.Order(), taken.Keys.Order());
         Assert.All(taken, cell => Assert.True(
             cell.Value <= allowed[cell.Key], cell.Key + ": " + cell.Value + " over " + allowed[cell.Key]));
-        Assert.Contains(taken, cell => cell.Value < allowed[cell.Key]);
+        return (allowed, taken);
     }
 
     private static string Program(string type)
     {
-        var text = new StringBuilder("using System;\nusing System.Collections;\nusing System.Collections.Generic;\n"
-            + "using System.Linq;\n\n");
+        var text = new StringBuilder(Usings);
         text.Append(type + "<int> full = new(Enumerable.Range(0, 20).ToArray()), one = new(new[] { 3 }), ");
         text.Append("none = new(), derived = new Derived();\n");
         foreach (var source in new[] { "full", "one", "none", "derived" })
         {
-            foreach (var call in Calls)
-            {
-                text.Append("M.Measure(\"" + source + "." + call + "\", () => " + source + "." + call + ");\n");
-            }
+            Append(text, source, string.Empty);
         }
 
         return text.Append('\n').Append(Measuring).Append('\n')
             .Append("class Derived : " + type + "<int> { public Derived() : base(new[] { 1, 2, 3, 4, 5 }) { } }\n")
             .ToString();
+    }
+
+    private static void Append(StringBuilder text, string source, string opening)
+    {
+        foreach (var call in Calls)
+        {
+            text.Append("M.Measure(\"" + source + "." + call + "\", () => " + source + "." + opening + call + ");\n");
+        }
     }
 
     private static Dictionary<string, long> Bytes(string output) => output
