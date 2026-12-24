@@ -101,6 +101,33 @@ public sealed class CompilerNameTests
         Assert.Contains(Harness.Reported(Hostile(names)), d => d.Id == ReportDescriptors.InterceptedId);
     }
 
+    [Fact]
+    public void AConsumerMemoryMarshalThatTheCompilerCouldCallIsNeverCalledForAChain()
+    {
+        const string callable = """
+            namespace System.Runtime.InteropServices
+            {
+                internal static class MemoryMarshal
+                {
+                    public static Span<T> CreateSpan<T>(scoped ref T reference, int length) =>
+                        throw new InvalidOperationException();
+
+                    public static ReadOnlySpan<T> CreateReadOnlySpan<T>(scoped ref readonly T reference, int length) =>
+                        throw new InvalidOperationException();
+                }
+            }
+            """;
+
+        var classic = Harness.Classic(Program + callable);
+        var generated = Harness.Run(Program + callable);
+
+        Assert.Null(classic.Failure);
+        Assert.NotEmpty(classic.Output);
+        Assert.Null(generated.Failure);
+        Assert.Equal(classic.Output, generated.Output);
+        Assert.Empty(generated.GeneratedSources);
+    }
+
     private static bool Reserved(Diagnostic diagnostic) =>
         diagnostic.Properties.TryGetValue(ReportDescriptors.ReasonProperty, out var reason)
         && reason == "ReservedNameTaken";
