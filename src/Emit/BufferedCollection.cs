@@ -17,11 +17,10 @@ internal static class BufferedCollection
         var element = shape.Element(shape.TerminalIndex);
         var builder = Cs.Id(Builder);
         yield return Cs.Local(ListBuilderNames.ScratchOf(element), Scratch, NodeFactory.Default());
-        var create = NodeFactory.TypeReference(ListBuilderNames.BuilderOf(element)).Member("Create");
-        yield return Cs.Var(Builder, create.Call(Cs.Id(Scratch)));
+        yield return Cs.Var(Builder, NodeFactory.New(ListBuilderNames.BuilderOf(element), Cs.Id(Scratch)));
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
-        body.Add(Cs.Statement(builder.Member("Add").Call(Cs.Id(last))));
+        body.Add(Cs.Statement(builder.Member("Add").Call(NodeFactory.Ref(Cs.Id(last)))));
         var collected = builder.Member(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call();
         CsStatement[] guarded = [.. FusedLoop.Over(shape, body), .. exit.Answer(collected)];
         var disposed = Cs.Statement(builder.Member("Dispose").Call());

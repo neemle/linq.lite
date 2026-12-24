@@ -69,7 +69,7 @@ public static class Emitter
 
         if (!shape.PerSite)
         {
-            return Document(shape, sites, scope);
+            return Document(sites.Count == 1 ? shape.AtOneSite() : shape, sites, scope);
         }
 
         return sites.Count == 1
@@ -141,7 +141,7 @@ public static class Emitter
             yield return CarrierBuilder.Build(carrier);
         }
 
-        foreach (var declaration in Failures.Declarations(shape))
+        foreach (var declaration in Failures.Declarations(shape).Concat(Nothing.Declarations(shape)))
         {
             yield return declaration;
         }

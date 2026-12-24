@@ -20,11 +20,11 @@ internal static class SpanFill
         var index = Cs.Id(Index);
         var items = Cs.Id(ChainShape.ItemsName);
         var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, index));
-        var body = new List<CsStatement> { read };
+        var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
         body.Add(Write(index, Cs.Id(last)));
         var source = Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
-        var loop = Loop(Index, [Cs.PostIncrement(index)], body);
+        var loop = Loop(Index, [Cs.PostIncrement(index)], ReadOnce.Into(read, body));
         var (call, function) = Called(shape, Name, (source, items), destination, loop, []);
         return [call, function];
     }

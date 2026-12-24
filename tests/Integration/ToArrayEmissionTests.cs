@@ -229,6 +229,6 @@ public sealed class ToArrayEmissionTests
 
     private static MethodDeclarationSyntax Terminal(string text) =>
         Parse(text).DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Single(method => Regex.IsMatch(method.Identifier.Text, "^ToArray[0-9]+$")
+            .First(method => Regex.IsMatch(method.Identifier.Text, "^ToArray[0-9]+(_0)?$")
                 && method.Parent is ClassDeclarationSyntax { Identifier.Text: "Interceptors" });
 }

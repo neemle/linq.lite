@@ -16,6 +16,8 @@ internal sealed class ChainShape
 
     private CsExpression? _siteSlot;
 
+    private bool _oneSite;
+
     public ChainShape(ChainPlan plan)
     {
         Plan = plan;
@@ -178,6 +180,13 @@ internal sealed class ChainShape
         return shape;
     }
 
+    public ChainShape AtOneSite()
+    {
+        var shape = (ChainShape)MemberwiseClone();
+        shape._oneSite = true;
+        return shape;
+    }
+
     public string ElementText(int position) =>
         position == 0 ? Plan.ElementType : Plan.Stages[position - 1].ResultElementType;
 
@@ -244,7 +253,10 @@ internal sealed class ChainShape
 
     public CsExpression RootPutSlot => _siteSlot ?? RootLevel.PutSlot;
 
-    public bool OwnFrame => !PerSite && TerminalForms.OwnFrame(Plan.Terminal.Kind);
+    public bool OwnFrame =>
+        !PerSite && (TerminalForms.OwnFrame(Plan.Terminal.Kind) || (_oneSite && !LeavesAtTheLink && CallsALambda));
+
+    private bool CallsALambda => LoadedStages.Any(IsDelegate);
 
     public IEnumerable<string> DistinctElementTexts =>
         Enumerable.Range(0, TerminalIndex + 1).Select(ElementText).DistinctBy(TypeText.RunTimeType);

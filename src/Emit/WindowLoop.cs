@@ -22,7 +22,7 @@ internal static class WindowLoop
         return
         [
             Cs.Var(Last, end),
-            Loop(Cs.Id(WindowBounds.Min), Limited(limit, more), [Read(shape, position), .. body]),
+            Loop(Cs.Id(WindowBounds.Min), Limited(limit, more), ReadOnce.Into(Read(shape, position), body)),
         ];
     }
 
@@ -39,7 +39,7 @@ internal static class WindowLoop
         var more = Limited(limit, Cs.Binary(CsOperator.AndAlso, inside, held));
         return
         [
-            Loop(Cs.Literal(0), more, [Read(shape, at), .. body]),
+            Loop(Cs.Literal(0), more, ReadOnce.Into(Read(shape, at), body)),
         ];
     }
 

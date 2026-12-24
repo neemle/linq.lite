@@ -158,7 +158,7 @@ public sealed class EmitterTests
     {
         var text = Render(EmitterPlans.Build("SS", TerminalKind.Count));
 
-        Assert.Contains("string value0 = select0(item);", text);
+        Assert.Contains("string value0 = select0(items[position]);", text);
         Assert.Contains("select1(value0);", text);
         Assert.DoesNotContain("value1", text);
     }
@@ -170,7 +170,7 @@ public sealed class EmitterTests
 
         var release = text.IndexOf("Volatile.Write(ref slot, chain);", StringComparison.Ordinal);
         Assert.True(release >= 0);
-        Assert.True(release < text.IndexOf("foreach", StringComparison.Ordinal));
+        Assert.True(release < text.IndexOf("for (", StringComparison.Ordinal));
     }
 
     [Fact]

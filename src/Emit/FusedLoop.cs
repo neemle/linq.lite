@@ -90,33 +90,43 @@ internal static class FusedLoop
         return
         [
             Cs.Var(Enumerator, Cs.Id(ChainShape.ItemsName).Member("GetEnumerator").Call()),
-            Cs.While(more, Cs.Body([read, .. body])),
+            Cs.While(more, Cs.Body(ReadOnce.Into(read, body))),
         ];
     }
 
+    // foreach copies the span and puts a try around the List<T> enumerator, where a returned element is one more local.
     private static CsStatement[] Walked(ChainShape shape, List<CsStatement> body) =>
         shape.ReadsByIndex ? ByIndex(shape, body)
-        : EndsInTheSelector(shape) ? ByEnumerator(shape, null, body)
-        : [Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];
-
-    // foreach puts a try around the List<T> enumerator, and then the runtime cannot jump into the result selector.
-    private static bool EndsInTheSelector(ChainShape shape) =>
-        shape.OwnFrame
-        && TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Selected
-        && shape.Plan.Root == RootKind.List
-        && !shape.IteratesSpan;
+        : shape.Plan.Root == RootKind.List && !shape.IteratesSpan ? ByEnumerator(shape, null, body)
+        : [Each(shape, Cs.Id(ChainShape.ItemsName).Member("Length"), body)];
 
     private static CsStatement[] ByIndex(ChainShape shape, List<CsStatement> body)
     {
-        var items = Cs.Id(ChainShape.ItemsName);
-        var position = Cs.Id(Position);
-        var read = Cs.Local(shape.Element(0), Item, NodeFactory.Index(items, position));
-        var more = Cs.Binary(CsOperator.LessThan, position, Cs.Id(Size));
-        var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
-        return
-        [
-            Cs.Var(Size, items.Member(shape.LengthMember)),
-            Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body])),
-        ];
+        var length = Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
+        return [Cs.Var(Size, length), Each(shape, Cs.Id(Size), body)];
     }
+
+    private static CsStatement Each(ChainShape shape, CsExpression end, List<CsStatement> body)
+    {
+        var position = Cs.Id(Position);
+        if (EndsAtTheFirst(body))
+        {
+            var held = Cs.Binary(CsOperator.GreaterThan, end, Cs.Literal(0));
+            return Cs.If(held, Cs.Body(ReadOnce.Into(Read(shape, Cs.Literal(0)), body)));
+        }
+
+        var more = Cs.Binary(CsOperator.LessThan, position, end);
+        var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
+        var walked = Cs.Body(ReadOnce.Into(Read(shape, position), body));
+        return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, walked);
+    }
+
+    private static CsStatement Read(ChainShape shape, CsExpression position) =>
+        Cs.Local(shape.Element(0), Item, NodeFactory.Index(Cs.Id(ChainShape.ItemsName), position));
+
+    private static bool EndsAtTheFirst(List<CsStatement> body) =>
+        body[^1].Kind == StatementKind.Return && !body.Any(GoesOn);
+
+    private static bool GoesOn(CsNode node) =>
+        node is CsStatement { Kind: StatementKind.Continue } || node.Children.Any(GoesOn);
 }

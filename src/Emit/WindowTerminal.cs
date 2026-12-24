@@ -52,14 +52,14 @@ internal static class WindowTerminal
             return use(Element(index)) is { } direct ? [direct] : [];
         }
 
-        var body = new List<CsStatement> { Cs.Var(FusedLoop.Item, Element(index)) };
+        var body = new List<CsStatement>();
         var value = FusedLoop.Between(shape, 0..shape.Stages, FusedLoop.Item, discardLast, body);
         if (use(Cs.Id(value)) is { } used)
         {
             body.Add(used);
         }
 
-        return [.. body];
+        return ReadOnce.Into(Cs.Var(FusedLoop.Item, Element(index)), body);
     }
 
     public static CsExpression Length(ChainShape shape) => Cs.Id(ChainShape.ItemsName)
@@ -130,7 +130,7 @@ internal static class WindowTerminal
 
         yield return shape.Emission == TerminalEmission.ElementAtIndexed
             ? OutOfRange()
-            : Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default()));
+            : Nothing.Answered(shape.Plan.Terminal);
     }
 
     private static IEnumerable<CsStatement> Listed(ChainShape shape, CsExpression index)

@@ -12,21 +12,16 @@ internal static class ListBuilderMembers
     private const string Segments = "segments";
     private const string Index = "i";
 
-    public static TypeBuilder<TypeBuilder<FileBuilder>> Create(
+    public static TypeBuilder<TypeBuilder<FileBuilder>> Constructor(
         TypeBuilder<TypeBuilder<FileBuilder>> type,
-        CsType item,
         CsType span)
     {
-        var self = Cs.Generic(ListBuilderNames.Builder, item);
-        var builder = Cs.Id("builder");
         var scratch = Cs.Id("scratch");
-        return type.Method(self, "Create").Public().Static()
-            .Parameter(span, "scratch", null, null)
+        return type.Constructor().Public()
+            .Parameter(span, "scratch")
             .Body(
-                Cs.Local(self, "builder", NodeFactory.Default()),
-                Cs.Statement(Cs.Assign(builder.Member(ListBuilderNames.First), scratch)),
-                Cs.Statement(Cs.Assign(builder.Member(ListBuilderNames.Current), scratch)),
-                Cs.Return(builder))
+                Cs.Statement(Cs.Assign(ListBuilderNames.This(ListBuilderNames.First), scratch)),
+                Cs.Statement(Cs.Assign(ListBuilderNames.This(ListBuilderNames.Current), scratch)))
             .End();
     }
 
@@ -41,7 +36,7 @@ internal static class ListBuilderMembers
                 Cs.Binary(CsOperator.Add, used, Cs.Literal(1)))),
             Cs.Return());
         return type.Method(Cs.Type("void"), "Add").Public().Attribute(ListBuilderNames.Inlining("AggressiveInlining"))
-            .Parameter(item, Item, null, null)
+            .Parameter(item, Item, "ref", null)
             .Body(
                 Cs.Var("current", ListBuilderNames.This(ListBuilderNames.Current)),
                 Cs.Var("used", ListBuilderNames.This(ListBuilderNames.Used)),

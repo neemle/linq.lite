@@ -179,7 +179,7 @@ internal static class TerminalBuilder
     private static bool Walks(ChainShape shape) =>
         shape.Plan.Root != RootKind.List
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
-        && !(shape.IsWindow && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
+        && !(shape.Cut == 0 && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
 
     private static TypeBuilder<FileBuilder> StaticBody(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
