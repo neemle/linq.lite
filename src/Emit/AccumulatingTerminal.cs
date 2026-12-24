@@ -6,20 +6,29 @@ namespace LinqLite.Emit;
 
 internal static class AccumulatingTerminal
 {
-    public static IEnumerable<CsStatement> Statements(ChainShape shape)
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
         var accumulator = Cs.Id(shape.Accumulator);
         yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(0));
-        var body = new List<CsStatement>();
-        var current = FusedLoop.Stages(shape, shape.Plan.Terminal.Kind == TerminalKind.Count, body);
-        var addend = shape.Plan.Terminal.Kind == TerminalKind.Count ? Cs.Literal(1) : Cs.Id(current);
-        body.Add(Cs.Statement(Cs.Assign(accumulator,
-            NodeFactory.Checked(Cs.Binary(CsOperator.Add, accumulator, addend)))));
-        foreach (var statement in FusedLoop.Over(shape, body))
+        var walked = SegmentWalk.Over(shape, shape.Stages, Counts(shape), current => [Added(shape, current)]);
+        foreach (var statement in walked)
         {
             yield return statement;
         }
 
-        yield return Cs.Return(accumulator);
+        foreach (var statement in exit.Answer(accumulator))
+        {
+            yield return statement;
+        }
     }
+
+    private static CsStatement Added(ChainShape shape, string current)
+    {
+        var accumulator = Cs.Id(shape.Accumulator);
+        var addend = Counts(shape) ? Cs.Literal(1) : Cs.Id(current);
+        return Cs.Statement(Cs.Assign(accumulator,
+            NodeFactory.Checked(Cs.Binary(CsOperator.Add, accumulator, addend))));
+    }
+
+    private static bool Counts(ChainShape shape) => shape.Plan.Terminal.Kind == TerminalKind.Count;
 }

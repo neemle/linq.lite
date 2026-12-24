@@ -9,17 +9,29 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
 
     public static LinqCall? Bind(IMethodSymbol? method)
     {
-        if (method is null || method.ReducedFrom is null || !IsEnumerable(method.ContainingType))
+        if (method is null || method.ReducedFrom is null)
+        {
+            return null;
+        }
+
+        var immutable = IsImmutable(method.ContainingType);
+        if (!immutable && !IsEnumerable(method.ContainingType))
         {
             return null;
         }
 
         var op = AsOperator(method);
-        var terminal = AsTerminal(method);
+        var terminal = immutable ? null : AsTerminal(method);
         return op is null && terminal is null ? null : new LinqCall(method, op, terminal);
     }
 
     internal static bool IsEnumerable(INamedTypeSymbol type) =>
+        IsNamedEnumerable(type) && type.ContainingAssembly.Name == "System.Linq";
+
+    internal static bool IsImmutable(INamedTypeSymbol type) =>
+        type is { Name: "ImmutableArrayExtensions", ContainingAssembly.Name: "System.Collections.Immutable" };
+
+    internal static bool IsNamedEnumerable(INamedTypeSymbol type) =>
         type is
         {
             Name: "Enumerable",
@@ -28,8 +40,7 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
                 Name: "Linq",
                 ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
             }
-        }
-        && type.ContainingAssembly.Name == "System.Linq";
+        };
 
     private static OperatorKind? AsOperator(IMethodSymbol method) =>
         method.Parameters.Length != 1
@@ -38,6 +49,7 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
             {
                 (ArgumentKind.Count, "Skip", 1) => OperatorKind.Skip,
                 (ArgumentKind.Count, "Take", 1) => OperatorKind.Take,
+                (ArgumentKind.Range, "Take", 1) => OperatorKind.TakeRange,
                 (ArgumentKind.Item, "Append", 1) => OperatorKind.Append,
                 (ArgumentKind.Item, "Prepend", 1) => OperatorKind.Prepend,
                 (ArgumentKind.Sequence, "Concat", 1) => OperatorKind.Concat,
@@ -51,24 +63,46 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
         ITypeParameterSymbol => ArgumentKind.Item,
         INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Collections_Generic_IEnumerable_T } =>
             ArgumentKind.Sequence,
+        INamedTypeSymbol { Name: "Range", TypeArguments.Length: 0 } type when IsSystem(type) => ArgumentKind.Range,
         _ => ArgumentKind.Delegate,
     };
 
     private static OperatorKind? AsDelegateOperator(IMethodSymbol method)
     {
-        if (!IsFunction(method.Parameters[0].Type))
+        if (method.Parameters[0].Type is not INamedTypeSymbol { Name: "Func" } function || !IsSystem(function))
         {
             return null;
         }
 
-        var function = (INamedTypeSymbol)method.Parameters[0].Type;
-        return (method.Name, method.TypeArguments.Length) switch
+        return function.TypeArguments.Length switch
         {
-            ("Where", 1) when function.TypeArguments[1].SpecialType == SpecialType.System_Boolean => OperatorKind.Where,
-            ("Select", 2) => OperatorKind.Select,
+            2 => AsElementOperator(method, function),
+            3 when TakesAnIndex(function) => AsIndexOperator(method, function),
             _ => null,
         };
     }
+
+    private static bool TakesAnIndex(INamedTypeSymbol function) =>
+        function.TypeArguments[1].SpecialType == SpecialType.System_Int32;
+
+    private static OperatorKind? AsElementOperator(IMethodSymbol method, INamedTypeSymbol function) =>
+        (method.Name, method.TypeArguments.Length) switch
+        {
+            ("Where", 1) when ReturnsBool(function) => OperatorKind.Where,
+            ("Select", 2) => OperatorKind.Select,
+            _ => null,
+        };
+
+    private static OperatorKind? AsIndexOperator(IMethodSymbol method, INamedTypeSymbol function) =>
+        (method.Name, method.TypeArguments.Length) switch
+        {
+            ("Where", 1) when ReturnsBool(function) => OperatorKind.WhereIndexed,
+            ("Select", 2) => OperatorKind.SelectIndexed,
+            _ => null,
+        };
+
+    private static bool ReturnsBool(INamedTypeSymbol function) =>
+        function.TypeArguments[function.TypeArguments.Length - 1].SpecialType == SpecialType.System_Boolean;
 
     private static TerminalKind? AsTerminal(IMethodSymbol method) => method.Parameters.Length switch
     {

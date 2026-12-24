@@ -1,4 +1,5 @@
 using LinqLite.Emit;
+using LinqLite.Oracle;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -28,30 +29,13 @@ public sealed class ListWalkTests
             from kind in kinds
             let fold = UnitTable.Fold(RootKind.List, ListWalkPrograms.Operators(chain), kind)
             where fold.Accepted
-            select (fold.State!.Kind, kind);
+            select (fold.State!.Row, kind);
         var answered =
-            from state in Reachable(UnitTable.ListRoot)
+            from state in StatePaths.From(UnitTable.ListRoot).Keys
             from kind in kinds
             where state.Answer(kind) is not null
-            select (state.Kind, kind);
+            select (state.Row, kind);
 
-        Assert.Equal(answered.Order(), reached.Distinct().Order());
-    }
-
-    private static List<UnitState> Reachable(UnitState root)
-    {
-        var states = new List<UnitState> { root };
-        for (var index = 0; index < states.Count; index++)
-        {
-            foreach (var op in Enum.GetValues<OperatorKind>())
-            {
-                if (states[index].Next(op) is { } next && !states.Contains(next))
-                {
-                    states.Add(next);
-                }
-            }
-        }
-
-        return states;
+        Assert.Equal(answered.Distinct().Order(), reached.Distinct().Order());
     }
 }

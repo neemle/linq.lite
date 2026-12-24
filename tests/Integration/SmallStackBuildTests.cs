@@ -14,6 +14,10 @@ public sealed class SmallStackBuildTests
         "Console.WriteLine(data" + Repeat(".Where(x => x > 0).Select(x => x + 1)", ChainLinks / 2) + ".Count());");
 
     [Fact]
+    public void LongCountArgumentChainBuildsWhereTheCompilerAloneBuildsIt() => AssertBuilds(
+        "Console.WriteLine(data" + Repeat(".Skip(0).Take(3)", ChainLinks / 2) + ".Count());");
+
+    [Fact]
     public void ShortChainBesideDeepCodeBuildsWhereTheCompilerAloneBuildsIt() => AssertBuilds(
         "var seen = data" + Repeat(".Distinct()", NeighbourDepth) + ";\n"
         + "Console.WriteLine(data.Where(x => x > 0).Count() + seen.Count());");

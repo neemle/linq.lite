@@ -1,0 +1,275 @@
+using LinqLite.Emit;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+// The classes the size-optimised System.Linq builds for a chain, and the bodies the generated code has for them.
+public sealed class SizeOptFormTests
+{
+    // W is a Where, v a Select to int, s a Select to string; the cut is the first link the answer of Last defers.
+    [Theory]
+    [InlineData("W", "SizeOptIListWhereIterator", 1)]
+    [InlineData("WW", "SizeOptIListWhereIterator", 2)]
+    [InlineData("v", "SizeOptIListSelectIterator", 1)]
+    [InlineData("s", "SizeOptIListSelectIterator", 1)]
+    [InlineData("Wv", "IEnumerableSelectIterator", 1)]
+    [InlineData("Ws", "IEnumerableSelectIterator", 1)]
+    [InlineData("Wss", "IEnumerableSelectIterator", 1)]
+    [InlineData("Wsv", "IEnumerableSelectIterator", 2)]
+    [InlineData("vv", "IEnumerableSelectIterator", 1)]
+    [InlineData("vs", "IEnumerableSelectIterator", 1)]
+    [InlineData("vss", "IEnumerableSelectIterator", 1)]
+    [InlineData("vsv", "IEnumerableSelectIterator", 2)]
+    [InlineData("vW", "IEnumerableWhereIterator", 2)]
+    [InlineData("vWs", "IEnumerableWhereSelectIterator", 2)]
+    [InlineData("vWss", "IEnumerableWhereSelectIterator", 2)]
+    [InlineData("vWv", "IEnumerableSelectIterator", 2)]
+    [InlineData("vWvs", "IEnumerableSelectIterator", 2)]
+    [InlineData("vWsW", "IEnumerableWhereIterator", 4)]
+    public void AChainBuildsTheClassAndDefersTheSelectorsTheCompactLibraryDoes(string chain, string built, int cut)
+    {
+        var plan = Plan(chain, TerminalKind.Last);
+
+        var form = Assert.Single(new SizeOptGrowth(plan).Grown()!.Forms);
+
+        Assert.Equal(built, form.Built.ReferenceClass);
+        Assert.Equal(cut, form.Cut);
+        Assert.Empty(form.Groups);
+    }
+
+    // K is a Skip, T a Take. A window is cut by the root's index, a count by what passes the links before it.
+    [Theory]
+    [InlineData("KT", "IListSkipTakeIterator", "window 0,1")]
+    [InlineData("vT", "IListSkipTakeSelectIterator", "window 1")]
+    [InlineData("KvT", "IListSkipTakeSelectIterator", "window 0,2")]
+    [InlineData("KsT", "IListSkipTakeSelectIterator", "window 0,2")]
+    [InlineData("KvvT", "IEnumerableSkipTakeIterator", "window 0;count 3")]
+    [InlineData("KssT", "IListSkipTakeSelectIterator", "window 0,3")]
+    [InlineData("ssT", "IEnumerableSkipTakeIterator", "count 2")]
+    [InlineData("WTT", "IEnumerableSkipTakeIterator", "count 1,2")]
+    [InlineData("WTvT", "IEnumerableSkipTakeIterator", "count 1;count 3")]
+    [InlineData("WTvW", "IEnumerableWhereIterator", "count 1")]
+    public void ACountIsPartOfTheObjectTheCompactLibraryBoundsWithIt(string chain, string built, string groups)
+    {
+        var form = Assert.Single(new SizeOptGrowth(Plan(chain, TerminalKind.Count)).Grown()!.Forms);
+
+        Assert.Equal(built, form.Built.ReferenceClass);
+        Assert.Equal(groups, string.Join(";", form.Groups.Select(
+            group => (group.Window ? "window " : "count ") + string.Join(",", group.Links))));
+    }
+
+    // A Skip of nothing hands its source on, and only Last, ElementAt and a list that changes can tell.
+    [Theory]
+    [InlineData("WK", TerminalKind.Sum, RootKind.List, 1)]
+    [InlineData("vK", TerminalKind.Sum, RootKind.Array, 1)]
+    [InlineData("vK", TerminalKind.Sum, RootKind.List, 2)]
+    [InlineData("vK", TerminalKind.Last, RootKind.Array, 2)]
+    [InlineData("vsK", TerminalKind.Last, RootKind.Array, 2)]
+    [InlineData("vsK", TerminalKind.ElementAt, RootKind.Array, 1)]
+    [InlineData("vKsK", TerminalKind.Sum, RootKind.Array, 2)]
+    public void ASkipThatMaySkipNothingAsksOnlyWhereTheAnswerDiffers(
+        string chain,
+        TerminalKind terminal,
+        RootKind root,
+        int forms)
+    {
+        Assert.Equal(forms, new SizeOptGrowth(Plan(chain, terminal) with { Root = root }).Grown()!.Forms.Count());
+    }
+
+    [Fact]
+    public void ASkipBoundedByATakeBeforeASelectIsTestedByTheTerminalWhileTheSwitchIsOn()
+    {
+        var text = Emitter.Emit(Plan("WTvK", TerminalKind.Count)).Render();
+
+        Assert.Contains("!Mode.IsSizeOptimized", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("!Mode.IsSizeOptimized", Emitter.Emit(Plan("WTKv", TerminalKind.Count)).Render(),
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("u", 1)]
+    [InlineData("uu", 1)]
+    [InlineData("uuu", 2)]
+    [InlineData("uuuu", 3)]
+    [InlineData("Wu", 1)]
+    [InlineData("Wuu", 2)]
+    [InlineData("uuW", 1)]
+    [InlineData("uuuv", 1)]
+    [InlineData("uuuuu", 4)]
+    [InlineData("uuuuuuuu", 7)]
+    public void OnlyASelectThatMayBeCombinedAsksForTheKindOfItsResult(string chain, int starts)
+    {
+        var plan = Plan(chain, TerminalKind.ElementAt);
+        var tree = new SizeOptGrowth(plan).Grown()!;
+
+        Assert.Equal(starts, 1 + Assert.Single(tree.Forms).Undecided.Count);
+        Assert.Equal(starts > 1, tree.AsksForTypes(plan));
+        var collected = Plan(chain, TerminalKind.ToArray);
+        Assert.False(new SizeOptGrowth(collected).Grown()!.AsksForTypes(collected));
+    }
+
+    [Theory]
+    [InlineData("uuuuuu", TerminalKind.Last)]
+    [InlineData("uuuuuuuu", TerminalKind.LastOrDefault)]
+    [InlineData("Wuuuuu", TerminalKind.ElementAt)]
+    [InlineData("Wuuuuuuuu", TerminalKind.ElementAtOrDefault)]
+    public void ALongRunOfOpenSelectsHasOneSecondBodyAndNeverCallsSystemLinq(string chain, TerminalKind terminal)
+    {
+        var text = Emitter.Emit(Plan(chain, terminal)).Render();
+
+        var body = Assert.Single(Named(text, terminal.ToString() + chain.Length + "Compact")).Body!;
+        Assert.Single(body.DescendantNodes().OfType<ForEachStatementSyntax>());
+        Assert.Contains("Mode.IsValue<", body.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("global::System.Linq.Enumerable", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(6, true)]
+    [InlineData(7, false)]
+    public void OnlyRunsOfSkipsBetweenSelectsMakeAChainTooLargeForASecondBody(int runs, bool grown)
+    {
+        var plan = Plan(string.Concat(Enumerable.Repeat("vK", runs)), TerminalKind.ElementAt);
+
+        Assert.Equal(grown, new SizeOptGrowth(plan).Grown() is not null);
+    }
+
+    [Theory]
+    [InlineData("int", true)]
+    [InlineData("int?", true)]
+    [InlineData("(int, string)", true)]
+    [InlineData("(int, string)[]", false)]
+    [InlineData("string", false)]
+    [InlineData("string?", false)]
+    [InlineData("int[]", false)]
+    [InlineData("int?[]?", false)]
+    [InlineData("object", false)]
+    [InlineData("global::Point", null)]
+    [InlineData("T", null)]
+    [InlineData("T?", null)]
+    public void TheTextOfATypeTellsAValueTypeWhereItCan(string text, bool? known)
+    {
+        Assert.Equal(known, ValueTypes.Known(text));
+    }
+
+    [Theory]
+    [InlineData("W", TerminalKind.Count)]
+    [InlineData("W", TerminalKind.ToArray)]
+    [InlineData("Wv", TerminalKind.Sum)]
+    [InlineData("v", TerminalKind.Max)]
+    [InlineData("vW", TerminalKind.First)]
+    [InlineData("vWs", TerminalKind.Last)]
+    [InlineData("Ws", TerminalKind.Contains)]
+    [InlineData("Ws", TerminalKind.ElementAt)]
+    public void AnArrayChainThatReadsAlikeInBothModesHasOneBodyAndDoesNotReadTheSwitch(
+        string chain,
+        TerminalKind terminal)
+    {
+        var text = Emitter.Emit(Plan(chain, terminal)).Render();
+
+        Assert.DoesNotContain("IsSizeOptimized", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("W", TerminalKind.Last)]
+    [InlineData("W", TerminalKind.ToList)]
+    [InlineData("v", TerminalKind.Any)]
+    [InlineData("v", TerminalKind.Last)]
+    [InlineData("v", TerminalKind.ElementAt)]
+    [InlineData("v", TerminalKind.ToArray)]
+    public void AnArrayChainThatReadsOtherwiseHasASecondBodyAndNeverCallsSystemLinq(string chain, TerminalKind terminal)
+    {
+        var text = Emitter.Emit(Plan(chain, terminal)).Render();
+
+        Assert.Single(Named(text, terminal + "1Compact"));
+        Assert.DoesNotContain("global::System.Linq.Enumerable", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(TerminalKind.Sum, false)]
+    [InlineData(TerminalKind.CountPredicate, false)]
+    [InlineData(TerminalKind.Count, true)]
+    [InlineData(TerminalKind.ToList, true)]
+    [InlineData(TerminalKind.First, true)]
+    public void AListChainLeavesASubclassToSystemLinqAndHasASecondBodyWhereItReadTheStorage(
+        TerminalKind terminal,
+        bool second)
+    {
+        var text = Emitter.Emit(Plan("W", terminal) with { Root = RootKind.List }).Render();
+
+        Assert.Equal(second ? 1 : 0, Named(text, terminal + "1Compact").Count());
+        Assert.Contains("return global::System.Linq.Enumerable.Where<", text, StringComparison.Ordinal);
+        Assert.Contains(
+            "return global::System.Linq.Enumerable." + TerminalForms.Method(terminal), text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("A", RootKind.Array, TerminalKind.Sum)]
+    [InlineData("P", RootKind.List, TerminalKind.Count)]
+    [InlineData("A", RootKind.List, TerminalKind.ToList)]
+    public void AnAppendOrAPrependHasOneBodyAndDoesNotReadTheSwitch(string chain, RootKind root, TerminalKind terminal)
+    {
+        var text = Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render();
+
+        Assert.DoesNotContain("IsSizeOptimized", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("HashSet", RootKind.Collection, TerminalKind.Count)]
+    [InlineData("HashSet", RootKind.Collection, TerminalKind.First)]
+    [InlineData("IList", RootKind.Listed, TerminalKind.ToList)]
+    public void AChainOverAnyOtherCollectionIsSystemLinqsOwnCallWhileTheSwitchIsOn(
+        string type,
+        RootKind root,
+        TerminalKind terminal)
+    {
+        var held = new CollectionRoot(
+            "global::System.Collections.Generic." + type + "<" + CollectionRoot.ElementMark + ">",
+            string.Empty,
+            root == RootKind.Listed ? CollectionWalk.Interface : CollectionWalk.Enumerator,
+            "Count",
+            root == RootKind.Listed,
+            true);
+
+        var text = Emitter.Emit(Plan("W", terminal) with { Root = root, Collection = held }).Render();
+
+        Assert.Empty(Named(text, terminal + "1Compact"));
+        Assert.Contains("Mode.IsSizeOptimized", text, StringComparison.Ordinal);
+        Assert.Contains("return global::System.Linq.Enumerable.Where<", text, StringComparison.Ordinal);
+        Assert.Contains(
+            "return global::System.Linq.Enumerable." + TerminalForms.Method(terminal), text, StringComparison.Ordinal);
+    }
+
+    private static IEnumerable<MethodDeclarationSyntax> Named(string text, string name) =>
+        CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot().DescendantNodes()
+            .OfType<MethodDeclarationSyntax>().Where(method => method.Identifier.Text == name);
+
+    private static ChainPlan Plan(string chain, TerminalKind terminal)
+    {
+        var stages = new List<Stage>();
+        var element = "int";
+        foreach (var letter in chain)
+        {
+            if (letter is 'K' or 'T')
+            {
+                var count = letter == 'K' ? OperatorKind.Skip : OperatorKind.Take;
+                stages.Add(new Stage(count, ArgumentKind.Count, "int", element, EmitterPlans.At(stages.Count)));
+                continue;
+            }
+
+            var result = letter switch { 'v' => "int", 's' => "string", 'u' => "global::Unknown", _ => element };
+            var op = letter == 'W' ? OperatorKind.Where : OperatorKind.Select;
+            var function = "global::System.Func<" + element + ", " + (letter == 'W' ? "bool" : result) + ">";
+            stages.Add(new Stage(op, ArgumentKind.Delegate, function, result, EmitterPlans.At(stages.Count)));
+            element = result;
+        }
+
+        var closed = EmitterPlans.Build("W", terminal, element).Terminal;
+        return new ChainPlan(
+            RootKind.Array, "int", [.. stages], closed with { Location = EmitterPlans.At(stages.Count) }, []);
+    }
+}

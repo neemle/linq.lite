@@ -1,0 +1,287 @@
+namespace LinqLite.Integration.Tests;
+
+// A consumer that runs each chain twice, as the fluent chain the generator takes and as static calls it does not, over
+// every source and mishap, and prints the runs whose result, exception or lambda trace differ.
+internal static class SizeOptPrograms
+{
+    public const string Switched = "size-optimised True";
+
+    // W is a Where, v a Select to int, s a Select to string, K a Skip, T a Take.
+    public static readonly string[] Pairs =
+        ["W", "v", "s", "WW", "Wv", "Ws", "vW", "vv", "vs", "sW", "sv", "ss"];
+
+    // The third link of a chain decides which selectors Last and ElementAt defer.
+    public static readonly string[] Deferring = ["vss", "vsv", "vsW", "vWs", "vWv", "Wss", "Wsv", "WWs"];
+
+    public static readonly string[] Deferred =
+        ["Last()", "LastOrDefault()", "ElementAt(n)", "ElementAtOrDefault(n)", "Count()", "First()"];
+
+    // What stands before and behind a Skip or a Take: each class it can read, and each link that can follow it.
+    private static readonly string[] Before = ["", "W", "v", "s", "Ws", "vs", "vW", "vWs", "K", "T"];
+
+    private static readonly string[] Behind = ["", "W", "v", "s", "K", "T"];
+
+    // Every run of Skips here may be idle by itself.
+    private static readonly string[] Interleaved = ["vKvKvK", "sKsKsK"];
+
+    private static readonly string[] Turning =
+    [
+        "Count()", "First()", "Any()", "ToArray()", "ToList()", "Contains(@v)", "FirstOrDefault()", "Single()",
+        "Count(@p)", "Last(@p)", "Aggregate(0L, @g)",
+    ];
+
+    private static readonly string[] OfInt = ["Sum()", "Min()", "Max()"];
+
+    // A is an Append, P a Prepend; a Concat takes c an array, e an empty array, l a list, o a List<T> subclass.
+    private static readonly Dictionary<char, string> Wrappers = new()
+    {
+        ['A'] = "Append(Note.Of(\"A\", 9))",
+        ['P'] = "Prepend(Note.Of(\"P\", 9))",
+        ['c'] = "Concat(new[] { 7, 8 })",
+        ['e'] = "Concat(new int[0])",
+        ['l'] = "Concat(new List<int> { 7, 8 })",
+        ['o'] = "Concat(Note.Subclass())",
+    };
+
+    private static readonly string[] Wrapped = ["Count()", "Sum()", "ToList()"];
+
+    private static readonly string[] Whole =
+    [
+        "Count()", "Any()", "First()", "FirstOrDefault()", "Last()", "LastOrDefault()", "Single()", "SingleOrDefault()",
+        "ElementAt(n)", "ElementAtOrDefault(n)", "Contains(@v)", "ToArray()", "ToList()", "Count(@p)", "Any(@p)",
+        "All(@p)", "First(@p)", "FirstOrDefault(@p)", "Last(@p)", "LastOrDefault(@p)", "Single(@p)",
+        "SingleOrDefault(@p)", "Aggregate(@f)", "Aggregate(0L, @g)", "Aggregate(0L, @g, sum => sum + 1)",
+    ];
+
+    private const string Support = """
+        using System;
+        using System.Collections;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        Console.WriteLine("size-optimised " + (AppContext.TryGetSwitch(
+            "System.Linq.Enumerable.IsSizeOptimized", out var on) && on));
+        Chains.Run();
+        Console.WriteLine("runs " + (Note.Runs > 0) + ", differences " + Note.Differences);
+
+        static class Note
+        {
+            private static readonly List<string> Trace = [];
+            private static int calls;
+            private static int raiseAt;
+            private static int changeAt;
+            private static Action? change;
+
+            public static int Runs;
+            public static int Differences;
+
+            public static T Of<T>(string name, T value)
+            {
+                Trace.Add(name + "(" + value + ")");
+                calls++;
+                if (calls == raiseAt) throw new FormatException();
+                if (calls == changeAt) change?.Invoke();
+                return value;
+            }
+
+            public static void OverArray(string id, int count, Func<int[], int, int, int, object?> fluent,
+                Func<int[], int, int, int, object?> written)
+            {
+                foreach (var length in new[] { 0, 1, 5 })
+                    foreach (var raise in new[] { 0, 1, 2, 5 })
+                        foreach (var (n, k, t) in Numbers(count))
+                        {
+                            Compare(id + " array " + length, raise, 0, (n, k, t),
+                                () => fluent(Items(length), n, k, t), () => written(Items(length), n, k, t));
+                        }
+            }
+
+            public static void OverList(string id, int count, Func<List<int>, int, int, int, object?> fluent,
+                Func<List<int>, int, int, int, object?> written)
+            {
+                foreach (var source in new[] { "empty", "one", "five", "grown", "cut", "subclass" })
+                    foreach (var (raise, changed) in new[] { (0, 0), (2, 0), (0, 1), (0, 2), (0, 4) })
+                        foreach (var (n, k, t) in Numbers(count))
+                        {
+                            Compare(id + " list " + source, raise, changed, (n, k, t),
+                                () => fluent(Listed(source), n, k, t), () => written(Listed(source), n, k, t));
+                        }
+            }
+
+            public static List<int> Subclass() => new Odd();
+
+            private static (int, int, int)[] Numbers(int count) => count == 0
+                ? [(0, 0, 0), (2, 0, 0), (9, 0, 0), (-1, 0, 0)]
+                : [(0, 1, 3), (1, 0, 2), (0, 2, 1), (1, -1, 9), (0, 7, 0), (2, 1, int.MaxValue), (0, int.MaxValue, 2)];
+
+            private static int[] Items(int length) => [.. Enumerable.Range(1, length)];
+
+            private static List<int> Listed(string source)
+            {
+                List<int> list = source switch
+                {
+                    "empty" => [],
+                    "one" => [1],
+                    "subclass" => new Odd(),
+                    _ => [1, 2, 3, 4, 5],
+                };
+                change = source switch
+                {
+                    "grown" => () => list.Add(9),
+                    "cut" => () => list.RemoveAt(0),
+                    _ => null,
+                };
+                return list;
+            }
+
+            private static void Compare(string id, int raise, int changed, (int, int, int) numbers,
+                Func<object?> fluent, Func<object?> written)
+            {
+                var (one, other) = (Once(raise, changed, fluent), Once(raise, changed, written));
+                Runs++;
+                if (one == other) return;
+                if (++Differences <= 40)
+                {
+                    Console.WriteLine(id + " raise " + raise + " change " + changed + " " + numbers
+                        + "\n  generated " + one + "\n  library   " + other);
+                }
+            }
+
+            private static string Once(int raise, int changed, Func<object?> chain)
+            {
+                (calls, raiseAt, changeAt) = (0, raise, changed);
+                Trace.Clear();
+                string result;
+                try { result = Text(chain()); }
+                catch (Exception raised)
+                {
+                    result = raised.GetType().Name + " " + (raised as ArgumentException)?.ParamName;
+                }
+
+                return result + " after " + string.Join(" ", Trace);
+            }
+
+            private static string Text(object? value) => value is IEnumerable items and not string
+                ? value.GetType().Name + " " + string.Join(",", items.Cast<object?>())
+                : value?.ToString() ?? "null";
+
+            private sealed class Odd : List<int>, IEnumerable<int>, IList<int>
+            {
+                public Odd() : base([1, 2, 3]) { }
+
+                IEnumerator<int> IEnumerable<int>.GetEnumerator()
+                {
+                    yield return 10;
+                    yield return 20;
+                }
+
+                int IList<int>.this[int index] { get => base[index] * 100; set => base[index] = value; }
+            }
+        }
+        """;
+
+    // The covering rows: every terminal behind each pair of links, the deferring ones behind the longer chains.
+    public static string Closed() => Source(
+    [
+        .. Pairs.SelectMany(chain => Ends(chain).Select(end => (chain, end))),
+        .. Deferring.SelectMany(chain => Deferred.Select(end => (chain, end))),
+    ]);
+
+    // Every head has Last and ElementAt, which tell the forms apart, and two more terminals in turn.
+    public static string Counted()
+    {
+        var heads =
+            from before in Before
+            from count in new[] { "K", "T" }
+            from behind in Behind
+            select before + count + behind;
+        var turned = heads.SelectMany((chain, at) => new[]
+        {
+            (chain, "Last()"), (chain, "ElementAt(n)"), (chain, Turning[2 * at % Turning.Length]),
+            (chain, Turning[((2 * at) + 1) % Turning.Length]),
+        });
+        return Source([.. turned, .. Interleaved.SelectMany(chain => Deferred.Select(end => (chain, end)))]);
+    }
+
+    // The item of an Append or a Prepend is a noted call, which may change the list before the link reads it.
+    public static string Wrapping() =>
+        Source([.. Wrappers.Keys.SelectMany(letter => Wrapped.Select(end => (letter.ToString(), end)))]);
+
+    public static IEnumerable<string> Ends(string chain) =>
+        IsNumber(chain, chain.Length) ? Whole.Concat(OfInt) : Whole;
+
+    public static string Source(IReadOnlyList<(string Chain, string End)> rows)
+    {
+        var calls = new List<string>();
+        var methods = new List<string>();
+        foreach (var (root, type) in new[] { ("OverArray", "int[]"), ("OverList", "List<int>") })
+        {
+            foreach (var (chain, end) in rows)
+            {
+                var name = "C" + calls.Count;
+                var parameters = "(" + type + " source, int n, int k, int t) => ";
+                var counted = chain.Count(letter => letter is 'K' or 'T');
+                calls.Add("        Note." + root + "(\"" + chain + "." + end.Split('(')[0] + "\", " + counted + ", "
+                    + name + "_fluent, " + name + "_static);");
+                methods.Add("    private static object? " + name + "_fluent" + parameters + Fluent(chain, end) + ";");
+                methods.Add("    private static object? " + name + "_static" + parameters + Static(chain, end) + ";");
+            }
+        }
+
+        return Support + "\n\nstatic class Chains\n{\n    public static void Run()\n    {\n"
+            + string.Join("\n", calls) + "\n    }\n\n" + string.Join("\n\n", methods) + "\n}\n";
+    }
+
+    // The call of a link or a terminal, as a member of the source or as a static call over it.
+    public static string Called(string source, string call)
+    {
+        var open = call.IndexOf('(');
+        var rest = call[(open + 1)..];
+        return "Enumerable." + call[..open] + "(" + source + (rest == ")" ? string.Empty : ", ") + rest;
+    }
+
+    private static string Fluent(string chain, string end) =>
+        "source" + string.Concat(chain.Select((letter, at) => "." + Link(letter, chain, at))) + "." + End(chain, end);
+
+    private static string Static(string chain, string end)
+    {
+        var made = "source";
+        for (var at = 0; at < chain.Length; at++)
+        {
+            made = Called(made, Link(chain[at], chain, at));
+        }
+
+        return Called(made, End(chain, end));
+    }
+
+    private static string Link(char letter, string chain, int at)
+    {
+        var number = IsNumber(chain, at);
+        var seen = "Note.Of(\"" + letter + at + "\", x)";
+        return letter switch
+        {
+            'W' => "Where(x => " + seen + (number ? " % 4 != 0)" : ".Length != 4)"),
+            'v' => "Select(x => " + seen + (number ? " + 1)" : ".Length)"),
+            's' => "Select(x => " + seen + " + \"-\")",
+            'K' => "Skip(k)",
+            'T' => "Take(t)",
+            _ => Wrappers[letter],
+        };
+    }
+
+    private static string End(string chain, string end)
+    {
+        var number = IsNumber(chain, chain.Length);
+        return end
+            .Replace("@v", number ? "3" : "\"3-\"")
+            .Replace("@p", "x => Note.Of(\"p\", x)" + (number ? " % 2 == 1" : ".Length == 2"))
+            .Replace("@f", "(sum, x) => sum + Note.Of(\"f\", x)")
+            .Replace("@g", "(sum, x) => sum + Note.Of(\"g\", x)" + (number ? string.Empty : ".Length"));
+    }
+
+    private static bool IsNumber(string chain, int at)
+    {
+        var last = chain[..at].LastIndexOfAny(['v', 's']);
+        return last < 0 || chain[last] == 'v';
+    }
+}

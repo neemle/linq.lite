@@ -64,6 +64,12 @@ internal static class ListWalkPrograms
                 return (TOut)(object)(value + 10);
             }
 
+            public static List<int> O(int lambda)
+            {
+                Enter(lambda, 7);
+                return (List<int>)list;
+            }
+
             public static T F<T, TIn>(int lambda, T total, TIn x)
             {
                 var value = (int)(object)x!;
@@ -139,19 +145,70 @@ internal static class ListWalkPrograms
         }
         """;
 
-    public static IEnumerable<string> Chains() =>
-        from length in Enumerable.Range(1, LongestChain)
-        from bits in Enumerable.Range(0, 1 << length)
-        select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? 'W' : 'S'));
+    // Windows of Skip (K) and Take (T): their terminal lambdas change the list under the window's own walk.
+    // The same around a Select (S), where the selector changes it too; Z is Skip(0) and N is Skip(-1), which over a
+    // list select leave that select and its enumerator with the version check.
+    private static readonly string[] Windows =
+    [
+        "K", "T", "KK", "KT", "TK", "TT",
+        "SK", "ST", "KS", "TS", "SKK", "STK", "SSKT", "SKSK",
+        "SZ", "SN", "SZZ", "SZS", "SSNZ", "SZK", "ZS",
 
-    public static OperatorKind[] Operators(string chain) =>
-        [.. chain.Select(link => link == 'W' ? OperatorKind.Where : OperatorKind.Select)];
+        // Where (W) over a window walks the window; after a dead Skip over a list select it is the list where.
+        "KW", "TW", "KTW", "KWS", "KWW", "KSW", "KWSW", "KWSWS", "SKW", "STWS", "SKWSW", "SZW", "SNW", "SZWS",
+        "SNWSW",
+
+        // Skip and Take over a where and a where-select walk the list through the source class of their answer.
+        "WK", "WT", "WKK", "WKT", "WTK", "WSK", "WST", "WZ", "WN", "WZZ", "WSZ", "WZW", "WSNW",
+        "WKW", "WTW", "WKWS", "WSKWS",
+        "SWK", "SWT", "SWSK", "SWST", "KWK", "KWT", "KWSK", "KWST", "SKWK", "SKWT", "WKWK", "WKWT",
+        "SZWK", "SZWT", "SNWSK", "WZWK", "WKWZ", "WTWKW",
+
+        "WKS", "WTS", "WSKS", "WKSK", "WKST", "WKSZ", "WZSK", "WKSW", "WKSWK", "WKSWS", "SWKS", "KWKS", "SZWKS",
+    ];
+
+    // One Append (A), Prepend (P) or Concat (C) over the list. Its item or operand is taken at the link, after the
+    // source is read, and changes the list there as a lambda does. Only the terminals with a unit are intercepted,
+    // never at a generic call site.
+    private static readonly string[] Wrappers = ["A", "P", "C"];
+
+    private static readonly string[] Indexes =
+        ["X", "XS", "XK", "XT", "XZ", "XKT", "XSK", "XST", "XSZ", "XZSK", "XSZSK", "XKW", "XWK"];
+
+    private static readonly Dictionary<char, string> Counts = new()
+    {
+        { 'K', ".Skip(1)" }, { 'T', ".Take(3)" }, { 'Z', ".Skip(0)" }, { 'N', ".Skip(-1)" },
+    };
+
+    public static IEnumerable<string> Chains() =>
+        (from length in Enumerable.Range(1, LongestChain)
+         from bits in Enumerable.Range(0, 1 << length)
+         select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? 'W' : 'S')))
+        .Concat(Windows)
+        .Concat(Wrappers)
+        .Concat(Indexes);
+
+    public static OperatorKind[] Operators(string chain) => [.. chain.Select(Operator)];
+
+    private static OperatorKind Operator(char link) => link switch
+    {
+        'W' => OperatorKind.Where,
+        'S' => OperatorKind.Select,
+        'X' => OperatorKind.WhereIndexed,
+        'A' => OperatorKind.Append,
+        'P' => OperatorKind.Prepend,
+        'C' => OperatorKind.Concat,
+        'K' or 'Z' or 'N' => OperatorKind.Skip,
+        _ => OperatorKind.Take,
+    };
 
     public static (string Chain, bool Generic)[] Sites(TerminalKind kind) =>
     [
         .. from generic in new[] { false, true }
            from chain in Chains()
-           where !generic || !TerminalForms.OverInt(kind) || chain.Contains('S')
+           where Wrappers.Contains(chain) || Indexes.Contains(chain)
+               ? !generic && UnitTable.Fold(RootKind.List, Operators(chain), kind).Accepted
+               : !generic || !TerminalForms.OverInt(kind) || chain.Contains('S')
            select (chain, generic),
     ];
 
@@ -193,6 +250,19 @@ internal static class ListWalkPrograms
 
     private static string Folding(int lambda) => "(x, y) => H.F(" + lambda + ", x, y)";
 
+    private static string? KeepingTheElement(string chain, int link) =>
+        Counts.TryGetValue(chain[link], out var count) ? count
+        : Wrappers.Contains(chain) ? Wrapping(chain[link], link)
+        : chain[link] switch
+        {
+            'W' => ".Where(x => H.W(" + link + ", x))",
+            'X' => ".Where((x, i) => H.W(" + link + ", x))",
+            _ => null,
+        };
+
+    private static string Wrapping(char wrapper, int link) => "." + Operator(wrapper) + "("
+        + (wrapper == 'C' ? "H.O(" + link + ")" : "H.S<int, int>(" + link + ", 7)") + ")";
+
     private static string Declaration(int index, TerminalKind kind, string chain, bool generic)
     {
         var element = generic ? "E" : "int";
@@ -201,9 +271,9 @@ internal static class ListWalkPrograms
         var current = element;
         for (var link = 0; link < chain.Length; link++)
         {
-            if (chain[link] == 'W')
+            if (KeepingTheElement(chain, link) is { } call)
             {
-                expression.Append(".Where(x => H.W(" + link + ", x))");
+                expression.Append(call);
                 continue;
             }
 

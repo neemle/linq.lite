@@ -8,9 +8,7 @@ internal static class FromEndTerminal
 {
     private const string Index = "index";
 
-    public static IEnumerable<CsStatement> Closed(ChainShape shape) => Statements(shape, LastExit.Closed(shape));
-
-    private static IEnumerable<CsStatement> Statements(ChainShape shape, LastExit exit)
+    public static IEnumerable<CsStatement> Closed(ChainShape shape, TerminalExit exit)
     {
         var items = Cs.Id(ChainShape.ItemsName);
         var index = Cs.Id(Index);

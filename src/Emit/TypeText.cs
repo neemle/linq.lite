@@ -8,6 +8,12 @@ namespace LinqLite.Emit;
 
 internal sealed class TypeText
 {
+    private static readonly HashSet<string> Small =
+        ["bool", "byte", "sbyte", "char", "short", "ushort", "int", "uint", "float"];
+
+    private static readonly HashSet<string> Whole =
+        ["long", "ulong", "double", "nint", "nuint", "string", "object", "string?", "object?"];
+
     private readonly string _text;
     private readonly bool _runTime;
     private readonly List<string> _names = [];
@@ -25,6 +31,10 @@ internal sealed class TypeText
     public static CsType RunTimeType(string text) => TryParse(text, true) ?? throw NotUnderstood(text);
 
     public static bool IsUnderstood(string text) => TryParse(text, false) is not null;
+
+    public static bool FitsEightBytes(string text) =>
+        Small.Contains(text.TrimEnd('?')) || Whole.Contains(text)
+        || text.EndsWith(']') || text.EndsWith("]?", StringComparison.Ordinal);
 
     public static IReadOnlyList<string> Names(string text)
     {

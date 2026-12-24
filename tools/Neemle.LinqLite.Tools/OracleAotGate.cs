@@ -30,13 +30,22 @@ internal static class OracleAotGate
         Check(sets, OracleGateChecks.Files);
         Check(sets, set => set.All.SelectMany(OracleShardCoverage.Label).ToList());
         Check(sets, OracleGateChecks.Agreement);
+        Check(sets, OracleGateChecks.Switches);
         Check(sets, OracleGateChecks.Lines);
         Check(sets, OracleGateChecks.Equality);
         Check(sets, OracleGateChecks.Il);
         var jit = sets.Select(s => s.JitOn).ToList();
         OracleShardSums.Require(input.WholeGen, jit);
-        OracleShardCoverage.Require(jit);
-        publish(Summary(input.Channel, sets));
+        OracleShardCoverage.Require(jit, OracleRecordIds.Whole(input));
+        publish(Summary(input.Channel, sets, Differing(sets)));
+    }
+
+    // The same records from both builds would mean that one System.Linq ran in both.
+    private static long Differing(IReadOnlyList<OracleArtifactSet> sets)
+    {
+        var records = sets.Sum(OracleGateChecks.DifferingRecords);
+        const string cause = "FAIL NativeAOT off prints the same records by default and with the compact System.Linq";
+        return records > 0 ? records : throw new ToolFailure($"{cause}: the compact one was not in effect");
     }
 
     private static void Check(
@@ -47,7 +56,7 @@ internal static class OracleAotGate
         OracleGateChecks.Require(problems.ToList());
     }
 
-    private static string Summary(string channel, IReadOnlyList<OracleArtifactSet> sets)
+    private static string Summary(string channel, IReadOnlyList<OracleArtifactSet> sets, long differing)
     {
         var records = sets.Sum(s => OracleCounts.Records(OracleGateChecks.CountsOf(s.JitOn)));
         var text = new StringBuilder($"oracle-aot {channel.Safe()}: the generator printed {records} records\n");
@@ -65,6 +74,8 @@ internal static class OracleAotGate
         }
 
         text.Append($"oracle-aot {channel.Safe()}: NativeAOT on identical to JIT on and to NativeAOT off\n");
+        text.Append($"oracle-aot {channel.Safe()}: with the compact System.Linq, NativeAOT on identical to "
+            + $"NativeAOT off; {differing} records differ from the default build\n");
         return text.ToString();
     }
 
@@ -74,6 +85,7 @@ internal static class OracleAotGate
         var counts = OracleGateChecks.CountsOf(artifact);
         text.Append($"  {artifact.Slot}: {lines} records, generator counts {counts}\n");
         text.Append($"    {OracleArtifacts.ProgramFact} {artifact.Fact(OracleArtifacts.ProgramFact).Safe()}\n");
+        text.Append($"    {OracleArtifacts.Switch}={artifact.Fact(OracleArtifacts.SwitchFact).Safe()}\n");
         foreach (var file in artifact.Manifest.Files)
         {
             text.Append($"    {file.Path.Safe()} {file.Bytes} bytes sha256 {file.Sha256.Safe()}\n");

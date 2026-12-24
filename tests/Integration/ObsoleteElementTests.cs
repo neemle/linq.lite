@@ -93,7 +93,7 @@ public sealed class ObsoleteElementTests
     [InlineData(Member)]
     [InlineData(Error)]
     [InlineData(Pragma)]
-    public void AChainThatWouldWriteAnObsoleteTypeStaysOnSystemLinqAndIsReportedRefused(string context)
+    public void AChainOverAnObsoleteTypeWritesNoTypeAndIsIntercepted(string context)
     {
         var methods = new StringBuilder("public static void Run()\n{\nforeach (var n in new[] { 1, 2 })\n{\n");
         foreach (var element in Elements)
@@ -109,12 +109,13 @@ public sealed class ObsoleteElementTests
 
         var source = Source(context, methods.ToString());
 
-        var result = Parity.Untouched(source);
+        var result = Parity.Intercepted(source);
 
         Assert.Null(result.Failure);
         var entries = ReportReader.Chains(Harness.Report(source).Report).ToList();
         Assert.Equal(Elements.Length * Calls.Length * 2, entries.Count);
-        Assert.All(entries, entry => Assert.Equal(Refused, (entry.Id, entry.Reason)));
+        Assert.All(entries, entry => Assert.Equal(Intercepted, (entry.Id, entry.Reason)));
+        Assert.Equal(Elements.Length * Calls.Length * 5, Parity.InterceptorCount(result));
     }
 
     [Theory]
@@ -134,7 +135,7 @@ public sealed class ObsoleteElementTests
     }
 
     [Fact]
-    public void ACallSiteThatNeverWritesTheObsoleteTypeIsRefusedToo()
+    public void ACallSiteThatNeverWritesTheObsoleteTypeIsInterceptedToo()
     {
         const string source = """
             using System;
@@ -156,15 +157,15 @@ public sealed class ObsoleteElementTests
             }
             """;
 
-        var result = Parity.Untouched(source);
+        var result = Parity.Intercepted(source);
 
         Assert.Null(result.Failure);
         var entries = ReportReader.Chains(Harness.Report(source).Report).ToList();
         Assert.Equal(2, entries.Count);
-        Assert.All(entries, entry => Assert.Equal(Refused, (entry.Id, entry.Reason)));
+        Assert.All(entries, entry => Assert.Equal(Intercepted, (entry.Id, entry.Reason)));
     }
 
-    private static (string, string) Refused => (ReportDescriptors.RefusedId, "TypeNotNameable");
+    private static (string, string) Intercepted => (ReportDescriptors.InterceptedId, string.Empty);
 
     private static string Source(string context, string methods) => Program
         .Replace("@FILE@", context == Pragma ? "#pragma warning disable CS0612, CS0618, OWN001" : string.Empty)

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -16,7 +18,10 @@ internal static class CarrierBuilder
 
         if (shape.ThroughInterface)
         {
-            type = TerminalBuilder.AddInstanceTo(type, shape);
+            type = shape.Stepped ? SteppedForm.AddTo(type, shape) : TerminalBuilder.AddInstanceTo(type, shape);
+            type = shape.SizeOptimised.Terminal is { } compact
+                ? TerminalBuilder.AddInstanceTo(type, compact)
+                : type;
         }
 
         if (shape.Steps)
@@ -53,19 +58,17 @@ internal static class CarrierBuilder
             type = type.Generic(parameter);
         }
 
-        if (shape.Steps)
-        {
-            type = type.Base(StepClass.Type(shape));
-        }
-        else
-        {
-            foreach (var text in shape.ImplementedTexts)
-            {
-                type = type.Base(Cs.Generic("IEnumerable", TypeText.Parse(text)));
-            }
-        }
+        return Parents(shape).Aggregate(type, (header, parent) => header.Base(parent));
+    }
 
-        return shape.ThroughInterface ? type.Base(TerminalInterface.Type(shape)) : type;
+    private static IEnumerable<CsType> Parents(ChainShape shape)
+    {
+        IEnumerable<CsType> own = shape.Steps
+            ? [StepClass.Type(shape)]
+            : shape.ImplementedTexts.Select(text => Cs.Generic("IEnumerable", TypeText.Parse(text)));
+        return shape.HoldsTheCursor ? own.Skip(shape.Steps ? 1 : 0).Prepend(SteppedForm.Type(shape))
+            : shape.ThroughInterface ? own.Append(TerminalInterface.Type(shape))
+            : own;
     }
 
     private static TypeBuilder<FileBuilder> Fields(TypeBuilder<FileBuilder> type, ChainShape shape)
@@ -80,12 +83,33 @@ internal static class CarrierBuilder
             type = type.Field(Cs.Nullable(shape.Root), ChainShape.SourceFieldName).Internal().End();
         }
 
+        type = shape.HoldsTheCursor ? SteppedCursor.Of(shape).Fields(type, shape) : type;
+
         for (var stage = shape.FirstStage; stage < shape.Stages; stage++)
         {
-            type = type.Field(Cs.Nullable(shape.Delegate(stage)), shape.Field(stage)).Internal().End();
+            type = Held(type, shape, stage);
         }
 
         return Links(type, shape);
+    }
+
+    // An item is held in exactly its element type: a '?' would make another type of a value element.
+    private static TypeBuilder<FileBuilder> Held(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
+    {
+        if (!shape.Holds(stage))
+        {
+            return type;
+        }
+
+        if (shape.Counted(stage))
+        {
+            return type.Field(shape.Delegate(stage), shape.Field(stage)).Internal().End();
+        }
+
+        return shape.IsDelegate(stage) || shape.IsSequence(stage)
+            ? type.Field(Cs.Nullable(shape.Delegate(stage)), shape.Field(stage)).Internal().End()
+            : type.Field(shape.Delegate(stage), shape.Field(stage)).Internal()
+                .Initialize(NodeFactory.NullForgiving(NodeFactory.Default())).End();
     }
 
     private static TypeBuilder<FileBuilder> Links(TypeBuilder<FileBuilder> type, ChainShape shape)

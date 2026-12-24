@@ -7,7 +7,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleRefusalTests
 {
-    private static readonly OracleProgram Program = OracleProgram.Build();
+    private static readonly OracleProgram Program = DefaultOracle.Program;
 
     private static int Count(string line) => int.Parse(line.Split(' ')[^1], CultureInfo.InvariantCulture);
 
@@ -31,7 +31,7 @@ public sealed class OracleRefusalTests
             Assert.Contains("mode: " + family + " all " + shapes + " of " + shapes + " (fixed set)", Program.Modes);
             Assert.All(Chains(family), chain => Assert.False(chain.Accepted));
             var roots = Chains(family).Select(chain => chain.Root).Distinct().Order();
-            Assert.Equal(Enum.GetValues<RootKind>().Order(), roots);
+            Assert.Equal(CorpusRoots.All.Order(), roots);
         }
     }
 
@@ -72,8 +72,9 @@ public sealed class OracleRefusalTests
         Assert.Contains(".Distinct().Count()", source, StringComparison.Ordinal);
         Assert.Contains(".Distinct().Select(", source, StringComparison.Ordinal);
         Assert.Contains(".Select(", source, StringComparison.Ordinal);
-        Assert.Contains("Distinct.List.Select.Distinct.ToList.n5", source, StringComparison.Ordinal);
-        Assert.Contains("Distinct.Array.int-string.Select.Distinct.ToList.n5", source, StringComparison.Ordinal);
+        var ids = OracleRowIds.In(source).ToHashSet();
+        Assert.Contains("Distinct.List.Select.Distinct.ToList.n5", ids);
+        Assert.Contains("Distinct.Array.int-string.Select.Distinct.ToList.n5", ids);
     }
 
     [Fact]

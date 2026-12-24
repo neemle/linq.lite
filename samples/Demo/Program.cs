@@ -382,6 +382,7 @@ Scenario[] scenarios =
     new("one-toarray-where-select", Gate.NoMore, Elements: () => one.Where(x => x > 2).Select(x => x * 2).ToArray()),
     new("hundred-toarray-select", Gate.NoMore, Elements: () => hundred.Select(x => x * 2).ToArray()),
     new("hundred-toarray-ws", Gate.NoMore, Elements: () => hundred.Where(x => x > 2).Select(x => x * 2).ToArray()),
+    new("hundred-list-toarray-select", Gate.NoMore, Elements: () => hundredList.Select(x => x * 2).ToArray()),
     new("hundred-list-toarray", Gate.NoMore, Elements: () => hundredList.Where(IsBig).Select(Twice).ToArray()),
     new("nothing-passes-toarray", Gate.NoMore, Elements: () => data.Where(x => x > 100).Select(Same).ToArray()),
     GenericArrays.SelectToArray(data, twice),
@@ -540,15 +541,36 @@ Scenario[] scenarios =
     GenericAggregates.ListFoldSelect(list, twice, Fold),
     GenericAggregates.ListSeedSelect(list, twice, Fold),
     GenericAggregates.ListSelectorSelect(list, twice, Fold, Inc),
-    GenericAggregates.Refused(data, twice, Fold, 100),
+    GenericAggregates.OpenSelect(data, twice, Fold, 100),
     .. SourceLengthRows.All(),
+    .. Windows.All(data, list, hundred, hundredList),
+    .. SelectWindows.All(data, list, hundred, hundredList),
+    .. FilteredWindows.All(data, list, hundred, hundredList),
+    .. SkipTakeWhere.All(data, list, hundred, hundredList),
+    .. Wrappers.All(data, list, hundred, hundredList, words),
+    .. IndexChains.All(data, list, hundred, hundredList, noneList),
+    .. Ranges.All(data, list, hundred, hundredList),
+    .. Concats.All(data, list, hundred, hundredList, words),
+    .. Mixes.All(data, list, [8, 9], [8, 9]),
+    .. WrappedIterators.All(data, list, big, twice),
+    .. StagesAfterWrappers.All(data, list, big, twice),
+    .. WrapperEnds.All(data, list, big, twice),
+    .. WrapperPlaces.All(data, list, big, twice),
+    .. WrapperArrays.All(data, list, big, twice),
+    .. WrapperScans.All(data, list, big, twice),
+    .. WrapperMatches.All(data, list, big, twice),
+    .. GenericIndexChains.All(data, list, words),
+    .. EmptyIndexChains.All(none),
+    .. CarriedChains.All(data, list, words),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
 
+if (args is ["--time"]) return Timing.Serve(scenarios);
+
 if (args.Length > 1 || (args.Length == 1 && args[0] != "--measure"))
 {
-    Console.Error.WriteLine("usage: Demo [--measure | --repeat <scenario> <count>]");
+    Console.Error.WriteLine("usage: Demo [--measure | --time | --repeat <scenario> <count>]");
     return 2;
 }
 
@@ -620,6 +642,8 @@ static void Measure(Scenario[] scenarios)
     long sink = 0;
     var concurrent = GC.GetConfigurationVariables().GetValueOrDefault("ConcurrentGC", "unknown");
     Console.Error.WriteLine($"gcmode concurrent={concurrent} server={System.Runtime.GCSettings.IsServerGC}");
+    var compact = AppContext.TryGetSwitch("System.Linq.Enumerable.IsSizeOptimized", out var on) && on;
+    Console.Error.WriteLine($"context System.Linq.Enumerable.IsSizeOptimized={compact}");
     foreach (var s in scenarios)
     {
         for (var i = 0; i < 200; i++) sink += Call(s);

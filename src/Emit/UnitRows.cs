@@ -55,6 +55,11 @@ internal static class UnitRows
         [TerminalKind.LastOrDefault] = TerminalEmission.LastOrDefaultFromEnd,
     };
 
+    private static readonly Dictionary<TerminalKind, TerminalEmission> Opaque = new(Fused)
+    {
+        [TerminalKind.ToList] = TerminalEmission.GrownToList,
+    };
+
     private static readonly Dictionary<TerminalKind, WalkForm> WhereWalks = new()
     {
         { TerminalKind.Count, WalkForm.Span },
@@ -156,117 +161,111 @@ internal static class UnitRows
         { TerminalKind.AggregateSelector, WalkForm.Enumerator },
     };
 
+    // The answers of an enumerable where iterator, flat or structural: every one enumerates its source.
+    public static IReadOnlyDictionary<TerminalKind, TerminalEmission> Enumerated => Fused;
+
+    public static IReadOnlyDictionary<TerminalKind, TerminalEmission> Sequenced => Opaque;
+
     public static IReadOnlyList<UnitRow> All { get; } =
     [
         new(
             UnitKind.ArrayRoot,
             null,
-            new Dictionary<OperatorKind, UnitKind>
-            {
-                { OperatorKind.Where, UnitKind.ArrayWhere },
-                { OperatorKind.Select, UnitKind.ArraySelect },
-            },
+            OverArrayRoot(UnitKind.ArrayWhere, UnitKind.ArraySelect),
             NoAnswers),
         new(
             UnitKind.ArrayWhere,
             "ArrayWhereIterator",
-            new Dictionary<OperatorKind, UnitKind>
-            {
-                { OperatorKind.Where, UnitKind.ArrayWhere },
-                { OperatorKind.Select, UnitKind.ArrayWhereSelect },
-            },
+            OverArrayRoot(UnitKind.ArrayWhere, UnitKind.ArrayWhereSelect),
             Cells(FusedWhere, OverArray)),
         new(
             UnitKind.ArraySelect,
             "ArraySelectIterator",
-            new Dictionary<OperatorKind, UnitKind>
-            {
-                { OperatorKind.Where, UnitKind.ArrayIEnumerableWhere },
-                { OperatorKind.Select, UnitKind.ArraySelect },
-            },
+            OverArrayRoot(UnitKind.ArrayIEnumerableWhere, UnitKind.ArraySelect),
             Cells(FusedSelect, OverArray)),
         new(
             UnitKind.ArrayWhereSelect,
             "ArrayWhereSelectIterator",
-            new Dictionary<OperatorKind, UnitKind>
-            {
-                { OperatorKind.Where, UnitKind.ArrayIEnumerableWhere },
-                { OperatorKind.Select, UnitKind.ArrayWhereSelect },
-            },
+            OverArrayRoot(UnitKind.ArrayIEnumerableWhere, UnitKind.ArrayWhereSelect),
             Cells(FusedWhere, OverArray)),
         new(
             UnitKind.ArrayIEnumerableWhere,
             "IEnumerableWhereIterator",
-            new Dictionary<OperatorKind, UnitKind>
-            {
-                { OperatorKind.Where, UnitKind.ArrayIEnumerableWhere },
-                { OperatorKind.Select, UnitKind.ArrayIEnumerableWhereSelect },
-            },
+            OverArrayRoot(UnitKind.ArrayIEnumerableWhere, UnitKind.ArrayIEnumerableWhereSelect),
             Cells(Fused, OverArray)),
         new(
             UnitKind.ArrayIEnumerableWhereSelect,
             "IEnumerableWhereSelectIterator",
-            new Dictionary<OperatorKind, UnitKind>
-            {
-                { OperatorKind.Where, UnitKind.ArrayIEnumerableWhere },
-                { OperatorKind.Select, UnitKind.ArrayIEnumerableWhereSelect },
-            },
+            OverArrayRoot(UnitKind.ArrayIEnumerableWhere, UnitKind.ArrayIEnumerableWhereSelect),
             Cells(Fused, OverArray)),
         new(
             UnitKind.ListRoot,
             null,
-            new Dictionary<OperatorKind, UnitKind>
-            {
-                { OperatorKind.Where, UnitKind.ListWhere },
-                { OperatorKind.Select, UnitKind.ListSelect },
-            },
+            OverListRoot(UnitKind.ListWhere, UnitKind.ListSelect),
             NoAnswers),
         new(
             UnitKind.ListWhere,
             "ListWhereIterator",
-            new Dictionary<OperatorKind, UnitKind>
-            {
-                { OperatorKind.Where, UnitKind.ListWhere },
-                { OperatorKind.Select, UnitKind.ListWhereSelect },
-            },
+            OverListRoot(UnitKind.ListWhere, UnitKind.ListWhereSelect),
             Cells(FusedWhere, kind => WhereWalks[kind])),
         new(
             UnitKind.ListSelect,
             "ListSelectIterator",
-            new Dictionary<OperatorKind, UnitKind>
-            {
-                { OperatorKind.Where, UnitKind.ListIEnumerableWhere },
-                { OperatorKind.Select, UnitKind.ListSelect },
-            },
+            OverListRoot(UnitKind.ListIEnumerableWhere, UnitKind.ListSelect),
             Cells(FusedSelect, kind => SelectWalks[kind])),
         new(
             UnitKind.ListWhereSelect,
             "ListWhereSelectIterator",
-            new Dictionary<OperatorKind, UnitKind>
-            {
-                { OperatorKind.Where, UnitKind.ListIEnumerableWhere },
-                { OperatorKind.Select, UnitKind.ListWhereSelect },
-            },
+            OverListRoot(UnitKind.ListIEnumerableWhere, UnitKind.ListWhereSelect),
             Cells(FusedWhere, kind => WhereSelectWalks[kind])),
         new(
             UnitKind.ListIEnumerableWhere,
             "IEnumerableWhereIterator",
-            new Dictionary<OperatorKind, UnitKind>
-            {
-                { OperatorKind.Where, UnitKind.ListIEnumerableWhere },
-                { OperatorKind.Select, UnitKind.ListIEnumerableWhereSelect },
-            },
+            OverListRoot(UnitKind.ListIEnumerableWhere, UnitKind.ListIEnumerableWhereSelect),
             Cells(Fused, kind => EnumeratedWalks[kind])),
         new(
             UnitKind.ListIEnumerableWhereSelect,
             "IEnumerableWhereSelectIterator",
-            new Dictionary<OperatorKind, UnitKind>
-            {
-                { OperatorKind.Where, UnitKind.ListIEnumerableWhere },
-                { OperatorKind.Select, UnitKind.ListIEnumerableWhereSelect },
-            },
+            OverListRoot(UnitKind.ListIEnumerableWhere, UnitKind.ListIEnumerableWhereSelect),
+            Cells(Fused, kind => EnumeratedWalks[kind])),
+        new(
+            UnitKind.ArrayOpaqueSequence,
+            null,
+            OverArrayRoot(UnitKind.ArrayIEnumerableWhere, UnitKind.ArrayIEnumerableSelect),
+            Cells(Opaque, OverArray)),
+        new(
+            UnitKind.ListOpaqueSequence,
+            null,
+            OverListRoot(UnitKind.ListIEnumerableWhere, UnitKind.ListIEnumerableSelect),
+            Cells(Opaque, kind => EnumeratedWalks[kind])),
+        new(
+            UnitKind.ArrayIEnumerableSelect,
+            "IEnumerableSelectIterator",
+            OverArrayRoot(UnitKind.ArrayIEnumerableWhere, UnitKind.ArrayIEnumerableSelect),
+            Cells(Fused, OverArray)),
+        new(
+            UnitKind.ListIEnumerableSelect,
+            "IEnumerableSelectIterator",
+            OverListRoot(UnitKind.ListIEnumerableWhere, UnitKind.ListIEnumerableSelect),
             Cells(Fused, kind => EnumeratedWalks[kind])),
     ];
+
+    public static IReadOnlyDictionary<TerminalKind, UnitAnswer> OverAList() => Cells(
+        FusedSelect, kind => SelectWalks[kind] == WalkForm.Span ? WalkForm.Index : SelectWalks[kind]);
+
+    private static Dictionary<OperatorKind, UnitKind> OverArrayRoot(UnitKind where, UnitKind select) =>
+        Links(where, select, UnitKind.ArrayOpaqueSequence);
+
+    private static Dictionary<OperatorKind, UnitKind> OverListRoot(UnitKind where, UnitKind select) =>
+        Links(where, select, UnitKind.ListOpaqueSequence);
+
+    private static Dictionary<OperatorKind, UnitKind> Links(UnitKind where, UnitKind select, UnitKind opaque) => new()
+    {
+        { OperatorKind.Where, where },
+        { OperatorKind.Select, select },
+        { OperatorKind.WhereIndexed, opaque },
+        { OperatorKind.SelectIndexed, opaque },
+    };
 
     private static WalkForm OverArray(TerminalKind kind) => WalkForm.Array;
 

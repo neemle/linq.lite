@@ -70,9 +70,11 @@ public sealed partial class ReportAgreementTests
             chain => Assert.Equal("LinkOutsideUnitTable", chain.Reason));
     }
 
-    internal static void AssertAgreement(string source)
+    internal static void AssertAgreement(string source) => AssertAgreement(source, Harness.Report(source));
+
+    // For a caller that already holds the report run of this source: there is no second report run.
+    internal static void AssertAgreement(string source, ReportRun run)
     {
-        var run = Harness.Report(source);
         var interceptors = Interceptors(run.Result.GeneratedSources);
         var sites = Harness.CallSites(source);
         var entries = run.Report.Where(d => d.Id != ReportDescriptors.SummaryId).ToList();

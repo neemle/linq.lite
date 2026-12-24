@@ -53,7 +53,6 @@ internal static class ListBuilderMembers
     public static TypeBuilder<TypeBuilder<FileBuilder>> Grow(TypeBuilder<TypeBuilder<FileBuilder>> type, CsType item)
     {
         var length = Cs.Id("length");
-        var held = ListBuilderNames.This(ListBuilderNames.Held);
         var count = ListBuilderNames.This(ListBuilderNames.Count);
         var half = Cs.Binary(CsOperator.Divide, ListBuilderNames.System("Array").Member("MaxLength"), Cs.Literal(2));
         var doubled = ListBuilderNames.System("Math").Member("Max")
@@ -63,7 +62,7 @@ internal static class ListBuilderMembers
             ListBuilderNames.System("Array").Member("MaxLength"),
             doubled);
         var segment = Cs.Id(Segment);
-        var stored = NodeFactory.Index(NodeFactory.Cast(SegmentSpan(item), held), count);
+        var stored = NodeFactory.Index(ListBuilderNames.HeldSpan(), count);
         return type.Method(Cs.Type("void"), "Grow").Private().Attribute(ListBuilderNames.Inlining("NoInlining"))
             .Parameter(item, Item, null, null)
             .Body(
@@ -94,15 +93,50 @@ internal static class ListBuilderMembers
             .End();
     }
 
-    public static TypeBuilder<TypeBuilder<FileBuilder>> ToArray(TypeBuilder<TypeBuilder<FileBuilder>> type, CsType item)
+    // The list is made for what is buffered and for `more` elements, which the caller stores behind it.
+    public static TypeBuilder<TypeBuilder<FileBuilder>> ToListWithRoom(
+        TypeBuilder<TypeBuilder<FileBuilder>> type,
+        CsType item)
+    {
+        var listType = Cs.Generic("global::System.Collections.Generic.List", item);
+        var list = Cs.Id("list");
+        var count = NodeFactory.Checked(Cs.Binary(CsOperator.Add, Total(), Cs.Id("more")));
+        return type.Method(listType, "ToList").Public()
+            .Parameter(Cs.Type("int"), "more", null, null)
+            .Body(
+                Cs.Var("count", count),
+                Cs.Var("list", NodeFactory.New(listType, Cs.Id("count"))),
+                Cs.Statement(ToListNames.Marshal("SetCount").Call(list, Cs.Id("count"))),
+                Cs.Statement(Cs.Id("CopyTo").Call(ToListNames.Marshal("AsSpan").Call(list))),
+                Cs.Return(list))
+            .End();
+    }
+
+    public static TypeBuilder<TypeBuilder<FileBuilder>> ToArray(
+        TypeBuilder<TypeBuilder<FileBuilder>> type,
+        CsType item) =>
+        Arrayed(type.Method(Cs.Array(item, 1), "ToArray").Public(), item, Total());
+
+    public static TypeBuilder<TypeBuilder<FileBuilder>> ToArrayWithRoom(
+        TypeBuilder<TypeBuilder<FileBuilder>> type,
+        CsType item) =>
+        Arrayed(
+            type.Method(Cs.Array(item, 1), "ToArray").Public().Parameter(Cs.Type("int"), "more", null, null),
+            item,
+            NodeFactory.Checked(Cs.Binary(CsOperator.Add, Total(), Cs.Id("more"))));
+
+    private static TypeBuilder<TypeBuilder<FileBuilder>> Arrayed(
+        MethodBuilder<TypeBuilder<TypeBuilder<FileBuilder>>> method,
+        CsType item,
+        CsExpression total)
     {
         var count = Cs.Id("count");
         var array = Cs.Id("array");
         var empty = NodeFactory.Generic("global::System.Array", "Empty", item);
         var allocate = NodeFactory.Generic("global::System.GC", "AllocateUninitializedArray", item);
-        return type.Method(Cs.Array(item, 1), "ToArray").Public()
+        return method
             .Body(
-                Cs.Var("count", Total()),
+                Cs.Var("count", total),
                 Cs.If(Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)), Cs.Body(Cs.Return(empty.Call()))),
                 Cs.Var("array", allocate.Call(count)),
                 Cs.Statement(Cs.Id("CopyTo").Call(array)),
@@ -125,9 +159,7 @@ internal static class ListBuilderMembers
             .End();
     }
 
-    public static TypeBuilder<TypeBuilder<FileBuilder>> Dispose(
-        TypeBuilder<TypeBuilder<FileBuilder>> type,
-        CsType item)
+    public static TypeBuilder<TypeBuilder<FileBuilder>> Dispose(TypeBuilder<TypeBuilder<FileBuilder>> type)
     {
         var count = ListBuilderNames.This(ListBuilderNames.Count);
         var segment = Cs.Id(Segment);
@@ -147,7 +179,7 @@ internal static class ListBuilderMembers
             body);
         return type.Method(Cs.Type("void"), "Dispose").Public()
             .Body(
-                Cs.Var(Segments, NodeFactory.Cast(SegmentSpan(item), ListBuilderNames.This(ListBuilderNames.Held))),
+                Cs.Var(Segments, ListBuilderNames.HeldSpan()),
                 loop)
             .End();
     }
@@ -170,9 +202,7 @@ internal static class ListBuilderMembers
             Cs.Literal(1));
         yield return Cs.Statement(first.Member("CopyTo").Call(destination));
         yield return Cs.Statement(Cs.Assign(destination, destination.Member("Slice").Call(first.Member("Length"))));
-        yield return Cs.Var(
-            Segments,
-            NodeFactory.Cast(SegmentSpan(item), ListBuilderNames.This(ListBuilderNames.Held)));
+        yield return Cs.Var(Segments, ListBuilderNames.HeldSpan());
         yield return Cs.For(
             Cs.ForVar(Index, Cs.Literal(0)),
             Cs.Binary(CsOperator.LessThan, index, bound),
@@ -185,7 +215,4 @@ internal static class ListBuilderMembers
 
     private static CsExpression Whole(CsType item, CsExpression segment) =>
         NodeFactory.New(ListBuilderNames.SpanOf(item), segment);
-
-    private static CsType SegmentSpan(CsType item) =>
-        ListBuilderNames.SpanOf(Cs.Array(item, 1));
 }

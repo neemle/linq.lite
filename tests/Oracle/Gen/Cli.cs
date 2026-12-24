@@ -33,9 +33,12 @@ public static class Cli
         }
 
         var program = OracleProgram.Build(OracleSet.Default, arguments.Shard ?? OracleShardLine.Whole);
-        var path = arguments.Path ?? DefaultPath();
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        File.WriteAllText(path, program.Source, new UTF8Encoding(false));
+        Save(arguments.Path ?? DefaultPath(), program.Source);
+        if (arguments.Ids is { } ids)
+        {
+            Save(ids, string.Concat(program.Ids.Select(id => id + "\n")));
+        }
+
         if (arguments.Shard is { } shard)
         {
             output.WriteLine(OracleShardLine.Of(shard));
@@ -43,6 +46,12 @@ public static class Cli
 
         Print(output, program);
         return 0;
+    }
+
+    private static void Save(string path, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllText(path, text, new UTF8Encoding(false));
     }
 
     private static bool Covered(TextWriter output, IReadOnlyCollection<string> droppedEntries)
@@ -84,12 +93,12 @@ public static class Cli
     private static string DefaultPath()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "LinqLite.slnx")))
+        while (directory is not null && !File.Exists(Path.Join(directory.FullName, "LinqLite.slnx")))
         {
             directory = directory.Parent;
         }
 
-        return Path.Combine(directory?.FullName ?? throw new DirectoryNotFoundException(
+        return Path.Join(directory?.FullName ?? throw new DirectoryNotFoundException(
             "LinqLite.slnx not found above the generator output"), "tests", "Oracle", "Out", "OracleProgram.cs");
     }
 }

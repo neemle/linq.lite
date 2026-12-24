@@ -30,16 +30,16 @@ public sealed class ExperimentalReferenceTests
     [Theory]
     [InlineData("assembly")]
     [InlineData("module")]
-    public void AChainOverATypeOfAnExperimentalReferenceStaysOnSystemLinq(string target)
+    public void AChainOverATypeOfAnExperimentalReferenceIsIntercepted(string target)
     {
         var directory = Directory.CreateTempSubdirectory("linqlite-library-").FullName;
         try
         {
-            var library = Path.Combine(directory, "Lib.csproj");
-            var targets = Path.Combine(directory, "reference.targets");
+            var library = Path.Join(directory, "Lib.csproj");
+            var targets = Path.Join(directory, "reference.targets");
             File.WriteAllText(library, Library.Replace("{TFM}", "net" + Environment.Version.Major + ".0"));
             File.WriteAllText(
-                Path.Combine(directory, "Preview.cs"),
+                Path.Join(directory, "Preview.cs"),
                 "[" + target + ": System.Diagnostics.CodeAnalysis.Experimental(\"LIB001\")]\n\n"
                 + "namespace Lib;\n\npublic class Preview\n{\n}\n");
             File.WriteAllText(targets, Reference.Replace("{LIBRARY}", library));
@@ -49,7 +49,7 @@ public sealed class ExperimentalReferenceTests
             Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
             Assert.Equal(["1", "2"], result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
             var interceptors = result.GeneratedFiles.Sum(text => text.Split("[InterceptsLocation(").Length - 1);
-            Assert.Equal(2, interceptors);
+            Assert.Equal(4, interceptors);
         }
         finally
         {

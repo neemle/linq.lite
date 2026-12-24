@@ -21,35 +21,43 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty);
         }
 
-        if (PlanRoot.Of(model.GetTypeInfo(walk.Root, cancellationToken).Type, model.Compilation) is not { } root)
+        if (ChainLimit.IsExceededBy(walk))
+        {
+            return PlanAttempt.Refuse(RefusalReason.ChainTooLong, string.Empty);
+        }
+
+        var rootType = model.GetTypeInfo(walk.Root, cancellationToken).Type;
+        var first = model.GetSymbolInfo(walk.Links[0], cancellationToken).Symbol as IMethodSymbol;
+        var opened = OpenedRoot.Of(model, walk.Root, cancellationToken);
+        if ((opened ?? PlanRoot.At(walk.Root, rootType, LinqCall.Bind(first), model.Compilation)) is not { } root)
         {
             return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
         }
 
-        var types = new List<ITypeSymbol> { root.Element };
+        var types = new PlanTypes(model.Compilation, root.Element);
         var stages = ImmutableArray.CreateBuilder<Stage>();
         for (var index = 0; index < walk.Links.Length - 1; index++)
         {
             if (AddStage(model, walk.Links[index], types, stages, cancellationToken) is { } stopped)
             {
-                return stopped;
+                return Earliest(walk, root.Kind, types, stages, stopped);
             }
         }
 
         var terminal = Terminal(model, walk, types, cancellationToken, out var refusal);
         if (terminal is null)
         {
-            return refusal!;
+            return Earliest(walk, root.Kind, types, stages, refusal!);
         }
 
-        return TableRefusal(walk, root.Kind, stages, terminal.Kind)
+        return TableRefusal(walk, root.Kind, types, stages, terminal.Kind)
             ?? Planned(model, walk, root, types, stages.ToImmutable(), terminal, cancellationToken);
     }
 
     internal static PlanAttempt? AddStage(
         SemanticModel model,
         InvocationExpressionSyntax link,
-        List<ITypeSymbol> types,
+        PlanTypes types,
         ImmutableArray<Stage>.Builder stages,
         CancellationToken cancellationToken)
     {
@@ -65,8 +73,8 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
         }
 
-        var element = stages.Count == 0 ? TypeFormat.Text(types[0]) : stages[stages.Count - 1].ResultElementType;
-        if (LinkArgument(model, link, call, element, cancellationToken) is not { } argument)
+        var element = stages.Count == 0 ? types.Text(types.Root) : stages[stages.Count - 1].ResultElementType;
+        if (LinkArgument(model, link, (call, element), types, cancellationToken) is not { } argument)
         {
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
         }
@@ -74,19 +82,20 @@ internal static class PlanBuilder
         var result = call.Method.TypeArguments[call.Method.TypeArguments.Length - 1];
         types.Add(argument.Type);
         types.Add(result);
-        var text = TypeFormat.Text(argument.Type);
-        stages.Add(new Stage(op, call.Argument, text, TypeFormat.Text(result), location, argument.OperandRoot));
+        var text = types.Text(argument.Type);
+        stages.Add(new Stage(op, call.Argument, text, types.Text(result), location, argument.OperandRoot));
         return null;
     }
 
     private static (ITypeSymbol Type, RootKind? OperandRoot)? LinkArgument(
         SemanticModel model,
         InvocationExpressionSyntax link,
-        LinqCall call,
-        string element,
+        (LinqCall Call, string Element) read,
+        PlanTypes types,
         CancellationToken cancellationToken)
     {
-        if (TypeFormat.Text(call.Method.TypeArguments[0]) != element)
+        var (call, element) = read;
+        if (types.Text(call.Method.TypeArguments[0]) != element)
         {
             return null;
         }
@@ -97,22 +106,27 @@ internal static class PlanBuilder
         }
 
         var type = model.GetTypeInfo(link.ArgumentList.Arguments[0].Expression, cancellationToken).Type;
-        return PlanRoot.Of(type, model.Compilation) is { } operand && TypeFormat.Text(operand.Element) == element
+        return PlanRoot.Of(type, model.Compilation) is { } operand && types.Text(operand.Element) == element
             ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind)
-            : null;
+            : (call.Method.Parameters[0].Type, RootKind.Collection);
     }
 
     private static PlanAttempt Planned(
         SemanticModel model,
         ChainWalk walk,
         PlanRoot root,
-        List<ITypeSymbol> types,
+        PlanTypes types,
         ImmutableArray<Stage> stages,
         Terminal terminal,
         CancellationToken cancellationToken)
     {
-        var plan = Plan(root, stages, terminal, types, model.Compilation);
-        return plan is not null && CanWriteClosedAccumulator(model, walk, terminal.Kind, stages, cancellationToken)
+        if (!root.FitsGenericSites(types))
+        {
+            return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
+        }
+
+        var plan = Plan(root, stages, terminal, types);
+        return plan is not null
             ? Checked(model, walk, plan, cancellationToken)
             : PlanAttempt.Refuse(RefusalReason.TypeNotNameable, string.Empty);
     }
@@ -121,21 +135,21 @@ internal static class PlanBuilder
         PlanRoot root,
         ImmutableArray<Stage> stages,
         Terminal terminal,
-        List<ITypeSymbol> types,
-        Compilation compilation)
+        PlanTypes types)
     {
-        var parameters = TypeParameterReader.Read(types);
-        if (parameters is null || !TypeSupport.CanBeWritten(types, !parameters.Value.IsEmpty, compilation))
+        if (!types.AreBound() || !TypeSupport.AreBound(root.Written ?? []))
         {
             return null;
         }
 
         return new ChainPlan(
             root.Kind,
-            TypeFormat.Text(root.Element),
+            types.Text(root.Element),
             new EquatableArray<Stage>(stages),
             terminal,
-            new EquatableArray<TypeParameter>(parameters.Value));
+            new EquatableArray<TypeParameter>(types.Parameters()),
+            root.Collection,
+            root.Opening);
     }
 
     private static PlanAttempt Checked(
@@ -150,27 +164,10 @@ internal static class PlanBuilder
             : PlanAttempt.Refuse(check.Refusal!.Value, FailingLink(walk, check.FailingLink));
     }
 
-    private static bool CanWriteClosedAccumulator(
-        SemanticModel model,
-        ChainWalk walk,
-        TerminalKind kind,
-        IEnumerable<Stage> stages,
-        CancellationToken cancellationToken)
-    {
-        if (!TerminalForms.Folds(kind) || stages.All(stage => !OperatorTraits.Maps(stage.Operator)))
-        {
-            return true;
-        }
-
-        var symbol = (IMethodSymbol)model.GetSymbolInfo(walk.Links[^1], cancellationToken).Symbol!;
-        var written = symbol.TypeArguments.Skip(1).ToArray();
-        return TypeParameterReader.Read(written) is not { IsEmpty: true }
-            || TypeSupport.CanBeWritten(written, false, model.Compilation);
-    }
-
     private static PlanAttempt? TableRefusal(
         ChainWalk walk,
         RootKind root,
+        PlanTypes types,
         IReadOnlyList<Stage> stages,
         TerminalKind terminal)
     {
@@ -180,19 +177,44 @@ internal static class PlanBuilder
         }
 
         var fold = UnitTable.Fold(root, stages.Select(stage => stage.Operator), terminal);
-        return fold.Accepted
-            ? null
-            : PlanAttempt.Refuse(fold.Refusal!.Value, FailingLink(walk, fold.FailingLink));
+        return OpenLink(walk, root, types, stages)
+            ?? (fold.Accepted
+                ? null
+                : PlanAttempt.Refuse(fold.Refusal!.Value, FailingLink(walk, fold.FailingLink)));
     }
+
+    // A link that only a generic call site refuses comes before whatever a later link is refused for.
+    private static PlanAttempt Earliest(
+        ChainWalk walk,
+        RootKind root,
+        PlanTypes types,
+        IReadOnlyList<Stage> stages,
+        PlanAttempt later) =>
+        later.Reason == RefusalReason.LinkOutsideUnitTable && OpenLink(walk, root, types, stages) is { } open
+            ? open
+            : later;
+
+    private static PlanAttempt? OpenLink(
+        ChainWalk walk,
+        RootKind root,
+        PlanTypes types,
+        IReadOnlyList<Stage> stages) =>
+        !types.Parameters().IsEmpty && UnitTable.OpenLink(root, stages) is { } index
+            ? PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, FailingLink(walk, index))
+            : null;
 
     private static PlanAttempt OutsideTree(
         SemanticModel model,
         ChainWalk walk,
         ChainPlan plan,
-        CancellationToken cancellationToken) =>
-        ExpressionTreeContext.Contains(model, walk.Links[^1], cancellationToken)
-            ? PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty)
-            : PlanAttempt.Accept(plan);
+        CancellationToken cancellationToken)
+    {
+        var last = walk.Links[^1];
+        var reason = ExpressionTreeContext.Contains(model, last, cancellationToken)
+            ? RefusalReason.ChainShapeNotSupported
+            : CompilationSupport.Refusal(model, last, cancellationToken);
+        return reason is { } refused ? PlanAttempt.Refuse(refused, string.Empty) : PlanAttempt.Accept(plan);
+    }
 
     private static string FailingLink(ChainWalk walk, int index) =>
         index >= 0 && index < walk.Links.Length ? LinkName.Of(walk.Links[index]) : string.Empty;
@@ -200,7 +222,7 @@ internal static class PlanBuilder
     private static Terminal? Terminal(
         SemanticModel model,
         ChainWalk walk,
-        List<ITypeSymbol> types,
+        PlanTypes types,
         CancellationToken cancellationToken,
         out PlanAttempt? refusal)
     {
@@ -223,21 +245,23 @@ internal static class PlanBuilder
         }
 
         var bound = call.Method.IsGenericMethod ? call.Method.TypeArguments[0] : null;
-        if (!Fits(model.Compilation, kind, bound, types[^1]))
+        if (!Fits(model.Compilation, kind, bound, types))
         {
             refusal = PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
             return null;
         }
 
         var source = SpelledSource(call.Method, kind, bound, types);
-        return new Terminal(kind, TypeFormat.Text(call.Method.ReturnType), location, Arguments(call.Method), source);
+        var result = types.Text(call.Method.ReturnType);
+        var linq = call.Method.ContainingAssembly.Identity.Version.Major;
+        return new Terminal(kind, result, location, Arguments(call.Method, types), source, linq);
     }
 
     private static string? SpelledSource(
         IMethodSymbol method,
         TerminalKind kind,
         ITypeSymbol? bound,
-        List<ITypeSymbol> types)
+        PlanTypes types)
     {
         if (bound is null || !TerminalForms.SpellsSource(kind))
         {
@@ -246,21 +270,22 @@ internal static class PlanBuilder
 
         types.Add(bound);
         types.AddRange(method.TypeArguments.Skip(1));
-        return TypeFormat.Text(bound);
+        return types.Text(bound);
     }
 
-    private static bool Fits(Compilation compilation, TerminalKind kind, ITypeSymbol? bound, ITypeSymbol last)
+    private static bool Fits(Compilation compilation, TerminalKind kind, ITypeSymbol? bound, PlanTypes types)
     {
         if (bound is null)
         {
-            return TypeFormat.Text(last) == "int";
+            return types.Text(types.Last) == "int";
         }
 
         return TerminalForms.SpellsSource(kind)
-            ? compilation.ClassifyCommonConversion(bound, last).IsIdentity
-            : TypeFormat.Text(bound) == TypeFormat.Text(last);
+            ? compilation.ClassifyCommonConversion(bound, types.Last).IsIdentity
+            : types.Text(bound) == types.Text(types.Last);
     }
 
-    private static EquatableArray<TerminalArgument> Arguments(IMethodSymbol method) => EquatableArray.From(
-        method.Parameters.Select(parameter => new TerminalArgument(parameter.Name, TypeFormat.Text(parameter.Type))));
+    private static EquatableArray<TerminalArgument> Arguments(IMethodSymbol method, PlanTypes types) =>
+        EquatableArray.From(method.Parameters.Select(
+            parameter => new TerminalArgument(parameter.Name, types.Text(parameter.Type))));
 }

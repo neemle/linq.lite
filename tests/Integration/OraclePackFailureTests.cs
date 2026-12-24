@@ -86,6 +86,39 @@ public sealed class OraclePackFailureTests : IDisposable
         GateAssert.Names(failure.Message, "aot.log holds 2 info lines of mode on, expected one");
     }
 
+    [Theory]
+    [InlineData("", "switch.txt holds 0 switch lines, expected one")]
+    [InlineData("System.Linq.Enumerable.IsSizeOptimized=1\n", "switch.txt holds 0 switch lines, expected one")]
+    [InlineData(null, "switch.txt is missing")]
+    public void ARunThatDidNotPrintItsSwitchOnceIsRefused(string? seen, string cause)
+    {
+        work.Prepared("on");
+        var path = Path.Join(work.Work, "on", "switch.txt");
+        File.Delete(path);
+        if (seen is not null)
+        {
+            File.WriteAllText(path, seen);
+        }
+
+        var failure = Assert.Throws<ToolFailure>(() => work.Pack("oracle-aot", "on"));
+
+        GateAssert.Names(failure.Message, cause);
+    }
+
+    [Fact]
+    public void TheCompactLegIsPackedWithTheSwitchItsRunPrinted()
+    {
+        work.Prepared("on");
+        var path = Path.Join(work.Work, "on", "switch.txt");
+        File.WriteAllText(path, "a warning\nSystem.Linq.Enumerable.IsSizeOptimized=True\n");
+
+        var manifest = work.Pack("oracle-aot-compact", "on");
+
+        Assert.True(manifest.Identity.Slot == "oracle-aot-compact/on", "the slot");
+        Assert.True(manifest.Facts["size_optimized"] == "True", "the switch fact");
+        Assert.True(manifest.Facts["il_warnings"] == "0", "the il_warnings fact");
+    }
+
     [Fact]
     public void TheJitBuildIsPackedOnlyForTheOnMode()
     {

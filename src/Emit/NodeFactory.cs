@@ -12,7 +12,11 @@ internal static class NodeFactory
         new(ExpressionKind.New, string.Empty, new Values<CsExpression>(arguments)) { Type = type };
 
     public static CsExpression NewArray(CsType element, CsExpression length) =>
-        new(ExpressionKind.Array, string.Empty, new Values<CsExpression>([length])) { Type = element, ArrayRank = 1 };
+        new(ExpressionKind.Array, string.Empty, new Values<CsExpression>([length]))
+        {
+            Type = Created(element),
+            ArrayRank = 1,
+        };
 
     public static CsExpression Ref(CsExpression value) =>
         new(ExpressionKind.Argument, string.Empty, new Values<CsExpression>([value]))
@@ -25,6 +29,9 @@ internal static class NodeFactory
         {
             ArgumentModifier = ArgumentModifier.Out,
         };
+
+    public static CsExpression Declaration(CsType type, string name) =>
+        new(ExpressionKind.Declaration, name, new Values<CsExpression>([])) { Type = type };
 
     public static CsExpression RefValue(CsExpression value) =>
         new(ExpressionKind.Ref, string.Empty, new Values<CsExpression>([value]));
@@ -53,6 +60,11 @@ internal static class NodeFactory
     public static CsExpression Checked(CsExpression value) =>
         new(ExpressionKind.Checked, string.Empty, new Values<CsExpression>([value]));
 
+    public static CsExpression Unchecked(CsExpression value) =>
+        new(ExpressionKind.Unchecked, string.Empty, new Values<CsExpression>([value]));
+
+    public static CsExpression Unsigned(CsExpression value) => Unchecked(Cast(Cs.Type("uint"), value));
+
     public static CsExpression NullForgiving(CsExpression value) =>
         new(ExpressionKind.NullForgiving, string.Empty, new Values<CsExpression>([value]));
 
@@ -61,6 +73,10 @@ internal static class NodeFactory
 
     public static CsExpression TypeReference(CsType type) =>
         new(ExpressionKind.TypeReference, string.Empty, new Values<CsExpression>([])) { Type = type };
+
+    public static CsExpression DynamicCode() =>
+        TypeReference(Cs.Type("global::System.Runtime.CompilerServices.RuntimeFeature"))
+            .Member("IsDynamicCodeSupported");
 
     public static CsExpression Generic(string type, string method, CsType argument) =>
         TypeReference(Cs.Type(type)).Member(method) with { TypeArguments = new Values<CsType>([argument]) };
@@ -86,4 +102,36 @@ internal static class NodeFactory
     public static CsNamespace Namespace(string name, IEnumerable<string> imports, params CsTypeDeclaration[] types) =>
         new(name, new Values<CsNode>(
             [.. imports.Select(import => (CsNode)new CsUsing("global::" + import)), .. types]));
+
+    // `new T[]?[n]` does not parse: the element's rank annotations stay on the declared type, not the `new`.
+    private static CsType Created(CsType type)
+    {
+        var ranks = new List<int>();
+        while (Unannotated(type) is { Form: TypeForm.Array } array)
+        {
+            var group = new Stack<int>();
+            for (type = array; type is { Form: TypeForm.Array, Element: { } inner }; type = inner)
+            {
+                group.Push(type.Rank);
+            }
+
+            ranks.AddRange(group);
+        }
+
+        return ranks.Aggregate(Named(type), Cs.Array);
+    }
+
+    private static CsType Unannotated(CsType type) =>
+        type is { Form: TypeForm.Nullable, Element: { Form: TypeForm.Array } array } ? array : type;
+
+    private static CsType Named(CsType type) => type switch
+    {
+        { Form: TypeForm.Tuple } => ValueTuple([.. type.Elements.Select(element => element.Type)]),
+        { Form: TypeForm.Nullable, Element: { Form: TypeForm.Tuple } tuple } => Cs.Nullable(Named(tuple)),
+        _ => type,
+    };
+
+    private static CsType ValueTuple(CsType[] elements) => Cs.Generic(
+        "global::System.ValueTuple",
+        elements.Length <= 7 ? elements : [.. elements[..7], ValueTuple(elements[7..])]);
 }
