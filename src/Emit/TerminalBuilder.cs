@@ -29,6 +29,7 @@ internal static class TerminalBuilder
     {
         { TerminalEmission.FusedCount, AccumulatingTerminal.Statements },
         { TerminalEmission.FusedSum, AccumulatingTerminal.Statements },
+        { TerminalEmission.FusedLongCount, AccumulatingTerminal.Statements },
         { TerminalEmission.FusedToList, ToListTerminal.Statements },
         { TerminalEmission.GrownToList, GrownToListTerminal.Statements },
         { TerminalEmission.FusedCountPredicate, PredicateTerminal.Statements },
@@ -88,6 +89,7 @@ internal static class TerminalBuilder
         { TerminalEmission.WrappedContains, PartTerminal.Contains },
         { TerminalEmission.WrappedToArray, WrappedToArray.Sized },
         { TerminalEmission.WrappedToArrayBuffered, WrappedToArray.Buffered },
+        { TerminalEmission.WrappedCall, Wrapping.Called },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)

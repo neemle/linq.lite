@@ -35,7 +35,7 @@ internal sealed class SizeOptMode
     {
         if (shape.Wraps)
         {
-            return WrapsARoot(shape.Plan) ? Wrapped : Left;
+            return !shape.Segmented && WrapsARoot(shape.Plan) ? Wrapped : Left;
         }
 
         return shape.Upstream is null && !shape.Pulled && !shape.NamesItsCarrier && !Unread(shape.Plan)

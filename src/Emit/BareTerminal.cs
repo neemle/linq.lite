@@ -27,7 +27,7 @@ internal static class BareTerminal
 
     private static bool Walks(CollectionRoot root, TerminalKind kind) =>
         root.Walk == CollectionWalk.Grid
-        || (!Counted.Contains(kind) && (root.IsExact || !Exact.Contains(kind)));
+        || (!root.IsOpen && !Counted.Contains(kind) && (root.IsExact || !Exact.Contains(kind)));
 
     public static CsTypeDeclaration Interceptors(ChainShape shape, IReadOnlyList<ChainPlan> sites)
     {

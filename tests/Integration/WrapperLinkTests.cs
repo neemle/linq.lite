@@ -159,7 +159,8 @@ public sealed class WrapperLinkTests
             "global::System.Collections.Generic.IEnumerable<int>",
             "int",
             Nowhere,
-            RootKind.Collection);
+            RootKind.Collection,
+            OperandShape: chain.Contains("(new ", StringComparison.Ordinal) ? OperandShape.Closed : OperandShape.Open);
         Assert.Equal(expected, Assert.Single(stages));
     }
 

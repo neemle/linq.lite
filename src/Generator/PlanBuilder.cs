@@ -56,7 +56,7 @@ internal static class PlanBuilder
         var type = model.GetTypeInfo(walk.Root, cancellationToken).Type;
         var first = model.GetSymbolInfo(walk.Links[0], cancellationToken).Symbol as IMethodSymbol;
         var root = OpenedRoot.Of(model, walk.Root, cancellationToken)
-            ?? PlanRoot.At(walk.Root, type, LinqCall.Bind(first), model.Compilation);
+            ?? PlanRoot.At(model, walk.Root, type, LinqCall.Bind(first), cancellationToken);
         return root is null ? null : WiderArray.Read(model.Compilation, root, first?.TypeArguments.FirstOrDefault());
     }
 
@@ -79,6 +79,11 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
         }
 
+        if (stages.Count == 0 && IsWider(call, types.Root))
+        {
+            types.Widen(call.Method.TypeArguments[0]);
+        }
+
         var (made, consumed) = (types.Last, call.Method.TypeArguments[0]);
         if (LinkArgument(model, link, call, made, cancellationToken) is not { } argument)
         {
@@ -89,7 +94,7 @@ internal static class PlanBuilder
         types.Add(consumed);
         types.Add(argument.Type);
         types.Add(result);
-        stages.Add(new Stage(
+        var stage = new Stage(
             op,
             call.Argument,
             types.Text(argument.Type),
@@ -97,11 +102,17 @@ internal static class PlanBuilder
             location,
             argument.OperandRoot,
             ElementSpelling.Respelled(types, consumed, made),
-            !ElementSpelling.IsSame(model.Compilation, consumed, made)));
+            !ElementSpelling.IsSame(model.Compilation, consumed, made));
+        stages.Add(stage with { OperandShape = argument.Shape });
         return null;
     }
 
-    private static (ITypeSymbol Type, RootKind? OperandRoot)? LinkArgument(
+    private static bool IsWider(LinqCall call, ITypeSymbol root) =>
+        call.Argument is ArgumentKind.Item or ArgumentKind.Sequence
+        && SymbolEqualityComparer.Default.Equals(call.Method.TypeArguments[0], root)
+        && TypeFormat.Text(call.Method.TypeArguments[0]) != TypeFormat.Text(root);
+
+    private static (ITypeSymbol Type, RootKind? OperandRoot, OperandShape Shape)? LinkArgument(
         SemanticModel model,
         InvocationExpressionSyntax link,
         LinqCall call,
@@ -115,7 +126,7 @@ internal static class PlanBuilder
 
         if (call.Argument != ArgumentKind.Sequence)
         {
-            return (call.Parameters[0].Type, null);
+            return (call.Parameters[0].Type, null, OperandShape.Open);
         }
 
         var type = model.GetTypeInfo(LinkSource.Operand(link, call.Method), cancellationToken).Type;
@@ -125,15 +136,22 @@ internal static class PlanBuilder
             if (ElementSpelling.IsSame(model.Compilation, read.Element, made))
             {
                 return read == operand
-                    ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind)
-                    : (model.Compilation.CreateArrayTypeSymbol(made), operand.Kind);
+                    ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind, OperandShape.Open)
+                    : (model.Compilation.CreateArrayTypeSymbol(made), operand.Kind, OperandShape.Open);
             }
         }
 
         return ElementSpelling.IsSame(model.Compilation, call.Method.TypeArguments[0], made)
-            ? (call.Parameters[0].Type, RootKind.Collection)
+            ? (call.Parameters[0].Type, RootKind.Collection, ShapeOf(type))
             : null;
     }
+
+    private static OperandShape ShapeOf(ITypeSymbol? operand) => operand switch
+    {
+        { SpecialType: SpecialType.System_String } => OperandShape.Text,
+        { TypeKind: TypeKind.Class or TypeKind.Struct or TypeKind.Array } => OperandShape.Closed,
+        _ => OperandShape.Open,
+    };
 
     private static bool IsRead(Compilation compilation, ITypeSymbol read, ITypeSymbol made) =>
         ElementSpelling.IsSame(compilation, read, made) || WiderArray.Widens(compilation, made, read);
@@ -172,7 +190,7 @@ internal static class PlanBuilder
 
         return new ChainPlan(
             root.Kind,
-            types.Text(root.Element),
+            types.Text(types.Root),
             new EquatableArray<Stage>(stages),
             terminal,
             new EquatableArray<TypeParameter>(types.Parameters()),

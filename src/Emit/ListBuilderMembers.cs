@@ -143,12 +143,20 @@ internal static class ListBuilderMembers
             .End();
     }
 
-    public static TypeBuilder<TypeBuilder<FileBuilder>> CopyTo(TypeBuilder<TypeBuilder<FileBuilder>> type, CsType item)
+    // A part of a Concat is copied into its place from outside, and its size asked before the array is made.
+    public static TypeBuilder<TypeBuilder<FileBuilder>> Size(TypeBuilder<TypeBuilder<FileBuilder>> type) =>
+        type.Method(Cs.Type("int"), "Size").Public().Body(Cs.Return(Total())).End();
+
+    public static TypeBuilder<TypeBuilder<FileBuilder>> CopyTo(
+        TypeBuilder<TypeBuilder<FileBuilder>> type,
+        CsType item,
+        bool shared)
     {
         var destination = Cs.Id("destination");
         var last = ListBuilderNames.This(ListBuilderNames.Current).Member("Slice")
             .Call(Cs.Literal(0), ListBuilderNames.This(ListBuilderNames.Used)).Member("CopyTo").Call(destination);
-        return type.Method(Cs.Type("void"), "CopyTo").Private()
+        var method = type.Method(Cs.Type("void"), "CopyTo");
+        return (shared ? method.Public() : method.Private())
             .Parameter(ListBuilderNames.SpanOf(item), "destination", null, null)
             .Body(
                 Cs.If(

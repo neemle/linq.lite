@@ -333,7 +333,8 @@ internal sealed class ChainShape
     {
         get
         {
-            if (Plan is not { Root: RootKind.Collection, Collection.IsExact: false } || CountedTerminal.Answered(Plan))
+            if (Plan is not { Root: RootKind.Collection, Collection.IsExact: false } || Wraps
+                || CountedTerminal.Answered(Plan))
             {
                 return null;
             }
@@ -380,7 +381,10 @@ internal sealed class ChainShape
 
     public bool Opened { get; }
 
-    public bool AsksParts => Wraps && !Opened;
+    public bool AsksParts => Wraps && !Opened && !Segmented;
+
+    // Over another collection type the one wrapper is walked, or answered by the calls its iterator makes.
+    public bool Segmented => Wraps && Upstream is null && Plan.Root is RootKind.Collection or RootKind.Listed;
 
     public bool ShowsParts => RunsLambdas || Plan.Terminal.Kind switch
     {

@@ -9,6 +9,7 @@ internal sealed class WindowRule : IUnitRule
     {
         { TerminalKind.Count, Cell(TerminalEmission.WindowCount, WalkForm.CountOnly) },
         { TerminalKind.Sum, Looped(TerminalEmission.FusedSum) },
+        { TerminalKind.LongCount, Looped(TerminalEmission.FusedLongCount) },
         { TerminalKind.ToList, Cell(TerminalEmission.WindowToList, WalkForm.Span) },
         { TerminalKind.CountPredicate, Looped(TerminalEmission.FusedCountPredicate) },
         { TerminalKind.AnyPredicate, Looped(TerminalEmission.FusedAnyPredicate) },

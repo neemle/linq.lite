@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -24,20 +26,45 @@ internal sealed record PlanRoot(
     };
 
     public static PlanRoot? At(
+        SemanticModel model,
         ExpressionSyntax expression,
         ITypeSymbol? type,
         LinqCall? first,
-        Compilation compilation)
+        CancellationToken cancellationToken)
     {
+        var compilation = model.Compilation;
         if (Of(type, compilation) is { } plain)
         {
             return plain;
         }
 
-        return type is not INamedTypeSymbol named ? null
-            : ListOf(named, compilation) is { } list ? DerivedList.Of(list.TypeArguments[0], first)
-            : CollectionRoots.Of(named, IsCreated(expression), compilation)?.Through(first);
+        if (type is not INamedTypeSymbol named)
+        {
+            return null;
+        }
+
+        if (named.TypeKind == TypeKind.Interface)
+        {
+            return DeclaredRoots.Of(named, first);
+        }
+
+        var bound = first?.Method.TypeArguments.FirstOrDefault();
+        if (ListOf(named, compilation) is { } list && !IsOtherSequence(named, list.TypeArguments[0], bound))
+        {
+            var own = (named.IsSealed || ExactRoot.Is(model, expression, cancellationToken))
+                && DerivedList.EnumeratesAsAList(named, list);
+            return DerivedList.Of(list.TypeArguments[0], first, own);
+        }
+
+        var held = ExactRoot.Is(model, expression, cancellationToken);
+        return CollectionRoots.Of(named, held, bound, compilation)?.Through(first);
     }
+
+    private static bool IsOtherSequence(INamedTypeSymbol type, ITypeSymbol listed, ITypeSymbol? bound) =>
+        bound is not null
+        && !SymbolEqualityComparer.Default.Equals(bound, listed)
+        && type.AllInterfaces.Count(implemented => implemented.OriginalDefinition.SpecialType
+            == SpecialType.System_Collections_Generic_IEnumerable_T) > 1;
 
     private static INamedTypeSymbol? ListOf(INamedTypeSymbol type, Compilation compilation)
     {
@@ -59,13 +86,8 @@ internal sealed record PlanRoot(
             : this;
 
     public bool FitsGenericSites(PlanTypes types) => Collection is null
-        || (types.AreNamed(Others!) && (Collection.NamesElement || types.Parameters().IsEmpty));
-
-    private static bool IsCreated(ExpressionSyntax expression) => expression switch
-    {
-        ParenthesizedExpressionSyntax inner => IsCreated(inner.Expression),
-        _ => expression is ObjectCreationExpressionSyntax,
-    };
+        || (types.AreNamed(Others!)
+            && (Collection.NamesElement || Collection.Walk == CollectionWalk.Index || types.Parameters().IsEmpty));
 
     private static bool IsList(INamedTypeSymbol type, Compilation compilation) =>
         SymbolEqualityComparer.Default.Equals(type.OriginalDefinition,

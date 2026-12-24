@@ -113,7 +113,7 @@ internal static class EmitterPlans
         string accumulated,
         string selected) =>
         terminal == TerminalKind.ToList ? list
-        : terminal == TerminalKind.ToArray ? TerminalForms.ResultType(terminal, element)
+        : terminal is TerminalKind.ToArray or TerminalKind.LongCount ? TerminalForms.ResultType(terminal, element)
         : TerminalForms.ReturnsBool(terminal) ? "bool"
         : TerminalForms.ReturnsElement(terminal) ? element
         : TerminalForms.Folds(terminal) ? Folded(terminal, accumulated, selected)

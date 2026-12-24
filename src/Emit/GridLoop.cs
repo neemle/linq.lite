@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
@@ -10,6 +11,8 @@ internal static class GridLoop
     private const string Cells = "cells";
     private const string Position = "position";
     private const string Next = "next";
+    private const string Matched = "matched";
+    private const string Wrapped = "global::System.Nullable<";
 
     public static CsStatement[] Over(ChainShape shape, CsExpression? left, List<CsStatement> body)
     {
@@ -50,6 +53,23 @@ internal static class GridLoop
         ];
     }
 
+    public static IEnumerable<CsStatement> At(ChainShape shape, TerminalExit exit)
+    {
+        var index = Cs.Id(ElementAtTerminal.IndexName(shape));
+        var inside = Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(index), NodeFactory.Unsigned(Length()));
+        var read = Cs.Local(shape.Element(0), FusedLoop.Item, Value(shape, NodeFactory.Index(Cs.Id(Cells), index)));
+        yield return Cs.If(inside, Cs.Body(
+        [
+            Cs.Var(Cells, Span(shape.Plan.Opening!)),
+            read,
+            .. exit.Answer(Cs.Id(FusedLoop.Item)),
+        ]));
+        foreach (var statement in exit.Missing)
+        {
+            yield return statement;
+        }
+    }
+
     private static CsExpression Length() => Cs.Id(ChainShape.ItemsName).Member("Length");
 
     private static CsStatement[] Read(ChainShape shape, List<CsStatement> body)
@@ -57,11 +77,33 @@ internal static class GridLoop
         var cell = NodeFactory.Index(Cs.Id(Cells), Cs.Id(Position));
         if (!shape.Plan.Opening!.Filters)
         {
-            return [Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.NullForgiving(cell)), .. body];
+            return [Cs.Local(shape.Element(0), FusedLoop.Item, Value(shape, cell)), .. body];
         }
 
-        var found = NodeFactory.Is(cell, Cs.DeclarationPattern(shape.Element(0), FusedLoop.Item));
-        return [Cs.If(found, Cs.Body([.. body]))];
+        var element = shape.ElementText(0);
+        var underlying = Underlying(element);
+        if (underlying == element)
+        {
+            var found = NodeFactory.Is(cell, Cs.DeclarationPattern(shape.Element(0), FusedLoop.Item));
+            return [Cs.If(found, Cs.Body([.. body]))];
+        }
+
+        var tested = NodeFactory.Is(cell, Cs.DeclarationPattern(TypeText.Parse(underlying), Matched));
+        var widened = Cs.Local(shape.Element(0), FusedLoop.Item, Cs.Id(Matched));
+        return [Cs.If(tested, Cs.Body([widened, .. body]))];
+    }
+
+    private static string Underlying(string element) =>
+        element.EndsWith('?') ? element[..^1]
+        : element.StartsWith(Wrapped, StringComparison.Ordinal) && element.EndsWith('>') ? element[Wrapped.Length..^1]
+        : element;
+
+    private static CsExpression Value(ChainShape shape, CsExpression cell)
+    {
+        var read = NodeFactory.NullForgiving(cell);
+        return shape.Plan.Opening!.Converts
+            ? NodeFactory.Cast(shape.Element(0), NodeFactory.Cast(Cs.Type("object"), read))
+            : read;
     }
 
     private static CsExpression Span(SourceCall opening)

@@ -98,6 +98,7 @@ public sealed class FrameworkNameTests
         "values.Where(x => x > 0).ToList().Count")]
     [InlineData("System.Buffers", "ArrayPool<T>", "values.Where(x => x > 0).ToList().Count")]
     [InlineData("System", "ArgumentNullException", "values.Where(x => x > 0).Count()")]
+    [InlineData("System.Runtime.InteropServices", "ImmutableCollectionsMarshal", "values.Where(x => x > 0).Count()")]
     public void AConsumerThatDeclaresAGuardedFrameworkTypeKeepsItsChainsOnSystemLinq(
         string space,
         string type,

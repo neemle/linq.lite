@@ -7,7 +7,7 @@ namespace LinqLite.Emit;
 internal static class AccumulatingTerminal
 {
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
-        Counts(shape) && shape.OnlyMaps
+        shape.Plan.Terminal.Kind == TerminalKind.Count && shape.OnlyMaps
             ? Mapped(shape, exit)
             : Parts(shape, exit).Fused(shape, Counts(shape), link => Whole(shape, link));
 
@@ -28,7 +28,7 @@ internal static class AccumulatingTerminal
         [.. exit.Answer(Cs.Id(shape.Accumulator))]);
 
     private static CsStatement? Whole(ChainShape shape, int link) =>
-        Counts(shape) ? Added(shape, WrappedLoop.Length(shape, link)) : null;
+        shape.Plan.Terminal.Kind == TerminalKind.Count ? Added(shape, WrappedLoop.Length(shape, link)) : null;
 
     private static CsStatement Added(ChainShape shape, CsExpression addend)
     {
@@ -37,5 +37,6 @@ internal static class AccumulatingTerminal
             NodeFactory.Checked(Cs.Binary(CsOperator.Add, accumulator, addend))));
     }
 
-    private static bool Counts(ChainShape shape) => shape.Plan.Terminal.Kind == TerminalKind.Count;
+    private static bool Counts(ChainShape shape) =>
+        shape.Plan.Terminal.Kind is TerminalKind.Count or TerminalKind.LongCount;
 }

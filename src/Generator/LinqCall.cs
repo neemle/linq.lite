@@ -144,7 +144,15 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
     }
 
     private static TerminalKind? AsIntTerminal(IMethodSymbol method, TerminalKind kind) =>
-        method.TypeArguments.Length == 0 && method.ReturnType.SpecialType == SpecialType.System_Int32 ? kind : null;
+        (method.TypeArguments.Length == 0 && method.ReturnType.SpecialType == SpecialType.System_Int32)
+        || IsOfCodeUnits(method, kind)
+            ? kind
+            : null;
+
+    private static bool IsOfCodeUnits(IMethodSymbol method, TerminalKind kind) =>
+        kind is TerminalKind.Min or TerminalKind.Max
+        && method.TypeArguments.Length == 1
+        && method.TypeArguments[0].SpecialType == SpecialType.System_Char;
 
     private static TerminalKind? AsArgumentTerminal(IMethodSymbol method)
     {

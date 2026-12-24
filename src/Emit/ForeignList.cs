@@ -63,6 +63,10 @@ internal static class ForeignList
         {
             yield return Empty(first, shape.Root);
         }
+        else if (shape.Plan.Collection is { IsOpen: true })
+        {
+            yield return ForeignOperand.Empty(shape, first, "bare");
+        }
 
         if (shape.Plan.Stages[stage].OperandRoot == RootKind.Array)
         {
