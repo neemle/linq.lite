@@ -122,7 +122,9 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-        shard: ["0/12", "1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12"]
+        # Shard 0 runs the whole-program sharing test and nothing else; the other twelve share the rest.
+        shard: ["0/13", "1/13", "2/13", "3/13", "4/13", "5/13", "6/13", "7/13", "8/13", "9/13", "10/13", "11/13",
+          "12/13"]
     runs-on: ubuntu-26.04
     timeout-minutes: 100
     steps:

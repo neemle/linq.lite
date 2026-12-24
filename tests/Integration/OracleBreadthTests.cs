@@ -70,12 +70,6 @@ public sealed class OracleBreadthTests
                     || op == OperatorKind.Concat)
             : HasCountOrWrapperBeforeWhere(site.Text);
 
-    // A count after a Where is held over the where classes only, so none when a count already stands under the Where.
-    private static bool HasCountAroundWhere(string chain) => chain.Split('.')
-        .SkipWhile(link => !Counted.Contains(link))
-        .SkipWhile(link => link != "Where")
-        .Any(Counted.Contains);
-
     private static readonly string[] HeldByTheTable =
     [
         "Where.Select.Select.ToList", "Where.Select.Where.ToList", "Select.Where.Where.ToList",
@@ -101,6 +95,10 @@ public sealed class OracleBreadthTests
         .. Terminals.Select(terminal => "Where.Skip.Select." + terminal),
         .. Terminals.Select(terminal => "Where.Select.Skip." + terminal),
         .. Terminals.Select(terminal => "Where.Select.Take." + terminal),
+        .. Terminals.Select(terminal => "Select.Where.Skip." + terminal),
+        .. Terminals.Select(terminal => "Select.Where.Take." + terminal),
+        .. Terminals.Select(terminal => "Skip.Where.Skip." + terminal),
+        .. Terminals.Select(terminal => "Skip.Where.Take." + terminal),
         "Where.Select.WhereIndexed.ToList", "Where.Select.SelectIndexed.ToList", "Select.Where.WhereIndexed.ToList",
         "Select.Where.SelectIndexed.ToList", "Select.Where.Select.WhereIndexed.ToList",
         "Select.Where.Select.SelectIndexed.ToList", "WhereIndexed.Select.Where.ToList",
@@ -176,7 +174,7 @@ public sealed class OracleBreadthTests
         Assert.All(
             sites.Where(site => site.Link == "Where"),
             site => Assert.True(HasCountOrWrapperBeforeWhere(site.Text), site.Text));
-        Assert.All(Called(Mixed("Where")), chain => Assert.Equal(HasCountAroundWhere(chain), refused.Contains(chain)));
+        Assert.All(Called(Mixed("Where")), chain => Assert.DoesNotContain(chain, refused));
         Assert.All(Called(Mixed("Select")), chain => Assert.DoesNotContain(chain, refused));
     }
 
