@@ -39,6 +39,10 @@ internal sealed class ChainShape
 
     private ChainShape? _terminal;
 
+    private IReadOnlyList<string>? _signatures;
+
+    private IReadOnlyList<string>? _positions;
+
     public ChainShape(ChainPlan plan, PlanFold fold)
     {
         Plan = plan;
@@ -183,6 +187,25 @@ internal sealed class ChainShape
         return copy;
     }
 
+    // An interceptor names one parameter per position, as the intercepted call does, whatever its carriers reuse.
+    public ChainShape ForLinks()
+    {
+        if (_positions is null)
+        {
+            return this;
+        }
+
+        var copy = (ChainShape)MemberwiseClone();
+        copy._signatures = _positions;
+        return copy;
+    }
+
+    public ChainShape LinkedBy(IReadOnlyList<string> positions)
+    {
+        _positions = positions;
+        return this;
+    }
+
     public ChainShape Before(int end, TerminalKind terminal, params TerminalArgument[] arguments)
     {
         var copy = (ChainShape)MemberwiseClone();
@@ -322,7 +345,11 @@ internal sealed class ChainShape
 
     public IReadOnlyList<string>? Implemented { get; init; }
 
-    public IReadOnlyList<string>? Signatures { get; init; }
+    public IReadOnlyList<string>? Signatures
+    {
+        get => _signatures;
+        init => _signatures = value;
+    }
 
     public ChainShape? Prefix { get; init; }
 

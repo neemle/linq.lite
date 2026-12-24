@@ -15,6 +15,10 @@ public sealed class LongChainTests
                 l.AddRange(aKEPT.ToList());
                 return lKEPT.ToList();
             }
+
+            public static T Mapped<T>(T[] a, Func<T, T> map) => aMAPPED.Where(x => true).Select(map).Last();
+
+            public static int Wrapped<T>(List<T> l) => lWRAPPED.Skip(1).Count();
         }
 
         static class T
@@ -68,13 +72,18 @@ public sealed class LongChainTests
             + "int[] a = { 1, 2, 3, 4, 5, 6, 7, 8 };\nvar l = new List<int>(a);\n"
             + string.Concat(chains.Select(chain => "T.Show(() => " + chain + ");\n"))
             + "T.Show(() => Run.Open(a, l, x => T.Keep(3, x)).Count);\n"
-            + Support.Replace("KEPT", Repeat(".Where(keep)", links), StringComparison.Ordinal);
+            + "T.Show(() => Run.Mapped(a, x => T.Map(5, x)));\n"
+            + "T.Show(() => Run.Wrapped(l));\n"
+            + Support.Replace("KEPT", Repeat(".Where(keep)", links), StringComparison.Ordinal)
+                .Replace("MAPPED", Repeat(".Select(map)", links), StringComparison.Ordinal)
+                .Replace("WRAPPED", Repeat(".Select(x => (x, x)).Select(p => p.Item1)", links / 2),
+                    StringComparison.Ordinal);
 
         var result = OffAndOn.Run(program);
 
         var log = BuildDiagnostic.Read(result.ErrorLog);
         Assert.DoesNotContain(log, d => d.Id is ReportDescriptors.RefusedId or ReportDescriptors.ChainTooLongId);
-        Assert.Equal(chains.Length + 2, log.Count(d => d.Id == ReportDescriptors.InterceptedId));
+        Assert.Equal(chains.Length + 4, log.Count(d => d.Id == ReportDescriptors.InterceptedId));
     }
 
     private static string Chain(string pattern, int links) => string.Concat(

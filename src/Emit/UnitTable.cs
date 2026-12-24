@@ -118,8 +118,10 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
+    // No window or where iterator of a derived element is one of the wider: behind the read it is only enumerated.
     internal static UnitState? Viewed(UnitState state) =>
-        state.Source is not null || state.Kind == UnitKind.ArrayRoot ? null
+        state.Kind == UnitKind.ArrayRoot ? null
+        : state.Source is not null ? OpaqueOver(state)
         : Of(OverArrays.Contains(state.Kind) ? UnitKind.ArrayOpaqueSequence : UnitKind.ListOpaqueSequence);
 
     // Where a generic chain fails, or before: a range, a wider read, or a Next<U> System.Linq does not make.
@@ -193,7 +195,7 @@ public static class UnitTable
     {
         var state = Start(root);
         var wider = false;
-        var plain = root is RootKind.Array or RootKind.List;
+        var plain = IsPlain(root, links);
         for (var index = 0; index < links.Count; index++)
         {
             wider |= links[index].Viewed;
@@ -206,10 +208,19 @@ public static class UnitTable
             state = edge.Next;
         }
 
-        return plain && links.Count > 0 && PlanFold.Read(state, terminal) is { } read
-            ? FoldResult.Accept(read)
-            : FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, links.Count);
+        if (!plain || links.Count == 0 || PlanFold.Read(state, terminal) is not { } read)
+        {
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, links.Count);
+        }
+
+        return SkipTree.FirstLinkPast(root, [.. links.Select(LinkStep.Of)], DeadSkipBound) is { } past
+            ? FoldResult.Refuse(RefusalReason.CodeSize, past)
+            : FoldResult.Accept(read);
     }
+
+    private static bool IsPlain(RootKind root, List<Stage> links) => root is RootKind.Array or RootKind.List
+        && links.TakeWhile(link => !link.Viewed)
+            .All(link => link.ArgumentKind is ArgumentKind.Delegate or ArgumentKind.Count);
 
     public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {

@@ -103,6 +103,8 @@ internal static class ChainLimitPrograms
             .Select(calls => new ChainLimitSite(shape, calls))),
         new(new("KT", false, false, ChainLimitEnd.Terminal), Limit + 1),
         new(new("KT", true, false, ChainLimitEnd.Terminal), Far),
+        new(new("D", false, true, ChainLimitEnd.Terminal), Limit + 1),
+        new(new("D", true, true, ChainLimitEnd.Terminal), Limit + 1),
     ];
 
     public static string Matrix()
@@ -121,7 +123,7 @@ internal static class ChainLimitPrograms
 
     public static string Single(string before) =>
         "Body(new[] { 1, 2, 3 });\n" + before + "\nstatic void Body<TItem>(TItem[] data) => Console.WriteLine(data"
-            + Links("WS", Limit + 1) + ".Count());\n\n" + Support;
+            + Links("D", Limit + 1) + ".Count());\n\n" + Support;
 
     public static IReadOnlyList<int> LinesMarked(string program, string marker) =>
     [
@@ -140,6 +142,7 @@ internal static class ChainLimitPrograms
         'W' => ".Where(x => T.Keep(" + link + ", x))",
         'S' => ".Select(x => T.Map(" + link + ", x))",
         'K' => ".Skip(0)",
+        'D' => ".Select(x => new[] { x })",
         _ => ".Take(100)",
     };
 
