@@ -143,14 +143,19 @@ public sealed class UnitRuntimeClassTests
         {
             OperatorKind.Where => source.Where(x => x > 0),
             OperatorKind.Select => source.Select(x => x + 1),
-            OperatorKind.Skip => source.Skip(counts.Skip),
-            OperatorKind.Take => source.Take(counts.Take),
-            OperatorKind.TakeRange => source.Take(Math.Max(counts.Skip, 0)..Math.Max(counts.Take, 0)),
             OperatorKind.Append => source.Append(1),
             OperatorKind.Prepend => source.Prepend(1),
             OperatorKind.Concat => source.Concat([1]),
             OperatorKind.WhereIndexed => source.Where((x, i) => x > 0),
             OperatorKind.SelectIndexed => source.Select((x, i) => x + 1),
+            _ => Cut(source, op),
+        };
+
+        private IEnumerable<int> Cut(IEnumerable<int> source, OperatorKind op) => op switch
+        {
+            OperatorKind.Skip => source.Skip(counts.Skip),
+            OperatorKind.Take => source.Take(counts.Take),
+            OperatorKind.TakeRange => source.Take(Math.Max(counts.Skip, 0)..Math.Max(counts.Take, 0)),
             _ => throw new ArgumentOutOfRangeException(nameof(op), op, "the probe cannot build this operator"),
         };
     }

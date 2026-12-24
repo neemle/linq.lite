@@ -100,16 +100,25 @@ internal static class TerminalBuilder
         var method = TakesCarrier(shape)
             ? Signature(type, shape, shape.TerminalMethod, shape.Carrier)
             : Signature(type, shape, shape.TerminalMethod);
-        method = shape.PerSite
-            ? shape.Compact ? method : method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location))
-            : method.Generic(ChainShape.SiteTag)
-                .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
-        method = shape.PerSite && shape.ThroughInterface && !shape.Stepped
+        var body = Interception(shape, TakesCarrier(shape));
+        return shape.PerSite
+            ? SiteOwn(method, shape).Body([.. shape.Compact ? [] : OfSite(shape), .. body]).End()
+            : SizedFill.AddTo(Shared(method, shape).Body([.. body]).End(), shape);
+    }
+
+    private static MethodBuilder<TypeBuilder<FileBuilder>> Shared(
+        MethodBuilder<TypeBuilder<FileBuilder>> method,
+        ChainShape shape) => method.Generic(ChainShape.SiteTag)
+        .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
+
+    private static MethodBuilder<TypeBuilder<FileBuilder>> SiteOwn(
+        MethodBuilder<TypeBuilder<FileBuilder>> method,
+        ChainShape shape)
+    {
+        method = shape.Compact ? method : method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location));
+        return shape.ThroughInterface && !shape.Stepped
             ? method.Attribute(InterfaceCall.Compiled(shape))
             : method;
-        var body = Interception(shape, TakesCarrier(shape));
-        type = method.Body([.. shape.PerSite && !shape.Compact ? OfSite(shape) : [], .. body]).End();
-        return shape.PerSite ? type : SizedFill.AddTo(type, shape);
     }
 
     // The interceptor calls the carrier itself, unless the accumulator has to be read as another type on the way.

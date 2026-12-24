@@ -164,22 +164,24 @@ internal static class CollectionPrograms
 
         for (var link = 0; link < chain.Length; link++)
         {
-            text.Append(chain[link] switch
-            {
-                'W' => ".Where(x => H.W(" + link + ", x))",
-                'S' => ".Select(x => H.S(" + link + ", x))",
-                'X' => ".Where((x, i) => H.W(" + link + ", x))",
-                'Y' => ".Select((x, i) => H.S(" + link + ", x))",
-                'K' => ".Skip(1)",
-                'T' => ".Take(2)",
-                _ => ".Skip(0)",
-            });
+            text.Append(Link(chain[link], link));
         }
 
         var argument = Argument(kind, chain.Length, Mapped(chain) ? "13" : root.Probe);
         var bound = chain.Length == 0 && Instance.Contains(kind) ? "<" + root.Element + ">" : string.Empty;
         return text + "." + TerminalForms.Method(kind) + bound + "(" + argument + ")";
     }
+
+    private static string Link(char letter, int link) => letter switch
+    {
+        'W' => ".Where(x => H.W(" + link + ", x))",
+        'S' => ".Select(x => H.S(" + link + ", x))",
+        'X' => ".Where((x, i) => H.W(" + link + ", x))",
+        'Y' => ".Select((x, i) => H.S(" + link + ", x))",
+        'K' => ".Skip(1)",
+        'T' => ".Take(2)",
+        _ => ".Skip(0)",
+    };
 
     private static bool IsWritten(CollectionCase root, string chain, TerminalKind kind)
     {

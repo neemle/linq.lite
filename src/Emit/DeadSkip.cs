@@ -32,7 +32,8 @@ internal static class DeadSkip
             : answered(shape);
     }
 
-    private static bool HoldsRoot(ChainShape shape) => shape.RangeLinks.Count > 0 || (!shape.Compact && shape.DeadSkips.Splits);
+    private static bool HoldsRoot(ChainShape shape) =>
+        shape.RangeLinks.Count > 0 || (!shape.Compact && shape.DeadSkips.Splits);
 
     private static CsStatement Chosen(
         ChainShape shape,

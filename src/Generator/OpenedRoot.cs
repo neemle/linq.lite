@@ -64,9 +64,11 @@ internal static class OpenedRoot
             return kept && (method.Name == Cast || !IsNullable(cell)) ? false : null;
         }
 
-        var tested = kept || conversion.IsReference || conversion.IsUnboxing;
-        return tested && cell.IsReferenceType && !IsNullable(element) ? true : null;
+        return IsTested(conversion) && cell.IsReferenceType && !IsNullable(element) ? true : null;
     }
+
+    private static bool IsTested(Conversion conversion) =>
+        IsKept(conversion) || conversion.IsReference || conversion.IsUnboxing;
 
     private static bool IsKept(Conversion conversion) =>
         conversion.IsIdentity || (conversion.IsImplicit && (conversion.IsReference || conversion.IsBoxing));

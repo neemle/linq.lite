@@ -45,20 +45,27 @@ internal static class CollectionRoots
 
         var listed = Implements(type, SpecialType.System_Collections_Generic_IList_T);
         var kind = listed ? RootKind.Listed : RootKind.Collection;
-        if (Row(name) is not { } row || !IsFramework(definition, name, compilation))
-        {
-            var closed = listed || type.IsSealed || type.IsValueType || created;
-            return new PlanRoot(kind, element, Enumerated(type, closed), [element], []);
-        }
+        var closed = created || type.IsSealed || type.IsValueType;
+        return Row(name) is { } row && IsFramework(definition, name, compilation)
+            ? Framework(type, element, kind, row, closed)
+            : new PlanRoot(kind, element, Enumerated(type, listed || closed), [element], []);
+    }
 
+    private static PlanRoot Framework(
+        INamedTypeSymbol type,
+        ITypeSymbol element,
+        RootKind kind,
+        (CollectionWalk Walk, string Size, bool HoldsCount) row,
+        bool closed)
+    {
         var owner = type.TypeArguments.Length > 0 ? type : type.ContainingType ?? type;
-        var parameter = Element(definition) as ITypeParameterSymbol;
+        var parameter = Element(type.OriginalDefinition) as ITypeParameterSymbol;
         var root = new CollectionRoot(
             Written(owner, parameter),
             SymbolEqualityComparer.Default.Equals(owner, type) ? string.Empty : type.Name,
             row.Walk,
             row.Size,
-            created || type.IsSealed || type.IsValueType,
+            closed,
             row.HoldsCount);
         var others = owner.TypeArguments.Where((_, index) => index != parameter?.Ordinal).ToList();
         return new PlanRoot(kind, element, root, [type, .. owner.TypeArguments], others);
