@@ -128,7 +128,11 @@ public static class TerminalForms
     public static bool OwnFrame(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.OwnFrame);
 
     internal static CsOperator Replacing(TerminalKind kind) =>
-        Row(kind).Traits.HasFlag(TerminalTraits.KeepsSmaller) ? CsOperator.LessThan : CsOperator.GreaterThan;
+        KeepsSmaller(kind) ? CsOperator.LessThanOrEqual : CsOperator.GreaterThanOrEqual;
+
+    internal static string Seed(TerminalKind kind) => KeepsSmaller(kind) ? "MaxValue" : "MinValue";
+
+    private static bool KeepsSmaller(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.KeepsSmaller);
 
     public static string ResultType(TerminalKind kind, string last) => Row(kind).Result switch
     {
