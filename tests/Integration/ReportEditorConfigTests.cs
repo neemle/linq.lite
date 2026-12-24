@@ -2,6 +2,7 @@
 using LinqLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -70,11 +71,13 @@ public sealed class ReportEditorConfigTests
             ["TargetFrameworkVersion"] = "v9.0",
         };
 
-        var run = Harness.TrackReport([Chains], properties,
-            Section([ReportDescriptors.TargetNotSupportedId], ReportDiagnostic.Info))[0];
+        var options = Section([ReportDescriptors.TargetNotSupportedId], ReportDiagnostic.Info);
+
+        var run = Harness.TrackReport([Chains], properties, options)[0];
 
         Assert.Null(run.Exception);
-        Assert.Equal(ReportDescriptors.TargetNotSupportedId, Assert.Single(run.Diagnostics).Id);
+        Assert.Equal(ReportDescriptors.TargetNotSupportedId,
+            Assert.Single(Effective(run.Diagnostics, options)).Id);
     }
 
     [Fact]
@@ -105,8 +108,15 @@ public sealed class ReportEditorConfigTests
             new Dictionary<string, string> { ["LinqLiteEnabled"] = "true", ["LinqLiteEmbedded"] = "false" },
             options)[0];
         Assert.Null(run.Exception);
-        return [.. run.Diagnostics.Where(one => All.Contains(one.Id))];
+        return [.. Effective(run.Diagnostics, options).Where(one => All.Contains(one.Id))];
     }
+
+    // What a build shows: a diagnostic of a descriptor that is off by default and named by no option is dropped.
+    private static IEnumerable<Diagnostic> Effective(
+        IEnumerable<Diagnostic> reported,
+        CSharpCompilationOptions options) =>
+        CompilationWithAnalyzers.GetEffectiveDiagnostics(
+            reported, CSharpCompilation.Create("Effective", options: options));
 
     // What the compiler makes of a [*.cs] section: a severity for the id in every tree, and none globally.
     private sealed class Sections(IReadOnlyCollection<string> ids, ReportDiagnostic severity)
