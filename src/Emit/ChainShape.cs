@@ -245,7 +245,8 @@ internal sealed class ChainShape
 
     private string OperatorName(int stage) => Plan.Stages[stage].Operator.ToString();
 
-    private string SignatureDelegateText(int stage) => FormSignatures.Func(
+    private string SignatureDelegateText(int stage) => FormSignatures.Link(
+        Plan.Stages[stage].Operator,
         SignatureText(stage),
         OperatorTraits.Filters(Plan.Stages[stage].Operator) ? "bool" : SignatureText(stage + 1));
 }

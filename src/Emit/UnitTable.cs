@@ -77,20 +77,19 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    // Where a generic chain with an item or an index link fails: at that link, or at an earlier one that the table
-    // refuses.
+    // Where a generic chain with an item, or with an index Select behind a Select, fails: at that link, or at an
+    // earlier one that the table refuses.
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
-        var item = links.FindIndex(stage => stage.ArgumentKind == ArgumentKind.Item
-            || OperatorTraits.Indexed(stage.Operator));
-        if (item < 0)
+        var open = FirstOpen(links);
+        if (open < 0)
         {
             return null;
         }
 
         var state = Start(root);
-        for (var index = 0; index < item; index++)
+        for (var index = 0; index < open; index++)
         {
             if (state.Next(links[index].Operator) is not { } next)
             {
@@ -100,7 +99,18 @@ public static class UnitTable
             state = next;
         }
 
-        return item;
+        return open;
+    }
+
+    // An index Select behind a Select would be reached by a generic virtual call that System.Linq does not make for
+    // the index overload (LINQ-405).
+    private static int FirstOpen(List<Stage> links)
+    {
+        var item = links.FindIndex(stage => stage.ArgumentKind == ArgumentKind.Item);
+        var mapped = links.FindIndex(stage => OperatorTraits.Maps(stage.Operator));
+        var behind = mapped < 0 ? -1 : links.FindIndex(mapped + 1, stage =>
+            OperatorTraits.Indexed(stage.Operator) && OperatorTraits.Maps(stage.Operator));
+        return item < 0 || (behind >= 0 && behind < item) ? behind : item;
     }
 
     public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)

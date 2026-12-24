@@ -192,7 +192,7 @@ internal static class PlanBuilder
                 : PlanAttempt.Refuse(fold.Refusal!.Value, FailingLink(walk, fold.FailingLink)));
     }
 
-    // An item or index link at a generic call site comes before whatever a later link is refused for.
+    // A link that only a generic call site refuses comes before whatever a later link is refused for.
     private static PlanAttempt Earliest(
         ChainWalk walk,
         RootKind root,
