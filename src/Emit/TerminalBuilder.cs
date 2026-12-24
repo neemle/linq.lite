@@ -374,13 +374,24 @@ internal static class TerminalBuilder
 
     public static IEnumerable<CsStatement> Loaded(ChainShape shape)
     {
+        for (var stage = 0; stage < shape.Stages; stage++)
+        {
+            var at = 0;
+            foreach (var argument in shape.Plan.Stages[stage].Rest)
+            {
+                var kept = Holder(shape, shape.HolderLevel(stage)).Member(shape.RestField(stage, at));
+                yield return Cs.Local(
+                    TypeText.Parse(argument.Type), shape.RestLocal(stage, at++), NodeFactory.NullForgiving(kept));
+            }
+        }
+
         foreach (var stage in shape.LoadedStages)
         {
             var held = Holder(shape, shape.HolderLevel(stage)).Member(shape.Field(stage));
             yield return Cs.Local(
                 shape.Delegate(stage),
                 shape.Local(stage),
-                shape.IsDelegate(stage) || shape.IsSequence(stage) ? NodeFactory.NullForgiving(held) : held);
+                shape.IsReference(stage) ? NodeFactory.NullForgiving(held) : held);
         }
     }
 

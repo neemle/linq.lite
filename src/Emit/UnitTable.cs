@@ -141,6 +141,11 @@ public static class UnitTable
                 return index;
             }
 
+            if (OperatorTraits.Later(op))
+            {
+                return index;
+            }
+
             if (state.Next(op) is not { } next)
             {
                 return null;
@@ -165,6 +170,12 @@ public static class UnitTable
     {
         var added = links.FindIndex(Adds);
         var range = links.IndexOf(OperatorKind.TakeRange);
+        var later = links.FindIndex(OperatorTraits.Later);
+        if (later >= 0 && range >= 0)
+        {
+            return Math.Max(later, range);
+        }
+
         if (added >= 0 && range >= 0)
         {
             return Math.Max(added, range);
@@ -251,7 +262,7 @@ public static class UnitTable
     private static IEnumerable<UnitState?> Continued(UnitState state, OperatorKind op) =>
         op == OperatorKind.TakeRange
             ? [state.Next(op), state.Edge(new LinkStep(op, true)) is { } ended ? Settled(ended.Next) : null]
-            : [state.Next(op)];
+            : [state.Edge(new LinkStep(op))?.Next];
 
     private static UnitState Settled(UnitState state)
     {

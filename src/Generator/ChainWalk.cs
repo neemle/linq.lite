@@ -66,7 +66,15 @@ internal sealed class ChainWalk
         CancellationToken cancellationToken) =>
         call.Expression is MemberBindingExpressionSyntax or SimpleNameSyntax
             or MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression }
-        && Operators.TryGetValue(LinkName.Of(call), out var argument)
-        && ((argument == ArgumentKind.Delegate && call.Expression is not SimpleNameSyntax)
-            || ReportSyntax.IsEnumerableCall(model, call, cancellationToken));
+        && (Operators.TryGetValue(LinkName.Of(call), out var argument)
+            ? (argument == ArgumentKind.Delegate && call.Expression is not SimpleNameSyntax)
+                || ReportSyntax.IsEnumerableCall(model, call, cancellationToken)
+            : LaterCalls.Named(LinkName.Of(call)) && IsLaterCall(model, call, cancellationToken));
+
+    private static bool IsLaterCall(
+        SemanticModel model,
+        InvocationExpressionSyntax call,
+        CancellationToken cancellationToken) =>
+        LinqCall.Bind(model.GetSymbolInfo(call, cancellationToken).Symbol as IMethodSymbol) is { Operator: { } op }
+        && OperatorTraits.Later(op);
 }

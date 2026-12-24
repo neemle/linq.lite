@@ -365,6 +365,13 @@ internal sealed class ChainShape
 
     public bool IsDelegate(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Delegate;
 
+    public bool HasArgument(int stage) => Plan.Stages[stage].ArgumentKind != ArgumentKind.None;
+
+    public bool IsChecked(int stage) => Plan.Stages[stage].ArgumentKind
+        is ArgumentKind.Delegate or ArgumentKind.Sequence or ArgumentKind.Operand;
+
+    public bool IsReference(int stage) => IsChecked(stage) || Plan.Stages[stage].ArgumentKind == ArgumentKind.Comparer;
+
     public bool IsSequence(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Sequence;
 
     public bool OnlyMaps => Upstream is null && Plan.Stages.All(stage =>
@@ -404,7 +411,8 @@ internal sealed class ChainShape
     public bool TakesReturned => LeavesIndexedLists || Opened || Upstream is { TakesReturned: true };
 
     public bool LeavesIndexedLists => Upstream?.LeavesIndexedLists ?? (Plan.Root == RootKind.List
-        && Plan.Stages.Take(1).Any(stage => stage.Viewed || OperatorTraits.Indexed(stage.Operator)));
+        && Plan.Stages.Take(1).Any(stage =>
+            stage.Viewed || OperatorTraits.Indexed(stage.Operator) || OperatorTraits.Later(stage.Operator)));
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
@@ -439,9 +447,9 @@ internal sealed class ChainShape
         : Plan.Root == RootKind.Array || IteratesSpan ? "Length"
         : "Count";
 
-    public bool Holds(int stage) => !IsItem(stage) || Opened
+    public bool Holds(int stage) => HasArgument(stage) && (!IsItem(stage) || Opened
         || Plan.Terminal.Kind != TerminalKind.Count
-        || Plan.Stages.Skip(stage).Any(later => later.ArgumentKind == ArgumentKind.Delegate);
+        || Plan.Stages.Skip(stage).Any(later => later.ArgumentKind == ArgumentKind.Delegate));
 
     public IEnumerable<int> LoadedStages =>
         Enumerable.Range(0, Stages).Where(stage => Compact || IsSequence(stage)
@@ -642,14 +650,26 @@ internal sealed class ChainShape
     public string Accumulator => char.ToLowerInvariant(Plan.Terminal.Kind.ToString()[0])
         + Plan.Terminal.Kind.ToString()[1..];
 
-    public string SourceName(int stage) => IsSequence(stage) ? "first" : "source";
+    public string SourceName(int stage) => Plan.Stages[stage].SourceName ?? (IsSequence(stage) ? "first" : "source");
 
-    public string ArgumentName(int stage) => IsRange(stage) ? "range"
+    public string ArgumentName(int stage) => Plan.Stages[stage].ParamName is { } named ? named
+        : IsRange(stage) ? "range"
         : Counted(stage) ? "count"
         : IsSequence(stage) ? "second"
         : !IsDelegate(stage) ? "element"
         : OperatorTraits.Filters(Plan.Stages[stage].Operator) ? "predicate"
         : "selector";
+
+    public IEnumerable<string> ArgumentNames(int stage) => (HasArgument(stage) ? new[] { ArgumentName(stage) } : [])
+        .Concat(Plan.Stages[stage].Rest.Select(argument => argument.ParamName));
+
+    public IEnumerable<string> CheckedRest(int stage) => Plan.Stages[stage].Rest
+        .Where(argument => argument.Kind is ArgumentKind.Delegate or ArgumentKind.Operand)
+        .Select(argument => argument.ParamName);
+
+    public string RestField(int stage, int at) => Field(stage) + "_" + at;
+
+    public string RestLocal(int stage, int at) => Local(stage) + "_" + at;
 
     private static bool Adds(Stage stage) => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence;
 

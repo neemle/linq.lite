@@ -403,7 +403,7 @@ internal static class StagedRange
     public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body)
     {
         var ranges = shape.RangeLinks;
-        foreach (var statement in FusedLoop.Indexes(shape).Concat(ranges.SelectMany(range => Opened(shape, range))))
+        foreach (var statement in StageForms.Locals(shape, (shape.Fed ?? -1) + 1).Concat(ranges.SelectMany(range => Opened(shape, range))))
         {
             yield return statement;
         }

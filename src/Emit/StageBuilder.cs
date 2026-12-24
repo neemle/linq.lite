@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -44,7 +45,16 @@ internal static class StageBuilder
             : ImmutableSource.Taken(shape, stage)
                 ? method.Parameter(shape.Plan.Collection!.Type(shape.SignatureText(0)), ImmutableSource.Name, "this")
                 : method.Parameter(shape.ConsumedSequence(stage), shape.SourceName(stage), "this");
-        method = method.Parameter(shape.SignatureArgument(stage), shape.ArgumentName(stage));
+        if (shape.HasArgument(stage))
+        {
+            method = method.Parameter(shape.SignatureArgument(stage), shape.ArgumentName(stage));
+        }
+
+        foreach (var argument in shape.Plan.Stages[stage].Rest)
+        {
+            method = method.Parameter(TypeText.Parse(argument.Type), argument.ParamName);
+        }
+
         foreach (var parameter in shape.StageParameters(stage))
         {
             method = method.Generic(parameter);
@@ -124,7 +134,7 @@ internal static class StageBuilder
     private static IEnumerable<CsStatement> Checked(ChainShape shape, string argument)
     {
         yield return ArgumentChecks.Rejected(shape.SourceName(0));
-        if (shape.IsDelegate(0) || shape.IsSequence(0))
+        if (shape.IsChecked(0))
         {
             yield return ArgumentChecks.Rejected(argument);
         }
@@ -135,6 +145,11 @@ internal static class StageBuilder
         else if (shape.IsRange(0))
         {
             yield return RangeBounds.EmptyAtTheLink(argument, [Cs.Return(EmptyArray.Result(shape, 0))]);
+        }
+
+        foreach (var name in shape.CheckedRest(0))
+        {
+            yield return ArgumentChecks.Rejected(name);
         }
 
         if (EmptyArray.Applies(shape))
@@ -229,8 +244,12 @@ internal static class StageBuilder
         shape.Counted(stage) && !shape.AsWritten ? CountState.Narrowed(shape, owner, stage, argument, chain)
         : shape.Counted(stage) && shape.Uniform
             ? RangeState.Narrowed(shape, owner, stage, argument, chain).Append(Store(owner, chain, stage, argument))
-        : shape.Holds(stage) ? [Store(owner, chain, stage, argument)]
-        : [];
+        : [.. shape.Holds(stage) ? [Store(owner, chain, stage, argument)] : Array.Empty<CsStatement>(),
+            .. StoredRest(owner, chain, stage)];
+
+    private static IEnumerable<CsStatement> StoredRest(ChainShape owner, CsExpression chain, int stage) =>
+        owner.Plan.Stages[stage].Rest.Select((argument, at) =>
+            Cs.Statement(Cs.Assign(chain.Member(owner.RestField(stage, at)), Cs.Id(argument.ParamName))));
 
     private static IEnumerable<CsStatement> Successor(
         ChainShape shape,
@@ -273,8 +292,8 @@ internal static class StageBuilder
         int stage,
         string argument) => shape.Uniform
         ? Stored(shape, target, next, stage, argument)
-        : target.Holds(stage) ? [Store(target, next, stage, argument)]
-        : [];
+        : [.. target.Holds(stage) ? [Store(target, next, stage, argument)] : Array.Empty<CsStatement>(),
+            .. StoredRest(target, next, stage)];
 
     private static IEnumerable<CsStatement> Conversion(ChainShape shape, ChainShape root, int stage, string argument)
     {
@@ -322,7 +341,7 @@ internal static class StageBuilder
         int stage,
         string argument,
         CsExpression chain) =>
-        shape.IsDelegate(stage) ? [ArgumentChecks.Releasing(owner, chain, argument)]
+        shape.IsChecked(stage) && !shape.IsSequence(stage) ? Releasing(shape, owner, stage, argument, chain)
         : shape.IsSequence(stage)
             ?
             [
@@ -334,6 +353,15 @@ internal static class StageBuilder
         : shape.Plan.Stages[stage].Operator == OperatorKind.Take && shape.MayCollapse(stage)
             ? [Cs.If(WindowBounds.Nothing(argument), CountState.Collapsed(shape, owner, stage, chain))]
         : [];
+
+    private static IEnumerable<CsStatement> Releasing(
+        ChainShape shape,
+        ChainShape owner,
+        int stage,
+        string argument,
+        CsExpression chain) =>
+        shape.CheckedRest(stage).Prepend(argument)
+            .Select(name => ArgumentChecks.Releasing(owner, chain, name));
 
     private static IEnumerable<CsStatement> Taken(
         ChainShape shape,

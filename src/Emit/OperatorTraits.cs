@@ -10,21 +10,46 @@ public static class OperatorTraits
 
     private static readonly HashSet<OperatorKind> Indexing = [OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
 
+    private static readonly HashSet<OperatorKind> Positioned =
+    [
+        OperatorKind.TakeWhileIndexed, OperatorKind.SkipWhileIndexed, OperatorKind.SelectManyIndexed,
+        OperatorKind.SelectManyResultIndexed,
+    ];
+
+    private static readonly Dictionary<OperatorKind, string> Named = new()
+    {
+        { OperatorKind.WhereIndexed, nameof(OperatorKind.Where) },
+        { OperatorKind.SelectIndexed, nameof(OperatorKind.Select) },
+        { OperatorKind.TakeRange, nameof(OperatorKind.Take) },
+        { OperatorKind.TakeWhileIndexed, nameof(OperatorKind.TakeWhile) },
+        { OperatorKind.SkipWhileIndexed, nameof(OperatorKind.SkipWhile) },
+        { OperatorKind.DefaultIfEmptyValue, nameof(OperatorKind.DefaultIfEmpty) },
+        { OperatorKind.SelectManyIndexed, nameof(OperatorKind.SelectMany) },
+        { OperatorKind.SelectManyResult, nameof(OperatorKind.SelectMany) },
+        { OperatorKind.SelectManyResultIndexed, nameof(OperatorKind.SelectMany) },
+        { OperatorKind.ZipSelector, nameof(OperatorKind.Zip) },
+        { OperatorKind.Zip3, nameof(OperatorKind.Zip) },
+        { OperatorKind.DistinctComparer, nameof(OperatorKind.Distinct) },
+        { OperatorKind.GroupByElement, nameof(OperatorKind.GroupBy) },
+        { OperatorKind.GroupByResult, nameof(OperatorKind.GroupBy) },
+        { OperatorKind.GroupByElementResult, nameof(OperatorKind.GroupBy) },
+    };
+
     public static bool Filters(OperatorKind op) => Filtering.Contains(op);
 
     public static bool Maps(OperatorKind op) => Mapping.Contains(op);
 
     public static bool Indexed(OperatorKind op) => Indexing.Contains(op);
 
+    public static bool TakesPosition(OperatorKind op) => Indexed(op) || Positioned.Contains(op);
+
+    public static bool Later(OperatorKind op) => op > OperatorKind.TakeRange;
+
     // A link no count is moved across: every element it is given runs the maps in front of it.
-    public static bool Bars(OperatorKind op) => Filters(op) || Indexed(op);
+    public static bool Bars(OperatorKind op) => Filters(op) || Indexed(op) || Later(op);
 
     public static bool Cuts(OperatorKind op, OperatorKind count) => op == count
         || (op == OperatorKind.TakeRange && count is OperatorKind.Skip or OperatorKind.Take);
 
-    public static string Method(OperatorKind op) =>
-        op == OperatorKind.TakeRange ? nameof(OperatorKind.Take)
-        : !Indexed(op) ? op.ToString()
-        : Filters(op) ? nameof(OperatorKind.Where)
-        : nameof(OperatorKind.Select);
+    public static string Method(OperatorKind op) => Named.TryGetValue(op, out var name) ? name : op.ToString();
 }

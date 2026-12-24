@@ -7,4 +7,7 @@ public enum ArgumentKind
     Item,
     Sequence,
     Range,
+    None,
+    Operand,
+    Comparer,
 }

@@ -412,7 +412,7 @@ public sealed class ConcatUnitTests
             Assert.Equal(behind, UnitTable.Fold(root, [OperatorKind.Concat, other], TerminalKind.Count).FailingLink);
         }
 
-        foreach (var first in Enum.GetValues<OperatorKind>())
+        foreach (var first in Enum.GetValues<OperatorKind>().Where(LaterOperators.First))
         {
             Assert.True(UnitTable.Fold(root, [first, OperatorKind.Concat], TerminalKind.Count).Accepted);
         }

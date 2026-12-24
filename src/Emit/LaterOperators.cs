@@ -1,0 +1,13 @@
+using System.Collections.Generic;
+
+namespace LinqLite.Emit;
+
+// The later operators that have a rule in the unit table; a chain with any other one is System.Linq's.
+public static class LaterOperators
+{
+    private static readonly HashSet<OperatorKind> Ruled = [];
+
+    public static bool First(OperatorKind op) => !OperatorTraits.Later(op);
+
+    public static bool Offered(OperatorKind op) => !OperatorTraits.Later(op) || Ruled.Contains(op);
+}

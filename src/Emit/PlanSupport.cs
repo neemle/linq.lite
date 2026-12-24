@@ -71,6 +71,7 @@ internal static class PlanSupport
         && plan.TypeParameters.All(parameter => !parameter.Carried)
         && !ChainParts.Of(plan).Skip(1).Any()
         && !MixesIndexes(plan)
+        && plan.Stages.All(stage => !OperatorTraits.Later(stage.Operator))
         && plan.Stages.All(stage =>
             stage.ArgumentKind != ArgumentKind.Range && stage.OperandRoot != RootKind.Collection);
 

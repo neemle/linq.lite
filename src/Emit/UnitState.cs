@@ -80,6 +80,7 @@ public sealed class UnitState
 
     internal UnitEdge? Edge(LinkStep step) => step.Viewed
         ? UnitTable.Viewed(this)?.Edge(step with { Viewed = false })
+        : OperatorTraits.Later(step.Operator) ? LaterEdges.Of(this, step.Operator)
         : !step.FromEnd ? Edge(step.Operator)
         : FromTheStart() is { } window ? new UnitEdge(UnitTable.RangedOver(CheaplyCounted ? window.Next : this))
         : null;

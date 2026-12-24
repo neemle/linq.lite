@@ -70,7 +70,8 @@ internal sealed class SizeOptMode
         var indexed = Array.FindIndex(plan.Stages.ToArray(), stage => OperatorTraits.Indexed(stage.Operator));
         return plan.Views
             || plan.Root is not (RootKind.Array or RootKind.List)
-            || plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range)
+            || plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range
+                || OperatorTraits.Later(stage.Operator))
             || (indexed >= 0 && plan.Stages.Skip(indexed).Any(stage => stage.ArgumentKind == ArgumentKind.Count));
     }
 

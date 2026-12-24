@@ -41,7 +41,7 @@ public sealed class UnitRuntimeClassTests
     private static void AssertCovered(HashSet<UnitKind> reached, HashSet<(UnitKind, OperatorKind)> exercised)
     {
         var states = TableStates.All.Select(state => state.Kind).Distinct().ToList();
-        var pairs = states.SelectMany(kind => Enum.GetValues<OperatorKind>().Select(op => (kind, op)));
+        var pairs = states.SelectMany(kind => Enum.GetValues<OperatorKind>().Where(LaterOperators.First).Select(op => (kind, op)));
         var missing = states.Except(reached).Select(kind => "state " + kind)
             .Concat(pairs.Except(exercised).Select(pair => "pair " + pair))
             .ToList();
@@ -69,7 +69,7 @@ public sealed class UnitRuntimeClassTests
         chain.Aggregate<OperatorKind, UnitState?>(UnitTable.Start(root), (state, op) => state?.Next(op)) is not null;
 
     private static IEnumerable<OperatorKind[]> Extended(OperatorKind[] chain) =>
-        Enum.GetValues<OperatorKind>().Select<OperatorKind, OperatorKind[]>(op => [.. chain, op]);
+        Enum.GetValues<OperatorKind>().Where(LaterOperators.First).Select<OperatorKind, OperatorKind[]>(op => [.. chain, op]);
 
     private sealed class Probe(RootKind root, int[] values, OperatorKind[] chain, (int Skip, int Take) counts)
     {

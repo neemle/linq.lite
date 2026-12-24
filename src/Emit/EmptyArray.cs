@@ -5,12 +5,18 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// An empty array never takes a carrier (LINQ-235 D7 item 19); a collapsed Skip or Take hands on that array (LINQ-244).
+// An empty array takes no carrier (LINQ-235 D7 19, LINQ-244), but Zip and DefaultIfEmpty have no such shortcut.
 internal static class EmptyArray
 {
     private const string Source = "source";
 
-    public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array && shape.FirstWrapper != 0;
+    private static readonly HashSet<OperatorKind> Unshortened =
+    [
+        OperatorKind.Zip, OperatorKind.DefaultIfEmpty, OperatorKind.DefaultIfEmptyValue,
+    ];
+
+    public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array && shape.FirstWrapper != 0
+        && !shape.Plan.Stages.Any(stage => Unshortened.Contains(stage.Operator));
 
     public static bool Applies(ChainShape shape) => OverArray(shape) || shape.HasCounts;
 
@@ -31,9 +37,14 @@ internal static class EmptyArray
 
     public static IEnumerable<CsStatement> PassedOn(ChainShape shape, int stage, string argument)
     {
-        if (shape.IsDelegate(stage))
+        if (shape.IsDelegate(stage) || shape.Plan.Stages[stage].ArgumentKind == ArgumentKind.Operand)
         {
             yield return ArgumentChecks.Rejected(argument);
+        }
+
+        foreach (var name in shape.CheckedRest(stage))
+        {
+            yield return ArgumentChecks.Rejected(name);
         }
 
         yield return Cs.Return(OperatorTraits.Filters(shape.Plan.Stages[stage].Operator)

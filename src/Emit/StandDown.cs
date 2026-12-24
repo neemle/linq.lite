@@ -73,7 +73,20 @@ internal static class StandDown
         stage == 0 && shape.SizeOptimised is { Mirrored: true, Guarded: true };
 
     public static CsStatement Returned(ChainShape shape, int stage) => Cs.Return(
-        Called(shape, stage, Cs.Id(shape.SourceName(stage)), Cs.Id(shape.ArgumentName(stage))));
+        OperatorTraits.Later(shape.Plan.Stages[stage].Operator)
+            ? Named(shape, stage)
+            : Called(shape, stage, Cs.Id(shape.SourceName(stage)), Cs.Id(shape.ArgumentName(stage))));
+
+    private static CsExpression Named(ChainShape shape, int stage)
+    {
+        var link = shape.Plan.Stages[stage];
+        CsExpression[] arguments =
+        [
+            Cs.Id(shape.SourceName(stage)),
+            .. shape.ArgumentNames(stage).Select(Cs.Id),
+        ];
+        return Call(OperatorTraits.Method(link.Operator), link.TypeArguments, arguments);
+    }
 
     public static CsExpression Called(ChainShape shape, int stage, CsExpression source, CsExpression argument)
     {
@@ -135,10 +148,10 @@ internal static class StandDown
 
     private static CsExpression Call(string method, IEnumerable<string> types, CsExpression[] arguments)
     {
-        var target = ForeignList.Linq(method) with
-        {
-            TypeArguments = new Values<CsType>([.. types.Select(TypeText.Parse)]),
-        };
+        CsType[] written = [.. types.Select(TypeText.Parse)];
+        var target = written.Length == 0
+            ? ForeignList.Linq(method)
+            : ForeignList.Linq(method) with { TypeArguments = new Values<CsType>(written) };
         return target.Call(arguments);
     }
 

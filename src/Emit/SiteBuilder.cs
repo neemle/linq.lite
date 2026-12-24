@@ -90,8 +90,12 @@ internal static class SiteBuilder
         var shared = shape.Method(stage);
         var slot = Slot(shape, site, stage == 0 ? SlotStripes.Take : SlotStripes.Later);
         var argument = shape.ArgumentName(stage);
-        var handed = shape.IsSequence(stage) ? NodeFactory.NullForgiving(Cs.Id(argument)) : Cs.Id(argument);
-        CsExpression Shared(CsExpression input) => Cs.Id(shared).Call(input, handed, slot);
+        CsExpression[] handed =
+        [
+            .. shape.ArgumentNames(stage).Select(name =>
+                shape.IsSequence(stage) ? NodeFactory.NullForgiving(Cs.Id(name)) : Cs.Id(name)),
+        ];
+        CsExpression Shared(CsExpression input) => Cs.Id(shared).Call([input, .. handed, slot]);
         var method = StageBuilder.Signature(type, shape, stage, ThinName(shared, site))
             .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location))
             .Attribute(Inlined());

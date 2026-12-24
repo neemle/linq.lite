@@ -101,6 +101,8 @@ internal static class CarrierBuilder
             type = Held(type, shape, stage);
         }
 
+        type = CarrierScratch.Uses(shape, shape.FirstStage, shape.Stages).Aggregate(type, CarrierScratch.Fields);
+
         foreach (var (bound, name) in CountState.Fields(shape))
         {
             type = type.Field(bound, name).Internal().End();
@@ -112,6 +114,12 @@ internal static class CarrierBuilder
     // An item is held in exactly its element type: a '?' would make another type of a value element.
     private static TypeBuilder<FileBuilder> Held(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
+        var at = 0;
+        foreach (var argument in shape.Plan.Stages[stage].Rest)
+        {
+            type = type.Field(Cs.Nullable(TypeText.Parse(argument.Type)), shape.RestField(stage, at++)).Internal().End();
+        }
+
         if (!shape.Holds(stage) || (shape.Counted(stage) && !shape.AsWritten))
         {
             return type;
@@ -122,7 +130,7 @@ internal static class CarrierBuilder
             return type.Field(shape.Delegate(stage), shape.Field(stage)).Internal().End();
         }
 
-        return shape.IsDelegate(stage) || shape.IsSequence(stage)
+        return shape.IsReference(stage)
             ? type.Field(Cs.Nullable(shape.Delegate(stage)), shape.Field(stage)).Internal().End()
             : type.Field(shape.Delegate(stage), shape.Field(stage)).Internal()
                 .Initialize(NodeFactory.NullForgiving(NodeFactory.Default())).End();

@@ -85,23 +85,57 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
         }
 
-        var result = call.Method.TypeArguments[call.Method.TypeArguments.Length - 1];
+        var result = OperatorTraits.Later(op)
+            ? Yielded(call.Method)
+            : call.Method.TypeArguments[call.Method.TypeArguments.Length - 1];
+        if (result is null)
+        {
+            return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
+        }
+
         types.Add(consumed);
-        types.Add(argument.Type);
+        types.Add(argument.Type ?? result);
         types.Add(result);
-        stages.Add(new Stage(
+        var stage = new Stage(
             op,
             call.Argument,
-            types.Text(argument.Type),
+            types.Text(argument.Type ?? result),
             types.Text(result),
             location,
             argument.OperandRoot,
             ElementSpelling.Respelled(types, consumed, made),
-            !ElementSpelling.IsSame(model.Compilation, consumed, made)));
+            !ElementSpelling.IsSame(model.Compilation, consumed, made));
+        stages.Add(OperatorTraits.Later(op) ? Quieted(Named(stage, call, types), consumed, model) : stage);
         return null;
     }
 
-    private static (ITypeSymbol Type, RootKind? OperandRoot)? LinkArgument(
+    // The element is quiet only where no comparer of the caller reads it.
+    private static Stage Quieted(Stage stage, ITypeSymbol element, SemanticModel model) =>
+        stage.ArgumentKind != ArgumentKind.Comparer
+        && stage.Rest.All(argument => argument.Kind != ArgumentKind.Comparer)
+        && QuietTypes.IsQuiet(element, model.Compilation)
+            ? stage with { Quiet = true, Width = QuietTypes.Width(element, model.Compilation) }
+            : stage;
+
+    private static Stage Named(Stage stage, LinqCall call, PlanTypes types)
+    {
+        var method = call.Method.ReducedFrom ?? call.Method;
+        var written = call.Method.TypeArguments;
+        types.AddRange(written);
+        types.AddRange(call.Parameters.Select(parameter => parameter.Type));
+        return stage with
+        {
+            ParamName = call.Parameters.Length > 0 ? call.Parameters[0].Name : null,
+            SourceName = method.Parameters[0].Name,
+            TypeArguments = EquatableArray.From(written.Select(types.Text).ToList()),
+            Rest = new EquatableArray<StageArgument>(LaterCalls.Rest(call, types)),
+        };
+    }
+
+    private static ITypeSymbol? Yielded(IMethodSymbol method) =>
+        method.ReturnType is INamedTypeSymbol { TypeArguments.Length: 1 } sequence ? sequence.TypeArguments[0] : null;
+
+    private static (ITypeSymbol? Type, RootKind? OperandRoot)? LinkArgument(
         SemanticModel model,
         InvocationExpressionSyntax link,
         LinqCall call,
@@ -111,6 +145,17 @@ internal static class PlanBuilder
         if (!IsRead(model.Compilation, call.Method.TypeArguments[0], made))
         {
             return null;
+        }
+
+        if (call.Argument == ArgumentKind.None)
+        {
+            return (null, null);
+        }
+
+        if (call.Argument == ArgumentKind.Operand)
+        {
+            var other = model.GetTypeInfo(LinkSource.Operand(link, call.Method), cancellationToken).Type;
+            return (call.Parameters[0].Type, PlanRoot.Of(other, model.Compilation)?.Kind);
         }
 
         if (call.Argument != ArgumentKind.Sequence)

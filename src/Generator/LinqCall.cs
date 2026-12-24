@@ -6,7 +6,9 @@ namespace LinqLite.Generator;
 
 internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, TerminalKind? Terminal)
 {
-    public ArgumentKind Argument => KindOf(Method);
+    public ArgumentKind Argument => Parameters.Length == 0 ? ArgumentKind.None
+        : Operator is { } op && OperatorTraits.Later(op) ? LaterCalls.Kind(Declared(Method).Parameters[1].Type)
+        : KindOf(Method);
 
     public ImmutableArray<IParameterSymbol> Parameters => ParametersOf(Method);
 
@@ -23,7 +25,7 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
             return null;
         }
 
-        var op = AsOperator(method);
+        var op = AsOperator(method) ?? (immutable ? null : LaterCalls.Of(Declared(method)));
         var terminal = immutable ? null : AsTerminal(method);
         return op is null && terminal is null ? null : new LinqCall(method, op, terminal);
     }

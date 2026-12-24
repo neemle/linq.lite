@@ -50,6 +50,12 @@ public sealed class ChainPlanEqualityTests
         "Stage.Location.Data",
         "Stage.Location.Display",
         "Stage.OperandRoot",
+        "Stage.ParamName",
+        "Stage.SourceName",
+        "Stage.TypeArguments",
+        "Stage.Rest",
+        "Stage.Quiet",
+        "Stage.Width",
         "Terminal.Kind",
         "Terminal.ResultType",
         "Terminal.Location.Version",
@@ -97,6 +103,13 @@ public sealed class ChainPlanEqualityTests
         ["Stage.ArgumentType"] = plan => WithStage(plan, s => s with { ArgumentType = IntToInt }),
         ["Stage.ResultElementType"] = plan => WithStage(plan, stage => stage with { ResultElementType = "long" }),
         ["Stage.OperandRoot"] = plan => WithStage(plan, stage => stage with { OperandRoot = RootKind.List }),
+        ["Stage.ParamName"] = plan => WithStage(plan, stage => stage with { ParamName = "other" }),
+        ["Stage.Quiet"] = plan => WithStage(plan, stage => stage with { Quiet = true }),
+        ["Stage.Width"] = plan => WithStage(plan, stage => stage with { Width = QuietWidth.Bits8 }),
+        ["Stage.SourceName"] = plan => WithStage(plan, stage => stage with { SourceName = "other" }),
+        ["Stage.TypeArguments"] = plan => WithStage(plan, stage => stage with { TypeArguments = ["long"] }),
+        ["Stage.Rest"] = plan => WithStage(
+            plan, stage => stage with { Rest = [new StageArgument(ArgumentKind.Comparer, "object", "comparer")] }),
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> LocationVariations => new()
@@ -156,7 +169,8 @@ public sealed class ChainPlanEqualityTests
 
     [Theory]
     [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters,Collection,Opening,Optimized")]
-    [InlineData(typeof(Stage), "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot")]
+    [InlineData(typeof(Stage), "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot,"
+        + "ParamName,SourceName,TypeArguments,Rest,Quiet,Width")]
     [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display")]

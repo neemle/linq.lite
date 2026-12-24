@@ -174,7 +174,7 @@ internal static class LeftOutChains
         new(name, "Console.WriteLine(" + Kept + "." + call + ");", RefusalReason.LinkOutsideUnitTable, method);
 
     private static IEnumerable<(string State, OperatorKind Link)> RefusedAt(UnitState state) =>
-        from link in Enum.GetValues<OperatorKind>()
+        from link in Enum.GetValues<OperatorKind>().Where(LaterOperators.First)
         where state.Next(link) is null
         where OperatorTraits.Indexed(link) || Label(state) is "OpaqueSequence" or "IEnumerableSelect"
         select (Label(state), link);

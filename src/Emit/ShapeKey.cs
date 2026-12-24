@@ -32,6 +32,7 @@ internal static class ShapeKey
             Line(key, Canonical(stage.ArgumentType));
             Line(key, Canonical(stage.ResultElementType));
             Reads(key, stage.Consumed);
+            Later(key, stage);
         }
 
         Line(key, plan.Terminal.Kind.ToString());
@@ -45,6 +46,25 @@ internal static class ShapeKey
 
         Reads(key, TerminalForms.SpellsSource(plan.Terminal.Kind) ? null : plan.Terminal.SourceElement);
         return key.ToString();
+    }
+
+    private static void Later(StringBuilder key, Stage stage)
+    {
+        if (!OperatorTraits.Later(stage.Operator))
+        {
+            return;
+        }
+
+        Line(key, stage.ParamName + "|" + stage.SourceName + "|" + stage.OperandRoot + "|" + stage.Quiet + "|" + stage.Width);
+        foreach (var type in stage.TypeArguments)
+        {
+            Line(key, Canonical(type));
+        }
+
+        foreach (var argument in stage.Rest)
+        {
+            Line(key, argument.Kind + "|" + argument.ParamName + "|" + Canonical(argument.Type));
+        }
     }
 
     private static void Reads(StringBuilder key, string? consumed)

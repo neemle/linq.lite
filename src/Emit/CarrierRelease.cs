@@ -113,12 +113,22 @@ internal static class CarrierRelease
             yield return statement;
         }
 
+        foreach (var use in CarrierScratch.Uses(shape, shape.FirstStage, shape.Stages))
+        {
+            yield return CarrierScratch.Released(chain, use);
+        }
+
         // A count is an int that keeps nothing alive; it is written again before it is read.
         for (var stage = shape.FirstStage; stage < shape.Stages; stage++)
         {
+            for (var at = 0; at < shape.Plan.Stages[stage].Rest.Length; at++)
+            {
+                yield return Cs.Statement(Cs.Assign(chain.Member(shape.RestField(stage, at)), Cs.Literal(null)));
+            }
+
             if (!shape.Counted(stage) && shape.Holds(stage))
             {
-                var none = shape.IsDelegate(stage) || shape.IsSequence(stage)
+                var none = shape.IsReference(stage)
                     ? Cs.Literal(null)
                     : NodeFactory.NullForgiving(NodeFactory.Default());
                 yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(stage)), none));

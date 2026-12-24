@@ -202,6 +202,7 @@ public static class Emitter
         .. RangeBounds.Declarations(shape),
         .. RangeRingType.Declarations(shape),
         .. ListBuilderType.Declarations(shape),
+        .. CarrierScratch.Declarations(shape),
     ];
 
     private static Exception Refusal(FoldResult support)
