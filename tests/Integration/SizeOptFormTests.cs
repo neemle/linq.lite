@@ -209,12 +209,27 @@ public sealed class SizeOptFormTests
     [Theory]
     [InlineData("A", RootKind.Array, TerminalKind.Sum)]
     [InlineData("P", RootKind.List, TerminalKind.Count)]
-    [InlineData("A", RootKind.List, TerminalKind.ToList)]
     public void AnAppendOrAPrependHasOneBodyAndDoesNotReadTheSwitch(string chain, RootKind root, TerminalKind terminal)
     {
         var text = Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render();
 
         Assert.DoesNotContain("IsSizeOptimized", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
+    }
+
+    // The compact library makes the list of an Append, a Prepend or a Concat by new List<T>(source), which grows.
+    [Theory]
+    [InlineData("A", RootKind.Array)]
+    [InlineData("A", RootKind.List)]
+    [InlineData("P", RootKind.List)]
+    [InlineData("C", RootKind.List)]
+    [InlineData("L", RootKind.List)]
+    public void AListOfOneItemOrOperandIsMadeBySystemLinqWhileTheSwitchIsOn(string chain, RootKind root)
+    {
+        var text = Emitter.Emit(EmitterPlans.Build(chain, TerminalKind.ToList) with { Root = root }).Render();
+
+        Assert.Contains("Mode.IsSizeOptimized", text, StringComparison.Ordinal);
+        Assert.Contains("return global::System.Linq.Enumerable.ToList<", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
     }
 

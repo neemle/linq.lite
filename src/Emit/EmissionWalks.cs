@@ -149,11 +149,14 @@ internal static class EmissionWalks
         {
             TerminalKind.Count => Cell(TerminalEmission.WrappedCount, array ? WalkForm.Array : WalkForm.CountOnly),
             TerminalKind.Sum => Cell(TerminalEmission.WrappedSum, walk),
-            TerminalKind.ToList => Cell(TerminalEmission.WrappedToList, walk),
+            TerminalKind.ToList => Cell(Listed(state), walk),
             TerminalKind.ToArray => Cell(TerminalEmission.WrappedToArray, walk),
             _ => Parted(state, terminal),
         };
     }
+
+    private static TerminalEmission Listed(UnitState state) =>
+        state.CheapCount ? TerminalEmission.WrappedToList : TerminalEmission.WrappedToListBuffered;
 
     private static UnitAnswer? Enumerated(UnitState state, TerminalKind terminal)
     {

@@ -25,6 +25,11 @@ internal static class WrappedToList
 
     public static IEnumerable<CsStatement> Buffered(ChainShape shape, TerminalExit exit)
     {
+        if (GrownList.Applies(shape))
+        {
+            return GrownList.Statements(shape, exit);
+        }
+
         var segments = Segment.Of(shape.Plan);
         var tail = Tail(shape);
         var walked = segments.Take(segments.Count - tail.Count);

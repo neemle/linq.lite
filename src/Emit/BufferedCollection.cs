@@ -13,6 +13,7 @@ internal static class BufferedCollection
 
     public static bool Needed(ChainShape shape) => shape.Wraps
         ? shape.Emission is TerminalEmission.WrappedToListBuffered or TerminalEmission.WrappedToArrayBuffered
+            && !GrownList.Applies(shape)
         : shape.Compact || shape.Cut > 0;
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
