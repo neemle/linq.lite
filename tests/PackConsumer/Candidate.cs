@@ -15,6 +15,8 @@ public sealed class Candidate : IDisposable
     // A nupkg file, or a folder that holds one; unset, the run packs src/Package once itself.
     public const string Variable = "LINQLITE_CANDIDATE";
 
+    private const string Recorded = ".sha256";
+
     private readonly string directory = Directory.CreateTempSubdirectory("linqlite-candidate-").FullName;
 
     public Candidate()
@@ -33,14 +35,7 @@ public sealed class Candidate : IDisposable
             }
             else
             {
-                var full = Path.GetFullPath(path);
-                if (!Allowed(full))
-                {
-                    throw new InvalidOperationException(
-                        Variable + " must name a path in the repository or the temporary folder, not " + full);
-                }
-
-                Take(Directory.Exists(full) ? Directory.EnumerateFiles(full, "*.nupkg").Single() : full);
+                Take(Chosen(Path.GetFullPath(path)));
             }
         }
         catch
@@ -76,9 +71,38 @@ public sealed class Candidate : IDisposable
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
-    // The path comes from the environment, so only the repository and the temporary folder are read.
-    private static bool Allowed(string full) =>
-        new[] { RepoRoot.Find(), Path.GetTempPath() }.Any(root => Inside(root, full));
+    // The path comes from the environment, so only the repository and the temporary folder are read. Each check is an
+    // if over the variable that is read after it, the form that code scanning recognises.
+    private static string Chosen(string full)
+    {
+        if (!Allowed(full))
+        {
+            throw Refused(full);
+        }
+
+        var source = Directory.Exists(full) ? Directory.EnumerateFiles(full, "*.nupkg").Single() : full;
+        if (!Allowed(source))
+        {
+            throw Refused(source);
+        }
+
+        var record = source + Recorded;
+        if (!Allowed(record))
+        {
+            throw Refused(record);
+        }
+
+        return source;
+    }
+
+    private static bool Allowed(string full)
+    {
+        var real = Real(full);
+        return new[] { RepoRoot.Find(), Path.GetTempPath() }.Any(root => Inside(Real(root), real));
+    }
+
+    private static InvalidOperationException Refused(string full) =>
+        new(Variable + " must name a path in the repository or the temporary folder, not " + full);
 
     private static bool Inside(string root, string full)
     {
@@ -86,13 +110,48 @@ public sealed class Candidate : IDisposable
         return !Path.IsPathRooted(relative) && relative.Split(Path.DirectorySeparatorChar)[0] != "..";
     }
 
+    private static string Real(string path)
+    {
+        var real = Path.GetPathRoot(path)!;
+        var rest = new Stack<string>(Parts(path).Reverse());
+        var links = 0;
+        while (rest.TryPop(out var part))
+        {
+            var next = part == ".." ? Path.GetDirectoryName(real) ?? real : Path.Join(real, part);
+            var target = new FileInfo(next).LinkTarget;
+            if (target is null)
+            {
+                real = next;
+                continue;
+            }
+
+            if (++links > 40)
+            {
+                throw new InvalidOperationException(Variable + " leads through too many links: " + path);
+            }
+
+            real = Path.IsPathRooted(target) ? Path.GetPathRoot(target)! : real;
+            foreach (var step in Parts(target).Reverse())
+            {
+                rest.Push(step);
+            }
+        }
+
+        return real;
+    }
+
+    private static IEnumerable<string> Parts(string path) =>
+        path[Path.GetPathRoot(path)!.Length..]
+            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries)
+            .Where(part => part != ".");
+
     private void Take(string source)
     {
         Directory.CreateDirectory(Feed);
         FileName = Path.Join(Feed, Path.GetFileName(source));
         File.Copy(source, FileName);
         Sha256 = Hash(FileName);
-        CheckRecordedHash(source + ".sha256");
+        CheckRecordedHash(source + Recorded);
         Read();
         Console.WriteLine("candidate: id " + Id + ", version " + Version + ", SHA-256 " + Sha256 + ", file " + source);
     }
