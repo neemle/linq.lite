@@ -41,16 +41,21 @@ internal static class TableStates
         .. Wrappers(UnitTable.ListRoot),
     ];
 
+    // A Concat link and a terminal over the state it leads to are written once per root kind of the operand.
     public static int Cells => All.Sum(state =>
-        Enum.GetValues<OperatorKind>().Count(op => state.Next(op) is not null)
-        + Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null));
+        Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null)
+            .Sum(op => op == OperatorKind.Concat ? 2 : 1)
+        + (Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null)
+            * (state.Kind == UnitKind.Concat2 ? 2 : 1)));
 
     private static RootKind Root(UnitState state) => state.Source is { } source ? Root(source)
         : state.Name.StartsWith("Array", StringComparison.Ordinal) ? RootKind.Array
         : RootKind.List;
 
     private static UnitState[] Wrappers(UnitState root) =>
-        [root.Next(OperatorKind.Append)!, root.Next(OperatorKind.Prepend)!];
+    [
+        root.Next(OperatorKind.Append)!, root.Next(OperatorKind.Prepend)!, root.Next(OperatorKind.Concat)!,
+    ];
 
     private static UnitState[] SkipTakes(UnitState source) =>
         [source.Next(OperatorKind.Skip)!, source.Next(OperatorKind.Take)!];

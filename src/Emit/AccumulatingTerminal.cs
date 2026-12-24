@@ -12,7 +12,10 @@ internal static class AccumulatingTerminal
         yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(0));
         foreach (var segment in Segment.Of(shape.Plan))
         {
-            foreach (var statement in segment.Link is { } link ? Item(shape, link) : Walked(shape))
+            var part = segment.Link is not { } link ? Walked(shape)
+                : shape.IsSequence(link) ? Operand(shape, link)
+                : Item(shape, link);
+            foreach (var statement in part)
             {
                 yield return statement;
             }
@@ -30,6 +33,17 @@ internal static class AccumulatingTerminal
         var current = FusedLoop.Stages(shape, Counts(shape), body);
         body.Add(Added(shape, current));
         return FusedLoop.Over(shape, body);
+    }
+
+    // A list operand is walked as a span, taken where its part starts.
+    private static CsStatement[] Operand(ChainShape shape, int link)
+    {
+        var operand = Cs.Id(shape.Local(link));
+        var walked = shape.Plan.Stages[link].OperandRoot == RootKind.List
+            ? ToListNames.Marshal("AsSpan").Call(operand)
+            : operand;
+        var body = Cs.Body(Added(shape, FusedLoop.Item));
+        return [Cs.ForEach(shape.Element(0), FusedLoop.Item, walked, body)];
     }
 
     private static CsStatement[] Item(ChainShape shape, int link) => [Added(shape, shape.Local(link))];

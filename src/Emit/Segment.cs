@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace LinqLite.Emit;
 
-// One part of the sequence a chain answers about: the root, or the item of an Append or Prepend link.
+// One part of the sequence a chain answers about: the root, or the item or operand of an Append, Prepend or Concat.
 internal readonly record struct Segment(int? Link)
 {
     public static IReadOnlyList<Segment> Of(ChainPlan plan)
@@ -15,7 +15,7 @@ internal readonly record struct Segment(int? Link)
             {
                 segments.Insert(0, new(link));
             }
-            else if (op == OperatorKind.Append)
+            else if (op is OperatorKind.Append or OperatorKind.Concat)
             {
                 segments.Add(new(link));
             }

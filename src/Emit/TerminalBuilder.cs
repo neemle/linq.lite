@@ -162,7 +162,7 @@ internal static class TerminalBuilder
             yield return Cs.Local(
                 shape.Delegate(stage),
                 shape.Local(stage),
-                shape.IsDelegate(stage) ? NodeFactory.NullForgiving(held) : held);
+                shape.IsDelegate(stage) || shape.IsSequence(stage) ? NodeFactory.NullForgiving(held) : held);
         }
 
         foreach (var statement in Released(shape, chain))

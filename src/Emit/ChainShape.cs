@@ -69,9 +69,12 @@ internal sealed class ChainShape
 
     public bool IsDelegate(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Delegate;
 
-    public bool Wraps => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Item);
+    public bool IsSequence(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Sequence;
 
-    public bool LeavesForeignLists => Wraps && Plan.Root == RootKind.List;
+    public bool Wraps => Plan.Stages.Any(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
+
+    public bool LeavesForeignLists =>
+        Wraps && (Plan.Root == RootKind.List || Plan.Stages.Any(stage => stage.OperandRoot == RootKind.List));
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
@@ -84,7 +87,7 @@ internal sealed class ChainShape
         || Emission != TerminalEmission.WrappedCount;
 
     public IEnumerable<int> LoadedStages =>
-        Enumerable.Range(0, Stages).Where(stage => Counted(stage)
+        Enumerable.Range(0, Stages).Where(stage => Counted(stage) || IsSequence(stage)
             || !(CheapLength || Emission == TerminalEmission.WrappedCount));
 
     public string ClassName { get; init; } = CarrierName;
@@ -176,6 +179,9 @@ internal sealed class ChainShape
     public CsType SignatureDelegate(int stage) =>
         Signatures is null || Counted(stage) ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
 
+    public CsType SignatureArgument(int stage) =>
+        IsSequence(stage) ? SignatureSequence(stage) : SignatureDelegate(stage);
+
     public bool NeedsCast(int stage) =>
         Signatures is not null && !Counted(stage) && ElementText(stage + 1) != SignatureText(stage + 1);
 
@@ -224,7 +230,10 @@ internal sealed class ChainShape
     public string Accumulator => char.ToLowerInvariant(Plan.Terminal.Kind.ToString()[0])
         + Plan.Terminal.Kind.ToString()[1..];
 
+    public string SourceName(int stage) => IsSequence(stage) ? "first" : "source";
+
     public string ArgumentName(int stage) => Counted(stage) ? "count"
+        : IsSequence(stage) ? "second"
         : !IsDelegate(stage) ? "element"
         : OperatorTraits.Filters(Plan.Stages[stage].Operator) ? "predicate"
         : "selector";

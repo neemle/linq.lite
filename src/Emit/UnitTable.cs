@@ -46,6 +46,8 @@ public static class UnitTable
 
     private static readonly SkipTakeRule SkipTake = new();
 
+    private static readonly ConcatRule Concat = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -67,6 +69,8 @@ public static class UnitTable
     internal static UnitState WrapperOver(UnitState root, bool appending) => Interner.Intern(
         UnitKind.AppendPrepend1, Wrapper, root, new UnitParameter("appending", appending ? 1 : 0));
 
+    internal static UnitState ConcatOver(UnitState root) => Interner.Intern(UnitKind.Concat2, Concat, root);
+
     internal static UnitState SkipTakeOver(UnitState source, bool bounded) =>
         Interner.Intern(UnitKind.IEnumerableSkipTake, SkipTake, source, SkipTakeRule.Parameters(bounded));
 
@@ -77,11 +81,11 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    // Where a generic chain with an item fails: at the item's link, or at an earlier one that the table refuses.
+    // Where a generic chain with an item or an operand fails: at that link, or at an earlier one the table refuses.
     public static int? OpenItemLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
-        var item = links.FindIndex(stage => stage.ArgumentKind == ArgumentKind.Item);
+        var item = links.FindIndex(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
         if (item < 0)
         {
             return null;

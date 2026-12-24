@@ -83,4 +83,18 @@ internal static class EmissionWalks
         Supported[emission].Contains(walk)
             ? new UnitAnswer(emission, walk)
             : throw new InvalidOperationException("The emission " + emission + " has no " + walk + " walk.");
+
+    // Count, Sum and ToList over a bare root with more behind or before it.
+    public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal)
+    {
+        var array = state.Source!.Kind == UnitKind.ArrayRoot;
+        var walk = array ? WalkForm.Array : WalkForm.Span;
+        return terminal switch
+        {
+            TerminalKind.Count => Cell(TerminalEmission.WrappedCount, array ? WalkForm.Array : WalkForm.CountOnly),
+            TerminalKind.Sum => Cell(TerminalEmission.WrappedSum, walk),
+            TerminalKind.ToList => Cell(TerminalEmission.WrappedToList, walk),
+            _ => null,
+        };
+    }
 }

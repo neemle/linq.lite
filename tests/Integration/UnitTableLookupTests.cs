@@ -27,7 +27,7 @@ public sealed class UnitTableLookupTests
     private static readonly UnitKind[] Structural =
     [
         UnitKind.IListSkipTake, UnitKind.IListSkipTakeSelect, UnitKind.IEnumerableWhere,
-        UnitKind.IEnumerableWhereSelect, UnitKind.AppendPrepend1, UnitKind.IEnumerableSkipTake,
+        UnitKind.IEnumerableWhereSelect, UnitKind.AppendPrepend1, UnitKind.IEnumerableSkipTake, UnitKind.Concat2,
     ];
 
     [Fact]

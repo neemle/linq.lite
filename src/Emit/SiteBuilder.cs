@@ -85,6 +85,7 @@ internal static class SiteBuilder
         var shared = shape.Method(stage);
         var slot = Slot(shape, site, stage == 0 ? SlotStripes.Take : SlotStripes.Put);
         var argument = shape.ArgumentName(stage);
+        var source = Cs.Id(shape.SourceName(stage));
         CsExpression Shared(CsExpression input) => Cs.Id(shared).Call(input, Cs.Id(argument), slot);
         var method = StageBuilder.Signature(type, shape, stage, ThinName(shared, site))
             .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location));
@@ -96,8 +97,8 @@ internal static class SiteBuilder
         return shape.LeavesForeignLists
             ? method.Attribute(Inlined()).Body(
                 ForeignList.Link(shape, stage, argument),
-                Cs.Return(Shared(NodeFactory.NullForgiving(Cs.Id("source"))))).End()
-            : method.Body(Cs.Return(Shared(Cs.Id("source")))).End();
+                Cs.Return(Shared(NodeFactory.NullForgiving(source)))).End()
+            : method.Body(Cs.Return(Shared(source))).End();
     }
 
     private static IEnumerable<CsStatement> Deciding(
