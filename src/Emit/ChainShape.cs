@@ -197,9 +197,7 @@ internal sealed class ChainShape
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
-    public int Cut => IsStaged ? Stages : Math.Max(Forms.Keys.DefaultIfEmpty(-1).Max() + 1, Array.FindLastIndex(
-        Plan.Stages.ToArray(),
-        stage => OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator)) + 1);
+    public int Cut => IsStaged ? Stages : Math.Max(Forms.Keys.DefaultIfEmpty(-1).Max(), LastBar) + 1;
 
     public int TrailingCut => _places is null ? CutFrom(Groups[^1].Position) : TrailingCuts[0];
 
@@ -208,10 +206,10 @@ internal sealed class ChainShape
 
     public IReadOnlyList<int> TrailingCuts => _places is null
         ? [TrailingCut]
-        : [.. _places.Where(place => place > LastFilter).Select(CutFrom).Distinct().Order()];
+        : [.. _places.Where(place => place > LastBar).Select(CutFrom).Distinct().Order()];
 
-    private int LastFilter => Array.FindLastIndex(
-        Plan.Stages.ToArray(), stage => OperatorTraits.Filters(stage.Operator));
+    private int LastBar => Array.FindLastIndex(
+        Plan.Stages.ToArray(), stage => OperatorTraits.Bars(stage.Operator));
 
     private int CutFrom(int place) => Enumerable.Range(place, Stages - place)
         .Where(stage => OperatorTraits.Maps(Plan.Stages[stage].Operator))

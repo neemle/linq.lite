@@ -110,7 +110,7 @@ internal sealed class SkipTree
 
         private bool Moves(int from, SkipTree dead) =>
             dead.Splits
-            && !steps.Skip(from).Take(dead.Run[0] - from).Any(step => OperatorTraits.Filters(step.Operator));
+            && !steps.Skip(from).Take(dead.Run[0] - from).Any(step => OperatorTraits.Bars(step.Operator));
 
         private SkipTree Leaf(UnitState state)
         {

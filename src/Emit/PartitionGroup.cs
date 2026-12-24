@@ -19,7 +19,7 @@ internal sealed record PartitionGroup(int Number, IReadOnlyList<int> Links, bool
             .Where(link => Partitions(plan.Stages[link])
                 && forms.GetValueOrDefault(link) is RangeForm.FromStart or RangeForm.Counted)
             .GroupBy(link => Enumerable.Range(0, link).Count(before =>
-                OperatorTraits.Filters(plan.Stages[before].Operator) || forms.ContainsKey(before)))
+                OperatorTraits.Bars(plan.Stages[before].Operator) || forms.ContainsKey(before)))
             .Select((links, number) => new PartitionGroup(number, [.. links], number == 0 && links.Key == 0)),
     ];
 }

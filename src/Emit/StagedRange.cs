@@ -103,9 +103,7 @@ internal static class StagedRange
         .DefaultIfEmpty(shape.Stages)
         .First();
 
-    private static bool Bars(ChainShape shape, int stage) =>
-        OperatorTraits.Filters(shape.Plan.Stages[stage].Operator)
-        || OperatorTraits.Indexed(shape.Plan.Stages[stage].Operator);
+    private static bool Bars(ChainShape shape, int stage) => OperatorTraits.Bars(shape.Plan.Stages[stage].Operator);
 
     private static bool Windowed(ChainShape shape) => Partitions(shape).Any(link => link < FirstBarrier(shape));
 

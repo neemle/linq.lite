@@ -186,7 +186,7 @@ public static class UnitTable
                 counted = false;
             }
 
-            counted &= !OperatorTraits.Filters(op);
+            counted &= !OperatorTraits.Bars(op);
             if (most > BodyBound)
             {
                 return true;

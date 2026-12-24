@@ -38,7 +38,7 @@ internal sealed class OpaqueRule : IUnitRule
 
     private static bool Selects(UnitState state) => state.Kind == UnitKind.IEnumerableSelect;
 
-    private static UnitEdge? Partitioned(UnitState state, OperatorKind op) =>
+    public static UnitEdge? Partitioned(UnitState state, OperatorKind op) =>
         Selects(state) ? SkipTakeRule.Over(state, op)
         : op == OperatorKind.Skip ? new UnitEdge(UnitTable.SkipTakeOver(state, false))
         : new UnitEdge(UnitTable.SkipTakeOver(state, true), true);

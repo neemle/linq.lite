@@ -107,7 +107,7 @@ internal static class SkipForms
         private SkipPath Passed(SkipPath path, int link, ref int place)
         {
             var state = Settled(shape.Followed(path.State, link)!);
-            if (OperatorTraits.Filters(Stages[link].Operator))
+            if (OperatorTraits.Bars(Stages[link].Operator))
             {
                 return path with { State = state, Placed = false };
             }
