@@ -183,24 +183,24 @@ public sealed class OracleOutcomeTests
         var bare = row.Operators.Length == 0 && row.Entry == "throwPredicate" && TakesPredicate(row);
         if (row.Counted)
         {
-            AssertCountedThrowRow(row, operatorName, bare);
+            AssertCountedThrowRow(row, operatorName);
             return;
         }
 
         var early = EarlyExits.Contains(row.Terminal);
         Assert.True(early || Threw(row, operatorName, bare), row.Id);
         AssertQuietLater(row);
-        Assert.True(Held(row, operatorName) || bare || MayFindTwo(row) || !row.Segments.Contains(Invalid), row.Id);
+        Assert.True(Held(row, operatorName) || MayFindTwo(row) || ThrowsAtTheTerminalAlone(row), row.Id);
     }
 
     // A count can leave nothing to a lambda or to the terminal, so a counted row is judged run by run.
-    private static void AssertCountedThrowRow(Row row, string operatorName, bool bare)
+    private static void AssertCountedThrowRow(Row row, string operatorName)
     {
         if (Held(row, operatorName))
         {
             AssertArmedRuns(row, operatorName);
         }
-        else if (!bare)
+        else
         {
             AssertAsUnarmed(row);
         }
@@ -210,14 +210,30 @@ public sealed class OracleOutcomeTests
     private static string[] Shown(string number) =>
         ["(" + number + ")", "(\"s" + number + "\")", "(Box" + number + ")", "(Tracked" + number + ")"];
 
+    private static bool GetsArmed(Row row, OracleSweep run, string lambda)
+    {
+        var values = Shown(OracleSweeps.Entry(row.Entry).Arming.Split(": ")[1]);
+        return run.Calls.Split(' ').Any(call => call.StartsWith(lambda, StringComparison.Ordinal)
+            && values.Any(value => call.EndsWith(value, StringComparison.Ordinal)));
+    }
+
+    // The armed number of a predicate row reaches the terminal's own predicate too, where a Concat puts it behind the
+    // Select, as in new[] { 3 }.Select(f).Concat(new[] { 7 }).Last(p). A call of it is tagged with its method.
+    private static bool TerminalGetsArmed(Row row, OracleSweep run) =>
+        row.Entry == "throwPredicate" && TakesPredicate(row)
+        && GetsArmed(row, run, row.Terminal[..^"Predicate".Length]);
+
+    // Without a Where only the terminal can throw: in every run where its predicate gets the armed number, in no other.
+    private static bool ThrowsAtTheTerminalAlone(Row row) => row.Entry == "throwPredicate" && TakesPredicate(row)
+        ? OracleSweeps.Of(OracleRecords.Off[row.Id])
+            .All(run => (run.Outcome == Invalid) == TerminalGetsArmed(row, run))
+        : !row.Segments.Contains(Invalid);
+
     // Every run whose lambda of that operator gets the armed value throws; one does where it is the first.
     private static void AssertArmedRuns(Row row, string operatorName)
     {
-        var values = Shown(OracleSweeps.Entry(row.Entry).Arming.Split(": ")[1]);
         var runs = OracleSweeps.Of(OracleRecords.Off[row.Id]);
-        var reaching = runs.Where(run => run.Calls.Split(' ').Any(call =>
-            call.StartsWith(operatorName, StringComparison.Ordinal)
-            && values.Any(value => call.EndsWith(value, StringComparison.Ordinal)))).ToList();
+        var reaching = runs.Where(run => GetsArmed(row, run, operatorName)).ToList();
 
         Assert.True(reaching.All(run => run.Outcome == Invalid), row.Id);
         if (EarlyExits.Contains(row.Terminal))
@@ -261,7 +277,8 @@ public sealed class OracleOutcomeTests
             : Thrown(row, operatorName, bare);
     }
 
-    // Arming a lambda that the shape does not have changes nothing: each run is the run of n5 with its counts.
+    // Arming a lambda that the shape does not have changes nothing: each run is the run of n5 with its counts, unless
+    // the terminal's predicate gets the armed number there, and that run throws.
     private static void AssertAsUnarmed(Row row)
     {
         var plain = row.Id[..^row.Entry.Length] + "n5";
@@ -270,7 +287,10 @@ public sealed class OracleOutcomeTests
         var runs = OracleSweeps.Of(OracleRecords.Off[row.Id]);
         var unarmed = OracleSweeps.Of(OracleRecords.Off[plain]);
         var each = runs.Count / counts.Count;
-        var expected = counts.SelectMany(tuple => unarmed.Skip(all.IndexOf(tuple) * each).Take(each));
+        var expected = counts.SelectMany(tuple => unarmed.Skip(all.IndexOf(tuple) * each).Take(each))
+            .Select((run, at) => at < runs.Count && TerminalGetsArmed(row, runs[at])
+                ? runs[at] with { Outcome = Invalid }
+                : run);
 
         Assert.Equal(expected, runs);
     }
