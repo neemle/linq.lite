@@ -6,7 +6,7 @@ using System.Threading;
 
 namespace Neemle.LinqLite.Tools;
 
-// Samples how busy the processors are while a shard runs. It reports and gates nothing; without /proc/stat it is silent.
+// Samples how busy the processors are while a shard runs. It gates nothing; without /proc/stat it is silent.
 internal sealed class LoadProbe : IDisposable
 {
     private const string Processes = "/proc";
