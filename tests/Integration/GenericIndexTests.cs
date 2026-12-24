@@ -18,6 +18,8 @@ public sealed class GenericIndexTests
         Console.WriteLine(G.Twice(new List<string>(a), y));
         Console.WriteLine(G.Later(a, s, p, y));
         Console.WriteLine(G.Filtered(a, y, w));
+        Console.WriteLine(G.Filter(a, s, p));
+        Console.WriteLine(G.Mapped(new List<string>(a), y, s));
 
         static class G
         {
@@ -30,6 +32,11 @@ public sealed class GenericIndexTests
 
             public static int Filtered<T>(T[] a, Func<T, int, T> y, Func<T, bool> w) =>
                 a.Select(y).Where(w).Select(y).Count();
+
+            public static int Filter<T>(T[] a, Func<T, T> s, Func<T, int, bool> p) =>
+                a.Select(s).Where(p).Select(s).Count();
+
+            public static int Mapped<T>(List<T> a, Func<T, int, T> y, Func<T, T> s) => a.Select(y).Select(s).Count();
         }
         """;
 
@@ -43,12 +50,12 @@ public sealed class GenericIndexTests
     }
 
     [Fact]
-    public void AGenericIndexSelectBehindASelectIsRefusedAtThatLinkAndStaysOnSystemLinq()
+    public void AGenericSelectThatLinqDoesNotComposeIsRefusedAtThatLinkAndStaysOnSystemLinq()
     {
         var chains = ReportReader.Chains(Harness.Report(Refused).Report);
 
         Assert.Equal(
-            Enumerable.Repeat(("LinkOutsideUnitTable", "Select"), 4),
+            Enumerable.Repeat(("LinkOutsideUnitTable", "Select"), 6),
             chains.Select(chain => (chain.Reason, chain.Link)));
         Parity.Untouched(Refused);
     }

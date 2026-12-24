@@ -31,7 +31,8 @@ internal static class ReleaseShapes
     public static bool Maps(string operators) => operators.Contains('S') || operators.Contains('Y');
 
     private static bool RefusedInGenericCode(string operators) =>
-        Enumerable.Range(0, operators.Length).Any(link => operators[link] == 'Y' && Maps(operators[..link]));
+        Enumerable.Range(0, operators.Length).Any(link => Maps(operators[..link])
+            && (operators[link] == 'Y' || (operators[link] == 'S' && operators[link - 1] is 'X' or 'Y')));
 
     // The where after a window: every sequence up to three links that holds a count and a Where after it, then for
     // each further edge of its states the first sequence of four or five links that ends with it.
