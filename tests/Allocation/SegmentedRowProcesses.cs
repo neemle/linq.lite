@@ -6,11 +6,11 @@ namespace LinqLite.Integration.Tests;
 // A row of SegmentedToListTests is measured in a process of its own. The consumer is built once; run with no
 // argument, its program starts itself FreshProcesses times for every row with the row index as the argument, and a
 // started process first runs one unmeasured primer row of the same shape on types of its own (the next row, the
-// previous one for the last row of a block of rows of one shape) and then the measured row, and prints only the line of the measured row. A growth
-// event of the runtime that lands on a row therefore lands on the primer, and a row is never measured after
-// another measured row of the same process. A row that reads ArrayPool is measured with no collection: a
-// generation 2 collection trims the pool on a loaded machine, so one side's allocations would empty the pool the
-// other side is measured against.
+// previous one for the last row of a block of rows of one shape) and then the measured row, and prints only the line of
+// the measured row. A growth event of the runtime that lands on a row therefore lands on the primer, and a row is never
+// measured after another measured row of the same process. A row that reads ArrayPool is measured with no collection: a
+// generation 2 collection trims the pool on a loaded machine, so one side's allocations would empty the pool the other
+// side is measured against.
 internal static class SegmentedRowProcesses
 {
     public const int FreshProcesses = 3;

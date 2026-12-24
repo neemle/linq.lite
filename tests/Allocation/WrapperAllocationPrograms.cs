@@ -128,9 +128,7 @@ internal static class WrapperAllocationPrograms
         var (empty, words, large, missing) = root == "Array"
             ? ("Empty", "Words", "Large", "Missing")
             : ("EmptyList", "WordList", "LargeList", "MissingList");
-        var links = unit.Split('+');
-        // Over an empty array Concat hands on its operand and a lambda link the array: what follows leaves.
-        var leaves = root == "Array" && links.Length > 1 && (Carried(unit) || links[0] == "Concat");
+        var leaves = Leaves(unit, root);
         foreach (var row in Collected(unit, root, " answers")
             .Concat(Collected(unit, empty, leaves ? string.Empty : " answers")))
         {
@@ -208,6 +206,13 @@ internal static class WrapperAllocationPrograms
     }
 
     private static bool Carried(string unit) => unit.Split('+')[0] is "Where" or "Select";
+
+    // Over an empty array Concat hands on its operand and a lambda link the array: what follows leaves.
+    private static bool Leaves(string unit, string root)
+    {
+        var links = unit.Split('+');
+        return root == "Array" && links.Length > 1 && (Carried(unit) || links[0] == "Concat");
+    }
 
     // A wrapper behind a Where has no cheap count: its list grows as System.Linq grows it, to more than it holds.
     private static bool Grows(string unit) => unit.Split('+')
