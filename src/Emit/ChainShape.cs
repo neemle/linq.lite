@@ -37,6 +37,8 @@ internal sealed class ChainShape
 
     public bool IsSkipTake => State?.Kind == UnitKind.IEnumerableSkipTake;
 
+    public bool IsIteratorSelect => State?.Kind == UnitKind.IteratorSelect;
+
     internal IReadOnlyList<PartitionGroup> Groups { get; private set; }
 
     internal PartitionGroup? WindowGroup => Groups.FirstOrDefault(group => group.Window);
@@ -76,6 +78,11 @@ internal sealed class ChainShape
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
     public int Cut => Array.FindLastIndex(Plan.Stages.ToArray(), stage => OperatorTraits.Filters(stage.Operator)) + 1;
+
+    public int TrailingCut => Enumerable.Range(Groups[^1].Position, Stages - Groups[^1].Position)
+        .Where(stage => OperatorTraits.Maps(Plan.Stages[stage].Operator))
+        .DefaultIfEmpty(Stages)
+        .First();
 
     public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 

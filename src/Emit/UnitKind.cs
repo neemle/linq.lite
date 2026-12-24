@@ -20,4 +20,5 @@ public enum UnitKind
     IEnumerableWhereSelect,
     AppendPrepend1,
     IEnumerableSkipTake,
+    IteratorSelect,
 }

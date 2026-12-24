@@ -77,6 +77,13 @@ internal static class EmissionWalks
         { TerminalEmission.SkipTakeElementAtOrDefault, Stopped },
         { TerminalEmission.SkipTakeLast, Matched },
         { TerminalEmission.SkipTakeLastOrDefault, Matched },
+        { TerminalEmission.IteratorSelectAny, Stopped },
+        { TerminalEmission.IteratorSelectFirst, Stopped },
+        { TerminalEmission.IteratorSelectFirstOrDefault, Stopped },
+        { TerminalEmission.IteratorSelectElementAt, Stopped },
+        { TerminalEmission.IteratorSelectElementAtOrDefault, Stopped },
+        { TerminalEmission.IteratorSelectLast, Matched },
+        { TerminalEmission.IteratorSelectLastOrDefault, Matched },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>

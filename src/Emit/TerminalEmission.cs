@@ -60,4 +60,11 @@ public enum TerminalEmission
     SkipTakeElementAtOrDefault,
     SkipTakeLast,
     SkipTakeLastOrDefault,
+    IteratorSelectAny,
+    IteratorSelectFirst,
+    IteratorSelectFirstOrDefault,
+    IteratorSelectElementAt,
+    IteratorSelectElementAtOrDefault,
+    IteratorSelectLast,
+    IteratorSelectLastOrDefault,
 }

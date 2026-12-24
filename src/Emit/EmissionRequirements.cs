@@ -117,6 +117,19 @@ public static class EmissionRequirements
         },
         { TerminalEmission.SkipTakeLast, EmissionRequirement.LastElementResult },
         { TerminalEmission.SkipTakeLastOrDefault, EmissionRequirement.NullableLastElementResult },
+        { TerminalEmission.IteratorSelectAny, EmissionRequirement.BoolResult },
+        { TerminalEmission.IteratorSelectFirst, EmissionRequirement.LastElementResult },
+        { TerminalEmission.IteratorSelectFirstOrDefault, EmissionRequirement.NullableLastElementResult },
+        {
+            TerminalEmission.IteratorSelectElementAt,
+            EmissionRequirement.IndexArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.IteratorSelectElementAtOrDefault,
+            EmissionRequirement.IndexArgument | EmissionRequirement.NullableLastElementResult
+        },
+        { TerminalEmission.IteratorSelectLast, EmissionRequirement.LastElementResult },
+        { TerminalEmission.IteratorSelectLastOrDefault, EmissionRequirement.NullableLastElementResult },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =

@@ -46,6 +46,8 @@ public static class UnitTable
 
     private static readonly SkipTakeRule SkipTake = new();
 
+    private static readonly IteratorSelectRule Glued = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -69,6 +71,9 @@ public static class UnitTable
 
     internal static UnitState SkipTakeOver(UnitState source, bool bounded) =>
         Interner.Intern(UnitKind.IEnumerableSkipTake, SkipTake, source, SkipTakeRule.Parameters(bounded));
+
+    internal static UnitState IteratorSelectOver(UnitState source) =>
+        Interner.Intern(UnitKind.IteratorSelect, Glued, source);
 
     public static UnitState Start(RootKind root) => root switch
     {
