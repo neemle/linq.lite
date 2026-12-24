@@ -37,6 +37,7 @@ public static class FrameworkNames
 
         "System.Runtime.CompilerServices.IsByRefLikeAttribute", "System.Runtime.CompilerServices.NullableAttribute",
         "System.Runtime.CompilerServices.NullableContextAttribute",
+        "System.Runtime.CompilerServices.TupleElementNamesAttribute",
     ];
 
     public static IReadOnlyList<string> Unqualified { get; } =

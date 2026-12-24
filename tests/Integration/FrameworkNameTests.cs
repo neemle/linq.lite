@@ -18,7 +18,9 @@ public sealed class FrameworkNameTests
     [Fact]
     public void EveryNameTheGeneratedCodeCanBindIsOneTheFrontEndGuards()
     {
-        var compilation = Harness.Compiled(Documents().Concat(TupleDocuments()).ToList()).Output;
+        var tuples = TupleDocuments().ToList();
+        Assert.NotEmpty(tuples);
+        var compilation = Harness.Compiled(Documents().Concat(tuples).ToList()).Output;
 
         // One model a tree for both questions, so that the tree is bound once.
         var models = compilation.SyntaxTrees.Select(tree => compilation.GetSemanticModel(tree)).ToList();
@@ -160,13 +162,26 @@ public sealed class FrameworkNameTests
             ? Emitter.Emit([plan]).Render()
             : Emitter.Emit([plan, plan]).Render();
 
+    // A root element of a tuple is refused, so the tuple is what a Select returns: 2 to 8 elements, named or not.
     private static IEnumerable<string> TupleDocuments() =>
         from length in Enumerable.Range(2, 7)
-        from chain in new[] { "", "K", "W" }
-        let element = "(" + string.Join(", ", Enumerable.Repeat("int", length)) + ")"
-        let plan = EmitterPlans.Build(chain, TerminalKind.ToArray, element)
+        from named in new[] { false, true }
+        from terminal in new[] { TerminalKind.ToArray, TerminalKind.ToList }
+        let element = "(" + string.Join(", ", Enumerable.Range(1, length).Select(at => named ? "int N" + at : "int"))
+            + ")"
+        let plan = Tupled(element, terminal)
         where Emitter.Check(plan).Accepted
         select Emitter.Emit([plan]).Render();
+
+    private static ChainPlan Tupled(string element, TerminalKind terminal)
+    {
+        var map = new Stage(OperatorKind.Select, ArgumentKind.Delegate, "global::System.Func<int, " + element + ">",
+            element, EmitterPlans.At(0));
+        var result = terminal == TerminalKind.ToList
+            ? "global::System.Collections.Generic.List<" + element + ">"
+            : TerminalForms.ResultType(terminal, element);
+        return new ChainPlan(RootKind.Array, "int", [map], new Terminal(terminal, result, EmitterPlans.At(1), []), []);
+    }
 
     private static IEnumerable<ChainPlan> Plans(string chain, TerminalKind terminal) => chain.Contains('K')
         ? [EmitterPlans.Build(chain, terminal)]
