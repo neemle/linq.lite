@@ -90,8 +90,7 @@ internal static class SpanFill
     private static IEnumerable<(CsParameter Parameter, CsExpression Argument)> Selectors(ChainShape shape) =>
         Enumerable.Range(0, shape.Stages)
             .Where(stage => !shape.Counted(stage))
-            .Select(stage => (new CsParameter(shape.Delegate(stage), shape.Local(stage)),
-                (CsExpression)Cs.Id(shape.Local(stage))));
+            .Select(stage => (new CsParameter(shape.Delegate(stage), shape.Local(stage)), Cs.Id(shape.Local(stage))));
 
     private static CsStatement Write(CsExpression index, CsExpression value) =>
         Cs.Statement(Cs.Assign(NodeFactory.Index(Cs.Id(Span), index), value));
