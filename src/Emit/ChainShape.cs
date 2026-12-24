@@ -339,14 +339,30 @@ internal sealed class ChainShape
                 return null;
             }
 
-            var copy = Copy();
-            copy.Plan = Plan with { Root = RootKind.Listed };
-            copy._fold = new PlanFold(copy.Plan, Upstream is not null);
-            copy.Groups = copy._fold.Groups;
-            copy.State = copy.Folded();
-            copy.DeadSkips = copy.Tree();
+            var copy = Rooted(Plan with { Root = RootKind.Listed });
             return copy.State!.Walk(Plan.Terminal.Kind) == WalkForm.Enumerator ? null : copy;
         }
+    }
+
+    public bool SortsAtRunTime => Upstream is null && RunTimeRoot.Sorts(Plan);
+
+    // The body for the object found to be an array or a list: the chain over that root.
+    public ChainShape Sorted(RootKind root)
+    {
+        var copy = Rooted(Plan with { Root = root, Collection = null });
+        copy._sizeOptimised = SizeOptimised;
+        return copy;
+    }
+
+    private ChainShape Rooted(ChainPlan plan)
+    {
+        var copy = Copy();
+        copy.Plan = plan;
+        copy._fold = new PlanFold(plan, Upstream is not null);
+        copy.Groups = copy._fold.Groups;
+        copy.State = copy.Folded();
+        copy.DeadSkips = copy.Tree();
+        return copy;
     }
 
     public bool WalksItsRoot => Upstream is null && Plan.Root != RootKind.Collection;
@@ -405,7 +421,8 @@ internal sealed class ChainShape
             || LeavesIndexedLists
             || EmptyArray.Applies(this));
 
-    public bool TakesReturned => LeavesIndexedLists || Opened || Upstream is { TakesReturned: true };
+    public bool TakesReturned => LeavesIndexedLists || Opened || SortsAtRunTime
+        || Upstream is { TakesReturned: true };
 
     public bool LeavesIndexedLists => Upstream?.LeavesIndexedLists ?? (Plan.Root == RootKind.List
         && Plan.Stages.Take(1).Any(stage => stage.Viewed || OperatorTraits.Indexed(stage.Operator)));

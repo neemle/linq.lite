@@ -45,8 +45,19 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.TerminalNotEmitted, plan.Stages.Length);
         }
 
-        return fold;
+        return Chosen(plan, fold);
     }
+
+    // Chosen at run time, the chain over an array and over a list has to be emitted as well.
+    private static FoldResult Chosen(ChainPlan plan, FoldResult fold) =>
+        RunTimeRoot.Sorts(plan) && !HasSortedBodies(plan)
+            ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, 0)
+            : fold;
+
+    private static bool HasSortedBodies(ChainPlan plan) => plan.TypeParameters.Length == 0 && !plan.Views
+        && plan.Stages.All(stage => stage.Operator is OperatorKind.Select or OperatorKind.Where)
+        && Evaluate(plan with { Root = RootKind.Array, Collection = null }).Accepted
+        && Evaluate(plan with { Root = RootKind.List, Collection = null }).Accepted;
 
     // The link a generic site refuses, or an operand of another collection type behind a link.
     private static int? OpenLink(ChainPlan plan) => plan.TypeParameters.Length == 0

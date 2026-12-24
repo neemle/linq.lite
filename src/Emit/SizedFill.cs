@@ -12,13 +12,18 @@ internal static class SizedFill
     private const string Suffix = "Fill";
     private const string Index = "index";
 
-    public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
-    {
-        if (Sized(shape.Relisted ?? shape) is not { } sized)
-        {
-            return type;
-        }
+    public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape) =>
+        Bodies(shape).Select(Sized).OfType<ChainShape>()
+            .DistinctBy(sized => sized.Plan.Root == RootKind.Listed)
+            .Aggregate(type, Added);
 
+    // An array and a list are both read as a span, so one kernel serves the two.
+    private static IEnumerable<ChainShape> Bodies(ChainShape shape) => shape.SortsAtRunTime
+        ? [shape.Sorted(RootKind.Array), shape.Sorted(RootKind.List), shape.Relisted ?? shape]
+        : [shape.Relisted ?? shape];
+
+    private static TypeBuilder<FileBuilder> Added(TypeBuilder<FileBuilder> type, ChainShape sized)
+    {
         var method = type.Method(Cs.Type("void"), Name(sized)).Private().Static();
         foreach (var parameter in Generics(sized))
         {

@@ -16,7 +16,7 @@ internal static class DeclaredRoots
             SpecialType.System_Collections_Generic_IReadOnlyCollection_T => ("IReadOnlyCollection", false, false),
             _ => (string.Empty, false, false),
         };
-        if (name.Length == 0 || !(Wraps(first) || (holds && Asks(first, listed))))
+        if (name.Length == 0 || !Accepts(first, listed, holds))
         {
             return null;
         }
@@ -30,8 +30,14 @@ internal static class DeclaredRoots
         return new PlanRoot(listed ? RootKind.Listed : RootKind.Collection, element, root, [element], []);
     }
 
+    private static bool Accepts(LinqCall? first, bool listed, bool holds) =>
+        Wraps(first) || Maps(first) || (holds && Asks(first, listed));
+
     private static bool Wraps(LinqCall? first) =>
         first?.Operator is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
+
+    // Select sorts the object by its run-time type, so the generated code does the same (RunTimeRoot).
+    private static bool Maps(LinqCall? first) => first?.Operator is OperatorKind.Select;
 
     private static bool Asks(LinqCall? first, bool listed) => first is { Operator: null } && first.Terminal switch
     {
