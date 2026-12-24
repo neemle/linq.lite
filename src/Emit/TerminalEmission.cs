@@ -84,4 +84,5 @@ public enum TerminalEmission
     IteratorSelectLastOrDefault,
     GrownToList,
     FusedToHashSet,
+    FusedToDictionary,
 }

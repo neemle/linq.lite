@@ -208,7 +208,8 @@ internal static class ListWalkPrograms
            from chain in Chains()
            where Wrappers.Contains(chain) || Indexes.Contains(chain)
                ? !generic && UnitTable.Fold(RootKind.List, Operators(chain), kind).Accepted
-               : !generic || !TerminalForms.OverInt(kind) || chain.Contains('S')
+               : (!generic || !TerminalForms.OverInt(kind) || chain.Contains('S'))
+                   && (!generic || !TerminalForms.Keys(kind) || !chain.Contains('S'))
            select (chain, generic),
     ];
 
@@ -235,6 +236,9 @@ internal static class ListWalkPrograms
         return text.ToString();
     }
 
+    private static string Keying(int lambda, string element) =>
+        "x => H.S<" + element + ", " + element + ">(" + lambda + ", x)";
+
     private static string Argument(TerminalKind kind, string chain, string element) =>
         TerminalForms.Argument(kind) switch
         {
@@ -245,6 +249,9 @@ internal static class ListWalkPrograms
             TerminalArgumentForm.SeededFold => "100, " + Folding(chain.Length),
             TerminalArgumentForm.SelectedFold =>
                 "100, " + Folding(chain.Length) + ", x => H.R(" + (chain.Length + 1) + ", x)",
+            TerminalArgumentForm.KeySelector => Keying(chain.Length, element),
+            TerminalArgumentForm.ElementSelectors => Keying(chain.Length, element) + ", "
+                + Keying(chain.Length + 1, element),
             _ => string.Empty,
         };
 

@@ -1,3 +1,4 @@
+using System.Linq;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 
@@ -95,7 +96,36 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
     private static bool ReturnsBool(INamedTypeSymbol function) =>
         function.TypeArguments[function.TypeArguments.Length - 1].SpecialType == SpecialType.System_Boolean;
 
-    private static TerminalKind? AsTerminal(IMethodSymbol method) => method.Parameters.Length switch
+    private static TerminalKind? AsTerminal(IMethodSymbol method) =>
+        method.Name == "ToDictionary" ? AsKeyedTerminal(method) : AsOtherTerminal(method);
+
+    // ToDictionary of a key selector, an element selector and a comparer; the pair sources stay System.Linq's.
+    private static TerminalKind? AsKeyedTerminal(IMethodSymbol method)
+    {
+        var definition = method.ReducedFrom!.OriginalDefinition;
+        var types = definition.TypeParameters;
+        var arguments = definition.Parameters.Skip(1).Select(parameter => parameter.Type).ToArray();
+        var selectors = types.Length - 1;
+        if (selectors < 1
+            || arguments.Length < selectors
+            || arguments.Length > selectors + 1
+            || !Enumerable.Range(0, selectors).All(at => Selects(arguments[at], types[0], types[at + 1]))
+            || (arguments.Length > selectors && !IsComparerOf(arguments[selectors], types[1])))
+        {
+            return null;
+        }
+
+        var form = selectors == 1 ? TerminalArgumentForm.KeySelector : TerminalArgumentForm.ElementSelectors;
+        return TerminalForms.TryForm(form, method.Name, out var kind) ? kind : null;
+    }
+
+    private static bool Selects(ITypeSymbol type, ITypeParameterSymbol source, ITypeParameterSymbol result) =>
+        IsFunction(type)
+        && ((INamedTypeSymbol)type).TypeArguments is var taken
+        && SymbolEqualityComparer.Default.Equals(taken[0], source)
+        && SymbolEqualityComparer.Default.Equals(taken[1], result);
+
+    private static TerminalKind? AsOtherTerminal(IMethodSymbol method) => method.Parameters.Length switch
     {
         0 => AsPlainTerminal(method),
         1 => AsArgumentTerminal(method) ?? AsTrailingTerminal(method) ?? AsFoldTerminal(method),

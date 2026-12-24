@@ -26,6 +26,10 @@ public static class TerminalForms
 
     private const TerminalArgumentForm SelectedFold = TerminalArgumentForm.SelectedFold;
 
+    private const TerminalArgumentForm Keyed = TerminalArgumentForm.KeySelector;
+
+    private const TerminalArgumentForm KeyedElements = TerminalArgumentForm.ElementSelectors;
+
     private const TerminalTraits Plain = TerminalTraits.None;
 
     private const TerminalTraits Alone = TerminalTraits.Only;
@@ -85,6 +89,8 @@ public static class TerminalForms
         { TerminalKind.AggregateSeed, ("Aggregate", SeededFold, ResultForm.Accumulator, Folding) },
         { TerminalKind.AggregateSelector, ("Aggregate", SelectedFold, ResultForm.Selected, Folding) },
         { TerminalKind.ToHashSet, ("ToHashSet", None, ResultForm.Set, Plain) },
+        { TerminalKind.ToDictionary, ("ToDictionary", Keyed, ResultForm.Dictionary, Plain) },
+        { TerminalKind.ToDictionaryElements, ("ToDictionary", KeyedElements, ResultForm.Dictionary, Plain) },
     };
 
     private static readonly Dictionary<TerminalArgumentForm, Dictionary<string, TerminalKind>> Maps =
@@ -118,14 +124,16 @@ public static class TerminalForms
 
     public static bool TakesFallback(TerminalKind kind) => Row(kind).Result == ResultForm.ElementOrDefault;
 
-    public static bool TakesComparer(TerminalKind kind) => Row(kind).Result == ResultForm.Set;
+    public static bool TakesComparer(TerminalKind kind) => Builds(kind);
 
-    public static string TrailingType(TerminalKind kind, string last) => TakesFallback(kind)
+    public static string TrailingType(TerminalKind kind, string last, string key) => TakesFallback(kind)
         ? last
-        : "global::System.Collections.Generic.IEqualityComparer<" + last + ">?";
+        : "global::System.Collections.Generic.IEqualityComparer<" + (Keys(kind) ? key : last) + ">?";
 
     // The terminals whose source System.Linq hands to a collection it builds or compares with.
-    public static bool Builds(TerminalKind kind) => Row(kind).Result == ResultForm.Set;
+    public static bool Builds(TerminalKind kind) => Row(kind).Result == ResultForm.Set || Keys(kind);
+
+    public static bool Keys(TerminalKind kind) => Row(kind).Result == ResultForm.Dictionary;
 
     // The arguments a terminal calls or compares with, without a default value or a comparer.
     public static IEnumerable<TerminalArgument> Applied(Terminal terminal) =>
@@ -156,7 +164,7 @@ public static class TerminalForms
 
     public static bool Folds(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.Folds);
 
-    public static bool SpellsSource(TerminalKind kind) => Argument(kind) == Value || Folds(kind);
+    public static bool SpellsSource(TerminalKind kind) => Argument(kind) == Value || Folds(kind) || Keys(kind);
 
     internal static bool WrittenText(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.WrittenText);
 
@@ -175,13 +183,15 @@ public static class TerminalForms
         ResultForm.Element => last,
         ResultForm.ElementOrDefault => last + "?",
         ResultForm.Set => "global::System.Collections.Generic.HashSet<" + last + ">",
+        ResultForm.Dictionary => "global::System.Collections.Generic.Dictionary<" + FormSignatures.Accumulated + ", "
+            + (Argument(kind) == Keyed ? last : FormSignatures.Selected) + ">",
         ResultForm.Accumulator => FormSignatures.Accumulated,
         ResultForm.Selected => FormSignatures.Selected,
         _ => "int",
     };
 
     internal static bool InterfaceNamesElement(TerminalKind kind) =>
-        Row(kind).Result is ResultForm.List or ResultForm.Array or ResultForm.Set
+        Row(kind).Result is ResultForm.List or ResultForm.Array or ResultForm.Set or ResultForm.Dictionary
         || ReturnsElement(kind)
         || Folds(kind)
         || Argument(kind) is Predicate or Value;

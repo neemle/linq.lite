@@ -116,8 +116,13 @@ internal static class EmitterPlans
         : terminal is TerminalKind.ToArray or TerminalKind.ToHashSet ? TerminalForms.ResultType(terminal, element)
         : TerminalForms.ReturnsBool(terminal) ? "bool"
         : TerminalForms.ReturnsElement(terminal) ? element
+        : TerminalForms.Keys(terminal) ? Keyed(terminal, element, accumulated, selected)
         : TerminalForms.Folds(terminal) ? Folded(terminal, accumulated, selected)
         : "int";
+
+    private static string Keyed(TerminalKind terminal, string element, string key, string value) =>
+        "global::System.Collections.Generic.Dictionary<" + key + ", "
+        + (terminal == TerminalKind.ToDictionary ? element : value) + ">";
 
     private static string Folded(TerminalKind terminal, string accumulated, string selected) =>
         TerminalForms.Argument(terminal) == TerminalArgumentForm.SeededFold ? accumulated : selected;

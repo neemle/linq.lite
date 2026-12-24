@@ -81,6 +81,7 @@ internal static class ChainText
 
     private static string Argument(Shape shape, string prefix, ExpressionOptions options) =>
         TerminalForms.Folds(shape.Terminal) ? FoldShapes.Arguments(shape, prefix, options)
+        : TerminalForms.Keys(shape.Terminal) ? FoldShapes.Keys(shape, prefix, options)
         : ArgumentSweep.Applies(shape.Terminal) ? ArgumentSweep.Name
         : Predicate(shape, prefix, options);
 

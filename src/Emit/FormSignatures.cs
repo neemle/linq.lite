@@ -15,6 +15,11 @@ public static class FormSignatures
     private static readonly Argument Accumulating =
         ("func", (last, accumulated, _) => Func(accumulated, last, accumulated), true);
 
+    private static readonly Argument Keying =
+        ("keySelector", (last, accumulated, _) => Func(last, accumulated), true);
+
+    private static readonly Argument Valuing = ("elementSelector", (last, _, selected) => Func(last, selected), true);
+
     private static readonly Dictionary<TerminalArgumentForm, FormSignature> Rows = new()
     {
         { TerminalArgumentForm.None, Plain() },
@@ -33,6 +38,8 @@ public static class FormSignatures
                 ],
                 [Accumulated, Selected])
         },
+        { TerminalArgumentForm.KeySelector, new FormSignature([Keying], [Accumulated]) },
+        { TerminalArgumentForm.ElementSelectors, new FormSignature([Keying, Valuing], [Accumulated, Selected]) },
     };
 
     public static FormSignature Of(TerminalArgumentForm form) => Rows[form];

@@ -1276,3 +1276,17 @@ concat-to-hash-set: 8
 list-append-to-hash-set: 8
 list-prepend-to-hash-set: 8
 list-concat-to-hash-set: 8
+where-select-to-dictionary: 97
+list-select-to-dictionary-elements: 100
+append-to-dictionary: 101
+prepend-to-dictionary: 101
+concat-to-dictionary: 102
+list-append-to-dictionary: 101
+list-prepend-to-dictionary: 101
+list-concat-to-dictionary: 102
+append-to-dictionary-elements: 101
+prepend-to-dictionary-elements: 101
+concat-to-dictionary-elements: 102
+list-append-to-dictionary-elements: 101
+list-prepend-to-dictionary-elements: 101
+list-concat-to-dictionary-elements: 102

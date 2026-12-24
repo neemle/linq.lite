@@ -35,22 +35,10 @@ internal static class IndexValueTerminal
     // The count System.Linq reads without enumerating, less the distance from the end.
     private static IEnumerable<CsStatement> Counted(ChainShape shape)
     {
-        var (counting, whole) = Count(shape);
+        var (counting, whole) = CheapCount.Of(shape);
         var wanted = Cs.Id(Wanted);
         var position = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, whole, wanted));
         return counting.Append(Cs.Statement(Cs.Assign(wanted, position)));
-    }
-
-    private static (IEnumerable<CsStatement> Counting, CsExpression Whole) Count(ChainShape shape)
-    {
-        if (shape.IsWindow)
-        {
-            return (WindowTerminal.Counting(shape), Cs.Id(WindowTerminal.Count));
-        }
-
-        return shape.State!.HasWrapper
-            ? WrappedTerminal.Cheap(shape.Before(shape.TerminalIndex, TerminalKind.Count))
-            : ([], WrappedTerminal.Length(shape));
     }
 
     private static IEnumerable<CsStatement> Held(ChainShape shape, TerminalExit exit)

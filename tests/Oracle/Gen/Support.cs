@@ -165,6 +165,17 @@ internal static class Support
 
             public static string Show(HashSet<int> value) => Show(new List<int>(value));
 
+            public static string Show(Dictionary<int, int> value)
+            {
+                var shown = new List<string>();
+                foreach (var pair in value)
+                {
+                    shown.Add(Show(pair.Key) + ":" + Show(pair.Value));
+                }
+
+                return "{" + string.Join(",", shown) + "}";
+            }
+
             public static int Key(int value) => value;
 
             public static string Snapshot<T>(IEnumerable<T>? source) =>
@@ -196,6 +207,50 @@ internal static class Support
             public static string Show(HashSet<int?> value) => Show(new List<int?>(value));
 
             public static string Show(HashSet<Tracked> value) => Show(new List<Tracked>(value));
+
+            public static string Show(Dictionary<int, string> value)
+            {
+                var shown = new List<string>();
+                foreach (var pair in value)
+                {
+                    shown.Add(Show(pair.Key) + ":" + Show(pair.Value));
+                }
+
+                return "{" + string.Join(",", shown) + "}";
+            }
+
+            public static string Show(Dictionary<int, Box> value)
+            {
+                var shown = new List<string>();
+                foreach (var pair in value)
+                {
+                    shown.Add(Show(pair.Key) + ":" + Show(pair.Value));
+                }
+
+                return "{" + string.Join(",", shown) + "}";
+            }
+
+            public static string Show(Dictionary<int, int?> value)
+            {
+                var shown = new List<string>();
+                foreach (var pair in value)
+                {
+                    shown.Add(Show(pair.Key) + ":" + Show(pair.Value));
+                }
+
+                return "{" + string.Join(",", shown) + "}";
+            }
+
+            public static string Show(Dictionary<int, Tracked> value)
+            {
+                var shown = new List<string>();
+                foreach (var pair in value)
+                {
+                    shown.Add(Show(pair.Key) + ":" + Show(pair.Value));
+                }
+
+                return "{" + string.Join(",", shown) + "}";
+            }
 
             public static string MakeString(int number) =>
                 number == 0 ? null! : "s" + FormattableString.Invariant($"{number}");

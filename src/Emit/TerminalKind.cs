@@ -31,4 +31,6 @@ public enum TerminalKind
     AggregateSeed,
     AggregateSelector,
     ToHashSet,
+    ToDictionary,
+    ToDictionaryElements,
 }

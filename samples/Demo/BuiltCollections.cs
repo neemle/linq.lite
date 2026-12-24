@@ -2,8 +2,9 @@
 static class BuiltCollections
 {
     private static readonly int[] Second = [8, 9];
+    private static readonly int[] Above = [200, 201];
 
-    public static Scenario[] All(int[] data, List<int> list) =>
+    public static Scenario[] All(int[] data, List<int> list, int[] hundred, List<int> hundredList) =>
     [
         new("where-select-to-hash-set", Gate.NoMore, () => data.Where(x => x > 2).Select(x => x * 2).ToHashSet().Count),
         new("list-select-to-hash-set-comparer", Gate.NoMore, () => list
@@ -14,5 +15,33 @@ static class BuiltCollections
         new("list-append-to-hash-set", Gate.NoMore, () => list.Append(8).ToHashSet().Count),
         new("list-prepend-to-hash-set", Gate.NoMore, () => list.Prepend(8).ToHashSet().Count),
         new("list-concat-to-hash-set", Gate.NoMore, () => list.Concat(Second).ToHashSet().Count),
+        .. Keyed(hundred, hundredList),
+    ];
+
+    // Distinct keys: the hundred and what is added around it.
+    private static Scenario[] Keyed(int[] hundred, List<int> hundredList) =>
+    [
+        new("where-select-to-dictionary", Gate.NoMore, () => hundred
+            .Where(x => x > 2).Select(x => x * 2).ToDictionary(x => x + 1).Count),
+        new("list-select-to-dictionary-elements", Gate.NoMore, () => hundredList
+            .Select(x => x + 1).ToDictionary(x => x, x => x * 2).Count),
+        new("append-to-dictionary", Gate.NoMore, () => hundred.Append(-1).ToDictionary(x => x).Count),
+        new("prepend-to-dictionary", Gate.NoMore, () => hundred.Prepend(-1).ToDictionary(x => x).Count),
+        new("concat-to-dictionary", Gate.NoMore, () => hundred.Concat(Above).ToDictionary(x => x).Count),
+        new("list-append-to-dictionary", Gate.NoMore, () => hundredList.Append(-1).ToDictionary(x => x).Count),
+        new("list-prepend-to-dictionary", Gate.NoMore, () => hundredList.Prepend(-1).ToDictionary(x => x).Count),
+        new("list-concat-to-dictionary", Gate.NoMore, () => hundredList.Concat(Above).ToDictionary(x => x).Count),
+        new("append-to-dictionary-elements", Gate.NoMore, () => hundred
+            .Append(-1).ToDictionary(x => x, x => x).Count),
+        new("prepend-to-dictionary-elements", Gate.NoMore, () => hundred
+            .Prepend(-1).ToDictionary(x => x, x => x).Count),
+        new("concat-to-dictionary-elements", Gate.NoMore, () => hundred
+            .Concat(Above).ToDictionary(x => x, x => x).Count),
+        new("list-append-to-dictionary-elements", Gate.NoMore, () => hundredList
+            .Append(-1).ToDictionary(x => x, x => x).Count),
+        new("list-prepend-to-dictionary-elements", Gate.NoMore, () => hundredList
+            .Prepend(-1).ToDictionary(x => x, x => x).Count),
+        new("list-concat-to-dictionary-elements", Gate.NoMore, () => hundredList
+            .Concat(Above).ToDictionary(x => x, x => x).Count),
     ];
 }

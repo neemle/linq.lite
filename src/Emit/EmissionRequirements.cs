@@ -153,6 +153,10 @@ public static class EmissionRequirements
         { TerminalEmission.IteratorSelectLastOrDefault, EmissionRequirement.NullableLastElementResult },
         { TerminalEmission.GrownToList, EmissionRequirement.None },
         { TerminalEmission.FusedToHashSet, EmissionRequirement.None },
+        {
+            TerminalEmission.FusedToDictionary,
+            EmissionRequirement.FormArguments | EmissionRequirement.ClosedSelects
+        },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =
@@ -170,6 +174,8 @@ public static class EmissionRequirements
         (EmissionRequirement.ClosedOverWindow, plan => !GenericLayout.ThroughInterface(plan)
             || AccumulatorTypes.AreClosed(plan)
             || SteppedForm.Walks(plan)),
+        // A key at a generic site behind a Select would be a type the carrier's interface cannot name.
+        (EmissionRequirement.ClosedSelects, plan => !GenericLayout.ThroughInterface(plan)),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>
@@ -179,7 +185,8 @@ public static class EmissionRequirements
         Of(emission) is { } flags && Tests.All(pair => !flags.HasFlag(pair.Flag) || pair.Test(plan));
 
     private static bool HasFormArguments(ChainPlan plan) =>
-        plan.Terminal.Arguments.Length == FormSignatures.Of(TerminalForms.Argument(plan.Terminal.Kind)).Arguments.Count;
+        plan.Terminal.Arguments.Length - (TerminalForms.Trailing(plan.Terminal) is null ? 0 : 1)
+            == FormSignatures.Of(TerminalForms.Argument(plan.Terminal.Kind)).Arguments.Count;
 
     private static string LastElement(ChainPlan plan) =>
         plan.Stages.Length == 0 ? plan.ElementType : plan.Stages[^1].ResultElementType;

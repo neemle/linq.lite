@@ -11,4 +11,5 @@ internal enum ResultForm
     Accumulator,
     Selected,
     Set,
+    Dictionary,
 }

@@ -36,6 +36,8 @@ internal sealed class SelectWindowRule : IUnitRule
         { TerminalKind.AggregateSeed, Looped(TerminalEmission.FusedAggregateSeed) },
         { TerminalKind.AggregateSelector, Looped(TerminalEmission.FusedAggregateSelector) },
         { TerminalKind.ToHashSet, Looped(TerminalEmission.FusedToHashSet) },
+        { TerminalKind.ToDictionary, Looped(TerminalEmission.FusedToDictionary) },
+        { TerminalKind.ToDictionaryElements, Looped(TerminalEmission.FusedToDictionary) },
     };
 
     public string? ReferenceClass(UnitState state) => "IListSkipTakeSelectIterator";
