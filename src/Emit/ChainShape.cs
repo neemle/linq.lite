@@ -227,7 +227,7 @@ internal sealed class ChainShape
 
     public CsType Root => Plan.Root == RootKind.List
         ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
-        : Cs.Array(Element(0));
+        : TypeSpelling.ArrayOf(Element(0));
 
     public CsType Items => WalksWindow && Plan.Root == RootKind.List
         ? Cs.Generic("global::System.Collections.Generic.IList", Element(0))

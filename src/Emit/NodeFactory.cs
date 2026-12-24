@@ -120,7 +120,7 @@ internal static class NodeFactory
     private static CsType Unannotated(CsType type) =>
         type is { Form: TypeForm.Nullable, Element: { Form: TypeForm.Array } array } ? array : type;
 
-    private static CsType Named(CsType type) => type switch
+    internal static CsType Named(CsType type) => type switch
     {
         { Form: TypeForm.Tuple } => ValueTuple([.. type.Elements.Select(element => element.Type)]),
         { Form: TypeForm.Nullable, Element: { Form: TypeForm.Tuple } tuple } => Cs.Nullable(Named(tuple)),

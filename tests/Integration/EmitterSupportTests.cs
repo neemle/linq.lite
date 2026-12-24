@@ -160,7 +160,7 @@ public sealed class EmitterSupportTests
 
     [Theory]
     [MemberData(nameof(RootElements))]
-    public void RootElementThatRenderCannotCarryIsRefusedAndNothingIsThrown(string element)
+    public void ARootElementWithATupleOrARankIsAcceptedAndEmitted(string element)
     {
         var plan = EmitterPlans.Build("W", TerminalKind.Count);
         var odd = plan with
@@ -170,11 +170,8 @@ public sealed class EmitterSupportTests
                 ResultElementType = element }]
         };
 
-        var result = Emitter.Check(odd);
-
-        Assert.False(result.Accepted);
-        Assert.Equal(RefusalReason.RootElementNotSupported, result.Refusal);
-        Assert.Equal(-1, result.FailingLink);
+        Assert.True(Emitter.Check(odd).Accepted);
+        Assert.NotEmpty(Emitter.Emit(odd).Render());
     }
 
     [Theory]
@@ -212,7 +209,7 @@ public sealed class EmitterSupportTests
         var plans = new[]
         {
             EmitterPlans.Build(string.Empty, TerminalKind.Count),
-            EmitterPlans.Build("W", TerminalKind.Count) with { ElementType = "(int, int)" },
+            EmitterPlans.Build("W", TerminalKind.Count) with { ElementType = "(int, int" },
             EmitterPlans.Build("WS", TerminalKind.Count) with { Terminal =
                 new Terminal(TerminalKind.Sum, "long", EmitterPlans.At(2)) },
         };

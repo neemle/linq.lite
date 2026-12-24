@@ -43,7 +43,7 @@ internal static class AccumulatingTerminal
             ? ToListNames.Marshal("AsSpan").Call(operand)
             : operand;
         var body = Cs.Body(Added(shape, FusedLoop.Item));
-        return [Cs.ForEach(shape.Element(0), FusedLoop.Item, walked, body)];
+        return [TypeSpelling.ForEach(shape.Element(0), FusedLoop.Item, walked, body)];
     }
 
     private static CsStatement[] Item(ChainShape shape, int link) => [Added(shape, shape.Local(link))];

@@ -93,27 +93,6 @@ public sealed class ChainRefusalTests
         Assert.Equal(2, Parity.InterceptorCount(result));
     }
 
-    [Theory]
-    [InlineData("(int, string)[] t = { (1, \"a\"), (2, \"b\"), (3, \"c\") }; Console.WriteLine(t.Where(e => e.Item1 > "
-        + "1).Count());")]
-    [InlineData("(int Id, string Name)[] t = { (1, \"a\"), (2, \"b\") }; Console.WriteLine(t.Where(e => e.Id > "
-        + "1).Select(e => e.Name.Length).Sum());")]
-    [InlineData("int[][,] m = { new int[2, 2], new int[1, 1] }; Console.WriteLine(m.Where(e => e.Length > "
-        + "1).Count());")]
-    [InlineData("List<(int, int)>[] l = { new() { (1, 2) }, new() }; Console.WriteLine(l.Where(e => e.Count > "
-        + "0).Count());")]
-    [InlineData("List<(int, string)> t = new() { (1, \"a\"), (2, \"b\") }; Console.WriteLine(t.Where(e => e.Item1 > "
-        + "1).Count());")]
-    [InlineData("List<int[,]> m = new() { new int[2, 2], new int[1, 1] }; Console.WriteLine(m.Where(e => e.Length > "
-        + "1).Count());")]
-    public void RootElementThatRenderCannotCarryStaysOnSystemLinqAndNothingIsThrown(string statement)
-    {
-        var result = Parity.Untouched(ChainPrograms.Wrap(ChainPrograms.Array(1), statement));
-
-        Assert.Null(result.Failure);
-        Assert.Empty(result.Error);
-    }
-
     private const string Holder = """
 
         class Holder(int[] items)

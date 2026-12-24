@@ -97,7 +97,7 @@ internal static class FusedLoop
     private static CsStatement[] Walked(ChainShape shape, List<CsStatement> body) =>
         shape.ReadsByIndex ? ByIndex(shape, body)
         : EndsInTheSelector(shape) ? ByEnumerator(shape, null, body)
-        : [Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];
+        : [TypeSpelling.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];
 
     // foreach puts a try around the List<T> enumerator, and then the runtime cannot jump into the result selector.
     private static bool EndsInTheSelector(ChainShape shape) =>

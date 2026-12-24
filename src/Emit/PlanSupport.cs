@@ -8,7 +8,7 @@ internal static class PlanSupport
 
     public static FoldResult Evaluate(ChainPlan plan)
     {
-        if (!CanCarry(plan.ElementType))
+        if (!TypeText.IsUnderstood(plan.ElementType))
         {
             return FoldResult.Refuse(RefusalReason.RootElementNotSupported, Root);
         }
@@ -65,28 +65,4 @@ internal static class PlanSupport
 
     private static bool ArgumentsUnderstood(ChainPlan plan) =>
         plan.Terminal.Arguments.All(argument => TypeText.IsUnderstood(argument.TypeText));
-
-    private static bool CanCarry(string elementType) =>
-        TypeText.IsUnderstood(elementType) && !elementType.Contains('(') && !HasMultiDimensionalArray(elementType);
-
-    private static bool HasMultiDimensionalArray(string text)
-    {
-        var inBrackets = false;
-        foreach (var c in text)
-        {
-            switch (c)
-            {
-                case '[':
-                    inBrackets = true;
-                    break;
-                case ']':
-                    inBrackets = false;
-                    break;
-                case ',' when inBrackets:
-                    return true;
-            }
-        }
-
-        return false;
-    }
 }

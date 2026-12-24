@@ -51,7 +51,7 @@ public sealed class ReportMessageTests
         { "RootTypeNotSupported", "IEnumerable<int> e = a; Console.WriteLine(e.Where(x => T.P(x)).Count());",
             "Refused [RootTypeNotSupported] Where.Count" },
         { "RootElementNotSupported",
-            "(int, string)[] t = { (1, \"a\") }; Console.WriteLine(t.Where(e => e.Item1 > 0).Count());",
+            "Outer<int>.Inner[] t = { new() }; Console.WriteLine(t.Where(e => e != null).Count());" + Nested,
             "Refused [RootElementNotSupported] Where.Count" },
         { "TypeTextNotSupported", "Console.WriteLine(a.Select(x => new Outer<int>.Inner()).Count());" + Nested,
             "Refused [TypeTextNotSupported] Select.Count at link Select" },

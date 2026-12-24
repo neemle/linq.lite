@@ -162,7 +162,7 @@ public sealed class FrameworkNameTests
             ? Emitter.Emit([plan]).Render()
             : Emitter.Emit([plan, plan]).Render();
 
-    // A root element of a tuple is refused, so the tuple is what a Select returns: 2 to 8 elements, named or not.
+    // The tuple is what a Select returns: 2 to 8 elements, named or not.
     private static IEnumerable<string> TupleDocuments() =>
         from length in Enumerable.Range(2, 7)
         from named in new[] { false, true }
