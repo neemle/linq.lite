@@ -92,6 +92,7 @@ public sealed class AggregateRefusalTests
     [InlineData("a.Where(x => x > 0).Aggregate(0, (t, x) => t + x, t => new { t }).t")]
     [InlineData("a.Skip(1).Aggregate(new { Sum = 0 }, (t, x) => new { Sum = t.Sum + x }, t => new { t }).t.Sum")]
     [InlineData("a.Where(x => x > 0).Aggregate<int, dynamic>(0, (t, x) => t)")]
+    [InlineData("a.Select(x => \"s\").Aggregate(\"\", (Func<string, object, string>)((t, x) => t))")]
     public void AnAccumulatorOrResultTheFileCannotWriteIsInterceptedAndAnswersAsSystemLinq(string expression)
     {
         var source = Header + "var a = new[] { 1, 2, 3 };\nConsole.WriteLine(" + expression + ");\n";
@@ -100,23 +101,6 @@ public sealed class AggregateRefusalTests
 
         Assert.Equal(ReportDescriptors.InterceptedId, chain.Id);
         Parity.Intercepted(source);
-    }
-
-    [Theory]
-    [InlineData("a.Select(x => \"s\").Aggregate(\"\", (Func<string, object, string>)((t, x) => t))",
-        "LinkOutsideUnitTable", "")]
-    public void AnAccumulatorOrSourceTypeThatCannotBeWrittenIsReportedWithItsReason(
-        string expression,
-        string reason,
-        string declarations)
-    {
-        var source = Header + "var a = new[] { 1, 2, 3 };\nConsole.WriteLine(" + expression + ");\n" + declarations;
-
-        var chain = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
-
-        Assert.Equal(ReportDescriptors.RefusedId, chain.Id);
-        Assert.Equal(reason, chain.Reason);
-        Parity.Untouched(source);
     }
 
     [Fact]

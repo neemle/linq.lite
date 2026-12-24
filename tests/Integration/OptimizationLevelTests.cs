@@ -56,7 +56,10 @@ public sealed class OptimizationLevelTests
     {
         var fused = Methods(Text("T", chain, OptimizationLevel.Release)).ToList();
         var forwarder = Assert.Single(fused, method => Optimized(method) && !Intercepts(method));
-        var test = Assert.IsType<IfStatementSyntax>(forwarder.Body!.Statements[0]);
+        // The null checks of the arguments stand in front of the test for a JIT.
+        var test = Assert.Single(
+            forwarder.Body!.Statements.OfType<IfStatementSyntax>(),
+            one => one.Condition.ToString().Contains("IsDynamicCodeSupported", StringComparison.Ordinal));
         var only = Assert.Single(Assert.IsType<BlockSyntax>(test.Statement).Statements);
         var call = Assert.IsType<InvocationExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(only).Expression);
         var target = Assert.Single(fused, method => method.Identifier.Text == call.Expression.ToString()

@@ -65,6 +65,9 @@ public sealed class ChainPlanEqualityTests
         "TypeParameter.Name",
         "Optimized",
         "TypeParameter.Carried",
+        "Language",
+        "Stage.Consumed",
+        "Stage.Viewed",
     ]);
 
     private static ChainPlan Vary(ChainPlan plan, string field) =>
@@ -80,6 +83,7 @@ public sealed class ChainPlanEqualityTests
         ["Root"] = plan => plan with { Root = RootKind.List },
         ["ElementType"] = plan => plan with { ElementType = "long" },
         ["Optimized"] = plan => plan with { Optimized = false },
+        ["Language"] = plan => plan with { Language = LanguageForm.Older },
         ["Collection"] = plan => plan with
         {
             Collection = new CollectionRoot("Own<{0}>", string.Empty, CollectionWalk.Enumerator, "Count", true, true),
@@ -98,6 +102,8 @@ public sealed class ChainPlanEqualityTests
         ["Stage.ArgumentType"] = plan => WithStage(plan, s => s with { ArgumentType = IntToInt }),
         ["Stage.ResultElementType"] = plan => WithStage(plan, stage => stage with { ResultElementType = "long" }),
         ["Stage.OperandRoot"] = plan => WithStage(plan, stage => stage with { OperandRoot = RootKind.List }),
+        ["Stage.Consumed"] = plan => WithStage(plan, stage => stage with { Consumed = "object" }),
+        ["Stage.Viewed"] = plan => WithStage(plan, stage => stage with { Viewed = true }),
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> LocationVariations => new()
@@ -157,8 +163,12 @@ public sealed class ChainPlanEqualityTests
     }
 
     [Theory]
-    [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters,Collection,Opening,Optimized")]
-    [InlineData(typeof(Stage), "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot")]
+    [InlineData(
+        typeof(ChainPlan),
+        "Root,ElementType,Stages,Terminal,TypeParameters,Collection,Opening,Optimized,Language,Views")]
+    [InlineData(
+        typeof(Stage),
+        "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot,Consumed,Viewed")]
     [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor,Viewed")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display")]

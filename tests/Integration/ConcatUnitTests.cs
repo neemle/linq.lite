@@ -411,9 +411,12 @@ public sealed class ConcatUnitTests
             Assert.Equal(1, UnitTable.Fold(root, [OperatorKind.Concat, other], TerminalKind.Count).FailingLink);
         }
 
+        // A wrapper and a range do not meet in one chain.
         foreach (var first in Enum.GetValues<OperatorKind>())
         {
-            Assert.True(UnitTable.Fold(root, [first, OperatorKind.Concat], TerminalKind.Count).Accepted);
+            var fold = UnitTable.Fold(root, [first, OperatorKind.Concat], TerminalKind.Count);
+
+            Assert.Equal(first != OperatorKind.TakeRange, fold.Accepted);
         }
 
         var one = UnitTable.Start(root).Next(OperatorKind.Concat)!;
