@@ -44,6 +44,11 @@ internal static class PackageContents
         var licence = metadata.SingleOrDefault(element =>
             element.Name.LocalName == "license" && (string?)element.Attribute("type") == "expression")
             ?? throw new ToolFailure("the nuspec declares no licence expression");
+        if (string.IsNullOrWhiteSpace(licence.Value))
+        {
+            throw new ToolFailure("the licence expression of the nuspec is blank");
+        }
+
         return new PackageComponent(Value(metadata, "id"), Value(metadata, "version"), licence.Value, null);
     }
 
