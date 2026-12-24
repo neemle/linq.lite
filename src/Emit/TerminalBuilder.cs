@@ -394,6 +394,7 @@ internal static class TerminalBuilder
 
     private static IEnumerable<CsStatement> Positioned(ChainShape shape, TerminalExit exit) =>
         shape.IsWindow ? WindowTerminal.Statements(shape, exit, Body)
+        : GridPosition.Applies(shape) ? GridPosition.Statements(shape, exit)
         : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, exit, Body)
         : Body(shape, exit);
 

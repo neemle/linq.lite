@@ -81,7 +81,7 @@ internal static class GridLoop
         return [Cs.If(found, Cs.Body([.. body]))];
     }
 
-    private static CsExpression Span(SourceCall opening)
+    public static CsExpression Span(SourceCall opening)
     {
         var marshal = NodeFactory.TypeReference(Cs.Type("global::System.Runtime.InteropServices.MemoryMarshal"));
         var data = marshal.Member("GetArrayDataReference").Call(Cs.Id(ChainShape.ItemsName));
