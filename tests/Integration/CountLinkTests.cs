@@ -95,7 +95,7 @@ public sealed class CountLinkTests
         var statement = "try { Console.WriteLine(" + chain + "); }\n"
             + "catch (InvalidOperationException e) { Console.WriteLine(e.Message); }";
 
-        var result = Parity.Untouched(Program(statement));
+        var result = Parity.Intercepted(Program(statement));
 
         Assert.Equal(Lines("arg where", "count throws", "count"), result.Output);
     }
@@ -148,7 +148,7 @@ public sealed class CountLinkTests
     [Theory]
     [InlineData(OperatorKind.Skip)]
     [InlineData(OperatorKind.Take)]
-    public void TheCheckHoldsACountAfterTheWhereClassesAndRefusesASelectDirectlyAboveIt(OperatorKind operation)
+    public void TheCheckAcceptsACountAtEveryPositionOfAWhereAndSelectChain(OperatorKind operation)
     {
         foreach (var chain in EmitterPlans.Chains)
         {
@@ -161,9 +161,7 @@ public sealed class CountLinkTests
 
                 var result = Emitter.Check(held);
 
-                var failing = chain[..at].Contains('W') && at < chain.Length && chain[at] == 'S' ? at + 1 : -1;
-                var refusal = failing < 0 ? (RefusalReason?)null : RefusalReason.LinkOutsideUnitTable;
-                Assert.Equal((refusal, failing), (result.Refusal, result.FailingLink));
+                Assert.Equal(((RefusalReason?)null, -1), (result.Refusal, result.FailingLink));
             }
         }
     }
