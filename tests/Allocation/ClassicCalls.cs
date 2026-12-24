@@ -1,0 +1,109 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace LinqLite.Integration.Tests;
+
+// The System.Linq side of a row is written Enumerable.X(...) in the program that holds the intercepted side. A call
+// through a function pointer is no call site an interceptor can name, allocates nothing and adds no stack frame.
+internal sealed class ClassicCalls : CSharpSyntaxRewriter
+{
+    private const string Holder = "ClassicCallsOfTheProgram";
+
+    private const string ImplicitUsings =
+        "global using System;\nglobal using System.Collections.Generic;\nglobal using System.IO;\n"
+        + "global using System.Linq;\nglobal using System.Threading;\nglobal using System.Threading.Tasks;\n";
+
+    private static readonly SymbolDisplayFormat Format = SymbolDisplayFormat.FullyQualifiedFormat
+        .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
+    private readonly SemanticModel _model;
+
+    private readonly List<string> _held = [];
+
+    private ClassicCalls(SemanticModel model) => _model = model;
+
+    public static string Of(string program)
+    {
+        if (!program.Contains("Enumerable.", StringComparison.Ordinal))
+        {
+            return program;
+        }
+
+        var compilation = Harness.Compiled([program, ImplicitUsings]).Output;
+        var tree = compilation.SyntaxTrees.First();
+        var rewriter = new ClassicCalls(compilation.GetSemanticModel(tree));
+        var text = rewriter.Visit(tree.GetRoot()).ToFullString();
+        return rewriter._held.Count == 0
+            ? text
+            : text + "\nstatic unsafe class " + Holder + "\n{\n" + string.Join("\n", rewriter._held) + "\n}\n";
+    }
+
+    public override SyntaxNode? VisitInvocationExpression(InvocationExpressionSyntax node)
+    {
+        var visited = (InvocationExpressionSyntax)base.VisitInvocationExpression(node)!;
+        if (_model.GetSymbolInfo(node).Symbol is not IMethodSymbol { ReducedFrom: null, IsExtensionMethod: true } method
+            || method.ContainingType.ToDisplayString() != "System.Linq.Enumerable")
+        {
+            return visited;
+        }
+
+        var target = Owner(node) is null ? Held(method) : Pointer(method);
+        return visited.WithExpression(SyntaxFactory.ParseExpression(target).WithTriviaFrom(visited.Expression));
+    }
+
+    public override SyntaxNode? VisitMethodDeclaration(MethodDeclarationSyntax node)
+    {
+        var visited = (MethodDeclarationSyntax)base.VisitMethodDeclaration(node)!;
+        return Calls(node) ? visited.WithModifiers(Unsafe(visited.Modifiers)) : visited;
+    }
+
+    public override SyntaxNode? VisitFieldDeclaration(FieldDeclarationSyntax node)
+    {
+        var visited = (FieldDeclarationSyntax)base.VisitFieldDeclaration(node)!;
+        return Calls(node) ? visited.WithModifiers(Unsafe(visited.Modifiers)) : visited;
+    }
+
+    public override SyntaxNode? VisitLocalFunctionStatement(LocalFunctionStatementSyntax node)
+    {
+        var visited = (LocalFunctionStatementSyntax)base.VisitLocalFunctionStatement(node)!;
+        return Calls(node) ? visited.WithModifiers(Unsafe(visited.Modifiers)) : visited;
+    }
+
+    private static SyntaxNode? Owner(SyntaxNode node) => node.Ancestors().FirstOrDefault(
+        parent => parent is LocalFunctionStatementSyntax or MethodDeclarationSyntax or FieldDeclarationSyntax);
+
+    private static bool Calls(SyntaxNode owner) => owner.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(
+        call => call.ToString().StartsWith("Enumerable.", StringComparison.Ordinal) && Owner(call) == owner);
+
+    private static SyntaxTokenList Unsafe(SyntaxTokenList modifiers) =>
+        modifiers.Any(SyntaxKind.UnsafeKeyword)
+            ? modifiers
+            : modifiers.Insert(
+                0,
+                SyntaxFactory.Token(SyntaxKind.UnsafeKeyword).WithTrailingTrivia(SyntaxFactory.LineFeed));
+
+    private static string Pointer(IMethodSymbol method)
+    {
+        var signature = method.Parameters.Select(parameter => Text(parameter.Type)).Append(Text(method.ReturnType));
+        return "((delegate*<" + string.Join(", ", signature) + ">)&" + Text(method.ContainingType) + "." + method.Name
+            + TypeArguments(method) + ")";
+    }
+
+    // A statement of the program itself is in no declaration that can be unsafe: its call goes through a method.
+    private string Held(IMethodSymbol method)
+    {
+        var name = "M" + _held.Count;
+        var parameters = method.Parameters.Select(parameter => Text(parameter.Type) + " " + parameter.Name);
+        var arguments = method.Parameters.Select(parameter => parameter.Name);
+        _held.Add("    internal static " + Text(method.ReturnType) + " " + name + "(" + string.Join(", ", parameters)
+            + ") => " + Pointer(method) + "(" + string.Join(", ", arguments) + ");");
+        return Holder + "." + name;
+    }
+
+    private static string TypeArguments(IMethodSymbol method) => method.TypeArguments.IsEmpty
+        ? string.Empty
+        : "<" + string.Join(", ", method.TypeArguments.Select(Text)) + ">";
+
+    private static string Text(ITypeSymbol type) => type.ToDisplayString(Format);
+}

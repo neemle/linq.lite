@@ -6,6 +6,8 @@ internal enum ChainFamily
     Length3,
     Length4,
     Length5,
+    Reach4,
+    Reach5,
     Bare,
     Typed,
     Cycle,
@@ -14,6 +16,8 @@ internal enum ChainFamily
     Nested,
     Recursive,
     Configuring,
-    CountRefusals,
+    DeepSkips,
     WrapperRefusals,
+    Ranges,
+    WrapperOrders,
 }

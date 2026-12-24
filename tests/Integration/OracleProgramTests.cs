@@ -1,22 +1,26 @@
+using System.Globalization;
 using LinqLite.Emit;
 using LinqLite.Oracle;
+using Neemle.LinqLite.Tools;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
 public sealed class OracleProgramTests
 {
-    private static readonly IReadOnlyDictionary<string, string> GeneratorOff =
-        new Dictionary<string, string> { ["LinqLiteEnabled"] = "false" };
+    private const string NoteOnlyRowLiteralRulesOff = "-p:NoWarn=CA1825%3BCA1861";
 
-    private static int CellsInTable() =>
-        UnitTable.States.Sum(state =>
-            Enum.GetValues<OperatorKind>().Count(op => state.Next(op) is not null)
-            + Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null));
+    // The largest compilations of the suite end with their process, their memory is not kept by a compiler server.
+    private const string CompilerOfItsOwn = "-p:UseSharedCompilation=false";
 
     private static int Selected(OracleProgram program, string family) =>
         int.Parse(program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal))
             .Split(' ')[3], System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string Identifier(string state) =>
+        state.Replace("[", "Over", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal)
+            .Replace("(", "With", StringComparison.Ordinal).Replace("=", "Is", StringComparison.Ordinal)
+            .Replace(")", "", StringComparison.Ordinal);
 
     private static string[] Records(string output) =>
         output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
@@ -31,19 +35,21 @@ public sealed class OracleProgramTests
         var withoutOverflow = Corpus.EntryCount - overflowEntries;
         var plain = new[]
         {
-            "Length3", "Length4", "Length5", "Bare", "Distinct",
-            "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals",
+            "Length3", "Length4", "Length5", "Reach4", "Reach5", "Bare", "Distinct",
+            "Twice", "Nested", "Recursive", "Configuring", "DeepSkips", "WrapperRefusals", "Ranges",
+            "WrapperOrders",
         };
-        var expected = ((CellsInTable() + plain.Sum(family => Selected(program, family))) * perShape)
+        var expected = ((TableStates.Cells + plain.Sum(family => Selected(program, family))) * perShape)
             + ((Selected(program, "Typed") + Selected(program, "Cycle")) * withoutOverflow);
 
         Assert.Equal(expected, program.Records);
         var rowed = new[]
         {
-            "Length3", "Length4", "Length5", "Bare", "Distinct", "Typed", "Cycle",
-            "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals",
+            "Length3", "Length4", "Length5", "Reach4", "Reach5", "Bare", "Distinct", "Typed", "Cycle",
+            "Twice", "Nested", "Recursive", "Configuring", "DeepSkips", "WrapperRefusals", "Ranges",
+            "WrapperOrders",
         };
-        var methods = (CellsInTable() * perShape) + rowed.Sum(family => Selected(program, family));
+        var methods = (TableStates.Cells * perShape) + rowed.Sum(family => Selected(program, family));
         Assert.Equal(methods, program.Source.Split("private static string C").Length - 1);
     }
 
@@ -51,7 +57,7 @@ public sealed class OracleProgramTests
     public void TheTableChainsAreAllExpectedInterceptedAndTheRefusedOnesAreOnlyTheFamilyChainsTheTableDoesNotHold()
     {
         var program = OracleProgram.Build();
-        var tableChains = CellsInTable() * Corpus.EntryCount;
+        var tableChains = TableStates.Cells * Corpus.EntryCount;
 
         Assert.True(program.Intercepted >= tableChains);
         Assert.Equal(program.Chains, program.Intercepted + program.Refused);
@@ -65,8 +71,8 @@ public sealed class OracleProgramTests
         var source = OracleProgram.Build().Source;
 
         Assert.Contains(UnitTable.States, state => state.Kind == UnitKind.ListWhereSelect);
-        Assert.All(UnitTable.States, state => Assert.Contains("internal static class " + state.Name + "Chains\n",
-            source, StringComparison.Ordinal));
+        Assert.All(TableStates.All, state => Assert.Contains("internal static class "
+            + Identifier(state.Name) + "Chains\n", source, StringComparison.Ordinal));
         Assert.Contains("List<int> source = new List<int> { 3, -2, 7, 0, 5 };", source, StringComparison.Ordinal);
         Assert.Contains("List<int> source = Trace.NullList()!;", source, StringComparison.Ordinal);
         Assert.Contains("int[] source = Trace.NullArray()!;", source, StringComparison.Ordinal);
@@ -84,12 +90,13 @@ public sealed class OracleProgramTests
         var directory = Directory.CreateTempSubdirectory("linqlite-oracle-").FullName;
         try
         {
-            var first = Path.Combine(directory, "first", "Oracle.cs");
-            var second = Path.Combine(directory, "second", "Oracle.cs");
-            var printed = new StringWriter();
+            var first = Path.Join(directory, "first", "Oracle.cs");
+            var second = Path.Join(directory, "second", "Oracle.cs");
+            using var printed = new StringWriter();
+            using var repeated = new StringWriter();
 
             Assert.Equal(0, Cli.Run([first], printed));
-            Assert.Equal(0, Cli.Run([second], new StringWriter()));
+            Assert.Equal(0, Cli.Run([second], repeated));
 
             Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
             var built = OracleProgram.Build();
@@ -103,38 +110,55 @@ public sealed class OracleProgramTests
     }
 
     [Fact]
+    [SharedFixture(nameof(OracleRecords))]
     public void TheProgramBuiltInProcessWithTheGeneratorOffPrintsOneRecordPerChain()
     {
-        var program = OracleProgram.Build();
+        var program = DefaultOracle.Program;
 
-        var result = Harness.Run(program.Source, GeneratorOff);
+        var parts = OracleRecords.Parts;
 
-        Assert.Empty(result.Diagnostics);
-        Assert.Empty(result.GeneratedSources);
-        Assert.Null(result.Failure);
-        var records = Records(result.Output);
-        Assert.Equal(program.Records, records.Length);
+        Assert.All(parts, part => Assert.Empty(part.Diagnostics));
+        Assert.All(parts, part => Assert.Empty(part.GeneratedSources));
+        Assert.All(parts, part => Assert.Null(part.Failure));
+        var records = OracleRecords.Lines;
+        Assert.Equal(program.Records, records.Count);
         Assert.Equal(program.Records, records.Select(record => record.Split('\t')[0]).Distinct().Count());
         Assert.All(records, record => Assert.Equal(3, record.Split('\t').Length));
     }
 
-    [Fact]
-    public void TheProgramBuiltAsAProjectWithTheGeneratorOffRunsToExitCodeZeroWithOneRecordPerChain()
-    {
-        var program = OracleProgram.Build();
+    public static TheoryData<int> Parts => [.. OracleParts.Indexes.Select(index => new TheoryDataRow<int>(index)
+        .WithTrait(TestListing.TurnTrait, index.ToString(CultureInfo.InvariantCulture)))];
 
-        var result = ConsumerBuild.Run(program.Source, "-p:LinqLiteEnabled=false");
+    // One case per part, dealt to the shards of the test run in turn: one case that builds every part outgrows a shard.
+    [Theory]
+    [MemberData(nameof(Parts))]
+    public void TheProgramBuiltAsAProjectWithTheGeneratorOffRunsToExitCodeZeroWithOneRecordPerChain(int index)
+    {
+        var part = OracleParts.Program(index);
+
+        ConsumerResult result;
+        lock (OracleParts.Gate)
+        {
+            result = ConsumerBuild.Run(part.Source, "-p:LinqLiteEnabled=false", NoteOnlyRowLiteralRulesOff,
+                CompilerOfItsOwn);
+        }
 
         Assert.True(result.ExitCode == 0, result.BuildLog);
         Assert.Contains("0 Warning(s)", result.BuildLog, StringComparison.Ordinal);
         Assert.Empty(result.GeneratedFiles);
-        Assert.Equal(program.Records, Records(result.Output).Length);
+        Assert.Equal(part.Records, Records(result.Output).Length);
+    }
+
+    [Fact]
+    public void ThePartsThatAreBuiltAsProjectsHoldEveryRecordOfTheWholeProgram()
+    {
+        Assert.Equal(DefaultOracle.Program.Records, OracleParts.Programs.Sum(part => part.Records));
     }
 
     [Fact]
     public void GeneratorSourcesNameNoCompilerPlatformAndCarryNoCommentsBeyondOneHeaderLine()
     {
-        var directory = Path.Combine(RepoRoot.Find(), "tests", "Oracle", "Gen");
+        var directory = Path.Join(RepoRoot.Find(), "tests", "Oracle", "Gen");
         var files = Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
             .Where(path => !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)
                 && !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar))

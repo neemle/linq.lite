@@ -22,6 +22,20 @@ public sealed class LinqGenerator : IIncrementalGenerator
             .Combine(settings)
             .Select(static (pair, _) => pair.Right.Active ? pair.Left : default)
             .WithTrackingName(TrackingNames.Active);
-        context.RegisterSourceOutput(active, PlanSources.Add);
+        var optimized = context.CompilationProvider
+            .Select(static (compilation, _) => compilation.Options.OptimizationLevel == OptimizationLevel.Release)
+            .WithTrackingName(TrackingNames.Optimized);
+        var configured = active
+            .Combine(optimized)
+            .Select(static (pair, _) => PlanSources.Configured(pair.Left, pair.Right))
+            .WithTrackingName(TrackingNames.Configured);
+        // Made here, so it lives as long as the pipeline of one driver: one project, from one edit to the next.
+        var renderer = new DocumentRenderer();
+        var sources = configured.SelectMany(renderer.Render).WithTrackingName(TrackingNames.Sources);
+        context.RegisterSourceOutput(sources, PlanSources.Add);
+        var doubled = context.CompilationProvider
+            .Select(static (compilation, _) => FrameworkNameGuard.Doubled(compilation))
+            .WithTrackingName(TrackingNames.Doubled);
+        context.RegisterSourceOutput(doubled, PlanSources.Renew);
     }
 }

@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
@@ -17,6 +18,11 @@ internal static class ChainClassifier
         }
 
         var attempt = PlanBuilder.Attempt(model, walk, cancellationToken);
+        if (attempt.Reason == RefusalReason.ChainTooLong)
+        {
+            attempt = AtAnyLength(model, walk, cancellationToken) ?? attempt;
+        }
+
         return attempt.Plan is not null
             ? new ChainReportEntry(ChainOutcome.Intercepted, null, string.Empty, text, place)
             : Refused(attempt.Reason!.Value, attempt.Link, text, place);
@@ -25,6 +31,24 @@ internal static class ChainClassifier
     public static ChainReportEntry Query(QueryExpressionSyntax query) =>
         new(ChainOutcome.Refused, RefusalReason.QuerySyntax, string.Empty, ReportSyntax.QueryName,
             SourcePlace.Of(query));
+
+    private static PlanAttempt? AtAnyLength(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
+    {
+        if (PlanBuilder.Root(model, walk, cancellationToken) is null)
+        {
+            return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
+        }
+
+        return ForeignLink(model, walk, cancellationToken) is { } foreign
+            ? PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, LinkName.Of(foreign))
+            : null;
+    }
+
+    private static InvocationExpressionSyntax? ForeignLink(
+        SemanticModel model,
+        ChainWalk walk,
+        CancellationToken cancellationToken) =>
+        walk.Links.FirstOrDefault(link => !ReportSyntax.IsEnumerableCall(model, link, cancellationToken));
 
     private static ChainReportEntry Refused(RefusalReason reason, string link, string text, SourcePlace place) =>
         new(ChainOutcome.Refused, reason, link, text, place);

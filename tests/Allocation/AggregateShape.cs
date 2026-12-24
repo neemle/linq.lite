@@ -12,7 +12,9 @@ internal sealed record AggregateShape(string Form, string Layout, bool Generic, 
 
     public const string Open = "open";
 
-    public static readonly string[] Forms = [Func, Seed, Selector, Open];
+    public const string OpenSelector = "openselector";
+
+    public static readonly string[] Forms = [Func, Seed, Selector, Open, OpenSelector];
 
     public bool Fits => CanBeBuilt && ReachesOnlyItsOwnArguments;
 
@@ -21,7 +23,7 @@ internal sealed record AggregateShape(string Form, string Layout, bool Generic, 
 
     public string Source(int index)
     {
-        var open = Generic ? Form == Open ? "<T, TAcc>" : "<T>" : string.Empty;
+        var open = Generic ? OpenAccumulator ? "<T, TAcc>" : "<T>" : string.Empty;
         return "static class S" + index + "\n{\n"
             + "    static int Fused" + open + Parameters + " =>\n        a" + Fluent + ".Aggregate(" + Terminal
             + ")" + Read + ";\n\n"
@@ -34,7 +36,7 @@ internal sealed record AggregateShape(string Form, string Layout, bool Generic, 
     {
         get
         {
-            var open = Form != Open || (Generic && !Layout.Contains('S'));
+            var open = !OpenAccumulator || (Generic && !Layout.Any(LayoutLinks.Counts));
             var rejects = !Path.Rejects || Layout.Contains('W');
             var changes = Path.Changes < 0 || OverList;
             return open && rejects && changes;
@@ -49,22 +51,26 @@ internal sealed record AggregateShape(string Form, string Layout, bool Generic, 
             return link switch
             {
                 AggregatePath.Terminal => true,
-                AggregatePath.Result => Form == Selector,
+                AggregatePath.Result => Selects,
                 AggregatePath.SeedExpression => Form != Func,
-                _ => link < Layout.Length,
+                _ => link < Layout.Length && (link < 0 || !LayoutLinks.Counts(Layout[link])),
             };
         }
     }
 
+    private bool OpenAccumulator => Form is Open or OpenSelector;
+
+    private bool Selects => Form is Selector or OpenSelector;
+
     private bool SeedThrows => Path.Throws == AggregatePath.SeedExpression;
 
-    private string SeedArgument => SeedThrows ? "s()" : Form == Open ? "seed" : "100";
+    private string SeedArgument => SeedThrows ? "s()" : OpenAccumulator ? "seed" : "100";
 
     private string SeedParameter => SeedThrows
         ? ", Func<" + Accumulator + "> s"
-        : Form == Open ? ", TAcc seed" : string.Empty;
+        : OpenAccumulator ? ", TAcc seed" : string.Empty;
 
-    private string SeedValue => SeedThrows ? ", s" : Form == Open ? ", 100" : string.Empty;
+    private string SeedValue => SeedThrows ? ", s" : OpenAccumulator ? ", 100" : string.Empty;
 
     private string Read => Form == Open || (Form == Func && Element != "int") ? "!.GetHashCode()" : string.Empty;
 
@@ -74,17 +80,14 @@ internal sealed record AggregateShape(string Form, string Layout, bool Generic, 
         ? "new List<int>(new int[" + Path.Elements + "])"
         : "new int[" + Path.Elements + "]";
 
-    private string Fluent => string.Concat(Layout.Select((link, at) =>
-        (link == 'W' ? ".Where(" : ".Select(") + "d" + at + ")"));
+    private string Fluent => LayoutLinks.Fluent(Layout);
 
-    private string Static => Enumerable.Range(0, Layout.Length).Aggregate(
-        "a",
-        (text, at) => "Enumerable." + (Layout[at] == 'W' ? "Where" : "Select") + "(" + text + ", d" + at + ")");
+    private string Static => LayoutLinks.Static(Layout, "a");
 
     private string Terminal => Form switch
     {
         Func => "f",
-        Selector => SeedArgument + ", f, r",
+        _ when Selects => SeedArgument + ", f, r",
         _ => SeedArgument + ", f",
     };
 
@@ -93,7 +96,7 @@ internal sealed record AggregateShape(string Form, string Layout, bool Generic, 
     private string Accumulator => Form switch
     {
         Func => Element,
-        Open => "TAcc",
+        Open or OpenSelector => "TAcc",
         _ => "int",
     };
 
@@ -113,16 +116,16 @@ internal sealed record AggregateShape(string Form, string Layout, bool Generic, 
 
             text.Append(", Func<" + Accumulator + ", " + Element + ", " + Accumulator + "> f");
             text.Append(SeedParameter);
-            text.Append(Form == Selector ? ", Func<int, int> r" : string.Empty);
+            text.Append(Selects ? ", Func<" + Accumulator + ", int> r" : string.Empty);
             return "(" + text + ")";
         }
     }
 
     private string Run()
     {
-        var call = !Generic ? string.Empty : Form == Open ? "<int, int>" : "<int>";
+        var call = !Generic ? string.Empty : OpenAccumulator ? "<int, int>" : "<int>";
         var arguments = string.Concat(Enumerable.Range(0, Layout.Length).Select(at => ", d" + at)) + ", f"
-            + SeedValue + (Form == Selector ? ", r" : string.Empty);
+            + SeedValue + (Selects ? ", r" : string.Empty);
         return "    public static void Run(string name)\n    {\n"
             + (Path.Throws >= 0 ? "        var n = 0;\n" : string.Empty)
             + "        " + Closed + " a = " + (Path.Missing == AggregatePath.Source ? "null!" : Made) + ";\n"
@@ -159,7 +162,7 @@ internal sealed record AggregateShape(string Form, string Layout, bool Generic, 
             text.Append("        Func<int> s = " + Lambda(AggregatePath.SeedExpression, "()", "100") + ";\n");
         }
 
-        return Form == Selector
+        return Selects
             ? text.Append("        Func<int, int> r = " + Lambda(AggregatePath.Result, "t", "t + 1") + ";\n").ToString()
             : text.ToString();
     }

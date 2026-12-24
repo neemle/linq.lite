@@ -71,13 +71,92 @@ public static class EmissionRequirements
         { TerminalEmission.FusedMin, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
         { TerminalEmission.FusedMax, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
         { TerminalEmission.FusedAggregate, EmissionRequirement.FormArguments },
+        { TerminalEmission.FusedAggregateSeed, EmissionRequirement.FormArguments },
+        { TerminalEmission.FusedAggregateSelector, EmissionRequirement.FormArguments },
+        { TerminalEmission.WindowCount, EmissionRequirement.IntResult },
+        { TerminalEmission.WindowSingle, EmissionRequirement.LastElementResult },
+        { TerminalEmission.WindowSingleOrDefault, EmissionRequirement.NullableLastElementResult },
         {
-            TerminalEmission.FusedAggregateSeed,
-            EmissionRequirement.FormArguments | EmissionRequirement.ClosedThroughInterface
+            TerminalEmission.WindowLastMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.LastElementResult
         },
         {
-            TerminalEmission.FusedAggregateSelector,
-            EmissionRequirement.FormArguments | EmissionRequirement.ClosedThroughInterface
+            TerminalEmission.WindowLastOrDefaultMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.NullableLastElementResult
+        },
+        { TerminalEmission.WindowToList, EmissionRequirement.None },
+        { TerminalEmission.WindowToArray, EmissionRequirement.None },
+        { TerminalEmission.WindowContains, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
+        { TerminalEmission.MappedWindowCount, EmissionRequirement.IntResult },
+        { TerminalEmission.MappedWindowToList, EmissionRequirement.None },
+        { TerminalEmission.MappedWindowToArray, EmissionRequirement.None },
+        {
+            TerminalEmission.MappedWindowContains,
+            EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult
+        },
+        { TerminalEmission.WrappedCount, EmissionRequirement.IntResult },
+        { TerminalEmission.WrappedCountOver, EmissionRequirement.IntResult },
+        { TerminalEmission.WrappedSum, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
+        { TerminalEmission.WrappedToList, EmissionRequirement.None },
+        { TerminalEmission.WrappedToListCounted, EmissionRequirement.None },
+        { TerminalEmission.WrappedToListBuffered, EmissionRequirement.None },
+        { TerminalEmission.WrappedToListFilled, EmissionRequirement.None },
+        { TerminalEmission.WrappedAnyCounted, EmissionRequirement.BoolResult },
+        { TerminalEmission.WrappedAny, EmissionRequirement.BoolResult },
+        { TerminalEmission.WrappedFirst, EmissionRequirement.LastElementResult },
+        { TerminalEmission.WrappedFirstOrDefault, EmissionRequirement.NullableLastElementResult },
+        { TerminalEmission.WrappedLast, EmissionRequirement.LastElementResult },
+        { TerminalEmission.WrappedLastOrDefault, EmissionRequirement.NullableLastElementResult },
+        {
+            TerminalEmission.WrappedElementAt,
+            EmissionRequirement.IndexArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.WrappedElementAtOrDefault,
+            EmissionRequirement.IndexArgument | EmissionRequirement.NullableLastElementResult
+        },
+        { TerminalEmission.WrappedContains, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
+        { TerminalEmission.WrappedToArray, EmissionRequirement.None },
+        { TerminalEmission.WrappedToArrayBuffered, EmissionRequirement.None },
+        { TerminalEmission.SkipTakeCount, EmissionRequirement.IntResult },
+        { TerminalEmission.SkipTakeAny, EmissionRequirement.BoolResult },
+        { TerminalEmission.SkipTakeFirst, EmissionRequirement.LastElementResult },
+        { TerminalEmission.SkipTakeFirstOrDefault, EmissionRequirement.NullableLastElementResult },
+        {
+            TerminalEmission.SkipTakeElementAt,
+            EmissionRequirement.IndexArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.SkipTakeElementAtOrDefault,
+            EmissionRequirement.IndexArgument | EmissionRequirement.NullableLastElementResult
+        },
+        { TerminalEmission.SkipTakeLast, EmissionRequirement.LastElementResult },
+        { TerminalEmission.SkipTakeLastOrDefault, EmissionRequirement.NullableLastElementResult },
+        { TerminalEmission.IteratorSelectAny, EmissionRequirement.BoolResult },
+        { TerminalEmission.IteratorSelectFirst, EmissionRequirement.LastElementResult },
+        { TerminalEmission.IteratorSelectFirstOrDefault, EmissionRequirement.NullableLastElementResult },
+        {
+            TerminalEmission.IteratorSelectElementAt,
+            EmissionRequirement.IndexArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.IteratorSelectElementAtOrDefault,
+            EmissionRequirement.IndexArgument | EmissionRequirement.NullableLastElementResult
+        },
+        { TerminalEmission.IteratorSelectLast, EmissionRequirement.LastElementResult },
+        { TerminalEmission.IteratorSelectLastOrDefault, EmissionRequirement.NullableLastElementResult },
+        { TerminalEmission.GrownToList, EmissionRequirement.None },
+        {
+            TerminalEmission.ListedElementAt,
+            EmissionRequirement.IndexArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.ListedLastMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.ListedLastOrDefaultMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.NullableLastElementResult
         },
     };
 
@@ -92,8 +171,6 @@ public static class EmissionRequirements
         (EmissionRequirement.IndexArgument, plan => IsIndex(plan.Terminal.Arguments)),
         (EmissionRequirement.ValueArgument, plan => IsValue(plan.Terminal.Arguments, LastElement(plan))),
         (EmissionRequirement.FormArguments, HasFormArguments),
-        (EmissionRequirement.ClosedThroughInterface, plan => !GenericLayout.ThroughInterface(plan)
-            || AccumulatorTypes.AreClosed(plan)),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>
@@ -106,7 +183,8 @@ public static class EmissionRequirements
         plan.Terminal.Arguments.Length == FormSignatures.Of(TerminalForms.Argument(plan.Terminal.Kind)).Arguments.Count;
 
     private static string LastElement(ChainPlan plan) =>
-        plan.Stages.Length == 0 ? plan.ElementType : plan.Stages[^1].ResultElementType;
+        plan.Terminal.SourceElement
+        ?? (plan.Stages.Length == 0 ? plan.ElementType : plan.Stages[^1].ResultElementType);
 
     private static bool IsLastOrNullable(string result, ChainPlan plan) =>
         result == LastElement(plan) || result == LastElement(plan) + "?";

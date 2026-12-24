@@ -9,6 +9,8 @@ public static class HintNames
 
     private const string Suffix = ".g.cs";
 
+    public const string Attribute = Prefix + LocationAttribute.Name + Suffix;
+
     public static string For(string key, ISet<string> taken)
     {
         var baseName = Prefix + Emitter.KeyHash(key);

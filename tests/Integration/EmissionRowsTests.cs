@@ -9,6 +9,16 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class EmissionRowsTests
 {
+    // Beside the chains of Where and Select: the window, the window over a select, the skip-takes over a flat where, an
+    // enumerable where and a second partition, a select over a skip-take, the two wrappers, and the two index forms.
+    private static readonly string[] Structural =
+        ["K", "SK", "WK", "SWK", "KWK", "WKS", "A", "P", "AP", "C", "CL", "AC", "LP", "X", "Y"];
+
+    private static readonly TerminalEmission[] Listed =
+    [
+        TerminalEmission.ListedElementAt, TerminalEmission.ListedLastMatch, TerminalEmission.ListedLastOrDefaultMatch,
+    ];
+
     private static IEnumerable<EmissionRequirement> Flags(TerminalEmission emission) =>
         Enum.GetValues<EmissionRequirement>().Where(flag => flag != EmissionRequirement.None
             && EmissionRequirements.Of(emission)!.Value.HasFlag(flag));
@@ -19,7 +29,7 @@ public sealed class EmissionRowsTests
         {
             foreach (var terminal in Enum.GetValues<TerminalKind>())
             {
-                foreach (var chain in EmitterPlans.Chains)
+                foreach (var chain in EmitterPlans.Chains.Concat(Structural))
                 {
                     var fold = UnitTable.Fold(RootKind.Array, chain.Select(Operator), terminal);
                     if (fold.State?.Answer(terminal) == emission)
@@ -47,7 +57,7 @@ public sealed class EmissionRowsTests
         var data = new TheoryData<TerminalEmission, TerminalKind, string, EmissionRequirement>();
         foreach (var (emission, terminal, chain) in Plans())
         {
-            foreach (var flag in Flags(emission).Where(flag => Breakable(flag, chain)))
+            foreach (var flag in Flags(emission))
             {
                 data.Add(emission, terminal, chain, flag);
             }
@@ -55,9 +65,6 @@ public sealed class EmissionRowsTests
 
         return data;
     }
-
-    private static bool Breakable(EmissionRequirement flag, string chain) =>
-        flag != EmissionRequirement.ClosedThroughInterface || chain.Contains('S');
 
     [Fact]
     public void EveryEmissionHasARowAndAnEmissionOutsideTheEnumHasNone()
@@ -70,10 +77,14 @@ public sealed class EmissionRowsTests
     [Fact]
     public void EveryEmissionIsTheAnswerOfSomeStateAndSomeChainOfTheHandBuiltPlans()
     {
-        foreach (var emission in Enum.GetValues<TerminalEmission>())
+        foreach (var emission in Enum.GetValues<TerminalEmission>().Except(Listed))
         {
             Assert.Contains(Plans(), plan => plan.Emission == emission);
         }
+
+        var listed = UnitTable.Start(RootKind.Listed);
+        Assert.Equal(Listed, Enum.GetValues<TerminalKind>().Select(kind => listed.Answer(kind)!.Value)
+            .Intersect(Listed).Order());
     }
 
     [Theory]
@@ -98,12 +109,13 @@ public sealed class EmissionRowsTests
         EmissionRequirement broken)
     {
         var plan = EmitterPlans.Build(chain, terminal);
-        var result = Emitter.Check(Break(plan, broken));
+        var breaking = Break(plan, broken);
+        var result = Emitter.Check(breaking);
 
         Assert.Equal(emission, Emitter.Check(plan).State!.Answer(terminal));
         Assert.False(result.Accepted);
         Assert.Equal(RefusalReason.TerminalNotEmitted, result.Refusal);
-        Assert.Equal(plan.Stages.Length, result.FailingLink);
+        Assert.Equal(breaking.Stages.Length, result.FailingLink);
     }
 
     [Fact]
@@ -157,22 +169,27 @@ public sealed class EmissionRowsTests
         var root = CSharpSyntaxTree.ParseText(Emitter.Emit(plan).Render()).GetRoot();
         var name = terminal.ToString();
         var interceptors = root.DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Where(method => method.AttributeLists.Count > 0);
+            .Where(method => method.AttributeLists.ToString().Contains("InterceptsLocation", StringComparison.Ordinal));
 
         return interceptors.Single(method => method.Identifier.Text.StartsWith(name, StringComparison.Ordinal)
             && Regex.IsMatch(method.Identifier.Text[name.Length..], @"^\d+(_\d+)?$")).ReturnType.ToString();
     }
 
-    private static OperatorKind Operator(char letter) => letter == 'W' ? OperatorKind.Where : OperatorKind.Select;
+    private static OperatorKind Operator(char letter) => letter switch
+    {
+        'W' => OperatorKind.Where,
+        'S' => OperatorKind.Select,
+        'A' => OperatorKind.Append,
+        'P' => OperatorKind.Prepend,
+        'C' or 'L' => OperatorKind.Concat,
+        'X' => OperatorKind.WhereIndexed,
+        'Y' => OperatorKind.SelectIndexed,
+        _ => OperatorKind.Skip,
+    };
 
     private static ChainPlan Break(ChainPlan plan, EmissionRequirement flag) => flag switch
     {
         _ when NeedsArguments(flag) => plan with { Terminal = plan.Terminal with { Arguments = [] } },
-        EmissionRequirement.ClosedThroughInterface => plan with
-        {
-            TypeParameters = [new TypeParameter("TOpen")],
-            Terminal = plan.Terminal with { ResultType = "TOpen" },
-        },
         EmissionRequirement.IntResult or EmissionRequirement.BoolResult =>
             plan with { Terminal = plan.Terminal with { ResultType = "string" } },
         EmissionRequirement.IntLastElement => WithLastElement(plan, "long"),

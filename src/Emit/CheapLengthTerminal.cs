@@ -6,9 +6,9 @@ namespace LinqLite.Emit;
 
 internal static class CheapLengthTerminal
 {
-    public static IEnumerable<CsStatement> Statements(ChainShape shape)
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
         var size = Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
-        yield return Cs.Return(Cs.Binary(CsOperator.NotEqual, size, Cs.Literal(0)));
+        return exit.Answer(Cs.Binary(CsOperator.NotEqual, size, Cs.Literal(0)));
     }
 }

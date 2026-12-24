@@ -90,6 +90,15 @@ public sealed class GenericChainLayoutTests
     }
 
     [Fact]
+    public void ALevelThatReusesATypeParameterHandsItsReferencesOnWithoutACheckedCast()
+    {
+        var text = Text(80);
+
+        Assert.Equal(0, Count(text, @"\(object\)(selector|chain)\b"));
+        Assert.NotEqual(0, Count(text, @"Unsafe\.As<IEnumerable<TNext>>\(chain\)"));
+    }
+
+    [Fact]
     public void TheStatementsOfAGenericChainGrowInProportionToItsSelects()
     {
         var eight = Statements(Text(8));

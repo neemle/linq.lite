@@ -33,9 +33,14 @@ public sealed partial class ReportAgreementTests
         "Console.WriteLine(a.Where(" + P + ").ToList().Select(" + F + ").Count());",
         "Console.WriteLine(a.Where(" + P + ").Count().ToString());",
         "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Count());",
+        "Console.WriteLine(a.Where(" + P + ")?.Select(" + F + ")?.Count());",
+        "int[]? n = a; Console.WriteLine((n?.Where(" + P + "))!.Count());",
         "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Count());",
         "Console.WriteLine(a.Select(x => (long)T.F(x)).Sum());",
         "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());",
+        "Console.WriteLine(Enumerable.Count(a.Where(" + P + ")));",
+        "Console.WriteLine(Enumerable.Sum(source: Enumerable.Select(selector: " + F + ", source: a)));",
+        "Console.WriteLine(Enumerable.Count(H.Keep(a.Where(" + P + "))));",
     ];
 
     public static TheoryData<string> Statements => [.. Corpus];
@@ -70,9 +75,11 @@ public sealed partial class ReportAgreementTests
             chain => Assert.Equal("LinkOutsideUnitTable", chain.Reason));
     }
 
-    internal static void AssertAgreement(string source)
+    internal static void AssertAgreement(string source) => AssertAgreement(source, Harness.Report(source));
+
+    // For a caller that already holds the report run of this source: there is no second report run.
+    internal static void AssertAgreement(string source, ReportRun run)
     {
-        var run = Harness.Report(source);
         var interceptors = Interceptors(run.Result.GeneratedSources);
         var sites = Harness.CallSites(source);
         var entries = run.Report.Where(d => d.Id != ReportDescriptors.SummaryId).ToList();

@@ -4,9 +4,10 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
 public sealed class OracleTypesTests
 {
-    private static readonly OracleProgram Program = OracleProgram.Build();
+    private static readonly OracleProgram Program = DefaultOracle.Program;
 
     private static IEnumerable<string> Ids(string family) =>
         OracleRecords.Off.Keys.Where(id => id.StartsWith(family + ".", StringComparison.Ordinal));

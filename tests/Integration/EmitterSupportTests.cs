@@ -160,7 +160,7 @@ public sealed class EmitterSupportTests
 
     [Theory]
     [MemberData(nameof(RootElements))]
-    public void RootElementThatRenderCannotCarryIsRefusedAndNothingIsThrown(string element)
+    public void ARootElementWithATupleOrARankIsAcceptedAndEmitted(string element)
     {
         var plan = EmitterPlans.Build("W", TerminalKind.Count);
         var odd = plan with
@@ -170,11 +170,8 @@ public sealed class EmitterSupportTests
                 ResultElementType = element }]
         };
 
-        var result = Emitter.Check(odd);
-
-        Assert.False(result.Accepted);
-        Assert.Equal(RefusalReason.RootElementNotSupported, result.Refusal);
-        Assert.Equal(-1, result.FailingLink);
+        Assert.True(Emitter.Check(odd).Accepted);
+        Assert.NotEmpty(Emitter.Emit(odd).Render());
     }
 
     [Theory]
@@ -212,7 +209,7 @@ public sealed class EmitterSupportTests
         var plans = new[]
         {
             EmitterPlans.Build(string.Empty, TerminalKind.Count),
-            EmitterPlans.Build("W", TerminalKind.Count) with { ElementType = "(int, int)" },
+            EmitterPlans.Build("W", TerminalKind.Count) with { ElementType = "(int, int" },
             EmitterPlans.Build("WS", TerminalKind.Count) with { Terminal =
                 new Terminal(TerminalKind.Sum, "long", EmitterPlans.At(2)) },
         };
@@ -227,8 +224,60 @@ public sealed class EmitterSupportTests
     }
 
     public static TheoryData<string> UnparsableTexts =>
-        new(["", "global::", "int<", "int[", "a b", "Outer<int>.Inner", "(int,", "int>", "<int>",
-            "global::Outer<global::System.Int32>.Inner", "@class", "int??x", "Func<,>"]);
+        new(["", "global::", "int<", "int[", "a b", "Outer<int>.", "(int,", "int>", "<int>",
+            "global::Outer<global::System.Int32>.<int>", "@", "@1", "int??x", "Func<,>", "*", "int*b", "delegate*",
+            "delegate*<>", "delegate* native<int>", "delegate* unmanaged[<int>", "delegate* unmanaged[]<int>"]);
+
+    public static TheoryData<string> ReadTexts => new(
+    [
+        "global::Outer<int>.Inner",
+        "global::Outer<int>.Inner<string>.Deep",
+        "global::Ns.Outer<(int a, string b)>.Inner[]?[,]",
+        "global::System.Collections.Generic.List<int>.Enumerator",
+        "global::@event",
+        "global::@namespace.@class<global::@struct>.@int",
+        "(int @class, global::@event Other)",
+        "int*[]",
+        "int*[][,]",
+        "void**[]",
+        "global::Outer<int*[]>.Inner*[]",
+        "delegate*<void>[]",
+        "delegate*<int, ref readonly string, out (int a, int b), in long*, void>[][]",
+        "delegate* unmanaged<int, void>[]",
+        "delegate* unmanaged[Cdecl, SuppressGCTransition]<ref int, delegate*<int>, ref int>[]",
+        "global::cafe\u0301",
+        "global::a\u203Fb",
+        "global::\u2160\u0903",
+    ]);
+
+    [Theory]
+    [MemberData(nameof(ReadTexts))]
+    public void ATypeTextIsReadAndWrittenBackAsItWas(string text)
+    {
+        var plan = EmitterPlans.Build("W", TerminalKind.First, text);
+
+        Assert.Equal(TypeText.Parse(text), TypeText.Parse(" " + text + " "));
+        Assert.True(Emitter.Check(plan).Accepted);
+        var document = Emitter.Emit(plan).Render();
+        Assert.Contains("global::System.Func<" + text + ", bool>? _where0;", document, StringComparison.Ordinal);
+        Assert.Contains("IEnumerable<" + text + "> source", document, StringComparison.Ordinal);
+        Assert.Equal(text.Contains('*'), document.Contains(" unsafe class Carrier", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TypesThatDifferOnlyInWhatIsNewlyReadHaveKeysOfTheirOwn()
+    {
+        string[] texts =
+        [
+            .. ReadTexts.Select(row => row.Data),
+            "global::Outer<int>.Other", "global::Outer<long>.Inner", "int**[]", "int*[,][]",
+            "delegate* unmanaged<void>[]", "delegate*<int, out string, out (int a, int b), in long*, void>[][]",
+        ];
+
+        var keys = texts.Select(text => Emitter.ShareKey(EmitterPlans.Build("W", TerminalKind.First, text)));
+
+        Assert.Equal(texts.Length, keys.Distinct(StringComparer.Ordinal).Count());
+    }
 
     [Theory]
     [MemberData(nameof(UnparsableTexts))]

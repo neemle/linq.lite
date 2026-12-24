@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace LinqLite.Emit;
 
 public sealed record ChainPlan(
@@ -5,4 +7,13 @@ public sealed record ChainPlan(
     string ElementType,
     EquatableArray<Stage> Stages,
     Terminal Terminal,
-    EquatableArray<TypeParameter> TypeParameters);
+    EquatableArray<TypeParameter> TypeParameters,
+    CollectionRoot? Collection = null,
+    SourceCall? Opening = null)
+{
+    public bool Optimized { get; init; } = true;
+
+    public LanguageForm Language { get; init; }
+
+    public bool Views => Terminal.Viewed || Stages.Any(stage => stage.Viewed);
+}

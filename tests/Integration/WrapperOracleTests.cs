@@ -4,6 +4,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
 public sealed class WrapperOracleTests
 {
     private const string Null = "!System.ArgumentNullException";
@@ -15,51 +16,38 @@ public sealed class WrapperOracleTests
     private static IReadOnlyList<ChainSpec> Chains() =>
         [.. OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.WrapperRefusals)];
 
-    private static string[] Outcomes(string id) => OracleRecords.Off["WrapperRefusals." + id].Split('\t')[1].Split('|');
+    private static string[] Outcomes(string id) => OracleRecords.Off[id].Split('\t')[1].Split('|');
 
     private static IEnumerable<string> Expected(RootKind root)
     {
         var prefix = root + ":";
-        var terminals = Enum.GetNames<TerminalKind>();
-        var alone = from wrapper in Wrappers from terminal in terminals select prefix + wrapper + "." + terminal;
-        var placed =
-            from wrapper in Wrappers
-            from first in Plain
-            from second in Plain
-            from links in new[]
-            {
-                new[] { wrapper, first, second },
-                new[] { first, wrapper, second },
-                new[] { first, second, wrapper },
-            }
-            select prefix + string.Join('.', links) + ".ToList";
-        var pairs = from first in Wrappers from second in Wrappers select prefix + first + "." + second + ".ToList";
-        var typed =
-            from domain in Domain.Others
-            from wrapper in Wrappers
-            from terminal in new[] { "ToList", "Contains" }
-            select prefix + wrapper + "." + terminal + " of " + domain.Name + ">" + domain.Name;
-        return alone.Concat(placed).Concat(pairs).Concat(typed);
+        // A wrapper with any terminal is intercepted, so only a link that has no edge after one makes a refusal.
+        var cut = from wrapper in Wrappers
+                  from count in new[] { "Skip", "Take" }
+                  from between in Plain.Select(link => "." + link).Prepend(string.Empty)
+                  select prefix + wrapper + between + "." + count + ".ToList";
+        return cut;
     }
 
     [Fact]
-    public void TheFamilyHoldsEveryNewLinkAloneInEveryPositionInEveryPairAndOverEveryElementType()
+    public void TheFamilyHoldsEveryNewLinkBeforeACountLinkAndWithALambdaBetween()
     {
         var keys = Chains().Select(chain => chain.Shape.Key).Distinct().ToList();
 
-        var expected = Enum.GetValues<RootKind>().SelectMany(Expected).Distinct();
+        var expected = CorpusRoots.All.SelectMany(Expected).Distinct();
 
         Assert.Equal(expected.Order(StringComparer.Ordinal), keys.Order(StringComparer.Ordinal));
     }
 
     [Fact]
-    public void EveryChainOfTheFamilyIsExpectedRefusedAtItsFirstNewLink()
+    public void EveryChainOfTheFamilyIsExpectedRefusedAtItsFirstLinkWithoutAnEdge()
     {
         foreach (var chain in Chains())
         {
-            var first = chain.Operators.ToList().FindIndex(WrapperShapes.Adds);
+            // Every lambda and every wrapper stands after a wrapper; Skip and Take do not.
+            var refused = chain.Operators.ToList().FindIndex(op => op is OperatorKind.Skip or OperatorKind.Take);
 
-            Assert.Equal((RefusalReason.LinkOutsideUnitTable, first), (chain.Fold.Refusal, chain.Fold.FailingLink));
+            Assert.Equal((RefusalReason.LinkOutsideUnitTable, refused), (chain.Fold.Refusal, chain.Fold.FailingLink));
         }
     }
 
@@ -67,17 +55,19 @@ public sealed class WrapperOracleTests
     public void TheOperandKindIsInTheLabelAndNotInTheReportText()
     {
         var shapes = Chains().Select(chain => chain.Shape)
-            .Where(shape => shape.Root == RootKind.Array && shape.ReportText == "Concat.ToList" && shape.Path is null)
+            .Where(shape => shape.Root == RootKind.Array && shape.ReportText == "Concat.Skip.ToList")
+            .Where(shape => shape.Path is null)
             .DistinctBy(shape => shape.Key)
             .ToList();
 
-        Assert.Equal(["ConcatArray.ToList", "ConcatList.ToList"], shapes.Select(shape => shape.Label).Order());
+        var labels = shapes.Select(shape => shape.Label).Order();
+        Assert.Equal(["ConcatArray.Skip.ToList", "ConcatList.Skip.ToList"], labels);
     }
 
     [Fact]
     public void TheOlderFixedFamilyHoldsNoNewLink()
     {
-        var counted = OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.CountRefusals);
+        var counted = OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.DeepSkips);
 
         Assert.DoesNotContain(counted, chain => chain.Operators.Any(WrapperShapes.Adds));
     }
@@ -87,19 +77,24 @@ public sealed class WrapperOracleTests
     [InlineData("List")]
     public void AnItemRunsAsAHeldValueAnAbsentValueAndZero(string root)
     {
-        Assert.Equal(["[3,-2,3]", "[3,-2,11]", "[3,-2,0]"], Outcomes(root + ".Append.ToList.n2"));
-        Assert.Equal(["[3,3,-2]", "[11,3,-2]", "[0,3,-2]"], Outcomes(root + ".Prepend.ToList.n2"));
+        Assert.Equal(["[3,-2,3]", "[3,-2,11]", "[3,-2,0]"], Outcomes(Table(root, 1) + ".ToList.n2"));
+        Assert.Equal(["[3,3,-2]", "[11,3,-2]", "[0,3,-2]"], Outcomes(Table(root, 0) + ".ToList.n2"));
     }
+
+    private static string Table(string root, int appending) =>
+        "AppendPrepend1(appending=" + appending + ")[" + root + "Root]";
+
+    private static string Joined(string root, string operand) => root + "Root." + operand + "Operand.Concat";
 
     [Fact]
     public void AnOperandRunsEmptyWithOneElementWithSeveralAsANullAndAsTheSourceItself()
     {
         string[] written = ["[3,-2]", "[3,-2,7]", "[3,-2,9,0,4]", Null + "(second)"];
 
-        Assert.Equal([.. written, "[3,-2,3,-2]"], Outcomes("Array.ConcatArray.ToList.n2"));
-        Assert.Equal(written, Outcomes("Array.ConcatList.ToList.n2"));
-        Assert.Equal([.. written, "[3,-2,3,-2]"], Outcomes("List.ConcatList.ToList.n2"));
-        Assert.Equal(written, Outcomes("List.ConcatArray.ToList.n2"));
+        Assert.Equal([.. written, "[3,-2,3,-2]"], Outcomes(Joined("Array", "Array") + ".n2"));
+        Assert.Equal(written, Outcomes(Joined("Array", "List") + ".n2"));
+        Assert.Equal([.. written, "[3,-2,3,-2]"], Outcomes(Joined("List", "List") + ".n2"));
+        Assert.Equal(written, Outcomes(Joined("List", "Array") + ".n2"));
     }
 
     [Theory]
@@ -107,16 +102,17 @@ public sealed class WrapperOracleTests
     [InlineData("List")]
     public void ANullSourceIsNamedFirstByConcatAndSourceByTheItemLinks(string root)
     {
-        Assert.All(Outcomes(root + ".ConcatArray.ToList.nullSource"), one => Assert.Equal(Null + "(first)", one));
-        Assert.All(Outcomes(root + ".Append.ToList.nullSource"), one => Assert.Equal(Null + "(source)", one));
-        Assert.All(Outcomes(root + ".Prepend.ToList.nullSource"), one => Assert.Equal(Null + "(source)", one));
+        Assert.All(Outcomes(Joined(root, "Array") + ".nullSource"), one => Assert.Equal(Null + "(first)", one));
+        Assert.All(Outcomes(root + "Root.Append.nullSource"), one => Assert.Equal(Null + "(source)", one));
+        Assert.All(Outcomes(root + "Root.Prepend.nullSource"), one => Assert.Equal(Null + "(source)", one));
     }
 
     [Fact]
     public void ANullItemAndATypeThatRecordsEqualsAreAmongTheRows()
     {
-        Assert.EndsWith("null]", Outcomes("Array.string-string.Append.ToList.n2")[^1], StringComparison.Ordinal);
-        var calls = OracleRecords.Off["WrapperRefusals.Array.Tracked-Tracked.Append.Contains.n2"].Split('\t')[2];
+        Assert.EndsWith(
+            "null]", Outcomes("Typed.Array.string-string.Append.ToList.n2")[^1], StringComparison.Ordinal);
+        var calls = OracleRecords.Off["Typed.Array.Tracked-Tracked.Append.Contains.n2"].Split('\t')[2];
         Assert.Contains("Eq", calls, StringComparison.Ordinal);
     }
 

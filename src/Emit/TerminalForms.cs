@@ -32,11 +32,13 @@ public static class TerminalForms
 
     private const TerminalTraits Failing = TerminalTraits.Raises;
 
-    private const TerminalTraits Integer = TerminalTraits.IntSource;
+    private const TerminalTraits Adding = TerminalTraits.IntSource | TerminalTraits.Overflows;
 
     private const TerminalTraits Smaller = TerminalTraits.KeepsSmaller;
 
-    private const TerminalTraits Folding = TerminalTraits.Folds;
+    private const TerminalTraits Calling = TerminalTraits.OwnFrame;
+
+    private const TerminalTraits Folding = TerminalTraits.Folds | TerminalTraits.OwnFrame;
 
     private const TerminalTraits Extreme =
         TerminalTraits.IntSource | TerminalTraits.Raises | TerminalTraits.WrittenText | TerminalTraits.SpanRaise;
@@ -46,11 +48,11 @@ public static class TerminalForms
     private static readonly Dictionary<TerminalKind, Form> Rows = new()
     {
         { TerminalKind.Count, ("Count", None, ResultForm.Int, Plain) },
-        { TerminalKind.Sum, ("Sum", None, ResultForm.Int, Integer) },
+        { TerminalKind.Sum, ("Sum", None, ResultForm.Int, Adding) },
         { TerminalKind.ToList, ("ToList", None, ResultForm.List, Plain) },
-        { TerminalKind.CountPredicate, ("Count", Predicate, ResultForm.Int, Plain) },
-        { TerminalKind.AnyPredicate, ("Any", Predicate, ResultForm.Bool, Plain) },
-        { TerminalKind.AllPredicate, ("All", Predicate, ResultForm.Bool, Plain) },
+        { TerminalKind.CountPredicate, ("Count", Predicate, ResultForm.Int, Calling) },
+        { TerminalKind.AnyPredicate, ("Any", Predicate, ResultForm.Bool, Calling) },
+        { TerminalKind.AllPredicate, ("All", Predicate, ResultForm.Bool, Calling) },
         { TerminalKind.Any, ("Any", None, ResultForm.Bool, Plain) },
         { TerminalKind.First, ("First", None, ResultForm.Element, Failing) },
         { TerminalKind.FirstOrDefault, ("FirstOrDefault", None, ResultForm.ElementOrDefault, Plain) },
@@ -92,6 +94,9 @@ public static class TerminalForms
 
     public static TerminalArgumentForm Argument(TerminalKind kind) => Row(kind).Argument;
 
+    // The terminal's own lambda sees every element, and it may change a list that is walked.
+    internal static bool CallsLambda(TerminalKind kind) => TakesPredicate(kind) || Folds(kind);
+
     public static bool TakesPredicate(TerminalKind kind) => Argument(kind) == Predicate;
 
     public static bool ReturnsBool(TerminalKind kind) => Row(kind).Result == ResultForm.Bool;
@@ -119,6 +124,12 @@ public static class TerminalForms
     internal static bool WrittenText(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.WrittenText);
 
     internal static bool SpanRaise(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.SpanRaise);
+
+    public static bool OwnFrame(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.OwnFrame);
+
+    public static bool Overflows(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.Overflows);
+
+    public static bool ThrowsFromItsLoop(TerminalKind kind) => OwnFrame(kind) || Overflows(kind);
 
     internal static CsOperator Replacing(TerminalKind kind) =>
         Row(kind).Traits.HasFlag(TerminalTraits.KeepsSmaller) ? CsOperator.LessThan : CsOperator.GreaterThan;

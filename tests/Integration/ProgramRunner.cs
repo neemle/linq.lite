@@ -10,7 +10,9 @@ internal static class ProgramRunner
 
     public static bool Collectible { get; set; } = true;
 
-    public static ProgramRun Run(MemoryStream image)
+    // The output of the whole oracle program does not fit one string on a CI runner, so a caller that reads none of
+    // it drops it as it is written.
+    public static ProgramRun Run(MemoryStream image, bool keepOutput = true)
     {
         image.Position = 0;
         var context = new AssemblyLoadContext("harness", isCollectible: Collectible);
@@ -18,7 +20,8 @@ internal static class ProgramRunner
         {
             var entry = context.LoadFromStream(image).EntryPoint
                 ?? throw new InvalidOperationException("The program has no entry point.");
-            return Invoke(entry);
+            using var output = keepOutput ? new StringWriter() : null;
+            return Invoke(entry, output);
         }
         finally
         {
@@ -29,16 +32,15 @@ internal static class ProgramRunner
         }
     }
 
-    private static ProgramRun Invoke(MethodInfo entry)
+    private static ProgramRun Invoke(MethodInfo entry, StringWriter? output)
     {
-        var output = new StringWriter();
-        var error = new StringWriter();
+        using var error = new StringWriter();
         ProgramFailure? failure = null;
         lock (ConsoleGate)
         {
             var previousOut = Console.Out;
             var previousError = Console.Error;
-            Console.SetOut(output);
+            Console.SetOut(output ?? TextWriter.Null);
             Console.SetError(error);
             try
             {
@@ -56,6 +58,6 @@ internal static class ProgramRunner
             }
         }
 
-        return new ProgramRun(output.ToString(), error.ToString(), failure);
+        return new ProgramRun(output?.ToString() ?? string.Empty, error.ToString(), failure);
     }
 }

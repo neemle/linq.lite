@@ -7,31 +7,63 @@ internal static class EmitterPlans
     public static readonly string[] Chains =
         ["W", "S", "WS", "WW", "SS", "SW", "WSW", "SWS", "SWW", "SSW", "SWSW", "WSWS", "WSWSW"];
 
-    public static ChainPlan Build(string chain, TerminalKind terminal)
+    public static ChainPlan Build(string chain, TerminalKind terminal, string root = "int")
     {
         var stages = new List<Stage>();
-        var element = "int";
+        var element = root;
         foreach (var letter in chain)
         {
             var index = stages.Count;
-            if (letter == 'W')
+            if (letter is 'K' or 'T')
             {
-                var kept = "global::System.Func<" + element + ", bool>";
-                stages.Add(new Stage(OperatorKind.Where, ArgumentKind.Delegate, kept, element, At(index)));
+                var partition = letter == 'K' ? OperatorKind.Skip : OperatorKind.Take;
+                stages.Add(new Stage(partition, ArgumentKind.Count, "int", element, At(index)));
                 continue;
             }
 
-            var result = TerminalForms.OverInt(terminal) || element == "string" ? "int" : "string";
-            var mapped = "global::System.Func<" + element + ", " + result + ">";
-            stages.Add(new Stage(OperatorKind.Select, ArgumentKind.Delegate, mapped, result, At(index)));
-            element = result;
+            if (letter == 'R')
+            {
+                stages.Add(new Stage(
+                    OperatorKind.TakeRange, ArgumentKind.Range, "global::System.Range", element, At(index)));
+                continue;
+            }
+
+            if (Wrapper(letter) is { } wrapper)
+            {
+                stages.Add(ItemStage(wrapper, element, index));
+                continue;
+            }
+
+            if (letter is 'C' or 'L')
+            {
+                stages.Add(OperandStage(letter == 'C' ? RootKind.Array : RootKind.List, element, index));
+                continue;
+            }
+
+            var stage = Delegated(letter, element, terminal, index);
+            stages.Add(stage);
+            element = stage.ResultElementType;
         }
 
         var list = "global::System.Collections.Generic.List<" + element + ">";
         var resultType = Result(terminal, element, list, "long", "string");
         var arguments = Arguments(terminal, element, "long", "string");
         var closed = new Terminal(terminal, resultType, At(stages.Count), arguments);
-        return new ChainPlan(RootKind.Array, "int", [.. stages], closed, []);
+        return new ChainPlan(RootKind.Array, root, [.. stages], closed, []);
+    }
+
+    // X and Y are the index forms of W and S.
+    private static Stage Delegated(char letter, string element, TerminalKind terminal, int index)
+    {
+        if (letter is 'W' or 'X')
+        {
+            var filter = letter == 'X' ? OperatorKind.WhereIndexed : OperatorKind.Where;
+            return LambdaStage(filter, element, "bool", element, index);
+        }
+
+        var map = letter == 'Y' ? OperatorKind.SelectIndexed : OperatorKind.Select;
+        var result = TerminalForms.OverInt(terminal) || element == "string" ? "int" : "string";
+        return LambdaStage(map, element, result, result, index);
     }
 
     public static ChainPlan Generic(string chain, TerminalKind terminal = TerminalKind.Count)
@@ -44,15 +76,21 @@ internal static class EmitterPlans
         {
             var counted = TerminalForms.OverInt(terminal) && lastSelect >= 0 && stages.Count >= lastSelect;
             var element = counted && stages.Count > lastSelect ? "int" : names[used];
+            if (Wrapper(letter) is { } wrapper)
+            {
+                stages.Add(ItemStage(wrapper, element, stages.Count));
+                continue;
+            }
+
             if (letter == 'W')
             {
-                stages.Add(GenericStage(OperatorKind.Where, element, "bool", element, stages.Count));
+                stages.Add(LambdaStage(OperatorKind.Where, element, "bool", element, stages.Count));
                 continue;
             }
 
             used++;
             var result = counted ? "int" : names[used];
-            stages.Add(GenericStage(OperatorKind.Select, element, result, result, stages.Count));
+            stages.Add(LambdaStage(OperatorKind.Select, element, result, result, stages.Count));
         }
 
         var last = stages.Count == 0 ? names[0] : stages[^1].ResultElementType;
@@ -91,8 +129,30 @@ internal static class EmitterPlans
         string selected) => EquatableArray.From(FormSignatures.Of(TerminalForms.Argument(terminal)).Arguments
             .Select(row => new TerminalArgument(row.Name, row.Type(element, accumulated, selected))));
 
-    private static Stage GenericStage(OperatorKind kind, string element, string returned, string result, int index) =>
-        new(kind, ArgumentKind.Delegate, "global::System.Func<" + element + ", " + returned + ">", result, At(index));
+    private static OperatorKind? Wrapper(char letter) => letter switch
+    {
+        'A' => OperatorKind.Append,
+        'P' => OperatorKind.Prepend,
+        _ => null,
+    };
+
+    private static Stage ItemStage(OperatorKind kind, string element, int index) =>
+        new(kind, ArgumentKind.Item, element, element, At(index));
+
+    private static Stage OperandStage(RootKind operand, string element, int index)
+    {
+        var type = operand == RootKind.Array
+            ? element + "[]"
+            : "global::System.Collections.Generic.List<" + element + ">";
+        return new Stage(OperatorKind.Concat, ArgumentKind.Sequence, type, element, At(index), operand);
+    }
+
+    private static Stage LambdaStage(OperatorKind kind, string element, string returned, string result, int index)
+    {
+        var taken = OperatorTraits.Indexed(kind) ? element + ", int" : element;
+        var function = "global::System.Func<" + taken + ", " + returned + ">";
+        return new Stage(kind, ArgumentKind.Delegate, function, result, At(index));
+    }
 
     public static Location At(int index) => new(1, "data-" + index, "Program.cs(5," + (10 + index) + ")");
 }

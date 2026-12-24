@@ -13,4 +13,6 @@ internal enum TerminalTraits
     Folds = 16,
     WrittenText = 32,
     SpanRaise = 64,
+    OwnFrame = 128,
+    Overflows = 256,
 }
