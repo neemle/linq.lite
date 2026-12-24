@@ -6,7 +6,7 @@ namespace LinqLite.Emit;
 // The bodies a chain with many Skips needs, and the steps that find one: ends with one answer share a body.
 internal static class SkipForms
 {
-    public static SkipForm Of(ChainShape shape) => new Growth(shape).From(new SkipPath(shape.Start, false, -1), 0);
+    public static SkipEdge Of(ChainShape shape) => new Growth(shape).From(new SkipPath(shape.Start, false, false), 0);
 
     public static IReadOnlyList<SkipForm> Reached(SkipForm root)
     {
@@ -17,8 +17,8 @@ internal static class SkipForms
             var form = open.Pop();
             if (reached.TryAdd(form.Id, form) && form.Leaf is null)
             {
-                open.Push(form.Dead!);
-                open.Push(form.Live!);
+                open.Push(form.Dead!.Value.Form);
+                open.Push(form.Live!.Value.Form);
             }
         }
 
@@ -42,9 +42,10 @@ internal static class SkipForms
 
     private sealed class Growth(ChainShape shape)
     {
-        private readonly Dictionary<(SkipPath Path, int From), SkipForm> _grown = [];
+        private readonly Dictionary<(SkipPath Path, int From), SkipEdge> _grown = [];
         private readonly Dictionary<SkipEnd, SkipForm> _leaves = [];
-        private readonly Dictionary<(string Run, int Dead, int Live), SkipForm> _steps = [];
+        private readonly Dictionary<(string Run, SkipEdge Dead, SkipEdge Live), SkipForm> _steps = [];
+        private readonly SortedSet<int> _places = [];
         private int _made;
 
         private EquatableArray<Stage> Stages => shape.Plan.Stages;
@@ -53,56 +54,75 @@ internal static class SkipForms
 
         private bool Trails => Terminal is TerminalKind.Last or TerminalKind.LastOrDefault;
 
-        public SkipForm From(SkipPath path, int from)
+        public SkipEdge From(SkipPath path, int from)
         {
-            if (!_grown.TryGetValue((path, from), out var form))
+            if (!_grown.TryGetValue((path, from), out var edge))
             {
-                _grown[(path, from)] = form = Grown(path, from);
+                _grown[(path, from)] = edge = Grown(path, from);
             }
 
-            return form;
+            return edge;
         }
 
         private static bool Splits(UnitState state, OperatorKind op) =>
             op == OperatorKind.Skip && state.Edge(op) is { SplitsAnswers: true };
 
-        private SkipForm Grown(SkipPath path, int from)
+        private SkipEdge Grown(SkipPath path, int from)
         {
+            var place = -1;
             var link = from;
             while (link < Stages.Length && !Splits(path.State, Stages[link].Operator))
             {
-                path = Passed(path, link);
+                path = Passed(path, link, ref place);
                 link++;
             }
 
             if (link == Stages.Length)
             {
-                return Leaf(path);
+                return new SkipEdge(Leaf(path), place);
             }
 
             var live = path;
+            var passed = -1;
             var end = link;
             while (end < Stages.Length && Stages[end].Operator == OperatorKind.Skip)
             {
-                live = Passed(live, end);
+                live = Passed(live, end, ref passed);
                 end++;
             }
 
-            return Step([.. Enumerable.Range(link, end - link)], From(path, end), From(live, end));
+            var dead = From(path, end);
+            var alive = From(live, end);
+            var step = Step(
+                [.. Enumerable.Range(link, end - link)], dead, Set(alive, passed));
+            return Set(step, place);
         }
 
-        private SkipPath Passed(SkipPath path, int link)
+        // A later link set on the same way stands behind a later filter, so it wins.
+        private static SkipEdge Set(SkipEdge edge, int earlier) =>
+            edge.Place < 0 ? edge with { Place = earlier } : edge;
+
+        private SkipPath Passed(SkipPath path, int link, ref int place)
         {
             var op = Stages[link].Operator;
             var state = Settled(path.State.Next(op)!);
             if (OperatorTraits.Filters(op))
             {
-                return path with { State = state, Place = -1 };
+                return path with { State = state, Placed = false };
             }
 
-            return shape.Counted(link)
-                ? new SkipPath(state, true, path.Place < 0 && Trails ? link : path.Place)
-                : path with { State = state };
+            if (!shape.Counted(link))
+            {
+                return path with { State = state };
+            }
+
+            if (!path.Placed && Trails)
+            {
+                place = link;
+                _places.Add(link);
+            }
+
+            return new SkipPath(state, true, path.Placed || Trails);
         }
 
         private SkipForm Leaf(SkipPath path)
@@ -110,34 +130,33 @@ internal static class SkipForms
             var state = path.State;
             var emission = state.Answer(Terminal) ?? TerminalEmission.FusedAggregateSeed;
             var answer = new UnitAnswer(emission, state.Walk(Terminal));
-            var trailing = emission
+            var trails = emission
                 is TerminalEmission.IteratorSelectLast or TerminalEmission.IteratorSelectLastOrDefault;
             var window = state.Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
-            var place = trailing ? path.Place : -1;
-            var end = new SkipEnd(window ? state.Kind : null, path.Cuts, state.Window is not null, answer, place);
+            var end = new SkipEnd(window ? state.Kind : null, path.Cuts, state.Window is not null, answer, trails);
             if (!_leaves.TryGetValue(end, out var leaf))
             {
-                var shared = shape.Sharing(state, path.Cuts, place);
+                var shared = shape.Sharing(state, path.Cuts, trails ? _places : null);
                 _leaves[end] = leaf = new SkipForm(_made++, [], null, null, shared);
             }
 
             return leaf;
         }
 
-        private SkipForm Step(IReadOnlyList<int> run, SkipForm dead, SkipForm live)
+        private SkipEdge Step(IReadOnlyList<int> run, SkipEdge dead, SkipEdge live)
         {
-            if (dead.Id == live.Id)
+            if (dead == live)
             {
                 return live;
             }
 
-            var key = (string.Join(",", run), dead.Id, live.Id);
+            var key = (string.Join(",", run), dead, live);
             if (!_steps.TryGetValue(key, out var step))
             {
                 _steps[key] = step = new SkipForm(_made++, run, dead, live, null);
             }
 
-            return step;
+            return new SkipEdge(step, -1);
         }
     }
 }

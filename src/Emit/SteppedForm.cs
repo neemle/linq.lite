@@ -147,7 +147,7 @@ internal static class SteppedForm
         var current = FusedLoop.Stages(shape, false, body);
         body.AddRange(Handed(current));
         var root = SteppedCursor.Of(shape).Loop(shape, SkipTakeLoop.Left(shape), body);
-        return shape.Wraps ? SteppedParts.Over(shape, root) : root;
+        return [.. SkipTakeLoop.Passing(shape), .. shape.Wraps ? SteppedParts.Over(shape, root) : root];
     }
 
     public static CsStatement[] Handed(string value) =>

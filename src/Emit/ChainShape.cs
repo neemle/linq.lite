@@ -18,7 +18,7 @@ internal sealed class ChainShape
 
     private bool _shares;
 
-    private int _place = -1;
+    private IReadOnlyCollection<int>? _places;
 
     private int[] _dropped = [];
 
@@ -130,11 +130,11 @@ internal sealed class ChainShape
         return copy;
     }
 
-    internal ChainShape Sharing(UnitState state, bool cuts, int place)
+    internal ChainShape Sharing(UnitState state, bool cuts, IReadOnlyCollection<int>? places)
     {
         var copy = (ChainShape)MemberwiseClone();
         copy._shares = true;
-        copy._place = place;
+        copy._places = places;
         copy.State = state;
         copy.Groups = cuts ? [.. Groups.Where(group => !group.Window || state.Window is not null)] : [];
         return copy;
@@ -145,7 +145,7 @@ internal sealed class ChainShape
 
     public ChainShape Source() => !_shares
         ? Without(Groups[^1].Links)
-        : Sharing(IsIteratorSelect ? State!.Source!.Source! : State!.Source!, true, -1).Behind(Groups[^1]);
+        : Sharing(IsIteratorSelect ? State!.Source!.Source! : State!.Source!, true, null).Behind(Groups[^1]);
 
     private ChainShape Behind(PartitionGroup last)
     {
@@ -185,12 +185,22 @@ internal sealed class ChainShape
         Plan.Stages.ToArray(),
         stage => OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator)) + 1);
 
-    public int TrailingCut => Enumerable.Range(Trailing, Stages - Trailing)
+    public int TrailingCut => _places is null ? CutFrom(Groups[^1].Position) : TrailingCuts[0];
+
+    // A shared body over more than one place: the last Select it may run for the last element alone moves at run time.
+    public bool MovesTheCut => _places is not null && TrailingCuts.Count > 1;
+
+    public IReadOnlyList<int> TrailingCuts => _places is null
+        ? [TrailingCut]
+        : [.. _places.Where(place => place > LastFilter).Select(CutFrom).Distinct().Order()];
+
+    private int LastFilter => Array.FindLastIndex(
+        Plan.Stages.ToArray(), stage => OperatorTraits.Filters(stage.Operator));
+
+    private int CutFrom(int place) => Enumerable.Range(place, Stages - place)
         .Where(stage => OperatorTraits.Maps(Plan.Stages[stage].Operator))
         .DefaultIfEmpty(Stages)
         .First();
-
-    private int Trailing => _place < 0 ? Groups[^1].Position : _place;
 
     public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 

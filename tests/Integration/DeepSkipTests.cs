@@ -33,6 +33,23 @@ public sealed class DeepSkipTests
         Assert.True(sixteen - eight <= (eight - four) * 9 / 4, four + " " + eight + " " + sixteen);
     }
 
+    [Theory]
+    [InlineData(TerminalKind.Last)]
+    [InlineData(TerminalKind.LastOrDefault)]
+    public void TheTextOfLastBehindSkipsThatSelectsSeparateGrowsNoFasterThanTheLinks(TerminalKind kind)
+    {
+        var (four, eight, sixteen) = (Behind(kind, 4), Behind(kind, 8), Behind(kind, 16));
+
+        Assert.True(sixteen - eight <= (eight - four) * 9 / 4, four + " " + eight + " " + sixteen);
+    }
+
+    private static int Behind(TerminalKind kind, int times)
+    {
+        var plan = EmitterPlans.Build("W" + string.Concat(Enumerable.Repeat("KS", times)), kind);
+        Assert.True(Emitter.Check(plan).Accepted);
+        return Emitter.Emit(plan).Render().Length;
+    }
+
     private static int Size(string links, TerminalKind kind, int times)
     {
         var plan = EmitterPlans.Build(string.Concat(Enumerable.Repeat(links, times)), kind);
