@@ -327,7 +327,7 @@ public sealed class WrapperLinkTests
             .First(call => call.ToString().StartsWith(chain, StringComparison.Ordinal));
         var walk = ChainWalk.Of(model, end, cancellation);
         var root = PlanRoot.Of(model.GetTypeInfo(walk.Root, cancellation).Type, compilation)!;
-        var types = new List<ITypeSymbol> { root.Element };
+        var types = new PlanTypes(compilation, root.Element);
         var stages = ImmutableArray.CreateBuilder<Stage>();
         PlanAttempt? stopped = null;
         for (var index = 0; stopped is null && index < walk.Links.Length - 1; index++)

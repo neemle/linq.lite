@@ -50,6 +50,9 @@ internal static class GenericLayout
     public static bool ThroughInterface(ChainPlan plan) =>
         plan.TypeParameters.Length > 0 && plan.Stages.Any(stage => OperatorTraits.Maps(stage.Operator));
 
+    public static bool HidesACarriedType(ChainPlan plan) =>
+        ThroughInterface(plan) && plan.TypeParameters.Any(parameter => parameter.Carried);
+
     private static Terminal Positional(Terminal terminal, string last) => terminal with
     {
         ResultType = TerminalForms.ResultType(terminal.Kind, last),

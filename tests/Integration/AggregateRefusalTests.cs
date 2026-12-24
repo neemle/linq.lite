@@ -91,9 +91,6 @@ public sealed class AggregateRefusalTests
     }
 
     [Theory]
-    [InlineData("a.Where(x => x > 0).Aggregate(new { Sum = 0 }, (t, x) => new { Sum = t.Sum + x }).Sum",
-        "TypeNotNameable")]
-    [InlineData("a.Where(x => x > 0).Aggregate(0, (t, x) => t + x, t => new { t }).t", "TypeNotNameable")]
     [InlineData("a.Aggregate((t, x) => t + x)", "LinkOutsideUnitTable")]
     [InlineData("a.Select(x => \"s\" + x).Aggregate<object>((t, x) => x)", "LinkOutsideUnitTable")]
     public void AFormOrTypeTheGeneratorCannotWriteStaysOnSystemLinqAndSaysWhy(string expression, string reason)
@@ -106,6 +103,20 @@ public sealed class AggregateRefusalTests
         Assert.Equal(ReportDescriptors.RefusedId, chain.Id);
         Assert.Equal(reason, chain.Reason);
         Parity.Untouched(source);
+    }
+
+    [Theory]
+    [InlineData("a.Where(x => x > 0).Aggregate(new { Sum = 0 }, (t, x) => new { Sum = t.Sum + x }).Sum")]
+    [InlineData("a.Where(x => x > 0).Aggregate(0, (t, x) => t + x, t => new { t }).t")]
+    [InlineData("a.Skip(1).Aggregate(new { Sum = 0 }, (t, x) => new { Sum = t.Sum + x }, t => new { t }).t.Sum")]
+    public void AnAccumulatorOrResultOfAnAnonymousTypeIsInterceptedAndAnswersAsSystemLinq(string expression)
+    {
+        var source = Header + "var a = new[] { 1, 2, 3 };\nConsole.WriteLine(" + expression + ");\n";
+
+        var chain = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
+
+        Assert.Equal(ReportDescriptors.InterceptedId, chain.Id);
+        Parity.Intercepted(source);
     }
 
     [Theory]

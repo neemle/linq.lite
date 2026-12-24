@@ -57,7 +57,11 @@ internal static partial class PlanCorpus
                     argument => argument with { TypeText = Rename(argument.TypeText, names) }),
             ],
         },
-        TypeParameters = [.. plan.TypeParameters.Select(parameter => new TypeParameter(Rename(parameter.Name, names)))],
+        TypeParameters =
+        [
+            .. plan.TypeParameters.Select(
+                parameter => parameter with { Name = Rename(parameter.Name, names) }),
+        ],
     };
 
     private static string Rename(string text, IReadOnlyDictionary<string, string> names) =>

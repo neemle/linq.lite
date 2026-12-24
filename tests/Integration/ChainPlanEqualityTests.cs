@@ -60,6 +60,7 @@ public sealed class ChainPlanEqualityTests
         "Terminal.Argument.TypeText",
         "TypeParameters.Count",
         "TypeParameter.Name",
+        "TypeParameter.Carried",
     ]);
 
     private static ChainPlan Vary(ChainPlan plan, string field) =>
@@ -76,6 +77,8 @@ public sealed class ChainPlanEqualityTests
         ["ElementType"] = plan => plan with { ElementType = "long" },
         ["TypeParameters.Count"] = plan => plan with { TypeParameters = [plan.TypeParameters[0], new("U")] },
         ["TypeParameter.Name"] = plan => plan with { TypeParameters = [plan.TypeParameters[0] with { Name = "U" }] },
+        ["TypeParameter.Carried"] = plan =>
+            plan with { TypeParameters = [plan.TypeParameters[0] with { Carried = true }] },
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> StageVariations => new()
@@ -148,7 +151,7 @@ public sealed class ChainPlanEqualityTests
     [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display")]
-    [InlineData(typeof(TypeParameter), "Name")]
+    [InlineData(typeof(TypeParameter), "Name,Carried")]
     public void PlanTypesHaveExactlyTheFieldsTheVariationsCover(Type type, string fields)
     {
         var actual = type.GetProperties().Where(p => p.Name != "EqualityContract").Select(p => p.Name);

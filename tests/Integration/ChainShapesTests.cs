@@ -161,7 +161,7 @@ public sealed class ChainShapesTests
     }
 
     [Fact]
-    public void AnonymousAndInaccessibleElementTypesStayOnSystemLinq()
+    public void AnInaccessibleElementTypeStaysOnSystemLinq()
     {
         var source = """
             using System;
@@ -178,9 +178,8 @@ public sealed class ChainShapesTests
 
                 public static int Run()
                 {
-                    var anonymous = new[] { new { A = 1 }, new { A = 2 } };
                     var hidden = new[] { new Hidden(1), new Hidden(2) };
-                    return anonymous.Where(x => x.A > 1).Count() + hidden.Where(h => h.Value > 1).Count();
+                    return hidden.Where(h => h.Value > 1).Count();
                 }
             }
             """;
