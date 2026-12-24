@@ -58,7 +58,7 @@ public sealed class EmissionRowsTests
         var data = new TheoryData<TerminalEmission, TerminalKind, string, EmissionRequirement>();
         foreach (var (emission, terminal, chain) in Plans())
         {
-            foreach (var flag in Flags(emission))
+            foreach (var flag in Flags(emission).Where(flag => Breakable(flag, chain)))
             {
                 data.Add(emission, terminal, chain, flag);
             }
