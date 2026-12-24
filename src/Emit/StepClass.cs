@@ -234,12 +234,11 @@ internal static class StepClass
         }
 
         var type = next.Delegate(stage);
-        yield return Cs.Local(type, Typed, NodeFactory.Cast(type, Boxed(Cs.Id(Selector))));
+        yield return Cs.Local(type, Typed, StageBuilder.Reinterpreted(type, Cs.Id(Selector)));
         yield return StageBuilder.Store(next, chain, stage, Typed);
-        yield return Cs.Return(NodeFactory.Cast(Cs.Generic("IEnumerable", Cs.TypeParameter(Fresh)), Boxed(chain)));
+        var made = Cs.Generic("IEnumerable", Cs.TypeParameter(Fresh));
+        yield return Cs.Return(StageBuilder.Reinterpreted(made, chain));
     }
-
-    private static CsExpression Boxed(CsExpression value) => NodeFactory.Cast(Cs.Type("object"), value);
 
     private static CsStatement Cached(CsExpression self, CsExpression chain, CsExpression hops, CsType type)
     {

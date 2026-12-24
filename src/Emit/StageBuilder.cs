@@ -339,8 +339,10 @@ internal static class StageBuilder
             return NodeFactory.Cast(type, NodeFactory.Cast(Cs.Type("object"), argument));
         }
 
-        var unsafeType = Cs.Type("global::System.Runtime.CompilerServices.Unsafe");
-        var method = NodeFactory.TypeReference(unsafeType).Member("As");
-        return (method with { TypeArguments = new Values<CsType>([type]) }).Call(argument);
+        return Reinterpreted(type, argument);
     }
+
+    // For a reference the carrier holds under another type that is the same one at run time.
+    public static CsExpression Reinterpreted(CsType type, CsExpression value) =>
+        NodeFactory.Generic("global::System.Runtime.CompilerServices.Unsafe", "As", type).Call(value);
 }
