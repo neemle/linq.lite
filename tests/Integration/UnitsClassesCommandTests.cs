@@ -55,7 +55,8 @@ public sealed class UnitsClassesCommandTests : IDisposable
     [InlineData("    const string Text = @\"\n/* \"\" class GhostIterator { }\n\";\n")]
     [InlineData("    const string Text = @\"\n/*\nclass GhostIterator { }\n\";\n")]
     [InlineData("    const string Text = \"\"\"\n        /*\n        class GhostIterator { }\n        \"\"\";\n")]
-    [InlineData("    static string Text(int n) => $\"\"\"\n        /* {n}\n        class Ghost { }\n        \"\"\";\n")]
+    [InlineData(
+        "    static string Text(int n) => $$\"\"\"\n        /* {{n}}\n        class Ghost { }\n        \"\"\";\n")]
     [InlineData("    #region it doesn't open /* a comment\n    #endregion\n")]
     [InlineData("    const char Quote = '\"'; // \" /*\n")]
     public void ACommentOpenerThatOpensNoCommentHidesNoLaterClassAndAStringDeclaresNone(string before)

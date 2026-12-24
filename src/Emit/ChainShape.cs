@@ -581,9 +581,18 @@ internal sealed class ChainShape
 
     public IReadOnlyList<ChainShape> Objects => Carriers.Count > 0 ? Carriers : [this];
 
-    public int HolderLevel(int stage) => Carriers.Count == 0
-        ? 1
-        : Carriers.Last(carrier => carrier.FirstStage <= stage).Level;
+    // The last carrier that starts at or before the stage: a count takes no carrier, so the levels are not even.
+    public int HolderLevel(int stage)
+    {
+        var (low, high) = (0, Carriers.Count - 1);
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            (low, high) = Carriers[middle].FirstStage <= stage ? (middle, high) : (low, middle - 1);
+        }
+
+        return low + 1;
+    }
 
     public ChainShape ObjectOf(int stage) => Prefix is { } prefix && stage < prefix.Stages
         ? prefix.ObjectOf(stage)
@@ -597,10 +606,7 @@ internal sealed class ChainShape
 
     public bool IsGeneric => Parameters.Count > 0;
 
-    // Over a generated root the carrier is what the opening call returns, also when no link yields its element type.
-    public IEnumerable<string> ImplementedTexts => Implemented ?? (RootTraits.Generated(Plan.Root)
-        ? DistinctElementTexts.Append(Plan.ElementType).DistinctBy(TypeText.RunTimeType)
-        : DistinctElementTexts);
+    public IEnumerable<string> ImplementedTexts => Implemented ?? DistinctElementTexts;
 
     public ChainShape AtSite(CsExpression slot)
     {

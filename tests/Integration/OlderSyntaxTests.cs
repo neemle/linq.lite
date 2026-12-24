@@ -45,7 +45,8 @@ public sealed class OlderSyntaxTests
     [Fact]
     public void ALocalFunctionOfAGenericMethodBecomesAMethodWithItsTypeParameters()
     {
-        var plan = EmitterPlans.Build("S", TerminalKind.ToArray) with { Language = LanguageForm.Older };
+        // A Select behind a Skip fills its result in a local function; a sized select alone has a method of its own.
+        var plan = EmitterPlans.Build("SK", TerminalKind.ToArray) with { Language = LanguageForm.Older };
 
         var nodes = Parsed(Emitter.Emit([plan, plan]).Render()).Nodes.ToList();
 
