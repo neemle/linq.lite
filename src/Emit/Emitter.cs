@@ -149,31 +149,26 @@ public static class Emitter
             yield return declaration;
         }
 
-        foreach (var prefix in shape.Prefix?.Objects ?? [])
-        {
-            yield return CarrierBuilder.Build(prefix);
-        }
-
-        foreach (var carrier in carriers)
+        foreach (var carrier in (shape.Prefix?.Objects ?? []).Concat(carriers))
         {
             yield return CarrierBuilder.Build(carrier);
         }
 
-        foreach (var declaration in Failures.Declarations(shape))
-        {
-            yield return declaration;
-        }
-
-        foreach (var declaration in WindowBounds.Declarations(shape).Concat(SkipTakeBounds.Declarations(shape)))
-        {
-            yield return declaration;
-        }
-
-        foreach (var declaration in ListBuilderType.Declarations(shape))
+        foreach (var declaration in Helpers(shape))
         {
             yield return declaration;
         }
     }
+
+    private static IEnumerable<CsTypeDeclaration> Helpers(ChainShape shape) =>
+    [
+        .. Failures.Declarations(shape),
+        .. WindowBounds.Declarations(shape),
+        .. SkipTakeBounds.Declarations(shape),
+        .. RangeBounds.Declarations(shape),
+        .. RangeRingType.Declarations(shape),
+        .. ListBuilderType.Declarations(shape),
+    ];
 
     private static Exception Refusal(FoldResult support)
     {

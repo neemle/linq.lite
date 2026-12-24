@@ -12,6 +12,8 @@ internal sealed class SkipTree
         Live = live;
     }
 
+    public static SkipTree None { get; } = new([], null, null);
+
     public IReadOnlyList<int> Run { get; }
 
     public SkipTree? Dead { get; }
@@ -22,12 +24,15 @@ internal sealed class SkipTree
 
     public IEnumerable<IReadOnlyList<int>> Runs() => Splits ? [Run, .. Dead!.Runs(), .. Live!.Runs()] : [];
 
-    public static SkipTree? Of(RootKind root, IReadOnlyList<OperatorKind> operators) =>
-        Of(UnitTable.Start(root), operators);
+    public int Leaves => Splits ? Dead!.Leaves + Live!.Leaves : 1;
 
-    public static SkipTree? Of(UnitState start, IReadOnlyList<OperatorKind> operators)
+
+    public static SkipTree? Of(RootKind root, IReadOnlyList<OperatorKind> operators) =>
+        Of(UnitTable.Start(root), [.. operators.Select(op => new LinkStep(op))]);
+
+    public static SkipTree? Of(UnitState start, IReadOnlyList<LinkStep> steps)
     {
-        var growth = new Growth(operators);
+        var growth = new Growth(steps);
         var tree = growth.From(start, 0);
         return growth.Spent || tree.Deeper(UnitTable.DeadSkipBound) ? null : tree;
     }
@@ -46,7 +51,7 @@ internal sealed class SkipTree
         return level.Any(node => node.Splits);
     }
 
-    private sealed class Growth(IReadOnlyList<OperatorKind> operators)
+    private sealed class Growth(IReadOnlyList<LinkStep> steps)
     {
         private const int Budget = 256;
 
@@ -71,26 +76,26 @@ internal sealed class SkipTree
             return tree;
         }
 
-        private static bool Splitting(UnitState state, OperatorKind op) =>
-            op == OperatorKind.Skip && state.Edge(op) is { SplitsAnswers: true };
+        private static bool Splitting(UnitState state, LinkStep step) =>
+            step.Operator == OperatorKind.Skip && state.Edge(step) is { SplitsAnswers: true };
 
         private SkipTree Grown(UnitState state, int from)
         {
             var link = from;
-            while (link < operators.Count && !Splitting(state, operators[link]))
+            while (link < steps.Count && !Splitting(state, steps[link]))
             {
-                state = state.Next(operators[link])!;
+                state = state.Edge(steps[link])!.Value.Next;
                 link++;
             }
 
-            if (link == operators.Count)
+            if (link == steps.Count)
             {
                 return Leaf(state);
             }
 
             var live = state;
             var end = link;
-            while (end < operators.Count && operators[end] == OperatorKind.Skip)
+            while (end < steps.Count && steps[end].Operator == OperatorKind.Skip)
             {
                 live = live.Next(OperatorKind.Skip)!;
                 end++;
@@ -104,7 +109,8 @@ internal sealed class SkipTree
         }
 
         private bool Moves(int from, SkipTree dead) =>
-            dead.Splits && !operators.Skip(from).Take(dead.Run[0] - from).Any(OperatorTraits.Filters);
+            dead.Splits
+            && !steps.Skip(from).Take(dead.Run[0] - from).Any(step => OperatorTraits.Bars(step.Operator));
 
         private SkipTree Leaf(UnitState state)
         {

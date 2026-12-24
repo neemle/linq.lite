@@ -74,7 +74,8 @@ internal static class ChainText
         }
 
         var argument = ArgumentSlots.Argument(shape, slots[index], index);
-        text.Append('.').Append(shape.Operators[position]).Append('(').Append(argument).Append(')');
+        var method = OperatorTraits.Method(shape.Operators[position]);
+        text.Append('.').Append(method).Append('(').Append(argument).Append(')');
         return true;
     }
 

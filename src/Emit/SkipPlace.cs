@@ -23,5 +23,5 @@ internal sealed record SkipPlace(int Stage, IReadOnlyList<int> Skips, bool Takes
     }
 
     private static int Before(ChainPlan plan, int link) =>
-        plan.Stages.Take(link).Count(stage => stage.ArgumentKind != ArgumentKind.Count);
+        plan.Stages.Take(link).Count(stage => !PartitionGroup.Partitions(stage));
 }

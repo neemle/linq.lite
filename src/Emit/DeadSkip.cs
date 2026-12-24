@@ -10,14 +10,17 @@ internal static class DeadSkip
 {
     private const string Root = "root";
     private const string Form = "form";
+    private const string Place = "place";
 
     public static CsStatement Source(ChainShape shape, CsExpression source) =>
-        Splits(shape) ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
+        HoldsRoot(shape) ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
+
+    public static CsExpression Length(ChainShape shape) => Held(shape).Member("Length");
 
     public static CsExpression Held(ChainShape shape) =>
-        Cs.Id(Splits(shape) ? Root : ChainShape.ItemsName);
+        Cs.Id(HoldsRoot(shape) ? Root : ChainShape.ItemsName);
 
-    private static bool Splits(ChainShape shape) => shape.DeadSkips is not { Splits: false };
+    private static bool HoldsRoot(ChainShape shape) => shape.Ranged || shape.DeadSkips is not { Splits: false };
 
     public static IEnumerable<CsStatement> Choosing(
         ChainShape shape,
@@ -28,21 +31,41 @@ internal static class DeadSkip
             return Formed(shape, answered);
         }
 
-        return tree.Splits ? [Chosen(shape, tree, [], answered)] : answered(shape);
+        return tree.Splits ? [Chosen(shape, tree, [], answered)]
+            : shape.Ranged ? [Items(shape, Cs.Id(Root)), .. answered(shape)]
+            : answered(shape);
     }
 
     private static IEnumerable<CsStatement> Formed(
         ChainShape shape,
         Func<ChainShape, IEnumerable<CsStatement>> answered)
     {
-        var forms = SkipForms.Reached(SkipForms.Of(shape));
+        var root = SkipForms.Of(shape);
+        var forms = SkipForms.Reached(root.Form);
+        var moves = forms.Any(form => form.Leaf is { MovesTheCut: true });
+        if (moves)
+        {
+            yield return Cs.Var(Place, Cs.Literal(root.Place));
+        }
+
         foreach (var (step, at) in forms.Where(form => form.Leaf is null).Select((form, at) => (form, at)))
         {
+            var dead = Dead(shape, step.Run);
             var next = NodeFactory.Conditional(
-                CountState.Dead(shape, step.Run), Cs.Literal(step.Dead!.Id), Cs.Literal(step.Live!.Id));
-            yield return at == 0
-                ? Cs.Var(Form, next)
-                : Cs.If(Is(step), Cs.Body(Cs.Statement(Cs.Assign(Cs.Id(Form), next))));
+                dead, Cs.Literal(step.Dead!.Value.Form.Id), Cs.Literal(step.Live!.Value.Form.Id));
+            CsStatement[] moved = moves ? [.. Moved(dead, step)] : [];
+            if (at > 0)
+            {
+                yield return Cs.If(Is(step), Cs.Body([.. moved, Cs.Statement(Cs.Assign(Cs.Id(Form), next))]));
+                continue;
+            }
+
+            foreach (var statement in moved)
+            {
+                yield return statement;
+            }
+
+            yield return Cs.Var(Form, next);
         }
 
         var leaves = forms.Where(form => form.Leaf is not null).Reverse().ToList();
@@ -58,6 +81,22 @@ internal static class DeadSkip
         }
     }
 
+    private static IEnumerable<CsStatement> Moved(CsExpression dead, SkipForm step)
+    {
+        var (skipped, cut) = (step.Dead!.Value.Place, step.Live!.Value.Place);
+        if (skipped >= 0)
+        {
+            yield return Cs.If(dead, Cs.Body(Cs.Statement(Cs.Assign(Cs.Id(Place), Cs.Literal(skipped)))));
+        }
+
+        if (cut >= 0)
+        {
+            yield return Cs.If(
+                Cs.Unary(CsOperator.Not, dead),
+                Cs.Body(Cs.Statement(Cs.Assign(Cs.Id(Place), Cs.Literal(cut)))));
+        }
+    }
+
     private static CsExpression Is(SkipForm form) =>
         Cs.Binary(CsOperator.Equal, Cs.Id(Form), Cs.Literal(form.Id));
 
@@ -66,7 +105,7 @@ internal static class DeadSkip
 
     public static IEnumerable<ChainShape> Leaves(ChainShape shape) => shape.DeadSkips is { } tree
         ? Leaves(shape, tree, [])
-        : SkipForms.Reached(SkipForms.Of(shape)).Select(form => form.Leaf).OfType<ChainShape>();
+        : SkipForms.Reached(SkipForms.Of(shape).Form).Select(form => form.Leaf).OfType<ChainShape>();
 
     private static IEnumerable<ChainShape> Leaves(ChainShape shape, SkipTree tree, IReadOnlyList<int> dropped) =>
         tree.Splits
@@ -78,7 +117,7 @@ internal static class DeadSkip
         SkipTree node,
         IReadOnlyList<int> dropped,
         Func<ChainShape, IEnumerable<CsStatement>> answered) => Cs.If(
-        CountState.Dead(shape, node.Run),
+        Dead(shape, node.Run),
         Cs.Body(Arm(shape, node.Dead!, [.. dropped, .. node.Run], answered)),
         Cs.Block(Arm(shape, node.Live!, dropped, answered)));
 
@@ -95,6 +134,25 @@ internal static class DeadSkip
 
         var leaf = dropped.Count == 0 ? shape : shape.Without(dropped);
         return [Items(leaf, Cs.Id(Root)), .. answered(leaf)];
+    }
+
+    public static CsExpression Dead(ChainShape shape, IReadOnlyList<int> run)
+    {
+        if (!shape.Ranged)
+        {
+            return CountState.Dead(shape, run);
+        }
+
+        if (shape.Groups.FirstOrDefault(group => group.Links.SequenceEqual(run)) is { } whole)
+        {
+            var lower = Cs.Id(whole.Named(SkipTakeBounds.Lower));
+            return Cs.Binary(CsOperator.Equal, lower, Cs.Literal(0));
+        }
+
+        return run
+            .Select(link => (CsExpression)Cs.Binary(
+                CsOperator.LessThanOrEqual, Cs.Id(shape.Local(link)), Cs.Literal(0)))
+            .Aggregate((all, one) => Cs.Binary(CsOperator.AndAlso, all, one));
     }
 
     private static CsStatement Items(ChainShape shape, CsExpression source) =>

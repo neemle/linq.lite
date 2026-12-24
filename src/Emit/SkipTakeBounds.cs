@@ -19,23 +19,21 @@ internal static class SkipTakeBounds
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        var operators = shape.SkipTakeGroups
-            .SelectMany(group => group.Links)
-            .Where(link => CountState.Narrows(shape, link))
-            .Select(link => shape.Plan.Stages[link].Operator)
-            .ToList();
-        if (operators.Count == 0)
+        var groups = shape.Uniform ? shape.Groups : shape.Plans.SelectMany(plan => plan.SkipTakeGroups);
+        var links = groups.SelectMany(group => group.Links)
+            .Where(link => shape.Ranged || CountState.Narrows(shape, link)).ToList();
+        if (links.Count == 0)
         {
             yield break;
         }
 
         var type = Cs.Document(Emitter.Version).Class(ClassName).Modifier("file").Static();
-        if (operators.Contains(OperatorKind.Skip))
+        if (links.Any(link => shape.Cuts(link, OperatorKind.Skip)))
         {
             type = Skip(type);
         }
 
-        if (operators.Contains(OperatorKind.Take))
+        if (links.Any(link => shape.Cuts(link, OperatorKind.Take)))
         {
             type = Take(type);
         }
@@ -52,6 +50,34 @@ internal static class SkipTakeBounds
         CsExpression[] arguments = op == OperatorKind.Skip
             ? [NodeFactory.Ref(held.Lower), held.Upper, held.Count]
             : [held.Lower, NodeFactory.Ref(held.Upper), held.Count];
+        return Cs.Id(ClassName).Member(op.ToString()).Call(arguments);
+    }
+
+    public static IEnumerable<CsStatement> Fold(
+        ChainShape shape,
+        PartitionGroup group,
+        IEnumerable<int> links,
+        System.Func<int, CsExpression> held)
+    {
+        yield return Cs.Var(group.Named(Lower), Cs.Literal(0L));
+        yield return Cs.Var(group.Named(Upper), Cs.Literal(long.MaxValue));
+        foreach (var (op, count) in links.SelectMany(link => RangeBounds.Steps(shape, link, held(link))))
+        {
+            yield return Cs.Statement(Narrow(group, op, count));
+        }
+    }
+
+    public static CsExpression Narrow(PartitionGroup group, OperatorKind op, CsExpression count) =>
+        Narrow((Cs.Id(group.Named(Lower)), Cs.Id(group.Named(Upper))), op, count);
+
+    public static CsExpression Narrow(
+        (CsExpression Lower, CsExpression Upper) held,
+        OperatorKind op,
+        CsExpression count)
+    {
+        CsExpression[] arguments = op == OperatorKind.Skip
+            ? [NodeFactory.Ref(held.Lower), held.Upper, count]
+            : [held.Lower, NodeFactory.Ref(held.Upper), count];
         return Cs.Id(ClassName).Member(op.ToString()).Call(arguments);
     }
 

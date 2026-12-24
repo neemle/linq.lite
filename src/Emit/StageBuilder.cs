@@ -122,6 +122,10 @@ internal static class StageBuilder
         {
             yield return WindowBounds.EmptyTake(shape, 0, argument);
         }
+        else if (shape.IsRange(0))
+        {
+            yield return RangeBounds.EmptyAtTheLink(argument, [Cs.Return(EmptyArray.Result(shape, 0))]);
+        }
 
         if (EmptyArray.Applies(shape))
         {
@@ -204,13 +208,15 @@ internal static class StageBuilder
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
 
-    private static IEnumerable<CsStatement> Stored(
+    public static IEnumerable<CsStatement> Stored(
         ChainShape shape,
         ChainShape owner,
         CsExpression chain,
         int stage,
         string argument) =>
-        shape.Counted(stage) ? CountState.Narrowed(shape, owner, stage, argument, chain)
+        shape.Counted(stage) && !shape.Ranged ? CountState.Narrowed(shape, owner, stage, argument, chain)
+        : shape.Counted(stage) && shape.Uniform
+            ? RangeState.Narrowed(shape, owner, stage, argument, chain).Append(Store(owner, chain, stage, argument))
         : shape.Holds(stage) ? [Store(owner, chain, stage, argument)]
         : [];
 
@@ -269,7 +275,7 @@ internal static class StageBuilder
             yield return statement;
         }
 
-        foreach (var copied in Enumerable.Range(0, stage).Where(copied => !prefix.Counted(copied)))
+        foreach (var copied in Enumerable.Range(0, stage).Where(copied => shape.Ranged || !prefix.Counted(copied)))
         {
             var field = Holder(prefix.HolderLevel(copied)).Member(prefix.Field(copied));
             yield return Cs.Statement(Cs.Assign(chain.Member(root.Field(copied)), field));
@@ -291,6 +297,8 @@ internal static class StageBuilder
         string argument,
         CsExpression chain) =>
         shape.IsDelegate(stage) || shape.IsSequence(stage) ? [ArgumentChecks.Releasing(owner, chain, argument)]
+        : shape.Counted(stage) && shape.Ranged
+            ? shape.MayCollapse(stage) ? WindowBounds.Collapsing(shape, owner, stage, argument, chain) : []
         : shape.Plan.Stages[stage].Operator == OperatorKind.Take && shape.MayCollapse(stage)
             ? [Cs.If(WindowBounds.Nothing(argument), CountState.Collapsed(shape, owner, stage, chain))]
         : [];

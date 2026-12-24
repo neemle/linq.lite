@@ -12,6 +12,7 @@ public sealed class FrameworkNameTests
     [
         .. EmitterPlans.Chains, "", "K", "SK", "KW", "KWS", "SKW", "SKWS", "KK", "A", "P",
         "T", "ST", "KT", "WK", "WT", "SWK", "SWT", "WWK", "WWT", "WWSK", "WWST", "KWK", "KWT",
+        "R", "WR",
     ];
 
     // The lists the front end guards are checked against what the emitter writes for every shape of a table plan.
@@ -207,7 +208,8 @@ public sealed class FrameworkNameTests
         return new ChainPlan(RootKind.Array, "int", [map], new Terminal(terminal, result, EmitterPlans.At(1), []), []);
     }
 
-    private static IEnumerable<ChainPlan> Plans(string chain, TerminalKind terminal) => chain.Contains('K')
-        ? [EmitterPlans.Build(chain, terminal)]
-        : [EmitterPlans.Build(chain, terminal), EmitterPlans.Generic(chain, terminal)];
+    private static IEnumerable<ChainPlan> Plans(string chain, TerminalKind terminal) =>
+        chain.Contains('K') || chain.Contains('R')
+            ? [EmitterPlans.Build(chain, terminal)]
+            : [EmitterPlans.Build(chain, terminal), EmitterPlans.Generic(chain, terminal)];
 }

@@ -142,7 +142,7 @@ internal static class StepClass
 
         foreach (var stage in Counts(shape))
         {
-            type = Unsupported(type, shape.Method(stage), Cs.Type("int"), Count);
+            type = Unsupported(type, shape.Method(stage), shape.Delegate(stage), Count);
         }
 
         type = type.Add(CarrierBuilder.Enumerator(Cs.Generic("IEnumerator", item), Cs.Generic("IEnumerable", item)));
@@ -170,11 +170,11 @@ internal static class StepClass
     {
         var self = NodeFactory.This();
         return type.Method(shape.SignatureSequence(stage + 1), shape.Method(stage)).Public().Override()
-            .Parameter(Cs.Type("int"), Count)
+            .Parameter(shape.Delegate(stage), Count)
             .Body(
             [
                 .. StageBuilder.Admitted(shape, shape, stage, Count, self),
-                .. CountState.Narrowed(shape, shape, stage, Count, self),
+                .. StageBuilder.Stored(shape, shape, self, stage, Count),
                 Cs.Return(self),
             ])
             .End();

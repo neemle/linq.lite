@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -17,8 +18,8 @@ internal static class ListBuilderType
     };
 
     public static bool Uses(ChainShape shape) =>
-        Finishes.ContainsKey(shape.Plan.Terminal.Kind) && BufferedCollection.Needed(shape)
-        && shape.Emission != TerminalEmission.GrownToList;
+        Finishes.ContainsKey(shape.Plan.Terminal.Kind) && (shape.Uniform || shape.Plans.Any(plan =>
+            BufferedCollection.Needed(plan) && plan.Emission != TerminalEmission.GrownToList));
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {

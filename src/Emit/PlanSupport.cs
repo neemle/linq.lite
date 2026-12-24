@@ -24,6 +24,11 @@ internal static class PlanSupport
             return fold;
         }
 
+        if (SteppedRange(plan) is { } range)
+        {
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, range);
+        }
+
         var text = UnderstoodFailingLink(plan);
         if (text is not null)
         {
@@ -36,6 +41,14 @@ internal static class PlanSupport
         }
 
         return fold;
+    }
+
+    // A stepped carrier keeps its counts in two bounds that move; a Take(Range) has no such form.
+    private static int? SteppedRange(ChainPlan plan)
+    {
+        var range = plan.Stages.Select((stage, index) => (stage, index))
+            .FirstOrDefault(pair => pair.stage.ArgumentKind == ArgumentKind.Range, (null!, -1)).index;
+        return range >= 0 && GenericLayout.Steps(plan) ? range : null;
     }
 
     private static int? UnderstoodFailingLink(ChainPlan plan)

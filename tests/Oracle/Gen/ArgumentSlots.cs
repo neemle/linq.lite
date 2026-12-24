@@ -12,11 +12,13 @@ internal static class ArgumentSlots
         { OperatorKind.Append, (SlotKind.Item, SlotValues.AbsentItem) },
         { OperatorKind.Prepend, (SlotKind.Item, SlotValues.AbsentItem) },
         { OperatorKind.Concat, (SlotKind.Sequence, SlotValues.SeveralOperand) },
+        { OperatorKind.TakeRange, (SlotKind.Range, SlotValues.WholeRange) },
     };
 
     public static bool Holds(OperatorKind op) => Slotted.ContainsKey(op);
 
-    public static bool Counts(OperatorKind op) => Slotted.TryGetValue(op, out var slot) && slot.Kind == SlotKind.Count;
+    public static bool Counts(OperatorKind op) =>
+        Slotted.TryGetValue(op, out var slot) && slot.Kind is SlotKind.Count or SlotKind.Range;
 
     public static IReadOnlyList<ArgumentSlot> Of(Shape shape) =>
     [
@@ -47,6 +49,7 @@ internal static class ArgumentSlots
             SlotKind.Count => value,
             SlotKind.Item => SlotValues.Item(value),
             SlotKind.Sequence => SlotValues.Operand(shape.OperandAt(slot.Link), value),
+            SlotKind.Range => "Trace.Cut(" + value + ")",
             _ => throw new NotSupportedException("No argument text for slot " + slot.Kind),
         };
     }
@@ -64,6 +67,7 @@ internal static class ArgumentSlots
         SlotKind.Count => Counts(entry),
         SlotKind.Item => SlotValues.Items,
         SlotKind.Sequence => SlotValues.Operands(shape.Root, shape.OperandAt(slot.Link)),
+        SlotKind.Range => SlotValues.Ranges(entry.Values?.Count ?? 0),
         _ => throw new NotSupportedException("No values for slot " + slot.Kind),
     };
 

@@ -18,4 +18,5 @@ internal enum ChainFamily
     Configuring,
     DeepSkips,
     WrapperRefusals,
+    Ranges,
 }

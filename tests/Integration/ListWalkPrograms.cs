@@ -198,8 +198,8 @@ internal static class ListWalkPrograms
         'A' => OperatorKind.Append,
         'P' => OperatorKind.Prepend,
         'C' or 'O' => OperatorKind.Concat,
-        'K' or 'Z' or 'N' => OperatorKind.Skip,
-        _ => OperatorKind.Take,
+        'T' => OperatorKind.Take,
+        _ => OperatorKind.Skip,
     };
 
     public static (string Chain, bool Generic)[] Sites(TerminalKind kind) =>

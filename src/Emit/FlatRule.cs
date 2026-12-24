@@ -36,14 +36,20 @@ internal sealed class FlatRule : IUnitRule
             SplitsAnswers = true,
         },
         (UnitKind.ListSelect, OperatorKind.Take) => Window(UnitTable.ListRoot, true, false),
-        (UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence, _) => OpaqueRule.Added(UnitTable.Of(source), op),
-        _ => Filtered(source) ? SkipTakeRule.Over(UnitTable.Of(source), op) : null,
+        (UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence, _) => Sequenced(UnitTable.Of(source), op),
+        _ => Wrapping(source) ? SkipTakeRule.Over(UnitTable.Of(source), op) : null,
     };
 
-    private static bool Filtered(UnitKind kind) => kind
+    private static UnitEdge? Sequenced(UnitState source, OperatorKind op) =>
+        op is OperatorKind.Skip or OperatorKind.Take
+            ? OpaqueRule.Partitioned(source, op)
+            : OpaqueRule.Added(source, op);
+
+    private static bool Wrapping(UnitKind kind) => kind
         is UnitKind.ArrayWhere or UnitKind.ListWhere or UnitKind.ArrayWhereSelect or UnitKind.ListWhereSelect
         or UnitKind.ArrayIEnumerableWhere or UnitKind.ListIEnumerableWhere
-        or UnitKind.ArrayIEnumerableWhereSelect or UnitKind.ListIEnumerableWhereSelect;
+        or UnitKind.ArrayIEnumerableWhereSelect or UnitKind.ListIEnumerableWhereSelect
+        or UnitKind.ArrayIEnumerableSelect or UnitKind.ListIEnumerableSelect;
 
     private static UnitEdge Window(UnitState root, bool mayCollapse, bool mayKeepSource) =>
         new(UnitTable.SelectWindowOver(root), mayCollapse, mayKeepSource);

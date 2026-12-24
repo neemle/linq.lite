@@ -11,6 +11,9 @@ internal static class CountState
 {
     public const string Lower = "lower";
     public const string Upper = "upper";
+    public const string Below = "below";
+    public const string Above = "above";
+    public const string Ended = "ended";
 
     private const string Live = "live";
     private const int Word = 30;
@@ -61,9 +64,9 @@ internal static class CountState
             holder(prefix.HolderLevel(value.Stage)).Member("_" + value.Name))));
 
     public static IEnumerable<CsStatement> Loaded(ChainShape shape, Func<int, CsExpression> holder) =>
-        Values(shape).Where(value => shape.Stepped
+        Values(shape).Where(value => !shape.Ranged && (shape.Stepped
                 ? value.Name.StartsWith(Live, StringComparison.Ordinal)
-                : !Unread(shape, value.Name))
+                : !Unread(shape, value.Name)))
             .Select(value => Cs.Local(
                 value.Type, value.Name, holder(shape.HolderLevel(value.Stage)).Member("_" + value.Name)));
 
@@ -159,27 +162,37 @@ internal static class CountState
         }
     }
 
-    private static CsExpression Reached(ChainShape owner, CsExpression chain, int level) =>
+    public static CsExpression Reached(ChainShape owner, CsExpression chain, int level) =>
         Enumerable.Range(level, owner.Level - level).Aggregate(
             chain, (reached, _) => NodeFactory.NullForgiving(reached.Member(StepClass.Previous)));
 
     private static IEnumerable<(int Stage, CsType Type, string Name)> Values(ChainShape shape)
     {
-        foreach (var group in shape.Groups)
+        if (shape.Ranged)
         {
-            var type = Cs.Type(group.Window ? "int" : "long");
-            yield return (group.Position, type, group.Named(Lower));
-            if (KeepsUpper(shape, group))
-            {
-                yield return (group.Position, type, group.Named(Upper));
-            }
+            return shape.Uniform ? shape.Groups.SelectMany(Ranged) : [];
         }
 
-        foreach (var (name, first, _) in Words(shape))
+        return shape.Groups.SelectMany(group => Bounds(group, KeepsUpper(shape, group)))
+            .Concat(Words(shape).Select(word => (word.First, Cs.Type("int"), word.Name)));
+    }
+
+    private static IEnumerable<(int Stage, CsType Type, string Name)> Bounds(PartitionGroup group, bool upper)
+    {
+        var type = Cs.Type(group.Window ? "int" : "long");
+        yield return (group.Position, type, group.Named(Lower));
+        if (upper)
         {
-            yield return (first, Cs.Type("int"), name);
+            yield return (group.Position, type, group.Named(Upper));
         }
     }
+
+    private static IEnumerable<(int Stage, CsType Type, string Name)> Ranged(PartitionGroup group) => group.Window
+        ? Bounds(group, true)
+            .Append((group.Position, Cs.Type("long"), Below))
+            .Append((group.Position, Cs.Type("long"), Above))
+            .Append((group.Position, Cs.Type("bool"), Ended))
+        : Bounds(group, true);
 
     private static bool Unread(ChainShape shape, string name) =>
         shape.Groups.Any(group => group.Named(Upper) == name && !ReadsUpper(shape, group));

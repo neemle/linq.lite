@@ -14,7 +14,7 @@ public sealed class OracleOutcomeTests
 
     private static readonly string[] Reentrant = ["Recursive", "Configuring"];
 
-    private static readonly string[] CountLinks = ["Skip", "Take"];
+    private static readonly string[] CountLinks = ["Skip", "Take", "TakeRange"];
 
     private static readonly string[] ItemLinks = ["Append", "Prepend"];
 

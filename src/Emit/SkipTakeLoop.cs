@@ -18,8 +18,26 @@ internal static class SkipTakeLoop
             ? CountedDown(shape, placed.Group, placed.Here)
             : Counting(shape, placed.Group, placed.Suffix));
 
-    public static IEnumerable<CsStatement> Counters(ChainShape shape) =>
-        Placed(shape).SelectMany(placed => Declared(shape, placed.Group, placed.Suffix, placed.Here));
+    public static IEnumerable<CsStatement> Counters(ChainShape shape) => Passing(shape)
+        .Concat(Placed(shape).SelectMany(placed => Declared(shape, placed.Group, placed.Suffix, placed.Here)));
+
+    // For each place but the last of its group: whether every Skip up to it lets all elements pass.
+    public static IEnumerable<CsStatement> Passing(ChainShape shape)
+    {
+        foreach (var group in shape.SkipTakeGroups)
+        {
+            var places = shape.Places(group);
+            for (var at = 0; at < places.Count - 1; at++)
+            {
+                var dead = DeadSkip.Dead(shape, places[at].Skips);
+                yield return Cs.Var(Open(group, places[at]), And(at == 0 ? null : Opened(group, places[at - 1]), dead));
+            }
+        }
+    }
+
+    private static string Open(PartitionGroup group, SkipPlace place) => group.Named("open") + "At" + place.Stage;
+
+    private static CsExpression Opened(PartitionGroup group, SkipPlace place) => Cs.Id(Open(group, place));
 
     public static CsExpression? Left(ChainShape shape, int behind = -1) => Placed(shape)
         .Where(placed => placed.Stage > behind && Holds(shape, placed.Group, OperatorKind.Take))
@@ -38,15 +56,14 @@ internal static class SkipTakeLoop
         let places = shape.Places(counts)
         from at in Enumerable.Range(0, places.Count)
         let suffix = places.Count == 1 ? string.Empty : "At" + places[at].Stage
-        select (counts, places[at].Stage, suffix, Here(shape, places, at));
+        select (counts, places[at].Stage, suffix, Here(counts, places, at));
 
-    private static CsExpression? Here(ChainShape shape, IReadOnlyList<SkipPlace> places, int at)
+    private static CsExpression? Here(PartitionGroup group, IReadOnlyList<SkipPlace> places, int at)
     {
-        var dead = places.Take(at).Select(place => CountState.Dead(shape, place.Skips))
-            .Aggregate((CsExpression?)null, And);
+        var before = at == 0 ? null : Opened(group, places[at - 1]);
         return at == places.Count - 1
-            ? dead
-            : And(dead, Cs.Unary(CsOperator.Not, CountState.Dead(shape, places[at].Skips)));
+            ? before
+            : And(before, Cs.Unary(CsOperator.Not, Opened(group, places[at])));
     }
 
     public static CsStatement[] Over(ChainShape shape, CsExpression left, List<CsStatement> body) =>
@@ -111,7 +128,7 @@ internal static class SkipTakeLoop
     }
 
     private static bool Holds(ChainShape shape, PartitionGroup group, OperatorKind op) =>
-        group.Links.Any(link => shape.Plan.Stages[link].Operator == op);
+        group.Links.Any(link => shape.Cuts(link, op));
 
     private static CsStatement[] ByIndex(ChainShape shape, CsExpression left, List<CsStatement> body)
     {

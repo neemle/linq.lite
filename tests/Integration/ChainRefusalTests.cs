@@ -17,10 +17,6 @@ public sealed class ChainRefusalTests
         { "Distinct first", "Console.WriteLine(a.Distinct().Where(" + P + ").Count());" },
         { "no terminal", "var q = a.Where(" + P + ").Select(" + F + "); foreach (var v in q) Console.WriteLine(v);" },
         { "query syntax", "Console.WriteLine((from x in a where T.P(x) select T.F(x)).Count());" },
-        { "Take after a Select over an indexed Where", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0)"
-            + ".Select(" + F + ").Take(1).Sum());" },
-        { "Skip after an indexed Select", "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Skip(1).Sum());" },
-        { "Take after an indexed Where", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Take(2).Count());" },
         { "Count on the root", "Console.WriteLine(a.Count());" },
         { "Sum on the root", "Console.WriteLine(a.Sum());" },
         { "Count with a predicate on the root", "Console.WriteLine(a.Count(" + P + "));" },
@@ -35,7 +31,6 @@ public sealed class ChainRefusalTests
         { "static terminal form", "Console.WriteLine(Enumerable.Count(a.Where(" + P + ")));" },
         { "Append after a Select over an indexed Select",
             "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Select(" + F + ").Append(1).Sum());" },
-        { "Take over a range", "Console.WriteLine(a.Take(1..3).Count());" },
     };
 
     public static TheoryData<string, string> NotWholeChains => new()
