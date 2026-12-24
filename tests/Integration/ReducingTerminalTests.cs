@@ -129,4 +129,60 @@ public sealed class ReducingTerminalTests
 
         Parity.Intercepted(source);
     }
+
+    [Fact]
+    public void TheDefaultComparerAGivenOneAndEveryPlaceOfANaNAnswerAsSystemLinq()
+    {
+        const string source = """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            var sets = new[]
+            {
+                new double[0], new[] { double.NaN }, new[] { double.NaN, -double.NaN },
+                new[] { double.NaN, 1.0, 2.0 }, new[] { 1.0, double.NaN, 2.0 }, new[] { 2.0, 1.0, double.NaN },
+                new[] { -0.0, 0.0 }, new[] { 0.0, -0.0 }, new[] { double.NegativeInfinity },
+                new[] { double.PositiveInfinity }, new[] { 3.0, 9.0, 1.0, 9.0 },
+            };
+            foreach (var set in sets)
+            {
+                Show(() => set.Where(x => true).Max());
+                Show(() => set.Where(x => true).Min());
+                Show(() => set.Where(x => true).Select(x => (float)x).Max());
+                Show(() => set.Where(x => true).Select(x => (float)x).Min());
+                Show(() => set.Where(x => true).Max(x => x == 1.0 ? (double?)null : x));
+                Show(() => set.Where(x => true).Min(x => x == 1.0 ? (double?)null : x));
+                Show(() => set.Where(x => true).Max((IComparer<double>?)null));
+                Show(() => set.Where(x => true).Min(Comparer<double>.Default));
+                Show(() => set.Where(x => true).Max(new Reversed()));
+                Show(() => set.Where(x => true).MinBy(x => -x, (IComparer<double>?)null));
+                Show(() => set.Where(x => true).MaxBy(x => -x, new Reversed()));
+                Show(() => set.Where(x => true).Contains(1.0, null));
+                Show(() => set.Where(x => true).Contains(9.0, EqualityComparer<double>.Default));
+            }
+
+            static void Show<T>(Func<T> answer)
+            {
+                try
+                {
+                    var value = answer();
+                    var bits = value is double d ? BitConverter.DoubleToInt64Bits(d).ToString() : string.Empty;
+                    Console.WriteLine((value?.ToString() ?? "null") + " " + bits);
+                }
+                catch (InvalidOperationException) { Console.WriteLine("empty"); }
+            }
+
+            sealed class Reversed : IComparer<double>
+            {
+                public int Compare(double x, double y)
+                {
+                    Console.Write(x + "~" + y + " ");
+                    return y.CompareTo(x);
+                }
+            }
+            """;
+
+        Parity.Intercepted(source);
+    }
 }

@@ -22,14 +22,35 @@ internal static class OrderedExtreme
 
     private const string Comparer = "global::System.Collections.Generic.Comparer";
 
-    public static TerminalParts OfValue(ChainShape shape, TerminalExit exit)
+    public static TerminalParts OfValue(ChainShape shape, TerminalExit exit) => Value(
+        shape, exit, shape.Plan.Terminal.Kind is TerminalKind.MinComparer or TerminalKind.MaxComparer);
+
+    public static TerminalParts ByKey(ChainShape shape, TerminalExit exit) => Key(
+        shape, exit, shape.Plan.Terminal.Kind is TerminalKind.MinByComparer or TerminalKind.MaxByComparer);
+
+    // The walk that compares through Comparer<T>.Default itself, and the test that chooses it.
+    public static (CsExpression Test, TerminalParts Parts)? Defaulted(ChainShape shape, TerminalExit exit)
+    {
+        var (walk, compared) = shape.Plan.Terminal.Kind switch
+        {
+            TerminalKind.MinComparer or TerminalKind.MaxComparer =>
+                (Value(shape, exit, false), ReducingTerminal.ReadText(shape)),
+            TerminalKind.MinByComparer or TerminalKind.MaxByComparer =>
+                (Key(shape, exit, false), Reductions.Accumulated(shape.Plan.Terminal)),
+            _ => (null, string.Empty),
+        };
+        return walk is null
+            ? null
+            : (Cs.Binary(CsOperator.Equal, Cs.Id(Order), Default(TypeText.Parse(compared))), walk);
+    }
+
+    private static TerminalParts Value(ChainShape shape, TerminalExit exit, bool given)
     {
         var text = ReducingTerminal.ReadText(shape);
         var type = TypeText.Parse(text);
         var extreme = Cs.Id(Extreme);
         var found = Cs.Id(Found);
         var none = Cs.Unary(CsOperator.Not, found);
-        var given = shape.Plan.Terminal.Kind is TerminalKind.MinComparer or TerminalKind.MaxComparer;
         CsStatement[] Use(CsExpression candidate)
         {
             var value = NodeFactory.NullForgiving(candidate);
@@ -51,12 +72,11 @@ internal static class OrderedExtreme
         return ReducingTerminal.Over(shape, before, Use, Answered(shape, exit, text, extreme));
     }
 
-    public static TerminalParts ByKey(ChainShape shape, TerminalExit exit)
+    private static TerminalParts Key(ChainShape shape, TerminalExit exit, bool given)
     {
         var text = shape.ElementText(shape.TerminalIndex);
         var keyText = Reductions.Accumulated(shape.Plan.Terminal);
         var type = TypeText.Parse(keyText);
-        var given = shape.Plan.Terminal.Kind is TerminalKind.MinByComparer or TerminalKind.MaxByComparer;
         CsStatement[] before =
         [
             .. Held(shape, type, given ? 1 : null),
