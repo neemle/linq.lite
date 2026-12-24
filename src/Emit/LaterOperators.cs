@@ -8,7 +8,7 @@ public static class LaterOperators
     private static readonly HashSet<OperatorKind> Ruled =
     [
         OperatorKind.TakeWhile, OperatorKind.TakeWhileIndexed, OperatorKind.SkipWhile, OperatorKind.SkipWhileIndexed,
-        OperatorKind.Index,
+        OperatorKind.Index, OperatorKind.Zip,
     ];
 
     public static bool First(OperatorKind op) => !OperatorTraits.Later(op);

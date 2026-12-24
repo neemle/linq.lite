@@ -16,7 +16,7 @@ internal static class LaterEdges
     private static UnitEdge? To(UnitState state, OperatorKind op) => op switch
     {
         OperatorKind.TakeWhile or OperatorKind.TakeWhileIndexed
-            or OperatorKind.SkipWhile or OperatorKind.SkipWhileIndexed or OperatorKind.Index => Yielded(state),
+            or OperatorKind.SkipWhile or OperatorKind.SkipWhileIndexed or OperatorKind.Index or OperatorKind.Zip => Yielded(state),
         _ => null,
     };
 }
