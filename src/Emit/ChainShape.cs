@@ -247,7 +247,7 @@ internal sealed class ChainShape
     public bool OwnFrame => !PerSite && TerminalForms.OwnFrame(Plan.Terminal.Kind);
 
     public IEnumerable<string> DistinctElementTexts =>
-        Enumerable.Range(0, TerminalIndex + 1).Select(ElementText).DistinctBy(TypeText.RunTimeType);
+        Enumerable.Range(1, TerminalIndex).Select(ElementText).DistinctBy(TypeText.RunTimeType);
 
     public string Method(int stage) => OperatorName(stage) + stage;
 
