@@ -49,6 +49,18 @@ public sealed class ShardRunTests : IDisposable
             ShardApart.Owns);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(7)]
+    public void TheFirstOfSeveralShardsTakesTheCasesThatRunApartAndNothingElse(int count)
+    {
+        var listing = OwnListing.Cases;
+
+        var first = new ShardSpec(0, count).Select(listing);
+
+        Assert.Equal(listing.Where(ShardApart.Owns), first);
+    }
+
     [Fact]
     public void AnIdTheRunnerDoesNotKnowRunsNothingAndStillExitsZeroSoTheTotalsMustBeChecked()
     {
