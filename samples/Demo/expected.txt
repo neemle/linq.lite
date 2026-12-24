@@ -681,3 +681,9 @@ empty-prepend-tolist: [8] count 1 capacity 1
 list-empty-prepend-count: 1
 list-empty-append-tolist: [8] count 1 capacity 1
 reference-append-tolist: 6
+subclass-list-append-count: 12
+subclass-list-append-sum: 52
+subclass-list-append-tolist: [3,1,4,1,5,9,2,6,5,3,5,8] count 12 capacity 12
+subclass-list-prepend-count: 12
+subclass-list-prepend-sum: 52
+subclass-list-prepend-tolist: [8,3,1,4,1,5,9,2,6,5,3,5] count 12 capacity 12

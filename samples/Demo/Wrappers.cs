@@ -27,6 +27,19 @@ static class Wrappers
         new("hundred-list-prepend-tolist", Gate.NoMore, Items: () => hundredList.Prepend(8).ToList()),
         .. Empty([], []),
         new("reference-append-tolist", Gate.NoMore, () => words.Append("z").ToList().Count),
+        .. Subclass(new Marked(data)),
+    ];
+
+    // System.Linq answers a list subclass from the link on. These rows read what the interception around its two calls
+    // costs; they are informational, because a site that is intercepted cannot run fewer instructions than it.
+    private static Scenario[] Subclass(List<int> marked) =>
+    [
+        new("subclass-list-append-count", Gate.Info, () => marked.Append(8).Count()),
+        new("subclass-list-append-sum", Gate.Info, () => marked.Append(8).Sum()),
+        new("subclass-list-append-tolist", Gate.Info, Items: () => marked.Append(8).ToList()),
+        new("subclass-list-prepend-count", Gate.Info, () => marked.Prepend(8).Count()),
+        new("subclass-list-prepend-sum", Gate.Info, () => marked.Prepend(8).Sum()),
+        new("subclass-list-prepend-tolist", Gate.Info, Items: () => marked.Prepend(8).ToList()),
     ];
 
     private static Scenario[] Empty(int[] none, List<int> noneList) =>
