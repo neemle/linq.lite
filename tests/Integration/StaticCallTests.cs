@@ -162,7 +162,7 @@ public sealed partial class StaticCallTests
             """;
 
         var result = Parity.Intercepted(Program(
-            "S.Show(G.Kept(a, " + P + "));\nS.Show(G.Mapped(new List<int>(a), " + F + "));" + generic));
+            "S.Show(G.Kept(a, " + P + "));\nS.Show(G.Mapped(new List<int>(a), " + F + "));") + generic);
 
         Assert.Equal(4, Parity.InterceptorCount(result));
     }
