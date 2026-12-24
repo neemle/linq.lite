@@ -1,12 +1,12 @@
 namespace LinqLite.Integration.Tests;
 
-// One call site whose first selector throws on its second call while System.Linq fills an array or a list of known size.
+// One call site whose first selector throws on its second call while an array or a list of known size is filled.
 internal sealed record SelectFillShape(string Terminal, bool List, string Layout, string Element)
 {
     // S Select, K Skip(1), T Take(3), D Skip(0).
     private static readonly string[] Layouts = ["S", "SS", "SK", "ST", "SKT", "KS", "TS", "SKS", "SD", "SSKT"];
 
-    // System.Linq inlines the fill of a window. Unoptimised generated code keeps that frame (LINQ-245, known limitation).
+    // System.Linq inlines the fill of a window; unoptimised generated code keeps that frame (LINQ-245, known limit).
     private bool KeepsAFrame => Layout.IndexOfAny(['K', 'T']) >= 0;
 
     public static IEnumerable<SelectFillShape> All() =>
