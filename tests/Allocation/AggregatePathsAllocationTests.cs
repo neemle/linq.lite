@@ -28,7 +28,6 @@ public sealed class AggregatePathsAllocationTests
                     + "|" + further.Bytes + "|" + ours.Frames + "|" + theirs.Kept);
             }
 
-            // Kept is the frame count with the frame of Enumerable.Aggregate, counted also when it has jumped.
             private static (long Bytes, string Text, int Frames, int Kept) Of(Func<int> go)
             {
                 var text = "answered";
@@ -100,10 +99,7 @@ public sealed class AggregatePathsAllocationTests
         Assert.True(allocating.Count == 0, string.Join(Environment.NewLine, allocating.Take(60)));
     }
 
-    // The known limitation the owner accepted on LINQ-302 (2026-12-24): in unoptimised code a throwing result selector
-    // has one frame more than in System.Linq, which jumps into it, so bytes are read against System.Linq one method
-    // further out. A trace of 5 frames costs what one of 6 costs, so the frames are bounded too: no more than
-    // System.Linq with its Aggregate frame kept.
+    // LINQ-302 limitation: unoptimised code has one frame more on a throwing result selector than System.Linq.
     private static bool KeepsAFrame(string name) => name.EndsWith("result selector throws", StringComparison.Ordinal);
 
     private static long Number(string text) => long.Parse(text, CultureInfo.InvariantCulture);

@@ -87,8 +87,7 @@ public sealed class ReleaseSingleSuccessTests
         return text.ToString();
     }
 
-    // The shared Where rejects multiples of five and the index Where multiples of seven; each earlier Select adds one
-    // to the element and each earlier index Select two. One element meets every index link with the index 0.
+    // The Where rejects multiples of five, the index Where of seven; a Select adds one, an index Select two.
     private static int Survivor(string operators) =>
         Enumerable.Range(1, 40).First(value => Enumerable.Range(0, operators.Length)
             .All(link => Passes(operators[link], value + Added(operators[..link]))));

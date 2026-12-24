@@ -1,7 +1,6 @@
 namespace LinqLite.Integration.Tests;
 
-// One library class whose rows print what a System.Linq of either build does: the reproductions of LINQ-360 and
-// LINQ-361, the wider chains of the latter and chains whose lambda count differs between the two builds.
+// One library class whose rows print what a System.Linq of either build does (LINQ-360, LINQ-361).
 internal static class StandDownPrograms
 {
     public const string Switched = "size-optimised True";

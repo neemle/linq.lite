@@ -2,20 +2,14 @@ using System.Text;
 
 namespace LinqLite.Integration.Tests;
 
-// One generic site per chain, terminal and root, in a generic method or in a generic type by turns, and a driver that
-// runs each over int and string elements, every source and with every fault at every link. A chain is written as
-// letters: Where (W), Select (S) and their index forms (X, Y). In lower case the last Select gives an int (s, y) and
-// the Where after it (w, x) reads that int.
+// One generic site per chain, terminal and root: Where (W), Select (S) and their index forms (X, Y).
 internal static class GenericIndexPrograms
 {
-    // Index Where at the root, before the first Select and held after a Select; index Select first; a Select after an
-    // index link and a Where; two index Wheres; chains of more than three links.
     private static readonly string[] Chains =
         ["X", "XX", "XW", "XWS", "XWXW", "SX", "SXW", "SXWS", "SXWSX", "WY", "Y", "YW", "YWS", "XY", "XWY"];
 
     private static readonly string[] IntChains = ["y", "yw", "yx", "Xy", "SXWs", "XWsx"];
 
-    // A terminal and the slots of the delegates it takes.
     private static readonly (string Call, string Slots)[] Terminals =
     [
         ("Count()", ""), ("Count(@P)", "6"), ("Any()", ""), ("Any(@P)", "6"), ("All(@P)", "6"), ("First()", ""),

@@ -3,9 +3,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// Count, Any and All with a predicate over one chain per partition state of the table: windows, select windows, where
-// over them, skip-takes over the where states and where over those. Every chain is one call site per root, so the
-// same site answers a real predicate, a null one and a real one again.
+// Count, Any and All with a predicate over one chain per partition state, compared with System.Linq.
 public sealed class PredicatePartitionTests
 {
     private static readonly (string Name, string Links)[] Chains =
@@ -32,8 +30,6 @@ public sealed class PredicatePartitionTests
     private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n"
         + "using System.Text;\n\n";
 
-    // Every lambda throws once the terminal predicate has given the deciding answer, and that answer also changes the
-    // list, so that one more read of it is seen: by the trace of its Count and indexer, or by its version check.
     private const string Runtime = """
         static class H
         {
@@ -143,7 +139,6 @@ public sealed class PredicatePartitionTests
 
         """;
 
-    // The decision falls on the first delivered element, on the second, or never. Count has no deciding element.
     [Theory]
     [InlineData("Count", "0")]
     [InlineData("Any", "1, 2, 0")]
@@ -207,7 +202,6 @@ public sealed class PredicatePartitionTests
         from chain in Chains.Index()
         select (chain.Index + (overList ? Chains.Length : 0), overList ? "List" : "Array", chain.Item.Name);
 
-    // Every link and every terminal of every site is intercepted: a refused chain would compare System.Linq to itself.
     private static HarnessResult Intercepted(string terminal, string run)
     {
         var text = new StringBuilder(Header).Append(run).Append('\n').Append(Runtime);

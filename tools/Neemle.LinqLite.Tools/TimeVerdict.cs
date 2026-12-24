@@ -12,9 +12,7 @@ internal enum TimeOutcome
     Faster,
 }
 
-// The decision rule. A round is above the margin when the other side takes more than the off side of the same round
-// by over a tenth of it and over one nanosecond, below it in the mirror case. Twelve rounds screen every scenario;
-// a scenario above in ten of them is measured up to twenty six times and is slower when at most two rounds are not.
+// Slower: over a tenth and 1 ns above off in 10 of 12 rounds, confirmed over up to 26 rounds.
 internal static class TimeVerdict
 {
     public const int ScreenRounds = 12;
@@ -64,7 +62,6 @@ internal static class TimeVerdict
         return confirmed ? TimeOutcome.Slower : TimeOutcome.NotSeparated;
     }
 
-    // Whether further rounds can still confirm the scenario as slower.
     public static bool Open(IReadOnlyList<double> off, IReadOnlyList<double> other)
     {
         var all = Positions(off, other);

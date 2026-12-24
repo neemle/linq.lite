@@ -4,9 +4,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// The seeded Aggregate forms over an accumulator of a type parameter behind a Select (LINQ-354) answer as System.Linq
-// does: result and identity, exception type and ParamName, the lambdas called and their order, over arrays and lists,
-// with one carrier and with several, empty, changed by a lambda, after a throw and nested in their own lambda.
+// Seeded Aggregate over an accumulator of a type parameter behind a Select answers as System.Linq (LINQ-354).
 public sealed class SteppedAggregateTests
 {
     private static readonly string[] Layouts = ["S", "WS", "SW", "SS", "SWS", "SWWW", "WWWWS", "WSWSW"];
@@ -135,7 +133,6 @@ public sealed class SteppedAggregateTests
             + chain + ".Aggregate(" + passed + ");\n";
     }
 
-    // A list changed by a lambda throws, at the last element too; an array changed by a lambda is read as it is then.
     private static string Calls(string name, (string Type, string Ints, string Strings) root, bool selects)
     {
         var list = root.Type.StartsWith("List", StringComparison.Ordinal);

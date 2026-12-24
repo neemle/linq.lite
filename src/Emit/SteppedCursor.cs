@@ -6,8 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Where a stepped walk of the root stands, one row per walk of the state: the fields the level-1 carrier holds for it,
-// their clearing, and the loop that goes on from them.
+// Where a stepped walk of the root stands: the fields of the level-1 carrier, their clearing and the loop.
 internal sealed record SteppedCursor(
     Func<TypeBuilder<FileBuilder>, ChainShape, TypeBuilder<FileBuilder>> Fields,
     Func<CsExpression, CsStatement[]> Cleared,
@@ -45,7 +44,6 @@ internal sealed record SteppedCursor(
         ];
     }
 
-    // The enumerator is a mutable struct: it stays in its field, and it is taken at the first step only.
     private static TypeBuilder<FileBuilder> Enumerated(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
         var list = Cs.Generic("global::System.Collections.Generic.List", shape.Element(0));

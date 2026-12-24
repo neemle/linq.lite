@@ -160,7 +160,6 @@ public sealed class FrameworkNameTests
             ? Emitter.Emit([plan]).Render()
             : Emitter.Emit([plan, plan]).Render();
 
-    // Arrays of tuples, which are created under the written type: two to seven elements, and eight for the rest.
     private static IEnumerable<string> TupleDocuments() =>
         from length in Enumerable.Range(2, 7)
         from chain in new[] { "", "K", "W" }

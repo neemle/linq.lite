@@ -9,10 +9,9 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// The names that generated code does not write and the compiler still looks up to compile it.
+// Names generated code does not write and the compiler still looks up: a taken one keeps System.Linq.
 public sealed class CompilerNameTests
 {
-    // The supported source kinds with the terminals that buffer, throw and walk; its code needs no nullable mark.
     private const string Program = """
         #nullable disable
         #pragma warning disable
@@ -44,7 +43,6 @@ public sealed class CompilerNameTests
 
         """;
 
-    // Each name, and whether a library's type of it leaves the chains intercepted.
     public static TheoryData<string, bool> Names()
     {
         TheoryData<string, bool> names = new();
@@ -77,9 +75,6 @@ public sealed class CompilerNameTests
         Assert.Empty(Harness.Build(Program, generatorsOn: true, library));
     }
 
-    // The compiler's own table of the types it looks up, each taken at once by a type of the consumer's that has no
-    // member. A type that the generated code needs and the guard does not know shows as an error that the generator
-    // alone brings.
     [Fact]
     public void NoOtherTypeTheCompilerLooksUpByNameIsNeededForTheGeneratedCode()
     {
@@ -94,7 +89,6 @@ public sealed class CompilerNameTests
         ImmutableArray<Diagnostic> own;
         while ((own = Harness.Build(Hostile(names), generatorsOn: false)).Length > 0)
         {
-            // What the consumer's own code needs is its own to leave free.
             var messages = Messages(own);
             var kept = names.Where(name => !Mentions(messages, name)).ToList();
             Assert.True(kept.Count < names.Count, messages);
@@ -139,7 +133,6 @@ public sealed class CompilerNameTests
         string.Join("\n", errors.Select(error => error.Id + " " + error.GetMessage(CultureInfo.InvariantCulture))
             .Distinct());
 
-    // A message writes a type after a quote or after its namespace.
     private static bool Mentions(string messages, string name)
     {
         var simple = name.Split('`')[0].Split('.')[^1];

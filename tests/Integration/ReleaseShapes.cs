@@ -21,7 +21,6 @@ internal static class ReleaseShapes
 
     public static bool HoldsAnIndex(string operators) => operators.Contains('X') || operators.Contains('Y');
 
-    // Every sequence of Where (W), Select (S) and their index forms (X, Y) that holds an index form.
     private static IEnumerable<string> Indexed() =>
         from length in Enumerable.Range(1, LongestChain)
         from number in Enumerable.Range(0, 1 << (2 * length))
@@ -31,7 +30,6 @@ internal static class ReleaseShapes
 
     public static bool Maps(string operators) => operators.Contains('S') || operators.Contains('Y');
 
-    // At a generic site an index Select behind a Select stays on System.Linq (LINQ-405).
     private static bool RefusedInGenericCode(string operators) =>
         Enumerable.Range(0, operators.Length).Any(link => operators[link] == 'Y' && Maps(operators[..link]));
 

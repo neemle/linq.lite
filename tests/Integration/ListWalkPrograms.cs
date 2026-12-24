@@ -158,7 +158,6 @@ internal static class ListWalkPrograms
         "SWK", "SWT", "SWSK", "SWST", "KWK", "KWT", "KWSK", "KWST", "SKWK", "SKWT", "WKWK", "WKWT",
         "SZWK", "SZWT", "SNWSK", "WZWK", "WKWZ", "WTWKW",
 
-        // A Select over a skip-take walks the list as the skip-take enumerates, never as it counts.
         "WKS", "WTS", "WSKS", "WKSK", "WKST", "WKSZ", "WZSK", "WKSW", "WKSWK", "WKSWS", "SWKS", "KWKS", "SZWKS",
     ];
 
@@ -166,7 +165,6 @@ internal static class ListWalkPrograms
     // the list there as a lambda does. Only the terminals with a unit are intercepted, never at a generic call site.
     private static readonly string[] Wrappers = ["A", "P"];
 
-    // Where((x, i)) (X) and a Select behind it walk the list through an enumerator. Never at a generic call site.
     private static readonly string[] Indexes = ["X", "XS"];
 
     private static readonly Dictionary<char, string> Counts = new()

@@ -7,8 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Neemle.LinqLite.Tools;
 
-// The classes of the upstream files against the rows of the Reference class table: each class has a row and each row
-// has a class. The parts of a partial class count once; the containing class Enumerable needs no row.
+// The classes of the upstream files against the rows of the Reference class table, both ways.
 internal sealed class UnitsClassesCommand : ICommand
 {
     private const string Command = "units-classes";
@@ -43,7 +42,6 @@ internal sealed class UnitsClassesCommand : ICommand
         return missing.Concat(extra);
     }
 
-    // Each declared class name with the branches that declare it.
     private static ILookup<string, string> Declared(IReadOnlyList<(string Branch, string Path, string Text)> sources)
     {
         var found = sources.SelectMany(Classes).Distinct().ToList();

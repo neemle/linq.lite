@@ -88,7 +88,6 @@ internal static class TerminalBuilder
             ? method
             : method.Generic(ChainShape.SiteTag)
                 .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
-        // A stepped method holds the loop: no hint on it, so that it keeps tiering.
         method = shape.PerSite && !shape.Stepped ? method.Attribute(SiteBuilder.Inlined()) : method;
         return method.Body([.. Interception(shape, TakesCarrier(shape))]).End();
     }
@@ -170,7 +169,6 @@ internal static class TerminalBuilder
             : Instance(type, shape, body);
     }
 
-    // A window's First and FirstOrDefault read one element by index, under an emission that walks elsewhere.
     private static bool Walks(ChainShape shape) =>
         shape.Plan.Root != RootKind.List
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
@@ -189,7 +187,6 @@ internal static class TerminalBuilder
             .Body([.. Statements(shape, Cs.Id(Link), Cs.Id(ChainShape.SlotName))]).End();
     }
 
-    // NativeAOT reads the test as false and runs the statements that follow it: the extra call costs there.
     private static CsStatement UnderJit(ChainShape shape)
     {
         CsExpression[] passed =
@@ -266,7 +263,6 @@ internal static class TerminalBuilder
         : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, Body)
         : Body(shape);
 
-    // The stages' delegates as locals, read from the carriers that hold them; the last carrier is the local "chain".
     public static IEnumerable<CsStatement> Loaded(ChainShape shape)
     {
         foreach (var stage in shape.LoadedStages)

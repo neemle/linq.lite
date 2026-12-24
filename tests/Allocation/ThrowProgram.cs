@@ -3,12 +3,7 @@ using System.Text;
 
 namespace LinqLite.Integration.Tests;
 
-// The consumer program of ThrowComparison. It is built once and, run with no argument, starts processes of itself for
-// every row. In the first the generated chain throws first and then both throw at every catch depth, System.Linq being
-// read before and after the chain; where those two readings of a depth differ, the runtime has recompiled System.Linq,
-// and the row runs again. In the others System.Linq throws first, so both first throws are of a fresh process.
-// A first throw is read as the least of fresh processes, as FreshRuns reads a counted row: a table of the runtime that
-// grows lands on some processes only. A generated chain that costs more does so in every one of them.
+// The consumer program of ThrowComparison: each row in fresh processes, at every catch depth.
 internal static class ThrowProgram
 {
     public const int Depths = 33;
@@ -35,7 +30,6 @@ internal static class ThrowProgram
             public override string ToString() => Bytes + "|" + Frames + "|" + Outcome;
         }
 
-        // Further is how many frames further out than the chain System.Linq is caught, for a row with a known limit.
         sealed record Probe(Action Generated, Action Linq, int Further = 0);
 
         static class Calls

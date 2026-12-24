@@ -2,8 +2,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// One call site and one way an exception leaves it, as a row of ThrowComparison: the direct sites, and the generic
-// sites behind a Select whose terminal is stepped. A generic site is generic in its element.
+// One call site and one way an exception leaves it: direct sites, and generic sites with a stepped terminal.
 internal sealed record DirectSiteShape(
     TerminalKind Kind,
     DirectSiteOutcome Outcome,
@@ -21,10 +20,6 @@ internal sealed record DirectSiteShape(
         return new ThrowRow(name, Layout.Length + 1, Methods() + Make(unoptimised && KeepsAFrame ? 1 : 0));
     }
 
-    // The known limitation the owner accepted on LINQ-302 (2026-12-24): System.Linq ends its Aggregate by jumping into
-    // the result selector (from the first call over reference types, which it ships precompiled), unoptimised code
-    // cannot, so such a throw is read against System.Linq caught one frame further out. Every other row, and these
-    // with tiered compilation off, is held to the call itself.
     private bool KeepsAFrame => Outcome.Throws == DirectSiteOutcome.Selector && Element != "int";
 
     private bool Fits => (!Outcome.NoneKept || Layout.Contains('W'))
@@ -48,8 +43,6 @@ internal sealed record DirectSiteShape(
         where shape.Fits
         select shape;
 
-    // Behind a Select the accumulator of a seeded form names the element's type parameter; a Skip makes a window,
-    // which has no stepped form.
     private static bool Stepped(TerminalKind kind, string layout) =>
         FormSignatures.Of(TerminalForms.Argument(kind)).TypeParameters.Count > 0 && !layout.Contains('K');
 
@@ -113,7 +106,6 @@ internal sealed record DirectSiteShape(
 
     private string Make(int further)
     {
-        // A Skip of one leaves the three elements the throwing calls are counted over.
         var items = Element == "int" ? "1, 2, 3" : "\"a\", \"b\", \"c\"";
         if (Layout.Contains('K'))
         {

@@ -2,8 +2,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// A Select over a skip-take, and every link behind it: results, exceptions and each lambda call, traced and compared
-// with System.Linq.
+// A Select over a skip-take and every link behind it, traced and compared with System.Linq.
 public sealed class IteratorSelectTests
 {
     private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n"
@@ -58,8 +57,6 @@ public sealed class IteratorSelectTests
         }
         """;
 
-    // Two Skips around a Select, each dropped or kept at run time, over the four where states: the trace of g shows
-    // whether the second Skip landed below the Select or above it.
     private const string Skips = Header + """
         int[] array = { 1, 2, 3, 4 };
         List<int> list = new(array);
@@ -128,7 +125,6 @@ public sealed class IteratorSelectTests
 
         """ + Runner;
 
-    // Every terminal over the state, and the Where states and the skip-takes it opens.
     private const string Terminals = Header + """
         int[] array = { 1, 2, 3, 4, 5 };
         List<int> list = new(array);
@@ -179,7 +175,6 @@ public sealed class IteratorSelectTests
 
         """ + Runner;
 
-    // The selector after the counters throws past the limit, and every link that empties the chain calls nothing.
     private const string Limit = Header + """
         int[] array = { 1, 2, 3, 4, 5, 6 };
         List<int> list = new(array);

@@ -180,7 +180,6 @@ public sealed class EmissionRowsTests
     private static ChainPlan Break(ChainPlan plan, EmissionRequirement flag) => flag switch
     {
         _ when NeedsArguments(flag) => plan with { Terminal = plan.Terminal with { Arguments = [] } },
-        // Only a window behind a Select asks for a closed accumulator: a Skip before the chain makes one.
         EmissionRequirement.ClosedOverWindow => plan with
         {
             Stages = [Skipped(plan), .. plan.Stages],

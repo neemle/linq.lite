@@ -82,7 +82,6 @@ internal sealed class ChainShape
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
-    // The stages up to the last filter or index link run for every element; the maps after it make one selector.
     public int Cut => Array.FindLastIndex(
         Plan.Stages.ToArray(),
         stage => OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator)) + 1;
@@ -114,7 +113,6 @@ internal sealed class ChainShape
 
     public bool ThroughInterface { get; init; }
 
-    // The terminal stays in the interceptor and the last carrier hands it one element at a time (SteppedForm).
     public bool Stepped { get; init; }
 
     public Terminal? Declared { get; init; }

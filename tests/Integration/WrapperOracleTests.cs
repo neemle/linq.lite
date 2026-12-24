@@ -104,7 +104,6 @@ public sealed class WrapperOracleTests
     private static string Table(string root, int appending) =>
         "AppendPrepend1(appending=" + appending + ")[" + root + "Root]";
 
-    // The row of the table for one Concat with ToList.
     private static string Joined(string root, string operand) => root + "Root." + operand + "Operand.Concat";
 
     [Fact]

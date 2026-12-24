@@ -151,8 +151,6 @@ public sealed class OracleBreadthTests
         Assert.All(chains.Where(chain => !held.Contains(chain)), chain => Assert.Contains(chain, shapes));
     }
 
-    // The report names an index overload as its method, so a refusal line cannot say which form it refused: what
-    // Where and Select alone are refused for is read from the sites of the chains that hold no index form.
     private static List<Site> RefusedWithoutAnIndex() =>
     [
         .. OracleSet.Default.Chains().Select(chain => chain.Shape).DistinctBy(shape => shape.Key)

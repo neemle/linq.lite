@@ -6,11 +6,9 @@ using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
-// Measures the run time of every demo scenario, generator on against off, on the machine it runs on, and reports.
-// It exits 0 whatever it finds; only a run that cannot measure fails.
+// Run time of every demo scenario, generator on against off, reported only: it fails when it cannot measure.
 internal sealed class TimeCompareCommand(ToolContext? context = null) : ICommand
 {
-    // Untiered, and without the precompiled framework code, so System.Linq is compiled as the generated code is.
     private static readonly Dictionary<string, string> Jit = new()
     {
         ["DOTNET_TieredCompilation"] = "0",

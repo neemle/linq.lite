@@ -1,5 +1,4 @@
-// One Concat of a bare array or list with a second one: each answer per root combination, a hundred elements, the
-// empty operands and a reference element.
+// Concat of a bare array or list with a second one, per root combination, with empty and reference operands.
 static class Concats
 {
     public static Scenario[] All(
@@ -44,7 +43,6 @@ static class Concats
         new("list-empty-concat-tolist", Gate.NoMore, Items: () => noneList.Concat(tail).ToList(), Capacity: false),
     ];
 
-    // System.Linq answers a list subclass from the link on, as for Append: informational rows.
     private static Scenario[] Subclass(int[] data, int[] tail, List<int> marked) =>
     [
         new("subclass-list-concat-count", Gate.Info, () => marked.Concat(tail).Count()),

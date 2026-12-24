@@ -6,7 +6,7 @@ namespace Neemle.LinqLite.Tools;
 
 internal static class TimeRounds
 {
-    // Every order of the three sides, so each side comes first, last and after each other side equally often.
+    // Every order of the three sides, reshuffled each round in new processes, the same in every run.
     private static readonly int[][] Orders =
         [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
@@ -32,7 +32,6 @@ internal static class TimeRounds
         return Orders[(scenario + round) % Orders.Length];
     }
 
-    // Another order each round, the same in every run.
     public static IReadOnlyList<TimeSamples> Shuffle(IReadOnlyList<TimeSamples> samples, int round)
     {
         var shuffled = samples.ToArray();
@@ -45,7 +44,6 @@ internal static class TimeRounds
         return TimeVerdict.Open(samples.Off, samples.On) || TimeVerdict.Open(samples.Off, samples.Control);
     }
 
-    // New processes each round, so the layout of one process does not stand for the binary.
     private static void Round(IReadOnlyList<TimeSamples> samples, InstrBinary off, InstrBinary on, int round)
     {
         using var first = TimeWorker.Start(off);

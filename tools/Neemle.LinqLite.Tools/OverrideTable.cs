@@ -13,7 +13,6 @@ internal static class OverrideTable
 {
     private const string Header = "| Reference class |";
 
-    // The cells of the header line, then those of each class row; a class has at most one row.
     public static string[][] Rows(string document)
     {
         var table = File.ReadLines(document)

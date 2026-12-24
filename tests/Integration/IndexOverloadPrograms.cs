@@ -2,9 +2,7 @@ using System.Text;
 
 namespace LinqLite.Integration.Tests;
 
-// One method per chain, terminal and root, each an intercepted site, and a driver that runs every method over every
-// source and with every fault at every link. A chain is written as letters: Where (W), Select (S), their index forms
-// (X, Y), Skip(1) (K) and Take(3) (T).
+// One site per chain, terminal and root: Where (W), Select (S), index forms (X, Y), Skip (K), Take (T).
 internal static class IndexOverloadPrograms
 {
     public static readonly string[] Chains =
@@ -13,7 +11,6 @@ internal static class IndexOverloadPrograms
             "WYS", "YSW", "XSY",
         ];
 
-    // A terminal and the slots of the delegates it takes.
     private static readonly (string Call, string Slots)[] Terminals =
     [
         ("Count()", ""), ("Sum()", ""), ("ToList()", ""), ("Count(@P)", "6"), ("Any(@P)", "6"), ("All(@P)", "6"),

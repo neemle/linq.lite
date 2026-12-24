@@ -36,7 +36,6 @@ public static class Harness
     public static GeneratedRun Generate(IReadOnlyList<string> sources, string root = "") =>
         Generate(Compile(sources, ParseOptions(Properties(null)), root));
 
-    // A tree the caller already holds, or has moved to another path, is not parsed again.
     public static GeneratedRun Generate(SyntaxTree tree) => Generate(Compile([tree]));
 
     public static SyntaxTree Parse(string source) =>

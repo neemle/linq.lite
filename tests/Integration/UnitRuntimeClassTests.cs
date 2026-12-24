@@ -107,7 +107,6 @@ public sealed class UnitRuntimeClassTests
             }
         }
 
-        // The opaque state has no class of the reference: what an index overload builds is a compiler iterator.
         private static bool Named(UnitState state, IEnumerable<int> built) =>
             state.Kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence
                 ? Class(built).StartsWith('<')

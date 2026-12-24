@@ -2,8 +2,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// Count after Append or Prepend over a List<T> subclass asks the subclass's ICollection<T>.Count and nothing else, as
-// System.Linq does, in every consumer setting that could tell the two apart.
+// Count over a List<T> subclass asks its ICollection<T>.Count and nothing else, as System.Linq does.
 public sealed class WrapperForeignCountTests
 {
     private const string Program = """
@@ -51,7 +50,6 @@ public sealed class WrapperForeignCountTests
             }
         }
 
-        // Concrete sites: a chain over an open element type stays System.Linq's.
         static class Sites
         {
             public static int Append(List<int> source, int item) => source.Append(item).Count();
@@ -75,7 +73,6 @@ public sealed class WrapperForeignCountTests
             public static int Prepend(List<object> source, object item) => source.Prepend(item).Count();
         }
 
-        // What the next ICollection<T>.Count does: an answer, or null to throw.
         static class Script
         {
             public static int? Answer;
@@ -96,7 +93,6 @@ public sealed class WrapperForeignCountTests
         {
         }
 
-        // Every member System.Linq could read writes its call.
         sealed class Own<TValue> : List<TValue>, ICollection<TValue>, IEnumerable<TValue>, ICollection
         {
             public new int Count

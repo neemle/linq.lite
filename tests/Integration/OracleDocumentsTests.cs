@@ -7,8 +7,7 @@ namespace LinqLite.Integration.Tests;
 [SharedFixture("OracleDocuments")]
 public sealed class OracleDocumentsTests
 {
-    // The whole program is parsed once and the same tree is moved to the second path. Only the documents are held:
-    // the first compilation and its tree can be collected before the second generation runs.
+    // The program is parsed once and moved to the second path; the first compilation can then be collected.
     private static readonly Lazy<((ImmutableArray<string> Names, ImmutableArray<string> Sources) Documents,
         SyntaxTree Moved)> First = new(() =>
         {

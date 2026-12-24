@@ -63,7 +63,6 @@ internal static class FusedLoop
             : SkipTakeLoop.Over(shape, left, body));
     }
 
-    // An index link counts the elements that reach it, checked, as the reference's iterator of that link does.
     private static CsExpression Called(ChainShape shape, int stage, string current, List<CsStatement> body)
     {
         var lambda = Cs.Id(shape.Local(stage));

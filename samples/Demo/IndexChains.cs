@@ -1,4 +1,4 @@
-// The index overloads of Where and Select: each indexed link counts the elements that reach it.
+// The index overloads of Where and Select, and a Select after an index link.
 static class IndexChains
 {
     public static Scenario[] All(
@@ -26,7 +26,6 @@ static class IndexChains
         .. SelectAfter(data, list, noneList),
     ];
 
-    // Select after an index link, one row for each answer form and for each link that can follow it.
     private static Scenario[] SelectAfter(int[] data, List<int> list, List<int> noneList) =>
     [
         new("indexed-select-then-select-count", Gate.Zero, () => data.Select((x, i) => x + i).Select(x => x * 2)

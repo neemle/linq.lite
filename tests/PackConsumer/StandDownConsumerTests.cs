@@ -52,7 +52,6 @@ public sealed class StandDownConsumerTests(Candidate candidate)
             compact.Output[StandDownPrograms.Switched.Length..]);
     }
 
-    // The props do not reach the application, so the library's generated code follows its host's setting.
     [Fact]
     public void ALibraryWithAPrivateReferenceStandsDownUnderACompactHost()
     {

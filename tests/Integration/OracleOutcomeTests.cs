@@ -82,7 +82,6 @@ public sealed class OracleOutcomeTests
             parts[0], parts[^1], outer[^1], operators, segments, calls, id, inner, swept, counted, outer[0]);
     }
 
-    // An index form is named by its method here: it takes the same argument under the same parameter name.
     private static string[] Delegating(IEnumerable<string> parts) =>
     [
         .. parts.Select(part => part.Replace("Indexed", string.Empty, StringComparison.Ordinal))
@@ -97,7 +96,6 @@ public sealed class OracleOutcomeTests
 
     private static string Expected(Row row, string name) => name switch
     {
-        // Concat names its receiver first; a link before it raises before the Concat call is reached.
         "nullSource" => row.First.StartsWith("Concat", StringComparison.Ordinal)
             ? "!System.ArgumentNullException(first)"
             : "!System.ArgumentNullException(source)",
@@ -125,7 +123,6 @@ public sealed class OracleOutcomeTests
         var rows = Rows().Where(row => Expected(row, row.Entry).Length > 0).ToList();
 
         Assert.NotEmpty(rows);
-        // A run with a null operand raises at the Concat call, which may come before the link the entry nulls.
         Assert.All(rows, row => Assert.All(
             row.Segments.Where(segment => !(Concatenates(row) && segment == NullSecond)),
             segment => Assert.Equal(Expected(row, row.Entry), segment)));
@@ -168,7 +165,6 @@ public sealed class OracleOutcomeTests
     [Fact]
     public void AThrowRowThrowsWhereTheArmedValueReachesTheFirstLambdaAndNeverInAShapeWithoutThatOperator()
     {
-        // Which value reaches a later lambda is worked out below for plain lambdas, not for those that add an index.
         var rows = Rows().Where(row => row.Entry is "throwPredicate" or "throwSelector" && !Indexed(row)).ToList();
 
         foreach (var row in rows)

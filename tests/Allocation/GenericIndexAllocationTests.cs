@@ -3,8 +3,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// Generic sites with an index form: an index Where held behind a Select, and an index Select as the first Select.
-// Each row runs in a process of its own, with types of its own for each side.
+// Generic sites with an index form, each row in its own process: first, steady and throwing calls.
 public sealed class GenericIndexAllocationTests
 {
     private const string GeneratedFirst = "generated-first";
@@ -73,7 +72,6 @@ public sealed class GenericIndexAllocationTests
         .Select(parts => parts.Skip(1).Select(text => long.Parse(text, CultureInfo.InvariantCulture)).ToArray())
         .Aggregate((least, run) => [.. least.Zip(run, Math.Min)]);
 
-    // A row is: first call, steady call and throwing call, each as generated and System.Linq.
     private static IEnumerable<string> Over(string generatedFirst, Dictionary<string, long[]> least)
     {
         var shape = generatedFirst[..^GeneratedFirst.Length];
@@ -145,7 +143,6 @@ public sealed class GenericIndexAllocationTests
     private static string Parameters(bool list) => "<T>(" + (list ? "List<T>" : "T[]")
         + " items, Func<T, T> f, Func<T, bool> p, Func<T, int, bool> x, Func<T, int, T> y)";
 
-    // The delegates of one side, made before the call that is measured; the index lambda throws when asked to.
     private static string Side(string name, string method, bool list, string type)
     {
         var items = list ? "new List<" + type + ">(new " + type + "[3])" : "new " + type + "[3]";

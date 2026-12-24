@@ -110,8 +110,6 @@ public static class UnitTable
         return open;
     }
 
-    // An index Select behind a Select would be reached by a generic virtual call that System.Linq does not make for
-    // the index overload (LINQ-405).
     private static int FirstOpen(List<Stage> links)
     {
         var item = links.FindIndex(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);

@@ -6,8 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Behind a Select at a generic site the carrier cannot name an accumulator of the caller's type parameters (LINQ-354).
-// Stepped, the last carrier hands the elements out one at a time and the terminal stays in the interceptor.
+// An accumulator of the caller's type parameters: the carrier hands the interceptor one element (LINQ-354).
 internal static class SteppedForm
 {
     private const string Interface = "IStepped";
@@ -35,7 +34,6 @@ internal static class SteppedForm
             .Method(Cs.Type("void"), StepClass.Release).End()
             .End().Build().Types[0];
 
-    // A carrier of several objects overrides Release already (StepClass).
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
         if (!shape.Steps)
@@ -49,8 +47,6 @@ internal static class SteppedForm
             .Body([.. Stepping(shape)]).End();
     }
 
-    // The interceptor: the null checks in signature order, then the terminal over one element at a time. Every exit
-    // leaves the carrier home: the step that finds no element releases it, anything else that leaves does it here.
     public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression source)
     {
         var type = Type(shape);
@@ -96,7 +92,6 @@ internal static class SteppedForm
         ];
     }
 
-    // The carrier side, free of the terminal: the stages in chain order until one element passes them all.
     private static IEnumerable<CsStatement> Stepping(ChainShape shape)
     {
         var chain = Cs.Id(TerminalBuilder.Chain);

@@ -2,9 +2,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// One chain (W is Where, S is Select, K is Skip) for every kind of state of the unit table that a chain reaches from a
-// root and that answers a flagged kind, and the first and the last chain of lambdas again as chains long enough to be
-// held in more than one carrier.
+// One chain (W Where, S Select, K Skip) per state of the unit table with a flagged kind, short and long.
 internal static class DirectSiteLayouts
 {
     private const int Long = 4;

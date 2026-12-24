@@ -22,7 +22,6 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     public bool Windowed => Operators.Any(Counted);
 
-    // The index sequences are many, so a batch of them is cut further by its first operator.
     public string Batch => (Generic ? "generic." : "closed.") + (OverList ? "list." : "array.") + Terminal
         + (ReleaseShapes.HoldsAnIndex(Operators) ? "." + Operators[0] : string.Empty);
 

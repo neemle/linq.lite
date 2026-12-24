@@ -35,7 +35,6 @@ internal static class UpstreamSources
         "Concat.SpeedOpt.cs",
     ];
 
-    // The arguments of a command: a document, then branch names or --from and a folder.
     public static IReadOnlyList<(string Branch, string Path, string Text)> Load(
         HttpClient http, string[] files, string[] args, TimeSpan pause)
     {

@@ -111,7 +111,6 @@ public sealed class StandDownTests
 
     private static IEnumerable<string> Rows(ConsumerResult result) => result.Output.Split('\n').Skip(1);
 
-    // Every operator and terminal the generator substitutes, at closed and at generic call sites.
     private static string Program()
     {
         var closed = ClosedHeads.SelectMany(head => IntElement.Select(end => "_ = " + head + "." + end + ";"));
@@ -164,7 +163,6 @@ public sealed class StandDownTests
     private static bool Indexed(IMethodSymbol method) => method.Parameters.Length == 2
         && method.Parameters[1].Type is INamedTypeSymbol { Name: "Func", Arity: 3 };
 
-    // The call of the first statement; its arguments are the interceptor's parameters, in their order.
     private static IMethodSymbol Target(GeneratedRun run, IMethodSymbol interceptor)
     {
         var method = (MethodDeclarationSyntax)interceptor.DeclaringSyntaxReferences.Single().GetSyntax();

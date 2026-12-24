@@ -47,7 +47,6 @@ internal sealed class TimeWorker(Process process) : IDisposable
         process.Dispose();
     }
 
-    // The workers take turns on one processor, so they meet the same core and clock.
     private static void Pin(Process process)
     {
         if (OperatingSystem.IsLinux())

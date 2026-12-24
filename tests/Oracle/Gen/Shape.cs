@@ -29,7 +29,6 @@ internal sealed record Shape(
 
     public RootKind OperandAt(int link) => Operands![Operators.Take(link).Count(op => op == OperatorKind.Concat)];
 
-    // One shape per choice of root kind for the operand of every Concat: the unit table does not tell them apart.
     public IEnumerable<Shape> OverOperands()
     {
         IEnumerable<RootKind[]> choices = [[]];

@@ -2,8 +2,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// How an exception leaves a chain: the lambda that throws or is null (a stage by its position, the terminal's as
-// below), the null source, the empty source, or a source of which no element is kept.
+// How an exception leaves a chain: a throwing or null lambda, a null source, an empty one or none kept.
 internal sealed record DirectSiteOutcome(
     string Name,
     int Throws = DirectSiteOutcome.Nothing,

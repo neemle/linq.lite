@@ -45,7 +45,6 @@ internal static class TableStates
         .. Wrappers(UnitTable.ListRoot),
     ];
 
-    // A Concat link and a terminal over the state it leads to are written once per root kind of the operand.
     public static int Cells => All.Sum(state =>
         Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null)
             .Sum(op => op == OperatorKind.Concat ? 2 : 1)

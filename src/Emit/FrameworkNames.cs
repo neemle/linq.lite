@@ -31,14 +31,10 @@ public static class FrameworkNames
         "System.ValueTuple`5", "System.ValueTuple`6", "System.ValueTuple`7", "System.ValueTuple`8",
     ];
 
-    // Framework types that the compiler alone looks up by name to compile generated code. It prefers a consumer's
-    // own source type to the framework's; a library's type does not replace the framework's.
     public static IReadOnlyList<string> Compiled { get; } =
     [
-        // An inline array is read as a span through it.
         "System.Runtime.InteropServices.MemoryMarshal",
 
-        // Marks the compiler puts on ref structs and annotated signatures.
         "System.Runtime.CompilerServices.IsByRefLikeAttribute", "System.Runtime.CompilerServices.NullableAttribute",
         "System.Runtime.CompilerServices.NullableContextAttribute",
     ];

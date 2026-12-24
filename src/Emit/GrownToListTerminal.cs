@@ -5,8 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The reference reads a compiler iterator into new List<T>(source): one Add per element, so the list grows as its
-// does. A list sized from the source would have another Capacity, and more bytes where a lambda throws early.
+// One Add per element, as new List<T>(source) over a compiler iterator grows: the same Capacity and bytes.
 internal static class GrownToListTerminal
 {
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)

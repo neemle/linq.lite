@@ -1,8 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 
-// The --time mode: each line of standard input names a scenario and is answered with "<name> <nanoseconds per call>",
-// the median of the batches of one sample. The time-compare command of the tools drives it, on CI workers only.
+// The --time mode: nanoseconds per call of a named scenario, for the time-compare command on CI workers only.
 static class Timing
 {
     private const int Batches = 5;
@@ -43,7 +42,6 @@ static class Timing
         return taken[Batches / 2];
     }
 
-    // The delegate is called from the loop itself, so the harness adds as little as it can to both sides.
     private static TimeSpan Batch(Scenario scenario, int calls, ref long sink)
     {
         var start = Stopwatch.GetTimestamp();

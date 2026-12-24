@@ -5,8 +5,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// The kinds whose body is emitted once per site answer as System.Linq does: two sites of one shape, closed and
-// generic, over arrays (one empty) and lists, with one carrier and with several, and again after a call that threw.
+// Bodies emitted once per site answer as System.Linq does, over arrays and lists and again after a throw.
 public sealed class DirectSiteBodyTests
 {
     private static readonly Dictionary<TerminalArgumentForm, (string Good, string Failing)> Arguments = new()

@@ -5,7 +5,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// One Concat of a T[] or List<T> with a second T[] or List<T>, with Count, Sum or ToList, gives what System.Linq gives.
+// One Concat of a T[] or List<T> with a second one, with Count, Sum or ToList, gives what System.Linq gives.
 public sealed class ConcatUnitTests
 {
     private const string Tools = """
@@ -75,14 +75,12 @@ public sealed class ConcatUnitTests
         T.Write(() => twice.Concat(twice).Sum() + " " + twiceList.Concat(twiceList).Sum());
         T.Write(() => T.Show(twice.Concat(twice).ToList()) + T.Show(twiceList.Concat(twiceList).ToList()));
 
-        // The operand expression runs at the Concat call; both sequences are read by the terminal.
         var grown = new List<int> { 1 };
         T.Write(() => T.Show(grown.Concat(T.Grown(grown, 2)).ToList()));
         T.Write(() => grown.Concat(T.Grown(grown, 3)).Count());
         T.Write(() => grown.Concat(T.Itself(grown, 4)).Sum());
         T.Write(() => T.Show(new[] { 7 }.Concat(T.Itself(grown, 5)).ToList()));
 
-        // A null raises at the Concat call, the receiver first, after the operand ran; the same site then works.
         int[] none = null!;
         List<int> noList = null!;
         foreach (var source in new[] { null, new[] { 1 }, null, new[] { 2 } })
@@ -132,7 +130,6 @@ public sealed class ConcatUnitTests
         var tracked = new[] { new Tracked(1) };
         T.Write(() => T.Show(tracked.Concat(tracked).ToList()) + tracked.Concat(tracked).Count());
 
-        // Arrays of a more derived element stand for both operands.
         object[] covariant = new string[] { "a", "b" };
         T.Write(() => covariant.Concat(new object[] { 1 }).Count());
         T.Write(() => T.Show(covariant.Concat(new object[] { 1 }).ToList()));
@@ -143,7 +140,6 @@ public sealed class ConcatUnitTests
         T.Write(() => unsigned.Concat(unsigned).Sum());
         T.Write(() => T.Show(unsigned.Concat(oneList).ToList()));
 
-        // The checked sum overflows where the reference's does: at an element of either operand, in their order.
         var high = new[] { int.MaxValue };
         var highList = new List<int> { int.MaxValue };
         var back = new[] { int.MaxValue, 1, -5 };
@@ -178,7 +174,6 @@ public sealed class ConcatUnitTests
         }
         """ + Tools;
 
-    // A subclass of List<T> that re-implements the members System.Linq reads through writes every call of them.
     private const string Subclass = """
         using System;
         using System.Collections;

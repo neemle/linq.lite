@@ -3,9 +3,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// Count after Append or Prepend over a List<T> subclass whose ICollection<T>.Count throws. Each operation, side and
-// catch depth is read in a process of its own: the first throw of the process, then the least of the later ones. The
-// consumer is built once per configuration.
+// Count over a List<T> subclass whose Count throws; each operation, side and catch depth in its own process.
 public sealed class WrapperForeignFirstThrowAllocationTests
 {
     private const int Depths = 33;

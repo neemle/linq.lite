@@ -77,7 +77,6 @@ internal static class OracleSweeps
             .Select(part => Enum.Parse<RootKind>(part[Concat.Length..])),
     ];
 
-    // The operands of the generator in their order: empty, one element, three, null and the source itself.
     private static IEnumerable<int> Joined(IEnumerable<int> elements, int length, int operand) => operand switch
     {
         3 => [],

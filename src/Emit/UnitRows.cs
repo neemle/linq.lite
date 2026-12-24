@@ -55,7 +55,6 @@ internal static class UnitRows
         [TerminalKind.LastOrDefault] = TerminalEmission.LastOrDefaultFromEnd,
     };
 
-    // The reference answers every terminal over a compiler iterator by plain enumeration, ToList by its constructor.
     private static readonly Dictionary<TerminalKind, TerminalEmission> Opaque = new(Fused)
     {
         [TerminalKind.ToList] = TerminalEmission.GrownToList,
@@ -249,8 +248,6 @@ internal static class UnitRows
             Cells(Fused, kind => EnumeratedWalks[kind])),
     ];
 
-    // An index overload is a compiler iterator over whatever it follows: from every flat state of a root it leads to
-    // the one opaque state of that root.
     private static Dictionary<OperatorKind, UnitKind> OverArrayRoot(UnitKind where, UnitKind select) =>
         Links(where, select, UnitKind.ArrayOpaqueSequence);
 

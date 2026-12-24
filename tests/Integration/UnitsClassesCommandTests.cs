@@ -140,7 +140,6 @@ public sealed class UnitsClassesCommandTests : IDisposable
         return Run(new Upstream("-"), WriteDocument(document), "--from", Path.Join(root, "upstream"));
     }
 
-    // Serves one class for every file, another one (or a failure) for the named file.
     private sealed class Upstream(string named, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
         protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)

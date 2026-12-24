@@ -244,8 +244,7 @@ public sealed class TerminalPredicateTests
         Assert.Equal(string.Concat(expected.Select(line => line + Environment.NewLine)), result.Output);
     }
 
-    // One chain per partition state: the steady call allocates nothing, a throwing or null terminal predicate no more
-    // than System.Linq, and the call after it nothing again.
+    // One chain per partition state: the steady call allocates nothing, a throwing one no more than System.Linq.
     [Theory]
     [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false")]
     [InlineData("-p:Configuration=Release", "-p:TieredCompilation=true")]
@@ -308,7 +307,6 @@ public sealed class TerminalPredicateTests
                 Console.WriteLine(string.Join("|", name, steady, thrown, limit, next, outcome, expected));
             }
 
-            // The measured delegates return a cached null, so only the call under them can allocate.
             private static (long Bytes, string Outcome) Of(Func<object?> go, Func<object?>? first)
             {
                 var outcome = "answered";
@@ -359,7 +357,6 @@ public sealed class TerminalPredicateTests
         return Measured.Replace("@CALLS@", calls.ToString(), StringComparison.Ordinal) + sites;
     }
 
-    // The fluent form is intercepted; the static form stays System.Linq's.
     private static string Measurement(int index, string root, string[] links, string terminal, string raising)
     {
         var calls = links.Select(link => link.Split(':')).ToList();

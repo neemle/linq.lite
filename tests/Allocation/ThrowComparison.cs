@@ -3,9 +3,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// The throws of generated chains against the same System.Linq calls of the same run, driven by rows: in the first
-// throw of a fresh process and in later ones, at every catch depth of the sweep, the chain throws the same exception
-// after the same lambda calls, allocates no more and its trace at the catch has no more frames.
+// Generated chains throw as System.Linq does: same exception and lambda calls, no more bytes and frames.
 internal static class ThrowComparison
 {
     private const string Attribute = "[InterceptsLocation(";
