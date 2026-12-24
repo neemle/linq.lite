@@ -228,7 +228,6 @@ public sealed class ToArrayEmissionTests
         .Where(answer => answer.Contains("Array.Empty", StringComparison.Ordinal));
 
     private static MethodDeclarationSyntax Terminal(string text) =>
-        Parse(text).DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Single(method => Regex.IsMatch(method.Identifier.Text, "^ToArray[0-9]+$")
-                && method.Parent is ClassDeclarationSyntax { Identifier.Text: "Interceptors" });
+        TerminalMethods(text)
+            .First(method => method.Parent is ClassDeclarationSyntax { Identifier.Text: "Interceptors" });
 }

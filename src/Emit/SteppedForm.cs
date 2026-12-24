@@ -64,8 +64,7 @@ internal static class SteppedForm
         var release = Cs.Statement(stepped.Member(StepClass.Release).Call());
         foreach (var argument in shape.CheckedArguments)
         {
-            var missing = Cs.Binary(CsOperator.Equal, Cs.Id(argument.Name), Cs.Literal(null));
-            yield return Cs.If(missing, Cs.Body(release, ArgumentChecks.Throw(argument.Name)));
+            yield return ArgumentChecks.Rejected(argument.Name, release);
         }
 
         foreach (var statement in Looped(shape, stepped, release))

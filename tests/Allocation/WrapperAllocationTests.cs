@@ -13,10 +13,11 @@ public sealed class WrapperAllocationTests
     {
         var (count, source) = WrapperAllocationPrograms.Source();
 
-        var rows = Lines(source, configuration, tiering);
+        var rows = Lines(source, count, configuration, tiering);
 
         Assert.Equal(count, rows.Length);
         AssertNone(rows.Where(row => row[3] != row[4]));
+        AssertNone(rows.Where(row => Thrown(row[0]) != row[3]));
         AssertNone(rows.Where(row => Bytes(row[1]) > Bytes(row[2])));
         AssertNone(rows.Where(row => row[0].EndsWith("answers", StringComparison.Ordinal) && Bytes(row[1]) != 0));
         AssertNone(rows.Where(row => row[0].EndsWith("exact", StringComparison.Ordinal) && row[1] != row[2]));
@@ -31,7 +32,7 @@ public sealed class WrapperAllocationTests
     {
         var (names, source) = WrapperFirstCallPrograms.Source();
 
-        var lines = Lines(source, configuration, tiering);
+        var lines = Lines(source, 0, configuration, tiering);
 
         Assert.Equal(names.Count * SegmentedRowProcesses.FreshProcesses, lines.Length);
         var least = lines.GroupBy(parts => parts[0]).ToDictionary(row => row.Key, Least);
@@ -51,12 +52,18 @@ public sealed class WrapperAllocationTests
         Assert.True(over.Count == 0, over.Count + " over: " + string.Join(Environment.NewLine, over.Take(40)));
     }
 
-    private static string[][] Lines(string source, string configuration, string tiering)
+    // The outcome the name of a row promises: a null source or delegate, a sum past int, or an answer.
+    private static string Thrown(string name) => !name.EndsWith("throws", StringComparison.Ordinal) ? "answered"
+        : name.StartsWith("Large", StringComparison.Ordinal) ? nameof(OverflowException)
+        : nameof(ArgumentNullException);
+
+    private static string[][] Lines(string source, int sites, string configuration, string tiering)
     {
         var result = AllocationConsumer.Run(source, configuration, tiering);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         Assert.NotEmpty(result.GeneratedFiles);
+        Assert.True(result.GeneratedFiles.Sum(text => text.Split("[InterceptsLocation(").Length - 1) >= sites * 2);
         TestContext.Current.TestOutputHelper?.WriteLine(result.Output);
         var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split('|'))

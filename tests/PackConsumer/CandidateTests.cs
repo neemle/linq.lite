@@ -49,6 +49,30 @@ public sealed class CandidateTests(Candidate candidate)
         Assert.Contains(Candidate.Variable, failure.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(".nupkg")]
+    [InlineData(".nupkg.sha256")]
+    public void AFileOfTheCandidateFolderThatLinksOutsideIsRefused(string linked)
+    {
+        var copy = Copy(candidate.Sha256);
+        var directory = Path.GetDirectoryName(copy)!;
+        try
+        {
+            var replaced = Path.ChangeExtension(copy, null) + linked;
+            File.Delete(replaced);
+            File.CreateSymbolicLink(replaced, Path.Join(Path.GetPathRoot(directory), "etc", "hosts"));
+
+            var failure = Assert.Throws<InvalidOperationException>(() => new Candidate(directory));
+
+            Assert.Contains(Candidate.Variable, failure.Message, StringComparison.Ordinal);
+            Assert.Contains(replaced, failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private string Copy(string recorded)
     {
         var directory = Directory.CreateTempSubdirectory("linqlite-checksum-").FullName;

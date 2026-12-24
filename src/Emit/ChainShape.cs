@@ -244,10 +244,17 @@ internal sealed class ChainShape
 
     public CsExpression RootPutSlot => _siteSlot ?? RootLevel.PutSlot;
 
-    public bool OwnFrame => !PerSite && TerminalForms.OwnFrame(Plan.Terminal.Kind);
+    public bool OwnFrame => !PerSite && (TerminalForms.OwnFrame(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole);
+
+    public bool FillsAWindow =>
+        Emission is TerminalEmission.MappedWindowToArray or TerminalEmission.MappedWindowToList;
+
+    private bool FillsAWhole => Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
+        && Cut == 0
+        && !Wraps;
 
     public IEnumerable<string> DistinctElementTexts =>
-        Enumerable.Range(0, TerminalIndex + 1).Select(ElementText).DistinctBy(TypeText.RunTimeType);
+        Enumerable.Range(1, TerminalIndex).Select(ElementText).DistinctBy(TypeText.RunTimeType);
 
     public string Method(int stage) => OperatorName(stage) + stage;
 
