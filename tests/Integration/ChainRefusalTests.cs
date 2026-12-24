@@ -19,7 +19,6 @@ public sealed class ChainRefusalTests
         { "query syntax", "Console.WriteLine((from x in a where T.P(x) select T.F(x)).Count());" },
         { "Take after a Select over an indexed Where", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0)"
             + ".Select(" + F + ").Take(1).Sum());" },
-        { "Skip after an indexed Select", "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Skip(1).Sum());" },
         { "indexed Select after Take", "Console.WriteLine(a.Take(2).Select((x, i) => T.F(x) + i).Count());" },
         { "Count on the root", "Console.WriteLine(a.Count());" },
         { "Sum on the root", "Console.WriteLine(a.Sum());" },

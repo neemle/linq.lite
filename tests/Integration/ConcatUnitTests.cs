@@ -452,8 +452,9 @@ public sealed class ConcatUnitTests
             var method = Methods(Plan(root, operand, terminal, result))
                 .Single(one => one.Identifier.Text == terminal + "1");
 
-            var checkedSum = Assert.Single(method.Body!.DescendantNodes().OfType<CheckedExpressionSyntax>());
-            Assert.Equal("checked", checkedSum.Keyword.Text);
+            var sums = method.Body!.DescendantNodes().OfType<CheckedExpressionSyntax>().ToList();
+            Assert.Equal(root == RootKind.List ? 2 : 1, sums.Count);
+            Assert.All(sums, sum => Assert.Equal("checked", sum.Keyword.Text));
         }
     }
 

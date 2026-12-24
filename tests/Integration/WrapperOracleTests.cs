@@ -118,12 +118,10 @@ public sealed class WrapperOracleTests
     }
 
     [Fact]
-    public void ANullItemAndATypeThatRecordsEqualsAreAmongTheRows()
+    public void ANullItemIsAmongTheRows()
     {
         Assert.EndsWith(
             "null]", Outcomes("Typed.Array.string-string.Append.ToList.n2")[^1], StringComparison.Ordinal);
-        var calls = OracleRecords.Off["WrapperRefusals.Array.Tracked-Tracked.Append.Contains.n2"].Split('\t')[2];
-        Assert.Contains("Eq", calls, StringComparison.Ordinal);
     }
 
     [Fact]

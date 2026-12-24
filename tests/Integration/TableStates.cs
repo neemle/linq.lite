@@ -31,6 +31,8 @@ internal static class TableStates
         .. SkipTakes(UnitTable.ListIEnumerableWhere),
         .. SkipTakes(UnitTable.ArrayIEnumerableWhereSelect),
         .. SkipTakes(UnitTable.ListIEnumerableWhereSelect),
+        .. SkipTakes(UnitTable.ArrayRoot.Next(OperatorKind.WhereIndexed)!),
+        .. SkipTakes(UnitTable.ListRoot.Next(OperatorKind.WhereIndexed)!),
         .. Taken(UnitTable.ArrayRoot.Next(OperatorKind.Skip)!),
         .. Taken(UnitTable.ListRoot.Next(OperatorKind.Skip)!),
         .. Taken(UnitTable.ArraySelect.Next(OperatorKind.Skip)!),

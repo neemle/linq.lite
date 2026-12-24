@@ -242,7 +242,7 @@ public sealed class WrapperLinkTests
         "Concat.Distinct:LinkOutsideUnitTable:Distinct|Count:RootTypeNotSupported:")]
     [InlineData(
         "Console.WriteLine(a.Append(1).ToArray().Where(x => x > 1).Count());",
-        "Append.ToArray:LinkOutsideUnitTable:ToArray|Where.Count::")]
+        "Append.ToArray::|Where.Count::")]
     public void EntriesThatChangeWithTheNewLinksAreTheseAndNothingElse(string statement, string entries)
     {
         var chains = ReportReader.Chains(Harness.Report(Program(statement)).Report);

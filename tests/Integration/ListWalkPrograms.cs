@@ -161,11 +161,12 @@ internal static class ListWalkPrograms
         "WKS", "WTS", "WSKS", "WKSK", "WKST", "WKSZ", "WZSK", "WKSW", "WKSWK", "WKSWS", "SWKS", "KWKS", "SZWKS",
     ];
 
-    // One Append (A) or Prepend (P) over the list. Its item is taken at the link, after the source is read, and changes
-    // the list there as a lambda does. Only the terminals with a unit are intercepted, never at a generic call site.
-    private static readonly string[] Wrappers = ["A", "P"];
+    // One Append (A), Prepend (P) or Concat (C) over the list. Its item is taken at the link, after the source
+    // is read, and changes the list there as a lambda does. Only the terminals with a unit are intercepted,
+    // never at a generic call site.
+    private static readonly string[] Wrappers = ["A", "P", "C"];
 
-    private static readonly string[] Indexes = ["X", "XS"];
+    private static readonly string[] Indexes = ["X", "XS", "XK", "XT"];
 
     private static readonly Dictionary<char, string> Counts = new()
     {
@@ -189,6 +190,7 @@ internal static class ListWalkPrograms
         'X' => OperatorKind.WhereIndexed,
         'A' => OperatorKind.Append,
         'P' => OperatorKind.Prepend,
+        'C' => OperatorKind.Concat,
         'K' or 'Z' or 'N' => OperatorKind.Skip,
         _ => OperatorKind.Take,
     };
@@ -239,6 +241,12 @@ internal static class ListWalkPrograms
             _ => string.Empty,
         };
 
+    private static string Wrapper(char letter, int link)
+    {
+        var item = "H.S<int, int>(" + link + ", 7)";
+        return "." + Operator(letter) + "(" + (letter == 'C' ? "new[] { " + item + " }" : item) + ")";
+    }
+
     private static string Folding(int lambda) => "(x, y) => H.F(" + lambda + ", x, y)";
 
     private static string Declaration(int index, TerminalKind kind, string chain, bool generic)
@@ -257,8 +265,7 @@ internal static class ListWalkPrograms
 
             if (Wrappers.Contains(chain))
             {
-                var wrapper = Operator(chain[link]).ToString();
-                expression.Append("." + wrapper + "(H.S<int, int>(" + link + ", 7))");
+                expression.Append(Wrapper(chain[link], link));
                 continue;
             }
 

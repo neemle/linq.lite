@@ -95,7 +95,7 @@ public sealed class CountLinkTests
         var statement = "try { Console.WriteLine(" + chain + "); }\n"
             + "catch (InvalidOperationException e) { Console.WriteLine(e.Message); }";
 
-        var result = Parity.Untouched(Program(statement));
+        var result = Parity.Intercepted(Program(statement));
 
         Assert.Equal(Lines("arg where", "count throws", "count"), result.Output);
     }

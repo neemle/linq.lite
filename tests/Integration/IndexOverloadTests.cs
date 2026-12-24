@@ -164,7 +164,8 @@ public sealed class IndexOverloadTests
         [
             OperatorKind.Skip, OperatorKind.Take, OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat,
         ];
-        Assert.All(refused, op => Assert.Null(opaque.Next(op)));
+        Assert.All(refused.Skip(2), op => Assert.Null(opaque.Next(op)));
+        Assert.All(refused.Take(2), op => Assert.NotNull(opaque.Next(op)));
         Assert.All(refused, op => Assert.Null(selected.Next(op)));
         var emissions = StatePaths.From(opaque).Keys
             .SelectMany(state => Enum.GetValues<TerminalKind>().Select(terminal => state.Answer(terminal)))

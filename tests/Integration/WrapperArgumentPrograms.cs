@@ -149,7 +149,7 @@ internal static class WrapperArgumentPrograms
 
         if (operators[0] is 'A' or 'P' or 'C')
         {
-            return operators.Length == 1 ? "ToArray" : Method(operators[1]);
+            return operators.Length == 1 ? string.Empty : Method(operators[1]);
         }
 
         return Method(operators.First(letter => letter is 'A' or 'P' or 'C'));

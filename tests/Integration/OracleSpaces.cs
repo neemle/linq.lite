@@ -71,6 +71,21 @@ internal static class OracleSpaces
                select Followed(prefix, last),
             .. SkipTaking(length),
             .. Enumerating(length),
+            .. Opaque(length),
+        ];
+    }
+
+    private static IEnumerable<OperatorKind[]> Opaque(int length)
+    {
+        OperatorKind[] indexed =
+            [.. Enumerable.Repeat(OperatorKind.Where, length - 1), OperatorKind.WhereIndexed];
+        var taken = Counted.Select(op => Followed(indexed[1..], op));
+        return
+        [
+            .. Counted.Select(op => Followed(indexed, op)),
+            .. from prefix in taken
+               from last in Delegating.Concat(Counted)
+               select Followed(prefix, last),
         ];
     }
 

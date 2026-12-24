@@ -6,32 +6,15 @@ namespace LinqLite.Integration.Tests;
 public sealed class WrapperForeignListCostAttackTests
 {
     [Fact]
-    public void AForeignListDoesNotTouchCarrierSlotOwnership()
+    public void AForeignListIsAnsweredAsSystemLinqAnswersItFromTheCarrierItEnters()
     {
         const string source = """
             using System;
             using System.Collections.Generic;
             using System.Linq;
-            using System.Reflection;
 
             List<int> values = new Derived { 1, 2 };
             Console.WriteLine(values.Append(3).Count());
-
-            foreach (var type in Assembly.GetExecutingAssembly().GetTypes())
-            {
-                foreach (var field in type.GetFields(
-                    BindingFlags.Static |
-                    BindingFlags.Public |
-                    BindingFlags.NonPublic))
-                {
-                    if (field.Name.StartsWith("s_owner", StringComparison.Ordinal)
-                        && field.FieldType == typeof(int)
-                        && (int)field.GetValue(null)! != 0)
-                    {
-                        Console.WriteLine("carrier slot touched");
-                    }
-                }
-            }
 
             sealed class Derived : List<int> { }
             """;

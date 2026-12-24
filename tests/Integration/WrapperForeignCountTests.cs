@@ -200,9 +200,8 @@ public sealed class WrapperForeignCountTests
         var released = result.Output.Split(Environment.NewLine).Where(line => line.Contains(" kept ")).ToList();
         Assert.Equal(12, released.Count);
         Assert.All(released, line => Assert.EndsWith(" kept False False", line, StringComparison.Ordinal));
-        Assert.Contains(result.GeneratedFiles, text => text.Contains("ICollection<", StringComparison.Ordinal));
-        Assert.DoesNotContain(
+        Assert.Contains(
             result.GeneratedFiles,
-            text => text.Contains("Enumerable.Count(", StringComparison.Ordinal));
+            text => text.Contains("Enumerable.Count<", StringComparison.Ordinal));
     }
 }
