@@ -102,6 +102,7 @@ public sealed class WrapperPlacesTests
         "CA,CP,AC,PC,CAA,PPC,WAC,WPPC,SAC,SAAC,CAC,WCAC",
         "AW,PW,CW,LW,AS,PS,CS,LS,AWS,CSW,CCS",
         "AWA,AWPP,CSA,CSPP,WAW,WAS,SPS,CSC,AWCC,ASAC",
+        "KAA,TAP,KSAA,SCSC,SCPC,KCSC,SCPCSC,KLSPL,TCPLSC",
     ]);
 
     [Theory]

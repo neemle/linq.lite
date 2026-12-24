@@ -60,7 +60,6 @@ internal static class WindowTerminal
         return [.. body, .. use(Cs.Id(value))];
     }
 
-    // A list is asked as the IList<T> it is to the reference, also where the root is kept as its own class.
     public static CsExpression Length(ChainShape shape) =>
         shape.Plan.Root != RootKind.List ? Cs.Id(Kept(shape)).Member("Length")
         : shape.KeepsRoot ? NodeFactory.Cast(shape.Items, Cs.Id(DeadSkip.Root)).Member("Count")
@@ -98,17 +97,16 @@ internal static class WindowTerminal
     private static IEnumerable<CsStatement> Held(ChainShape shape, TerminalExit exit) =>
         exit.Answer(Cs.Binary(CsOperator.GreaterThan, Length(shape), Cs.Id(WindowBounds.Min)));
 
-    private static IEnumerable<CsStatement> First(ChainShape shape, TerminalExit exit)
+    public static CsStatement Front(ChainShape shape, Func<CsExpression, IEnumerable<CsStatement>> answer)
     {
         var min = Cs.Id(WindowBounds.Min);
-        yield return Cs.If(
+        return Cs.If(
             Cs.Binary(CsOperator.GreaterThan, Length(shape), min),
-            Cs.Body(Mapped(shape, min, false, exit.Answer)));
-        foreach (var statement in exit.Missing)
-        {
-            yield return statement;
-        }
+            Cs.Body(Mapped(shape, min, false, answer)));
     }
+
+    private static IEnumerable<CsStatement> First(ChainShape shape, TerminalExit exit) =>
+        exit.Missing.Prepend(Front(shape, exit.Answer));
 
     private static IEnumerable<CsStatement> Last(ChainShape shape, TerminalExit exit)
     {

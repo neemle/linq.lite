@@ -6,8 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// TryGetElementAt of the reference's classes: only a single Prepend shifts the index, the other items enumerate, and a
-// Concat skips an operand by its cheap count. Every subtraction wraps, as in the reference.
+// TryGetElementAt of the reference: one Prepend shifts the index, a Concat skips by a cheap count, the rest enumerate.
 internal static class PartPlaces
 {
     private const string Left = "left";
@@ -57,7 +56,6 @@ internal static class PartPlaces
         CsExpression index,
         Func<CsExpression, IEnumerable<CsStatement>> answer)
     {
-        // The table's body counts its index down, and a raise still has to see the caller's.
         var asked = shape.Before(end, TerminalKind.ElementAt, new TerminalArgument(Named, "int"));
         return new PartTry([Cs.Block([Cs.Var(Named, index), .. PartWalk.Asked(asked, answer).Statements])]);
     }
@@ -110,7 +108,6 @@ internal static class PartPlaces
         ]);
     }
 
-    // Through MoveNext every stage runs on every element that is passed over.
     private static IEnumerable<CsStatement> Enumerated(
         ChainShape shape,
         int end,
@@ -118,7 +115,6 @@ internal static class PartPlaces
         Func<CsExpression, IEnumerable<CsStatement>> answer) =>
         PartWalk.Enumerated(shape, end, walked => ElementAtTerminal.Scan(walked, end, left, answer)).Statements;
 
-    // What a Concat does with its first source; the raise is the reference's own, for a source that shrank meanwhile.
     private static IEnumerable<CsStatement> Source(
         ChainShape shape,
         int end,
@@ -131,19 +127,19 @@ internal static class PartPlaces
         }
 
         var (counting, whole) = WrappedTerminal.Cheap(shape.Before(end, TerminalKind.Count));
-        var held = Cs.Id(Size);
+        var known = Size + end;
+        var held = Cs.Id(known);
         var inside = At(shape, end, left, answer);
-        // The window's own body declares the same names again, so what counts it closes its block first.
         CsStatement[] counted =
         [
-            Cs.Var(Size, Cs.Literal(0)),
+            Cs.Var(known, Cs.Literal(0)),
             Cs.Block([.. counting, Cs.Statement(Cs.Assign(held, whole))]),
         ];
         return
         [
             Cs.Block(
             [
-                .. shape.WalksWindow ? counted : [Cs.Var(Size, whole)],
+                .. shape.WalksWindow ? counted : [Cs.Var(known, whole)],
                 Cs.If(
                     Cs.Binary(CsOperator.LessThan, left, held),
                     Cs.Body([.. inside.Statements, .. inside.Always ? [] : new[] { Failures.Outside() }])),

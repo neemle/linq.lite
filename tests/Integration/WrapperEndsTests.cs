@@ -76,7 +76,8 @@ public sealed class WrapperEndsTests
         object?[] none = { };
         Console.WriteLine(ReferenceEquals(one.Append(b).First(), a) + " " + ReferenceEquals(one.Append(b).Last(), b));
         Console.WriteLine(ReferenceEquals(one.Prepend(b).First(), b) + " " + ReferenceEquals(one.Prepend(b).Last(), a));
-        Console.WriteLine(ReferenceEquals(one.Concat(new[] { b }).Last(), b) + " " + (none.Append(null).First() is null));
+        Console.WriteLine(ReferenceEquals(one.Concat(new[] { b }).Last(), b));
+        Console.WriteLine(none.Append(null).First() is null);
         for (var round = 0; round < 2; round++)
         {
             Row(() => none.Concat(none).First());
@@ -104,6 +105,7 @@ public sealed class WrapperEndsTests
         "CA,CP,AC,PC,CAA,APC,WAC,WPPC,SAC,SAAC,WCA,WCPP",
         "AW,PW,CW,LW,AS,PS,CS,LS,AAS,CCS,AWS,CSW,LSS",
         "AWA,AWPP,CSA,CSPP,WAW,WAS,SPS,WPPS,CSC,AWCC,ASAA,EWP",
+        "KAA,TAA,TAP,KSAA,KASAA,TCSAA,KAAS,KCAA",
     ]);
 
     [Theory]
