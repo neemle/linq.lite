@@ -375,16 +375,80 @@ public sealed class TakeRangeTests
         }
     }
 
-    [Fact]
-    public void AGenericCallSiteIsRefusedAtTheRange()
+    [Theory]
+    [InlineData("R")]
+    [InlineData("WR")]
+    [InlineData("KRT")]
+    [InlineData("RWR")]
+    public void AGenericCallSiteTakesARange(string chain)
     {
-        var plan = EmitterPlans.Build("R", TerminalKind.Count);
+        var plan = EmitterPlans.Build(chain, TerminalKind.Count);
         var generic = plan with { ElementType = "T", TypeParameters = [new TypeParameter("T")] };
 
-        var check = Emitter.Check(generic);
-
         Assert.True(Emitter.Check(plan).Accepted);
-        Assert.Equal((RefusalReason.LinkOutsideUnitTable, 0), (check.Refusal, check.FailingLink));
+        Assert.True(Emitter.Check(generic).Accepted);
+    }
+
+    [Fact]
+    public void AGenericSiteWithARangeGivesWhatSystemLinqGivesOverEachElementType()
+    {
+        const string Program = """
+            var words = new[] { "a", "bb", "c", "dddd", "ee" };
+            foreach (var range in new[] { 1..3, ^2.., 1..^1, ..^2, ^4..^1, 0..0, ^0.. })
+            {
+                T.Run("root " + range, () => G<string>.Root(words, range));
+                T.Run("root of ints " + range, () => G<int>.Root(new[] { 3, 1, 4, 1, 5 }, range));
+                T.Run("list " + range, () => G<string>.List(new List<string>(words), range, 1));
+                T.Run("filtered " + range, () => G<string>.Filtered(words, x => x.Length < 3, range));
+                T.Run("first " + range, () => G<string>.First(words, x => x.Length < 3, range));
+                T.Run("twice " + range, () => G<string>.Twice(words, x => x != "c", range));
+                T.Run("before " + range, () => G<string>.Mapped<int>(words, range, x => x.Length, 2));
+                T.Run("behind " + range, () => G<string>.Behind<int>(words, x => x.Length, range));
+                T.Run("filtered behind " + range,
+                    () => G<string>.FilteredBehind<int>(words, x => x.Length, x => x > 1, range));
+            }
+
+            static class G<T>
+            {
+                public static string Root(T[] a, Range range) => string.Join(",", a.Take(range).ToArray());
+
+                public static int List(List<T> a, Range range, int count) => a.Skip(count).Take(range).Count();
+
+                public static string Filtered(T[] a, Func<T, bool> w, Range range) =>
+                    string.Join(",", a.Where(w).Take(range).ToList());
+
+                public static T First(T[] a, Func<T, bool> w, Range range) => a.Where(w).Take(range).FirstOrDefault();
+
+                public static int Twice(T[] a, Func<T, bool> w, Range range) =>
+                    a.Where(w).Take(range).Take(range).Count();
+
+                public static string Mapped<TOut>(T[] a, Range range, Func<T, TOut> s, int count) =>
+                    string.Join(",", a.Take(range).Select(s).Skip(count).ToList());
+
+                public static string Behind<TOut>(T[] a, Func<T, TOut> s, Range range) =>
+                    string.Join(",", a.Select(s).Take(range).ToArray());
+
+                public static int FilteredBehind<TOut>(T[] a, Func<T, TOut> s, Func<TOut, bool> w, Range range) =>
+                    a.Select(s).Where(w).Take(range).Count();
+            }
+
+            """;
+
+        var result = Parity.Intercepted(Header + Program + Runtime);
+
+        Assert.Equal(26, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
+    public void AnAccumulatorOfTheCallersTypeBehindASelectAndARangeIsRefusedAtTheRange()
+    {
+        var plan = EmitterPlans.Generic("WS", TerminalKind.AggregateSeed);
+        var range = new Stage(
+            OperatorKind.TakeRange, ArgumentKind.Range, "global::System.Range", plan.Stages[^1].ResultElementType,
+            EmitterPlans.At(7));
+        var check = Emitter.Check(plan with { Stages = [.. plan.Stages, range] });
+
+        Assert.Equal((RefusalReason.LinkOutsideUnitTable, 2), (check.Refusal, check.FailingLink));
     }
 
     [Fact]

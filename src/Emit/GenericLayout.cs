@@ -54,9 +54,15 @@ internal static class GenericLayout
     public static bool ThroughInterface(ChainPlan plan) =>
         plan.TypeParameters.Length > 0 && plan.Stages.Any(stage => OperatorTraits.Maps(stage.Operator));
 
+    // A part that is pulled through MoveNext, or an accumulator of the caller's types, is stepped.
+    public static bool Steps(ChainPlan plan) => ThroughInterface(plan)
+        && (ChainParts.Of(plan).Skip(1).Any()
+            || (FormSignatures.Of(TerminalForms.Argument(plan.Terminal.Kind)).TypeParameters.Count > 0
+                && !AccumulatorTypes.AreClosed(plan)));
+
     private static string Argument(Stage stage, string input, string output) => stage.ArgumentKind switch
     {
-        ArgumentKind.Count => stage.ArgumentType,
+        ArgumentKind.Count or ArgumentKind.Range => stage.ArgumentType,
         ArgumentKind.Item => input,
         ArgumentKind.Sequence => FormSignatures.Sequence(stage.OperandRoot!.Value, input),
         _ => FormSignatures.Link(stage.Operator, input, OperatorTraits.Maps(stage.Operator) ? output : "bool"),
@@ -115,7 +121,7 @@ internal static class GenericLayout
         int[] held =
         [
             .. Enumerable.Range(first, plan.Stages.Length - first)
-                .Where(stage => plan.Stages[stage].ArgumentKind != ArgumentKind.Count),
+                .Where(stage => !PartitionGroup.Partitions(plan.Stages[stage])),
         ];
         var carriers = new List<ChainShape>();
         for (var level = held.Length; level >= 1; level--)

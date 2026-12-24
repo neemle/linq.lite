@@ -36,6 +36,10 @@ internal static class RangeRingType
 
     public static CsType Of(CsType element) => Cs.Generic(Name, element);
 
+    // Generic, so that a site of the caller's type parameters keeps one array for each element type.
+    public static CsExpression SlotOf(CsType element, int link) =>
+        NodeFactory.GenericName(Slots, [element]).Member(Slot + link);
+
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
         var links = shape.Plans.SelectMany(plan => plan.Forms)
@@ -46,10 +50,10 @@ internal static class RangeRingType
             yield break;
         }
 
-        var slots = Cs.Document(Emitter.Version).Class(Slots).Modifier("file").Static();
+        var slots = Cs.Document(Emitter.Version).Class(Slots).Modifier("file").Static().Generic("T");
         foreach (var link in links)
         {
-            slots = slots.Field(Cs.Nullable(Cs.Array(shape.Element(link))), Slot + link).Internal().Static().End();
+            slots = slots.Field(Cs.Nullable(Cs.Array(Element)), Slot + link).Internal().Static().End();
         }
 
         yield return slots.End().Build().Types[0];

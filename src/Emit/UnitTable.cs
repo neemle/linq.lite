@@ -109,8 +109,7 @@ public static class UnitTable
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
-        var open = links.FindIndex(stage => stage.ArgumentKind
-            is ArgumentKind.Item or ArgumentKind.Sequence or ArgumentKind.Range);
+        var open = links.FindIndex(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
         var state = Start(root);
         for (var index = 0; index <= open; index++)
         {
