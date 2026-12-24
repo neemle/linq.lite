@@ -2,25 +2,28 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// One call site and one way an exception leaves it: direct sites, and generic sites with a stepped terminal.
+// One call site and one way an exception leaves it: direct sites, and generic sites behind a Select.
 internal sealed record DirectSiteShape(
     TerminalKind Kind,
     DirectSiteOutcome Outcome,
     bool List,
     string Layout,
     bool Generic,
-    string Element)
+    string Element,
+    bool ClosedAccumulator = false)
 {
     private const string Boom = "throw new InvalidOperationException(\"boom\")";
 
     public ThrowRow Row(bool unoptimised)
     {
         var name = string.Join(
-            ' ', Kind, Outcome.Name, List ? "list" : "array", Layout, Generic ? "generic" : "closed", Element);
+            ' ', Kind, Outcome.Name, List ? "list" : "array", Layout, Generic ? "generic" : "closed", Element,
+            ClosedAccumulator ? "closed accumulator" : string.Empty);
         return new ThrowRow(name, Layout.Length + 1, Methods() + Make(unoptimised && KeepsAFrame ? 1 : 0));
     }
 
-    private bool KeepsAFrame => Outcome.Throws == DirectSiteOutcome.Selector && Element != "int";
+    private bool KeepsAFrame => Outcome.Throws == DirectSiteOutcome.Selector && Element != "int"
+        && !ClosedAccumulator;
 
     private bool Fits => (!Outcome.NoneKept || Layout.Contains('W'))
         && (FirstLambda >= 0 || (Outcome.Throws != 0 && Outcome.Null != 0));
@@ -43,8 +46,23 @@ internal sealed record DirectSiteShape(
         where shape.Fits
         select shape;
 
+    // Compiled with optimisation, a closed accumulator is converted after the carrier's call: the frame stays there.
+    public static IEnumerable<DirectSiteShape> BehindSelect(bool unoptimised) =>
+        from kind in Enum.GetValues<TerminalKind>().Where(TerminalForms.OwnFrame)
+        where unoptimised || !NamesItsAccumulator(kind)
+        from outcome in DirectSiteOutcome.Of(kind)
+        from list in new[] { false, true }
+        from layout in DirectSiteLayouts.BehindSelect
+        from element in DirectSiteLayouts.IsLong(layout) ? new[] { "int" } : ["int", "string"]
+        select new DirectSiteShape(kind, outcome, list, layout, true, element, NamesItsAccumulator(kind)) into shape
+        where shape.Fits
+        select shape;
+
     private static bool Stepped(TerminalKind kind, string layout) =>
-        FormSignatures.Of(TerminalForms.Argument(kind)).TypeParameters.Count > 0 && !layout.Contains('K');
+        NamesItsAccumulator(kind) && !layout.Contains('K');
+
+    private static bool NamesItsAccumulator(TerminalKind kind) =>
+        FormSignatures.Of(TerminalForms.Argument(kind)).TypeParameters.Count > 0;
 
     private IEnumerable<(string Type, string Name)> Parameters()
     {
@@ -67,13 +85,14 @@ internal sealed record DirectSiteShape(
             return [("Func<" + type + ", bool>", "q")];
         }
 
-        (string, string) seed = (type, "seed");
-        (string, string) func = ("Func<" + type + ", " + type + ", " + type + ">", "f");
+        var total = ClosedAccumulator ? "long" : type;
+        (string, string) seed = (total, "seed");
+        (string, string) func = ("Func<" + total + ", " + type + ", " + total + ">", "f");
         return Form switch
         {
             TerminalArgumentForm.Fold => [func],
             TerminalArgumentForm.SeededFold => [seed, func],
-            TerminalArgumentForm.SelectedFold => [seed, func, ("Func<" + type + ", " + type + ">", "r")],
+            TerminalArgumentForm.SelectedFold => [seed, func, ("Func<" + total + ", " + total + ">", "r")],
             _ => throw new NotSupportedException("No rows for " + Form + "."),
         };
     }
@@ -143,9 +162,9 @@ internal sealed record DirectSiteShape(
 
     private string Argument(string name) => name switch
     {
-        "seed" => Element == "int" ? "100" : "\"s\"",
+        "seed" => ClosedAccumulator || Element == "int" ? "100" : "\"s\"",
         "q" => Lambda(DirectSiteOutcome.Terminal, "x", Kind == TerminalKind.AnyPredicate ? "false" : "true", 3),
-        "f" => Lambda(DirectSiteOutcome.Terminal, "(total, x)", "x", 2),
+        "f" => Lambda(DirectSiteOutcome.Terminal, "(total, x)", ClosedAccumulator ? "total" : "x", 2),
         _ => Lambda(DirectSiteOutcome.Selector, "total", "total", 1),
     };
 

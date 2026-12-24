@@ -24,7 +24,7 @@ public sealed class WrapperForeignListCostAttackTests
                     BindingFlags.Public |
                     BindingFlags.NonPublic))
                 {
-                    if (field.Name.StartsWith("s_owner", StringComparison.Ordinal)
+                    if (field.Name.StartsWith("s_mark", StringComparison.Ordinal)
                         && field.FieldType == typeof(int)
                         && (int)field.GetValue(null)! != 0)
                     {

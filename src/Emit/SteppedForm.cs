@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// An accumulator of the caller's type parameters: the carrier hands the interceptor one element (LINQ-354).
+// The carrier hands the interceptor one element: an open accumulator, and any lambda terminal of unoptimised code.
 internal static class SteppedForm
 {
     private const string Interface = "IStepped";
@@ -15,15 +16,27 @@ internal static class SteppedForm
     private const string Stepped = "stepped";
     private const string Done = "done";
 
-    private static readonly HashSet<(bool Layered, bool Closed)> Rows = [(true, false)];
+    private static readonly HashSet<(bool Layered, bool Closed, bool Optimized)> Rows =
+        [(true, false, true), (true, false, false), (true, true, false)];
 
-    private static readonly Dictionary<TerminalEmission, Func<ChainShape, TerminalParts>> Terminals = new()
+    private static readonly Dictionary<TerminalEmission, Func<ChainShape, TerminalExit, TerminalParts>>
+        Terminals = new()
     {
+        { TerminalEmission.FusedCountPredicate, PredicateTerminal.Parts },
+        { TerminalEmission.FusedAnyPredicate, PredicateTerminal.Parts },
+        { TerminalEmission.FusedAllPredicate, PredicateTerminal.Parts },
+        { TerminalEmission.FusedAggregate, FoldTerminal.Parts },
         { TerminalEmission.FusedAggregateSeed, FoldTerminal.Parts },
         { TerminalEmission.FusedAggregateSelector, FoldTerminal.Parts },
     };
 
-    public static bool Chosen(bool layered, bool closed) => Rows.Contains((layered, closed));
+    public static bool Chosen(bool layered, ChainPlan plan) =>
+        TerminalForms.OwnFrame(plan.Terminal.Kind)
+        && Walks(plan)
+        && Rows.Contains((layered, AccumulatorTypes.AreClosed(plan), plan.Optimized));
+
+    public static bool Walks(ChainPlan plan) => plan.Stages.All(stage =>
+        stage.ArgumentKind == ArgumentKind.Delegate && !OperatorTraits.Indexed(stage.Operator));
 
     public static CsType Type(ChainShape shape) => Cs.Generic(Interface, Element(shape));
 
@@ -75,7 +88,7 @@ internal static class SteppedForm
 
     private static CsStatement[] Looped(ChainShape shape, CsExpression stepped, CsStatement release)
     {
-        var parts = Terminals[shape.Emission!.Value](shape);
+        var parts = Terminals[shape.Emission!.Value](shape, TerminalExit.Of(shape));
         var done = Cs.Id(Done);
         var more = stepped.Member(Next).Call(NodeFactory.Out(Cs.Id(Value)));
         var loop = Cs.While(more, Cs.Body(parts.Element(Value)));
@@ -87,7 +100,7 @@ internal static class SteppedForm
             Cs.Local(Cs.Type("bool"), Done, Cs.Literal(false)),
             Cs.Local(Element(shape), Value, NodeFactory.NullForgiving(NodeFactory.Default())),
             Cs.Try(Cs.Body(loop, ended), null, Cs.Body(left)),
-            parts.After,
+            .. parts.After,
         ];
     }
 

@@ -6,10 +6,10 @@ namespace LinqLite.Emit;
 internal static class ArgumentChecks
 {
     public static CsStatement Releasing(ChainShape shape, CsExpression chain, string name) =>
-        Releasing(shape, chain, name, shape.RootPutSlot);
+        Rejected(name, [.. CarrierRelease.Statements(shape, chain)]);
 
     public static CsStatement Releasing(ChainShape shape, CsExpression chain, string name, CsExpression slot) =>
-        Rejected(name, [.. CarrierRelease.Statements(shape, chain, slot)]);
+        Rejected(name, [.. CarrierRelease.Whole(shape, chain, slot)]);
 
     // Not ArgumentNullException.ThrowIfNull: its stack frames make the captured trace outgrow System.Linq's (LINQ-251).
     public static CsStatement Rejected(string name, params CsStatement[] first) =>

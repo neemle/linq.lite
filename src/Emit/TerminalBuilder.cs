@@ -86,7 +86,7 @@ internal static class TerminalBuilder
             ? method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location))
             : method.Generic(ChainShape.SiteTag)
                 .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
-        method = shape.PerSite && !shape.Stepped ? method.Attribute(SiteBuilder.Inlined()) : method;
+        method = shape.PerSite && !shape.Stepped ? method.Attribute(InterfaceCall.Compiled(shape)) : method;
         var body = Interception(shape, TakesCarrier(shape));
         type = method.Body([.. shape.PerSite ? body.Prepend(StandDown.Terminal(shape)) : body]).End();
         return shape.PerSite ? type : SizedFill.AddTo(type, shape);
@@ -213,6 +213,7 @@ internal static class TerminalBuilder
     {
         var result = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var method = type.Method(result, TerminalInterface.Method(shape)).Public();
+        method = Walks(shape) ? InterfaceCall.Forwarding(method, shape) : method;
         foreach (var argument in shape.Plan.Terminal.Arguments)
         {
             method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);

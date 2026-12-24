@@ -44,7 +44,7 @@ internal static class GenericLayout
         var first = stages.FindIndex(stage => OperatorTraits.Maps(stage.Operator));
         return first < 0
             ? WhereOnly(positional, signatures)
-            : Selected(positional, plan.Terminal, signatures, first, AccumulatorTypes.AreClosed(plan));
+            : Selected(positional, plan.Terminal, signatures, first, SteppedForm.Chosen(true, plan));
     }
 
     public static bool ThroughInterface(ChainPlan plan) =>
@@ -82,19 +82,19 @@ internal static class GenericLayout
         Terminal bound,
         List<string> signatures,
         int first,
-        bool closedAccumulator)
+        bool stepped)
     {
         ChainShape? prefix = first > 0
             ? ObjectLayout.Of(plan, new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)]))
             : null;
+        if (stepped)
+        {
+            return Carried(plan, plan.Terminal, signatures, prefix, first, true);
+        }
+
         if (FormSignatures.Of(TerminalForms.Argument(bound.Kind)).TypeParameters.Count == 0)
         {
             return Carried(plan, null, signatures, prefix, first, false);
-        }
-
-        if (SteppedForm.Chosen(true, closedAccumulator))
-        {
-            return Carried(plan, plan.Terminal, signatures, prefix, first, true);
         }
 
         var closed = plan with { Terminal = Closed(plan.Terminal, bound, signatures[^1]) };
