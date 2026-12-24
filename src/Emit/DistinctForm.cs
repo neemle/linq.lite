@@ -65,8 +65,6 @@ internal sealed class DistinctForm : IStageForm
         return current;
     }
 
-    public IEnumerable<CsStatement> Finally(ChainShape shape, int stage) => [];
-
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
     private static bool Passes(ChainShape shape, int stage) =>

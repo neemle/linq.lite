@@ -59,8 +59,6 @@ internal sealed class WhileForm(bool taking) : IStageForm
         return current;
     }
 
-    public IEnumerable<CsStatement> Finally(ChainShape shape, int stage) => [];
-
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
     private static string Passed(int stage) => "passed" + stage;

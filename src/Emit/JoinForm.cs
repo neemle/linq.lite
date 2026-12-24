@@ -12,6 +12,8 @@ internal sealed class JoinForm : IStageForm
 
     private const string Listed = "global::System.Collections.Generic.IList";
 
+    private const string Equality = "global::System.Collections.Generic.EqualityComparer";
+
     public static readonly JoinForm Inner = new(StageKind.FanOut);
 
     public static readonly JoinForm Grouped = new(StageKind.Inline);
@@ -29,6 +31,14 @@ internal sealed class JoinForm : IStageForm
         var table = Cs.Id(Name(stage));
         body.Add(Made(shape, stage, table));
         var key = Cs.Id(shape.RestLocal(stage, 0)).Call(Cs.Id(current));
+        if (link.Operator != OperatorKind.Join)
+        {
+            var sought = "sought" + stage;
+            body.Add(Cs.Var(sought, key));
+            key = Cs.Id(sought);
+            body.Add(Hashed(shape, stage, table, key));
+        }
+
         var matching = NodeFactory.Index(NodeFactory.NullForgiving(table), key);
         var value = "value" + stage;
         if (link.Operator == OperatorKind.GroupJoin)
@@ -41,8 +51,6 @@ internal sealed class JoinForm : IStageForm
         Fanned(shape, stage, current, matching, body);
         return value;
     }
-
-    public IEnumerable<CsStatement> Finally(ChainShape shape, int stage) => [];
 
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
@@ -60,6 +68,28 @@ internal sealed class JoinForm : IStageForm
         }
 
         return Cs.If(Cs.Binary(CsOperator.Equal, table, Cs.Literal(null)), Cs.Body([.. body]));
+    }
+
+    // ToLookup answers an empty array with a lookup that hashes nothing; a join's own table hashes each key asked.
+    private static CsStatement Hashed(ChainShape shape, int stage, CsExpression table, CsExpression key)
+    {
+        var link = shape.Plan.Stages[stage];
+        var types = link.TypeArguments.ToList();
+        var array = TypeSpelling.ArrayOf(TypeText.Parse(types[1]));
+        var empty = Cs.Binary(
+            CsOperator.AndAlso,
+            Cs.Binary(CsOperator.Equal, NodeFactory.NullForgiving(table).Member("Count"), Cs.Literal(0)),
+            NodeFactory.Is(Cs.Id(shape.Local(stage)), Cs.DeclarationPattern(array, "emptied" + stage)));
+        var keys = Cs.Generic(Equality, TypeText.Parse(types[2]));
+        CsExpression comparer = NodeFactory.TypeReference(keys).Member("Default");
+        if (link.Rest.Length > 3)
+        {
+            comparer = Cs.Binary(CsOperator.Coalesce, Cs.Id(shape.RestLocal(stage, 3)), comparer);
+        }
+
+        var hashing = "hashing" + stage;
+        var hashed = Cs.Statement(Cs.Id(hashing).Member("GetHashCode").Call(key));
+        return Cs.If(empty, Cs.Body(Cs.Var(hashing, comparer), hashed));
     }
 
     // One pass per match; a left join passes once with the default where the key has none.

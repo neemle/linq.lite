@@ -32,8 +32,6 @@ internal sealed class DistinctByForm : IStageForm
         return current;
     }
 
-    public IEnumerable<CsStatement> Finally(ChainShape shape, int stage) => [];
-
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
     private static CsType Held(ChainShape shape, int stage) =>

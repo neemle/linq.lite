@@ -21,7 +21,5 @@ internal sealed class LambdaForm : IStageForm
     public string Step(ChainShape shape, int stage, string current, bool discard, List<CsStatement> body) =>
         FusedLoop.Linked(shape, stage, current, discard, body);
 
-    public IEnumerable<CsStatement> Finally(ChainShape shape, int stage) => [];
-
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 }

@@ -184,6 +184,9 @@ public static class UnitTable
     private static bool Zips(OperatorKind op) =>
         op is OperatorKind.Zip or OperatorKind.ZipSelector or OperatorKind.Zip3;
 
+    private static bool Counts(OperatorKind op) => op is OperatorKind.Skip or OperatorKind.SkipLast
+        or OperatorKind.Take or OperatorKind.TakeLast or OperatorKind.TakeRange;
+
     private static int? Unjoined(RootKind root, List<OperatorKind> links, UnitState state, TerminalKind terminal)
     {
         if (BesideAUnion(root, links, terminal) is { } united)
@@ -199,6 +202,11 @@ public static class UnitTable
 
         var added = links.FindIndex(Adds);
         var range = links.IndexOf(OperatorKind.TakeRange);
+        if (BesideAZip(root, links) is { } zip)
+        {
+            return zip;
+        }
+
         if (BesideASecond(links) is { } beside)
         {
             return beside;
@@ -249,25 +257,40 @@ public static class UnitTable
         var behind = links.FindIndex(at + 1, op => !keyed || op is not (OperatorKind.Where or OperatorKind.Select));
         var own = !keyed && terminal is TerminalKind.Contains or TerminalKind.First or TerminalKind.FirstOrDefault
             or TerminalKind.Any or TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault;
-        var ahead = links.Take(at).Any(op => Zips(op) || op is OperatorKind.Skip or OperatorKind.SkipLast
-            or OperatorKind.Take or OperatorKind.TakeLast or OperatorKind.TakeRange);
+        var ahead = links.Take(at).Any(op => Zips(op) || Counts(op));
         return behind >= 0 ? behind
             : own || ahead || root is not (RootKind.Array or RootKind.List) ? at
             : null;
     }
 
-    // A second sequence is read even where a count before it hands on an empty array, and no part runs its own set.
-    private static int? BesideASecond(List<OperatorKind> links)
+    // Only over an array or a list do the enumerators of a Zip open, read and close in ZipIterator's order, and no
+    // further so behind SelectMany, whose inner enumerator the walk closes first.
+    private static int? BesideAZip(RootKind root, List<OperatorKind> links)
     {
-        var reading = links.FindIndex(op => OperatorTraits.ReadsASecond(op) || Zips(op));
-        if (reading < 0)
+        var at = links.FindIndex(Zips);
+        if (at < 0)
         {
             return null;
         }
 
-        var added = OperatorTraits.ReadsASecond(links[reading]) ? links.FindIndex(Adds) : -1;
-        return links.Take(reading).Where(MayHandOnAnEmptyArray).Any() ? reading
-            : added >= 0 ? Math.Max(added, reading)
+        var ahead = links.Take(at).Any(op => Counts(op) || op is OperatorKind.SelectMany
+            or OperatorKind.SelectManyIndexed or OperatorKind.SelectManyResult or OperatorKind.SelectManyResultIndexed);
+        return ahead || root is not (RootKind.Array or RootKind.List) ? at : null;
+    }
+
+    // A second sequence is read even where a count before it hands on an empty array, and no part runs its own set
+    // or cursor.
+    private static int? BesideASecond(List<OperatorKind> links)
+    {
+        var last = links.FindLastIndex(op => OperatorTraits.ReadsASecond(op) || Zips(op));
+        if (last < 0)
+        {
+            return null;
+        }
+
+        var added = links.FindIndex(Adds);
+        return links.Take(last).Where(MayHandOnAnEmptyArray).Any() ? last
+            : added >= 0 ? Math.Max(added, last)
             : null;
     }
 

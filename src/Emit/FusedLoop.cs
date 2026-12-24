@@ -92,12 +92,19 @@ internal static class FusedLoop
     {
         var (loop, after) = LoopScopes.Closed(body);
         CsStatement[] walk = [.. OverRoot(shape, loop, ending), .. after];
-        var ended = StageForms.Finally(shape);
+        var locals = StageForms.Locals(shape, (shape.Fed ?? -1) + 1).ToList();
+        if (!ZipForm.HoldsCursors(locals))
+        {
+            return [.. RangeBounds.AtThePull(shape), .. locals, .. SkipTakeLoop.Counters(shape), .. walk];
+        }
+
+        var first = ZipForm.LeadsList(shape) && walk[0].Text == Enumerator ? 1 : 0;
         return
         [
             .. RangeBounds.AtThePull(shape),
-            .. Counted(shape),
-            .. ended.Count == 0 ? walk : [Cs.Try(Cs.Body(walk), null, Cs.Body([.. ended]))],
+            .. SkipTakeLoop.Counters(shape),
+            .. walk.Take(first),
+            .. ZipForm.Disposed(locals, [.. walk.Skip(first)]),
         ];
     }
 
@@ -176,7 +183,7 @@ internal static class FusedLoop
 
         var more = Cs.Binary(CsOperator.LessThan, position, end);
         var step = new Values<CsExpression>([Arithmetic.Next(position)]);
-        var walked = Cs.Body(ReadOnce.Into(Read(shape, position), body));
+        var walked = Cs.Body(ZipForm.Read(Read(shape, position), body));
         return Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, walked);
     }
 

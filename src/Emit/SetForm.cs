@@ -35,8 +35,6 @@ internal sealed class SetForm(bool removing) : IStageForm
         return current;
     }
 
-    public IEnumerable<CsStatement> Finally(ChainShape shape, int stage) => [];
-
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
     // The argument of that kind behind the second sequence; a comparer nobody gave is null.

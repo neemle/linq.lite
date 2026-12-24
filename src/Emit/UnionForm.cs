@@ -53,8 +53,6 @@ internal sealed class UnionForm : IStageForm
         return current;
     }
 
-    public IEnumerable<CsStatement> Finally(ChainShape shape, int stage) => [];
-
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
     private static List<CsStatement> Tested(ChainShape shape, int stage, string current)

@@ -65,12 +65,6 @@ internal static class StageForms
             : locals;
     }
 
-    public static IReadOnlyList<CsStatement> Finally(ChainShape shape) =>
-    [
-        .. Enumerable.Range(0, shape.Stages).Reverse()
-            .SelectMany(stage => Of(shape.Plan.Stages[stage].Operator).Finally(shape, stage)),
-    ];
-
     public static CsStatement OutOfTheInnerLoop() => Cs.If(Cs.Id(Left), Cs.Body(Cs.Break()));
 
     private static bool ReadsASecond(ChainShape shape, int stage) =>

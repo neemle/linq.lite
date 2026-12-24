@@ -12,7 +12,5 @@ internal interface IStageForm
 
     string Step(ChainShape shape, int stage, string current, bool discard, List<CsStatement> body);
 
-    IEnumerable<CsStatement> Finally(ChainShape shape, int stage);
-
     IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage);
 }

@@ -166,6 +166,10 @@ public sealed class SetOperatorTests
     [InlineData("a.Except(b).Append(1).Count()")]
     [InlineData("a.Append(1).Except(b).Count()")]
     [InlineData("a.Except(b).Concat(c).Sum()")]
+    [InlineData("a.Except(b).Take(0).Except(Read(\"r\")).Count()")]
+    [InlineData("a.Except(b).Take(2).Skip(5).Intersect(Read(\"r\")).Count()")]
+    [InlineData("a.Intersect(b).Take(0).ExceptBy(Read(\"r\"), key).Count()")]
+    [InlineData("a.Except(b).Take(0).IntersectBy(Read(\"r\"), key).Count()")]
     public void AChainTheSetCannotFollowIsSystemLinqs(string chain)
     {
         var source = Source([chain]);

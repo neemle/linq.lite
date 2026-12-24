@@ -15,7 +15,5 @@ internal sealed class PassedForm : IStageForm
     public string Step(ChainShape shape, int stage, string current, bool discard, List<CsStatement> body) =>
         RangeRing.Behind(shape, stage, current, body);
 
-    public IEnumerable<CsStatement> Finally(ChainShape shape, int stage) => [];
-
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 }

@@ -26,6 +26,79 @@ public sealed class ZipOperatorTests
 
         """;
 
+    private const string Enumerables = """
+
+        sealed class Logged(string name, int count) : IEnumerable<int>
+        {
+            public IEnumerator<int> GetEnumerator()
+            {
+                Console.Write("open-" + name + " ");
+                return new Cursor(name, count);
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        sealed class Cursor(string name, int count) : IEnumerator<int>
+        {
+            private int at = -1;
+
+            public int Current
+            {
+                get
+                {
+                    Console.Write("read-" + name + " ");
+                    return at;
+                }
+            }
+
+            object System.Collections.IEnumerator.Current => Current;
+
+            public bool MoveNext()
+            {
+                Console.Write("move-" + name + " ");
+                return ++at < count;
+            }
+
+            public void Reset() => at = -1;
+
+            public void Dispose() => Console.Write("close-" + name + " ");
+        }
+
+        sealed class Broken : IEnumerable<int>
+        {
+            public IEnumerator<int> GetEnumerator() => throw new InvalidOperationException("broken");
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        sealed class Writes(int[] written) : IEnumerable<int>
+        {
+            public IEnumerator<int> GetEnumerator()
+            {
+                for (var i = 0; i < written.Length; i++)
+                {
+                    written[i] += 10;
+                    yield return i;
+                }
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        sealed class Adds(List<int> grown) : IEnumerable<int>
+        {
+            public IEnumerator<int> GetEnumerator()
+            {
+                grown.Add(1);
+                return new Cursor("added", 2);
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        """;
+
     private static readonly string[] Terminals =
     [
         ".Count()", ".Any()", ".First()", ".FirstOrDefault()", ".Last()", ".ElementAt(2)",
@@ -55,6 +128,11 @@ public sealed class ZipOperatorTests
     [InlineData("a.Take(0).Zip(Lazy())")]
     [InlineData("a.Take(2).Zip(Lazy())")]
     [InlineData("a.Select(f).Skip(9).Zip(Lazy())")]
+    [InlineData("a.Skip(1).Zip(Lazy())")]
+    [InlineData("a.SkipLast(1).Zip(Lazy())")]
+    [InlineData("a.SelectMany(x => two).Zip(Lazy())")]
+    [InlineData("a.Zip(two).Append((1, 2))")]
+    [InlineData("a.Zip(two).Take(0).Except(a.Zip(Lazy()))")]
     public void ACountBeforeTheLinkStaysSystemLinqs(string chain)
     {
         var source = LaterOperatorPrograms.Wrap([chain + ".Count()", chain + ".ToArray()"], Locals);
@@ -75,6 +153,25 @@ public sealed class ZipOperatorTests
             """;
 
         Parity.Untouched(source);
+    }
+
+    [Fact]
+    public void TheEnumeratorsOpenReadAndCloseAsZipIteratorHasThem()
+    {
+        string[] chains =
+        [
+            "a.Zip(new Logged(\"b\", 3), new Logged(\"c\", 2)).Count()",
+            "a.Zip(new Logged(\"b\", 3), new Broken()).Count()",
+            "l.Zip(new Logged(\"b\", 3), new Broken()).Count()",
+            "a.Except(new Broken()).Zip(new Logged(\"b\", 3)).Count()",
+            "a.Zip(new Logged(\"b\", 3)).Except(new[] { (1, 0) }).Count()",
+            "a.Zip(new Writes(a)).Select(t => t.First * 100 + t.Second).ToArray()",
+            "a.Zip(new Writes(a)).Take(3).ToList()",
+            "many.Zip(new Adds(many)).Count()",
+        ];
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals) + Enumerables, "Zip");
     }
 
     [Fact]

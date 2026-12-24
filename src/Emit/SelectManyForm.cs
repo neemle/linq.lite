@@ -65,8 +65,6 @@ internal sealed class SelectManyForm : IStageForm
         return value;
     }
 
-    public IEnumerable<CsStatement> Finally(ChainShape shape, int stage) => [];
-
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
     private static string Position(int stage) => "position" + stage;

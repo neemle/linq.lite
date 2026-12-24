@@ -52,6 +52,27 @@ public sealed class JoinOperatorTests
 
         """;
 
+    private const string Keys = """
+
+        readonly record struct Hashed(int Value)
+        {
+            public override int GetHashCode()
+            {
+                Console.Write("g" + Value + " ");
+                return Value;
+            }
+        }
+
+        sealed class Throwing : IEqualityComparer<int>
+        {
+            public bool Equals(int x, int y) => x == y;
+
+            public int GetHashCode(int value) =>
+                value == 3 ? throw new InvalidOperationException("hash") : value;
+        }
+
+        """;
+
     private static readonly string[] Terminals =
     [
         ".Count()", ".Any()", ".First()", ".FirstOrDefault()", ".Last()", ".ElementAt(2)",
@@ -72,6 +93,9 @@ public sealed class JoinOperatorTests
     [InlineData("a", "GroupJoin(ids, ok, ik, group)")]
     [InlineData("l", "GroupJoin(Lazy(\"j\", 5), ok, ik, group, eq)")]
     [InlineData("ln", "GroupJoin(many, ok, ik, group)")]
+    [InlineData("a", "LeftJoin(none, ok, ik, pair, eq)")]
+    [InlineData("a", "GroupJoin(fresh, ok, ik, group, eq)")]
+    [InlineData("a", "GroupJoin(new List<int>(), ok, ik, group, eq)")]
     public void EveryWalkedTerminalOverTheJoinAnswersAsSystemLinqDoes(string source, string link)
     {
         var chains = Terminals.Select(terminal => source + "." + link + terminal);
@@ -96,6 +120,21 @@ public sealed class JoinOperatorTests
 
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
             LaterOperatorPrograms.Wrap(chains, Locals) + Types, "Join");
+    }
+
+    [Fact]
+    public void AnEmptyInnerArrayStillHashesEveryOuterKey()
+    {
+        string[] chains =
+        [
+            "a.LeftJoin(none, ok, ik, pair, new Throwing()).ToList()",
+            "a.GroupJoin(fresh, ok, ik, group, new Throwing()).Count()",
+            "a.LeftJoin(none, x => new Hashed(x), x => new Hashed(x), pair).ToArray()",
+            "a.GroupJoin(none, x => new Hashed(x), x => new Hashed(x), group).ToArray()",
+        ];
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals) + Types + Keys, "Join");
     }
 
     [Theory]
