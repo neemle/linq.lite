@@ -35,7 +35,7 @@ internal sealed record DirectSiteShape(
     private TerminalArgumentForm Form => TerminalForms.Argument(Kind);
 
     public static IEnumerable<DirectSiteShape> All() =>
-        from kind in Enum.GetValues<TerminalKind>().Where(TerminalForms.OwnFrame)
+        from kind in TerminalForms.Tabled.Where(TerminalForms.OwnFrame)
         from outcome in DirectSiteOutcome.Of(kind)
         from list in new[] { false, true }
         from layout in DirectSiteLayouts.Of(list ? RootKind.List : RootKind.Array)
@@ -48,7 +48,7 @@ internal sealed record DirectSiteShape(
 
     // Compiled with optimisation, a closed accumulator is converted after the carrier's call: the frame stays there.
     public static IEnumerable<DirectSiteShape> BehindSelect(bool unoptimised) =>
-        from kind in Enum.GetValues<TerminalKind>().Where(TerminalForms.OwnFrame)
+        from kind in TerminalForms.Tabled.Where(TerminalForms.OwnFrame)
         where unoptimised || !NamesItsAccumulator(kind)
         from outcome in DirectSiteOutcome.Of(kind)
         from list in new[] { false, true }

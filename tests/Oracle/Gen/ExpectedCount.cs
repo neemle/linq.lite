@@ -28,6 +28,6 @@ internal static class ExpectedCount
         var chains = path.Contains(OperatorKind.Concat) ? kinds : 1;
         return Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null)
                 .Sum(op => op == OperatorKind.Concat ? kinds : chains)
-            + (Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null) * chains);
+            + (TerminalForms.Tabled.Count(terminal => state.Answer(terminal) is not null) * chains);
     }
 }

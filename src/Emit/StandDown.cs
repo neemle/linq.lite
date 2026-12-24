@@ -109,7 +109,7 @@ internal static class StandDown
 
     private static IEnumerable<string> TypeArguments(ChainShape shape, TerminalKind kind)
     {
-        if (TerminalForms.OverInt(kind))
+        if (TerminalForms.OverNumber(kind))
         {
             return [];
         }
@@ -119,7 +119,7 @@ internal static class StandDown
         return FormSignatures.Of(TerminalForms.Argument(kind)).TypeParameters.Count switch
         {
             0 => [source],
-            1 => [source, terminal.Arguments[0].TypeText],
+            1 => [source, Reductions.Accumulated(terminal)],
             _ => [source, terminal.Arguments[0].TypeText, terminal.ResultType],
         };
     }

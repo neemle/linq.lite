@@ -95,7 +95,10 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
     private static bool ReturnsBool(INamedTypeSymbol function) =>
         function.TypeArguments[function.TypeArguments.Length - 1].SpecialType == SpecialType.System_Boolean;
 
-    private static TerminalKind? AsTerminal(IMethodSymbol method) => method.Parameters.Length switch
+    private static TerminalKind? AsTerminal(IMethodSymbol method) =>
+        ReductionCalls.Of(method.ReducedFrom!.OriginalDefinition) ?? AsTabled(method);
+
+    private static TerminalKind? AsTabled(IMethodSymbol method) => method.Parameters.Length switch
     {
         0 => AsPlainTerminal(method),
         1 => AsArgumentTerminal(method) ?? AsFoldTerminal(method),

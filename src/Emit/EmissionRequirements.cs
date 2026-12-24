@@ -152,6 +152,10 @@ public static class EmissionRequirements
         { TerminalEmission.IteratorSelectLast, EmissionRequirement.LastElementResult },
         { TerminalEmission.IteratorSelectLastOrDefault, EmissionRequirement.NullableLastElementResult },
         { TerminalEmission.GrownToList, EmissionRequirement.None },
+        {
+            TerminalEmission.FusedReduce,
+            EmissionRequirement.FormArguments | EmissionRequirement.ClosedOverWindow
+        },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =

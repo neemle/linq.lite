@@ -149,7 +149,7 @@ public sealed class StandDownTests
 
     private static IEnumerable<(string, int)> Expected() =>
         new[] { "Where", "Select", "Skip", "Take", "Append", "Prepend", "Concat" }.Select(name => (name, 2))
-            .Concat(Enum.GetValues<TerminalKind>().Select(kind => (TerminalForms.Method(kind),
+            .Concat(TerminalForms.Tabled.Select(kind => (TerminalForms.Method(kind),
                 1 + FormSignatures.Of(TerminalForms.Argument(kind)).Arguments.Count)));
 
     private static IEnumerable<(InvocationExpressionSyntax Call, IMethodSymbol Interceptor, SemanticModel Model)>

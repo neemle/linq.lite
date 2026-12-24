@@ -148,7 +148,7 @@ public sealed class UnitFoldTests
     [MemberData(nameof(AcceptedChains))]
     public void FoldGivesTheStateTheReferenceGives(RootKind root, OperatorKind[] operators, UnitKind expected)
     {
-        var folds = Enum.GetValues<TerminalKind>().Select(terminal => UnitTable.Fold(root, operators, terminal));
+        var folds = TerminalForms.Tabled.Select(terminal => UnitTable.Fold(root, operators, terminal));
         foreach (var result in folds)
         {
             Assert.True(result.Accepted);
@@ -167,7 +167,7 @@ public sealed class UnitFoldTests
             var operators = Enumerable.Range(0, length).Select(i => (bits >> i & 1) == 0 ? W : S).ToArray();
             var built = operators.Aggregate("root", (current, op) => Upstream[(current, op)]);
             var expected = built.StartsWith("IEnumerable", StringComparison.Ordinal) ? built : prefix + built;
-            var folds = Enum.GetValues<TerminalKind>().Select(terminal => UnitTable.Fold(root, operators, terminal));
+            var folds = TerminalForms.Tabled.Select(terminal => UnitTable.Fold(root, operators, terminal));
             foreach (var result in folds)
             {
                 Assert.True(result.Accepted, string.Concat(operators.Select(op => op.ToString()[0])));
@@ -219,7 +219,7 @@ public sealed class UnitFoldTests
         string chain,
         int link)
     {
-        var folds = Enum.GetValues<TerminalKind>()
+        var folds = TerminalForms.Tabled
             .Select(terminal => UnitTable.Fold(root, Operators(chain), terminal));
 
         Assert.All(folds, result => Assert.Equal(
@@ -337,7 +337,7 @@ public sealed class UnitFoldTests
     {
         foreach (var state in UnitTable.States.Where(state => state.ReferenceClass is not null))
         {
-            var emissions = Enum.GetValues<TerminalKind>().Select(t => state.Answer(t)).ToList();
+            var emissions = TerminalForms.Tabled.Select(t => state.Answer(t)).ToList();
 
             TerminalEmission[] expected =
             [

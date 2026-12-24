@@ -11,7 +11,7 @@ internal static class LinkCover
 
     private static readonly List<(OperatorKind Op, RootKind? Operand)> Long = Letters(Longest + 1);
 
-    private static readonly IReadOnlyList<TerminalKind> Terminals = Enum.GetValues<TerminalKind>();
+    private static readonly IReadOnlyList<TerminalKind> Terminals = TerminalForms.Tabled;
 
     public static IReadOnlyList<OperatorKind> Operators(int length) =>
     [

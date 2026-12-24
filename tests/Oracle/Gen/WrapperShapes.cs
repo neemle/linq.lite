@@ -46,13 +46,13 @@ internal static class WrapperShapes
            from operators in ItemOrders(4)
            select new Shape(root, operators, TerminalKind.ToList),
         .. from root in Enum.GetValues<RootKind>()
-           from terminal in Enum.GetValues<TerminalKind>()
+           from terminal in TerminalForms.Tabled
            let shape = new Shape(root, LongMix, terminal)
            where shape.Fold.Accepted
            select shape,
         .. from root in Enum.GetValues<RootKind>()
            from operators in Concatenated
-           from terminal in Enum.GetValues<TerminalKind>()
+           from terminal in TerminalForms.Tabled
            from shape in new Shape(root, operators, terminal).Alternating()
            where shape.Fold.Accepted
            select shape,

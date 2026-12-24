@@ -29,9 +29,6 @@ public sealed class ChainRefusalTests
             "FirstOrDefault with a default value after Where",
             "Console.WriteLine(a.Where(" + P + ").FirstOrDefault(-1));"
         },
-        { "Sum with a selector", "Console.WriteLine(a.Where(" + P + ").Sum(" + F + "));" },
-        { "Sum over long", "Console.WriteLine(a.Select(x => (long)T.F(x)).Sum());" },
-        { "Sum over nullable int", "Console.WriteLine(a.Select(x => (int?)T.F(x)).Sum());" },
         { "static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());" },
         { "static terminal form", "Console.WriteLine(Enumerable.Count(a.Where(" + P + ")));" },
         { "indexed Select after a skip-take",

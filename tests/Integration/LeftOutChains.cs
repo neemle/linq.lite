@@ -32,7 +32,6 @@ internal static class LeftOutChains
     [
         ("AggregateBy", "AggregateBy(x => x % 2, 0, (t, x) => t + x).Count()"),
         ("AsEnumerable", "AsEnumerable().Count()"),
-        ("Average", "Average()"),
         ("Cast", "Cast<int>().Count()"),
         ("Chunk", "Chunk(2).Count()"),
         ("CountBy", "CountBy(x => x % 2).Count()"),
@@ -49,9 +48,6 @@ internal static class LeftOutChains
         ("IntersectBy", "IntersectBy(" + Inner + ", x => x).Count()"),
         ("Join", "Join(" + Inner + ", " + Keys + ", (x, y) => x).Count()"),
         ("LeftJoin", "LeftJoin(" + Inner + ", " + Keys + ", (x, y) => x).Count()"),
-        ("LongCount", "LongCount()"),
-        ("MaxBy", "MaxBy(x => x % 3)"),
-        ("MinBy", "MinBy(x => x % 3)"),
         ("OfType", "OfType<int>().Count()"),
         ("Order", "Order().First()"),
         ("OrderBy", "OrderBy(x => -x).First()"),
@@ -77,7 +73,6 @@ internal static class LeftOutChains
 
     private static readonly (string Name, string Method, string Call)[] Overloads =
     [
-        ("Contains with a comparer", "Contains", "Contains(3, EqualityComparer<int>.Default)"),
         ("ElementAt from the end", "ElementAt", "ElementAt(^1)"),
         ("ElementAtOrDefault from the end", "ElementAtOrDefault", "ElementAtOrDefault(^1)"),
         ("FirstOrDefault with a default", "FirstOrDefault", "FirstOrDefault(-1)"),
@@ -86,17 +81,6 @@ internal static class LeftOutChains
         ("LastOrDefault with a predicate and a default", "LastOrDefault", "LastOrDefault(x => x > 9, -1)"),
         ("SingleOrDefault with a default", "SingleOrDefault", "Where(x => x > 9).SingleOrDefault(-1)"),
         ("SingleOrDefault with a predicate and a default", "SingleOrDefault", "SingleOrDefault(x => x > 9, -1)"),
-        ("Max over another number type", "Max", "Select(x => (long)x).Max()"),
-        ("Max over a type that is no number", "Max", "Select(x => x.ToString()).Max()"),
-        ("Max with a selector", "Max", "Max(" + F + ")"),
-        ("Max with a comparer", "Max", "Max(Comparer<int>.Default)"),
-        ("Min over another number type", "Min", "Select(x => (long)x).Min()"),
-        ("Min over a type that is no number", "Min", "Select(x => x.ToString()).Min()"),
-        ("Min with a selector", "Min", "Min(" + F + ")"),
-        ("Min with a comparer", "Min", "Min(Comparer<int>.Default)"),
-        ("Sum over another number type", "Sum", "Select(x => (long)x).Sum()"),
-        ("Sum over a nullable number", "Sum", "Select(x => (int?)x).Sum()"),
-        ("Sum with a selector", "Sum", "Sum(" + F + ")"),
     ];
 
     private static readonly LeftOutChain[] Forms =

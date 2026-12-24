@@ -77,7 +77,7 @@ public sealed class DirectSiteBodyTests
         var links = 0;
         var index = 0;
         var shapes =
-            from kind in Enum.GetValues<TerminalKind>().Where(TerminalForms.OwnFrame)
+            from kind in TerminalForms.Tabled.Where(TerminalForms.OwnFrame)
             from chain in Chains
             from root in Roots
             select (kind, chain, root);

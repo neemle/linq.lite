@@ -35,5 +35,5 @@ internal static class CountShapes
     }
 
     private static TerminalKind[] Terminals(int links) =>
-        links == 1 ? Enum.GetValues<TerminalKind>() : [TerminalKind.ToList];
+        links == 1 ? TerminalForms.Tabled : [TerminalKind.ToList];
 }

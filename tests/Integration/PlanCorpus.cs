@@ -10,7 +10,7 @@ internal static partial class PlanCorpus
 
     public static IReadOnlyList<ChainPlan> Rows() =>
     [
-        .. Enum.GetValues<TerminalKind>().SelectMany(terminal => new[] { RootKind.Array, RootKind.List }
+        .. TerminalForms.Tabled.SelectMany(terminal => new[] { RootKind.Array, RootKind.List }
             .SelectMany(root => EmitterPlans.Chains.SelectMany(chain => new[]
             {
                 EmitterPlans.Build(chain, terminal),

@@ -173,7 +173,7 @@ internal static class FamilySelections
         {
             foreach (var operators in Sequences(length))
             {
-                shapes.AddRange(Enum.GetValues<TerminalKind>()
+                shapes.AddRange(TerminalForms.Tabled
                     .SelectMany(terminal => new Shape(root, operators, terminal).OverOperands())
                     .Where(shape => !known.Contains(shape.Key)));
             }
@@ -210,7 +210,7 @@ internal static class FamilySelections
            where prefix is not null
            let operators = Followed(prefix, op)
            where operators.Any(ArgumentSlots.Holds) && !operators.Any(WrapperShapes.Adds)
-           from terminal in Enum.GetValues<TerminalKind>()
+           from terminal in TerminalForms.Tabled
            where next?.Answer(terminal) is not null
            select new Shape(root, operators, terminal),
     ];

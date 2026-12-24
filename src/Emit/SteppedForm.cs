@@ -28,10 +28,13 @@ internal static class SteppedForm
         { TerminalEmission.FusedAggregate, FoldTerminal.Parts },
         { TerminalEmission.FusedAggregateSeed, FoldTerminal.Parts },
         { TerminalEmission.FusedAggregateSelector, FoldTerminal.Parts },
+        { TerminalEmission.FusedReduce, ReducingTerminal.Parts },
     };
 
     public static bool Chosen(bool layered, ChainPlan plan) =>
         TerminalForms.OwnFrame(plan.Terminal.Kind)
+        // Its argument is named like the element the loop here declares.
+        && TerminalForms.Argument(plan.Terminal.Kind) != TerminalArgumentForm.Equated
         && Walks(plan)
         && Rows.Contains((layered, AccumulatorTypes.AreClosed(plan), plan.Optimized));
 

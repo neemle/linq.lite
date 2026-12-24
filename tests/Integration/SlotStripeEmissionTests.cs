@@ -254,7 +254,7 @@ public sealed partial class SlotStripeEmissionTests
 
     private static IEnumerable<ChainPlan> Plans(RootKind root, bool generic)
     {
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in TerminalForms.Tabled)
         {
             foreach (var chain in EmitterPlans.Chains)
             {

@@ -14,4 +14,7 @@ internal enum TerminalTraits
     WrittenText = 32,
     SpanRaise = 64,
     OwnFrame = 128,
+    Reduces = 256,
+    NumberSource = 512,
+    TestsNulls = 1024,
 }

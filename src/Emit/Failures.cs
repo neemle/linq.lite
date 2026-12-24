@@ -20,6 +20,8 @@ internal static class Failures
 
     private const string Read = "Read";
 
+    private const string NullName = "IsNull";
+
     private const string Switch = "System.Resources.UseSystemResourceKeys";
 
     private const string OverEmptyArray = "OverEmptyArray";
@@ -88,8 +90,23 @@ internal static class Failures
             type = Factory(type, shape, SecondName(shape));
         }
 
+        if (TerminalForms.TestsNulls(kind))
+        {
+            type = NullTest(type);
+        }
+
         yield return type.End().Build().Types[0];
     }
+
+    public static CsExpression IsNull(CsType type, CsExpression value) =>
+        NodeFactory.Generic(ClassName, NullName, type).Call(value);
+
+    // As `value is null` in the reference; compiled optimised so that no level boxes a value type for it.
+    private static TypeBuilder<FileBuilder> NullTest(TypeBuilder<FileBuilder> type) =>
+        type.Method(Cs.Type("bool"), NullName).Public().Static().Generic("TValue")
+            .Attribute(SiteBuilder.Impl("AggressiveInlining", "AggressiveOptimization"))
+            .Parameter(Cs.TypeParameter("TValue"), "value")
+            .Body(Cs.Return(Cs.Binary(CsOperator.Equal, Cs.Id("value"), Cs.Literal(null)))).End();
 
     internal static CsStatement Thrown(string factory) =>
         Cs.Throw(Cs.Id(ClassName).Member(factory).Call());

@@ -99,7 +99,7 @@ internal static class RequiredBranches
         UnitState state,
         IReadOnlyList<OperatorKind> path)
     {
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in TerminalForms.Tabled)
         {
             if (state.Answer(terminal) is not { } emission)
             {

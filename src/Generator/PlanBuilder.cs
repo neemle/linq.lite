@@ -235,7 +235,7 @@ internal static class PlanBuilder
         }
 
         var bound = call.Method.IsGenericMethod ? call.Method.TypeArguments[0] : null;
-        if (!Fits(model.Compilation, kind, bound, types))
+        if (!Fits(model.Compilation, call.Method, kind, bound, types))
         {
             refusal = PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
             return null;
@@ -263,11 +263,18 @@ internal static class PlanBuilder
         return types.Text(bound);
     }
 
-    private static bool Fits(Compilation compilation, TerminalKind kind, ITypeSymbol? bound, PlanTypes types)
+    private static bool Fits(
+        Compilation compilation,
+        IMethodSymbol method,
+        TerminalKind kind,
+        ITypeSymbol? bound,
+        PlanTypes types)
     {
+        // A terminal with no type argument names its one element type: int, or another number.
         if (bound is null)
         {
-            return types.Text(types.Last) == "int";
+            var sequence = (INamedTypeSymbol)method.ReducedFrom!.Parameters[0].Type;
+            return types.Text(types.Last) == types.Text(sequence.TypeArguments[0]);
         }
 
         return TerminalForms.SpellsSource(kind)

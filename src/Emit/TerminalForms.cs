@@ -26,6 +26,18 @@ public static class TerminalForms
 
     private const TerminalArgumentForm SelectedFold = TerminalArgumentForm.SelectedFold;
 
+    private const TerminalArgumentForm Selector = TerminalArgumentForm.Selector;
+
+    private const TerminalArgumentForm Comparer = TerminalArgumentForm.Comparer;
+
+    private const TerminalArgumentForm Key = TerminalArgumentForm.Key;
+
+    private const TerminalArgumentForm KeyOrdered = TerminalArgumentForm.KeyOrdered;
+
+    private const TerminalArgumentForm Projection = TerminalArgumentForm.Projection;
+
+    private const TerminalArgumentForm Equated = TerminalArgumentForm.Equated;
+
     private const TerminalTraits Plain = TerminalTraits.None;
 
     private const TerminalTraits Alone = TerminalTraits.Only;
@@ -44,6 +56,16 @@ public static class TerminalForms
         TerminalTraits.IntSource | TerminalTraits.Raises | TerminalTraits.WrittenText | TerminalTraits.SpanRaise;
 
     private const TerminalTraits Unseeded = Folding | TerminalTraits.Raises | TerminalTraits.WrittenText;
+
+    private const TerminalTraits Reducing = TerminalTraits.Reduces;
+
+    private const TerminalTraits Applying = Reducing | TerminalTraits.OwnFrame;
+
+    private const TerminalTraits Numbers = Reducing | TerminalTraits.NumberSource;
+
+    private const TerminalTraits Empty = TerminalTraits.Raises | TerminalTraits.WrittenText;
+
+    private const TerminalTraits Ordering = Applying | Empty | TerminalTraits.TestsNulls;
 
     private static readonly Dictionary<TerminalKind, Form> Rows = new()
     {
@@ -84,18 +106,43 @@ public static class TerminalForms
         { TerminalKind.Aggregate, ("Aggregate", Fold, ResultForm.Element, Unseeded) },
         { TerminalKind.AggregateSeed, ("Aggregate", SeededFold, ResultForm.Accumulator, Folding) },
         { TerminalKind.AggregateSelector, ("Aggregate", SelectedFold, ResultForm.Selected, Folding) },
+        { TerminalKind.LongCount, ("LongCount", None, ResultForm.Declared, Reducing) },
+        { TerminalKind.LongCountPredicate, ("LongCount", Predicate, ResultForm.Declared, Applying) },
+        { TerminalKind.SumNumber, ("Sum", None, ResultForm.Declared, Numbers) },
+        { TerminalKind.SumSelector, ("Sum", Selector, ResultForm.Declared, Applying) },
+        { TerminalKind.Average, ("Average", None, ResultForm.Declared, Numbers | Empty) },
+        { TerminalKind.AverageSelector, ("Average", Selector, ResultForm.Declared, Applying | Empty) },
+        { TerminalKind.MinNumber, ("Min", None, ResultForm.Declared, Numbers | Empty) },
+        { TerminalKind.MaxNumber, ("Max", None, ResultForm.Declared, Numbers | Empty) },
+        { TerminalKind.MinSelector, ("Min", Selector, ResultForm.Declared, Applying | Empty) },
+        { TerminalKind.MaxSelector, ("Max", Selector, ResultForm.Declared, Applying | Empty) },
+        { TerminalKind.MinElement, ("Min", None, ResultForm.ElementOrDefault, Ordering) },
+        { TerminalKind.MaxElement, ("Max", None, ResultForm.ElementOrDefault, Ordering) },
+        { TerminalKind.MinComparer, ("Min", Comparer, ResultForm.ElementOrDefault, Ordering) },
+        { TerminalKind.MaxComparer, ("Max", Comparer, ResultForm.ElementOrDefault, Ordering) },
+        { TerminalKind.MinProjected, ("Min", Projection, ResultForm.Projected, Ordering) },
+        { TerminalKind.MaxProjected, ("Max", Projection, ResultForm.Projected, Ordering) },
+        { TerminalKind.MinBy, ("MinBy", Key, ResultForm.ElementOrDefault, Ordering) },
+        { TerminalKind.MaxBy, ("MaxBy", Key, ResultForm.ElementOrDefault, Ordering) },
+        { TerminalKind.MinByComparer, ("MinBy", KeyOrdered, ResultForm.ElementOrDefault, Ordering) },
+        { TerminalKind.MaxByComparer, ("MaxBy", KeyOrdered, ResultForm.ElementOrDefault, Ordering) },
+        { TerminalKind.ContainsComparer, ("Contains", Equated, ResultForm.Bool, Applying) },
     };
 
     private static readonly Dictionary<TerminalArgumentForm, Dictionary<string, TerminalKind>> Maps =
         Enum.GetValues<TerminalArgumentForm>().ToDictionary(form => form, Named);
 
     public static IEnumerable<string> Methods =>
-        Maps.Values.SelectMany(map => map.Keys).Distinct(StringComparer.Ordinal);
+        Rows.Values.Select(row => row.Method).Distinct(StringComparer.Ordinal);
+
+    // The terminals the unit table has rows for; a reducing one answers wherever Aggregate does.
+    public static TerminalKind[] Tabled => [.. Enum.GetValues<TerminalKind>().Where(kind => !Reduces(kind))];
 
     public static TerminalArgumentForm Argument(TerminalKind kind) => Row(kind).Argument;
 
     // The terminal's own lambda sees every element, and it may change a list that is walked.
-    internal static bool CallsLambda(TerminalKind kind) => TakesPredicate(kind) || Folds(kind);
+    internal static bool CallsLambda(TerminalKind kind) => TakesPredicate(kind) || Folds(kind)
+        || (Reduces(kind) && (Argument(kind) != None || TestsNulls(kind)));
 
     public static bool TakesPredicate(TerminalKind kind) => Argument(kind) == Predicate;
 
@@ -119,7 +166,17 @@ public static class TerminalForms
 
     public static bool Folds(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.Folds);
 
-    public static bool SpellsSource(TerminalKind kind) => Argument(kind) == Value || Folds(kind);
+    public static bool Reduces(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.Reduces);
+
+    // The call has no type argument: its source is a sequence of one number type.
+    internal static bool OverNumber(TerminalKind kind) => OverInt(kind) || ReadsNumbers(kind);
+
+    internal static bool ReadsNumbers(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.NumberSource);
+
+    internal static bool TestsNulls(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.TestsNulls);
+
+    public static bool SpellsSource(TerminalKind kind) =>
+        Argument(kind) == Value || Folds(kind) || (Reduces(kind) && !ReadsNumbers(kind));
 
     internal static bool WrittenText(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.WrittenText);
 
@@ -139,6 +196,7 @@ public static class TerminalForms
         ResultForm.ElementOrDefault => last + "?",
         ResultForm.Accumulator => FormSignatures.Accumulated,
         ResultForm.Selected => FormSignatures.Selected,
+        ResultForm.Projected => FormSignatures.Accumulated,
         _ => "int",
     };
 
@@ -146,13 +204,14 @@ public static class TerminalForms
         Row(kind).Result is ResultForm.List or ResultForm.Array
         || ReturnsElement(kind)
         || Folds(kind)
-        || Argument(kind) is Predicate or Value;
+        || Argument(kind) is Predicate or Value
+        || (Reduces(kind) && Argument(kind) != None);
 
     private static Form Row(TerminalKind kind) =>
         Rows.TryGetValue(kind, out var row) ? row : (kind.ToString(), None, ResultForm.Int, Plain);
 
     private static Dictionary<string, TerminalKind> Named(TerminalArgumentForm form) =>
         Enum.GetValues<TerminalKind>()
-            .Where(kind => Rows.TryGetValue(kind, out var row) && row.Argument == form)
+            .Where(kind => !Reduces(kind) && Rows.TryGetValue(kind, out var row) && row.Argument == form)
             .ToDictionary(kind => Rows[kind].Method, kind => kind, StringComparer.Ordinal);
 }

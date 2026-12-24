@@ -26,7 +26,7 @@ public sealed class DemoCompletenessTests
 
         Assert.Empty(Enum.GetValues<OperatorKind>()
             .Except(plans.SelectMany(plan => plan.Stages).Select(stage => stage.Operator)));
-        Assert.Empty(Enum.GetValues<TerminalKind>().Except(plans.Select(plan => plan.Terminal.Kind)));
+        Assert.Empty(TerminalForms.Tabled.Except(plans.Select(plan => plan.Terminal.Kind)));
         Assert.Empty(UnitTable.States.Except(plans.SelectMany(States)).Select(state => state.Kind));
     }
 

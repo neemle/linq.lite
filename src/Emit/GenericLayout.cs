@@ -19,10 +19,10 @@ internal static class GenericLayout
             var input = signatures[^1];
             var isSelect = OperatorTraits.Maps(stage.Operator);
             var output = isSelect ? Parameter(++selects) : input;
-            var counted = TerminalForms.OverInt(plan.Terminal.Kind) && lastSelect >= 0 && index >= lastSelect;
-            var element = counted ? Int : output;
+            var counted = TerminalForms.OverNumber(plan.Terminal.Kind) && lastSelect >= 0 && index >= lastSelect;
+            var element = counted ? Number(plan) : output;
             signatures.Add(output);
-            var argument = Argument(stage, isSelect || !counted ? input : Int, element);
+            var argument = Argument(stage, isSelect || !counted ? input : Number(plan), element);
             stages.Add(stage with { ArgumentType = argument, ResultElementType = element });
         }
 
@@ -38,6 +38,9 @@ internal static class GenericLayout
             : NamesTheCarrier(plan) ? Named(plan, positional, signatures, first)
             : Selected(positional, plan.Terminal, signatures, first, SteppedForm.Chosen(true, plan));
     }
+
+    private static string Number(ChainPlan plan) =>
+        TerminalForms.OverInt(plan.Terminal.Kind) ? Int : plan.Stages[^1].ResultElementType;
 
     public static bool ThroughInterface(ChainPlan plan) =>
         plan.TypeParameters.Length > 0
@@ -61,7 +64,7 @@ internal static class GenericLayout
     private static ChainShape Named(ChainPlan plan, ChainPlan positional, List<string> signatures, int first)
     {
         var prefix = Prefixed(positional, signatures, first);
-        var last = TerminalForms.OverInt(plan.Terminal.Kind) ? Int : signatures[^1];
+        var last = TerminalForms.OverNumber(plan.Terminal.Kind) ? Number(plan) : signatures[^1];
         var spelled = Spelled(plan, last);
         return Carried(positional, SelectForm.Named, signatures, prefix, first).NamedAtTheTerminal(
             spelled,
@@ -102,8 +105,10 @@ internal static class GenericLayout
 
     private static Terminal Positional(Terminal terminal, string last) => terminal with
     {
-        ResultType = TerminalForms.ResultType(terminal.Kind, last),
-        Arguments = Arguments(terminal, last, FormSignatures.Accumulated, FormSignatures.Selected),
+        ResultType = TerminalForms.Result(terminal.Kind) == ResultForm.Declared
+            ? terminal.ResultType
+            : TerminalForms.ResultType(terminal.Kind, last),
+        Arguments = Arguments(terminal, last, Open(terminal), FormSignatures.Selected),
         SourceElement = terminal.SourceElement is null ? null : last,
     };
 
@@ -115,12 +120,17 @@ internal static class GenericLayout
             FormSignatures.Of(TerminalForms.Argument(terminal.Kind)).Arguments,
             (argument, row) => argument with { TypeText = row.Type(last, accumulated, selected) }));
 
+    private static string Open(Terminal terminal) =>
+        TerminalForms.Argument(terminal.Kind) == TerminalArgumentForm.Selector
+            ? Reductions.Accumulated(terminal)
+            : FormSignatures.Accumulated;
+
     private static Terminal Closed(Terminal positional, Terminal bound, string last) => positional with
     {
         ResultType = TerminalForms.Result(bound.Kind) == ResultForm.Selected
             ? bound.Arguments[0].TypeText
             : bound.ResultType,
-        Arguments = Arguments(positional, last, bound.Arguments[0].TypeText, bound.ResultType),
+        Arguments = Arguments(positional, last, Reductions.Accumulated(bound), bound.ResultType),
     };
 
     private static ChainShape WhereOnly(ChainPlan plan, List<string> signatures) => ObjectLayout.Of(

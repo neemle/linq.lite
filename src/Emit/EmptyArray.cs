@@ -45,7 +45,9 @@ internal static class EmptyArray
         Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body([.. Absent(shape)]));
 
     public static IEnumerable<CsStatement> Absent(ChainShape shape) =>
-        TerminalForms.Folds(shape.Plan.Terminal.Kind) ? FoldTerminal.Absent(shape) : Answered(shape);
+        TerminalForms.Folds(shape.Plan.Terminal.Kind) ? FoldTerminal.Absent(shape)
+        : TerminalForms.Reduces(shape.Plan.Terminal.Kind) ? ReducingTerminal.Absent(shape)
+        : Answered(shape);
 
     private static IEnumerable<CsStatement> Answered(ChainShape shape)
     {

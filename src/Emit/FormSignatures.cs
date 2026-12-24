@@ -33,11 +33,37 @@ public static class FormSignatures
                 ],
                 [Accumulated, Selected])
         },
+        // A number selector keeps its number type where an open one takes a type parameter.
+        { TerminalArgumentForm.Selector, Plain(Selecting) },
+        {
+            TerminalArgumentForm.Comparer,
+            Plain(("comparer", (last, _, _) => Generic("IComparer", last) + "?", false))
+        },
+        { TerminalArgumentForm.Key, new FormSignature([Keying], [Accumulated]) },
+        { TerminalArgumentForm.KeyOrdered, new FormSignature([Keying, Ordering], [Accumulated]) },
+        { TerminalArgumentForm.Projection, new FormSignature([Selecting], [Accumulated]) },
+        {
+            TerminalArgumentForm.Equated,
+            Plain(
+                ("value", (last, _, _) => last, false),
+                ("comparer", (last, _, _) => Generic("IEqualityComparer", last) + "?", false))
+        },
     };
+
+    private static readonly Argument Selecting =
+        ("selector", (last, selected, _) => Func(last, selected), true);
+
+    private static readonly Argument Keying = ("keySelector", (last, key, _) => Func(last, key), true);
+
+    private static readonly Argument Ordering =
+        ("comparer", (_, key, _) => Generic("IComparer", key) + "?", false);
 
     public static FormSignature Of(TerminalArgumentForm form) => Rows[form];
 
     internal static string Func(params string[] types) => "global::System.Func<" + string.Join(", ", types) + ">";
+
+    private static string Generic(string name, string argument) =>
+        "global::System.Collections.Generic." + name + "<" + argument + ">";
 
     internal static string Sequence(RootKind root, string element) => root == RootKind.List
         ? "global::System.Collections.Generic.List<" + element + ">"

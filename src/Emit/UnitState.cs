@@ -91,9 +91,14 @@ public sealed class UnitState
             ? new UnitEdge(cut.Next, true, taken.MayKeepSource)
             : null;
 
-    internal UnitAnswer? Cell(TerminalKind terminal) => _rule.Answer(this, terminal);
+    // A reducing terminal enumerates what Aggregate enumerates, in the same walk.
+    internal UnitAnswer? Cell(TerminalKind terminal) => !TerminalForms.Reduces(terminal)
+        ? _rule.Answer(this, terminal)
+        : _rule.Answer(this, TerminalKind.Aggregate) is { } fold
+            ? fold with { Emission = TerminalEmission.FusedReduce }
+            : null;
 
-    public TerminalEmission? Answer(TerminalKind terminal) => _rule.Answer(this, terminal)?.Emission;
+    public TerminalEmission? Answer(TerminalKind terminal) => Cell(terminal)?.Emission;
 
-    public WalkForm Walk(TerminalKind terminal) => _rule.Answer(this, terminal)!.Value.Walk;
+    public WalkForm Walk(TerminalKind terminal) => Cell(terminal)!.Value.Walk;
 }

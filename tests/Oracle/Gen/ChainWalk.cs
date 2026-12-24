@@ -70,7 +70,7 @@ internal static class ChainWalk
             }
         }
 
-        foreach (var terminal in Enum.GetValues<TerminalKind>().Where(kind => state.Answer(kind) is not null))
+        foreach (var terminal in TerminalForms.Tabled.Where(kind => state.Answer(kind) is not null))
         {
             foreach (var shape in new Shape(root, paths[state], terminal).Alternating())
             {

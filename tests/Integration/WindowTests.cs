@@ -5,7 +5,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class WindowTests
 {
-    public static TheoryData<TerminalKind> Terminals => [.. Enum.GetValues<TerminalKind>()];
+    public static TheoryData<TerminalKind> Terminals => [.. TerminalForms.Tabled];
 
     [Theory]
     [MemberData(nameof(Terminals))]

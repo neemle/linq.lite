@@ -235,7 +235,8 @@ internal sealed class ChainShape
 
     public bool Wraps => FirstWrapper >= 0;
 
-    public bool ShowsParts => RunsLambdas || Plan.Terminal.Kind == TerminalKind.Contains;
+    public bool ShowsParts => RunsLambdas
+        || Plan.Terminal.Kind is TerminalKind.Contains or TerminalKind.ContainsComparer;
 
     public bool RunsLambdas => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Delegate);
 
@@ -386,7 +387,7 @@ internal sealed class ChainShape
     public IEnumerable<string> StageParameters(int stage) =>
         IsGeneric ? new[] { SignatureText(stage), SignatureText(stage + 1) }.Distinct() : [];
 
-    public IEnumerable<string> TerminalParameters => IsGeneric && !TerminalForms.OverInt(Plan.Terminal.Kind)
+    public IEnumerable<string> TerminalParameters => IsGeneric && !TerminalForms.OverNumber(Plan.Terminal.Kind)
         ? [SignatureText(TerminalIndex), .. TerminalSignature.TypeParameters]
         : [];
 

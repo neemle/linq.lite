@@ -116,6 +116,7 @@ internal static class EmissionWalks
         { TerminalEmission.IteratorSelectLast, Matched },
         { TerminalEmission.IteratorSelectLastOrDefault, Matched },
         { TerminalEmission.GrownToList, Grown },
+        { TerminalEmission.FusedReduce, Matched },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>

@@ -71,6 +71,11 @@ internal sealed record SizeOptForm(
     // Only a window or a skip-take is asked; Any, First, Contains, ToArray and ToList enumerate every other object.
     public UnitAnswer Answer(RootKind root, TerminalKind terminal)
     {
+        if (TerminalForms.Reduces(terminal))
+        {
+            return Answer(root, TerminalKind.Aggregate) with { Emission = TerminalEmission.FusedReduce };
+        }
+
         var start = UnitTable.Start(root);
         if (Built.Kind == SizeOptKind.IListSkipTake)
         {

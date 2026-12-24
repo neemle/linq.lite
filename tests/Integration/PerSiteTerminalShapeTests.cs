@@ -58,7 +58,7 @@ public sealed class PerSiteTerminalShapeTests
         Assert.Equal(9, intercepted);
     }
 
-    public static TheoryData<TerminalKind> Terminals() => new(Enum.GetValues<TerminalKind>());
+    public static TheoryData<TerminalKind> Terminals() => new(TerminalForms.Tabled);
 
     [Theory]
     [MemberData(nameof(Terminals))]

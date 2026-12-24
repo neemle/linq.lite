@@ -22,7 +22,7 @@ public sealed class EmissionRowsTests
     {
         foreach (var emission in Enum.GetValues<TerminalEmission>())
         {
-            foreach (var terminal in Enum.GetValues<TerminalKind>())
+            foreach (var terminal in TerminalForms.Tabled)
             {
                 foreach (var chain in EmitterPlans.Chains.Concat(Structural))
                 {
@@ -75,7 +75,8 @@ public sealed class EmissionRowsTests
     [Fact]
     public void EveryEmissionIsTheAnswerOfSomeStateAndSomeChainOfTheHandBuiltPlans()
     {
-        foreach (var emission in Enum.GetValues<TerminalEmission>())
+        // The reducing terminals have no hand-built plan: ReducingTerminalTests compiles them from source.
+        foreach (var emission in Enum.GetValues<TerminalEmission>().Except([TerminalEmission.FusedReduce]))
         {
             Assert.Contains(Plans(), plan => plan.Emission == emission);
         }
@@ -115,7 +116,7 @@ public sealed class EmissionRowsTests
     [Fact]
     public void EveryTerminalKindIsFoundByItsMethodNameInTheMapOfItsForm()
     {
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in TerminalForms.Tabled)
         {
             var method = TerminalForms.Method(terminal);
             var found = TerminalForms.TryForm(TerminalForms.Argument(terminal), method, out var kind);
@@ -147,7 +148,7 @@ public sealed class EmissionRowsTests
     [Fact]
     public void GenericLayoutReturnsTheResultTheHandBuiltPlanDeclares()
     {
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in TerminalForms.Tabled)
         {
             var plan = new[] { "W", "S" }.Select(chain => EmitterPlans.Generic(chain, terminal))
                 .First(candidate => Emitter.Check(candidate).Accepted);

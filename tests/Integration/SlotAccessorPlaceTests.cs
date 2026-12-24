@@ -49,7 +49,7 @@ public sealed class SlotAccessorPlaceTests
     [InlineData("WSWSW", 2)]
     public void AThinMethodOfASharedLayoutNamesTheAccessorOfItsPlaceOnceInEachArm(string chain, int sites)
     {
-        foreach (var kind in Enum.GetValues<TerminalKind>().Where(kind => !TerminalForms.OwnFrame(kind)))
+        foreach (var kind in TerminalForms.Tabled.Where(kind => !TerminalForms.OwnFrame(kind)))
         {
             var plan = EmitterPlans.Build(chain, kind);
             var thin = Methods(Parse(Emitter.Emit([.. Enumerable.Repeat(plan, sites)]).Render()))
@@ -119,7 +119,7 @@ public sealed class SlotAccessorPlaceTests
 
     private static IEnumerable<SyntaxNode> Documents(RootKind root, bool generic)
     {
-        foreach (var kind in Enum.GetValues<TerminalKind>())
+        foreach (var kind in TerminalForms.Tabled)
         {
             foreach (var chain in EmitterPlans.Chains)
             {

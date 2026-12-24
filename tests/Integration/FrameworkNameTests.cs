@@ -155,7 +155,7 @@ public sealed class FrameworkNameTests
     // Two sites of one shape where the shape is shared, so the code that only a later site has is written too.
     private static IEnumerable<string> Documents() =>
         from root in Enum.GetValues<RootKind>()
-        from terminal in Enum.GetValues<TerminalKind>()
+        from terminal in TerminalForms.Tabled
         from chain in Chains
         from plan in Plans(chain, terminal).Select(plan => plan with { Root = root })
         where Emitter.Check(plan).Accepted
