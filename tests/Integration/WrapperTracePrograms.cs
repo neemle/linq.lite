@@ -74,18 +74,22 @@ internal static class WrapperTracePrograms
         return text.Append("}\n").Append(Support).Append(types).ToString();
     }
 
+    private static readonly Dictionary<char, string> Fixed = new()
+    {
+        { 'K', ".Skip(1)" },
+        { 'T', ".Take(2)" },
+        { 'Z', ".Take(0)" },
+        { 'C', ".Concat(b)" },
+        { 'L', ".Concat(l)" },
+        { 'E', ".Concat(e)" },
+    };
+
     private static string Link(char letter, int link) => letter switch
     {
         'W' => ".Where(x => T.P(" + link + ", x))",
         'S' => ".Select(x => T.F(" + link + ", x))",
-        'K' => ".Skip(1)",
-        'T' => ".Take(2)",
-        'Z' => ".Take(0)",
         'A' => ".Append(" + (100 + link) + ")",
         'P' => ".Prepend(" + (200 + link) + ")",
-        'C' => ".Concat(b)",
-        'L' => ".Concat(l)",
-        'E' => ".Concat(e)",
-        _ => throw new ArgumentOutOfRangeException(nameof(letter), letter, "no link has this letter"),
+        _ => Fixed[letter],
     };
 }
