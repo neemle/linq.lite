@@ -153,6 +153,10 @@ internal static class ListWalkPrograms
         "SNWSW",
     ];
 
+    // One Append (A) or Prepend (P) over the list. Its item is taken at the link, after the source is read, and changes
+    // the list there as a lambda does. Only the terminals with a unit are intercepted, never at a generic call site.
+    private static readonly string[] Wrappers = ["A", "P"];
+
     private static readonly Dictionary<char, string> Counts = new()
     {
         { 'K', ".Skip(1)" }, { 'T', ".Take(3)" }, { 'Z', ".Skip(0)" }, { 'N', ".Skip(-1)" },
@@ -162,7 +166,8 @@ internal static class ListWalkPrograms
         (from length in Enumerable.Range(1, LongestChain)
          from bits in Enumerable.Range(0, 1 << length)
          select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? 'W' : 'S')))
-        .Concat(Windows);
+        .Concat(Windows)
+        .Concat(Wrappers);
 
     public static OperatorKind[] Operators(string chain) => [.. chain.Select(Operator)];
 
@@ -170,6 +175,8 @@ internal static class ListWalkPrograms
     {
         'W' => OperatorKind.Where,
         'S' => OperatorKind.Select,
+        'A' => OperatorKind.Append,
+        'P' => OperatorKind.Prepend,
         'K' or 'Z' or 'N' => OperatorKind.Skip,
         _ => OperatorKind.Take,
     };
@@ -178,7 +185,9 @@ internal static class ListWalkPrograms
     [
         .. from generic in new[] { false, true }
            from chain in Chains()
-           where !generic || !TerminalForms.OverInt(kind) || chain.Contains('S')
+           where Wrappers.Contains(chain)
+               ? !generic && UnitTable.Fold(RootKind.List, Operators(chain), kind).Accepted
+               : !generic || !TerminalForms.OverInt(kind) || chain.Contains('S')
            select (chain, generic),
     ];
 
@@ -231,6 +240,13 @@ internal static class ListWalkPrograms
             if (Counts.TryGetValue(chain[link], out var count))
             {
                 expression.Append(count);
+                continue;
+            }
+
+            if (Wrappers.Contains(chain))
+            {
+                var wrapper = Operator(chain[link]).ToString();
+                expression.Append("." + wrapper + "(H.S<int, int>(" + link + ", 7))");
                 continue;
             }
 
