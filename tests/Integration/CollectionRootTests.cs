@@ -95,6 +95,32 @@ public sealed class CollectionRootTests
         _ = intercepted ? Parity.Intercepted(source) : Parity.Untouched(source);
     }
 
+    [Theory]
+    [InlineData("Queue")]
+    public void AnInstanceMadeAtTheCallIsCopiedAndSearchedWithoutAnEnumerator(string type)
+    {
+        var source = $$"""
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            foreach (var v in new[] { new[] { 1, 2, 3, 4, 5 }, new[] { 7 }, new int[0] })
+            {
+                var array = new {{type}}<int>(v).ToArray<int>();
+                Console.WriteLine(string.Join(",", array) + ReferenceEquals(array, Array.Empty<int>()));
+                Show(new {{type}}<int>(v).ToList());
+                Console.WriteLine(new {{type}}<int>(v).Contains<int>(7));
+                Console.WriteLine(new {{type}}<int>(v).SingleOrDefault(x => x > 6));
+            }
+
+            static void Show(List<int> list) => Console.WriteLine(string.Join(",", list) + "#" + list.Capacity);
+            """;
+
+        var result = Parity.Intercepted(source);
+
+        Assert.Equal(4, Parity.InterceptorCount(result));
+    }
+
     [Fact]
     public void AHashSetOfTheConsumersOwnIsNotTheFrameworksOne()
     {

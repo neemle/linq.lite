@@ -71,5 +71,15 @@ internal static class CollectionCases
         Subclasses("HashSet"),
         false);
 
-    public static IReadOnlyList<CollectionCase> All { get; } = [HashSet];
+    public static CollectionCase Queue { get; } = new(
+        "Queue",
+        "Queue<int>",
+        "int",
+        "3",
+        Makers("Queue", "a.Clear()"),
+        ["a => a.Enqueue(100)", "a => a.TryDequeue(out _)", "a => a.Clear()"],
+        Subclasses("Queue"),
+        false);
+
+    public static IReadOnlyList<CollectionCase> All { get; } = [HashSet, Queue];
 }

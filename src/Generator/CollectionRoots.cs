@@ -12,6 +12,7 @@ internal static class CollectionRoots
     private static readonly Dictionary<string, (string Size, bool HoldsCount)> Rows = new(StringComparer.Ordinal)
     {
         { "System.Collections.Generic.HashSet`1", ("Count", true) },
+        { "System.Collections.Generic.Queue`1", ("Count", false) },
     };
 
     public static PlanRoot? Of(INamedTypeSymbol type, bool created, Compilation compilation)

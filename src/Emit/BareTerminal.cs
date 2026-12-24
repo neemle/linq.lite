@@ -23,8 +23,10 @@ internal static class BareTerminal
     private static readonly HashSet<TerminalKind> Exact = [TerminalKind.Single, TerminalKind.SingleOrDefault];
 
     public static bool Answers(ChainPlan plan) => plan.Collection is { } root
-        && !Counted.Contains(plan.Terminal.Kind)
-        && (root.IsExact || !Exact.Contains(plan.Terminal.Kind));
+        && (OwnTerminal.Answers(root, plan.Terminal.Kind) || Walks(root, plan.Terminal.Kind));
+
+    private static bool Walks(CollectionRoot root, TerminalKind kind) =>
+        !Counted.Contains(kind) && (root.IsExact || !Exact.Contains(kind));
 
     public static CsTypeDeclaration Interceptors(ChainShape shape, IReadOnlyList<ChainPlan> sites)
     {
@@ -65,6 +67,6 @@ internal static class BareTerminal
         ArgumentChecks.Rejected(Source),
         .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
         RunTimeRoot.Held(shape, shape.FromSource(Cs.Id(Source))),
-        .. RunTimeRoot.Choosing(shape, TerminalBuilder.Answered),
+        .. RunTimeRoot.Choosing(shape, OwnTerminal.Statements),
     ];
 }
