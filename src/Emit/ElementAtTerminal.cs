@@ -18,12 +18,16 @@ internal static class ElementAtTerminal
     {
         var items = Cs.Id(ChainShape.ItemsName);
         var index = Cs.Id(IndexName(shape));
-        var inside = Cs.Binary(CsOperator.LessThan, index, items.Member(shape.LengthMember));
+        var length = items.Member(shape.LengthMember);
+        var inside = Cs.Binary(CsOperator.LessThan, index, length);
         var positive = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
+        var held = shape.Plan.Root == RootKind.Listed
+            ? Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(index), NodeFactory.Unsigned(length))
+            : Cs.Binary(CsOperator.AndAlso, positive, inside);
         var body = new List<CsStatement> { Cs.Var(FusedLoop.Item, NodeFactory.Index(items, index)) };
         var value = FusedLoop.Between(shape, 0..shape.Stages, FusedLoop.Item, false, body);
         body.AddRange(exit.Answer(Cs.Id(value)));
-        yield return Cs.If(Cs.Binary(CsOperator.AndAlso, positive, inside), Cs.Body([.. body]));
+        yield return Cs.If(held, Cs.Body([.. body]));
         foreach (var statement in exit.Missing)
         {
             yield return statement;

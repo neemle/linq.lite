@@ -27,7 +27,7 @@ internal static class StageBuilder
 
         method = method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
             .Attribute(SiteBuilder.Inlined());
-        return method.Body([StandDown.Link(shape, stage), .. body]).End();
+        return method.Body([.. ImmutableSource.Opened(shape, stage), StandDown.Link(shape, stage), .. body]).End();
     }
 
     public static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
@@ -40,7 +40,9 @@ internal static class StageBuilder
         var method = type.Method(shape.SignatureSequence(stage + 1), name).Public().Static();
         method = input is { } taken
             ? method.Parameter(taken.Type, taken.Name)
-            : method.Parameter(shape.SignatureSequence(stage), shape.SourceName(stage), "this");
+            : ImmutableSource.Taken(shape, stage)
+                ? method.Parameter(shape.Plan.Collection!.Type(shape.SignatureText(0)), ImmutableSource.Name, "this")
+                : method.Parameter(shape.SignatureSequence(stage), shape.SourceName(stage), "this");
         method = method.Parameter(shape.SignatureArgument(stage), shape.ArgumentName(stage));
         foreach (var parameter in shape.StageParameters(stage))
         {

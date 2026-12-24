@@ -23,7 +23,7 @@ internal static class BareTerminal
     private static readonly HashSet<TerminalKind> Exact = [TerminalKind.Single, TerminalKind.SingleOrDefault];
 
     public static bool Answers(ChainPlan plan) => plan.Collection is { } root
-        && (OwnTerminal.Answers(root, plan.Terminal.Kind) || Walks(root, plan.Terminal.Kind));
+        && (OwnTerminal.Answers(plan) || Walks(root, plan.Terminal.Kind));
 
     private static bool Walks(CollectionRoot root, TerminalKind kind) =>
         !Counted.Contains(kind) && (root.IsExact || !Exact.Contains(kind));

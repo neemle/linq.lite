@@ -16,18 +16,24 @@ internal static class CollectionLoop
         CsStatement? ending)
     {
         var root = shape.Plan.Collection!;
-        if (root.Walk != CollectionWalk.Enumerator)
+        return root.Walk switch
         {
-            return root.Walk == CollectionWalk.Index
-                ? [ByIndex(shape, left, body)]
-                : [ThroughInterface(shape, left, body, ending)];
-        }
-
-        var direct = Direct(shape, left, body);
-        return root.IsExact
-            ? [direct]
-            : [Cs.If(Exactly(shape), Cs.Body(direct), Cs.Block(ThroughInterface(shape, left, body, ending)))];
+            CollectionWalk.Index => [ByIndex(shape, left, body)],
+            CollectionWalk.Interface => [ThroughInterface(shape, left, body, ending)],
+            CollectionWalk.Enumerator when root.IsExact => [Direct(shape, left, body)],
+            CollectionWalk.Enumerator => [ByType(shape, left, body, ending)],
+            _ => BoxedLoop.Over(shape, left, body),
+        };
     }
+
+    private static CsStatement ByType(
+        ChainShape shape,
+        CsExpression? left,
+        List<CsStatement> body,
+        CsStatement? ending) => Cs.If(
+        Exactly(shape),
+        Cs.Body(Direct(shape, left, body)),
+        Cs.Block(ThroughInterface(shape, left, body, ending)));
 
     public static CsExpression Count(ChainShape shape)
     {

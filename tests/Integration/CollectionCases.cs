@@ -163,6 +163,21 @@ internal static class CollectionCases
         string.Empty,
         new CollectionRoot("string", string.Empty, CollectionWalk.Index, "Length", true, false));
 
+    // Every other terminal of a bare ImmutableArray<T> binds to ImmutableArrayExtensions, which loops over the array.
+    public static CollectionCase Immutable { get; } = new(
+        "ImmutableArray",
+        "ImmutableArray<int>",
+        "int",
+        "3",
+        [
+            "() => ImmutableArray.Create(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)", "() => ImmutableArray.Create(3)",
+            "() => ImmutableArray<int>.Empty", "() => default",
+        ],
+        [],
+        string.Empty,
+        new CollectionRoot("ImmutableArray<{0}>", string.Empty, CollectionWalk.Immutable, "Count", true, true),
+        [TerminalKind.CountPredicate, TerminalKind.Sum, TerminalKind.Min, TerminalKind.Max]);
+
     public static IReadOnlyList<CollectionCase> All { get; } =
-        [HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary, Text];
+        [HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary, Text, Immutable];
 }

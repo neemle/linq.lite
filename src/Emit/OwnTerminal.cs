@@ -30,20 +30,27 @@ internal static class OwnTerminal
         { TerminalKind.ElementAtOrDefault, Closed(ElementAtTerminal.Indexed) },
     };
 
+    private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> OfView = new()
+    {
+        { TerminalKind.Single, Closed(ListedTerminal.Single) },
+        { TerminalKind.SingleOrDefault, Closed(ListedTerminal.Single) },
+    };
+
     private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> None = [];
 
-    public static bool Answers(CollectionRoot root, TerminalKind kind) => Table(root).ContainsKey(kind);
+    public static bool Answers(ChainPlan plan) => Table(plan).ContainsKey(plan.Terminal.Kind);
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape) =>
-        shape.Plan.Collection is { } root && Table(root).TryGetValue(shape.Plan.Terminal.Kind, out var answer)
+        Table(shape.Plan).TryGetValue(shape.Plan.Terminal.Kind, out var answer)
             ? answer(shape)
             : TerminalBuilder.Answered(shape);
 
-    private static Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> Table(CollectionRoot root) =>
-        root switch
+    private static Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> Table(ChainPlan plan) =>
+        plan switch
         {
-            { Walk: CollectionWalk.Index } => OfText,
-            { Walk: CollectionWalk.Enumerator, IsExact: true, HoldsCount: false } => OfExact,
+            { Root: RootKind.Listed, Collection.IsExact: true } => OfView,
+            { Collection.Walk: CollectionWalk.Index } => OfText,
+            { Collection: { Walk: CollectionWalk.Enumerator, IsExact: true, HoldsCount: false } } => OfExact,
             _ => None,
         };
 

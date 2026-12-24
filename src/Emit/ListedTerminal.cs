@@ -4,13 +4,26 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// ElementAt and Last(predicate) of a bare IList<T>: its own indexer answers, from the end for the last match.
+// Single, ElementAt and Last(predicate) of a bare IList<T>: its count and its own indexer answer.
 internal static class ListedTerminal
 {
     private const string Position = "position";
+    private const string Counted = "count";
 
     public static IEnumerable<CsStatement> At(ChainShape shape, TerminalExit exit) => exit.Answer(
         NodeFactory.Index(Cs.Id(ChainShape.ItemsName), Cs.Id(ElementAtTerminal.IndexName(shape))));
+
+    public static IEnumerable<CsStatement> Single(ChainShape shape, TerminalExit exit)
+    {
+        var items = Cs.Id(ChainShape.ItemsName);
+        var count = Cs.Id(Counted);
+        yield return Cs.Var(Counted, items.Member(shape.LengthMember));
+        yield return Cs.If(
+            Cs.Binary(CsOperator.Equal, count, Cs.Literal(1)),
+            Cs.Body([.. exit.Answer(NodeFactory.Index(items, Cs.Literal(0)))]));
+        yield return Cs.If(Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)), Cs.Body([.. exit.Missing]));
+        yield return Failures.Second(shape);
+    }
 
     public static IEnumerable<CsStatement> LastMatch(ChainShape shape, TerminalExit exit)
     {

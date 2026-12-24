@@ -263,7 +263,9 @@ internal static class TerminalBuilder
     {
         CsExpression Held(int stage) => Cs.Id(shape.Local(stage));
         var length = DeadSkip.Length(shape);
-        var past = shape.Plan.Root == RootKind.Listed ? Cs.Body([.. Past(shape)]) : null;
+        var past = shape.Plan is { Root: RootKind.Listed, Collection.IsExact: false }
+            ? Cs.Body([.. Past(shape)])
+            : null;
         return shape.Groups.SelectMany(group => group.Window
             ? WindowBounds.Fold(shape, group.Links, Held, length, past)
             : SkipTakeBounds.Fold(shape, group, group.Links, Held));

@@ -6,7 +6,7 @@ namespace LinqLite.Integration.Tests;
 internal static class CollectionPrograms
 {
     private const string Header = "using System;\nusing System.Collections;\nusing System.Collections.Generic;\n"
-        + "using System.Linq;\nusing System.Text;\n\n";
+        + "using System.Collections.Immutable;\nusing System.Linq;\nusing System.Text;\n\n";
 
     private const string Links = "WSXYKTZ";
 
@@ -189,12 +189,17 @@ internal static class CollectionPrograms
 
         if (chain.Length == 0)
         {
+            if (root.Bare is { } bare && !bare.Contains(kind))
+            {
+                return false;
+            }
+
             return BareTerminal.Answers(new ChainPlan(RootKind.Collection, root.Element, [],
                 new Terminal(kind, string.Empty, new Location(1, string.Empty, string.Empty), []), [], root.Sample));
         }
 
-        return UnitTable.Fold(RootKind.Collection, Operators(chain), kind).Accepted
-            && UnitTable.Fold(RootKind.Listed, Operators(chain), kind).Accepted;
+        return new[] { RootKind.Collection, RootKind.Listed, RootKind.Array }
+            .All(kindOfRoot => UnitTable.Fold(kindOfRoot, Operators(chain), kind).Accepted);
     }
 
     private static bool Mapped(string chain) => chain.Contains('S') || chain.Contains('Y');

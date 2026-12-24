@@ -26,6 +26,12 @@ internal sealed record PlanRoot(
         Of(type, compilation)
         ?? (type is INamedTypeSymbol named ? CollectionRoots.Of(named, IsCreated(expression), compilation) : null);
 
+    public PlanRoot Through(IMethodSymbol? first) =>
+        Collection is { Walk: CollectionWalk.Immutable } && first is not null
+        && LinqCall.IsImmutable(first.ContainingType)
+            ? this with { Kind = RootKind.Array }
+            : this;
+
     public bool FitsGenericSites(IEnumerable<ITypeSymbol> types)
     {
         if (Collection is null || TypeParameterReader.Read([.. types, .. Written!]) is { IsEmpty: true })

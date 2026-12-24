@@ -156,6 +156,40 @@ public sealed class CollectionRootTests
     }
 
     [Fact]
+    public void AnImmutableArrayAtAGenericSiteThrowsWhereItsOwnExtensionsDo()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Collections.Immutable;
+            using System.Linq;
+
+            foreach (var values in new[] { ImmutableArray.Create("a", "b", "c"), [], default })
+                G.Run(values);
+
+            static class G
+            {
+                public static void Run<T>(ImmutableArray<T> a)
+                {
+                    Write(() => a.Where(x => x!.ToString() != "a").Count());
+                    Write(() => a.Select(x => x + "!").Last());
+                    Write(() => a.Where((Func<T, bool>)null!).Count());
+                    Write(() => a.Count(x => x!.ToString() == "b"));
+                    Write(() => a.Skip(1).Select(x => x + "!").ToArray().Length);
+                }
+
+                private static void Write<R>(Func<R> go)
+                {
+                    try { Console.WriteLine(go()); }
+                    catch (Exception e) { Console.WriteLine(e.GetType() + (e as ArgumentException)?.ParamName); }
+                }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(2 + 2 + 2 + 1 + 3, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
     public void AHashSetOfTheConsumersOwnIsNotTheFrameworksOne()
     {
         const string source = """

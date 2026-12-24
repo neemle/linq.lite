@@ -82,7 +82,8 @@ internal sealed class ChainShape
         }
     }
 
-    public bool WalksCollection => Plan.Collection is not null && !WalksWindow && !ReadsByIndex;
+    public bool WalksCollection =>
+        Plan.Root is RootKind.Collection or RootKind.Listed && !WalksWindow && !ReadsByIndex;
 
     internal PartitionGroup GroupOf(int stage) => Groups.First(group => group.Links.Contains(stage));
 
@@ -254,7 +255,7 @@ internal sealed class ChainShape
 
     private CsType Indexed => Cs.Generic("global::System.Collections.Generic.IList", Element(0));
 
-    public CsExpression FromSource(CsExpression source) => Plan.Collection is null
+    public CsExpression FromSource(CsExpression source) => Plan.Root is RootKind.Array or RootKind.List
         ? NodeFactory.Cast(Root, source)
         : NodeFactory.Generic("global::System.Runtime.CompilerServices.Unsafe", "As", Root).Call(source);
 

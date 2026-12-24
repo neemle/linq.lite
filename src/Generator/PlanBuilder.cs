@@ -27,11 +27,12 @@ internal static class PlanBuilder
         }
 
         var rootType = model.GetTypeInfo(walk.Root, cancellationToken).Type;
-        if (PlanRoot.At(walk.Root, rootType, model.Compilation) is not { } root)
+        if (PlanRoot.At(walk.Root, rootType, model.Compilation) is not { } found)
         {
             return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
         }
 
+        var root = found.Through(model.GetSymbolInfo(walk.Links[0], cancellationToken).Symbol as IMethodSymbol);
         var types = new List<ITypeSymbol> { root.Element };
         var stages = ImmutableArray.CreateBuilder<Stage>();
         for (var index = 0; index < walk.Links.Length - 1; index++)

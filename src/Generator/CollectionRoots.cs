@@ -11,6 +11,11 @@ internal static class CollectionRoots
 {
     private const string Text = "System.String";
 
+    private static readonly Dictionary<string, CollectionWalk> Views = new(StringComparer.Ordinal)
+    {
+        { "System.Collections.Immutable.ImmutableArray`1", CollectionWalk.Immutable },
+    };
+
     private static readonly Dictionary<string, (string Size, bool HoldsCount)> Walked = new(StringComparer.Ordinal)
     {
         { "System.Collections.Generic.HashSet`1", ("Count", true) },
@@ -43,14 +48,16 @@ internal static class CollectionRoots
             SymbolEqualityComparer.Default.Equals(owner, type) ? string.Empty : type.Name,
             row.Walk,
             row.Size,
-            created || type.IsSealed,
+            created || type.IsSealed || type.IsValueType,
             row.HoldsCount);
         var others = owner.TypeArguments.Where((_, index) => index != parameter?.Ordinal).ToList();
-        return new PlanRoot(RootKind.Collection, element, root, [type, .. owner.TypeArguments], others);
+        var kind = Views.ContainsKey(name) ? RootKind.Listed : RootKind.Collection;
+        return new PlanRoot(kind, element, root, [type, .. owner.TypeArguments], others);
     }
 
     private static (CollectionWalk Walk, string Size, bool HoldsCount)? Row(string name) =>
         name == Text ? (CollectionWalk.Index, "Length", false)
+        : Views.TryGetValue(name, out var view) ? (view, "Count", true)
         : Walked.TryGetValue(name, out var row) ? (CollectionWalk.Enumerator, row.Size, row.HoldsCount)
         : null;
 

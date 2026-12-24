@@ -93,7 +93,7 @@ internal static class SiteBuilder
         var body = EmptyArray.InInterceptor(shape)
             ? Deciding(shape, stage, argument, Shared)
             : Handed(shape, stage, argument, Shared);
-        return method.Body([StandDown.Link(shape, stage), .. body]).End();
+        return method.Body([.. ImmutableSource.Opened(shape, stage), StandDown.Link(shape, stage), .. body]).End();
     }
 
     private static IEnumerable<CsStatement> Handed(
