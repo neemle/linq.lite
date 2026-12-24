@@ -43,7 +43,7 @@ public sealed class OptimizationLevelTests
         var stepped = Text(open, chain, OptimizationLevel.Debug);
         var fused = Text(open, chain, OptimizationLevel.Release);
 
-        Assert.Contains(" class Stepped<", stepped, StringComparison.Ordinal);
+        Assert.Contains("interface IStepped<", stepped, StringComparison.Ordinal);
         Assert.Contains("IFused", fused, StringComparison.Ordinal);
         Assert.DoesNotContain("Unsafe", fused, StringComparison.Ordinal);
     }
@@ -104,8 +104,16 @@ public sealed class OptimizationLevelTests
     [InlineData("a.Where(p).Select(f).ElementAt(1)!")]
     public void ATerminalThatRaisesHasNoStaticBodyAtEitherLevel(string chain)
     {
-        Assert.All(All, level => Assert.DoesNotContain(
-            "RuntimeFeature.IsDynamicCodeSupported", Text("T", chain, level), StringComparison.Ordinal));
+        Assert.All(All, level =>
+        {
+            var carried = Methods(Text("T", chain, level)).Where(OnACarrier).ToList();
+
+            Assert.NotEmpty(carried);
+            Assert.DoesNotContain(
+                carried,
+                method => method.Modifiers.ToString().Contains("static", StringComparison.Ordinal)
+                    && method.DescendantNodes().Any(Loops));
+        });
     }
 
     [Theory]
@@ -164,6 +172,12 @@ public sealed class OptimizationLevelTests
     private static IEnumerable<MethodDeclarationSyntax> Methods(string text) =>
         CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot()
             .DescendantNodes().OfType<MethodDeclarationSyntax>();
+
+    private static bool OnACarrier(MethodDeclarationSyntax method) =>
+        method.Parent is ClassDeclarationSyntax type
+        && (type.Identifier.Text.StartsWith("Carrier", StringComparison.Ordinal)
+            || type.Identifier.Text.StartsWith("Held", StringComparison.Ordinal)
+            || type.Identifier.Text.StartsWith("Prefix", StringComparison.Ordinal));
 
     private static bool Intercepts(MethodDeclarationSyntax method) =>
         method.AttributeLists.ToString().Contains("InterceptsLocation(", StringComparison.Ordinal);

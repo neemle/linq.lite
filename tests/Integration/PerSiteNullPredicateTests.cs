@@ -55,7 +55,7 @@ public sealed class PerSiteNullPredicateTests
 
     [Theory]
     [InlineData("Release", "IFused")]
-    [InlineData("Debug", " class Stepped<")]
+    [InlineData("Debug", "interface IStepped<")]
     public void ANullPredicateAtAPerSiteTerminalThrowsAsSystemLinqDoesAndTheNextCallAllocatesNothing(
         string configuration,
         string form)

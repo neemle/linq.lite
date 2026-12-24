@@ -2,6 +2,8 @@ using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -43,19 +45,56 @@ public sealed class OlderSyntaxTests
     }
 
     [Fact]
-    public void ALocalFunctionOfAGenericMethodBecomesAMethodWithItsTypeParameters()
+    public void TheFillOfAClosedWindowBecomesAMethodOfEachSite()
     {
         // A Select behind a Skip fills its result in a local function; a sized select alone has a method of its own.
         var plan = EmitterPlans.Build("SK", TerminalKind.ToArray) with { Language = LanguageForm.Older };
 
         var nodes = Parsed(Emitter.Emit([plan, plan]).Render()).Nodes.ToList();
 
+        var fills = nodes.OfType<MethodDeclarationSyntax>()
+            .Where(method => method.Identifier.Text.StartsWith("Fill", StringComparison.Ordinal)).ToList();
+        var calls = nodes.OfType<InvocationExpressionSyntax>().Where(call =>
+            call.Expression is SimpleNameSyntax name
+            && name.Identifier.Text.StartsWith("Fill", StringComparison.Ordinal)).ToList();
+        Assert.All(fills, fill => Assert.Null(fill.TypeParameterList));
+        Assert.All(calls, call => Assert.IsType<IdentifierNameSyntax>(call.Expression));
+        Assert.Equal(
+            fills.Select(fill => fill.Identifier.Text).Order(StringComparer.Ordinal),
+            calls.Select(call => call.Expression.ToString()).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["ToArray2_0", "ToArray2_1"],
+            calls.Select(call => call.Ancestors().OfType<MethodDeclarationSyntax>().First().Identifier.Text)
+                .Distinct().Order(StringComparer.Ordinal));
+    }
+
+    // No plan writes a local function in a generic method, so the pass is given such a method itself.
+    [Fact]
+    public void ALocalFunctionOfAGenericMethodBecomesAMethodWithItsTypeParameters()
+    {
+        var local = new CsStatement(StatementKind.LocalFunction, null!, string.Empty)
+        {
+            Function = new CsMethod(Cs.Type("void"), "Fill")
+            {
+                Modifiers = new Values<string>(["static"]),
+                Body = Cs.Body([]),
+            },
+        };
+        var written = Cs.Document(Emitter.Version).Class("Host").Modifier("file").Static()
+            .Method(Cs.Type("void"), "Outer").Private().Static().Generic("T")
+            .Body([Cs.Statement(Cs.Id("Fill").Call()), local]).End()
+            .End().Build();
+
+        var nodes = Parsed(OlderSyntax.Of(written, CsLanguageVersion.CSharp7_3).Render()).Nodes.ToList();
+
+        Assert.DoesNotContain(nodes, node => node is LocalFunctionStatementSyntax);
         var fill = Assert.Single(
             nodes.OfType<MethodDeclarationSyntax>(), method => method.Identifier.Text == "Fill");
         var caller = Assert.Single(nodes.OfType<InvocationExpressionSyntax>(), call =>
             call.Expression is GenericNameSyntax { Identifier.Text: "Fill" });
+        Assert.Equal(["T"], fill.TypeParameterList!.Parameters.Select(parameter => parameter.Identifier.Text));
         Assert.Equal(
-            fill.TypeParameterList!.Parameters.Select(parameter => parameter.Identifier.Text),
+            ["T"],
             ((GenericNameSyntax)caller.Expression).TypeArgumentList.Arguments.Select(argument => argument.ToString()));
     }
 }
