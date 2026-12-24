@@ -259,13 +259,24 @@ internal static class StageBuilder
                 Cs.Statement(Cs.Assign(next, NodeFactory.New(target.Carrier))),
                 Cs.Statement(Cs.Assign(next.Member(StepClass.Previous), up)),
                 Cs.Statement(Cs.Assign(up.Member(StepClass.Spare), next))));
-        if (target.Holds(stage))
+        foreach (var statement in Opened(shape, target, next, stage, argument))
         {
-            yield return Store(target, next, stage, argument);
+            yield return statement;
         }
 
         yield return Cs.Return(next);
     }
+
+    // Past the bound on bodies the link that opens the next carrier narrows the kept bounds as every other link does.
+    private static IEnumerable<CsStatement> Opened(
+        ChainShape shape,
+        ChainShape target,
+        CsExpression next,
+        int stage,
+        string argument) => shape.Uniform
+        ? Stored(shape, target, next, stage, argument)
+        : target.Holds(stage) ? [Store(target, next, stage, argument)]
+        : [];
 
     private static IEnumerable<CsStatement> Conversion(ChainShape shape, ChainShape root, int stage, string argument)
     {

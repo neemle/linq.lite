@@ -48,7 +48,7 @@ internal static class StagedRange
         return [Cs.If(fromEnd, Cs.Body([.. Chosen(shape, answered)]), Cs.Block([.. started]))];
     }
 
-    // A compiler iterator alone grows a list one Add at a time: that is a chain that ends with a range from the end.
+    // A compiler iterator grows a list one Add at a time: the chain ends with an index form or a range from the end.
     private static IEnumerable<CsStatement> Chosen(
         ChainShape shape,
         Func<ChainShape, IEnumerable<CsStatement>> answered)
@@ -56,7 +56,13 @@ internal static class StagedRange
         var root = UnitTable.Start(shape.Plan.Root);
         var whereState = UnitTable.WhereOver(root);
         var last = shape.Plan.Stages.Length - 1;
-        if (shape.Plan.Terminal.Kind != TerminalKind.ToList || !shape.IsRange(last))
+        var lists = shape.Plan.Terminal.Kind == TerminalKind.ToList;
+        if (lists && OperatorTraits.Indexed(shape.Plan.Stages[last].Operator))
+        {
+            return Folded(shape, UnitTable.OpaqueOver(root), answered);
+        }
+
+        if (!lists || !shape.IsRange(last))
         {
             return Folded(shape, whereState, answered);
         }
