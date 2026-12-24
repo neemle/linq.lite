@@ -21,6 +21,11 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty);
         }
 
+        if (ChainLimit.IsExceededBy(walk))
+        {
+            return PlanAttempt.Refuse(RefusalReason.ChainTooLong, string.Empty);
+        }
+
         if (PlanRoot.Of(model.GetTypeInfo(walk.Root, cancellationToken).Type, model.Compilation) is not { } root)
         {
             return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
@@ -32,17 +37,17 @@ internal static class PlanBuilder
         {
             if (AddStage(model, walk.Links[index], types, stages, cancellationToken) is { } stopped)
             {
-                return stopped;
+                return Earliest(walk, root.Kind, types, stages, stopped);
             }
         }
 
         var terminal = Terminal(model, walk, types, cancellationToken, out var refusal);
         if (terminal is null)
         {
-            return refusal!;
+            return Earliest(walk, root.Kind, types, stages, refusal!);
         }
 
-        return TableRefusal(walk, root.Kind, stages, terminal.Kind)
+        return TableRefusal(walk, root.Kind, types, stages, terminal.Kind)
             ?? Planned(model, walk, root, types, stages.ToImmutable(), terminal, cancellationToken);
     }
 
@@ -171,6 +176,7 @@ internal static class PlanBuilder
     private static PlanAttempt? TableRefusal(
         ChainWalk walk,
         RootKind root,
+        List<ITypeSymbol> types,
         IReadOnlyList<Stage> stages,
         TerminalKind terminal)
     {
@@ -180,19 +186,44 @@ internal static class PlanBuilder
         }
 
         var fold = UnitTable.Fold(root, stages.Select(stage => stage.Operator), terminal);
-        return fold.Accepted
-            ? null
-            : PlanAttempt.Refuse(fold.Refusal!.Value, FailingLink(walk, fold.FailingLink));
+        return OpenLink(walk, root, types, stages)
+            ?? (fold.Accepted
+                ? null
+                : PlanAttempt.Refuse(fold.Refusal!.Value, FailingLink(walk, fold.FailingLink)));
     }
+
+    // A link that only a generic call site refuses comes before whatever a later link is refused for.
+    private static PlanAttempt Earliest(
+        ChainWalk walk,
+        RootKind root,
+        List<ITypeSymbol> types,
+        IReadOnlyList<Stage> stages,
+        PlanAttempt later) =>
+        later.Reason == RefusalReason.LinkOutsideUnitTable && OpenLink(walk, root, types, stages) is { } open
+            ? open
+            : later;
+
+    private static PlanAttempt? OpenLink(
+        ChainWalk walk,
+        RootKind root,
+        List<ITypeSymbol> types,
+        IReadOnlyList<Stage> stages) =>
+        TypeParameterReader.Read(types) is { IsEmpty: false } && UnitTable.OpenLink(root, stages) is { } index
+            ? PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, FailingLink(walk, index))
+            : null;
 
     private static PlanAttempt OutsideTree(
         SemanticModel model,
         ChainWalk walk,
         ChainPlan plan,
-        CancellationToken cancellationToken) =>
-        ExpressionTreeContext.Contains(model, walk.Links[^1], cancellationToken)
-            ? PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty)
-            : PlanAttempt.Accept(plan);
+        CancellationToken cancellationToken)
+    {
+        var last = walk.Links[^1];
+        var reason = ExpressionTreeContext.Contains(model, last, cancellationToken)
+            ? RefusalReason.ChainShapeNotSupported
+            : CompilationSupport.Refusal(model, last, plan);
+        return reason is { } refused ? PlanAttempt.Refuse(refused, string.Empty) : PlanAttempt.Accept(plan);
+    }
 
     private static string FailingLink(ChainWalk walk, int index) =>
         index >= 0 && index < walk.Links.Length ? LinkName.Of(walk.Links[index]) : string.Empty;
@@ -230,7 +261,9 @@ internal static class PlanBuilder
         }
 
         var source = SpelledSource(call.Method, kind, bound, types);
-        return new Terminal(kind, TypeFormat.Text(call.Method.ReturnType), location, Arguments(call.Method), source);
+        var result = TypeFormat.Text(call.Method.ReturnType);
+        var linq = call.Method.ContainingAssembly.Identity.Version.Major;
+        return new Terminal(kind, result, location, Arguments(call.Method), source, linq);
     }
 
     private static string? SpelledSource(

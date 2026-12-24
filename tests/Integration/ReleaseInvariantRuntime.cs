@@ -15,7 +15,7 @@ internal static class ReleaseInvariantRuntime
     public const string Support = """
         enum R { Normal, Null, Max, Empty }
 
-        enum K { Normal, Null, Throw1, Throw2, Max, Early1, Early2, Reject, Change }
+        enum K { Normal, Null, Throw1, Throw2, Max, Early1, Early2, Reject, Change, Cut, Dead }
 
         static partial class P
         {
@@ -42,6 +42,26 @@ internal static class ReleaseInvariantRuntime
 
             public static Func<int, int> S(int link, K mode) =>
                 mode == K.Null ? null! : x => { Enter(link, mode); return mode == K.Max ? int.MaxValue : x + 1; };
+
+            public static Func<int, int, bool> X(int link, K mode) =>
+                mode == K.Null ? null! : (x, i) =>
+                {
+                    Enter(link, mode);
+                    return mode != K.Reject && unchecked(x + i) % 7 != 0;
+                };
+
+            public static Func<int, int, int> Y(int link, K mode) =>
+                mode == K.Null ? null! : (x, i) =>
+                {
+                    Enter(link, mode);
+                    return mode == K.Max ? int.MaxValue : unchecked(x + i + 2);
+                };
+
+            public static Func<int> N(int link, K mode, char op) => () =>
+            {
+                Enter(link, mode);
+                return mode == K.Dead ? 0 : mode == K.Cut ? (op == 'K' ? 100 : 0) : op == 'K' ? 1 : 6;
+            };
 
             public static Func<int, bool> T(int link, K mode, string term) =>
                 mode == K.Null ? null! : x => { Enter(link, mode); return Decide(term, mode, Calls[link], x); };
@@ -115,7 +135,9 @@ internal static class ReleaseInvariantRuntime
                 Verify(name + " warm");
                 Attempt(name, ops, toList, go, "null-root", R.Null, Modes(ops, -1, K.Normal));
                 for (var link = 0; link < ops.Length; link++)
-                    foreach (var mode in new[] { K.Null, K.Throw1, K.Throw2 })
+                    foreach (var mode in Counted(ops[link])
+                        ? new[] { K.Throw1, K.Cut, K.Dead }
+                        : new[] { K.Null, K.Throw1, K.Throw2 })
                         Attempt(name, ops, toList, go, mode + "@" + link, R.Normal, Modes(ops, link, mode));
                 for (var link = ops.Length; link < ops.Length + Delegates; link++)
                     foreach (var mode in link == ops.Length ? TerminalModes() : new[] { K.Null, K.Throw1 })
@@ -124,7 +146,7 @@ internal static class ReleaseInvariantRuntime
                 {
                     Attempt(name, ops, toList, go, "empty", R.Empty, Modes(ops, -1, K.Normal));
                     for (var link = 0; link < ops.Length; link++)
-                        if (ops[link] == 'W')
+                        if (ops[link] is 'W' or 'X')
                             Attempt(name, ops, toList, go, "Reject@" + link, R.Normal, Modes(ops, link, K.Reject));
                 }
 
@@ -136,8 +158,19 @@ internal static class ReleaseInvariantRuntime
                 }
 
                 if (!sum) return;
-                var last = ops.LastIndexOf('S');
+                var last = ops.LastIndexOfAny(new[] { 'S', 'Y' });
                 Attempt(name, ops, toList, go, "overflow", last < 0 ? R.Max : R.Normal, Modes(ops, last, K.Max));
+            }
+
+            // A count and an item are int arguments, not delegates.
+            static bool Counted(char op) => op is 'K' or 'T' or 'A' or 'P';
+
+            // A count that throws leaves the carrier with the abandoned chain: a normal call fills the slot again.
+            static void Refill(string ops, int link, K mode, Func<R, Delegate?[], string> go)
+            {
+                if (mode != K.Throw1 || link < 0 || !Counted(ops[link])) return;
+                try { go(R.Normal, Build(ops, Modes(ops, -1, K.Normal))); }
+                catch (Exception) { }
             }
 
             static int Delegates => Term == string.Empty ? 0 : Term == "AggregateSelector" ? 2 : 1;
@@ -156,11 +189,21 @@ internal static class ReleaseInvariantRuntime
                 return modes;
             }
 
+            static Delegate? Lambda(int link, char op, K mode) => op switch
+            {
+                'W' => W(link, mode),
+                'S' => S(link, mode),
+                'X' => X(link, mode),
+                _ => Y(link, mode),
+            };
+
             static Delegate?[] Build(string ops, K[] modes)
             {
                 var all = new Delegate?[ops.Length + Delegates];
                 for (var link = 0; link < ops.Length; link++)
-                    all[link] = ops[link] == 'W' ? W(link, modes[link]) : S(link, modes[link]);
+                    all[link] = Counted(ops[link])
+                        ? N(link, modes[link], ops[link])
+                        : Lambda(link, ops[link], modes[link]);
                 if (Folding) all[ops.Length] = F(ops.Length, modes[ops.Length]);
                 else if (Term != string.Empty) all[ops.Length] = T(ops.Length, modes[ops.Length], Term);
                 if (Delegates == 2) all[ops.Length + 1] = Q(ops.Length + 1, modes[ops.Length + 1]);
@@ -170,13 +213,17 @@ internal static class ReleaseInvariantRuntime
             static void Attempt(
                 string name, string ops, bool toList, Func<R, Delegate?[], string> go, string fault, R root, K[] modes)
             {
-                var pooled = toList ? Cycle() : null;
+                // A trim under memory pressure empties every bucket; no chain here rents one of the witness's length.
+                var witness = toList ? Cycle(4096) : null;
+                var pooled = toList ? Cycle(8) : null;
                 Array.Clear(Calls);
                 string outcome;
                 try { outcome = "ok " + go(root, Build(ops, modes)); }
                 catch (Exception e) { outcome = "threw " + Describe(e); }
                 Console.WriteLine(name + " " + fault + " " + outcome + " calls " + string.Join(",", Calls));
-                if (pooled is not null && !ReferenceEquals(pooled, Cycle()))
+                var at = Array.FindIndex(modes, 0, ops.Length, mode => mode == K.Throw1);
+                Refill(ops, at, K.Throw1, go);
+                if (pooled is not null && !ReferenceEquals(pooled, Cycle(8)) && ReferenceEquals(witness, Cycle(4096)))
                     Console.WriteLine("~POOL " + name + " " + fault);
                 Verify(name + " " + fault);
             }
@@ -184,9 +231,9 @@ internal static class ReleaseInvariantRuntime
             static string Describe(Exception e) =>
                 e.GetType().FullName + "|" + (e as ArgumentException)?.ParamName + "|" + e.Message;
 
-            static int[] Cycle()
+            static int[] Cycle(int length)
             {
-                var buffer = ArrayPool<int>.Shared.Rent(8);
+                var buffer = ArrayPool<int>.Shared.Rent(length);
                 ArrayPool<int>.Shared.Return(buffer);
                 return buffer;
             }

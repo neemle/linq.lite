@@ -59,9 +59,11 @@ internal static class FamilySelections
         var distinct = table.DistinctBy(shape => shape.Key).ToList();
         return
         [
-            Derived(ChainFamily.Length3, Space(3, table)),
-            Derived(ChainFamily.Length4, Space(4, table)),
-            Derived(ChainFamily.Length5, Space(5, table)),
+            Covering(ChainFamily.Length3, Space(3, table)),
+            Covering(ChainFamily.Length4, Space(4, table)),
+            Covering(ChainFamily.Length5, Space(5, table)),
+            Derived(ChainFamily.Reach4, Reach(4)),
+            Derived(ChainFamily.Reach5, Reach(5)),
             Fixed(ChainFamily.Bare, Bare(table)),
             Derived(ChainFamily.Typed, Typed(distinct)),
             Derived(ChainFamily.Cycle, Cycle(distinct)),
@@ -84,6 +86,12 @@ internal static class FamilySelections
         }
 
         return new FamilySelection(family, space.Count, written, true);
+    }
+
+    private static FamilySelection Covering(ChainFamily family, IReadOnlyList<Shape> space)
+    {
+        var whole = Derived(family, space);
+        return whole with { Shapes = [.. whole.Shapes.Where(LinkCover.Writes)] };
     }
 
     private static IReadOnlyList<Shape> Written(IReadOnlyList<Shape> space) =>
@@ -163,7 +171,7 @@ internal static class FamilySelections
             foreach (var operators in Sequences(length))
             {
                 shapes.AddRange(Enum.GetValues<TerminalKind>()
-                    .Select(terminal => new Shape(root, operators, terminal))
+                    .SelectMany(terminal => new Shape(root, operators, terminal).OverOperands())
                     .Where(shape => !known.Contains(shape.Key)));
             }
         }
@@ -171,19 +179,42 @@ internal static class FamilySelections
         return shapes;
     }
 
-    private static IEnumerable<IReadOnlyList<OperatorKind>> Extend(IReadOnlyList<OperatorKind> prefix) =>
-        Enum.GetValues<OperatorKind>()
-            .Where(op => UnitTable.States.Any(state => state.Next(op) is not null))
-            .Select(op => (IReadOnlyList<OperatorKind>)[.. prefix, op]);
+    private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length) =>
+        Sequences(length, [.. LinkCover.Operators(length)]);
 
-    private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length)
+    private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length, OperatorKind[] operators)
     {
         IEnumerable<IReadOnlyList<OperatorKind>> sequences = [[]];
         for (var position = 0; position < length; position++)
         {
-            sequences = sequences.SelectMany(Extend).ToList();
+            sequences = sequences.SelectMany(prefix => operators.Select(op => Followed(prefix, op))).ToList();
         }
 
         return sequences;
     }
+
+    private static IReadOnlyList<OperatorKind> Followed(IReadOnlyList<OperatorKind> prefix, OperatorKind op) =>
+        [.. prefix, op];
+
+    private static List<Shape> Reach(int length) =>
+    [
+        .. from root in Enum.GetValues<RootKind>()
+           from row in StatePaths.Rows(root)
+           from op in Enum.GetValues<OperatorKind>()
+           let next = row.Next(op)
+           where next is not null
+           let prefix = First(root, row, length - 1)
+           where prefix is not null
+           let operators = Followed(prefix, op)
+           where operators.Any(ArgumentSlots.Holds)
+           from terminal in Enum.GetValues<TerminalKind>()
+           where next?.Answer(terminal) is not null
+           select new Shape(root, operators, terminal),
+    ];
+
+    private static IReadOnlyList<OperatorKind>? First(RootKind root, UnitState row, int length) =>
+        Sequences(length, Enum.GetValues<OperatorKind>()).FirstOrDefault(sequence =>
+            sequence.Aggregate<OperatorKind, UnitState?>(UnitTable.Start(root), (state, op) => state?.Next(op))
+                is { } reached
+            && reached.Row == row.Row);
 }

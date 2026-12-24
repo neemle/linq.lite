@@ -8,8 +8,8 @@ internal static class FoldTerminal
 {
     private const string Found = "found";
 
-    public static IEnumerable<CsStatement> Statements(ChainShape shape) =>
-        TerminalForms.Raises(shape.Plan.Terminal.Kind) ? Unseeded(shape) : Seeded(shape);
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
+        TerminalForms.Raises(shape.Plan.Terminal.Kind) ? Unseeded(shape, exit) : Seeded(shape, exit);
 
     public static IEnumerable<CsStatement> Absent(ChainShape shape)
     {
@@ -25,23 +25,41 @@ internal static class FoldTerminal
             : Cs.Return(Finished(shape, Cs.Id(shape.Plan.Terminal.Arguments[0].Name)));
     }
 
-    private static IEnumerable<CsStatement> Seeded(ChainShape shape)
+    public static TerminalParts Parts(ChainShape shape)
     {
         var seed = shape.Plan.Terminal.Arguments[0];
+        var func = shape.Plan.Terminal.Arguments[1];
         var accumulator = Cs.Id(shape.Accumulator);
-        yield return Cs.Local(TypeText.Parse(seed.TypeText), shape.Accumulator, Cs.Id(seed.Name));
+        return new TerminalParts(
+            [Cs.Local(TypeText.Parse(seed.TypeText), shape.Accumulator, Cs.Id(seed.Name))],
+            current => Folded(func, accumulator, current),
+            Cs.Return(Finished(shape, accumulator)));
+    }
+
+    private static IEnumerable<CsStatement> Seeded(ChainShape shape, TerminalExit exit)
+    {
+        var accumulator = Cs.Id(shape.Accumulator);
+        var parts = Parts(shape);
+        foreach (var statement in parts.Before)
+        {
+            yield return statement;
+        }
+
         var body = new List<CsStatement>();
         var current = FusedLoop.Stages(shape, false, body);
-        body.Add(Folded(shape.Plan.Terminal.Arguments[1], accumulator, current));
+        body.Add(parts.Element(current));
         foreach (var statement in FusedLoop.Over(shape, body))
         {
             yield return statement;
         }
 
-        yield return Cs.Return(shape.DefersSelector ? accumulator : Finished(shape, accumulator));
+        foreach (var statement in exit.Answer(shape.DefersSelector ? accumulator : Finished(shape, accumulator)))
+        {
+            yield return statement;
+        }
     }
 
-    private static IEnumerable<CsStatement> Unseeded(ChainShape shape)
+    private static IEnumerable<CsStatement> Unseeded(ChainShape shape, TerminalExit exit)
     {
         var accumulator = Cs.Id(shape.Accumulator);
         var found = Cs.Id(Found);
@@ -63,8 +81,11 @@ internal static class FoldTerminal
             yield return statement;
         }
 
-        yield return Cs.If(Cs.Unary(CsOperator.Not, found), Cs.Body(Failures.Missing(shape)));
-        yield return Cs.Return(accumulator);
+        yield return Cs.If(Cs.Unary(CsOperator.Not, found), Cs.Body([.. exit.Missing]));
+        foreach (var statement in exit.Answer(accumulator))
+        {
+            yield return statement;
+        }
     }
 
     private static CsStatement Folded(TerminalArgument func, CsExpression accumulator, string current)

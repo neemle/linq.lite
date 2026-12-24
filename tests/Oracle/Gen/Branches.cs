@@ -4,6 +4,12 @@ namespace LinqLite.Oracle;
 
 internal static class Branches
 {
+    public const string EmptyFirst = "empty first";
+
+    public const string EmptySecond = "empty second";
+
+    public const string NullSecond = "null second";
+
     public static readonly Situation[] Sources = [Situation.Empty, Situation.One, Situation.Many];
 
     private static readonly Dictionary<TerminalEmission, Func<IEnumerable<OperatorKind>, string>> Forms = new()
@@ -33,6 +39,43 @@ internal static class Branches
         { TerminalEmission.ElementAtCounted, _ => "element after counting" },
         { TerminalEmission.ElementAtOrDefaultCounted, _ => "element after counting or default" },
         { TerminalEmission.ContainsValue, _ => "contains the value" },
+        { TerminalEmission.WindowCount, _ => "count of the window" },
+        { TerminalEmission.WindowSingle, _ => "single from the count" },
+        { TerminalEmission.WindowSingleOrDefault, _ => "single or default from the count" },
+        { TerminalEmission.WindowLastMatch, _ => "from the end of the window" },
+        { TerminalEmission.WindowLastOrDefaultMatch, _ => "from the end of the window or default" },
+        { TerminalEmission.WindowToList, _ => "copied slice" },
+        { TerminalEmission.WindowToArray, _ => "copied slice" },
+        { TerminalEmission.WindowContains, _ => "searched slice" },
+        { TerminalEmission.MappedWindowCount, _ => "selectors over the window" },
+        { TerminalEmission.MappedWindowToList, _ => "filled from the window" },
+        { TerminalEmission.MappedWindowToArray, _ => "filled from the window" },
+        { TerminalEmission.MappedWindowContains, _ => "searched through the selectors" },
+        { TerminalEmission.WrappedCount, _ => "count of the root and the item" },
+        { TerminalEmission.WrappedSum, _ => "sum of the segments" },
+        { TerminalEmission.WrappedToList, _ => "copied root and item" },
+        { TerminalEmission.SkipTakeCount, _ => "count of the source less the skipped" },
+        { TerminalEmission.SkipTakeAny, _ => "first of the source at the skip" },
+        { TerminalEmission.SkipTakeFirst, _ => "element of the source at the skip" },
+        { TerminalEmission.SkipTakeFirstOrDefault, _ => "element of the source at the skip or default" },
+        { TerminalEmission.SkipTakeElementAt, _ => "element of the source at the index" },
+        { TerminalEmission.SkipTakeElementAtOrDefault, _ => "element of the source at the index or default" },
+        { TerminalEmission.SkipTakeLast, _ => "forward to the limit, last kept" },
+        { TerminalEmission.SkipTakeLastOrDefault, _ => "forward to the limit, last kept or default" },
+        { TerminalEmission.IteratorSelectAny, _ => "selector on the first of the source at the skip" },
+        { TerminalEmission.IteratorSelectFirst, _ => "selector on the element of the source at the skip" },
+        {
+            TerminalEmission.IteratorSelectFirstOrDefault,
+            _ => "selector on the element of the source at the skip or default"
+        },
+        { TerminalEmission.IteratorSelectElementAt, _ => "selector on the element of the source at the index" },
+        {
+            TerminalEmission.IteratorSelectElementAtOrDefault,
+            _ => "selector on the element of the source at the index or default"
+        },
+        { TerminalEmission.IteratorSelectLast, _ => "forward to the limit, selector on the last kept" },
+        { TerminalEmission.IteratorSelectLastOrDefault, _ => "forward to the limit, selector on the last or default" },
+        { TerminalEmission.GrownToList, _ => "grown by Add" },
     };
 
     public static string Terminal(
@@ -43,6 +86,9 @@ internal static class Branches
         Situation source) =>
         state.Name + "." + terminal + " " + Form(emission, operators) + " over " + source;
 
+    public static string Outcome(UnitState state, TerminalKind terminal, bool collapsed) =>
+        state.Name + "." + terminal + (collapsed ? " of a collapsed chain" : " of a window that stays");
+
     public static string Argument(RootKind root, OperatorKind op, bool first) =>
         "null argument of " + op + " at " + (first ? "the first stage" : "a later stage") + " of the " + root + " root";
 
@@ -51,6 +97,9 @@ internal static class Branches
 
     public static string Intercepted(ChainFamily family, Shape shape, Situation source) =>
         family + " chain " + shape.Label + " of the " + shape.Root + " root over " + source;
+
+    public static string Operand(RootKind root, RootKind operand, string part) =>
+        part + " of Concat over a " + operand + " operand of the " + root + " root";
 
     public static string Refused(Site site) =>
         "refused chain " + site.Text + " of the " + site.Root + " root: " + site.Refusal

@@ -3,6 +3,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
 public sealed class OracleExceptionTests
 {
     private static readonly Lazy<IReadOnlyDictionary<string, string>> Records = new(() => OracleRecords.Off);

@@ -540,15 +540,25 @@ Scenario[] scenarios =
     GenericAggregates.ListFoldSelect(list, twice, Fold),
     GenericAggregates.ListSeedSelect(list, twice, Fold),
     GenericAggregates.ListSelectorSelect(list, twice, Fold, Inc),
-    GenericAggregates.Refused(data, twice, Fold, 100),
+    GenericAggregates.OpenSelect(data, twice, Fold, 100),
     .. SourceLengthRows.All(),
+    .. Windows.All(data, list, hundred, hundredList),
+    .. SelectWindows.All(data, list, hundred, hundredList),
+    .. FilteredWindows.All(data, list, hundred, hundredList),
+    .. SkipTakeWhere.All(data, list, hundred, hundredList),
+    .. Wrappers.All(data, list, hundred, hundredList, words),
+    .. IndexChains.All(data, list, hundred, hundredList, noneList),
+    .. Concats.All(data, list, hundred, hundredList, words),
+    .. GenericIndexChains.All(data, list, words),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
 
+if (args is ["--time"]) return Timing.Serve(scenarios);
+
 if (args.Length > 1 || (args.Length == 1 && args[0] != "--measure"))
 {
-    Console.Error.WriteLine("usage: Demo [--measure | --repeat <scenario> <count>]");
+    Console.Error.WriteLine("usage: Demo [--measure | --time | --repeat <scenario> <count>]");
     return 2;
 }
 
@@ -620,6 +630,8 @@ static void Measure(Scenario[] scenarios)
     long sink = 0;
     var concurrent = GC.GetConfigurationVariables().GetValueOrDefault("ConcurrentGC", "unknown");
     Console.Error.WriteLine($"gcmode concurrent={concurrent} server={System.Runtime.GCSettings.IsServerGC}");
+    var compact = AppContext.TryGetSwitch("System.Linq.Enumerable.IsSizeOptimized", out var on) && on;
+    Console.Error.WriteLine($"context System.Linq.Enumerable.IsSizeOptimized={compact}");
     foreach (var s in scenarios)
     {
         for (var i = 0; i < 200; i++) sink += Call(s);

@@ -35,10 +35,11 @@ public sealed class ChainReportTests
             "" },
         { "query syntax in a chain", "Console.WriteLine((from x in a select T.F(x)).Where(" + Q + ").Count());",
             "QuerySyntax", "" },
-        { "indexed Where", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Count());", "LinkOutsideUnitTable",
-            "Where" },
-        { "indexed Select", "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Sum());", "LinkOutsideUnitTable",
-            "Select" },
+        { "Take after a Select over an indexed Where",
+            "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Select(" + F + ").Take(1).Sum());",
+            "LinkOutsideUnitTable", "Take" },
+        { "Append after an indexed Select", "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Append(1).Sum());",
+            "LinkOutsideUnitTable", "Append" },
         { "Count on the root", "Console.WriteLine(a.Count());", "LinkOutsideUnitTable", "Count" },
         { "FirstOrDefault with a default value", "Console.WriteLine(a.Where(" + P + ").FirstOrDefault(-1));",
             "LinkOutsideUnitTable", "FirstOrDefault" },
@@ -51,14 +52,14 @@ public sealed class ChainReportTests
         { "anonymous type", "Console.WriteLine(a.Select(x => new { V = x }).Count());", "TypeNotNameable", "" },
         { "tuple element", "(int, string)[] t = { (1, \"a\") }; Console.WriteLine(t.Where(e => e.Item1 > 0).Count());",
             "RootElementNotSupported", "" },
-        { "Skip", "Console.WriteLine(a.Skip(1).Count());", "LinkOutsideUnitTable", "Skip" },
-        { "Take", "Console.WriteLine(a.Take(1).Count());", "LinkOutsideUnitTable", "Take" },
-        { "Skip in the middle", "Console.WriteLine(a.Where(" + P + ").Skip(1).Select(" + F + ").Sum());",
-            "LinkOutsideUnitTable", "Skip" },
-        { "Take after Select", "Console.WriteLine(a.Select(" + F + ").Take(2).ToList().Count);",
-            "LinkOutsideUnitTable", "Take" },
-        { "Skip before Take", "Console.WriteLine(new List<int>(a).Skip(1).Take(2).ToArray().Length);",
-            "LinkOutsideUnitTable", "Skip" },
+        { "a third Skip that a count can drop", "Console.WriteLine(a.Where(" + P + ").Skip(1).Where(" + P
+            + ").Skip(1).Where(" + P + ").Skip(1).Count());", "CodeSize", "Skip" },
+        { "a third Skip that a count can drop over a list behind a Select",
+            "Console.WriteLine(new List<int>(a).Select(" + F + ").Skip(1).Where(" + P + ").Skip(1).Where(" + P
+            + ").Skip(1).Sum());", "CodeSize", "Skip" },
+        { "indexed Select after a skip-take",
+            "Console.WriteLine(a.Where(" + P + ").Skip(1).Select((x, i) => x + i).Sum());",
+            "LinkOutsideUnitTable", "Select" },
         { "Take over a range", "Console.WriteLine(a.Take(1..3).Count());", "LinkOutsideUnitTable", "Take" },
         { "terminal outside the table behind Skip", "Console.WriteLine(a.Skip(1).Average());",
             "LinkOutsideUnitTable", "Average" },
@@ -186,7 +187,7 @@ public sealed class ChainReportTests
         var run = Harness.Report(ChainPrograms.Wrap(ChainPrograms.Array(3), statement + generics));
 
         Assert.Equal(
-            ["Intercepted", "Intercepted", "LinkOutsideUnitTable"],
+            ["Intercepted", "Intercepted", "Intercepted"],
             ReportReader.Chains(run.Report).Select(chain => chain.Reason.Length == 0 ? chain.Outcome : chain.Reason));
     }
 

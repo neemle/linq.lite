@@ -19,16 +19,13 @@ internal static partial class GeneratedShapes
             Convert.ToBase64String(Convert.FromBase64String(match.Groups[1].Value)[..ContentAndPosition]),
             StringComparison.Ordinal));
 
-    public static bool KeepsItsSlotInTheType(string source) =>
-        Root(source).DescendantNodes().OfType<InterfaceDeclarationSyntax>()
-            .Any(type => type.Identifier.Text.StartsWith("IFused", StringComparison.Ordinal));
+    public static bool KeepsItsSlotInTheType(string source) => KeepsItsSlotInTheType(Root(source));
 
-    public static string SharedPart(string source)
-    {
-        var root = Root(source);
-        var sites = root.DescendantNodes().Where(IsOfOneSite).ToList();
-        return root.RemoveNodes(sites, SyntaxRemoveOptions.KeepNoTrivia)!.NormalizeWhitespace().ToFullString();
-    }
+    public static string SharedPart(string source) => SharedPart(Root(source));
+
+    // The shared part of every document that shares one, each document parsed once.
+    public static IEnumerable<string> SharedParts(IEnumerable<string> sources) =>
+        sources.Select(Root).Where(root => !KeepsItsSlotInTheType(root)).Select(SharedPart);
 
     public static string[] ThinMethods(string source) =>
         [.. Root(source).DescendantNodes().OfType<MethodDeclarationSyntax>().Where(IsIntercepting)
@@ -39,8 +36,9 @@ internal static partial class GeneratedShapes
 
     public static string[] ReportedLocations(string source, ReportRun run)
     {
-        var sites = Harness.CallSites(source).ToDictionary(site => site.Span, site => site.Data);
-        var calls = Root(source).DescendantNodes().OfType<InvocationExpressionSyntax>()
+        var tree = Harness.Parse(source);
+        var sites = Harness.CallSites(tree).ToDictionary(site => site.Span, site => site.Data);
+        var calls = tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
             .ToDictionary(call => call.Span);
         var intercepted = run.Report.Where(entry => entry.Id == Generator.ReportDescriptors.InterceptedId);
         return
@@ -73,6 +71,17 @@ internal static partial class GeneratedShapes
 
     private static SyntaxNode Root(string source) =>
         CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot();
+
+    private static bool KeepsItsSlotInTheType(SyntaxNode root) =>
+        root.DescendantNodes().OfType<TypeDeclarationSyntax>()
+            .Any(type => type.Identifier.Text.StartsWith("IFused", StringComparison.Ordinal)
+                || type.Identifier.Text == "Stepped");
+
+    private static string SharedPart(SyntaxNode root)
+    {
+        var sites = root.DescendantNodes().Where(IsOfOneSite).ToList();
+        return root.RemoveNodes(sites, SyntaxRemoveOptions.KeepNoTrivia)!.NormalizeWhitespace().ToFullString();
+    }
 
     private static bool IsOfOneSite(SyntaxNode node) => node switch
     {

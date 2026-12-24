@@ -4,7 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 on=$1 off=$2 srcs=(samples/Demo/*.cs)
 fail=0 total=0 expect=0
-ops=$(grep -oE '(OperatorKind|TerminalKind)\.[A-Za-z]+' src/Emit/UnitRows.cs | sed 's/.*\.//' | sort -u | tr '\n' ' ')
+# Skip, Take, Append, Prepend and Concat are edges of no flat row (FlatRule builds them), so they are named here.
+ops=$( { grep -oE '(OperatorKind|TerminalKind)\.[A-Za-z]+' src/Emit/UnitRows.cs | sed 's/.*\.//'
+  printf 'Skip\nTake\nAppend\nPrepend\nConcat\n'; } | sort -u | tr '\n' ' ')
 [ "$(grep -c '"ruleId": "LQL0001"' "$off" || true)" -eq 0 ] ||
   { echo "demo report: the generator-off build reports intercepted chains" >&2; exit 1; }
 seen=$(awk '
@@ -33,7 +35,9 @@ while IFS=: read -r name _; do
     $0 == "" { next }
     !($0 in ok) && bad == "" { bad = $0 }
     { n++ }
-    $0 != "Where" && $0 != "Select" { parts++; if (all || $0 == "Distinct") refused++; else icalls += n; n = 0 }
+    $0 != "Where" && $0 != "Select" && $0 != "Skip" && $0 != "Take" && $0 != "Append" && $0 != "Prepend" &&
+    $0 != "Concat" {
+      parts++; if (all || $0 == "Distinct") refused++; else icalls += n; n = 0 }
     END { print parts + 0, refused + 0, icalls + 0, (bad == "" ? "-" : bad) }')"
   [ "$bad" = - ] ||
     { echo "demo report: scenario line $at has an unexpected call $bad; scenario lines hold only the chain" >&2
@@ -64,6 +68,7 @@ for op in $ops; do
   case $op in *Predicate) pat="\\.${op%Predicate}\\([^)]" ;; esac
   case " $ops " in *" ${op}Predicate "*) pat="\\.$op\\(\\)" ;; esac
   case $op in *Seed) pat="\\.${op%Seed}\\(" ;; *Selector) pat="\\.${op%Selector}\\(" ;; esac
+  case $op in *Indexed) pat="\\.${op%Indexed}\\(\\([a-z]+, [a-z]+\\)" ;; esac
   grep -q -E "$pat" <<< "$scenarios" || { echo "demo report: $op of the unit table occurs in no scenario" >&2; fail=1; }
 done
 [ "$fail" -eq 0 ] || exit 1

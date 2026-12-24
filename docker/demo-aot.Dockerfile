@@ -4,7 +4,9 @@ FROM mcr.microsoft.com/dotnet/sdk:11.0.101-alpine3.24-aot@sha256:1de1c702b0960cb
 FROM sdk-10.0 AS sdk-10.0.x
 FROM sdk-11.0 AS sdk-11.0.x
 FROM sdk-${CHANNEL} AS toolchain
-RUN apk add --no-cache zlib-static openssl-libs-static openssl-dev
+# The pinned images hold busybox 1.37.0-r31; the floors take the fixed build and fail the image build without it.
+RUN apk add --no-cache 'busybox>=1.37.0-r35' 'ssl_client>=1.37.0-r35' \
+    zlib-static openssl-libs-static openssl-dev
 FROM toolchain AS fetch
 ARG LINQLITE_VERSION
 ARG LINQLITE_ENABLED=true

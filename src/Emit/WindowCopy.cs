@@ -1,0 +1,121 @@
+using System.Collections.Generic;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+// One span copy or search where the source is exactly T[] or List<T>, element reads otherwise, as the reference.
+internal static class WindowCopy
+{
+    private const string Count = "count";
+    private const string Position = "position";
+    private const string Span = "span";
+    private const string Value = "value";
+
+    public static IEnumerable<CsStatement> ToArray(ChainShape shape)
+    {
+        foreach (var statement in WindowTerminal.Counting(shape))
+        {
+            yield return statement;
+        }
+
+        var element = shape.Element(shape.TerminalIndex);
+        var array = Cs.Id(shape.Accumulator);
+        var empty = EmptyArray.Result(shape, shape.TerminalIndex - 1);
+        yield return Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(Count), Cs.Literal(0)), Cs.Body(Cs.Return(empty)));
+        var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        yield return Cs.Local(type, shape.Accumulator, NodeFactory.NewArray(element, Cs.Id(Count)));
+        foreach (var statement in Into(shape, array))
+        {
+            yield return statement;
+        }
+
+        yield return Cs.Return(array);
+    }
+
+    public static IEnumerable<CsStatement> ToList(ChainShape shape)
+    {
+        foreach (var statement in WindowTerminal.Counting(shape))
+        {
+            yield return statement;
+        }
+
+        var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        var list = Cs.Id(shape.Accumulator);
+        var count = Cs.Id(Count);
+        yield return Cs.Local(type, shape.Accumulator, NodeFactory.New(type, count));
+        CsStatement[] filled =
+        [
+            Cs.Statement(ToListNames.Marshal("SetCount").Call(list, count)),
+            Cs.Var(Span, ToListNames.Marshal("AsSpan").Call(list)),
+            .. Into(shape, Cs.Id(Span)),
+        ];
+        yield return Cs.If(Cs.Binary(CsOperator.NotEqual, count, Cs.Literal(0)), Cs.Body(filled));
+        yield return Cs.Return(list);
+    }
+
+    public static IEnumerable<CsStatement> Contains(ChainShape shape)
+    {
+        foreach (var statement in WindowTerminal.Counting(shape))
+        {
+            yield return statement;
+        }
+
+        var value = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
+        yield return Cs.If(
+            Cs.Binary(CsOperator.Equal, Cs.Id(Count), Cs.Literal(0)),
+            Cs.Body(Cs.Return(Cs.Literal(false))));
+        var search = NodeFactory.TypeReference(Cs.Type("global::System.MemoryExtensions")).Member("IndexOf");
+        var found = search.Call(Slice(shape), value, Cs.Literal(null));
+        var held = Cs.Binary(CsOperator.GreaterThanOrEqual, found, Cs.Literal(0));
+        yield return Cs.If(Exact(shape), Cs.Body(Cs.Return(held)));
+        yield return Each(shape.Plan.Terminal.Arguments[0]);
+        yield return Cs.Return(Cs.Literal(false));
+    }
+
+    private static CsStatement Each(TerminalArgument argument)
+    {
+        var element = WindowTerminal.Element(WindowTerminal.Offset(Cs.Id(Position)));
+        var equal = TerminalTest.Comparison(argument, element, Cs.Id(argument.Name));
+        return Loop([Cs.If(equal, Cs.Body(Cs.Return(Cs.Literal(true))))]);
+    }
+
+    private static IEnumerable<CsStatement> Into(ChainShape shape, CsExpression destination)
+    {
+        var at = WindowTerminal.Offset(Cs.Id(Position));
+        var copied = Slice(shape).Member("CopyTo").Call(destination);
+        var read = Cs.Assign(NodeFactory.Index(destination, Cs.Id(Position)), WindowTerminal.Element(at));
+        yield return Cs.If(
+            Exact(shape),
+            Cs.Body(Cs.Statement(copied)),
+            Cs.Block(Loop([Cs.Statement(read)])));
+    }
+
+    private static CsStatement Loop(CsStatement[] body)
+    {
+        var position = Cs.Id(Position);
+        var more = Cs.Binary(CsOperator.LessThan, position, Cs.Id(Count));
+        var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
+        return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body(body));
+    }
+
+    public static CsExpression Exact(ChainShape shape, CsOperator comparison = CsOperator.Equal) => Cs.Binary(
+        comparison,
+        Cs.Id(ChainShape.ItemsName).Member("GetType").Call(),
+        NodeFactory.TypeOf(shape.Root));
+
+    private static CsExpression Slice(ChainShape shape)
+    {
+        var items = Cs.Id(ChainShape.ItemsName);
+        var min = Cs.Id(WindowBounds.Min);
+        var count = Cs.Id(Count);
+        if (shape.Plan.Root == RootKind.Array)
+        {
+            var span = Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
+            return NodeFactory.New(span, items, min, count);
+        }
+
+        return ToListNames.Marshal("AsSpan").Call(NodeFactory.Cast(shape.Root, items)).Member("Slice")
+            .Call(min, count);
+    }
+}

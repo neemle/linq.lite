@@ -10,7 +10,7 @@ internal static class ChainWalk
         foreach (var root in Enum.GetValues<RootKind>())
         {
             var paths = StatePaths.From(UnitTable.Start(root));
-            foreach (var state in UnitTable.States.Where(paths.ContainsKey))
+            foreach (var state in StatePaths.Rows(root))
             {
                 foreach (var entry in set.Corpus)
                 {
@@ -41,7 +41,7 @@ internal static class ChainWalk
         foreach (var root in Enum.GetValues<RootKind>())
         {
             var paths = StatePaths.From(UnitTable.Start(root));
-            foreach (var state in UnitTable.States.Where(paths.ContainsKey))
+            foreach (var state in StatePaths.Rows(root))
             {
                 shapes.AddRange(Chains(root, state, paths, Corpus.Entries[0]).Select(chain => chain.Shape));
             }
@@ -59,25 +59,31 @@ internal static class ChainWalk
         foreach (var op in Enum.GetValues<OperatorKind>())
         {
             var next = state.Next(op);
-            if (next is not null)
+            if (next is null)
             {
-                var shape = new Shape(root, [.. paths[state], op], TerminalKind.ToList);
-                yield return new ChainSpec(Id(state, op, entry), state.Name, ChainFamily.Table, shape, entry);
+                continue;
+            }
+
+            foreach (var shape in new Shape(root, [.. paths[state], op], TerminalKind.ToList).OverOperands())
+            {
+                yield return new ChainSpec(Id(state, shape, op, entry), state.Name, ChainFamily.Table, shape, entry);
             }
         }
 
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in Enum.GetValues<TerminalKind>().Where(kind => state.Answer(kind) is not null))
         {
-            if (state.Answer(terminal) is not null)
+            foreach (var shape in new Shape(root, paths[state], terminal).OverOperands())
             {
-                var shape = new Shape(root, paths[state], terminal);
-                yield return new ChainSpec(Id(state, terminal, entry), state.Name, ChainFamily.Table, shape, entry);
+                var id = Id(state, shape, terminal, entry);
+                yield return new ChainSpec(id, state.Name, ChainFamily.Table, shape, entry);
             }
         }
     }
 
-    private static string Id(UnitState state, Enum step, CorpusEntry entry) =>
-        state.Name + "." + step + "." + entry.Name;
+    // A state's name does not tell the kind of an operand, so an id names it ahead of the step.
+    private static string Id(UnitState state, Shape shape, Enum step, CorpusEntry entry) =>
+        state.Name + "." + string.Concat((shape.Operands ?? []).Select(kind => kind + "Operand.")) + step + "."
+        + entry.Name;
 
     private static string FamilyId(ChainFamily family, Shape shape, CorpusEntry entry) =>
         family + "." + shape.Root + "." + shape.IdText + "." + entry.Name;

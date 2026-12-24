@@ -38,8 +38,10 @@ aot() {
   if [ -n "${DEMO_OUT-}" ]; then
     mkdir -p "$DEMO_OUT/$m"; tar -xOf "$layer" app > "$DEMO_OUT/$m/$bin"; chmod +x "$DEMO_OUT/$m/$bin"
   fi
-  docker run --rm "$img" "$@" > "$work/$m.out"
+  docker run --rm "$img" "$@" > "$work/$m.out" 2> "$work/$m.err" || { cat "$work/$m.err" >&2; exit 1; }
+  cat "$work/$m.err" >&2
   [ -z "${DEMO_OUT-}" ] || cp "$work/$m.out" "$DEMO_OUT/$m/output.txt"
+  [ -z "${DEMO_OUT-}" ] || cp "$work/$m.err" "$DEMO_OUT/$m/switch.txt"
   if [ $# -eq 0 ] && [ -n "$expect" ]; then
     cmp "$work/$m.out" "$expect" ||
       { echo "$m: output differs from $expect" >&2; diff "$work/$m.out" "$expect" >&2 || true; exit 1; }

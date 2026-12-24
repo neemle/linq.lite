@@ -8,6 +8,23 @@ namespace LinqLite.Generator;
 
 internal static class ReportDiagnostics
 {
+    // No report diagnostic has a source tree, so the compilation options alone decide whether a reader can see its id.
+    public static bool Enabled(CompilationOptions options) =>
+        IsOn(ReportDescriptors.Intercepted, options)
+        || IsOn(ReportDescriptors.Refused, options)
+        || IsOn(ReportDescriptors.Summary, options);
+
+    public static bool TargetEnabled(CompilationOptions options) =>
+        IsOn(ReportDescriptors.TargetNotSupported, options);
+
+    public static Diagnostic ForTarget(string target) => Diagnostic.Create(
+        ReportDescriptors.TargetNotSupported,
+        CodeLocation.None,
+        null,
+        ImmutableDictionary<string, string?>.Empty.Add(ReportDescriptors.TargetProperty, target),
+        "Nothing is intercepted: the target framework " + target
+            + " is not supported, interception needs .NET 10 or later");
+
     public static Diagnostic ForChain(ChainReportEntry entry)
     {
         var properties = ImmutableDictionary.CreateBuilder<string, string?>();
@@ -46,6 +63,9 @@ internal static class ReportDiagnostics
             + (entries.Length - intercepted) + " refused" + (detail.Length == 0 ? string.Empty : " (" + detail + ")");
         return Diagnostic.Create(ReportDescriptors.Summary, CodeLocation.None, null, properties.ToImmutable(), message);
     }
+
+    private static bool IsOn(DiagnosticDescriptor descriptor, CompilationOptions options) =>
+        descriptor.GetEffectiveSeverity(options) != ReportDiagnostic.Suppress;
 
     private static string Message(ChainReportEntry entry) => entry.Reason is not { } reason
         ? "Intercepted " + entry.Chain

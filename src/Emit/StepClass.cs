@@ -16,9 +16,9 @@ internal static class StepClass
     private const string LinkName = "StepLink";
     private const string Sibling = "Sibling";
     private const string Next = "Next";
-    private const string WhereName = "Where";
     private const string Selector = "selector";
     private const string Predicate = "predicate";
+    private const string Count = "count";
     private const int SpareLimit = 8;
 
     public static CsType Of(string element) => Cs.Generic(Name, TypeText.Parse(element));
@@ -40,7 +40,12 @@ internal static class StepClass
                 .End().Build().Types[0];
         }
 
-        yield return Declaration(linked, carriers.Any(carrier => carrier.Kind == LevelKind.Held));
+        var held = carriers
+            .Where(carrier => carrier.Kind == LevelKind.Held)
+            .Select(carrier => carrier.Plan.Stages[carrier.LevelStage].Operator)
+            .Distinct()
+            .Order();
+        yield return Declaration(linked, [.. held]);
     }
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
@@ -49,7 +54,7 @@ internal static class StepClass
             .Body([.. CarrierRelease.Statements(shape, NodeFactory.This())]).End();
         if (shape.Next is { Kind: LevelKind.Held } held)
         {
-            type = AddWhere(type, shape, held);
+            type = AddHeld(type, shape, held);
         }
 
         return shape.Next is { Kind: LevelKind.Select } next
@@ -66,25 +71,38 @@ internal static class StepClass
             yield return statement;
         }
 
-        yield return NullCheck(up, argument);
-        var method = OperatorTraits.Filters(shape.Plan.Stages[stage].Operator) ? WhereName : Next;
+        if (shape.IsDelegate(stage))
+        {
+            yield return NullCheck(up, argument);
+        }
+
+        var op = shape.Plan.Stages[stage].Operator;
+        var method = OperatorTraits.Maps(op) ? Next : op.ToString();
         yield return Cs.Return(up.Member(method).Call(Cs.Id(argument)));
     }
 
     private static IEnumerable<CsStatement> Taken(ChainShape shape, int stage, string argument, CsType type)
     {
         var source = Cs.Id("source");
-        if (!EmptyArray.Applies(shape))
+        if (shape.LeavesIndexedLists)
+        {
+            foreach (var statement in ForeignList.Carried(type, "up", StandDown.Returned(shape, stage)))
+            {
+                yield return statement;
+            }
+        }
+        else if (!EmptyArray.Applies(shape))
         {
             yield return Cs.Local(type, "up", NodeFactory.Cast(type, source));
-            yield break;
         }
-
-        yield return Cs.Local(Cs.Nullable(type), "up", NodeFactory.As(type, source));
-        yield return EmptyArray.Passed(shape, stage, argument, Cs.Id("up"));
+        else
+        {
+            yield return Cs.Local(Cs.Nullable(type), "up", NodeFactory.As(type, source));
+            yield return EmptyArray.Passed(shape, stage, argument, Cs.Id("up"));
+        }
     }
 
-    private static CsTypeDeclaration Declaration(bool linked, bool held)
+    private static CsTypeDeclaration Declaration(bool linked, OperatorKind[] held)
     {
         var item = Cs.TypeParameter("T");
         var type = Cs.Document(Emitter.Version).Class(Name).Modifier("file").Abstract().Generic("T");
@@ -97,10 +115,11 @@ internal static class StepClass
                 .Parameter(TypeText.Parse("global::System.Func<T, U>"), Selector).End();
         }
 
-        if (held)
+        foreach (var op in held)
         {
-            type = type.Method(Cs.Generic("IEnumerable", item), WhereName).Public().Virtual()
-                .Parameter(TypeText.Parse("global::System.Func<T, bool>"), Predicate)
+            var (argument, name) = HeldArgument(op);
+            type = type.Method(Cs.Generic("IEnumerable", item), op.ToString()).Public().Virtual()
+                .Parameter(argument, name)
                 .Body(Cs.Throw(NodeFactory.New(Cs.Type("NotSupportedException")))).End();
         }
 
@@ -109,26 +128,45 @@ internal static class StepClass
             .End().Build().Types[0];
     }
 
-    private static TypeBuilder<FileBuilder> AddWhere(
+    private static (CsType Type, string Name) HeldArgument(OperatorKind op) => OperatorTraits.Filters(op)
+        ? (TypeText.Parse(FormSignatures.Link(op, "T", "bool")), Predicate)
+        : (Cs.Type("int"), Count);
+
+    // The level under a Where, a Skip or a Take: the link takes its one child, a count after its collapse test.
+    private static TypeBuilder<FileBuilder> AddHeld(
         TypeBuilder<FileBuilder> type,
         ChainShape shape,
         ChainShape next)
     {
+        var stage = next.LevelStage;
+        var argument = shape.ArgumentName(stage);
+        return type.Method(shape.SignatureSequence(stage + 1), shape.Plan.Stages[stage].Operator.ToString())
+            .Public().Override()
+            .Parameter(shape.SignatureDelegate(stage), argument)
+            .Body([.. Holding(shape, next, stage, argument)]).End();
+    }
+
+    private static IEnumerable<CsStatement> Holding(ChainShape shape, ChainShape next, int stage, string argument)
+    {
         var self = NodeFactory.This();
         var chain = Cs.Id("chain");
-        var stage = next.LevelStage;
-        return type.Method(shape.SignatureSequence(stage + 1), WhereName).Public().Override()
-            .Parameter(shape.SignatureDelegate(stage), Predicate)
-            .Body(
-                Cs.Local(Cs.Nullable(next.Carrier), "chain", self.Member(Spare)),
-                Cs.If(
-                    Cs.Binary(CsOperator.Equal, chain, Cs.Literal(null)),
-                    Cs.Body(
-                        Cs.Statement(Cs.Assign(chain, NodeFactory.New(next.Carrier))),
-                        Cs.Statement(Cs.Assign(chain.Member(Previous), self)),
-                        Cs.Statement(Cs.Assign(self.Member(Spare), chain)))),
-                StageBuilder.Store(next, chain, stage, Predicate),
-                Cs.Return(chain)).End();
+        if (shape.Counted(stage) && shape.MayCollapse(stage))
+        {
+            foreach (var statement in WindowBounds.Collapsing(shape, shape, stage, argument, self))
+            {
+                yield return statement;
+            }
+        }
+
+        yield return Cs.Local(Cs.Nullable(next.Carrier), "chain", self.Member(Spare));
+        yield return Cs.If(
+            Cs.Binary(CsOperator.Equal, chain, Cs.Literal(null)),
+            Cs.Body(
+                Cs.Statement(Cs.Assign(chain, NodeFactory.New(next.Carrier))),
+                Cs.Statement(Cs.Assign(chain.Member(Previous), self)),
+                Cs.Statement(Cs.Assign(self.Member(Spare), chain))));
+        yield return StageBuilder.Store(next, chain, stage, argument);
+        yield return Cs.Return(chain);
     }
 
     private static CsStatement NullCheck(CsExpression up, string argument) => Cs.If(

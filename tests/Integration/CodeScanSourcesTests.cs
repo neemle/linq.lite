@@ -83,7 +83,7 @@ public sealed class CodeScanSourcesTests : IDisposable
 
     private string Source(string relative)
     {
-        var path = Path.Combine(_root, relative);
+        var path = Path.Join(_root, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "class C;");
         return path;
@@ -91,15 +91,15 @@ public sealed class CodeScanSourcesTests : IDisposable
 
     private void Archive(params string[] files)
     {
-        var database = Directory.CreateDirectory(Path.Combine(_root, "database")).FullName;
-        using var zip = ZipFile.Open(Path.Combine(database, "src.zip"), ZipArchiveMode.Create);
+        var database = Directory.CreateDirectory(Path.Join(_root, "database")).FullName;
+        using var zip = ZipFile.Open(Path.Join(database, "src.zip"), ZipArchiveMode.Create);
         foreach (var file in files)
         {
             zip.CreateEntry(Path.GetFullPath(file).Replace('\\', '/').TrimStart('/'));
         }
     }
 
-    private string[] Arguments() => [Path.Combine(_root, "database"), Path.Combine(_root, "emitted")];
+    private string[] Arguments() => [Path.Join(_root, "database"), Path.Join(_root, "emitted")];
 
     private string Refusal() =>
         Assert.Throws<ToolFailure>(() => new CodeScanSourcesCommand().Run(Arguments())).Message;

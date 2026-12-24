@@ -160,7 +160,7 @@ public sealed class ExpressionTreeChainTests
     public static TheoryData<string, string, string, string> OtherReasons => new()
     {
         { "v.Count()", "LinkOutsideUnitTable", "Count", "Count" },
-        { "v.Where((x, i) => i > 0).Count()", "LinkOutsideUnitTable", "Where", "Where.Count" },
+        { "v.Where((x, i) => i > 0).Take(1).Count()", "LinkOutsideUnitTable", "Take", "Where.Take.Count" },
         { "v.Select(x => (long)x).Sum()", "LinkOutsideUnitTable", "Sum", "Select.Sum" },
         { "((IEnumerable<int>)v).Where(x => x > 1).Count()", "RootTypeNotSupported", "", "Where.Count" },
         { "v.Where(x => x > 1)", "NoTerminal", "", "Where" },
@@ -243,10 +243,11 @@ public sealed class ExpressionTreeChainTests
             "int[][] rows = { new[] { 1, 2, 3 }, new[] { 4 } };\nvar q = " + query + ";\n"
             + "Console.WriteLine(Dump.Value(q));");
 
-        var chains = ReportReader.Chains(Harness.Report(source).Report).Where(entry => entry.Chain != "query");
+        var run = Harness.Report(source);
+        var chains = ReportReader.Chains(run.Report).Where(entry => entry.Chain != "query");
 
         Assert.Equal(2, chains.Count());
-        ExpressionTreePrograms.IsIntercepted(source, [.. chains.Select(entry => entry.Chain)]);
+        ExpressionTreePrograms.IsIntercepted(source, run, [.. chains.Select(entry => entry.Chain)]);
     }
 
     [Theory]
@@ -269,11 +270,13 @@ public sealed class ExpressionTreeChainTests
             "static class H { public static int Run(Expression<Func<int>> e) "
             + "{ Dump.Tree(e.Body); return e.Compile()(); } }");
 
-        Parity.AssertSame(Harness.Classic(source), Harness.Run(source));
-        ReportAgreementTests.AssertAgreement(source);
+        var run = Harness.Report(source);
+
+        Parity.AssertSame(Harness.Classic(source), run.Result);
+        ReportAgreementTests.AssertAgreement(source, run);
         Assert.Equal(
             [("Intercepted", string.Empty, "Select.Sum"), ("Refused", "ChainShapeNotSupported", "Where.Count")],
-            ReportReader.Chains(Harness.Report(source).Report).Select(e => (e.Outcome, e.Reason, e.Chain)));
+            ReportReader.Chains(run.Report).Select(e => (e.Outcome, e.Reason, e.Chain)));
     }
 
     [Theory]

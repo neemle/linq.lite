@@ -20,11 +20,14 @@ public sealed class ReportMessageTests
 
         static class Folds
         {
-            public static T Last<T>(T[] a, T seed) => a.Select(x => x).Aggregate(seed, (t, x) => x);
+            public static T Last<T>(T[] a, T seed) => a.Skip(1).Select(x => x).Aggregate(seed, (t, x) => x);
         }
         """;
 
-    private static readonly string[] Defensive = ["LocationNotInterceptable"];
+    private const int OverTheLimit = ChainLimit.CallsBeforeTheLast + 1;
+
+    private static readonly string[] ProvenByConsumerBuilds =
+        ["LanguageVersionNotSupported", "LocationNotInterceptable"];
 
     public static TheoryData<string, string, string> Messages => new()
     {
@@ -32,8 +35,8 @@ public sealed class ReportMessageTests
             "Refused [QuerySyntax] query.Count" },
         { "ChainShapeNotSupported", "int[]? n = a; Console.WriteLine(n?.Where(x => T.P(x)).Count());",
             "Refused [ChainShapeNotSupported] Where.Count" },
-        { "LinkOutsideUnitTable", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Count());",
-            "Refused [LinkOutsideUnitTable] Where.Count at link Where" },
+        { "LinkOutsideUnitTable", "Console.WriteLine(a.Skip(1).Where((x, i) => T.P(x) && i >= 0).Count());",
+            "Refused [LinkOutsideUnitTable] Skip.Where.Count at link Where" },
         {
             "LinkOutsideUnitTable",
             "var kept = a.Where(x => T.P(x)).Distinct();",
@@ -50,10 +53,23 @@ public sealed class ReportMessageTests
             "Refused [TypeTextNotSupported] Select.Count at link Select" },
         { "TypeNotNameable", "Console.WriteLine(a.Select(x => new { V = x }).Count());",
             "Refused [TypeNotNameable] Select.Count" },
+        { "ReservedNameTaken", "Console.WriteLine(a.Where(x => T.P(x)).Count());\nclass Neemle { }",
+            "Refused [ReservedNameTaken] Where.Count" },
         {
             "TerminalNotEmitted",
             "Console.WriteLine(Folds.Last(a, 0));" + Open,
-            "Refused [TerminalNotEmitted] Select.Aggregate at link Aggregate"
+            "Refused [TerminalNotEmitted] Skip.Select.Aggregate at link Aggregate"
+        },
+        {
+            "CodeSize",
+            "Console.WriteLine(a" + string.Concat(Enumerable.Repeat(".Where(x => T.P(x)).Skip(1)", 3)) + ".Count());",
+            "Refused [CodeSize] Where.Skip.Where.Skip.Where.Skip.Count at link Skip"
+        },
+        {
+            "ChainTooLong",
+            "Console.WriteLine(a" + string.Concat(Enumerable.Repeat(".Where(x => T.P(x))", OverTheLimit))
+                + ".Count());",
+            "Refused [ChainTooLong] " + string.Concat(Enumerable.Repeat("Where.", OverTheLimit)) + "Count"
         },
     };
 
@@ -69,21 +85,10 @@ public sealed class ReportMessageTests
     }
 
     [Fact]
-    public void EveryClosedReasonHasAMessageTestExceptTheDefensiveOnes()
+    public void EveryClosedReasonHasAMessageTestOrAConsumerBuild()
     {
         var tested = Messages.Select(row => row.Data.Item1).Distinct();
 
-        Assert.Equal(Enum.GetNames<RefusalReason>().Order(), tested.Concat(Defensive).Order());
-    }
-
-    [Fact]
-    public void DefensiveReasonsAreDocumentedAsDefensive()
-    {
-        var text = File.ReadAllText(Path.Combine(RepoRoot.Find(), "docs", "interception.md"));
-
-        foreach (var reason in Defensive)
-        {
-            Assert.Contains("- `" + reason + "` (defensive):", text, StringComparison.Ordinal);
-        }
+        Assert.Equal(Enum.GetNames<RefusalReason>().Order(), tested.Concat(ProvenByConsumerBuilds).Order());
     }
 }

@@ -20,6 +20,9 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
     }
 
     internal static bool IsEnumerable(INamedTypeSymbol type) =>
+        IsNamedEnumerable(type) && type.ContainingAssembly.Name == "System.Linq";
+
+    internal static bool IsNamedEnumerable(INamedTypeSymbol type) =>
         type is
         {
             Name: "Enumerable",
@@ -28,8 +31,7 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
                 Name: "Linq",
                 ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
             }
-        }
-        && type.ContainingAssembly.Name == "System.Linq";
+        };
 
     private static OperatorKind? AsOperator(IMethodSymbol method) =>
         method.Parameters.Length != 1
@@ -56,19 +58,40 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
 
     private static OperatorKind? AsDelegateOperator(IMethodSymbol method)
     {
-        if (!IsFunction(method.Parameters[0].Type))
+        if (method.Parameters[0].Type is not INamedTypeSymbol { Name: "Func" } function || !IsSystem(function))
         {
             return null;
         }
 
-        var function = (INamedTypeSymbol)method.Parameters[0].Type;
-        return (method.Name, method.TypeArguments.Length) switch
+        return function.TypeArguments.Length switch
         {
-            ("Where", 1) when function.TypeArguments[1].SpecialType == SpecialType.System_Boolean => OperatorKind.Where,
-            ("Select", 2) => OperatorKind.Select,
+            2 => AsElementOperator(method, function),
+            3 when TakesAnIndex(function) => AsIndexOperator(method, function),
             _ => null,
         };
     }
+
+    private static bool TakesAnIndex(INamedTypeSymbol function) =>
+        function.TypeArguments[1].SpecialType == SpecialType.System_Int32;
+
+    private static OperatorKind? AsElementOperator(IMethodSymbol method, INamedTypeSymbol function) =>
+        (method.Name, method.TypeArguments.Length) switch
+        {
+            ("Where", 1) when ReturnsBool(function) => OperatorKind.Where,
+            ("Select", 2) => OperatorKind.Select,
+            _ => null,
+        };
+
+    private static OperatorKind? AsIndexOperator(IMethodSymbol method, INamedTypeSymbol function) =>
+        (method.Name, method.TypeArguments.Length) switch
+        {
+            ("Where", 1) when ReturnsBool(function) => OperatorKind.WhereIndexed,
+            ("Select", 2) => OperatorKind.SelectIndexed,
+            _ => null,
+        };
+
+    private static bool ReturnsBool(INamedTypeSymbol function) =>
+        function.TypeArguments[function.TypeArguments.Length - 1].SpecialType == SpecialType.System_Boolean;
 
     private static TerminalKind? AsTerminal(IMethodSymbol method) => method.Parameters.Length switch
     {

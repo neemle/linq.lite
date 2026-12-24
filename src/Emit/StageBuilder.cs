@@ -18,10 +18,16 @@ internal static class StageBuilder
         var method = EmptyArray.InInterceptor(shape)
             ? Signature(type, shape, stage, shape.Method(stage), Input(shape, stage))
             : Signature(type, shape, stage, shape.Method(stage));
-        method = shape.PerSite
-            ? method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
-            : method.Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
-        return method.Body([.. Statements(shape, stage, shape.ArgumentName(stage))]).End();
+        var body = Statements(shape, stage, shape.ArgumentName(stage));
+        if (!shape.PerSite)
+        {
+            method = method.Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
+            return method.Body([.. body]).End();
+        }
+
+        method = method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
+            .Attribute(SiteBuilder.Inlined());
+        return method.Body([StandDown.Link(shape, stage), .. body]).End();
     }
 
     public static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
@@ -34,8 +40,8 @@ internal static class StageBuilder
         var method = type.Method(shape.SignatureSequence(stage + 1), name).Public().Static();
         method = input is { } taken
             ? method.Parameter(taken.Type, taken.Name)
-            : method.Parameter(shape.SignatureSequence(stage), "source", "this");
-        method = method.Parameter(shape.SignatureDelegate(stage), shape.ArgumentName(stage));
+            : method.Parameter(shape.SignatureSequence(stage), shape.SourceName(stage), "this");
+        method = method.Parameter(shape.SignatureArgument(stage), shape.ArgumentName(stage));
         foreach (var parameter in shape.StageParameters(stage))
         {
             method = method.Generic(parameter);
@@ -91,13 +97,39 @@ internal static class StageBuilder
             : Successor(shape, input, target, stage, argument);
     }
 
-    public static IEnumerable<CsStatement> Checked(ChainShape shape, string argument)
+    // What stage 0 does before a carrier: the checks, then behind an index link the List<T> type test (LINQ-445).
+    public static IEnumerable<CsStatement> Entered(ChainShape shape, string argument)
     {
-        yield return NullCheck("source");
-        yield return NullCheck(argument);
+        foreach (var statement in Checked(shape, argument))
+        {
+            yield return statement;
+        }
+
+        if (shape.LeavesIndexedLists)
+        {
+            yield return ForeignList.IndexedFirst(shape);
+        }
+    }
+
+    private static IEnumerable<CsStatement> Checked(ChainShape shape, string argument)
+    {
+        yield return ArgumentChecks.Rejected(shape.SourceName(0));
+        if (shape.IsDelegate(0) || shape.IsSequence(0))
+        {
+            yield return ArgumentChecks.Rejected(argument);
+        }
+        else if (shape.Counted(0) && shape.MayCollapse(0) && shape.Plan.Stages[0].Operator == OperatorKind.Take)
+        {
+            yield return WindowBounds.EmptyTake(shape, 0, argument);
+        }
+
         if (EmptyArray.Applies(shape))
         {
             yield return Cs.Local(shape.Root, ChainShape.ItemsName, NodeFactory.Cast(shape.Root, Cs.Id("source")));
+        }
+
+        if (EmptyArray.OverArray(shape))
+        {
             yield return EmptyArray.Guard(shape, 0, Cs.Id(ChainShape.ItemsName));
         }
     }
@@ -106,7 +138,7 @@ internal static class StageBuilder
     {
         if (!EmptyArray.InInterceptor(shape))
         {
-            foreach (var statement in Checked(shape, argument))
+            foreach (var statement in Entered(shape, argument))
             {
                 yield return statement;
             }
@@ -114,7 +146,8 @@ internal static class StageBuilder
 
         var root = EmptyArray.Applies(shape)
             ? Cs.Id(ChainShape.ItemsName)
-            : NodeFactory.Cast(shape.Root, Cs.Id("source"));
+            : NodeFactory.Cast(shape.Root, Cs.Id(shape.SourceName(0)));
+
         foreach (var statement in Acquire(shape))
         {
             yield return statement;
@@ -122,7 +155,11 @@ internal static class StageBuilder
 
         var chain = Cs.Id(Chain);
         yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), root));
-        yield return Store(shape, chain, 0, argument);
+        if (shape.Holds(0))
+        {
+            yield return Store(shape, chain, 0, argument);
+        }
+
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
 
@@ -134,7 +171,11 @@ internal static class StageBuilder
             yield return statement;
         }
 
-        yield return ArgumentChecks.Releasing(owner, chain, argument);
+        foreach (var statement in Admitted(shape, owner, stage, argument, chain))
+        {
+            yield return statement;
+        }
+
         yield return Store(owner, chain, stage, argument);
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
@@ -153,7 +194,11 @@ internal static class StageBuilder
             yield return statement;
         }
 
-        yield return ArgumentChecks.Releasing(input, up, argument);
+        foreach (var statement in Admitted(shape, input, stage, argument, up))
+        {
+            yield return statement;
+        }
+
         yield return Cs.Local(Cs.Nullable(target.Carrier), "next", up.Member(StepClass.Spare));
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, next, Cs.Literal(null)),
@@ -200,7 +245,17 @@ internal static class StageBuilder
         yield return Cs.Return(chain);
     }
 
-    // The carrier a later link takes from its source; over an empty array the source is no carrier (EmptyArray).
+    private static IEnumerable<CsStatement> Admitted(
+        ChainShape shape,
+        ChainShape owner,
+        int stage,
+        string argument,
+        CsExpression chain) =>
+        shape.IsDelegate(stage) ? [ArgumentChecks.Releasing(owner, chain, argument)]
+        : shape.Counted(stage) && shape.MayCollapse(stage)
+            ? WindowBounds.Collapsing(shape, owner, stage, argument, chain)
+        : [];
+
     private static IEnumerable<CsStatement> Taken(
         ChainShape shape,
         ChainShape owner,
@@ -214,15 +269,23 @@ internal static class StageBuilder
         }
 
         var source = Cs.Id("source");
-        if (!EmptyArray.Applies(shape))
+        if (shape.LeavesIndexedLists)
+        {
+            foreach (var statement in ForeignList.Carried(owner.Carrier, name, StandDown.Returned(shape, stage)))
+            {
+                yield return statement;
+            }
+        }
+        else if (!EmptyArray.Applies(shape))
         {
             var cast = NodeFactory.Cast(owner.Carrier, NodeFactory.NullForgiving(source));
             yield return Cs.Local(owner.Carrier, name, cast);
-            yield break;
         }
-
-        yield return Cs.Local(Cs.Nullable(owner.Carrier), name, NodeFactory.As(owner.Carrier, source));
-        yield return EmptyArray.Passed(shape, stage, argument, Cs.Id(name));
+        else
+        {
+            yield return Cs.Local(Cs.Nullable(owner.Carrier), name, NodeFactory.As(owner.Carrier, source));
+            yield return EmptyArray.Passed(shape, stage, argument, Cs.Id(name));
+        }
     }
 
     public static IEnumerable<CsStatement> Acquire(ChainShape shape)
@@ -234,12 +297,10 @@ internal static class StageBuilder
 
     public static CsStatement Store(ChainShape shape, CsExpression target, int stage, string argument)
     {
-        var value = shape.NeedsCast(stage)
-            ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
-            : Cs.Id(argument);
+        var value = shape.IsSequence(stage) ? NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument))
+            : shape.NeedsCast(stage)
+                ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
+                : Cs.Id(argument);
         return Cs.Statement(Cs.Assign(target.Member(shape.Field(stage)), value));
     }
-
-    private static CsStatement NullCheck(string name) =>
-        Cs.Statement(Cs.Id("ArgumentNullException").Member("ThrowIfNull").Call(Cs.Id(name)));
 }

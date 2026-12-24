@@ -22,14 +22,32 @@ awk '/^  units-table:$/{j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit}
     "(it reads the network, so it never gates)" >&2
   exit 1
 }
-awk '/^  oracle-aot:$/{j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit}
-  j&&/^    needs: \[oracle, oracle-aot-leg, channels\]$/{n=1} j&&/^    if: \$\{\{ !cancelled\(\) \}\}$/{c=1}
-  END{exit !(n&&c)}' "$f" || {
-  echo "job oracle-aot is missing from $f or does not need oracle and oracle-aot-leg and run if not cancelled" \
-    "(it is the gate of the legs, a skipped leg must turn it red)" >&2
+gate() {
+  awk -v job="$1" -v needs="    needs: [$2, channels]" '$0 == "  " job ":" {j=1;next}
+    j&&/^  [a-z][a-z0-9-]*:$/{exit} j&&$0 == needs{n=1} j&&/^    if: \$\{\{ !cancelled\(\) \}\}$/{c=1}
+    END{exit !(n&&c)}' "$f" || {
+    echo "job $1 is missing from $f or does not need $2 and run if not cancelled" \
+      "(it is the gate of the legs, a skipped leg must turn it red)" >&2
+    exit 1
+  }
+}
+gate oracle "oracle-leg"
+gate oracle-aot "oracle, oracle-aot-leg"
+gate measure "measure-leg"
+awk '$0 == "  measure:" {j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit}
+  j&&/^          test "\$RESULT" = success$/{t=1}
+  j&&/^          RESULT: \$\{\{ needs\.measure-leg\.result \}\}$/{r=1} END{exit !(t&&r)}' "$f" || {
+  echo "job measure of $f does not fail unless every measure-leg succeeded" >&2
   exit 1
 }
-for job in measure instr-leg; do
+for job in demo-aot measure-leg instr-leg; do
+  awk -v job="$job" '$0 == "  " job ":" {j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit}
+    j&&/^        arch: \[x64, arm64\]$/{a=1} END{exit !a}' "$f" || {
+    echo "job $job is missing from $f or does not run on both x64 and arm64" >&2
+    exit 1
+  }
+done
+for job in measure-leg instr-leg; do
   awk -v job="$job" '$0 == "  " job ":" {j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit}
     j&&/^    needs: \[test, demo-aot, demo-jit, channels\]$/{n=1}
     j&&/^    if: \$\{\{ !cancelled\(\) && needs\.test\.result == .success. \}\}$/{c=1} END{exit !(n&&c)}' "$f" || {

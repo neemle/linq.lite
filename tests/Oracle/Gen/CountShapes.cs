@@ -16,12 +16,22 @@ internal static class CountShapes
 
     private static IEnumerable<OperatorKind[]> Chains()
     {
-        var operators = Enum.GetValues<OperatorKind>().Where(op => !WrapperShapes.Adds(op)).ToList();
+        var operators = Enum.GetValues<OperatorKind>()
+            .Where(op => !WrapperShapes.Adds(op) && !OperatorTraits.Indexed(op))
+            .ToList();
         var single = operators.Select(op => new[] { op });
         var pairs = from first in operators
                     from second in operators
                     select new[] { first, second };
-        return single.Concat(pairs).Where(chain => chain.Any(ArgumentSlots.Holds));
+        return single.Concat(pairs).Where(chain => chain.Any(ArgumentSlots.Holds))
+            .Concat(PastTheBound());
+    }
+
+    private static IEnumerable<OperatorKind[]> PastTheBound()
+    {
+        OperatorKind[] twice = [OperatorKind.Where, OperatorKind.Skip, OperatorKind.Where, OperatorKind.Skip];
+        yield return [.. twice, OperatorKind.Where, OperatorKind.Skip];
+        yield return [OperatorKind.Select, OperatorKind.Skip, .. twice];
     }
 
     private static TerminalKind[] Terminals(int links) =>

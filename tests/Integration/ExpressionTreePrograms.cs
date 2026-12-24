@@ -63,10 +63,12 @@ internal static class ExpressionTreePrograms
             entries.Select(entry => (entry.Outcome, entry.Reason, entry.Link, entry.Chain)));
     }
 
-    public static void IsIntercepted(string source, params string[] chains)
+    public static void IsIntercepted(string source, params string[] chains) =>
+        IsIntercepted(source, Harness.Report(source), chains);
+
+    public static void IsIntercepted(string source, ReportRun run, params string[] chains)
     {
         var classic = Harness.Classic(source);
-        var run = Harness.Report(source);
 
         Assert.Empty(classic.Diagnostics);
         Assert.Empty(run.Result.Diagnostics);
@@ -76,6 +78,6 @@ internal static class ExpressionTreePrograms
         Assert.Equal(
             chains.Select(chain => ("Intercepted", chain)),
             entries.Select(entry => (entry.Outcome, entry.Chain)));
-        ReportAgreementTests.AssertAgreement(source);
+        ReportAgreementTests.AssertAgreement(source, run);
     }
 }

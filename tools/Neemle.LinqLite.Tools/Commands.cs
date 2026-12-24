@@ -9,6 +9,7 @@ internal static class Commands
     private static readonly ICommand[] All =
     [
         new InstrLegCommand(),
+        new InstrCompactCommand(),
         new DemoPackCommand(),
         new DemoVerifyCommand(),
         new GcModeCheckCommand(),
@@ -17,6 +18,8 @@ internal static class Commands
         new TestGateCommand(),
         new ShardPlanCommand(),
         new PinsCommand(),
+        new UnitsOverridesCommand(),
+        new UnitsClassesCommand(),
         new OracleGateCommand(),
         new OraclePackCommand(),
         new OracleAotGateCommand(),
@@ -24,6 +27,8 @@ internal static class Commands
         new ComplexityCommand(),
         new LayoutCommand(),
         new DockerBuildCommand(),
+        new PackageRecordCommand(),
+        new TimeCompareCommand(),
     ];
 
     public static int Run(string[] args)

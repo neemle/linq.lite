@@ -22,9 +22,15 @@ internal static class GenericLayout
             var counted = TerminalForms.OverInt(plan.Terminal.Kind) && lastSelect >= 0 && index >= lastSelect;
             var element = counted ? Int : output;
             signatures.Add(output);
+            if (stage.ArgumentKind == ArgumentKind.Count)
+            {
+                stages.Add(stage with { ResultElementType = element });
+                continue;
+            }
+
             var argument = isSelect
-                ? FormSignatures.Func(input, element)
-                : FormSignatures.Func(counted ? Int : input, "bool");
+                ? FormSignatures.Link(stage.Operator, input, element)
+                : FormSignatures.Link(stage.Operator, counted ? Int : input, "bool");
             stages.Add(stage with { ArgumentType = argument, ResultElementType = element });
         }
 
@@ -38,7 +44,7 @@ internal static class GenericLayout
         var first = stages.FindIndex(stage => OperatorTraits.Maps(stage.Operator));
         return first < 0
             ? WhereOnly(positional, signatures)
-            : Selected(positional, plan.Terminal, signatures, first);
+            : Selected(positional, plan.Terminal, signatures, first, AccumulatorTypes.AreClosed(plan));
     }
 
     public static bool ThroughInterface(ChainPlan plan) =>
@@ -71,18 +77,28 @@ internal static class GenericLayout
         plan,
         new ObjectSpec("Carrier", [Parameter(0)], signatures, false, plan.Stages.Length, [Parameter(0)]));
 
-    private static ChainShape Selected(ChainPlan plan, Terminal bound, List<string> signatures, int first)
+    private static ChainShape Selected(
+        ChainPlan plan,
+        Terminal bound,
+        List<string> signatures,
+        int first,
+        bool closedAccumulator)
     {
         ChainShape? prefix = first > 0
             ? ObjectLayout.Of(plan, new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)]))
             : null;
         if (FormSignatures.Of(TerminalForms.Argument(bound.Kind)).TypeParameters.Count == 0)
         {
-            return Carried(plan, null, signatures, prefix, first);
+            return Carried(plan, null, signatures, prefix, first, false);
+        }
+
+        if (SteppedForm.Chosen(true, closedAccumulator))
+        {
+            return Carried(plan, plan.Terminal, signatures, prefix, first, true);
         }
 
         var closed = plan with { Terminal = Closed(plan.Terminal, bound, signatures[^1]) };
-        return Carried(closed, plan.Terminal, signatures, prefix, first);
+        return Carried(closed, plan.Terminal, signatures, prefix, first, false);
     }
 
     private static ChainShape Carried(
@@ -90,7 +106,8 @@ internal static class GenericLayout
         Terminal? declared,
         List<string> signatures,
         ChainShape? prefix,
-        int first)
+        int first,
+        bool stepped)
     {
         var count = plan.Stages.Length - first;
         var carriers = new List<ChainShape>();
@@ -109,6 +126,7 @@ internal static class GenericLayout
                 Prefix = prefix,
                 ThroughInterface = last,
                 Declared = declared,
+                Stepped = stepped,
                 PerSite = true,
                 Level = level,
                 LevelStage = stage,

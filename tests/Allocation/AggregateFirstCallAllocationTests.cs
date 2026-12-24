@@ -14,7 +14,8 @@ public sealed class AggregateFirstCallAllocationTests
 
     private static readonly string[] Outcomes = ["answered", "empty", "none kept"];
 
-    private static readonly string[] Forms = ["func", "seed", "selector"];
+    // The open forms take an accumulator of a type parameter, so they stand only at generic sites.
+    private static readonly string[] Forms = ["func", "seed", "selector", "open", "openselector"];
 
     [Theory]
     [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
@@ -79,6 +80,7 @@ public sealed class AggregateFirstCallAllocationTests
         from form in Forms
         from list in new[] { false, true }
         from generic in new[] { false, true }
+        where generic || !form.StartsWith("open", StringComparison.Ordinal)
         from layout in Layouts
         from outcome in Outcomes
         where outcome != "none kept" || layout.Contains('W')
@@ -144,6 +146,10 @@ public sealed class AggregateFirstCallAllocationTests
         string Outcome,
         string Order)
     {
+        private bool Open => Form.StartsWith("open", StringComparison.Ordinal);
+
+        private bool Selects => Form.EndsWith("selector", StringComparison.Ordinal);
+
         public string Name => string.Join(
             ' ', Form, List ? "list" : "array", Generic ? "generic" : "closed", Layout, Outcome, Order);
 
@@ -161,7 +167,7 @@ public sealed class AggregateFirstCallAllocationTests
 
         public string Methods(string g, string l)
         {
-            var open = Generic ? "<T>" : string.Empty;
+            var open = !Generic ? string.Empty : Open ? "<T, TAcc>" : "<T>";
             var fluent = string.Concat(Layout.Select((link, at) =>
                 (link == 'W' ? ".Where(" : ".Select(") + "d" + at + ")"));
             var classic = Enumerable.Range(0, Layout.Length).Aggregate(
@@ -174,9 +180,9 @@ public sealed class AggregateFirstCallAllocationTests
         }
 
         public string Call(string name, string type, string side, string items) =>
-            name + (Generic ? "<" + type + ">" : string.Empty) + "(" + items
+            name + (!Generic ? string.Empty : "<" + type + (Open ? ", Sum" + type : string.Empty) + ">") + "(" + items
             + string.Concat(Enumerable.Range(0, Layout.Length).Select(at => ", " + side + at)) + ", " + side + "f"
-            + (Form == "selector" ? ", " + side + "r" : string.Empty) + ")";
+            + (Selects ? ", " + side + "r" : string.Empty) + (Open ? ", default(Sum" + type + ")" : string.Empty) + ")";
 
         public string Lambdas(string type, string side)
         {
@@ -198,10 +204,13 @@ public sealed class AggregateFirstCallAllocationTests
             var folded = Form == "func" ? "t" : "new Sum" + type + " { V = t.V + 1 }";
             text.Append("        Func<" + accumulator + ", " + element + ", " + accumulator + "> " + side
                 + "f = (t, x) => " + folded + ";\n");
-            return Form == "selector"
+            return Selects
                 ? text.Append("        Func<Sum" + type + ", int> " + side + "r = t => t.V;\n").ToString()
                 : text.ToString();
         }
+
+        private string Accumulator(string element, string type) =>
+            Form == "func" ? element : Open ? "TAcc" : "Sum" + type;
 
         private string Element(string type) => Layout.Contains('S') ? "int" : type;
 
@@ -209,6 +218,7 @@ public sealed class AggregateFirstCallAllocationTests
         {
             "func" => Generic && !Layout.Contains('S') ? "T" : element,
             "seed" => "Sum" + type,
+            "open" => "TAcc",
             _ => "int",
         };
 
@@ -216,6 +226,8 @@ public sealed class AggregateFirstCallAllocationTests
         {
             "func" => "f",
             "seed" => "default(Sum" + type + "), f",
+            "open" => "seed, f",
+            "openselector" => "seed, f, r",
             _ => "default(Sum" + type + "), f, r",
         };
 
@@ -232,9 +244,10 @@ public sealed class AggregateFirstCallAllocationTests
             }
 
             var element = seen ? "int" : root;
-            var accumulator = Form == "func" ? element : "Sum" + type;
+            var accumulator = Accumulator(element, type);
             text.Append(", Func<" + accumulator + ", " + element + ", " + accumulator + "> f");
-            text.Append(Form == "selector" ? ", Func<Sum" + type + ", int> r" : string.Empty);
+            text.Append(Selects ? ", Func<" + accumulator + ", int> r" : string.Empty);
+            text.Append(Open ? ", TAcc seed" : string.Empty);
             return "(" + text + ")";
         }
     }

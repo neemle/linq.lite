@@ -38,7 +38,8 @@ public sealed class ReleaseSingleSuccessTests
     [MemberData(nameof(Batches))]
     public void ASingleThatAnswersLeavesEveryCarrierFreeWithNothingKept(string batch)
     {
-        var shapes = ReleaseShapes.Batch(batch);
+        // A window over one element has no single survivor to give; WindowTests answers Single over windows.
+        var shapes = ReleaseShapes.Batch(batch).Where(shape => !shape.Windowed).ToArray();
         var source = Source(shapes);
 
         var classic = Harness.Classic(source);
@@ -86,9 +87,12 @@ public sealed class ReleaseSingleSuccessTests
         return text.ToString();
     }
 
-    // The shared Where rejects multiples of five, and each earlier Select adds one to the element.
+    // The Where rejects multiples of five, the index Where of seven; a Select adds one, an index Select two.
     private static int Survivor(string operators) =>
-        Enumerable.Range(1, ReleaseShapes.LongestChain).First(value => Enumerable.Range(0, operators.Length)
-            .Where(link => operators[link] == 'W')
-            .All(link => (value + operators[..link].Count(o => o == 'S')) % 5 != 0));
+        Enumerable.Range(1, 40).First(value => Enumerable.Range(0, operators.Length)
+            .All(link => Passes(operators[link], value + Added(operators[..link]))));
+
+    private static int Added(string operators) => operators.Sum(o => o == 'S' ? 1 : o == 'Y' ? 2 : 0);
+
+    private static bool Passes(char op, int value) => (op != 'W' || value % 5 != 0) && (op != 'X' || value % 7 != 0);
 }

@@ -7,19 +7,32 @@ internal static class OracleSpaces
 {
     private static readonly TerminalKind[] OverInt = [TerminalKind.Sum, TerminalKind.Min, TerminalKind.Max];
 
+    // Written out, not read from the unit table. Counts and wrappers stand up to three links, Concat once per operand.
+    private static readonly OperatorKind[] Delegating = [OperatorKind.Where, OperatorKind.Select];
+
+    private static readonly OperatorKind[] Indexing = [OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
+
+    private static readonly OperatorKind[] Counted = [OperatorKind.Skip, OperatorKind.Take];
+
+    private static readonly string[] Wrapping = ["Append", "Prepend", "ConcatArray", "ConcatList"];
+
     public static IReadOnlySet<OperatorKind> Filtering { get; } =
-        new HashSet<OperatorKind> { OperatorKind.Where };
+        new HashSet<OperatorKind> { OperatorKind.Where, OperatorKind.WhereIndexed };
 
     public static IReadOnlySet<OperatorKind> Mapping { get; } =
-        new HashSet<OperatorKind> { OperatorKind.Select };
+        new HashSet<OperatorKind> { OperatorKind.Select, OperatorKind.SelectIndexed };
 
     public static IReadOnlyList<string> Length(int length, IReadOnlyList<Shape> table)
     {
         var held = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
+        var delegating = Delegating.Concat(Indexing).Select(op => op.ToString());
+        string[] operators = length <= 3
+            ? [.. delegating, .. Counted.Select(op => op.ToString()), .. Wrapping]
+            : [.. delegating];
         IEnumerable<string> sequences = [string.Empty];
         for (var position = 0; position < length; position++)
         {
-            sequences = sequences.SelectMany(Extended).ToList();
+            sequences = sequences.SelectMany(prefix => Extended(prefix, operators)).ToList();
         }
 
         return
@@ -31,6 +44,122 @@ internal static class OracleSpaces
                where !held.Contains(key)
                select key,
         ];
+    }
+
+    public static IReadOnlyList<string> Reach(int length) =>
+    [
+        .. from root in Enum.GetValues<RootKind>()
+           from operators in Standing(length - 1)
+           from terminal in Enum.GetValues<TerminalKind>()
+           select root + ":" + string.Join('.', operators) + "." + terminal,
+    ];
+
+    // The window stands after Skips, the select after Selects, the window over a select after Selects and a Skip.
+    private static IEnumerable<OperatorKind[]> Standing(int length)
+    {
+        var skips = Enumerable.Repeat(OperatorKind.Skip, length).ToArray();
+        var selects = Enumerable.Repeat(OperatorKind.Select, length).ToArray();
+        OperatorKind[] cut = [.. selects.Skip(1), OperatorKind.Skip];
+        OperatorKind[] windowed = [.. Counted, OperatorKind.Select, OperatorKind.Where];
+        return
+        [
+            .. windowed.Select(last => Followed(skips, last)),
+            .. Counted.Select(last => Followed(selects, last)),
+            .. windowed.Select(last => Followed(cut, last)),
+            .. from prefix in Filtered(length)
+               from last in Delegating.Concat(Counted)
+               select Followed(prefix, last),
+            .. SkipTaking(length),
+            .. Enumerating(length),
+        ];
+    }
+
+    private static IEnumerable<OperatorKind[]> Enumerating(int length)
+    {
+        OperatorKind[][] sources = [Behind(length), [.. Behind(length - 1), OperatorKind.Select]];
+        OperatorKind[][] parts = [Behind(length - 1), Recounted(length)];
+        if (length >= 4)
+        {
+            parts =
+            [
+                .. parts,
+                [.. Behind(length - 2), OperatorKind.Select],
+                [OperatorKind.Skip, .. Behind(length - 2)[..^2], OperatorKind.Where, OperatorKind.Select],
+            ];
+        }
+
+        OperatorKind[] lasts = [.. Counted, .. Delegating];
+        return
+        [
+            .. from source in sources
+               from count in Counted
+               select Followed(source, count),
+            .. from part in parts
+               from count in Counted
+               from last in lasts
+               select Followed(Followed(part, count), last),
+        ];
+    }
+
+    private static OperatorKind[] Behind(int length) =>
+    [
+        .. Enumerable.Repeat(OperatorKind.Where, length - 2), OperatorKind.Select, OperatorKind.Where,
+    ];
+
+    private static OperatorKind[] Recounted(int length) =>
+    [
+        .. Enumerable.Repeat(OperatorKind.Where, length - 3), OperatorKind.Skip, OperatorKind.Where,
+    ];
+
+    private static IEnumerable<OperatorKind[]> SkipTaking(int length)
+    {
+        var wheres = Enumerable.Repeat(OperatorKind.Where, length).ToArray();
+        OperatorKind[][] sources = [wheres, [.. wheres[..^1], OperatorKind.Select]];
+        OperatorKind[][] parts = [wheres[..^1], [.. wheres[..^2], OperatorKind.Select]];
+        OperatorKind[] filtered = [.. wheres[..^2], OperatorKind.Skip, OperatorKind.Where];
+        OperatorKind[] glued = [.. wheres[..^2], OperatorKind.Skip, OperatorKind.Select];
+        OperatorKind[][] after = length < 4
+            ? [filtered, glued]
+            : [
+                filtered,
+                glued,
+                [.. wheres[..^3], OperatorKind.Skip, OperatorKind.Where, OperatorKind.Select],
+                [.. wheres[..^3], OperatorKind.Skip, OperatorKind.Select, OperatorKind.Where],
+            ];
+        OperatorKind[] lasts = [.. Counted, .. Delegating];
+        return
+        [
+            .. from source in sources
+               from count in Counted
+               select Followed(source, count),
+            .. from part in parts
+               from count in Counted
+               from last in lasts
+               select Followed(Followed(part, count), last),
+            .. from prefix in after
+               from last in Delegating.Concat(Counted)
+               select Followed(prefix, last),
+        ];
+    }
+
+    private static OperatorKind[] Followed(OperatorKind[] prefix, OperatorKind last) => [.. prefix, last];
+
+    // The states a Where opens over a window: where and where-select over the window and over the window over a
+    // select, and where over a where-select. The last two first stand at four links.
+    private static IEnumerable<OperatorKind[]> Filtered(int length)
+    {
+        OperatorKind[] wheres = [OperatorKind.Skip, .. Enumerable.Repeat(OperatorKind.Where, length - 1)];
+        OperatorKind[] selects = [.. Enumerable.Repeat(OperatorKind.Select, length - 2), OperatorKind.Skip];
+        yield return wheres;
+        yield return [.. wheres[..^1], OperatorKind.Select];
+        yield return [.. selects, OperatorKind.Where];
+        if (length < 4)
+        {
+            yield break;
+        }
+
+        yield return [.. selects[1..], OperatorKind.Where, OperatorKind.Select];
+        yield return [.. wheres[..^2], OperatorKind.Select, OperatorKind.Where];
     }
 
     public static IReadOnlyList<string> Typed(IReadOnlyList<Shape> table) =>
@@ -52,17 +181,14 @@ internal static class OracleSpaces
            select shape.Root + ":" + shape.Text + " of " + string.Join(">", path.Select(domain => domain.Name)),
     ];
 
-    private static IEnumerable<string> Extended(string prefix) => UnitTable.States
-        .SelectMany(state => Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null))
-        .Distinct()
-        .Select(op => prefix.Length == 0 ? op.ToString() : prefix + "." + op);
+    private static IEnumerable<string> Extended(string prefix, IEnumerable<string> operators) =>
+        operators.Select(op => prefix.Length == 0 ? op : prefix + "." + op);
 
     private static List<Domain> Path(Domain start, Shape shape)
     {
         var path = new List<Domain> { start };
-        foreach (var op in shape.Operators)
+        foreach (var step in shape.Operators.Select(op => Mapping.Contains(op) ? 1 : 0))
         {
-            var step = Mapping.Contains(op) ? 1 : 0;
             path.Add(Domain.Cycle[(Domain.Cycle.ToList().IndexOf(path[^1]) + step) % Domain.Cycle.Count]);
         }
 

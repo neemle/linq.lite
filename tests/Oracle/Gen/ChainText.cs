@@ -44,15 +44,17 @@ internal static class ChainText
 
             var occurrence = seen.GetValueOrDefault(op);
             seen[op] = occurrence + 1;
-            var last = occurrence == shape.Operators.Count(other => other == op) - 1;
+            var filters = OperatorTraits.Filters(op);
+            var last = position == LastAt(shape.Operators, filters ? OperatorTraits.Filters : OperatorTraits.Maps);
             var gate = position == 0 ? options.Gate : null;
             var isNull = position == LastAt(shape.Operators, nulled);
             var context = new LambdaContext(shape.At(position), shape.At(position + 1), prefix, gate, isNull);
             var lambda = LambdaShapes.Text(op, position, occurrence, context);
-            var flag = options.Rowed && last ? "row.Nulls" + op : null;
+            var method = filters ? nameof(OperatorKind.Where) : nameof(OperatorKind.Select);
+            var flag = options.Rowed && last ? "row.Nulls" + method : null;
             var condition = position == shape.Operators.Count - 1 ? options.Reenter : null;
             var wrapped = Wrap(lambda, LambdaShapes.Delegate(op, context), flag, condition);
-            text.Append('.').Append(op).Append('(').Append(wrapped).Append(')');
+            text.Append('.').Append(OperatorTraits.Method(op)).Append('(').Append(wrapped).Append(')');
         }
 
         AppendDistinct(text, shape, shape.Operators.Count);

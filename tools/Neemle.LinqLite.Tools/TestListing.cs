@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 
@@ -6,6 +7,10 @@ namespace Neemle.LinqLite.Tools;
 
 internal static class TestListing
 {
+    public const string FixtureTrait = "SharedFixture";
+
+    public const string TurnTrait = "ShardTurn";
+
     private static readonly string[] Arguments = ["-list", "full/json", "-preEnumerateTheories", "-noColor"];
 
     public static IReadOnlyList<TestCase> Read(string executable)
@@ -36,7 +41,36 @@ internal static class TestListing
 
     private static TestCase Case(JsonElement element)
     {
-        return new TestCase(Text(element, "ID"), Text(element, "DisplayName"));
+        var id = Text(element, "ID");
+        var name = Text(element, "DisplayName");
+        var fixture = Trait(element, name, FixtureTrait, "shared fixture");
+        return new TestCase(id, name) { Fixture = fixture, Turn = Turn(element, name) };
+    }
+
+    private static int? Turn(JsonElement element, string test)
+    {
+        var text = Trait(element, test, TurnTrait, "turn");
+        if (text is null)
+        {
+            return null;
+        }
+
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var turn)
+            ? turn
+            : throw new ToolFailure($"{test.Safe()} of the test listing names a turn that is no number");
+    }
+
+    private static string? Trait(JsonElement element, string test, string trait, string what)
+    {
+        if (!element.TryGetProperty("Traits", out var traits) || !traits.TryGetProperty(trait, out var values))
+        {
+            return null;
+        }
+
+        var names = values.EnumerateArray().Select(v => v.GetString()).Distinct().ToList();
+        return names is [{ Length: > 0 } only]
+            ? only
+            : throw new ToolFailure($"{test.Safe()} of the test listing does not name exactly one {what}");
     }
 
     private static string Text(JsonElement element, string name)

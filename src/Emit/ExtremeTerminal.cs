@@ -8,7 +8,7 @@ internal static class ExtremeTerminal
 {
     private const string Found = "found";
 
-    public static IEnumerable<CsStatement> Statements(ChainShape shape)
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
         var kind = shape.Plan.Terminal.Kind;
         var extreme = Cs.Id(shape.Accumulator);
@@ -32,7 +32,10 @@ internal static class ExtremeTerminal
             yield return statement;
         }
 
-        yield return Cs.If(Cs.Unary(CsOperator.Not, found), Cs.Body(Failures.Missing(shape)));
-        yield return Cs.Return(extreme);
+        yield return Cs.If(Cs.Unary(CsOperator.Not, found), Cs.Body([.. exit.Missing]));
+        foreach (var statement in exit.Answer(extreme))
+        {
+            yield return statement;
+        }
     }
 }

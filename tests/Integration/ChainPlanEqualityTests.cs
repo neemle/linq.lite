@@ -55,6 +55,7 @@ public sealed class ChainPlanEqualityTests
         "Terminal.Location.Display",
         "Terminal.Arguments.Count",
         "Terminal.SourceElement",
+        "Terminal.LinqMajor",
         "Terminal.Argument.Name",
         "Terminal.Argument.TypeText",
         "TypeParameters.Count",
@@ -102,6 +103,7 @@ public sealed class ChainPlanEqualityTests
         ["Terminal.ResultType"] = plan => WithTerminal(plan, terminal => terminal with { ResultType = "long" }),
         ["Terminal.Arguments.Count"] = plan => WithTerminal(plan, terminal => terminal with { Arguments = [] }),
         ["Terminal.SourceElement"] = plan => WithTerminal(plan, terminal => terminal with { SourceElement = "long" }),
+        ["Terminal.LinqMajor"] = plan => WithTerminal(plan, terminal => terminal with { LinqMajor = 11 }),
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> ArgumentVariations => new()
@@ -143,7 +145,7 @@ public sealed class ChainPlanEqualityTests
     [Theory]
     [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters")]
     [InlineData(typeof(Stage), "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot")]
-    [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement")]
+    [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display")]
     [InlineData(typeof(TypeParameter), "Name")]

@@ -4,6 +4,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
 public sealed class MinMaxCorpusTests
 {
     private const string Invalid = "!System.InvalidOperationException";
