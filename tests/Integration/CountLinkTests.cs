@@ -161,12 +161,7 @@ public sealed class CountLinkTests
 
                 var result = Emitter.Check(held);
 
-                // After a Where the count is held over one run of Where with its Selects, and no Select lies on it.
-                var before = chain[..at];
-                var failing = !before.Contains('W') ? -1
-                    : !before.TrimEnd('S').All(letter => letter == 'W') ? at
-                    : at < chain.Length && chain[at] == 'S' ? at + 1
-                    : -1;
+                var failing = chain[..at].Contains('W') && at < chain.Length && chain[at] == 'S' ? at + 1 : -1;
                 var refusal = failing < 0 ? (RefusalReason?)null : RefusalReason.LinkOutsideUnitTable;
                 Assert.Equal((refusal, failing), (result.Refusal, result.FailingLink));
             }

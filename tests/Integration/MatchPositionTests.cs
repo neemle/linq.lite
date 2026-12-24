@@ -52,23 +52,30 @@ public sealed class MatchPositionTests
     {
         var entry = OracleSweeps.Entry(name);
         var values = entry.Values ?? [];
-        return Window(state)
-            ? [.. ArgumentSlots.Counts(entry).Select(count => Left(state, values, count))]
-            : [values.Count];
+        var shape = Reached(state);
+        var counted = shape.Operators.Where(ArgumentSlots.Counts).ToList();
+        return counted.Count == 0
+            ? [values.Count]
+            : [.. ArgumentSlots.Tuples(shape, entry).Select(counts => Left(counted, values, counts))];
     }
 
-    // A where state over a window runs once per count as the window does: its name holds the window below it. A
-    // skip-take over a where class runs once per count too.
+    private static Shape Reached(string state)
+    {
+        var root = state.Contains("Array", StringComparison.Ordinal) ? RootKind.Array : RootKind.List;
+        var path = StatePaths.From(UnitTable.Start(root)).Single(reached => reached.Key.Name == state).Value;
+        return new Shape(root, path, TerminalKind.Count);
+    }
+
     private static bool Window(string state) =>
         state.Contains("IListSkipTake[", StringComparison.Ordinal)
         || state.Contains("IListSkipTakeSelect[", StringComparison.Ordinal)
         || state.Contains("IEnumerableSkipTake", StringComparison.Ordinal);
 
-    // The table reaches a bounded skip-take by a Take, every other counted state by a Skip.
-    private static int Left(string state, IReadOnlyList<int> values, int count) =>
-        state.Contains("IEnumerableSkipTake(bounded=1)", StringComparison.Ordinal)
-            ? values.Take(count).Count()
-            : values.Skip(count).Count();
+    private static int Left(IReadOnlyList<OperatorKind> counted, IReadOnlyList<int> values, IReadOnlyList<int> counts) =>
+        counted.Select((op, slot) => (op, slot)).Aggregate(
+            (IEnumerable<int>)values,
+            (left, link) => link.op == OperatorKind.Skip ? left.Skip(counts[link.slot]) : left.Take(counts[link.slot]))
+            .Count();
 
     // Only the window without a selector is an IList<T> in System.Linq.
     private static bool ListWindow(string state) => state.StartsWith("IListSkipTake[", StringComparison.Ordinal);
