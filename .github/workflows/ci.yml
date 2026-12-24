@@ -133,6 +133,20 @@ jobs:
         with:
           dotnet-version: ${{ matrix.sdk }}
       - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      # One compilation of the whole oracle program takes nearly all of the runner's 16 GB; swap is the headroom.
+      - run: |
+          set -euo pipefail
+          free=$(df --output=avail -B1G / | tail -n 1 | tr -dc '0-9')
+          echo "free disk on /: ${free} GB"
+          if [ "$free" -lt 16 ]; then
+            echo "::warning::${free} GB free on /, the 8 GB swap file is left out"
+          else
+            sudo fallocate -l 8G /swap-tests
+            sudo chmod 600 /swap-tests
+            sudo mkswap /swap-tests
+            sudo swapon /swap-tests
+          fi
+          free -h
       - run: dotnet build tests/Integration -warnaserror
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard ${{ matrix.sdk }} tests/Integration ${{ matrix.shard }} "$RUNNER_TEMP/shard"
       - if: ${{ !cancelled() }}
