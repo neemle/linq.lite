@@ -19,7 +19,8 @@ public sealed class EmissionRowsTests
         {
             foreach (var terminal in Enum.GetValues<TerminalKind>())
             {
-                foreach (var chain in EmitterPlans.Chains.Append("K").Append("SK").Append("WKS").Append("A").Append("P"))
+                foreach (var chain in EmitterPlans.Chains.Append("K").Append("SK").Append("WKS")
+                    .Append("A").Append("P"))
                 {
                     var fold = UnitTable.Fold(RootKind.Array, chain.Select(Operator), terminal);
                     if (fold.State?.Answer(terminal) == emission)
