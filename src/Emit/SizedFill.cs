@@ -82,11 +82,18 @@ internal static class SizedFill
         }
 
         var leaf = dropped.Count == 0 ? shape : shape.Without(dropped);
-        return leaf.Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
-            && !BufferedCollection.Needed(leaf)
-            ? leaf
-            : null;
+        return Filled(leaf) ? leaf : Beside(leaf) is { } alone && Filled(alone) ? alone : null;
     }
+
+    // The source of a wrapper whose last operand is an empty array answers by its own kernel.
+    private static ChainShape? Beside(ChainShape shape) =>
+        shape.Emission is TerminalEmission.WrappedToArrayBuffered or TerminalEmission.WrappedToListCounted
+            ? EmptyOperand.Alone(shape)
+            : null;
+
+    private static bool Filled(ChainShape shape) =>
+        shape.Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
+        && !BufferedCollection.Needed(shape);
 
     private static CsType Source(ChainShape shape) =>
         Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));

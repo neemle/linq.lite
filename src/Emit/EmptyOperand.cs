@@ -46,20 +46,32 @@ internal static class EmptyOperand
             : Alone(shape, after) && Asked(shape, link, after);
     }
 
-    // The cheap count of a source with lambdas runs none of them, its own Count runs them all.
-    public static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
+    // The cheap count of a source with lambdas runs none of them, its own Count runs them all; its own ToArray and
+    // ToList are sized by that count, where the wrapper buffers or adds. The source alone answers as its own chain.
+    public static IEnumerable<CsStatement> Beside(ChainShape shape, TerminalExit exit, IEnumerable<CsStatement> parted)
     {
-        var link = shape.TerminalIndex - 1;
-        if (!shape.IsSequence(link) || !Walked(shape, link) || !shape.StateAt(link)!.CheapCount
-            || !shape.Plan.Stages.Take(link).Any(IsLambda))
+        if (Alone(shape) is not { } source)
         {
-            return [];
+            return parted;
         }
 
-        var length = Cs.Id(shape.Local(link)).Member("Length");
+        var length = Cs.Id(shape.Local(shape.TerminalIndex - 1)).Member("Length");
         var none = Cs.Binary(CsOperator.Equal, length, Cs.Literal(0));
-        var source = shape.Before(link, TerminalKind.Count);
-        return [Cs.If(none, Cs.Body([.. TerminalBuilder.Answer(source, exit)]))];
+        // The source alone declares its own locals, so the answer over the parts stands in a block beside it.
+        return [Cs.If(none, Cs.Body([.. TerminalBuilder.Answer(source, exit)])), Cs.Block([.. parted])];
+    }
+
+    // Left out: ToArray and ToList over a List<T> root, whose own chain reads a span the wrapper's body does not hold.
+    public static ChainShape? Alone(ChainShape shape)
+    {
+        var link = shape.TerminalIndex - 1;
+        var kind = shape.Plan.Terminal.Kind;
+        var held = kind == TerminalKind.Count
+            || (kind is TerminalKind.ToArray or TerminalKind.ToList && shape.Plan.Root == RootKind.Array);
+        return held && link > 0 && shape.IsSequence(link) && Walked(shape, link) && shape.StateAt(link)!.CheapCount
+            && shape.Plan.Stages.Take(link).Any(IsLambda)
+            ? shape.Before(link, kind)
+            : null;
     }
 
     // One Concat with no further part behind it: with more the class over the parts differs in its cheap count.

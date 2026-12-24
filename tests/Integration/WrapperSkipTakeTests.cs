@@ -61,6 +61,7 @@ public sealed class WrapperSkipTakeTests
     [InlineData("a.Prepend(6).Take(n).Select(x => T.F(x))")]
     [InlineData("a.Skip(1).Append(5).Take(n)")]
     [InlineData("a.Concat(b).Skip(1).Skip(n).Take(n)")]
+    [InlineData("a.Take(2).Concat(l).Skip(n).Take(2).Select(x => T.F(x))")]
     public void EveryTerminalOverASkipTakenWrapperAnswersAsSystemLinqDoes(string chain) =>
         Parity.Intercepted(Program(chain, Terminals));
 

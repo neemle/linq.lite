@@ -12,7 +12,10 @@ internal static class WrappedToList
     public const string Span = "span";
     public const string At = "at";
 
-    public static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
+    public static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit) =>
+        EmptyOperand.Beside(shape, exit, Sized(shape, exit));
+
+    private static IEnumerable<CsStatement> Sized(ChainShape shape, TerminalExit exit)
     {
         var list = Cs.Id(shape.Accumulator);
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);

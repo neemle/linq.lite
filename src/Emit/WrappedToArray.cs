@@ -32,7 +32,10 @@ internal static class WrappedToArray
             .Concat(exit.Answer(Cs.Id(shape.Accumulator)));
     }
 
-    public static IEnumerable<CsStatement> Buffered(ChainShape shape, TerminalExit exit)
+    public static IEnumerable<CsStatement> Buffered(ChainShape shape, TerminalExit exit) =>
+        EmptyOperand.Beside(shape, exit, Parted(shape, exit));
+
+    private static IEnumerable<CsStatement> Parted(ChainShape shape, TerminalExit exit)
     {
         if (!CountsFirst(shape))
         {

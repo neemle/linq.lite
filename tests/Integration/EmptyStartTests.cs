@@ -89,6 +89,10 @@ public sealed class EmptyStartTests
             Row(() => a.Select(x => T.F(x)).Concat(none).SingleOrDefault());
             Row(() => string.Join(",", a.Where(x => T.P(x)).Concat(none).ToList()));
             Row(() => string.Join(",", a.Select(x => T.F(x)).Concat(none).ToArray()));
+            Row(() => string.Join(",", a.Select(x => T.F(x)).Concat(none).ToList()));
+            Row(() => string.Join(",", a.Skip(1).Select(x => T.F(x)).Concat(none).ToArray()));
+            Row(() => string.Join(",", a.Take(2).Select(x => T.F(x)).Concat(none).ToList()));
+            Row(() => a.Skip(1).Select(x => T.F(x)).Concat(none).Count());
             Row(() => none.Concat(a).Where(x => T.P(x)).First(x => x > 0));
             Row(() => a.Where(x => T.P(x)).Concat(none).Last(x => T.P(x)));
             Row(() => a.Select(x => T.F(x)).Concat(none).LastOrDefault(x => x > 100));
