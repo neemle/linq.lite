@@ -22,7 +22,9 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     public bool Windowed => Operators.Any(Counted);
 
-    public string Batch => (Generic ? "generic." : "closed.") + (OverList ? "list." : "array.") + Terminal;
+    // The index sequences are many, so a batch of them is cut further by its first operator.
+    public string Batch => (Generic ? "generic." : "closed.") + (OverList ? "list." : "array.") + Terminal
+        + (ReleaseShapes.HoldsAnIndex(Operators) ? "." + Operators[0] : string.Empty);
 
     public string Name => Batch + "." + Operators;
 
@@ -117,8 +119,8 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     private string OperatorName(int link) => Operators[link] switch
     {
-        'W' => "Where",
-        'S' => "Select",
+        'W' or 'X' => "Where",
+        'S' or 'Y' => "Select",
         'K' => "Skip",
         'A' => "Append",
         'P' => "Prepend",
@@ -127,7 +129,8 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     private string DelegateType(int link, string element) => Valued(Operators[link])
         ? "Func<int>"
-        : "Func<" + element + ", " + (Operators[link] == 'W' ? "bool" : "int") + ">";
+        : "Func<" + element + (Operators[link] is 'X' or 'Y' ? ", int" : string.Empty) + ", "
+            + (Operators[link] is 'W' or 'X' ? "bool" : "int") + ">";
 
     private static string Flag(bool value) => value ? "true" : "false";
 }

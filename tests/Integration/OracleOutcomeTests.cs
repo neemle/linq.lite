@@ -64,14 +64,23 @@ public sealed class OracleOutcomeTests
         var outer = parts.Skip(2).SkipLast(1).TakeWhile(part => part != "around").ToArray();
         var fields = record.Split('\t');
         var rounds = parts[0] is "Twice" or "Recursive" or "Configuring" ? 2 : 1;
-        var operators = outer.SkipLast(1).Where(part => part is "Where" or "Select").ToArray();
-        var inner = parts.SkipWhile(part => part != "around").Where(part => part is "Where" or "Select").ToArray();
+        var operators = Delegating(outer.SkipLast(1));
+        var inner = Delegating(parts.SkipWhile(part => part != "around"));
         var counted = outer.Any(CountLinks.Contains);
         var swept = counted || outer.Any(ItemLinks.Contains) || SweptByArgument(parts[0], outer[^1]);
         var segments = fields[1].Split('|').Take(swept ? int.MaxValue : rounds).ToArray();
         var calls = swept ? string.Join(' ', fields[2].Split(' ').Where(call => call != "#")) : fields[2];
         return new Row(parts[0], parts[^1], outer[^1], operators, segments, calls, id, inner, swept, counted);
     }
+
+    // An index form is named by its method here: it takes the same argument under the same parameter name.
+    private static string[] Delegating(IEnumerable<string> parts) =>
+    [
+        .. parts.Select(part => part.Replace("Indexed", string.Empty, StringComparison.Ordinal))
+            .Where(part => part is "Where" or "Select"),
+    ];
+
+    private static bool Indexed(Row row) => row.Id.Contains("Indexed.", StringComparison.Ordinal);
 
     // One round runs a swept terminal once per argument; a reentrant or nested family does not sweep it.
     private static bool SweptByArgument(string family, string terminal) =>
@@ -142,7 +151,8 @@ public sealed class OracleOutcomeTests
     [Fact]
     public void AThrowRowThrowsWhereTheArmedValueReachesTheFirstLambdaAndNeverInAShapeWithoutThatOperator()
     {
-        var rows = Rows().Where(row => row.Entry is "throwPredicate" or "throwSelector").ToList();
+        // Which value reaches a later lambda is worked out below for plain lambdas, not for those that add an index.
+        var rows = Rows().Where(row => row.Entry is "throwPredicate" or "throwSelector" && !Indexed(row)).ToList();
 
         foreach (var row in rows)
         {

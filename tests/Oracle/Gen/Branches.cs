@@ -69,6 +69,7 @@ internal static class Branches
         },
         { TerminalEmission.IteratorSelectLast, _ => "forward to the limit, selector on the last kept" },
         { TerminalEmission.IteratorSelectLastOrDefault, _ => "forward to the limit, selector on the last or default" },
+        { TerminalEmission.GrownToList, _ => "grown by Add" },
     };
 
     public static string Terminal(

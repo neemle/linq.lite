@@ -21,4 +21,6 @@ public enum UnitKind
     AppendPrepend1,
     IEnumerableSkipTake,
     IteratorSelect,
+    ArrayOpaqueSequence,
+    ListOpaqueSequence,
 }

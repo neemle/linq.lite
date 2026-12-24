@@ -43,6 +43,20 @@ internal static class ReleaseInvariantRuntime
             public static Func<int, int> S(int link, K mode) =>
                 mode == K.Null ? null! : x => { Enter(link, mode); return mode == K.Max ? int.MaxValue : x + 1; };
 
+            public static Func<int, int, bool> X(int link, K mode) =>
+                mode == K.Null ? null! : (x, i) =>
+                {
+                    Enter(link, mode);
+                    return mode != K.Reject && unchecked(x + i) % 7 != 0;
+                };
+
+            public static Func<int, int, int> Y(int link, K mode) =>
+                mode == K.Null ? null! : (x, i) =>
+                {
+                    Enter(link, mode);
+                    return mode == K.Max ? int.MaxValue : unchecked(x + i + 2);
+                };
+
             public static Func<int> N(int link, K mode, char op) => () =>
             {
                 Enter(link, mode);
@@ -132,7 +146,7 @@ internal static class ReleaseInvariantRuntime
                 {
                     Attempt(name, ops, toList, go, "empty", R.Empty, Modes(ops, -1, K.Normal));
                     for (var link = 0; link < ops.Length; link++)
-                        if (ops[link] == 'W')
+                        if (ops[link] is 'W' or 'X')
                             Attempt(name, ops, toList, go, "Reject@" + link, R.Normal, Modes(ops, link, K.Reject));
                 }
 
@@ -144,7 +158,7 @@ internal static class ReleaseInvariantRuntime
                 }
 
                 if (!sum) return;
-                var last = ops.LastIndexOf('S');
+                var last = ops.LastIndexOfAny(new[] { 'S', 'Y' });
                 Attempt(name, ops, toList, go, "overflow", last < 0 ? R.Max : R.Normal, Modes(ops, last, K.Max));
             }
 
@@ -175,12 +189,21 @@ internal static class ReleaseInvariantRuntime
                 return modes;
             }
 
+            static Delegate? Lambda(int link, char op, K mode) => op switch
+            {
+                'W' => W(link, mode),
+                'S' => S(link, mode),
+                'X' => X(link, mode),
+                _ => Y(link, mode),
+            };
+
             static Delegate?[] Build(string ops, K[] modes)
             {
                 var all = new Delegate?[ops.Length + Delegates];
                 for (var link = 0; link < ops.Length; link++)
-                    all[link] = Counted(ops[link]) ? N(link, modes[link], ops[link])
-                        : ops[link] == 'W' ? W(link, modes[link]) : S(link, modes[link]);
+                    all[link] = Counted(ops[link])
+                        ? N(link, modes[link], ops[link])
+                        : Lambda(link, ops[link], modes[link]);
                 if (Folding) all[ops.Length] = F(ops.Length, modes[ops.Length]);
                 else if (Term != string.Empty) all[ops.Length] = T(ops.Length, modes[ops.Length], Term);
                 if (Delegates == 2) all[ops.Length + 1] = Q(ops.Length + 1, modes[ops.Length + 1]);

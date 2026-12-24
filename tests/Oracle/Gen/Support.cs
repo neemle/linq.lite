@@ -99,6 +99,30 @@ internal static class Support
                 return x == selectorThrowsOn ? throw new InvalidOperationException() : answer;
             }
 
+            public static bool PredI(string tag, int x, int i, bool answer)
+            {
+                Calls.Add(FormattableString.Invariant($"{tag}@{i}({x})"));
+                return x == predicateThrowsOn ? throw new InvalidOperationException() : whereAccepts || answer;
+            }
+
+            public static int MapI(string tag, int x, int i, int answer)
+            {
+                Calls.Add(FormattableString.Invariant($"{tag}@{i}({x})"));
+                return x == selectorThrowsOn ? throw new InvalidOperationException() : answer;
+            }
+
+            public static bool PredKI(string tag, string shown, int key, int i, bool answer)
+            {
+                Calls.Add(FormattableString.Invariant($"{tag}@{i}({shown})"));
+                return key == predicateThrowsOn ? throw new InvalidOperationException() : whereAccepts || answer;
+            }
+
+            public static TOut MapKI<TOut>(string tag, string shown, int key, int i, TOut answer)
+            {
+                Calls.Add(FormattableString.Invariant($"{tag}@{i}({shown})"));
+                return key == selectorThrowsOn ? throw new InvalidOperationException() : answer;
+            }
+
             public static bool PredK(string tag, string shown, int key, bool answer)
             {
                 Calls.Add(tag + "(" + shown + ")");

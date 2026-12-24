@@ -67,4 +67,5 @@ public enum TerminalEmission
     IteratorSelectElementAtOrDefault,
     IteratorSelectLast,
     IteratorSelectLastOrDefault,
+    GrownToList,
 }

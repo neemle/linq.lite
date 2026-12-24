@@ -35,8 +35,8 @@ public sealed class ReportMessageTests
             "Refused [QuerySyntax] query.Count" },
         { "ChainShapeNotSupported", "int[]? n = a; Console.WriteLine(n?.Where(x => T.P(x)).Count());",
             "Refused [ChainShapeNotSupported] Where.Count" },
-        { "LinkOutsideUnitTable", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Count());",
-            "Refused [LinkOutsideUnitTable] Where.Count at link Where" },
+        { "LinkOutsideUnitTable", "Console.WriteLine(a.Skip(1).Where((x, i) => T.P(x) && i >= 0).Count());",
+            "Refused [LinkOutsideUnitTable] Skip.Where.Count at link Where" },
         {
             "LinkOutsideUnitTable",
             "var kept = a.Where(x => T.P(x)).Distinct();",

@@ -8,23 +8,28 @@ internal static class OracleSpaces
     private static readonly TerminalKind[] OverInt = [TerminalKind.Sum, TerminalKind.Min, TerminalKind.Max];
 
     // Written out, not read from the unit table. Concat has no edge, so no family is over it; Skip, Take, Append and
-    // Prepend are in the sequences up to three links, and longer ones are over the two that take a delegate.
+    // Prepend are in the sequences up to three links, and longer ones are over those that take a delegate. An index
+    // form has no edge from a state that a count or a wrapper made, so what stands behind one is Where or Select.
     private static readonly OperatorKind[] Delegating = [OperatorKind.Where, OperatorKind.Select];
+
+    private static readonly OperatorKind[] Indexing = [OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
 
     private static readonly OperatorKind[] Counted = [OperatorKind.Skip, OperatorKind.Take];
 
     private static readonly OperatorKind[] Wrapping = [OperatorKind.Append, OperatorKind.Prepend];
 
     public static IReadOnlySet<OperatorKind> Filtering { get; } =
-        new HashSet<OperatorKind> { OperatorKind.Where };
+        new HashSet<OperatorKind> { OperatorKind.Where, OperatorKind.WhereIndexed };
 
     public static IReadOnlySet<OperatorKind> Mapping { get; } =
-        new HashSet<OperatorKind> { OperatorKind.Select };
+        new HashSet<OperatorKind> { OperatorKind.Select, OperatorKind.SelectIndexed };
 
     public static IReadOnlyList<string> Length(int length, IReadOnlyList<Shape> table)
     {
         var held = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
-        OperatorKind[] operators = length <= 3 ? [.. Delegating, .. Counted, .. Wrapping] : Delegating;
+        OperatorKind[] operators = length <= 3
+            ? [.. Delegating, .. Indexing, .. Counted, .. Wrapping]
+            : [.. Delegating, .. Indexing];
         IEnumerable<string> sequences = [string.Empty];
         for (var position = 0; position < length; position++)
         {

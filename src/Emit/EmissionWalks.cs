@@ -16,6 +16,7 @@ internal static class EmissionWalks
     private static readonly WalkForm[] Endpoint = [WalkForm.Array, WalkForm.Index];
     private static readonly WalkForm[] Sized = [WalkForm.Array, WalkForm.CountOnly];
     private static readonly WalkForm[] Matched = [WalkForm.Array, WalkForm.Enumerator, WalkForm.LiveIndex];
+    private static readonly WalkForm[] Grown = [WalkForm.Array, WalkForm.Enumerator];
 
     private static readonly Dictionary<TerminalEmission, WalkForm[]> Supported = new()
     {
@@ -84,6 +85,7 @@ internal static class EmissionWalks
         { TerminalEmission.IteratorSelectElementAtOrDefault, Stopped },
         { TerminalEmission.IteratorSelectLast, Matched },
         { TerminalEmission.IteratorSelectLastOrDefault, Matched },
+        { TerminalEmission.GrownToList, Grown },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>

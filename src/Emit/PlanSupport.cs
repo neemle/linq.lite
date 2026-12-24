@@ -13,9 +13,9 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.RootElementNotSupported, Root);
         }
 
-        if (plan.TypeParameters.Length > 0 && UnitTable.OpenItemLink(plan.Root, plan.Stages) is { } item)
+        if (plan.TypeParameters.Length > 0 && UnitTable.OpenLink(plan.Root, plan.Stages) is { } open)
         {
-            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, item);
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, open);
         }
 
         var fold = UnitTable.Fold(plan.Root, plan.Stages.Select(s => s.Operator), plan.Terminal.Kind);
