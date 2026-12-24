@@ -38,14 +38,14 @@ internal static class ListBuilderMembers
             Cs.Statement(Cs.Assign(NodeFactory.Index(current, used), Cs.Id(Item))),
             Cs.Statement(Cs.Assign(
                 ListBuilderNames.This(ListBuilderNames.Used),
-                Cs.Binary(CsOperator.Add, used, Cs.Literal(1)))),
+                NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, used, Cs.Literal(1))))),
             Cs.Return());
         return type.Method(Cs.Type("void"), "Add").Public().Attribute(ListBuilderNames.Inlining("AggressiveInlining"))
             .Parameter(item, Item, null, null)
             .Body(
                 Cs.Var("current", ListBuilderNames.This(ListBuilderNames.Current)),
                 Cs.Var("used", ListBuilderNames.This(ListBuilderNames.Used)),
-                Cs.If(Cs.Binary(CsOperator.LessThan, used, current.Member("Length")), store),
+                Cs.If(Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(used), Room(current)), store),
                 Cs.Statement(Cs.Id("Grow").Call(Cs.Id(Item))))
             .End();
     }
@@ -183,6 +183,8 @@ internal static class ListBuilderMembers
                 loop)
             .End();
     }
+
+    private static CsExpression Room(CsExpression current) => NodeFactory.Unsigned(current.Member("Length"));
 
     private static CsExpression Total() => Cs.Binary(
         CsOperator.Add,
