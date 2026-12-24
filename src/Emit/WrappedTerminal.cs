@@ -58,6 +58,6 @@ internal static class WrappedTerminal
     private static CsExpression Length(ChainShape shape) =>
         Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
 
-    private static CsExpression OneMore(CsExpression length) =>
+    public static CsExpression OneMore(CsExpression length) =>
         NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, length, Cs.Literal(1)));
 }

@@ -122,7 +122,9 @@ internal static class WrapperAllocationPrograms
                 yield return (missing + " " + unit + " ToList throws", missing, "7", "ToList", null);
             }
 
-            foreach (var terminal in new[] { "Count", "Sum", "ToList" })
+            // Count asks the subclass itself and builds no iterator, so it may allocate less than System.Linq.
+            yield return ("Subclass " + unit + " Count", "Subclass", "7", "Count", null);
+            foreach (var terminal in new[] { "Sum", "ToList" })
             {
                 yield return ("Subclass " + unit + " " + terminal + " exact", "Subclass", "7", terminal, null);
             }

@@ -13,9 +13,10 @@ public static class FrameworkNames
     [
         "System.AppContext", "System.ArgumentNullException", "System.ArgumentOutOfRangeException", "System.Array",
         "System.Attribute", "System.AttributeTargets", "System.AttributeUsageAttribute", "System.Buffers.ArrayPool`1",
-        "System.Collections.Generic.EqualityComparer`1", "System.Collections.Generic.IEnumerable`1",
-        "System.Collections.Generic.IEnumerator`1", "System.Collections.Generic.IList`1",
-        "System.Collections.Generic.List`1", "System.Collections.IEnumerable", "System.Collections.IEnumerator",
+        "System.Collections.Generic.EqualityComparer`1", "System.Collections.Generic.ICollection`1",
+        "System.Collections.Generic.IEnumerable`1", "System.Collections.Generic.IEnumerator`1",
+        "System.Collections.Generic.IList`1", "System.Collections.Generic.List`1", "System.Collections.IEnumerable",
+        "System.Collections.IEnumerator",
         "System.Environment", "System.Func`2", "System.Func`3", "System.GC", "System.InvalidOperationException",
         "System.Linq.Enumerable", "System.Math", "System.MemoryExtensions", "System.NotSupportedException",
         "System.ReadOnlySpan`1", "System.Runtime.CompilerServices.InlineArrayAttribute",
