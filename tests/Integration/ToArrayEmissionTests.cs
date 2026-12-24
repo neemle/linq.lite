@@ -136,17 +136,35 @@ public sealed class ToArrayEmissionTests
     [InlineData("W", true)]
     [InlineData("WS", true)]
     [InlineData("SW", true)]
-    public void OnlyAChainWithAWhereStageCarriesTheBuilderAndItHoldsOnlyTheArrayFinish(string chain, bool buffered)
+    public void OnlyAChainWithAWhereStageBuffersAndTheBuilderHoldsOnlyTheArrayFinish(string chain, bool buffered)
     {
-        var text = Render(EmitterPlans.Build(chain, TerminalKind.ToArray));
+        var plan = EmitterPlans.Build(chain, TerminalKind.ToArray);
+        var text = Render(plan);
 
-        var methods = Parse(text).DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Select(method => method.Identifier.Text).ToList();
-        Assert.Equal(buffered, text.Contains("ListBuilders", StringComparison.Ordinal));
-        Assert.Equal(buffered, methods.Contains("CopyTo"));
-        Assert.Equal(buffered, methods.Contains("ToArray"));
+        Assert.Equal(
+            buffered,
+            TerminalMethods(text).Any(method => method.ToString().Contains("ListBuilders", StringComparison.Ordinal)));
+        var methods = Methods(text);
+        Assert.Contains("CopyTo", methods);
+        Assert.Contains("ToArray", methods);
         Assert.DoesNotContain("ToList", methods);
+        Assert.Equal(buffered, Emitter.NeedsInlineArrays(plan));
     }
+
+    // Below C# 12 there is no inline array: under the size-optimised System.Linq the chain is then System.Linq's.
+    [Fact]
+    public void ASelectChainOfAConsumerWithoutInlineArraysCarriesNoBuilderAndStandsDown()
+    {
+        var plan = EmitterPlans.Build("S", TerminalKind.ToArray);
+        var text = Render(plan with { Terminal = plan.Terminal with { InlineArrays = false } });
+
+        Assert.DoesNotContain("ListBuilders", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
+        Assert.Contains("return global::System.Linq.Enumerable.ToArray<", text, StringComparison.Ordinal);
+    }
+
+    private static List<string> Methods(string text) =>
+        [.. Parse(text).DescendantNodes().OfType<MethodDeclarationSyntax>().Select(method => method.Identifier.Text)];
 
     [Theory]
     [InlineData("W")]

@@ -40,6 +40,8 @@ public sealed class UnitState
 
     internal UnitEdge? Edge(OperatorKind op) => _rule.Next(this, op);
 
+    internal UnitAnswer? Cell(TerminalKind terminal) => _rule.Answer(this, terminal);
+
     public TerminalEmission? Answer(TerminalKind terminal) => _rule.Answer(this, terminal)?.Emission;
 
     public WalkForm Walk(TerminalKind terminal) => _rule.Answer(this, terminal)!.Value.Walk;

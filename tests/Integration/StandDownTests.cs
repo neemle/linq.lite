@@ -7,15 +7,18 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// With the size-optimised System.Linq on, every intercepted call is System.Linq's own call (LINQ-175, D6 point 3).
+// With the size-optimised System.Linq on, a call that has no compact form is System.Linq's own (LINQ-175, D6 point 3).
 public sealed class StandDownTests
 {
     private const string Test = "Mode.IsSizeOptimized";
 
+    private const string SystemLinq = "global::System.Linq.Enumerable.";
+
     private static readonly string[] ClosedHeads =
     [
         "a.Where(p)", "list.Select(s)", "a.Where(p).Select(s)", "a.Skip(1)", "list.Take(2)", "a.Where(p).Skip(1)",
-        "list.Append(4)", "a.Prepend(0)", "a.Where(q)", "list.Select(t)", "a.Where(q).Select(s)", "a.Concat(list)",
+        "list.Skip(1)", "list.Append(4)", "a.Prepend(0)", "a.Where(q)", "list.Select(t)", "a.Where(q).Select(s)",
+        "a.Concat(list)",
     ];
 
     private static readonly string[] OpenHeads =
@@ -36,7 +39,7 @@ public sealed class StandDownTests
     private static readonly string[] IntElement = [.. AnyElement, "Sum()", "Min()", "Max()"];
 
     [Fact]
-    public void EveryInterceptorFirstMakesTheCallItReplacesWhenTheSwitchIsOn()
+    public void WhatAnInterceptorLeavesToSystemLinqUnderTheSwitchIsTheCallItReplaces()
     {
         var run = Harness.Generate([Program()]);
 
@@ -46,32 +49,36 @@ public sealed class StandDownTests
         var interceptors = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
         foreach (var (call, interceptor, model) in Intercepted(run))
         {
-            var target = Target(run, interceptor);
-            var replaced = (IMethodSymbol)model.GetSymbolInfo(call, TestContext.Current.CancellationToken).Symbol!;
-
-            Assert.Equal(replaced.ReducedFrom!.OriginalDefinition, target.OriginalDefinition,
-                SymbolEqualityComparer.Default);
-            Assert.Equal(Types(interceptor), Types(target), SymbolEqualityComparer.Default);
-            reached.Add((target.Name, target.Parameters.Length));
+            var targets = Targets(run, interceptor).ToList();
             interceptors.Add(interceptor);
+            Assert.True(targets.Count > 0 || Rooted(call, model) is IArrayTypeSymbol, call + " keeps every list");
+            var replaced = (IMethodSymbol)model.GetSymbolInfo(call, TestContext.Current.CancellationToken).Symbol!;
+            foreach (var target in targets)
+            {
+                Assert.Equal(replaced.ReducedFrom!.OriginalDefinition, target.OriginalDefinition,
+                    SymbolEqualityComparer.Default);
+                Assert.Equal(Types(interceptor), Types(target), SymbolEqualityComparer.Default);
+                reached.Add((target.Name, target.Parameters.Length));
+            }
         }
 
         Assert.Empty(Expected().Except(reached));
         Assert.Equal(GeneratedShapes.Locations(run.Sources).Length, Intercepted(run).Count());
         Assert.Contains(interceptors, method => method.IsGenericMethod && method.Name.StartsWith("Select"));
-        Assert.Contains(interceptors, method => method.Name.StartsWith("Where") && Indexed(method));
-        Assert.Contains(interceptors, method => method.Name.StartsWith("Select") && Indexed(method));
+        Assert.Contains(interceptors, method => method.Name.StartsWith("Where") && !method.IsGenericMethod);
     }
 
     [Fact]
-    public void EveryDocumentReadsTheSwitchThroughAPropertyTheTrimmersSubstitute()
+    public void ADocumentThatAsksForTheSwitchReadsItThroughAPropertyTheTrimmersSubstitute()
     {
         var run = Harness.Generate([Program()]);
 
+        var asking = run.Sources.Count(source => source.Contains(Test, StringComparison.Ordinal));
         var switches = run.Output.GetSymbolsWithName("IsSizeOptimized", SymbolFilter.Member,
             TestContext.Current.CancellationToken).Cast<IPropertySymbol>().ToList();
 
-        Assert.Equal(run.Sources.Length, switches.Count);
+        Assert.InRange(asking, 1, run.Sources.Length - 1);
+        Assert.Equal(asking, switches.Count);
         Assert.All(switches, property =>
         {
             Assert.True(property.IsStatic);
@@ -160,21 +167,31 @@ public sealed class StandDownTests
         }
     }
 
-    private static bool Indexed(IMethodSymbol method) => method.Parameters.Length == 2
-        && method.Parameters[1].Type is INamedTypeSymbol { Name: "Func", Arity: 3 };
+    private static ITypeSymbol? Rooted(InvocationExpressionSyntax call, SemanticModel model)
+    {
+        ExpressionSyntax root = call;
+        while (root is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax member })
+        {
+            root = member.Expression;
+        }
 
-    private static IMethodSymbol Target(GeneratedRun run, IMethodSymbol interceptor)
+        return model.GetTypeInfo(root, TestContext.Current.CancellationToken).Type;
+    }
+
+    private static IEnumerable<IMethodSymbol> Targets(GeneratedRun run, IMethodSymbol interceptor)
     {
         var method = (MethodDeclarationSyntax)interceptor.DeclaringSyntaxReferences.Single().GetSyntax();
-        var guard = Assert.IsType<IfStatementSyntax>(method.Body!.Statements[0]);
-        Assert.Equal(Test, guard.Condition.ToString());
-        var taken = Assert.Single(guard.Statement.DescendantNodesAndSelf().OfType<ReturnStatementSyntax>());
-        var call = Assert.IsType<InvocationExpressionSyntax>(taken.Expression);
-        Assert.Equal(
-            method.ParameterList.Parameters.Select(parameter => parameter.Identifier.Text),
-            call.ArgumentList.Arguments.Select(argument => argument.ToString()));
         var model = run.Output.GetSemanticModel(method.SyntaxTree);
-        return (IMethodSymbol)model.GetSymbolInfo(call, TestContext.Current.CancellationToken).Symbol!;
+        var calls = method.DescendantNodes().OfType<ReturnStatementSyntax>()
+            .Select(statement => statement.Expression).OfType<InvocationExpressionSyntax>()
+            .Where(made => made.Expression.ToString().StartsWith(SystemLinq, StringComparison.Ordinal));
+        foreach (var call in calls)
+        {
+            Assert.Equal(
+                method.ParameterList.Parameters.Select(parameter => parameter.Identifier.Text),
+                call.ArgumentList.Arguments.Select(argument => argument.ToString().TrimEnd('!')));
+            yield return (IMethodSymbol)model.GetSymbolInfo(call, TestContext.Current.CancellationToken).Symbol!;
+        }
     }
 
     private static IEnumerable<ITypeSymbol> Types(IMethodSymbol method) =>

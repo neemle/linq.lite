@@ -66,6 +66,14 @@ internal static class ForeignList
         return Cs.If(foreign, Cs.Body(StandDown.Returned(shape, 0)));
     }
 
+    // A list a compact link does not take: a subclass at the first link, what System.Linq made of it at a later one.
+    public static CsExpression Uncarried(ChainShape shape, int stage) => stage == 0
+        ? Foreign(Cs.Id(shape.SourceName(0)), shape.Root)
+        : NotOf(StageBuilder.InputType(shape, stage), Cs.Id("source"));
+
+    public static CsExpression NotOf(CsType carrier, CsExpression source) =>
+        Cs.Binary(CsOperator.Equal, NodeFactory.As(carrier, source), Cs.Literal(null));
+
     public static CsStatement[] Carried(CsType carrier, string name, CsStatement otherwise) =>
     [
         Cs.Local(Cs.Nullable(carrier), name, NodeFactory.As(carrier, Cs.Id("source"))),

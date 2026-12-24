@@ -11,10 +11,13 @@ internal static class DeadSkip
     private const string Root = "root";
 
     public static CsStatement Source(ChainShape shape, CsExpression source) =>
-        shape.DeadSkips.Splits ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
+        Splits(shape) ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
 
     public static CsExpression Length(ChainShape shape) =>
-        Cs.Id(shape.DeadSkips.Splits ? Root : ChainShape.ItemsName).Member("Length");
+        Cs.Id(Splits(shape) ? Root : ChainShape.ItemsName).Member("Length");
+
+    // A compact shape chooses its form in SizeOptTree, over one local of the root.
+    private static bool Splits(ChainShape shape) => !shape.Compact && shape.DeadSkips.Splits;
 
     public static IEnumerable<CsStatement> Choosing(
         ChainShape shape,

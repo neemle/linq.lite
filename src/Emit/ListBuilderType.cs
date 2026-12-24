@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -20,9 +21,12 @@ internal static class ListBuilderType
         Finishes.ContainsKey(shape.Plan.Terminal.Kind) && BufferedCollection.Needed(shape)
         && shape.Emission != TerminalEmission.GrownToList;
 
+    private static bool UsedCompact(ChainShape shape) => shape.SizeOptimised.Terminal is { } compact
+        && compact.Choices!.Forms.Any(form => compact.In(form).Emission == TerminalEmission.FusedToArray);
+
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        if (!Uses(shape))
+        if (!Uses(shape) && !UsedCompact(shape))
         {
             yield break;
         }
