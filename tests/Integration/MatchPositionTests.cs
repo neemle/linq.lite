@@ -57,8 +57,10 @@ public sealed class MatchPositionTests
             : [values.Count];
     }
 
+    // A where state over a window runs once per count as the window does: its name holds the window below it.
     private static bool Window(string state) =>
-        ListWindow(state) || state.StartsWith("IListSkipTakeSelect[", StringComparison.Ordinal);
+        state.Contains("IListSkipTake[", StringComparison.Ordinal)
+        || state.Contains("IListSkipTakeSelect[", StringComparison.Ordinal);
 
     // Only the window without a selector is an IList<T> in System.Linq.
     private static bool ListWindow(string state) => state.StartsWith("IListSkipTake[", StringComparison.Ordinal);
