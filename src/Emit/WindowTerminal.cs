@@ -13,8 +13,12 @@ internal static class WindowTerminal
     public const string Count = "count";
     private const string Position = "position";
 
-    private static readonly Dictionary<TerminalEmission, Func<ChainShape, IEnumerable<CsStatement>>> Answers = new()
+    private static readonly Dictionary<
+        TerminalEmission,
+        Func<ChainShape, TerminalExit, IEnumerable<CsStatement>>> Answers = new()
     {
+        { TerminalEmission.WindowCount, Counted },
+        { TerminalEmission.MappedWindowCount, MappedWindow.Count },
         { TerminalEmission.AnyCheapLength, Held },
         { TerminalEmission.FirstFound, First },
         { TerminalEmission.FirstOrDefaultFound, First },
@@ -38,34 +42,27 @@ internal static class WindowTerminal
         ChainShape shape,
         TerminalExit exit,
         Func<ChainShape, TerminalExit, IEnumerable<CsStatement>> looped) =>
-        shape.Emission == TerminalEmission.WindowCount ? Counted(shape, exit)
-        : shape.Emission == TerminalEmission.MappedWindowCount ? MappedWindow.Count(shape, exit)
-        : Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape)
-        : looped(shape, exit);
+        Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape, exit) : looped(shape, exit);
 
     public static CsStatement[] Mapped(
         ChainShape shape,
         CsExpression index,
         bool discardLast,
-        Func<CsExpression, CsStatement?> use)
+        Func<CsExpression, IEnumerable<CsStatement>> use)
     {
         if (Enumerable.Range(0, shape.Stages).All(shape.Counted))
         {
-            return use(Element(index)) is { } direct ? [direct] : [];
+            return [.. use(Element(index))];
         }
 
         var body = new List<CsStatement> { Cs.Var(FusedLoop.Item, Element(index)) };
         var value = FusedLoop.Between(shape, 0..shape.Stages, FusedLoop.Item, discardLast, body);
-        if (use(Cs.Id(value)) is { } used)
-        {
-            body.Add(used);
-        }
-
-        return [.. body];
+        return [.. body, .. use(Cs.Id(value))];
     }
 
-    public static CsExpression Length(ChainShape shape) => Cs.Id(ChainShape.ItemsName)
-        .Member(shape.Plan.Root == RootKind.List ? "Count" : "Length");
+    public static CsExpression Length(ChainShape shape) => shape.KeepsRoot
+        ? DeadSkip.RootLength(shape)
+        : Cs.Id(ChainShape.ItemsName).Member(shape.Plan.Root == RootKind.List ? "Count" : "Length");
 
     public static CsExpression LastIndex(CsExpression length) => Smaller(End(length), Cs.Id(WindowBounds.Max));
 
@@ -94,48 +91,45 @@ internal static class WindowTerminal
     private static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit) =>
         Counting(shape).Concat(exit.Answer(Cs.Id(Count)));
 
-    private static IEnumerable<CsStatement> Held(ChainShape shape) =>
-        [Cs.Return(Cs.Binary(CsOperator.GreaterThan, Length(shape), Cs.Id(WindowBounds.Min)))];
+    private static IEnumerable<CsStatement> Held(ChainShape shape, TerminalExit exit) =>
+        exit.Answer(Cs.Binary(CsOperator.GreaterThan, Length(shape), Cs.Id(WindowBounds.Min)));
 
-    private static IEnumerable<CsStatement> First(ChainShape shape)
+    private static IEnumerable<CsStatement> First(ChainShape shape, TerminalExit exit)
     {
         var min = Cs.Id(WindowBounds.Min);
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThan, Length(shape), min),
-            Cs.Body(Mapped(shape, min, false, Cs.Return)));
-        foreach (var statement in TerminalExit.MissingAnswer(shape))
+            Cs.Body(Mapped(shape, min, false, exit.Answer)));
+        foreach (var statement in exit.Missing)
         {
             yield return statement;
         }
     }
 
-    private static IEnumerable<CsStatement> Last(ChainShape shape)
+    private static IEnumerable<CsStatement> Last(ChainShape shape, TerminalExit exit)
     {
         var size = Cs.Id(Size);
         yield return Cs.Var(Size, End(Length(shape)));
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThanOrEqual, size, Cs.Id(WindowBounds.Min)),
-            Cs.Body(Mapped(shape, Smaller(size, Cs.Id(WindowBounds.Max)), false, Cs.Return)));
-        foreach (var statement in TerminalExit.MissingAnswer(shape))
+            Cs.Body(Mapped(shape, Smaller(size, Cs.Id(WindowBounds.Max)), false, exit.Answer)));
+        foreach (var statement in exit.Missing)
         {
             yield return statement;
         }
     }
 
-    private static IEnumerable<CsStatement> At(ChainShape shape)
+    private static IEnumerable<CsStatement> At(ChainShape shape, TerminalExit exit)
     {
         var index = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
-        foreach (var statement in shape.IsSelectWindow ? Stepped(shape, index) : Listed(shape, index))
+        var read = shape.IsSelectWindow ? Stepped(shape, index, exit) : Listed(shape, index, exit);
+        foreach (var statement in read.Concat(exit.Missing))
         {
             yield return statement;
         }
-
-        yield return shape.Emission == TerminalEmission.ElementAtIndexed
-            ? OutOfRange()
-            : Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default()));
     }
 
-    private static IEnumerable<CsStatement> Listed(ChainShape shape, CsExpression index)
+    private static IEnumerable<CsStatement> Listed(ChainShape shape, CsExpression index, TerminalExit exit)
     {
         foreach (var statement in Counting(shape))
         {
@@ -144,21 +138,21 @@ internal static class WindowTerminal
 
         var lenient = shape.Emission == TerminalEmission.ElementAtOrDefaultIndexed;
         CsStatement[] read =
-            [.. lenient ? Recounted(shape, index) : [], Cs.Return(Element(Offset(index)))];
+            [.. lenient ? Recounted(shape, index) : [], .. exit.Answer(Element(Offset(index)))];
         yield return Cs.If(Within(index, Cs.Id(Count)), Cs.Body(read));
     }
 
-    private static IEnumerable<CsStatement> Stepped(ChainShape shape, CsExpression index)
+    private static IEnumerable<CsStatement> Stepped(ChainShape shape, CsExpression index, TerminalExit exit)
     {
         var min = Cs.Id(WindowBounds.Min);
         var width = Cs.Binary(CsOperator.Subtract, Cs.Id(WindowBounds.Max), min);
         var inside = Cs.Binary(CsOperator.LessThanOrEqual, NodeFactory.Unsigned(index), NodeFactory.Unsigned(width));
         var left = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, Length(shape), min));
         var held = Cs.Binary(CsOperator.AndAlso, inside, Cs.Binary(CsOperator.LessThan, index, left));
-        yield return Cs.If(held, Cs.Body(Mapped(shape, Offset(index), false, Cs.Return)));
+        yield return Cs.If(held, Cs.Body(Mapped(shape, Offset(index), false, exit.Answer)));
     }
 
-    private static IEnumerable<CsStatement> Single(ChainShape shape)
+    private static IEnumerable<CsStatement> Single(ChainShape shape, TerminalExit exit)
     {
         foreach (var statement in Counting(shape))
         {
@@ -168,14 +162,14 @@ internal static class WindowTerminal
         var count = Cs.Id(Count);
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, count, Cs.Literal(1)),
-            Cs.Body([.. Recounted(shape, Cs.Literal(0)), Cs.Return(Element(Cs.Id(WindowBounds.Min)))]));
+            Cs.Body([.. Recounted(shape, Cs.Literal(0)), .. exit.Answer(Element(Cs.Id(WindowBounds.Min)))]));
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)),
-            Cs.Body([.. TerminalExit.MissingAnswer(shape)]));
+            Cs.Body([.. exit.Missing]));
         yield return Failures.Second(shape);
     }
 
-    private static IEnumerable<CsStatement> LastMatch(ChainShape shape)
+    private static IEnumerable<CsStatement> LastMatch(ChainShape shape, TerminalExit exit)
     {
         foreach (var statement in Counting(shape))
         {
@@ -187,12 +181,12 @@ internal static class WindowTerminal
         body.Add(Cs.Var(FusedLoop.Item, Element(Offset(position))));
         var item = Cs.Id(FusedLoop.Item);
         var accepted = Cs.Id(shape.Plan.Terminal.Arguments[0].Name).Call(item);
-        body.Add(Cs.If(accepted, Cs.Body(Cs.Return(item))));
+        body.Add(Cs.If(accepted, Cs.Body([.. exit.Answer(item)])));
         var start = Cs.Binary(CsOperator.Subtract, Cs.Id(Count), Cs.Literal(1));
         var more = Cs.Binary(CsOperator.GreaterThanOrEqual, position, Cs.Literal(0));
         var step = new Values<CsExpression>([Cs.PostDecrement(position)]);
         yield return Cs.For(Cs.ForVar(Position, start), more, step, Cs.Body([.. body]));
-        foreach (var statement in TerminalExit.MissingAnswer(shape))
+        foreach (var statement in exit.Missing)
         {
             yield return statement;
         }

@@ -51,6 +51,7 @@ internal static class WrapperAllocationPrograms
         {
             public static object? Value;
             public static long Number;
+            public static bool Flag;
         }
 
         sealed class Own : List<int>
@@ -90,6 +91,8 @@ internal static class WrapperAllocationPrograms
         "Append+Where", "Append+Select", "Prepend+Append+Where", "Concat+Where", "Concat+Select",
         "Concat+Concat+Select", "Append+Concat+Where+Select",
     ];
+
+    private static readonly string[] Ends = ["Any", "First", "LastOrDefault"];
 
     public static (int Rows, string Source) Source()
     {
@@ -134,6 +137,11 @@ internal static class WrapperAllocationPrograms
                     yield return (source + " " + unit + " ToList collects", source, "7", "ToList", null);
                 }
 
+                foreach (var terminal in Ends)
+                {
+                    yield return (root + " " + unit + " " + terminal + " answers", root, "7", terminal, null);
+                }
+
                 yield return (words + " " + unit + " Count answers", words, "\"z\"", "Count", null);
                 yield return (words + " " + unit + " ToList collects", words, "\"z\"", "ToList", null);
                 yield return (root + " " + unit + " ToList exact", root, "7", "ToList", "new List<int>(" + (8 + items) + ")");
@@ -169,7 +177,12 @@ internal static class WrapperAllocationPrograms
 
     private static string Site(int index, string unit, string root, string item, string terminal, string? expected)
     {
-        var sink = terminal == "ToList" ? "Sink.Value = " : "Sink.Number = ";
+        var sink = terminal switch
+        {
+            "ToList" => "Sink.Value = ",
+            "Any" => "Sink.Flag = ",
+            _ => "Sink.Number = ",
+        };
         var links = unit.Split('+');
         var words = item.StartsWith('"');
         string Argument(string link) => "(" + link switch

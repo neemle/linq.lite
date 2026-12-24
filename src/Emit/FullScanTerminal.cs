@@ -22,17 +22,12 @@ internal static class FullScanTerminal
     {
         yield return Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false));
         yield return Cs.Local(shape.Element(cut), Kept, NodeFactory.NullForgiving(NodeFactory.Default()));
-        var body = new List<CsStatement>();
-        var current = FusedLoop.Between(shape, 0..cut, FusedLoop.Item, false, body);
-        TerminalTest.Refuse(shape, current, body);
-        if (exit.Second.Count > 0)
-        {
-            body.Add(Cs.If(Cs.Id(Found), Cs.Body([.. exit.Second])));
-        }
-
-        body.Add(Cs.Statement(Cs.Assign(Cs.Id(Kept), Cs.Id(current))));
-        body.Add(Cs.Statement(Cs.Assign(Cs.Id(Found), Cs.Literal(true))));
-        foreach (var statement in FusedLoop.Over(shape, body))
+        foreach (var statement in SegmentWalk.Over(
+            shape,
+            cut,
+            false,
+            current => [.. TerminalTest.Refused(shape, current), .. Keeping(current, exit)],
+            current => TerminalTest.Guarded(shape, current, Keeping(current, exit))))
         {
             yield return statement;
         }
@@ -46,4 +41,11 @@ internal static class FullScanTerminal
             yield return statement;
         }
     }
+
+    private static CsStatement[] Keeping(string current, TerminalExit exit) =>
+    [
+        .. exit.Second.Count > 0 ? new[] { Cs.If(Cs.Id(Found), Cs.Body([.. exit.Second])) } : [],
+        Cs.Statement(Cs.Assign(Cs.Id(Kept), Cs.Id(current))),
+        Cs.Statement(Cs.Assign(Cs.Id(Found), Cs.Literal(true))),
+    ];
 }

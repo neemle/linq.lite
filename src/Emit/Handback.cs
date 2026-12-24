@@ -76,7 +76,9 @@ internal static class Handback
         var stages = Enumerable.Range(0, shape.TerminalIndex).ToList();
         var concat = stages.FindIndex(shape.IsSequence);
         var items = stages.Count(shape.IsItem);
-        return Counting.Contains(shape.Plan.Terminal.Kind) && concat >= 0
+        var counts = Counting.Contains(shape.Plan.Terminal.Kind)
+            || shape.Emission == TerminalEmission.WrappedAnyCounted;
+        return counts && concat >= 0
             && (stages.FindLastIndex(shape.IsItem) > concat
                 || items > WrappedTerminal.ItemsThatAlwaysFit);
     }

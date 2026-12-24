@@ -44,9 +44,9 @@ internal static class WrapperTracePrograms
         }
         """;
 
-    private static readonly string[] Terminals = ["Count", "Sum", "ToList"];
+    public static readonly string[] Collected = ["Count()", "Sum()", "ToList()"];
 
-    public static string Source(IEnumerable<string> chains)
+    public static string Source(IEnumerable<string> chains, IReadOnlyList<string> terminals)
     {
         var text = new StringBuilder("using System;\nusing System.Collections.Generic;\nusing System.Linq;\n");
         text.Append("using System.Text;\n\n");
@@ -57,9 +57,9 @@ internal static class WrapperTracePrograms
         {
             foreach (var root in new[] { "a", "list" })
             {
-                foreach (var terminal in Terminals)
+                foreach (var terminal in terminals)
                 {
-                    var call = root + string.Concat(chain.Select(Link)) + "." + terminal + "()";
+                    var call = root + string.Concat(chain.Select(Link)) + "." + terminal;
                     text.Append("    T.Run(\"" + root + " " + chain + " " + terminal + "\", () => " + call + ");\n");
                 }
             }

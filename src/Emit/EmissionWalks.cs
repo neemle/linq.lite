@@ -17,6 +17,7 @@ internal static class EmissionWalks
     private static readonly WalkForm[] Endpoint = [WalkForm.Array, WalkForm.Index];
     private static readonly WalkForm[] Sized = [WalkForm.Array, WalkForm.CountOnly];
     private static readonly WalkForm[] Matched = [WalkForm.Array, WalkForm.Enumerator, WalkForm.LiveIndex];
+    private static readonly WalkForm[] Kept = [WalkForm.Array, WalkForm.Enumerator];
     private static readonly WalkForm[] Grown = [WalkForm.Array, WalkForm.Enumerator];
 
     private static readonly Dictionary<TerminalEmission, WalkForm[]> Supported = new()
@@ -75,6 +76,12 @@ internal static class EmissionWalks
         { TerminalEmission.WrappedToListCounted, Looped },
         { TerminalEmission.WrappedToListBuffered, Looped },
         { TerminalEmission.WrappedToListFilled, Looped },
+        { TerminalEmission.WrappedAnyCounted, Counting },
+        { TerminalEmission.WrappedAny, Kept },
+        { TerminalEmission.WrappedFirst, Kept },
+        { TerminalEmission.WrappedFirstOrDefault, Kept },
+        { TerminalEmission.WrappedLast, Kept },
+        { TerminalEmission.WrappedLastOrDefault, Kept },
         { TerminalEmission.SkipTakeCount, Stopped },
         { TerminalEmission.SkipTakeAny, Stopped },
         { TerminalEmission.SkipTakeFirst, Stopped },
@@ -98,6 +105,25 @@ internal static class EmissionWalks
             ? new UnitAnswer(emission, walk)
             : throw new InvalidOperationException("The emission " + emission + " has no " + walk + " walk.");
 
+    // Answers that each part of the chain gives its own way, so the cell only says how the root is held.
+    private static UnitAnswer? Parted(UnitState state, TerminalKind terminal)
+    {
+        var array = state.Root.Kind == UnitKind.ArrayRoot;
+        TerminalEmission? emission = terminal switch
+        {
+            TerminalKind.Any => TerminalEmission.WrappedAny,
+            TerminalKind.First => TerminalEmission.WrappedFirst,
+            TerminalKind.FirstOrDefault => TerminalEmission.WrappedFirstOrDefault,
+            TerminalKind.Last => TerminalEmission.WrappedLast,
+            TerminalKind.LastOrDefault => TerminalEmission.WrappedLastOrDefault,
+            _ => null,
+        };
+        return emission is not { } found ? null
+            : terminal == TerminalKind.Any && state.CheapCount
+                ? Cell(TerminalEmission.WrappedAnyCounted, array ? WalkForm.Array : WalkForm.CountOnly)
+            : Cell(found, array ? WalkForm.Array : WalkForm.Enumerator);
+    }
+
     // Count, Sum and ToList of a source with more behind or before it: over an iterator, the walks are the source's.
     public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal)
     {
@@ -113,7 +139,7 @@ internal static class EmissionWalks
             TerminalKind.Count => Cell(TerminalEmission.WrappedCount, array ? WalkForm.Array : WalkForm.CountOnly),
             TerminalKind.Sum => Cell(TerminalEmission.WrappedSum, walk),
             TerminalKind.ToList => Cell(TerminalEmission.WrappedToList, walk),
-            _ => null,
+            _ => Parted(state, terminal),
         };
     }
 
@@ -132,7 +158,7 @@ internal static class EmissionWalks
         var walk = !source.HoldsOnlyCollections ? source.Walk(TerminalKind.Sum)
             : state.Root.Kind == UnitKind.ArrayRoot ? WalkForm.Array
             : WalkForm.Enumerator;
-        return emission is { } found ? Cell(found, walk) : null;
+        return emission is { } found ? Cell(found, walk) : Parted(state, terminal);
     }
 
     private static UnitAnswer? Over(UnitState state, TerminalKind terminal)
@@ -146,6 +172,6 @@ internal static class EmissionWalks
             _ => null,
         };
         var asked = terminal == TerminalKind.Count ? TerminalKind.Count : TerminalKind.Sum;
-        return emission is { } found ? Cell(found, state.Source!.Walk(asked)) : null;
+        return emission is { } found ? Cell(found, state.Source!.Walk(asked)) : Parted(state, terminal);
     }
 }

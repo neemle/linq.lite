@@ -343,7 +343,11 @@ public sealed class ConcatUnitTests
         }
         """;
 
-    private static readonly TerminalKind[] Answered = [TerminalKind.Count, TerminalKind.Sum, TerminalKind.ToList];
+    private static readonly TerminalKind[] Answered =
+    [
+        TerminalKind.Count, TerminalKind.Sum, TerminalKind.ToList, TerminalKind.Any, TerminalKind.First,
+        TerminalKind.FirstOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault,
+    ];
 
     [Theory]
     [InlineData(Values)]
@@ -391,7 +395,7 @@ public sealed class ConcatUnitTests
     [Theory]
     [InlineData(RootKind.Array)]
     [InlineData(RootKind.List)]
-    public void OnlyCountSumAndToListAnswerAndNoCountLinkStandsAfter(RootKind root)
+    public void OnlyTheAnsweredTerminalsAreAcceptedAndNoCountLinkStandsAfter(RootKind root)
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {

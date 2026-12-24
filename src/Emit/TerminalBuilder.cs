@@ -76,6 +76,12 @@ internal static class TerminalBuilder
         { TerminalEmission.WrappedToListCounted, WrappedToList.Counted },
         { TerminalEmission.WrappedToListBuffered, WrappedToList.Buffered },
         { TerminalEmission.WrappedToListFilled, WrappedToList.Filled },
+        { TerminalEmission.WrappedAnyCounted, PartTerminal.AnyCounted },
+        { TerminalEmission.WrappedAny, PartTerminal.Any },
+        { TerminalEmission.WrappedFirst, PartTerminal.First },
+        { TerminalEmission.WrappedFirstOrDefault, PartTerminal.First },
+        { TerminalEmission.WrappedLast, PartTerminal.Last },
+        { TerminalEmission.WrappedLastOrDefault, PartTerminal.Last },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)

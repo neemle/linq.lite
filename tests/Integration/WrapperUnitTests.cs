@@ -326,7 +326,11 @@ public sealed class WrapperUnitTests
 
     private static readonly OperatorKind[] Items = [OperatorKind.Append, OperatorKind.Prepend];
 
-    private static readonly TerminalKind[] Answered = [TerminalKind.Count, TerminalKind.Sum, TerminalKind.ToList];
+    private static readonly TerminalKind[] Answered =
+    [
+        TerminalKind.Count, TerminalKind.Sum, TerminalKind.ToList, TerminalKind.Any, TerminalKind.First,
+        TerminalKind.FirstOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault,
+    ];
 
     [Theory]
     [InlineData(Values)]
@@ -377,7 +381,7 @@ public sealed class WrapperUnitTests
     [InlineData(RootKind.Array, OperatorKind.Prepend)]
     [InlineData(RootKind.List, OperatorKind.Append)]
     [InlineData(RootKind.List, OperatorKind.Prepend)]
-    public void OnlyCountSumAndToListAnswerAndNoCountLinkStandsAfter(RootKind root, OperatorKind wrapper)
+    public void OnlyTheAnsweredTerminalsAreAcceptedAndNoCountLinkStandsAfter(RootKind root, OperatorKind wrapper)
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
@@ -406,7 +410,6 @@ public sealed class WrapperUnitTests
         foreach (var first in new[] { OperatorKind.Where, OperatorKind.Select, OperatorKind.Skip, OperatorKind.Take })
         {
             Assert.True(UnitTable.Fold(root, [first, wrapper], TerminalKind.Count).Accepted);
-            Assert.False(UnitTable.Fold(root, [first, wrapper], TerminalKind.First).Accepted);
         }
     }
 

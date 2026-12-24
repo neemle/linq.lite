@@ -155,7 +155,7 @@ public sealed class WrapperOverIteratorTests
     public void CountSumAndToListCallTheLambdasAsSystemLinqCallsThem(string chains)
     {
         var written = chains.Split(',');
-        var source = WrapperTracePrograms.Source(written);
+        var source = WrapperTracePrograms.Source(written, WrapperTracePrograms.Collected);
 
         Parity.Intercepted(source);
 

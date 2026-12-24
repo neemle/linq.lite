@@ -91,7 +91,7 @@ public sealed class StagesAfterWrapperTests
     public void LaterLambdasRunOnEverySegmentAsOftenAndInTheOrderOfSystemLinq(string chains)
     {
         var written = chains.Split(',');
-        var source = WrapperTracePrograms.Source(written);
+        var source = WrapperTracePrograms.Source(written, WrapperTracePrograms.Collected);
 
         Parity.Intercepted(source);
 

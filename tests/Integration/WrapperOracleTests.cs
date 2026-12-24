@@ -16,7 +16,8 @@ public sealed class WrapperOracleTests
     private static IReadOnlyList<ChainSpec> Chains() =>
         [.. OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.WrapperRefusals)];
 
-    private static readonly string[] Answered = ["Count", "Sum", "ToList"];
+    private static readonly string[] Answered =
+        ["Count", "Sum", "ToList", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault"];
 
     private static string[] Outcomes(string id) => OracleRecords.Off[id].Split('\t')[1].Split('|');
 
@@ -69,11 +70,11 @@ public sealed class WrapperOracleTests
     public void TheOperandKindIsInTheLabelAndNotInTheReportText()
     {
         var shapes = Chains().Select(chain => chain.Shape)
-            .Where(shape => shape.Root == RootKind.Array && shape.ReportText == "Concat.First" && shape.Path is null)
+            .Where(shape => shape.Root == RootKind.Array && shape.ReportText == "Concat.Skip.ToList" && shape.Path is null)
             .DistinctBy(shape => shape.Key)
             .ToList();
 
-        Assert.Equal(["ConcatArray.First", "ConcatList.First"], shapes.Select(shape => shape.Label).Order());
+        Assert.Equal(["ConcatArray.Skip.ToList", "ConcatList.Skip.ToList"], shapes.Select(shape => shape.Label).Order());
     }
 
     [Fact]

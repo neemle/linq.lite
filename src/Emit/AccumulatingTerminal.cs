@@ -10,7 +10,8 @@ internal static class AccumulatingTerminal
     {
         var accumulator = Cs.Id(shape.Accumulator);
         yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(0));
-        foreach (var statement in SegmentWalk.Over(shape, Counts(shape), current => [Added(shape, current)]))
+        var walked = SegmentWalk.Over(shape, shape.Stages, Counts(shape), current => [Added(shape, current)]);
+        foreach (var statement in walked)
         {
             yield return statement;
         }

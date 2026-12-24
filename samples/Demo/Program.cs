@@ -552,6 +552,7 @@ Scenario[] scenarios =
     .. Mixes.All(data, list, [8, 9], [8, 9]),
     .. WrappedIterators.All(data, list, big, twice),
     .. StagesAfterWrappers.All(data, list, big, twice),
+    .. WrapperEnds.All(data, list, big, twice),
     .. GenericIndexChains.All(data, list, words),
 ];
 

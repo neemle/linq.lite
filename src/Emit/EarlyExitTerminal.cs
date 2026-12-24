@@ -17,7 +17,7 @@ internal static class EarlyExitTerminal
         var flag = Answers(shape);
         var body = new List<CsStatement>();
         var current = FusedLoop.Stages(shape, shape.Plan.Terminal.Kind == TerminalKind.Any, body);
-        TerminalTest.Refuse(shape, current, body);
+        body.AddRange(TerminalTest.Refused(shape, current));
         body.AddRange(exit.Answer(flag ? Cs.Literal(true) : Cs.Id(current)));
         foreach (var statement in FusedLoop.Over(shape, body).Concat(exit.Missing))
         {

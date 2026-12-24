@@ -10,8 +10,11 @@ internal static class SkipTakeTerminal
 {
     private const string Target = "target";
 
-    private static readonly Dictionary<TerminalEmission, Func<ChainShape, IEnumerable<CsStatement>>> Answers = new()
+    private static readonly Dictionary<
+        TerminalEmission,
+        Func<ChainShape, TerminalExit, IEnumerable<CsStatement>>> Answers = new()
     {
+        { TerminalEmission.SkipTakeCount, Counted },
         { TerminalEmission.SkipTakeAny, First },
         { TerminalEmission.SkipTakeFirst, First },
         { TerminalEmission.SkipTakeFirstOrDefault, First },
@@ -28,9 +31,7 @@ internal static class SkipTakeTerminal
         ChainShape shape,
         TerminalExit exit,
         Func<ChainShape, TerminalExit, IEnumerable<CsStatement>> looped) =>
-        shape.Emission == TerminalEmission.SkipTakeCount ? Counted(shape, exit)
-        : Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape)
-        : looped(shape, exit);
+        Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape, exit) : looped(shape, exit);
 
     private static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {
@@ -47,20 +48,17 @@ internal static class SkipTakeTerminal
         return AccumulatingTerminal.Statements(shape.Source(), skipped);
     }
 
-    private static IEnumerable<CsStatement> First(ChainShape shape)
+    private static IEnumerable<CsStatement> First(ChainShape shape, TerminalExit exit)
     {
-        var exit = TerminalExit.Of(shape);
-        if (shape.Plan.Terminal.Kind == TerminalKind.Any)
-        {
-            exit = exit with { Answer = _ => [Cs.Return(Cs.Literal(true))] };
-        }
-
+        var found = shape.Plan.Terminal.Kind == TerminalKind.Any
+            ? exit with { Answer = _ => exit.Answer(Cs.Literal(true)) }
+            : exit;
         var lower = Lower(shape);
         var reachable = Cs.Binary(CsOperator.LessThanOrEqual, lower, Cs.Literal(int.MaxValue));
-        return Guarded(shape, reachable, lower, exit);
+        return Guarded(shape, reachable, lower, found);
     }
 
-    private static IEnumerable<CsStatement> At(ChainShape shape)
+    private static IEnumerable<CsStatement> At(ChainShape shape, TerminalExit exit)
     {
         var index = Cs.Id(ElementAtTerminal.IndexName(shape));
         var lower = Lower(shape);
@@ -72,7 +70,7 @@ internal static class SkipTakeTerminal
             Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0)),
             Cs.Binary(CsOperator.LessThanOrEqual, index, width));
         var reachable = Cs.Binary(CsOperator.LessThanOrEqual, at, Cs.Literal(int.MaxValue));
-        return Guarded(shape, Cs.Binary(CsOperator.AndAlso, inside, reachable), at, TerminalExit.Of(shape));
+        return Guarded(shape, Cs.Binary(CsOperator.AndAlso, inside, reachable), at, exit);
     }
 
     private static IEnumerable<CsStatement> Guarded(

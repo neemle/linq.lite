@@ -8,15 +8,15 @@ namespace LinqLite.Emit;
 
 internal static class DeadSkip
 {
-    private const string Root = "root";
+    public const string Root = "root";
 
     public static CsStatement Source(ChainShape shape, CsExpression source) =>
-        shape.DeadSkips.Splits ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
+        KeepsRoot(shape) ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
 
     public static CsExpression Length(ChainShape shape) =>
-        Cs.Id(shape.DeadSkips.Splits ? Root : ChainShape.ItemsName).Member("Length");
+        Cs.Id(KeepsRoot(shape) ? Root : ChainShape.ItemsName).Member("Length");
 
-    public static CsExpression RootLength(ChainShape shape) => shape.DeadSkips.Splits
+    public static CsExpression RootLength(ChainShape shape) => KeepsRoot(shape)
         ? Cs.Id(Root).Member(shape.Plan.Root == RootKind.List ? "Count" : "Length")
         : WrappedTerminal.Length(shape);
 
@@ -49,7 +49,7 @@ internal static class DeadSkip
         }
 
         var leaf = dropped.Count == 0 ? shape : shape.Without(dropped);
-        return [Items(leaf, Cs.Id(Root)), .. answered(leaf)];
+        return leaf.KeepsRoot ? [.. answered(leaf)] : [Items(leaf, Cs.Id(Root)), .. answered(leaf)];
     }
 
     private static CsExpression Dead(ChainShape shape, IReadOnlyList<int> run)
@@ -66,7 +66,9 @@ internal static class DeadSkip
             .Aggregate((all, one) => Cs.Binary(CsOperator.AndAlso, all, one));
     }
 
-    private static CsStatement Items(ChainShape shape, CsExpression source) =>
+    private static bool KeepsRoot(ChainShape shape) => shape.KeepsRoot || shape.DeadSkips.Splits;
+
+    public static CsStatement Items(ChainShape shape, CsExpression source) =>
         shape.IteratesSpan && !shape.WalksWindow
             ? Cs.Var(ChainShape.ItemsName, ToListNames.Marshal("AsSpan").Call(source))
             : Cs.Local(shape.Items, ChainShape.ItemsName, source);

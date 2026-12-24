@@ -12,7 +12,7 @@ internal static class WindowCopy
     private const string Span = "span";
     private const string Value = "value";
 
-    public static IEnumerable<CsStatement> ToArray(ChainShape shape)
+    public static IEnumerable<CsStatement> ToArray(ChainShape shape, TerminalExit exit)
     {
         foreach (var statement in WindowTerminal.Counting(shape))
         {
@@ -22,7 +22,7 @@ internal static class WindowCopy
         var element = shape.Element(shape.TerminalIndex);
         var array = Cs.Id(shape.Accumulator);
         var empty = EmptyArray.Result(shape, shape.TerminalIndex - 1);
-        yield return Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(Count), Cs.Literal(0)), Cs.Body(Cs.Return(empty)));
+        yield return Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(Count), Cs.Literal(0)), Cs.Body([.. exit.Answer(empty)]));
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         yield return Cs.Local(type, shape.Accumulator, NodeFactory.NewArray(element, Cs.Id(Count)));
         foreach (var statement in Into(shape, array))
@@ -30,10 +30,13 @@ internal static class WindowCopy
             yield return statement;
         }
 
-        yield return Cs.Return(array);
+        foreach (var statement in exit.Answer(array))
+        {
+            yield return statement;
+        }
     }
 
-    public static IEnumerable<CsStatement> ToList(ChainShape shape)
+    public static IEnumerable<CsStatement> ToList(ChainShape shape, TerminalExit exit)
     {
         foreach (var statement in WindowTerminal.Counting(shape))
         {
@@ -51,10 +54,13 @@ internal static class WindowCopy
             .. Into(shape, Cs.Id(Span)),
         ];
         yield return Cs.If(Cs.Binary(CsOperator.NotEqual, count, Cs.Literal(0)), Cs.Body(filled));
-        yield return Cs.Return(list);
+        foreach (var statement in exit.Answer(list))
+        {
+            yield return statement;
+        }
     }
 
-    public static IEnumerable<CsStatement> Contains(ChainShape shape)
+    public static IEnumerable<CsStatement> Contains(ChainShape shape, TerminalExit exit)
     {
         foreach (var statement in WindowTerminal.Counting(shape))
         {

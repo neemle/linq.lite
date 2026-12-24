@@ -9,11 +9,19 @@ namespace LinqLite.Emit;
 // The only enumeration of a wrapped source: segment by segment, each through the stages after the link it entered at.
 internal static class SegmentWalk
 {
+    // An item is in no loop: where `use` continues one, `straight` is the same without it.
     public static IEnumerable<CsStatement> Over(
         ChainShape shape,
+        int end,
         bool discardLast,
-        Func<string, IEnumerable<CsStatement>> use) =>
-        Segment.Of(shape.Plan).SelectMany(segment => Of(shape, segment, shape.Stages, discardLast, use));
+        Func<string, IEnumerable<CsStatement>> use,
+        Func<string, IEnumerable<CsStatement>>? straight = null) =>
+        Segment.Of(shape.Plan).SelectMany(segment => Of(
+            shape,
+            segment,
+            end,
+            discardLast,
+            segment.Link is { } link && shape.IsItem(link) ? straight ?? use : use));
 
     public static IEnumerable<CsStatement> Of(
         ChainShape shape,
