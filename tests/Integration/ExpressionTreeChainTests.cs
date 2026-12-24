@@ -160,7 +160,10 @@ public sealed class ExpressionTreeChainTests
     public static TheoryData<string, string, string, string> OtherReasons => new()
     {
         { "v.Count()", "LinkOutsideUnitTable", "Count", "Count" },
-        { "v.Where((x, i) => i > 0).Append(1).Count()", "LinkOutsideUnitTable", "Append", "Where.Append.Count" },
+        {
+            "v.Select(x => new { x }).Append(new { x = 1 }).Count()",
+            "LinkOutsideUnitTable", "Append", "Select.Append.Count"
+        },
         { "v.Select(x => (long)x).Sum()", "LinkOutsideUnitTable", "Sum", "Select.Sum" },
         { "((IEnumerable<int>)v).Where(x => x > 1).Count()", "RootTypeNotSupported", "", "Where.Count" },
         { "v.Where(x => x > 1)", "NoTerminal", "", "Where" },

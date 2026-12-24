@@ -42,7 +42,15 @@ public sealed class CovariantViewTests
                 value is not System.Collections.IEnumerable items || value is string
                     ? value?.ToString() ?? "null"
                     : value.GetType() + " " + value.GetType().GetProperty("Capacity")?.GetValue(value) + "["
-                        + string.Join(";", items.Cast<object?>()) + "]";
+                        + string.Join(";", Each(items)) + "]";
+
+            private static IEnumerable<object?> Each(System.Collections.IEnumerable items)
+            {
+                foreach (var item in items)
+                {
+                    yield return item;
+                }
+            }
         }
 
         class Derived : List<string>;

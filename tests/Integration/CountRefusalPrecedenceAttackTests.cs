@@ -24,8 +24,9 @@ public sealed class CountRefusalPrecedenceAttackTests
 
         Assert.Equal(ReportDescriptors.RefusedId, entry.Id);
         Assert.Equal(operation + ".Where." + operation + ".Append.Skip.Select.Count", entry.Chain);
+        // The anonymous Select makes the site generic, which takes an item on the root only.
         Assert.Equal(
-            ("LinkOutsideUnitTable", "Skip"),
+            ("LinkOutsideUnitTable", "Append"),
             (entry.Reason, entry.Link));
     }
 }
