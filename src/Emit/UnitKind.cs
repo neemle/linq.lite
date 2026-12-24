@@ -27,4 +27,5 @@ public enum UnitKind
     ArrayIEnumerableSelect,
     ListIEnumerableSelect,
     AppendPrependN,
+    ConcatN,
 }

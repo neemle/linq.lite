@@ -64,7 +64,7 @@ internal static class ChainWalk
                 continue;
             }
 
-            foreach (var shape in new Shape(root, [.. paths[state], op], TerminalKind.ToList).OverOperands())
+            foreach (var shape in new Shape(root, [.. paths[state], op], TerminalKind.ToList).Alternating())
             {
                 yield return new ChainSpec(Id(state, shape, op, entry), state.Name, ChainFamily.Table, shape, entry);
             }
@@ -72,7 +72,7 @@ internal static class ChainWalk
 
         foreach (var terminal in Enum.GetValues<TerminalKind>().Where(kind => state.Answer(kind) is not null))
         {
-            foreach (var shape in new Shape(root, paths[state], terminal).OverOperands())
+            foreach (var shape in new Shape(root, paths[state], terminal).Alternating())
             {
                 var id = Id(state, shape, terminal, entry);
                 yield return new ChainSpec(id, state.Name, ChainFamily.Table, shape, entry);

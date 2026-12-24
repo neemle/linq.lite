@@ -182,6 +182,7 @@ public sealed class WrapperLinkTests
     [InlineData("a.Concat(b).Where(x => T.P(x)).Append(1).Count()", "Concat.Where.Append.Count", "Where")]
     [InlineData("a.Where(x => T.P(x)).Where(x => T.Q(x)).Concat(l).Count()", "Where.Where.Concat.Count", "Concat")]
     [InlineData("a.Append(1).Concat(e).Count()", "Append.Concat.Count", "Concat")]
+    [InlineData("a.Concat(b).Concat(l).Where(x => T.P(x)).Count()", "Concat.Concat.Where.Count", "Where")]
     [InlineData("a.Concat(b).Concat(e).Count()", "Concat.Concat.Count", "Concat")]
     [InlineData("a.Concat(e).Append(1).Count()", "Concat.Append.Count", "Concat")]
     [InlineData("holes.Where(x => x != null).Append(null).Count()", "Where.Append.Count", "Append")]

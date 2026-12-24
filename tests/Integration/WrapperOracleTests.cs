@@ -44,7 +44,7 @@ public sealed class WrapperOracleTests
             select prefix + string.Join('.', links) + ".ToList";
         var pairs = from first in Wrappers
                     from second in Wrappers
-                    where !(Items.Contains(first) && Items.Contains(second))
+                    where Items.Contains(first) != Items.Contains(second)
                     select prefix + first + "." + second + ".ToList";
         var typed =
             from domain in Domain.Others
@@ -71,7 +71,7 @@ public sealed class WrapperOracleTests
         foreach (var chain in Chains())
         {
             var first = chain.Operators.ToList().FindIndex(WrapperShapes.Adds);
-            // A wrapper over the bare root has an edge, and only one more item after an item follows it.
+            // A wrapper over the bare root has an edge, and only a wrapper of its own class follows it.
             var refused = first == 0 ? 1 : first;
 
             Assert.Equal((RefusalReason.LinkOutsideUnitTable, refused), (chain.Fold.Refusal, chain.Fold.FailingLink));

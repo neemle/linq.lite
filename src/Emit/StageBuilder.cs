@@ -264,6 +264,12 @@ internal static class StageBuilder
         string argument,
         CsExpression chain) =>
         shape.IsDelegate(stage) ? [ArgumentChecks.Releasing(owner, chain, argument)]
+        : shape.IsSequence(stage)
+            ?
+            [
+                ArgumentChecks.Releasing(owner, chain, argument),
+                .. Handback.Link(shape, owner, stage, argument, chain),
+            ]
         : shape.Counted(stage) && shape.MayCollapse(stage)
             ? WindowBounds.Collapsing(shape, owner, stage, argument, chain)
         : [];
@@ -281,7 +287,7 @@ internal static class StageBuilder
             yield break;
         }
 
-        var source = Cs.Id("source");
+        var source = Cs.Id(shape.SourceName(stage));
         if (shape.LeavesIndexedLists)
         {
             foreach (var statement in ForeignList.Carried(owner.Carrier, name, StandDown.Returned(shape, stage)))

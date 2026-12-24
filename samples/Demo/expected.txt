@@ -790,6 +790,12 @@ subclass-list-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9] count 13
 subclass-operand-concat-count: 22
 subclass-operand-concat-sum: 88
 subclass-operand-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,3,1,4,1,5,9,2,6,5,3,5] count 22
+concat-concat-count: 15
+concat-concat-sum: 78
+concat-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9,8,9] count 15
+list-five-concat-count: 21
+list-five-concat-sum: 129
+list-five-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9,8,9,8,9,8,9,8,9] count 21
 generic-select-indexed-where-count: 7
 generic-string-select-indexed-where-count: 3
 generic-indexed-select-where-sum: 84

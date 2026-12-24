@@ -76,6 +76,8 @@ public static class UnitTable
 
     internal static UnitState ConcatOver(UnitState root) => Interner.Intern(UnitKind.Concat2, Concat, root);
 
+    internal static UnitState ConcatNOver(UnitState root) => Interner.Intern(UnitKind.ConcatN, Concat, root);
+
     internal static UnitState SkipTakeOver(UnitState source, bool bounded) =>
         Interner.Intern(UnitKind.IEnumerableSkipTake, SkipTake, source, SkipTakeRule.Parameters(bounded));
 

@@ -20,12 +20,16 @@ internal static class WrapperShapes
         OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Prepend,
     ];
 
+    private static readonly OperatorKind[] FourOperands =
+        [OperatorKind.Concat, OperatorKind.Concat, OperatorKind.Concat, OperatorKind.Concat];
+
     private static readonly TerminalKind[] TypedTerminals = [TerminalKind.ToList, TerminalKind.Contains];
 
     public static bool Adds(OperatorKind op) => Wrappers.Any(wrapper => wrapper.Op == op);
 
     public static bool Builds(UnitKind kind) =>
-        kind is UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2;
+        kind is UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2
+            or UnitKind.ConcatN;
 
     public static bool Holds(Shape shape) => shape.Operators.Any(Adds);
 
@@ -42,6 +46,11 @@ internal static class WrapperShapes
         .. from root in Enum.GetValues<RootKind>()
            from terminal in Enum.GetValues<TerminalKind>()
            let shape = new Shape(root, LongMix, terminal)
+           where shape.Fold.Accepted
+           select shape,
+        .. from root in Enum.GetValues<RootKind>()
+           from terminal in Enum.GetValues<TerminalKind>()
+           from shape in new Shape(root, FourOperands, terminal).Alternating()
            where shape.Fold.Accepted
            select shape,
     ];

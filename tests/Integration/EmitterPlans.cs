@@ -27,6 +27,12 @@ internal static class EmitterPlans
                 continue;
             }
 
+            if (letter is 'C' or 'L')
+            {
+                stages.Add(OperandStage(letter == 'C' ? RootKind.Array : RootKind.List, element, index));
+                continue;
+            }
+
             var stage = Delegated(letter, element, terminal, index);
             stages.Add(stage);
             element = stage.ResultElementType;
@@ -125,6 +131,14 @@ internal static class EmitterPlans
 
     private static Stage ItemStage(OperatorKind kind, string element, int index) =>
         new(kind, ArgumentKind.Item, element, element, At(index));
+
+    private static Stage OperandStage(RootKind operand, string element, int index)
+    {
+        var type = operand == RootKind.Array
+            ? element + "[]"
+            : "global::System.Collections.Generic.List<" + element + ">";
+        return new Stage(OperatorKind.Concat, ArgumentKind.Sequence, type, element, At(index), operand);
+    }
 
     private static Stage LambdaStage(OperatorKind kind, string element, string returned, string result, int index)
     {

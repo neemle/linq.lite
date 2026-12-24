@@ -122,7 +122,7 @@ internal static class SiteBuilder
 
         return
         [
-            CarrierGiven(type, name, shared(Cs.Id(name))),
+            CarrierGiven(shape.SourceName(stage), type, name, shared(Cs.Id(name))),
             .. Uncarried(shape, stage, argument),
         ];
     }
@@ -160,7 +160,7 @@ internal static class SiteBuilder
         return method.Body(
         [
             guard,
-            CarrierGiven(shape.Carrier, TerminalBuilder.Link, TerminalCall(shape, site, link)),
+            CarrierGiven("source", shape.Carrier, TerminalBuilder.Link, TerminalCall(shape, site, link)),
             .. NoCarrier(shape),
         ]).End();
     }
@@ -170,9 +170,9 @@ internal static class SiteBuilder
         : shape.LeavesAtTheLink ? [Cs.Return(ForeignList.Terminal(shape, Cs.Id("source")))]
         : EmptyArray.Absent(shape);
 
-    private static CsStatement CarrierGiven(CsType carrier, string name, CsExpression call)
+    private static CsStatement CarrierGiven(string source, CsType carrier, string name, CsExpression call)
     {
-        var test = NodeFactory.Is(Cs.Id("source"), Cs.DeclarationPattern(carrier, name));
+        var test = NodeFactory.Is(Cs.Id(source), Cs.DeclarationPattern(carrier, name));
         return Cs.If(test, Cs.Body(Cs.Return(call)));
     }
 

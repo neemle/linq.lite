@@ -47,9 +47,12 @@ internal static class TableStates
 
     public static int Cells => All.Sum(state =>
         Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null)
-            .Sum(op => op == OperatorKind.Concat ? 2 : 1)
+            .Sum(op => op == OperatorKind.Concat || Concatenates(state) ? 2 : 1)
         + (Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null)
-            * (state.Kind == UnitKind.Concat2 ? 2 : 1)));
+            * (Concatenates(state) ? 2 : 1)));
+
+    private static bool Concatenates(UnitState state) =>
+        state.Kind is UnitKind.Concat2 or UnitKind.ConcatN || (state.Source is { } source && Concatenates(source));
 
     private static RootKind Root(UnitState state) => state.Source is { } source ? Root(source)
         : state.Name.StartsWith("Array", StringComparison.Ordinal) ? RootKind.Array
@@ -59,6 +62,7 @@ internal static class TableStates
     [
         root.Next(OperatorKind.Append)!, root.Next(OperatorKind.Prepend)!, root.Next(OperatorKind.Concat)!,
         root.Next(OperatorKind.Append)!.Next(OperatorKind.Prepend)!,
+        root.Next(OperatorKind.Concat)!.Next(OperatorKind.Concat)!,
     ];
 
     private static UnitState[] SkipTakes(UnitState source) =>

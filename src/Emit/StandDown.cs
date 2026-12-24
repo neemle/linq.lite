@@ -27,13 +27,15 @@ internal static class StandDown
 
     public static CsStatement Link(ChainShape shape, int stage) => Standing(Returned(shape, stage));
 
-    public static CsStatement Returned(ChainShape shape, int stage)
+    public static CsStatement Returned(ChainShape shape, int stage) => Cs.Return(
+        Called(shape, stage, Cs.Id(shape.SourceName(stage)), Cs.Id(shape.ArgumentName(stage))));
+
+    public static CsExpression Called(ChainShape shape, int stage, CsExpression source, CsExpression argument)
     {
         var op = shape.Plan.Stages[stage].Operator;
         var input = shape.SignatureText(stage);
         string[] types = OperatorTraits.Maps(op) ? [input, shape.SignatureText(stage + 1)] : [input];
-        var passed = new[] { shape.SourceName(stage), shape.ArgumentName(stage) };
-        return Return(OperatorTraits.Method(op), types, [.. passed.Select(name => Cs.Id(name))]);
+        return Call(OperatorTraits.Method(op), types, [source, argument]);
     }
 
     public static CsStatement Terminal(ChainShape shape) => Standing(Returned(shape));
@@ -42,7 +44,8 @@ internal static class StandDown
     {
         var kind = shape.Plan.Terminal.Kind;
         var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
-        return Return(TerminalForms.Method(kind), TypeArguments(shape, kind), [Cs.Id("source"), .. arguments]);
+        return Cs.Return(
+            Call(TerminalForms.Method(kind), TypeArguments(shape, kind), [Cs.Id("source"), .. arguments]));
     }
 
     private static IEnumerable<string> TypeArguments(ChainShape shape, TerminalKind kind)
@@ -65,13 +68,13 @@ internal static class StandDown
     private static CsStatement Standing(CsStatement returned) =>
         Cs.If(Cs.Id(TypeName).Member(PropertyName), Cs.Body(returned));
 
-    private static CsStatement Return(string method, IEnumerable<string> types, CsExpression[] arguments)
+    private static CsExpression Call(string method, IEnumerable<string> types, CsExpression[] arguments)
     {
         var target = ForeignList.Linq(method) with
         {
             TypeArguments = new Values<CsType>([.. types.Select(TypeText.Parse)]),
         };
-        return Cs.Return(target.Call(arguments));
+        return target.Call(arguments);
     }
 
     private static CsExpression Read()
