@@ -106,12 +106,57 @@ public sealed class OlderLanguageTests
         Assert.Equal(19, OffAndOn.Lines(result, "Refused [LanguageVersionNotSupported]"));
     }
 
-    private static void AssertWhole(string program, string version)
+    [Theory]
+    [InlineData("7.3", "IntPtr")]
+    [InlineData("10", "nint")]
+    public void ANativeIntegerIsWrittenInTheNameEveryVersionHas(string version, string element)
     {
-        var result = OffAndOn.Run(program, ["-p:LangVersion=" + version, .. Bare]);
+        var program = """
+            using System;
+            using System.Linq;
+
+            internal static class Program
+            {
+                private static void Main()
+                {
+                    ELEMENT[] a = { (ELEMENT)1, (ELEMENT)2 };
+                    Console.WriteLine(a.Where(x => x != (ELEMENT)1).ToArray().Length);
+                    Console.WriteLine(a.Select(x => (Id: x, Size: 1)).ToList().Count);
+                }
+            }
+            """.Replace("ELEMENT", element, StringComparison.Ordinal);
+
+        AssertWhole(program, version, 2);
+    }
+
+    [Fact]
+    public void AFunctionPointerIsWrittenFromTheVersionThatHasIt()
+    {
+        const string program = """
+            using System;
+            using System.Linq;
+
+            internal static unsafe class Program
+            {
+                private static int Same(int x) => x;
+
+                private static void Main()
+                {
+                    delegate*<int, int>[][] a = { new delegate*<int, int>[] { &Same }, new delegate*<int, int>[0] };
+                    Console.WriteLine(a.Where(x => x.Length > 0).First()[0](5));
+                }
+            }
+            """;
+
+        AssertWhole(program, "9", 1, "-p:AllowUnsafeBlocks=true");
+    }
+
+    private static void AssertWhole(string program, string version, int chains = 19, params string[] properties)
+    {
+        var result = OffAndOn.Run(program, ["-p:LangVersion=" + version, .. Bare, .. properties]);
 
         var log = BuildDiagnostic.Read(result.ErrorLog);
         Assert.DoesNotContain(log, d => d.Id == ReportDescriptors.RefusedId);
-        Assert.Equal(19, log.Count(d => d.Id == ReportDescriptors.InterceptedId));
+        Assert.Equal(chains, log.Count(d => d.Id == ReportDescriptors.InterceptedId));
     }
 }

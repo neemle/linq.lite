@@ -31,7 +31,7 @@ public static class Emitter
 
     // Before C# 11 no type is local to a file, so the documents of a compilation share one attribute.
     public static CsDocument SharedAttribute() => OlderSyntax.Of(
-        NodeFactory.Document(Version, OlderHeader, Attribute()));
+        NodeFactory.Document(Version, OlderHeader, Attribute()), CsLanguageVersion.CSharp7_3);
 
     public static CsDocument Emit(ChainPlan plan) => Emit([plan]);
 
@@ -112,7 +112,9 @@ public static class Emitter
         return shape.Plan.Language == LanguageForm.Current
             ? NodeFactory.Document(
                 Version, RespelledElements.In(shape.Plan) ? Respelled : Header, Attribute(), types)
-            : OlderSyntax.Of(NodeFactory.Document(Version, OlderHeader, types));
+            : OlderSyntax.Of(
+                NodeFactory.Document(Version, OlderHeader, types),
+                PointerElements.In(shape.Plan) ? CsLanguageVersion.CSharp9 : CsLanguageVersion.CSharp7_3);
     }
 
     private static CsNamespace Types(ChainShape shape, IReadOnlyList<ChainPlan> sites, string scope) =>

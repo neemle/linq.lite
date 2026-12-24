@@ -17,9 +17,9 @@ internal sealed class OlderSyntax
 
     private Parameters _parameters = Parameters.Empty;
 
-    public static CsDocument Of(CsDocument document) => document with
+    public static CsDocument Of(CsDocument document, CsLanguageVersion version) => document with
     {
-        LanguageVersion = CsLanguageVersion.CSharp7_3,
+        LanguageVersion = version,
         NullableContext = NullableMode.Omit,
         Items = Each(document.Items, Item),
     };
@@ -161,11 +161,16 @@ internal sealed class OlderSyntax
     {
         { Form: TypeForm.Nullable, Element: { } annotated } => Type(annotated),
         { Form: TypeForm.Array } => Ranked(type),
+        { Form: TypeForm.Named, Name: "nint" } => Cs.Type("global::System.IntPtr"),
+        { Form: TypeForm.Named, Name: "nuint" } => Cs.Type("global::System.UIntPtr"),
         _ => type with
         {
             Element = Optional(type.Element, Type),
             Arguments = Each(type.Arguments, Type),
             Elements = Each(type.Elements, element => element with { Type = Type(element.Type) }),
+            FunctionParameters = Each(
+                type.FunctionParameters,
+                parameter => parameter with { Type = Type(parameter.Type) }),
         },
     };
 

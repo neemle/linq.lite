@@ -10,7 +10,8 @@ internal static class BufferedCollection
     private const string Scratch = "scratch";
     private const string Builder = "builder";
 
-    public static bool Needed(ChainShape shape) => shape.Cut > 0;
+    // A list that its first link reads as a wider element has no length System.Linq sees.
+    public static bool Needed(ChainShape shape) => shape.Cut > 0 || shape.LeavesIndexedLists;
 
     private static CsExpression Whole(CsType element) => ListBuilderNames.Viewed(
         ListBuilderNames.ScratchOf(element),

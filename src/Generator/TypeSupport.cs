@@ -50,7 +50,9 @@ internal static class TypeSupport
         IArrayTypeSymbol array => CanBeNamed(array.ElementType, compilation),
         IPointerTypeSymbol pointer => IsUnsafe(compilation) && CanBeNamed(pointer.PointedAtType, compilation),
         IFunctionPointerTypeSymbol function =>
-            IsUnsafe(compilation) && FunctionTypes.Of(function).All(part => CanBeNamed(part, compilation)),
+            IsUnsafe(compilation)
+            && ((CSharpCompilation)compilation).LanguageVersion >= LanguageVersion.CSharp9
+            && FunctionTypes.Of(function).All(part => CanBeNamed(part, compilation)),
         ITypeParameterSymbol => true,
         INamedTypeSymbol named => CanNamedBeNamed(named, compilation),
         _ => false,
