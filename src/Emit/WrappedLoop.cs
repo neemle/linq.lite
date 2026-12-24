@@ -60,7 +60,7 @@ internal static class WrappedLoop
         var operand = Cs.Id(shape.Local(link));
         var at = Cs.Id(At + link);
         var inside = Cs.Binary(CsOperator.LessThan, at, operand.Member("Length"));
-        var step = new Values<CsExpression>([Cs.PostIncrement(at)]);
+        var step = new Values<CsExpression>([Arithmetic.Next(at)]);
         return Cs.For(
             Cs.ForVar(At + link, Cs.Literal(0)),
             FusedLoop.Limited(left, inside),

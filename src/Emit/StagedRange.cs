@@ -308,11 +308,11 @@ internal static class StagedRange
     }
 
     private static CsStatement Skipped(CsExpression count) =>
-        Cs.Statement(Cs.Assign(Cs.Id(Ahead), Cs.Binary(CsOperator.Add, Cs.Id(Ahead), count)));
+        Cs.Statement(Cs.Assign(Cs.Id(Ahead), Arithmetic.Sum(Cs.Id(Ahead), count)));
 
     private static CsStatement Taken(CsExpression count)
     {
-        var rest = Cs.Binary(CsOperator.Subtract, count, Cs.Id(Ahead));
+        var rest = Arithmetic.Difference(count, Cs.Id(Ahead));
         var smaller = Math("Min", Cs.Id(Width), rest);
         return Cs.Statement(Cs.Assign(Cs.Id(Width), Math("Max", Cs.Literal(0L), smaller)));
     }
@@ -376,8 +376,8 @@ internal static class StagedRange
         [
             Cs.If(
                 Cs.Binary(CsOperator.NotEqual, pending, Cs.Literal(0)),
-                Cs.Body(Cs.Statement(Cs.PostDecrement(pending)), Cs.Continue())),
-            Cs.Statement(Cs.PostDecrement(Cs.Id(Left + link))),
+                Cs.Body(Cs.Statement(Arithmetic.Previous(pending)), Cs.Continue())),
+            Cs.Statement(Arithmetic.Previous(Cs.Id(Left + link))),
         ];
     }
 
@@ -397,7 +397,7 @@ internal static class StagedRange
         body.Add(Cs.If(Cs.Id(Holds + range), Cs.Body(
             Cs.If(
                 Cs.Binary(CsOperator.NotEqual, before, Cs.Literal(0)),
-                Cs.Body(Cs.Statement(Cs.PostDecrement(before)), Cs.Continue())),
+                Cs.Body(Cs.Statement(Arithmetic.Previous(before)), Cs.Continue())),
             Cs.If(none, Cs.Body(Cs.Continue())),
             Cs.Statement(Cs.Assign(Cs.Id(passed), Cs.Id(held))))));
         return passed;
@@ -525,7 +525,7 @@ internal static class StagedRange
         return
         [
             Cs.If(Cs.Binary(CsOperator.AndAlso, room, inside), Cs.Body(
-                Cs.Statement(Cs.Assign(item, NodeFactory.Index(items, Cs.PostIncrement(position)))),
+                Cs.Statement(Cs.Assign(item, NodeFactory.Index(items, Arithmetic.Taken(position)))),
                 Set(Pulled, true))),
         ];
     }
@@ -540,7 +540,7 @@ internal static class StagedRange
             Cs.Body(Cs.If(more, Cs.Body(
                 Cs.Statement(Cs.Assign(
                     Cs.Id(Entry + range),
-                    Cs.Id(Ring + range).Member(RangeRingType.At).Call(Cs.PostIncrement(at)))),
+                    Cs.Id(Ring + range).Member(RangeRingType.At).Call(Arithmetic.Taken(at)))),
                 Set(Pulled, true)))));
     }
 
@@ -610,7 +610,7 @@ internal static class StagedRange
             return
             [
                 Cs.If(Cs.Binary(CsOperator.Equal, target, Cs.Literal(0L)), Cs.Body([.. hit])),
-                Cs.Statement(Cs.PostDecrement(target)),
+                Cs.Statement(Arithmetic.Previous(target)),
                 Cs.Continue(),
             ];
         }
@@ -627,7 +627,7 @@ internal static class StagedRange
             yield return Cs.If(
                 Cs.Binary(CsOperator.Equal, Cs.Id(Final), Cs.Literal(link)),
                 Cs.Body(
-                    Cs.Statement(Cs.Assign(target, Cs.Binary(CsOperator.Add, target, pending))),
+                    Cs.Statement(Cs.Assign(target, Arithmetic.Sum(target, pending))),
                     Cs.Statement(Cs.Assign(pending, Cs.Literal(0))),
                     Cs.Statement(Cs.Assign(Cs.Id(Span), Cs.Id(Left + link)))));
         }

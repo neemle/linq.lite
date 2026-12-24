@@ -60,7 +60,7 @@ internal static class SteppedParts
         var operand = Cs.Id(shape.Local(link));
         var at = Held(At + link);
         var inside = Cs.Binary(CsOperator.LessThan, at, operand.Member("Length"));
-        var read = NodeFactory.Index(operand, Cs.PostIncrement(at));
+        var read = NodeFactory.Index(operand, Arithmetic.Taken(at));
         return Cs.While(FusedLoop.Limited(left, inside), Run(shape, link, read));
     }
 

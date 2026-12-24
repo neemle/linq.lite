@@ -40,6 +40,12 @@ public sealed class OracleDocumentsTests
         Assert.Equal(First.Value.Documents.Sources, Moved.Value.Sources);
     }
 
+    [Fact]
+    public void NoOperationOfTheOracleDocumentsTakesTheOverflowSettingOfTheConsumer()
+    {
+        Assert.Empty(First.Value.Documents.Sources.SelectMany(OverflowContexts.Inherited).Distinct());
+    }
+
     private static (ImmutableArray<string> Names, ImmutableArray<string> Sources) Generate(SyntaxTree input)
     {
         var run = Harness.Generate(input);

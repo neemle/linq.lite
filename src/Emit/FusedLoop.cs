@@ -164,7 +164,7 @@ internal static class FusedLoop
         var position = Cs.Id(Position);
         var read = Cs.Local(shape.Element(0), Item, NodeFactory.Index(items, position));
         var more = Cs.Binary(CsOperator.LessThan, position, Cs.Id(Size));
-        var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
+        var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         return
         [
             Cs.Var(Size, items.Member(shape.LengthMember)),

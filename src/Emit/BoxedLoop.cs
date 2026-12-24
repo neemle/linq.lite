@@ -37,7 +37,7 @@ internal static class BoxedLoop
         var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(Cs.Id(Span), position));
         var inside = Cs.Binary(CsOperator.LessThan, position, Cs.Id(Span).Member("Length"));
         var more = left is null ? inside : Cs.Binary(CsOperator.AndAlso, left, inside);
-        var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
+        var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body]));
     }
 }

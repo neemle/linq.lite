@@ -74,12 +74,12 @@ internal static class SkipTakeLoop
     private static IEnumerable<CsStatement> CountedDown(ChainShape shape, PartitionGroup group, CsExpression? here)
     {
         var (lower, upper) = CountState.Held(shape, group);
-        var taken = Cs.Statement(Cs.PostDecrement(upper));
+        var taken = Cs.Statement(Arithmetic.Previous(upper));
         if (Holds(shape, group, OperatorKind.Skip))
         {
             yield return Cs.If(
                 And(here, Cs.Binary(CsOperator.NotEqual, lower, Cs.Literal(0))),
-                Cs.Body(Cs.Statement(Cs.PostDecrement(lower)), taken, Cs.Continue()));
+                Cs.Body(Cs.Statement(Arithmetic.Previous(lower)), taken, Cs.Continue()));
         }
 
         if (Holds(shape, group, OperatorKind.Take))
@@ -95,12 +95,12 @@ internal static class SkipTakeLoop
             var pending = Cs.Id(group.Named(Pending) + suffix);
             yield return Cs.If(
                 Cs.Binary(CsOperator.NotEqual, pending, Cs.Literal(0)),
-                Cs.Body(Cs.Statement(Cs.PostDecrement(pending)), Cs.Continue()));
+                Cs.Body(Cs.Statement(Arithmetic.Previous(pending)), Cs.Continue()));
         }
 
         if (Holds(shape, group, OperatorKind.Take))
         {
-            yield return Cs.Statement(Cs.PostDecrement(Cs.Id(group.Named(Remaining) + suffix)));
+            yield return Cs.Statement(Arithmetic.Previous(Cs.Id(group.Named(Remaining) + suffix)));
         }
     }
 
@@ -121,8 +121,8 @@ internal static class SkipTakeLoop
 
         if (Holds(shape, group, OperatorKind.Take))
         {
-            var width = Cs.Binary(CsOperator.Subtract, Cs.Id(group.Named(SkipTakeBounds.Upper)), lower);
-            var held = Clamped(Cs.Binary(CsOperator.Add, width, Cs.Literal(1)));
+            var width = Arithmetic.Difference(Cs.Id(group.Named(SkipTakeBounds.Upper)), lower);
+            var held = Clamped(Arithmetic.Sum(width, Cs.Literal(1)));
             yield return Cs.Var(group.Named(Remaining) + suffix, Chosen(held, int.MaxValue));
         }
     }
@@ -136,7 +136,7 @@ internal static class SkipTakeLoop
         var position = Cs.Id(Position);
         var read = Read(shape, NodeFactory.Index(items, position));
         var inside = Cs.Binary(CsOperator.LessThan, position, items.Member("Length"));
-        var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
+        var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         var more = Cs.Binary(CsOperator.AndAlso, left, inside);
         return [Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body]))];
     }
@@ -147,6 +147,6 @@ internal static class SkipTakeLoop
     private static CsExpression Clamped(CsExpression value)
     {
         var smaller = NodeFactory.TypeReference(Cs.Type("global::System.Math")).Member("Min");
-        return NodeFactory.Cast(Cs.Type("int"), smaller.Call(value, Cs.Literal(int.MaxValue)));
+        return Arithmetic.Narrowed(smaller.Call(value, Cs.Literal(int.MaxValue)));
     }
 }

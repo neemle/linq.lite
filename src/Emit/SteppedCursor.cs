@@ -48,7 +48,7 @@ internal sealed record SteppedCursor(
             CsOperator.AndAlso,
             Cs.Binary(CsOperator.LessThanOrEqual, position, last),
             Cs.Binary(CsOperator.LessThan, position, length));
-        var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, Cs.PostIncrement(position)));
+        var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, Arithmetic.Taken(position)));
         return [Cs.While(FusedLoop.Limited(left, inside), Cs.Body([read, .. body]))];
     }
 
@@ -64,7 +64,7 @@ internal sealed record SteppedCursor(
         var position = Cs.Id(TerminalBuilder.Chain).Member(Position);
         var more = Cs.Binary(
             CsOperator.LessThan, NodeFactory.Unsigned(position), NodeFactory.Unsigned(items.Member("Length")));
-        var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, Cs.PostIncrement(position)));
+        var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, Arithmetic.Taken(position)));
         return [Cs.While(FusedLoop.Limited(left, more), Cs.Body([read, .. body]))];
     }
 

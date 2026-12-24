@@ -174,9 +174,9 @@ internal static class WrappedTerminal
     private static CsExpression Behind(ChainShape shape, CsExpression result, CsExpression rest) =>
         shape.Plan.Terminal.Kind == TerminalKind.ToArray
             ? NodeFactory.New(
-                SpanOf(shape), result, Cs.Binary(CsOperator.Subtract, result.Member("Length"), rest), rest)
+                SpanOf(shape), result, Arithmetic.Difference(result.Member("Length"), rest), rest)
             : ToListNames.Marshal("AsSpan").Call(result).Member("Slice")
-                .Call(Cs.Binary(CsOperator.Subtract, result.Member("Count"), rest));
+                .Call(Arithmetic.Difference(result.Member("Count"), rest));
 
     private static CsType SpanOf(ChainShape shape) =>
         Cs.Generic("global::System.Span", shape.Element(shape.TerminalIndex));
@@ -219,14 +219,14 @@ internal static class WrappedTerminal
             var target = position is null ? span : span.Member("Slice").Call(position);
             yield return Cs.Statement(source.Member("CopyTo").Call(target));
             var length = Cs.Id(segment.Link is { } operand ? Size + operand : Size);
-            lengths = lengths is null ? length : Cs.Binary(CsOperator.Add, lengths, length);
+            lengths = lengths is null ? length : Arithmetic.Sum(lengths, length);
         }
     }
 
     private static CsExpression? At(CsExpression? lengths, int items) =>
         items == 0 ? lengths
         : lengths is null ? Cs.Literal(items)
-        : Cs.Binary(CsOperator.Add, lengths, Cs.Literal(items));
+        : Arithmetic.Sum(lengths, Cs.Literal(items));
 
     public static CsExpression Total(ChainShape shape, CsExpression root, Func<int, CsExpression> operand)
     {

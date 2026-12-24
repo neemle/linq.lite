@@ -73,7 +73,7 @@ internal static class PartPlaces
             Cs.If(Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)), Cs.Body([.. item])),
             Cs.Block(
             [
-                Cs.Var(shifted, NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, index, Cs.Literal(1)))),
+                Cs.Var(shifted, Arithmetic.Difference(index, Cs.Literal(1))),
                 .. At(shape, link, Cs.Id(shifted), answer).Statements,
             ]),
         ]);
@@ -166,5 +166,5 @@ internal static class PartPlaces
     }
 
     private static CsStatement Passed(CsExpression left, CsExpression count) => Cs.Statement(
-        Cs.Assign(left, NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, left, count))));
+        Cs.Assign(left, Arithmetic.Difference(left, count)));
 }

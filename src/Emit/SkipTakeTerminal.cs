@@ -69,9 +69,9 @@ internal static class SkipTakeTerminal
         {
             Answer = count =>
             {
-                var past = Cs.Binary(CsOperator.Subtract, count, Lower(shape));
+                var past = Arithmetic.Difference(count, Lower(shape));
                 var left = math.Member("Max").Call(past, Cs.Literal(0L));
-                return exit.Answer(NodeFactory.Cast(Cs.Type("int"), left));
+                return exit.Answer(Arithmetic.Narrowed(left));
             },
         };
         var source = shape.Source();
@@ -93,9 +93,9 @@ internal static class SkipTakeTerminal
     {
         var index = Cs.Id(ElementAtTerminal.IndexName(shape));
         var lower = Lower(shape);
-        var at = Cs.Binary(CsOperator.Add, lower, index);
+        var at = Arithmetic.Sum(lower, index);
         var upper = Cs.Id(shape.Groups[^1].Named(SkipTakeBounds.Upper));
-        var width = Cs.Binary(CsOperator.Subtract, upper, lower);
+        var width = Arithmetic.Difference(upper, lower);
         var inside = Cs.Binary(
             CsOperator.AndAlso,
             Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0)),
@@ -108,7 +108,7 @@ internal static class SkipTakeTerminal
 
     private static CsExpression? Reachable(ChainShape shape, CsExpression at)
     {
-        var within = OverSequence(shape) ? Cs.Binary(CsOperator.Subtract, at, Cs.Id(SkipTakeBounds.Near)) : at;
+        var within = OverSequence(shape) ? Arithmetic.Difference(at, Cs.Id(SkipTakeBounds.Near)) : at;
         return OverSequence(shape) && !Nests(shape)
             ? null
             : Cs.Binary(CsOperator.LessThanOrEqual, within, Cs.Literal(int.MaxValue));
@@ -120,7 +120,8 @@ internal static class SkipTakeTerminal
         CsExpression position,
         TerminalExit exit)
     {
-        var target = Cs.Var(Target, NodeFactory.Cast(Cs.Type(OverSequence(shape) ? "uint" : "int"), position));
+        var target = Cs.Var(
+            Target, OverSequence(shape) ? NodeFactory.Unsigned(position) : Arithmetic.Narrowed(position));
         var found = MapsAfterTheDispose(shape)
             ? KeptScan(shape, exit)
             : ElementAtTerminal.Scan(shape.Source(), Cs.Id(Target), exit.Answer);

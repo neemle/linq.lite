@@ -18,9 +18,9 @@ internal static class FromEndTerminal
         body.Add(Cs.Statement(Cs.Assign(item, NodeFactory.Index(items, index))));
         var last = FusedLoop.Between(shape, shape.Cut..shape.Stages, FusedLoop.Item, false, body);
         body.AddRange(exit.Answer(Cs.Id(last)));
-        var start = Cs.Binary(CsOperator.Subtract, items.Member("Length"), Cs.Literal(1));
+        var start = Arithmetic.Difference(items.Member("Length"), Cs.Literal(1));
         var more = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
-        var step = new Values<CsExpression>([Cs.PostDecrement(index)]);
+        var step = new Values<CsExpression>([Arithmetic.Previous(index)]);
         yield return Cs.For(Cs.ForVar(Index, start), more, step, Cs.Body([.. body]));
         foreach (var statement in exit.Missing)
         {

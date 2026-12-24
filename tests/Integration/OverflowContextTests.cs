@@ -1,0 +1,126 @@
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using LinqLite.Emit;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class OverflowContextTests
+{
+    private const string Shapes = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        static class Shapes
+        {
+            public static int Run(int[] a, List<int> l, int n)
+            {
+                var s = 0;
+                s += a.Skip(n).Take(n).Count() + l.Skip(n).Take(n).Sum() + a.Take(n).Skip(1).Last();
+                s += l.Skip(n).ToList().Count + a.Skip(n).ToArray().Length + (l.Skip(1).Contains(n) ? 1 : 0);
+                s += l.Skip(n).ElementAt(1) + a.Take(n).Single() + l.Take(n).Last(x => x > 1);
+                s += a.Select(x => x + 1).Skip(n).Count() + l.Select(x => x + 1).Skip(1).ToArray().Length;
+                s += a.Skip(n).Select(x => x + 1).ToList().Count + l.Take(n).Select(x => x + 1).ElementAt(n);
+                s += a.Where(x => x > 1).Skip(n).Take(n).Count() + l.Where(x => x > 1).Skip(n).First();
+                s += a.Where(x => x > 1).Take(n).ElementAt(1) + l.Where(x => x > 1).Take(n).Sum();
+                s += a.Skip(1).Where(x => x > 1).Sum() + l.Skip(1).Where(x => x > 1).ToList().Count;
+                s += a.Where(x => x > 1).ToList().Count + l.Where(x => x > 1).ToArray().Length;
+                s += a.Select(x => x + 1).ToArray().Length + l.Select(x => x + 1).ToList().Count;
+                s += a.Select((x, i) => x + i).Sum() + a.Where((x, i) => i > 1).ElementAt(n);
+                s += a.Append(1).Count() + l.Prepend(1).ToArray().Length + a.Concat(l).ToArray().Length;
+                s += a.Append(1).Prepend(2).ToList().Count + a.Concat(a).Append(1).Count();
+                s += a.Select(x => x + 1).Last() + a.Where(x => x > 1).Last() + l.Select(x => x + 1).First();
+                return s + a.Where(x => x > 1).Select(x => x + 1).Count(x => x > 2);
+            }
+
+            public static int Open<T>(T[] a, List<T> l, Func<T, T> f, Func<T, bool> p, int n)
+            {
+                var s = a.Select(f).Select(f).ElementAt(n) is null ? 0 : 1;
+                s += a.Where(p).Select(f).Where(p).ToList().Count + l.Select(f).Where(p).Count(p);
+                s += a.Skip(n).Take(n).Count() + l.Where(p).Skip(n).Count() + a.Select(f).ToArray().Length;
+                return s + (a.Select(f).Where(p).Last() is null ? 0 : 1) + (l.Where(p).Contains(a[0]) ? 1 : 0);
+            }
+        }
+        """;
+
+    public static TheoryData<string> Inheriting => new(
+        "i++", "--i", "a + b", "a - b", "a * b", "a += b", "-a", "(int)a", "f(unchecked(a) + b)");
+
+    public static TheoryData<string> Explicit => new(
+        "unchecked(i++)", "checked(a + b)", "i = unchecked(i + 1)", "unchecked((uint)a)", "-1", "a < b", "(T)a",
+        "unchecked(unchecked(a - b) + 1)");
+
+    [Theory]
+    [MemberData(nameof(Inheriting))]
+    public void AnOperationOutsideAnExplicitContextIsFound(string expression) =>
+        Assert.Single(OverflowContexts.Inherited(Method(expression)));
+
+    [Theory]
+    [MemberData(nameof(Explicit))]
+    public void AnOperationInAnExplicitContextOrWithoutOverflowIsNotFound(string expression) =>
+        Assert.Empty(OverflowContexts.Inherited(Method(expression)));
+
+    [Fact]
+    public void NoOperationOfTheEmittedRowsTakesTheOverflowSettingOfTheConsumer()
+    {
+        var rows = PlanCorpus.Rows().Select(plan => Emitter.Emit(plan).Render()).ToList();
+
+        Assert.NotEmpty(rows);
+        Assert.Contains(rows, text => text.Contains("unchecked(", StringComparison.Ordinal));
+        Assert.Empty(rows.SelectMany(OverflowContexts.Inherited).Distinct());
+    }
+
+    [Fact]
+    public void TheGeneratedMethodsCompileToTheSameCodeWithOverflowCheckingOnAndOff()
+    {
+        var run = Harness.Generate([DocumentCorpus.Source, Shapes]);
+
+        var plain = Bodies(run.Output, false);
+        var tested = Bodies(run.Output, true);
+
+        Assert.Empty(run.Sources.SelectMany(OverflowContexts.Inherited).Distinct());
+        Assert.NotEmpty(plain.Generated);
+        Assert.Equal(plain.Generated, tested.Generated);
+        Assert.NotEqual(plain.Written, tested.Written);
+    }
+
+    private static string Method(string expression) => "class C { void M() { _ = " + expression + "; } }";
+
+    private static (List<string> Generated, List<string> Written) Bodies(Compilation output, bool tested)
+    {
+        var options = ((CSharpCompilationOptions)output.Options)
+            .WithOptimizationLevel(OptimizationLevel.Release)
+            .WithOverflowChecks(tested);
+        using var image = new MemoryStream();
+        var emitted = output.WithOptions(options).Emit(image);
+        Assert.True(emitted.Success, string.Join('\n', emitted.Diagnostics));
+        image.Position = 0;
+        using var file = new PEReader(image);
+        var reader = file.GetMetadataReader();
+        var bodies = reader.MethodDefinitions.Select(reader.GetMethodDefinition)
+            .Where(method => method.RelativeVirtualAddress != 0)
+            .ToLookup(
+                method => IsGenerated(reader, method.GetDeclaringType()),
+                method => Text(file, reader, method));
+        return ([.. bodies[true]], [.. bodies[false]]);
+    }
+
+    private static string Text(PEReader file, MetadataReader reader, MethodDefinition method) =>
+        reader.GetString(reader.GetTypeDefinition(method.GetDeclaringType()).Name) + "."
+        + reader.GetString(method.Name) + " "
+        + Convert.ToHexString(file.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!);
+
+    private static bool IsGenerated(MetadataReader reader, TypeDefinitionHandle handle)
+    {
+        var type = reader.GetTypeDefinition(handle);
+        while (!type.GetDeclaringType().IsNil)
+        {
+            type = reader.GetTypeDefinition(type.GetDeclaringType());
+        }
+
+        return reader.GetString(type.Namespace).StartsWith(Emitter.GeneratedNamespace, StringComparison.Ordinal);
+    }
+}

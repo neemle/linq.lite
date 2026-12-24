@@ -114,7 +114,7 @@ internal static class PartEnds
     {
         var (held, length) = PartWalk.Collection(shape, link);
         var size = Cs.Id(Size);
-        var last = NodeFactory.Index(held, Cs.Binary(CsOperator.Subtract, size, Cs.Literal(1)));
+        var last = NodeFactory.Index(held, Arithmetic.Difference(size, Cs.Literal(1)));
         return new PartTry(
         [
             Cs.Block(

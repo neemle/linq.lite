@@ -61,7 +61,7 @@ internal static class ElementAtTerminal
             [
                 .. open ? OpenCut.Declared(shape).Concat(OpenCut.InTheScan(shape, current)) : [],
                 Cs.If(Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)), Cs.Body([.. hit])),
-                Cs.Statement(Cs.PostDecrement(index)),
+                Cs.Statement(Arithmetic.Previous(index)),
             ];
         });
         return open ? OpenCut.Tests(shape).Concat(scan) : scan;
