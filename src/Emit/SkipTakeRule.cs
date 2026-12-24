@@ -27,10 +27,16 @@ internal sealed class SkipTakeRule : IUnitRule
 
     public static UnitEdge? Over(UnitState source, OperatorKind op) => op switch
     {
-        OperatorKind.Skip => new UnitEdge(UnitTable.SkipTakeOver(source, false), false, true, true),
+        OperatorKind.Skip => Skipped(source, ReturnsItself(source.Kind)),
         OperatorKind.Take => new UnitEdge(UnitTable.SkipTakeOver(source, true), true),
         _ => null,
     };
+
+    private static UnitEdge Skipped(UnitState source, bool keeps) =>
+        new(UnitTable.SkipTakeOver(source, false), false, keeps, keeps);
+
+    private static bool ReturnsItself(UnitKind source) =>
+        source is not (UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence);
 
     public string? ReferenceClass(UnitState state) => "IEnumerableSkipTakeIterator";
 

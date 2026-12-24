@@ -493,6 +493,25 @@ public sealed class CollectionRootTests
     }
 
     [Fact]
+    public void ASkipOfNothingAfterAnIndexLinkStillGrowsItsOwnList()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            var a = new[] { 1, 2, 3, 4, 5, 6 };
+            var kept = a.Where((x, i) => i > 0).Skip(0).ToList();
+            Console.WriteLine(kept.Count + " " + kept.Capacity);
+            var mapped = new List<int>(a).Select((x, i) => x + i).Skip(-1).ToList();
+            Console.WriteLine(mapped.Count + " " + mapped.Capacity);
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(3 + 3, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
     public void TheCastBeforeAChainIsNoReportEntryOfItsOwn()
     {
         var chains = ReportReader.Chains(Harness.Report("""

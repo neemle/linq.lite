@@ -104,7 +104,8 @@ public sealed class UnitTableLookupTests
         Assert.Equal((UnitKind.IEnumerableSkipTake, source), (skip.Next.Kind, skip.Next.Source));
         Assert.Equal((UnitKind.IEnumerableSkipTake, source), (take.Next.Kind, take.Next.Source));
         Assert.NotSame(skip.Next, take.Next);
-        Assert.Equal((false, true, true), (skip.MayCollapse, skip.MayKeepSource, skip.SplitsAnswers));
+        var keeps = ReturnsItself(source);
+        Assert.Equal((false, keeps, keeps), (skip.MayCollapse, skip.MayKeepSource, skip.SplitsAnswers));
         Assert.Equal((true, false, false), (take.MayCollapse, take.MayKeepSource, take.SplitsAnswers));
     }
 
@@ -136,6 +137,10 @@ public sealed class UnitTableLookupTests
             Assert.All(Counting, op => Assert.Null(state.Next(op)));
         }
     }
+
+    // The compiler-made sequence behind an index link is no iterator of System.Linq: Skip(0) wraps it too.
+    private static bool ReturnsItself(UnitState source) =>
+        source.Kind is not (UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence);
 
     private static (UnitKind, UnitState?) Over(UnitState part)
     {
@@ -181,7 +186,8 @@ public sealed class UnitTableLookupTests
             var take = source.Edge(OperatorKind.Take)!.Value;
             var bounded = take.Next;
 
-            Assert.Equal((false, true, true), (skip.MayCollapse, skip.MayKeepSource, skip.SplitsAnswers));
+            var keeps = ReturnsItself(source);
+            Assert.Equal((false, keeps, keeps), (skip.MayCollapse, skip.MayKeepSource, skip.SplitsAnswers));
             Assert.Equal((true, false, false), (take.MayCollapse, take.MayKeepSource, take.SplitsAnswers));
             Assert.False(skip.Next.MayCollapse(OperatorKind.Skip));
             Assert.True(skip.Next.MayCollapse(OperatorKind.Take));
