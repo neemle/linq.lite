@@ -70,7 +70,7 @@ public sealed class QueryPatchTests
         var taken = CallTokens.All(result.Image).Where(call => call.Name.StartsWith("Taken", StringComparison.Ordinal))
             .ToList();
         Assert.Equal(["Taken0", "Taken1"], taken.Select(call => call.Name).Order());
-        OnlyOperandsDiffer(image, result.Image, taken.Select(call => call.Offset));
+        OnlyOperandsAndTheGateDiffer(image, result.Image, taken.Select(call => call.Offset));
         foreach (var source in new int[]?[] { [1, 2, 3], [], [5, 13], null })
         {
             Assert.Equal(Outcome(image, source), Outcome(result.Image, source));
@@ -139,6 +139,17 @@ public sealed class QueryPatchTests
         Assert.False(result.Changed);
         Assert.Equal(image, result.Image);
         Assert.Contains(result.Chains, chain => chain.Reason?.Contains(reason, StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public void AChainWithoutAGateIsLeft()
+    {
+        var (image, symbols) = QuerySites.Emit(Program(Places["method"]), gated: false);
+
+        var result = CallPatcher.Patch(image, symbols);
+
+        Assert.Equal(image, result.Image);
+        Assert.Equal("the chain has 0 gates", Assert.Single(result.Chains).Reason);
     }
 
     [Fact]
@@ -302,12 +313,14 @@ public sealed class QueryPatchTests
         }
         """;
 
-    private static void OnlyOperandsDiffer(byte[] before, byte[] after, IEnumerable<int> operands)
+    // The one byte besides the operands is the gate of the chain: ldc.i4.0 becomes ldc.i4.1.
+    private static void OnlyOperandsAndTheGateDiffer(byte[] before, byte[] after, IEnumerable<int> operands)
     {
         var allowed = operands.SelectMany(at => Enumerable.Range(at, 4)).ToHashSet();
         Assert.Equal(before.Length, after.Length);
-        Assert.All(Enumerable.Range(0, before.Length).Where(at => before[at] != after[at]),
-            at => Assert.Contains(at, allowed));
+        var gate = Assert.Single(
+            Enumerable.Range(0, before.Length), at => before[at] != after[at] && !allowed.Contains(at));
+        Assert.Equal((0x16, 0x17), (before[gate], after[gate]));
     }
 
     private static string Outcome(byte[] image, int[]? source)

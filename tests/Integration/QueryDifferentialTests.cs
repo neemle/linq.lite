@@ -69,19 +69,34 @@ public sealed class QueryDifferentialTests
         ["LinqLiteQueryRewrite"] = "true",
     };
 
+    // Clause links alone, and method links before and after them.
+    public static TheoryData<string> Queries =>
+    [
+        "from x in SOURCE where P(x) select x",
+        "from x in SOURCE select F(x)",
+        "from x in SOURCE where P(x) select F(x)",
+        "from x in SOURCE where Q(x) where P(x) select x",
+        "from x in SOURCE select F(x) into y where P(y) select y",
+        "from x in SOURCE.Where(y => Q(y)) where P(x) select x",
+        "from x in SOURCE.Skip(1) select F(x)",
+        "(from x in SOURCE where P(x) select x).Select(y => F(y))",
+        "(from x in SOURCE.Select(y => F(y)) where P(x) select x).Take(2)",
+    ];
+
     [Theory]
-    [InlineData("from x in SOURCE where P(x) select x")]
-    [InlineData("from x in SOURCE select F(x)")]
-    [InlineData("from x in SOURCE where P(x) select F(x)")]
-    [InlineData("from x in SOURCE where Q(x) where P(x) select x")]
-    [InlineData("from x in SOURCE select F(x) into y where P(y) select y")]
+    [MemberData(nameof(Queries))]
+    public void AnUnpatchedQueryAnswersFailsAndCallsItsLambdasAsSystemLinqDoes(string query)
+    {
+        var program = Calling(query);
+
+        Parity.AssertSame(Harness.Classic(program), Harness.Run(program, Rewriting));
+    }
+
+    [Theory]
+    [MemberData(nameof(Queries))]
     public void APatchedQueryAnswersFailsAndCallsItsLambdasAsSystemLinqDoes(string query)
     {
-        var calls = from source in Sources
-                    from terminal in Terminals
-                    select "        Try(() => (" + query.Replace("SOURCE", source, StringComparison.Ordinal) + ")."
-                        + terminal + ");";
-        var program = Program.Replace("CALLS", string.Join('\n', calls), StringComparison.Ordinal);
+        var program = Calling(query);
         var run = Harness.Generate(program, Rewriting);
         var (image, symbols) = QuerySites.Emitted(run.Output);
 
@@ -93,5 +108,14 @@ public sealed class QueryDifferentialTests
         var written = ProgramRunner.Run(new MemoryStream(patched.Image));
         Assert.Equal(classic.Output, written.Output);
         Assert.Equal(classic.Failure, written.Failure);
+    }
+
+    private static string Calling(string query)
+    {
+        var calls = from source in Sources
+                    from terminal in Terminals
+                    select "        Try(() => (" + query.Replace("SOURCE", source, StringComparison.Ordinal) + ")."
+                        + terminal + ");";
+        return Program.Replace("CALLS", string.Join('\n', calls), StringComparison.Ordinal);
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection.Metadata;
 
 namespace LinqLite.Build;
@@ -11,21 +12,32 @@ internal static class SiteRecords
 
     private const string Name = "QuerySiteAttribute";
 
+    private const string GateName = "QueryGateAttribute";
+
     private const int Prolog = 1;
 
     private const int Version = 1;
 
     public static void Read(MetadataReader reader, List<SiteRecord> records, List<ChainPatch> unread)
     {
-        foreach (var handle in reader.CustomAttributes)
+        foreach (var attribute in OnMethods(reader, Name))
         {
-            var attribute = reader.GetCustomAttribute(handle);
-            if (attribute.Parent.Kind == HandleKind.MethodDefinition && IsSite(reader, attribute.Constructor))
-            {
-                Add(reader, attribute, records, unread);
-            }
+            Add(reader, attribute, records, unread);
         }
     }
+
+    // The gate methods of the image, by the chain each one answers for.
+    public static ILookup<string, MethodDefinitionHandle> Gates(MetadataReader reader) => OnMethods(reader, GateName)
+        .Select(attribute => (Blob: reader.GetBlobReader(attribute.Value), attribute.Parent))
+        .Select(gate => (Chain: Chain(gate.Blob), Method: (MethodDefinitionHandle)gate.Parent))
+        .ToLookup(gate => gate.Chain, gate => gate.Method);
+
+    private static string Chain(BlobReader blob) =>
+        blob.ReadUInt16() == Prolog ? blob.ReadSerializedString() ?? string.Empty : string.Empty;
+
+    private static IEnumerable<CustomAttribute> OnMethods(MetadataReader reader, string name) =>
+        reader.CustomAttributes.Select(reader.GetCustomAttribute).Where(attribute =>
+            attribute.Parent.Kind == HandleKind.MethodDefinition && IsNamed(reader, attribute.Constructor, name));
 
     private static void Add(
         MetadataReader reader,
@@ -53,7 +65,7 @@ internal static class SiteRecords
         unread.Add(new ChainPatch(fields.Length > 1 ? fields[0] : name, "the record data cannot be read"));
     }
 
-    private static bool IsSite(MetadataReader reader, EntityHandle constructor)
+    private static bool IsNamed(MetadataReader reader, EntityHandle constructor, string expected)
     {
         var type = constructor.Kind == HandleKind.MethodDefinition
             ? reader.GetMethodDefinition((MethodDefinitionHandle)constructor).GetDeclaringType()
@@ -65,7 +77,7 @@ internal static class SiteRecords
 
         var definition = reader.GetTypeDefinition(type);
         var name = reader.GetString(definition.Name);
-        return (name == Name || name.EndsWith("__" + Name, StringComparison.Ordinal))
+        return (name == expected || name.EndsWith("__" + expected, StringComparison.Ordinal))
             && IsGenerated(reader.GetString(definition.Namespace));
     }
 

@@ -7,7 +7,7 @@ using System.Reflection.PortableExecutable;
 
 namespace LinqLite.Build;
 
-// Gives the call of each query clause the token of its generated method: four bytes each, a whole chain or none.
+// Gives each query clause call the token of its generated method and opens the gate of its chain: all or none.
 public static class CallPatcher
 {
     public static PatchResult Patch(byte[] image, byte[]? symbols)
@@ -37,16 +37,20 @@ public static class CallPatcher
         var patched = (byte[])image.Clone();
         var changed = false;
         var unread = new HashSet<string>(chains.Select(chain => chain.Chain));
+        var gates = SiteRecords.Gates(reader);
         foreach (var chain in records.GroupBy(record => record.Chain).Where(chain => !unread.Contains(chain.Key)))
         {
             var edits = new List<(int At, int Token)>();
+            var opened = new List<int>();
             var reason = Incomplete(chain.ToList()) ?? chain
                 .Select(record => Refusal(image, reader, pdb, record, lambdas[record], calls, edits))
-                .FirstOrDefault(refusal => refusal is not null);
+                .FirstOrDefault(refusal => refusal is not null)
+                ?? Gate.Refusal(image, file.PEHeaders, reader, gates[chain.Key].ToList(), opened);
             chains.Add(new ChainPatch(chain.Key, reason));
             if (reason is null)
             {
                 changed |= Write(patched, edits);
+                changed |= Gate.Open(patched, opened);
             }
         }
 

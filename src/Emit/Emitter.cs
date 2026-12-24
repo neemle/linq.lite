@@ -166,7 +166,7 @@ public static class Emitter
     // The first namespace encloses every other one of the file, so one declaration serves them all.
     private static CsNamespace[] Recording(CsNamespace[] types) =>
     [
-        types[0] with { Items = new Values<CsNode>([.. types[0].Items, SiteAttribute.Declaration()]) },
+        types[0] with { Items = new Values<CsNode>([.. types[0].Items, .. SiteAttribute.Declarations()]) },
         .. types.Skip(1),
     ];
 

@@ -22,6 +22,14 @@ internal static class QuerySites
                 }
             }
 
+            [System.AttributeUsage(System.AttributeTargets.Method)]
+            internal sealed class QueryGateAttribute : System.Attribute
+            {
+                public QueryGateAttribute(string chain)
+                {
+                }
+            }
+
         """;
 
     public static (byte[] Image, byte[]? Symbols) Emit(
@@ -30,7 +38,8 @@ internal static class QuerySites
         Action<List<StandIn>>? change = null,
         OutputKind kind = OutputKind.DynamicallyLinkedLibrary,
         bool embedded = false,
-        bool doubled = false)
+        bool doubled = false,
+        bool gated = true)
     {
         var tree = Parsed(program, "File0.cs");
         var compilation = Compilation([tree], level, kind);
@@ -41,7 +50,7 @@ internal static class QuerySites
 
         var stands = Stands(compilation.GetSemanticModel(tree), tree);
         change?.Invoke(stands);
-        return Emitted(compilation.AddSyntaxTrees(Parsed(Text(stands), "Stands.cs")), embedded);
+        return Emitted(compilation.AddSyntaxTrees(Parsed(Text(stands, gated), "Stands.cs")), embedded);
     }
 
     public static (byte[] Image, byte[]? Symbols) Emitted(Compilation compilation, bool embedded = false)
@@ -76,12 +85,19 @@ internal static class QuerySites
             .WithOptimizationLevel(level).WithDeterministic(true));
     }
 
-    private static string Text(IEnumerable<StandIn> stands)
+    private static string Gates(IEnumerable<StandIn> stands) => string.Concat(stands
+        .Select(stand => stand.Data[0])
+        .Distinct()
+        .Select((chain, at) => "\n\n[global::Neemle.LinqLite.Generated.Stand.QueryGateAttribute(\"" + chain + "\")]\n"
+            + "public static bool Patched" + at + "() => false;"));
+
+    private static string Text(IEnumerable<StandIn> stands, bool gated)
     {
         var all = stands.ToList();
         return Attribute
             + "public static class Stands\n{\n"
             + string.Join("\n\n", all.Where(one => !one.Instance).Select(one => one.Declaration))
+            + (gated ? Gates(all) : string.Empty)
             + "\n}\npublic sealed class Others\n{\n"
             + string.Join("\n\n", all.Where(one => one.Instance).Select(one => one.Declaration))
             + "\n}\n}\n";

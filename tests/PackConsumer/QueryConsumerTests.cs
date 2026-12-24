@@ -6,7 +6,7 @@ namespace LinqLite.PackConsumer.Tests;
 
 public sealed class QueryConsumerTests(Candidate candidate)
 {
-    private const string Lose = """
+    private const string LoseTarget = """
         <Target Name="LoseSymbols" AfterTargets="CoreCompile" BeforeTargets="LinqLiteRewriteQueries">
           <Delete Files="@(_DebugSymbolsIntermediatePath)" />
         </Target>
@@ -69,12 +69,16 @@ public sealed class QueryConsumerTests(Candidate candidate)
     }
 
     [Fact]
-    public void AChainTheStepLeavesIsAMessageAndAnErrorUnderStrict()
+    public void AChainTheStepLeavesAnswersAsSystemLinqIsAMessageAndAnErrorUnderStrict()
     {
         using var lenient = new Consumer(candidate);
         LeftAlone(lenient, string.Empty);
         lenient.Build(Consumer.App);
-        Assert.Equal("zero False False", QueryProgram.Zero(lenient.Run(Consumer.App)));
+        var left = lenient.Run(Consumer.App);
+        var off = OffAndOn.Once(
+            candidate, consumer => QueryProgram.Write(consumer, string.Empty), Consumer.App, OffAndOn.Off);
+        Assert.Equal(QueryProgram.Answers(off.Output), QueryProgram.Answers(left));
+        Assert.Equal("zero False False", QueryProgram.Zero(left));
 
         using var strict = new Consumer(candidate);
         LeftAlone(strict, QueryProgram.Strict);
@@ -87,6 +91,18 @@ public sealed class QueryConsumerTests(Candidate candidate)
         Assert.Contains("LQL0101", result.Text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void LeftQueriesOfEveryKindOfSourceAndWithMethodLinksAroundThemAnswerAsSystemLinq()
+    {
+        using var lenient = new Consumer(candidate);
+        LeftProgram.Write(lenient);
+        Lose(lenient);
+        lenient.Build(Consumer.App);
+        var off = OffAndOn.Once(candidate, LeftProgram.Write, Consumer.App, OffAndOn.Off);
+
+        Assert.Equal(off.Output, lenient.Run(Consumer.App));
+    }
+
     private static string[] Stamps(Consumer consumer) =>
         Directory.GetFiles(consumer.Folder(Consumer.App, "obj"), "*.LinqLiteQueries.stamp",
             SearchOption.AllDirectories);
@@ -94,7 +110,12 @@ public sealed class QueryConsumerTests(Candidate candidate)
     private static void LeftAlone(Consumer consumer, string properties)
     {
         QueryProgram.Write(consumer, properties);
+        Lose(consumer);
+    }
+
+    private static void Lose(Consumer consumer)
+    {
         var project = Path.Join(consumer.Root, Consumer.App);
-        File.WriteAllText(project, File.ReadAllText(project).Replace("</Project>", Lose + "\n</Project>"));
+        File.WriteAllText(project, File.ReadAllText(project).Replace("</Project>", LoseTarget + "\n</Project>"));
     }
 }

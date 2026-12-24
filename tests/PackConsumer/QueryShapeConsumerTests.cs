@@ -56,7 +56,7 @@ public sealed class QueryShapeConsumerTests(Candidate candidate)
     }
 
     [Fact]
-    public void TwoCleanBuildsGiveOneImageThatDiffersFromTheUnpatchedOneInItsCallOperandsOnly()
+    public void TwoCleanBuildsGiveOneImageThatDiffersFromTheUnpatchedOneInItsCallsAndGatesOnly()
     {
         var first = Image();
         var second = Image();
@@ -66,7 +66,9 @@ public sealed class QueryShapeConsumerTests(Candidate candidate)
         var operands = CallTokens.All(first.Patched).SelectMany(call => Enumerable.Range(call.Offset, 4)).ToHashSet();
         Assert.All(
             Enumerable.Range(0, first.Patched.Length).Where(at => first.Patched[at] != first.Unpatched[at]),
-            at => Assert.Contains(at, operands));
+            at => Assert.True(
+                operands.Contains(at) || (first.Unpatched[at], first.Patched[at]) == (0x16, 0x17),
+                "byte " + at + " is no call operand and no gate"));
         Assert.NotEqual(first.Unpatched, first.Patched);
     }
 

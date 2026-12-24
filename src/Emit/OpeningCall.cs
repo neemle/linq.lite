@@ -24,9 +24,13 @@ internal static class OpeningCall
             .Attribute(LocationAttribute.Usage(opening.Location))
             .Attribute(SiteBuilder.Inlined())
             .Body(
+            [
+                .. QueryGate.Before(plan, opening.Location, site, Cs.Return(
+                    StandDown.Opened(opening.Method, plan.ElementType, Cs.Id(Source)))),
                 StandDown.Opening(opening.Method, plan.ElementType),
                 ArgumentChecks.Rejected(Source),
-                Cs.Return(handed.Call(Cs.Id(Source))))
+                Cs.Return(handed.Call(Cs.Id(Source))),
+            ])
             .End();
     }
 }
