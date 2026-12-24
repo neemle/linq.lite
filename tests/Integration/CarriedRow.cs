@@ -10,6 +10,9 @@ internal sealed record CarriedRow(RootKind Root, string Chain)
         { OperatorKind.WhereIndexed, "Where((x, i) => H.Hit(x.V != 2 && i < 4))" },
         { OperatorKind.Skip, "Skip(1)" },
         { OperatorKind.Take, "Take(3)" },
+        { OperatorKind.Append, "Append(H.Made(one))" },
+        { OperatorKind.Prepend, "Prepend(H.Made(one))" },
+        { OperatorKind.Concat, "Concat(H.Made(all))" },
         { OperatorKind.Select, "Select(x => H.Made(new { V = x.V + 1 }))" },
         { OperatorKind.SelectIndexed, "Select((x, i) => H.Made(new { V = x.V + i }))" },
     };

@@ -225,7 +225,7 @@ internal sealed class ChainShape
     public CsType Delegate(int stage) => TypeText.Parse(Plan.Stages[stage].ArgumentType);
 
     public CsType SignatureDelegate(int stage) =>
-        Signatures is null || Counted(stage) ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
+        Signatures is null || !IsDelegate(stage) ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
 
     public CsType SignatureArgument(int stage) =>
         IsSequence(stage) ? SignatureSequence(stage) : SignatureDelegate(stage);

@@ -86,11 +86,14 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    // Where a generic chain fails, or before: an item, an operand, or a Next<U> System.Linq does not make.
+    // Where a generic chain fails at an item or an operand, or before it, or at a Next<U> System.Linq does not make.
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
-        var open = FirstOpen(links);
+        var mapped = links.FindIndex(stage => OperatorTraits.Maps(stage.Operator));
+        var behind = mapped < 0 ? -1 : FirstBehind(links, mapped);
+        var item = links.FindIndex(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
+        var open = item < 0 || (behind >= 0 && behind < item) ? behind : item;
         if (open < 0)
         {
             return null;
@@ -107,15 +110,7 @@ public static class UnitTable
             state = next;
         }
 
-        return open;
-    }
-
-    private static int FirstOpen(List<Stage> links)
-    {
-        var item = links.FindIndex(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
-        var mapped = links.FindIndex(stage => OperatorTraits.Maps(stage.Operator));
-        var behind = mapped < 0 ? -1 : FirstBehind(links, mapped);
-        return item < 0 || (behind >= 0 && behind < item) ? behind : item;
+        return open == behind || state.Next(links[open].Operator) is null ? open : null;
     }
 
     private static int FirstBehind(List<Stage> links, int mapped)

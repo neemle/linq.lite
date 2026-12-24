@@ -22,15 +22,7 @@ internal static class GenericLayout
             var counted = TerminalForms.OverInt(plan.Terminal.Kind) && lastSelect >= 0 && index >= lastSelect;
             var element = counted ? Int : output;
             signatures.Add(output);
-            if (stage.ArgumentKind == ArgumentKind.Count)
-            {
-                stages.Add(stage with { ResultElementType = element });
-                continue;
-            }
-
-            var argument = isSelect
-                ? FormSignatures.Link(stage.Operator, input, element)
-                : FormSignatures.Link(stage.Operator, counted ? Int : input, "bool");
+            var argument = Argument(stage, isSelect || !counted ? input : Int, element);
             stages.Add(stage with { ArgumentType = argument, ResultElementType = element });
         }
 
@@ -82,14 +74,7 @@ internal static class GenericLayout
         foreach (var stage in plan.Stages)
         {
             var output = Text(stage.ResultElementType);
-            var answer = OperatorTraits.Maps(stage.Operator) ? output : "bool";
-            stages.Add(stage with
-            {
-                ArgumentType = stage.ArgumentKind == ArgumentKind.Count
-                    ? stage.ArgumentType
-                    : FormSignatures.Link(stage.Operator, input, answer),
-                ResultElementType = output,
-            });
+            stages.Add(stage with { ArgumentType = Argument(stage, input, output), ResultElementType = output });
             input = output;
         }
 
@@ -100,6 +85,14 @@ internal static class GenericLayout
             Terminal = Positional(plan.Terminal, last),
         };
     }
+
+    private static string Argument(Stage stage, string input, string output) => stage.ArgumentKind switch
+    {
+        ArgumentKind.Count => stage.ArgumentType,
+        ArgumentKind.Item => input,
+        ArgumentKind.Sequence => FormSignatures.Sequence(stage.OperandRoot!.Value, input),
+        _ => FormSignatures.Link(stage.Operator, input, OperatorTraits.Maps(stage.Operator) ? output : "bool"),
+    };
 
     private static Terminal Positional(Terminal terminal, string last) => terminal with
     {

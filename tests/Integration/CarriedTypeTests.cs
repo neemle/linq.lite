@@ -22,6 +22,9 @@ public sealed class CarriedTypeTests
     private static readonly CarriedKind[] Named =
         [CarriedKind.Class, CarriedKind.Struct, CarriedKind.AnonymousOfOneProperty];
 
+    private static readonly OperatorKind[] Wrapping =
+        [OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat];
+
     private static readonly OperatorKind[] Mapping = [OperatorKind.Select, OperatorKind.SelectIndexed];
 
     public static TheoryData<string> Names => NamesOf(Kinds);
@@ -58,6 +61,22 @@ public sealed class CarriedTypeTests
         };
 
         AssertIntercepted(kind, [.. Hiding]);
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void AnItemOrAnOperandOfACarriedTypeIsInterceptedAndAnswersAsSystemLinq(string name)
+    {
+        var late = name == CarriedKind.Dynamic.Name;
+        var rows = late ? [] : CarriedRow.Over(Wrapping).ToList();
+        var direct =
+            from root in Enum.GetValues<RootKind>()
+            from chain in late
+                ? new[] { "Append<dynamic>((object)one).ToList()", "Concat(l).Count()", "Concat(a).ToList()" }
+                : ["Concat(l).Count()", "Concat(H.Listed(all)).ToList()", "Concat(a).ToList()"]
+            select new CarriedRow(root, chain);
+
+        AssertIntercepted(Kind(name), [.. rows, .. direct]);
     }
 
     [Fact]

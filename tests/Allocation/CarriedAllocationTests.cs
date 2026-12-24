@@ -13,6 +13,15 @@ public sealed class CarriedAllocationTests
     public void AChainOverAnAnonymousTypeAllocatesNoMoreThanSystemLinq() =>
         AssertNoMore(CarriedKind.Anonymous, [.. CarriedRow.Over(Straight)]);
 
+    [Fact]
+    public void AnItemOfAPrivateStructIsNotBoxed() => AssertNoMore(
+        CarriedKind.PrivateStruct,
+        [.. CarriedRow.Over(OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat)]);
+
+    [Fact]
+    public void ASelectToAnAnonymousTypeAllocatesNoMoreThanSystemLinq() => AssertNoMore(
+        CarriedKind.Class, [.. CarriedRow.Over(OperatorKind.Select, OperatorKind.Where, OperatorKind.Skip)]);
+
     private static void AssertNoMore(CarriedKind kind, IReadOnlyCollection<CarriedRow> rows)
     {
         var source = CarriedPrograms.Measured(kind, rows);
