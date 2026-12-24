@@ -42,10 +42,6 @@ internal static class OracleSpaces
         ];
     }
 
-    // A count is taken by a window, by a select and by a window over a select; both windows also take a Select and a
-    // Where, and the states a Where opens take Where and Select. A Reach family is, for each of these, the first
-    // sequence in operator order of a length that stands on it, followed by each operator it takes that makes a
-    // chain with a count, with every terminal.
     public static IReadOnlyList<string> Reach(int length) =>
     [
         .. from root in Enum.GetValues<RootKind>()
@@ -67,14 +63,50 @@ internal static class OracleSpaces
             .. Counted.Select(last => Followed(selects, last)),
             .. windowed.Select(last => Followed(cut, last)),
             .. from prefix in Filtered(length)
-               from last in Delegating
+               from last in Delegating.Concat(Counted)
                select Followed(prefix, last),
             .. SkipTaking(length),
+            .. Enumerating(length),
         ];
     }
 
-    // The where states take a count; the skip-take over them takes a count and a Where, and the states that Where
-    // opens take Where and Select. The where-select over a skip-take first stands at four links.
+    private static IEnumerable<OperatorKind[]> Enumerating(int length)
+    {
+        OperatorKind[][] sources = [Behind(length), [.. Behind(length - 1), OperatorKind.Select]];
+        OperatorKind[][] parts = [Behind(length - 1), Recounted(length)];
+        if (length >= 4)
+        {
+            parts =
+            [
+                .. parts,
+                [.. Behind(length - 2), OperatorKind.Select],
+                [OperatorKind.Skip, .. Behind(length - 2)[..^2], OperatorKind.Where, OperatorKind.Select],
+            ];
+        }
+
+        OperatorKind[] lasts = [.. Counted, OperatorKind.Where];
+        return
+        [
+            .. from source in sources
+               from count in Counted
+               select Followed(source, count),
+            .. from part in parts
+               from count in Counted
+               from last in lasts
+               select Followed(Followed(part, count), last),
+        ];
+    }
+
+    private static OperatorKind[] Behind(int length) =>
+    [
+        .. Enumerable.Repeat(OperatorKind.Where, length - 2), OperatorKind.Select, OperatorKind.Where,
+    ];
+
+    private static OperatorKind[] Recounted(int length) =>
+    [
+        .. Enumerable.Repeat(OperatorKind.Where, length - 3), OperatorKind.Skip, OperatorKind.Where,
+    ];
+
     private static IEnumerable<OperatorKind[]> SkipTaking(int length)
     {
         var wheres = Enumerable.Repeat(OperatorKind.Where, length).ToArray();
@@ -95,7 +127,7 @@ internal static class OracleSpaces
                from last in lasts
                select Followed(Followed(part, count), last),
             .. from prefix in after
-               from last in Delegating
+               from last in Delegating.Concat(Counted)
                select Followed(prefix, last),
         ];
     }

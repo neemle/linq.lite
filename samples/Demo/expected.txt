@@ -674,6 +674,8 @@ list-where-skip-tolist: [5,9,6,5,3,5] count 6
 list-where-select-skip-take-first: 8
 hundred-where-skip-take-tolist: [20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58] count 20
 hundred-list-where-skip-take-toarray: [20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58] Int32[] length 20
+where-page-where-page-sum: 18
+list-select-dead-skip-where-page-sum: 21
 generic-where-skip-take-count: 3
 append-count: 12
 append-sum: 52

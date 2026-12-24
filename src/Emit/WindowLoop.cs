@@ -36,9 +36,10 @@ internal static class WindowLoop
         var left = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, items.Member("Count"), min));
         var held = Cs.Binary(CsOperator.LessThan, position, left);
         var at = Cs.Binary(CsOperator.Add, min, position);
+        var more = Limited(limit, Cs.Binary(CsOperator.AndAlso, inside, held));
         return
         [
-            Loop(Cs.Literal(0), Limited(limit, Cs.Binary(CsOperator.AndAlso, inside, held)), [Read(shape, at), .. body]),
+            Loop(Cs.Literal(0), more, [Read(shape, at), .. body]),
         ];
     }
 
