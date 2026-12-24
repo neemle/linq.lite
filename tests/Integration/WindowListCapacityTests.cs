@@ -1,4 +1,5 @@
 using LinqLite.Emit;
+using LinqLite.Generator;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -42,6 +43,39 @@ public sealed class WindowListCapacityTests
 
         static void Show(List<int> values) => Console.WriteLine(string.Join(",", values) + " of " + values.Capacity);
         """;
+
+    private const string EveryLength = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        for (var length = 0; length <= 6; length++)
+        {
+            int[] array = [.. Enumerable.Range(0, length)];
+            var list = new List<int>(array);
+            foreach (var count in new[] { -1, 0, 1, 2, 5, int.MaxValue })
+            {
+                Show(array.Skip(count).ToList());
+                Show(array.Take(count).ToList());
+                Show(array.Take(count).Skip(1).ToList());
+                Show(list.Skip(count).ToList());
+                Show(list.Take(count).ToList());
+                Show(list.Skip(1).Take(count).ToList());
+            }
+        }
+
+        static void Show(List<int> made) =>
+            Console.WriteLine(made.Capacity + " " + string.Join(",", made));
+        """;
+
+    [Fact]
+    public void AToListOfEveryBareWindowHasTheCapacityOfSystemLinq()
+    {
+        var run = Harness.Report(EveryLength);
+
+        Parity.AssertIntercepted(Harness.Classic(EveryLength), run.Result);
+        Assert.Equal(6, run.Report.Count(entry => entry.Id == ReportDescriptors.InterceptedId));
+    }
 
     // The compact library makes this list by new List<T>(source), which sizes it exactly: a second body.
     [Theory]
