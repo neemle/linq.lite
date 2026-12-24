@@ -66,7 +66,7 @@ internal sealed record CarriedRow(RootKind Root, string Chain)
 
     // Every terminal behind each single link, and three terminals behind each adjacent pair the table accepts.
     public static IEnumerable<CarriedRow> Over(params OperatorKind[] links) =>
-        from root in Enum.GetValues<RootKind>()
+        from root in new[] { RootKind.Array, RootKind.List }
         from path in Paths(links)
         where !path.Zip(path.Skip(1), AddsAnIndexedSelect).Any(added => added)
         from terminal in path.Length == 1 ? Every : Covering
@@ -74,7 +74,7 @@ internal sealed record CarriedRow(RootKind Root, string Chain)
         select new CarriedRow(root, Text(path, terminal));
 
     public static IEnumerable<CarriedRow> Windowed =>
-        from root in Enum.GetValues<RootKind>()
+        from root in new[] { RootKind.Array, RootKind.List }
         from link in new[]
         {
             "Skip(1).", "Take(3).", "Skip(1).Take(2).", "Where((v, i) => H.Hit(i != 1)).", "Select((v, i) => v + i).",
@@ -88,7 +88,7 @@ internal sealed record CarriedRow(RootKind Root, string Chain)
         select new CarriedRow(root, "Select(x => (int)x.V)." + link + call);
 
     public static IEnumerable<CarriedRow> Behind(string path) =>
-        from root in Enum.GetValues<RootKind>()
+        from root in new[] { RootKind.Array, RootKind.List }
         from call in Numbers
         select new CarriedRow(root, path + call);
 

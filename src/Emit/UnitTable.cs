@@ -57,7 +57,11 @@ public static class UnitTable
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
-    private static readonly Dictionary<UnitKind, UnitState> ByKind = States.ToDictionary(state => state.Kind);
+    public static IReadOnlyList<UnitState> CollectionStates { get; } =
+        [.. CollectionRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
+
+    private static readonly Dictionary<UnitKind, UnitState> ByKind =
+        States.Concat(CollectionStates).ToDictionary(state => state.Kind);
 
     internal static UnitState Of(UnitKind kind) => ByKind[kind];
 
@@ -107,6 +111,8 @@ public static class UnitTable
     {
         RootKind.Array => ArrayRoot,
         RootKind.List => ListRoot,
+        RootKind.Collection => Of(UnitKind.CollectionRoot),
+        RootKind.Listed => Of(UnitKind.IndexedRoot),
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
@@ -114,17 +120,20 @@ public static class UnitTable
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
-        var state = Start(root);
+        var start = Start(root);
+        var state = start;
         for (var index = 0; index < links.Count; index++)
         {
+            var op = links[index].Operator;
             var behind = index > 0 && Adds(links[index - 1].Operator);
-            if ((behind && !OperatorTraits.Indexed(links[index].Operator))
-                || (index > 0 && Adds(links[index].Operator) && !IsSequence(state.Kind)))
+            if ((behind && !OperatorTraits.Indexed(op))
+                || (index > 0 && Adds(op) && !IsSequence(state.Kind))
+                || CollectionLinks.Leaves(start, state, op))
             {
                 return index;
             }
 
-            if (state.Next(links[index].Operator) is not { } next)
+            if (state.Next(op) is not { } next)
             {
                 return null;
             }
@@ -151,7 +160,7 @@ public static class UnitTable
             return Math.Max(added, range);
         }
 
-        return state.HasWrapper && SkipTree.Of(Start(root), [.. links.Select(op => new LinkStep(op))]) is null
+        return (state.HasWrapper || state.OverACollection) && SkipTree.Of(root, links) is null
             ? links.LastIndexOf(OperatorKind.Skip)
             : null;
     }
@@ -172,7 +181,7 @@ public static class UnitTable
         foreach (var op in operators)
         {
             var next = states.SelectMany(state => Continued(state, op)).Distinct().ToList();
-            if (next.Contains(null))
+            if (next.Contains(null) || states.Exists(state => CollectionLinks.Leaves(start, state, op)))
             {
                 return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index);
             }

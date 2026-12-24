@@ -103,7 +103,7 @@ public static class Emitter
             [
                 NodeFactory.Namespace(LocationAttribute.Namespace, LocationAttribute.Declaration()),
                 .. shape.Upstream is null
-                    ? [Scoped(scope, [.. StandDown.Declarations(shape), .. Declared(shape, sites)])]
+                    ? [Scoped(scope, shape.Plan.Stages.Length == 0 ? Bare(shape, sites) : Carried(shape, sites))]
                     : Linked(shape, scope),
             ]);
 
@@ -120,6 +120,17 @@ public static class Emitter
         return parts.Select((part, number) => Scoped(scope + ".P" + number, Declared(part, [])))
             .Prepend(Scoped(scope, shared));
     }
+
+    private static IEnumerable<CsTypeDeclaration> Bare(ChainShape shape, IReadOnlyList<ChainPlan> sites) =>
+    [
+        .. StandDown.Declarations(shape),
+        .. Failures.Declarations(shape),
+        .. shape.Plan.Opening is { Method: "OfType" } ? ListBuilderType.Declarations(shape) : [],
+        BareTerminal.Interceptors(shape, sites),
+    ];
+
+    private static IEnumerable<CsTypeDeclaration> Carried(ChainShape shape, IReadOnlyList<ChainPlan> sites) =>
+        [.. StandDown.Declarations(shape), .. Declared(shape, sites)];
 
     private static IEnumerable<CsTypeDeclaration> Declared(ChainShape shape, IReadOnlyList<ChainPlan> sites) =>
     [
@@ -162,7 +173,7 @@ public static class Emitter
     private static IEnumerable<CsTypeDeclaration> Helpers(ChainShape shape) =>
     [
         .. Failures.Declarations(shape),
-        .. WindowBounds.Declarations(shape),
+        .. WindowBounds.Declarations(shape.Relisted ?? shape),
         .. SkipTakeBounds.Declarations(shape),
         .. RangeBounds.Declarations(shape),
         .. RangeRingType.Declarations(shape),

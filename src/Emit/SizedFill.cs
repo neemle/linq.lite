@@ -14,7 +14,7 @@ internal static class SizedFill
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        if (Sized(shape) is not { } sized)
+        if (Sized(shape.Relisted ?? shape) is not { } sized)
         {
             return type;
         }
@@ -48,6 +48,11 @@ internal static class SizedFill
             destination,
             .. SpanFill.Selectors(shape).Select(selector => Cs.Id(selector.Name)),
         ];
+        if (shape.Plan.Root == RootKind.Listed)
+        {
+            return [Cs.Statement(kernel.Call(passed)), .. answered];
+        }
+
         var index = Cs.Id(Index);
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
@@ -77,8 +82,10 @@ internal static class SizedFill
         leaf.Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
         && !BufferedCollection.Needed(leaf));
 
-    private static CsType Source(ChainShape shape) =>
-        Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
+    // An IList<T> is read by its own indexer, and its count was asked once for the result.
+    private static CsType Source(ChainShape shape) => shape.Plan.Root == RootKind.Listed
+        ? shape.Root
+        : Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
 
     private static IEnumerable<string> Generics(ChainShape shape) =>
         InItsCarrier(shape) ? [] : shape.TerminalParameters;

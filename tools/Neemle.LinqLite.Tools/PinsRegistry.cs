@@ -75,11 +75,25 @@ internal sealed class PinsRegistry(HttpClient http)
         using var response = http.Send(request);
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(response.Content.ReadAsStream());
-        var tags = document.RootElement.GetProperty("tags");
-        var names = tags.EnumerateArray().Select(t => t.GetString()!).ToList();
+        var names = Names(document.RootElement, page);
         var header = response.Headers.TryGetValues("Link", out var sent) ? string.Join(", ", sent) : string.Empty;
         var match = NextLink.Match(header);
         return (names, match.Success ? match.Groups["target"].Value : null);
+    }
+
+    private static List<string> Names(JsonElement answer, Uri page)
+    {
+        try
+        {
+            return answer.GetProperty("tags").EnumerateArray()
+                .Select(tag => tag.GetString() ?? throw new InvalidOperationException("a tag is null"))
+                .ToList();
+        }
+        catch (InvalidOperationException failure)
+        {
+            throw new FormatException(
+                $"the tag list at {page.AbsolutePath} has an unexpected shape: {failure.Message}", failure);
+        }
     }
 
     private static string Base(SdkStage stage)

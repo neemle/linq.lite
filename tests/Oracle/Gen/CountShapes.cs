@@ -20,7 +20,7 @@ internal static class CountShapes
 
     public static List<Shape> Deep() =>
     [
-        .. from root in Enum.GetValues<RootKind>()
+        .. from root in CorpusRoots.All
            from operators in Chains.Concat(Selected(root))
            from terminal in Enum.GetValues<TerminalKind>()
            select new Shape(root, operators, terminal),

@@ -41,8 +41,11 @@ internal static class SteppedForm
         && !(AccumulatorTypes.AreClosed(plan) && plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range))
         && Rows.Contains((layered, AccumulatorTypes.AreClosed(plan), plan.Optimized));
 
-    private static bool Walks(ChainPlan plan) => !TerminalForms.OverInt(plan.Terminal.Kind)
-        || plan.Stages.All(stage => stage.ArgumentKind is ArgumentKind.Delegate or ArgumentKind.Count);
+    private static bool Walks(ChainPlan plan) => plan.Collection is null
+        ? !TerminalForms.OverInt(plan.Terminal.Kind)
+            || plan.Stages.All(stage => stage.ArgumentKind is ArgumentKind.Delegate or ArgumentKind.Count)
+        : plan.Stages.All(stage =>
+            stage.ArgumentKind == ArgumentKind.Delegate && !OperatorTraits.Indexed(stage.Operator));
 
     public static CsType Of(CsType element) => Cs.Generic(Interface, element);
 

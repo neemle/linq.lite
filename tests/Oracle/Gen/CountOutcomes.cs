@@ -43,7 +43,7 @@ internal static class CountOutcomes
         var slot = 0;
         foreach (var op in chain.Operators)
         {
-            current = ArgumentSlots.Counts(op) ? Cut(current, op, counts[slot++]) : Linked(current, op);
+            current = ArgumentSlots.Counts(op) ? Cut(current, op, counts[slot++]) : Called(current, op);
             if (current is int[] { Length: 0 })
             {
                 return true;
@@ -53,18 +53,15 @@ internal static class CountOutcomes
         return false;
     }
 
-    private static IEnumerable<int> Cut(IEnumerable<int> source, OperatorKind op, int count) => op switch
-    {
-        OperatorKind.Skip => source.Skip(count),
-        OperatorKind.TakeRange => source.Take(SlotValues.Cut(count)),
-        _ => source.Take(count),
-    };
+    private static IEnumerable<int> Cut(IEnumerable<int> source, OperatorKind op, int count) =>
+        op == OperatorKind.Skip ? source.Skip(count)
+        : op == OperatorKind.TakeRange ? source.Take(SlotValues.Cut(count))
+        : source.Take(count);
 
-    private static IEnumerable<int> Linked(IEnumerable<int> source, OperatorKind op) => op switch
+    private static IEnumerable<int> Called(IEnumerable<int> source, OperatorKind op) => op switch
     {
         OperatorKind.SelectIndexed => source.Select((_, _) => 0),
         OperatorKind.WhereIndexed => source.Where((_, _) => true),
-        OperatorKind.Select => source.Select(_ => 0),
-        _ => source.Where(_ => true),
+        _ => OperatorTraits.Maps(op) ? source.Select(_ => 0) : source.Where(_ => true),
     };
 }

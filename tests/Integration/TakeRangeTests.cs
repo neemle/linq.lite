@@ -1,4 +1,5 @@
 using LinqLite.Emit;
+using LinqLite.Oracle;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;

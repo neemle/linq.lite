@@ -144,6 +144,7 @@ internal sealed class ChainShape
 
     // The counts stay in their fields and are folded in the terminal.
     public bool AsWritten => _asWritten ??= Compact || Ranged || SkipTakeTerminal.MayNest(this)
+        || (HasCounts && Plan.Collection is not null)
         || (HasCounts && !Stepped && (AsksParts || SizeOptimised.Terminal is not null));
 
     // Every copy keeps its counts where the shape it is made of does.
@@ -305,6 +306,27 @@ internal sealed class ChainShape
         return this;
     }
 
+    public ChainShape? Relisted
+    {
+        get
+        {
+            if (Plan is not { Root: RootKind.Collection, Collection.IsExact: false } || CountedTerminal.Answered(Plan))
+            {
+                return null;
+            }
+
+            var copy = Copy();
+            copy.Plan = Plan with { Root = RootKind.Listed };
+            copy.Groups = PartitionGroup.Of(copy.Plan);
+            copy.State = copy.Folded();
+            copy.DeadSkips = copy.Tree();
+            return copy.State!.Walk(Plan.Terminal.Kind) == WalkForm.Enumerator ? null : copy;
+        }
+    }
+
+    public bool WalksCollection => Upstream is null
+        && Plan.Root is RootKind.Collection or RootKind.Listed && !WalksWindow && !ReadsByIndex;
+
     internal PartitionGroup GroupOf(int stage) => Groups.First(group => group.Links.Contains(stage));
 
     public bool HasCounts => Plan.Stages.Any(PartitionGroup.Partitions) || Upstream is { HasCounts: true };
@@ -378,7 +400,9 @@ internal sealed class ChainShape
         .DefaultIfEmpty(Stages)
         .First();
 
-    public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
+    public string LengthMember => Plan.Root == RootKind.Collection ? Plan.Collection!.Size
+        : Plan.Root == RootKind.Array || IteratesSpan ? "Length"
+        : "Count";
 
     public bool Holds(int stage) => !IsItem(stage) || Opened
         || Plan.Terminal.Kind != TerminalKind.Count
@@ -510,14 +534,22 @@ internal sealed class ChainShape
 
     public bool ReadsByIndex => Walk == WalkForm.Index;
 
-    public CsType Root => Upstream is not null ? SteppedForm.Of(Element(0))
-        : Plan.Root == RootKind.List ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
-        : Cs.Array(Element(0));
+    public CsType Root => Upstream is not null ? SteppedForm.Of(Element(0)) : Plan.Root switch
+    {
+        RootKind.Array => Cs.Array(Element(0)),
+        RootKind.List => Cs.Generic("global::System.Collections.Generic.List", Element(0)),
+        RootKind.Listed => Indexed,
+        _ => Plan.Collection!.Type(ElementText(0)),
+    };
 
     // A List<T> subclass never reaches a compact shape, so its reads need no interface.
-    public CsType Items => WalksWindow && Plan.Root == RootKind.List && !Compact
-        ? Cs.Generic("global::System.Collections.Generic.IList", Element(0))
-        : Root;
+    public CsType Items => WalksWindow && Plan.Root == RootKind.List && !Compact ? Indexed : Root;
+
+    private CsType Indexed => Cs.Generic("global::System.Collections.Generic.IList", Element(0));
+
+    public CsExpression FromSource(CsExpression source) => Plan.Root is RootKind.Array or RootKind.List
+        ? NodeFactory.Cast(Root, source)
+        : NodeFactory.Generic("global::System.Runtime.CompilerServices.Unsafe", "As", Root).Call(source);
 
     public CsType Carrier => IsGeneric ? Cs.Generic(ClassName, [.. CarrierArguments]) : Cs.Type(ClassName);
 

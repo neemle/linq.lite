@@ -1,4 +1,5 @@
 using LinqLite.Emit;
+using LinqLite.Oracle;
 using LinqLite.Generator;
 using Xunit;
 
@@ -32,7 +33,7 @@ public sealed class CarriedTypeTests
     public static TheoryData<string> NamedRoots => NamesOf(Named);
 
     private static IEnumerable<CarriedRow> Failing =>
-        from root in Enum.GetValues<RootKind>()
+        from root in CorpusRoots.All
         from call in new[] { "Count()", "ToList()", "First(x => x.V > 2)" }
         select new CarriedRow(root, Throwing + call);
 
@@ -95,7 +96,7 @@ public sealed class CarriedTypeTests
         var late = name == CarriedKind.Dynamic.Name;
         var rows = late ? [] : CarriedRow.Over(Wrapping).ToList();
         var direct =
-            from root in Enum.GetValues<RootKind>()
+            from root in CorpusRoots.All
             from chain in late
                 ? new[] { "Append<dynamic>((object)one).ToList()", "Concat(l).Count()", "Concat(a).ToList()" }
                 : ["Concat(l).Count()", "Concat(H.Listed(all)).ToList()", "Concat(a).ToList()"]
@@ -108,7 +109,7 @@ public sealed class CarriedTypeTests
     public void AnItemOrAnOperandAheadOfAnIndexedSelectIsInterceptedAndAnswersAsSystemLinq()
     {
         var rows =
-            from root in Enum.GetValues<RootKind>()
+            from root in CorpusRoots.All
             from chain in new[]
             {
                 "Append(H.Made(one)).Select((x, i) => x.V + i).ToList()",
@@ -124,7 +125,7 @@ public sealed class CarriedTypeTests
     public void AChainThatIsBoundStaticallyOverDynamicIsInterceptedAndAnswersAsSystemLinq()
     {
         var rows =
-            from root in Enum.GetValues<RootKind>()
+            from root in CorpusRoots.All
             from chain in new[]
             {
                 "Where(x => x.Missing).Count()", "Select(x => x.Missing).ToList()", "Select(x => x.V).ToList()",
@@ -141,7 +142,7 @@ public sealed class CarriedTypeTests
     public void ASelectFromAWritableTypeToDynamicIsInterceptedAndAnswersAsSystemLinq()
     {
         var rows =
-            from root in Enum.GetValues<RootKind>()
+            from root in CorpusRoots.All
             from call in new[] { "ToList()", "First()", "Count(x => x > 2)", "Contains<dynamic>(3L)" }
             select new CarriedRow(root, "Select(x => (dynamic)x.V).Where(x => H.Hit(x > 1))." + call);
 
@@ -151,7 +152,7 @@ public sealed class CarriedTypeTests
     [Fact]
     public void ASelectToAnAnonymousTypeThatHoldsATupleIsInterceptedAndAnswersAsSystemLinq() => AssertIntercepted(
         CarriedKind.Class,
-        [.. Enum.GetValues<RootKind>().Select(root => new CarriedRow(
+        [.. CorpusRoots.All.Select(root => new CarriedRow(
             root, "Where(x => x.V > 1).Where(x => x.V > 2).Select(x => new { V = (x.V, 2) }).Last()"))]);
 
     [Fact]
@@ -201,7 +202,7 @@ public sealed class CarriedTypeTests
     }
 
     private static IEnumerable<CarriedRow> Mapped =>
-        from root in Enum.GetValues<RootKind>()
+        from root in CorpusRoots.All
         from chain in new[]
         {
             "Select(x => x.V).Select(x => \"t\" + x).Select(x => new { V = x.Length }).ToArray()",
@@ -213,17 +214,17 @@ public sealed class CarriedTypeTests
         select new CarriedRow(root, chain);
 
     private static IEnumerable<CarriedRow> Hiding =>
-        from root in Enum.GetValues<RootKind>()
+        from root in CorpusRoots.All
         from path in new[] { string.Empty, "Where(x => x.V != 2).", "Skip(1)." }
         from call in new[] { "Count()", "ToList()", "ToArray()", "First()", "Contains(new Hidden(3))" }
         select new CarriedRow(root, path + "Select(x => new Hidden(x.V)).Where(x => H.Hit(x.V > 1))." + call);
 
     private static IEnumerable<CarriedRow> Behind(string path) => CarriedRow.Behind(path).Concat(
-        Enum.GetValues<RootKind>().Select(root => new CarriedRow(
+        CorpusRoots.All.Select(root => new CarriedRow(
             root, path + "Aggregate(1, (t, v) => t * 3 + v, t => t > 9 ? throw new FormatException() : t)")));
 
     private static IEnumerable<CarriedRow> Folded =>
-        from root in Enum.GetValues<RootKind>()
+        from root in CorpusRoots.All
         from path in new[] { string.Empty, "Where(x => H.Hit(x.V != 2)).", "Skip(1)." }
         from link in new[] { string.Empty, "Skip(1).", "Where(x => H.Hit(x.V > 1))." }
         from call in new[]

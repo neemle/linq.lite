@@ -15,36 +15,45 @@ internal static class FullScanTerminal
     private const string Place = "place";
 
     public static IEnumerable<CsStatement> Closed(ChainShape shape, TerminalExit exit) => OpenCut.Applies(shape)
-        ? OpenCut.Tests(shape).Concat(OpenCut.Declared(shape)).Concat(Statements(shape, shape.Cut, exit))
-        : Statements(shape, shape.Cut, exit);
+        ? OpenCut.Tests(shape).Concat(OpenCut.Declared(shape)).Concat(Statements(shape, shape.Cut, exit, false))
+        : Statements(shape, shape.Cut, exit, shape.WalksCollection && shape.Cut < shape.Stages);
 
     public static IEnumerable<CsStatement> Matching(ChainShape shape, TerminalExit exit) =>
-        Statements(shape, shape.Stages, exit);
+        Statements(shape, shape.Stages, exit, false);
 
     public static IEnumerable<CsStatement> Trailing(ChainShape shape, TerminalExit exit) =>
-        shape.MovesTheCut ? Moving(shape, shape.TrailingCuts, exit) : Statements(shape, shape.TrailingCut, exit);
+        shape.MovesTheCut ? Moving(shape, shape.TrailingCuts, exit)
+            : Statements(shape, shape.TrailingCut, exit, false);
 
-    private static IEnumerable<CsStatement> Statements(ChainShape shape, int cut, TerminalExit exit)
+    private static IEnumerable<CsStatement> Statements(
+        ChainShape shape,
+        int cut,
+        TerminalExit exit,
+        bool mapsBeforeTheDispose)
     {
         yield return Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false));
         yield return Declared(shape, Kept, cut);
         var open = OpenCut.Applies(shape) && cut == shape.Cut;
-        foreach (var statement in SegmentWalk.Over(
-            shape,
-            cut,
-            false,
-            current => [.. TerminalTest.Refused(shape, current), .. Keeping(shape, current, open, exit)],
-            current => TerminalTest.Guarded(shape, current, Keeping(shape, current, open, exit))))
-        {
-            yield return statement;
-        }
-
         var after = new List<CsStatement>();
         var last = open
             ? OpenCut.OnTheAnswer(shape, Kept, after)
             : Selected(shape, cut..shape.Stages, Kept, Value, after);
         after.AddRange(exit.Answer(Cs.Id(last)));
-        yield return Cs.If(Cs.Id(Found), Cs.Body([.. after]));
+        var answer = Cs.If(Cs.Id(Found), Cs.Body([.. after]));
+        var scan = mapsBeforeTheDispose
+            ? Answering(shape, cut, answer, exit)
+            : SegmentWalk.Over(
+                shape,
+                cut,
+                false,
+                current => [.. TerminalTest.Refused(shape, current), .. Keeping(shape, current, open, exit)],
+                current => TerminalTest.Guarded(shape, current, Keeping(shape, current, open, exit)));
+        foreach (var statement in scan)
+        {
+            yield return statement;
+        }
+
+        yield return answer;
         foreach (var statement in exit.Missing)
         {
             yield return statement;
@@ -138,6 +147,19 @@ internal static class FullScanTerminal
 
     private static CsExpression Placed(int cut) =>
         Cs.Binary(CsOperator.LessThanOrEqual, Cs.Id(Place), Cs.Literal(cut));
+
+    private static IEnumerable<CsStatement> Answering(
+        ChainShape shape,
+        int cut,
+        CsStatement answer,
+        TerminalExit exit)
+    {
+        var body = new List<CsStatement>();
+        var current = FusedLoop.Between(shape, 0..cut, FusedLoop.Item, false, body);
+        body.AddRange(TerminalTest.Refused(shape, current));
+        body.AddRange(Keeping(shape, current, false, exit));
+        return FusedLoop.Over(shape, body, ending: answer);
+    }
 
     private static CsStatement[] Keeping(ChainShape shape, string current, bool open, TerminalExit exit) =>
     [

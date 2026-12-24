@@ -13,7 +13,7 @@ internal static class BufferedCollection
 
     public static bool Needed(ChainShape shape) => shape.AsksParts
         ? shape.Emission is TerminalEmission.WrappedToListBuffered or TerminalEmission.WrappedToArrayBuffered
-        : shape.Compact || shape.Cut > 0 || shape.Upstream is not null;
+        : shape.Compact || shape.Cut > 0 || shape.Upstream is not null || shape.Plan.Root == RootKind.Collection;
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
         Over(shape, builder => Walked(shape, builder), builder => exit.Answer(Collected(shape, builder)));

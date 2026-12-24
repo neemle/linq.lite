@@ -67,6 +67,9 @@ internal static class TerminalBuilder
         { TerminalEmission.SkipTakeLastOrDefault, FullScanTerminal.Matching },
         { TerminalEmission.IteratorSelectLast, FullScanTerminal.Trailing },
         { TerminalEmission.IteratorSelectLastOrDefault, FullScanTerminal.Trailing },
+        { TerminalEmission.ListedElementAt, ListedTerminal.At },
+        { TerminalEmission.ListedLastMatch, ListedTerminal.LastMatch },
+        { TerminalEmission.ListedLastOrDefaultMatch, ListedTerminal.LastMatch },
         { TerminalEmission.WrappedCount, WrappedTerminal.Count },
         { TerminalEmission.WrappedCountOver, WrappedTerminal.CountOver },
         { TerminalEmission.WrappedSum, AccumulatingTerminal.Statements },
@@ -245,7 +248,7 @@ internal static class TerminalBuilder
     // The static body is for optimised code: without optimisation it would only be one more frame of a throw.
     private static bool Walks(ChainShape shape) =>
         shape.Plan.Optimized
-        && shape.Plan.Root != RootKind.List
+        && shape.Plan.Root == RootKind.Array
         && shape.Upstream is null
         && !Failures.Throws(shape.Plan.Terminal.Kind)
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
@@ -315,7 +318,7 @@ internal static class TerminalBuilder
         }
 
         var source = NodeFactory.NullForgiving(Holder(shape, 1).Member(ChainShape.SourceFieldName));
-        yield return DeadSkip.Source(shape, source);
+        yield return RunTimeRoot.Held(shape, source);
         foreach (var statement in Loaded(shape).Concat(CountState.Loaded(shape, level => Holder(shape, level))))
         {
             yield return statement;
@@ -327,13 +330,13 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in shape.Upstream is null ? Answered(shape) : [Pulling(shape)])
+        foreach (var statement in shape.Upstream is null ? RunTimeRoot.Choosing(shape, Answered) : [Pulling(shape)])
         {
             yield return statement;
         }
     }
 
-    private static IEnumerable<CsStatement> Answered(ChainShape shape) =>
+    public static IEnumerable<CsStatement> Answered(ChainShape shape) =>
         shape.Choices is { } choices ? choices.Answered(shape, form => Bounds(form).Concat(Whole(form)))
         : shape.Uniform ? StagedRange.Choosing(shape, Planned(shape), Whole)
         : RangeBounds.Choosing(shape, Planned);
@@ -352,8 +355,11 @@ internal static class TerminalBuilder
 
         CsExpression Held(int stage) => Cs.Id(shape.Local(stage));
         var length = DeadSkip.Length(shape);
+        var past = shape.Plan is { Root: RootKind.Listed, Collection.IsExact: false }
+            ? Cs.Body([.. EmptyArray.Absent(shape)])
+            : null;
         return shape.Groups.Where(group => !Pulled(shape, group)).SelectMany(group => group.Window
-            ? WindowBounds.Fold(shape, group.Links, Held, length)
+            ? WindowBounds.Fold(shape, group.Links, Held, length, past)
             : SkipTakeBounds.Fold(
                 shape, group, group.Links, Held, group == shape.Groups[^1] && SkipTakeTerminal.Nests(shape)));
     }

@@ -5,14 +5,20 @@ namespace LinqLite.Emit;
 
 internal sealed class FlatRule : IUnitRule
 {
-    private static readonly Dictionary<UnitKind, UnitRow> Rows = UnitRows.All.ToDictionary(row => row.Kind);
+    private static readonly Dictionary<UnitKind, UnitRow> Rows =
+        UnitRows.All.Concat(CollectionRows.All).ToDictionary(row => row.Kind);
 
     public string? ReferenceClass(UnitState state) => Rows[state.Kind].ReferenceClass;
 
     public UnitEdge? Next(UnitState state, OperatorKind op) =>
         Rows[state.Kind].Transitions.TryGetValue(op, out var next) ? new UnitEdge(UnitTable.Of(next))
-        : state.Kind is UnitKind.ArrayRoot or UnitKind.ListRoot ? Structural(state, op)
-        : Partitioned(state.Kind, op);
+        : state.Kind switch
+        {
+            UnitKind.ArrayRoot or UnitKind.ListRoot => Structural(state, op),
+            UnitKind.CollectionRoot => Counted(state, op),
+            UnitKind.IndexedRoot => Windowed(state, op),
+            _ => Partitioned(state, op),
+        };
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) =>
         Rows[state.Kind].Answers.TryGetValue(terminal, out var answer) ? answer : null;
@@ -20,25 +26,38 @@ internal sealed class FlatRule : IUnitRule
     // Over a bare root: Skip and Take build a window (an empty array skipped is empty), Concat a wrapper.
     private static UnitEdge? Structural(UnitState root, OperatorKind op) => op switch
     {
+        _ => Windowed(root, op),
+    };
+
+    private static UnitEdge? Windowed(UnitState root, OperatorKind op) => op switch
+    {
         OperatorKind.Skip => new UnitEdge(UnitTable.WindowOver(root), root.Kind == UnitKind.ArrayRoot),
         OperatorKind.Take => new UnitEdge(UnitTable.WindowOver(root), true),
         _ => null,
     };
 
-    private static UnitEdge? Partitioned(UnitKind source, OperatorKind op) => (source, op) switch
+    private static UnitEdge? Counted(UnitState root, OperatorKind op) => op switch
+    {
+        OperatorKind.Skip => new UnitEdge(UnitTable.SkipTakeOver(root, false)),
+        OperatorKind.Take => new UnitEdge(UnitTable.SkipTakeOver(root, true), true),
+        _ => null,
+    };
+
+    private static UnitEdge? Partitioned(UnitState source, OperatorKind op) => (source.Kind, op) switch
     {
         (UnitKind.ArraySelect, OperatorKind.Skip or OperatorKind.Take) => Window(UnitTable.ArrayRoot, true, true),
-        (UnitKind.ListSelect, OperatorKind.Skip) => Window(UnitTable.ListRoot, false, true) with
-        {
-            SplitsAnswers = true,
-        },
-        (UnitKind.ListSelect, OperatorKind.Take) => Window(UnitTable.ListRoot, true, false),
-        (UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence, _) => Sequenced(UnitTable.Of(source), op),
-        _ => SkipTakeRule.Over(UnitTable.Of(source), op),
+        (UnitKind.ListSelect or UnitKind.IndexedSelect, OperatorKind.Skip) =>
+            Window(Root(source.Kind), false, true) with { SplitsAnswers = true },
+        (UnitKind.ListSelect or UnitKind.IndexedSelect, OperatorKind.Take) => Window(Root(source.Kind), true, false),
+        (UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence, _) => Sequenced(source, op),
+        _ => SkipTakeRule.Over(source, op),
     };
 
     private static UnitEdge? Sequenced(UnitState source, OperatorKind op) =>
         SkipTakeRule.OverSequence(source, op) ?? OpaqueRule.Added(source, op);
+
+    private static UnitState Root(UnitKind select) =>
+        UnitTable.Of(select == UnitKind.ListSelect ? UnitKind.ListRoot : UnitKind.IndexedRoot);
 
     private static UnitEdge Window(UnitState root, bool mayCollapse, bool mayKeepSource) =>
         new(UnitTable.SelectWindowOver(root), mayCollapse, mayKeepSource);

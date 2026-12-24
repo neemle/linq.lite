@@ -26,9 +26,13 @@ internal sealed record SteppedCursor(
 
     private static readonly SteppedCursor Windowed = new((type, _) => type, _ => [], ByBounds);
 
+    private static readonly SteppedCursor OverCollection = new(Held, Disposed, Walked);
+
     public static SteppedCursor Of(ChainShape leaf) => leaf.Upstream is not null ? Pulled
         : leaf.WalksWindow ? Windowed
-        : Rows[leaf.State!.Walk(leaf.Plan.Terminal.Kind)];
+        : !leaf.WalksCollection ? Rows[leaf.State!.Walk(leaf.Plan.Terminal.Kind)]
+        : leaf.Plan.Collection!.Walk == CollectionWalk.Index ? Rows[WalkForm.Array]
+        : OverCollection;
 
     public static IEnumerable<SteppedCursor> All(ChainShape shape) => DeadSkip.Leaves(shape).Select(Of).Distinct();
 
@@ -77,6 +81,35 @@ internal sealed record SteppedCursor(
         Cs.Statement(Cs.Assign(first.Member(Position), NodeFactory.Default())),
         Cs.Statement(Cs.Assign(first.Member(Walking), Cs.Literal(false))),
     ];
+
+    private static TypeBuilder<FileBuilder> Held(TypeBuilder<FileBuilder> type, ChainShape shape) =>
+        type.Field(Cs.Nullable(CollectionLoop.EnumeratorOf(shape)), Position).Internal().End();
+
+    private static CsStatement[] Disposed(CsExpression first)
+    {
+        var position = first.Member(Position);
+        return
+        [
+            Cs.If(
+                Cs.Binary(CsOperator.NotEqual, position, Cs.Literal(null)),
+                Cs.Body(Cs.Statement(position.Member("Dispose").Call()))),
+            Cs.Statement(Cs.Assign(position, Cs.Literal(null))),
+        ];
+    }
+
+    private static CsStatement[] Walked(ChainShape shape, CsExpression? left, List<CsStatement> body)
+    {
+        var position = Cs.Id(TerminalBuilder.Chain).Member(Position);
+        var walked = CollectionLoop.Walked(shape, Cs.Id(ChainShape.ItemsName));
+        var read = Cs.Local(shape.Element(0), FusedLoop.Item, position.Member("Current"));
+        return
+        [
+            Cs.If(
+                Cs.Binary(CsOperator.Equal, position, Cs.Literal(null)),
+                Cs.Body(Cs.Statement(Cs.Assign(position, walked)))),
+            Cs.While(FusedLoop.Limited(left, position.Member("MoveNext").Call()), Cs.Body([read, .. body])),
+        ];
+    }
 
     private static CsStatement[] ByEnumerator(ChainShape shape, CsExpression? left, List<CsStatement> body)
     {

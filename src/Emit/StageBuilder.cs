@@ -27,7 +27,8 @@ internal static class StageBuilder
 
         method = method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
             .Attribute(SiteBuilder.Inlined());
-        return method.Body([.. StandDown.Link(shape, stage), .. body]).End();
+        return method.Body([.. ImmutableSource.Opened(shape, stage), .. StandDown.Link(shape, stage), .. body])
+            .End();
     }
 
     public static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
@@ -40,7 +41,9 @@ internal static class StageBuilder
         var method = type.Method(shape.SignatureSequence(stage + 1), name).Public().Static();
         method = input is { } taken
             ? method.Parameter(taken.Type, taken.Name)
-            : method.Parameter(shape.SignatureSequence(stage), shape.SourceName(stage), "this");
+            : ImmutableSource.Taken(shape, stage)
+                ? method.Parameter(shape.Plan.Collection!.Type(shape.SignatureText(0)), ImmutableSource.Name, "this")
+                : method.Parameter(shape.SignatureSequence(stage), shape.SourceName(stage), "this");
         method = method.Parameter(shape.SignatureArgument(stage), shape.ArgumentName(stage));
         foreach (var parameter in shape.StageParameters(stage))
         {
@@ -137,8 +140,7 @@ internal static class StageBuilder
 
         if (EmptyArray.Applies(shape))
         {
-            var source = Cs.Id(shape.SourceName(0));
-            yield return Cs.Local(shape.Root, ChainShape.ItemsName, NodeFactory.Cast(shape.Root, source));
+            yield return Cs.Local(shape.Root, ChainShape.ItemsName, shape.FromSource(Cs.Id(shape.SourceName(0))));
         }
 
         if (EmptyArray.OverArray(shape))
@@ -167,7 +169,7 @@ internal static class StageBuilder
 
         var root = EmptyArray.Applies(shape)
             ? Cs.Id(ChainShape.ItemsName)
-            : NodeFactory.Cast(shape.Root, Cs.Id(shape.SourceName(0)));
+            : shape.FromSource(Cs.Id(shape.SourceName(0)));
 
         foreach (var statement in Acquire(shape))
         {

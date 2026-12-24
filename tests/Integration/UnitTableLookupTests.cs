@@ -1,4 +1,5 @@
 using LinqLite.Emit;
+using LinqLite.Oracle;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -16,7 +17,7 @@ public sealed class UnitTableLookupTests
     public static TheoryData<RootKind> Roots()
     {
         var data = new TheoryData<RootKind>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in CorpusRoots.All)
         {
             data.Add(root);
         }
@@ -37,7 +38,7 @@ public sealed class UnitTableLookupTests
     {
         Assert.Equal(
             Enum.GetValues<UnitKind>().Except(Structural),
-            UnitTable.States.Select(state => state.Kind));
+            UnitTable.States.Concat(UnitTable.CollectionStates).Select(state => state.Kind));
     }
 
     [Theory]
@@ -169,7 +170,12 @@ public sealed class UnitTableLookupTests
             Assert.Same(open, open.Next(OperatorKind.Skip));
             Assert.Same(bounded, open.Next(OperatorKind.Take));
             Assert.All(Counting, op => Assert.Same(bounded, bounded.Next(op)));
-            Assert.All([open, bounded], part => Assert.Same(part, part.Next(OperatorKind.Select)!.Source));
+            // A Select stays glued to either, as System.Linq's IteratorSelectIterator over its skip-take (LINQ-252).
+            Assert.All([open, bounded], part =>
+            {
+                var glued = part.Next(OperatorKind.Select)!;
+                Assert.Equal((UnitKind.IteratorSelect, part), (glued.Kind, glued.Source));
+            });
         }
     }
 

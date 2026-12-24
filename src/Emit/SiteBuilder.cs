@@ -37,6 +37,7 @@ internal static class SiteBuilder
                 type = SlotStripes.AddTo(type, shape.RootLevel.Carrier, site.ToString(), Wide(shape, site));
             }
 
+            type = OpeningCall.AddTo(type, sites[site], site);
             for (var stage = 0; stage < sites[site].Stages.Length; stage++)
             {
                 type = AddStage(type, shape, stage, sites[site], site);
@@ -93,7 +94,8 @@ internal static class SiteBuilder
         var body = StageBuilder.TakesInput(shape, stage)
             ? Deciding(shape, stage, argument, Shared)
             : Handed(shape, stage, argument, Shared);
-        return method.Body([.. StandDown.Link(shape, stage), .. body]).End();
+        return method.Body([.. ImmutableSource.Opened(shape, stage), .. StandDown.Link(shape, stage), .. body])
+            .End();
     }
 
     private static IEnumerable<CsStatement> Handed(
@@ -220,5 +222,5 @@ internal static class SiteBuilder
             .Member(accessor).Call()
         : Cs.Id(accessor + site).Call();
 
-    private static string ThinName(string shared, int site) => shared + "_" + site;
+    public static string ThinName(string shared, int site) => shared + "_" + site;
 }

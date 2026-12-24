@@ -10,7 +10,7 @@ internal static class FusedLoop
 {
     public const string Item = "item";
 
-    private const string Enumerator = "enumerator";
+    public const string Enumerator = "enumerator";
     public const string Size = "size";
     private const string Index = "index";
     private const string Position = "position";
@@ -75,22 +75,30 @@ internal static class FusedLoop
     public static IEnumerable<CsStatement> Over(
         ChainShape shape,
         List<CsStatement> body,
-        Func<int, CsStatement?>? whole = null) => shape.IsStaged ? StagedRange.Over(shape, body)
+        Func<int, CsStatement?>? whole = null,
+        CsStatement? ending = null) => shape.IsStaged ? StagedRange.Over(shape, body)
         : shape.Opened ? Counted(shape).Concat(WrappedLoop.Over(shape, body, whole))
-        : RangeRing.Over(shape, body);
+        : RangeRing.Over(shape, body, ending);
 
     private static int First(ChainShape shape, int start) => shape.Fed is { } fed && start <= fed ? fed + 1 : start;
 
     public static IEnumerable<CsStatement> Counted(ChainShape shape) =>
         Indexes(shape).Concat(SkipTakeLoop.Counters(shape));
 
-    public static IEnumerable<CsStatement> Sourced(ChainShape shape, List<CsStatement> body) =>
-        RangeBounds.AtThePull(shape).Concat(Counted(shape)).Concat(OverRoot(shape, body));
+    public static IEnumerable<CsStatement> Sourced(
+        ChainShape shape,
+        List<CsStatement> body,
+        CsStatement? ending) =>
+        RangeBounds.AtThePull(shape).Concat(Counted(shape)).Concat(OverRoot(shape, body, ending));
 
-    public static IEnumerable<CsStatement> OverRoot(ChainShape shape, List<CsStatement> body)
+    public static IEnumerable<CsStatement> OverRoot(
+        ChainShape shape,
+        List<CsStatement> body,
+        CsStatement? ending = null)
     {
         var left = SkipTakeLoop.Left(shape);
         return shape.WalksWindow ? WindowLoop.Over(shape, left, body)
+            : shape.WalksCollection ? CollectionLoop.Over(shape, left, body, ending)
             : left is null ? Walked(shape, body)
             : SkipTakeLoop.Over(shape, left, body);
     }
@@ -115,19 +123,18 @@ internal static class FusedLoop
 
     public static CsStatement[] ByEnumerator(ChainShape shape, CsExpression? left, List<CsStatement> body)
     {
-        if (shape.Upstream is not null)
-        {
-            return [Pulling(shape, Cs.Id(ChainShape.ItemsName), left, body)];
-        }
+        var items = Cs.Id(ChainShape.ItemsName);
+        return shape.Upstream is not null
+            ? [Pulling(shape, items, left, body)]
+            : [Cs.Var(Enumerator, items.Member("GetEnumerator").Call()), Enumerated(shape, left, body)];
+    }
 
+    public static CsStatement Enumerated(ChainShape shape, CsExpression? left, List<CsStatement> body)
+    {
         var enumerator = Cs.Id(Enumerator);
         var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
         var more = Limited(left, enumerator.Member("MoveNext").Call());
-        return
-        [
-            Cs.Var(Enumerator, Cs.Id(ChainShape.ItemsName).Member("GetEnumerator").Call()),
-            Cs.While(more, Cs.Body([read, .. body])),
-        ];
+        return Cs.While(more, Cs.Body([read, .. body]));
     }
 
     public static CsStatement Pulling(ChainShape shape, CsExpression part, CsExpression? left, List<CsStatement> body)

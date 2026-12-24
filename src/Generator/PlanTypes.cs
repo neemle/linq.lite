@@ -43,6 +43,10 @@ internal sealed class PlanTypes(Compilation compilation, ITypeSymbol root)
     private bool HidesAParameter() =>
         Parameters().GroupBy(parameter => parameter.Name).Any(sameName => sameName.Skip(1).Any());
 
+    // Whether the generated file names these types as they are, without one of its type parameters.
+    public bool AreNamed(IReadOnlyList<ITypeSymbol> types) =>
+        TypeParameterReader.Read(types).IsEmpty && types.All(type => ReferenceEquals(Written(type), type));
+
     private ITypeSymbol Written(ITypeSymbol type)
     {
         if (TypeSupport.IsCarried(type, compilation))

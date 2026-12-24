@@ -19,7 +19,9 @@ internal static class WrappedTerminal
     public const int ItemsThatAlwaysFit = int.MaxValue - 0x7FFFFFC7;
 
     public static IEnumerable<CsStatement> Count(ChainShape shape, TerminalExit exit) =>
-        exit.Answer(Total(shape, Length(shape), link => OperandLength(shape, link)));
+        ForeignOperand.Link(shape) is { } foreign
+            ? ForeignOperand.Count(shape, foreign, exit)
+            : exit.Answer(Total(shape, Length(shape), link => OperandLength(shape, link)));
 
     public static IEnumerable<CsStatement> CountOver(ChainShape shape, TerminalExit exit) =>
         Counted(shape, shape.TerminalIndex, exit);
@@ -77,7 +79,12 @@ internal static class WrappedTerminal
     private static CsExpression Sum(IEnumerable<CsExpression> parts) =>
         parts.Aggregate((sum, part) => Cs.Binary(CsOperator.Add, sum, part));
 
-    public static IEnumerable<CsStatement> ToList(ChainShape shape, TerminalExit exit)
+    public static IEnumerable<CsStatement> ToList(ChainShape shape, TerminalExit exit) =>
+        ForeignOperand.Link(shape) is { } foreign
+            ? ForeignOperand.ToList(shape, foreign, exit)
+            : Copied(shape, exit);
+
+    private static IEnumerable<CsStatement> Copied(ChainShape shape, TerminalExit exit)
     {
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var list = Cs.Id(shape.Accumulator);

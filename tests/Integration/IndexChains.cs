@@ -1,4 +1,5 @@
 using LinqLite.Emit;
+using LinqLite.Oracle;
 
 namespace LinqLite.Integration.Tests;
 
@@ -32,6 +33,6 @@ internal static class IndexChains
         }
     }
 
-    private static bool Accepted(string chain) => Enum.GetValues<RootKind>()
+    private static bool Accepted(string chain) => CorpusRoots.All
         .All(root => UnitTable.Fold(root, chain.Select(link => Operators[link]), TerminalKind.Count).Accepted);
 }

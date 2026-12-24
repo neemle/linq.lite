@@ -65,6 +65,11 @@ internal static class StandDown
             : [];
     }
 
+    public static CsStatement Opening(string method, string element) =>
+        Cs.If(On, Cs.Body(Cs.Return(Call(method, [element], [Cs.Id("source")]))));
+
+    public static CsStatement Terminal(ChainShape shape) => Cs.If(On, Cs.Body(Returned(shape)));
+
     public static CsStatement Returned(ChainShape shape, int stage) => Cs.Return(
         Called(shape, stage, Cs.Id(shape.SourceName(stage)), Cs.Id(shape.ArgumentName(stage))));
 

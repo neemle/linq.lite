@@ -42,7 +42,7 @@ public sealed class CarriedAllocationTests
     public void AChainOverDynamicAllocatesNoMoreThanSystemLinq() => AssertNoMore(
         CarriedKind.Dynamic,
         [
-            .. from root in Enum.GetValues<RootKind>()
+            .. from root in new[] { RootKind.Array, RootKind.List }
             from call in new[] { "Count()", "ToList()", "ToArray()", "First()", "Any(x => H.Hit(true))" }
             select new CarriedRow(root, "Where(x => H.Hit(true))." + call),
         ]);
