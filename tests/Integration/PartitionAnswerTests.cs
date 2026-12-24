@@ -141,6 +141,20 @@ public sealed class PartitionAnswerTests
             TerminalEmission.FusedToArray,
             TerminalEmission.FusedToArray,
             TerminalEmission.FusedToArray),
+        new(
+            TerminalKind.Min,
+            (TerminalEmission.FusedMin, WalkForm.LiveIndex),
+            (TerminalEmission.FusedMin, WalkForm.LiveIndex),
+            TerminalEmission.FusedMin,
+            TerminalEmission.FusedMin,
+            TerminalEmission.FusedMin),
+        new(
+            TerminalKind.Max,
+            (TerminalEmission.FusedMax, WalkForm.LiveIndex),
+            (TerminalEmission.FusedMax, WalkForm.LiveIndex),
+            TerminalEmission.FusedMax,
+            TerminalEmission.FusedMax,
+            TerminalEmission.FusedMax),
     ];
 
     private static readonly UnitKind[] Kinds =

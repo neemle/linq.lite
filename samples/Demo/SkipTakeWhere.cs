@@ -22,6 +22,8 @@ static class SkipTakeWhere
         new("where-skip-elementat", Gate.Zero, () => data.Where(x => x > 2).Skip(1).ElementAt(2)),
         new("where-skip-take-contains", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3).Contains(9) ? 1 : 0),
         new("where-skip-take-sum", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3).Sum()),
+        new("where-skip-take-min", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3).Min()),
+        new("where-skip-take-max", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3).Max()),
         new("where-skip-take-where-count", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(4).Where(x => x > 4)
             .Count()),
         new("where-take-zero-count", Gate.Zero, () => data.Where(x => x > 2).Take(0).Count()),
@@ -59,6 +61,10 @@ static class SkipTakeWhere
             .Select(x => x * 2).LastOrDefault()),
         new("where-page-select-contains", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3)
             .Select(x => x * 2).Contains(18) ? 1 : 0),
+        new("where-page-select-min", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3).Select(x => x * 2)
+            .Min()),
+        new("where-page-select-max", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3).Select(x => x * 2)
+            .Max()),
         new("where-page-select-firstp", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3).Select(x => x * 2)
             .First(x => x > 8)),
         new("where-page-select-lastp", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3).Select(x => x * 2)

@@ -615,6 +615,8 @@ window-select-last: 3
 window-select-last-or-default: 0
 select-window-elementat: 6
 select-window-sum: 26
+select-window-min: 2
+select-window-max: 10
 select-window-contains: 1
 select-window-single: 5
 select-window-firstp: 6
@@ -676,6 +678,8 @@ where-skip-take-singlep: 9
 where-skip-elementat: 9
 where-skip-take-contains: 1
 where-skip-take-sum: 18
+where-skip-take-min: 4
+where-skip-take-max: 9
 where-skip-take-where-count: 3
 where-take-zero-count: 0
 where-skip-zero-sum: 40
@@ -697,6 +701,8 @@ where-page-select-elementatordefault: 0
 where-page-select-last: 18
 list-where-page-select-lastordefault: 18
 where-page-select-contains: 1
+where-page-select-min: 8
+where-page-select-max: 18
 where-page-select-firstp: 10
 where-page-select-lastp: 10
 where-page-select-singlep: 18
