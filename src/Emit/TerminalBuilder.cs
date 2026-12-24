@@ -270,7 +270,11 @@ internal static class TerminalBuilder
         && shape.Upstream is null
         && !Failures.Throws(shape.Plan.Terminal.Kind)
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
-        && !(shape.Cut == 0 && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
+        && !(shape.Cut == 0 && AnswersAtTheFirstElement(shape.Plan.Terminal.Kind));
+
+    // Where no link drops an element these return the first one read, so there is no loop to move.
+    private static bool AnswersAtTheFirstElement(TerminalKind kind) =>
+        kind is TerminalKind.Any or TerminalKind.First or TerminalKind.FirstOrDefault;
 
     private static TypeBuilder<FileBuilder> StaticBody(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
