@@ -299,6 +299,122 @@ public sealed class SkipTakeEdgeTests
 
         """ + Runner;
 
+    // System.Linq enumerates this collection, so it skips the whole long sum, for an indexed terminal as well.
+    private const string Enumerated = Header + """
+        using System.Collections;
+
+        int[] array = { 1, 2, 3, 4 };
+        var three = new Three();
+        const int Most = int.MaxValue;
+
+        foreach (var (a, b) in new[] { (Most, Most), (Most, 1), (50, Most), (2, Most - 1), (1, 1) })
+        {
+            T.Write(() => three.Skip(a).Skip(b).Any());
+            T.Write(() => three.Skip(a).Skip(b).First());
+            T.Write(() => three.Skip(a).Skip(b).FirstOrDefault());
+            T.Write(() => three.Skip(a).Skip(b).ElementAt(0));
+            T.Write(() => three.Skip(a).Skip(b).ElementAtOrDefault(5));
+            T.Write(() => three.Skip(a).Skip(b).Sum());
+            T.Write(() => three.Skip(a).Skip(b).Count());
+            T.Write(() => three.Skip(a).Skip(b).Skip(a).Any());
+            T.Write(() => three.Skip(a).Skip(b).Skip(a).ElementAtOrDefault(1));
+            T.Write(() => three.Skip(a).Take(b).ElementAtOrDefault(Most));
+            T.Write(() => three.Skip(a).Skip(b).Take(3).ElementAt(2));
+            T.Write(() => three.Skip(a).ElementAt(5));
+            T.Write(() => three.Skip(a).ElementAtOrDefault(Most));
+            T.Write(() => array.Where(W.P).Take(^3..).Skip(a).Skip(b).First());
+            T.Write(() => array.Where(W.P).Take(^3..).Skip(a).Skip(b).Any());
+            T.Write(() => array.Where(W.P).Take(^3..).Skip(a).ElementAtOrDefault(Most));
+            T.Write(() => array.Where(W.P).Take(1..^1).Skip(a).Skip(b).FirstOrDefault());
+            T.Write(() => array.Select(x => x).Take(^3..).Skip(a).Skip(b).Any());
+            T.Write(() => three.Skip(a).Skip(b).Take(3).Last());
+        }
+
+        sealed class Three : IEnumerable<int>
+        {
+            public IEnumerator<int> GetEnumerator()
+            {
+                T.Trace.Append(" g");
+                return new Walk();
+            }
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+            private sealed class Walk : IEnumerator<int>
+            {
+                public int Current { get; private set; }
+
+                object IEnumerator.Current => Current;
+
+                public bool MoveNext()
+                {
+                    T.Trace.Append(" m");
+                    if (Current == 3)
+                    {
+                        return false;
+                    }
+
+                    Current++;
+                    return true;
+                }
+
+                public void Reset() => throw new NotSupportedException();
+
+                public void Dispose() => T.Trace.Append(" d");
+            }
+        }
+
+        static class W
+        {
+            public static bool P(int x)
+            {
+                T.Trace.Append(" p").Append(x);
+                return true;
+            }
+        }
+
+
+        """ + Runner;
+
+    // Only a source of more than int.MaxValue elements tells a long count of skips from a clamped one.
+    private const string Endless = Header + """
+        using System.Collections;
+
+        T.Write(() => new Naturals().Skip(int.MaxValue).Skip(2).Max());
+
+        sealed class Naturals : IEnumerable<int>
+        {
+            public IEnumerator<int> GetEnumerator() => new Walk();
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+            private sealed class Walk : IEnumerator<int>
+            {
+                private long _position = -1;
+
+                public int Current => unchecked((int)_position);
+
+                object IEnumerator.Current => Current;
+
+                public bool MoveNext() => ++_position < int.MaxValue + 5L;
+
+                public void Reset() => throw new NotSupportedException();
+
+                public void Dispose()
+                {
+                }
+            }
+        }
+
+
+        """ + Runner;
+
+    [Fact]
+    public void ACollectionSystemLinqEnumeratesIsSkippedAsFarAsSystemLinqSkipsIt() => Parity.Intercepted(Enumerated);
+
+    [Fact]
+    public void ASkipPastIntMaxValueElementsOfASourceThatHasThemSkipsEveryOne() => Parity.Intercepted(Endless);
+
     [Fact]
     public void NothingIsReadOrCalledAfterTheElementThatFillsTheLimit()
     {

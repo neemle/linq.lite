@@ -44,8 +44,12 @@ internal static class SkipTakeTerminal
         && shape.Groups[^1].Links.Count(link => shape.Plan.Stages[link].Operator == OperatorKind.Skip)
             + shape.Plan.Terminal.Arguments.Length > SummedInOneNesting;
 
-    private static bool OverSequence(ChainShape shape) =>
-        shape.State?.SkipTake?.Source?.Kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence;
+    private static bool OverSequence(ChainShape shape) => shape.State?.SkipTake?.Source?.Kind switch
+    {
+        UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence or UnitKind.OpaqueSequence => true,
+        UnitKind.CollectionRoot => shape.Plan.Opening is null,
+        _ => false,
+    };
 
     private static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {

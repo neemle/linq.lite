@@ -52,7 +52,9 @@ internal static class SkipTakeLoop
         var lower = Cs.Id(group.Named(SkipTakeBounds.Lower));
         if (Holds(shape, group, OperatorKind.Skip))
         {
-            yield return NodeFactory.Int(group.Named(Pending), Clamped(lower));
+            yield return shape.Plan.Root is RootKind.Array or RootKind.List
+                ? NodeFactory.Int(group.Named(Pending), Clamped(lower))
+                : Cs.Var(group.Named(Pending), lower);
         }
 
         if (Holds(shape, group, OperatorKind.Take))
