@@ -60,6 +60,7 @@ internal sealed class ChainShape
     private IReadOnlyCollection<int>? _places;
 
     private int[] _dropped = [];
+    private int[]? _named;
     private bool _keepsRoot;
     private bool _oneSite;
 
@@ -156,6 +157,8 @@ internal sealed class ChainShape
     public bool SkipsAWrapper => !Compact && State is { SkipsAWrapper: true };
 
     internal bool Dropped(int stage) => _dropped.Contains(stage);
+
+    internal bool DropsLinks => _dropped.Length > 0;
 
     // The chain without these Skips and Takes, its root held as this shape holds it.
     internal ChainShape Unskipped(IEnumerable<int> links)
@@ -291,6 +294,26 @@ internal sealed class ChainShape
         copy.State = copy.Folded();
         return copy;
     }
+
+    // The chain without one link that hands its source on; the locals and fields keep the names they have here.
+    internal ChainShape Excluding(int link)
+    {
+        var copy = Copy();
+        var kept = Enumerable.Range(0, Plan.Stages.Length).Where(stage => stage != link).ToList();
+        copy.Plan = Plan with { Stages = [.. kept.Select(stage => Plan.Stages[stage])] };
+        copy._named = [.. kept.Select(Named)];
+        copy.StageCount = -1;
+        copy._signatures = _signatures is null ? null : [.. _signatures.Where((_, place) => place != link + 1)];
+        copy.DecidesBy(null);
+        copy._asWritten = AsWritten ? true : null;
+        copy._fold = new PlanFold(copy.Plan, Upstream is not null);
+        copy.Groups = copy._fold.Groups;
+        copy.State = copy.Folded();
+        copy.DeadSkips = copy.Tree();
+        return copy;
+    }
+
+    private int Named(int stage) => _named is null ? stage : _named[stage];
 
     public ChainShape NamedAtTheTerminal(ChainPlan plan, IReadOnlyList<string> arguments)
     {
@@ -616,7 +639,7 @@ internal sealed class ChainShape
         while (low < high)
         {
             var middle = (low + high + 1) / 2;
-            (low, high) = Carriers[middle].FirstStage <= stage ? (middle, high) : (low, middle - 1);
+            (low, high) = Carriers[middle].FirstStage <= Named(stage) ? (middle, high) : (low, middle - 1);
         }
 
         return low + 1;
@@ -751,7 +774,8 @@ internal sealed class ChainShape
 
     public string Method(int stage) => OperatorName(stage) + stage;
 
-    public string Local(int stage) => char.ToLowerInvariant(OperatorName(stage)[0]) + OperatorName(stage)[1..] + stage;
+    public string Local(int stage) =>
+        char.ToLowerInvariant(OperatorName(stage)[0]) + OperatorName(stage)[1..] + Named(stage);
 
     public string Field(int stage) => "_" + Local(stage);
 

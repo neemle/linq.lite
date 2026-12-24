@@ -26,8 +26,9 @@ internal static class ListBuilderType
 
     public static bool Uses(ChainShape shape) => shape.Segmented
         ? Wrapping.Buffers(shape)
-        : Finishes.ContainsKey(shape.Plan.Terminal.Kind) && (shape.Uniform || Bodies(shape).Any(plan =>
-            BufferedCollection.Needed(plan) && plan.Emission != TerminalEmission.GrownToList));
+        : Finishes.ContainsKey(shape.Plan.Terminal.Kind)
+            && (shape.Uniform || Bodies(shape).SelectMany(EmptyOperand.Arms).Any(plan =>
+                BufferedCollection.Needed(plan) && plan.Emission != TerminalEmission.GrownToList));
 
     private static IEnumerable<ChainShape> Bodies(ChainShape shape) => shape.SortsAtRunTime
         ? [.. shape.Plans, shape.Sorted(RootKind.Array), shape.Sorted(RootKind.List)]

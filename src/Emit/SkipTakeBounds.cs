@@ -21,7 +21,9 @@ internal static class SkipTakeBounds
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
         var compact = shape.SizeOptimised.Terminal?.Choices!.Forms.SelectMany(form => form.Groups) ?? [];
-        var groups = shape.Uniform ? shape.Groups : shape.Plans.SelectMany(plan => plan.SkipTakeGroups);
+        var groups = shape.Uniform
+            ? shape.Groups
+            : shape.Plans.SelectMany(EmptyOperand.Arms).SelectMany(plan => plan.SkipTakeGroups);
         var links = groups.Concat(compact.Where(group => !group.Window)).SelectMany(group => group.Links)
             .Where(link => shape.AsWritten || CountState.Narrows(shape, link)).ToList();
         if (links.Count == 0)

@@ -366,7 +366,9 @@ internal static class TerminalBuilder
         : shape.Uniform ? StagedRange.Choosing(shape, Planned(shape), Whole)
         : RangeBounds.Choosing(shape, Planned);
 
-    private static IEnumerable<CsStatement> Planned(ChainShape plan) =>
+    private static IEnumerable<CsStatement> Planned(ChainShape plan) => EmptyOperand.Choosing(plan, Bounded);
+
+    private static IEnumerable<CsStatement> Bounded(ChainShape plan) =>
         Bounds(plan).Concat(DeadSkip.Choosing(plan, Started));
 
     private static IEnumerable<CsStatement> Started(ChainShape leaf) =>
