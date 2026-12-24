@@ -32,6 +32,7 @@ internal static class Commands
         new CheckAotSizeCommand(),
         new UnitsTableCommand(),
         new PruneRunsCommand(),
+        new CheckWorkflowCommand(),
     ];
 
     public static int Run(string[] args)

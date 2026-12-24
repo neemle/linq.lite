@@ -8,7 +8,7 @@ for d in scripts .githooks; do
     shellcheck "$f"
   done
 done
-scripts/check-workflow.sh
+dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- check-workflow
 rep() { printf '%7s' '' | tr ' ' "$1"; }
 if git grep -nI -E "^($(rep '<')|$(rep '=')\$|$(rep '>'))"; then
   echo "committed merge conflict markers" >&2
