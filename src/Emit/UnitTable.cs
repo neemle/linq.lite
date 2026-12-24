@@ -198,6 +198,12 @@ public static class UnitTable
             return counted;
         }
 
+        var zipped = links.LastIndexOf(OperatorKind.Zip);
+        if (zipped > links.IndexOf(OperatorKind.Zip))
+        {
+            return zipped;
+        }
+
         if (added >= 0 && range >= 0)
         {
             return Math.Max(added, range);

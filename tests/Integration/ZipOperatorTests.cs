@@ -53,6 +53,21 @@ public sealed class ZipOperatorTests
     }
 
     [Fact]
+    public void ASecondZipInOneChainStaysSystemLinqs()
+    {
+        const string source = """
+            using System;
+            using System.Linq;
+
+            int[] a = { 1, 2, 3 };
+            int[] b = { 4, 5 };
+            Console.WriteLine(a.Zip(b).Zip(a).Count());
+            """;
+
+        Parity.Untouched(source);
+    }
+
+    [Fact]
     public void TheLinkFailsWhereSystemLinqFails()
     {
         string[] chains =

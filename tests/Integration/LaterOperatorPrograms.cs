@@ -32,7 +32,8 @@ internal static class LaterOperatorPrograms
             public static string Text(object? value) => value switch
             {
                 null => "null",
-                List<int> list => "L" + list.Capacity + "[" + string.Join(",", list) + "]",
+                System.Collections.IList list when value.GetType().GetProperty("Capacity") is { } capacity =>
+                    "L" + capacity.GetValue(value) + "[" + string.Join(",", list.Cast<object>()) + "]",
                 string text => text,
                 System.Collections.IEnumerable all => "[" + string.Join(",", all.Cast<object>().Select(Text)) + "]",
                 _ => value.ToString() ?? "",

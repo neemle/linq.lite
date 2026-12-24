@@ -56,7 +56,7 @@ public sealed class SelectManyOperatorTests
             "((int[])null!).SelectMany(x => Lazy(x)).Sum()",
             "a.SelectMany((Func<int, IEnumerable<int>>)null!).Sum()",
             "a.SelectMany(x => (int[])null!).Sum()",
-            "a.SelectMany(x => Lazy(x)).Select(x => boom(x % 7)).Count(q)",
+            "a.SelectMany(x => Lazy(x)).Select(x => boom(x % 7) ? x : 0).Count(q)",
         ];
 
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
