@@ -13,7 +13,7 @@ public sealed class OracleSharingTests
         // because it and a part compilation at the same time exhaust the memory of a CI runner.
         lock (OracleParts.Gate)
         {
-            var run = Harness.Report(source);
+            var run = Harness.ReportDiscardingOutput(source);
 
             Assert.Empty(run.Result.Diagnostics);
             Assert.Null(run.Result.Failure);

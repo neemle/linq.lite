@@ -43,7 +43,7 @@ internal static class CountOutcomes
         var slot = 0;
         foreach (var op in chain.Operators)
         {
-            current = op == OperatorKind.Select ? current.Select(value => value)
+            current = op == OperatorKind.Select ? current.Select(_ => 0)
                 : op == OperatorKind.Where ? current.Where(_ => true)
                 : op == OperatorKind.Skip ? current.Skip(counts[slot++])
                 : current.Take(counts[slot++]);

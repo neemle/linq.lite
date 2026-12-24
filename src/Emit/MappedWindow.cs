@@ -10,7 +10,6 @@ internal static class MappedWindow
 {
     private const string Counted = "count";
     private const string Position = "position";
-    private const string Span = "span";
 
     public static IEnumerable<CsStatement> Count(ChainShape shape)
     {
@@ -36,8 +35,11 @@ internal static class MappedWindow
         var empty = EmptyArray.Result(shape, shape.TerminalIndex - 1);
         yield return Cs.If(Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)), Cs.Body(Cs.Return(empty)));
         yield return Cs.Local(Cs.Array(element, 1), shape.Accumulator, NodeFactory.NewArray(element, count));
-        yield return Cs.Local(ListBuilderNames.SpanOf(element), Span, array);
-        yield return Filling(shape);
+        foreach (var statement in SpanFill.Window(shape, array))
+        {
+            yield return statement;
+        }
+
         yield return Cs.Return(array);
     }
 
@@ -55,8 +57,7 @@ internal static class MappedWindow
         CsStatement[] filled =
         [
             Cs.Statement(ToListNames.Marshal("SetCount").Call(list, count)),
-            Cs.Var(Span, ToListNames.Marshal("AsSpan").Call(list)),
-            Filling(shape),
+            .. SpanFill.Window(shape, ToListNames.Marshal("AsSpan").Call(list)),
         ];
         yield return Cs.If(Cs.Binary(CsOperator.NotEqual, count, Cs.Literal(0)), Cs.Body(filled));
         yield return Cs.Return(list);
@@ -74,12 +75,6 @@ internal static class MappedWindow
             TerminalTest.Comparison(argument, value, Cs.Id(argument.Name)),
             Cs.Body(Cs.Return(Cs.Literal(true)))));
         yield return Cs.Return(Cs.Literal(false));
-    }
-
-    private static CsStatement Filling(ChainShape shape)
-    {
-        var slot = NodeFactory.Index(Cs.Id(Span), Cs.Id(Position));
-        return Each(shape, false, value => Cs.Statement(Cs.Assign(slot, value)));
     }
 
     private static CsStatement Each(ChainShape shape, bool discardLast, Func<CsExpression, CsStatement?> use)

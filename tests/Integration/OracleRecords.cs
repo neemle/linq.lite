@@ -29,9 +29,8 @@ internal static class OracleRecords
         var lines = new List<string>();
         lock (OracleParts.Gate)
         {
-            foreach (var program in OracleParts.Programs)
+            foreach (var result in OracleParts.Programs.Select(program => Harness.Run(program.Source, GeneratorOff)))
             {
-                var result = Harness.Run(program.Source, GeneratorOff);
                 lines.AddRange(result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
                 parts.Add(result with { Output = string.Empty });
             }

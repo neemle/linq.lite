@@ -63,12 +63,12 @@ internal static class OracleSpaces
         OperatorKind[] windowed = [.. Counted, OperatorKind.Select, OperatorKind.Where];
         return
         [
-            .. windowed.Select(last => (OperatorKind[])[.. skips, last]),
-            .. Counted.Select(last => (OperatorKind[])[.. selects, last]),
-            .. windowed.Select(last => (OperatorKind[])[.. cut, last]),
+            .. windowed.Select(last => Followed(skips, last)),
+            .. Counted.Select(last => Followed(selects, last)),
+            .. windowed.Select(last => Followed(cut, last)),
             .. from prefix in Filtered(length)
                from last in Delegating
-               select (OperatorKind[])[.. prefix, last],
+               select Followed(prefix, last),
             .. SkipTaking(length),
         ];
     }
@@ -84,20 +84,23 @@ internal static class OracleSpaces
         OperatorKind[][] after = length < 4
             ? [filtered]
             : [filtered, [.. wheres[..^3], OperatorKind.Skip, OperatorKind.Where, OperatorKind.Select]];
+        OperatorKind[] lasts = [.. Counted, OperatorKind.Where];
         return
         [
             .. from source in sources
                from count in Counted
-               select (OperatorKind[])[.. source, count],
+               select Followed(source, count),
             .. from part in parts
                from count in Counted
-               from last in (OperatorKind[])[.. Counted, OperatorKind.Where]
-               select (OperatorKind[])[.. part, count, last],
+               from last in lasts
+               select Followed(Followed(part, count), last),
             .. from prefix in after
                from last in Delegating
-               select (OperatorKind[])[.. prefix, last],
+               select Followed(prefix, last),
         ];
     }
+
+    private static OperatorKind[] Followed(OperatorKind[] prefix, OperatorKind last) => [.. prefix, last];
 
     // The states a Where opens over a window: where and where-select over the window and over the window over a
     // select, and where over a where-select. The last two first stand at four links.

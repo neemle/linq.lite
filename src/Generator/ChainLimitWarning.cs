@@ -50,12 +50,10 @@ internal static class ChainLimitWarning
         foreach (var tree in candidates.GroupBy(candidate => candidate.SyntaxTree))
         {
             var model = compilation.GetSemanticModel(tree.Key);
-            foreach (var candidate in tree)
+            foreach (var chain in tree.Select(candidate => Find(model, candidate, cancellationToken))
+                .Where(chain => chain is not null))
             {
-                if (Find(model, candidate, cancellationToken) is { } chain)
-                {
-                    yield return chain;
-                }
+                yield return chain!.Value;
             }
         }
     }

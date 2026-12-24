@@ -44,10 +44,8 @@ public sealed class UnitTableLookupTests
     {
         var start = UnitTable.Start(root);
 
-        foreach (var op in Counting)
+        foreach (var window in Counting.Select(op => start.Next(op)!))
         {
-            var window = start.Next(op)!;
-
             Assert.Equal((UnitKind.IListSkipTake, start), (window.Kind, window.Source));
             Assert.All(Counting, next => Assert.Same(window, window.Next(next)));
         }

@@ -14,7 +14,7 @@ public sealed class PackageRecordExitAttackTests
         try
         {
             var package = CreatePackage(dir, "Ghost 1.0\nProject: ghost\nLicence: \n");
-            var error = new StringWriter();
+            using var error = new StringWriter();
 
             var exit = Commands.Run(["package-record", package], error);
 
@@ -30,7 +30,7 @@ public sealed class PackageRecordExitAttackTests
 
     private static string CreatePackage(string dir, string notice)
     {
-        var path = Path.Combine(dir, "test.nupkg");
+        var path = Path.Join(dir, "test.nupkg");
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
         Write(zip, "test.nuspec", """
             <package><metadata>

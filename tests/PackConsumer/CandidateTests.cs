@@ -1,3 +1,4 @@
+using LinqLite.Integration.Tests;
 using Xunit;
 
 namespace LinqLite.PackConsumer.Tests;
@@ -36,6 +37,16 @@ public sealed class CandidateTests(Candidate candidate)
         {
             Directory.Delete(Path.GetDirectoryName(copy)!, recursive: true);
         }
+    }
+
+    [Fact]
+    public void ACandidateOutsideTheRepositoryAndTheTemporaryFolderIsRefused()
+    {
+        var outside = Path.Join(Path.GetPathRoot(RepoRoot.Find()), "linqlite-elsewhere", "candidate.nupkg");
+
+        var failure = Assert.Throws<InvalidOperationException>(() => new Candidate(outside));
+
+        Assert.Contains(Candidate.Variable, failure.Message, StringComparison.Ordinal);
     }
 
     private string Copy(string recorded)
