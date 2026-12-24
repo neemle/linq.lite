@@ -41,6 +41,8 @@ public sealed class ChunkOperatorTests
 
     [Theory]
     [InlineData("a.Zip(a).Chunk(2).Count()")]
+    [InlineData("a.Zip(a, (x, y) => x).Chunk(2).Count()")]
+    [InlineData("a.Zip(a, a).Chunk(2).Count()")]
     [InlineData("a.Chunk(2).Skip(1).Count()")]
     [InlineData("a.Chunk(2).Append(a).Count()")]
     [InlineData("a.Chunk(2).SelectMany(c => c).ToArray()")]
@@ -55,6 +57,31 @@ public sealed class ChunkOperatorTests
             """;
 
         Parity.Untouched(source);
+    }
+
+    [Fact]
+    public void TheLinkBesideASecondSequenceAnswersAsSystemLinqDoes()
+    {
+        string[] chains =
+        [
+            "a.Chunk(2).Union(new[] { b }).Count()",
+            "a.Where(p).Chunk(2).Union(new[] { b }).ToList()",
+            "a.Chunk(2).Except(new[] { b }).Count()",
+            "a.Chunk(2).DistinctBy(x => x.Length).Count()",
+            "a.Where(p).Chunk(2).Zip(b).ToList()",
+            "a.Chunk(2).Zip(b, (x, y) => x[0] + y).Sum()",
+            "a.Chunk(2).Join(b, x => x.Length, y => y, (x, y) => x[0] * 10 + y).ToList()",
+            "a.Chunk(2).GroupJoin(b, x => x.Length, y => y, (x, ys) => x[0]).Sum()",
+            "a.Chunk(2).SelectMany(x => x, (x, y) => y).Sum()",
+            "a.Join(b, f, f, (x, y) => x).Chunk(2).Count()",
+            "a.LeftJoin(b, f, f, (x, y) => x).Chunk(2).ToList()",
+            "a.SelectMany(x => b, (x, y) => y).Chunk(3).ToList()",
+            "a.Except(b).Chunk(2).ToArray()",
+            "a.DistinctBy(f).Chunk(2).ToList()",
+        ];
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals + "int[] b = { 2, 3 };\n"), "Chunk");
     }
 
     [Fact]
