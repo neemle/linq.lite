@@ -16,22 +16,23 @@ internal static class DeadSkip
 
     public static IEnumerable<CsStatement> Choosing(
         ChainShape shape,
-        IEnumerable<CsStatement> folded,
-        IEnumerable<CsStatement> answered,
-        Func<ChainShape, IEnumerable<CsStatement>> looped)
+        Func<ChainShape, IEnumerable<CsStatement>> answered)
     {
         if (!shape.MayDropEverySkip)
         {
-            return folded.Concat(answered);
+            return answered(shape);
         }
 
-        var bare = shape.Unpartitioned();
+        var bare = shape.Without(shape.Groups.SelectMany(group => group.Links));
         var none = Cs.Binary(CsOperator.Equal, Cs.Id(SkipTakeBounds.Lower), Cs.Literal(0));
         var held = Cs.Id(Root);
-        return folded.Append(Cs.If(
-            none,
-            Cs.Body([Items(bare, held), .. looped(bare)]),
-            Cs.Block([Items(shape, held), .. answered])));
+        return
+        [
+            Cs.If(
+                none,
+                Cs.Body([Items(bare, held), .. answered(bare)]),
+                Cs.Block([Items(shape, held), .. answered(shape)])),
+        ];
     }
 
     private static CsStatement Items(ChainShape shape, CsExpression source) =>

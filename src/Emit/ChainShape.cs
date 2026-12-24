@@ -17,7 +17,8 @@ internal sealed class ChainShape
     public ChainShape(ChainPlan plan)
     {
         Plan = plan;
-        State = UnitTable.Fold(plan.Root, plan.Stages.Select(stage => stage.Operator), plan.Terminal.Kind).State;
+        Groups = PartitionGroup.Of(plan);
+        State = Folded(plan.Stages.Select(stage => stage.Operator));
     }
 
     public ChainPlan Plan { get; }
@@ -34,25 +35,35 @@ internal sealed class ChainShape
 
     public bool WalksWindow => State?.Window is not null;
 
-    public bool SelectsBeforeCounting => HasCounts && !Counted(0);
-
-    public bool WalksSkipTake => State?.SkipTake is not null;
-
     public bool IsSkipTake => State?.Kind == UnitKind.IEnumerableSkipTake;
 
-    public int Partition => WalksSkipTake ? Array.FindIndex([.. Plan.Stages], IsCount) : -1;
+    internal IReadOnlyList<PartitionGroup> Groups { get; private set; }
+
+    internal PartitionGroup? WindowGroup => Groups.FirstOrDefault(group => group.Window);
+
+    internal IEnumerable<PartitionGroup> SkipTakeGroups => Groups.Where(group => !group.Window);
 
     public bool MayDropEverySkip => Plan.Stages.All(stage => stage.Operator != OperatorKind.Take)
         && Array.FindIndex([.. Plan.Stages], IsCount) is var first and >= 0
         && EdgeAt(first) is { SplitsAnswers: true };
 
-    public ChainShape Unpartitioned()
+    public ChainShape Without(IEnumerable<int> stages)
     {
         var copy = (ChainShape)MemberwiseClone();
-        var kept = Plan.Stages.Where(stage => !IsCount(stage)).Select(stage => stage.Operator);
-        copy.State = UnitTable.Fold(Plan.Root, kept, Plan.Terminal.Kind).State;
+        copy.Groups =
+        [
+            .. Groups.Select(group => group with { Links = [.. group.Links.Except(stages)] })
+                .Where(group => group.Links.Count > 0),
+        ];
+        copy.State = copy.Folded(Enumerable.Range(0, Plan.Stages.Length)
+            .Where(stage => !Counted(stage) || copy.Groups.Any(group => group.Links.Contains(stage)))
+            .Select(stage => Plan.Stages[stage].Operator));
         return copy;
     }
+
+    public ChainShape Source() => Without(Groups[^1].Links);
+
+    internal PartitionGroup GroupOf(int stage) => Groups.First(group => group.Links.Contains(stage));
 
     public bool HasCounts => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Count);
 
@@ -225,6 +236,9 @@ internal sealed class ChainShape
     private UnitEdge? EdgeAt(int stage) => Plan.Stages.Take(stage)
         .Aggregate(UnitTable.Start(Plan.Root), (state, link) => state.Next(link.Operator)!)
         .Edge(Plan.Stages[stage].Operator);
+
+    private UnitState? Folded(IEnumerable<OperatorKind> operators) =>
+        UnitTable.Fold(Plan.Root, operators, Plan.Terminal.Kind).State;
 
     private FormSignature TerminalSignature => FormSignatures.Of(TerminalForms.Argument(Plan.Terminal.Kind));
 

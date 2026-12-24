@@ -22,19 +22,19 @@ internal static class WindowBounds
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        if (!shape.HasCounts || shape.WalksSkipTake)
+        if (shape.WindowGroup is not { } group)
         {
             yield break;
         }
 
         var type = Cs.Document(Emitter.Version).Class(ClassName).Modifier("file").Static();
         var measured = Measured(shape);
-        if (shape.Plan.Stages.Any(stage => stage.Operator == OperatorKind.Skip))
+        if (group.Links.Any(link => shape.Plan.Stages[link].Operator == OperatorKind.Skip))
         {
             type = Skip(type, measured);
         }
 
-        if (shape.Plan.Stages.Any(stage => stage.Operator == OperatorKind.Take))
+        if (group.Links.Any(link => shape.Plan.Stages[link].Operator == OperatorKind.Take))
         {
             type = Take(type, measured);
         }
@@ -43,11 +43,11 @@ internal static class WindowBounds
     }
 
     public static bool Measured(ChainShape shape) =>
-        shape.Plan.Root == RootKind.Array && shape.SelectsBeforeCounting;
+        shape.Plan.Root == RootKind.Array && shape.WindowGroup is not null && !shape.Counted(0);
 
     public static IEnumerable<CsStatement> Fold(
         ChainShape shape,
-        int stages,
+        IEnumerable<int> links,
         Func<int, CsExpression> held,
         CsExpression length)
     {
@@ -58,9 +58,9 @@ internal static class WindowBounds
             yield return Cs.Var(Bare, Cs.Literal(true));
         }
 
-        foreach (var stage in Enumerable.Range(0, stages).Where(shape.Counted))
+        foreach (var link in links)
         {
-            yield return Cs.Statement(Narrow(shape, stage, held(stage), length));
+            yield return Cs.Statement(Narrow(shape, link, held(link), length));
         }
     }
 
@@ -94,18 +94,19 @@ internal static class WindowBounds
             .Member(owner.Field(prior));
         var source = CarrierRelease.Holder(owner, chain, 1, "level").Member(ChainShape.SourceFieldName);
         var length = NodeFactory.NullForgiving(source).Member("Length");
-        var skipTake = shape.WalksSkipTake;
-        var folded = skipTake
-            ? SkipTakeBounds.Fold(shape, stage, Held)
-            : Fold(shape, stage, Held, length);
+        var group = shape.GroupOf(stage);
+        var earlier = group.Links.Where(link => link < stage);
+        var folded = group.Window
+            ? Fold(shape, earlier, Held, length)
+            : SkipTakeBounds.Fold(shape, group, earlier, Held);
         foreach (var statement in folded)
         {
             yield return statement;
         }
 
-        var held = skipTake
-            ? SkipTakeBounds.Kept(shape, stage, argument)
-            : Narrow(shape, stage, Cs.Id(argument), length);
+        var held = group.Window
+            ? Narrow(shape, stage, Cs.Id(argument), length)
+            : SkipTakeBounds.Kept(shape, group, stage, argument);
         yield return Cs.If(Cs.Unary(CsOperator.Not, held), Cs.Body(released));
     }
 

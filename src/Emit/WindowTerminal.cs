@@ -38,15 +38,8 @@ internal static class WindowTerminal
 
     public static IEnumerable<CsStatement> Statements(
         ChainShape shape,
-        Func<ChainShape, IEnumerable<CsStatement>> looped)
-    {
-        var folded = WindowBounds.Fold(
-            shape, shape.Stages, stage => Cs.Id(shape.Local(stage)), Cs.Id(ChainShape.ItemsName).Member("Length"));
-        var windowed = shape.IsWindow && Answers.TryGetValue(shape.Emission!.Value, out var answer)
-            ? answer(shape)
-            : looped(shape);
-        return DeadSkip.Choosing(shape, folded, windowed, looped);
-    }
+        Func<ChainShape, IEnumerable<CsStatement>> looped) =>
+        Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape) : looped(shape);
 
     public static CsStatement[] Mapped(
         ChainShape shape,
