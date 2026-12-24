@@ -45,6 +45,9 @@ internal static class Branches
         { TerminalEmission.MappedWindowToList, _ => "filled from the window" },
         { TerminalEmission.MappedWindowToArray, _ => "filled from the window" },
         { TerminalEmission.MappedWindowContains, _ => "searched through the selectors" },
+        { TerminalEmission.WrappedCount, _ => "count of the root and the item" },
+        { TerminalEmission.WrappedSum, _ => "sum of the segments" },
+        { TerminalEmission.WrappedToList, _ => "copied root and item" },
     };
 
     public static string Terminal(

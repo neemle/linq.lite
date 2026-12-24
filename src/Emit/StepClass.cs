@@ -71,7 +71,7 @@ internal static class StepClass
             yield return statement;
         }
 
-        if (!shape.Counted(stage))
+        if (shape.IsDelegate(stage))
         {
             yield return NullCheck(up, argument);
         }

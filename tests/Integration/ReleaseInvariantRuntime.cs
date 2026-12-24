@@ -148,7 +148,8 @@ internal static class ReleaseInvariantRuntime
                 Attempt(name, ops, toList, go, "overflow", last < 0 ? R.Max : R.Normal, Modes(ops, last, K.Max));
             }
 
-            static bool Counted(char op) => op is 'K' or 'T';
+            // A count and an item are int arguments, not delegates.
+            static bool Counted(char op) => op is 'K' or 'T' or 'A' or 'P';
 
             // A count that throws leaves the carrier with the abandoned chain: a normal call fills the slot again.
             static void Refill(string ops, int link, K mode, Func<R, Delegate?[], string> go)

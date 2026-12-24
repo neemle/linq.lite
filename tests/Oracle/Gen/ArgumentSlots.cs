@@ -16,6 +16,8 @@ internal static class ArgumentSlots
 
     public static bool Holds(OperatorKind op) => Slotted.ContainsKey(op);
 
+    public static bool Counts(OperatorKind op) => Slotted.TryGetValue(op, out var slot) && slot.Kind == SlotKind.Count;
+
     public static IReadOnlyList<ArgumentSlot> Of(Shape shape) =>
     [
         .. shape.Operators

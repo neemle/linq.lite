@@ -27,6 +27,8 @@ public sealed class OracleBreadthTests
 
     private static readonly string[] Counted = ["Skip", "Take"];
 
+    private static readonly string[] Wrapping = ["Append", "Prepend"];
+
     private static IEnumerable<string> Sequences(int length, string[] operators)
     {
         IEnumerable<string> sequences = [string.Empty];
@@ -54,8 +56,10 @@ public sealed class OracleBreadthTests
     private static IEnumerable<string> Called(IEnumerable<string> sequences) =>
         sequences.SelectMany(sequence => Terminals.Select(terminal => sequence + "." + Method(terminal)));
 
-    private static bool HasCountBeforeWhere(string chain) =>
-        chain.Split('.').TakeWhile(link => link != "Where").Any(Counted.Contains);
+    // A count and a wrapper have no Where edge yet.
+    private static bool HasCountOrWrapperBeforeWhere(string chain) => chain.Split('.')
+        .TakeWhile(link => link != "Where")
+        .Any(link => Counted.Contains(link) || Wrapping.Contains(link));
 
     private static readonly string[] HeldByTheTable =
     [
@@ -103,7 +107,7 @@ public sealed class OracleBreadthTests
         var shapes = ShapesOf("Length3").ToList();
 
         var held = HeldByTheTable.Where(chain => chain.Split('.').Length == 4).ToList();
-        var chains = Chains(3, [.. Delegating, .. Counted]).ToList();
+        var chains = Chains(3, [.. Delegating, .. Counted, .. Wrapping]).ToList();
         Assert.Equal(chains.Count - held.Count, shapes.Count);
         Assert.All(held, chain => Assert.DoesNotContain(chain, shapes));
         Assert.All(chains.Where(chain => !held.Contains(chain)), chain => Assert.Contains(chain, shapes));
@@ -128,7 +132,7 @@ public sealed class OracleBreadthTests
         Assert.All(Chains(3).Concat(Chains(4)).Concat(Chains(5)), chain => Assert.DoesNotContain(chain, refused));
         Assert.All(
             Program.Refusals.Select(line => line.Split(' ')).Where(parts => parts[2] == "Where"),
-            parts => Assert.True(HasCountBeforeWhere(parts[1]), parts[1]));
+            parts => Assert.True(HasCountOrWrapperBeforeWhere(parts[1]), parts[1]));
         Assert.All(Called(Mixed("Where")), chain => Assert.Contains(chain, refused));
         Assert.All(Called(Mixed("Select")), chain => Assert.DoesNotContain(chain, refused));
     }
@@ -176,7 +180,7 @@ public sealed class OracleBreadthTests
         Assert.All(
             required.Where(branch => branch.StartsWith("refused chain ", StringComparison.Ordinal)
                 && branch.EndsWith("at link Where", StringComparison.Ordinal)),
-            branch => Assert.True(HasCountBeforeWhere(branch.Split(' ')[2]), branch));
+            branch => Assert.True(HasCountOrWrapperBeforeWhere(branch.Split(' ')[2]), branch));
         Assert.Contains("refused chain Sum of the Array root: LinkOutsideUnitTable at link Sum", required);
         Assert.Contains("null argument of Select at link 3 of a chain over the List root", required);
     }

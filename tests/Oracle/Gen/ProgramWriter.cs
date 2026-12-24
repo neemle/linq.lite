@@ -23,9 +23,11 @@ internal static class ProgramWriter
         return text.ToString();
     }
 
-    // A structural state is named Kind[Source], which is no identifier.
+    // A structural state is named Kind(name=value)[Source], which is no identifier.
     private static string ClassName(string group) =>
         group.Replace("[", "Over", StringComparison.Ordinal).Replace("]", string.Empty, StringComparison.Ordinal)
+            .Replace("(", "With", StringComparison.Ordinal).Replace("=", "Is", StringComparison.Ordinal)
+            .Replace(",", "And", StringComparison.Ordinal).Replace(")", string.Empty, StringComparison.Ordinal)
         + "Chains";
 
     private static string EntryClass(IEnumerable<string> classes)

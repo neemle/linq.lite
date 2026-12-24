@@ -218,7 +218,7 @@ public sealed class UnitFoldTests
         Assert.Equal(own.Select(Row).Order(), reached.Select(Row).Distinct().Order());
     }
 
-    private static (UnitKind, UnitKind?) Row(UnitState state) => (state.Kind, state.Source?.Kind);
+    private static string Row(UnitState state) => state.Row;
 
     [Fact]
     public void EachTerminalHasItsOwnEmission()

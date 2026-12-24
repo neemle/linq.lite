@@ -10,7 +10,8 @@ internal static class EmptyArray
 {
     private const string Source = "source";
 
-    public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array;
+    // A wrapper over an empty array still holds its item.
+    public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array && !shape.Wraps;
 
     public static bool Applies(ChainShape shape) => OverArray(shape) || shape.HasCounts;
 
@@ -31,7 +32,7 @@ internal static class EmptyArray
 
     public static IEnumerable<CsStatement> PassedOn(ChainShape shape, int stage, string argument)
     {
-        if (!shape.Counted(stage))
+        if (shape.IsDelegate(stage))
         {
             yield return Rejected(argument);
         }

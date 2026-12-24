@@ -47,7 +47,7 @@ internal static class PlanBuilder
             return refusal!;
         }
 
-        return TableRefusal(walk, root.Kind, stages, terminal.Kind)
+        return TableRefusal(walk, root.Kind, types, stages, terminal.Kind)
             ?? Planned(model, walk, root, types, stages.ToImmutable(), terminal, cancellationToken);
     }
 
@@ -176,6 +176,7 @@ internal static class PlanBuilder
     private static PlanAttempt? TableRefusal(
         ChainWalk walk,
         RootKind root,
+        List<ITypeSymbol> types,
         IReadOnlyList<Stage> stages,
         TerminalKind terminal)
     {
@@ -185,9 +186,21 @@ internal static class PlanBuilder
         }
 
         var fold = UnitTable.Fold(root, stages.Select(stage => stage.Operator), terminal);
+        if (OpenItem(types, stages) is { } item && (fold.Accepted || item < fold.FailingLink))
+        {
+            return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, FailingLink(walk, item));
+        }
+
         return fold.Accepted
             ? null
             : PlanAttempt.Refuse(fold.Refusal!.Value, FailingLink(walk, fold.FailingLink));
+    }
+
+    // At a generic call site an item link has no edge, whatever follows it.
+    private static int? OpenItem(List<ITypeSymbol> types, IReadOnlyList<Stage> stages)
+    {
+        var item = stages.ToList().FindIndex(stage => stage.ArgumentKind == ArgumentKind.Item);
+        return item >= 0 && TypeParameterReader.Read(types) is { IsEmpty: false } ? item : null;
     }
 
     private static PlanAttempt OutsideTree(

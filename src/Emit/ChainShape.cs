@@ -54,6 +54,14 @@ internal sealed class ChainShape
     // A count stage holds an int in the carrier: it has no delegate and is no stage of the loop.
     public bool Counted(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Count;
 
+    // Only a delegate stage is null-checked and runs in the loop; an item stage holds an element.
+    public bool IsDelegate(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Delegate;
+
+    // An Append or a Prepend: the sequence is more than the root.
+    public bool Wraps => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Item);
+
+    public bool LeavesForeignLists => Wraps && Plan.Root == RootKind.List;
+
     public bool MayCollapse(int stage) => UnitTable.Start(Plan.Root) is var root
         && Plan.Stages.Take(stage).Aggregate(root, (state, link) => state.Next(link.Operator)!)
             .Edge(Plan.Stages[stage].Operator) is { MayCollapse: true };
@@ -62,8 +70,10 @@ internal sealed class ChainShape
 
     public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 
+    // The answers that read no delegate and no item.
     public IEnumerable<int> LoadedStages =>
-        Enumerable.Range(0, Stages).Where(stage => !CheapLength || Counted(stage));
+        Enumerable.Range(0, Stages).Where(stage => Counted(stage)
+            || !(CheapLength || Emission == TerminalEmission.WrappedCount));
 
     public string ClassName { get; init; } = CarrierName;
 
@@ -203,6 +213,7 @@ internal sealed class ChainShape
         + Plan.Terminal.Kind.ToString()[1..];
 
     public string ArgumentName(int stage) => Counted(stage) ? "count"
+        : !IsDelegate(stage) ? "element"
         : OperatorTraits.Filters(Plan.Stages[stage].Operator) ? "predicate"
         : "selector";
 

@@ -40,6 +40,8 @@ public static class UnitTable
 
     private static readonly EnumerableWhereRule Enumerable = new();
 
+    private static readonly AppendPrepend1Rule Wrapper = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -57,6 +59,9 @@ public static class UnitTable
 
     internal static UnitState WhereSelectOver(UnitState source) =>
         Interner.Intern(UnitKind.IEnumerableWhereSelect, Enumerable, source);
+
+    internal static UnitState WrapperOver(UnitState root, bool appending) => Interner.Intern(
+        UnitKind.AppendPrepend1, Wrapper, root, new UnitParameter("appending", appending ? 1 : 0));
 
     public static UnitState Start(RootKind root) => root switch
     {

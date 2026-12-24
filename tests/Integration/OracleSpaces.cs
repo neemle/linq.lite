@@ -7,11 +7,13 @@ internal static class OracleSpaces
 {
     private static readonly TerminalKind[] OverInt = [TerminalKind.Sum, TerminalKind.Min, TerminalKind.Max];
 
-    // Written out, not read from the unit table. Append, Prepend and Concat have no edge, so no family is over them;
-    // Skip and Take are in the sequences up to three links, and longer ones are over the two that take a delegate.
+    // Written out, not read from the unit table. Concat has no edge, so no family is over it; Skip, Take, Append and
+    // Prepend are in the sequences up to three links, and longer ones are over the two that take a delegate.
     private static readonly OperatorKind[] Delegating = [OperatorKind.Where, OperatorKind.Select];
 
     private static readonly OperatorKind[] Counted = [OperatorKind.Skip, OperatorKind.Take];
+
+    private static readonly OperatorKind[] Wrapping = [OperatorKind.Append, OperatorKind.Prepend];
 
     public static IReadOnlySet<OperatorKind> Filtering { get; } =
         new HashSet<OperatorKind> { OperatorKind.Where };
@@ -22,7 +24,7 @@ internal static class OracleSpaces
     public static IReadOnlyList<string> Length(int length, IReadOnlyList<Shape> table)
     {
         var held = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
-        OperatorKind[] operators = length <= 3 ? [.. Delegating, .. Counted] : Delegating;
+        OperatorKind[] operators = length <= 3 ? [.. Delegating, .. Counted, .. Wrapping] : Delegating;
         IEnumerable<string> sequences = [string.Empty];
         for (var position = 0; position < length; position++)
         {

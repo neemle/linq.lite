@@ -122,7 +122,9 @@ public sealed class OracleOutcomeTests
     private static bool MayFindNone(Row row) =>
         row.Terminal != "First" && MayFindNothing.Contains(row.Terminal);
 
-    private static bool MayFindTwo(Row row) => Singles.Contains(row.Terminal) && row.Entry is not ("n0" or "n1");
+    // An Append or a Prepend adds an element, so an empty or one-element source can hold two.
+    private static bool MayFindTwo(Row row) => Singles.Contains(row.Terminal)
+        && (row.Entry is not ("n0" or "n1") || row.Id.Contains("pend.", StringComparison.Ordinal));
 
     [Fact]
     public void AThrowRowThrowsWhereTheArmedValueReachesTheFirstLambdaAndNeverInAShapeWithoutThatOperator()

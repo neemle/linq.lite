@@ -49,4 +49,7 @@ public enum TerminalEmission
     MappedWindowToList,
     MappedWindowToArray,
     MappedWindowContains,
+    WrappedCount,
+    WrappedSum,
+    WrappedToList,
 }

@@ -26,7 +26,7 @@ internal static class FusedLoop
         var end = stages.End.Value;
         for (var stage = stages.Start.Value; stage < end; stage++)
         {
-            if (shape.Counted(stage))
+            if (!shape.IsDelegate(stage))
             {
                 continue;
             }

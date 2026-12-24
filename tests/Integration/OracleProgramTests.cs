@@ -10,6 +10,11 @@ public sealed class OracleProgramTests
         int.Parse(program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal))
             .Split(' ')[3], System.Globalization.CultureInfo.InvariantCulture);
 
+    private static string Identifier(string state) =>
+        state.Replace("[", "Over", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal)
+            .Replace("(", "With", StringComparison.Ordinal).Replace("=", "Is", StringComparison.Ordinal)
+            .Replace(")", "", StringComparison.Ordinal);
+
     private static string[] Records(string output) =>
         output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 
@@ -58,8 +63,7 @@ public sealed class OracleProgramTests
 
         Assert.Contains(UnitTable.States, state => state.Kind == UnitKind.ListWhereSelect);
         Assert.All(TableStates.All, state => Assert.Contains("internal static class "
-            + state.Name.Replace("[", "Over", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal)
-            + "Chains\n", source, StringComparison.Ordinal));
+            + Identifier(state.Name) + "Chains\n", source, StringComparison.Ordinal));
         Assert.Contains("List<int> source = new List<int> { 3, -2, 7, 0, 5 };", source, StringComparison.Ordinal);
         Assert.Contains("List<int> source = Trace.NullList()!;", source, StringComparison.Ordinal);
         Assert.Contains("int[] source = Trace.NullArray()!;", source, StringComparison.Ordinal);

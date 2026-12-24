@@ -19,6 +19,11 @@ internal static class PlanSupport
             return fold;
         }
 
+        if (GenericItemLink(plan) is { } item)
+        {
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, item);
+        }
+
         var text = UnderstoodFailingLink(plan);
         if (text is not null)
         {
@@ -31,6 +36,13 @@ internal static class PlanSupport
         }
 
         return fold;
+    }
+
+    // An item of an open type has no unit yet.
+    private static int? GenericItemLink(ChainPlan plan)
+    {
+        var item = plan.Stages.ToList().FindIndex(stage => stage.ArgumentKind == ArgumentKind.Item);
+        return plan.TypeParameters.Length > 0 && item >= 0 ? item : null;
     }
 
     private static int? UnderstoodFailingLink(ChainPlan plan)
