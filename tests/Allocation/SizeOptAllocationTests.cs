@@ -56,6 +56,17 @@ public sealed class SizeOptAllocationTests
         ("@.Select(f).Where(p)", "Enumerable.Where(Enumerable.Select(@, f), p)"),
         ("@.Select(f).Select(f)", "Enumerable.Select(Enumerable.Select(@, f), f)"),
         ("@.Select(f).Select(g)", "Enumerable.Select(Enumerable.Select(@, f), g)"),
+        ("@.Skip(2)", "Enumerable.Skip(@, 2)"),
+        ("@.Skip(2).Select(g)", "Enumerable.Select(Enumerable.Skip(@, 2), g)"),
+        ("@.Where(p).Take(22)", "Enumerable.Take(Enumerable.Where(@, p), 22)"),
+    ];
+
+    private static readonly (string Fluent, string Static)[] Wrappers =
+    [
+        ("@.Append(1)", "Enumerable.Append(@, 1)"),
+        ("@.Prepend(1)", "Enumerable.Prepend(@, 1)"),
+        ("@.Concat(array)", "Enumerable.Concat(@, array)"),
+        ("@.Concat(list)", "Enumerable.Concat(@, list)"),
     ];
 
     private static readonly string[] Free = ["Count", "Any", "First", "Last", "ElementAt", "Single"];
@@ -85,8 +96,8 @@ public sealed class SizeOptAllocationTests
 
     private static IEnumerable<string> Rows() =>
         from root in new[] { "array", "list" }
-        from chain in Chains
-        from terminal in Free.Concat(Copied)
+        from chain in Chains.Concat(Wrappers)
+        from terminal in Wrappers.Contains(chain) ? ["Count", "Sum", "ToList"] : Free.Concat(Copied)
         let argument = terminal == "ElementAt" ? "20" : string.Empty
         let fluent = chain.Fluent.Replace("@", root) + "." + terminal + "(" + argument + ")"
         let written = "Enumerable." + terminal + "(" + chain.Static.Replace("@", root)

@@ -8,6 +8,9 @@ internal sealed class SizeOptMode
 {
     private static readonly SizeOptMode Left = new(false, false, null, []);
 
+    // The iterators of Append, Prepend and Concat are the same classes in both libraries, and their links leave alike.
+    private static readonly SizeOptMode Wrapped = new(true, false, null, []);
+
     private SizeOptMode(bool mirrored, bool guarded, ChainShape? terminal, IReadOnlyCollection<int> open)
     {
         Mirrored = mirrored;
@@ -34,7 +37,12 @@ internal sealed class SizeOptMode
 
     public static SizeOptMode Of(ChainShape shape)
     {
-        if (shape.Wraps || new SizeOptGrowth(shape.Plan).Grown() is not { } tree)
+        if (shape.Wraps)
+        {
+            return Wrapped;
+        }
+
+        if (new SizeOptGrowth(shape.Plan).Grown() is not { } tree)
         {
             return Left;
         }

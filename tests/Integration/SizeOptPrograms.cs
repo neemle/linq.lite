@@ -29,6 +29,11 @@ internal static class SizeOptPrograms
 
     private static readonly string[] OfInt = ["Sum()", "Min()", "Max()"];
 
+    // A is an Append, P a Prepend; a Concat takes c an array, e an empty array, l a list, o a List<T> subclass.
+    private static readonly string[] Wrappers = ["A", "P", "c", "e", "l", "o"];
+
+    private static readonly string[] Wrapped = ["Count()", "Sum()", "ToList()"];
+
     private static readonly string[] Whole =
     [
         "Count()", "Any()", "First()", "FirstOrDefault()", "Last()", "LastOrDefault()", "Single()", "SingleOrDefault()",
@@ -91,6 +96,8 @@ internal static class SizeOptPrograms
                                 () => fluent(Listed(source), n, k, t), () => written(Listed(source), n, k, t));
                         }
             }
+
+            public static List<int> Subclass() => new Odd();
 
             private static (int, int, int)[] Numbers(int count) => count == 0
                 ? [(0, 0, 0), (2, 0, 0), (9, 0, 0), (-1, 0, 0)]
@@ -184,6 +191,10 @@ internal static class SizeOptPrograms
         })]);
     }
 
+    // The item of an Append or a Prepend is a noted call, which may change the list before the link reads it.
+    public static string Wrapping() =>
+        Source([.. Wrappers.SelectMany(chain => Wrapped.Select(end => (chain, end)))]);
+
     public static IEnumerable<string> Ends(string chain) =>
         IsNumber(chain, chain.Length) ? Whole.Concat(OfInt) : Whole;
 
@@ -242,6 +253,12 @@ internal static class SizeOptPrograms
             's' => "Select(x => " + seen + " + \"-\")",
             'K' => "Skip(k)",
             'T' => "Take(t)",
+            'A' => "Append(Note.Of(\"A\", 9))",
+            'P' => "Prepend(Note.Of(\"P\", 9))",
+            'c' => "Concat(new[] { 7, 8 })",
+            'e' => "Concat(new int[0])",
+            'l' => "Concat(new List<int> { 7, 8 })",
+            'o' => "Concat(Note.Subclass())",
             _ => throw new ArgumentOutOfRangeException(nameof(letter)),
         };
     }

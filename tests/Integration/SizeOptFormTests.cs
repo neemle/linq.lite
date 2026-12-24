@@ -189,6 +189,18 @@ public sealed class SizeOptFormTests
             "return global::System.Linq.Enumerable." + TerminalForms.Method(terminal), text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("A", RootKind.Array, TerminalKind.Sum)]
+    [InlineData("P", RootKind.List, TerminalKind.Count)]
+    [InlineData("A", RootKind.List, TerminalKind.ToList)]
+    public void AnAppendOrAPrependHasOneBodyAndDoesNotReadTheSwitch(string chain, RootKind root, TerminalKind terminal)
+    {
+        var text = Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render();
+
+        Assert.DoesNotContain("IsSizeOptimized", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
+    }
+
     private static IEnumerable<MethodDeclarationSyntax> Named(string text, string name) =>
         CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot().DescendantNodes()
             .OfType<MethodDeclarationSyntax>().Where(method => method.Identifier.Text == name);

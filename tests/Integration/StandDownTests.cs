@@ -17,8 +17,8 @@ public sealed class StandDownTests
     private static readonly string[] ClosedHeads =
     [
         "a.Where(p)", "list.Select(s)", "a.Where(p).Select(s)", "a.Skip(1)", "list.Take(2)", "a.Where(p).Skip(1)",
-        "list.Skip(1)", "list.Append(4)", "a.Prepend(0)", "a.Where(q)", "list.Select(t)", "a.Where(q).Select(s)",
-        "a.Concat(list)",
+        "list.Skip(1)", "list.Append(4)", "list.Prepend(0)", "a.Prepend(0)", "a.Where(q)", "list.Select(t)",
+        "a.Where(q).Select(s)", "a.Concat(list)",
     ];
 
     private static readonly string[] OpenHeads =
@@ -51,7 +51,8 @@ public sealed class StandDownTests
         {
             var targets = Targets(run, interceptor).ToList();
             interceptors.Add(interceptor);
-            Assert.True(targets.Count > 0 || Rooted(call, model) is IArrayTypeSymbol, call + " keeps every list");
+            Assert.True(targets.Count > 0 || Rooted(call, model) is IArrayTypeSymbol || AddsOne(call),
+                call + " keeps every list");
             var replaced = (IMethodSymbol)model.GetSymbolInfo(call, TestContext.Current.CancellationToken).Symbol!;
             foreach (var target in targets)
             {
@@ -166,6 +167,12 @@ public sealed class StandDownTests
             }
         }
     }
+
+    // The count of an Append or a Prepend asks the list itself, a subclass too, and adds one as System.Linq does.
+    private static bool AddsOne(InvocationExpressionSyntax call) =>
+        call.FirstAncestorOrSelf<StatementSyntax>()!.ToString() is var chain
+        && chain.Contains("pend(", StringComparison.Ordinal)
+        && chain.EndsWith(".Count();", StringComparison.Ordinal);
 
     private static ITypeSymbol? Rooted(InvocationExpressionSyntax call, SemanticModel model)
     {
