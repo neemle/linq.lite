@@ -29,7 +29,7 @@ public sealed class OracleLengthFiveTests
             .Distinct()
             .ToList();
 
-        Assert.Equal(2 * 32 * Enum.GetValues<TerminalKind>().Length, ids.Count);
+        Assert.Equal(2 * 1024 * Enum.GetValues<TerminalKind>().Length, ids.Count);
         Assert.All(ids, id => Assert.Equal(6, id.Split('.').Length - 1));
         Assert.Contains("Array.Where.Where.Where.Where.Where.Count", ids);
         Assert.Contains("List.Select.Select.Select.Select.Select.ToList", ids);

@@ -102,10 +102,16 @@ public sealed class UnitRuntimeClassTests
                 state = edge.Next;
                 reached.Add(state.Kind);
                 Assert.True(
-                    state.ReferenceClass == Class(built),
+                    Named(state, built),
                     Text(link) + "expected " + state.ReferenceClass + ", built " + Class(built));
             }
         }
+
+        // The opaque state has no class of the reference: what an index overload builds is a compiler iterator.
+        private static bool Named(UnitState state, IEnumerable<int> built) =>
+            state.Kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence
+                ? Class(built).StartsWith('<')
+                : state.ReferenceClass == Class(built);
 
         private static string Class(IEnumerable<int> built) => built.GetType().Name.Split('`')[0];
 
@@ -140,6 +146,8 @@ public sealed class UnitRuntimeClassTests
             OperatorKind.Append => source.Append(1),
             OperatorKind.Prepend => source.Prepend(1),
             OperatorKind.Concat => source.Concat([1]),
+            OperatorKind.WhereIndexed => source.Where((x, i) => x > 0),
+            OperatorKind.SelectIndexed => source.Select((x, i) => x + 1),
             _ => throw new ArgumentOutOfRangeException(nameof(op), op, "the probe cannot build this operator"),
         };
     }

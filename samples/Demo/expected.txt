@@ -708,3 +708,18 @@ subclass-list-append-tolist: [3,1,4,1,5,9,2,6,5,3,5,8] count 12
 subclass-list-prepend-count: 12
 subclass-list-prepend-sum: 52
 subclass-list-prepend-tolist: [8,3,1,4,1,5,9,2,6,5,3,5] count 12
+indexed-where-count: 4
+indexed-select-sum: 248
+where-indexed-select-first: 3
+indexed-where-where-last: 5
+indexed-select-where-select-sum: 168
+indexed-select-select-elementat: 12
+indexed-select-contains: 1
+indexed-select-tolist: [3,2,6,4,9,14,8,13,13,12,15] count 11 capacity 16
+indexed-where-toarray: [3,4,5,9] Int32[] length 4
+list-indexed-where-count: 4
+list-indexed-select-sum: 248
+list-indexed-where-where-max: 9
+list-indexed-select-tolist: [3,0,2,-2,1,4,-4,-1,-3,-6,-5] count 11 capacity 16
+hundred-indexed-where-tolist: [0,10,20,30,40,50,60,70,80,90] count 10 capacity 16
+hundred-list-indexed-select-toarray: [0,2,4,6,8] Int32[] length 5

@@ -59,6 +59,12 @@ internal static class WindowAllocationPrograms
 
     public static readonly (string Name, string[] Links)[] Chains =
     [
+        ("indexed-where", ["Where:(x, i) => x > i"]),
+        ("indexed-select", ["Select:(x, i) => x + i"]),
+        ("indexed-select-where", ["Select:(x, i) => x + i", "Where:x => x > 2"]),
+        ("where-indexed-select", ["Where:x => x > 2", "Select:(x, i) => x + i"]),
+        ("indexed-twice", ["Where:(x, i) => x > i", "Select:(x, i) => x + i"]),
+        ("indexed-raising", ["Where:(x, i) => Data.Passes(x + i)"]),
         ("skip", ["Skip:2"]),
         ("take", ["Take:5"]),
         ("page", ["Skip:2", "Take:5"]),

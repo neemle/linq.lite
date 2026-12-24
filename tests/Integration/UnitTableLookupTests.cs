@@ -271,7 +271,11 @@ public sealed class UnitTableLookupTests
     {
         foreach (var state in UnitTable.States)
         {
-            foreach (var next in Held.Select(op => state.Next(op)))
+            var opaque = state.Kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence;
+            OperatorKind[] held = opaque
+                ? [OperatorKind.Where, OperatorKind.WhereIndexed, OperatorKind.SelectIndexed]
+                : [.. Held, OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
+            foreach (var next in held.Select(op => state.Next(op)))
             {
                 Assert.NotNull(next);
                 Assert.Same(UnitTable.States.Single(candidate => candidate.Kind == next.Kind), next);

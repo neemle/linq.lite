@@ -25,6 +25,8 @@ public sealed class OracleBreadthTests
 
     private static readonly string[] Delegating = ["Where", "Select"];
 
+    private static readonly string[] Indexing = ["WhereIndexed", "SelectIndexed"];
+
     private static readonly string[] Counted = ["Skip", "Take"];
 
     private static readonly string[] Wrapping = ["Append", "Prepend"];
@@ -91,6 +93,9 @@ public sealed class OracleBreadthTests
         .. Terminals.Select(terminal => "Where.Skip.Where." + terminal),
         .. Terminals.Select(terminal => "Where.Select.Skip." + terminal),
         .. Terminals.Select(terminal => "Where.Select.Take." + terminal),
+        "Where.Select.WhereIndexed.ToList", "Where.Select.SelectIndexed.ToList", "Select.Where.WhereIndexed.ToList",
+        "Select.Where.SelectIndexed.ToList", "Select.Where.Select.WhereIndexed.ToList",
+        "Select.Where.Select.SelectIndexed.ToList",
     ];
 
     private static IEnumerable<string> ShapesOf(string family) => OracleRowIds.In(Program.Source)
@@ -121,7 +126,7 @@ public sealed class OracleBreadthTests
         var shapes = ShapesOf("Length3").ToList();
 
         var held = HeldByTheTable.Where(chain => chain.Split('.').Length == 4).ToList();
-        var chains = Chains(3, [.. Delegating, .. Counted, .. Wrapping]).ToList();
+        var chains = Chains(3, [.. Delegating, .. Indexing, .. Counted, .. Wrapping]).ToList();
         var table = ChainWalk.TableShapes()
             .Select(shape => string.Join('.', shape.Operators) + "." + shape.Terminal)
             .ToHashSet();
@@ -137,20 +142,32 @@ public sealed class OracleBreadthTests
         var shapes = ShapesOf("Length4").ToList();
 
         var held = HeldByTheTable.Where(chain => chain.Split('.').Length == 5).ToList();
-        Assert.Equal(Chains(4).Count() - held.Count, shapes.Count);
+        var chains = Chains(4, [.. Delegating, .. Indexing]).ToList();
+        Assert.Equal(chains.Count - held.Count, shapes.Count);
         Assert.All(held, chain => Assert.DoesNotContain(chain, shapes));
-        Assert.All(Chains(4).Where(chain => !held.Contains(chain)), chain => Assert.Contains(chain, shapes));
+        Assert.All(chains.Where(chain => !held.Contains(chain)), chain => Assert.Contains(chain, shapes));
     }
+
+    // The report names an index overload as its method, so a refusal line cannot say which form it refused: what
+    // Where and Select alone are refused for is read from the sites of the chains that hold no index form.
+    private static List<Site> RefusedWithoutAnIndex() =>
+    [
+        .. OracleSet.Default.Chains().Select(chain => chain.Shape).DistinctBy(shape => shape.Key)
+            .Where(shape => !shape.Operators.Any(OperatorTraits.Indexed))
+            .SelectMany(shape => shape.Sites)
+            .Where(site => !site.Accepted),
+    ];
 
     [Fact]
     public void NoChainOfWhereAndSelectIsExpectedRefusedAnyMore()
     {
-        var refused = Program.Refusals.Select(line => line.Split(' ')[1]).ToHashSet();
+        var sites = RefusedWithoutAnIndex();
+        var refused = sites.Select(site => site.Text).ToHashSet();
 
         Assert.All(Chains(3).Concat(Chains(4)).Concat(Chains(5)), chain => Assert.DoesNotContain(chain, refused));
         Assert.All(
-            Program.Refusals.Select(line => line.Split(' ')).Where(parts => parts[2] == "Where"),
-            parts => Assert.True(HasCountOrWrapperBeforeWhere(parts[1]), parts[1]));
+            sites.Where(site => site.Link == "Where"),
+            site => Assert.True(HasCountOrWrapperBeforeWhere(site.Text), site.Text));
         Assert.All(Called(Mixed("Where")), chain => Assert.Equal(HasCountAroundWhere(chain), refused.Contains(chain)));
         Assert.All(Called(Mixed("Select")), chain => Assert.DoesNotContain(chain, refused));
     }

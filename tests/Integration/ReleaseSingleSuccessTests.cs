@@ -87,9 +87,13 @@ public sealed class ReleaseSingleSuccessTests
         return text.ToString();
     }
 
-    // The shared Where rejects multiples of five, and each earlier Select adds one to the element.
+    // The shared Where rejects multiples of five and the index Where multiples of seven; each earlier Select adds one
+    // to the element and each earlier index Select two. One element meets every index link with the index 0.
     private static int Survivor(string operators) =>
-        Enumerable.Range(1, ReleaseShapes.LongestChain).First(value => Enumerable.Range(0, operators.Length)
-            .Where(link => operators[link] == 'W')
-            .All(link => (value + operators[..link].Count(o => o == 'S')) % 5 != 0));
+        Enumerable.Range(1, 40).First(value => Enumerable.Range(0, operators.Length)
+            .All(link => Passes(operators[link], value + Added(operators[..link]))));
+
+    private static int Added(string operators) => operators.Sum(o => o == 'S' ? 1 : o == 'Y' ? 2 : 0);
+
+    private static bool Passes(char op, int value) => (op != 'W' || value % 5 != 0) && (op != 'X' || value % 7 != 0);
 }

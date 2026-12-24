@@ -17,7 +17,19 @@ internal static class ReleaseShapes
 
     public static IEnumerable<string> Sequences() =>
         Spelled(Enumerable.Range(1, LongestChain), 'W', 'S').Concat(Windows()).Concat(Selected()).Concat(Filtered())
-            .Concat(SkipTaking());
+            .Concat(SkipTaking()).Concat(Indexed());
+
+    public static bool HoldsAnIndex(string operators) => operators.Contains('X') || operators.Contains('Y');
+
+    // Every sequence of Where (W), Select (S) and their index forms (X, Y) that holds an index form, but for a Select
+    // directly after one, which is refused.
+    private static IEnumerable<string> Indexed() =>
+        from length in Enumerable.Range(1, LongestChain)
+        from number in Enumerable.Range(0, 1 << (2 * length))
+        let chain = string.Concat(Enumerable.Range(0, length).Select(link => "WSXY"[(number >> (2 * link)) & 3]))
+        where HoldsAnIndex(chain) && !chain.Contains("XS", StringComparison.Ordinal)
+            && !chain.Contains("YS", StringComparison.Ordinal)
+        select chain;
 
     // The where after a window: every sequence up to three links that holds a count and a Where after it, then for
     // each further edge of its states the first sequence of four or five links that ends with it.
@@ -65,7 +77,7 @@ internal static class ReleaseShapes
         from overList in new[] { false, true }
         from terminal in Terminals
         from operators in Sequences()
-        where !generic || !OverInt(terminal) || operators.Contains('S')
+        where !generic || (!HoldsAnIndex(operators) && (!OverInt(terminal) || operators.Contains('S')))
         select new ReleaseShape(operators, terminal, overList, generic);
 
     // One Append (A) or Prepend (P) of an int item over a closed root, with the terminals it answers.

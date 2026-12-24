@@ -136,7 +136,7 @@ public sealed class ReleaseInvariantTests
     ];
 
     private static IEnumerable<string> StopperFaults(ReleaseShape shape) =>
-        ["empty", .. Enumerable.Range(0, shape.Links).Where(link => shape.Operators[link] == 'W')
+        ["empty", .. Enumerable.Range(0, shape.Links).Where(link => shape.Operators[link] is 'W' or 'X')
             .Select(link => "Reject@" + link)];
 
     private static string[] AtTerminal(ReleaseShape shape) =>

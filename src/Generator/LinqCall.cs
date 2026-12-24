@@ -66,10 +66,13 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
         return function.TypeArguments.Length switch
         {
             2 => AsElementOperator(method, function),
-            3 when function.TypeArguments[1].SpecialType == SpecialType.System_Int32 => AsIndexOperator(method, function),
+            3 when TakesAnIndex(function) => AsIndexOperator(method, function),
             _ => null,
         };
     }
+
+    private static bool TakesAnIndex(INamedTypeSymbol function) =>
+        function.TypeArguments[1].SpecialType == SpecialType.System_Int32;
 
     private static OperatorKind? AsElementOperator(IMethodSymbol method, INamedTypeSymbol function) =>
         (method.Name, method.TypeArguments.Length) switch
