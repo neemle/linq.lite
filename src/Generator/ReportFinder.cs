@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
@@ -8,7 +9,11 @@ namespace LinqLite.Generator;
 
 internal static class ReportFinder
 {
-    public static IEnumerable<ChainReportEntry> FindAll(Compilation compilation, CancellationToken cancellationToken)
+    // Materialised here: Roslyn guards the call of a step, not the enumeration of a sequence the step returns.
+    public static ImmutableArray<ChainReportEntry> FindAll(Compilation compilation,
+        CancellationToken cancellationToken) => [.. Entries(compilation, cancellationToken)];
+
+    private static IEnumerable<ChainReportEntry> Entries(Compilation compilation, CancellationToken cancellationToken)
     {
         foreach (var tree in compilation.SyntaxTrees)
         {

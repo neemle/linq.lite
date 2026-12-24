@@ -56,7 +56,7 @@ internal sealed class PlanTypes(Compilation compilation, ITypeSymbol root)
         return type switch
         {
             IArrayTypeSymbol array => Rebuilt(array),
-            INamedTypeSymbol { IsTupleType: true } tuple => RebuiltTuple(tuple),
+            INamedTypeSymbol { IsTupleType: true, TupleElements.Length: > 1 } tuple => RebuiltTuple(tuple),
             INamedTypeSymbol { TypeArguments.Length: > 0, IsUnboundGenericType: false } named => Rebuilt(named),
             _ => type,
         };
