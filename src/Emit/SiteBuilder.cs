@@ -142,7 +142,7 @@ internal static class SiteBuilder
     // No carrier is the empty array of a collapsed link or a sequence System.Linq returned, which System.Linq answers.
     private static IEnumerable<CsStatement> Uncarried(ChainShape shape, int stage, string argument) =>
         shape.TakesReturned ? [StandDown.Returned(shape, stage)]
-        : shape.LeavesAtTheLink && (stage >= shape.FirstWrapper || !EmptyArray.Applies(shape))
+        : shape.LeavesAtTheLink && (stage >= shape.FirstWrapper || !EmptyArray.OverArray(shape))
             ? [ForeignList.Later(shape, stage)]
         : EmptyArray.PassedOn(shape, stage, argument);
 

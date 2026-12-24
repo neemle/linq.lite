@@ -2,8 +2,8 @@ using System.Text;
 
 namespace LinqLite.Integration.Tests;
 
-// Chains with a lambda and a wrapper, written from letters: W and S lambdas, K and T counts, A and P items, C and L
-// operands, E an empty array operand. Every run prints its lambda calls, so number and order are compared.
+// Chains with a lambda and a wrapper, written from letters: W and S lambdas, K, T and Z counts, A and P items, C and
+// L operands, E an empty array operand. Every run prints its lambda calls, so number and order are compared.
 internal static class WrapperTracePrograms
 {
     private const string Support = """
@@ -46,16 +46,22 @@ internal static class WrapperTracePrograms
 
     public static readonly string[] Collected = ["Count()", "Sum()", "ToList()"];
 
-    public static string Source(IEnumerable<string> chains, IReadOnlyList<string> terminals)
+    // The roots are the variables a chain starts from: a and list are declared here, any other by the caller.
+    public static string Source(
+        IEnumerable<string> chains,
+        IReadOnlyList<string> terminals,
+        IReadOnlyList<string>? roots = null,
+        string declared = "",
+        string types = "")
     {
         var text = new StringBuilder("using System;\nusing System.Collections.Generic;\nusing System.Linq;\n");
         text.Append("using System.Text;\n\n");
         text.Append("int[] b = { 21, 22 };\nvar l = new List<int> { 31, 32, 33 };\nint[] e = { };\n");
         text.Append("foreach (var a in new[] { new int[] { }, new[] { 3 }, new[] { 3, 4, 5, 6, 7 } })\n{\n");
-        text.Append("    var list = new List<int>(a);\n");
+        text.Append("    var list = new List<int>(a);\n").Append(declared);
         foreach (var chain in chains)
         {
-            foreach (var root in new[] { "a", "list" })
+            foreach (var root in roots ?? ["a", "list"])
             {
                 foreach (var terminal in terminals)
                 {
@@ -65,7 +71,7 @@ internal static class WrapperTracePrograms
             }
         }
 
-        return text.Append("}\n").Append(Support).ToString();
+        return text.Append("}\n").Append(Support).Append(types).ToString();
     }
 
     private static string Link(char letter, int link) => letter switch
@@ -74,6 +80,7 @@ internal static class WrapperTracePrograms
         'S' => ".Select(x => T.F(" + link + ", x))",
         'K' => ".Skip(1)",
         'T' => ".Take(2)",
+        'Z' => ".Take(0)",
         'A' => ".Append(" + (100 + link) + ")",
         'P' => ".Prepend(" + (200 + link) + ")",
         'C' => ".Concat(b)",
