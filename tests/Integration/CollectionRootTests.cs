@@ -326,6 +326,57 @@ public sealed class CollectionRootTests
     }
 
     [Fact]
+    public void AGridOfMoreCellsThanAnIntCountsAnswersWhatSystemLinqAnswers()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            var cells = new byte[50000, 50000];
+            T.Write(() => cells.Cast<byte>().First());
+            T.Write(() => cells.Cast<byte>().ElementAt(5));
+            T.Write(() => cells.Cast<byte>().Contains((byte)0));
+            T.Write(() => cells.Cast<byte>().Any(x => x == 0));
+            T.Write(() => cells.Cast<byte>().Where(x => x == 0).First());
+            T.Write(() => cells.Cast<byte>().Where(x => x == 0).Skip(1).First());
+            T.Write(() => cells.Cast<byte>().Select(x => x + 1).First());
+            T.Write(() => cells.Cast<byte>().Single());
+            T.Write(() => cells.OfType<byte>().Any());
+            T.Write(() => cells.Cast<byte>().Count());
+            T.Write(() => cells.Cast<byte>().Any());
+            T.Write(() => cells.Cast<byte>().ToArray().Length);
+            T.Write(() => cells.Cast<byte>().ToList().Count);
+
+            static class T
+            {
+                public static void Write<R>(Func<R> go)
+                {
+                    try { Console.WriteLine(go()); }
+                    catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+                }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Contains("OverflowException", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AGridOfCellsThatAreNotSharedIsAlsoAskedForItsLength()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            var cells = new string[,] { { "a", "b" }, { "c", "d" } };
+            Console.WriteLine(cells.Cast<string>().First());
+            Console.WriteLine(cells.OfType<string>().Where(x => x != "a").Count());
+            """);
+
+        Assert.Contains(result.GeneratedSources, text => text.Contains(".LongLength > ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TheCastBeforeAChainIsNoReportEntryOfItsOwn()
     {
         var chains = ReportReader.Chains(Harness.Report("""

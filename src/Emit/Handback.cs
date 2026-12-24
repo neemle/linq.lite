@@ -51,10 +51,11 @@ internal static class Handback
         Func<int, CsExpression> holder,
         IEnumerable<CsStatement> released)
     {
-        if (shape.Plan.Opening is { Shared: true } opening)
+        if (shape.Plan.Opening is { } opening)
         {
-            yield return OfAnotherType(
+            yield return Unwalked(
                 shape,
+                opening,
                 [
                     Cs.Var(Prefix, Rebuilt(shape, shape.TerminalIndex, holder, Opened(shape, opening))),
                     .. released,
@@ -82,15 +83,23 @@ internal static class Handback
             ]));
     }
 
-    public static IEnumerable<CsStatement> Bare(ChainShape shape) => shape.Plan.Opening is { Shared: true } opening
-        ? [OfAnotherType(shape, [Cs.Return(StandDown.Called(shape, Opened(shape, opening)))])]
+    public static IEnumerable<CsStatement> Bare(ChainShape shape) => shape.Plan.Opening is { } opening
+        ? [Unwalked(shape, opening, [Cs.Return(StandDown.Called(shape, Opened(shape, opening)))])]
         : [];
 
-    private static CsStatement OfAnotherType(ChainShape shape, CsStatement[] handed)
+    // A grid of more cells than an int counts has no span; a shared one may be viewed as another element type.
+    private static CsStatement Unwalked(ChainShape shape, SourceCall opening, CsStatement[] handed)
     {
-        var type = DeadSkip.Held(shape).Member("GetType").Call();
+        var grid = DeadSkip.Held(shape);
+        var large = Cs.Binary(CsOperator.GreaterThan, grid.Member("LongLength"), Cs.Literal(int.MaxValue));
+        if (!opening.Shared)
+        {
+            return Cs.If(large, Cs.Body(handed));
+        }
+
+        var type = grid.Member("GetType").Call();
         var other = Cs.Binary(CsOperator.NotEqual, type, NodeFactory.TypeOf(shape.Root));
-        return Cs.If(other, Cs.Body(handed));
+        return Cs.If(Cs.Binary(CsOperator.OrElse, other, large), Cs.Body(handed));
     }
 
     private static CsExpression Opened(ChainShape shape, SourceCall opening) =>
