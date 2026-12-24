@@ -203,6 +203,7 @@ public static class Emitter
         .. RangeRingType.Declarations(shape),
         .. ListBuilderType.Declarations(shape),
         .. CarrierScratch.Declarations(shape),
+        .. LookupTableType.Declarations(shape),
     ];
 
     private static Exception Refusal(FoldResult support)
