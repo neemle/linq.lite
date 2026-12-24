@@ -22,44 +22,53 @@ internal static class GridPosition
         TerminalKind.ElementAtOrDefault,
     ];
 
-    public static bool Applies(ChainShape shape) => Positions.Contains(shape.Plan.Terminal.Kind)
+    public static bool Applies(ChainShape shape) => OverCast(shape) && Sliced(shape);
+
+    private static bool OverCast(ChainShape shape) => Positions.Contains(shape.Plan.Terminal.Kind)
         && shape.Upstream is null && !shape.Compact && !shape.Stepped
-        && shape.Plan.Opening is { Method: "Cast" }
-        && shape.RangeLinks.Count == 0
+        && shape.Plan.Opening is { Method: "Cast" };
+
+    private static bool Sliced(ChainShape shape) => shape.RangeLinks.Count == 0
         && shape.Plan.Stages.All(stage =>
             stage.Operator is OperatorKind.Select or OperatorKind.Skip or OperatorKind.Take)
         && (!shape.HasCounts || shape.AsWritten)
         && shape.SkipTakeGroups.Count() <= 1
         && shape.SkipTakeGroups.All(group => shape.Places(group).Count == 1);
 
-    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
+    // The position the terminal reads, and whether the slice and the grid hold it.
+    private static (CsExpression Position, CsExpression Inside) Sought(
+        ChainShape shape,
+        CsExpression length,
+        CsExpression at)
     {
-        var cells = Cs.Id(Cells);
-        var at = Cs.Id(At);
-        var length = cells.Member("Length");
         var group = shape.SkipTakeGroups.SingleOrDefault();
         CsExpression lower = group is null ? Cs.Literal(0L) : Cs.Id(group.Named(SkipTakeBounds.Lower));
         CsExpression upper = group is null ? Cs.Literal(long.MaxValue) : Cs.Id(group.Named(SkipTakeBounds.Upper));
-        var index = shape.Plan.Terminal.Kind is TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault
-            ? Cs.Id(ElementAtTerminal.IndexName(shape))
-            : null;
-        var fromEnd = shape.Plan.Terminal.Kind is TerminalKind.Last or TerminalKind.LastOrDefault;
-        var math = NodeFactory.TypeReference(Cs.Type("global::System.Math"));
-        var position = fromEnd ? math.Member("Min").Call(upper, Arithmetic.Difference(length, Cs.Literal(1L)))
-            : index is null ? lower
-            : Arithmetic.Sum(lower, index);
-        CsExpression inside = fromEnd
-            ? Cs.Binary(CsOperator.GreaterThanOrEqual, at, lower)
-            : Cs.Binary(
-                CsOperator.AndAlso,
-                Cs.Binary(CsOperator.LessThanOrEqual, at, upper),
-                Cs.Binary(CsOperator.LessThan, at, length));
-        if (index is not null)
+        var kind = shape.Plan.Terminal.Kind;
+        if (kind is TerminalKind.Last or TerminalKind.LastOrDefault)
         {
-            var positive = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
-            inside = Cs.Binary(CsOperator.AndAlso, positive, inside);
+            var math = NodeFactory.TypeReference(Cs.Type("global::System.Math"));
+            var last = math.Member("Min").Call(upper, Arithmetic.Difference(length, Cs.Literal(1L)));
+            return (last, Cs.Binary(CsOperator.GreaterThanOrEqual, at, lower));
         }
 
+        var inside = Cs.Binary(
+            CsOperator.AndAlso,
+            Cs.Binary(CsOperator.LessThanOrEqual, at, upper),
+            Cs.Binary(CsOperator.LessThan, at, length));
+        if (kind is not (TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault))
+        {
+            return (lower, inside);
+        }
+
+        var index = Cs.Id(ElementAtTerminal.IndexName(shape));
+        var positive = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
+        return (Arithmetic.Sum(lower, index), Cs.Binary(CsOperator.AndAlso, positive, inside));
+    }
+
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
+    {
+        var (position, inside) = Sought(shape, Cs.Id(Cells).Member("Length"), Cs.Id(At));
         yield return Cs.Var(Cells, GridLoop.Span(shape.Plan.Opening!));
         yield return Cs.Var(At, position);
         yield return Cs.If(inside, Cs.Body([.. Answered(shape, exit)]));

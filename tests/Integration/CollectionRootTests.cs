@@ -434,7 +434,8 @@ public sealed class CollectionRootTests
                     T.Write(() => cells.Cast<object>().ElementAt(n));
                     T.Write(() => cells.Cast<object>().ElementAtOrDefault(n));
                     T.Write(() => cells.Cast<object>().Skip(1).ElementAt(n));
-                    T.Write(() => cells.Cast<object>().Select(x => { Console.Write("s" + x); return x; }).Take(n).Last());
+                    T.Write(() => cells.Cast<object>()
+                        .Select(x => { Console.Write("s" + x); return x; }).Take(n).Last());
                 }
 
                 T.Write(() => cells.Cast<object>().First());
