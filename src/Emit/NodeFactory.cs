@@ -60,7 +60,6 @@ internal static class NodeFactory
     public static CsExpression Unchecked(CsExpression value) =>
         new(ExpressionKind.Unchecked, string.Empty, new Values<CsExpression>([value]));
 
-    // A consumer may check arithmetic, and the reference's (uint) tests take negative values.
     public static CsExpression Unsigned(CsExpression value) => Unchecked(Cast(Cs.Type("uint"), value));
 
     public static CsExpression NullForgiving(CsExpression value) =>
@@ -97,14 +96,12 @@ internal static class NodeFactory
         new(name, new Values<CsNode>(
             [.. imports.Select(import => (CsNode)new CsUsing("global::" + import)), .. types]));
 
-    // The element as `new T[n]` can spell it, with the run-time type unchanged: `new T[]?[n]` does not parse, so the
-    // annotations of the element's own ranks stay on the declared type alone, and `new (` opens a target-typed new.
+    // `new T[]?[n]` does not parse: the element's rank annotations stay on the declared type, not the `new`.
     private static CsType Created(CsType type)
     {
         var ranks = new List<int>();
         while (Unannotated(type) is { Form: TypeForm.Array } array)
         {
-            // One group of ranks renders last to first from here; an annotation ends the group.
             var group = new Stack<int>();
             for (type = array; type is { Form: TypeForm.Array, Element: { } inner }; type = inner)
             {
@@ -127,7 +124,6 @@ internal static class NodeFactory
         _ => type,
     };
 
-    // Seven elements and a rest, as the compiler spells a longer tuple.
     private static CsType ValueTuple(CsType[] elements) => Cs.Generic(
         "global::System.ValueTuple",
         elements.Length <= 7 ? elements : [.. elements[..7], ValueTuple(elements[7..])]);
