@@ -121,7 +121,7 @@ public sealed class ConsumerShapeTests
     private static readonly string Intercepted = "\"ruleId\": \"" + ReportDescriptors.InterceptedId + "\"";
 
     [Fact]
-    public void ElementTypesTheFileCannotNameStayOnSystemLinqAndSuppressedNullabilityStaysSuppressed()
+    public void ElementTypesTheFileCannotNameAreCarriedAndSuppressedNullabilityStaysSuppressed()
     {
         var files = new Dictionary<string, string>
         {
@@ -133,8 +133,8 @@ public sealed class ConsumerShapeTests
 
         var result = OffAndOn.Run(files);
 
-        Assert.Equal(4, OffAndOn.Lines(result, "Refused [TypeNotNameable]"));
-        Assert.Equal(3, OffAndOn.Lines(result, Intercepted));
+        Assert.Equal(0, OffAndOn.Lines(result, "Refused [TypeNotNameable]"));
+        Assert.Equal(7, OffAndOn.Lines(result, Intercepted));
     }
 
     [Fact]

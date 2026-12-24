@@ -38,6 +38,7 @@ internal static class SteppedForm
     public static bool Chosen(bool layered, ChainPlan plan) =>
         TerminalForms.ThrowsFromItsLoop(plan.Terminal.Kind)
         && Walks(plan)
+        && !(AccumulatorTypes.AreClosed(plan) && plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range))
         && Rows.Contains((layered, AccumulatorTypes.AreClosed(plan), plan.Optimized));
 
     private static bool Walks(ChainPlan plan) => !TerminalForms.OverInt(plan.Terminal.Kind)

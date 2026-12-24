@@ -833,3 +833,17 @@ generic-string-select-indexed-where-count: 3
 generic-indexed-select-where-sum: 84
 generic-list-indexed-select-tolist: [3,0,2,-2,1,4,-4,-1,-3,-6,-5] count 11 capacity 16
 generic-select-indexed-select-select-sum: 154
+carried-where-count: 8
+carried-list-where-last: 5
+carried-select-where-count: 8
+carried-where-select-last: 10
+carried-struct-select-where-count: 3
+carried-list-struct-select-select-last: 6
+carried-seed-select-aggregate: 55
+carried-append-tolist-count: 12
+carried-hidden-select-select-sum: 44
+carried-hidden-list-root-count: 8
+carried-obsolete-select-where-count: 8
+carried-hidden-skip-aggregate: 41
+generic-append-count: 12
+generic-list-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,3,1,4,1,5,9,2,6,5,3,5] count 22

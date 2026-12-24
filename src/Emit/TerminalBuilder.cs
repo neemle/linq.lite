@@ -86,10 +86,12 @@ internal static class TerminalBuilder
             ? method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location))
             : method.Generic(ChainShape.SiteTag)
                 .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
-        method = shape.PerSite && !shape.Stepped ? method.Attribute(InterfaceCall.Compiled(shape)) : method;
+        method = shape.PerSite && shape.ThroughInterface && !shape.Stepped
+            ? method.Attribute(InterfaceCall.Compiled(shape))
+            : method;
         var body = Interception(shape, TakesCarrier(shape));
         type = method.Body([.. shape.PerSite ? body.Prepend(StandDown.Terminal(shape)) : body]).End();
-        return shape.PerSite ? type : SizedFill.AddTo(type, shape);
+        return shape.PerSite && !SizedFill.InTheInterceptors(shape) ? type : SizedFill.AddTo(type, shape);
     }
 
     public static TypeBuilder<FileBuilder> AddSiteTo(
