@@ -102,6 +102,11 @@ public sealed class UnitFoldTests
         data.Add(root, [S, K, W, S, S], UnitKind.IEnumerableWhereSelect);
         data.Add(root, [T, W, S, W], UnitKind.IEnumerableWhere);
         data.Add(root, [T, W, S, W, S, W, S], UnitKind.IEnumerableWhereSelect);
+        data.Add(root, [K, X], UnitKind.OpaqueSequence);
+        data.Add(root, [S, T, Y, X], UnitKind.OpaqueSequence);
+        data.Add(root, [K, X, W, S, Y], UnitKind.OpaqueSequence);
+        data.Add(root, [T, Y, S, S], UnitKind.IEnumerableSelect);
+        data.Add(root, [T, Y, S, W], UnitKind.IEnumerableWhere);
     }
 
     private static void AddSkipTakeChains(TheoryData<RootKind, OperatorKind[], UnitKind> data, RootKind root)
@@ -122,6 +127,9 @@ public sealed class UnitFoldTests
         data.Add(root, [W, T, S, K, S, T], UnitKind.IteratorSelect);
         data.Add(root, [W, K, S, W], UnitKind.IEnumerableWhere);
         data.Add(root, [W, K, S, W, T], UnitKind.IEnumerableSkipTake);
+        data.Add(root, [W, K, Y], UnitKind.OpaqueSequence);
+        data.Add(root, [W, K, S, X], UnitKind.OpaqueSequence);
+        data.Add(root, [W, T, X, W, K], UnitKind.IEnumerableSkipTake);
     }
 
     public static TheoryData<RootKind, int> EverySequence()

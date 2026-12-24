@@ -10,15 +10,12 @@ internal static class AccumulatingTerminal
     {
         var accumulator = Cs.Id(shape.Accumulator);
         yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(0));
-        foreach (var segment in Segment.Of(shape.Plan))
+        var body = new List<CsStatement>();
+        var current = Cs.Id(FusedLoop.Stages(shape, Counts(shape), body));
+        body.Add(Added(shape, Counts(shape) ? Cs.Literal(1) : current));
+        foreach (var statement in FusedLoop.Over(shape, body, link => Whole(shape, link)))
         {
-            var part = segment.Link is not { } link ? Walked(shape)
-                : shape.IsSequence(link) ? Operand(shape, link)
-                : Item(shape, link);
-            foreach (var statement in part)
-            {
-                yield return statement;
-            }
+            yield return statement;
         }
 
         foreach (var statement in exit.Answer(accumulator))
@@ -27,31 +24,12 @@ internal static class AccumulatingTerminal
         }
     }
 
-    private static IEnumerable<CsStatement> Walked(ChainShape shape)
-    {
-        var body = new List<CsStatement>();
-        var current = FusedLoop.Stages(shape, Counts(shape), body);
-        body.Add(Added(shape, current));
-        return FusedLoop.Over(shape, body);
-    }
+    private static CsStatement? Whole(ChainShape shape, int link) =>
+        Counts(shape) ? Added(shape, WrappedLoop.Length(shape, link)) : null;
 
-    // A list operand is walked as a span, taken where its part starts.
-    private static CsStatement[] Operand(ChainShape shape, int link)
-    {
-        var operand = Cs.Id(shape.Local(link));
-        var walked = shape.Plan.Stages[link].OperandRoot == RootKind.List
-            ? ToListNames.Marshal("AsSpan").Call(operand)
-            : operand;
-        var body = Cs.Body(Added(shape, FusedLoop.Item));
-        return [Cs.ForEach(shape.Element(0), FusedLoop.Item, walked, body)];
-    }
-
-    private static CsStatement[] Item(ChainShape shape, int link) => [Added(shape, shape.Local(link))];
-
-    private static CsStatement Added(ChainShape shape, string current)
+    private static CsStatement Added(ChainShape shape, CsExpression addend)
     {
         var accumulator = Cs.Id(shape.Accumulator);
-        var addend = Counts(shape) ? Cs.Literal(1) : Cs.Id(current);
         return Cs.Statement(Cs.Assign(accumulator,
             NodeFactory.Checked(Cs.Binary(CsOperator.Add, accumulator, addend))));
     }

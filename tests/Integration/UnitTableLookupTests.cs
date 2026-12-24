@@ -28,7 +28,7 @@ public sealed class UnitTableLookupTests
     [
         UnitKind.IListSkipTake, UnitKind.IListSkipTakeSelect, UnitKind.IEnumerableWhere,
         UnitKind.IEnumerableWhereSelect, UnitKind.AppendPrepend1, UnitKind.IEnumerableSkipTake,
-        UnitKind.IteratorSelect, UnitKind.Concat2,
+        UnitKind.IteratorSelect, UnitKind.Concat2, UnitKind.OpaqueSequence, UnitKind.IEnumerableSelect,
     ];
 
     [Fact]
@@ -158,8 +158,6 @@ public sealed class UnitTableLookupTests
             Assert.Same(open, open.Next(OperatorKind.Skip));
             Assert.Same(bounded, open.Next(OperatorKind.Take));
             Assert.All(Counting, op => Assert.Same(bounded, bounded.Next(op)));
-            Assert.Null(open.Next(OperatorKind.Select));
-            Assert.Null(bounded.Next(OperatorKind.Select));
         }
     }
 

@@ -2,7 +2,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// One chain (W Where, S Select, K Skip) per state of the unit table with a flagged kind and no index, short and long.
+// One chain (W Where, X index form, S Select, K Skip) per state of the unit table with a flagged kind, long and short.
 internal static class DirectSiteLayouts
 {
     private const int Long = 4;
@@ -43,6 +43,7 @@ internal static class DirectSiteLayouts
         OperatorKind.Where => 'W',
         OperatorKind.Select => 'S',
         OperatorKind.Skip => 'K',
+        OperatorKind.WhereIndexed => 'X',
         _ => throw new NotSupportedException("No rows for " + op + "."),
     };
 }

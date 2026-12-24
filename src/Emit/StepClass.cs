@@ -12,6 +12,8 @@ internal static class StepClass
     public const string Spare = "_spare";
     public const string Previous = "_prev";
 
+    public const string Up = "up";
+
     private const string Name = "Step";
     private const string LinkName = "StepLink";
     private const string Sibling = "Sibling";
@@ -45,7 +47,7 @@ internal static class StepClass
             .Select(carrier => carrier.Plan.Stages[carrier.LevelStage].Operator)
             .Distinct()
             .Order();
-        yield return Declaration(linked, [.. held]);
+        yield return Declaration(linked, [.. held], carriers[^1]);
     }
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
@@ -57,6 +59,11 @@ internal static class StepClass
             type = AddHeld(type, shape, held);
         }
 
+        foreach (var stage in Counts(shape).Where(stage => stage > shape.LevelStage && stage < shape.Stages))
+        {
+            type = AddCount(type, shape, stage);
+        }
+
         return shape.Next is { Kind: LevelKind.Select } next
             ? AddNext(type, shape, next)
             : shape.Linked ? AddLast(type, shape) : type;
@@ -64,7 +71,7 @@ internal static class StepClass
 
     public static IEnumerable<CsStatement> Link(ChainShape shape, int stage, string argument)
     {
-        var up = Cs.Id("up");
+        var up = Cs.Id(Up);
         var type = Of(shape.SignatureText(stage));
         foreach (var statement in Taken(shape, stage, argument, type))
         {
@@ -73,36 +80,42 @@ internal static class StepClass
 
         if (shape.IsDelegate(stage))
         {
-            yield return ArgumentChecks.Rejected(argument, Cs.Statement(up.Member(Release).Call()));
+            yield return NullCheck(argument);
         }
 
         var op = shape.Plan.Stages[stage].Operator;
-        var method = OperatorTraits.Maps(op) ? Next : op.ToString();
+        var method = shape.Counted(stage) ? shape.Method(stage) : OperatorTraits.Maps(op) ? Next : op.ToString();
         yield return Cs.Return(up.Member(method).Call(Cs.Id(argument)));
     }
 
-    private static IEnumerable<CsStatement> Taken(ChainShape shape, int stage, string argument, CsType type)
+    public static IEnumerable<CsStatement> Taken(ChainShape shape, int stage, string argument, CsType type)
     {
         var source = Cs.Id("source");
-        if (shape.LeavesIndexedLists)
+        if (shape.TakesReturned)
         {
-            foreach (var statement in ForeignList.Carried(type, "up", StandDown.Returned(shape, stage)))
+            foreach (var statement in ForeignList.Carried(source, type, Up, StandDown.Returned(shape, stage)))
             {
                 yield return statement;
             }
         }
         else if (!EmptyArray.Applies(shape))
         {
-            yield return Cs.Local(type, "up", NodeFactory.Cast(type, source));
+            yield return Cs.Local(type, Up, NodeFactory.Cast(type, source));
         }
         else
         {
-            yield return Cs.Local(Cs.Nullable(type), "up", NodeFactory.As(type, source));
-            yield return EmptyArray.Passed(shape, stage, argument, Cs.Id("up"));
+            yield return Cs.Local(Cs.Nullable(type), Up, NodeFactory.As(type, source));
+            yield return EmptyArray.Passed(shape, stage, argument, Cs.Id(Up));
         }
     }
 
-    private static CsTypeDeclaration Declaration(bool linked, OperatorKind[] held)
+    private static int[] Counts(ChainShape shape) =>
+    [
+        .. Enumerable.Range(0, shape.Plan.Stages.Length)
+            .Where(stage => stage > shape.FirstSelect && shape.Counted(stage)),
+    ];
+
+    private static CsTypeDeclaration Declaration(bool linked, OperatorKind[] held, ChainShape shape)
     {
         var item = Cs.TypeParameter("T");
         var type = Cs.Document(Emitter.Version).Class(Name).Modifier("file").Abstract().Generic("T");
@@ -117,10 +130,12 @@ internal static class StepClass
 
         foreach (var op in held)
         {
-            var (argument, name) = HeldArgument(op);
-            type = type.Method(Cs.Generic("IEnumerable", item), op.ToString()).Public().Virtual()
-                .Parameter(argument, name)
-                .Body(Cs.Throw(NodeFactory.New(Cs.Type("NotSupportedException")))).End();
+            type = Unsupported(type, op.ToString(), TypeText.Parse(FormSignatures.Link(op, "T", "bool")), Predicate);
+        }
+
+        foreach (var stage in Counts(shape))
+        {
+            type = Unsupported(type, shape.Method(stage), Cs.Type("int"), Count);
         }
 
         type = type.Add(CarrierBuilder.Enumerator(Cs.Generic("IEnumerator", item), Cs.Generic("IEnumerable", item)));
@@ -128,11 +143,29 @@ internal static class StepClass
             .End().Build().Types[0];
     }
 
-    private static (CsType Type, string Name) HeldArgument(OperatorKind op) => OperatorTraits.Filters(op)
-        ? (TypeText.Parse(FormSignatures.Link(op, "T", "bool")), Predicate)
-        : (Cs.Type("int"), Count);
+    private static TypeBuilder<FileBuilder> Unsupported(
+        TypeBuilder<FileBuilder> type,
+        string method,
+        CsType argument,
+        string name) =>
+        type.Method(Cs.Generic("IEnumerable", Cs.TypeParameter("T")), method).Public().Virtual()
+            .Parameter(argument, name)
+            .Body(Cs.Throw(NodeFactory.New(Cs.Type("NotSupportedException")))).End();
 
-    // The level under a Where, a Skip or a Take: the link takes its one child, a count after its collapse test.
+    private static TypeBuilder<FileBuilder> AddCount(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
+    {
+        var self = NodeFactory.This();
+        return type.Method(shape.SignatureSequence(stage + 1), shape.Method(stage)).Public().Override()
+            .Parameter(Cs.Type("int"), Count)
+            .Body(
+            [
+                .. StageBuilder.Admitted(shape, shape, stage, Count, self),
+                .. CountState.Narrowed(shape, shape, stage, Count, self),
+                Cs.Return(self),
+            ])
+            .End();
+    }
+
     private static TypeBuilder<FileBuilder> AddHeld(
         TypeBuilder<FileBuilder> type,
         ChainShape shape,
@@ -143,21 +176,13 @@ internal static class StepClass
         return type.Method(shape.SignatureSequence(stage + 1), shape.Plan.Stages[stage].Operator.ToString())
             .Public().Override()
             .Parameter(shape.SignatureDelegate(stage), argument)
-            .Body([.. Holding(shape, next, stage, argument)]).End();
+            .Body([.. Holding(next, stage, argument)]).End();
     }
 
-    private static IEnumerable<CsStatement> Holding(ChainShape shape, ChainShape next, int stage, string argument)
+    private static IEnumerable<CsStatement> Holding(ChainShape next, int stage, string argument)
     {
         var self = NodeFactory.This();
         var chain = Cs.Id("chain");
-        if (shape.Counted(stage) && shape.MayCollapse(stage))
-        {
-            foreach (var statement in WindowBounds.Collapsing(shape, shape, stage, argument, self))
-            {
-                yield return statement;
-            }
-        }
-
         yield return Cs.Local(Cs.Nullable(next.Carrier), "chain", self.Member(Spare));
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, chain, Cs.Literal(null)),
@@ -168,6 +193,9 @@ internal static class StepClass
         yield return StageBuilder.Store(next, chain, stage, argument);
         yield return Cs.Return(chain);
     }
+
+    public static CsStatement NullCheck(string argument) =>
+        ArgumentChecks.Rejected(argument, Cs.Statement(Cs.Id(Up).Member(Release).Call()));
 
     private static TypeBuilder<FileBuilder> AddLast(TypeBuilder<FileBuilder> type, ChainShape shape)
     {

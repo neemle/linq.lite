@@ -9,8 +9,8 @@ namespace LinqLite.Emit;
 // The first and last index of a skip-take, in long: the reference nests a second iterator where an int would wrap.
 internal static class SkipTakeBounds
 {
-    public const string Lower = "lower";
-    public const string Upper = "upper";
+    public const string Lower = CountState.Lower;
+    public const string Upper = CountState.Upper;
 
     private const string ClassName = "SkipTakeBounds";
     private const string Count = "count";
@@ -42,31 +42,15 @@ internal static class SkipTakeBounds
         yield return type.End().Build().Types[0];
     }
 
-    public static IEnumerable<CsStatement> Fold(
+    public static CsExpression Narrow(
         ChainShape shape,
-        PartitionGroup group,
-        IEnumerable<int> links,
-        System.Func<int, CsExpression> held)
-    {
-        yield return Cs.Var(group.Named(Lower), Cs.Literal(0L));
-        yield return Cs.Var(group.Named(Upper), Cs.Literal(long.MaxValue));
-        foreach (var link in links)
-        {
-            yield return Cs.Statement(Narrow(shape, group, link, held(link)));
-        }
-    }
-
-    public static CsExpression Kept(ChainShape shape, PartitionGroup group, int stage, string argument) =>
-        Narrow(shape, group, stage, Cs.Id(argument));
-
-    private static CsExpression Narrow(ChainShape shape, PartitionGroup group, int stage, CsExpression count)
+        int stage,
+        (CsExpression Lower, CsExpression Upper, CsExpression Count) held)
     {
         var op = shape.Plan.Stages[stage].Operator;
-        var lower = Cs.Id(group.Named(Lower));
-        var upper = Cs.Id(group.Named(Upper));
         CsExpression[] arguments = op == OperatorKind.Skip
-            ? [NodeFactory.Ref(lower), upper, count]
-            : [lower, NodeFactory.Ref(upper), count];
+            ? [NodeFactory.Ref(held.Lower), held.Upper, held.Count]
+            : [held.Lower, NodeFactory.Ref(held.Upper), held.Count];
         return Cs.Id(ClassName).Member(op.ToString()).Call(arguments);
     }
 

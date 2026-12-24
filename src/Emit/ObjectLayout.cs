@@ -1,17 +1,21 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace LinqLite.Emit;
 
-// Up to three stages are one carrier; more are split into pairs, one object of at most 48 bytes per pair of stages.
+// Up to three stages are one carrier, more are cut into one object per pair; a count belongs to the one before.
 internal static class ObjectLayout
 {
     public const int SingleLimit = 3;
 
     public static ChainShape Of(ChainPlan plan, ObjectSpec spec)
     {
-        if (spec.Stages <= SingleLimit)
+        int[] held =
+        [
+            .. Enumerable.Range(0, spec.Stages)
+                .Where(stage => plan.Stages[stage].ArgumentKind != ArgumentKind.Count),
+        ];
+        if (held.Length <= SingleLimit)
         {
             return new ChainShape(plan)
             {
@@ -26,10 +30,10 @@ internal static class ObjectLayout
 
         var objects = new List<ChainShape>();
         ChainShape? next = null;
-        for (var level = (spec.Stages + 1) / 2; level >= 1; level--)
+        for (var level = (held.Length + 1) / 2; level >= 1; level--)
         {
-            var first = 2 * (level - 1);
-            var end = Math.Min(first + 2, spec.Stages);
+            var first = level == 1 ? 0 : held[2 * (level - 1)];
+            var end = next?.FirstStage ?? spec.Stages;
             next = new ChainShape(plan)
             {
                 ClassName = level == 1 ? spec.ClassName : spec.ClassName + level,

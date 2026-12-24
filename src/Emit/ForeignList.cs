@@ -66,9 +66,13 @@ internal static class ForeignList
         return Cs.If(foreign, Cs.Body(StandDown.Returned(shape, 0)));
     }
 
-    public static CsStatement[] Carried(CsType carrier, string name, CsStatement otherwise) =>
+    public static CsStatement[] Carried(
+        CsExpression source,
+        CsType carrier,
+        string name,
+        CsStatement otherwise) =>
     [
-        Cs.Local(Cs.Nullable(carrier), name, NodeFactory.As(carrier, Cs.Id("source"))),
+        Cs.Local(Cs.Nullable(carrier), name, NodeFactory.As(carrier, source)),
         Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(name), Cs.Literal(null)), Cs.Body(otherwise)),
     ];
 

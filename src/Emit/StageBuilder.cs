@@ -11,7 +11,7 @@ internal static class StageBuilder
     private const string Chain = "chain";
     private const string Prefix = "prefix";
     private const string Level = "level";
-    private const string Up = "up";
+    private const string Up = StepClass.Up;
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
@@ -79,7 +79,7 @@ internal static class StageBuilder
         }
 
         return stage == 0
-            ? First(shape.RootLevel, argument)
+            ? shape.Upstream is null ? First(shape.RootLevel, argument) : Continued(shape.RootLevel, argument)
             : Conversion(shape, shape.RootLevel, stage, argument);
     }
 
@@ -98,7 +98,6 @@ internal static class StageBuilder
     }
 
     // What stage 0 does before a carrier: the checks, then behind an index link the List<T> type test (LINQ-445).
-    // It stands where the call's source is a parameter: the interceptor when the stage-0 method takes the items.
     public static IEnumerable<CsStatement> Entered(ChainShape shape, string argument)
     {
         foreach (var statement in Checked(shape, argument))
@@ -156,12 +155,26 @@ internal static class StageBuilder
 
         var chain = Cs.Id(Chain);
         yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), root));
-        if (shape.Holds(0))
+        foreach (var statement in Stored(shape, shape, chain, 0, argument))
         {
-            yield return Store(shape, chain, 0, argument);
+            yield return statement;
         }
 
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
+    }
+
+    private static IEnumerable<CsStatement> Continued(ChainShape shape, string argument)
+    {
+        var chain = Cs.Id(Chain);
+        return
+        [
+            .. StepClass.Taken(shape, 0, argument, shape.Root),
+            StepClass.NullCheck(argument),
+            .. Acquire(shape),
+            Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), Cs.Id(Up))),
+            Store(shape, chain, 0, argument),
+            Cs.Return(chain),
+        ];
     }
 
     private static IEnumerable<CsStatement> Later(ChainShape shape, ChainShape owner, int stage, string argument)
@@ -177,9 +190,23 @@ internal static class StageBuilder
             yield return statement;
         }
 
-        yield return Store(owner, chain, stage, argument);
+        foreach (var statement in Stored(shape, owner, chain, stage, argument))
+        {
+            yield return statement;
+        }
+
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
+
+    private static IEnumerable<CsStatement> Stored(
+        ChainShape shape,
+        ChainShape owner,
+        CsExpression chain,
+        int stage,
+        string argument) =>
+        shape.Counted(stage) ? CountState.Narrowed(shape, owner, stage, argument, chain)
+        : shape.Holds(stage) ? [Store(owner, chain, stage, argument)]
+        : [];
 
     private static IEnumerable<CsStatement> Successor(
         ChainShape shape,
@@ -231,7 +258,12 @@ internal static class StageBuilder
         yield return Cs.Statement(Cs.Assign(
             chain.Member(ChainShape.SourceFieldName),
             Holder(1).Member(ChainShape.SourceFieldName)));
-        for (var copied = 0; copied < stage; copied++)
+        foreach (var statement in CountState.Copied(prefix, Holder, chain))
+        {
+            yield return statement;
+        }
+
+        foreach (var copied in Enumerable.Range(0, stage).Where(copied => !prefix.Counted(copied)))
         {
             var field = Holder(prefix.HolderLevel(copied)).Member(prefix.Field(copied));
             yield return Cs.Statement(Cs.Assign(chain.Member(root.Field(copied)), field));
@@ -246,18 +278,17 @@ internal static class StageBuilder
         yield return Cs.Return(chain);
     }
 
-    private static IEnumerable<CsStatement> Admitted(
+    public static IEnumerable<CsStatement> Admitted(
         ChainShape shape,
         ChainShape owner,
         int stage,
         string argument,
         CsExpression chain) =>
-        shape.IsDelegate(stage) ? [ArgumentChecks.Releasing(owner, chain, argument)]
-        : shape.Counted(stage) && shape.MayCollapse(stage)
-            ? WindowBounds.Collapsing(shape, owner, stage, argument, chain)
+        shape.IsDelegate(stage) || shape.IsSequence(stage) ? [ArgumentChecks.Releasing(owner, chain, argument)]
+        : shape.Plan.Stages[stage].Operator == OperatorKind.Take && shape.MayCollapse(stage)
+            ? [Cs.If(WindowBounds.Nothing(argument), CountState.Collapsed(shape, owner, stage, chain))]
         : [];
 
-    // The carrier a later link takes from its source; over an empty array the source is no carrier (EmptyArray).
     private static IEnumerable<CsStatement> Taken(
         ChainShape shape,
         ChainShape owner,
@@ -270,10 +301,11 @@ internal static class StageBuilder
             yield break;
         }
 
-        var source = Cs.Id("source");
-        if (shape.LeavesIndexedLists)
+        var source = Cs.Id(shape.SourceName(stage));
+        if (shape.TakesReturned)
         {
-            foreach (var statement in ForeignList.Carried(owner.Carrier, name, StandDown.Returned(shape, stage)))
+            var returned = StandDown.Returned(shape, stage);
+            foreach (var statement in ForeignList.Carried(source, owner.Carrier, name, returned))
             {
                 yield return statement;
             }

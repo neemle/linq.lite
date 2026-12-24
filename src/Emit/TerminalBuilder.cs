@@ -121,9 +121,9 @@ internal static class TerminalBuilder
             return Statements(shape, link, slot);
         }
 
-        if (shape.LeavesIndexedLists)
+        if (shape.TakesReturned)
         {
-            var carried = ForeignList.Carried(shape.Carrier, Link, StandDown.Returned(shape));
+            var carried = ForeignList.Carried(source, shape.Carrier, Link, StandDown.Returned(shape));
             return [.. carried, .. Statements(shape, link, slot)];
         }
 
@@ -179,6 +179,7 @@ internal static class TerminalBuilder
 
     private static bool Walks(ChainShape shape) =>
         shape.Plan.Root != RootKind.List
+        && shape.Upstream is null
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
         && !(shape.IsWindow && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
 
@@ -238,33 +239,23 @@ internal static class TerminalBuilder
 
         var source = NodeFactory.NullForgiving(Holder(shape, 1).Member(ChainShape.SourceFieldName));
         yield return DeadSkip.Source(shape, source);
-        foreach (var statement in Loaded(shape))
+        foreach (var statement in Loaded(shape).Concat(CountState.Loaded(shape, level => Holder(shape, level))))
         {
             yield return statement;
         }
 
-        foreach (var statement in Released(shape, chain, slot))
+        foreach (var statement in CarrierRelease.Flatten(shape, level => Holder(shape, level), slot))
         {
             yield return statement;
         }
 
-        foreach (var statement in Answered(shape))
+        foreach (var statement in shape.Upstream is null ? Answered(shape) : [Pulling(shape)])
         {
             yield return statement;
         }
     }
 
-    private static IEnumerable<CsStatement> Answered(ChainShape shape) =>
-        Bounds(shape).Concat(DeadSkip.Choosing(shape, Answer));
-
-    private static IEnumerable<CsStatement> Bounds(ChainShape shape)
-    {
-        CsExpression Held(int stage) => Cs.Id(shape.Local(stage));
-        var length = DeadSkip.Length(shape);
-        return shape.Groups.SelectMany(group => group.Window
-            ? WindowBounds.Fold(shape, group.Links, Held, length)
-            : SkipTakeBounds.Fold(shape, group, group.Links, Held));
-    }
+    private static IEnumerable<CsStatement> Answered(ChainShape shape) => DeadSkip.Choosing(shape, Answer);
 
     private static IEnumerable<CsStatement> Answer(ChainShape shape) =>
         shape.IsWindow ? WindowTerminal.Statements(shape, Body)
@@ -283,10 +274,10 @@ internal static class TerminalBuilder
         }
     }
 
-    private static IEnumerable<CsStatement> Released(ChainShape shape, CsExpression chain, CsExpression slot) =>
-        shape.Level > 1
-            ? CarrierRelease.Flatten(shape, level => Holder(shape, level), slot)
-            : CarrierRelease.Statements(shape, chain, slot);
+    private static CsStatement Pulling(ChainShape shape) => Cs.Try(
+        Cs.Body([.. Answered(shape)]),
+        null,
+        Cs.Body(Cs.Statement(DeadSkip.Held(shape).Member(StepClass.Release).Call())));
 
     public static CsExpression Holder(ChainShape shape, int level) =>
         CarrierRelease.Holder(shape, Cs.Id(Chain), level, LevelName);

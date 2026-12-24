@@ -50,6 +50,8 @@ public static class UnitTable
 
     private static readonly ConcatRule Concat = new();
 
+    private static readonly OpaqueRule Opaque = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -79,6 +81,17 @@ public static class UnitTable
     internal static UnitState IteratorSelectOver(UnitState source) =>
         Interner.Intern(UnitKind.IteratorSelect, Glued, source);
 
+    internal static UnitState OpaqueOver(UnitState source) => source.Kind switch
+    {
+        UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence => source,
+        UnitKind.OpaqueSequence or UnitKind.IEnumerableSelect => OpaqueOver(source.Source!),
+        UnitKind.IEnumerableWhere or UnitKind.IEnumerableWhereSelect => OpaqueOver(source.Source!),
+        _ => Interner.Intern(UnitKind.OpaqueSequence, Opaque, source),
+    };
+
+    internal static UnitState EnumerableSelectOver(UnitState source) =>
+        Interner.Intern(UnitKind.IEnumerableSelect, Opaque, source);
+
     public static UnitState Start(RootKind root) => root switch
     {
         RootKind.Array => ArrayRoot,
@@ -86,11 +99,13 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    // Where a generic chain fails, or before: an item, an operand, or a Next<U> System.Linq does not make.
+    // Where a generic chain fails, or before: a link that takes an item or an operand, or one that pulls over a count.
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
-        var open = FirstOpen(links);
+        var open = links.FindIndex(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
+        var pulled = ChainParts.PullOverACount(links);
+        open = open < 0 || (pulled >= 0 && pulled < open) ? pulled : open;
         if (open < 0)
         {
             return null;
@@ -110,41 +125,18 @@ public static class UnitTable
         return open;
     }
 
-    private static int FirstOpen(List<Stage> links)
-    {
-        var item = links.FindIndex(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
-        var mapped = links.FindIndex(stage => OperatorTraits.Maps(stage.Operator));
-        var behind = mapped < 0 ? -1 : FirstBehind(links, mapped);
-        return item < 0 || (behind >= 0 && behind < item) ? behind : item;
-    }
-
-    private static int FirstBehind(List<Stage> links, int mapped)
-    {
-        for (var link = mapped + 1; link < links.Count; link++)
-        {
-            var op = links[link].Operator;
-            if (OperatorTraits.Maps(op)
-                && (OperatorTraits.Indexed(op) || OperatorTraits.Indexed(links[link - 1].Operator)))
-            {
-                return link;
-            }
-        }
-
-        return -1;
-    }
-
     public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {
         var links = operators.ToList();
-        var walked = Walk(root, links, terminal);
+        var walked = Walk(Start(root), links, terminal);
         return walked.Accepted && SkipTree.Of(root, links).FirstLinkPast(DeadSkipBound) is { } link
             ? FoldResult.Refuse(RefusalReason.CodeSize, link)
             : walked;
     }
 
-    internal static FoldResult Walk(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
+    internal static FoldResult Walk(UnitState start, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {
-        var state = Start(root);
+        var state = start;
         var index = 0;
         foreach (var op in operators)
         {

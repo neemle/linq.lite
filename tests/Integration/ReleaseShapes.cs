@@ -17,7 +17,7 @@ internal static class ReleaseShapes
 
     public static IEnumerable<string> Sequences() =>
         Spelled(Enumerable.Range(1, LongestChain), 'W', 'S').Concat(Windows()).Concat(Selected()).Concat(Filtered())
-            .Concat(SkipTaking()).Concat(Indexed());
+            .Concat(SkipTaking()).Concat(Indexed()).Concat(CountedIndexes);
 
     public static bool HoldsAnIndex(string operators) => operators.Contains('X') || operators.Contains('Y');
 
@@ -28,10 +28,14 @@ internal static class ReleaseShapes
         where HoldsAnIndex(chain)
         select chain;
 
+    // Every state of a count with an index form over it, and the links that follow.
+    private static readonly string[] CountedIndexes = ["KX", "TY", "SKX", "WTY", "WKSX", "KXS", "KYW"];
+
     public static bool Maps(string operators) => operators.Contains('S') || operators.Contains('Y');
 
-    private static bool RefusedInGenericCode(string operators) =>
-        Enumerable.Range(0, operators.Length).Any(link => Maps(operators[..link])
+    // A generic site cut into parts is proven up to three links: a longer one repeats the same two joints.
+    private static bool LongInParts(string operators) => operators.Length > 3
+        && Enumerable.Range(0, operators.Length).Any(link => Maps(operators[..link])
             && (operators[link] == 'Y' || (operators[link] == 'S' && operators[link - 1] is 'X' or 'Y')));
 
     // The where after a window: every sequence up to three links that holds a count and a Where after it, then for
@@ -82,14 +86,15 @@ internal static class ReleaseShapes
         from overList in new[] { false, true }
         from terminal in Terminals
         from operators in Sequences()
-        where !generic || (!RefusedInGenericCode(operators) && (!OverInt(terminal) || Maps(operators)))
+        where !generic || (!LongInParts(operators) && (!OverInt(terminal) || Maps(operators)))
         select new ReleaseShape(operators, terminal, overList, generic);
 
-    // One Append (A) or Prepend (P) of an int item over a closed root, with the terminals it answers.
+    // One Append (A) or Prepend (P) of an int item over a closed root or beside an index form.
     private static IEnumerable<ReleaseShape> Wrapped() =>
         from overList in new[] { false, true }
-        from terminal in new[] { "Count", "Sum", "ToList" }
-        from operators in new[] { "A", "P" }
+        from terminal in Terminals
+        from operators in new[] { "A", "P", "XA", "YP", "AX", "PY", "XAY" }
+        where terminal is "Count" or "Sum" or "ToList" || operators[^1] is 'X' or 'Y'
         select new ReleaseShape(operators, terminal, overList, false);
 
     public static IEnumerable<string> Batches() => All().Select(shape => shape.Batch).Distinct();

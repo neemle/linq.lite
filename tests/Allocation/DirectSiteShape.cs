@@ -25,10 +25,12 @@ internal sealed record DirectSiteShape(
     private bool KeepsAFrame => Outcome.Throws == DirectSiteOutcome.Selector && Element != "int"
         && !ClosedAccumulator;
 
-    private bool Fits => (!Outcome.NoneKept || Layout.Contains('W'))
+    private bool Fits => (!Outcome.NoneKept || Layout.Any(Filters))
         && (FirstLambda >= 0 || (Outcome.Throws != 0 && Outcome.Null != 0));
 
-    private int FirstLambda => Layout.IndexOfAny(['W', 'S']);
+    private int FirstLambda => Layout.IndexOfAny(['W', 'X', 'S']);
+
+    private static bool Filters(char link) => link is 'W' or 'X';
 
     private string Type => Generic ? "T" : Element;
 
@@ -103,6 +105,7 @@ internal sealed record DirectSiteShape(
     {
         'K' => "int",
         'W' => "Func<" + element + ", bool>",
+        'X' => "Func<" + element + ", int, bool>",
         _ => "Func<" + element + ", " + element + ">",
     };
 
@@ -112,7 +115,7 @@ internal sealed record DirectSiteShape(
         var declared = open + "(" + string.Join(", ", Parameters().Select(item => item.Type + " " + item.Name)) + ")";
         var given = string.Join(", ", Arguments(Type).Select(item => item.Name));
         var stages = Layout
-            .Select((link, at) => (Name: link == 'W' ? "Where" : link == 'S' ? "Select" : "Skip", Lambda: "d" + at))
+            .Select((link, at) => (Name: Filters(link) ? "Where" : link == 'S' ? "Select" : "Skip", Lambda: "d" + at))
             .ToList();
         var fluent = "a" + string.Concat(stages.Select(stage => "." + stage.Name + "(" + stage.Lambda + ")"));
         var classic = stages.Aggregate(
@@ -156,8 +159,8 @@ internal sealed record DirectSiteShape(
             return "1";
         }
 
-        var value = Layout[at] != 'W' ? "x" : Outcome.NoneKept ? "false" : "true";
-        return Lambda(at == FirstLambda ? 0 : at, "x", value, 2);
+        var value = !Filters(Layout[at]) ? "x" : Outcome.NoneKept ? "false" : "true";
+        return Lambda(at == FirstLambda ? 0 : at, Layout[at] == 'X' ? "(x, i)" : "x", value, 2);
     }
 
     private string Argument(string name) => name switch

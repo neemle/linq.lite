@@ -43,13 +43,17 @@ internal static class TableStates
         .. Selected(UnitTable.ListWhereSelect),
         .. Wrappers(UnitTable.ArrayRoot),
         .. Wrappers(UnitTable.ListRoot),
+        .. Indexed(UnitTable.ArrayRoot),
+        .. Indexed(UnitTable.ListRoot),
     ];
 
     public static int Cells => All.Sum(state =>
         Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null)
-            .Sum(op => op == OperatorKind.Concat ? 2 : 1)
-        + (Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null)
-            * (state.Kind == UnitKind.Concat2 ? 2 : 1)));
+            .Sum(op => (op == OperatorKind.Concat ? 2 : 1) * Operands(state))
+        + (Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null) * Operands(state)));
+
+    private static int Operands(UnitState? state) =>
+        state is null ? 1 : (state.Kind == UnitKind.Concat2 ? 2 : 1) * Operands(state.Source);
 
     private static RootKind Root(UnitState state) => state.Source is { } source ? Root(source)
         : state.Name.StartsWith("Array", StringComparison.Ordinal) ? RootKind.Array
@@ -59,6 +63,19 @@ internal static class TableStates
     [
         root.Next(OperatorKind.Append)!, root.Next(OperatorKind.Prepend)!, root.Next(OperatorKind.Concat)!,
     ];
+
+    private static IEnumerable<UnitState> Indexed(UnitState root)
+    {
+        var skipped = root.Next(OperatorKind.Where)!.Next(OperatorKind.Skip)!;
+        UnitState[] sources =
+        [
+            root.Next(OperatorKind.Skip)!, root.Next(OperatorKind.Select)!.Next(OperatorKind.Skip)!, skipped,
+            skipped.Next(OperatorKind.Select)!, .. Wrappers(root),
+        ];
+        return sources.Select(source => source.Next(OperatorKind.WhereIndexed)!)
+            .SelectMany(state => Wrappers(state).Concat([state, state.Next(OperatorKind.Select)!, .. Filtered(state)]))
+            .Concat(Wrappers(root.Next(OperatorKind.WhereIndexed)!));
+    }
 
     private static UnitState[] SkipTakes(UnitState source) =>
         [source.Next(OperatorKind.Skip)!, source.Next(OperatorKind.Take)!];

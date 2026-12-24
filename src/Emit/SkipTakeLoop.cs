@@ -19,15 +19,15 @@ internal static class SkipTakeLoop
     public static IEnumerable<CsStatement> Counters(ChainShape shape) =>
         shape.SkipTakeGroups.SelectMany(group => Declared(shape, group));
 
-    public static CsExpression? Left(ChainShape shape) => shape.SkipTakeGroups
-        .Where(group => Holds(shape, group, OperatorKind.Take))
+    public static CsExpression? Left(ChainShape shape, int behind = -1) => shape.SkipTakeGroups
+        .Where(group => group.Position > behind && Holds(shape, group, OperatorKind.Take))
         .Select(group => (CsExpression)Cs.Binary(
             CsOperator.NotEqual, Cs.Id(group.Named(Remaining)), Cs.Literal(0)))
         .Aggregate((CsExpression?)null, (all, one) =>
             all is null ? one : Cs.Binary(CsOperator.AndAlso, all, one));
 
     public static CsStatement[] Over(ChainShape shape, CsExpression left, List<CsStatement> body) =>
-        shape.Plan.Root == RootKind.Array
+        shape.Plan.Root == RootKind.Array && shape.Upstream is null
             ? ByIndex(shape, left, body)
             : FusedLoop.ByEnumerator(shape, left, body);
 

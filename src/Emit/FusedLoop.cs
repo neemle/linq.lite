@@ -54,13 +54,19 @@ internal static class FusedLoop
         return current;
     }
 
-    public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body)
+    public static IEnumerable<CsStatement> Over(
+        ChainShape shape,
+        List<CsStatement> body,
+        Func<int, CsStatement?>? whole = null) => Indexes(shape)
+        .Concat(SkipTakeLoop.Counters(shape))
+        .Concat(shape.Wraps ? WrappedLoop.Over(shape, body, whole) : OverRoot(shape, body));
+
+    public static IEnumerable<CsStatement> OverRoot(ChainShape shape, List<CsStatement> body)
     {
         var left = SkipTakeLoop.Left(shape);
-        return Indexes(shape).Concat(SkipTakeLoop.Counters(shape)).Concat(
-            shape.WalksWindow ? WindowLoop.Over(shape, left, body)
+        return shape.WalksWindow ? WindowLoop.Over(shape, left, body)
             : left is null ? Walked(shape, body)
-            : SkipTakeLoop.Over(shape, left, body));
+            : SkipTakeLoop.Over(shape, left, body);
     }
 
     private static CsExpression Called(ChainShape shape, int stage, string current, List<CsStatement> body)
@@ -71,7 +77,7 @@ internal static class FusedLoop
             return lambda.Call(Cs.Id(current));
         }
 
-        var index = Cs.Id(Index + stage);
+        var index = shape.Stepped ? SteppedForm.Counter(stage) : Cs.Id(Index + stage);
         var next = NodeFactory.Checked(Cs.Binary(CsOperator.Add, index, Cs.Literal(1)));
         body.Add(Cs.Statement(Cs.Assign(index, next)));
         return lambda.Call(Cs.Id(current), index);
@@ -83,10 +89,14 @@ internal static class FusedLoop
 
     public static CsStatement[] ByEnumerator(ChainShape shape, CsExpression? left, List<CsStatement> body)
     {
+        if (shape.Upstream is not null)
+        {
+            return [Pulling(shape, Cs.Id(ChainShape.ItemsName), left, body)];
+        }
+
         var enumerator = Cs.Id(Enumerator);
         var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
-        var next = enumerator.Member("MoveNext").Call();
-        var more = left is null ? next : Cs.Binary(CsOperator.AndAlso, left, next);
+        var more = Limited(left, enumerator.Member("MoveNext").Call());
         return
         [
             Cs.Var(Enumerator, Cs.Id(ChainShape.ItemsName).Member("GetEnumerator").Call()),
@@ -94,9 +104,18 @@ internal static class FusedLoop
         ];
     }
 
+    public static CsStatement Pulling(ChainShape shape, CsExpression part, CsExpression? left, List<CsStatement> body)
+    {
+        var item = NodeFactory.Out(NodeFactory.Declaration(shape.Element(0), Item));
+        return Cs.While(Limited(left, part.Member(SteppedForm.Next).Call(item)), Cs.Body([.. body]));
+    }
+
+    public static CsExpression Limited(CsExpression? left, CsExpression next) =>
+        left is null ? next : Cs.Binary(CsOperator.AndAlso, left, next);
+
     private static CsStatement[] Walked(ChainShape shape, List<CsStatement> body) =>
         shape.ReadsByIndex ? ByIndex(shape, body)
-        : EndsInTheSelector(shape) ? ByEnumerator(shape, null, body)
+        : shape.Upstream is not null || EndsInTheSelector(shape) ? ByEnumerator(shape, null, body)
         : [Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];
 
     // foreach puts a try around the List<T> enumerator, and then the runtime cannot jump into the result selector.

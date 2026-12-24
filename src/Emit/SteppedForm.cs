@@ -11,10 +11,11 @@ namespace LinqLite.Emit;
 internal static class SteppedForm
 {
     private const string Interface = "IStepped";
-    private const string Next = "Next";
+    public const string Next = "Next";
     private const string Value = "value";
     private const string Stepped = "stepped";
     private const string Done = "done";
+    private const string Index = "_index";
 
     private static readonly HashSet<(bool Layered, bool Closed, bool Optimized)> Rows =
         [(true, false, true), (true, false, false), (true, true, false)];
@@ -35,10 +36,34 @@ internal static class SteppedForm
         && Walks(plan)
         && Rows.Contains((layered, AccumulatorTypes.AreClosed(plan), plan.Optimized));
 
-    public static bool Walks(ChainPlan plan) => plan.Stages.All(stage =>
-        stage.ArgumentKind == ArgumentKind.Delegate && !OperatorTraits.Indexed(stage.Operator));
+    public static bool Walks(ChainPlan plan) =>
+        plan.Stages.All(stage => stage.ArgumentKind != ArgumentKind.Count);
 
-    public static CsType Type(ChainShape shape) => Cs.Generic(Interface, Element(shape));
+    public static CsType Of(CsType element) => Cs.Generic(Interface, element);
+
+    public static CsType Type(ChainShape shape) => Of(Element(shape));
+
+    public static CsExpression Counter(int stage) => Cs.Id(TerminalBuilder.Chain).Member(Index + stage);
+
+    public static TypeBuilder<FileBuilder> Fields(TypeBuilder<FileBuilder> type, ChainShape shape)
+    {
+        type = SteppedCursor.Of(shape).Fields(type, shape);
+        foreach (var stage in Counted(shape))
+        {
+            type = type.Field(Cs.Type("int"), Index + stage).Internal().Initialize(Cs.Literal(-1)).End();
+        }
+
+        return type;
+    }
+
+    public static IEnumerable<CsStatement> Cleared(ChainShape shape, CsExpression chain) =>
+    [
+        .. SteppedCursor.Of(shape).Cleared(chain),
+        .. Counted(shape).Select(stage => Cs.Statement(Cs.Assign(chain.Member(Index + stage), Cs.Literal(-1)))),
+    ];
+
+    private static IEnumerable<int> Counted(ChainShape shape) => Enumerable.Range(0, shape.Plan.Stages.Length)
+        .Where(stage => OperatorTraits.Indexed(shape.Plan.Stages[stage].Operator));
 
     public static CsTypeDeclaration Declaration(ChainShape shape) =>
         Cs.Document(Emitter.Version).Interface(Interface).Modifier("file")
@@ -64,7 +89,14 @@ internal static class SteppedForm
     {
         var type = Type(shape);
         var stepped = Cs.Id(Stepped);
-        if (EmptyArray.Applies(shape))
+        if (shape.TakesReturned)
+        {
+            foreach (var statement in ForeignList.Carried(source, type, Stepped, StandDown.Returned(shape)))
+            {
+                yield return statement;
+            }
+        }
+        else if (EmptyArray.Applies(shape))
         {
             yield return Cs.Local(Cs.Nullable(type), Stepped, NodeFactory.As(type, source));
             yield return EmptyArray.Terminal(shape, stepped);
@@ -127,7 +159,6 @@ internal static class SteppedForm
             yield return statement;
         }
 
-        yield return Cs.Statement(Cs.Id(StepClass.Release).Call());
         yield return Cs.Statement(Cs.Assign(Cs.Id(Value), NodeFactory.NullForgiving(NodeFactory.Default())));
         yield return Cs.Return(Cs.Literal(false));
     }

@@ -20,6 +20,14 @@ public sealed class GenericIndexAllocationTests
             "first-index-select",
             ".Select(y).Where(p).Count()",
             "Enumerable.Count(Enumerable.Where(Enumerable.Select(items, y), p))"),
+        (
+            "index-select-behind-select",
+            ".Select(f).Select(y).Count()",
+            "Enumerable.Count(Enumerable.Select(Enumerable.Select(items, f), y))"),
+        (
+            "select-over-an-index-form-behind-select",
+            ".Select(f).Where(x).Select(f).Count()",
+            "Enumerable.Count(Enumerable.Select(Enumerable.Where(Enumerable.Select(items, f), x), f))"),
     ];
 
     private const string Measure = """

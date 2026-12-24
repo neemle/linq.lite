@@ -16,7 +16,7 @@ internal static class EmissionWalks
     private static readonly WalkForm[] Endpoint = [WalkForm.Array, WalkForm.Index];
     private static readonly WalkForm[] Sized = [WalkForm.Array, WalkForm.CountOnly];
     private static readonly WalkForm[] Matched = [WalkForm.Array, WalkForm.Enumerator, WalkForm.LiveIndex];
-    private static readonly WalkForm[] Grown = [WalkForm.Array, WalkForm.Enumerator];
+    private static readonly WalkForm[] Grown = [WalkForm.Array, WalkForm.Enumerator, WalkForm.LiveIndex];
 
     private static readonly Dictionary<TerminalEmission, WalkForm[]> Supported = new()
     {
@@ -93,8 +93,15 @@ internal static class EmissionWalks
             ? new UnitAnswer(emission, walk)
             : throw new InvalidOperationException("The emission " + emission + " has no " + walk + " walk.");
 
-    // Count, Sum and ToList over a bare root with more behind or before it.
-    public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal)
+    // Count, Sum and ToList over a sequence with more behind or before it.
+    public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal) =>
+        state.Source!.Kind is UnitKind.ArrayRoot or UnitKind.ListRoot
+            ? OverRoot(state, terminal)
+            : terminal is TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList
+                ? Cell(UnitRows.Sequenced[terminal], OpaqueRule.Walk(state))
+                : null;
+
+    private static UnitAnswer? OverRoot(UnitState state, TerminalKind terminal)
     {
         var array = state.Source!.Kind == UnitKind.ArrayRoot;
         var walk = array ? WalkForm.Array : WalkForm.Span;

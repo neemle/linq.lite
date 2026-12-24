@@ -36,6 +36,7 @@ internal sealed class FlatRule : IUnitRule
             SplitsAnswers = true,
         },
         (UnitKind.ListSelect, OperatorKind.Take) => Window(UnitTable.ListRoot, true, false),
+        (UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence, _) => OpaqueRule.Added(UnitTable.Of(source), op),
         _ => Filtered(source) ? SkipTakeRule.Over(UnitTable.Of(source), op) : null,
     };
 

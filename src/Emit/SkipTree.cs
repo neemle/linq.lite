@@ -20,8 +20,13 @@ internal sealed class SkipTree
 
     public bool Splits => Run.Count > 0;
 
+    public IEnumerable<IReadOnlyList<int>> Runs() => Splits ? [Run, .. Dead!.Runs(), .. Live!.Runs()] : [];
+
     public static SkipTree Of(RootKind root, IReadOnlyList<OperatorKind> operators) =>
-        new Growth(operators).From(UnitTable.Start(root), 0);
+        Of(UnitTable.Start(root), operators);
+
+    public static SkipTree Of(UnitState start, IReadOnlyList<OperatorKind> operators) =>
+        new Growth(operators).From(start, 0);
 
     public int? FirstLinkPast(int bound)
     {
