@@ -4,8 +4,11 @@ internal static class Sites
     public static int Ours(int[] items, Func<int, bool> keep, Func<int, int> selector) =>
         items.Where(keep).Select(selector).Sum();
 
-    public static int Linq(int[] items, Func<int, bool> keep, Func<int, int> selector) =>
-        Enumerable.Sum(Enumerable.Select(Enumerable.Where(items, keep), selector));
+    public static unsafe int Linq(int[] items, Func<int, bool> keep, Func<int, int> selector) =>
+        ((delegate*<IEnumerable<int>, int>)&Enumerable.Sum)(
+            ((delegate*<IEnumerable<int>, Func<int, int>, IEnumerable<int>>)&Enumerable.Select<int, int>)(
+                ((delegate*<IEnumerable<int>, Func<int, bool>, IEnumerable<int>>)&Enumerable.Where<int>)(items, keep),
+                selector));
 
     public static int Busy(int x)
     {

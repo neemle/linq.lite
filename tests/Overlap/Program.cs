@@ -1,7 +1,7 @@
 using System.Globalization;
 
-// Time of one chain while threads share its site, against the same chain written as nested calls, which the generator
-// does not intercept; each figure before and after two compacting collections that move what the site keeps.
+// Time of one chain while threads share its site, against the same chain as nested calls through function pointers,
+// which the generator cannot intercept; each figure before and after two compacting collections that move the site.
 const int Threads = 8;
 int[] items = [1, 2, 3, 4, 5, 6, 7, 8];
 Func<int, bool> keep = static x => x % 3 != 0;
