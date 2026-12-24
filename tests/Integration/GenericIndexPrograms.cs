@@ -98,7 +98,10 @@ internal static class GenericIndexPrograms
             }
 
             private static readonly int[]?[] Sources =
-                [null, new int[0], new[] { 3 }, new[] { 0, 0, 0 }, new[] { 3, 1, 4, 1, 5, 9, 2, 6 }];
+            [
+                null, new int[0], new[] { 3 }, new[] { 0, 0, 0 },
+                new[] { 6, 2, 8, 3, 1, 9, 4, 7, 5, 0, 11, 13, 12, 10, 15, 14, 16 }, new[] { 3, 1, 4, 1, 5, 9, 2, 6 },
+            ];
 
             public static void Array<T>(
                 string name, string ops, string slots, Func<T[]?, Delegate?[], T, string> go,

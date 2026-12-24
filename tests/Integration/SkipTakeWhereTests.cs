@@ -42,6 +42,25 @@ public sealed class SkipTakeWhereTests
             }
         }
 
+        string[] manyWords =
+        {
+            "a", "bb", "ccc", "dd", "e", "ffff", "g", "hh", "iii",
+            "j", "kk", "lll", "mmmm", "n", "oo", "ppp", "q",
+        };
+        long[] manyLongs = { 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 };
+
+        foreach (var first in new[] { 1, 3, 8, 15 })
+        {
+            foreach (var second in new[] { 1, 3, 7 })
+            {
+                var of = "long " + first + " " + second;
+                G.Array(of, manyWords, first, second, x => x.Length > 1, x => x + "!", "ccc");
+                G.Array(of, manyLongs, first, second, x => x > 5, x => x + 1, 8L);
+                G.List(of, new List<string>(manyWords), first, second, x => x.Length > 1, x => x + "!", "ccc");
+                G.List(of, new List<long>(manyLongs), first, second, x => x > 5, x => x + 1, 8L);
+            }
+        }
+
         static class G
         {
             public static void Array<T>(string of, T[] a, int f, int s, Func<T, bool> p, Func<T, T> m, T value)

@@ -1,4 +1,5 @@
 using System.Text;
+using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
@@ -84,12 +85,73 @@ internal static class WrapperTracePrograms
         { 'E', ".Concat(e)" },
     };
 
+    // Skip(3) (J), Skip(12) (N), Take(7) (U) and Take(20) (M) over sources long enough for a bound to fall on either
+    // side of the seam between an added part and what precedes it.
+    private static readonly string[] Bounded =
+        ["CJU", "CUJ", "CNU", "CMN", "LJU", "AJU", "PJU", "ANU", "CCNU", "CCJU"];
+
+    private static readonly Dictionary<char, string> Wide = new()
+    {
+        ['J'] = ".Skip(3)",
+        ['N'] = ".Skip(12)",
+        ['U'] = ".Take(7)",
+        ['M'] = ".Take(20)",
+    };
+
+    public static IReadOnlyList<(string Chain, string Root, TerminalKind Kind)> BoundedSites() =>
+    [
+        .. from chain in Bounded
+           from root in new[] { "a", "list" }
+           from kind in Enum.GetValues<TerminalKind>()
+           where UnitTable.Fold(root == "a" ? RootKind.Array : RootKind.List, Operators(chain), kind).Accepted
+           select (chain, root, kind),
+    ];
+
+    public static string BoundedSource(IReadOnlyList<(string Chain, string Root, TerminalKind Kind)> sites)
+    {
+        var text = new StringBuilder("using System;\nusing System.Collections.Generic;\nusing System.Linq;\n");
+        text.Append("using System.Text;\n\n");
+        text.Append("static int[] Of(int length, int from)\n{\n    var values = new int[length];\n");
+        text.Append("    for (var at = 0; at < length; at++) values[at] = from + at;\n    return values;\n}\n");
+        text.Append("var b = Of(8, 100);\nvar l = new List<int>(Of(6, 200));\n");
+        text.Append("foreach (var length in new[] { 0, 1, 2, 5, 9, 17, 40 })\n{\n");
+        text.Append("    var a = Of(length, 1);\n    var list = new List<int>(a);\n");
+        foreach (var (chain, root, kind) in sites)
+        {
+            var call = root + string.Concat(chain.Select(Link)) + "." + TerminalForms.Method(kind) + "("
+                + Argument(kind) + ")";
+            text.Append("    T.Run(length + \" " + root + " " + chain + " " + kind + "\", () => " + call + ");\n");
+        }
+
+        return text.Append("}\n").Append(Support).ToString();
+    }
+
+    private static OperatorKind[] Operators(string chain) => [.. chain.Select(letter => letter switch
+    {
+        'J' or 'N' => OperatorKind.Skip,
+        'U' or 'M' => OperatorKind.Take,
+        'A' => OperatorKind.Append,
+        'P' => OperatorKind.Prepend,
+        _ => OperatorKind.Concat,
+    })];
+
+    private static string Argument(TerminalKind kind) => TerminalForms.Argument(kind) switch
+    {
+        TerminalArgumentForm.Predicate => "x => T.P(9, x)",
+        TerminalArgumentForm.Index => "4",
+        TerminalArgumentForm.Value => "101",
+        TerminalArgumentForm.Fold => "(t, x) => T.F(9, t + x)",
+        TerminalArgumentForm.SeededFold => "100, (t, x) => T.F(9, t + x)",
+        TerminalArgumentForm.SelectedFold => "100, (t, x) => T.F(9, t + x), t => T.F(10, t)",
+        _ => string.Empty,
+    };
+
     private static string Link(char letter, int link) => letter switch
     {
         'W' => ".Where(x => T.P(" + link + ", x))",
         'S' => ".Select(x => T.F(" + link + ", x))",
         'A' => ".Append(" + (100 + link) + ")",
         'P' => ".Prepend(" + (200 + link) + ")",
-        _ => Fixed[letter],
+        _ => Fixed.GetValueOrDefault(letter) ?? Wide[letter],
     };
 }

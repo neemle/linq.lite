@@ -99,6 +99,18 @@ public sealed class StagesAfterWrapperTests
         Assert.Equal(written.Length * 6, entries.Count(entry => entry.Reason.Length == 0));
     }
 
+    [Fact]
+    public void ASkipAndATakeBehindAnAddedPartOfALongSourceAnswerAsSystemLinqDoes()
+    {
+        var sites = WrapperTracePrograms.BoundedSites();
+
+        var result = Parity.Intercepted(WrapperTracePrograms.BoundedSource(sites));
+
+        Assert.Null(result.Failure);
+        Assert.Contains(sites, site => site.Chain == "CJU");
+        Assert.Equal(sites.Sum(site => site.Chain.Length + 1), Parity.InterceptorCount(result));
+    }
+
     [Theory]
     [InlineData(Changed)]
     [InlineData(Arguments)]

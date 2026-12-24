@@ -140,6 +140,25 @@ internal static class CollectionPrograms
            select (chain, kind),
     ];
 
+    // Skip(3) (J), Skip(8) (N), Take(7) (U) and Take(20) (M): bounds that fall inside a source of 9, 17 or 40.
+    private static readonly string[] Windows = ["JU", "UJ", "NU", "MN", "JUK", "JUW", "WJU", "SJU", "JUS", "XJU"];
+
+    private static readonly Dictionary<char, string> Wide = new()
+    {
+        ['J'] = ".Skip(3)",
+        ['N'] = ".Skip(8)",
+        ['U'] = ".Take(7)",
+        ['M'] = ".Take(20)",
+    };
+
+    public static IReadOnlyList<(string Chain, TerminalKind Kind)> Windowed(CollectionCase root) =>
+    [
+        .. from chain in Windows
+           from kind in Enum.GetValues<TerminalKind>()
+           where IsWritten(root, chain, kind)
+           select (chain, kind),
+    ];
+
     public static string Source(CollectionCase root, IReadOnlyList<(string Chain, TerminalKind Kind)> sites)
     {
         var text = new StringBuilder(Header);
@@ -181,7 +200,7 @@ internal static class CollectionPrograms
         'Y' => ".Select((x, i) => H.S(" + link + ", x))",
         'K' => ".Skip(1)",
         'T' => ".Take(2)",
-        _ => ".Skip(0)",
+        _ => Wide.GetValueOrDefault(letter, ".Skip(0)"),
     };
 
     private static bool IsWritten(CollectionCase root, string chain, TerminalKind kind)
@@ -223,7 +242,7 @@ internal static class CollectionPrograms
         'S' => OperatorKind.Select,
         'X' => OperatorKind.WhereIndexed,
         'Y' => OperatorKind.SelectIndexed,
-        'T' => OperatorKind.Take,
+        'T' or 'U' or 'M' => OperatorKind.Take,
         _ => OperatorKind.Skip,
     })];
 
