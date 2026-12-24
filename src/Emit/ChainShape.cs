@@ -547,9 +547,7 @@ internal sealed class ChainShape
 
     public IReadOnlyList<ChainShape> Objects => Carriers.Count > 0 ? Carriers : [this];
 
-    public int HolderLevel(int stage) => Carriers.Count == 0
-        ? 1
-        : Math.Clamp(Steps ? stage - FirstSelect + 1 : (stage / Carriers[0].Stages) + 1, 1, Carriers.Count);
+    public int HolderLevel(int stage) => Math.Max(1, Carriers.Count(carrier => carrier.FirstStage <= stage));
 
     public ChainShape ObjectOf(int stage) => Prefix is { } prefix && stage < prefix.Stages
         ? prefix.ObjectOf(stage)
