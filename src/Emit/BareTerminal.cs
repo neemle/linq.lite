@@ -22,7 +22,10 @@ internal static class BareTerminal
 
     private static readonly HashSet<TerminalKind> Exact = [TerminalKind.Single, TerminalKind.SingleOrDefault];
 
+    // What the reference builds, compares or reads from the end over a bare collection stays its own call.
     public static bool Answers(ChainPlan plan) => plan.Collection is { } root
+        && !TerminalForms.Builds(plan.Terminal.Kind)
+        && !TerminalForms.CountsFromEnd(plan.Terminal)
         && (OwnTerminal.Answers(plan) || Walks(root, plan.Terminal.Kind));
 
     private static bool Walks(CollectionRoot root, TerminalKind kind) =>
