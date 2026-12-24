@@ -46,6 +46,8 @@ internal static class ReleaseShapes
         "SWK", "SWT", "KWK", "KWT", "TWK", "TWT", "WKWK", "WKWT", "WTWK", "WTWT", "SWSK", "KWSK", "WKWSK",
         "SWKK", "SWKT", "SWKW", "KWKK", "KWKT", "KWKW", "WKWKK", "WKWKT", "WKWKW",
         "SWSKK", "SWSKT", "SWSKW", "KWSKK", "KWSKT", "KWSKW", "SWKWS", "KWKWS",
+        "WKS", "WTS", "WKSS", "WKSK", "WKST", "WKSW", "WSKS", "WKSWK", "WKSWT", "WKSWS", "WKSWW",
+        "WWKSS", "WWKSK", "WWKST", "WWKSW",
     ];
 
     // Every sequence of Skip (K) and Take (T) up to three links, then for each of their edges the first sequence of

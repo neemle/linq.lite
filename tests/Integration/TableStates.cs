@@ -2,7 +2,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// One state per row of the Table space: flat, windows, skip-takes, the where states over both, and the wrappers.
+// One state per row of the Table space: flat, windows, skip-takes, selects over them, where states, and wrappers.
 internal static class TableStates
 {
     public static IReadOnlyList<UnitState> All { get; } =
@@ -37,6 +37,10 @@ internal static class TableStates
         .. Taken(UnitTable.ListSelect.Next(OperatorKind.Skip)!),
         .. Taken(UnitTable.ArrayWhere.Next(OperatorKind.Skip)!),
         .. Taken(UnitTable.ListWhere.Next(OperatorKind.Skip)!),
+        .. Selected(UnitTable.ArrayWhere),
+        .. Selected(UnitTable.ListWhere),
+        .. Selected(UnitTable.ArrayWhereSelect),
+        .. Selected(UnitTable.ListWhereSelect),
         .. Wrappers(UnitTable.ArrayRoot),
         .. Wrappers(UnitTable.ListRoot),
     ];
@@ -59,6 +63,12 @@ internal static class TableStates
         from opened in Filtered(source)
         from part in SkipTakes(opened)
         from state in Filtered(part).Prepend(part)
+        select state;
+
+    private static IEnumerable<UnitState> Selected(UnitState source) =>
+        from part in SkipTakes(source)
+        let glued = part.Next(OperatorKind.Select)!
+        from state in Filtered(glued).Prepend(glued)
         select state;
 
     private static UnitState[] Filtered(UnitState window)

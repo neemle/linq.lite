@@ -27,7 +27,7 @@ public sealed class WrapperEarlierTransitionAttackTests
                     IEnumerable<T> other) =>
                     items.Where(x => true)
                         .Take(1)
-                        .Select(x => x)
+                        .Select((x, i) => x)
                         .{{operation}}(item)
                         .Concat(other)
                         .Count();

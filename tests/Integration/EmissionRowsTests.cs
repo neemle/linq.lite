@@ -10,8 +10,8 @@ namespace LinqLite.Integration.Tests;
 public sealed class EmissionRowsTests
 {
     // Beside the chains of Where and Select: the window, the window over a select, the skip-takes over a flat where, an
-    // enumerable where and a second partition, and the two wrappers.
-    private static readonly string[] Structural = ["K", "SK", "WK", "SWK", "KWK", "A", "P"];
+    // enumerable where and a second partition, a select over a skip-take, and the two wrappers.
+    private static readonly string[] Structural = ["K", "SK", "WK", "SWK", "KWK", "WKS", "A", "P"];
 
     private static IEnumerable<EmissionRequirement> Flags(TerminalEmission emission) =>
         Enum.GetValues<EmissionRequirement>().Where(flag => flag != EmissionRequirement.None

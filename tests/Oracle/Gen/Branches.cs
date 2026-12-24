@@ -56,6 +56,19 @@ internal static class Branches
         { TerminalEmission.SkipTakeElementAtOrDefault, _ => "element of the source at the index or default" },
         { TerminalEmission.SkipTakeLast, _ => "forward to the limit, last kept" },
         { TerminalEmission.SkipTakeLastOrDefault, _ => "forward to the limit, last kept or default" },
+        { TerminalEmission.IteratorSelectAny, _ => "selector on the first of the source at the skip" },
+        { TerminalEmission.IteratorSelectFirst, _ => "selector on the element of the source at the skip" },
+        {
+            TerminalEmission.IteratorSelectFirstOrDefault,
+            _ => "selector on the element of the source at the skip or default"
+        },
+        { TerminalEmission.IteratorSelectElementAt, _ => "selector on the element of the source at the index" },
+        {
+            TerminalEmission.IteratorSelectElementAtOrDefault,
+            _ => "selector on the element of the source at the index or default"
+        },
+        { TerminalEmission.IteratorSelectLast, _ => "forward to the limit, selector on the last kept" },
+        { TerminalEmission.IteratorSelectLastOrDefault, _ => "forward to the limit, selector on the last or default" },
     };
 
     public static string Terminal(

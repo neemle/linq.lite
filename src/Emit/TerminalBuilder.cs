@@ -54,6 +54,8 @@ internal static class TerminalBuilder
         { TerminalEmission.FusedAggregateSelector, FoldTerminal.Statements },
         { TerminalEmission.SkipTakeLast, FullScanTerminal.Matching },
         { TerminalEmission.SkipTakeLastOrDefault, FullScanTerminal.Matching },
+        { TerminalEmission.IteratorSelectLast, FullScanTerminal.Trailing },
+        { TerminalEmission.IteratorSelectLastOrDefault, FullScanTerminal.Trailing },
         { TerminalEmission.WrappedCount, WrappedTerminal.Count },
         { TerminalEmission.WrappedSum, AccumulatingTerminal.Statements },
         { TerminalEmission.WrappedToList, WrappedTerminal.ToList },
@@ -190,7 +192,7 @@ internal static class TerminalBuilder
 
     private static IEnumerable<CsStatement> Answer(ChainShape shape) =>
         shape.IsWindow ? WindowTerminal.Statements(shape, Body)
-        : shape.IsSkipTake ? SkipTakeTerminal.Statements(shape, Body)
+        : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, Body)
         : Body(shape);
 
     private static IEnumerable<CsStatement> Released(ChainShape shape, CsExpression chain) =>

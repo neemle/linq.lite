@@ -230,6 +230,12 @@ public sealed class CheckedConsumerTests
                     .Sum());
                 T.Run("where skip where take" + of, () => list.Where(x => x > 0).Take(a).Where(x => x > 1).Skip(a)
                     .Take(b).LastOrDefault());
+                T.Run("where skip select skip" + of, () => array.Where(x => x > 0).Skip(a).Select(x => x + 1).Skip(b)
+                    .Count());
+                T.Run("where take select skip" + of, () => list.Where(x => x > 0).Take(a).Select(x => x + 1).Skip(b)
+                    .ElementAtOrDefault(a));
+                T.Run("where skip select take" + of, () => list.Where(x => x > 0).Skip(a).Select(x => x + 1).Take(b)
+                    .LastOrDefault());
             }
         }
 

@@ -18,6 +18,11 @@ internal static class SkipTakeTerminal
         { TerminalEmission.SkipTakeFirstOrDefault, First },
         { TerminalEmission.SkipTakeElementAt, At },
         { TerminalEmission.SkipTakeElementAtOrDefault, At },
+        { TerminalEmission.IteratorSelectAny, First },
+        { TerminalEmission.IteratorSelectFirst, First },
+        { TerminalEmission.IteratorSelectFirstOrDefault, First },
+        { TerminalEmission.IteratorSelectElementAt, At },
+        { TerminalEmission.IteratorSelectElementAtOrDefault, At },
     };
 
     public static IEnumerable<CsStatement> Statements(

@@ -15,6 +15,9 @@ internal static class FullScanTerminal
     public static IEnumerable<CsStatement> Matching(ChainShape shape, TerminalExit exit) =>
         Statements(shape, shape.Stages, exit);
 
+    public static IEnumerable<CsStatement> Trailing(ChainShape shape, TerminalExit exit) =>
+        Statements(shape, shape.TrailingCut, exit);
+
     private static IEnumerable<CsStatement> Statements(ChainShape shape, int cut, TerminalExit exit)
     {
         yield return Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false));

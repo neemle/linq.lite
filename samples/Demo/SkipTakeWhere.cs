@@ -1,4 +1,4 @@
-// Skip and Take after Where and after Where with Select: bounded, unbounded, dead, collapsed, and a Where over them.
+// Skip and Take after Where: bounded, unbounded, dead, collapsed, and a Where or a Select over them.
 static class SkipTakeWhere
 {
     public static Scenario[] All(int[] data, List<int> list, int[] hundred, List<int> hundredList) =>
@@ -32,6 +32,30 @@ static class SkipTakeWhere
             .Take(3).Sum()),
         new("list-select-dead-skip-where-page-sum", Gate.Zero, () => list.Select(x => x + 1).Skip(0)
             .Where(x => x > 4).Take(3).Sum()),
+        new("where-page-select-any", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3).Select(x => x * 2)
+            .Any() ? 1 : 0),
+        new("where-page-select-first", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3).Select(x => x * 2)
+            .First()),
+        new("where-page-select-firstordefault", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3)
+            .Select(x => x * 2).FirstOrDefault()),
+        new("where-page-select-elementat", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3)
+            .Select(x => x * 2).ElementAt(1)),
+        new("where-page-select-elementatordefault", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3)
+            .Select(x => x * 2).ElementAtOrDefault(3)),
+        new("where-page-select-last", Gate.Zero, () => data.Where(x => x > 2).Skip(1).Take(3).Select(x => x * 2)
+            .Last()),
+        new("list-where-page-select-lastordefault", Gate.Zero, () => list.Where(x => x > 2).Skip(1).Take(3)
+            .Select(x => x * 2).LastOrDefault()),
+        new("list-where-skip-select-count", Gate.Zero, () => list.Where(x => x > 2).Skip(1).Select(x => x * 2)
+            .Count()),
+        new("where-skip-select-take-toarray", Gate.NoMore, Elements: () => data.Where(x => x > 2).Skip(1)
+            .Select(x => x * 2).Take(3).ToArray()),
+        new("list-where-dead-skip-select-skip-first", Gate.Zero, () => list.Where(x => x > 2).Skip(0)
+            .Select(x => x * 2).Skip(3).First()),
+        new("where-page-select-tolist", Gate.NoMore, Items: () => data.Where(x => x > 2).Skip(1).Take(3)
+            .Select(x => x * 2).ToList(), Capacity: false),
+        new("hundred-where-page-select-tolist", Gate.NoMore, Items: () => hundred.Where(x => x % 2 == 0).Skip(10)
+            .Take(20).Select(x => x * 2).ToList(), Capacity: false),
         GenericCount(data),
     ];
 
