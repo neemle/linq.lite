@@ -2,7 +2,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
-// The counts of a chain are swept inside one row, so one row takes several outcomes.
+// Counts are swept inside one row, so it takes several outcomes; a sweep selector keeps the class and the length.
 internal static class CountOutcomes
 {
     public static IEnumerable<bool> Possible(UnitState start, IReadOnlyList<OperatorKind> path)
@@ -42,7 +42,6 @@ internal static class CountOutcomes
         var slot = 0;
         foreach (var op in chain.Operators)
         {
-            // A selector of the sweep changes values, not the class or the length that a later count is tested on.
             current = op == OperatorKind.Select ? current.Select(value => value)
                 : op == OperatorKind.Skip ? current.Skip(counts[slot++])
                 : current.Take(counts[slot++]);
