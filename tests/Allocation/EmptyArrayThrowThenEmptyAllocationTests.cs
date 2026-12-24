@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using LinqLite.Generator;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -49,8 +48,7 @@ public sealed class EmptyArrayThrowThenEmptyAllocationTests
         @CHAINS@
         """;
 
-    // The Select is one of the calls the limit counts, so the longest row is the longest intercepted chain.
-    private static readonly int[] Wheres = [0, 1, 2, 8, 17, 32, ChainLimit.CallsBeforeTheLast - 1];
+    private static readonly int[] Wheres = [0, 1, 2, 8, 17, 32, 64];
 
     [Theory]
     [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false")]
