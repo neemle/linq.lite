@@ -81,8 +81,8 @@ public sealed class WrapperLinkTests
         "a.Concat((null)!)",
         "a.Concat(default!)",
         "a.Concat([1])",
-        "objects.Concat(words)",
-        "words.Concat(objects)",
+        "objects.Concat(new List<string>(words))",
+        "new List<string>(words).Concat(objects)",
     ]);
 
     [Theory]
