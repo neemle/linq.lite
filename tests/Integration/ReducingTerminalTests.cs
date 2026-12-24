@@ -40,7 +40,7 @@ public sealed class ReducingTerminalTests
             Console.WriteLine(listed.Sum());
             Console.WriteLine(listed.Where(x => x > 4).Average());
             Console.WriteLine(text.Max());
-            Console.WriteLine(text.Contains('a', null));
+            Console.WriteLine(new HashSet<string> { "A" }.Contains("a", StringComparer.OrdinalIgnoreCase));
             Console.WriteLine(new HashSet<string>().Min());
             """;
 
