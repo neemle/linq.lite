@@ -26,7 +26,8 @@ public static class LocationAttribute
 
     internal static CsUsing Alias() => new("global::" + Namespace + "." + Name, Name, false, false);
 
-    internal static CsAttribute Usage(Location location) =>
-        Cs.Attribute(Cs.Type("InterceptsLocation"), Cs.Arg(Cs.Literal(location.Version)),
-            Cs.Arg(Cs.Literal(location.Data)));
+    internal static CsAttribute Usage(Location location) => location.Kind == SiteKind.Call
+        ? Cs.Attribute(Cs.Type("InterceptsLocation"), Cs.Arg(Cs.Literal(location.Version)),
+            Cs.Arg(Cs.Literal(location.Data)))
+        : SiteAttribute.Usage(location);
 }
