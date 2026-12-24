@@ -92,7 +92,7 @@ internal static class ItemArray
             yield return statement;
         }
 
-        var item = Cs.Statement(builder.Member("Add").Call(Wrapping.Other(shape)));
+        var item = BuilderCalls.Add(builder, Wrapping.Other(shape));
         var rest = BuilderCalls.Added(shape, builder, Wrapping.Root(shape));
         yield return Wrapping.Appends(shape) ? rest : item;
         yield return Wrapping.Appends(shape) ? item : rest;
