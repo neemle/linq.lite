@@ -78,6 +78,12 @@ public sealed class SizeOptDifferentialTests
         AssertSame(SizeOptOpenPrograms.Generated(SizeOptOpenPrograms.Counted));
     }
 
+    [Fact]
+    public void ACollectionRootAnswersAsTheCompactLibraryBareAndBehindItsLinks()
+    {
+        AssertSame(SizeOptCollectionPrograms.Source());
+    }
+
     private static void AssertSame(string program)
     {
         var result = ConsumerBuild.Run(program, "-p:UseSizeOptimizedLinq=true");

@@ -7,6 +7,9 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
 {
     public static SizeOptObject Root { get; } = new(SizeOptKind.Root, null);
 
+    // A collection that is no list, as the source of the chain.
+    public static SizeOptObject Sequence { get; } = new(SizeOptKind.Sequence, null);
+
     // Range and Repeat are each an IList that is an iterator too, so a link calls its own Where and Select first.
     public static SizeOptObject OverRange { get; } = new(SizeOptKind.Root, null) { Generator = RootKind.Range };
 
@@ -18,13 +21,14 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
     {
         RootKind.Range => OverRange,
         RootKind.Repeat => OverRepeat,
+        RootKind.Collection => Sequence,
         _ => Root,
     };
 
     public string? ReferenceClass => Kind switch
     {
         SizeOptKind.Root => Generator is { } root ? root + "Iterator" : null,
-        SizeOptKind.CompilerIterator => null,
+        SizeOptKind.Sequence or SizeOptKind.CompilerIterator => null,
         _ => Kind + "Iterator",
     };
 
@@ -51,8 +55,8 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
 
     // A Skip of nothing hands this object on, and the next link then meets another class.
     public bool KeptBySkip => !IsWindow && !OverMoved
-        && Kind is not (SizeOptKind.Root or SizeOptKind.IEnumerableSkipTake or SizeOptKind.CompilerIterator
-            or SizeOptKind.RangeSelect);
+        && Kind is not (SizeOptKind.Root or SizeOptKind.Sequence or SizeOptKind.IEnumerableSkipTake
+            or SizeOptKind.CompilerIterator or SizeOptKind.RangeSelect);
 
     public bool ReadsAs(SizeOptObject other) =>
         (Kind == other.Kind || (Defers && other.Defers && CheaplyCounted == other.CheaplyCounted))

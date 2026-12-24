@@ -43,7 +43,7 @@ internal static class SizeOptPrograms
         ['o'] = "Concat(Note.Subclass())",
     };
 
-    private static readonly string[] Wrapped = ["Count()", "Sum()", "ToList()"];
+    private static readonly string[] Wrapped = ["A", "P", "c", "e", "l", "o", "AP", "cc", "lP", "Al", "oc"];
 
     private static readonly string[] Whole =
     [
@@ -212,7 +212,7 @@ internal static class SizeOptPrograms
 
     // The item of an Append or a Prepend is a noted call, which may change the list before the link reads it.
     public static string Wrapping() =>
-        Source([.. Wrappers.Keys.SelectMany(letter => Wrapped.Select(end => (letter.ToString(), end)))]);
+        Source([.. Wrapped.SelectMany(chain => Ends(string.Empty).Select(end => (chain, end)))]);
 
     // Over a generated root a count behind a Where or a Select: where it moves the bounds and where it is kept.
     private static readonly string[] Behinds =
@@ -353,7 +353,7 @@ internal static class SizeOptPrograms
         return Called(made, End(chain, end));
     }
 
-    private static string Link(char letter, string chain, int at)
+    public static string Link(char letter, string chain, int at)
     {
         var number = IsNumber(chain, at);
         var seen = "Note.Of(\"" + letter + at + "\", x)";
@@ -368,7 +368,7 @@ internal static class SizeOptPrograms
         };
     }
 
-    private static string End(string chain, string end)
+    public static string End(string chain, string end)
     {
         var number = IsNumber(chain, chain.Length);
         return end
