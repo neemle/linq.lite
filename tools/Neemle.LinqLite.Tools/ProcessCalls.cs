@@ -30,6 +30,7 @@ internal static class ProcessCalls
             UseShellExecute = false,
             RedirectStandardOutput = !call.Inherited,
             RedirectStandardError = !call.Inherited,
+            WorkingDirectory = call.Folder ?? "",
         };
         if (call.ClearVariables)
         {

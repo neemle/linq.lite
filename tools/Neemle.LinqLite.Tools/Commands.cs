@@ -39,6 +39,8 @@ internal static class Commands
         new DemoReportCommand(),
         new DemoJitCommand(),
         new OracleCommand(),
+        new DemoAotCommand(),
+        new OracleAotCommand(),
     ];
 
     public static int Run(string[] args)

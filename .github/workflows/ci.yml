@@ -333,10 +333,10 @@ jobs:
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: scripts/demo-aot.sh ${{ matrix.sdk }} | tee "$RUNNER_TEMP/demo-aot.log"
-        shell: bash
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-aot ${{ matrix.sdk }}
         env:
           DEMO_OUT: ${{ runner.temp }}/demo-aot
+          DEMO_LOG: ${{ runner.temp }}/demo-aot.log
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- check-aot-size ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot.log"
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-pack demo-aot ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot" "$RUNNER_TEMP/demo-aot.log"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -369,7 +369,7 @@ jobs:
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: scripts/oracle-aot.sh ${{ matrix.sdk }} ${{ matrix.mode }} ${{ matrix.shard }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-aot ${{ matrix.sdk }} ${{ matrix.mode }} ${{ matrix.shard }}
         env:
           ORACLE_AOT_OUT: ${{ runner.temp }}/oracle-aot
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack oracle-aot ${{ matrix.mode }} ${{ matrix.sdk }} "$RUNNER_TEMP/oracle-aot" "$RUNNER_TEMP/oracle-aot-art"
@@ -530,7 +530,7 @@ jobs:
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: scripts/demo-aot.sh ${{ matrix.sdk }} both demo-aot-${{ matrix.variant }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-aot ${{ matrix.sdk }} both demo-aot-${{ matrix.variant }}
         env:
           OPTIMIZATION: ${{ matrix.variant == 'arm64' && 'Size' || '' }}
   units-table:
