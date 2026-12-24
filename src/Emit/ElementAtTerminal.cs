@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
@@ -39,11 +40,16 @@ internal static class ElementAtTerminal
         var body = new List<CsStatement>();
         var current = FusedLoop.Between(shape, 0..shape.Cut, FusedLoop.Item, false, body);
         var hit = new List<CsStatement>();
-        var value = FusedLoop.Between(shape, shape.Cut..shape.Stages, current, false, hit);
+        var open = OpenCut.Applies(shape);
+        body.AddRange(open ? OpenCut.Declared(shape).Concat(OpenCut.InTheScan(shape, current)) : []);
+        var value = open
+            ? OpenCut.OnTheAnswer(shape, current, hit)
+            : FusedLoop.Between(shape, shape.Cut..shape.Stages, current, false, hit);
         hit.AddRange(answer(Cs.Id(value)));
         body.Add(Cs.If(Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)), Cs.Body([.. hit])));
         body.Add(Cs.Statement(Cs.PostDecrement(index)));
-        return FusedLoop.Over(shape, body);
+        var scan = FusedLoop.Over(shape, body);
+        return open ? OpenCut.Tests(shape).Concat(scan) : scan;
     }
 
     private static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)

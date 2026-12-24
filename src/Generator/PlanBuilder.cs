@@ -221,7 +221,7 @@ internal static class PlanBuilder
         var last = walk.Links[^1];
         var reason = ExpressionTreeContext.Contains(model, last, cancellationToken)
             ? RefusalReason.ChainShapeNotSupported
-            : CompilationSupport.Refusal(model, last, plan);
+            : CompilationSupport.Refusal(model, last);
         return reason is { } refused ? PlanAttempt.Refuse(refused, string.Empty) : PlanAttempt.Accept(plan);
     }
 
@@ -263,8 +263,7 @@ internal static class PlanBuilder
         var source = SpelledSource(call.Method, kind, bound, types);
         var result = TypeFormat.Text(call.Method.ReturnType);
         var linq = call.Method.ContainingAssembly.Identity.Version.Major;
-        var inline = model.Compilation is CSharpCompilation { LanguageVersion: >= LanguageVersion.CSharp12 };
-        return new Terminal(kind, result, location, Arguments(call.Method), source, linq, inline);
+        return new Terminal(kind, result, location, Arguments(call.Method), source, linq);
     }
 
     private static string? SpelledSource(

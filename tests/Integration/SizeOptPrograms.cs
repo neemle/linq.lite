@@ -21,6 +21,9 @@ internal static class SizeOptPrograms
 
     private static readonly string[] Behind = ["", "W", "v", "s", "K", "T"];
 
+    // Every run of Skips here may be idle by itself.
+    private static readonly string[] Interleaved = ["vKvKvK", "sKsKsK"];
+
     private static readonly string[] Turning =
     [
         "Count()", "First()", "Any()", "ToArray()", "ToList()", "Contains(@v)", "FirstOrDefault()", "Single()",
@@ -192,11 +195,12 @@ internal static class SizeOptPrograms
             from count in new[] { "K", "T" }
             from behind in Behind
             select before + count + behind;
-        return Source([.. heads.SelectMany((chain, at) => new[]
+        var turned = heads.SelectMany((chain, at) => new[]
         {
             (chain, "Last()"), (chain, "ElementAt(n)"), (chain, Turning[2 * at % Turning.Length]),
             (chain, Turning[((2 * at) + 1) % Turning.Length]),
-        })]);
+        });
+        return Source([.. turned, .. Interleaved.SelectMany(chain => Deferred.Select(end => (chain, end)))]);
     }
 
     // The item of an Append or a Prepend is a noted call, which may change the list before the link reads it.

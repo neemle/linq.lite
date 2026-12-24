@@ -2,7 +2,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// Generated chains against the size-optimised System.Linq in one process (LINQ-365, 366, 367).
+// Generated chains against the size-optimised System.Linq in one process (LINQ-364 to 367).
 public sealed class SizeOptDifferentialTests
 {
     [Fact]
@@ -15,6 +15,12 @@ public sealed class SizeOptDifferentialTests
     public void AnOpenChainAnswersAsTheCompactLibraryForValueAndReferenceTypeArguments()
     {
         AssertSame(SizeOptOpenPrograms.Source(SizeOptOpenPrograms.Chains));
+    }
+
+    [Fact]
+    public void ALongRunOfOpenSelectsDefersFromTheLastValueTypeAsTheCompactLibraryDoes()
+    {
+        AssertSame(SizeOptPatternPrograms.Source());
     }
 
     [Fact]

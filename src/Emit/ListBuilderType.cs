@@ -32,8 +32,10 @@ internal static class ListBuilderType
         }
 
         var container = Cs.Document(Emitter.Version).Class(ListBuilderNames.Container).Modifier("file").Static();
-        container = InlineStruct(container, ListBuilderNames.Scratch, 8, ListBuilderNames.Item);
-        container = InlineStruct(container, ListBuilderNames.Segments, 27, Cs.Array(ListBuilderNames.Item, 1));
+        var item = ListBuilderNames.Item;
+        var segment = Cs.Array(item, 1);
+        container = InlineStruct(container, ListBuilderNames.Scratch, ListBuilderNames.ScratchLength, item);
+        container = InlineStruct(container, ListBuilderNames.Segments, ListBuilderNames.SegmentsLength, segment);
         yield return Builder(container, Finishes[shape.Plan.Terminal.Kind]).End().Build().Types[0];
     }
 
@@ -66,6 +68,6 @@ internal static class ListBuilderType
         type = ListBuilderMembers.Grow(type, item);
         type = finish(type, item);
         type = ListBuilderMembers.CopyTo(type, item);
-        return ListBuilderMembers.Dispose(type, item).End();
+        return ListBuilderMembers.Dispose(type).End();
     }
 }

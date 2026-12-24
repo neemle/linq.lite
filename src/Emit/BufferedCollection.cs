@@ -18,7 +18,7 @@ internal static class BufferedCollection
         var builder = Cs.Id(Builder);
         yield return Cs.Local(ListBuilderNames.ScratchOf(element), Scratch, NodeFactory.Default());
         var create = NodeFactory.TypeReference(ListBuilderNames.BuilderOf(element)).Member("Create");
-        yield return Cs.Var(Builder, create.Call(Cs.Id(Scratch)));
+        yield return Cs.Var(Builder, create.Call(ListBuilderNames.ScratchSpan(element, Cs.Id(Scratch))));
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
         body.Add(Cs.Statement(builder.Member("Add").Call(Cs.Id(last))));

@@ -134,6 +134,8 @@ internal sealed class ChainShape
         Plan.Stages.ToArray(),
         stage => OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator)) + 1;
 
+    public IReadOnlyList<int> Undecided => _form?.Undecided ?? [];
+
     public int TrailingCut => Enumerable.Range(Groups[^1].Position, Stages - Groups[^1].Position)
         .Where(stage => OperatorTraits.Maps(Plan.Stages[stage].Operator))
         .DefaultIfEmpty(Stages)

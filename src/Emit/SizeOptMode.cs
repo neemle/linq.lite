@@ -31,7 +31,7 @@ internal sealed class SizeOptMode
     // The Skips that leave an empty array while the switch is off and a sequence with elements to run while it is on.
     public IReadOnlyCollection<int> Open { get; }
 
-    public bool AsksForTypes => Terminal is { Choices.AsksForTypes: true };
+    public bool AsksForTypes => Terminal is { Choices: { } choices } shape && choices.AsksForTypes(shape.Plan);
 
     public bool ReadsTheSwitch => !Mirrored || Guarded || Terminal is not null;
 
@@ -54,7 +54,7 @@ internal sealed class SizeOptMode
         }
 
         int[] open = [.. Enumerable.Range(0, shape.Plan.Stages.Length).Where(stage => Opens(shape, tree, stage))];
-        return Writable(shape, tree) ? new SizeOptMode(true, guarded, shape.Under(tree, open), open) : Left;
+        return new SizeOptMode(true, guarded, shape.Under(tree, open), open);
     }
 
     // Where the two libraries bound a Skip by other counts, only the terminal knows whether elements are left.
@@ -73,13 +73,9 @@ internal sealed class SizeOptMode
         IEnumerable<int> Earlier(PartitionGroup counts) => counts.Links.Where(link => link < stage);
     }
 
-    // The growing buffer of ToArray is an inline array, which a consumer below C# 12 cannot compile.
-    private static bool Writable(ChainShape shape, SizeOptTree tree) => shape.Plan.Terminal.InlineArrays
-        || tree.Forms.All(form => shape.In(form).Emission != TerminalEmission.FusedToArray);
-
     private static bool Same(ChainShape shape, SizeOptTree tree)
     {
-        if (tree.Test is not null || shape.DeadSkips.Splits)
+        if (tree.Test is not null || tree.AsksForTypes(shape.Plan) || shape.DeadSkips.Splits)
         {
             return false;
         }

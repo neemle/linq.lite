@@ -3,13 +3,15 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-// What the size-optimised System.Linq builds for a chain once its open questions are answered (SizeOptTree).
+// What the size-optimised System.Linq builds for a chain once the questions of SizeOptTree are answered. The deferred
+// selectors start at Cut, or at the last of the Undecided stages whose result is a value type (OpenCut).
 internal sealed record SizeOptForm(
     SizeOptObject Built,
     int Cut,
     IReadOnlyList<PartitionGroup> Groups,
     IReadOnlyList<int> Idle,
-    IReadOnlyDictionary<int, bool> ToValue)
+    IReadOnlyDictionary<int, bool> ToValue,
+    IReadOnlyList<int> Undecided)
 {
     private static readonly HashSet<TerminalKind> AskedOfWindow =
     [
@@ -30,23 +32,41 @@ internal sealed record SizeOptForm(
         var built = SizeOptObject.Root;
         var cut = 0;
         var groups = new List<PartitionGroup>();
+        var undecided = new List<int>();
         foreach (var stage in Enumerable.Range(0, plan.Stages.Length).Except(idle))
         {
             var op = plan.Stages[stage].Operator;
-            var next = built.Next(op, toValue.TryGetValue(stage, out var value) && value);
+            var known = toValue.TryGetValue(stage, out var value);
+            var next = built.Next(op, value);
             if (plan.Stages[stage].ArgumentKind == ArgumentKind.Count)
             {
                 Group(groups, stage, built, next);
             }
 
-            cut = op != OperatorKind.Select || !next.Defers ? stage + 1 : next == built ? cut : stage;
+            if (op != OperatorKind.Select || !next.Defers || next != built)
+            {
+                cut = op == OperatorKind.Select && next.Defers ? stage : stage + 1;
+                undecided.Clear();
+            }
+            else if (!known)
+            {
+                undecided.Add(stage);
+            }
+
             built = next;
         }
 
-        return new SizeOptForm(built, cut, groups, idle, toValue);
+        return new SizeOptForm(built, cut, groups, idle, toValue, undecided);
     }
 
     public SizeOptForm Without(ChainPlan plan, IEnumerable<int> stages) => Of(plan, [.. Idle, .. stages], ToValue);
+
+    // The form whose scan leaves selectors for the answer; a skip-take hands ElementAt on to its source.
+    public SizeOptForm? Deferring(ChainPlan plan) =>
+        !SizeOptGrowth.Defers(plan.Terminal.Kind) || Built.IsWindow ? null
+        : Built.Kind != SizeOptKind.IEnumerableSkipTake ? this
+        : plan.Terminal.Kind is TerminalKind.Last or TerminalKind.LastOrDefault ? null
+        : Without(plan, Groups[^1].Links);
 
     // Only a window or a skip-take is asked; Any, First, Contains, ToArray and ToList enumerate every other object.
     public UnitAnswer Answer(RootKind root, TerminalKind terminal)

@@ -12,11 +12,9 @@ internal static class CompilationSupport
 
     private static readonly string[] Parts = Emitter.GeneratedNamespace.Split('.');
 
-    public static RefusalReason? Refusal(SemanticModel model, SyntaxNode site, ChainPlan plan)
+    public static RefusalReason? Refusal(SemanticModel model, SyntaxNode site)
     {
-        var version = ((CSharpCompilation)model.Compilation).LanguageVersion;
-        if (version < LanguageVersion.CSharp11
-            || (version < LanguageVersion.CSharp12 && Emitter.NeedsInlineArrays(plan)))
+        if (((CSharpCompilation)model.Compilation).LanguageVersion < LanguageVersion.CSharp11)
         {
             return RefusalReason.LanguageVersionNotSupported;
         }

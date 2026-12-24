@@ -148,19 +148,25 @@ public sealed class ToArrayEmissionTests
         Assert.Contains("CopyTo", methods);
         Assert.Contains("ToArray", methods);
         Assert.DoesNotContain("ToList", methods);
-        Assert.Equal(buffered, Emitter.NeedsInlineArrays(plan));
     }
 
-    // Below C# 12 there is no inline array: under the size-optimised System.Linq the chain is then System.Linq's.
-    [Fact]
-    public void ASelectChainOfAConsumerWithoutInlineArraysCarriesNoBuilderAndStandsDown()
+    // The conversion of an inline array to a span, and its indexer, are C# 12: a consumer on C# 11 compiles calls.
+    [Theory]
+    [InlineData("S", TerminalKind.ToArray)]
+    [InlineData("WS", TerminalKind.ToArray)]
+    [InlineData("WS", TerminalKind.ToList)]
+    public void TheBuilderTakesItsSpansByCallsAndConvertsNoInlineArray(string chain, TerminalKind kind)
     {
-        var plan = EmitterPlans.Build("S", TerminalKind.ToArray);
-        var text = Render(plan with { Terminal = plan.Terminal with { InlineArrays = false } });
+        var root = Parse(Render(EmitterPlans.Build(chain, kind)));
 
-        Assert.DoesNotContain("ListBuilders", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
-        Assert.Contains("return global::System.Linq.Enumerable.ToArray<", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            root.DescendantNodes().OfType<CastExpressionSyntax>(),
+            cast => cast.Type.ToString().StartsWith("global::System.Span<", StringComparison.Ordinal));
+        var made = root.DescendantNodes().OfType<InvocationExpressionSyntax>()
+            .Where(call => call.Expression.ToString().EndsWith("MemoryMarshal.CreateSpan", StringComparison.Ordinal))
+            .Select(call => call.ArgumentList.Arguments[1].ToString()).ToList();
+        Assert.Contains("8", made);
+        Assert.Equal(3, made.Count(length => length == "27"));
     }
 
     private static List<string> Methods(string text) =>

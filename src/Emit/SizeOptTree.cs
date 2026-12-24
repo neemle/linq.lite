@@ -29,7 +29,10 @@ internal sealed class SizeOptTree
 
     public IEnumerable<SizeOptForm> Forms => _form is { } form ? [form] : _yes!.Forms.Concat(_no!.Forms);
 
-    public bool AsksForTypes => Test is { } test && (test.Typed >= 0 || _yes!.AsksForTypes || _no!.AsksForTypes);
+    // Whether a form is chosen by the kind of a result type, or defers selectors from where such a kind says.
+    public bool AsksForTypes(ChainPlan plan) => Test is { } test
+        ? test.Typed >= 0 || _yes!.AsksForTypes(plan) || _no!.AsksForTypes(plan)
+        : _form!.Deferring(plan) is { Undecided.Count: > 0 };
 
     public bool Matches(SizeOptTree other, Func<SizeOptForm, SizeOptForm, bool> same) =>
         _form is { } form

@@ -19,11 +19,18 @@ public sealed class SizeOptAllocationTests
         Func<int, bool> p = x => x % 3 != 0;
         Func<int, int> f = x => raise && x == 30 ? throw new InvalidOperationException() : x + 1;
         Func<int, string> g = x => raise && x == 30 ? throw new InvalidOperationException() : "s";
+        string[] words = [.. array.Select(x => "w" + x)];
+        Func<string, string> h = x => raise && x == "w30" ? throw new InvalidOperationException() : x;
         foreach (var raising in new[] { false, true })
         {
             raise = raising;
             var name = raising ? "raising " : "answering ";
         ROWS
+        }
+
+        static class Open
+        {
+        OPEN
         }
 
         static class Cost
@@ -71,19 +78,23 @@ public sealed class SizeOptAllocationTests
 
     private static readonly string[] Free = ["Count", "Any", "First", "Last", "ElementAt", "Single"];
 
+    private const int OpenSelects = 6;
+
+    private static readonly string[] OpenEnds = ["Last", "ElementAt"];
+
     private static readonly string[] Copied = ["ToArray", "ToList"];
 
     [Fact]
     public void ACompactChainAllocatesNothingOfItsOwnAndNoMoreThanSystemLinqAlsoWhenItRaises()
     {
         var result = AllocationConsumer.Run(
-            Program.Replace("ROWS", string.Join("\n", Rows())),
+            Program.Replace("ROWS", string.Join("\n", AllRows())).Replace("OPEN", string.Join("\n", OpenMethods())),
             "-p:Configuration=Release", "-p:UseSizeOptimizedLinq=true");
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal("size-optimised True", lines[0].Trim());
-        Assert.Equal(1 + (2 * Rows().Count()), lines.Length);
+        Assert.Equal(1 + (2 * AllRows().Count()), lines.Length);
         foreach (var row in lines.Skip(1).Select(line => line.Trim().Split('|')))
         {
             var bytes = long.Parse(row[1], CultureInfo.InvariantCulture);
@@ -93,6 +104,26 @@ public sealed class SizeOptAllocationTests
             Assert.True(!free || bytes == 0, string.Join(' ', row));
         }
     }
+
+    // A generic method with a run of Selects the build cannot tell a value type from: once open, once written out.
+    private static IEnumerable<string> OpenMethods() =>
+        from terminal in OpenEnds
+        from body in new[]
+        {
+            ("Fluent", "a" + string.Concat(Enumerable.Repeat(".Select(f)", OpenSelects)) + "." + terminal + "("),
+            ("Static", "Enumerable." + terminal + "("
+                + string.Concat(Enumerable.Repeat("Enumerable.Select(", OpenSelects)) + "a"
+                + string.Concat(Enumerable.Repeat(", f)", OpenSelects))),
+        }
+        let written = body.Item1 == "Static"
+        let index = terminal == "ElementAt" ? (written ? ", 20)" : "20)") : ")"
+        select $"    public static T {body.Item1}{terminal}<T>(T[] a, Func<T, T> f) => {body.Item2}{index};";
+
+    private static IEnumerable<string> AllRows() => Rows().Concat(
+        from terminal in OpenEnds
+        from argument in new[] { "array, f", "words, h" }
+        select $"    Cost.Compare(name + \"{argument} {terminal}\", () => _ = Open.Fluent{terminal}({argument}), "
+            + $"() => _ = Open.Static{terminal}({argument}));");
 
     private static IEnumerable<string> Rows() =>
         from root in new[] { "array", "list" }

@@ -99,24 +99,41 @@ public sealed class SizeOptFormTests
     [InlineData("uuW", 1)]
     [InlineData("uuuv", 1)]
     [InlineData("uuuuu", 4)]
-    public void OnlyASelectThatMayBeCombinedAsksForTheKindOfItsResult(string chain, int forms)
+    [InlineData("uuuuuuuu", 7)]
+    public void OnlyASelectThatMayBeCombinedAsksForTheKindOfItsResult(string chain, int starts)
     {
-        var tree = new SizeOptGrowth(Plan(chain, TerminalKind.ElementAt)).Grown()!;
+        var plan = Plan(chain, TerminalKind.ElementAt);
+        var tree = new SizeOptGrowth(plan).Grown()!;
 
-        Assert.Equal(forms, tree.Forms.Count());
-        Assert.Equal(forms > 1, tree.AsksForTypes);
-        Assert.Single(new SizeOptGrowth(Plan(chain, TerminalKind.ToArray)).Grown()!.Forms);
+        Assert.Equal(starts, 1 + Assert.Single(tree.Forms).Undecided.Count);
+        Assert.Equal(starts > 1, tree.AsksForTypes(plan));
+        var collected = Plan(chain, TerminalKind.ToArray);
+        Assert.False(new SizeOptGrowth(collected).Grown()!.AsksForTypes(collected));
     }
 
-    [Fact]
-    public void AChainWithMoreFormsThanTheCodeIsWorthIsLeftToSystemLinq()
+    [Theory]
+    [InlineData("uuuuuu", TerminalKind.Last)]
+    [InlineData("uuuuuuuu", TerminalKind.LastOrDefault)]
+    [InlineData("Wuuuuu", TerminalKind.ElementAt)]
+    [InlineData("Wuuuuuuuu", TerminalKind.ElementAtOrDefault)]
+    public void ALongRunOfOpenSelectsHasOneSecondBodyAndNeverCallsSystemLinq(string chain, TerminalKind terminal)
     {
-        Assert.Null(new SizeOptGrowth(Plan("uuuuuu", TerminalKind.Last)).Grown());
+        var text = Emitter.Emit(Plan(chain, terminal)).Render();
 
-        var text = Emitter.Emit(Plan("uuuuuu", TerminalKind.Last)).Render();
+        var body = Assert.Single(Named(text, terminal.ToString() + chain.Length + "Compact")).Body!;
+        Assert.Single(body.DescendantNodes().OfType<ForEachStatementSyntax>());
+        Assert.Contains("Mode.IsValue<", body.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("global::System.Linq.Enumerable", text, StringComparison.Ordinal);
+    }
 
-        Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
-        Assert.Contains("return global::System.Linq.Enumerable.Last<", text, StringComparison.Ordinal);
+    [Theory]
+    [InlineData(6, true)]
+    [InlineData(7, false)]
+    public void OnlyRunsOfSkipsBetweenSelectsMakeAChainTooLargeForASecondBody(int runs, bool grown)
+    {
+        var plan = Plan(string.Concat(Enumerable.Repeat("vK", runs)), TerminalKind.ElementAt);
+
+        Assert.Equal(grown, new SizeOptGrowth(plan).Grown() is not null);
     }
 
     [Theory]

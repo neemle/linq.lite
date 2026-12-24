@@ -25,8 +25,6 @@ public static class Emitter
 
     public static FoldResult Check(ChainPlan plan) => PlanSupport.Evaluate(plan);
 
-    public static bool NeedsInlineArrays(ChainPlan plan) => ListBuilderType.Uses(ShapeOf(plan));
-
     public static CsDocument Emit(ChainPlan plan) => Emit([plan]);
 
     public static CsDocument Emit(IReadOnlyList<ChainPlan> sites)
