@@ -12,7 +12,8 @@ internal sealed class UnitOperators
     private static readonly string[] Passing =
         ["Where", "Select", "Skip", "Take", "Append", "Prepend", "Concat", "Range", "Repeat"];
 
-    private static readonly string[] Unrowed = ["Skip", "Take", "Append", "Prepend", "Concat", "Range", "Repeat"];
+    private static readonly string[] Unrowed =
+        ["Skip", "Take", "Append", "Prepend", "Concat", "Range", "Repeat", "LongCount"];
 
     private readonly IReadOnlyList<string> names;
 
