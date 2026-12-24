@@ -109,7 +109,8 @@ public sealed class AggregateRefusalTests
     [InlineData("a.Where(x => x > 0).Aggregate(new { Sum = 0 }, (t, x) => new { Sum = t.Sum + x }).Sum")]
     [InlineData("a.Where(x => x > 0).Aggregate(0, (t, x) => t + x, t => new { t }).t")]
     [InlineData("a.Skip(1).Aggregate(new { Sum = 0 }, (t, x) => new { Sum = t.Sum + x }, t => new { t }).t.Sum")]
-    public void AnAccumulatorOrResultOfAnAnonymousTypeIsInterceptedAndAnswersAsSystemLinq(string expression)
+    [InlineData("a.Where(x => x > 0).Aggregate<int, dynamic>(0, (t, x) => t)")]
+    public void AnAccumulatorOrResultTheFileCannotWriteIsInterceptedAndAnswersAsSystemLinq(string expression)
     {
         var source = Header + "var a = new[] { 1, 2, 3 };\nConsole.WriteLine(" + expression + ");\n";
 
@@ -126,7 +127,6 @@ public sealed class AggregateRefusalTests
     [InlineData("a.Where(x => x > 0).Aggregate(Outer<int>.Kind.First, (t, x) => t)", "TypeTextNotSupported", Nested)]
     [InlineData("a.Where(x => x > 0).Aggregate(new @event(), (t, x) => t)", "TypeTextNotSupported", Keyword)]
     [InlineData("a.Where(x => x > 0).Aggregate((@class: 0, Other: 1), (t, x) => t)", "TypeTextNotSupported", "")]
-    [InlineData("a.Where(x => x > 0).Aggregate<int, dynamic>(0, (t, x) => t)", "TypeNotNameable", "")]
     [InlineData("a.Select(x => \"s\").Aggregate(\"\", (Func<string, object, string>)((t, x) => t))",
         "LinkOutsideUnitTable", "")]
     public void AnAccumulatorOrSourceTypeThatCannotBeWrittenIsReportedWithItsReason(

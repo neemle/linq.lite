@@ -21,8 +21,8 @@ internal static class TypeSupport
 
     // A type no name of the generated file reaches; a diagnosed one is reached, but the compiler reports the name.
     public static bool IsLost(ITypeSymbol type, Compilation compilation) =>
-        type is INamedTypeSymbol { TypeKind: not TypeKind.Error } named
-        && (named.IsAnonymousType || !IsFound(named, compilation));
+        type is IDynamicTypeSymbol || (type is INamedTypeSymbol { TypeKind: not TypeKind.Error } named
+            && (named.IsAnonymousType || !IsFound(named, compilation)));
 
     private static bool IsDiagnosed(ITypeSymbol type, Compilation compilation) =>
         type is INamedTypeSymbol { TypeKind: not TypeKind.Error } named
@@ -54,7 +54,7 @@ internal static class TypeSupport
     private static bool IsBound(ITypeSymbol type) => type switch
     {
         IArrayTypeSymbol array => IsBound(array.ElementType),
-        ITypeParameterSymbol => true,
+        ITypeParameterSymbol or IDynamicTypeSymbol => true,
         INamedTypeSymbol { IsAnonymousType: true } anonymous =>
             anonymous.GetMembers().OfType<IPropertySymbol>().All(property => IsBound(property.Type)),
         INamedTypeSymbol named => named.TypeKind != TypeKind.Error

@@ -13,7 +13,7 @@ public sealed class CarriedTypeTests
     [
         CarriedKind.Anonymous, CarriedKind.AnonymousOfATypeParameter, CarriedKind.FileLocalClass,
         CarriedKind.FileLocalStruct, CarriedKind.PrivateClass, CarriedKind.PrivateStruct,
-        CarriedKind.GenericOfAPrivateType, CarriedKind.NestedInAGenericOfAPrivateType,
+        CarriedKind.GenericOfAPrivateType, CarriedKind.NestedInAGenericOfAPrivateType, CarriedKind.Dynamic,
     ];
 
     private static readonly OperatorKind[] Straight =
@@ -58,6 +58,34 @@ public sealed class CarriedTypeTests
         };
 
         AssertIntercepted(kind, [.. Hiding]);
+    }
+
+    [Fact]
+    public void AChainThatIsBoundStaticallyOverDynamicIsInterceptedAndAnswersAsSystemLinq()
+    {
+        var rows =
+            from root in Enum.GetValues<RootKind>()
+            from chain in new[]
+            {
+                "Where(x => x.Missing).Count()", "Select(x => x.Missing).ToList()", "Select(x => x.V).ToList()",
+                "Select(x => x.V).Where(x => x > 1).First()", "Where(x => x.V > 1).Select(x => x.V + 1).ToArray()",
+                "Select(x => x.V).Contains<dynamic>(3L)", "Select(x => x.V).Contains<dynamic>(3)",
+                "Select(x => x.V).Aggregate((t, x) => t + x)",
+            }
+            select new CarriedRow(root, chain);
+
+        AssertIntercepted(CarriedKind.Dynamic, [.. rows]);
+    }
+
+    [Fact]
+    public void ASelectFromAWritableTypeToDynamicIsInterceptedAndAnswersAsSystemLinq()
+    {
+        var rows =
+            from root in Enum.GetValues<RootKind>()
+            from call in new[] { "ToList()", "First()", "Count(x => x > 2)", "Contains<dynamic>(3L)" }
+            select new CarriedRow(root, "Select(x => (dynamic)x.V).Where(x => H.Hit(x > 1))." + call);
+
+        AssertIntercepted(CarriedKind.Class, [.. rows]);
     }
 
     [Fact]

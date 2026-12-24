@@ -8,6 +8,7 @@ internal sealed record CarriedKind(
     string TypeParameters = "",
     string Parameters = "",
     string Header = "",
+    string Found = "Contains(one)",
     params string[] Arguments)
 {
     public static readonly CarriedKind Anonymous = new(
@@ -51,6 +52,12 @@ internal sealed record CarriedKind(
         "type nested in a generic type of a private type", "new[] { " + Five("new Outer<Hidden>.Inner(@)") + " }",
         "static class Outer<T>\n{\npublic sealed record Inner(int V);\n}\n"
             + "static partial class Rows\n{\nprivate sealed class Hidden\n{\n}\n}");
+
+    public static readonly CarriedKind Dynamic = new(
+        "dynamic",
+        "new dynamic[] { " + Five("new Row(@)") + " }",
+        "sealed record Row(int V);",
+        Found: "Contains<dynamic>((object)one)");
 
     private const string Body = "(int v)\n{\npublic int V => v;\n\n"
         + "public override string ToString() => \"hidden \" + v;\n}";

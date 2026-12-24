@@ -126,5 +126,6 @@ internal static class CarriedPrograms
         .Replace("@PARAMETERS@", kind.Parameters, StringComparison.Ordinal)
         .Replace("@ITEMS@", kind.Items, StringComparison.Ordinal)
         .Replace("@ROWS@", string.Join("\n", rows.Select(row => row.Statement)), StringComparison.Ordinal)
+        .Replace("Contains(one)", kind.Found, StringComparison.Ordinal)
         .Replace("@DECLARATIONS@", kind.Declarations, StringComparison.Ordinal);
 }
