@@ -11,8 +11,7 @@ public sealed class ChainReportGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var settings = context.AnalyzerConfigOptionsProvider.Select(GeneratorSettings.From);
-        var readable = context.CompilationProvider
-            .Select(static (compilation, _) => ReportDiagnostics.Enabled(compilation.Options));
+        var readable = context.CompilationProvider.Select(ReportSeverities.Enabled);
         var active = settings
             .Combine(readable)
             .Select(static (pair, _) => pair.Left.Active && pair.Right)
@@ -42,11 +41,15 @@ public sealed class ChainReportGenerator : IIncrementalGenerator
             .ThenBy(entry => entry.Place.Span.Start)
             .ThenBy(entry => entry.Place.Span.Length)
             .ToList();
-        foreach (var entry in ordered)
+        foreach (var entry in ordered.Where(entry => entry.Severity != ReportDiagnostic.Suppress))
         {
             context.ReportDiagnostic(ReportDiagnostics.ForChain(entry));
         }
 
-        context.ReportDiagnostic(ReportDiagnostics.ForSummary([.. ordered]));
+        var summary = ReportSeverities.OfAll(ordered.Select(entry => entry.SummarySeverity).ToList());
+        if (summary != ReportDiagnostic.Suppress)
+        {
+            context.ReportDiagnostic(ReportDiagnostics.ForSummary([.. ordered], summary));
+        }
     }
 }
