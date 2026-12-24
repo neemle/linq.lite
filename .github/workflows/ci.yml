@@ -309,13 +309,17 @@ jobs:
             ${{ runner.temp }}/oracle-whole/ids.txt
           retention-days: 7
           if-no-files-found: error
+  # The NativeAOT demo and both measurements run on x86-64 and ARM64. The branch protects `demo-aot (<channel>)`, the
+  # x86-64 job, and the gates `measure (<channel>)` and `instr (<channel>)`, which fail on a leg of either architecture.
   demo-aot:
+    name: demo-aot (${{ matrix.sdk }}${{ matrix.arch == 'arm64' && ', arm64' || '' }})
     needs: [test, channels]
     strategy:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-26.04
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -337,7 +341,7 @@ jobs:
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-pack demo-aot ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot" "$RUNNER_TEMP/demo-aot.log"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: demo-aot-${{ matrix.sdk }}
+          name: demo-aot-${{ matrix.sdk }}-${{ matrix.arch }}
           path: |
             ${{ runner.temp }}/demo-aot/*/Demo
             ${{ runner.temp }}/demo-aot/*/manifest.json
@@ -412,14 +416,15 @@ jobs:
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-aot-gate ${{ matrix.sdk }} "$RUNNER_TEMP/oracle-artifacts" "$RUNNER_TEMP/oracle-whole/gen.txt" "$RUNNER_TEMP/oracle-whole/ids.txt"
         env:
           NEEDS: ${{ toJSON(needs) }}
-  measure:
+  measure-leg:
     needs: [test, demo-aot, demo-jit, channels]
     if: ${{ !cancelled() && needs.test.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-26.04
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -429,12 +434,34 @@ jobs:
         with:
           dotnet-version: ${{ matrix.sdk }}
       - run: scripts/use-sdk.sh ${{ matrix.sdk }}
+      # The JIT demo is portable IL, built once; the NativeAOT demo is the build of this architecture.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
         with:
-          pattern: demo-*-${{ matrix.sdk }}
-          path: ${{ runner.temp }}/demo
+          name: demo-jit-${{ matrix.sdk }}
+          path: ${{ runner.temp }}/demo/demo-jit-${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        continue-on-error: true
+        with:
+          name: demo-aot-${{ matrix.sdk }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/demo/demo-aot-${{ matrix.sdk }}
       - run: scripts/measure-alloc.sh ${{ matrix.sdk }} "$RUNNER_TEMP/demo"
+  measure:
+    needs: [measure-leg, channels]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      # One result for all legs: a failed or skipped leg of either channel or architecture turns both gates red.
+      - run: |
+          echo "measure-leg: $RESULT"
+          test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.measure-leg.result }}
   instr-leg:
     needs: [test, demo-aot, demo-jit, channels]
     if: ${{ !cancelled() && needs.test.result == 'success' }}
@@ -442,8 +469,9 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        arch: [x64, arm64]
         leg: ["0/6", "1/6", "2/6", "3/6", "4/6", "5/6"]
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -456,8 +484,13 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
         with:
-          pattern: demo-*-${{ matrix.sdk }}
-          path: ${{ runner.temp }}/demo
+          name: demo-jit-${{ matrix.sdk }}
+          path: ${{ runner.temp }}/demo/demo-jit-${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        continue-on-error: true
+        with:
+          name: demo-aot-${{ matrix.sdk }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/demo/demo-aot-${{ matrix.sdk }}
       - run: |
           set -e
           sudo apt-get update
@@ -467,7 +500,7 @@ jobs:
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-leg ${{ matrix.sdk }} ${{ matrix.leg }} "$RUNNER_TEMP/instr" "$RUNNER_TEMP/demo"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: instr-${{ matrix.sdk }}-${{ strategy.job-index }}
+          name: instr-${{ matrix.sdk }}-${{ matrix.arch }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/instr/leg-*.json
           retention-days: 7
           if-no-files-found: error
@@ -519,10 +552,23 @@ jobs:
       - run: scripts/use-sdk.sh ${{ matrix.sdk }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          pattern: instr-${{ matrix.sdk }}-*
-          path: ${{ runner.temp }}/instr-legs
+          pattern: instr-${{ matrix.sdk }}-x64-*
+          path: ${{ runner.temp }}/instr-legs/x64
           merge-multiple: true
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-gate ${{ matrix.sdk }} "$RUNNER_TEMP/instr-legs"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: instr-${{ matrix.sdk }}-arm64-*
+          path: ${{ runner.temp }}/instr-legs/arm64
+          merge-multiple: true
+      - run: |
+          echo "## x86-64" >> "$GITHUB_STEP_SUMMARY"
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-gate ${{ matrix.sdk }} "$RUNNER_TEMP/instr-legs/x64"
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+      - if: ${{ !cancelled() }}
+        run: |
+          echo "## ARM64" >> "$GITHUB_STEP_SUMMARY"
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-gate ${{ matrix.sdk }} "$RUNNER_TEMP/instr-legs/arm64"
         env:
           NEEDS: ${{ toJSON(needs) }}
   verdict:
@@ -534,7 +580,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
-      - run: echo "Goal verdict ${{ matrix.sdk }}, generator on versus off, passed in JIT and in NativeAOT on allocation (measure) and on instructions (instr)." >> "$GITHUB_STEP_SUMMARY"
+      - run: echo "Goal verdict ${{ matrix.sdk }}, generator on versus off, passed in JIT and in NativeAOT, on x86-64 and ARM64, on allocation (measure) and on instructions (instr)." >> "$GITHUB_STEP_SUMMARY"
   demo-aot-extra:
     needs: [test, channels]
     continue-on-error: true
@@ -586,7 +632,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: "1"
   history:
-    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, instr, instr-leg, demo-compact, verdict, demo-aot-extra, units-table, history-plan]
+    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, measure-leg, instr, instr-leg, demo-compact, verdict, demo-aot-extra, units-table, history-plan]
     if: always() && github.event_name != 'pull_request'
     continue-on-error: true
     permissions:
