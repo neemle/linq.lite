@@ -77,8 +77,11 @@ internal static class WrappedToList
             .TakeWhile(segment => segment.Link is not null && !SegmentWalk.Passes(shape, segment))
             .Reverse()
             .ToList();
-        return tail.Any(segment => shape.IsSequence(segment.Link!.Value)) ? tail : [];
+        return tail.Any(segment => shape.IsSequence(segment.Link!.Value)) || FillsBehind(shape) ? tail : [];
     }
+
+    private static bool FillsBehind(ChainShape shape) => shape.Plan.Terminal.Kind == TerminalKind.ToArray
+        && shape.State?.Kind == UnitKind.AppendPrependN;
 
     private static IEnumerable<CsStatement> Added(ChainShape shape, Segment segment, CsExpression list)
     {
