@@ -7,7 +7,7 @@ internal static class ShapeKey
     public static string Of(ChainPlan plan)
     {
         var key = new StringBuilder();
-        Line(key, plan.Root.ToString());
+        Line(key, plan.ThroughSequence ? "Sequence" : plan.Root.ToString());
         Line(key, Canonical(plan.ElementType));
         if (plan.Collection is { } collection)
         {

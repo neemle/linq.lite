@@ -415,8 +415,13 @@ internal sealed class ChainShape
 
     public bool TakesReturned => LeavesIndexedLists || Opened || Upstream is { TakesReturned: true };
 
-    public bool LeavesIndexedLists => Upstream?.LeavesIndexedLists ?? (Plan.Root == RootKind.List
-        && Plan.Stages.Take(1).Any(stage => stage.Viewed || OperatorTraits.Indexed(stage.Operator)));
+    public bool LeavesIndexedLists => Upstream?.LeavesIndexedLists ?? (Plan.ThroughSequence
+        || (Plan.Root == RootKind.List && (Plan.Stages.Length == 0
+            ? Plan.Terminal.Viewed
+            : LeftByTheFirst(Plan.Stages[0]))));
+
+    private static bool LeftByTheFirst(Stage stage) =>
+        (stage.Viewed && !OperatorTraits.Joins(stage.Operator)) || OperatorTraits.Indexed(stage.Operator);
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 

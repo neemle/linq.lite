@@ -69,7 +69,11 @@ public sealed class WrapperLinkTests
         { "b.Length > 0 ? b : null!", "int[]", RootKind.Array },
     };
 
-    public static TheoryData<string> RefusedOperands => new(["new List<string>(words).Concat(objects)"]);
+    public static TheoryData<string> RefusedOperands => new(
+    [
+        "new List<string>(words).Concat((IEnumerable<object>)objects)",
+        "new List<string>(words).Concat(new HashSet<object>(objects))",
+    ]);
 
     public static TheoryData<string> OtherOperands => new(
     [

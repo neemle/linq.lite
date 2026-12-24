@@ -46,6 +46,13 @@ internal static class OwnTerminal
         { TerminalKind.ToList, Closed(GridLoop.ToList) },
     };
 
+    // Over a list of a derived element only the non-generic ICollection is left to say a count.
+    private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> OfViewed = new()
+    {
+        { TerminalKind.Count, shape => [Cs.Return(Cs.Id(ChainShape.ItemsName).Member("Count"))] },
+        { TerminalKind.Any, Closed(CheapLengthTerminal.Statements) },
+    };
+
     private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> None = [];
 
     public static bool Answers(ChainPlan plan) =>
@@ -59,6 +66,7 @@ internal static class OwnTerminal
     private static Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> Table(ChainPlan plan) =>
         plan switch
         {
+            { Root: RootKind.List, Collection: null, Terminal.Viewed: true } => OfViewed,
             { Root: RootKind.Listed, Collection.IsExact: true } => OfView,
             { Collection.Walk: CollectionWalk.Index } => OfText,
             { Opening: { Method: "Cast" } } => OfCells,

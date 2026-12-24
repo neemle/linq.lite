@@ -68,7 +68,7 @@ internal static class BareTerminal
     }
 
     private static IEnumerable<CsStatement> Standing(ChainShape shape) =>
-        shape.Plan.Collection is null ? [] : [StandDown.Terminal(shape)];
+        shape.Plan.Collection is null && !shape.Plan.Views ? [] : [StandDown.Terminal(shape)];
 
     private static IEnumerable<CsStatement> Leaving(ChainShape shape) => shape.Plan.Root == RootKind.List
         ?

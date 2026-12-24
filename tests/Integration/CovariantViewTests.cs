@@ -137,7 +137,7 @@ public sealed class CovariantViewTests
             select (partition.Name, partition.Call, kind, "object"));
 
     [Fact]
-    public void AGenericSiteThatReadsAWiderElementStaysOnSystemLinq()
+    public void AGenericSiteThatReadsAWiderElementBehindALinkStaysOnSystemLinq()
     {
         var source = Usings + """
             Run.Go(new List<string> { "a", "bb" });
@@ -146,9 +146,9 @@ public sealed class CovariantViewTests
             {
                 public static void Go<U>(List<U> l) where U : class
                 {
-                    Console.WriteLine(l.Where<object>(x => true).Count());
                     Console.WriteLine(l.Where(x => true).Count<object>());
                     Console.WriteLine(l.Where(x => true).Select<object, U>(x => l[0]).Count());
+                    Console.WriteLine(l.Count<object>());
                 }
             }
             """;
@@ -159,6 +159,46 @@ public sealed class CovariantViewTests
         Assert.All(chains, chain => Assert.Equal(
             (ReportDescriptors.RefusedId, "LinkOutsideUnitTable"), (chain.Id, chain.Reason)));
         Parity.Untouched(source);
+    }
+
+    [Fact]
+    public void AGenericSiteWhoseFirstLinkReadsAWiderElementWalksTheSequence()
+    {
+        var source = Usings + Sources + """
+            Run.Go(l);
+            Run.Go(derived);
+            Run.Go(own);
+            Run.Go(new List<string>());
+            Run.Go(new List<object> { "o", "pp" });
+            Run.Go((List<string>)null!);
+
+            static class Run
+            {
+                public static void Go<U>(List<U> l) where U : class
+                {
+                    T.Show(() => l.Where<object>(x => T.Seen("w", x, true)).Count());
+                    T.Show(() => l.Where<object>(x => T.Seen("w", x, true)).ToList());
+                    T.Show(() => l.Where<object>(x => T.Seen("w", x, true)).Last());
+                    T.Show(() => l.Where<object>(x => true).Where(x => T.Seen("v", x, true)).ToArray());
+                    T.Show(() => l.Select<object, object>(x => T.Seen("s", x, x)).ToArray());
+                    T.Show(() => l.Select<object, object>(x => T.Seen("s", x, x)).Count());
+                    T.Show(() => l.Where<object>((x, i) => T.Seen("i", x, i < 1)).First());
+                    T.Show(() => l.Select<object, U>(x => (U)x).Aggregate(0, (n, x) => n + 1));
+                    T.Show(() => l.Where<object>((Func<object, bool>)null!).Count());
+                    T.Show(() => l.Where<object>(x => T.Seen("t", x, true)).Skip(1).Take(1).ToArray());
+                    T.Show(() => l.Where<object>(x => true).Aggregate(0, (n, x) => n + 1, n => T.Seen("r", n, n)));
+                }
+            }
+
+            """ + Support;
+
+        ContinuedTerminalRun.Intercepted(
+            source,
+            [
+                "Where.Count", "Where.ToList", "Where.Last", "Where.Where.ToArray", "Select.ToArray",
+                "Select.Count", "Where.First", "Select.Aggregate", "Where.Count", "Where.Skip.Take.ToArray",
+                "Where.Aggregate",
+            ]);
     }
 
     private static void AssertIntercepted(
