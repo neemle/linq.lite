@@ -104,6 +104,41 @@ public sealed class PerSiteTerminalShapeTests
         }
     }
 
+    [Theory]
+    [InlineData("Skip(1)", TerminalKind.First)]
+    [InlineData("Skip(1)", TerminalKind.FirstOrDefault)]
+    [InlineData("Take(2)", TerminalKind.First)]
+    [InlineData("Take(2)", TerminalKind.FirstOrDefault)]
+    public void AFirstOverAnArrayWindowHasNoStaticBody(string partition, TerminalKind kind)
+    {
+        var program = $$"""
+            using System;
+            using System.Linq;
+
+            Console.WriteLine(G.Head(new[] { 1, 2 }, x => x + 1));
+
+            static class G
+            {
+                public static T Head<T>(T[] source, Func<T, T> selector) =>
+                    source.{{partition}}.Select(selector).{{kind}}()!;
+            }
+            """;
+
+        var generated = Harness.Run(program);
+
+        Assert.Empty(generated.Diagnostics);
+        Assert.Null(generated.Failure);
+        Assert.Equal(Harness.Classic(program).Output, generated.Output);
+        var carried = Assert.Single(
+            generated.GeneratedSources,
+            text => text.Contains("IFused", StringComparison.Ordinal));
+        var terminal = InterfaceMethod(Document(carried), kind);
+        Assert.DoesNotContain(JitTest, terminal.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            Siblings(terminal).Where(IsStatic),
+            method => method.Identifier.Text.StartsWith(kind.ToString(), StringComparison.Ordinal));
+    }
+
     private static string[] Accepted(RootKind root, TerminalKind kind)
     {
         var accepted = Chains.Where(chain => Emitter.Check(Plan(root, chain, kind)).Accepted).ToArray();
@@ -154,11 +189,11 @@ public sealed class PerSiteTerminalShapeTests
         };
     }
 
-    private static SyntaxNode Parse(RootKind root, string chain, TerminalKind kind)
-    {
-        var text = Emitter.Emit(Plan(root, chain, kind)).Render();
-        return CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot();
-    }
+    private static SyntaxNode Parse(RootKind root, string chain, TerminalKind kind) =>
+        Document(Emitter.Emit(Plan(root, chain, kind)).Render());
+
+    private static SyntaxNode Document(string text) =>
+        CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot();
 
     private static MethodDeclarationSyntax InterfaceMethod(SyntaxNode document, TerminalKind kind)
     {

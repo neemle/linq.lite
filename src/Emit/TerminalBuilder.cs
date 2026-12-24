@@ -22,11 +22,6 @@ internal static class TerminalBuilder
         TerminalEmission.LastOrDefaultAtEnd,
         TerminalEmission.ElementAtIndexed,
         TerminalEmission.ElementAtOrDefaultIndexed,
-        TerminalEmission.WindowCount,
-        TerminalEmission.WindowSingle,
-        TerminalEmission.WindowSingleOrDefault,
-        TerminalEmission.WrappedCount,
-        TerminalEmission.WrappedToList,
     ];
 
     private static readonly Dictionary<TerminalEmission, Func<ChainShape, TerminalExit, IEnumerable<CsStatement>>>
@@ -152,10 +147,11 @@ internal static class TerminalBuilder
             : Instance(type, shape, body);
     }
 
+    // A window's First and FirstOrDefault read one element by index, under an emission that walks elsewhere.
     private static bool Walks(ChainShape shape) =>
         shape.Plan.Root != RootKind.List
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
-        && !EarlyExitTerminal.ReadsFront(shape);
+        && !(shape.IsWindow && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
 
     private static TypeBuilder<FileBuilder> StaticBody(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
