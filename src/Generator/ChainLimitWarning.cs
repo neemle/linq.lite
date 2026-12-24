@@ -43,7 +43,12 @@ internal static class ChainLimitWarning
         LinkSource.Receiver(call) as InvocationExpressionSyntax
         ?? LinkSource.Argument(call) as InvocationExpressionSyntax;
 
-    private static IEnumerable<(SyntaxTree Tree, TextSpan Span, int Calls)> FindAll(
+    private static ImmutableArray<(SyntaxTree Tree, TextSpan Span, int Calls)> FindAll(
+        Compilation compilation,
+        ImmutableArray<InvocationExpressionSyntax> candidates,
+        CancellationToken cancellationToken) => [.. Chains(compilation, candidates, cancellationToken)];
+
+    private static IEnumerable<(SyntaxTree Tree, TextSpan Span, int Calls)> Chains(
         Compilation compilation,
         ImmutableArray<InvocationExpressionSyntax> candidates,
         CancellationToken cancellationToken)

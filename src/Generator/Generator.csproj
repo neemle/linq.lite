@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Integration" />
+    <InternalsVisibleTo Include="Allocation" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Emit\Emit.csproj" />

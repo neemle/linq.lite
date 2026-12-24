@@ -202,6 +202,27 @@ public static class Harness
         return results.ToImmutable();
     }
 
+    // One driver across changes of the build properties, its generator planning with the step it is given.
+    public static ImmutableArray<GeneratorRunResult> Switched(string source,
+        Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner,
+        params IReadOnlyDictionary<string, string>[] runs)
+    {
+        var parseOptions = ParseOptions(Properties(null));
+        var compilation = Compile([source], parseOptions);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            [new LinqGenerator(planner).AsSourceGenerator()],
+            parseOptions: parseOptions,
+            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, true));
+        var results = ImmutableArray.CreateBuilder<GeneratorRunResult>();
+        foreach (var properties in runs)
+        {
+            driver = driver.WithUpdatedAnalyzerConfigOptions(Options(properties)).RunGenerators(compilation);
+            results.Add(driver.GetRunResult().Results[0]);
+        }
+
+        return results.ToImmutable();
+    }
+
     public static ImmutableArray<GeneratorRunResult> Sequence(params IReadOnlyList<string>[] versions)
     {
         var properties = Properties(null);
@@ -300,9 +321,12 @@ public static class Harness
         CSharpGeneratorDriver.Create(
             withReport ? [new LinqGenerator().AsSourceGenerator(),
                 new ChainReportGenerator().AsSourceGenerator()] : [new LinqGenerator().AsSourceGenerator()],
-            optionsProvider: new BuildProperties(properties.ToDictionary(p => "build_property." + p.Key, p => p.Value)),
+            optionsProvider: Options(properties),
             parseOptions: parseOptions,
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackSteps));
+
+    private static BuildProperties Options(IReadOnlyDictionary<string, string> properties) =>
+        new(properties.ToDictionary(p => "build_property." + p.Key, p => p.Value));
 
     private static (bool Success, HarnessResult Result) Emit(Compilation output,
         ImmutableArray<Diagnostic> driverDiagnostics, GeneratorDriverRunResult? run, MemoryStream image)

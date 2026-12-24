@@ -70,6 +70,79 @@ public sealed class SequenceEqualTerminalTests
     }
 
     [Fact]
+    public void AnEarlyExitDisposesTheSecondEnumeratorBeforeTheOneItWalksWith()
+    {
+        const string source = """
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            foreach (var second in new[] { new[] { 1, 2, 3 }, new[] { 1, 9, 3 }, new[] { 1 }, new[] { 1, 2, 3, 4 } })
+            {
+                Show(() => new Logged(1, 2, 3).Where(x => x > 0).SequenceEqual(Traced(second)));
+                Show(() => new Logged(1, 2, 3).Select(x => x).SequenceEqual(Traced(second), new Failing()));
+                Show(() => new Logged(1, 2, 3).Where(x => x < 3 || Fail()).SequenceEqual(Traced(second)));
+                Show(() => new[] { 1 }.Concat(new Logged(2, 3)).SequenceEqual(Traced(second)));
+            }
+
+            static bool Fail() => throw new InvalidOperationException();
+
+            static IEnumerable<int> Traced(int[] values)
+            {
+                try
+                {
+                    foreach (var value in values)
+                    {
+                        yield return value;
+                    }
+                }
+                finally
+                {
+                    Console.Write("second ");
+                }
+            }
+
+            static void Show(Func<bool> compare)
+            {
+                try { Console.WriteLine(compare()); }
+                catch (InvalidOperationException) { Console.WriteLine("failed"); }
+            }
+
+            sealed class Logged(params int[] values) : IEnumerable<int>
+            {
+                public IEnumerator<int> GetEnumerator()
+                {
+                    try
+                    {
+                        foreach (var value in values)
+                        {
+                            yield return value;
+                        }
+                    }
+                    finally
+                    {
+                        Console.Write("first ");
+                    }
+                }
+
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+
+            sealed class Failing : IEqualityComparer<int>
+            {
+                public bool Equals(int x, int y) => y == 9 ? throw new InvalidOperationException() : x == y;
+
+                public int GetHashCode(int x) => x;
+            }
+            """;
+
+        var result = Parity.Intercepted(source);
+
+        Assert.Null(result.Failure);
+    }
+
+    [Fact]
     public void ASecondListThatShortensTheFirstWhenCountedIsComparedOverTheCountReadAgain()
     {
         const string source = """

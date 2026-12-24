@@ -120,10 +120,21 @@ public sealed class SlotAccessorPlaceTests
     private static void AssertNamesOnce(MethodDeclarationSyntax thin, string expected)
     {
         var named = Calls(thin).Where(call => All.Contains(Name(call))).ToList();
-        var jit = thin.DescendantNodes().OfType<IfStatementSyntax>().SingleOrDefault(
-            test => test.Condition.ToString().EndsWith("IsDynamicCodeSupported", StringComparison.Ordinal));
+        var compact = Tests(thin, "IsSizeOptimized").SingleOrDefault();
 
         Assert.All(named, call => Assert.Equal(expected, Name(call)));
+        bool Compact(SyntaxNode node) => compact is not null && compact.Span.Contains(node.Span);
+        var jits = Tests(thin, "IsDynamicCodeSupported").ToList();
+        AssertOnce([.. named.Where(call => !Compact(call))], jits.SingleOrDefault(test => !Compact(test)));
+        if (named.Any(Compact))
+        {
+            AssertOnce([.. named.Where(Compact)], jits.SingleOrDefault(Compact));
+        }
+    }
+
+    // The arm of the size-optimised System.Linq and the other arm each name the accessor, once per JIT arm.
+    private static void AssertOnce(IReadOnlyCollection<InvocationExpressionSyntax> named, IfStatementSyntax? jit)
+    {
         if (jit is null)
         {
             Assert.Single(named);
@@ -133,6 +144,10 @@ public sealed class SlotAccessorPlaceTests
         Assert.Equal(2, named.Count);
         Assert.Single(named, call => jit.Span.Contains(call.Span));
     }
+
+    private static IEnumerable<IfStatementSyntax> Tests(SyntaxNode node, string condition) =>
+        node.DescendantNodes().OfType<IfStatementSyntax>()
+            .Where(test => test.Condition.ToString().EndsWith(condition, StringComparison.Ordinal));
 
     private static IEnumerable<SyntaxNode> Documents(RootKind root, bool generic)
     {

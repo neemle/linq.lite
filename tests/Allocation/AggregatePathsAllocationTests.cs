@@ -96,7 +96,11 @@ public sealed class AggregatePathsAllocationTests
             + string.Join(Environment.NewLine, over.Take(60)));
         var answered = rows.Where(row => row[3].StartsWith("answered", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(answered);
-        var allocating = answered.Where(row => Number(row[1]) != 0).Select(row => row[0]).ToList();
+        // A program whose lambda changes its list makes a list of its own for every call.
+        var allocating = answered
+            .Where(row => !row[0].Contains("list changed", StringComparison.Ordinal) && Number(row[1]) != 0)
+            .Select(row => row[0])
+            .ToList();
         Assert.True(allocating.Count == 0, string.Join(Environment.NewLine, allocating.Take(60)));
     }
 

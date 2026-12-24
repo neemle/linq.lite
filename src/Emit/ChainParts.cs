@@ -27,6 +27,7 @@ internal static class ChainParts
     private static ChainPlan Part(ChainPlan plan, int from, int end) => plan with
     {
         ElementType = from == 0 ? plan.ElementType : plan.Stages[from - 1].ResultElementType,
+        Root = from > 0 && RootTraits.Generated(plan.Root) ? RootKind.Array : plan.Root,
         Stages = [.. plan.Stages.Skip(from).Take(end - from)],
     };
 

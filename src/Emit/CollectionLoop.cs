@@ -75,8 +75,9 @@ internal static class CollectionLoop
     {
         var type = shape.Plan.Collection!.Type(shape.ElementText(0));
         var view = Cs.Id(View);
-        CsStatement[] stop = left is null ? [] : [Cs.If(Cs.Unary(CsOperator.Not, left), Cs.Body(Cs.Break()))];
-        var walked = TypeSpelling.ForEach(shape.Element(0), FusedLoop.Item, view, Cs.Body([.. stop, .. body]));
+        var walked = left is null
+            ? TypeSpelling.ForEach(shape.Element(0), FusedLoop.Item, view, Cs.Body([.. body]))
+            : Bounded(shape, type, left, body);
         var held = Cs.Unary(CsOperator.Not, view.Member(shape.Plan.Collection.Size));
         return
         [
@@ -85,6 +86,16 @@ internal static class CollectionLoop
                 .Call(Cs.Id(ChainShape.ItemsName))),
             Cs.If(held, Cs.Body(walked)),
         ];
+    }
+
+    // The limit of a Take is tested before the next element is asked for, as System.Linq asks for none past it.
+    private static CsStatement Bounded(ChainShape shape, CsType view, CsExpression left, List<CsStatement> body)
+    {
+        var enumerator = new CsType("Enumerator") { Form = TypeForm.Nested, Element = view };
+        var taken = Cs.Id(View).Member("GetEnumerator").Call();
+        return Cs.Using(
+            Cs.Local(enumerator, FusedLoop.Enumerator, taken),
+            Cs.Body(FusedLoop.Enumerated(shape, left, body)));
     }
 
     private static CsStatement ByIndex(ChainShape shape, CsExpression? left, List<CsStatement> body)
@@ -106,9 +117,11 @@ internal static class CollectionLoop
     {
         var walked = Walked(shape, Cs.Id(ChainShape.ItemsName));
         var loop = FusedLoop.Enumerated(shape, left, body);
-        return Cs.Using(
-            Cs.Local(EnumeratorOf(shape), FusedLoop.Enumerator, walked),
-            Cs.Body(ending is null ? [loop] : [loop, ending]));
+        CsStatement[] walk = ending is null ? [loop] : [loop, ending];
+        var taken = Cs.Local(EnumeratorOf(shape), FusedLoop.Enumerator, walked);
+        return HeldWalk.Releases(shape)
+            ? Cs.Block([taken, .. HeldWalk.Walked(Cs.Id(FusedLoop.Enumerator), walk)])
+            : Cs.Using(taken, Cs.Body(walk));
     }
 
     private static CsExpression Exactly(ChainShape shape) => Cs.Binary(

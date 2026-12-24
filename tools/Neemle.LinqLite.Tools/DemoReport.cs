@@ -20,7 +20,8 @@ internal sealed class DemoReport(string root, TextWriter error)
 
         var operators = UnitOperators.Read(File.ReadAllText(Path.Join(root, "src", "Emit", "UnitRows.cs")));
         var sources = new DemoSources(Path.Join(root, "samples", "Demo"));
-        var seen = SarifLines.Sites(on);
+        // A warning the generated sources suppress is in the report too, and is not a chain.
+        var seen = SarifLines.Sites(on).Where(site => site.StartsWith("LQL", StringComparison.Ordinal)).ToList();
         var (total, expect) = Listed(sources, operators, seen);
         var made = Totals(on, seen.Count, total, expect);
         foreach (var name in operators.Uncovered(string.Join('\n', sources.Scenarios)))

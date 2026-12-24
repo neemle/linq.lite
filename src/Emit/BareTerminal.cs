@@ -57,18 +57,18 @@ internal static class BareTerminal
         var method = TerminalBuilder.Signature(type, shape, name).Attribute(LocationAttribute.Usage(location));
         if (shape.OwnFrame)
         {
-            return method.Body([.. Standing(shape), .. Body(shape)]).End();
+            return method.Body([.. Switched(shape), .. Body(shape)]).End();
         }
 
         CsExpression[] passed =
             [Cs.Id(Source), .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name))];
         return method.Attribute(SiteBuilder.Inlined())
-            .Body([.. Standing(shape), Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))])
+            .Body([.. Switched(shape), Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))])
             .End();
     }
 
-    private static IEnumerable<CsStatement> Standing(ChainShape shape) =>
-        shape.Plan.Collection is null ? [] : [StandDown.Terminal(shape)];
+    private static IEnumerable<CsStatement> Switched(ChainShape shape) =>
+        shape.SizeOptimised.ReadsTheSwitch ? [StandDown.Terminal(shape)] : [];
 
     private static IEnumerable<CsStatement> Leaving(ChainShape shape) => shape.Plan.Root == RootKind.List
         ?
@@ -84,11 +84,19 @@ internal static class BareTerminal
 
     private static IEnumerable<CsStatement> Body(ChainShape shape) =>
     [
-        ArgumentChecks.Rejected(Source),
+        Sourced(shape),
         .. Leaving(shape),
         .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
         RunTimeRoot.Held(shape, shape.FromSource(Cs.Id(Source))),
         .. Handback.Bare(shape),
-        .. RunTimeRoot.Choosing(shape, OwnTerminal.Statements),
+        .. RunTimeRoot.Choosing(
+            shape, StoredTerminal.Answers(shape.Plan) ? StoredTerminal.Statements : OwnTerminal.Statements),
     ];
+
+    // SequenceEqual names its first sequence in the exception, whatever the generated method calls it.
+    private static CsStatement Sourced(ChainShape shape) => shape.Plan.Terminal.Kind == TerminalKind.SequenceEqual
+        ? Cs.If(
+            Cs.Binary(CsOperator.Equal, Cs.Id(Source), Cs.Literal(null)),
+            Cs.Body(Cs.Throw(NodeFactory.New(Cs.Type("ArgumentNullException"), Cs.Literal("first")))))
+        : ArgumentChecks.Rejected(Source);
 }

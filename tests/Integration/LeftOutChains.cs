@@ -21,7 +21,6 @@ internal static class LeftOutChains
     private static readonly (string Method, string Call)[] Methods =
     [
         ("AggregateBy", "AggregateBy(x => x % 2, 0, (t, x) => t + x).Count()"),
-        ("AsEnumerable", "AsEnumerable().Count()"),
         ("Cast", "Cast<int>().Count()"),
         ("CountBy", "CountBy(x => x % 2).Count()"),
         ("FullJoin", "FullJoin(" + Inner + ", " + Keys + ", (x, y) => x).Count()"),

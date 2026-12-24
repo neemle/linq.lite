@@ -27,10 +27,7 @@ internal static class SizeOptOpenPrograms
                 foreach (var (n, k, t) in new[] { (0, 1, 3), (1, 0, 9), (2, -1, 2), (0, 9, 1), (4, 2, int.MaxValue) })
                 {
                     Note.At = (raise, change, n, k, t);
-                    Chains<int, string>.Run([1, 2, 3, 4, 5], x => x + "-", x => x.Length);
-                    Chains<string, int>.Run(["a", "bb", "ccc", "dd", "e"], x => x.Length, x => x + "-");
-                    Chains<int, long>.Run([1, 2, 3, 4, 5], x => x + 1L, x => (int)x);
-                    Chains<string, object>.Run(["a", "bb", "ccc", "dd", "e"], x => x + "+", x => x + "-");
+                    @RUNS@
                 }
 
         Console.WriteLine("runs " + (Note.Runs > 0) + ", differences " + Note.Differences);
@@ -93,6 +90,26 @@ internal static class SizeOptOpenPrograms
         }
         """;
 
+    private const string Runs = """
+        Chains<int, string>.Run([1, 2, 3, 4, 5], x => x + "-", x => x.Length);
+                    Chains<string, int>.Run(["a", "bb", "ccc", "dd", "e"], x => x.Length, x => x + "-");
+                    Chains<int, long>.Run([1, 2, 3, 4, 5], x => x + 1L, x => (int)x);
+                    Chains<string, object>.Run(["a", "bb", "ccc", "dd", "e"], x => x + "+", x => x + "-");
+        """;
+
+    private const string GeneratedRuns = """
+        Chains<int, string>.Run([1, 2, 3, 4, 5], x => x + "-", x => x.Length);
+                    Chains<string, int>.Run(["a", "bb", "ccc", "dd", "e"], x => x.Length, x => x + "-");
+                    Ranged<string>.Run([1, 2, 3, 4, 5], x => x + "-", x => x.Length);
+                    Ranged<long>.Run([1, 2, 3, 4, 5], x => x + 1L, x => (int)x);
+        """;
+
+    // The same open chains over Repeat and Range, which the generic method closes as its type arguments say.
+    public static string Generated(IReadOnlyList<string> chains) =>
+        Support.Replace("@RUNS@", GeneratedRuns)
+        + Written("Chains<T, U>", "T", "Enumerable.Repeat(source[0], source.Length)", chains)
+        + Written("Ranged<U>", "int", "Enumerable.Range(3, source.Length)", chains);
+
     public static string Source(IReadOnlyList<string> chains)
     {
         var calls = new List<string>();
@@ -101,29 +118,52 @@ internal static class SizeOptOpenPrograms
         {
             foreach (var (chain, end) in chains.SelectMany(chain => Ends.Select(end => (chain, end))))
             {
-                var name = "C" + calls.Count;
-                var parameters = "(" + root + " source, int n, int k, int t, Func<T, U> to, Func<U, T> back) => ";
-                calls.Add("        Note.Compare<" + root + ">(typeof(T).Name + \" " + root + " " + chain + "." + end
-                    + "\", () => [.. items], " + change + ", " + Passed(name + "_fluent") + ", "
-                    + Passed(name + "_static") + ");");
-                methods.Add("    private static object? " + name + "_fluent" + parameters + Fluent(chain, end) + ";");
-                methods.Add("    private static object? " + name + "_static" + parameters + Static(chain, end) + ";");
+                Add(calls, methods, "T", root, change, "source", chain, end);
             }
         }
 
-        return Support + "\n\nstatic class Chains<T, U>\n{\n"
-            + "    public static void Run(T[] items, Func<T, U> to, Func<U, T> back)\n    {\n"
-            + string.Join("\n", calls) + "\n    }\n\n" + string.Join("\n\n", methods) + "\n}\n";
+        return Support.Replace("@RUNS@", Runs) + Class("Chains<T, U>", "T", calls, methods);
+    }
+
+    private static string Written(string name, string element, string from, IReadOnlyList<string> chains)
+    {
+        var calls = new List<string>();
+        var methods = new List<string>();
+        foreach (var (chain, end) in chains.SelectMany(chain => Ends.Select(end => (chain, end))))
+        {
+            Add(calls, methods, element, element + "[]", "null", from, chain, end);
+        }
+
+        return Class(name, element, calls, methods);
+    }
+
+    private static string Class(string name, string element, List<string> calls, List<string> methods) =>
+        "\n\nstatic class " + name + "\n{\n"
+        + "    public static void Run(" + element + "[] items, Func<" + element + ", U> to, Func<U, " + element
+        + "> back)\n    {\n"
+        + string.Join("\n", calls) + "\n    }\n\n" + string.Join("\n\n", methods) + "\n}\n";
+
+    private static void Add(List<string> calls, List<string> methods, string element, string root, string change,
+        string from, string chain, string end)
+    {
+        var name = "C" + calls.Count;
+        var parameters = "(" + root + " source, int n, int k, int t, Func<" + element + ", U> to, Func<U, "
+            + element + "> back) => ";
+        calls.Add("        Note.Compare<" + root + ">(typeof(U).Name + \" " + element + " " + root + " " + chain + "."
+            + end + "\", () => [.. items], " + change + ", " + Passed(name + "_fluent") + ", "
+            + Passed(name + "_static") + ");");
+        methods.Add("    private static object? " + name + "_fluent" + parameters + Fluent(from, chain, end) + ";");
+        methods.Add("    private static object? " + name + "_static" + parameters + Static(from, chain, end) + ";");
     }
 
     private static string Passed(string method) => "(source, n, k, t) => " + method + "(source, n, k, t, to, back)";
 
-    private static string Fluent(string chain, string end) =>
-        "source" + string.Concat(chain.Select((letter, at) => "." + Link(letter, chain, at))) + "." + end;
+    private static string Fluent(string from, string chain, string end) =>
+        from + string.Concat(chain.Select((letter, at) => "." + Link(letter, chain, at))) + "." + end;
 
-    private static string Static(string chain, string end)
+    private static string Static(string from, string chain, string end)
     {
-        var made = "source";
+        var made = from;
         for (var at = 0; at < chain.Length; at++)
         {
             made = SizeOptPrograms.Called(made, Link(chain[at], chain, at));

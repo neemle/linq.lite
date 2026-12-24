@@ -29,6 +29,11 @@ internal sealed class SizeOptTree
 
     public IEnumerable<SizeOptForm> Forms => _form is { } form ? [form] : _yes!.Forms.Concat(_no!.Forms);
 
+    // The Skips whose counts the tests read.
+    public IEnumerable<int> Tested =>
+        Test is { } test ? [.. test.Idle, .. _yes!.Tested, .. _no!.Tested] : [];
+
+    // Whether a form is chosen by the kind of a result type, or defers selectors from where such a kind says.
     public bool AsksForTypes(ChainPlan plan) => Test is { } test
         ? test.Typed >= 0 || _yes!.AsksForTypes(plan) || _no!.AsksForTypes(plan)
         : _form!.Deferring(plan) is { Undecided.Count: > 0 };

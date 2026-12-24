@@ -94,7 +94,7 @@ public sealed class CarriedTypeTests
     public void AnItemOrAnOperandOfACarriedTypeIsInterceptedAndAnswersAsSystemLinq(string name)
     {
         var late = name == CarriedKind.Dynamic.Name;
-        var rows = late ? [] : CarriedRow.Over(Wrapping).ToList();
+        var rows = late ? [] : CarriedRow.Over(Wrapping).Where(OneOnTheRoot).ToList();
         var direct =
             from root in CorpusRoots.All
             from chain in late
@@ -200,6 +200,13 @@ public sealed class CarriedTypeTests
         Assert.Equal(2, Parity.InterceptorCount(result));
         Assert.DoesNotContain("nonymous", Assert.Single(result.GeneratedSources), StringComparison.Ordinal);
     }
+
+    // A generic site takes one item or operand on its root, under Count, Sum and ToList: the rest stays System.Linq's.
+    private static bool OneOnTheRoot(CarriedRow row) =>
+        (row.Chain.EndsWith(".Count()", StringComparison.Ordinal)
+            || row.Chain.EndsWith(".ToList()", StringComparison.Ordinal))
+        && new[] { "Append(", "Prepend(", "Concat(" }
+            .Sum(link => row.Chain.Split(link).Length - 1) == 1;
 
     private static IEnumerable<CarriedRow> Mapped =>
         from root in CorpusRoots.All

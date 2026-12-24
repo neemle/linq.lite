@@ -7,23 +7,60 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
 {
     public static SizeOptObject Root { get; } = new(SizeOptKind.Root, null);
 
-    public string? ReferenceClass =>
-        Kind is SizeOptKind.Root or SizeOptKind.CompilerIterator ? null : Kind + "Iterator";
+    // A collection that is no list, as the source of the chain.
+    public static SizeOptObject Sequence { get; } = new(SizeOptKind.Sequence, null);
 
-    public bool IsWindow => Kind is SizeOptKind.IListSkipTake or SizeOptKind.IListSkipTakeSelect;
+    // Range and Repeat are each an IList that is an iterator too, so a link calls its own Where and Select first.
+    public static SizeOptObject OverRange { get; } = new(SizeOptKind.Root, null) { Generator = RootKind.Range };
+
+    public static SizeOptObject OverRepeat { get; } = new(SizeOptKind.Root, null) { Generator = RootKind.Repeat };
+
+    public RootKind? Generator { get; init; }
+
+    public static SizeOptObject RootOf(RootKind root) => root switch
+    {
+        RootKind.Range => OverRange,
+        RootKind.Repeat => OverRepeat,
+        RootKind.Collection => Sequence,
+        _ => Root,
+    };
+
+    public string? ReferenceClass => Kind switch
+    {
+        SizeOptKind.Root => Generator is { } root ? root + "Iterator" : null,
+        SizeOptKind.Sequence or SizeOptKind.CompilerIterator => null,
+        _ => Kind + "Iterator",
+    };
+
+    public bool IsWindow => Kind is SizeOptKind.IListSkipTake or SizeOptKind.IListSkipTakeSelect && !OverMoved;
 
     public bool OverWindow => IsWindow || Source is { OverWindow: true };
 
-    public bool Defers => Kind is SizeOptKind.IEnumerableSelect or SizeOptKind.IEnumerableWhereSelect;
+    // Last and ElementAt run its selector once, on the element they answer.
+    public bool Defers => Kind is SizeOptKind.IEnumerableSelect or SizeOptKind.IEnumerableWhereSelect
+        or SizeOptKind.RangeSelect || OverMoved;
+
+    // Its Skip and Take are the narrowing the call does: a generated root, the select of Range, a window over a root.
+    public bool MovesBounds => Generator is not null || Kind == SizeOptKind.RangeSelect || OverMoved;
+
+    // The window of a value select over a generated root: its two indices are the bounds the call has moved.
+    private bool OverMoved => Kind == SizeOptKind.IListSkipTakeSelect && Source!.Generator is not null;
+
+    // Its length is asked without enumerating it: no selector and no predicate runs.
+    public bool CheaplyCounted => Kind is SizeOptKind.Root or SizeOptKind.IListSkipTake
+        or SizeOptKind.IListSkipTakeSelect or SizeOptKind.RangeSelect;
 
     public bool Narrows => IsWindow || Kind == SizeOptKind.IEnumerableSkipTake
         || (Kind == SizeOptKind.SizeOptIListSelect && Source!.IsWindow);
 
-    public bool KeptBySkip => !IsWindow
-        && Kind is not (SizeOptKind.Root or SizeOptKind.IEnumerableSkipTake or SizeOptKind.CompilerIterator);
+    // A Skip of nothing hands this object on, and the next link then meets another class.
+    public bool KeptBySkip => !IsWindow && !OverMoved
+        && Kind is not (SizeOptKind.Root or SizeOptKind.Sequence or SizeOptKind.IEnumerableSkipTake
+            or SizeOptKind.CompilerIterator or SizeOptKind.RangeSelect);
 
     public bool ReadsAs(SizeOptObject other) =>
-        (Kind == other.Kind || (Defers && other.Defers)) && OverWindow == other.OverWindow;
+        (Kind == other.Kind || (Defers && other.Defers && CheaplyCounted == other.CheaplyCounted))
+        && OverWindow == other.OverWindow;
 
     public SizeOptObject Next(OperatorKind op, bool toValue) => op switch
     {
@@ -36,7 +73,7 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
 
     private SizeOptObject Filtered() => Kind switch
     {
-        SizeOptKind.Root => new(SizeOptKind.SizeOptIListWhere, this),
+        SizeOptKind.Root => new(Generator is null ? SizeOptKind.SizeOptIListWhere : SizeOptKind.IEnumerableWhere, this),
         SizeOptKind.SizeOptIListWhere or SizeOptKind.IEnumerableWhere => this,
         _ => new(SizeOptKind.IEnumerableWhere, this),
     };
@@ -49,17 +86,26 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
 
     private SizeOptObject ToReference() => Kind switch
     {
-        SizeOptKind.Root => new(SizeOptKind.SizeOptIListSelect, this),
+        SizeOptKind.Root => new(ReferenceSelect(), this),
         SizeOptKind.IListSkipTake => new(SizeOptKind.IListSkipTakeSelect, Source),
         SizeOptKind.IEnumerableWhere => new(SizeOptKind.IEnumerableWhereSelect, Source),
         SizeOptKind.IListSkipTakeSelect => this,
         _ => Defers ? this : new(SizeOptKind.IEnumerableSelect, this),
     };
 
+    // Range has a Select of its own that keeps the bounds; Repeat has the one of every iterator.
+    private SizeOptKind ReferenceSelect() => Generator switch
+    {
+        RootKind.Range => SizeOptKind.RangeSelect,
+        RootKind.Repeat => SizeOptKind.IEnumerableSelect,
+        _ => SizeOptKind.SizeOptIListSelect,
+    };
+
+    // A generated root and the select Range made over it move their own bounds and stay what they are.
     private SizeOptObject Cut(bool bounds) => Kind switch
     {
-        SizeOptKind.Root => new(SizeOptKind.IListSkipTake, this),
-        SizeOptKind.IListSkipTake or SizeOptKind.IListSkipTakeSelect => this,
+        SizeOptKind.Root => Generator is null ? new(SizeOptKind.IListSkipTake, this) : this,
+        SizeOptKind.IListSkipTake or SizeOptKind.IListSkipTakeSelect or SizeOptKind.RangeSelect => this,
         SizeOptKind.SizeOptIListSelect => new(SizeOptKind.IListSkipTakeSelect, Source),
         SizeOptKind.IEnumerableSkipTake => bounds ? this with { Bounded = true } : this,
         _ => new(SizeOptKind.IEnumerableSkipTake, this, bounds),

@@ -37,6 +37,23 @@ public sealed class CollectionRootTests
             Parity.InterceptorCount(result));
     }
 
+    public static TheoryData<string> Lengthy => [.. CollectionCases.Lengthy.Select(root => root.Name)];
+
+    [Theory]
+    [MemberData(nameof(Lengthy))]
+    public void AWindowInsideALongCollectionAnswersAsSystemLinqDoes(string name)
+    {
+        var root = CollectionCases.Lengthy.Single(candidate => candidate.Name == name);
+
+        var sites = CollectionPrograms.Windowed(root);
+
+        var result = Parity.Intercepted(CollectionPrograms.Source(root, sites));
+
+        Assert.Null(result.Failure);
+        Assert.NotEmpty(sites);
+        Assert.Equal(sites.Sum(site => site.Chain.Length + 1), Parity.InterceptorCount(result));
+    }
+
     [Fact]
     public void AGenericCallSiteWalksTheCollectionOfItsTypeParameter()
     {
@@ -286,6 +303,94 @@ public sealed class CollectionRootTests
 
         Assert.Null(result.Failure);
         Assert.Contains("InvalidCastException", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AGridHandedBackBeforeADroppedSkipSplitsOrARangeIsTakenIsNamedByWhatHoldsIt()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            var own = new[,] { { 1, 2, 3 }, { 4, 5, 6 } };
+            var unsigned = (int[,])(object)new uint[,] { { 1, 2, 3 } };
+            foreach (var cells in new[] { own, unsigned })
+            {
+                T.Write(() => cells.Cast<int>().Where(x => x > 1).Skip(1).Count());
+                T.Write(() => cells.OfType<int>().Where(x => x > 1).Skip(0).First());
+                T.Write(() => cells.Cast<int>().Where(x => x > 1).Select(x => x + 1).Skip(1).Sum());
+                T.Write(() => cells.Cast<int>().Where(x => x > 1).Skip(1).Take(2).ToList().Count);
+                T.Write(() => cells.Cast<int>().Take(1..).Sum());
+            }
+
+            var cube = new[,,] { { { 1, 2 }, { 3, 4 } } };
+            T.Write(() => cube.Cast<int>().Where(x => x > 1).Skip(1).Last());
+            var days = new[,] { { DayOfWeek.Monday, DayOfWeek.Friday } };
+            T.Write(() => days.Cast<DayOfWeek>().Where(x => x > 0).Skip(1).Single());
+
+            static class T
+            {
+                public static void Write<R>(Func<R> go)
+                {
+                    try { Console.WriteLine(go()); }
+                    catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+                }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Contains("InvalidCastException", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AGridOfMoreCellsThanAnIntCountsAnswersWhatSystemLinqAnswers()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            var cells = new byte[50000, 50000];
+            T.Write(() => cells.Cast<byte>().First());
+            T.Write(() => cells.Cast<byte>().ElementAt(5));
+            T.Write(() => cells.Cast<byte>().Contains((byte)0));
+            T.Write(() => cells.Cast<byte>().Any(x => x == 0));
+            T.Write(() => cells.Cast<byte>().Where(x => x == 0).First());
+            T.Write(() => cells.Cast<byte>().Where(x => x == 0).Skip(1).First());
+            T.Write(() => cells.Cast<byte>().Select(x => x + 1).First());
+            T.Write(() => cells.Cast<byte>().Single());
+            T.Write(() => cells.OfType<byte>().Any());
+            T.Write(() => cells.Cast<byte>().Count());
+            T.Write(() => cells.Cast<byte>().Any());
+            T.Write(() => cells.Cast<byte>().ToArray().Length);
+            T.Write(() => cells.Cast<byte>().ToList().Count);
+
+            static class T
+            {
+                public static void Write<R>(Func<R> go)
+                {
+                    try { Console.WriteLine(go()); }
+                    catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+                }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Contains("OverflowException", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AGridOfCellsThatAreNotSharedIsAlsoAskedForItsLength()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            var cells = new string[,] { { "a", "b" }, { "c", "d" } };
+            Console.WriteLine(cells.Cast<string>().First());
+            Console.WriteLine(cells.OfType<string>().Where(x => x != "a").Count());
+            """);
+
+        Assert.Contains(result.GeneratedSources, text => text.Contains(".LongLength > ", StringComparison.Ordinal));
     }
 
     [Fact]

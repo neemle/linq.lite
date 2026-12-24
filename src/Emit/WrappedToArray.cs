@@ -52,7 +52,7 @@ internal static class WrappedToArray
                 [
                     Cs.Var(shape.Accumulator, builder.Member("ToArray").Call(rest)),
                     .. Shrunk(shape, last, array, at),
-                    Cs.Statement(operand.Member("CopyTo").Call(array, at)),
+                    Cs.Statement(Copied(shape, last, operand, array, at)),
                     .. exit.Answer(array),
                 ])
             .Prepend(Cs.Var(Rest, WrappedTerminal.OperandLength(shape, last)));
@@ -98,7 +98,7 @@ internal static class WrappedToArray
             var length = WrappedTerminal.OperandLength(shape, link);
             return
             [
-                Cs.Statement(Cs.Id(shape.Local(link)).Member("CopyTo").Call(array, at)),
+                Cs.Statement(Copied(shape, link, Cs.Id(shape.Local(link)), array, at)),
                 Cs.Statement(Cs.Assign(at, Arithmetic.Sum(at, length))),
             ];
         }
@@ -116,6 +116,16 @@ internal static class WrappedToArray
             Cs.Statement(Arithmetic.Next(at)),
         ]);
     }
+
+    // The items of a generated operand fill a span; an array or a list copies itself into the array.
+    private static CsExpression Copied(
+        ChainShape shape,
+        int link,
+        CsExpression operand,
+        CsExpression array,
+        CsExpression at) => shape.IsGeneratedOperand(link)
+        ? operand.Member(RootItems.CopyTo).Call(array.Member("AsSpan").Call(at))
+        : operand.Member("CopyTo").Call(array, at);
 
     private static IEnumerable<CsStatement> Mapped(ChainShape shape, int run)
     {

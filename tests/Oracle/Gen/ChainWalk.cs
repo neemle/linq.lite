@@ -23,7 +23,7 @@ internal static class ChainWalk
         {
             foreach (var shape in selection.Shapes)
             {
-                foreach (var entry in set.Corpus.Where(selection.Applies))
+                foreach (var entry in set.EntriesOf(selection, shape))
                 {
                     var id = FamilyId(selection.Family, shape, entry);
                     var group = selection.Family + shape.Root.ToString();

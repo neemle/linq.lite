@@ -209,6 +209,9 @@ public sealed class SizeOptFormTests
     [Theory]
     [InlineData("A", RootKind.Array, TerminalKind.Sum)]
     [InlineData("P", RootKind.List, TerminalKind.Count)]
+    [InlineData("A", RootKind.Array, TerminalKind.First)]
+    [InlineData("P", RootKind.List, TerminalKind.Last)]
+    [InlineData("C", RootKind.List, TerminalKind.ElementAt)]
     public void AnAppendOrAPrependHasOneBodyAndDoesNotReadTheSwitch(string chain, RootKind root, TerminalKind terminal)
     {
         var text = Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render();
@@ -234,23 +237,50 @@ public sealed class SizeOptFormTests
     }
 
     [Theory]
-    [InlineData("HashSet", RootKind.Collection, TerminalKind.Count)]
-    [InlineData("HashSet", RootKind.Collection, TerminalKind.First)]
-    [InlineData("IList", RootKind.Listed, TerminalKind.ToList)]
-    public void AChainOverAnyOtherCollectionIsSystemLinqsOwnCallWhileTheSwitchIsOn(
-        string type,
-        RootKind root,
-        TerminalKind terminal)
+    [InlineData(TerminalKind.Count)]
+    [InlineData(TerminalKind.First)]
+    [InlineData(TerminalKind.Sum)]
+    [InlineData(TerminalKind.ToList)]
+    public void ABareTerminalOverACollectionDoesNotReadTheSwitch(TerminalKind terminal)
+    {
+        var plan = Plan(string.Empty, terminal) with { Root = RootKind.Collection, Collection = Set() };
+
+        var text = Emitter.Emit(plan).Render();
+
+        Assert.DoesNotContain("IsSizeOptimized", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("W", TerminalKind.Count, 0)]
+    [InlineData("Wv", TerminalKind.Sum, 0)]
+    [InlineData("W", TerminalKind.ToList, 1)]
+    [InlineData("vv", TerminalKind.Last, 1)]
+    public void AChainOverACollectionLeavesOnlyAListToSystemLinqAndHasASecondBodyWhereItReadsOtherwise(
+        string chain,
+        TerminalKind terminal,
+        int second)
+    {
+        var plan = Plan(chain, terminal) with { Root = RootKind.Collection, Collection = Set() };
+
+        var text = Emitter.Emit(plan).Render();
+
+        Assert.Equal(second, Named(text, terminal.ToString() + chain.Length + "Compact").Count());
+        Assert.Contains("as global::System.Collections.Generic.IList<int>", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(TerminalKind.ToList)]
+    public void AChainOverAnIndexedCollectionIsSystemLinqsOwnCallWhileTheSwitchIsOn(TerminalKind terminal)
     {
         var held = new CollectionRoot(
-            "global::System.Collections.Generic." + type + "<" + CollectionRoot.ElementMark + ">",
+            "global::System.Collections.Generic.IList<" + CollectionRoot.ElementMark + ">",
             string.Empty,
-            root == RootKind.Listed ? CollectionWalk.Interface : CollectionWalk.Enumerator,
+            CollectionWalk.Interface,
             "Count",
-            root == RootKind.Listed,
+            true,
             true);
 
-        var text = Emitter.Emit(Plan("W", terminal) with { Root = root, Collection = held }).Render();
+        var text = Emitter.Emit(Plan("W", terminal) with { Root = RootKind.Listed, Collection = held }).Render();
 
         Assert.Empty(Named(text, terminal + "1Compact"));
         Assert.Contains("Mode.IsSizeOptimized", text, StringComparison.Ordinal);
@@ -258,6 +288,29 @@ public sealed class SizeOptFormTests
         Assert.Contains(
             "return global::System.Linq.Enumerable." + TerminalForms.Method(terminal), text, StringComparison.Ordinal);
     }
+
+    // new List<T>(source) over the iterator grows by Add, and First reads the sequence, so each has its own body.
+    [Theory]
+    [InlineData("A", RootKind.List, TerminalKind.ToList)]
+    [InlineData("P", RootKind.Range, TerminalKind.ToArray)]
+    [InlineData("A", RootKind.Repeat, TerminalKind.Any)]
+    public void AWrapperThatTheCompactLibraryEnumeratesHasASecondBodyAndNeverCallsSystemLinqUnderTheSwitch(
+        string chain,
+        RootKind root,
+        TerminalKind terminal)
+    {
+        var text = Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render();
+
+        Assert.Single(Named(text, terminal + "1Compact"));
+    }
+
+    private static CollectionRoot Set() => new(
+        "global::System.Collections.Generic.HashSet<" + CollectionRoot.ElementMark + ">",
+        string.Empty,
+        CollectionWalk.Enumerator,
+        "Count",
+        false,
+        true);
 
     private static IEnumerable<MethodDeclarationSyntax> Named(string text, string name) =>
         CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot().DescendantNodes()

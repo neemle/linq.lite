@@ -30,10 +30,12 @@ internal sealed record PartitionGroup(int Number, IReadOnlyList<int> Links, bool
 
         return
         [
-            .. links.GroupBy(pair => pair.Cuts, pair => pair.Link).Select((group, number) => new PartitionGroup(
-                number,
-                [.. group],
-                number == 0 && group.Key == 0 && plan.Root != RootKind.Collection)),
+            .. links.GroupBy(pair => pair.Cuts, pair => pair.Link)
+                .Where(group => group.Key > 0 || !RootTraits.Generated(plan.Root))
+                .Select((group, number) => new PartitionGroup(
+                    number,
+                    [.. group],
+                    number == 0 && group.Key == 0 && plan.Root != RootKind.Collection)),
         ];
     }
 }

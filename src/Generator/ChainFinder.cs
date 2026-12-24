@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
@@ -18,16 +22,39 @@ internal static class ChainFinder
         IsCandidate(node, cancellationToken) && QuerySyntaxBelow.Of((InvocationExpressionSyntax)node);
 
     // The plan of a chain with its query walked as clause links, which only a build with the patch step uses.
-    public static ChainPlan? FindQuery(GeneratorSyntaxContext context, CancellationToken cancellationToken)
+    public static ChainPlan? FindQuery(
+        SemanticModel model,
+        InvocationExpressionSyntax end,
+        CancellationToken cancellationToken)
     {
-        var end = (InvocationExpressionSyntax)context.Node;
-        var walk = ChainWalk.Of(context.SemanticModel, end, cancellationToken, queries: true);
-        return walk.HasClauses ? PlanBuilder.Build(context.SemanticModel, walk, cancellationToken) : null;
+        cancellationToken.ThrowIfCancellationRequested();
+        var walk = ChainWalk.Of(model, end, cancellationToken, queries: true);
+        return walk.HasClauses ? PlanBuilder.Build(model, walk, cancellationToken) : null;
     }
 
-    public static ChainPlan? Find(GeneratorSyntaxContext context, CancellationToken cancellationToken)
+    public static IEnumerable<ChainPlan> FindAll(
+        Compilation compilation,
+        ImmutableArray<InvocationExpressionSyntax> candidates,
+        Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner,
+        CancellationToken cancellationToken)
     {
-        var walk = ChainWalk.Of(context.SemanticModel, (InvocationExpressionSyntax)context.Node, cancellationToken);
-        return PlanBuilder.Build(context.SemanticModel, walk, cancellationToken);
+        foreach (var tree in candidates.GroupBy(candidate => candidate.SyntaxTree))
+        {
+            var model = compilation.GetSemanticModel(tree.Key);
+            foreach (var plan in tree.Select(candidate => planner(model, candidate, cancellationToken))
+                .OfType<ChainPlan>())
+            {
+                yield return plan;
+            }
+        }
+    }
+
+    public static ChainPlan? Find(
+        SemanticModel model,
+        InvocationExpressionSyntax end,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return PlanBuilder.Build(model, ChainWalk.Of(model, end, cancellationToken), cancellationToken);
     }
 }

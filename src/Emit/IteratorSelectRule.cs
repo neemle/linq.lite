@@ -34,6 +34,11 @@ internal sealed class IteratorSelectRule : IUnitRule
             return EmissionWalks.Past(state, terminal);
         }
 
+        if (source.Kind == UnitKind.RepeatRoot)
+        {
+            return RootAnswers.Mapped(terminal);
+        }
+
         if (Asked.TryGetValue(terminal, out var asked))
         {
             return EmissionWalks.Cell(asked, source.Walk(terminal));

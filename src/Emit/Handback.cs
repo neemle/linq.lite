@@ -30,7 +30,8 @@ internal static class Handback
         }
 
         var type = shape.Delegate(stage);
-        var leaves = listed
+        var leaves = shape.IsGeneratedOperand(stage) ? OperandBuilder.Absent(shape, stage, second)
+            : listed
             ? Cs.Binary(CsOperator.NotEqual, second.Member("GetType").Call(), NodeFactory.TypeOf(type))
             : Cs.Binary(CsOperator.Equal, NodeFactory.Cast(type, second).Member("Length"), Cs.Literal(0));
         var prefix = Cs.Id(Prefix);
@@ -50,10 +51,11 @@ internal static class Handback
         Func<int, CsExpression> holder,
         IEnumerable<CsStatement> released)
     {
-        if (shape.Plan.Opening is { Shared: true } opening)
+        if (shape.Plan.Opening is { } opening)
         {
-            yield return OfAnotherType(
+            yield return Unwalked(
                 shape,
+                opening,
                 [
                     Cs.Var(Prefix, Rebuilt(shape, shape.TerminalIndex, holder, Opened(shape, opening))),
                     .. released,
@@ -81,19 +83,27 @@ internal static class Handback
             ]));
     }
 
-    public static IEnumerable<CsStatement> Bare(ChainShape shape) => shape.Plan.Opening is { Shared: true } opening
-        ? [OfAnotherType(shape, [Cs.Return(StandDown.Called(shape, Opened(shape, opening)))])]
+    public static IEnumerable<CsStatement> Bare(ChainShape shape) => shape.Plan.Opening is { } opening
+        ? [Unwalked(shape, opening, [Cs.Return(StandDown.Called(shape, Opened(shape, opening)))])]
         : [];
 
-    private static CsStatement OfAnotherType(ChainShape shape, CsStatement[] handed)
+    // A grid of more cells than an int counts has no span; a shared one may be viewed as another element type.
+    private static CsStatement Unwalked(ChainShape shape, SourceCall opening, CsStatement[] handed)
     {
-        var type = Cs.Id(ChainShape.ItemsName).Member("GetType").Call();
+        var grid = DeadSkip.Held(shape);
+        var large = Cs.Binary(CsOperator.GreaterThan, grid.Member("LongLength"), Cs.Literal(int.MaxValue));
+        if (!opening.Shared)
+        {
+            return Cs.If(large, Cs.Body(handed));
+        }
+
+        var type = grid.Member("GetType").Call();
         var other = Cs.Binary(CsOperator.NotEqual, type, NodeFactory.TypeOf(shape.Root));
-        return Cs.If(other, Cs.Body(handed));
+        return Cs.If(Cs.Binary(CsOperator.OrElse, other, large), Cs.Body(handed));
     }
 
     private static CsExpression Opened(ChainShape shape, SourceCall opening) =>
-        StandDown.Opened(opening.Method, shape.SignatureText(0), Cs.Id(ChainShape.ItemsName));
+        StandDown.Opened(opening.Method, shape.SignatureText(0), DeadSkip.Held(shape));
 
     private static bool MayPassTheRange(ChainShape shape)
     {
@@ -128,8 +138,8 @@ internal static class Handback
         int links,
         Func<int, CsExpression> holder,
         CsExpression? root = null) =>
-        Enumerable.Range(0, links).Aggregate(
-            root ?? NodeFactory.NullForgiving(holder(1).Member(ChainShape.SourceFieldName)),
+        Enumerable.Range(0, links).Where(link => !owner.Narrows(link)).Aggregate(
+            root ?? Source(owner, holder(1)),
             (source, link) => StandDown.Called(
                 owner,
                 link,
@@ -144,6 +154,13 @@ internal static class Handback
             .Select(at => NodeFactory.NullForgiving(holder.Member(owner.RestField(link, at)))),
     ];
 
-    private static CsExpression Held(ChainShape owner, int link, CsExpression holder) => NodeFactory.NullForgiving(
-        owner.Holds(link) ? holder.Member(owner.Field(link)) : NodeFactory.Default());
+    private static CsExpression Source(ChainShape owner, CsExpression first) => owner.OverGenerated
+        ? first.Member(ChainShape.SourceFieldName).Member(RootItems.Rebuilt).Call()
+        : NodeFactory.NullForgiving(first.Member(ChainShape.SourceFieldName));
+
+    private static CsExpression Held(ChainShape owner, int link, CsExpression holder) =>
+        owner.IsGeneratedOperand(link)
+            ? holder.Member(owner.Field(link)).Member(RootItems.Rebuilt).Call()
+            : NodeFactory.NullForgiving(
+                owner.Holds(link) ? holder.Member(owner.Field(link)) : NodeFactory.Default());
 }

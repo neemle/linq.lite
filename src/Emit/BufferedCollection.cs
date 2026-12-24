@@ -13,10 +13,10 @@ internal static class BufferedCollection
     private const string Read = "read";
 
     // A list that its first link reads as a wider element has no length System.Linq sees.
-    public static bool Needed(ChainShape shape) => shape.AsksParts
+    public static bool Needed(ChainShape shape) => shape.Compact || (shape.AsksParts
         ? shape.Emission is TerminalEmission.WrappedToListBuffered or TerminalEmission.WrappedToArrayBuffered
             && !GrownList.Applies(shape)
-        : shape.Compact || shape.Cut > 0 || shape.LeavesIndexedLists || !shape.WalksItsRoot;
+        : shape.Cut > 0 || shape.LeavesIndexedLists || !shape.WalksItsRoot);
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
         Over(shape, builder => Walked(shape, builder), builder => exit.Answer(Collected(shape, builder)));
@@ -26,6 +26,12 @@ internal static class BufferedCollection
 
     private static IEnumerable<CsStatement> Walked(ChainShape shape, CsExpression builder)
     {
+        // The second body of a wrapped chain reads its parts in order, the first one a source already joined.
+        if (shape.Compact && shape.Wraps)
+        {
+            return SegmentWalk.Over(shape, shape.Stages, false, last => Stored(shape, builder, last));
+        }
+
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
         body.AddRange(Stored(shape, builder, last));

@@ -12,7 +12,8 @@ internal static class ExpectedCount
 
     public static int From(OracleSet set) =>
         (Table * set.Corpus.Count)
-        + set.Families.Sum(selection => selection.Shapes.Count * set.Corpus.Count(selection.Applies));
+        + set.Families.Sum(selection =>
+            selection.Shapes.Sum(shape => set.EntriesOf(selection, shape).Count()));
 
     public static int Methods(OracleSet set) =>
         (Table * set.Corpus.Count)

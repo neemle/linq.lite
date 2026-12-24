@@ -16,10 +16,17 @@ public sealed class SizeOptClassTests
         using System.Collections.Generic;
         using System.Linq;
 
-        foreach (var root in new[] { "array", "list" })
+        foreach (var root in new[] { "array", "list", "range", "repeat", "set" })
             foreach (var chain in @CHAINS@.Split(' '))
             {
-                object built = root == "array" ? new[] { 1, 2, 3 } : new List<int> { 1, 2, 3 };
+                object built = root switch
+                {
+                    "array" => new[] { 1, 2, 3 },
+                    "list" => new List<int> { 1, 2, 3 },
+                    "range" => Enumerable.Range(1, 3),
+                    "repeat" => Enumerable.Repeat(1, 3),
+                    _ => new HashSet<int> { 1, 2, 3 },
+                };
                 var names = new List<string>();
                 foreach (var letter in chain)
                 {
@@ -55,14 +62,20 @@ public sealed class SizeOptClassTests
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(2 * chains.Count, lines.Length);
+        Assert.Equal(5 * chains.Count, lines.Length);
         Assert.All(lines, AssertNamed);
     }
 
     private static void AssertNamed(string line)
     {
         var words = line.Trim().Split(' ');
-        var built = SizeOptObject.Root;
+        var built = SizeOptObject.RootOf(words[0] switch
+        {
+            "range" => RootKind.Range,
+            "repeat" => RootKind.Repeat,
+            "set" => RootKind.Collection,
+            _ => RootKind.Array,
+        });
         for (var link = 0; link < words[1].Length; link++)
         {
             var name = words[link + 2];

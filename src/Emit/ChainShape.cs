@@ -50,6 +50,7 @@ internal sealed class ChainShape
     private bool _deciding;
     private bool? _asWritten;
     private IReadOnlyCollection<int> _open = [];
+    private IReadOnlyCollection<int>? _kept;
 
     private ChainShape? _terminal;
 
@@ -139,7 +140,7 @@ internal sealed class ChainShape
         ?? State?.Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
 
     public bool IsSelectWindow => _form is { } form
-        ? form.Built.Kind == SizeOptKind.IListSkipTakeSelect
+        ? form.Built is { Kind: SizeOptKind.IListSkipTakeSelect, IsWindow: true }
         : State?.Kind == UnitKind.IListSkipTakeSelect;
 
     public bool WalksWindow => _form?.Built.OverWindow ?? State?.Window is not null;
@@ -164,9 +165,11 @@ internal sealed class ChainShape
 
     public bool Ranged => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range);
 
-    public bool AsWritten => _asWritten ??= Compact || Ranged || SkipTakeTerminal.MayNest(this)
-        || (HasCounts && Plan.Collection is not null)
-        || (HasCounts && !Stepped && (AsksParts || SizeOptimised.Terminal is not null));
+    public bool AsWritten => _asWritten ??= Compact || Ranged || OverGenerated || SkipTakeTerminal.MayNest(this)
+        || (HasCounts && CountsApart);
+
+    private bool CountsApart => Plan.Collection is not null
+        || (!Stepped && (AsksParts || SizeOptimised.Terminal is not null));
 
     private ChainShape Copy()
     {
@@ -230,14 +233,23 @@ internal sealed class ChainShape
 
     internal HashSet<int> UppersRead => _uppersRead ??= CountState.UppersRead(this);
 
-    public ChainShape Under(SizeOptTree tree, IReadOnlyCollection<int> open)
+    public ChainShape Under(SizeOptTree tree, IReadOnlyCollection<int> open, IReadOnlyCollection<int> kept)
     {
         var copy = In(tree.Forms.First());
         copy.Choices = tree;
         copy._open = open;
+        copy._kept = kept;
         return copy;
     }
 
+    // A count the size-optimised body reads, though the default one only moves the bounds of the root by it.
+    public bool Keeps(int stage) => (_kept ?? SizeOptimised.Kept).Contains(stage);
+
+    // A kept count this form does not cut a group by: its terminal moves the bounds before it walks.
+    public bool Moves(int stage) => _form is { } form && Keeps(stage) && !form.Idle.Contains(stage)
+        && !form.Groups.Any(group => group.Links.Contains(stage));
+
+    // A Skip this shape has to test for elements left: its link handed the chain on without a test.
     public bool Tests(int stage) => _open.Contains(stage);
 
     public ChainShape In(SizeOptForm form)
@@ -349,7 +361,8 @@ internal sealed class ChainShape
     {
         get
         {
-            if (Plan is not { Root: RootKind.Collection, Collection.IsExact: false } || CountedTerminal.Answered(Plan))
+            if (Compact || Plan is not { Root: RootKind.Collection, Collection.IsExact: false }
+                || CountedTerminal.Answered(Plan))
             {
                 return null;
             }
@@ -397,6 +410,16 @@ internal sealed class ChainShape
 
     public bool IsSize(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Size;
 
+    public bool IsGeneratedOperand(int stage) => Plan.Stages[stage].OperandRoot is { } operand
+        && RootTraits.Generated(operand);
+
+    public bool HasGeneratedOperands => Enumerable.Range(0, Plan.Stages.Length).Any(IsGeneratedOperand);
+
+    // What the carrier holds for the argument of a link: a generated operand is held as its bounds.
+    public CsType HeldType(int stage) => IsGeneratedOperand(stage)
+        ? RootItems.Type(Plan.Stages[stage].OperandRoot!.Value, ElementText(stage), IsGeneric)
+        : Delegate(stage);
+
     public int FirstWrapper => Array.FindIndex(
         Plan.Stages.ToArray(),
         stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
@@ -429,6 +452,12 @@ internal sealed class ChainShape
         && Plan.Stages.Take(1).Any(stage =>
             stage.Viewed || OperatorTraits.Indexed(stage.Operator) || OperatorTraits.Later(stage.Operator)));
 
+    public bool OverGenerated => RootTraits.Generated(Plan.Root);
+
+    public bool Enters(int stage) => stage == 0 && !OverGenerated;
+
+    public bool Narrows(int stage) => RootTraits.Narrows(Plan, stage);
+
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
     public int Cut => _form?.Cut ?? (IsStaged || Plan.Terminal.Viewed ? Stages
@@ -459,16 +488,19 @@ internal sealed class ChainShape
         .First();
 
     public string LengthMember => Plan.Root == RootKind.Collection ? Plan.Collection!.Size
-        : Plan.Root == RootKind.Array || IteratesSpan ? "Length"
+        : Plan.Root == RootKind.Array || OverGenerated || IteratesSpan ? "Length"
         : "Count";
 
-    public bool Holds(int stage) => HasArgument(stage) && (!IsItem(stage) || Opened
-        || Plan.Terminal.Kind != TerminalKind.Count
-        || Plan.Stages.Skip(stage).Any(later => later.ArgumentKind == ArgumentKind.Delegate));
+    // Count answers from the root's length alone, so its item is evaluated at the call and kept nowhere.
+    public bool Holds(int stage) => HasArgument(stage) && (!Narrows(stage) || Keeps(stage))
+        && (!IsItem(stage) || Opened
+            || Plan.Terminal.Kind != TerminalKind.Count
+            || Plan.Stages.Skip(stage).Any(later => later.ArgumentKind == ArgumentKind.Delegate));
 
     public IEnumerable<int> LoadedStages =>
-        Enumerable.Range(0, Stages).Where(stage => Compact || IsSequence(stage)
-            || (Counted(stage) ? AsWritten : Ranged || (!CheapLength && Holds(stage))));
+        Enumerable.Range(0, Stages).Where(stage => (!Narrows(stage) || (Compact && Keeps(stage)))
+            && (Compact || IsSequence(stage)
+                || (Counted(stage) ? AsWritten : Ranged || (!CheapLength && Holds(stage)))));
 
     public string ClassName { get; init; } = CarrierName;
 
@@ -607,7 +639,11 @@ internal sealed class ChainShape
 
     public bool ReadsByIndex => Walk == WalkForm.Index;
 
-    public CsType Root => Upstream is not null ? SteppedForm.Of(Element(0)) : Plan.Root switch
+    public CsType Root => Upstream is not null ? SteppedForm.Of(Element(0))
+        : OverGenerated ? RootItems.Type(Plan)
+        : Stored;
+
+    private CsType Stored => Plan.Root switch
     {
         RootKind.Array => TypeSpelling.ArrayOf(Element(0)),
         RootKind.List => Cs.Generic("global::System.Collections.Generic.List", Element(0)),
@@ -649,8 +685,9 @@ internal sealed class ChainShape
         && !Wraps
         && !LeavesIndexedLists;
 
-    public IEnumerable<string> DistinctElementTexts =>
-        Enumerable.Range(1, TerminalIndex).Select(ElementText).DistinctBy(TypeText.RunTimeType);
+    public IEnumerable<string> DistinctElementTexts => Enumerable.Range(1, TerminalIndex).Select(ElementText)
+        .Concat(OverGenerated ? [Plan.ElementType] : [])
+        .DistinctBy(TypeText.RunTimeType);
 
     public string Method(int stage) => OperatorName(stage) + stage;
 

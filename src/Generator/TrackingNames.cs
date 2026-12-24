@@ -8,6 +8,8 @@ public static class TrackingNames
 
     public const string Queries = "Queries";
 
+    public const string Merged = "Merged";
+
     public const string Settings = "Settings";
 
     public const string Active = "Active";

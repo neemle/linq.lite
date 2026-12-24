@@ -10,6 +10,8 @@ internal static class DirectSiteLayouts
     // Behind a Select at a generic site: one stage, a Where or an index form before it, counts, several levels.
     public static readonly string[] BehindSelect = ["S", "WS", "XS", "SK", "KS", "SWK", "SWSW"];
 
+    private static readonly OperatorKind[] Written = [OperatorKind.Where, OperatorKind.Select, OperatorKind.Skip];
+
     public static List<string> Of(RootKind root)
     {
         var paths = new List<string>();
@@ -17,7 +19,7 @@ internal static class DirectSiteLayouts
         var queue = new Queue<(UnitState State, string Path)>([(UnitTable.Start(root), string.Empty)]);
         while (queue.TryDequeue(out var at))
         {
-            foreach (var op in Enum.GetValues<OperatorKind>().Where(op => !OperatorTraits.Indexed(op)))
+            foreach (var op in Written)
             {
                 if (at.State.Next(op) is { } next && Answers(next) && seen.Add(next.Kind))
                 {

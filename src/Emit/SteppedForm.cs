@@ -45,11 +45,14 @@ internal static class SteppedForm
         && !(AccumulatorTypes.AreClosed(plan) && plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range))
         && Rows.Contains((layered, AccumulatorTypes.AreClosed(plan), plan.Optimized));
 
-    // Delegate links over an array or a list: what a reducing terminal or a key is stepped over.
-    public static bool Plain(ChainPlan plan) => plan.Collection is null
+    // Delegate links over an array or a list: what a reducing terminal is stepped over.
+    public static bool Plain(ChainPlan plan) => Delegates(plan)
+        && plan.Stages.All(stage => !OperatorTraits.Indexed(stage.Operator));
+
+    // What a key is stepped over: an index link too, as no chain with one has a count the carrier would say.
+    public static bool Delegates(ChainPlan plan) => plan.Collection is null
         && plan.Root is RootKind.Array or RootKind.List
-        && plan.Stages.All(stage =>
-            stage.ArgumentKind == ArgumentKind.Delegate && !OperatorTraits.Indexed(stage.Operator));
+        && plan.Stages.All(stage => stage.ArgumentKind == ArgumentKind.Delegate);
 
     private static bool Walks(ChainPlan plan) => plan.Collection is null
         ? !TerminalForms.OverInt(plan.Terminal.Kind)
@@ -76,10 +79,12 @@ internal static class SteppedForm
 
     public static CsType EndType => Cs.Type(EndName);
 
-    public static CsTypeDeclaration EndDeclaration() =>
-        Cs.Document(Emitter.Version).Class(EndName).Modifier("file").Abstract()
-            .Field(Cs.Type("bool"), Ended).Internal().End()
+    public static CsTypeDeclaration EndDeclaration(ChainShape walking) =>
+        Marked(Cs.Document(Emitter.Version).Class(EndName).Modifier("file").Abstract(), walking)
             .End().Build().Types[0];
+
+    private static TypeBuilder<FileBuilder> Marked(TypeBuilder<FileBuilder> type, ChainShape walking) =>
+        SteppedCursor.Numbered(type.Field(Cs.Type("bool"), Ended).Internal().End(), walking);
 
     public static CsStatement[] Pulled(CsExpression part, CsExpression end, CsType element, string name) =>
     [
@@ -92,10 +97,11 @@ internal static class SteppedForm
     public static CsType StepType(ChainShape shape) =>
         Cs.Generic(StepName, TypeText.Parse(shape.SignatureText(shape.LevelStage + 1)));
 
-    public static CsTypeDeclaration StepDeclaration() =>
-        Cs.Document(Emitter.Version).Class(StepName).Modifier("file").Abstract().Generic("T")
-            .Base(StepClass.Of("T"))
-            .Field(Cs.Type("bool"), Ended).Internal().End()
+    public static CsTypeDeclaration StepDeclaration(ChainShape walking) =>
+        Marked(
+            Cs.Document(Emitter.Version).Class(StepName).Modifier("file").Abstract().Generic("T")
+                .Base(StepClass.Of("T")),
+            walking)
             .End().Build().Types[0];
 
     public static CsExpression EndOf(CsExpression part, CsType? end = null)

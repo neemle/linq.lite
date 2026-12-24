@@ -32,6 +32,7 @@ public sealed class UnitTableLookupTests
         UnitKind.IteratorSelect, UnitKind.Concat2, UnitKind.OpaqueSequence, UnitKind.IEnumerableSelect,
         UnitKind.AppendPrependN, UnitKind.ConcatN, UnitKind.DistinctSequence, UnitKind.DistinctSelect,
         UnitKind.SelectManySequence, UnitKind.SelectManySelect, UnitKind.DefaultedSequence, UnitKind.ReversedSequence,
+        UnitKind.RangeRoot, UnitKind.RangeSelect, UnitKind.RepeatRoot,
     ];
 
     [Fact]

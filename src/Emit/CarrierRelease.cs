@@ -105,7 +105,8 @@ internal static class CarrierRelease
     {
         if (shape.Level == 1)
         {
-            yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), Cs.Literal(null)));
+            var source = shape.OverGenerated ? NodeFactory.Default() : Cs.Literal(null);
+            yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), source));
         }
 
         foreach (var statement in shape.HoldsTheCursor ? SteppedForm.Cleared(shape, chain) : [])
@@ -128,11 +129,13 @@ internal static class CarrierRelease
 
             if (!shape.Counted(stage) && shape.Holds(stage))
             {
-                var none = shape.IsReference(stage)
-                    ? Cs.Literal(null)
-                    : NodeFactory.NullForgiving(NodeFactory.Default());
-                yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(stage)), none));
+                yield return Cs.Statement(Cs.Assign(chain.Member(shape.Field(stage)), Emptied(shape, stage)));
             }
         }
     }
+
+    private static CsExpression Emptied(ChainShape shape, int stage) => shape.IsGeneratedOperand(stage)
+        ? NodeFactory.Default()
+        : shape.IsReference(stage) || shape.IsDelegate(stage) || shape.IsSequence(stage) ? Cs.Literal(null)
+        : NodeFactory.NullForgiving(NodeFactory.Default());
 }

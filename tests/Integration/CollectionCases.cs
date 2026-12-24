@@ -391,6 +391,52 @@ internal static class CollectionCases
         Sample = Interface(true, false),
     };
 
+    private const string Counting = """
+        static class Long
+        {
+            public static int[] Of(int length)
+            {
+                var values = new int[length];
+                for (var at = 0; at < length; at++) values[at] = at * 7 % 41;
+                return values;
+            }
+        }
+        """;
+
+    private static string[] Lengthed(string made) =>
+    [
+        .. new[] { 0, 1, 2, 5, 9, 17, 40 }
+            .Select(length => "() => " + made.Replace("@", "Long.Of(" + length + ")", StringComparison.Ordinal)),
+        "() => null!",
+    ];
+
+    // Sources long enough for a window to begin and end inside them: an IList<T> of the framework and of the user's
+    // own, whose indexer holds one more element than its walk, and an IEnumerable<T> of each.
+    public static IReadOnlyList<CollectionCase> Lengthy { get; } =
+    [
+        Boxed with
+        {
+            Makers = Lengthed("new(new List<int>(@))"),
+            Changes = ["a => a.Add(100)", "a => a.RemoveAt(0)"],
+            Declarations = Counting,
+        },
+        Open with
+        {
+            Name = "Holding",
+            Type = "Holding",
+            Makers = Lengthed("new Holding(@)"),
+            Changes = ["a => a.RemoveAt(0)"],
+            Declarations = Users + "\n" + Counting,
+        },
+        Open with { Makers = Lengthed("new Open(@)"), Declarations = Users + "\n" + Counting },
+        HashSet with
+        {
+            Makers = Lengthed("new(@)"),
+            Changes = ["a => a.Add(100)"],
+            Declarations = Counting,
+        },
+    ];
+
     public static IReadOnlyList<CollectionCase> All { get; } =
     [
         HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary, Text, Immutable, Segment, Derived, Sorted,

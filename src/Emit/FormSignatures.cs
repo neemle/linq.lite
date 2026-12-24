@@ -76,8 +76,8 @@ public static class FormSignatures
     internal static string Sequence(RootKind root, string element) => root switch
     {
         RootKind.List => "global::System.Collections.Generic.List<" + element + ">",
-        RootKind.Collection => "global::System.Collections.Generic.IEnumerable<" + element + ">",
-        _ => element + "[]",
+        RootKind.Array or RootKind.Listed => element + "[]",
+        _ => "global::System.Collections.Generic.IEnumerable<" + element + ">",
     };
 
     // The delegate of a link: the index overload passes the int index after the element.

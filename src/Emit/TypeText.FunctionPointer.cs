@@ -20,14 +20,17 @@ internal sealed partial class TypeText
         var convention = AtName(SkippedTo()) ? ReadConvention() : FunctionPointerConvention.Default;
         var conventions = convention == FunctionPointerConvention.Unmanaged ? ReadConventions() : [];
         var parameters = new List<CsFunctionPointerParameter>();
+        var deepest = 0;
         Expect('<');
         do
         {
             var modifier = ReadModifier();
             parameters.Add(new CsFunctionPointerParameter(ReadType(), modifier));
+            deepest = Math.Max(deepest, _height);
         }
         while (Accept(','));
         Expect('>');
+        _height = deepest;
         return new CsType(string.Empty)
         {
             Form = TypeForm.FunctionPointer,

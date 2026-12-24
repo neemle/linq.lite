@@ -7,7 +7,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Where a stepped walk of the root stands: the fields of the level-1 carrier, their clearing and the loop.
+// Where a stepped walk of the root stands: the fields of the carrier that walks, their clearing and the loop.
 internal sealed record SteppedCursor(
     Func<TypeBuilder<FileBuilder>, ChainShape, TypeBuilder<FileBuilder>> Fields,
     Func<CsExpression, CsStatement[]> Cleared,
@@ -18,7 +18,7 @@ internal sealed record SteppedCursor(
 
     private static readonly Dictionary<WalkForm, SteppedCursor> Rows = new()
     {
-        { WalkForm.Array, new SteppedCursor(Indexed, Rewound, ByIndex) },
+        { WalkForm.Array, new SteppedCursor(Inherited, Rewound, ByIndex) },
         { WalkForm.Enumerator, new SteppedCursor(Enumerated, Dropped, ByEnumerator) },
     };
 
@@ -52,8 +52,11 @@ internal sealed record SteppedCursor(
         return [Cs.While(FusedLoop.Limited(left, inside), Cs.Body([read, .. body]))];
     }
 
-    private static TypeBuilder<FileBuilder> Indexed(TypeBuilder<FileBuilder> type, ChainShape shape) =>
-        type.Field(Cs.Type("int"), Position).Internal().End();
+    // Beside the end mark the position takes no slot of its own; after the references of a carrier it takes one.
+    public static TypeBuilder<FileBuilder> Numbered(TypeBuilder<FileBuilder> type, ChainShape shape) =>
+        All(shape).Contains(Rows[WalkForm.Array]) ? type.Field(Cs.Type("int"), Position).Internal().End() : type;
+
+    private static TypeBuilder<FileBuilder> Inherited(TypeBuilder<FileBuilder> type, ChainShape shape) => type;
 
     private static CsStatement[] Rewound(CsExpression first) =>
         [Cs.Statement(Cs.Assign(first.Member(Position), Cs.Literal(0)))];
@@ -70,8 +73,8 @@ internal sealed record SteppedCursor(
 
     private static TypeBuilder<FileBuilder> Enumerated(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        var list = Cs.Generic("global::System.Collections.Generic.List", shape.Element(0));
-        var enumerator = new CsType("Enumerator") { Form = TypeForm.Nested, Element = list };
+        var name = shape.OverGenerated ? RootItems.Walk : "Enumerator";
+        var enumerator = new CsType(name) { Form = TypeForm.Nested, Element = shape.Root };
         return type.Field(enumerator, Position).Internal().End()
             .Field(Cs.Type("bool"), Walking).Internal().End();
     }

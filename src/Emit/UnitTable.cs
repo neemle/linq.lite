@@ -64,6 +64,10 @@ public static class UnitTable
 
     private static readonly ComposedRule Composed = new();
 
+    private static readonly RangeRule Range = new();
+
+    private static readonly RepeatRule Repeat = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -136,10 +140,18 @@ public static class UnitTable
     internal static UnitState RangedOver(UnitState source) =>
         Interner.Intern(UnitKind.OpaqueSequence, Opaque, source, new UnitParameter("ranged", 1));
 
+    internal static UnitState RangeRoot => Interner.Intern(UnitKind.RangeRoot, Range, null);
+
+    internal static UnitState RepeatRoot => Interner.Intern(UnitKind.RepeatRoot, Repeat, null);
+
+    internal static UnitState RangeSelect => Interner.Intern(UnitKind.RangeSelect, Range, null);
+
     public static UnitState Start(RootKind root) => root switch
     {
         RootKind.Array => ArrayRoot,
         RootKind.List => ListRoot,
+        RootKind.Range => RangeRoot,
+        RootKind.Repeat => RepeatRoot,
         RootKind.Collection => Of(UnitKind.CollectionRoot),
         RootKind.Listed => Of(UnitKind.IndexedRoot),
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
@@ -242,7 +254,7 @@ public static class UnitTable
         var index = 0;
         foreach (var op in operators)
         {
-            var next = states.SelectMany(state => Continued(state, op)).Distinct().ToList();
+            var next = After(states, op);
             if (next.Contains(null) || states.Exists(state => CollectionLinks.Leaves(start, state, op)))
             {
                 return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index);
@@ -259,6 +271,9 @@ public static class UnitTable
 
     internal static UnitState? Follow(UnitState start, IEnumerable<LinkStep> steps) =>
         steps.Aggregate((UnitState?)start, (state, step) => state?.Edge(step)?.Next);
+
+    internal static List<UnitState?> After(IEnumerable<UnitState> states, OperatorKind op) =>
+        [.. states.SelectMany(state => Continued(state, op)).Distinct()];
 
     private static IEnumerable<UnitState?> Continued(UnitState state, OperatorKind op) =>
         op == OperatorKind.TakeRange

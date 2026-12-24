@@ -84,7 +84,10 @@ internal sealed record Shape(
         ReportText,
         Operators.Count,
         Fold.Refusal,
-        Fold.Accepted ? string.Empty : LinkName(Fold.FailingLink));
+        Fold.Accepted ? string.Empty : LinkName(Fold.FailingLink))
+    {
+        Generated = Operands?.Count(RootTraits.Generated) ?? 0,
+    };
 
     private Site Refused(string text, string link) =>
         new(Root, text, Operators.Count, RefusalReason.LinkOutsideUnitTable, link);

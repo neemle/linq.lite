@@ -14,6 +14,8 @@ internal static class ForeignList
 
     private const string Counted = "count";
 
+    private const string Indexed = "global::System.Collections.Generic.IList";
+
     private const int CheckedCountMajor = 11;
 
     public static IEnumerable<CsStatement> Link(ChainShape shape, int stage, string argument)
@@ -36,6 +38,12 @@ internal static class ForeignList
             tests.AddRange(EmptyOperands(shape, stage, source, other));
         }
 
+        // A null first operand throws in System.Linq, which also takes the operand's carrier out of the way.
+        if (shape.IsGeneratedOperand(stage))
+        {
+            tests.Add(Cs.Binary(CsOperator.Equal, source, Cs.Literal(null)));
+        }
+
         if (tests.Count == 0)
         {
             yield break;
@@ -46,7 +54,9 @@ internal static class ForeignList
             : new CsExpression[] { source, other };
         var handed = Counts(shape) ? source : Linq(shape.Plan.Stages[stage].Operator.ToString()).Call(passed);
         var foreign = tests.Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one));
-        yield return Cs.If(foreign, Cs.Body(Cs.Return(handed)));
+        yield return Cs.If(
+            foreign,
+            Cs.Body([.. OperandBuilder.Unwrapped(shape, stage, argument), Cs.Return(handed)]));
     }
 
     public static CsStatement Later(ChainShape shape, int stage) => Counts(shape)
@@ -72,6 +82,15 @@ internal static class ForeignList
         {
             yield return ForeignOperand.Empty(shape, second);
         }
+
+        // A generated operand that is no carrier is the empty array its call returned.
+        if (shape.IsGeneratedOperand(stage))
+        {
+            yield return Cs.Binary(
+                CsOperator.AndAlso,
+                Cs.Binary(CsOperator.NotEqual, second, Cs.Literal(null)),
+                OperandBuilder.Absent(shape, stage, second));
+        }
     }
 
     public static CsStatement IndexedFirst(ChainShape shape)
@@ -81,9 +100,15 @@ internal static class ForeignList
         return Cs.If(foreign, Cs.Body(StandDown.Returned(shape, 0)));
     }
 
-    public static CsExpression Uncarried(ChainShape shape, int stage) => stage == 0
-        ? Foreign(Cs.Id(shape.SourceName(0)), shape.Root)
-        : NotOf(StageBuilder.InputType(shape, stage), Cs.Id("source"));
+    public static CsExpression Uncarried(ChainShape shape, int stage) =>
+        stage > 0 ? NotOf(StageBuilder.InputType(shape, stage), Cs.Id("source"))
+        : shape.Plan.Root == RootKind.Collection ? Indexable(shape)
+        : Foreign(Cs.Id(shape.SourceName(0)), shape.Root);
+
+    private static CsExpression Indexable(ChainShape shape) => Cs.Binary(
+        CsOperator.NotEqual,
+        NodeFactory.As(Cs.Generic(Indexed, shape.Element(0)), Cs.Id(shape.SourceName(0))),
+        Cs.Literal(null));
 
     public static CsExpression NotOf(CsType carrier, CsExpression source) =>
         Cs.Binary(CsOperator.Equal, NodeFactory.As(carrier, source), Cs.Literal(null));

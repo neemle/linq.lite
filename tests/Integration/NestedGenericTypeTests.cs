@@ -22,7 +22,7 @@ public sealed class NestedGenericTypeTests
             {
                 public struct Deep
                 {
-                    public int V;
+                    public int V { get; set; }
                 }
             }
 

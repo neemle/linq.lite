@@ -13,9 +13,9 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.LanguageVersionNotSupported, Root);
         }
 
-        if (!TypeText.IsUnderstood(plan.ElementType))
+        if (RootRefusal(plan) is { } refused)
         {
-            return FoldResult.Refuse(RefusalReason.RootElementNotSupported, Root);
+            return refused;
         }
 
         if (OpenLink(plan) is { } open)
@@ -51,6 +51,19 @@ internal static class PlanSupport
         }
 
         return fold;
+    }
+
+    // An element the generator cannot write, or a generated root whose call cannot be taken.
+    private static FoldResult? RootRefusal(ChainPlan plan)
+    {
+        if (!TypeText.IsUnderstood(plan.ElementType))
+        {
+            return FoldResult.Refuse(RefusalReason.RootElementNotSupported, Root);
+        }
+
+        return RootTraits.Generated(plan.Root) && plan.RootLocation is null
+            ? FoldResult.Refuse(RefusalReason.LocationNotInterceptable, Root)
+            : null;
     }
 
     // The link a generic site refuses, or an operand of another collection type behind a link.
@@ -104,7 +117,8 @@ internal static class PlanSupport
         && !MixesIndexes(plan)
         && plan.Stages.All(stage => !OperatorTraits.Later(stage.Operator))
         && plan.Stages.All(stage =>
-            stage.ArgumentKind != ArgumentKind.Range && stage.OperandRoot != RootKind.Collection);
+            stage.ArgumentKind != ArgumentKind.Range && stage.OperandRoot != RootKind.Collection
+            && !(stage.OperandRoot is { } operand && RootTraits.Generated(operand)));
 
     private static bool MixesIndexes(ChainPlan plan) =>
         plan.Stages.Any(stage => OperatorTraits.Indexed(stage.Operator))
@@ -114,7 +128,9 @@ internal static class PlanSupport
     {
         if (plan.Collection is not { } collection)
         {
-            return Folded(plan, plan.Root);
+            return StoredTerminal.Answers(plan)
+                ? FoldResult.Accept(UnitTable.Start(plan.Root))
+                : Folded(plan, plan.Root);
         }
 
         if (!collection.IsUnderstood(plan.ElementType))
@@ -162,16 +178,18 @@ internal static class PlanSupport
         return null;
     }
 
-    private static bool IsEmitted(UnitState state, ChainPlan plan) =>
-        state.Answer(plan.Terminal.Kind) is { } emission
-        && (EmissionRequirements.Met(emission, plan) || Reversing(state, plan.Terminal.Kind))
-        && !PositionBehindLater(plan)
-        && !(state.IsWrapper && plan.TypeParameters.Length > 0
-            && plan.Terminal.Kind is not (TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList));
+    private static bool IsEmitted(UnitState state, ChainPlan plan) => StoredTerminal.Answers(plan)
+        || (state.Answer(plan.Terminal.Kind) is { } emission
+            && (EmissionRequirements.Met(emission, plan) || Reversing(state, plan.Terminal.Kind))
+            && !UnreadBehindLater(plan)
+            && !(state.IsWrapper && plan.TypeParameters.Length > 0
+                && plan.Terminal.Kind is not (TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList)));
 
-    // A System.Index position is not read behind a later operator.
-    private static bool PositionBehindLater(ChainPlan plan) => TerminalForms.CountsFromEnd(plan.Terminal)
-        && plan.Stages.Any(stage => OperatorTraits.Later(stage.Operator));
+    // Behind a later operator no System.Index position and no generated root or operand is read.
+    private static bool UnreadBehindLater(ChainPlan plan) =>
+        plan.Stages.Any(stage => OperatorTraits.Later(stage.Operator))
+        && (TerminalForms.CountsFromEnd(plan.Terminal) || RootTraits.Generated(plan.Root)
+            || plan.Stages.Any(stage => stage.OperandRoot is { } operand && RootTraits.Generated(operand)));
 
     // Any over a reversed where asks the source's Last, whose result is not the bool of Any.
     private static bool Reversing(UnitState state, TerminalKind terminal) =>

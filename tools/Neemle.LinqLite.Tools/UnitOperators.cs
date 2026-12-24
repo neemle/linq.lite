@@ -9,9 +9,10 @@ internal sealed class UnitOperators
 {
     private const string Indexed = "Indexed";
 
-    private static readonly string[] Passing = ["Where", "Select", "Skip", "Take", "Append", "Prepend", "Concat"];
+    private static readonly string[] Passing =
+        ["Where", "Select", "Skip", "Take", "Append", "Prepend", "Concat", "Range", "Repeat"];
 
-    private static readonly string[] Unrowed = ["Skip", "Take", "Append", "Prepend", "Concat"];
+    private static readonly string[] Unrowed = ["Skip", "Take", "Append", "Prepend", "Concat", "Range", "Repeat"];
 
     private readonly IReadOnlyList<string> names;
 

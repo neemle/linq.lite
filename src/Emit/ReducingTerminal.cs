@@ -12,8 +12,12 @@ internal static class ReducingTerminal
 
     private const string Candidate = "candidate";
 
-    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
-        Parts(shape, exit).Fused(shape);
+    // With a comparer the reference chooses the default one once, before its loop: two walks where it has two.
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
+    {
+        var parts = Parts(shape, exit);
+        return Defaulted(shape, exit) is { } direct ? Split(shape, parts, direct) : parts.Fused(shape);
+    }
 
     private static readonly Dictionary<TerminalKind, Func<ChainShape, TerminalExit, TerminalParts>> Loops = new()
     {
@@ -132,16 +136,41 @@ internal static class ReducingTerminal
     {
         var value = shape.Plan.Terminal.Arguments[0];
         var comparer = Cs.Id(shape.Plan.Terminal.Arguments[1].Name);
-        CsStatement[] Element(string current)
+        return Contained(exit, element =>
+            NodeFactory.NullForgiving(comparer).Member("Equals").Call(element, Cs.Id(value.Name)));
+    }
+
+    private static TerminalParts Contained(TerminalExit exit, Func<CsExpression, CsExpression> equal) => new(
+        [],
+        current =>
+        [
+            Cs.If(
+                equal(NodeFactory.NullForgiving(Cs.Id(current))),
+                Cs.Body([.. exit.Answer(Cs.Literal(true))])),
+        ],
+        [.. exit.Missing]);
+
+    private static (CsExpression Test, TerminalParts Parts)? Defaulted(ChainShape shape, TerminalExit exit)
+    {
+        if (shape.Plan.Terminal.Kind != TerminalKind.ContainsComparer)
         {
-            var element = NodeFactory.NullForgiving(Cs.Id(current));
-            var equal = NodeFactory.Conditional(
-                Cs.Binary(CsOperator.Equal, comparer, Cs.Literal(null)),
-                TerminalTest.Comparison(value, element, Cs.Id(value.Name)),
-                NodeFactory.NullForgiving(comparer).Member("Equals").Call(element, Cs.Id(value.Name)));
-            return [Cs.If(equal, Cs.Body([.. exit.Answer(Cs.Literal(true))]))];
+            return OrderedExtreme.Defaulted(shape, exit);
         }
 
-        return new TerminalParts([], Element, [.. exit.Missing]);
+        var value = shape.Plan.Terminal.Arguments[0];
+        var comparer = Cs.Id(shape.Plan.Terminal.Arguments[1].Name);
+        var none = Cs.Binary(CsOperator.Equal, comparer, Cs.Literal(null));
+        return (none, Contained(exit, element => TerminalTest.Comparison(value, element, Cs.Id(value.Name))));
+    }
+
+    private static IEnumerable<CsStatement> Split(
+        ChainShape shape,
+        TerminalParts parts,
+        (CsExpression Test, TerminalParts Parts) direct)
+    {
+        IEnumerable<CsStatement> Walk(TerminalParts walked) =>
+            SegmentWalk.Over(shape, shape.Stages, false, walked.Element, walked.Straight);
+        var chosen = Cs.If(direct.Test, Cs.Body([.. Walk(direct.Parts)]), Cs.Block([.. Walk(parts)]));
+        return [.. parts.Before, chosen, .. parts.After];
     }
 }

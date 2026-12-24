@@ -121,7 +121,11 @@ public static class Emitter
         }
 
         CsTypeDeclaration[] shared =
-            [.. StandDown.Declarations(shape), SteppedForm.EndDeclaration(), SteppedForm.Declaration(parts.Peek())];
+            [
+                .. StandDown.Declarations(shape),
+                SteppedForm.EndDeclaration(parts.Peek()),
+                SteppedForm.Declaration(parts.Peek()),
+            ];
         return parts.Select((part, number) => Scoped(scope + ".P" + number, part.Plan, Declared(part, [])))
             .Prepend(Scoped(scope, shape.Plan, shared));
     }
@@ -147,10 +151,13 @@ public static class Emitter
         Interceptors(shape, sites),
     ];
 
+    // A Range or Repeat call with a terminal keeps the struct of its source, so it is no bare terminal.
+    private static bool IsBare(ChainShape shape) => shape.Plan.Stages.Length == 0 && !shape.OverGenerated;
+
     private static CsDocument Document(ChainShape shape, IReadOnlyList<ChainPlan> sites, string scope)
     {
         CsNamespace[] types = shape.Upstream is null
-            ? [Scoped(scope, shape.Plan, shape.Plan.Stages.Length == 0 ? Bare(shape, sites) : Carried(shape, sites))]
+            ? [Scoped(scope, shape.Plan, IsBare(shape) ? Bare(shape, sites) : Carried(shape, sites))]
             : [.. Linked(shape, scope)];
         types = SiteAttribute.In(sites.Count == 0 ? [shape.Plan] : sites) ? Recording(types) : types;
         return shape.Plan.Language == LanguageForm.Current
@@ -203,6 +210,8 @@ public static class Emitter
 
     private static IEnumerable<CsTypeDeclaration> Helpers(ChainShape shape) =>
     [
+        .. RootItems.Declarations(shape),
+        .. OperandBuilder.Declarations(shape),
         .. Failures.Declarations(shape),
         .. Nothing.Declarations(shape),
         .. WindowBounds.Declarations(shape.Relisted ?? shape),
@@ -225,7 +234,7 @@ public static class Emitter
     private static CsTypeDeclaration Interceptors(ChainShape shape, IReadOnlyList<ChainPlan> sites)
     {
         var type = Cs.Document(Version).Class(InterceptorClassName).Modifier("file").Static();
-        type = SiteBuilder.AddTo(type, shape, sites);
+        type = OperandBuilder.AddTo(RootBuilder.AddTo(SiteBuilder.AddTo(type, shape, sites), shape), shape);
         for (var stage = 0; stage < shape.Plan.Stages.Length; stage++)
         {
             type = StageBuilder.AddTo(type, shape.ForLinks(), stage);
