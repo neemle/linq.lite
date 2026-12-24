@@ -275,36 +275,77 @@ internal static class PlanBuilder
             return null;
         }
 
-        var pairs = TerminalForms.Keys(kind) && LinqCall.TakesPairs(call.Method);
-        var bound = Bound(call.Method, pairs);
+        var bound = Bound(call.Method, kind);
         var made = types.Last;
-        if (!Matches(model.Compilation, call, kind, bound, pairs, types))
+        if (Spelled(model.Compilation, kind, call, bound, types) is not { } spelled)
         {
             refusal = PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
             return null;
         }
 
-        var source = SpelledSource(call.Method, kind, bound, types);
+        var source = SpelledSource(call.Method, spelled, bound, types);
         var result = types.Text(call.Method.ReturnType);
         var linq = call.Method.ContainingAssembly.Identity.Version.Major;
         var viewed = bound is not null && !ElementSpelling.IsSame(model.Compilation, bound, made);
         return new Terminal(kind, result, location, Arguments(call, types), source, linq, viewed);
     }
 
-    private static ITypeSymbol? Bound(IMethodSymbol method, bool pairs) =>
-        pairs ? ((INamedTypeSymbol)(method.ReducedFrom is null ? method.Parameters[0].Type : method.ReceiverType!))
-            .TypeArguments[0]
+    // The element the terminal's method is bound over: of a pair overload the receiver's, else its first type argument.
+    private static ITypeSymbol? Bound(IMethodSymbol method, TerminalKind kind) =>
+        TakesPairs(method, kind) ? Paired(method)
         : method.IsGenericMethod ? method.TypeArguments[0]
         : null;
 
-    private static string? SpelledSource(
-        IMethodSymbol method,
+    private static ITypeSymbol Paired(IMethodSymbol method)
+    {
+        var sequence = method.ReducedFrom is null ? method.Parameters[0].Type : method.ReceiverType!;
+        return ((INamedTypeSymbol)sequence).TypeArguments[0];
+    }
+
+    private static bool TakesPairs(IMethodSymbol method, TerminalKind kind) =>
+        TerminalForms.Keys(kind) && LinqCall.TakesPairs(method);
+
+    // Whether the generated signature spells the bound element; null where the terminal does not fit the chain.
+    private static bool? Spelled(
+        Compilation compilation,
         TerminalKind kind,
+        LinqCall call,
         ITypeSymbol? bound,
         PlanTypes types)
     {
-        if (bound is null
-            || (!TerminalForms.SpellsSource(kind) && ElementSpelling.Respelled(types, bound, types.Last) is null))
+        var annotated = Annotates(kind, call) && Annotated(bound, types);
+        if (!annotated && !Fits(compilation, call, kind, bound, types))
+        {
+            return null;
+        }
+
+        var spelled = annotated || TerminalForms.SpellsSource(kind)
+            || (bound is not null && ElementSpelling.Respelled(types, bound, types.Last) is not null);
+        return (annotated || TakesPairs(call.Method, kind)) && !Closed(bound!, types) ? null : spelled;
+    }
+
+    // Only an argument says the element another way: a second sequence, or a default value behind the form's own.
+    private static bool Annotates(TerminalKind kind, LinqCall call)
+    {
+        var form = TerminalForms.Argument(kind);
+        return form == TerminalArgumentForm.Second
+            || (TerminalForms.TakesFallback(kind)
+                && call.Parameters.Length > FormSignatures.Of(form).Arguments.Count);
+    }
+
+    // A default value or a second sequence may say the element is nullable: the same type, spelled as the call has it.
+    private static bool Annotated(ITypeSymbol? bound, PlanTypes types) =>
+        bound is not null
+        && types.Text(bound) != types.Text(types.Last)
+        && SymbolEqualityComparer.Default.Equals(bound, types.Last);
+
+    private static string? SpelledSource(
+        IMethodSymbol method,
+        bool spelled,
+        ITypeSymbol? bound,
+        PlanTypes types)
+    {
+        if (bound is null || !spelled)
         {
             return null;
         }
@@ -313,14 +354,6 @@ internal static class PlanBuilder
         types.AddRange(method.TypeArguments.Skip(1));
         return types.Text(bound);
     }
-
-    private static bool Matches(
-        Compilation compilation,
-        LinqCall call,
-        TerminalKind kind,
-        ITypeSymbol? bound,
-        bool pairs,
-        PlanTypes types) => Fits(compilation, call, kind, bound, types) && (!pairs || Closed(bound!, types));
 
     // At a generic site the key of a pair element has no name in the generated method: it stays on System.Linq.
     private static bool Closed(ITypeSymbol element, PlanTypes types)

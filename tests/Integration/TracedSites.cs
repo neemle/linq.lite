@@ -57,7 +57,9 @@ internal static class TracedSites
 
             public static string Text(object? value) => value is Dictionary<int, int> map
                 ? "{" + string.Join(",", map) + "} of " + map.EnsureCapacity(0)
-                : value is IEnumerable<int> items ? "[" + string.Join(",", items) + "]" + Room(value)
+                : value is IEnumerable<int> items
+                ? "[" + string.Join(",", items) + "]"
+                    + (value is HashSet<int> set ? " of " + set.EnsureCapacity(0) : "")
                 : value?.ToString() ?? "null";
 
             private static string Room(object value) =>

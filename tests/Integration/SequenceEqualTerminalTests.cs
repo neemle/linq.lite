@@ -68,4 +68,75 @@ public sealed class SequenceEqualTerminalTests
 
         Assert.Null(result.Failure);
     }
+
+    [Fact]
+    public void ASecondListThatShortensTheFirstWhenCountedIsComparedOverTheCountReadAgain()
+    {
+        const string source = """
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Collections.ObjectModel;
+            using System.Linq;
+
+            foreach (var left in new[] { 0, 1, 2, 3 })
+            {
+                var list = new List<int> { 1, 2, 3 };
+                var second = new Shortening(list, left, new List<int> { 2, 3 });
+                try { Console.WriteLine(list.Skip(1).SequenceEqual(second)); }
+                catch (ArgumentOutOfRangeException e) { Console.WriteLine(e.ParamName); }
+                try { Console.WriteLine(list.Skip(1).Take(2).SequenceEqual(second, EqualityComparer<int>.Default)); }
+                catch (ArgumentOutOfRangeException e) { Console.WriteLine(e.ParamName); }
+                Console.WriteLine(list.Count);
+                var own = new Collection<int> { 1, 2, 3 };
+                try { Console.WriteLine(own.Skip(1).SequenceEqual(new Shortening(own, left, new List<int> { 2, 3 }))); }
+                catch (ArgumentOutOfRangeException e) { Console.WriteLine(e.ParamName); }
+                Console.WriteLine(own.Count);
+            }
+
+            sealed class Shortening(IList<int> first, int left, List<int> items) : IList<int>
+            {
+                public int Count
+                {
+                    get
+                    {
+                        while (first.Count > left)
+                        {
+                            first.RemoveAt(first.Count - 1);
+                        }
+
+                        return items.Count;
+                    }
+                }
+
+                public bool IsReadOnly => true;
+
+                public int this[int index] { get => items[index]; set => throw new NotSupportedException(); }
+
+                public int IndexOf(int item) => items.IndexOf(item);
+
+                public bool Contains(int item) => items.Contains(item);
+
+                public void CopyTo(int[] array, int arrayIndex) => items.CopyTo(array, arrayIndex);
+
+                public IEnumerator<int> GetEnumerator() => items.GetEnumerator();
+
+                IEnumerator IEnumerable.GetEnumerator() => items.GetEnumerator();
+
+                public void Add(int item) => throw new NotSupportedException();
+
+                public void Clear() => throw new NotSupportedException();
+
+                public void Insert(int index, int item) => throw new NotSupportedException();
+
+                public bool Remove(int item) => throw new NotSupportedException();
+
+                public void RemoveAt(int index) => throw new NotSupportedException();
+            }
+            """;
+
+        var result = Parity.Intercepted(source);
+
+        Assert.Null(result.Failure);
+    }
 }
