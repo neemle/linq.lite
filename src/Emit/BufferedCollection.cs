@@ -31,7 +31,6 @@ internal static class BufferedCollection
         return FusedLoop.Over(shape, body);
     }
 
-    // The builder takes a reference to exactly its own element type, so a wider read has a local of that type.
     public static IEnumerable<CsStatement> Stored(ChainShape shape, CsExpression builder, string current)
     {
         if (shape.Plan.Terminal.Viewed)

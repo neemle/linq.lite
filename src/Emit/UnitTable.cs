@@ -122,7 +122,6 @@ public static class UnitTable
         state.Source is not null || state.Kind == UnitKind.ArrayRoot ? null
         : Of(OverArrays.Contains(state.Kind) ? UnitKind.ArrayOpaqueSequence : UnitKind.ListOpaqueSequence);
 
-    // Where a generic chain fails, or before: a range, a wider read, or a Next<U> System.Linq does not make.
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
@@ -147,7 +146,6 @@ public static class UnitTable
         return open;
     }
 
-    // An item or an operand on the root is taken, what follows it is open.
     private static int FirstOpen(List<Stage> links)
     {
         var item = links.FindIndex(stage => IsClosed(stage) || IsAdded(stage));
@@ -188,7 +186,6 @@ public static class UnitTable
             : Fold(root, links.Select(stage => stage.Operator), terminal.Kind);
     }
 
-    // From the link that reads a sequence as one of a wider element on, a chain holds Where and Select alone.
     private static FoldResult WiderRead(RootKind root, List<Stage> links, Terminal terminal)
     {
         var state = Start(root);

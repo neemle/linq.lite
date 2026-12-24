@@ -154,7 +154,6 @@ internal sealed class ChainShape
         return copy;
     }
 
-    // A Skip this shape has to test for elements left: its link handed the chain on without a test.
     public bool Tests(int stage) => _open.Contains(stage);
 
     public ChainShape In(SizeOptForm form)
@@ -452,7 +451,6 @@ internal sealed class ChainShape
         _ => Plan.Collection!.Type(ElementText(0)),
     };
 
-    // A List<T> subclass never reaches a compact shape, so its reads need no interface.
     public CsType Items => WalksWindow && Plan.Root == RootKind.List && !Compact ? Indexed : Root;
 
     private CsType Indexed => Cs.Generic("global::System.Collections.Generic.IList", Element(0));
@@ -477,7 +475,6 @@ internal sealed class ChainShape
     public bool OwnFrame => !PerSite && !Compact
         && (TerminalForms.OwnFrame(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole || HoldsTheBody);
 
-    // The only site of a shape is one frame: a call from it to a shared body keeps both while a lambda runs.
     private bool HoldsTheBody => _oneSite && !LeavesAtTheLink && LoadedStages.Any(IsDelegate);
 
     public bool FillsAWindow =>

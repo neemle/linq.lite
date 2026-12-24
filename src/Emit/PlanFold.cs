@@ -34,7 +34,6 @@ internal sealed class PlanFold
 
     public UnitState? StateAt(int stage) => _states[stage];
 
-    // The state the terminal answers from: a read as a wider element hides the class the links made.
     public static UnitState? Read(UnitState? state, Terminal terminal)
     {
         var read = state is not null && terminal.Viewed ? UnitTable.Viewed(state) : state;

@@ -7,7 +7,6 @@ namespace LinqLite.Emit;
 // An element read once is read where it is used: first-tier code keeps every local, a whole element of a large struct.
 internal static class ReadOnce
 {
-    // An indexer or a property has no reference to give, and an element of a covariant array has another type.
     public static bool ByReference(CsNode node, string name) =>
         (node is CsExpression { ArgumentModifier: ArgumentModifier.Ref } && Uses(node, name) > 0)
         || node.Children.Any(child => ByReference(child, name));

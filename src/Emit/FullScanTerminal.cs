@@ -12,7 +12,12 @@ internal static class FullScanTerminal
 
     public static IEnumerable<CsStatement> Closed(ChainShape shape, TerminalExit exit) => OpenCut.Applies(shape)
         ? OpenCut.Tests(shape).Concat(OpenCut.Declared(shape)).Concat(Statements(shape, shape.Cut, exit, false))
-        : Statements(shape, shape.Cut, exit, shape.WalksCollection && shape.Cut < shape.Stages);
+        : Statements(shape, shape.Cut, exit, MapsBeforeTheDispose(shape));
+
+    // Any iterator but a Where, which folds into the mapping one, disposes the source before the last item is mapped.
+    private static bool MapsBeforeTheDispose(ChainShape shape) => shape.WalksCollection
+        && shape.Cut < shape.Stages
+        && shape.Plan.Stages.Take(shape.Cut).All(stage => stage.Operator == OperatorKind.Where);
 
     public static IEnumerable<CsStatement> Matching(ChainShape shape, TerminalExit exit) =>
         Statements(shape, shape.Stages, exit, false);

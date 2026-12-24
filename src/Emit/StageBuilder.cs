@@ -108,7 +108,6 @@ internal static class StageBuilder
             : Successor(shape, input, target, stage, argument);
     }
 
-    // Before a carrier stage 0 checks its arguments, then behind an index link the List<T> type (LINQ-445).
     public static IEnumerable<CsStatement> Entered(ChainShape shape, string argument)
     {
         foreach (var statement in Checked(shape, argument))
@@ -332,7 +331,6 @@ internal static class StageBuilder
         return Cs.Statement(Cs.Assign(target.Member(shape.Field(stage)), value));
     }
 
-    // A delegate is of this type at every instantiation, so no cast is paid: a shared one would look the type up.
     private static CsExpression Retyped(ChainShape shape, int stage, CsExpression argument)
     {
         var type = shape.Delegate(stage);
