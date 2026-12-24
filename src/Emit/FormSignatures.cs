@@ -39,5 +39,13 @@ public static class FormSignatures
 
     internal static string Func(params string[] types) => "global::System.Func<" + string.Join(", ", types) + ">";
 
+    internal static string Sequence(RootKind root, string element) => root == RootKind.List
+        ? "global::System.Collections.Generic.List<" + element + ">"
+        : element + "[]";
+
+    // The delegate of a link: the index overload passes the int index after the element.
+    internal static string Link(OperatorKind op, string input, string output) =>
+        OperatorTraits.Indexed(op) ? Func(input, "int", output) : Func(input, output);
+
     private static FormSignature Plain(params Argument[] arguments) => new(arguments, []);
 }

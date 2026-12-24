@@ -116,7 +116,9 @@ public sealed class ToArrayEmissionTests
         TerminalKind kind,
         bool canThrow)
     {
-        var terminals = TerminalMethods(Render(EmitterPlans.Build("WS", kind)), kind);
+        // Two sites: the interceptors then hold the path without a carrier alone, and the walk is shared.
+        var plan = EmitterPlans.Build("WS", kind);
+        var terminals = TerminalMethods(Emitter.Emit([plan, plan]).Render(), kind);
 
         Assert.NotEmpty(terminals);
         Assert.DoesNotContain(
@@ -136,17 +138,41 @@ public sealed class ToArrayEmissionTests
     [InlineData("W", true)]
     [InlineData("WS", true)]
     [InlineData("SW", true)]
-    public void OnlyAChainWithAWhereStageCarriesTheBuilderAndItHoldsOnlyTheArrayFinish(string chain, bool buffered)
+    public void OnlyAChainWithAWhereStageBuffersAndTheBuilderHoldsOnlyTheArrayFinish(string chain, bool buffered)
     {
-        var text = Render(EmitterPlans.Build(chain, TerminalKind.ToArray));
+        var plan = EmitterPlans.Build(chain, TerminalKind.ToArray);
+        var text = Render(plan);
 
-        var methods = Parse(text).DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Select(method => method.Identifier.Text).ToList();
-        Assert.Equal(buffered, text.Contains("ListBuilders", StringComparison.Ordinal));
-        Assert.Equal(buffered, methods.Contains("CopyTo"));
-        Assert.Equal(buffered, methods.Contains("ToArray"));
+        Assert.Equal(
+            buffered,
+            TerminalMethods(text).Any(method => method.ToString().Contains("ListBuilders", StringComparison.Ordinal)));
+        var methods = Methods(text);
+        Assert.Contains("CopyTo", methods);
+        Assert.Contains("ToArray", methods);
         Assert.DoesNotContain("ToList", methods);
     }
+
+    // The conversion of an inline array to a span, and its indexer, are C# 12: a consumer on C# 11 compiles calls.
+    [Theory]
+    [InlineData("S", TerminalKind.ToArray)]
+    [InlineData("WS", TerminalKind.ToArray)]
+    [InlineData("WS", TerminalKind.ToList)]
+    public void TheBuilderTakesItsSpansByCallsAndConvertsNoInlineArray(string chain, TerminalKind kind)
+    {
+        var root = Parse(Render(EmitterPlans.Build(chain, kind)));
+
+        Assert.DoesNotContain(
+            root.DescendantNodes().OfType<CastExpressionSyntax>(),
+            cast => cast.Type.ToString().StartsWith("global::System.Span<", StringComparison.Ordinal));
+        var made = root.DescendantNodes().OfType<InvocationExpressionSyntax>()
+            .Where(call => call.Expression.ToString().EndsWith("MemoryMarshal.CreateSpan", StringComparison.Ordinal))
+            .Select(call => call.ArgumentList.Arguments[1].ToString()).ToList();
+        Assert.Contains("8", made);
+        Assert.Equal(3, made.Count(length => length == "27"));
+    }
+
+    private static List<string> Methods(string text) =>
+        [.. Parse(text).DescendantNodes().OfType<MethodDeclarationSyntax>().Select(method => method.Identifier.Text)];
 
     [Theory]
     [InlineData("W")]
@@ -202,8 +228,11 @@ public sealed class ToArrayEmissionTests
     private static SyntaxNode Parse(string text) =>
         CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot();
 
+    // The calls of the path of the generated code; the stand-down under the size-optimised System.Linq is not one.
     private static IEnumerable<string> Calls(SyntaxNode node) =>
-        node.DescendantNodes().OfType<InvocationExpressionSyntax>().Select(call => call.Expression.ToString());
+        node.DescendantNodes(child => child is not IfStatementSyntax guard
+                || guard.Condition.ToString() != "Mode.IsSizeOptimized")
+            .OfType<InvocationExpressionSyntax>().Select(call => call.Expression.ToString());
 
     private static int Count(string text, string part) => text.Split(part).Length - 1;
 
@@ -226,5 +255,6 @@ public sealed class ToArrayEmissionTests
 
     private static MethodDeclarationSyntax Terminal(string text) =>
         Parse(text).DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Single(method => Regex.IsMatch(method.Identifier.Text, "^ToArray[0-9]+$"));
+            .First(method => Regex.IsMatch(method.Identifier.Text, "^ToArray[0-9]+(_0)?$")
+                && method.Parent is ClassDeclarationSyntax { Identifier.Text: "Interceptors" });
 }

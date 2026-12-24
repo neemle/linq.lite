@@ -5,12 +5,14 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// An empty array never takes a carrier (LINQ-235, Architecture Decision version 7, item 19).
+// An empty array never takes a carrier (LINQ-235 D7 item 19); a collapsed Skip or Take hands on that array (LINQ-244).
 internal static class EmptyArray
 {
     private const string Source = "source";
 
-    public static bool Applies(ChainShape shape) => shape.Plan.Root == RootKind.Array;
+    public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array && shape.FirstWrapper != 0;
+
+    public static bool Applies(ChainShape shape) => OverArray(shape) || shape.HasCounts;
 
     public static bool InInterceptor(ChainShape shape) => !shape.PerSite && Applies(shape);
 
@@ -29,7 +31,11 @@ internal static class EmptyArray
 
     public static IEnumerable<CsStatement> PassedOn(ChainShape shape, int stage, string argument)
     {
-        yield return Rejected(argument);
+        if (shape.IsDelegate(stage))
+        {
+            yield return ArgumentChecks.Rejected(argument);
+        }
+
         yield return Cs.Return(OperatorTraits.Filters(shape.Plan.Stages[stage].Operator)
             ? Cs.Id(Source)
             : Result(shape, stage));
@@ -47,21 +53,19 @@ internal static class EmptyArray
         var raises = TerminalForms.Result(kind) == ResultForm.Element || TerminalForms.SpanRaise(kind);
         return
         [
-            .. shape.CheckedArguments.Select(argument => Rejected(argument.Name)),
-            raises ? Failures.OverAnEmptyArray(shape) : Cs.Return(Answer(shape)),
+            .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
+            raises ? Failures.OverAnEmptyArray(shape) : Answer(shape),
         ];
     }
 
-    private static CsStatement Rejected(string argument) => Cs.If(
-        Cs.Binary(CsOperator.Equal, Cs.Id(argument), Cs.Literal(null)),
-        Cs.Body(ArgumentChecks.Throw(argument)));
-
-    private static CsExpression Answer(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) switch
+    private static CsStatement Answer(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) switch
     {
-        ResultForm.Array => Result(shape, shape.TerminalIndex - 1),
-        ResultForm.List => NodeFactory.New(TypeText.Parse(shape.Plan.Terminal.ResultType)),
-        ResultForm.Bool => Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate),
-        ResultForm.ElementOrDefault => NodeFactory.NullForgiving(NodeFactory.Default()),
-        _ => Cs.Literal(0),
+        ResultForm.Array => Cs.Return(shape.Plan.Terminal.Viewed
+            ? NodeFactory.Generic("global::System.Array", "Empty", shape.ReadElement).Call()
+            : Result(shape, shape.TerminalIndex - 1)),
+        ResultForm.List => Cs.Return(NodeFactory.New(TypeText.Parse(shape.Plan.Terminal.ResultType))),
+        ResultForm.Bool => Cs.Return(Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate)),
+        ResultForm.ElementOrDefault => Nothing.Answered(shape.Signature),
+        _ => Cs.Return(Cs.Literal(0)),
     };
 }

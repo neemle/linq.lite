@@ -2,6 +2,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection.PortableExecutable;
+using System.Runtime.CompilerServices;
 using LinqLite.Emit;
 using LinqLite.Generator;
 using Microsoft.CodeAnalysis;
@@ -22,6 +23,9 @@ public static class Harness
     public static HarnessResult Run(string source, IReadOnlyDictionary<string, string>? buildProperties = null) =>
         Run([source], buildProperties);
 
+    public static HarnessResult Run(string source, OptimizationLevel level) =>
+        Execute([source], null, withReport: false, level: level).Result;
+
     public static HarnessResult Run(IReadOnlyList<string> sources,
         IReadOnlyDictionary<string, string>? buildProperties = null) =>
         Execute(sources, buildProperties, withReport: false).Result;
@@ -29,11 +33,40 @@ public static class Harness
     public static ReportRun Report(string source, IReadOnlyDictionary<string, string>? buildProperties = null) =>
         Execute([source], buildProperties, withReport: true);
 
-    public static GeneratedRun Generate(IReadOnlyList<string> sources, string root = "")
+    public static ReportRun ReportDiscardingOutput(string source) =>
+        Execute([source], null, withReport: true, keepOutput: false);
+
+    public static GeneratedRun Generate(IReadOnlyList<string> sources, string root = "") =>
+        Generate(Compile(sources, ParseOptions(Properties(null)), root));
+
+    public static GeneratedRun Generate(string source, OptimizationLevel level) =>
+        Generate(At(Compile([source], ParseOptions(Properties(null))), level));
+
+    public static ImmutableArray<GeneratorRunResult> Levels(string source, params OptimizationLevel[] levels)
     {
         var properties = Properties(null);
         var parseOptions = ParseOptions(properties);
-        var compilation = Compile(sources, parseOptions, root);
+        var compilation = Compile([source], parseOptions);
+        GeneratorDriver driver = Driver(properties, parseOptions, trackSteps: true);
+        var results = ImmutableArray.CreateBuilder<GeneratorRunResult>();
+        foreach (var level in levels)
+        {
+            driver = driver.RunGenerators(At(compilation, level));
+            results.Add(driver.GetRunResult().Results[0]);
+        }
+
+        return results.ToImmutable();
+    }
+
+    public static GeneratedRun Generate(SyntaxTree tree) => Generate(Compile([tree]));
+
+    public static SyntaxTree Parse(string source) =>
+        Compile([source], ParseOptions(Properties(null))).SyntaxTrees.Single();
+
+    private static GeneratedRun Generate(CSharpCompilation compilation)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties);
         var driver = Driver(properties, parseOptions)
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         var trees = driver.GetRunResult().GeneratedTrees;
@@ -47,13 +80,14 @@ public static class Harness
     public static GeneratedRun Compiled(IReadOnlyList<string> sources) =>
         new(Compile(sources, ParseOptions(Properties(null))), [], [], []);
 
-    public static ImmutableArray<Diagnostic> Build(string source, bool generatorsOn)
+    public static ImmutableArray<Diagnostic> Build(string source, bool generatorsOn,
+        params MetadataReference[] libraries)
     {
         var properties = Properties(null);
         var parseOptions = generatorsOn
             ? ParseOptions(properties)
             : CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
-        Compilation compilation = Compile([source], parseOptions);
+        Compilation compilation = Compile([source], parseOptions).AddReferences(libraries);
         ImmutableArray<Diagnostic> driverDiagnostics = [];
         if (generatorsOn)
         {
@@ -69,11 +103,47 @@ public static class Harness
         ];
     }
 
-    public static ImmutableArray<CallSite> CallSites(string source)
+    // A referenced library of the consumer, as metadata.
+    public static MetadataReference Library(string source)
+    {
+        var compilation = CSharpCompilation.Create(
+            "HarnessLibrary",
+            [CSharpSyntaxTree.ParseText(source)],
+            References.Value,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var image = new MemoryStream();
+        var emitted = compilation.Emit(image);
+        return emitted.Success
+            ? MetadataReference.CreateFromImage(image.ToArray())
+            : throw new InvalidOperationException(string.Join("\n", emitted.Diagnostics));
+    }
+
+    // What the report says of a consumer that references libraries, without running its program.
+    public static ImmutableArray<Diagnostic> Reported(string source, params MetadataReference[] libraries) =>
+        Reported(Compile([source], ParseOptions(Properties(null))).AddReferences(libraries));
+
+    // The same for a consumer that sees one framework assembly through an alias only.
+    public static ImmutableArray<Diagnostic> ReportedBehind(string alias, string assembly, string source)
     {
         var compilation = Compile([source], ParseOptions(Properties(null)));
-        var tree = compilation.SyntaxTrees.Single();
-        var model = compilation.GetSemanticModel(tree);
+        var reference = compilation.References
+            .Single(one => Path.GetFileNameWithoutExtension(one.Display) == assembly);
+        return Reported(compilation.ReplaceReference(reference, reference.WithAliases([alias])));
+    }
+
+    private static ImmutableArray<Diagnostic> Reported(Compilation compilation)
+    {
+        var properties = Properties(null);
+        Driver(properties, ParseOptions(properties), withReport: true)
+            .RunGeneratorsAndUpdateCompilation(compilation, out _, out var diagnostics);
+        return [.. diagnostics.Where(IsReport)];
+    }
+
+    public static ImmutableArray<CallSite> CallSites(string source) => CallSites(Parse(source));
+
+    public static ImmutableArray<CallSite> CallSites(SyntaxTree tree)
+    {
+        var model = Compile([tree]).GetSemanticModel(tree);
         return
         [
             .. tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
@@ -85,8 +155,8 @@ public static class Harness
 
     public static HarnessResult Classic(string source)
     {
-        var compilation = Compile([source], CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest));
-        return Finish(compilation, [], null);
+        using var image = new MemoryStream();
+        return Ran(EmitClassic(source, image), image);
     }
 
     public static IncrementalRun Rerun(IReadOnlyList<string> before, IReadOnlyList<string> after) =>
@@ -94,6 +164,46 @@ public static class Harness
 
     public static IncrementalRun RerunReport(IReadOnlyList<string> before, IReadOnlyList<string> after) =>
         Rerun(before, after, withReport: true);
+
+    public static ImmutableArray<GeneratorRunResult> TrackReport(IReadOnlyList<string> sources,
+        IReadOnlyDictionary<string, string>? buildProperties, params CSharpCompilationOptions[] runs) =>
+        TrackReport(Compile(sources, ParseOptions(Properties(buildProperties))), buildProperties, runs);
+
+    public static GeneratorRunResult ReportBeside(MetadataReference library, string source,
+        IReadOnlyDictionary<string, string>? buildProperties, CSharpCompilationOptions run) =>
+        TrackReport(Compile([source], ParseOptions(Properties(buildProperties))).AddReferences(library),
+            buildProperties, [run])[0];
+
+    private static ImmutableArray<GeneratorRunResult> TrackReport(CSharpCompilation compilation,
+        IReadOnlyDictionary<string, string>? buildProperties, CSharpCompilationOptions[] runs)
+    {
+        var properties = Properties(buildProperties);
+        var parseOptions = ParseOptions(properties);
+        GeneratorDriver driver = Driver(properties, parseOptions, withReport: true, trackSteps: true);
+        var results = ImmutableArray.CreateBuilder<GeneratorRunResult>();
+        foreach (var options in runs)
+        {
+            driver = driver.RunGenerators(compilation.WithOptions(options));
+            results.Add(driver.GetRunResult().Results[1]);
+        }
+
+        return results.ToImmutable();
+    }
+
+    public static ImmutableArray<GeneratorRunResult> Sequence(params IReadOnlyList<string>[] versions)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties);
+        GeneratorDriver driver = Driver(properties, parseOptions);
+        var results = ImmutableArray.CreateBuilder<GeneratorRunResult>();
+        foreach (var sources in versions)
+        {
+            driver = driver.RunGenerators(Compile(sources, parseOptions));
+            results.Add(driver.GetRunResult().Results[0]);
+        }
+
+        return results.ToImmutable();
+    }
 
     private static IncrementalRun Rerun(IReadOnlyList<string> before, IReadOnlyList<string> after, bool withReport)
     {
@@ -107,17 +217,35 @@ public static class Harness
     }
 
     private static ReportRun Execute(IReadOnlyList<string> sources,
-        IReadOnlyDictionary<string, string>? buildProperties, bool withReport)
+        IReadOnlyDictionary<string, string>? buildProperties, bool withReport, bool keepOutput = true,
+        OptimizationLevel level = OptimizationLevel.Debug)
+    {
+        using var image = new MemoryStream();
+        var (emitted, report) = EmitGenerated(sources, buildProperties, withReport, image, level);
+        return new ReportRun(Ran(emitted, image, keepOutput), report);
+    }
+
+    // The compilation lives in a frame of its own, here and in EmitClassic, so that it can be collected while the
+    // program runs: with the whole oracle program, the two together do not fit a CI runner.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ((bool Success, HarnessResult Result), ImmutableArray<Diagnostic>) EmitGenerated(
+        IReadOnlyList<string> sources, IReadOnlyDictionary<string, string>? buildProperties, bool withReport,
+        MemoryStream image, OptimizationLevel level)
     {
         var properties = Properties(buildProperties);
         var parseOptions = ParseOptions(properties);
-        var compilation = Compile(sources, parseOptions);
+        var compilation = At(Compile(sources, parseOptions), level);
         var driver = Driver(properties, parseOptions, withReport).RunGeneratorsAndUpdateCompilation(compilation,
             out var output, out var driverDiagnostics);
         var report = driverDiagnostics.Where(IsReport).ToImmutableArray();
-        return new ReportRun(Finish(output, driverDiagnostics.Where(d => !IsReport(d)).ToImmutableArray(),
-            driver.GetRunResult()), report);
+        return (Emit(output, driverDiagnostics.Where(d => !IsReport(d)).ToImmutableArray(),
+            driver.GetRunResult(), image), report);
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (bool Success, HarnessResult Result) EmitClassic(string source, MemoryStream image) =>
+        Emit(Compile([source], CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest)), [], null,
+            image);
 
     private static bool IsReport(Diagnostic diagnostic) => diagnostic.Id.StartsWith("LQL", StringComparison.Ordinal);
 
@@ -135,18 +263,25 @@ public static class Harness
             : parseOptions;
     }
 
+    private static CSharpCompilation At(CSharpCompilation compilation, OptimizationLevel level) =>
+        compilation.WithOptions(compilation.Options.WithOptimizationLevel(level));
+
     private static CSharpCompilation Compile(
         IReadOnlyList<string> sources, CSharpParseOptions options, string root = "") =>
+        Compile(sources.Select((text, index) =>
+            CSharpSyntaxTree.ParseText(text, options, Path.Join(root, "File" + index + ".cs"))));
+
+    private static CSharpCompilation Compile(IEnumerable<SyntaxTree> trees) =>
         CSharpCompilation.Create(
             "HarnessProgram",
-            sources.Select((text, index) =>
-                CSharpSyntaxTree.ParseText(text, options, Path.Join(root, "File" + index + ".cs"))),
+            trees,
             References.Value,
             new CSharpCompilationOptions(
                 OutputKind.ConsoleApplication,
                 nullableContextOptions: NullableContextOptions.Enable,
                 generalDiagnosticOption: ReportDiagnostic.Error,
-                specificDiagnosticOptions: ReportIds.ToDictionary(id => id, _ => ReportDiagnostic.Info)));
+                specificDiagnosticOptions: ReportIds.ToDictionary(id => id, _ => ReportDiagnostic.Info)
+                    .Append(new(ReportDescriptors.ChainTooLongId, ReportDiagnostic.Warn))));
 
     private static CSharpGeneratorDriver Driver(IReadOnlyDictionary<string, string> properties,
         CSharpParseOptions parseOptions, bool withReport = false, bool trackSteps = false) =>
@@ -157,20 +292,30 @@ public static class Harness
             parseOptions: parseOptions,
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackSteps));
 
-    private static HarnessResult Finish(Compilation output, ImmutableArray<Diagnostic> driverDiagnostics,
-        GeneratorDriverRunResult? run)
+    private static (bool Success, HarnessResult Result) Emit(Compilation output,
+        ImmutableArray<Diagnostic> driverDiagnostics, GeneratorDriverRunResult? run, MemoryStream image)
     {
-        using var image = new MemoryStream();
         var emit = output.Emit(image);
         var diagnostics = driverDiagnostics.Concat(emit.Diagnostics).Where(d => d.Severity != DiagnosticSeverity.Hidden)
             .ToImmutableArray();
-        var program = emit.Success ? ProgramRunner.Run(image) : new ProgramRun(string.Empty, string.Empty, null);
         ImmutableArray<string> generated = run is null ? []
             : [.. run.GeneratedTrees.Select(t => t.GetText().ToString())];
         ImmutableArray<string> names = run is null ? []
             : [.. run.GeneratedTrees.Select(t => Path.GetFileName(t.FilePath))];
-        return new HarnessResult(diagnostics, generated, names, program.Output, run?.Results.Length ?? 0, program.Error,
-            program.Failure);
+        return (emit.Success, new HarnessResult(diagnostics, generated, names, string.Empty, run?.Results.Length ?? 0,
+            string.Empty, null));
+    }
+
+    private static HarnessResult Ran((bool Success, HarnessResult Result) emitted, MemoryStream image,
+        bool keepOutput = true)
+    {
+        if (!emitted.Success)
+        {
+            return emitted.Result;
+        }
+
+        var program = ProgramRunner.Run(image, keepOutput);
+        return emitted.Result with { Output = program.Output, Error = program.Error, Failure = program.Failure };
     }
 
     private static ImmutableArray<MetadataReference> LoadReferences()

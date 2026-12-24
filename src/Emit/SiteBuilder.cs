@@ -37,6 +37,7 @@ internal static class SiteBuilder
                 type = SlotStripes.AddTo(type, shape.RootLevel.Carrier, site.ToString(), Wide(shape, site));
             }
 
+            type = OpeningCall.AddTo(type, sites[site], site);
             for (var stage = 0; stage < sites[site].Stages.Length; stage++)
             {
                 type = AddStage(type, shape, stage, sites[site], site);
@@ -83,15 +84,35 @@ internal static class SiteBuilder
         int site)
     {
         var shared = shape.Method(stage);
-        var slot = Slot(shape, site, stage == 0 ? SlotStripes.Take : SlotStripes.Put);
+        var slot = Slot(shape, site, stage == 0 ? SlotStripes.Take : SlotStripes.Later);
         var argument = shape.ArgumentName(stage);
-        CsExpression Shared(CsExpression input) => Cs.Id(shared).Call(input, Cs.Id(argument), slot);
+        var handed = shape.IsSequence(stage) ? NodeFactory.NullForgiving(Cs.Id(argument)) : Cs.Id(argument);
+        CsExpression Shared(CsExpression input) => Cs.Id(shared).Call(input, handed, slot);
         var method = StageBuilder.Signature(type, shape, stage, ThinName(shared, site))
-            .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location));
-        return EmptyArray.InInterceptor(shape)
-            ? method.Attribute(Inlined()).Body([.. Deciding(shape, stage, argument, Shared)]).End()
-            : method.Body(Cs.Return(Shared(Cs.Id("source")))).End();
+            .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location))
+            .Attribute(Inlined());
+        var body = StageBuilder.TakesInput(shape, stage)
+            ? Deciding(shape, stage, argument, Shared)
+            : Handed(shape, stage, argument, Shared);
+        return method.Body([.. ImmutableSource.Opened(shape, stage), .. StandDown.Link(shape, stage), .. body])
+            .End();
     }
+
+    private static IEnumerable<CsStatement> Handed(
+        ChainShape shape,
+        int stage,
+        string argument,
+        Func<CsExpression, CsExpression> shared) => shape.LeavesAtTheLink && shape.FirstWrapper == 0
+        ?
+        [
+            .. ForeignList.Link(shape, stage, argument),
+            Cs.Return(shared(NodeFactory.NullForgiving(Cs.Id(shape.SourceName(stage))))),
+        ]
+        : [Cs.Return(shared(Source(shape, stage)))];
+
+    private static CsExpression Source(ChainShape shape, int stage) => StandDown.TestsTheSource(shape, stage)
+        ? NodeFactory.NullForgiving(Cs.Id(shape.SourceName(stage)))
+        : Cs.Id(shape.SourceName(stage));
 
     private static IEnumerable<CsStatement> Deciding(
         ChainShape shape,
@@ -102,15 +123,22 @@ internal static class SiteBuilder
         var (type, name) = StageBuilder.Input(shape, stage);
         if (stage == 0)
         {
-            return [.. StageBuilder.Checked(shape, argument), Cs.Return(shared(Cs.Id(name)))];
+            return [.. StageBuilder.Entered(shape, argument), Cs.Return(shared(Cs.Id(name)))];
         }
 
         return
         [
-            CarrierGiven(type, name, shared(Cs.Id(name))),
-            .. EmptyArray.PassedOn(shape, stage, argument),
+            CarrierGiven(shape.SourceName(stage), type, name, Cs.Return(shared(Cs.Id(name)))),
+            .. Uncarried(shape, stage, argument),
         ];
     }
+
+    // No carrier is the empty array of a collapsed link or a sequence System.Linq returned, which System.Linq answers.
+    private static IEnumerable<CsStatement> Uncarried(ChainShape shape, int stage, string argument) =>
+        shape.LeavesIndexedLists ? [StandDown.Returned(shape, stage)]
+        : shape.LeavesAtTheLink && (stage >= shape.FirstWrapper || !EmptyArray.Applies(shape))
+            ? [ForeignList.Later(shape, stage)]
+        : EmptyArray.PassedOn(shape, stage, argument);
 
     private static TypeBuilder<FileBuilder> AddTerminal(
         TypeBuilder<FileBuilder> type,
@@ -118,41 +146,58 @@ internal static class SiteBuilder
         ChainPlan plan,
         int site)
     {
-        var method = TerminalBuilder.Signature(type, shape, ThinName(shape.TerminalMethod, site))
+        var name = ThinName(shape.TerminalMethod, site);
+        if (shape.OwnFrame)
+        {
+            var own = shape.AtSite(SlotCall(shape, site, SlotStripes.Put));
+            return TerminalBuilder.AddSiteTo(type, own, name, plan.Terminal.Location, Mode(shape, site));
+        }
+
+        var method = TerminalBuilder.Signature(type, shape, name)
             .Attribute(LocationAttribute.Usage(plan.Terminal.Location))
             .Attribute(Inlined());
-        if (!EmptyArray.InInterceptor(shape))
+        var guard = Mode(shape, site);
+        if (!TerminalBuilder.TakesCarrier(shape))
         {
-            return method.Body(Cs.Return(TerminalCall(shape, site, Cs.Id("source")))).End();
+            return method.Body([.. guard, .. TerminalCall(shape, site, Cs.Id("source"))]).End();
         }
 
         var link = Cs.Id(TerminalBuilder.Link);
         return method.Body(
         [
-            CarrierGiven(shape.Carrier, TerminalBuilder.Link, TerminalCall(shape, site, link)),
-            .. EmptyArray.Absent(shape),
+            .. guard,
+            CarrierGiven("source", shape.Carrier, TerminalBuilder.Link, TerminalCall(shape, site, link)),
+            .. NoCarrier(shape),
         ]).End();
     }
 
-    private static CsStatement CarrierGiven(CsType carrier, string name, CsExpression call)
+    private static IEnumerable<CsStatement> NoCarrier(ChainShape shape) =>
+        shape.LeavesIndexedLists ? [StandDown.Returned(shape)]
+        : shape.LeavesAtTheLink ? [Cs.Return(ForeignList.Terminal(shape, Cs.Id("source")))]
+        : EmptyArray.Absent(shape);
+
+    private static CsStatement[] Mode(ChainShape shape, int site) =>
+    [
+        .. StandDown.Terminal(shape, shape.Carrier, (compact, carrier) => TerminalCall(compact, site, carrier)),
+    ];
+
+    public static CsStatement CarrierGiven(string source, CsType carrier, string name, params CsStatement[] answer)
     {
-        var test = NodeFactory.Is(Cs.Id("source"), Cs.DeclarationPattern(carrier, name));
-        return Cs.If(test, Cs.Body(Cs.Return(call)));
+        var test = NodeFactory.Is(Cs.Id(source), Cs.DeclarationPattern(carrier, name));
+        return Cs.If(test, Cs.Body(answer));
     }
 
-    private static CsExpression TerminalCall(ChainShape shape, int site, CsExpression input)
+    private static CsStatement[] TerminalCall(ChainShape shape, int site, CsExpression input)
     {
         var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
         CsExpression[] passed = [input, .. arguments, Slot(shape, site, SlotStripes.Put)];
-        var first = Tagged(shape, 0).Call(passed);
+        var first = Cs.Return(Tagged(shape, 0).Call(passed));
         if (site == 0)
         {
-            return first;
+            return [first];
         }
 
-        var jit = NodeFactory.TypeReference(Cs.Type(CompilerServices + "RuntimeFeature"))
-            .Member("IsDynamicCodeSupported");
-        return NodeFactory.Conditional(jit, Tagged(shape, site).Call(passed), first);
+        return [Cs.If(NodeFactory.DynamicCode(), Cs.Body(Cs.Return(Tagged(shape, site).Call(passed)))), first];
     }
 
     private static CsExpression Tagged(ChainShape shape, int site) => NodeFactory.GenericName(
@@ -161,14 +206,19 @@ internal static class SiteBuilder
 
     public static CsAttribute Inlined() => Impl("AggressiveInlining");
 
-    public static CsAttribute Impl(string option) => Cs.Attribute(
-        Cs.Type(CompilerServices + "MethodImpl"),
-        Cs.Arg(NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option)));
+    public static CsAttribute Impl(params string[] options) => Cs.Attribute(
+        Cs.Type(CompilerServices + "MethodImplAttribute"),
+        Cs.Arg(options
+            .Select(option => NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option))
+            .Aggregate((all, one) => Cs.Binary(CsOperator.BitwiseOr, all, one))));
 
-    private static CsExpression Slot(ChainShape shape, int site, string accessor) => NodeFactory.Ref(shape.IsGeneric
+    private static CsExpression Slot(ChainShape shape, int site, string accessor) =>
+        NodeFactory.Ref(SlotCall(shape, site, accessor));
+
+    private static CsExpression SlotCall(ChainShape shape, int site, string accessor) => shape.IsGeneric
         ? NodeFactory.GenericName(HolderName + site, shape.Parameters.Select(Cs.TypeParameter))
             .Member(accessor).Call()
-        : Cs.Id(accessor + site).Call());
+        : Cs.Id(accessor + site).Call();
 
-    private static string ThinName(string shared, int site) => shared + "_" + site;
+    public static string ThinName(string shared, int site) => shared + "_" + site;
 }

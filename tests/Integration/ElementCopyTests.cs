@@ -1,0 +1,213 @@
+using LinqLite.Emit;
+using LinqLite.Oracle;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+// A frame that waits for a lambda holds no element the chain does not need: each one can be 64 KB (LINQ-448).
+public sealed class ElementCopyTests
+{
+    private const string Program = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+        using System.Runtime.CompilerServices;
+
+        var log = 0L;
+        Func<Big, Big> f = x => { log = log * 31 + x[0]; x[0] += 10; return x; };
+        Func<Big, bool> p = x => { log = log * 31 + x[0]; return x[0] % 2 == 0; };
+        foreach (var size in new[] { 0, 1, 2, 5 })
+        {
+            var a = Enumerable.Range(1, size).Select(Big.Of).ToArray();
+            var l = new List<Big>(a);
+            for (var round = 0; round < 2; round++)
+            {
+        CALLS
+            }
+        }
+
+        void Show(string name, Func<object> go)
+        {
+            log = 0;
+            try { Console.WriteLine(name + " " + go() + " " + log); }
+            catch (InvalidOperationException) { Console.WriteLine(name + " invalid " + log); }
+        }
+
+        [InlineArray(100)]
+        struct Big
+        {
+            private long _first;
+
+            public static Big Of(int value)
+            {
+                var made = default(Big);
+                made[0] = value;
+                return made;
+            }
+        }
+        """;
+
+    private static readonly string[] Links = [".Select(f)", ".Where(p)", ".Select(f).Where(p)", ".Where(p).Select(f)"];
+
+    private static readonly string[] Ends =
+    [
+        ".Count()", ".Any()", ".First()[0]", ".FirstOrDefault()[0]", ".Last()[0]", ".LastOrDefault()[0]",
+        ".Single()[0]", ".SingleOrDefault()[0]", ".ElementAtOrDefault(1)[0]", ".ToList().Sum(x => x[0])",
+        ".ToArray().Sum(x => x[0])",
+    ];
+
+    public static TheoryData<RootKind, bool, TerminalKind> Shapes()
+    {
+        var data = new TheoryData<RootKind, bool, TerminalKind>();
+        foreach (var root in CorpusRoots.All)
+        {
+            foreach (var kind in Enum.GetValues<TerminalKind>())
+            {
+                data.Add(root, false, kind);
+                data.Add(root, true, kind);
+            }
+        }
+
+        return data;
+    }
+
+    [Fact]
+    public void ALargeStructElementAnswersAsSystemLinqDoesInEveryOneAndTwoLinkChain()
+    {
+        // The array chains stand at two sites and share a body; a list chain is the only site of its shape.
+        var calls = from root in new[] { "a", "a", "l" }
+                    from links in Links
+                    from end in Ends
+                    let chain = root + links + end
+                    select "        Show(\"" + chain + "\", () => " + chain + ");";
+
+        Parity.Intercepted(Program.Replace("CALLS", string.Join("\n", calls), StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("S", TerminalKind.First)]
+    [InlineData("S", TerminalKind.FirstOrDefault)]
+    [InlineData("S", TerminalKind.Last)]
+    [InlineData("S", TerminalKind.ToList)]
+    [InlineData("S", TerminalKind.ToArray)]
+    [InlineData("SW", TerminalKind.First)]
+    [InlineData("W", TerminalKind.Count)]
+    [InlineData("W", TerminalKind.Last)]
+    public void AnElementReadOnceIsReadInTheCallThatTakesIt(string chain, TerminalKind kind)
+    {
+        foreach (var root in CorpusRoots.All)
+        {
+            Assert.Empty(Items(Parse(Closed(chain, kind, root))));
+        }
+    }
+
+    [Theory]
+    [InlineData("W", TerminalKind.First)]
+    [InlineData("WS", TerminalKind.ToArray)]
+    [InlineData("WW", TerminalKind.Count)]
+    public void AnElementUsedTwiceIsReadOnceBeforeTheFirstLambda(string chain, TerminalKind kind)
+    {
+        foreach (var root in CorpusRoots.All)
+        {
+            Assert.Single(Items(Parse(Closed(chain, kind, root))));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Shapes))]
+    public void NoWalkWithLambdasIsAForeachAndNoAnswerIsADefaultLocalOrAConditional(
+        RootKind root,
+        bool generic,
+        TerminalKind kind)
+    {
+        var audited = 0;
+        foreach (var chain in EmitterPlans.Chains)
+        {
+            var plan = Rooted(generic ? EmitterPlans.Generic(chain, kind) : EmitterPlans.Build(chain, kind), root);
+            if (!Emitter.Check(plan).Accepted)
+            {
+                continue;
+            }
+
+            var tree = Parse(plan);
+            audited++;
+            Assert.Empty(tree.DescendantNodes().OfType<CommonForEachStatementSyntax>());
+            var answers = tree.DescendantNodes().OfType<ReturnStatementSyntax>()
+                .Where(answer => Named(answer) != "Of")
+                .Select(answer => answer.Expression?.ToString() ?? string.Empty);
+            Assert.DoesNotContain("default!", answers);
+        }
+
+        Assert.True(audited > 0);
+    }
+
+    [Fact]
+    public void ASiteOfASharedTerminalAnswersFromEachCallAndNotFromAConditional()
+    {
+        var plan = EmitterPlans.Build("S", TerminalKind.FirstOrDefault);
+
+        var tree = Document(Emitter.Emit([plan, plan, plan]).Render());
+
+        Assert.DoesNotContain(
+            tree.DescendantNodes().OfType<ConditionalExpressionSyntax>(),
+            choice => choice.Condition.ToString().Contains("IsDynamicCodeSupported", StringComparison.Ordinal));
+        Assert.Equal(2, tree.DescendantNodes().OfType<IfStatementSyntax>().Count(test =>
+            test.Condition.ToString().Contains("IsDynamicCodeSupported", StringComparison.Ordinal)
+            && !test.Ancestors().OfType<IfStatementSyntax>().Any(StandsDown)));
+    }
+
+    [Theory]
+    [InlineData("WS", TerminalKind.ToArray, "ToArray2")]
+    [InlineData("SW", TerminalKind.First, "First2")]
+    [InlineData("S", TerminalKind.Min, "Min1")]
+    public void TheOnlySiteOfAShapeHoldsTheBodyAndTwoSitesShareOne(string chain, TerminalKind kind, string shared)
+    {
+        foreach (var root in CorpusRoots.All)
+        {
+            var plan = Closed(chain, kind, root);
+
+            Assert.DoesNotContain(shared, Methods(Parse(plan)));
+            Assert.Contains(shared, Methods(Document(Emitter.Emit([plan, plan]).Render())));
+        }
+    }
+
+    [Theory]
+    [InlineData(TerminalKind.ToList)]
+    [InlineData(TerminalKind.ToArray)]
+    public void TheBuilderIsWrittenInPlaceAndTakesAnElementByReference(TerminalKind kind)
+    {
+        var text = Emitter.Emit(EmitterPlans.Build("WS", kind)).Render();
+
+        Assert.Contains("var builder = new ListBuilders.Builder<string>(", text, StringComparison.Ordinal);
+        Assert.Contains("builder.Add(ref value1);", text, StringComparison.Ordinal);
+        Assert.Contains("void Add(ref T item)", text, StringComparison.Ordinal);
+    }
+
+    private static IEnumerable<string> Methods(SyntaxNode node) =>
+        node.DescendantNodes().OfType<MethodDeclarationSyntax>().Select(method => method.Identifier.Text);
+
+    // The locals of the bodies that run while the size-optimised System.Linq is off.
+    private static IEnumerable<VariableDeclaratorSyntax> Items(SyntaxNode tree) =>
+        tree.DescendantNodes().OfType<VariableDeclaratorSyntax>().Where(local => local.Identifier.Text == "item"
+            && !Named(local).EndsWith("Compact", StringComparison.Ordinal));
+
+    private static bool StandsDown(IfStatementSyntax test) =>
+        test.Condition.ToString().StartsWith("Mode.IsSizeOptimized", StringComparison.Ordinal);
+
+    private static string Named(SyntaxNode node) =>
+        node.Ancestors().OfType<MethodDeclarationSyntax>().First().Identifier.Text;
+
+    private static ChainPlan Closed(string chain, TerminalKind kind, RootKind root) =>
+        Rooted(EmitterPlans.Build(chain, kind), root);
+
+    private static ChainPlan Rooted(ChainPlan plan, RootKind root) =>
+        plan with { Root = root };
+
+    private static SyntaxNode Parse(ChainPlan plan) => Document(Emitter.Emit(plan).Render());
+
+    private static SyntaxNode Document(string text) =>
+        CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot();
+}

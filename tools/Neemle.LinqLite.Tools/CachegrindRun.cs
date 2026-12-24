@@ -8,7 +8,7 @@ internal static class CachegrindRun
 {
     public static IReadOnlyList<string> Arguments(string directory, IEnumerable<string> command)
     {
-        var outFile = Path.Combine(directory, "cg.out.%p");
+        var outFile = Path.Join(directory, "cg.out.%p");
         return ["--tool=cachegrind", "--cache-sim=no", $"--cachegrind-out-file={outFile}", .. command];
     }
 
@@ -24,8 +24,8 @@ internal static class CachegrindRun
 
         Directory.CreateDirectory(directory);
         var result = ProcessRunner.Capture("valgrind", Arguments(directory, command), variables);
-        File.WriteAllText(Path.Combine(directory, "stdout"), result.Output);
-        File.WriteAllText(Path.Combine(directory, "stderr"), result.Errors);
+        File.WriteAllText(Path.Join(directory, "stdout"), result.Output);
+        File.WriteAllText(Path.Join(directory, "stderr"), result.Errors);
         if (result.ExitCode != 0)
         {
             var tail = string.Join('\n', result.Errors.Split('\n').TakeLast(30));

@@ -1,19 +1,22 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 
 namespace LinqLite.Emit;
 
-// Up to three stages are one carrier; more are split into pairs, one object of at most 48 bytes per pair of stages.
+// Up to three stages are one object, more are pairs of at most 48 bytes; an item wider than 8 bytes stands alone.
 internal static class ObjectLayout
 {
     public const int SingleLimit = 3;
 
+    private const int PairSize = 2;
+
     public static ChainShape Of(ChainPlan plan, ObjectSpec spec)
     {
-        if (spec.Stages <= SingleLimit)
+        var fold = new PlanFold(plan);
+        var size = GroupSize(new ChainShape(plan, fold), spec.Stages);
+        if (spec.Stages <= (size == PairSize ? SingleLimit : size))
         {
-            return new ChainShape(plan)
+            return new ChainShape(plan, fold)
             {
                 ClassName = spec.ClassName,
                 Parameters = spec.Parameters,
@@ -24,13 +27,13 @@ internal static class ObjectLayout
             };
         }
 
-        var objects = new List<ChainShape>();
+        var objects = new ChainShape[(spec.Stages + size - 1) / size];
         ChainShape? next = null;
-        for (var level = (spec.Stages + 1) / 2; level >= 1; level--)
+        for (var level = objects.Length; level >= 1; level--)
         {
-            var first = 2 * (level - 1);
-            var end = Math.Min(first + 2, spec.Stages);
-            next = new ChainShape(plan)
+            var first = size * (level - 1);
+            var end = Math.Min(first + size, spec.Stages);
+            next = new ChainShape(plan, fold)
             {
                 ClassName = level == 1 ? spec.ClassName : spec.ClassName + level,
                 Parameters = spec.Parameters,
@@ -43,11 +46,22 @@ internal static class ObjectLayout
                 Next = next,
                 Carriers = objects,
             };
-            objects.Insert(0, next);
+            objects[level - 1] = next;
         }
 
         return objects[^1];
     }
+
+    private static int GroupSize(ChainShape shape, int stages)
+    {
+        var held = Enumerable.Range(0, stages).Where(shape.Holds).ToList();
+        return held.Count == 0 ? stages
+            : held.Any(stage => IsWide(shape.Plan.Stages[stage])) ? 1
+            : PairSize;
+    }
+
+    private static bool IsWide(Stage stage) =>
+        stage.ArgumentKind == ArgumentKind.Item && !TypeText.FitsEightBytes(stage.ArgumentType);
 
     private static string[] Outputs(ChainPlan plan, int first, int end) => Enumerable.Range(first + 1, end - first)
         .Select(position => plan.Stages[position - 1].ResultElementType)

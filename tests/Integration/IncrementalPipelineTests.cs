@@ -60,7 +60,7 @@ public sealed class IncrementalPipelineTests
         var run = Harness.Rerun([Chain, Other], [Chain, Other]);
 
         foreach (var name in new[] { TrackingNames.Plans, TrackingNames.Collected, TrackingNames.Settings,
-            TrackingNames.Active })
+            TrackingNames.Active, TrackingNames.Optimized, TrackingNames.Configured, TrackingNames.Sources })
         {
             foreach (var value in run.Values(name))
             {
@@ -84,6 +84,7 @@ public sealed class IncrementalPipelineTests
         var run = Harness.Rerun([Chain], [Chain]);
 
         Assert.Empty(new[] { TrackingNames.Active, TrackingNames.Collected, TrackingNames.Plans,
-            TrackingNames.Settings }.Except(run.First.TrackedSteps.Keys));
+            TrackingNames.Settings, TrackingNames.Optimized, TrackingNames.Configured,
+            TrackingNames.Sources }.Except(run.First.TrackedSteps.Keys));
     }
 }

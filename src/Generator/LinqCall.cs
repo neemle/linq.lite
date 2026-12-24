@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 
@@ -7,19 +8,36 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
 {
     public ArgumentKind Argument => KindOf(Method);
 
+    public ImmutableArray<IParameterSymbol> Parameters => ParametersOf(Method);
+
     public static LinqCall? Bind(IMethodSymbol? method)
     {
-        if (method is null || method.ReducedFrom is null || !IsEnumerable(method.ContainingType))
+        if (method is null)
+        {
+            return null;
+        }
+
+        var immutable = method.ReducedFrom is not null && IsImmutable(method.ContainingType);
+        if (!immutable && !IsStaticForm(method.ReducedFrom ?? method))
         {
             return null;
         }
 
         var op = AsOperator(method);
-        var terminal = AsTerminal(method);
+        var terminal = immutable ? null : AsTerminal(method);
         return op is null && terminal is null ? null : new LinqCall(method, op, terminal);
     }
 
+    internal static bool IsStaticForm(IMethodSymbol method) =>
+        method is { ReducedFrom: null, IsExtensionMethod: true } && IsEnumerable(method.ContainingType);
+
     internal static bool IsEnumerable(INamedTypeSymbol type) =>
+        IsNamedEnumerable(type) && type.ContainingAssembly.Name == "System.Linq";
+
+    internal static bool IsImmutable(INamedTypeSymbol type) =>
+        type is { Name: "ImmutableArrayExtensions", ContainingAssembly.Name: "System.Collections.Immutable" };
+
+    internal static bool IsNamedEnumerable(INamedTypeSymbol type) =>
         type is
         {
             Name: "Enumerable",
@@ -28,16 +46,21 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
                 Name: "Linq",
                 ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
             }
-        }
-        && type.ContainingAssembly.Name == "System.Linq";
+        };
+
+    private static ImmutableArray<IParameterSymbol> ParametersOf(IMethodSymbol method) =>
+        method.ReducedFrom is null ? method.Parameters.RemoveAt(0) : method.Parameters;
+
+    private static IMethodSymbol Declared(IMethodSymbol method) => (method.ReducedFrom ?? method).OriginalDefinition;
 
     private static OperatorKind? AsOperator(IMethodSymbol method) =>
-        method.Parameters.Length != 1
+        ParametersOf(method).Length != 1
             ? null
             : (KindOf(method), method.Name, method.TypeArguments.Length) switch
             {
                 (ArgumentKind.Count, "Skip", 1) => OperatorKind.Skip,
                 (ArgumentKind.Count, "Take", 1) => OperatorKind.Take,
+                (ArgumentKind.Range, "Take", 1) => OperatorKind.TakeRange,
                 (ArgumentKind.Item, "Append", 1) => OperatorKind.Append,
                 (ArgumentKind.Item, "Prepend", 1) => OperatorKind.Prepend,
                 (ArgumentKind.Sequence, "Concat", 1) => OperatorKind.Concat,
@@ -45,32 +68,54 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
                 _ => null,
             };
 
-    private static ArgumentKind KindOf(IMethodSymbol method) => method.OriginalDefinition.Parameters[0].Type switch
+    private static ArgumentKind KindOf(IMethodSymbol method) => Declared(method).Parameters[1].Type switch
     {
         { SpecialType: SpecialType.System_Int32 } => ArgumentKind.Count,
         ITypeParameterSymbol => ArgumentKind.Item,
         INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Collections_Generic_IEnumerable_T } =>
             ArgumentKind.Sequence,
+        INamedTypeSymbol { Name: "Range", TypeArguments.Length: 0 } type when IsSystem(type) => ArgumentKind.Range,
         _ => ArgumentKind.Delegate,
     };
 
     private static OperatorKind? AsDelegateOperator(IMethodSymbol method)
     {
-        if (!IsFunction(method.Parameters[0].Type))
+        if (ParametersOf(method)[0].Type is not INamedTypeSymbol { Name: "Func" } function || !IsSystem(function))
         {
             return null;
         }
 
-        var function = (INamedTypeSymbol)method.Parameters[0].Type;
-        return (method.Name, method.TypeArguments.Length) switch
+        return function.TypeArguments.Length switch
         {
-            ("Where", 1) when function.TypeArguments[1].SpecialType == SpecialType.System_Boolean => OperatorKind.Where,
-            ("Select", 2) => OperatorKind.Select,
+            2 => AsElementOperator(method, function),
+            3 when TakesAnIndex(function) => AsIndexOperator(method, function),
             _ => null,
         };
     }
 
-    private static TerminalKind? AsTerminal(IMethodSymbol method) => method.Parameters.Length switch
+    private static bool TakesAnIndex(INamedTypeSymbol function) =>
+        function.TypeArguments[1].SpecialType == SpecialType.System_Int32;
+
+    private static OperatorKind? AsElementOperator(IMethodSymbol method, INamedTypeSymbol function) =>
+        (method.Name, method.TypeArguments.Length) switch
+        {
+            ("Where", 1) when ReturnsBool(function) => OperatorKind.Where,
+            ("Select", 2) => OperatorKind.Select,
+            _ => null,
+        };
+
+    private static OperatorKind? AsIndexOperator(IMethodSymbol method, INamedTypeSymbol function) =>
+        (method.Name, method.TypeArguments.Length) switch
+        {
+            ("Where", 1) when ReturnsBool(function) => OperatorKind.WhereIndexed,
+            ("Select", 2) => OperatorKind.SelectIndexed,
+            _ => null,
+        };
+
+    private static bool ReturnsBool(INamedTypeSymbol function) =>
+        function.TypeArguments[function.TypeArguments.Length - 1].SpecialType == SpecialType.System_Boolean;
+
+    private static TerminalKind? AsTerminal(IMethodSymbol method) => ParametersOf(method).Length switch
     {
         0 => AsPlainTerminal(method),
         1 => AsArgumentTerminal(method) ?? AsFoldTerminal(method),
@@ -78,7 +123,7 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
     };
 
     private static TerminalKind? AsFoldTerminal(IMethodSymbol method) =>
-        FoldForms.Of(method.ReducedFrom!.OriginalDefinition) is { } form
+        FoldForms.Of(Declared(method)) is { } form
         && TerminalForms.TryForm(form, method.Name, out var kind)
             ? kind
             : null;
@@ -103,7 +148,7 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
 
     private static TerminalKind? AsArgumentTerminal(IMethodSymbol method)
     {
-        var declared = method.OriginalDefinition.Parameters[0].Type;
+        var declared = Declared(method).Parameters[1].Type;
         if (method.TypeArguments.Length != 1 || ArgumentForm(declared) is not { } form)
         {
             return null;

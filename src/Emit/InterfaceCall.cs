@@ -1,21 +1,42 @@
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
 internal static class InterfaceCall
 {
+    private const string JumpOption = "AggressiveOptimization";
+
     private const string Fused = "fused";
 
     private const string Result = "result";
 
     private const string Unsafe = "global::System.Runtime.CompilerServices.Unsafe";
 
+    // Compiled optimised from its first call, a method that ends in a call jumps there and leaves no frame.
+    private static bool Jumps(ChainShape shape) =>
+        shape.Plan.Optimized && TerminalForms.OwnFrame(shape.Plan.Terminal.Kind);
+
+    public static MethodBuilder<TypeBuilder<FileBuilder>> Forwarding(
+        MethodBuilder<TypeBuilder<FileBuilder>> method,
+        ChainShape shape) => Jumps(shape) ? method.Attribute(SiteBuilder.Impl(JumpOption)) : method;
+
+    public static CsAttribute Compiled(ChainShape shape) => Jumps(shape) && shape.Declared is null
+        ? SiteBuilder.Impl("AggressiveInlining", JumpOption)
+        : SiteBuilder.Inlined();
+
     public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression source)
     {
         var type = TerminalInterface.Type(shape);
+        if (shape.LeavesIndexedLists)
+        {
+            var carried = ForeignList.Carried(type, Fused, StandDown.Returned(shape));
+            return [.. carried, .. Answered(shape, Cs.Id(Fused))];
+        }
+
         if (!EmptyArray.Applies(shape))
         {
             return Answered(shape, NodeFactory.Cast(type, source));
@@ -39,7 +60,8 @@ internal static class InterfaceCall
             return [Cs.Return(call)];
         }
 
-        return [Cs.Var(Result, call), Cs.Return(Finished(shape, declared))];
+        var result = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        return [Cs.Local(result, Result, call), Cs.Return(Finished(shape, declared))];
     }
 
     private static CsExpression Finished(ChainShape shape, Terminal declared)

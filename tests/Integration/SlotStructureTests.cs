@@ -45,9 +45,9 @@ public sealed class SlotStructureTests
                 }
 
                 var fields = closed.GetFields(flags);
-                if (fields.Any(f => f.Name.StartsWith("@FLAG@")))
+                if (fields.Any(f => f.Name.StartsWith("@MARK@")))
                 {
-                    var sites = fields.Count(f => f.Name.StartsWith("@FLAG@"));
+                    var sites = fields.Count(f => f.Name.StartsWith("@MARK@"));
                     var references = fields.Count(f => !f.FieldType.IsValueType);
                     Console.WriteLine("slot " + sites + " " + references + " " + (closed.TypeInitializer is null));
                 }
@@ -136,7 +136,7 @@ public sealed class SlotStructureTests
         .Replace("@WIDE@", SlotStripes.Wide, StringComparison.Ordinal)
         .Replace("@TAKE@", SlotStripes.Take, StringComparison.Ordinal)
         .Replace("@FREE@", SlotStripes.Free, StringComparison.Ordinal)
-        .Replace("@FLAG@", SlotStripes.Flag, StringComparison.Ordinal);
+        .Replace("@MARK@", SlotStripes.Mark, StringComparison.Ordinal);
 
     private static string[] Parts(string line) => line.Split(' ')[1..];
 }

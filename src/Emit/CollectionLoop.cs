@@ -1,0 +1,121 @@
+using System.Collections.Generic;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+// A string by its index, else the struct enumerator of exactly that collection; any other as IEnumerable<T>.
+internal static class CollectionLoop
+{
+    private const string Position = "position";
+    private const string View = "view";
+
+    public static CsStatement[] Over(
+        ChainShape shape,
+        CsExpression? left,
+        List<CsStatement> body,
+        CsStatement? ending)
+    {
+        var root = shape.Plan.Collection!;
+        return root.Walk switch
+        {
+            CollectionWalk.Index => [ByIndex(shape, left, body)],
+            CollectionWalk.Grid => GridLoop.Over(shape, left, body),
+            CollectionWalk.Interface => [ThroughInterface(shape, left, body, ending)],
+            CollectionWalk.Enumerator when root.IsExact => [Direct(shape, left, body)],
+            CollectionWalk.Enumerator => [ByType(shape, left, body, ending)],
+            CollectionWalk.Disposed => Disposing(shape, left, body),
+            _ => BoxedLoop.Over(shape, left, body),
+        };
+    }
+
+    private static CsStatement ByType(
+        ChainShape shape,
+        CsExpression? left,
+        List<CsStatement> body,
+        CsStatement? ending) => Cs.If(
+        Exactly(shape),
+        Cs.Body(Direct(shape, left, body)),
+        Cs.Block(ThroughInterface(shape, left, body, ending)));
+
+    public static CsExpression Count(ChainShape shape)
+    {
+        var items = Cs.Id(ChainShape.ItemsName);
+        var root = shape.Plan.Collection!;
+        if (root.HoldsCount)
+        {
+            return NodeFactory.Cast(Of("ICollection", shape), items).Member("Count");
+        }
+
+        if (root.Walk == CollectionWalk.Interface)
+        {
+            return ForeignList.Linq("Count").Call(items);
+        }
+
+        var size = items.Member(root.Size);
+        return root.IsExact
+            ? size
+            : NodeFactory.Conditional(Exactly(shape), size, ForeignList.Linq("Count").Call(items));
+    }
+
+    public static CsExpression Walked(ChainShape shape, CsExpression source) =>
+        NodeFactory.Cast(Of("IEnumerable", shape), source).Member("GetEnumerator").Call();
+
+    public static CsType EnumeratorOf(ChainShape shape) => Of("IEnumerator", shape);
+
+    private static CsStatement Direct(ChainShape shape, CsExpression? left, List<CsStatement> body)
+    {
+        var size = Cs.Id(ChainShape.ItemsName).Member(shape.Plan.Collection!.Size);
+        return Cs.If(
+            Cs.Binary(CsOperator.NotEqual, size, Cs.Literal(0)),
+            Cs.Body(FusedLoop.ByEnumerator(shape, left, body)));
+    }
+
+    private static CsStatement[] Disposing(ChainShape shape, CsExpression? left, List<CsStatement> body)
+    {
+        var type = shape.Plan.Collection!.Type(shape.ElementText(0));
+        var view = Cs.Id(View);
+        CsStatement[] stop = left is null ? [] : [Cs.If(Cs.Unary(CsOperator.Not, left), Cs.Body(Cs.Break()))];
+        var walked = TypeSpelling.ForEach(shape.Element(0), FusedLoop.Item, view, Cs.Body([.. stop, .. body]));
+        var held = Cs.Unary(CsOperator.Not, view.Member(shape.Plan.Collection.Size));
+        return
+        [
+            Cs.Var(View, NodeFactory
+                .Generic("global::System.Runtime.CompilerServices.Unsafe", "As", type)
+                .Call(Cs.Id(ChainShape.ItemsName))),
+            Cs.If(held, Cs.Body(walked)),
+        ];
+    }
+
+    private static CsStatement ByIndex(ChainShape shape, CsExpression? left, List<CsStatement> body)
+    {
+        var items = Cs.Id(ChainShape.ItemsName);
+        var position = Cs.Id(Position);
+        var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, position));
+        var inside = Cs.Binary(CsOperator.LessThan, position, items.Member(shape.Plan.Collection!.Size));
+        var more = left is null ? inside : Cs.Binary(CsOperator.AndAlso, left, inside);
+        var step = new Values<CsExpression>([Arithmetic.Next(position)]);
+        return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body]));
+    }
+
+    private static CsStatement ThroughInterface(
+        ChainShape shape,
+        CsExpression? left,
+        List<CsStatement> body,
+        CsStatement? ending)
+    {
+        var walked = Walked(shape, Cs.Id(ChainShape.ItemsName));
+        var loop = FusedLoop.Enumerated(shape, left, body);
+        return Cs.Using(
+            Cs.Local(EnumeratorOf(shape), FusedLoop.Enumerator, walked),
+            Cs.Body(ending is null ? [loop] : [loop, ending]));
+    }
+
+    private static CsExpression Exactly(ChainShape shape) => Cs.Binary(
+        CsOperator.Equal,
+        Cs.Id(ChainShape.ItemsName).Member("GetType").Call(),
+        NodeFactory.TypeOf(shape.Root));
+
+    private static CsType Of(string name, ChainShape shape) =>
+        Cs.Generic("global::System.Collections.Generic." + name, shape.Element(0));
+}

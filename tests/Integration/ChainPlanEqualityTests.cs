@@ -40,6 +40,8 @@ public sealed class ChainPlanEqualityTests
     [
         "Root",
         "ElementType",
+        "Collection",
+        "Opening",
         "Stage.Operator",
         "Stage.ArgumentKind",
         "Stage.ArgumentType",
@@ -55,10 +57,13 @@ public sealed class ChainPlanEqualityTests
         "Terminal.Location.Display",
         "Terminal.Arguments.Count",
         "Terminal.SourceElement",
+        "Terminal.LinqMajor",
         "Terminal.Argument.Name",
         "Terminal.Argument.TypeText",
         "TypeParameters.Count",
         "TypeParameter.Name",
+        "Optimized",
+        "TypeParameter.Carried",
     ]);
 
     private static ChainPlan Vary(ChainPlan plan, string field) =>
@@ -73,8 +78,16 @@ public sealed class ChainPlanEqualityTests
     {
         ["Root"] = plan => plan with { Root = RootKind.List },
         ["ElementType"] = plan => plan with { ElementType = "long" },
+        ["Optimized"] = plan => plan with { Optimized = false },
+        ["Collection"] = plan => plan with
+        {
+            Collection = new CollectionRoot("Own<{0}>", string.Empty, CollectionWalk.Enumerator, "Count", true, true),
+        },
+        ["Opening"] = plan => plan with { Opening = new SourceCall("Cast", plan.Terminal.Location, "int", false) },
         ["TypeParameters.Count"] = plan => plan with { TypeParameters = [plan.TypeParameters[0], new("U")] },
         ["TypeParameter.Name"] = plan => plan with { TypeParameters = [plan.TypeParameters[0] with { Name = "U" }] },
+        ["TypeParameter.Carried"] = plan =>
+            plan with { TypeParameters = [plan.TypeParameters[0] with { Carried = true }] },
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> StageVariations => new()
@@ -102,6 +115,7 @@ public sealed class ChainPlanEqualityTests
         ["Terminal.ResultType"] = plan => WithTerminal(plan, terminal => terminal with { ResultType = "long" }),
         ["Terminal.Arguments.Count"] = plan => WithTerminal(plan, terminal => terminal with { Arguments = [] }),
         ["Terminal.SourceElement"] = plan => WithTerminal(plan, terminal => terminal with { SourceElement = "long" }),
+        ["Terminal.LinqMajor"] = plan => WithTerminal(plan, terminal => terminal with { LinqMajor = 11 }),
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> ArgumentVariations => new()
@@ -141,12 +155,12 @@ public sealed class ChainPlanEqualityTests
     }
 
     [Theory]
-    [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters")]
+    [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters,Collection,Opening,Optimized")]
     [InlineData(typeof(Stage), "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot")]
-    [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement")]
+    [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display")]
-    [InlineData(typeof(TypeParameter), "Name")]
+    [InlineData(typeof(TypeParameter), "Name,Carried")]
     public void PlanTypesHaveExactlyTheFieldsTheVariationsCover(Type type, string fields)
     {
         var actual = type.GetProperties().Where(p => p.Name != "EqualityContract").Select(p => p.Name);

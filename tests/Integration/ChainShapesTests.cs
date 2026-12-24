@@ -161,7 +161,7 @@ public sealed class ChainShapesTests
     }
 
     [Fact]
-    public void AnonymousAndInaccessibleElementTypesStayOnSystemLinq()
+    public void AnInaccessibleElementTypeIsIntercepted()
     {
         var source = """
             using System;
@@ -178,14 +178,13 @@ public sealed class ChainShapesTests
 
                 public static int Run()
                 {
-                    var anonymous = new[] { new { A = 1 }, new { A = 2 } };
                     var hidden = new[] { new Hidden(1), new Hidden(2) };
-                    return anonymous.Where(x => x.A > 1).Count() + hidden.Where(h => h.Value > 1).Count();
+                    return hidden.Where(h => h.Value > 1).Count();
                 }
             }
             """;
 
-        Parity.Untouched(source);
+        Assert.Equal(2, Parity.InterceptorCount(Parity.Intercepted(source)));
     }
 
     [Fact]
@@ -218,12 +217,14 @@ public sealed class ChainShapesTests
     }
 
     [Theory]
-    [InlineData("Console.WriteLine(a.Where<object>(o => o != null).Count());")]
-    [InlineData("Console.WriteLine(a.Select<object, int>(o => o.GetHashCode() & 1).Sum());")]
-    [InlineData("Console.WriteLine(a.Where(s => s != null).Count<object>());")]
-    public void LinkWhoseInputElementTypeIsNotThePreviousResultElementTypeRefusesTheWholeChain(string statement)
+    [InlineData("Console.WriteLine(a.Skip(1).Where<object>(o => o != null).Count());")]
+    [InlineData("Console.WriteLine(a.Where(s => s != null).Take(1).Select<object, int>(o => 1).Sum());")]
+    [InlineData("Console.WriteLine(a.Skip(1).Count<object>());")]
+    [InlineData("Console.WriteLine(new List<string>(a).Count<object>());")]
+    public void AWiderReadOverAWindowOrOfABareListRefusesTheWholeChain(string statement)
     {
-        var source = "using System;\nusing System.Linq;\n\nstring[] a = { \"x\", \"yy\" };\n" + statement + "\n";
+        var source = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n"
+            + "string[] a = { \"x\", \"yy\" };\n" + statement + "\n";
 
         Parity.Untouched(source);
     }

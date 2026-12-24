@@ -18,12 +18,20 @@ internal sealed class OracleShardArtifacts : IDisposable
         return slot.Replace('/', '-') + "-" + shard;
     }
 
+    public string WholeIds => Path.Join(work, "whole-ids.txt");
+
     public void Whole(OracleGeneratorRun run)
     {
         File.WriteAllText(WholeGen, run.Printed);
+        File.WriteAllText(WholeIds, run.Recorded);
     }
 
-    public void Pack(string slot, int shard, OracleGeneratorRun run, IReadOnlyList<string> records)
+    public void Pack(
+        string slot,
+        int shard,
+        OracleGeneratorRun run,
+        IReadOnlyList<string> records,
+        IReadOnlyList<string>? off = null)
     {
         var (kind, mode) = (slot.Split('/')[0], slot.Split('/')[1]);
         var folder = Path.Join(work, Folder(slot, shard));
@@ -31,7 +39,13 @@ internal sealed class OracleShardArtifacts : IDisposable
         var program = Path.Join(folder, "OracleProgram.cs");
         File.WriteAllText(program, run.Source);
         File.WriteAllText(Path.Join(folder, "gen.txt"), run.Printed);
-        File.WriteAllLines(Path.Join(folder, mode, "output.txt"), records);
+        Directory.CreateDirectory(Path.Join(folder, "off"));
+        File.WriteAllLines(Path.Join(folder, "off", "output.txt"), off ?? records);
+        var compact = kind == OracleArtifacts.AotCompact;
+        var own = compact ? records.Select(r => r + " compact").ToList() : records;
+        File.WriteAllLines(Path.Join(folder, mode, "output.txt"), own);
+        var seen = $"{OracleArtifacts.Switch}={compact}\n";
+        File.WriteAllText(Path.Join(folder, mode, OracleArtifacts.SwitchFile), seen);
         File.WriteAllText(Path.Join(folder, mode, "report.sarif"), "{}\n");
         var info = $"{Channel} {mode}: sdk=10.0.405 IL2xxx_IL3xxx_warnings=0\n";
         File.WriteAllText(Path.Join(folder, "aot.log"), info);
@@ -47,14 +61,15 @@ internal sealed class OracleShardArtifacts : IDisposable
     public string? Jit(string? wholeGen, out string published)
     {
         var needs = """{"oracle-leg":{"result":"success"}}""";
-        var input = new OracleGateInput(Channel, Path.Join(Root, OracleArtifacts.Jit), Commit, needs, wholeGen);
+        var folder = Path.Join(Root, OracleArtifacts.Jit);
+        var input = new OracleGateInput(Channel, folder, Commit, needs, wholeGen, WholeIds);
         return Attempt(input, OracleJitGate.Run, out published);
     }
 
     public string? Aot(string? wholeGen, out string published)
     {
         var needs = """{"oracle":{"result":"success"},"oracle-aot-leg":{"result":"success"}}""";
-        var input = new OracleGateInput(Channel, Root, Commit, needs, wholeGen);
+        var input = new OracleGateInput(Channel, Root, Commit, needs, wholeGen, WholeIds);
         return Attempt(input, OracleAotGate.Run, out published);
     }
 

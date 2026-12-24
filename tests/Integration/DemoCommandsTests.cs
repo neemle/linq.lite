@@ -128,6 +128,8 @@ public sealed class DemoCommandsTests
         Assert.Equal(["dotnet", demo.FileOf("demo-jit", "off", "bin/Demo.dll")], binaries[0].Command);
         Assert.Equal("0", binaries[1].Variables!["DOTNET_TieredCompilation"]);
         Assert.Equal("0", binaries[1].Variables!["DOTNET_TieredPGO"]);
+        Assert.Equal("0", binaries[0].Variables!["DOTNET_ReadyToRun"]);
+        Assert.Equal("0", binaries[1].Variables!["DOTNET_ReadyToRun"]);
         Assert.Equal([demo.FileOf("demo-aot", "off", "Demo")], binaries[2].Command);
         Assert.Null(binaries[3].Variables);
     }
