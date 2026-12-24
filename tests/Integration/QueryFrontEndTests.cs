@@ -150,11 +150,23 @@ public sealed class QueryFrontEndTests
     }
 
     [Theory]
-    [InlineData("#line 100\nConsole.WriteLine((from x in a where P(x) select x).Count());")]
     [InlineData("#line 100 \"Other.cs\"\nConsole.WriteLine((from x in a where P(x) select x).Count());")]
-    public void AQueryAtAMappedLineStaysRefused(string statement)
+    [InlineData("#line hidden\nConsole.WriteLine((from x in a where P(x) select x).Count());")]
+    public void AQueryOfAHiddenLineOrOfAnotherFileStaysRefused(string statement)
     {
         Assert.Contains(("QuerySyntax", string.Empty), Entries(statement, Rewriting));
+    }
+
+    [Fact]
+    public void AQueryBehindALineDirectiveOfItsOwnFileIsRecordedAtThePositionThePdbStates()
+    {
+        var statement = "#line 100\nConsole.WriteLine((from x in a where P(x) select x).Count());";
+        var compilation = QuerySites.Encoded((CSharpCompilation)Harness.Compiled([Program(statement)]).Output);
+        var tree = compilation.SyntaxTrees.Single();
+
+        var plan = Planned(compilation, compilation.GetSemanticModel(tree), queries: true)!;
+
+        Assert.Equal("100", Assert.Single(plan.Stages).Location.Data.Split(';')[6]);
     }
 
     [Fact]

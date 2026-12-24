@@ -18,7 +18,7 @@ internal static class QueryRecords
     public static bool IsTaken(SyntaxNode link) =>
         link is InvocationExpressionSyntax or WhereClauseSyntax or SelectClauseSyntax;
 
-    // Null when a PDB cannot name the lambda: two trees of one text, or a line that #line moves.
+    // Null when a PDB cannot name the lambda: two trees of one text, a hidden line, or a line of another file.
     public static EmitLocation? Anchor(SemanticModel model, SyntaxNode clause, CancellationToken cancellationToken)
     {
         var body = clause is WhereClauseSyntax where ? where.Condition : ((SelectClauseSyntax)clause).Expression;
@@ -26,14 +26,16 @@ internal static class QueryRecords
         var written = place.GetLineSpan();
         var mapped = place.GetMappedLineSpan();
         var algorithm = body.SyntaxTree.GetText(cancellationToken).ChecksumAlgorithm;
-        if (mapped.HasMappedPath || mapped.Span != written.Span
+        if (mapped.HasMappedPath
+            || body.SyntaxTree.GetLineVisibility(body.SpanStart, cancellationToken) == LineVisibility.Hidden
             || algorithm is not (SourceHashAlgorithm.Sha1 or SourceHashAlgorithm.Sha256)
             || DuplicatedTrees.Of(model.Compilation, cancellationToken).Contains(body.SyntaxTree))
         {
             return null;
         }
 
-        var start = written.StartLinePosition;
+        // A PDB states the position #line gives, in the document of the tree while no other file is named.
+        var start = mapped.StartLinePosition;
         return new EmitLocation(
             Version,
             (start.Line + 1) + ";" + (start.Character + 1),
