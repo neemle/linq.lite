@@ -132,7 +132,8 @@ internal sealed class ChainShape
 
     public WalkForm? Walk => Answer?.Walk ?? State?.Walk(Plan.Terminal.Kind);
 
-    public bool KeepsRoot => _keepsRoot || (Emission is { } emission && Parted.Contains(emission));
+    public bool KeepsRoot => _keepsRoot || (Emission is { } emission && Parted.Contains(emission))
+        || SkippedWrapper.Asks(this);
 
     public bool CheapLength => Emission == TerminalEmission.AnyCheapLength;
 
@@ -150,6 +151,18 @@ internal sealed class ChainShape
         : State?.Kind == UnitKind.IEnumerableSkipTake;
 
     public bool IsIteratorSelect => !Compact && State?.Kind == UnitKind.IteratorSelect;
+
+    public bool SkipsAWrapper => !Compact && State is { SkipsAWrapper: true };
+
+    internal bool Dropped(int stage) => _dropped.Contains(stage);
+
+    // The chain without these Skips and Takes, its root held as this shape holds it.
+    internal ChainShape Unskipped(IEnumerable<int> links)
+    {
+        var copy = Without(links);
+        copy._keepsRoot = KeepsRoot;
+        return copy;
+    }
 
     internal IReadOnlyList<PartitionGroup> Groups { get; private set; }
 

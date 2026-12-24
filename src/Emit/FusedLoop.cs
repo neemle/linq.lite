@@ -89,7 +89,10 @@ internal static class FusedLoop
         ChainShape shape,
         List<CsStatement> body,
         CsStatement? ending) =>
-        RangeBounds.AtThePull(shape).Concat(Counted(shape)).Concat(OverRoot(shape, body, ending));
+        // A walk over the parts of a wrapper declares the counters itself, ahead of its first part.
+        RangeBounds.AtThePull(shape)
+            .Concat(shape.SkipsAWrapper && shape.AsksParts ? [] : Counted(shape))
+            .Concat(OverRoot(shape, body, ending));
 
     public static IEnumerable<CsStatement> OverRoot(
         ChainShape shape,

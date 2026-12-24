@@ -262,8 +262,8 @@ public sealed class IndexOverloadTests
     [InlineData("a.Skip(1).Where((x, i) => i > 0).Prepend(1).First()", "First")]
     [InlineData("a.Append(1).Where((x, i) => i > 0).Take(1..3).Count()", "Take")]
     [InlineData("a.Where((x, i) => i > 0).Take(1).Append(1).Count()", "Append")]
-    [InlineData("a.Where((x, i) => i > 0).Prepend(1).Skip(1).Sum()", "Skip")]
-    [InlineData("a.Where((x, i) => i > 0).Concat(a).Take(1).Count()", "Take")]
+    [InlineData("a.Where((x, i) => i > 0).Prepend(1).Skip(1).Append(2).Sum()", "Append")]
+    [InlineData("a.Where((x, i) => i > 0).Concat(a).Take(1..2).Count()", "Take")]
     [InlineData("a.Where((x, i) => i > 0).Take(1..3).Append(1).Count()", "Append")]
     public void ALinkTheTableDoesNotHoldBesideAnIndexFormRefusesTheChain(string chain, string link)
     {

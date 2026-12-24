@@ -363,7 +363,10 @@ internal static class TerminalBuilder
         : RangeBounds.Choosing(shape, Planned);
 
     private static IEnumerable<CsStatement> Planned(ChainShape plan) =>
-        Bounds(plan).Concat(DeadSkip.Choosing(plan, Whole));
+        Bounds(plan).Concat(DeadSkip.Choosing(plan, Started));
+
+    private static IEnumerable<CsStatement> Started(ChainShape leaf) =>
+        EmptyStart.Counted(leaf, TerminalExit.Of(leaf)).Concat(Whole(leaf));
 
     private static IEnumerable<CsStatement> Whole(ChainShape leaf) => Answer(leaf, TerminalExit.Of(leaf));
 

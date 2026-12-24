@@ -49,7 +49,7 @@ internal static class PlanBuilder
         }
 
         return TableRefusal(walk, root.Kind, types, stages, terminal)
-            ?? Planned(model, walk, root, types, stages.ToImmutable(), terminal, cancellationToken);
+            ?? Planned(model, walk, root, types, Sequenced(root, stages.ToImmutable()), terminal, cancellationToken);
     }
 
     internal static PlanRoot? Root(
@@ -179,6 +179,14 @@ internal static class PlanBuilder
 
     private static bool IsRead(Compilation compilation, ITypeSymbol read, ITypeSymbol made) =>
         ElementSpelling.IsSame(compilation, read, made) || WiderArray.Widens(compilation, made, read);
+
+    // A chain over another collection type walks every operand as any sequence: the call of a generated one stays.
+    private static ImmutableArray<Stage> Sequenced(PlanRoot root, ImmutableArray<Stage> stages) =>
+        root.Collection is null
+            ? stages
+            : [.. stages.Select(stage => stage.OperandLocation is null
+                ? stage
+                : stage with { OperandRoot = RootKind.Collection, OperandLocation = null })];
 
     private static PlanAttempt Planned(
         SemanticModel model,

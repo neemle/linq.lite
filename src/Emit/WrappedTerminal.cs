@@ -12,7 +12,7 @@ internal static class WrappedTerminal
     private const string Part = "part";
     private const string Whole = "whole";
     private const string Span = "span";
-    private const string Root = "root";
+    private const string Root = "head";
     private const string Later = "later";
     private const string Rest = "rest";
 
@@ -24,7 +24,7 @@ internal static class WrappedTerminal
             : exit.Answer(Total(shape, Length(shape), link => OperandLength(shape, link)));
 
     public static IEnumerable<CsStatement> CountOver(ChainShape shape, TerminalExit exit) =>
-        Counted(shape, shape.TerminalIndex, exit);
+        EmptyOperand.Beside(shape, exit, Counted(shape, shape.TerminalIndex, exit));
 
     private static IEnumerable<CsStatement> Counted(ChainShape shape, int end, TerminalExit exit)
     {

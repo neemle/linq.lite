@@ -79,9 +79,19 @@ internal static class SizedFill
         return SpanFill.Loop(Index, [Arithmetic.Next(index)], ReadOnce.Into(item, body));
     }
 
-    private static ChainShape? Sized(ChainShape shape) => DeadSkip.Leaves(shape).FirstOrDefault(leaf =>
-        leaf.Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
-        && !BufferedCollection.Needed(leaf));
+    private static ChainShape? Sized(ChainShape shape) => DeadSkip.Leaves(shape)
+        .Select(leaf => Filled(leaf) ? leaf : Beside(leaf) is { } alone && Filled(alone) ? alone : null)
+        .FirstOrDefault(leaf => leaf is not null);
+
+    // The source of a wrapper whose last operand is an empty array answers by its own kernel.
+    private static ChainShape? Beside(ChainShape shape) =>
+        shape.Emission is TerminalEmission.WrappedToArrayBuffered or TerminalEmission.WrappedToListCounted
+            ? EmptyOperand.Alone(shape)
+            : null;
+
+    private static bool Filled(ChainShape shape) =>
+        shape.Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
+        && !BufferedCollection.Needed(shape);
 
     // A generated root is a struct with an indexer, passed as it is; an IList<T> is read by its own indexer too,
     // and its count was asked once for the result.

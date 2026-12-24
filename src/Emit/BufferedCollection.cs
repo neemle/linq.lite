@@ -13,7 +13,7 @@ internal static class BufferedCollection
     private const string Read = "read";
 
     // A list that its first link reads as a wider element has no length System.Linq sees.
-    public static bool Needed(ChainShape shape) => shape.Compact || (shape.AsksParts
+    public static bool Needed(ChainShape shape) => shape.Compact || shape.SkipsAWrapper || (shape.AsksParts
         ? shape.Emission is TerminalEmission.WrappedToListBuffered or TerminalEmission.WrappedToArrayBuffered
             && !GrownList.Applies(shape)
         : shape.Cut > 0 || shape.LeavesIndexedLists || !shape.WalksItsRoot);
@@ -26,6 +26,11 @@ internal static class BufferedCollection
 
     private static IEnumerable<CsStatement> Walked(ChainShape shape, CsExpression builder)
     {
+        if (shape.SkipsAWrapper)
+        {
+            return SegmentWalk.Over(shape, shape.Stages, false, current => Stored(shape, builder, current));
+        }
+
         // The second body of a wrapped chain reads its parts in order, the first one a source already joined.
         if (shape.Compact && shape.Wraps)
         {

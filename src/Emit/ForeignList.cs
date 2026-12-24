@@ -33,7 +33,7 @@ internal static class ForeignList
             tests.Add(Foreign(other, shape.Delegate(stage)));
         }
 
-        if (shape.IsSequence(stage))
+        if (shape.IsSequence(stage) && !EmptyOperand.Walked(shape, stage))
         {
             tests.AddRange(EmptyOperands(shape, stage, source, other));
         }
@@ -52,7 +52,8 @@ internal static class ForeignList
         var passed = shape.IsSequence(stage)
             ? [NodeFactory.NullForgiving(source), NodeFactory.NullForgiving(other)]
             : new CsExpression[] { source, other };
-        var handed = Counts(shape) ? source : Linq(shape.Plan.Stages[stage].Operator.ToString()).Call(passed);
+        var method = OperatorTraits.Method(shape.Plan.Stages[stage].Operator);
+        var handed = Counts(shape) ? source : Linq(method).Call(passed);
         var foreign = tests.Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one));
         yield return Cs.If(
             foreign,
