@@ -3,6 +3,14 @@ where-select-sum: 80
 where-where-select-count: 7
 select-select-sum: 165
 where-select-tolist: [6,8,10,18,12,10,6,10] count 8 capacity 8
+where-count: 8
+query-where-count: 8
+query-where-select-count: 8
+query-where-select-sum: 80
+query-list-where-select-count: 8
+empty-where-count: 0
+query-empty-where-count: 0
+query-where-select-tolist: [6,8,10,18,12,10,6,10] count 8 capacity 8
 closure-cached-where-select-sum: 10
 varying-capture-where-select-sum: 24
 empty-where-select-count: 0

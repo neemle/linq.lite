@@ -115,12 +115,12 @@ internal sealed class DemoReport(string root, TextWriter error)
         var generated = Path.Join(Path.GetDirectoryName(on), "gen");
         var made = Directory.Exists(generated)
             ? Directory.EnumerateFiles(generated, "*", SearchOption.AllDirectories)
-                .Sum(file => Regex.Count(File.ReadAllText(file), @"InterceptsLocation\("))
+                .Sum(file => Regex.Count(File.ReadAllText(file), @"InterceptsLocation\(|\[QuerySiteAttribute\("))
             : 0;
         if (made != expect)
         {
-            Fail($"demo report: {made} InterceptsLocation attributes in the generated sources, "
-                + $"the intercepted chains of the report have {expect} calls");
+            Fail($"demo report: {made} InterceptsLocation attributes, QuerySite ones counted with them, in the "
+                + $"generated sources, the intercepted chains of the report have {expect} calls");
         }
 
         return made;
