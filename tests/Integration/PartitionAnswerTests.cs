@@ -191,7 +191,8 @@ public sealed class PartitionAnswerTests
     public void EveryStateOfTheFamilyAnswersAsItsReferenceClassDoes(TerminalKind terminal)
     {
         var row = Rows.Single(written => written.Terminal == terminal);
-        var states = TableStates.All.Where(state => Kinds.Contains(state.Kind)).ToList();
+        // A state over a wrapper is answered by the wrapper's own walk (LINQ-269).
+        var states = TableStates.All.Where(state => Kinds.Contains(state.Kind) && !state.HasWrapper).ToList();
 
         Assert.Equal(Kinds.Order(), states.Select(state => state.Kind).Distinct().Order());
         Assert.All(states, state => Assert.Equal(
