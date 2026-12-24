@@ -9,13 +9,16 @@ namespace LinqLite.Integration.Tests;
 public sealed class FrameworkNameTests
 {
     private static readonly string[] Chains =
-        [.. EmitterPlans.Chains, "", "K", "SK", "KW", "KWS", "SKW", "SKWS", "KK", "A", "P"];
+    [
+        .. EmitterPlans.Chains, "", "K", "SK", "KW", "KWS", "SKW", "SKWS", "KK", "A", "P",
+        "T", "ST", "KT", "WK", "WT", "SWK", "SWT", "WWK", "WWT", "WWSK", "WWST", "KWK", "KWT",
+    ];
 
     // The lists the front end guards are checked against what the emitter writes for every shape of a table plan.
     [Fact]
     public void EveryNameTheGeneratedCodeCanBindIsOneTheFrontEndGuards()
     {
-        var compilation = Harness.Compiled(Documents().ToList()).Output;
+        var compilation = Harness.Compiled(Documents().Concat(TupleDocuments()).ToList()).Output;
 
         // One model a tree for both questions, so that the tree is bound once.
         var models = compilation.SyntaxTrees.Select(tree => compilation.GetSemanticModel(tree)).ToList();
@@ -156,6 +159,15 @@ public sealed class FrameworkNameTests
         select Emitter.ShareKey(plan) is null
             ? Emitter.Emit([plan]).Render()
             : Emitter.Emit([plan, plan]).Render();
+
+    // Arrays of tuples, which are created under the written type: two to seven elements, and eight for the rest.
+    private static IEnumerable<string> TupleDocuments() =>
+        from length in Enumerable.Range(2, 7)
+        from chain in new[] { "", "K", "W" }
+        let element = "(" + string.Join(", ", Enumerable.Repeat("int", length)) + ")"
+        let plan = EmitterPlans.Build(chain, TerminalKind.ToArray, element)
+        where Emitter.Check(plan).Accepted
+        select Emitter.Emit([plan]).Render();
 
     private static IEnumerable<ChainPlan> Plans(string chain, TerminalKind terminal) => chain.Contains('K')
         ? [EmitterPlans.Build(chain, terminal)]
