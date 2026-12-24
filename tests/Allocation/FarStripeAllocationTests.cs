@@ -87,7 +87,7 @@ public sealed class FarStripeAllocationTests
         {
             public static int Held(int[] a, Func<int, bool> p) => a.Where(p).Count();
 
-            public static int Other(int[] a, Func<int, bool> p) => a.Where(p).Count();
+            public static int Other(int[] a, Func<int, bool> p) => a.Where(p).Any() ? 6 : 0;
         }
         """;
 
