@@ -64,6 +64,12 @@ internal static class ListWalkPrograms
                 return (TOut)(object)(value + 10);
             }
 
+            public static List<int> O(int lambda)
+            {
+                Enter(lambda, 7);
+                return (List<int>)list;
+            }
+
             public static T F<T, TIn>(int lambda, T total, TIn x)
             {
                 var value = (int)(object)x!;
@@ -161,9 +167,10 @@ internal static class ListWalkPrograms
         "WKS", "WTS", "WSKS", "WKSK", "WKST", "WKSZ", "WZSK", "WKSW", "WKSWK", "WKSWS", "SWKS", "KWKS", "SZWKS",
     ];
 
-    // One Append (A) or Prepend (P) over the list. Its item is taken at the link, after the source is read, and changes
-    // the list there as a lambda does. Only the terminals with a unit are intercepted, never at a generic call site.
-    private static readonly string[] Wrappers = ["A", "P"];
+    // One Append (A), Prepend (P) or Concat (C) over the list. Its item or operand is taken at the link, after the
+    // source is read, and changes the list there as a lambda does. Only the terminals with a unit are intercepted,
+    // never at a generic call site.
+    private static readonly string[] Wrappers = ["A", "P", "C"];
 
     private static readonly string[] Indexes = ["X", "XS"];
 
@@ -189,6 +196,7 @@ internal static class ListWalkPrograms
         'X' => OperatorKind.WhereIndexed,
         'A' => OperatorKind.Append,
         'P' => OperatorKind.Prepend,
+        'C' => OperatorKind.Concat,
         'K' or 'Z' or 'N' => OperatorKind.Skip,
         _ => OperatorKind.Take,
     };
@@ -258,7 +266,8 @@ internal static class ListWalkPrograms
             if (Wrappers.Contains(chain))
             {
                 var wrapper = Operator(chain[link]).ToString();
-                expression.Append("." + wrapper + "(H.S<int, int>(" + link + ", 7))");
+                var given = chain[link] == 'C' ? "H.O(" + link + ")" : "H.S<int, int>(" + link + ", 7)";
+                expression.Append("." + wrapper + "(" + given + ")");
                 continue;
             }
 
