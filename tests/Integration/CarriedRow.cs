@@ -73,6 +73,20 @@ internal sealed record CarriedRow(RootKind Root, string Chain)
         where UnitTable.Fold(root, path, terminal).Accepted
         select new CarriedRow(root, Text(path, terminal));
 
+    public static IEnumerable<CarriedRow> Windowed =>
+        from root in Enum.GetValues<RootKind>()
+        from link in new[]
+        {
+            "Skip(1).", "Take(3).", "Skip(1).Take(2).", "Where((v, i) => H.Hit(i != 1)).", "Select((v, i) => v + i).",
+        }
+        from call in new[]
+        {
+            "Aggregate(H.Made(new { S = 0 }), (t, v) => H.Made(new { S = t.S + v }))",
+            "Aggregate(H.Made(new { S = 0 }), (t, v) => new { S = t.S + v }, t => H.Made(new { R = t.S }))",
+            "Aggregate(0, (t, v) => t + v, t => new { R = H.Made(t) })",
+        }
+        select new CarriedRow(root, "Select(x => (int)x.V)." + link + call);
+
     public static IEnumerable<CarriedRow> Behind(string path) =>
         from root in Enum.GetValues<RootKind>()
         from call in Numbers

@@ -53,6 +53,10 @@ internal sealed record CarriedKind(
         "static class Outer<T>\n{\npublic sealed record Inner(int V);\n}\n"
             + "static partial class Rows\n{\nprivate sealed class Hidden\n{\n}\n}");
 
+    public static readonly CarriedKind ObsoleteStruct = new(
+        "obsolete struct", "new[] { " + Five("new Old(@)") + " }", "[Obsolete]\nreadonly struct Old" + Body,
+        Header: "#pragma warning disable CS0612");
+
     public static readonly CarriedKind Dynamic = new(
         "dynamic",
         "new dynamic[] { " + Five("new Row(@)") + " }",

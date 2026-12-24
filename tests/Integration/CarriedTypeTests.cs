@@ -63,6 +63,11 @@ public sealed class CarriedTypeTests
             ]);
 
     [Theory]
+    [MemberData(nameof(Names))]
+    public void ACarriedAccumulatorBehindSkipTakeOrAnIndexLinkWhereTheRootIsHiddenIsIntercepted(string name) =>
+        AssertIntercepted(Kind(name), [.. CarriedRow.Windowed]);
+
+    [Theory]
     [MemberData(nameof(NamedRoots))]
     public void ACarriedAccumulatorOrResultBehindASelectIsInterceptedAndAnswersAsSystemLinq(string name) =>
         AssertIntercepted(Named.Single(kind => kind.Name == name), [.. Folded]);

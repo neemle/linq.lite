@@ -30,6 +30,23 @@ public sealed class CarriedAllocationTests
             .. CarriedRow.Behind("Select(x => new { W = x }).Select(y => y.W.V)."),
         ]);
 
+    [Fact]
+    public void ACarriedAccumulatorBehindSkipTakeOrAnIndexLinkAllocatesNoMoreThanSystemLinq() =>
+        AssertNoMore(CarriedKind.PrivateStruct, [.. CarriedRow.Windowed]);
+
+    [Fact]
+    public void AChainOverAnObsoleteStructAllocatesNoMoreThanSystemLinq() => AssertNoMore(
+        CarriedKind.ObsoleteStruct, [.. CarriedRow.Over(OperatorKind.Select, OperatorKind.Where, OperatorKind.Skip)]);
+
+    [Fact]
+    public void AChainOverDynamicAllocatesNoMoreThanSystemLinq() => AssertNoMore(
+        CarriedKind.Dynamic,
+        [
+            .. from root in Enum.GetValues<RootKind>()
+            from call in new[] { "Count()", "ToList()", "ToArray()", "First()", "Any(x => H.Hit(true))" }
+            select new CarriedRow(root, "Where(x => H.Hit(true))." + call),
+        ]);
+
     private static void AssertNoMore(CarriedKind kind, IReadOnlyCollection<CarriedRow> rows)
     {
         var source = CarriedPrograms.Measured(kind, rows);

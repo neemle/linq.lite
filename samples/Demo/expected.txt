@@ -801,5 +801,7 @@ carried-seed-select-aggregate: 55
 carried-append-tolist-count: 12
 carried-hidden-select-select-sum: 44
 carried-hidden-list-root-count: 8
+carried-obsolete-select-where-count: 8
+carried-hidden-skip-aggregate: 41
 generic-append-count: 12
 generic-list-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,3,1,4,1,5,9,2,6,5,3,5] count 22
