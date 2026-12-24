@@ -190,7 +190,9 @@ internal static class ReleaseInvariantRuntime
             static void Attempt(
                 string name, string ops, bool toList, Func<R, Delegate?[], string> go, string fault, R root, K[] modes)
             {
-                var pooled = toList ? Cycle() : null;
+                // A trim under memory pressure empties every bucket; no chain here rents one of the witness's length.
+                var witness = toList ? Cycle(4096) : null;
+                var pooled = toList ? Cycle(8) : null;
                 Array.Clear(Calls);
                 string outcome;
                 try { outcome = "ok " + go(root, Build(ops, modes)); }
@@ -198,7 +200,7 @@ internal static class ReleaseInvariantRuntime
                 Console.WriteLine(name + " " + fault + " " + outcome + " calls " + string.Join(",", Calls));
                 var at = Array.FindIndex(modes, 0, ops.Length, mode => mode == K.Throw1);
                 Refill(ops, at, K.Throw1, go);
-                if (pooled is not null && !ReferenceEquals(pooled, Cycle()))
+                if (pooled is not null && !ReferenceEquals(pooled, Cycle(8)) && ReferenceEquals(witness, Cycle(4096)))
                     Console.WriteLine("~POOL " + name + " " + fault);
                 Verify(name + " " + fault);
             }
@@ -206,9 +208,9 @@ internal static class ReleaseInvariantRuntime
             static string Describe(Exception e) =>
                 e.GetType().FullName + "|" + (e as ArgumentException)?.ParamName + "|" + e.Message;
 
-            static int[] Cycle()
+            static int[] Cycle(int length)
             {
-                var buffer = ArrayPool<int>.Shared.Rent(8);
+                var buffer = ArrayPool<int>.Shared.Rent(length);
                 ArrayPool<int>.Shared.Return(buffer);
                 return buffer;
             }
